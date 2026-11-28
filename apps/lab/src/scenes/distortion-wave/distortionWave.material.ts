@@ -276,10 +276,15 @@ const fragment = tgpu.fragmentFn({
     (1.0 - std.smoothstep(d.f32(0.75), d.f32(1.55), inset)) *
     reached *
     std.smoothstep(-rimSoftness, rimSoftness, dWave + (front - hairClear) / gain) *
-    rim
+    rim *
+    0.85 *
+    bentMask *
+    light
 
-  const lightBand = band * 0.85 * bentMask * light
-  const alpha = std.clamp(d.f32(1.0) - (1.0 - lightBand) * (1.0 - edgeLight), d.f32(0.0), d.f32(0.94)) * bentMask * light
+  const alpha =
+    std.clamp(d.f32(1.0) - (1.0 - band) * (1.0 - edgeLight), d.f32(0.0), d.f32(0.94)) *
+    bentMask *
+    light
 
   const flow = angle / (Math.PI * 2) + time * 0.12 + (dWave * 0.0016) / scale + 0.6
   const phase = std.fract(flow) * paletteCount

@@ -1,7 +1,62 @@
 // Wave 3E checks (`Distortion Wave` and `Refraction`) for `gate:gpu-wave3`.
 
 import assert from 'node:assert/strict'
-import { assertZeroIdle, openWave3Page, sleep } from './helpers.mjs'
+import { DPR, assertZeroIdle, openWave3Page, sleep } from './helpers.mjs'
+
+async function sampleMidWaveCornerDeltas(page, selector, expectedBg) {
+  const rect = await page.evaluate((sel) => {
+    const el = document.querySelector(sel)
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return { left: r.left, top: r.top, width: r.width, height: r.height }
+  }, selector)
+  assert.ok(rect && rect.width > 60 && rect.height > 60, `Missing element ${selector}`)
+  // Full-page capture avoids Puppeteer `{ clip }` CDP viewport adjustments that can cancel active waves.
+  const claimsBefore = await page.evaluate(() => window.__munari?.gpuStats?.('distortion-wave')?.workClaims ?? 0)
+  const png = await page.screenshot()
+  const claimsAfter = await page.evaluate(() => window.__munari?.gpuStats?.('distortion-wave')?.workClaims ?? 0)
+  assert.ok(
+    claimsBefore > 0 && claimsAfter > 0,
+    `Expected active mid-wave frame during corner check (claims ${claimsBefore} -> ${claimsAfter})`,
+  )
+  const base64 = Buffer.from(png).toString('base64')
+  return page.evaluate(
+    async ({ b64, box, dpr, insetCss, bg }) => {
+      const img = new Image()
+      img.src = `data:image/png;base64,${b64}`
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      const { data, width } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      const x0 = Math.round((box.left + insetCss) * dpr)
+      const x1 = Math.round((box.left + box.width - insetCss) * dpr)
+      const y0 = Math.round((box.top + insetCss) * dpr)
+      const y1 = Math.round((box.top + box.height - insetCss) * dpr)
+      const pts = [
+        ['tl', x0, y0],
+        ['tr', x1, y0],
+        ['bl', x0, y1],
+        ['br', x1, y1],
+      ]
+      const corners = {}
+      let maxDelta = 0
+      for (const [name, x, y] of pts) {
+        const i = (y * width + x) * 4
+        const r = data[i]
+        const g = data[i + 1]
+        const b = data[i + 2]
+        const delta = Math.max(Math.abs(r - bg[0]), Math.abs(g - bg[1]), Math.abs(b - bg[2]))
+        if (delta > maxDelta) maxDelta = delta
+        corners[name] = { rgb: [r, g, b], delta }
+      }
+      return { maxDelta, corners }
+    },
+    { b64: base64, box: rect, dpr: DPR, insetCss: 3, bg: expectedBg },
+  )
+}
 
 export async function checkDistortionWave(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=distortion-wave&bare=1`)
@@ -21,6 +76,21 @@ export async function checkDistortionWave(browser, baseUrl) {
       () => document.querySelector('.wave-color-name')?.textContent === 'Papaya',
       { timeout: 5000 },
     )
+    await page.waitForFunction(
+      (prev) => {
+        const s = window.__munari?.gpuStats?.('distortion-wave')
+        return Boolean(s && s.renderCount > prev + 4 && s.workClaims > 0)
+      },
+      { timeout: 5000 },
+      initialRenders,
+    )
+    await sleep(320)
+    const cornerCheck = await sampleMidWaveCornerDeltas(page, '.wave-color-player', [20, 19, 30])
+    assert.ok(
+      cornerCheck.maxDelta <= 10,
+      `DistortionWave corner bleed beyond border-radius: ${JSON.stringify(cornerCheck.corners)}`,
+    )
+
     await page.waitForFunction(
       (prev) => {
         const s = window.__munari?.gpuStats?.('distortion-wave')
@@ -51,6 +121,7 @@ export async function checkDistortionWave(browser, baseUrl) {
     return {
       swatchName: 'Papaya',
       theme: 'light',
+      cornerMaxDelta: cornerCheck.maxDelta,
       waveFrames: finalRenders - initialRenders,
       idleInitial,
       idleAfterSwatch,

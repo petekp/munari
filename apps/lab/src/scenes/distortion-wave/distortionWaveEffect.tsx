@@ -280,7 +280,7 @@ function stepWaveUniforms(
     uniforms: {
       sizeOrigin: [wave.bounds.width, wave.bounds.height, phase.x, phase.y] as const,
       bgRadius: [bgR, bgG, bgB, wave.radius] as const,
-      flagsA: [wave.overlapping ? 0.85 : 1, showContent ? 1 : 0, 1, showContent ? 1 : 0] as const,
+      flagsA: [wave.overlapping && !showContent ? 0.65 : 1, showContent ? 1 : 0, 1, showContent ? 1 : 0] as const,
       flagsB: [
         wave.paired ? 1 : 0,
         wave.bend.latest === wave.id ? 1 : 0,
@@ -431,6 +431,7 @@ function WaveSurface({
         exclusive={false}
         placement="manual"
         pointerEvents="none"
+        refresh="manual"
         size={size}
         resolution="auto"
         inScene={true}
