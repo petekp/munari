@@ -19,7 +19,7 @@ import {
 } from '@petepetrash/munari/gpu'
 import { createPointerTiltBehavior } from '../../behaviors/compose'
 import { SPRING_SNAPPY } from '../../behaviors/spring'
-import type { CardTilt } from './materialFinishesTuning'
+import type { CardTilt, FinishId } from './materialFinishesTuning'
 
 // Six degrees moves a 340 px card's edge about 18 px in depth, enough to
 // sweep a coat's highlight across it without hiding the far edge's text.
@@ -65,13 +65,14 @@ export interface FinishCardProps {
   readonly canvasId: string
   readonly inScene: boolean
   readonly finish: SurfaceFinish
+  readonly finishId?: FinishId
   readonly tilt: CardTilt
   readonly className?: string
   readonly style?: CSSProperties
   readonly children: ReactNode
 }
 
-export function FinishCard({ canvasId, inScene, finish, tilt, className = '', style, children }: FinishCardProps) {
+export function FinishCard({ canvasId, inScene, finish, finishId, tilt, className = '', style, children }: FinishCardProps) {
   const place = inScene ? 'mf-card--scene' : 'mf-card--page'
   const tiltBehavior = useMemo(() => createPointerTiltBehavior(MAX_TILT_RAD, SPRING_SNAPPY), [])
   const tiltsRef = useRef(tilt === 'pointer')
@@ -103,7 +104,7 @@ export function FinishCard({ canvasId, inScene, finish, tilt, className = '', st
 
   return (
     <Surface canvasId={canvasId} inScene={inScene} finish={finish} onFrame={onFrame}>
-      <div className={`mf-card ${place} ${className}`.trim()} style={style}>
+      <div className={`mf-card ${place} ${className}`.trim()} data-finish={finishId} style={style}>
         {children}
       </div>
     </Surface>

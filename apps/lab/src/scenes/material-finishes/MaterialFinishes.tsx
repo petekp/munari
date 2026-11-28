@@ -26,6 +26,7 @@ import { MaterialFinishesGlass } from './MaterialFinishesGlass'
 import { familyOf, familyOfFinish } from './materialFinishesFamilies'
 import { FinishCard, usePointerTracker } from './MaterialFinishesSurface'
 import { MaterialFinishesTweaks } from './MaterialFinishesTweaks'
+import { materialTextStyle, resolveMaterialTextTheme } from './materialFinishesThemes'
 import {
   applyFinish,
   FINISH_ORDER,
@@ -127,27 +128,22 @@ function compareUrl(family: string, text: TextLighting, light: LightRig): string
   return `?${new URLSearchParams({ scene: 'material-finishes', compare: family, text, light })}`
 }
 
-type OnInkStyle = CSSProperties & { readonly '--mf-on-ink'?: string }
-
-/** Text on a solid ink fill, such as a primary button, reads in the body color. */
-function onInkStyle(finish: SurfaceFinish): OnInkStyle {
-  return finish.color ? { '--mf-on-ink': finish.color } : {}
-}
-
 interface CardsProps {
   readonly canvasId: string
   readonly inScene: boolean
   readonly finish: SurfaceFinish
+  readonly finishId: FinishId
   readonly tilt: CardTilt
+  readonly style: CSSProperties
 }
 
-function Cards({ canvasId, inScene, finish, tilt }: CardsProps) {
+function Cards({ canvasId, inScene, finish, finishId, tilt, style }: CardsProps) {
   const [bag, setBag] = useState(0)
   const [name, setName] = useState('Morning take, room 2')
   const [saved, setSaved] = useState<string | null>(null)
   const [gain, setGain] = useState<'low' | 'mid' | 'high'>('mid')
-  // Every card on this page wears the live finish.
-  const card = { canvasId, inScene, finish, tilt }
+  // Every card on this page wears the live finish and matches its text theme.
+  const card = { canvasId, inScene, finish, finishId, tilt, style }
 
   return (
     <main className="mf-cards">
@@ -327,10 +323,14 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
 
   const showsScene = supported && inScene
   const family = familyOfFinish(finish)
+  const cardThemeStyle = useMemo(
+    () => materialTextStyle(resolveMaterialTextTheme(finish, live.color)),
+    [finish, live.color],
+  )
   usePointerTracker(canvasId, supported && tilt === 'pointer')
 
   return (
-    <div className="mf-page" data-finish={finish} data-text={text} style={onInkStyle(live)}>
+    <div className="mf-page" data-finish={finish} data-text={text}>
       {supported && (
         <SurfaceCanvas
           id={canvasId}
@@ -366,7 +366,14 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
       </header>
       )}
 
-      <Cards canvasId={canvasId} inScene={showsScene} finish={worn} tilt={tilt} />
+      <Cards
+        canvasId={canvasId}
+        inScene={showsScene}
+        finish={worn}
+        finishId={finish}
+        tilt={tilt}
+        style={cardThemeStyle}
+      />
 
       {supported && !followsPointer && (
         <button

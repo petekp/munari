@@ -53,9 +53,44 @@ async function checkMaterialFinishes(browser, baseUrl) {
     assert.ok(savedText?.includes('(gpu)'), `Expected saved session text with (gpu), got ${savedText}`)
 
     const idleAfter = await assertZeroIdle(page, 'MaterialFinishes after click', 'material-finishes')
+
+    // Verify switching finish updates card text theme inside captureRoot and triggers GPU repaint.
+    await page.goto(`${baseUrl}/?scene=material-finishes`, { waitUntil: 'load' })
+    await page.waitForFunction(
+      () => {
+        const s = window.__munari?.gpuStats?.('material-finishes')
+        const card = document.querySelector('.mf-card')
+        return Boolean(s && s.renderCount > 0 && card?.getAttribute('data-finish') === 'lacquer-crimson')
+      },
+      { timeout: 20_000 },
+    )
+    const beforeSwitchRenders = await page.evaluate(() => window.__munari.gpuStats('material-finishes').renderCount)
+    await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('nav.mf-pills button')].find(
+        (el) => el.textContent?.trim() === 'Holographic foil',
+      )
+      btn?.click()
+    })
+    await page.waitForFunction(
+      (prev) => {
+        const s = window.__munari?.gpuStats?.('material-finishes')
+        const card = document.querySelector('.mf-card')
+        return Boolean(
+          card?.getAttribute('data-finish') === 'foil-holographic' &&
+            getComputedStyle(card).color === 'rgb(16, 18, 24)' &&
+            s &&
+            s.renderCount > prev &&
+            s.workClaims === 0,
+        )
+      },
+      { timeout: 10_000 },
+      beforeSwitchRenders,
+    )
+    const idleAfterFinishSwitch = await assertZeroIdle(page, 'MaterialFinishes finish switch', 'material-finishes')
+
     assert.deepEqual(threeUrls, [], `material-finishes unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `material-finishes wave3 errors: ${errors.join('; ')}`)
-    return { cardsInScene: true, bagText, savedText, idleInitial, idleAfter, zeroThreeModules: true }
+    return { cardsInScene: true, bagText, savedText, idleInitial, idleAfter, idleAfterFinishSwitch, zeroThreeModules: true }
   } finally {
     await page.close()
   }
