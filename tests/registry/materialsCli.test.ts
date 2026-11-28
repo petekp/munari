@@ -258,7 +258,7 @@ export default defineManifestMaterial({ name: 'implicit-conv', vertex, fragment 
     expect(badOpt.stderr).toContain('options.manifestImport')
   })
 
-  it('supports defineGpuMaterial, composeShades, fast source-hash check, and munari info --json', () => {
+  function setupStackedWorkspace() {
     const dir = makeTempWorkspace()
     symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'), 'dir')
     const stackedPath = join(dir, 'stackedCard.material.ts')
@@ -279,11 +279,15 @@ export default defineGpuMaterial({ name: 'stacked-card', shades: [tint, boost] }
 `,
       'utf8',
     )
+    return { dir, stackedPath, genPath: join(dir, 'stackedCard.material.gen.ts') }
+  }
+
+  it('compiles defineGpuMaterial with composeShades and passes fast and deep checks', () => {
+    const { dir, stackedPath, genPath } = setupStackedWorkspace()
 
     const compileRes = runCli(dir, ['compile', stackedPath])
     expect(compileRes.stderr).toBe('')
     expect(compileRes.status).toBe(0)
-    const genPath = join(dir, 'stackedCard.material.gen.ts')
     const genText = readFileSync(genPath, 'utf8')
     expect(genText).toContain('version: 2')
     expect(genText).toContain('// munari-body-sha256:')
@@ -292,13 +296,25 @@ export default defineGpuMaterial({ name: 'stacked-card', shades: [tint, boost] }
 
     expect(runCli(dir, ['check', stackedPath]).status).toBe(0)
     expect(runCli(dir, ['check', stackedPath, '--deep']).status).toBe(0)
+  })
+
+  it('fails fast source-hash check when generated output or source drifts', () => {
+    const { dir, stackedPath, genPath } = setupStackedWorkspace()
+
+    expect(runCli(dir, ['compile', stackedPath]).status).toBe(0)
+    const genText = readFileSync(genPath, 'utf8')
 
     writeFileSync(genPath, genText.replace('version: 2', 'version: 2 // edit'), 'utf8')
     expect(runCli(dir, ['check', stackedPath]).status).toBe(1)
 
-    expect(runCli(dir, ['compile', stackedPath]).status).toBe(0)
+    writeFileSync(genPath, genText, 'utf8')
     writeFileSync(stackedPath, `${readFileSync(stackedPath, 'utf8')}\n// src change\n`, 'utf8')
     expect(runCli(dir, ['check', stackedPath]).status).toBe(1)
+  })
+
+  it('reports structured metadata from munari info --json and supports add/check --manifest-import', () => {
+    const dir = makeTempWorkspace()
+    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'), 'dir')
 
     const infoRes = runCli(dir, ['info', '--json', '--registry', REGISTRY_DIR])
     expect(infoRes.status).toBe(0)
@@ -332,7 +348,11 @@ export default defineGpuMaterial({ name: 'stacked-card', shades: [tint, boost] }
     expect(
       runCli(customDir, ['check', 'src/materials/foil.material.ts', '--manifest-import', customImport]).status,
     ).toBe(0)
+  })
 
+  it('rejects undeclared static texture bindings and deep-checks lacquerLtc', () => {
+    const dir = makeTempWorkspace()
+    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'), 'dir')
     const badStaticPath = join(dir, 'badStatic.material.ts')
     writeFileSync(
       badStaticPath,
