@@ -1,6 +1,6 @@
-// Flight plate geometry. `corners` writes into the THREE.Vector3 tuples
+// Flight plate geometry. `corners` writes into the Vec3 tuples
 // owned by this scene.
-import * as THREE from 'three'
+import type { Vec3 } from './flightMath'
 import type { Plate } from './flightPhysicsLaw'
 
 /**
@@ -12,7 +12,7 @@ export function corners(
   plate: Plate,
   w: number,
   h: number,
-  out: [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3],
+  out: [Vec3, Vec3, Vec3, Vec3],
 ) {
   const hw = w / 2
   const hh = h / 2

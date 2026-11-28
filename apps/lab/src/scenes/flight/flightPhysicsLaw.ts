@@ -15,18 +15,18 @@
 // The lab already depends on `three`, so this scene owns its vectors and
 // quaternions directly. Core does not need a second math layer for one demo.
 
-import * as THREE from 'three'
+import { Quat, Vec3 } from './flightMath'
 
 /** A thin rectangular plate in the body's xy plane, facing +z. */
 export interface Plate {
   /** Centre of mass, world px. */
-  p: THREE.Vector3
+  p: Vec3
   /** Linear velocity, px/s. */
-  v: THREE.Vector3
+  v: Vec3
   /** Orientation. Identity = facing the camera, unrotated. */
-  q: THREE.Quaternion
+  q: Quat
   /** Angular velocity, WORLD frame, rad/s. */
-  w: THREE.Vector3
+  w: Vec3
   /** Mass. 1 for every card — the interesting ratios are all rotational. */
   m: number
   /**
@@ -37,7 +37,7 @@ export interface Plate {
    * at a top corner tips toward you before it swings sideways — it is not
    * a tuned behaviour, it is the aspect ratio.
    */
-  invI: THREE.Vector3
+  invI: Vec3
 }
 
 export function makePlate(w: number, h: number, m = 1): Plate {
@@ -45,12 +45,12 @@ export function makePlate(w: number, h: number, m = 1): Plate {
   const iyy = (m * w * w) / 12
   const izz = (m * (w * w + h * h)) / 12
   return {
-    p: new THREE.Vector3(),
-    v: new THREE.Vector3(),
-    q: new THREE.Quaternion(),
-    w: new THREE.Vector3(),
+    p: new Vec3(),
+    v: new Vec3(),
+    q: new Quat(),
+    w: new Vec3(),
     m,
-    invI: new THREE.Vector3().set(1 / ixx, 1 / iyy, 1 / izz),
+    invI: new Vec3().set(1 / ixx, 1 / iyy, 1 / izz),
   }
 }
 
@@ -101,7 +101,7 @@ export interface Grip {
 // grip is critically damped, because a hand does not ring.
 export const HAND: Grip = { ks: 1400, kd: 75, grip: 0.3, wUp: 121, cUp: 22 }
 
-const ZERO = new THREE.Vector3()
+const ZERO = new Vec3()
 
 /**
  * The physics timestep is NOT the frame timestep.
@@ -129,16 +129,16 @@ function substep(dt: number, once: (h: number) => void) {
   for (let i = 0; i < n; i++) once(h)
 }
 
-const _r = new THREE.Vector3()
-const _f = new THREE.Vector3()
-const _t = new THREE.Vector3()
-const _pointVel = new THREE.Vector3()
-const _axis = new THREE.Vector3()
-const _a = new THREE.Vector3()
-const _ang = new THREE.Vector3()
-const _qe = new THREE.Quaternion()
-const _dq = new THREE.Quaternion()
-const _qi = new THREE.Quaternion()
+const _r = new Vec3()
+const _f = new Vec3()
+const _t = new Vec3()
+const _pointVel = new Vec3()
+const _axis = new Vec3()
+const _a = new Vec3()
+const _ang = new Vec3()
+const _qe = new Quat()
+const _dq = new Quat()
+const _qi = new Quat()
 
 /**
  * One frame of "a hand at `target` is holding the plate at body-local point
@@ -153,10 +153,10 @@ const _qi = new THREE.Quaternion()
 export function stepHeld(
   plate: Plate,
   dt: number,
-  target: THREE.Vector3,
-  hold: THREE.Vector3,
-  faceTo: THREE.Quaternion,
-  handVel: THREE.Vector3 = ZERO,
+  target: Vec3,
+  hold: Vec3,
+  faceTo: Quat,
+  handVel: Vec3 = ZERO,
   g: Grip = HAND,
 ): void {
   substep(dt, (h) => heldOnce(plate, h, target, hold, faceTo, handVel, g))
@@ -165,10 +165,10 @@ export function stepHeld(
 function heldOnce(
   plate: Plate,
   dt: number,
-  target: THREE.Vector3,
-  hold: THREE.Vector3,
-  faceTo: THREE.Quaternion,
-  handVel: THREE.Vector3,
+  target: Vec3,
+  hold: Vec3,
+  faceTo: Quat,
+  handVel: Vec3,
   g: Grip,
 ) {
   // Where the grab point actually IS right now: centre + the held corner
@@ -219,7 +219,7 @@ function heldOnce(
  * term, a perfectly stable wrong answer. Fingers hold an orientation, not a
  * direction, so the error has to be one too.
  */
-function faceError(plate: Plate, faceTo: THREE.Quaternion) {
+function faceError(plate: Plate, faceTo: Quat) {
   _qe.copy(faceTo).multiply(_qi.copy(plate.q).invert())
   // q and −q are the same rotation; the one with w ≥ 0 is the short way
   // round, and taking the other is how a servo talks itself into a 350°
@@ -243,8 +243,8 @@ function faceError(plate: Plate, faceTo: THREE.Quaternion) {
 export function stepFree(
   plate: Plate,
   dt: number,
-  target: THREE.Vector3,
-  faceTo: THREE.Quaternion,
+  target: Vec3,
+  faceTo: Quat,
   ks = 300,
   kd = 33,
   wUp = 196,
@@ -256,8 +256,8 @@ export function stepFree(
 function freeOnce(
   plate: Plate,
   dt: number,
-  target: THREE.Vector3,
-  faceTo: THREE.Quaternion,
+  target: Vec3,
+  faceTo: Quat,
   ks: number,
   kd: number,
   wUp: number,
@@ -286,9 +286,9 @@ function freeOnce(
 function integrate(
   plate: Plate,
   dt: number,
-  force: THREE.Vector3,
-  torque: THREE.Vector3,
-  angAcc: THREE.Vector3,
+  force: Vec3,
+  torque: Vec3,
+  angAcc: Vec3,
 ) {
   plate.v.addScaledVector(force, dt / plate.m)
   plate.p.addScaledVector(plate.v, dt)
@@ -313,7 +313,7 @@ function integrate(
 /** Has it stopped? Both channels, because a flat card can still be spinning. */
 export function atRest(
   plate: Plate,
-  target: THREE.Vector3,
+  target: Vec3,
   posEps = 0.6,
   velEps = 8,
 ): boolean {
@@ -544,7 +544,7 @@ export const TOSS_SPIN_MAX = 7
  *
  * The caller provides the output vector so the driver can reuse it each frame.
  */
-export function tossSpin(vx: number, vy: number, out: THREE.Vector3): THREE.Vector3 {
+export function tossSpin(vx: number, vy: number, out: Vec3): Vec3 {
   const speed = Math.hypot(vx, vy)
   if (speed < 1e-6) {
     out.set(0, 0, 0)

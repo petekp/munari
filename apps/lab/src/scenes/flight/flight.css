@@ -47,6 +47,7 @@
 
 /* A deleted card stays mounted only until the page owns the pixels again.
  * Hide that page copy while the off-screen wad completes the handoff. */
+.l14-slot[data-empty='true'] .l14-card,
 .l14-slot[data-deleting] .l14-card {
   visibility: hidden;
 }

@@ -237,6 +237,61 @@ async function checkVeil(browser, baseUrl) {
   }
 }
 
+async function checkFlight(browser, baseUrl) {
+  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=flight&bare=1`)
+  try {
+    await page.waitForSelector('.l14-card[data-card="c1"]', { timeout: 10_000 })
+    await sleep(250)
+    const rest0 = await page.evaluate(() => window.__munari?.gpuStats?.('flight')?.renderCount ?? 0)
+    await sleep(300)
+    const rest1 = await page.evaluate(() => window.__munari?.gpuStats?.('flight')?.renderCount ?? 0)
+    assert.equal(rest1, rest0, `Flight rendered while resting: ${rest0} -> ${rest1}`)
+
+    const { from, to } = await page.evaluate(() => {
+      const card = document.querySelector('.l14-card[data-card="c1"]')?.getBoundingClientRect()
+      const todayCol = document.querySelector('.l14-col[data-col="today"]')?.getBoundingClientRect()
+      if (!card || !todayCol) return { from: null, to: null }
+      return {
+        from: { x: Math.round(card.left + card.width * 0.4), y: Math.round(card.top + 30) },
+        to: { x: Math.round(todayCol.left + todayCol.width * 0.5), y: Math.round(todayCol.top + 120) },
+      }
+    })
+    assert.ok(from && to, 'Expected queue card c1 and today column')
+
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.waitForFunction(() => Boolean(window.__flight?.flight.current), { timeout: 5_000 })
+    await page.mouse.move(to.x, to.y, { steps: 10 })
+    await page.waitForFunction(
+      () => {
+        const f = window.__flight?.flight.current
+        const s = window.__munari?.gpuStats?.('flight')
+        return Boolean(f && f.plate.p.z > 20 && s && s.renderCount > 0)
+      },
+      { timeout: 10_000 },
+    )
+    await page.mouse.up()
+    await page.waitForFunction(() => !window.__flight, { timeout: 10_000 })
+
+    const movedToToday = await page.evaluate(() =>
+      Boolean(document.querySelector('.l14-col[data-col="today"] .l14-card[data-card="c1"]')),
+    )
+    assert.equal(movedToToday, true, 'Expected dragged card c1 to land in Today column')
+    const idleAfterDrop = await assertZeroIdle(page, 'Flight settled', 'flight')
+
+    await page.click('.l14-card[data-card="c9"] .l14-del')
+    await page.waitForFunction(() => !window.__flight && document.querySelectorAll('.l14-slot').length === 8, {
+      timeout: 10_000,
+    })
+
+    assert.deepEqual(threeUrls, [], `flight unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
+    assert.deepEqual(errors, [], `flight wave3 errors: ${errors.join('; ')}`)
+    return { movedToToday, remainingSlots: 8, idleAfterDrop, zeroThreeModules: true }
+  } finally {
+    await page.close()
+  }
+}
+
 let server
 let browser
 const deadline = setTimeout(() => {
@@ -272,8 +327,9 @@ try {
   const candidateCopy = await checkCandidateCopy(browser, baseUrl)
   const selection = await checkSelection(browser, baseUrl)
   const veil = await checkVeil(browser, baseUrl)
+  const flight = await checkFlight(browser, baseUrl)
   console.log(
-    JSON.stringify({ gate: 'gpu-wave3', dpr: DPR, materialFinishes, materialFinishesGlass, candidateCopy, selection, veil }, null, 2),
+    JSON.stringify({ gate: 'gpu-wave3', dpr: DPR, materialFinishes, materialFinishesGlass, candidateCopy, selection, veil, flight }, null, 2),
   )
 } finally {
   clearTimeout(deadline)

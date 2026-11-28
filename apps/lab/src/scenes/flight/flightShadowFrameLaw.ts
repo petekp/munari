@@ -1,9 +1,9 @@
 // Flight's shadow quad — geometry and shader uniforms built from ONE
 // computation so they can't disagree.
 //
-// The input can use Vector2 or Vector3 because only x and y are read.
+// The input can use Vec2 or Vec3 because only x and y are read.
 
-import * as THREE from 'three'
+import { Vec2 } from './flightMath'
 
 interface Point2 {
   readonly x: number
@@ -35,16 +35,16 @@ interface Point2 {
  * measured layers assume.
  */
 export interface ShadowFrame {
-  verts: [THREE.Vector2, THREE.Vector2, THREE.Vector2, THREE.Vector2]
-  quadHalf: THREE.Vector2
-  cardHalf: THREE.Vector2
+  verts: [Vec2, Vec2, Vec2, Vec2]
+  quadHalf: Vec2
+  cardHalf: Vec2
 }
 
 export function makeShadowFrame(): ShadowFrame {
   return {
-    verts: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()],
-    quadHalf: new THREE.Vector2(1, 1),
-    cardHalf: new THREE.Vector2(1, 1),
+    verts: [new Vec2(), new Vec2(), new Vec2(), new Vec2()],
+    quadHalf: new Vec2(1, 1),
+    cardHalf: new Vec2(1, 1),
   }
 }
 

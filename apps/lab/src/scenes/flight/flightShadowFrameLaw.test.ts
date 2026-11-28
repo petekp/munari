@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import * as THREE from 'three'
+import { Vec3 } from './flightMath'
 import { makeShadowFrame, shadowQuadFrame } from './flightShadowFrameLaw'
 
 describe('shadow quad frame — the mapping never lies', () => {
-  type Corners = [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3]
+  type Corners = [Vec3, Vec3, Vec3, Vec3]
   const rect = (w: number, h: number, cx = 0, cy = 0): Corners => [
-    new THREE.Vector3(cx - w / 2, cy + h / 2, 0), // TL
-    new THREE.Vector3(cx + w / 2, cy + h / 2, 0), // TR
-    new THREE.Vector3(cx + w / 2, cy - h / 2, 0), // BR
-    new THREE.Vector3(cx - w / 2, cy - h / 2, 0), // BL
+    new Vec3(cx - w / 2, cy + h / 2, 0), // TL
+    new Vec3(cx + w / 2, cy + h / 2, 0), // TR
+    new Vec3(cx + w / 2, cy - h / 2, 0), // BR
+    new Vec3(cx - w / 2, cy - h / 2, 0), // BL
   ]
 
   it('at rest the quad reaches the FULL margin past every edge', () => {

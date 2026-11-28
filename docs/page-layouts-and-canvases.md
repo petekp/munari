@@ -82,6 +82,4 @@ at 60 Hz in headless Chrome. By that estimate a 120 Hz budget of 8.3 ms would
 be exceeded, which is unmeasured. Give a heavy mesh a no-op `raycast` and add a low-poly proxy that
 blocks in its place.
 [Review notes](https://github.com/petekp/munari/blob/main/apps/lab/src/scenes/review-notes/ReviewNotesTeapot.tsx)
-wraps its notes around that teapot, and
-[Flight](https://github.com/petekp/munari/blob/main/apps/lab/src/scenes/flight/FlightCardShadow.tsx)
-gives its card shadow a no-op `raycast`.
+wraps its notes around that teapot.
