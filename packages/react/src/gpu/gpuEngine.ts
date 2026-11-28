@@ -49,6 +49,110 @@ export function buildSurfaceMaterial(
   return createManifestMaterial(renderer, unlitSurfaceManifest)
 }
 
+function createSwappingMaterial<TUniforms>(
+  current: GpuMaterial,
+  next: GpuMaterial,
+  onReady: () => void,
+): GpuMaterial & { setUniforms?: (values: TUniforms) => void } {
+  let active = current
+  let pending: GpuMaterial | null = next
+  let disposed = false
+  let hasQueued = false
+  let queuedValues: TUniforms | undefined
+
+  const ready = next.ready.then(
+    () => {
+      if (disposed) return
+      pending = null
+      if (hasQueued && queuedValues !== undefined && isManifestMaterial<TUniforms>(next)) {
+        next.setUniforms(queuedValues)
+        hasQueued = false
+        queuedValues = undefined
+      }
+      const prev = active
+      active = next
+      prev.dispose()
+      onReady()
+    },
+    () => {
+      if (disposed) return
+      pending = null
+      next.dispose()
+    },
+  )
+
+  return {
+    ready,
+    isReady: () => active.isReady(),
+    isPending: () => pending !== null,
+    get usesDynamicFrameOffset() {
+      return active.usesDynamicFrameOffset
+    },
+    get needsBackdrop() {
+      return active.needsBackdrop
+    },
+    get extraLocations() {
+      return active.extraLocations
+    },
+    setUniforms(values: TUniforms) {
+      if (pending) {
+        hasQueued = true
+        queuedValues = values
+      }
+      if (isManifestMaterial<TUniforms>(active)) active.setUniforms(values)
+    },
+    writeCustomUniforms: (data) => active.writeCustomUniforms(data),
+    ensureBindGroup: (view, sampler) => active.ensureBindGroup(view, sampler),
+    extraBindGroups: () => active.extraBindGroups?.() ?? [],
+    pipelineFor: (colorWrite) => active.pipelineFor(colorWrite),
+    updateFrameUniforms: (mvp, modelWorld, size, radii) => active.updateFrameUniforms(mvp, modelWorld, size, radii),
+    dispose() {
+      disposed = true
+      active.dispose()
+      pending?.dispose()
+      pending = null
+    },
+  }
+}
+
+function updateExistingMaterial<TUniforms>(
+  curMat: GpuMaterial,
+  finish: SurfaceFinish | undefined,
+  uniforms: TUniforms | undefined,
+): void {
+  if (finish && isFinishMaterial(curMat)) curMat.updateFinish(finish)
+  else if (!finish && uniforms !== undefined && isManifestMaterial<TUniforms>(curMat)) curMat.setUniforms(uniforms)
+}
+
+function createNewMaterialSlot<TUniforms>(
+  renderer: GpuRenderer,
+  curMat: GpuMaterial | null,
+  finish: SurfaceFinish | undefined,
+  finishMod: FinishModule | null,
+  effectiveFactory: GpuMaterialFactory | undefined,
+  uniforms: TUniforms | undefined,
+  invalidate: () => void,
+): SyncedMaterialSlot {
+  const isFin = Boolean(finish)
+  const keepCur = Boolean(curMat?.isReady() && !isFin && effectiveFactory)
+  if (!keepCur) curMat?.dispose()
+  const nextMat = buildSurfaceMaterial(renderer, finish, finishMod, effectiveFactory, invalidate)
+  const nextActive: ActiveMaterialSlot | null = nextMat ? { isFinish: isFin, factory: effectiveFactory } : null
+  if (!nextMat) {
+    if (keepCur) curMat?.dispose()
+    invalidate()
+    return { mat: null, active: null }
+  }
+  if (uniforms !== undefined && isManifestMaterial<TUniforms>(nextMat)) nextMat.setUniforms(uniforms)
+  if (keepCur && curMat && !nextMat.isReady()) {
+    invalidate()
+    return { mat: createSwappingMaterial<TUniforms>(curMat, nextMat, invalidate), active: nextActive }
+  }
+  void nextMat.ready.then(invalidate, () => {})
+  invalidate()
+  return { mat: nextMat, active: nextActive }
+}
+
 /** Reconciles a Surface's material slot on prop/finish/uniform changes without leaking pipelines. */
 export function syncSurfaceMaterialSlot<TUniforms>(params: {
   readonly renderer: GpuRenderer
@@ -65,25 +169,11 @@ export function syncSurfaceMaterialSlot<TUniforms>(params: {
   const kindChanged =
     !curMat || !active || active.isFinish !== isFin || (!isFin && active.factory !== effectiveFactory)
   if (!kindChanged && curMat) {
-    if (finish && isFinishMaterial(curMat)) {
-      curMat.updateFinish(finish)
-    } else if (!isFin && uniforms !== undefined && isManifestMaterial<TUniforms>(curMat)) {
-      curMat.setUniforms(uniforms)
-    }
+    updateExistingMaterial(curMat, finish, uniforms)
     invalidate()
     return { mat: curMat, active }
   }
-  curMat?.dispose()
-  const nextMat = buildSurfaceMaterial(renderer, finish, finishMod, effectiveFactory, invalidate)
-  const nextActive: ActiveMaterialSlot | null = nextMat
-    ? { isFinish: isFin, factory: effectiveFactory }
-    : null
-  if (nextMat) {
-    if (uniforms !== undefined && isManifestMaterial<TUniforms>(nextMat)) nextMat.setUniforms(uniforms)
-    void nextMat.ready.then(invalidate, () => {})
-  }
-  invalidate()
-  return { mat: nextMat, active: nextActive }
+  return createNewMaterialSlot(renderer, curMat, finish, finishMod, effectiveFactory, uniforms, invalidate)
 }
 
 export type GpuEngine = typeof import('./gpuEngine')

@@ -468,6 +468,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
 export interface GpuMaterial {
   readonly ready: Promise<void>
   readonly isReady: () => boolean
+  readonly isPending?: () => boolean
   readonly usesDynamicFrameOffset?: boolean
   readonly needsBackdrop?: boolean
   readonly extraLocations?: readonly number[]

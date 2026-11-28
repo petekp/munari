@@ -355,6 +355,14 @@ function verifyStaticTextureBindings(def, wgsl) {
   }
 }
 
+function verifyColorSpaceContract(def, wgsl) {
+  if (def.sampleViewFormat === 'rgba8unorm-srgb' && /\bsampleSurfaceLinear\s*\(/.test(wgsl)) {
+    throw new Error(
+      `${def.name}: sampleViewFormat 'rgba8unorm-srgb' already decodes sRGB to linear in hardware; do not combine it with sampleSurfaceLinear() (which applies software srgbEotf() a second time). Use sampleViewFormat: 'rgba8unorm' with sampleSurfaceLinear(), or sampleSurface() with 'rgba8unorm-srgb'.`,
+    )
+  }
+}
+
 export async function generateMaterialSource(absPath, options = {}) {
   const manifestImport = resolveManifestImport(absPath, options)
   installWebGpuNodeGlobals()
@@ -370,6 +378,7 @@ export async function generateMaterialSource(absPath, options = {}) {
   const wgsl = shaders[0]
   assert.ok(wgsl && wgsl.includes('@group(0)'), `${def.name}: resolved WGSL did not bind @group(0) surfaceLayout`)
   verifyStaticTextureBindings(def, wgsl)
+  verifyColorSpaceContract(def, wgsl)
   const { vertexEntry, fragmentEntry } = extractEntryPoints(wgsl)
   const aliasName = `${pascalName(def.name)}Uniforms`
   const { uniformBlock, valuesTypeDef, valuesTypeRef, helperPrefix, uniformBytes } = formatUniformSection(

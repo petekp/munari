@@ -372,6 +372,29 @@ export default defineGpuMaterial({ name: 'bad-static', staticTextures: LTC_STATI
     expect(badStaticCompile.stderr).toContain('WGSL missing @group(1) @binding(2)')
 
     expect(runCli(ROOT, ['check', '--deep', 'registry/materials/lacquerLtc.material.ts']).status).toBe(0)
+
+    const doubleEotfPath = join(dir, 'doubleEotf.material.ts')
+    writeFileSync(
+      doubleEotfPath,
+      `import tgpu from 'typegpu'
+import * as d from 'typegpu/data'
+import { defineManifestMaterial, encodeSurfaceOutput, sampleSurfaceLinear, surfaceLayout } from '@petepetrash/munari-cli/author'
+const vertex = tgpu.vertexFn({ in: { position: d.location(0, d.vec3f), uv: d.location(1, d.vec2f) }, out: { pos: d.builtin.position, uv: d.vec2f } })((input) => {
+  'use gpu'
+  return { pos: surfaceLayout.$.frame.mvp.mul(d.vec4f(input.position, 1.0)), uv: input.uv }
+})
+const fragment = tgpu.fragmentFn({ in: { uv: d.vec2f }, out: d.vec4f })((input) => {
+  'use gpu'
+  const c = sampleSurfaceLinear(input.uv)
+  return encodeSurfaceOutput(c.rgb, c.a, input.uv)
+})
+export default defineManifestMaterial({ name: 'double-eotf', sampleViewFormat: 'rgba8unorm-srgb', vertex, fragment })
+`,
+      'utf8',
+    )
+    const doubleEotfCompile = runCli(dir, ['compile', doubleEotfPath])
+    expect(doubleEotfCompile.status).toBe(1)
+    expect(doubleEotfCompile.stderr).toContain("sampleViewFormat 'rgba8unorm-srgb'")
   })
 
   it('ships a concise SKILL.md whose cited symbols and CLI subcommands exist', () => {

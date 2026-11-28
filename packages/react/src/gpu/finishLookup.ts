@@ -189,7 +189,10 @@ export function createGpuFinishMaterial(
       .catch((err) => {
         if (nextMat) nextMat.dispose()
         if (pending === nextMat) pending = null
-        if (!disposed && targetKey === key) throw err
+        if (!disposed && targetKey === key) {
+          targetKey = activeKey
+          throw err
+        }
       })
   }
 
@@ -201,6 +204,7 @@ export function createGpuFinishMaterial(
   return {
     ready,
     isReady: () => Boolean(active?.isReady()),
+    isPending: () => !disposed && targetKey !== activeKey,
     usesDynamicFrameOffset: true,
     get needsBackdrop() {
       return Boolean(active?.needsBackdrop)

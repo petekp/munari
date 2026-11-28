@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CachedPipelines, GpuRenderer } from './gpuGeometry'
 import { createDynamicManifestDriver, createGpuDataTexture } from './dynamicTextures'
 import type { MaterialManifest } from './manifest'
+import { isManifestMaterial } from './surfaceDom'
 
 function asGpu<T>(partial: Partial<T>): T {
   // SAFETY: test double implements only the WebGPU members exercised by dynamicTextures tests.
@@ -11,6 +12,7 @@ function asGpu<T>(partial: Partial<T>): T {
 function stubRenderer() {
   const createdTextures: { width: number; height: number; format: GPUTextureFormat; destroyed: boolean }[] = []
   const writes: { width: number; height: number; bytesPerRow: number; len: number }[] = []
+  const bufferWrites: number[][] = []
   const bindGroupLayouts: GPUBindGroupLayoutEntry[][] = []
   const bindGroups: GPUBindGroupEntry[][] = []
   const disposeHandlers: (() => void)[] = []
@@ -45,7 +47,9 @@ function stubRenderer() {
     createShaderModule: () => asGpu<GPUShaderModule>({}),
     createRenderPipelineAsync: async () => asGpu<GPURenderPipeline>({}),
     queue: asGpu<GPUQueue>({
-      writeBuffer() {},
+      writeBuffer(_buf: GPUBuffer, _off: number, data: AllowSharedBufferSource) {
+        if (data instanceof ArrayBuffer) bufferWrites.push([...new Uint8Array(data)])
+      },
       writeTexture(_dst: GPUTexelCopyTextureInfo, data: AllowSharedBufferSource, layout: GPUTexelCopyBufferLayout, size: GPUExtent3D | Iterable<number>) {
         const s = Array.isArray(size) ? size : [...(Symbol.iterator in size ? size : [1, 1])]
         const viewLen = ArrayBuffer.isView(data) ? data.byteLength : data.byteLength
@@ -91,7 +95,7 @@ function stubRenderer() {
     },
   })
 
-  return { renderer, createdTextures, writes, bindGroupLayouts, bindGroups }
+  return { renderer, createdTextures, writes, bufferWrites, bindGroupLayouts, bindGroups }
 }
 
 describe('dynamicTextures', () => {
@@ -136,6 +140,13 @@ describe('dynamicTextures', () => {
       { textureBinding: 2, samplerBinding: 1, getView: () => currentView },
     ])
     const mat = driver.factory.create(stub.renderer)
+    expect(isManifestMaterial(mat)).toBe(true)
+    if (isManifestMaterial<{ readonly v: number }>(mat)) {
+      mat.setUniforms({ v: 42 })
+    }
+    const lastWrite = stub.bufferWrites[stub.bufferWrites.length - 1] ?? []
+    expect(lastWrite.length).toBeGreaterThan(0)
+    expect(new DataView(new Uint8Array(lastWrite).buffer).getFloat32(0, true)).toBe(42)
     const firstGroups = mat.extraBindGroups?.()
     expect(firstGroups?.length).toBe(1)
     expect(stub.bindGroupLayouts[0]?.map((e) => e.binding)).toEqual([0, 1, 2])

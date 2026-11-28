@@ -337,16 +337,20 @@ describe('MaterialManifest runtime', () => {
     // Switch A -> B -> A while B is still loading: returning to A cancels B so B never replaces A.
     const countBeforeRace = writes.length
     handle.updateFinish(glassFinish)
+    expect(handle.isPending?.()).toBe(true)
     handle.updateFinish({ color: '#800000', roughness: 0.6 })
     await new Promise((r) => setTimeout(r, 0))
+    expect(handle.isPending?.()).toBe(false)
     expect(variantSwaps).toBe(1)
     expect(handle.needsBackdrop).toBe(false)
     expect(writes.length).toBeGreaterThan(countBeforeRace)
 
     const prevPipe = handle.pipelineFor(true)
     handle.updateFinish(glassFinish)
+    expect(handle.isPending?.()).toBe(true)
     expect(handle.pipelineFor(true)).toBe(prevPipe)
     await swapDone
+    expect(handle.isPending?.()).toBe(false)
     expect(handle.needsBackdrop).toBe(true)
     expect(renderer.prepareBackdropBlur).toHaveBeenCalledTimes(2)
     handle.dispose()

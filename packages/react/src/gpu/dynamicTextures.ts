@@ -252,12 +252,19 @@ export function createDynamicManifestDriver<TValues>(
         return cachedGroup1 ? [cachedGroup1] : []
       }
 
-      const mat: GpuMaterial = {
+      const writeUniformValues = (values: TValues) => {
+        if (!customSpec || !staging || !stagingView || !customBuffer) return
+        customSpec.pack(values, stagingView, 0)
+        device.queue.writeBuffer(customBuffer, 0, staging)
+      }
+
+      const mat: GpuMaterial & { setUniforms(values: TValues): void } = {
         ready,
         isReady: () => built,
         usesDynamicFrameOffset: true,
         needsBackdrop: Boolean(manifest.needsBackdrop),
         extraLocations,
+        setUniforms: writeUniformValues,
         writeCustomUniforms() {},
         updateFrameUniforms() {},
         ensureBindGroup(view, sampler) {
@@ -288,11 +295,7 @@ export function createDynamicManifestDriver<TValues>(
           cachedGroup1 = null
         },
       }
-      writers.set(mat, (values: TValues) => {
-        if (!customSpec || !staging || !stagingView || !customBuffer) return
-        customSpec.pack(values, stagingView, 0)
-        device.queue.writeBuffer(customBuffer, 0, staging)
-      })
+      writers.set(mat, writeUniformValues)
       return mat
     },
   }

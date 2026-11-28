@@ -106,30 +106,19 @@ export function Surface<TUniforms = Record<string, never>>({
   const poseRef = useRef<SurfacePose>({ x: 0, y: 0, z: 0 })
   const holdStateRef = useRef<{ placeholder: HTMLElement | null; heldMotion: Animation[] }>({ placeholder: null, heldMotion: [] })
   const bodyColor = finish?.color ?? null
-  const presenterKey = surfaceId
 
-  const setFrameClaim = useCallback(
-    (active: boolean) => {
-      if (active && !frameClaimRef.current) {
-        frameClaimRef.current = host.claimWork()
-      } else if (!active && frameClaimRef.current) {
-        frameClaimRef.current()
-        frameClaimRef.current = null
-      }
-    },
-    [host],
-  )
+  const setFrameClaim = useCallback((active: boolean) => {
+    if (active && !frameClaimRef.current) frameClaimRef.current = host.claimWork()
+    else if (!active && frameClaimRef.current) { frameClaimRef.current(); frameClaimRef.current = null }
+  }, [host])
 
   const reconcileWorkClaim = useCallback(() => {
-    const crossing = crossingRef.current
-    const moving = crossing.phase === 'lifting' || crossing.phase === 'landing' || (crossing.phase === 'gl' && crossing.ramp < 1)
-    const needsWork = moving || uploadStateRef.current.extraUploads > 0
-    if (needsWork && !workClaimRef.current) {
-      workClaimRef.current = host.claimWork()
-    } else if (!needsWork && workClaimRef.current) {
-      workClaimRef.current()
-      workClaimRef.current = null
-    }
+    const c = crossingRef.current
+    const moving = c.phase === 'lifting' || c.phase === 'landing' || (c.phase === 'gl' && c.ramp < 1)
+    const busy = Boolean(matRef.current && (!matRef.current.isReady() || matRef.current.isPending?.()))
+    const needsWork = moving || uploadStateRef.current.extraUploads > 0 || busy
+    if (needsWork && !workClaimRef.current) workClaimRef.current = host.claimWork()
+    else if (!needsWork && workClaimRef.current) { workClaimRef.current(); workClaimRef.current = null }
   }, [host])
 
   const syncDomHold = useCallback(() => {
@@ -158,17 +147,12 @@ export function Surface<TUniforms = Record<string, never>>({
 
   useLayoutEffect(() => {
     if (Object.is(prevRefreshKeyRef.current, refreshKey)) return
-    prevRefreshKeyRef.current = refreshKey
-    sourceRef.current?.repaint({ immediate: true })
+    prevRefreshKeyRef.current = refreshKey; sourceRef.current?.repaint({ immediate: true })
   }, [refreshKey])
 
   useLayoutEffect(() => {
     if (refresh === 'manual' || effectiveLive) return
-    return observeSurfaceMutations(
-      liveRoot,
-      () => !exclusive || crossingDraws(crossingRef.current.phase).gl,
-      () => sourceRef.current?.repaint({ immediate: true }),
-    )
+    return observeSurfaceMutations(liveRoot, () => !exclusive || crossingDraws(crossingRef.current.phase).gl, () => sourceRef.current?.repaint({ immediate: true }))
   }, [liveRoot, refresh, effectiveLive, exclusive])
 
   useLayoutEffect(() => {
@@ -191,7 +175,8 @@ export function Surface<TUniforms = Record<string, never>>({
     })
     matRef.current = next.mat
     activeMatRef.current = next.active
-  }, [host, finish, finishMod, materialFactory, materialProp, uniforms])
+    reconcileWorkClaim()
+  }, [host, finish, finishMod, materialFactory, materialProp, uniforms, reconcileWorkClaim])
 
   useLayoutEffect(() => {
     const renderer = host.renderer
@@ -259,7 +244,7 @@ export function Surface<TUniforms = Record<string, never>>({
     const token = tokenSeq++
     identityRef.current = surfaceAcquire(identityRef.current, token)
     const acquiredEpoch = identityRef.current.epoch
-    readinessRef.current = readinessRegister(readinessRef.current, presenterKey)
+    readinessRef.current = readinessRegister(readinessRef.current, surfaceId)
 
     const clearGpu = () => {
       disposeSurfaceGpuSlots({
@@ -328,14 +313,15 @@ export function Surface<TUniforms = Record<string, never>>({
           engine, onFrame: onFrameRef.current, setFrameClaim,
           onPassComplete(receipt) {
             const nextState = advanceSurfacePass({
-              receipt, tex, identity: identityRef.current, acquiredEpoch, presenterKey,
+              receipt, tex, identity: identityRef.current, acquiredEpoch, presenterKey: surfaceId,
               askRead: askReadRef.current, dtMs, crossing: crossingRef.current,
               readiness: readinessRef.current, crossingFrameFn: crossingFrame,
             })
-            if (!nextState) return
-            readinessRef.current = nextState.readiness
-            crossingRef.current = nextState.crossing
-            syncDomHoldRef.current()
+            if (nextState) {
+              readinessRef.current = nextState.readiness
+              crossingRef.current = nextState.crossing
+              syncDomHoldRef.current()
+            }
             reconcileWorkClaim()
           },
         })
@@ -350,7 +336,7 @@ export function Surface<TUniforms = Record<string, never>>({
       workClaimRef.current?.()
       workClaimRef.current = null
       setFrameClaim(false)
-      readinessRef.current = readinessUnregister(readinessRef.current, presenterKey)
+      readinessRef.current = readinessUnregister(readinessRef.current, surfaceId)
       identityRef.current = surfaceRelease(identityRef.current, token)
       clearGpu()
       source?.dispose()
