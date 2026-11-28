@@ -24,19 +24,11 @@ output. Preserve both distinctions when resolving a conflict.
 | Animate an app update behind a capture | [Element capture](element-capture.md#run-an-update-behind-a-capture), [capture transitions](transition-api.md), [decision #77](decisions/handoff.md#77) | Built; the effect hook is provisional |
 | Find the owner, control and relevant check | [Agent operating guide](agent-workflow.md) | Current workflow |
 | Understand how the abstractions fit | [System model](system-model.md), [glossary](../CONTEXT.md) | Current model and constraints |
-| Improve the public React authoring interface | [React API improvement plan](react-api-improvement-plan.md) | Partially shipped (SurfaceCanvas, SurfaceStatus, handles/callbacks in v0.4.x); remaining items proposed |
+| Improve the public React authoring interface | [React API improvement plan](react-api-improvement-plan.md) | Superseded (pointer to current guides & Git history) |
 | WebGPU renderer, TSL materials, and fallback | [Decision #69](decisions/renderer.md#69) (with #70–#74) | Shipped in v0.4.0 (`WebGPURenderer` + TSL node materials, WebGL 2 fallback) |
-| GPU runtime (`/gpu`), registry behaviors & agent roadmap | [GPU roadmap](gpu-roadmap.md) | M0 complete; M0.5 in progress; M1–M5 unbuilt plans |
+| GPU runtime (`/gpu`), registry behaviors & agent roadmap | [GPU roadmap](gpu-roadmap.md) | M0–M5 & Wave 3A–3E complete; remaining demos & presets tracked |
 | Build the next agent-facing capability | [Agent system plan](agent-system-plan.md) | Work in progress; unbuilt stages are explicit |
-| Review earlier performance findings | [Performance audit](performance-audit.md) | Assessment of 2026-09-26; each remedy is unbuilt unless its finding says otherwise |
-| Diagnose capture and GPU costs | [Performance diagnosis](performance-diagnosis.md) | 2026-10-14 diagnosis; capture optimizations are linked below |
-| Review the first-edit capture experiment | [Full capture input reuse](full-capture-input-reuse.md) | Rejected; CPU typing gains did not pass GPU tail checks |
-| Review input-window pacing experiments | [Input capture pacing](input-capture-pacing.md) | Rejected; shorter input pacing added extra captures |
-| Review clone-removal experiments | [Capture spike report](svg-splitting-performance.md) | Rejected; production typing or submission regressions remained |
-| Review snapDOM optimization summary | [Performance optimization](performance-optimization.md) | Implemented summary across font, style, and input-region passes |
-| Check full SVG capture performance | [Full-capture report](full-capture-performance.md) | Implemented; CPU background reuse, production benchmarks and exact-pixel evidence |
-| Check serialized-style caching | [Style-cache report](style-cache-performance.md) | Implemented; production benchmarks and exact-pixel evidence |
-| Check snapDOM input region performance | [Incremental capture report](incremental-capture.md) | Implementation and local benchmark evidence |
+| Diagnose capture and GPU costs | [Performance diagnosis](performance-diagnosis.md) | Baseline diagnosis and implemented capture optimizations (direct decode, background reuse, style cache) |
 | Add automatic canvas refresh without idle polling | [Automatic canvas refresh spec](automatic-canvas-refresh-spec.md) | Proposed, unbuilt; browser and pixel-lifetime gates are explicit |
 | Report when components first show complete content on load | [Loading spec](loading-spec.md) | Proposed, unbuilt; names and policy settled |
 | Add snapDOM as a second capture engine | [Decision #60](decisions/capture.md#60) (with #61–#64) | Shipped 2026-09-10; completed plan archived in Git history |

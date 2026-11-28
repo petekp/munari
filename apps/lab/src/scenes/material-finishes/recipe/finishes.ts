@@ -15,7 +15,7 @@
 // open_pbr_velvet and StandardSurface/standard_surface_plastic,
 // standard_surface_velvet, standard_surface_metal_brushed. Body colors,
 // edge widths and detail values are by eye, unmeasured; every preset was
-// tuned under SurfaceCanvas's studio lighting (docs/materials-api/lighting.md).
+// tuned under SurfaceCanvas's studio lighting (docs/decisions/renderer.md #79).
 //
 // OpenPBR reads a coated base's specular IOR relative to the coat, so a
 // base whose IOR matches its coat reflects nothing at that interface. three

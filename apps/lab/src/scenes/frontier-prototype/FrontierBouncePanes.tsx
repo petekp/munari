@@ -1,7 +1,7 @@
 // Semantic HTML subtrees for Variant 05 (Lateral light bounce):
-// - Left reflective navigation sidebar (`<Surface.HTML>` #1)
-// - Top reflective path & finish bar (`<Surface.HTML>` #2)
-// - Right reflective inspector pane (`<Surface.HTML>` #3)
+// - Left reflective navigation sidebar (`<Surface>` #1)
+// - Top reflective path & finish bar (`<Surface>` #2)
+// - Right reflective inspector pane (`<Surface>` #3)
 // - Native center-stage draggable emitter specimens + Finder gallery filmstrip
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'

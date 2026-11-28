@@ -15,8 +15,7 @@ interface SerializedStyle {
   readonly serialized: string
 }
 
-// Controls' focus ring extends four CSS pixels; root clipping preserves its
-// background at that margin (docs/incremental-capture.md).
+// 4 CSS px focus-ring margin (docs/performance-diagnosis.md).
 const REGION_PADDING = 4
 // CPU capture includes one extra CSS pixel beyond the measured focus ring (decisions.md #62).
 const CPU_REGION_PADDING = REGION_PADDING + 1

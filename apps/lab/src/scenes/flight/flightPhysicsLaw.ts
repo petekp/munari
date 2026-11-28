@@ -11,9 +11,6 @@
 // where the hand is and where the mass is. That is a torque, and a torque
 // needs an orientation to act on. The whole feel of the lab is in the two
 // lines that turn `r × F` into angular acceleration.
-//
-// The lab already depends on `three`, so this scene owns its vectors and
-// quaternions directly. Core does not need a second math layer for one demo.
 
 import { Quat, Vec3 } from './flightMath'
 

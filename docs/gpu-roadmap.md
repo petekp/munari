@@ -2,7 +2,7 @@
 
 Architecture, milestones, and lab migration plan for `@petepetrash/munari/gpu`, copyable `registry/` modules, and the `@petepetrash/munari-cli` toolchain.
 
-> **Status note:** **M0** (`edb501c`), **M0.5** (`c43913a`), **M1**, **M2**, **M3** (`6fd00ad`), **M4** (`cbc99cc`), **M5** (`29620c4`), **Payload Optimization** (`2bbecf5`), and **Wave 2 Clean Migrations** (`Slider`, `Fisheye`, `Tear-off planner`) are **Complete**. Do not infer unbuilt runtime APIs from future notes (`AGENTS.md`).
+> **Status note:** **M0** (`edb501c`), **M0.5** (`c43913a`), **M1**, **M2**, **M3** (`6fd00ad`), **M4** (`cbc99cc`), **M5** (`29620c4`), **Payload Optimization** (`2bbecf5`), **Wave 2** (`Slider`, `Fisheye`, `Tear-off planner`), and **Wave 3A–3E** (`Material Finishes`, `Candidates/Copy`, `Selection`, `Veil`, `Flight`, `Frontier/Bounce`, `Distortion Wave`, `Refraction`, plus lazy `dynamicTextures.ts` `@group(1)` seam) are **Complete**. Do not infer unbuilt runtime APIs from future notes (`AGENTS.md`).
 
 ---
 
@@ -49,6 +49,9 @@ Munari brings a **Core Animation-like layer model** to retained web DOM while ke
   - `Slider` (`sliderLens.material.gen.ts` + UV-change-guarded post-render `syncHover()` in `gpuPointerGate.ts`): `gate:slider-drag` (`8/8` trials) + `gate:gpu-wave2` (`0` Three modules, `0` idle renders).
   - `Fisheye` (`fisheyeLens.material.gen.ts`): `gate:fisheye-pointer` (`11/11` trials incl. live fixed-point hover & click) + `gate:gpu-wave2` (`0` Three modules, `0` idle renders).
   - `Tear-off planner` (`tearPlannerSheet.material.gen.ts` with `@builtin(front_facing)` + `tearPlannerDropShadow.material.gen.ts`): `gate:gpu-wave2` (`0` Three modules, `0` idle renders, live DOM input carried to Tuesday on tear).
-- **Remaining on Three.js (`.`) for conformance-gate / primitive coverage:**
-  - `Selection`, `Postcard`, `Plume`, `Genie`, standalone `Flight`: retained on `.` / `@react-three/fiber` because they back ~15 Three.js-coupled acceptance gates (`window.__r3f`, `capture-cost`, `api-all-demos/gestures`, `postcard*`, `plume`, `genie-drain/*`, `lab-interactions`) or require `/gpu` primitives not yet built (custom quad-grid buffers, offscreen transition atlas, video `FrameSurface`).
-- **Stay on Three.js (`.`) permanently (true 3D camera/meshes/volumetrics):** `light`, `marble-hand`, `knobs`, `logo`, `review-notes`, `cutaway-prototype`, `distortion-wave`, `glass`.
+- **Wave 3A–3E Complete on `@petepetrash/munari/gpu` (`zero Three.js`, gated in `gate:gpu-wave3`):**
+  `Material Finishes` (+ `glass` backdrop), `Candidates/Copy`, `Selection`, `Veil`, `Flight` (standalone drag/throw/crumple), `Frontier/Bounce` (sibling emitter `@group(1)` bounce), `Distortion Wave` (paired snapshot transition), and `Refraction` (two-document GPU drop + CPU spread/hollow fields).
+- **Held back / remaining on Three.js (`.`) for review & primitive/gate work:**
+  - `Genie`, `Logo`: coupled to Three/TSL CI regex transforms (`gate:genie-pose-flash`, `gate:shaders`); `gpu-studio` already demonstrates `/gpu` `genieWarp`.
+  - `Plume`: waiting on instanced particle drawing in `webgpu.ts`.
+  - See [Demo effects & shaders catalog](demo-effects-catalog.md) for shader breakdowns and preset promotion candidates.

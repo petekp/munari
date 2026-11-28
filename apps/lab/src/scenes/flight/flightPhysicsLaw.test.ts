@@ -10,10 +10,6 @@
 // is a theorem, the rendered bend is zero at the swap by construction,
 // the bend must be VISIBLE at real hand speeds (a perceptual floor),
 // and the crumple exit is a place, not a time.
-//
-// makeShadowFrame, shadowQuadFrame, and their ShadowFrame return type are
-// deliberately not imported here. `flightShadowFrameLaw.test.ts` owns that
-// separate contract.
 import { describe, expect, it } from 'vitest'
 import { Quat, Vec3 } from './flightMath'
 import {

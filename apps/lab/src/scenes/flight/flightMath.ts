@@ -1,5 +1,4 @@
-// Flight vector, quaternion, and camera-plane math — replaces `three` math types
-// so `@petepetrash/munari/gpu` Flight pulls zero Three.js modules into its chunk.
+// Flight vector, quaternion, and camera-plane math for `@petepetrash/munari/gpu`.
 //
 // The law: Euler extraction (`quatToEulerZyx`) matches `mat4FromPositionEulerScale`
 // (`Rz * Ry * Rx` in `@petepetrash/munari/gpu/math`) so rigid-body orientation round-trips

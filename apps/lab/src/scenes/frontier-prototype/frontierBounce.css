@@ -65,7 +65,7 @@
   outline-offset: 2px;
 }
 
-/* ── Left Reflective Navigation Sidebar (`<Surface.HTML>` #1) ── */
+/* ── Left Reflective Navigation Sidebar (`<Surface>` #1) ── */
 
 .fb-nav-root {
   box-sizing: border-box;
@@ -179,7 +179,7 @@
   white-space: nowrap;
 }
 
-/* ── Top Reflective Path & Finish Bar (`<Surface.HTML>` #2) ── */
+/* ── Top Reflective Path & Finish Bar (`<Surface>` #2) ── */
 
 .fb-top-root {
   box-sizing: border-box;
@@ -298,7 +298,7 @@
   color: #eaffff;
 }
 
-/* ── Right Reflective Inspector Pane (`<Surface.HTML>` #3) ── */
+/* ── Right Reflective Inspector Pane (`<Surface>` #3) ── */
 
 .fb-insp-root {
   box-sizing: border-box;

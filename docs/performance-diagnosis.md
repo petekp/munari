@@ -1,10 +1,7 @@
 # Capture and rendering performance diagnosis
 
-Measured 2026-10-14 against runtime `62e67d2`.
-The [serialized-style cache](style-cache-performance.md) is now implemented
-and benchmarked. [CPU background reuse](full-capture-performance.md) is
-implemented and benchmarked, with its entry and latency tradeoffs recorded.
-The other runtime remedies below remain unimplemented.
+Measured 2026-10-14 against runtime `62e67d2`, with implemented capture
+optimizations summarized below. Other runtime remedies remain unimplemented.
 
 Repeated serialization of computed styles was the strongest small optimization
 identified by this diagnosis. These profiles identified full SVG rasterization as the largest input spike
@@ -107,16 +104,18 @@ background preservation. Removing the panel or lowering density would change
 the product. The fixed-state pixel checks do not establish animated, input or
 cross-browser equivalence for a future renderer change.
 
+## Implemented capture optimizations
+
+The following capture bottlenecks diagnosed above were implemented and verified (detailed per-run trial reports live in Git history):
+
+1. **Direct decoded `HTMLImageElement` rasterization:** Eliminated the intermediate full-size CPU canvas allocation and draw (`~6.3 MiB` at `1520x1080` DPR 2; source draw median `7.0 ms -> 5.0 ms` under CPU throttling), while SVG decoding and clone preparation remain the dominant main-thread costs.
+2. **CPU full-background reuse & input region isolation:** Controls' 4 CSS px focus ring is preserved via 5 CSS px CPU region padding ([decisions #62](decisions/capture.md#62)); full-background reuse removes redundant background preparation when only input text changes.
+3. **Serialized-style string caching:** Caches serialized CSS declarations across repeated computed-style reads (`styleCacheHits`) while comparing current property names/values before reuse.
+
 ## Next changes to evaluate
 
-1. Serialized-style caching is implemented and verified in the
-   [style-cache report](style-cache-performance.md). Every current property
-   name and value is still compared before reusing its serialized string.
-2. [CPU background reuse](full-capture-performance.md) reduces full-capture
-   materialization stalls. Full SVG construction, splitting, foreground decoding
-   and GPU-backed captures remain candidates for further profiling.
-3. Bound Glass's full-screen work without losing pixels outside each panel.
-   Repeat GPU measurements under controlled load before accepting a gain.
+1. Continue profiling full SVG construction, splitting, foreground decoding, and GPU-backed captures.
+2. Bound Glass's full-screen work without losing pixels outside each panel and re-measure GPU timestamps under controlled load.
 
 ## Reproduction and validation
 

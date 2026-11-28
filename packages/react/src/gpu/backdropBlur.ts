@@ -78,7 +78,7 @@ export function clampBackdropCrop(crop: CropRect, width: number, height: number)
 }
 
 /** Projects all `needsBackdrop` item AABBs to padded canvas pixels for cropped blur copies. */
-export function computeBackdropCropRect(
+function computeBackdropCropRect(
   items: readonly GpuDrawItem[],
   backdropIndices: readonly number[],
   width: number,

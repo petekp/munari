@@ -17,8 +17,9 @@ happened; use the lab implementation as the reference.
   `wadShrink`, and `attachFlightGestures` (only trusted user events
   start a gesture; tap/throw/crumple release rules; the `tossed` flag
   makes a released ball ballistic from the first frame).
-- **Core measures the DOM shadow.** Flight's `flightShadowFrameLaw` builds
-  the matching mesh geometry and shader values from that measurement.
+- **Grounded shadow uses `/gpu`'s lazy `Surface` `shadow` prop** (projected
+  relative to the scene key light with altitude fade), leaving only card
+  drag/throw/aero/crumple physics inside `apps/lab/src/scenes/flight`.
 - **The working implementation is the flight scene**
   (`apps/lab/src/scenes/flight/Flight.tsx`), verified in the browser:
   tap→float→type→Escape home, cross-column throw with real velocity,

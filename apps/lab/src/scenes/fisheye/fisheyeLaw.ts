@@ -22,9 +22,9 @@
 // not glyphs.)
 //
 // This scene exists to pressure-test deformed-pose hit testing
-// (core-animation item 2, 2026-08-19): three raycasts CPU geometry, so
-// a mesh warped by this law on the CPU routes clicks where the pixels
-// are, and a flat-pose mapping misses a rim row by (A−1)·R/2 px —
+// (core-animation item 2, 2026-08-19): the WebGPU Surface raycasts CPU
+// geometry, so a mesh warped by this law on the CPU routes clicks where
+// the pixels are, and a flat-pose mapping misses a rim row by (A−1)·R/2 px —
 // 60 px at the defaults, more than a whole row. The gate
 // (instruments/fisheye-pointer) clicks real coordinates against both
 // predictions.
