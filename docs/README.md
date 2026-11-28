@@ -48,6 +48,7 @@ output. Preserve both distinctions when resolving a conflict.
 | Implement focus and spatial navigation | [Focus](focus.md) | Contract, implemented in the binding |
 | Check a kernel law | [Conformance suites](../tests/conformance/README.md) | Intended behavior with scoped evidence |
 | Find an implemented example | [Demo source map](../ALL-DEMO-API.md) | Current source links; verification belongs to each instrument |
+| Audit 12-demo effects, shaders & presets | [Demo effects & shaders catalog](demo-effects-catalog.md) | Working catalog of all 12 keep-forward demos; preset rollout proposed, unbuilt |
 | Understand the retained-HTML cutover | [Decision #43](decisions/surface.md#43), with #42, #44, #45 and #48 | Current API, behavior, sharpness and naming rules |
 
 Code comments cite `decisions.md #N` and `platform.md #N`; numbering never
