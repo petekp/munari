@@ -1,12 +1,12 @@
 // Wave snapshots — detached copies of this scene's styled controls.
 // The scene's ancestor classes preserve CSS context without per-node style serialization.
-import { Color } from 'three'
+import { parseCssColorLinear } from './distortionWavePalettes'
 
 export interface WaveSnapshot {
   element: HTMLElement
   size: readonly [number, number]
   bounds: DOMRect
-  background: Color
+  background: readonly [number, number, number]
 }
 
 function flatBackground(element: HTMLElement): string {
@@ -104,6 +104,6 @@ export function createWaveSnapshot(target: HTMLElement): WaveSnapshot | null {
     element: root,
     size: [width, height],
     bounds: new DOMRect(left, top, width, height),
-    background: new Color(background),
+    background: parseCssColorLinear(background),
   }
 }

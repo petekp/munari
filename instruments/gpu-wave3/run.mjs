@@ -323,6 +323,65 @@ async function checkFrontierBounce(browser, baseUrl) {
   }
 }
 
+async function checkDistortionWave(browser, baseUrl) {
+  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=distortion-wave&bare=1`)
+  try {
+    await page.waitForFunction(
+      () => {
+        const s = window.__munari?.gpuStats?.('distortion-wave')
+        return Boolean(s && s.renderCount > 0)
+      },
+      { timeout: 20_000 },
+    )
+    const idleInitial = await assertZeroIdle(page, 'DistortionWave initial', 'distortion-wave')
+    const initialRenders = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
+
+    await page.click('[aria-label="Papaya"]')
+    await page.waitForFunction(
+      () => document.querySelector('.wave-color-name')?.textContent === 'Papaya',
+      { timeout: 5000 },
+    )
+    await page.waitForFunction(
+      (prev) => {
+        const s = window.__munari?.gpuStats?.('distortion-wave')
+        return Boolean(s && s.renderCount > prev && s.workClaims === 0)
+      },
+      { timeout: 10_000 },
+      initialRenders,
+    )
+    const idleAfterSwatch = await assertZeroIdle(page, 'DistortionWave after swatch', 'distortion-wave')
+
+    await page.click('.wave-theme')
+    await page.waitForFunction(
+      () => document.querySelector('.wave-page')?.getAttribute('data-theme') === 'light',
+      { timeout: 5000 },
+    )
+    await page.waitForFunction(
+      () => {
+        const s = window.__munari?.gpuStats?.('distortion-wave')
+        return Boolean(s && s.workClaims === 0)
+      },
+      { timeout: 10_000 },
+    )
+    const idleAfterTheme = await assertZeroIdle(page, 'DistortionWave after theme', 'distortion-wave')
+    const finalRenders = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
+
+    assert.deepEqual(threeUrls, [], `distortion-wave unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
+    assert.deepEqual(errors, [], `distortion-wave wave3 errors: ${errors.join('; ')}`)
+    return {
+      swatchName: 'Papaya',
+      theme: 'light',
+      waveFrames: finalRenders - initialRenders,
+      idleInitial,
+      idleAfterSwatch,
+      idleAfterTheme,
+      zeroThreeModules: true,
+    }
+  } finally {
+    await page.close()
+  }
+}
+
 let server
 let browser
 const deadline = setTimeout(() => {
@@ -360,8 +419,13 @@ try {
   const veil = await checkVeil(browser, baseUrl)
   const flight = await checkFlight(browser, baseUrl)
   const frontierBounce = await checkFrontierBounce(browser, baseUrl)
+  const distortionWave = await checkDistortionWave(browser, baseUrl)
   console.log(
-    JSON.stringify({ gate: 'gpu-wave3', dpr: DPR, materialFinishes, materialFinishesGlass, candidateCopy, selection, veil, flight, frontierBounce }, null, 2),
+    JSON.stringify(
+      { gate: 'gpu-wave3', dpr: DPR, materialFinishes, materialFinishesGlass, candidateCopy, selection, veil, flight, frontierBounce, distortionWave },
+      null,
+      2,
+    ),
   )
 } finally {
   clearTimeout(deadline)

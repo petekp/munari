@@ -1,18 +1,16 @@
-// Distortion wave — six native controls with an independent captured transition layer.
+// Distortion wave — six native controls with an independent WebGPU captured
+// transition layer powered by `@petepetrash/munari/gpu` (`zero Three.js`).
 import { useLayoutEffect, useState } from 'react'
-import {
-  SurfaceCanvas,
-  useCaptureTransition,
-  useCaptureSupport,
-} from '@petepetrash/munari'
+import { SurfaceCanvas, supportsCapture } from '@petepetrash/munari/gpu'
 import { WaveHighlight, WaveIcon } from './distortionWaveArtwork'
 import { announcePageReady } from '../../components/siteOpening'
 import {
   DistortionWaveEffect,
-  type WaveOptions,
+  WAVE_CANVAS_ID,
+  useGpuWaveTransition,
 } from './distortionWaveEffect'
 import { WaveExamples, type WaveAction } from './distortionWaveExamples'
-import { WAVE_PALETTES, type WavePalette } from './distortionWaveNodes'
+import { WAVE_PALETTES, type WavePalette } from './distortionWavePalettes'
 import './distortionWave.css'
 
 function controlPalette(trigger: HTMLElement): WavePalette {
@@ -29,8 +27,8 @@ function controlPalette(trigger: HTMLElement): WavePalette {
 
 export function DistortionWaveApp() {
   useLayoutEffect(announcePageReady, [])
-  const supported = useCaptureSupport()
-  const transition = useCaptureTransition<WaveOptions>()
+  const supported = supportsCapture()
+  const transition = useGpuWaveTransition()
   const [light, setLight] = useState(false)
   const [duration, setDuration] = useState(1800)
   const [palette, setPalette] = useState<WavePalette | 'Auto'>('Auto')
@@ -145,10 +143,10 @@ export function DistortionWaveApp() {
       {supported && (
         <div className="wave-overlay" aria-hidden="true">
           <SurfaceCanvas
+            id={WAVE_CANVAS_ID}
             pointerMode="surfaces"
             frameloop="demand"
-            gl={{ alpha: true, antialias: false, depth: false }}
-            camera={{ position: [0, 0, 5] }}
+            style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}
           >
             <DistortionWaveEffect transition={transition} />
           </SurfaceCanvas>

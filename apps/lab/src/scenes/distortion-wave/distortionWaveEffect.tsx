@@ -1,39 +1,37 @@
-// Wave presentation — ordered outgoing snapshots reveal successive native states.
-// Content draws newest first; independent light draws above every state mask.
+// Wave presentation — WebGPU Surfaces on `@petepetrash/munari/gpu` capture
+// outgoing DOM states cleanly, drive synchronized paired updates, and settle to 0 idle.
+
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { flushSync } from 'react-dom'
 import {
-  Color,
-  HalfFloatType,
-  InstancedMesh,
-  Matrix4,
-  PlaneGeometry,
-  RenderTarget,
-} from 'three'
-import { WebGPURenderer } from 'three/webgpu'
-import type { CaptureTransition } from '@petepetrash/munari'
-import {
-  useCaptureTransitionEffect,
-  type CaptureTransitionRequest,
-  type CaptureTransitionRun,
-} from '@petepetrash/munari/advanced'
-import { createCaptureCopy } from '../../lib/captureCopy'
-import {
-  createDistortionWaveMaterial,
-  MAX_WAVES,
-  MAX_WAVE_INSTANCES,
-  type WavePalette,
-} from './distortionWaveNodes'
+  Surface,
+  createDynamicManifestDriver,
+  requestGpuFrame,
+  supportsCapture,
+  useGpuDomTexture,
+  type SurfaceFrameContext,
+  type SurfacePresentation,
+} from '@petepetrash/munari/gpu'
+import { createWaveMotion, type WaveTiming } from './distortionWaveLaw'
+import { distortionWaveManifest } from './distortionWave.material.gen'
+import { PALETTE_LABS, type WavePalette } from './distortionWavePalettes'
 import {
   createWaveSnapshot,
   waveTargetBounds,
+  type WaveSnapshot,
 } from './distortionWaveSnapshot'
-import { createWaveMotion, type WaveTiming } from './distortionWaveLaw'
+
+export const WAVE_CANVAS_ID = 'distortion-wave'
+const MAX_WAVES = 8
+const MAX_PAGE_WAVES = 3
+const QUEUED_COMMIT_LIMIT_MS = 1000
 
 export interface WaveOptions extends WaveTiming {
   source: DOMRect
@@ -43,10 +41,7 @@ export interface WaveOptions extends WaveTiming {
   intensity: number
   palette: WavePalette
 }
-type WaveRequest = CaptureTransitionRequest<WaveOptions>
-interface WaveEffectProps {
-  transition: CaptureTransition<WaveOptions>
-}
+
 interface SurfaceBend {
   pull: number
   x: number
@@ -54,42 +49,42 @@ interface SurfaceBend {
   latest: number
 }
 
-interface ActiveWave {
-  order: number
-  bend: SurfaceBend
-  phase: ReturnType<ReturnType<typeof createWaveMotion>['frame']>
-  request: WaveRequest
-  overlapping: boolean
-  slot: number | null
-  snapshotReady: boolean
-  paired: boolean
-  started: number | null
-  bounds: DOMRect
-  targetBounds: DOMRect
+export interface ActiveGpuWave {
+  readonly id: number
+  readonly target: HTMLElement
+  readonly options: WaveOptions
+  readonly bend: SurfaceBend
+  readonly before: WaveSnapshot
+  readonly bounds: DOMRect
+  readonly targetBounds: DOMRect
+  readonly motion: ReturnType<typeof createWaveMotion>
+  readonly radius: number
+  readonly paired: boolean
+  readonly overlapping: boolean
+  readonly commitOnce: () => void
   left: number
   top: number
-  motion: ReturnType<typeof createWaveMotion>
-  radius: number
-  background: Color
+  phase: ReturnType<ReturnType<typeof createWaveMotion>['frame']>
+  started: number | null
+  revealedContentReleased: boolean
+  finished: boolean
 }
 
-// Viewport-sized pulses have a separate bound because their fragments cover the whole screen.
-const MAX_PAGE_WAVES = 3
+function prefersReducedMotion(): boolean {
+  return 'window' in globalThis && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
-function followTarget(wave: ActiveWave): boolean {
-  if (!wave.request.target.isConnected) return false
-  const current = wave.request.target.getBoundingClientRect()
+function followTarget(wave: ActiveGpuWave): boolean {
+  if (!wave.target.isConnected) return false
+  const current = wave.target.getBoundingClientRect()
   const { targetBounds, bounds } = wave
-  const sameSize =
-    current.width === targetBounds.width &&
-    current.height === targetBounds.height
-  if (!sameSize) return false
+  if (current.width !== targetBounds.width || current.height !== targetBounds.height) return false
   wave.left = bounds.left + (current.left - targetBounds.left)
   wave.top = bounds.top + (current.top - targetBounds.top)
   return true
 }
 
-function motionFor(request: WaveRequest, target: DOMRect, bounds: DOMRect) {
+function motionFor(options: WaveOptions, target: DOMRect, bounds: DOMRect) {
   const pointRadius = Math.max(8, Math.min(bounds.width, bounds.height) * 0.08)
   const cropX = bounds.left - target.left
   const cropY = bounds.top - target.top
@@ -97,331 +92,364 @@ function motionFor(request: WaveRequest, target: DOMRect, bounds: DOMRect) {
     {
       width: bounds.width,
       height: bounds.height,
-      local: request.options.local,
-      sourceX:
-        (request.options.local ? request.options.x - pointRadius : request.options.source.left) - cropX,
-      sourceY:
-        (request.options.local ? request.options.y - pointRadius : request.options.source.top) - cropY,
-      sourceWidth: request.options.local ? pointRadius * 2 : request.options.source.width,
-      sourceHeight: request.options.local ? pointRadius * 2 : request.options.source.height,
-      touchX: request.options.x - cropX,
-      touchY: request.options.y - cropY,
+      local: options.local,
+      sourceX: (options.local ? options.x - pointRadius : options.source.left) - cropX,
+      sourceY: (options.local ? options.y - pointRadius : options.source.top) - cropY,
+      sourceWidth: options.local ? pointRadius * 2 : options.source.width,
+      sourceHeight: options.local ? pointRadius * 2 : options.source.height,
+      touchX: options.x - cropX,
+      touchY: options.y - cropY,
     },
-    request.options,
+    options,
   )
 }
 
-function writeWave(
-  values: ReturnType<typeof createDistortionWaveMaterial>,
-  index: number,
-  wave: ActiveWave,
-  content: boolean,
-  atlasWidth: number,
-) {
-  const { phase, bend } = wave
-  const p = values.parameters
-  p.size.values[index].set(wave.bounds.width, wave.bounds.height)
-  p.origin.values[index].set(phase.x, phase.y)
-  p.background.values[index].set(
-    wave.background.r,
-    wave.background.g,
-    wave.background.b,
-  )
-  p.radius.values[index] = wave.radius
-  p.visibility.values[index] = !content && wave.overlapping ? 0.65 : 1
-  p.content.values[index] = content ? 1 : 0
-  p.light.values[index] = content ? 0 : 1
-  p.sampled.values[index] = wave.slot === null ? 0 : 1
-  p.snapshotIndex.values[index] = wave.slot ?? 0
-  p.paired.values[index] = wave.paired ? 1 : 0
-  p.incoming.values[index] = bend.latest === wave.order ? 1 : 0
-  p.atlasInset.values[index] = 0.5 / atlasWidth
-  p.scale.values[index] = wave.motion.scale
-  p.ring.values[index] = wave.motion.ring ? 1 : 0
-  p.amplitude.values[index] = wave.motion.amplitude * wave.request.options.intensity
-  p.lensWidth.values[index] = wave.motion.lensWidth
-  p.aberration.values[index] = wave.motion.aberration * wave.request.options.intensity
-  p.lead.values[index] = wave.motion.lead
-  p.tail.values[index] = wave.motion.tail
-  p.rimWidth.values[index] = wave.motion.rimWidth
-  p.rimSoftness.values[index] = wave.motion.rimSoftness
-  p.seam.values[index] = wave.motion.seam
-  p.time.values[index] = phase.time
-  p.tilt.values[index] = phase.tilt
-  p.squash.values[index] = phase.squash
-  p.spine.values[index] = phase.spine
-  p.front.values[index] = phase.radius
-  p.swell.values[index] = phase.swell
-  p.energy.values[index] = phase.energy
-  p.pull.values[index] = bend.pull
-  p.pullOrigin.values[index].set(bend.x, bend.y)
-  p.glow.values[index] = phase.glow
-  p.rim.values[index] = phase.rim
-  p.clear.values[index] = phase.clear
-  p.hairClear.values[index] = phase.hairClear
-  p.launched.values[index] = phase.launched
-  values.setPalette(index, wave.request.options.palette)
+export interface GpuWaveTransition {
+  readonly waves: readonly ActiveGpuWave[]
+  start(target: HTMLElement | null, update: () => void, options: WaveOptions): void
+  finish(): void
+  retire(id: number): void
 }
 
-export function DistortionWaveEffect({ transition }: WaveEffectProps) {
-  const invalidate = useThree((state) => state.invalidate)
-  const viewport = useThree((state) => state.viewport)
-  const gl = useThree((state) => state.gl)
-  if (!(gl instanceof WebGPURenderer))
-    throw new Error('Wave rendering requires SurfaceCanvas')
-  const mesh = useRef<InstancedMesh>(null)
-  const active = useRef<ActiveWave[]>([])
-  const owner = useRef<ActiveWave | null>(null)
-  const cancelCapture = useRef(() => {})
-  const sequence = useRef(0)
-  const warmed = useRef(false)
-  const [resources] = useState(() => {
-    const targets = Array.from(
-      { length: MAX_WAVES },
-      () => new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false }),
-    )
-    return {
-      targets,
-      copy: createCaptureCopy(),
-      geometry: new PlaneGeometry(),
-      pose: new Matrix4(),
-      wave: createDistortionWaveMaterial(
-        targets.map((target) => target.texture),
-      ),
-    }
-  })
+/** Coordinates zero-Three WebGPU distortion waves while preserving DOM commit ordering. */
+export function useGpuWaveTransition(): GpuWaveTransition {
+  const [waves, setWaves] = useState<readonly ActiveGpuWave[]>([])
+  const wavesRef = useRef<ActiveGpuWave[]>([])
+  const sequenceRef = useRef(0)
 
-  useEffect(
-    () => () => {
-      for (const target of resources.targets) target.dispose()
-      resources.copy.dispose()
-      resources.geometry.dispose()
-      resources.wave.material.dispose()
-    },
-    [resources],
-  )
-
-  const releaseSnapshot = useCallback(
-    (wave: ActiveWave) => {
-      if (wave.slot === null) return
-      resources.targets[wave.slot].setSize(1, 1)
-      wave.slot = null
-    },
-    [resources],
-  )
+  const syncWaves = useCallback((next: ActiveGpuWave[]) => {
+    wavesRef.current = next
+    setWaves(next)
+    requestGpuFrame(WAVE_CANVAS_ID)
+  }, [])
 
   const retire = useCallback(
-    (wave: ActiveWave) => {
-      if (owner.current === wave) {
-        cancelCapture.current()
-        return
-      }
-      active.current = active.current.filter((current) => current !== wave)
-      releaseSnapshot(wave)
-      invalidate()
+    (id: number) => {
+      const current = wavesRef.current
+      const victim = current.find((w) => w.id === id)
+      if (!victim) return
+      victim.commitOnce()
+      victim.finished = true
+      syncWaves(current.filter((w) => w.id !== id))
     },
-    [invalidate, releaseSnapshot],
+    [syncWaves],
   )
 
-  const accept = (request: WaveRequest): CaptureTransitionRun | 'wait' | 'skip' => {
-    if (!warmed.current) return 'wait'
-    const pages = active.current.filter(
-      (wave) =>
-        wave.slot !== null &&
-        wave.request.target.hasAttribute('data-wave-page'),
-    )
-    if (
-      request.target.hasAttribute('data-wave-page') &&
-      pages.length >= MAX_PAGE_WAVES
-    )
-      return 'wait'
-    const slot = resources.targets.findIndex(
-      (_, index) => !active.current.some((wave) => wave.slot === index),
-    )
-    if (slot === -1) return 'wait'
-    if (active.current.length >= MAX_WAVES) {
-      const finished = active.current.find((wave) => wave.slot === null)
-      if (!finished) return 'wait'
-      retire(finished)
+  const finish = useCallback(() => {
+    const current = wavesRef.current
+    if (current.length === 0) return
+    for (const w of current) {
+      w.commitOnce()
+      w.finished = true
     }
-    const targetBounds = request.target.getBoundingClientRect()
-    const bounds = waveTargetBounds(request.target, targetBounds)
-    if (!bounds) return 'skip'
-    const nextSnapshot = createWaveSnapshot(request.target)
-    if (!nextSnapshot) return 'skip'
-    const motion = motionFor(request, targetBounds, bounds)
-    const radius =
-      Number.parseFloat(getComputedStyle(request.target).borderTopLeftRadius) ||
-      0
-    const paired =
-      radius > 0 &&
-      request.options.buildupDuration > 0 &&
-      request.options.buildupDisplacement > 0
-    const bend = active.current.find(
-      (wave) => wave.request.target === request.target,
-    )?.bend ?? { pull: 0, x: motion.pullX, y: motion.pullY, latest: 0 }
-    const wave: ActiveWave = {
-      order: ++sequence.current,
-      bend,
-      phase: motion.frame(0),
-      request,
-      overlapping: active.current.length > 0,
-      slot,
-      snapshotReady: false,
-      paired,
-      started: null,
-      bounds,
-      targetBounds,
-      left: bounds.left,
-      top: bounds.top,
-      motion,
-      radius,
-      background: nextSnapshot.background,
-    }
-    active.current.push(wave)
-    owner.current = wave
-    const target = resources.targets[slot]
-    const incomingSnapshot = () => {
-      const incoming = createWaveSnapshot(request.target)
-      return incoming?.bounds.width === bounds.width &&
-        incoming.bounds.height === bounds.height ? incoming : null
-    }
-    return {
-      before: nextSnapshot,
-      after: paired ? incomingSnapshot : undefined,
-      copy: (frame, side) => {
-        const columns = paired ? 2 : 1
-        const incoming = side === 'after'
-        if (!incoming) {
-          target.setSize(
-            columns * Math.min(4096 / columns, Math.ceil(frame.width * gl.getPixelRatio())),
-            Math.min(4096, Math.ceil(frame.height * gl.getPixelRatio())),
-          )
-        }
-        const tileWidth = target.width / columns
-        target.viewport.set(incoming ? tileWidth : 0, 0, tileWidth, target.height)
-        resources.copy.render(gl, target, frame.texture, !incoming)
-        if (!incoming) {
-          wave.snapshotReady = true
-          wave.bend.latest = wave.order
-        }
-      },
-      ready: () => {
-        owner.current = null
-        wave.started = performance.now()
-        invalidate()
-      },
-      abort: () => {
-        owner.current = null
-        retire(wave)
-      },
-    }
-  }
+    syncWaves([])
+  }, [syncWaves])
 
-  const { cover, cancel } = useCaptureTransitionEffect(transition, {
-    accept,
-    finish: () => {
-      for (const wave of [...active.current]) retire(wave)
+  const start = useCallback(
+    (target: HTMLElement | null, update: () => void, options: WaveOptions) => {
+      if (!supportsCapture() || prefersReducedMotion() || !target || !target.isConnected) {
+        update()
+        return
+      }
+      const targetBounds = target.getBoundingClientRect()
+      const bounds = waveTargetBounds(target, targetBounds)
+      if (!bounds) {
+        update()
+        return
+      }
+      const before = createWaveSnapshot(target)
+      if (!before) {
+        update()
+        return
+      }
+
+      const id = ++sequenceRef.current
+      let committed = false
+      let limitTimer: ReturnType<typeof setTimeout> | undefined
+      const commitOnce = () => {
+        if (committed) return
+        committed = true
+        if (limitTimer !== undefined) {
+          clearTimeout(limitTimer)
+          limitTimer = undefined
+        }
+        try {
+          update()
+        } catch {
+          // App callback threw; still drop pending timer and keep wave cleanup safe.
+        }
+      }
+
+      let activeList = [...wavesRef.current]
+      if (target.hasAttribute('data-wave-page')) {
+        let pageCount = activeList.filter((w) => w.target.hasAttribute('data-wave-page')).length
+        while (pageCount >= MAX_PAGE_WAVES) {
+          const idx = activeList.findIndex((w) => w.target.hasAttribute('data-wave-page'))
+          if (idx === -1) break
+          const removed = activeList.splice(idx, 1)[0]!
+          removed.commitOnce()
+          removed.finished = true
+          pageCount -= 1
+        }
+      }
+      while (activeList.length >= MAX_WAVES) {
+        const releasedIdx = activeList.findIndex((w) => w.revealedContentReleased)
+        const removeIdx = releasedIdx !== -1 ? releasedIdx : 0
+        const removed = activeList.splice(removeIdx, 1)[0]!
+        removed.commitOnce()
+        removed.finished = true
+      }
+
+      const motion = motionFor(options, targetBounds, bounds)
+      const radius = Number.parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0
+      const paired = radius > 0 && options.buildupDuration > 0 && options.buildupDisplacement > 0
+      const existingBend = activeList.find((w) => w.target === target)?.bend
+      const bend: SurfaceBend = existingBend ?? {
+        pull: 0,
+        x: motion.pullX,
+        y: motion.pullY,
+        latest: 0,
+      }
+
+      const wave: ActiveGpuWave = {
+        id,
+        target,
+        options,
+        bend,
+        before,
+        bounds,
+        targetBounds,
+        motion,
+        radius,
+        paired,
+        overlapping: activeList.length > 0,
+        commitOnce,
+        left: bounds.left,
+        top: bounds.top,
+        phase: motion.frame(0),
+        started: null,
+        revealedContentReleased: false,
+        finished: false,
+      }
+
+      limitTimer = setTimeout(() => {
+        commitOnce()
+        if (wave.started === null) wave.started = performance.now()
+        requestGpuFrame(WAVE_CANVAS_ID)
+      }, QUEUED_COMMIT_LIMIT_MS)
+
+      activeList = [...activeList, wave]
+      syncWaves(activeList)
     },
-  })
-  cancelCapture.current = cancel
+    [syncWaves],
+  )
 
   useEffect(() => {
-    window.addEventListener('resize', transition.finish)
-    return () => window.removeEventListener('resize', transition.finish)
-  }, [transition])
+    window.addEventListener('resize', finish)
+    return () => {
+      window.removeEventListener('resize', finish)
+      for (const w of wavesRef.current) w.commitOnce()
+    }
+  }, [finish])
 
-  const sampleActiveWaves = (now: number) => {
-    const sharedPulls = new Map<SurfaceBend, number>()
-    for (const wave of [...active.current]) {
-      const ended =
-        wave.started !== null && now - wave.started >= wave.request.options.duration
-      if (ended || !followTarget(wave)) {
-        retire(wave)
-        continue
-      }
-      const progress =
-        wave.started === null ? 0 : (now - wave.started) / wave.request.options.duration
-      const phase = wave.motion.frame(progress)
-      wave.phase = phase
-      const previous = sharedPulls.get(wave.bend) ?? 0
-      if (previous === 0 && wave.bend.pull === 0 && phase.pull > 0) {
-        wave.bend.x = wave.motion.pullX
-        wave.bend.y = wave.motion.pullY
-      }
-      sharedPulls.set(wave.bend, Math.max(previous, phase.pull))
-    }
-    for (const [bend, pull] of sharedPulls) bend.pull = pull
-    for (const wave of active.current) {
-      const { phase, bend } = wave
-      const needsIncoming =
-        wave.paired && bend.latest === wave.order && bend.pull > 0
-      if (phase.revealed && !needsIncoming) releaseSnapshot(wave)
-    }
+  return { waves, start, finish, retire }
+}
+
+function stepWaveUniforms(
+  wave: ActiveGpuWave,
+  now: number,
+  incomingReady: boolean,
+  dpr: number,
+) {
+  const progress = wave.started === null ? 0 : Math.min(1, (now - wave.started) / wave.options.duration)
+  const phase = wave.motion.frame(progress)
+  wave.phase = phase
+  if (phase.pull > 0 && wave.bend.pull === 0) {
+    wave.bend.x = wave.motion.pullX
+    wave.bend.y = wave.motion.pullY
   }
+  wave.bend.pull = wave.bend.latest === wave.id ? phase.pull : Math.max(wave.bend.pull, phase.pull)
+  const needsIncoming = wave.paired && wave.bend.latest === wave.id && wave.bend.pull > 0
+  if (phase.revealed && !needsIncoming) wave.revealedContentReleased = true
 
-  useFrame(({ size }) => {
-    if (!mesh.current) return
-    const element = mesh.current
-    if (!warmed.current) {
-      for (const target of resources.targets) resources.copy.render(gl, target)
-      resources.wave.upload()
-      element.count = 1
-      element.setMatrixAt(0, resources.pose.identity())
-      element.instanceMatrix.needsUpdate = true
-      element.visible = true
-      invalidate()
-      return
-    }
-    sampleActiveWaves(performance.now())
-    const drawing = active.current.filter((wave) => wave.snapshotReady)
-    const content = drawing.filter((wave) => wave.slot !== null).reverse()
-    const instances = [...content, ...drawing]
-    resources.wave.pixelRatio.value = gl.getPixelRatio()
-    instances.forEach((wave, index) => {
-      const atlasWidth =
-        wave.slot === null ? 1 : resources.targets[wave.slot].width
-      writeWave(resources.wave, index, wave, index < content.length, atlasWidth)
-      const bounds = wave.bounds
-      resources.pose.makeScale(
-        (bounds.width * viewport.width) / size.width,
-        (bounds.height * viewport.height) / size.height,
-        1,
-      )
-      resources.pose.setPosition(
-        ((wave.left + bounds.width / 2 - size.width / 2) * viewport.width) /
-          size.width,
-        ((size.height / 2 - wave.top - bounds.height / 2) * viewport.height) /
-          size.height,
-        0,
-      )
-      element.setMatrixAt(index, resources.pose)
-    })
-    resources.wave.upload()
-    element.count = instances.length
-    element.instanceMatrix.needsUpdate = true
-    element.visible = drawing.length > 0
-    if (drawing.length > 0) invalidate()
+  const showContent = !wave.revealedContentReleased
+  const [bgR, bgG, bgB] = wave.before.background
+  const stops = PALETTE_LABS[wave.options.palette]
+  return {
+    progress,
+    uniforms: {
+      sizeOrigin: [wave.bounds.width, wave.bounds.height, phase.x, phase.y] as const,
+      bgRadius: [bgR, bgG, bgB, wave.radius] as const,
+      flagsA: [wave.overlapping ? 0.85 : 1, showContent ? 1 : 0, 1, showContent ? 1 : 0] as const,
+      flagsB: [
+        wave.paired ? 1 : 0,
+        wave.bend.latest === wave.id ? 1 : 0,
+        incomingReady ? 1 : 0,
+        dpr,
+      ] as const,
+      motionA: [
+        wave.motion.scale,
+        wave.motion.ring ? 1 : 0,
+        wave.motion.amplitude * wave.options.intensity,
+        wave.motion.lensWidth,
+      ] as const,
+      motionB: [
+        wave.motion.aberration * wave.options.intensity,
+        wave.motion.lead,
+        wave.motion.tail,
+        wave.motion.rimWidth,
+      ] as const,
+      motionC: [wave.motion.rimSoftness, wave.motion.seam, phase.time, phase.tilt] as const,
+      motionD: [phase.squash, phase.spine, phase.radius, phase.swell] as const,
+      motionE: [phase.energy, wave.bend.pull, wave.bend.x, wave.bend.y] as const,
+      motionF: [phase.glow, phase.rim, phase.clear, phase.hairClear] as const,
+      motionG: [phase.launched, stops.length, 0, 0] as const,
+      pal0: stops[0],
+      pal1: stops[1],
+      pal2: stops[2],
+      pal3: stops[3],
+      pal4: stops[4],
+      pal5: stops[5],
+    },
+  }
+}
+
+function WaveSurface({
+  wave,
+  onRetire,
+}: {
+  readonly wave: ActiveGpuWave
+  readonly onRetire: (id: number) => void
+}) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const incomingHostRef = useRef<HTMLDivElement>(null)
+  const retireQueuedRef = useRef(false)
+  const incomingReadyRef = useRef(false)
+  const dpr = window.devicePixelRatio || 1
+  const size: readonly [number, number] = [wave.bounds.width, wave.bounds.height]
+
+  const wakeCanvas = useCallback(() => {
+    if (incomingTexRef.current.ready()) incomingReadyRef.current = true
+    requestGpuFrame(WAVE_CANVAS_ID)
+  }, [])
+
+  const incomingTex = useGpuDomTexture({
+    size,
+    resolution: dpr,
+    live: false,
+    format: 'rgba8unorm-srgb',
+    onPaint: wakeCanvas,
   })
+  const incomingTexRef = useRef(incomingTex)
+  incomingTexRef.current = incomingTex
+
+  const driver = useMemo(
+    () =>
+      createDynamicManifestDriver(distortionWaveManifest, [
+        {
+          textureBinding: 2,
+          samplerBinding: 1,
+          filter: 'linear',
+          getView: (renderer) => incomingTexRef.current.getView(renderer),
+        },
+      ]),
+    [],
+  )
+
+  useLayoutEffect(() => {
+    const el = hostRef.current
+    if (!el) return
+    el.replaceChildren(wave.before.element)
+  }, [wave])
+
+  const handlePresentation = useCallback(
+    (pres: SurfacePresentation) => {
+      if (pres !== 'scene' || wave.finished) return
+      flushSync(() => {
+        wave.commitOnce()
+      })
+      wave.bend.latest = wave.id
+      if (wave.paired) {
+        const after = createWaveSnapshot(wave.target)
+        if (
+          after &&
+          after.bounds.width === wave.bounds.width &&
+          after.bounds.height === wave.bounds.height &&
+          incomingHostRef.current
+        ) {
+          incomingHostRef.current.replaceChildren(after.element)
+          incomingTexRef.current.refresh()
+        }
+      }
+      if (wave.started === null) wave.started = performance.now()
+      requestGpuFrame(WAVE_CANVAS_ID)
+    },
+    [wave],
+  )
+
+  const onFrame = useCallback(
+    (ctx: SurfaceFrameContext): boolean => {
+      if (wave.finished) return false
+      const now = performance.now()
+      const ended = wave.started !== null && now - wave.started >= wave.options.duration
+      if (ended || !followTarget(wave)) {
+        if (!retireQueuedRef.current) {
+          retireQueuedRef.current = true
+          queueMicrotask(() => onRetire(wave.id))
+        }
+        return false
+      }
+
+      const { progress, uniforms } = stepWaveUniforms(
+        wave,
+        now,
+        incomingReadyRef.current,
+        ctx.viewport.dpr || 1,
+      )
+      ctx.setPose({
+        x: wave.left + wave.bounds.width / 2 - ctx.viewport.left - ctx.viewport.width / 2,
+        y: ctx.viewport.height / 2 - (wave.top - ctx.viewport.top + wave.bounds.height / 2),
+        z: 0,
+      })
+      driver.writeUniforms(ctx.material, uniforms)
+
+      return wave.started === null || progress < 1
+    },
+    [wave, driver, onRetire],
+  )
 
   return (
     <>
-      <instancedMesh
-        ref={mesh}
-        args={[resources.geometry, resources.wave.material, MAX_WAVE_INSTANCES]}
-        visible={false}
-        frustumCulled={false}
-        onBeforeRender={cover.onBeforeRender}
-        onAfterRender={(renderer, scene, camera, geometry, material) => {
-          if (!warmed.current) {
-            warmed.current = true
-            if (mesh.current) mesh.current.visible = false
-            invalidate()
-            return
-          }
-          cover.onAfterRender(renderer, scene, camera, geometry, material)
-        }}
-      />
+      {wave.paired && (
+        <>
+          <div ref={incomingTex.dockRef} style={{ display: 'contents', pointerEvents: 'none' }} />
+          {incomingTex.portal(<div ref={incomingHostRef} style={{ width: size[0], height: size[1] }} />)}
+        </>
+      )}
+      <Surface
+        canvasId={WAVE_CANVAS_ID}
+        exclusive={false}
+        placement="manual"
+        pointerEvents="none"
+        size={size}
+        resolution="auto"
+        inScene={true}
+        materialFactory={driver.factory}
+        onPresentationChange={handlePresentation}
+        onFrame={onFrame}
+      >
+        <div ref={hostRef} style={{ width: size[0], height: size[1] }} />
+      </Surface>
+    </>
+  )
+}
+
+export function DistortionWaveEffect({ transition }: { readonly transition: GpuWaveTransition }) {
+  return (
+    <>
+      {transition.waves.map((wave) => (
+        <WaveSurface key={wave.id} wave={wave} onRetire={transition.retire} />
+      ))}
     </>
   )
 }
