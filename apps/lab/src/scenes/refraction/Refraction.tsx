@@ -368,7 +368,7 @@ export function RefractionApp() {
               canvasId={CANVAS_ID}
               size={[STAGE_W, STAGE_H]}
               inScene={lifted}
-              live={lifted}
+              refresh={lifted ? 'live' : 'manual'}
               materialFactory={driver.factory}
               onFrame={onFrame}
             >

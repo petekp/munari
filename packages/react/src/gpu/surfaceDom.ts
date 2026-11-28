@@ -192,14 +192,23 @@ export interface SurfaceFrameContext<TUniforms = never> {
 
 export type SurfacePresentation = 'page' | 'scene' | 'none'
 
+/** When a WebGPU Surface repaints its retained DOM capture. */
+export type SurfaceRefreshMode = 'auto' | 'manual' | 'live'
+
 export interface SurfaceProps<TUniforms = Record<string, never>> {
   readonly canvasId?: string
   readonly inScene?: boolean
   readonly exclusive?: boolean
   readonly size?: readonly [number, number]
   readonly resolution?: 'auto' | 'max' | number
-  readonly live?: boolean
-  /** Triggers an immediate capture repaint when changed on a non-`live` Surface. */
+  /**
+   * Capture update policy:
+   * - `'auto'` (default): repaints on user input, layout, and DOM mutations inside the Surface (animations stay frozen).
+   * - `'manual'`: repaints only on user input inside the Surface or `refreshKey` changes.
+   * - `'live'`: follows every compositor paint when the capture engine honors `live`, falling back to `'auto'` otherwise.
+   */
+  readonly refresh?: SurfaceRefreshMode
+  /** Triggers an immediate capture repaint for DOM-invisible changes or `'manual'` Surfaces. */
   readonly refreshKey?: unknown
   readonly pointerEvents?: 'geometry' | 'content' | 'none'
   readonly placement?: 'match-dom' | 'manual'
@@ -566,4 +575,23 @@ export function advanceSurfacePass(params: {
     params.dtMs,
   )
   return { crossing: nextCrossing, readiness: nextReadiness }
+}
+
+/** Watch React/DOM mutations inside `target`, ignoring Munari's hover/active twins. */
+export function observeSurfaceMutations(
+  target: HTMLElement | null,
+  shouldRepaint: () => boolean,
+  repaint: () => void,
+): (() => void) | undefined {
+  const Observer = globalThis.MutationObserver
+  if (!target || !Observer) return
+  const observer = new Observer((records) => {
+    // Twin hover/active attributes (`decisions.md #39`) follow pointer routing, not React commits.
+    const twinOnly = records.every(
+      (r) => r.type === 'attributes' && (r.attributeName === 'data-hover' || r.attributeName === 'data-active'),
+    )
+    if (!twinOnly && shouldRepaint()) repaint()
+  })
+  observer.observe(target, { subtree: true, childList: true, attributes: true, characterData: true })
+  return () => observer.disconnect()
 }

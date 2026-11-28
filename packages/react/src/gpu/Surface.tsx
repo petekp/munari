@@ -13,7 +13,7 @@
 import { use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  EMPTY_CHROME, captureAvailable, createDomTextureSource, crossingAtRest, crossingDraws,
+  EMPTY_CHROME, captureAvailable, captureEngine, createDomTextureSource, crossingAtRest, crossingDraws,
   crossingFrame, crossingPresentation, crossingRequest, readinessAtBirth, readinessReborn,
   readinessRegister, readinessSettled, readinessUnregister, surfaceAcquire, surfaceRelease,
   surfaceUnclaimed, type CrossingState, type DomTextureSource, type SurfaceIdentity, type SurfaceReadiness,
@@ -25,39 +25,22 @@ import { GpuHostContext, getOrCreateGpuHost, hostInternals, type RegisteredSurfa
 import {
   advanceSurfacePass, buildSurfaceSlotStyle, computeBleedUvRect, disposeSurfaceGpuSlots,
   dockSourceHost, isManifestMaterial, liveRootStyle, makeCaptureRoot, observeElementSize,
-  reparentLiveDom, resolveBleed, resolveInitialScale, resolvePageSlotSize, resolveSurfaceViewFormat,
-  syncUploadIfNeeded, updatePageVisibility, useFinishModule, useShadowModule, writeCaptureBodyColor,
-  type SurfacePose, type SurfacePresentation, type SurfaceProps,
+  observeSurfaceMutations, reparentLiveDom, resolveBleed, resolveInitialScale, resolvePageSlotSize,
+  resolveSurfaceViewFormat, syncUploadIfNeeded, updatePageVisibility, useFinishModule, useShadowModule,
+  writeCaptureBodyColor, type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'
 import type { GpuSurfaceShadowHandle } from './surfaceShadow'
 import { resolveSurfaceFactory, runSurfaceTick, syncSurfaceGeometrySize, syncSurfaceShadowHandle, type GeoMeta, type ManifestDriverCache } from './surfaceTick'
 
-export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfacePresentation, SurfaceProps } from './surfaceDom'
+export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfacePresentation, SurfaceProps, SurfaceRefreshMode } from './surfaceDom'
 
 let surfaceSeq = 0
 let tokenSeq = 1
 
 export function Surface<TUniforms = Record<string, never>>({
-  canvasId = '',
-  inScene = true,
-  exclusive = true,
-  size,
-  resolution = 'auto',
-  live = false,
-  refreshKey,
-  pointerEvents = 'geometry',
-  placement = 'match-dom',
-  segments = [1, 1],
-  pixelSnap = false,
-  bleed,
-  shadow,
-  finish,
-  material: materialProp,
-  uniforms,
-  materialFactory,
-  onFrame,
-  onPresentationChange,
-  children,
+  canvasId = '', inScene = true, exclusive = true, size, resolution = 'auto', refresh = 'auto',
+  refreshKey, pointerEvents = 'geometry', placement = 'match-dom', segments = [1, 1], pixelSnap = false,
+  bleed, shadow, finish, material: materialProp, uniforms, materialFactory, onFrame, onPresentationChange, children,
 }: SurfaceProps<TUniforms>) {
   const inheritedHost = use(GpuHostContext)
   const host = inheritedHost ?? getOrCreateGpuHost(canvasId)
@@ -77,51 +60,31 @@ export function Surface<TUniforms = Record<string, never>>({
   const effectiveSize: readonly [number, number] = size ?? measured
   const viewFmt = resolveSurfaceViewFormat(finish, materialFactory, materialProp)
 
-  const sizeRef = useRef(effectiveSize)
-  sizeRef.current = effectiveSize
-  const inSceneRef = useRef(inScene)
-  inSceneRef.current = inScene
-  const finishRef = useRef(finish)
-  finishRef.current = finish
-  const finishModRef = useRef(finishMod)
-  finishModRef.current = finishMod
-  const uniformsRef = useRef(uniforms)
-  uniformsRef.current = uniforms
-  const onFrameRef = useRef(onFrame)
-  onFrameRef.current = onFrame
-  const onPresRef = useRef(onPresentationChange)
-  onPresRef.current = onPresentationChange
-  const pointerEventsRef = useRef(pointerEvents)
-  pointerEventsRef.current = pointerEvents
-  const placementRef = useRef(placement)
-  placementRef.current = placement
-  const pixelSnapRef = useRef(pixelSnap)
-  pixelSnapRef.current = pixelSnap
-  const bleedRef = useRef<readonly [number, number]>([bleedX, bleedY])
-  bleedRef.current = [bleedX, bleedY]
-  const shadowPropRef = useRef(shadow)
-  shadowPropRef.current = shadow
-  const shadowModRef = useRef(shadowMod)
-  shadowModRef.current = shadowMod
+  const sizeRef = useRef(effectiveSize); sizeRef.current = effectiveSize
+  const inSceneRef = useRef(inScene); inSceneRef.current = inScene
+  const finishRef = useRef(finish); finishRef.current = finish
+  const finishModRef = useRef(finishMod); finishModRef.current = finishMod
+  const uniformsRef = useRef(uniforms); uniformsRef.current = uniforms
+  const onFrameRef = useRef(onFrame); onFrameRef.current = onFrame
+  const onPresRef = useRef(onPresentationChange); onPresRef.current = onPresentationChange
+  const pointerEventsRef = useRef(pointerEvents); pointerEventsRef.current = pointerEvents
+  const placementRef = useRef(placement); placementRef.current = placement
+  const pixelSnapRef = useRef(pixelSnap); pixelSnapRef.current = pixelSnap
+  const bleedRef = useRef<readonly [number, number]>([bleedX, bleedY]); bleedRef.current = [bleedX, bleedY]
+  const shadowPropRef = useRef(shadow); shadowPropRef.current = shadow
+  const shadowModRef = useRef(shadowMod); shadowModRef.current = shadowMod
   const shadowRef = useRef<GpuSurfaceShadowHandle | null>(null)
-  const viewFmtRef = useRef(viewFmt)
-  viewFmtRef.current = viewFmt
-  const resolutionRef = useRef(resolution)
-  resolutionRef.current = resolution
-  const pageElRef = useRef(pageEl)
-  pageElRef.current = pageEl
-  const dockElRef = useRef(dockEl)
-  dockElRef.current = dockEl
-  const liveRootRef = useRef(liveRoot)
-  liveRootRef.current = liveRoot
-  const materialFactoryRef = useRef(materialFactory)
-  materialFactoryRef.current = materialFactory
-  const materialPropRef = useRef(materialProp)
-  materialPropRef.current = materialProp
+  const viewFmtRef = useRef(viewFmt); viewFmtRef.current = viewFmt
+  const resolutionRef = useRef(resolution); resolutionRef.current = resolution
+  const pageElRef = useRef(pageEl); pageElRef.current = pageEl
+  const dockElRef = useRef(dockEl); dockElRef.current = dockEl
+  const liveRootRef = useRef(liveRoot); liveRootRef.current = liveRoot
+  const materialFactoryRef = useRef(materialFactory); materialFactoryRef.current = materialFactory
+  const materialPropRef = useRef(materialProp); materialPropRef.current = materialProp
   const manifestDriverRef = useRef<ManifestDriverCache<TUniforms> | null>(null)
-  const segmentsRef = useRef(segments)
-  segmentsRef.current = segments
-  const prevLiveRef = useRef(live)
+  const effectiveLive = refresh === 'live' && captureEngine().honorsSurfaceLive
+  const segmentsRef = useRef(segments); segmentsRef.current = segments
+  const prevLiveRef = useRef(effectiveLive)
   const prevRefreshKeyRef = useRef(refreshKey)
   const geoMetaRef = useRef<GeoMeta | null>(null)
   const activeMatRef = useRef<ActiveMaterialSlot | null>(null)
@@ -200,6 +163,15 @@ export function Surface<TUniforms = Record<string, never>>({
   }, [refreshKey])
 
   useLayoutEffect(() => {
+    if (refresh === 'manual' || effectiveLive) return
+    return observeSurfaceMutations(
+      liveRoot,
+      () => !exclusive || crossingDraws(crossingRef.current.phase).gl,
+      () => sourceRef.current?.repaint({ immediate: true }),
+    )
+  }, [liveRoot, refresh, effectiveLive, exclusive])
+
+  useLayoutEffect(() => {
     const target = liveRoot ?? pageEl
     if (size || !target) return
     return observeElementSize(target, (w, h) => {
@@ -213,14 +185,9 @@ export function Surface<TUniforms = Record<string, never>>({
     const engine = hostInternals.get(host)?.engine
     if (!renderer || !engine) return
     const next = engine.syncSurfaceMaterialSlot({
-      renderer,
-      curMat: matRef.current,
-      active: activeMatRef.current,
-      finish,
-      finishMod,
+      renderer, curMat: matRef.current, active: activeMatRef.current, finish, finishMod,
       effectiveFactory: resolveSurfaceFactory(engine, materialFactory, materialProp, manifestDriverRef),
-      uniforms,
-      invalidate: () => host.invalidate(),
+      uniforms, invalidate: () => host.invalidate(),
     })
     matRef.current = next.mat
     activeMatRef.current = next.active
@@ -229,13 +196,7 @@ export function Surface<TUniforms = Record<string, never>>({
   useLayoutEffect(() => {
     const renderer = host.renderer
     if (!renderer) return
-    shadowRef.current = syncSurfaceShadowHandle(
-      shadowRef.current,
-      renderer,
-      shadow,
-      shadowMod,
-      () => host.invalidate(),
-    )
+    shadowRef.current = syncSurfaceShadowHandle(shadowRef.current, renderer, shadow, shadowMod, () => host.invalidate())
   }, [host, shadow, shadowMod])
 
   useLayoutEffect(() => {
@@ -260,16 +221,8 @@ export function Surface<TUniforms = Record<string, never>>({
       }
       if (!matRef.current) {
         const factory = resolveSurfaceFactory(engine, materialFactoryRef.current, materialPropRef.current, manifestDriverRef)
-        matRef.current = engine.buildSurfaceMaterial(
-          renderer,
-          finishRef.current,
-          finishModRef.current,
-          factory,
-          () => host.invalidate(),
-        )
-        activeMatRef.current = matRef.current
-          ? { isFinish: Boolean(finishRef.current), factory }
-          : null
+        matRef.current = engine.buildSurfaceMaterial(renderer, finishRef.current, finishModRef.current, factory, () => host.invalidate())
+        activeMatRef.current = matRef.current ? { isFinish: Boolean(finishRef.current), factory } : null
         if (matRef.current) {
           if (uniformsRef.current !== undefined && isManifestMaterial<TUniforms>(matRef.current)) {
             matRef.current.setUniforms(uniformsRef.current)
@@ -289,7 +242,7 @@ export function Surface<TUniforms = Record<string, never>>({
 
     source = createDomTextureSource(captureRoot, sizeRef.current[0], sizeRef.current[1], {
       scale: resolveInitialScale(resolution, sizeRef.current),
-      live,
+      live: effectiveLive,
     })
     sourceRef.current = source
     dockSourceHost(source, dockElRef.current)
@@ -310,17 +263,12 @@ export function Surface<TUniforms = Record<string, never>>({
 
     const clearGpu = () => {
       disposeSurfaceGpuSlots({
-        mat: matRef.current, activeMat: activeMatRef.current,
-        geo: geoRef.current, geoMeta: geoMetaRef.current,
-        tex: texRef.current, lastPaint: uploadStateRef.current.lastPaint,
+        mat: matRef.current, activeMat: activeMatRef.current, geo: geoRef.current,
+        geoMeta: geoMetaRef.current, tex: texRef.current, lastPaint: uploadStateRef.current.lastPaint,
       })
       shadowRef.current?.dispose()
-      shadowRef.current = null
-      matRef.current = null
-      activeMatRef.current = null
-      geoRef.current = null
-      geoMetaRef.current = null
-      texRef.current = null
+      shadowRef.current = null; matRef.current = null; activeMatRef.current = null
+      geoRef.current = null; geoMetaRef.current = null; texRef.current = null
       uploadStateRef.current.lastPaint = -1
     }
 
@@ -369,44 +317,20 @@ export function Surface<TUniforms = Record<string, never>>({
         }
 
         return runSurfaceTick({
-          dtMs,
-          elapsedMs,
-          viewport,
-          src,
-          tex,
-          geo,
-          mat,
-          placement: placementRef.current,
-          pageEl: pageElRef.current,
-          size: sizeRef.current,
-          pixelSnap: pixelSnapRef.current,
-          bleedUvRect: computeBleedUvRect(sizeRef.current, bleedRef.current),
-          shadow: shadowRef.current,
-          lighting: host.lighting,
-          viewFmt: viewFmtRef.current,
-          chrome: uploadStateRef.current.chrome,
-          crossing: crossingRef.current,
-          presentation: presentedRef.current,
-          ready: readinessSettled(readinessRef.current),
-          pose: poseRef.current,
+          dtMs, elapsedMs, viewport, src, tex, geo, mat,
+          placement: placementRef.current, pageEl: pageElRef.current, size: sizeRef.current,
+          pixelSnap: pixelSnapRef.current, bleedUvRect: computeBleedUvRect(sizeRef.current, bleedRef.current),
+          shadow: shadowRef.current, lighting: host.lighting, viewFmt: viewFmtRef.current,
+          chrome: uploadStateRef.current.chrome, crossing: crossingRef.current, presentation: presentedRef.current,
+          ready: readinessSettled(readinessRef.current), pose: poseRef.current,
           setPose: (p) => { poseRef.current = p },
-          worldMat: worldMatRef.current,
-          invWorldMat: invWorldMatRef.current,
-          engine,
-          onFrame: onFrameRef.current,
-          setFrameClaim,
+          worldMat: worldMatRef.current, invWorldMat: invWorldMatRef.current,
+          engine, onFrame: onFrameRef.current, setFrameClaim,
           onPassComplete(receipt) {
             const nextState = advanceSurfacePass({
-              receipt,
-              tex,
-              identity: identityRef.current,
-              acquiredEpoch,
-              presenterKey,
-              askRead: askReadRef.current,
-              dtMs,
-              crossing: crossingRef.current,
-              readiness: readinessRef.current,
-              crossingFrameFn: crossingFrame,
+              receipt, tex, identity: identityRef.current, acquiredEpoch, presenterKey,
+              askRead: askReadRef.current, dtMs, crossing: crossingRef.current,
+              readiness: readinessRef.current, crossingFrameFn: crossingFrame,
             })
             if (!nextState) return
             readinessRef.current = nextState.readiness
@@ -460,11 +384,11 @@ export function Surface<TUniforms = Record<string, never>>({
 
   useLayoutEffect(() => {
     const src = sourceRef.current
-    if (!src || prevLiveRef.current === live) return
-    prevLiveRef.current = live
-    src.setLive(live)
+    if (!src || prevLiveRef.current === effectiveLive) return
+    prevLiveRef.current = effectiveLive
+    src.setLive(effectiveLive)
     host.invalidate()
-  }, [host, live])
+  }, [host, effectiveLive])
 
   useLayoutEffect(() => {
     const [w, h] = effectiveSize
@@ -498,12 +422,7 @@ export function Surface<TUniforms = Record<string, never>>({
     return (
       <>
         <div ref={setDockEl} style={{ display: 'contents', pointerEvents: 'none' }} />
-        {createPortal(
-          <div ref={setLiveRoot} style={rootBoxStyle}>
-            {children}
-          </div>,
-          captureRoot,
-        )}
+        {createPortal(<div ref={setLiveRoot} style={rootBoxStyle}>{children}</div>, captureRoot)}
       </>
     )
   }

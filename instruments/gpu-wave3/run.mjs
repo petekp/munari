@@ -83,7 +83,7 @@ async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
     beforeRenders,
     beforePaints,
   )
-  await sleep(150)
+  await sleep(350)
 
   const afterButton = await sampleSlotTargetInsetRgb(page, 0, '.mf-card', '.mf-product .mf-button--solid')
   const afterSeg = await sampleSlotTargetInsetRgb(page, 2, '.mf-card', '.mf-control .mf-segment[aria-pressed="true"]')

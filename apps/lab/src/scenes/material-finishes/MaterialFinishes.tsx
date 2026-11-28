@@ -133,18 +133,17 @@ interface CardsProps {
   readonly inScene: boolean
   readonly finish: SurfaceFinish
   readonly finishId: FinishId
-  readonly refreshKey: string
   readonly tilt: CardTilt
   readonly style: CSSProperties
 }
 
-function Cards({ canvasId, inScene, finish, finishId, refreshKey, tilt, style }: CardsProps) {
+function Cards({ canvasId, inScene, finish, finishId, tilt, style }: CardsProps) {
   const [bag, setBag] = useState(0)
   const [name, setName] = useState('Morning take, room 2')
   const [saved, setSaved] = useState<string | null>(null)
   const [gain, setGain] = useState<'low' | 'mid' | 'high'>('mid')
   // Every card on this page wears the live finish and matches its text theme.
-  const card = { canvasId, inScene, finish, finishId, refreshKey, tilt, style }
+  const card = { canvasId, inScene, finish, finishId, tilt, style }
 
   return (
     <main className="mf-cards">
@@ -324,9 +323,10 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
 
   const showsScene = supported && inScene
   const family = familyOfFinish(finish)
-  const cardTheme = useMemo(() => resolveMaterialTextTheme(finish, live.color), [finish, live.color])
-  const cardThemeStyle = useMemo(() => materialTextStyle(cardTheme), [cardTheme])
-  const refreshKey = `${finish}:${cardTheme.ink}:${cardTheme.solidBg}`
+  const cardThemeStyle = useMemo(
+    () => materialTextStyle(resolveMaterialTextTheme(finish, live.color)),
+    [finish, live.color],
+  )
   usePointerTracker(canvasId, supported && tilt === 'pointer')
 
   return (
@@ -371,7 +371,6 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
         inScene={showsScene}
         finish={worn}
         finishId={finish}
-        refreshKey={refreshKey}
         tilt={tilt}
         style={cardThemeStyle}
       />

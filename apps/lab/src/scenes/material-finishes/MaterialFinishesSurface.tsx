@@ -66,24 +66,13 @@ export interface FinishCardProps {
   readonly inScene: boolean
   readonly finish: SurfaceFinish
   readonly finishId?: FinishId
-  readonly refreshKey?: unknown
   readonly tilt: CardTilt
   readonly className?: string
   readonly style?: CSSProperties
   readonly children: ReactNode
 }
 
-export function FinishCard({
-  canvasId,
-  inScene,
-  finish,
-  finishId,
-  refreshKey,
-  tilt,
-  className = '',
-  style,
-  children,
-}: FinishCardProps) {
+export function FinishCard({ canvasId, inScene, finish, finishId, tilt, className = '', style, children }: FinishCardProps) {
   const place = inScene ? 'mf-card--scene' : 'mf-card--page'
   const tiltBehavior = useMemo(() => createPointerTiltBehavior(MAX_TILT_RAD, SPRING_SNAPPY), [])
   const tiltsRef = useRef(tilt === 'pointer')
@@ -114,7 +103,7 @@ export function FinishCard({
   )
 
   return (
-    <Surface canvasId={canvasId} inScene={inScene} finish={finish} refreshKey={refreshKey ?? finishId} onFrame={onFrame}>
+    <Surface canvasId={canvasId} inScene={inScene} finish={finish} onFrame={onFrame}>
       <div className={`mf-card ${place} ${className}`.trim()} data-finish={finishId} style={style}>
         {children}
       </div>
