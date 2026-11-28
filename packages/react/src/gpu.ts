@@ -8,6 +8,15 @@ export { Surface, type GpuViewport, type SurfaceFrameContext, type SurfacePose, 
 export type { SurfaceShadowOptions } from './gpu/surfaceShadow'
 export { SurfaceCanvas, type SurfaceCanvasProps } from './gpu/SurfaceCanvas'
 export { createManifestDriver, unlitSurfaceManifest, type ManifestAttribute, type ManifestDriver, type ManifestMaterial, type ManifestStaticTexture, type ManifestStaticTextureData, type ManifestUniformSpec, type MaterialManifest } from './gpu/manifest'
+export {
+  createDynamicManifestDriver,
+  createGpuDataTexture,
+  useGpuDomTexture,
+  type DynamicTextureSlot,
+  type GpuDataTexture,
+  type GpuDomTextureHandle,
+  type UseGpuDomTextureOptions,
+} from './gpu/dynamicTextures'
 export { loadLtcTable } from './gpu/ltc'
 export {
   getGpuHostStats,

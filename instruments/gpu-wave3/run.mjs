@@ -292,6 +292,37 @@ async function checkFlight(browser, baseUrl) {
   }
 }
 
+async function checkFrontierBounce(browser, baseUrl) {
+  const { page, threeUrls, errors } = await openWave3Page(
+    browser,
+    `${baseUrl}/?scene=frontier-prototype&variant=bounce&bare=1`,
+  )
+  try {
+    await page.waitForFunction(
+      () => {
+        const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
+        const s = window.__munari?.gpuStats?.('frontier-bounce')
+        return slots.length >= 3 && s && s.renderCount > 0 && slots.every((el) => getComputedStyle(el).visibility === 'hidden')
+      },
+      { timeout: 20_000 },
+    )
+    const idleInitial = await assertZeroIdle(page, 'FrontierBounce initial', 'frontier-bounce')
+
+    await clickSlotTarget(page, 1, '.fb-top-root', '.fb-cap-pill:nth-child(2)')
+    await page.waitForFunction(
+      () => document.querySelectorAll('.fb-cap-pill')[1]?.getAttribute('aria-pressed') === 'true',
+      { timeout: 10_000 },
+    )
+    const idleAfterFinish = await assertZeroIdle(page, 'FrontierBounce finish toggle', 'frontier-bounce')
+
+    assert.deepEqual(threeUrls, [], `frontier-bounce unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
+    assert.deepEqual(errors, [], `frontier-bounce wave3 errors: ${errors.join('; ')}`)
+    return { panesInScene: 3, idleInitial, idleAfterFinish, zeroThreeModules: true }
+  } finally {
+    await page.close()
+  }
+}
+
 let server
 let browser
 const deadline = setTimeout(() => {
@@ -328,8 +359,9 @@ try {
   const selection = await checkSelection(browser, baseUrl)
   const veil = await checkVeil(browser, baseUrl)
   const flight = await checkFlight(browser, baseUrl)
+  const frontierBounce = await checkFrontierBounce(browser, baseUrl)
   console.log(
-    JSON.stringify({ gate: 'gpu-wave3', dpr: DPR, materialFinishes, materialFinishesGlass, candidateCopy, selection, veil, flight }, null, 2),
+    JSON.stringify({ gate: 'gpu-wave3', dpr: DPR, materialFinishes, materialFinishesGlass, candidateCopy, selection, veil, flight, frontierBounce }, null, 2),
   )
 } finally {
   clearTimeout(deadline)

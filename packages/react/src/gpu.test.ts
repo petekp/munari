@@ -6,6 +6,8 @@ import * as gpu from './gpu'
 const GPU_ENTRY = [
   'Surface',
   'SurfaceCanvas',
+  'createDynamicManifestDriver',
+  'createGpuDataTexture',
   'createManifestDriver',
   'loadLtcTable',
   'unlitSurfaceManifest',
@@ -19,6 +21,7 @@ const GPU_ENTRY = [
   'detectHtmlInCanvas',
   'paintStats',
   'pixelGridSnap',
+  'useGpuDomTexture',
 ]
 
 describe('@petepetrash/munari/gpu', () => {

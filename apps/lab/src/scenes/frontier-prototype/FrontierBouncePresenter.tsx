@@ -1,140 +1,88 @@
-// Light bounce pane presenter — one glass Surface.Mesh per pane, with the
-// material that lights it from the emitter capture. Each pane owns its rectangle
-// and corner radius; the tuning, emitter rectangle and glass color are shared
-// by all three panes (frontierBounceTuning.ts).
+// WebGPU light-bounce pane wrapper — renders one reflective Surface backed by
+// the shared emitter capture driver (`@petepetrash/munari/gpu`).
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useFrame } from '@react-three/fiber'
-import * as THREE from 'three'
-import { texture } from 'three/tsl'
-import {
-  Surface,
-  useCaptureFrame,
-  useSurfaceNodes,
-  useSurfaceRefresh,
-  useSurfaceStatus,
-  type CaptureHandle,
-  type ElementCapture,
-} from '@petepetrash/munari'
-import {
-  createBounceMaterial,
-  createBouncePaneUniforms,
-  type BounceLookUniforms,
-  type BouncePaneUniforms,
-} from './frontierBounceNodes'
-import { retainActiveSurface } from './frontierStage'
+import { useCallback, type ReactNode } from 'react'
+import { Surface, type GpuMaterialFactory, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
+import type { FrontierBounceUniforms } from './frontierBounce.material.gen'
+import { buildBounceUniforms, type MutableBounceTuning } from './frontierBounceTuning'
 
-function createDarkPlaceholderTexture(): THREE.DataTexture {
-  const data = new Uint8Array([18, 20, 24, 255])
-  const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.generateMipmaps = true
-  tex.minFilter = THREE.LinearMipmapLinearFilter
-  tex.needsUpdate = true
-  return tex
-}
-
-function BounceMaterialSlot({
-  emitterCapture,
-  look,
-  pane,
-}: {
-  readonly emitterCapture: CaptureHandle
-  readonly look: BounceLookUniforms
-  readonly pane: BouncePaneUniforms
-}) {
-  const surface = useSurfaceNodes()
-  const emitterFrames = useCaptureFrame(emitterCapture)
-  const [placeholder] = useState(createDarkPlaceholderTexture)
-  const [emitterMap] = useState(() => texture(placeholder))
-
-  const material = useMemo(
-    () => createBounceMaterial(surface, emitterMap, look, pane),
-    [surface, emitterMap, look, pane],
-  )
-
-  useEffect(
-    () => () => {
-      material.dispose()
-      placeholder.dispose()
-    },
-    [material, placeholder],
-  )
-
-  useFrame(() => {
-    const latest = emitterFrames.get()
-    if (latest) {
-      emitterMap.value = latest.texture
-      look.emitterReady.value = 1
-    }
-  })
-
-  return <primitive object={material} attach="material" />
-}
-
-export function BounceContainerPresenter({
-  stageElRef,
-  slotElRef,
-  emitterCapture,
-  cornerRadius,
-  look,
-  syncKey,
-}: {
+export interface BouncePaneSurfaceProps {
+  readonly canvasId: string
+  readonly inScene: boolean
+  readonly size: readonly [number, number]
+  readonly cornerRadius: number
+  readonly materialFactory: GpuMaterialFactory
   readonly stageElRef: { readonly current: HTMLDivElement | null }
   readonly slotElRef: { readonly current: HTMLDivElement | null }
-  readonly emitterCapture: ElementCapture
-  readonly cornerRadius: number
-  readonly look: BounceLookUniforms
-  readonly syncKey: string
-}) {
-  const status = useSurfaceStatus()
-  const refreshSurface = useSurfaceRefresh()
-  const pane = useMemo(() => createBouncePaneUniforms(cornerRadius), [cornerRadius])
-  const prevSyncRef = useRef(syncKey)
+  readonly emitterElRef: { readonly current: HTMLDivElement | null }
+  readonly emitterReady: () => boolean
+  readonly tuningRef: { readonly current: MutableBounceTuning }
+  readonly children: ReactNode
+}
 
-  useEffect(() => {
-    if (prevSyncRef.current !== syncKey) {
-      prevSyncRef.current = syncKey
-      refreshSurface()
-    }
-  }, [syncKey, refreshSurface])
+export function BouncePaneSurface({
+  canvasId,
+  inScene,
+  size,
+  cornerRadius,
+  materialFactory,
+  stageElRef,
+  slotElRef,
+  emitterElRef,
+  emitterReady,
+  tuningRef,
+  children,
+}: BouncePaneSurfaceProps) {
+  const handleFrame = useCallback(
+    (ctx: SurfaceFrameContext<FrontierBounceUniforms>) => {
+      const stage = stageElRef.current
+      const slot = slotElRef.current
+      if (!stage || !slot) return false
+      const stageRect = stage.getBoundingClientRect()
+      const slotRect = slot.getBoundingClientRect()
+      if (stageRect.width <= 0 || slotRect.width <= 0) return false
 
-  useEffect(() => {
-    if (status.presentation === 'scene') return retainActiveSurface()
-    return undefined
-  }, [status.presentation])
+      const panelRectCss: readonly [number, number, number, number] = [
+        slotRect.left - stageRect.left,
+        slotRect.top - stageRect.top,
+        Math.max(1, slotRect.width),
+        Math.max(1, slotRect.height),
+      ]
 
-  useFrame(() => {
-    const stage = stageElRef.current
-    const slot = slotElRef.current
-    const emitBounds = emitterCapture.getBounds()
-    if (!stage || !slot) return
-    const stageRect = stage.getBoundingClientRect()
-    const slotRect = slot.getBoundingClientRect()
-    if (stageRect.width <= 0 || slotRect.width <= 0) return
+      const emitRect = emitterElRef.current?.getBoundingClientRect()
+      const emitterRectCss: readonly [number, number, number, number] =
+        emitRect && emitRect.width > 0 && emitRect.height > 0
+          ? [
+              emitRect.left - stageRect.left,
+              emitRect.top - stageRect.top,
+              Math.max(8, emitRect.width),
+              Math.max(8, emitRect.height),
+            ]
+          : [290, 110, 512, 356]
 
-    pane.panelRectCss.value.set(
-      slotRect.left - stageRect.left,
-      slotRect.top - stageRect.top,
-      Math.max(slotRect.width, 1),
-      Math.max(slotRect.height, 1),
-    )
-
-    if (emitBounds && emitBounds.width > 0 && emitBounds.height > 0) {
-      look.emitterRectCss.value.set(
-        emitBounds.left - stageRect.left,
-        emitBounds.top - stageRect.top,
-        Math.max(emitBounds.width, 8),
-        Math.max(emitBounds.height, 8),
+      ctx.setUniforms(
+        buildBounceUniforms({
+          tuning: tuningRef.current,
+          panelRectCss,
+          emitterRectCss,
+          emitterReady: emitterReady(),
+          cornerRadius,
+        }),
       )
-    }
-  })
+      return false
+    },
+    [stageElRef, slotElRef, emitterElRef, emitterReady, tuningRef, cornerRadius],
+  )
 
   return (
-    <Surface.Mesh
-      placement="match-dom"
-      renderOrder={2}
-      material={<BounceMaterialSlot emitterCapture={emitterCapture} look={look} pane={pane} />}
-    />
+    <Surface<FrontierBounceUniforms>
+      canvasId={canvasId}
+      inScene={inScene}
+      size={size}
+      materialFactory={materialFactory}
+      onFrame={handleFrame}
+    >
+      {children}
+    </Surface>
   )
 }

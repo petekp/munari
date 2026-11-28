@@ -1,24 +1,24 @@
-// Variant 05: Lateral light bounce across adjacent reflective Surface containers.
-//
-// Three independent dark Liquid-Glass `<Surface>` containers (Left Navigation,
-// Top Path/Finish Bar, and Right Inspector) surround a native HTML center stage.
-// None of the three containers overlap the stage in Z — CSS `backdrop-filter` sees
-// nothing behind them — yet each integrates chroma-weighted 2D lateral radiance,
-// Vogel-diffused reflections, and bevel catchlights from `useElementCapture()`
-// while idling at 0 fps.
+// Variant 05: Lateral light bounce across adjacent reflective WebGPU Surfaces
+// on `@petepetrash/munari/gpu` (`zero Three.js`).
 
 import {
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
-import { useThree } from '@react-three/fiber'
-import { Surface, SurfaceCanvas, useElementCapture, useCaptureSupport } from '@petepetrash/munari'
+import {
+  SurfaceCanvas,
+  createDynamicManifestDriver,
+  requestGpuFrame,
+  supportsCapture,
+  useGpuDomTexture,
+} from '@petepetrash/munari/gpu'
+import { frontierBounceManifest } from './frontierBounce.material.gen'
 import {
   BounceEmitterSpecimen,
   BounceFilmstrip,
@@ -38,12 +38,13 @@ import {
   type BouncePosePreset,
   type BounceSeamGaps,
 } from './frontierBounceLaw'
-import { createBounceLookUniforms } from './frontierBounceNodes'
-import { BounceContainerPresenter } from './FrontierBouncePresenter'
+import { BouncePaneSurface } from './FrontierBouncePresenter'
 import { FrontierBounceTweaks } from './FrontierBounceTweaks'
-import { applyBounceTuning, bounceTuningFor, type BounceFinishId } from './frontierBounceTuning'
-import { FrontierCanvasTelemetry, FrontierPixelCamera, useReducedMotion } from './frontierStage'
+import { bounceTuningFor, type BounceFinishId, type MutableBounceTuning } from './frontierBounceTuning'
+import { useReducedMotion } from './frontierTelemetry'
 import './frontierBounce.css'
+
+const CANVAS_ID = 'frontier-bounce'
 
 function useSlotSize(
   ref: { readonly current: HTMLElement | null },
@@ -70,26 +71,9 @@ function useSlotSize(
   return size
 }
 
-function BounceCanvasWakeBridge({
-  wakeRef,
-}: {
-  readonly wakeRef: { current: (() => void) | null }
-}) {
-  const invalidate = useThree((s) => s.invalidate)
-  useEffect(() => {
-    wakeRef.current = () => invalidate()
-    return () => {
-      wakeRef.current = null
-    }
-  }, [invalidate, wakeRef])
-  return null
-}
-
 export function FrontierBounce() {
-  const supported = useCaptureSupport()
+  const supported = supportsCapture()
   const reducedMotion = useReducedMotion()
-  const canvasId = useId()
-  const emitterCapture = useElementCapture({ resolution: 0.25 })
 
   const [specimenId, setSpecimenId] = useState<BounceSpecimenId>('starry-night')
   const [activeFolder, setActiveFolder] = useState('Pictures')
@@ -109,14 +93,38 @@ export function FrontierBounce() {
   const offsetRef = useRef<BounceOffset>({ x: 0, y: 0 })
   const dragStartRef = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null)
   const glideRafRef = useRef<number>(0)
-  const wakeCanvasRef = useRef<(() => void) | null>(null)
-  const [look] = useState(() => createBounceLookUniforms(bounceTuningFor('satin', false)))
-  const wakeCanvas = useCallback(() => wakeCanvasRef.current?.(), [])
+  const tuningRef = useRef<MutableBounceTuning>({ ...bounceTuningFor('satin', false) })
+
+  const wakeCanvas = useCallback(() => {
+    requestGpuFrame(CANVAS_ID)
+  }, [])
+
+  const emitterTex = useGpuDomTexture({
+    size: emitterDims,
+    resolution: 0.25,
+    mipmaps: true,
+    format: 'rgba8unorm-srgb',
+    onPaint: wakeCanvas,
+  })
+
+  const bounceDriver = useMemo(
+    () =>
+      createDynamicManifestDriver(frontierBounceManifest, [
+        {
+          textureBinding: 2,
+          samplerBinding: 1,
+          filter: 'linear',
+          mipmapFilter: 'linear',
+          getView: (renderer) => emitterTex.getView(renderer),
+        },
+      ]),
+    [emitterTex],
+  )
 
   useEffect(() => {
-    applyBounceTuning(look.tuning, bounceTuningFor(finish, boosted))
+    tuningRef.current = { ...bounceTuningFor(finish, boosted) }
     wakeCanvas()
-  }, [look, finish, boosted, wakeCanvas])
+  }, [finish, boosted, wakeCanvas])
 
   const navSize = useSlotSize(navSlotRef, 216, 560)
   const topSize = useSlotSize(topSlotRef, 800, 46)
@@ -131,34 +139,29 @@ export function FrontierBounce() {
 
   useEffect(() => cancelGlide, [cancelGlide])
 
-  const setEmitterRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      emitterWrapRef.current = node
-      emitterCapture.ref(node)
+  const applyOffsetDom = useCallback(
+    (next: BounceOffset, commitReadout: boolean) => {
+      const metrics = measureBounceStageDom(
+        stageRef.current,
+        laneRef.current,
+        emitterWrapRef.current,
+        inspSlotRef.current,
+      )
+      const clamped = metrics ? clampBounceOffset(next, metrics) : next
+      offsetRef.current = clamped
+      if (emitterWrapRef.current) {
+        emitterWrapRef.current.style.transform = `translate3d(${clamped.x}px, ${clamped.y}px, 0)`
+      }
+      if (commitReadout && metrics) {
+        setGaps(computeBounceSeamGaps(clamped, metrics))
+        const nw = Math.round(metrics.emitterWidth)
+        const nh = Math.round(metrics.emitterHeight)
+        setEmitterDims((prev) => (prev[0] === nw && prev[1] === nh ? prev : [nw, nh]))
+      }
+      wakeCanvas()
     },
-    [emitterCapture],
+    [wakeCanvas],
   )
-
-  const applyOffsetDom = useCallback((next: BounceOffset, commitReadout: boolean) => {
-    const metrics = measureBounceStageDom(
-      stageRef.current,
-      laneRef.current,
-      emitterWrapRef.current,
-      inspSlotRef.current,
-    )
-    const clamped = metrics ? clampBounceOffset(next, metrics) : next
-    offsetRef.current = clamped
-    if (emitterWrapRef.current) {
-      emitterWrapRef.current.style.transform = `translate3d(${clamped.x}px, ${clamped.y}px, 0)`
-    }
-    if (commitReadout && metrics) {
-      setGaps(computeBounceSeamGaps(clamped, metrics))
-      const nw = Math.round(metrics.emitterWidth)
-      const nh = Math.round(metrics.emitterHeight)
-      setEmitterDims((prev) => (prev[0] === nw && prev[1] === nh ? prev : [nw, nh]))
-    }
-    wakeCanvasRef.current?.()
-  }, [])
 
   useLayoutEffect(() => {
     const syncLayout = () => applyOffsetDom(offsetRef.current, true)
@@ -177,8 +180,9 @@ export function FrontierBounce() {
       mountedEmitRef.current = true
       return
     }
-    emitterCapture.refresh()
-  }, [specimenId, synthHueId, synthNote, emitterCapture])
+    emitterTex.refresh()
+    wakeCanvas()
+  }, [specimenId, synthHueId, synthNote, emitterTex, wakeCanvas])
 
   const selectSpecimen = useCallback((next: BounceSpecimenId, folderOverride?: string) => {
     setSpecimenId(next)
@@ -296,67 +300,89 @@ export function FrontierBounce() {
   const painting = specimen.kind === 'painting' ? specimen : null
   const synthHue = SYNTH_HUES.find((h) => h.id === synthHueId) ?? SYNTH_HUES[0]!
 
+  const emitterContent = (
+    <BounceEmitterSpecimen
+      specimen={specimen}
+      synthHue={synthHue}
+      synthNote={synthNote}
+      onSelectSynthHue={setSynthHueId}
+      onChangeSynthNote={setSynthNote}
+      onImageLoad={emitterTex.refresh}
+    />
+  )
+
   return (
     <div className="frontier-bench">
+      <div ref={emitterTex.dockRef} style={{ display: 'contents', pointerEvents: 'none' }} />
+      {emitterTex.portal(
+        <div
+          className={`fb-emitter-card${painting ? ' fb-emitter-card--painting' : ''}`}
+          style={
+            painting
+              ? { width: `${emitterDims[0]}px`, height: `${emitterDims[1]}px`, aspectRatio: String(painting.aspect) }
+              : { width: `${emitterDims[0]}px`, height: `${emitterDims[1]}px` }
+          }
+        >
+          {emitterContent}
+        </div>,
+      )}
       <div ref={stageRef} className="frontier-stage-wrap fb-stage">
         <div className="fb-desktop-grid">
           <div ref={navSlotRef} className="fb-slot-nav">
-            <Surface.Root canvasId={canvasId} inScene={supported}>
-              <Surface.HTML size={navSize} pageClassName="fb-surface-page">
-                <BounceNavSidebar
-                  supported={supported}
-                  size={navSize}
-                  activeFolder={activeFolder}
-                  onSelectFolder={(folderId, linked) => {
-                    if (linked) selectSpecimen(linked, folderId)
-                    else setActiveFolder(folderId)
-                  }}
-                />
-              </Surface.HTML>
-              <Surface.Scene>
-                <BounceContainerPresenter
-                  stageElRef={stageRef}
-                  slotElRef={navSlotRef}
-                  emitterCapture={emitterCapture}
-                  cornerRadius={18}
-                  look={look}
-                  syncKey={`${activeFolder}:${navSize[0]}x${navSize[1]}`}
-                />
-              </Surface.Scene>
-            </Surface.Root>
+            <BouncePaneSurface
+              canvasId={CANVAS_ID}
+              inScene={supported}
+              size={navSize}
+              cornerRadius={18}
+              materialFactory={bounceDriver.factory}
+              stageElRef={stageRef}
+              slotElRef={navSlotRef}
+              emitterElRef={emitterWrapRef}
+              emitterReady={emitterTex.ready}
+              tuningRef={tuningRef}
+            >
+              <BounceNavSidebar
+                supported={supported}
+                size={navSize}
+                activeFolder={activeFolder}
+                onSelectFolder={(folderId, linked) => {
+                  if (linked) selectSpecimen(linked, folderId)
+                  else setActiveFolder(folderId)
+                }}
+              />
+            </BouncePaneSurface>
           </div>
 
           <div ref={topSlotRef} className="fb-slot-top">
-            <Surface.Root canvasId={canvasId} inScene={supported}>
-              <Surface.HTML size={topSize} pageClassName="fb-surface-page">
-                <BounceTopToolbar
-                  supported={supported}
-                  size={topSize}
-                  activeFolder={activeFolder}
-                  finish={finish}
-                  boosted={boosted}
-                  onStepSpecimen={stepSpecimen}
-                  onSelectFinish={setFinish}
-                  onToggleBoost={() => setBoosted((v) => !v)}
-                />
-              </Surface.HTML>
-              <Surface.Scene>
-                <BounceContainerPresenter
-                  stageElRef={stageRef}
-                  slotElRef={topSlotRef}
-                  emitterCapture={emitterCapture}
-                  cornerRadius={14}
-                  look={look}
-                  syncKey={`${activeFolder}:${finish}:${boosted ? 1 : 0}:${topSize[0]}x${topSize[1]}`}
-                />
-              </Surface.Scene>
-            </Surface.Root>
+            <BouncePaneSurface
+              canvasId={CANVAS_ID}
+              inScene={supported}
+              size={topSize}
+              cornerRadius={14}
+              materialFactory={bounceDriver.factory}
+              stageElRef={stageRef}
+              slotElRef={topSlotRef}
+              emitterElRef={emitterWrapRef}
+              emitterReady={emitterTex.ready}
+              tuningRef={tuningRef}
+            >
+              <BounceTopToolbar
+                supported={supported}
+                size={topSize}
+                activeFolder={activeFolder}
+                finish={finish}
+                boosted={boosted}
+                onStepSpecimen={stepSpecimen}
+                onSelectFinish={setFinish}
+                onToggleBoost={() => setBoosted((v) => !v)}
+              />
+            </BouncePaneSurface>
           </div>
 
           <div className="fb-center-well">
             <div ref={laneRef} className="fb-emitter-lane">
               <div
-                ref={setEmitterRef}
+                ref={emitterWrapRef}
                 tabIndex={0}
                 role="group"
                 aria-label="Draggable light emitter specimen. Use arrow keys to move toward glass panes, Home or 0 to center"
@@ -369,14 +395,7 @@ export function FrontierBounce() {
                 onPointerUp={onEmitterPointerUp}
                 onLostPointerCapture={onEmitterPointerUp}
               >
-                <BounceEmitterSpecimen
-                  specimen={specimen}
-                  synthHue={synthHue}
-                  synthNote={synthNote}
-                  onSelectSynthHue={setSynthHueId}
-                  onChangeSynthNote={setSynthNote}
-                  onImageLoad={emitterCapture.refresh}
-                />
+                {emitterContent}
               </div>
             </div>
 
@@ -384,51 +403,47 @@ export function FrontierBounce() {
           </div>
 
           <div ref={inspSlotRef} className="fb-slot-insp">
-            <Surface.Root canvasId={canvasId} inScene={supported}>
-              <Surface.HTML size={inspSize} pageClassName="fb-surface-page">
-                <BounceInspectorPane
-                  supported={supported}
-                  size={inspSize}
-                  specimen={specimen}
-                  finish={finish}
-                  gaps={gaps}
-                  emitterDims={emitterDims}
-                  onPosePreset={snapPose}
-                />
-              </Surface.HTML>
-              <Surface.Scene>
-                <BounceContainerPresenter
-                  stageElRef={stageRef}
-                  slotElRef={inspSlotRef}
-                  emitterCapture={emitterCapture}
-                  cornerRadius={18}
-                  look={look}
-                  syncKey={`${specimen.id}:${finish}:${gaps.leftPx}:${gaps.topPx}:${gaps.rightPx}:${emitterDims[0]}x${emitterDims[1]}:${inspSize[0]}x${inspSize[1]}`}
-                />
-              </Surface.Scene>
-            </Surface.Root>
+            <BouncePaneSurface
+              canvasId={CANVAS_ID}
+              inScene={supported}
+              size={inspSize}
+              cornerRadius={18}
+              materialFactory={bounceDriver.factory}
+              stageElRef={stageRef}
+              slotElRef={inspSlotRef}
+              emitterElRef={emitterWrapRef}
+              emitterReady={emitterTex.ready}
+              tuningRef={tuningRef}
+            >
+              <BounceInspectorPane
+                supported={supported}
+                size={inspSize}
+                specimen={specimen}
+                finish={finish}
+                gaps={gaps}
+                emitterDims={emitterDims}
+                onPosePreset={snapPose}
+                onRefresh={wakeCanvas}
+              />
+            </BouncePaneSurface>
           </div>
         </div>
 
         {supported && (
-          <SurfaceCanvas
-            id={canvasId}
-            frameloop="demand"
-            pointerMode="surfaces"
-            gl={{ alpha: true, antialias: false, depth: false }}
-            onCreated={({ gl }) => gl.setClearAlpha(0)}
-            className="frontier-overlay-canvas"
-          >
-            <FrontierPixelCamera />
-            <FrontierCanvasTelemetry />
-            <BounceCanvasWakeBridge wakeRef={wakeCanvasRef} />
-          </SurfaceCanvas>
+          <div className="frontier-overlay-canvas" style={{ pointerEvents: 'none' }}>
+            <SurfaceCanvas
+              id={CANVAS_ID}
+              frameloop="demand"
+              pointerMode="surfaces"
+              style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+            />
+          </div>
         )}
       </div>
       {supported && (
         <FrontierBounceTweaks
           key={`${finish}:${boosted ? 1 : 0}`}
-          uniforms={look.tuning}
+          tuningRef={tuningRef}
           onChange={wakeCanvas}
         />
       )}

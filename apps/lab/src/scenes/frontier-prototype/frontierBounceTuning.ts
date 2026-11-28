@@ -1,13 +1,7 @@
 // Light bounce tuning — every number the bounce material reads, as one flat bag
-// of live uniforms shared by the three glass panes, plus the finish presets that
-// seed it.
-//
-// A finish preset sets the surface character. The shared defaults were constants
-// inside the material until the tweak panel exposed them (2026-11-22); they keep
-// its output unchanged. One uniform set feeds all three materials, so a slider
-// moves every pane at once without re-rendering the scene.
+// plus manifest packing for `@petepetrash/munari/gpu`.
 
-import { uniform } from 'three/tsl'
+import type { FrontierBounceUniforms } from './frontierBounce.material.gen'
 
 export type BounceFinishId = 'satin' | 'obsidian' | 'frost'
 
@@ -148,27 +142,31 @@ export function bounceTuningFor(finish: BounceFinishId, boosted: boolean) {
   } satisfies BounceTuning
 }
 
-const floatUniform = (value: number) => uniform(value)
-export type FloatUniform = ReturnType<typeof floatUniform>
-export type BounceTuningUniforms = Readonly<Record<BounceTuningKey, FloatUniform>>
+export type MutableBounceTuning = Record<BounceTuningKey, number>
 
-export function createBounceTuningUniforms(tuning: BounceTuning): BounceTuningUniforms {
-  // SAFETY: mapping BOUNCE_TUNING_KEYS, which lists every BounceTuningKey once,
-  // yields exactly one uniform per key.
-  return Object.fromEntries(
-    BOUNCE_TUNING_KEYS.map((key) => [key, floatUniform(tuning[key])]),
-  ) as BounceTuningUniforms
-}
-
-export function applyBounceTuning(uniforms: BounceTuningUniforms, tuning: BounceTuning): void {
-  for (const key of BOUNCE_TUNING_KEYS) uniforms[key].value = tuning[key]
-}
-
-export function readBounceTuning(uniforms: BounceTuningUniforms): BounceTuning {
-  // SAFETY: as in createBounceTuningUniforms, one entry per BounceTuningKey.
-  return Object.fromEntries(
-    BOUNCE_TUNING_KEYS.map((key) => [key, uniforms[key].value]),
-  ) as BounceTuning
+/** Packs current tuning + CSS-stage geometry into `FrontierBounceUniforms`. */
+export function buildBounceUniforms(params: {
+  readonly tuning: BounceTuning
+  readonly panelRectCss: readonly [number, number, number, number]
+  readonly emitterRectCss: readonly [number, number, number, number]
+  readonly emitterReady: boolean
+  readonly cornerRadius: number
+}): FrontierBounceUniforms {
+  const t = params.tuning
+  return {
+    panelRectCss: params.panelRectCss,
+    emitterRectCss: params.emitterRectCss,
+    // Linear RGB of sRGB #191b20 base dark glass.
+    glassMetaA: [params.cornerRadius, params.emitterReady ? 1 : 0, 0.0097, 0.0116],
+    glassMetaB: [0.0159, t.verticalLift, t.emitBoost, t.toneShoulder],
+    gainParams: [t.scatterGain, t.ambientGain, t.rimGain, t.brushStrength],
+    chromaParams: [t.blackFloor, t.chromaFloor, t.chromaLow, t.chromaHigh],
+    chromaBlur: [t.chromaBoost, t.blurNormalPx, t.blurParallelPx, t.parallelRatio],
+    mipParams: [t.roughnessScale, t.baseMip, t.mipPerPx, t.mipMin],
+    reachParams: [t.mipMax, t.falloffPx, t.spanSigmaPx, t.penetrateBasePx],
+    reachParamsB: [t.penetratePerPx, t.distanceKneePx, t.brushFrequency, t.ambientMip],
+    rimParams: [t.ambientReachPx, t.rimFacingPower, t.rimReachPx, 0],
+  }
 }
 
 // ── panel knobs ─────────────────────────────────────────────────────────
