@@ -240,7 +240,7 @@ const fragment = tgpu.fragmentFn({
 
 export default {
   name: 'frontier-bounce',
-  sampleViewFormat: 'rgba8unorm-srgb' as const,
+  sampleViewFormat: 'rgba8unorm' as const,
   depthTest: false,
   depthWrite: false,
   uniforms: {

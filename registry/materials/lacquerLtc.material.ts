@@ -52,7 +52,7 @@ const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
   'use gpu'
   const frame = surfaceLayout.$.frame
   const u = customLayout.$.u
-  const point = ctx.uv.sub(0.5).mul(frame.size)
+  const point = d.vec2f(ctx.uv.x - 0.5, 0.5 - ctx.uv.y).mul(frame.size)
   const halfSize = std.max(frame.size.mul(0.5), d.vec2f(1.0))
   const edgeW = std.max(u.edgeWidth, d.f32(0.0))
 

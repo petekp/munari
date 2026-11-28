@@ -330,6 +330,38 @@ async function checkFrontierBounce(browser, baseUrl) {
     )
     const idleInitial = await assertZeroIdle(page, 'FrontierBounce initial', 'frontier-bounce')
 
+    // Sample left-nav facing right edge vs unlit far-corner interior to verify setUniforms delivers emitterReady & bounce light.
+    const navRect = await page.evaluate(() => {
+      const r = document.querySelectorAll('[data-gpu-page-slot]')[0]?.getBoundingClientRect()
+      return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null
+    })
+    assert.ok(navRect && navRect.width > 100, 'Missing FrontierBounce left nav slot')
+    const shotB64 = Buffer.from(await page.screenshot()).toString('base64')
+    const bounceSamples = await page.evaluate(async ({ b64, r, dpr }) => {
+      const img = new Image()
+      img.src = `data:image/png;base64,${b64}`
+      await img.decode()
+      const c = document.createElement('canvas')
+      c.width = img.naturalWidth
+      c.height = img.naturalHeight
+      const ctx = c.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      const px = (x, y) => {
+        const d = ctx.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data
+        return [d[0], d[1], d[2]]
+      }
+      return {
+        edge: px(r.left + r.width - 4, r.top + r.height * 0.45),
+        interior: px(r.left + 80, r.top + r.height * 0.9),
+      }
+    }, { b64: shotB64, r: navRect, dpr: DPR })
+    const edgeSum = bounceSamples.edge[0] + bounceSamples.edge[1] + bounceSamples.edge[2]
+    const intSum = bounceSamples.interior[0] + bounceSamples.interior[1] + bounceSamples.interior[2]
+    assert.ok(
+      edgeSum >= intSum + 15 && bounceSamples.edge[2] >= bounceSamples.interior[2] + 6,
+      `Expected lateral bounce glow on left nav edge vs interior, got ${JSON.stringify(bounceSamples)}`,
+    )
+
     await clickSlotTarget(page, 1, '.fb-top-root', '.fb-cap-pill:nth-child(2)')
     await page.waitForFunction(
       () => document.querySelectorAll('.fb-cap-pill')[1]?.getAttribute('aria-pressed') === 'true',
@@ -339,7 +371,7 @@ async function checkFrontierBounce(browser, baseUrl) {
 
     assert.deepEqual(threeUrls, [], `frontier-bounce unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `frontier-bounce wave3 errors: ${errors.join('; ')}`)
-    return { panesInScene: 3, idleInitial, idleAfterFinish, zeroThreeModules: true }
+    return { panesInScene: 3, bounceSamples, idleInitial, idleAfterFinish, zeroThreeModules: true }
   } finally {
     await page.close()
   }

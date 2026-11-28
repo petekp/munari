@@ -89,8 +89,9 @@ const fragment = tgpu.fragmentFn({
   const fade = seam * u.params.w
   const outAlpha = c.a * fade
   if (outAlpha < 0.002) std.discard()
-  const encoded = srgbOetf(std.clamp(c.rgb, d.vec3f(0.0), d.vec3f(1.0)))
-  return d.vec4f(encoded.mul(fade), outAlpha)
+  const straight = std.select(d.vec3f(0.0), c.rgb.div(std.max(c.a, d.f32(1e-4))), c.a > 0.002)
+  const encoded = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
+  return d.vec4f(encoded.mul(outAlpha), outAlpha)
 })
 
 export default defineManifestMaterial({

@@ -5,7 +5,7 @@
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
-import { surfaceLayout } from '@petepetrash/munari-cli/author'
+import { surfaceLayout, surfaceRadiusMask } from '@petepetrash/munari-cli/author'
 
 export const RefractionUniformsSchema = d.struct({
   // [relief, transmission, zoom, rounding]
@@ -177,19 +177,13 @@ const fragment = tgpu.fragmentFn({
   const wRim = std.clamp(std.pow(std.clamp(d.f32(1.0) - n.z, d.f32(1e-4), d.f32(1.0)), rimPow) * rimW, d.f32(0.0), d.f32(1.0))
   const rimmed = std.mix(mirrored, d.vec3f(c.w), wRim)
 
-  const point = vUv.sub(d.vec2f(0.5)).mul(surfaceLayout.$.frame.size)
-  const radii = surfaceLayout.$.frame.radii
-  const leftR = std.select(radii.w, radii.x, point.y > 0.0)
-  const rightR = std.select(radii.z, radii.y, point.y > 0.0)
-  const cornerR = std.select(rightR, leftR, point.x < 0.0)
-  const rBox = std.abs(point).sub(surfaceLayout.$.frame.size.mul(0.5)).add(cornerR)
-  const rDist = std.min(std.max(rBox.x, rBox.y), d.f32(0.0)) + std.length(std.max(rBox, d.vec2f(0.0))) - cornerR
-  const rEdge = std.max(std.fwidth(rDist), d.f32(1e-4))
-  const rMask = 1.0 - std.smoothstep(-rEdge, rEdge, rDist)
+  const frame = surfaceLayout.$.frame
+  const rMask = surfaceRadiusMask(vUv, frame.size, frame.radii)
 
   const outA = c.w * rMask
   if (outA < 0.004) std.discard()
-  return d.vec4f(rimmed.mul(rMask), outA)
+  const clamped = std.clamp(rimmed, d.vec3f(0.0), d.vec3f(c.w))
+  return d.vec4f(clamped.mul(rMask), outA)
 })
 
 export default {

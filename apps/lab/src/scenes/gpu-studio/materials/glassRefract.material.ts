@@ -39,7 +39,7 @@ const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
   const cssVp = std.max(frame.viewport, d.vec2f(1.0))
 
   // Top-down CSS pixel coordinates match screenPos (+X right, +Y down).
-  const p = ctx.uv.sub(0.5).mul(frame.size)
+  const p = d.vec2f(ctx.uv.x - 0.5, 0.5 - ctx.uv.y).mul(frame.size)
   const halfSize = std.max(frame.size.mul(0.5), d.vec2f(1.0))
   const bevelW = d.f32(18.0)
 

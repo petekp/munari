@@ -316,7 +316,7 @@ const fragment = tgpu.fragmentFn({
 
 export default defineManifestMaterial({
   name: 'selection-bead',
-  sampleViewFormat: 'rgba8unorm-srgb',
+  sampleViewFormat: 'rgba8unorm',
   doubleSided: false,
   depthTest: false,
   depthWrite: false,
