@@ -1,0 +1,44 @@
+// Three.js candidates bench — hosts the legacy R3F/TSL candidates (ripple,
+// billow, unroll, dissolve, analyze, delete) lazily so `/gpu` copy keeps zero
+// Three.js imports.
+
+import { SurfaceCanvas } from '@petepetrash/munari'
+import { FOV, PixelPerfect } from './candidateStage'
+import { CandidateAnalyze } from './CandidateAnalyze'
+import { CandidateBillow } from './CandidateBillow'
+import { CandidateDelete } from './CandidateDelete'
+import { CandidateDissolve } from './CandidateDissolve'
+import { CandidateRipple } from './CandidateRipple'
+import { CandidateUnroll } from './CandidateUnroll'
+
+export type LegacyCandidateId = 'ripple' | 'billow' | 'unroll' | 'dissolve' | 'analyze' | 'delete'
+
+const LEGACY_BODIES = {
+  ripple: CandidateRipple,
+  billow: CandidateBillow,
+  unroll: CandidateUnroll,
+  dissolve: CandidateDissolve,
+  analyze: CandidateAnalyze,
+  delete: CandidateDelete,
+} as const
+
+export function CandidatesThreeBench({ id }: { readonly id: LegacyCandidateId }) {
+  const Body = LEGACY_BODIES[id]
+  return (
+    <>
+      <Body key={id} />
+      <SurfaceCanvas
+        pointerMode="surfaces"
+        style={{ position: 'fixed', inset: 0, zIndex: 40 }}
+        gl={{ alpha: true, antialias: true }}
+        camera={{ fov: FOV, position: [0, 0, 1000] }}
+        onCreated={(state) => {
+          state.gl.setClearAlpha(0)
+          window.__r3f = state
+        }}
+      >
+        <PixelPerfect />
+      </SurfaceCanvas>
+    </>
+  )
+}

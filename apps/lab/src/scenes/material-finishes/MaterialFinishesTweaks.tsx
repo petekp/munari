@@ -5,7 +5,7 @@
 // wears it rebuilds once; after that a knob is a uniform write.
 
 import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
-import type { FinishValues, SurfaceFinish } from '@petepetrash/munari'
+import type { FinishValues, SurfaceFinish } from '@petepetrash/munari/gpu'
 import { Button } from '../../components/system'
 import { TuningGroup, TuningPanel, TuningSlider } from '../../components/TuningPanel'
 import {

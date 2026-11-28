@@ -6,16 +6,22 @@
 // page; &bare hides the captions.
 //
 // The law: a glass finish shows only what the canvas drew before it, so the
-// backdrop is a Surface in the same canvas, and every card draws after it
-// (renderOrder 1). The page behind the canvas is never bent.
+// backdrop is a Surface mounted before the cards in the same WebGPU canvas,
+// and the page behind the canvas is never bent.
 //
-// Ownership: the library builds and lights the glass; this module owns the
-// backdrop, the cards and the light handle.
+// Ownership: `@petepetrash/munari/gpu` builds and lights the glass; this
+// module owns the backdrop, the cards, and the light handle.
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { useThree } from '@react-three/fiber'
-import { WebGPURenderer } from 'three/webgpu'
-import { Surface, SurfaceCanvas, useCaptureSupport, type SurfaceCanvasId, type SurfaceFinish, type SurfacePresentation } from '@petepetrash/munari'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import {
+  Surface,
+  SurfaceCanvas,
+  requestGpuFrame,
+  supportsCapture,
+  type GpuRenderer,
+  type SurfaceFinish,
+  type SurfacePresentation,
+} from '@petepetrash/munari/gpu'
 import { finishes, inks, type FinishPreset } from './recipe/finishes'
 import { keyLight, lightingOf, startStudio, studio } from './materialFinishesTuning'
 
@@ -26,8 +32,6 @@ interface GlassLook {
   readonly ink: string
 }
 
-// Each preset in its own tint and one other, so a tint reads as part of the
-// preset and not of one color. Inks by the presets' rule on each tint.
 const GLASS_LOOKS: readonly GlassLook[] = [
   { preset: 'glass-clear', label: 'Clear', tint: '#eef4f1', ink: '#15181c' },
   { preset: 'glass-clear', label: 'Clear, bottle green', tint: '#a9d8bd', ink: '#15181c' },
@@ -68,49 +72,39 @@ function recordPresented(presentation: SurfacePresentation) {
 
 type CardStyle = CSSProperties & { readonly '--mfg-ink': string }
 
-function GlassCard({ canvasId, inScene, card, index }: { readonly canvasId: SurfaceCanvasId; readonly inScene: boolean; readonly card: BenchCard; readonly index: number }) {
+function GlassCard({ canvasId, inScene, card, index }: { readonly canvasId: string; readonly inScene: boolean; readonly card: BenchCard; readonly index: number }) {
   const [added, setAdded] = useState(0)
   const style: CardStyle = { '--mfg-ink': card.ink }
   return (
     <figure className="mfg-item">
       <figcaption className="mfg-caption">{card.label}</figcaption>
-      <Surface.Root canvasId={canvasId} inScene={inScene} finish={card.finish} onPresentationChange={recordPresented}>
-        <Surface.HTML>
-          <div className="mfg-card" style={style} data-glass-card={index}>
-            <p className="mfg-label">Reading list</p>
-            <h2 className="mfg-title">Field notes</h2>
-            <p className="mfg-body">Small type stays legible at 13 px, and the button still takes a click.</p>
-            <button type="button" className="mfg-button" onClick={() => setAdded((n) => n + 1)}>
-              {added === 0 ? 'Save' : `Saved ${added}`}
-            </button>
-          </div>
-        </Surface.HTML>
-        <Surface.Scene>
-          <Surface.Mesh placement="match-dom" renderOrder={1} />
-        </Surface.Scene>
-      </Surface.Root>
+      <Surface canvasId={canvasId} inScene={inScene} finish={card.finish} onPresentationChange={recordPresented}>
+        <div className="mfg-card" style={style} data-glass-card={index}>
+          <p className="mfg-label">Reading list</p>
+          <h2 className="mfg-title">Field notes</h2>
+          <p className="mfg-body">Small type stays legible at 13 px, and the button still takes a click.</p>
+          <button type="button" className="mfg-button" onClick={() => setAdded((n) => n + 1)}>
+            {added === 0 ? 'Save' : `Saved ${added}`}
+          </button>
+        </div>
+      </Surface>
     </figure>
   )
 }
 
-function Backdrop({ canvasId, inScene }: { readonly canvasId: SurfaceCanvasId; readonly inScene: boolean }) {
+function Backdrop({ canvasId, inScene }: { readonly canvasId: string; readonly inScene: boolean }) {
   return (
-    <Surface.Root canvasId={canvasId} inScene={inScene}>
-      <Surface.HTML>
-        <div className="mfg-backdrop" aria-hidden>
-          <div className="mfg-stripes" />
-          <span className="mfg-disc mfg-disc--a" />
-          <span className="mfg-disc mfg-disc--b" />
-          <span className="mfg-disc mfg-disc--c" />
-          <p className="mfg-poster mfg-poster--a">HTML, 3D, and Shaders, Unified.</p>
-          <p className="mfg-poster mfg-poster--b">Retained text keeps its focus and its input.</p>
-          <p className="mfg-poster mfg-poster--c">0123456789 — ABCDEFGHIJKLM</p>
-        </div>
-      </Surface.HTML>
-      <Surface.Scene>
-        <Surface.Mesh placement="match-dom" pointerEvents="none" />
-      </Surface.Scene>
-    </Surface.Root>
+    <Surface canvasId={canvasId} inScene={inScene} pointerEvents="none">
+      <div className="mfg-backdrop" aria-hidden>
+        <div className="mfg-stripes" />
+        <span className="mfg-disc mfg-disc--a" />
+        <span className="mfg-disc mfg-disc--b" />
+        <span className="mfg-disc mfg-disc--c" />
+        <p className="mfg-poster mfg-poster--a">HTML, 3D, and Shaders, Unified.</p>
+        <p className="mfg-poster mfg-poster--b">Retained text keeps its focus and its input.</p>
+        <p className="mfg-poster mfg-poster--c">0123456789 — ABCDEFGHIJKLM</p>
+      </div>
+    </Surface>
   )
 }
 
@@ -118,40 +112,9 @@ declare global {
   interface Window {
     /** Mean ms per frame over `batches` batches of `frames` back-to-back frames, timed to the GPU queue. */
     __glassBench?: (frames?: number, batches?: number) => Promise<readonly number[]>
-    /** The renderer's texture count and bytes, from three's Info. */
-    __glassMemory?: () => { readonly textures: number; readonly texturesSize: number }
     /** performance.now() when each card first presented in the canvas. */
     __glassPresented?: number[]
   }
-}
-
-/** Times back-to-back frames for the cost probe. */
-function FrameBench() {
-  const advance = useThree((state) => state.advance)
-  const gl = useThree((state) => state.gl)
-  useEffect(() => {
-    if (!(gl instanceof WebGPURenderer)) return
-    const { backend } = gl
-    if (!('device' in backend) || !(backend.device instanceof GPUDevice)) return
-    const device = backend.device
-    window.__glassBench = async (frames = 30, batches = 8) => {
-      const results: number[] = []
-      for (let batch = 0; batch < batches; batch++) {
-        await device.queue.onSubmittedWorkDone()
-        const start = performance.now()
-        for (let frame = 0; frame < frames; frame++) advance(performance.now())
-        await device.queue.onSubmittedWorkDone()
-        results.push((performance.now() - start) / frames)
-      }
-      return results
-    }
-    window.__glassMemory = () => ({ textures: gl.info.memory.textures, texturesSize: gl.info.memory.texturesSize })
-    return () => {
-      delete window.__glassBench
-      delete window.__glassMemory
-    }
-  }, [advance, gl])
-  return null
 }
 
 function keyDelta(key: string): readonly [number, number] | null {
@@ -164,9 +127,11 @@ function keyDelta(key: string): readonly [number, number] | null {
   }
 }
 
+const CANVAS_ID = 'material-finishes-glass'
+
 export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => void }) {
-  const supported = useCaptureSupport()
-  const canvasId = useId()
+  const [supported] = useState(() => supportsCapture())
+  const canvasId = CANVAS_ID
   const [cards] = useState(() => {
     startStudio('point')
     return readCards()
@@ -185,6 +150,12 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
   }, [])
 
   useEffect(() => {
+    return () => {
+      delete window.__glassBench
+    }
+  }, [])
+
+  useEffect(() => {
     let alive = true
     void (document.fonts?.ready ?? Promise.resolve()).then(() => {
       if (alive) requestAnimationFrame(() => onReady?.())
@@ -193,6 +164,24 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
       alive = false
     }
   }, [onReady])
+
+  const handleReady = (renderer: GpuRenderer) => {
+    const device = renderer.device
+    window.__glassBench = async (frames = 30, batches = 8) => {
+      const results: number[] = []
+      for (let batch = 0; batch < batches; batch++) {
+        await device.queue.onSubmittedWorkDone()
+        const start = performance.now()
+        for (let frame = 0; frame < frames; frame++) {
+          requestGpuFrame(canvasId)
+          await new Promise<void>((r) => requestAnimationFrame(() => r()))
+        }
+        await device.queue.onSubmittedWorkDone()
+        results.push((performance.now() - start) / frames)
+      }
+      return results
+    }
+  }
 
   const moveLight = (x: number, y: number) => {
     studio.keyX = Math.min(Math.max(x, 0), 1)
@@ -219,14 +208,10 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
           id={canvasId}
           pointerMode="surfaces"
           frameloop="demand"
-          dpr={[1, 2]}
-          gl={{ alpha: true, antialias: false, depth: false }}
-          onCreated={({ gl }) => gl.setClearAlpha(0)}
           style={{ position: 'fixed', inset: 0, zIndex: 10 }}
           lighting={lightingOf(false)}
-        >
-          <FrameBench />
-        </SurfaceCanvas>
+          onReady={handleReady}
+        />
       )}
       <Backdrop canvasId={canvasId} inScene={supported} />
       <main className="mfg-grid">

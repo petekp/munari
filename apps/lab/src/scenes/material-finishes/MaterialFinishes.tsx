@@ -16,15 +16,15 @@
 // `follow: 'pointer'`, so the light moves with the mouse and no React render
 // runs; under reduced motion it rests where the dragged light stood.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { SurfaceCanvas, useCaptureSupport, type SurfaceCanvasId, type SurfaceFinish } from '@petepetrash/munari'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { SurfaceCanvas, supportsCapture, type SurfaceFinish } from '@petepetrash/munari/gpu'
 import { Button, Status, Tag } from '../../components/system'
 import { showChrome } from '../../bareMode'
 import { sceneUrl } from '../../captureMode'
 import { MaterialFinishesCompare } from './MaterialFinishesCompare'
 import { MaterialFinishesGlass } from './MaterialFinishesGlass'
 import { familyOf, familyOfFinish } from './materialFinishesFamilies'
-import { FinishCard, PointerTracker } from './MaterialFinishesSurface'
+import { FinishCard, usePointerTracker } from './MaterialFinishesSurface'
 import { MaterialFinishesTweaks } from './MaterialFinishesTweaks'
 import {
   applyFinish,
@@ -135,7 +135,7 @@ function onInkStyle(finish: SurfaceFinish): OnInkStyle {
 }
 
 interface CardsProps {
-  readonly canvasId: SurfaceCanvasId
+  readonly canvasId: string
   readonly inScene: boolean
   readonly finish: SurfaceFinish
   readonly tilt: CardTilt
@@ -209,9 +209,11 @@ export function MaterialFinishesApp({ onReady }: { readonly onReady?: () => void
   return <MaterialFinishesScene onReady={onReady} />
 }
 
+const CANVAS_ID = 'material-finishes'
+
 function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
-  const supported = useCaptureSupport()
-  const canvasId = useId()
+  const [supported] = useState(() => supportsCapture())
+  const canvasId = CANVAS_ID
   const initial = useState(() => {
     const params = readParams()
     // Before the first render, so the light handle draws at the start.
@@ -325,6 +327,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
 
   const showsScene = supported && inScene
   const family = familyOfFinish(finish)
+  usePointerTracker(canvasId, supported && tilt === 'pointer')
 
   return (
     <div className="mf-page" data-finish={finish} data-text={text} style={onInkStyle(live)}>
@@ -333,14 +336,9 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
           id={canvasId}
           pointerMode="surfaces"
           frameloop="demand"
-          dpr={[1, 2]}
-          gl={{ alpha: true, antialias: false, depth: false }}
-          onCreated={({ gl }) => gl.setClearAlpha(0)}
           style={{ position: 'fixed', inset: 0, zIndex: 10 }}
           lighting={lighting}
-        >
-          {tilt === 'pointer' && <PointerTracker />}
-        </SurfaceCanvas>
+        />
       )}
 
       {showChrome && (
