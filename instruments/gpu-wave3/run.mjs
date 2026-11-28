@@ -24,8 +24,79 @@ const chromePath = [
 
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
-import { DPR, assertZeroIdle, clickSlotTarget, openWave3Page, sleep } from './helpers.mjs'
+import { DPR, assertZeroIdle, clickSlotTarget, openWave3Page, sampleSlotTargetInsetRgb, sleep } from './helpers.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
+
+async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
+  await page.goto(`${baseUrl}/?scene=material-finishes${queryExtra}`, { waitUntil: 'load' })
+  await page.waitForFunction(
+    () => {
+      const s = window.__munari?.gpuStats?.('material-finishes')
+      const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
+      const card = document.querySelector('.mf-card')
+      return Boolean(
+        slots.length >= 3 &&
+          s &&
+          s.renderCount > 0 &&
+          s.workClaims === 0 &&
+          card?.getAttribute('data-finish') === 'lacquer-crimson' &&
+          slots.every((el) => getComputedStyle(el).visibility === 'hidden'),
+      )
+    },
+    { timeout: 20_000 },
+  )
+  await sleep(150)
+
+  const beforeButton = await sampleSlotTargetInsetRgb(page, 0, '.mf-card', '.mf-product .mf-button--solid')
+  const beforeSeg = await sampleSlotTargetInsetRgb(page, 2, '.mf-card', '.mf-control .mf-segment[aria-pressed="true"]')
+  assert.ok(beforeButton.r > 200 && beforeButton.g > 200, `${label} crimson button should start light, got ${JSON.stringify(beforeButton)}`)
+  assert.ok(beforeSeg.r > 200 && beforeSeg.g > 200, `${label} crimson segment should start light, got ${JSON.stringify(beforeSeg)}`)
+
+  const beforePaints = await page.evaluate(() => window.__munari.stats().map((e) => e.paints))
+  assert.ok(beforePaints.length >= 3, `${label} expected >= 3 paint sources, got ${beforePaints.length}`)
+  const beforeRenders = await page.evaluate(() => window.__munari.gpuStats('material-finishes').renderCount)
+
+  // Click only the header finish pill — never click any card — so the test fails if cards stay stale.
+  await page.evaluate(() => {
+    const btn = [...document.querySelectorAll('nav.mf-pills button')].find(
+      (el) => el.textContent?.trim() === 'Holographic foil',
+    )
+    btn?.click()
+  })
+  await page.waitForFunction(
+    (prevRenders, prevPaints) => {
+      const s = window.__munari?.gpuStats?.('material-finishes')
+      const stats = window.__munari?.stats?.()
+      const card = document.querySelector('.mf-card')
+      return Boolean(
+        card?.getAttribute('data-finish') === 'foil-holographic' &&
+          getComputedStyle(card).color === 'rgb(16, 18, 24)' &&
+          Array.isArray(stats) &&
+          stats.length >= prevPaints.length &&
+          prevPaints.every((n, i) => stats[i].paints > n) &&
+          s &&
+          s.renderCount > prevRenders &&
+          s.workClaims === 0,
+      )
+    },
+    { timeout: 15_000 },
+    beforeRenders,
+    beforePaints,
+  )
+  await sleep(150)
+
+  const afterButton = await sampleSlotTargetInsetRgb(page, 0, '.mf-card', '.mf-product .mf-button--solid')
+  const afterSeg = await sampleSlotTargetInsetRgb(page, 2, '.mf-card', '.mf-control .mf-segment[aria-pressed="true"]')
+  assert.ok(
+    afterButton.r < 70 && afterButton.g < 70 && afterButton.b < 75,
+    `${label} holographic button must repaint dark without clicking card, got ${JSON.stringify(afterButton)}`,
+  )
+  assert.ok(
+    afterSeg.r < 70 && afterSeg.g < 70 && afterSeg.b < 75,
+    `${label} holographic active segment must repaint dark without clicking card, got ${JSON.stringify(afterSeg)}`,
+  )
+  return assertZeroIdle(page, `${label} finish switch`, 'material-finishes')
+}
 
 async function checkMaterialFinishes(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=material-finishes&bare=1`)
@@ -53,44 +124,21 @@ async function checkMaterialFinishes(browser, baseUrl) {
     assert.ok(savedText?.includes('(gpu)'), `Expected saved session text with (gpu), got ${savedText}`)
 
     const idleAfter = await assertZeroIdle(page, 'MaterialFinishes after click', 'material-finishes')
-
-    // Verify switching finish updates card text theme inside captureRoot and triggers GPU repaint.
-    await page.goto(`${baseUrl}/?scene=material-finishes`, { waitUntil: 'load' })
-    await page.waitForFunction(
-      () => {
-        const s = window.__munari?.gpuStats?.('material-finishes')
-        const card = document.querySelector('.mf-card')
-        return Boolean(s && s.renderCount > 0 && card?.getAttribute('data-finish') === 'lacquer-crimson')
-      },
-      { timeout: 20_000 },
-    )
-    const beforeSwitchRenders = await page.evaluate(() => window.__munari.gpuStats('material-finishes').renderCount)
-    await page.evaluate(() => {
-      const btn = [...document.querySelectorAll('nav.mf-pills button')].find(
-        (el) => el.textContent?.trim() === 'Holographic foil',
-      )
-      btn?.click()
-    })
-    await page.waitForFunction(
-      (prev) => {
-        const s = window.__munari?.gpuStats?.('material-finishes')
-        const card = document.querySelector('.mf-card')
-        return Boolean(
-          card?.getAttribute('data-finish') === 'foil-holographic' &&
-            getComputedStyle(card).color === 'rgb(16, 18, 24)' &&
-            s &&
-            s.renderCount > prev &&
-            s.workClaims === 0,
-        )
-      },
-      { timeout: 10_000 },
-      beforeSwitchRenders,
-    )
-    const idleAfterFinishSwitch = await assertZeroIdle(page, 'MaterialFinishes finish switch', 'material-finishes')
+    const idleNativeSwitch = await verifyFinishSwitch(page, baseUrl, 'MaterialFinishes native')
+    const idleSnapdomSwitch = await verifyFinishSwitch(page, baseUrl, 'MaterialFinishes snapdom', '&capture=snapdom')
 
     assert.deepEqual(threeUrls, [], `material-finishes unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `material-finishes wave3 errors: ${errors.join('; ')}`)
-    return { cardsInScene: true, bagText, savedText, idleInitial, idleAfter, idleAfterFinishSwitch, zeroThreeModules: true }
+    return {
+      cardsInScene: true,
+      bagText,
+      savedText,
+      idleInitial,
+      idleAfter,
+      idleNativeSwitch,
+      idleSnapdomSwitch,
+      zeroThreeModules: true,
+    }
   } finally {
     await page.close()
   }

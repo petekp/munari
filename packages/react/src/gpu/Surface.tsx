@@ -13,65 +13,26 @@
 import { use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  EMPTY_CHROME,
-  captureAvailable,
-  createDomTextureSource,
-  crossingAtRest,
-  crossingDraws,
-  crossingFrame,
-  crossingPresentation,
-  crossingRequest,
-  readinessAtBirth,
-  readinessReborn,
-  readinessRegister,
-  readinessSettled,
-  readinessUnregister,
-  surfaceAcquire,
-  surfaceRelease,
-  surfaceUnclaimed,
-  type CrossingState,
-  type DomTextureSource,
-  type SurfaceIdentity,
-  type SurfaceReadiness,
+  EMPTY_CHROME, captureAvailable, createDomTextureSource, crossingAtRest, crossingDraws,
+  crossingFrame, crossingPresentation, crossingRequest, readinessAtBirth, readinessReborn,
+  readinessRegister, readinessSettled, readinessUnregister, surfaceAcquire, surfaceRelease,
+  surfaceUnclaimed, type CrossingState, type DomTextureSource, type SurfaceIdentity, type SurfaceReadiness,
 } from '@munari/core'
 import { mat4Identity, type Mat4 } from './math'
 import type { ActiveMaterialSlot } from './gpuEngine'
 import type { GpuGeometry, GpuMaterial, GpuSurfaceTexture } from './webgpu'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals, type RegisteredSurface } from './host'
 import {
-  advanceSurfacePass,
-  buildSurfaceSlotStyle,
-  computeBleedUvRect,
-  disposeSurfaceGpuSlots,
-  dockSourceHost,
-  isManifestMaterial,
-  liveRootStyle,
-  makeCaptureRoot,
-  observeElementSize,
-  reparentLiveDom,
-  resolveBleed,
-  resolveInitialScale,
-  resolvePageSlotSize,
-  resolveSurfaceViewFormat,
-  syncUploadIfNeeded,
-  updatePageVisibility,
-  useFinishModule,
-  useShadowModule,
-  writeCaptureBodyColor,
-  type SurfacePose,
-  type SurfacePresentation,
-  type SurfaceProps,
+  advanceSurfacePass, buildSurfaceSlotStyle, computeBleedUvRect, disposeSurfaceGpuSlots,
+  dockSourceHost, isManifestMaterial, liveRootStyle, makeCaptureRoot, observeElementSize,
+  reparentLiveDom, resolveBleed, resolveInitialScale, resolvePageSlotSize, resolveSurfaceViewFormat,
+  syncUploadIfNeeded, updatePageVisibility, useFinishModule, useShadowModule, writeCaptureBodyColor,
+  type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'
 import type { GpuSurfaceShadowHandle } from './surfaceShadow'
 import { resolveSurfaceFactory, runSurfaceTick, syncSurfaceGeometrySize, syncSurfaceShadowHandle, type GeoMeta, type ManifestDriverCache } from './surfaceTick'
 
-export type {
-  GpuViewport,
-  SurfaceFrameContext,
-  SurfacePose,
-  SurfacePresentation,
-  SurfaceProps,
-} from './surfaceDom'
+export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfacePresentation, SurfaceProps } from './surfaceDom'
 
 let surfaceSeq = 0
 let tokenSeq = 1
@@ -83,6 +44,7 @@ export function Surface<TUniforms = Record<string, never>>({
   size,
   resolution = 'auto',
   live = false,
+  refreshKey,
   pointerEvents = 'geometry',
   placement = 'match-dom',
   segments = [1, 1],
@@ -160,6 +122,7 @@ export function Surface<TUniforms = Record<string, never>>({
   const segmentsRef = useRef(segments)
   segmentsRef.current = segments
   const prevLiveRef = useRef(live)
+  const prevRefreshKeyRef = useRef(refreshKey)
   const geoMetaRef = useRef<GeoMeta | null>(null)
   const activeMatRef = useRef<ActiveMaterialSlot | null>(null)
 
@@ -178,10 +141,7 @@ export function Surface<TUniforms = Record<string, never>>({
   const worldMatRef = useRef<Mat4>(mat4Identity())
   const invWorldMatRef = useRef<Mat4>(mat4Identity())
   const poseRef = useRef<SurfacePose>({ x: 0, y: 0, z: 0 })
-  const holdStateRef = useRef<{ placeholder: HTMLElement | null; heldMotion: Animation[] }>({
-    placeholder: null,
-    heldMotion: [],
-  })
+  const holdStateRef = useRef<{ placeholder: HTMLElement | null; heldMotion: Animation[] }>({ placeholder: null, heldMotion: [] })
   const bodyColor = finish?.color ?? null
   const presenterKey = surfaceId
 
@@ -199,10 +159,7 @@ export function Surface<TUniforms = Record<string, never>>({
 
   const reconcileWorkClaim = useCallback(() => {
     const crossing = crossingRef.current
-    const moving =
-      crossing.phase === 'lifting' ||
-      crossing.phase === 'landing' ||
-      (crossing.phase === 'gl' && crossing.ramp < 1)
+    const moving = crossing.phase === 'lifting' || crossing.phase === 'landing' || (crossing.phase === 'gl' && crossing.ramp < 1)
     const needsWork = moving || uploadStateRef.current.extraUploads > 0
     if (needsWork && !workClaimRef.current) {
       workClaimRef.current = host.claimWork()
@@ -235,6 +192,12 @@ export function Surface<TUniforms = Record<string, never>>({
     const shownAsPage = exclusive && crossingDraws(crossingRef.current.phase).page
     writeCaptureBodyColor(captureRoot, finish?.color ?? null, shownAsPage, sourceRef.current)
   }, [captureRoot, finish, exclusive])
+
+  useLayoutEffect(() => {
+    if (Object.is(prevRefreshKeyRef.current, refreshKey)) return
+    prevRefreshKeyRef.current = refreshKey
+    sourceRef.current?.repaint({ immediate: true })
+  }, [refreshKey])
 
   useLayoutEffect(() => {
     const target = liveRoot ?? pageEl
@@ -346,15 +309,11 @@ export function Surface<TUniforms = Record<string, never>>({
     readinessRef.current = readinessRegister(readinessRef.current, presenterKey)
 
     const clearGpu = () => {
-      const slots = {
-        mat: matRef.current,
-        activeMat: activeMatRef.current,
-        geo: geoRef.current,
-        geoMeta: geoMetaRef.current,
-        tex: texRef.current,
-        lastPaint: uploadStateRef.current.lastPaint,
-      }
-      disposeSurfaceGpuSlots(slots)
+      disposeSurfaceGpuSlots({
+        mat: matRef.current, activeMat: activeMatRef.current,
+        geo: geoRef.current, geoMeta: geoMetaRef.current,
+        tex: texRef.current, lastPaint: uploadStateRef.current.lastPaint,
+      })
       shadowRef.current?.dispose()
       shadowRef.current = null
       matRef.current = null

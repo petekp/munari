@@ -199,6 +199,8 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   readonly size?: readonly [number, number]
   readonly resolution?: 'auto' | 'max' | number
   readonly live?: boolean
+  /** Triggers an immediate capture repaint when changed on a non-`live` Surface. */
+  readonly refreshKey?: unknown
   readonly pointerEvents?: 'geometry' | 'content' | 'none'
   readonly placement?: 'match-dom' | 'manual'
   readonly segments?: readonly [number, number]
