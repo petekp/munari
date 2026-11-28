@@ -17,7 +17,13 @@ import {
   type RefractionKnobDef,
 } from './refractionTuning'
 
-function Row({ knob }: { knob: RefractionKnobDef<typeof refractionTuning> }) {
+function Row({
+  knob,
+  onChange,
+}: {
+  knob: RefractionKnobDef<typeof refractionTuning>
+  onChange?: () => void
+}) {
   // Seeded from the live bag, so the panel shows the truth even when the
   // console has been poking the same values.
   const [value, setValue] = useState<number>(() => refractionTuning[knob.key])
@@ -27,8 +33,9 @@ function Row({ knob }: { knob: RefractionKnobDef<typeof refractionTuning> }) {
       setValue(nextValue)
       const writable: Record<string, number> = refractionTuning
       writable[knob.key] = nextValue
+      onChange?.()
     },
-    [knob],
+    [knob, onChange],
   )
 
   return (
@@ -43,7 +50,7 @@ function Row({ knob }: { knob: RefractionKnobDef<typeof refractionTuning> }) {
   )
 }
 
-export function RefractionTweaks() {
+export function RefractionTweaks({ onChange }: { readonly onChange?: () => void }) {
   const dump = useCallback(() => {
     const out = JSON.stringify({ refraction: refractionTuning }, null, 2)
     // eslint-disable-next-line no-console
@@ -56,7 +63,7 @@ export function RefractionTweaks() {
       {REFRACTION_GROUPS.map((g) => (
         <TuningGroup key={g.title} title={g.title} initialState={g.title === 'drop' ? 'open' : 'closed'}>
           {g.knobs.map((k) => (
-            <Row key={k.key} knob={k} />
+            <Row key={k.key} knob={k} onChange={onChange} />
           ))}
         </TuningGroup>
       ))}
