@@ -207,11 +207,12 @@ const fragment = tgpu.fragmentFn({
     d.vec2f(1.0),
   )
 
+  const boxEdge = std.max(std.abs(center.x) - half.x, std.abs(center.y) - half.y)
   const cropEdge = std.abs(pulledCenter).sub(half)
-  const backdrop = std.smoothstep(
-    d.f32(0.0),
-    d.f32(1.0) / pixelRatio,
-    std.max(cropEdge.x, cropEdge.y),
+  const backdrop = std.select(
+    std.smoothstep(d.f32(0.0), d.f32(1.0) / pixelRatio, std.max(cropEdge.x, cropEdge.y)),
+    d.f32(1.0),
+    boxEdge > 0.0,
   )
   const waveCover = std.mix(d.f32(1.0), std.smoothstep(-seam, seam, dWave), launched) * content
   const edgeRetreat = (bentEdge - sd) * pixelRatio

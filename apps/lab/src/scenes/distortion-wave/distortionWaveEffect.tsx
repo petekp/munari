@@ -433,6 +433,7 @@ function WaveSurface({
         pointerEvents="none"
         refresh="manual"
         size={size}
+        bleed={1}
         resolution="auto"
         inScene={true}
         materialFactory={driver.factory}

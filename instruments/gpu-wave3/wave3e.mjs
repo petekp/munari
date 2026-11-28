@@ -58,6 +58,55 @@ async function sampleMidWaveCornerDeltas(page, selector, expectedBg) {
   )
 }
 
+async function sampleSubpixelBottomEdgeDeltas(page, selector, expectedBg) {
+  const rect = await page.evaluate((sel) => {
+    const el = document.querySelector(sel)
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return { left: r.left, width: r.width, bottom: r.bottom }
+  }, selector)
+  assert.ok(rect && rect.width > 60, `Missing element ${selector}`)
+  const claimsBefore = await page.evaluate(() => window.__munari?.gpuStats?.('distortion-wave')?.workClaims ?? 0)
+  const png = await page.screenshot()
+  const claimsAfter = await page.evaluate(() => window.__munari?.gpuStats?.('distortion-wave')?.workClaims ?? 0)
+  assert.ok(
+    claimsBefore > 0 && claimsAfter > 0,
+    `Expected active buildup frame during subpixel edge check (claims ${claimsBefore} -> ${claimsAfter})`,
+  )
+  const base64 = Buffer.from(png).toString('base64')
+  return page.evaluate(
+    async ({ b64, box, dpr, bg }) => {
+      const img = new Image()
+      img.src = `data:image/png;base64,${b64}`
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      const { data, width } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      const baseRow = Math.round(box.bottom * dpr)
+      const samples = []
+      let maxDelta = 0
+      for (const xFrac of [0.5, 0.62]) {
+        const x = Math.round((box.left + box.width * xFrac) * dpr)
+        for (const dy of [0, 1, 2]) {
+          const y = baseRow + dy
+          const i = (y * width + x) * 4
+          const r = data[i]
+          const g = data[i + 1]
+          const b = data[i + 2]
+          const delta = Math.max(Math.abs(r - bg[0]), Math.abs(g - bg[1]), Math.abs(b - bg[2]))
+          if (delta > maxDelta) maxDelta = delta
+          samples.push({ xFrac, dy, y, rgb: [r, g, b], delta })
+        }
+      }
+      return { maxDelta, samples }
+    },
+    { b64: base64, box: rect, dpr: DPR, bg: expectedBg },
+  )
+}
+
 export async function checkDistortionWave(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=distortion-wave&bare=1`)
   try {
@@ -101,6 +150,45 @@ export async function checkDistortionWave(browser, baseUrl) {
     )
     const idleAfterSwatch = await assertZeroIdle(page, 'DistortionWave after swatch', 'distortion-wave')
 
+    const lagoonPrev = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
+    await page.evaluate(() => {
+      const sheet = document.querySelector('.wave-sheet')
+      const el = document.querySelector('.wave-color-player')
+      if (!(sheet instanceof HTMLElement) || !el) return
+      const basePad = Number.parseFloat(getComputedStyle(sheet).paddingTop) || 0
+      const baseBottom = el.getBoundingClientRect().bottom
+      const frac = ((baseBottom % 1) + 1) % 1
+      const delta = ((0.6875 - frac) + 1) % 1
+      sheet.style.paddingTop = `${basePad + delta}px`
+    })
+    await page.click('[aria-label="Lagoon"]')
+    await page.waitForFunction(
+      (prev) => {
+        const s = window.__munari?.gpuStats?.('distortion-wave')
+        return Boolean(s && s.renderCount > prev && s.workClaims > 0)
+      },
+      { timeout: 5000 },
+      lagoonPrev,
+    )
+    await sleep(55)
+    const buildupEdgeCheck = await sampleSubpixelBottomEdgeDeltas(page, '.wave-color-player', [20, 19, 30])
+    assert.ok(
+      buildupEdgeCheck.maxDelta <= 10,
+      `DistortionWave subpixel bottom border leak during buildup: ${JSON.stringify(buildupEdgeCheck.samples)}`,
+    )
+    await page.waitForFunction(
+      (prev) => {
+        const s = window.__munari?.gpuStats?.('distortion-wave')
+        return Boolean(s && s.renderCount > prev && s.workClaims === 0)
+      },
+      { timeout: 10_000 },
+      lagoonPrev,
+    )
+    await page.evaluate(() => {
+      const sheet = document.querySelector('.wave-sheet')
+      if (sheet instanceof HTMLElement) sheet.style.paddingTop = ''
+    })
+
     await page.click('.wave-theme')
     await page.waitForFunction(
       () => document.querySelector('.wave-page')?.getAttribute('data-theme') === 'light',
@@ -122,6 +210,7 @@ export async function checkDistortionWave(browser, baseUrl) {
       swatchName: 'Papaya',
       theme: 'light',
       cornerMaxDelta: cornerCheck.maxDelta,
+      buildupEdgeMaxDelta: buildupEdgeCheck.maxDelta,
       waveFrames: finalRenders - initialRenders,
       idleInitial,
       idleAfterSwatch,
