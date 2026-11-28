@@ -1,71 +1,27 @@
 // The veil scene — a progressive blur over a page that never stops
-// being a page.
+// being a page (`@petepetrash/munari/gpu`).
 //
-// One backdrop-filter is one blur strength; a blur that DEEPENS with
-// distance is the effect the web has had to fake with stacks of masked
-// backdrop layers — and `mask-image` is one of the things HTML-in-canvas
-// forbids in a captured subtree. Here the gradient is honest: a band
-// at the bottom of the viewport samples the article's own paint and
-// blurs it by a per-row radius (veilLaw.ts).
-//
-// The hold story is the inverse of genie's. The article is real,
-// visible, scrolling DOM the entire time — the compositor never gives
-// it up. What the band draws is a COPY: useElementCapture clones the
-// live article, with its computed styles inlined, into the capture's
-// parked source, giving the band a texture of paint that is identical
-// to the page by construction.
-//
-// WHERE the canvas lives is the part that took three tries. The
-// compositor scrolls a flick on its own thread; anything positioned
-// against the VIEWPORT that draws content from a main-thread
-// `scrollTop` paints a copy one-to-two frames stale, and the fade zone
-// shows page and copy at once — so every stale frame reads as doubled
-// text. Predicting the scroll only moved the error around. The fix is
-// hold, not timing: the canvas sits IN the scrolling layer,
-// absolutely positioned at an article coordinate we choose, so the
-// compositor moves canvas and article together and the copy can never
-// slide against the page around it. The stale scroll value now steers
-// only WHERE the window sits — and a smooth blur profile arriving a
-// few pixels late is invisible in a way misaligned text never was.
-// The window hangs past the viewport bottom (UNDERHANG) so a fast
-// downward flick cannot outrun its far edge before the next frame
-// catches up.
-//
-// The overlay never takes pointer events. You scroll, select, and
-// click THROUGH the veil, because the thing under it is the page.
+// The scrolling slab sits inside the scroller (moved in lockstep by the
+// compositor) and samples a secondary `exclusive={false}` DOM capture of the
+// article, mip-blurred monotonically with depth via `veilBand.material.gen.ts`.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { RefObject } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
-import * as THREE from 'three'
-import { WebGPURenderer } from 'three/webgpu'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import {
-  useElementCapture,
-  useCaptureFrame,
-  useCaptureStatus,
-  type CaptureHandle,
+  Surface,
   SurfaceCanvas,
-} from '@petepetrash/munari'
-import { cameraDistance } from '@petepetrash/munari/advanced'
+  requestGpuFrame,
+  supportsCapture,
+  type SurfaceFrameContext,
+} from '@petepetrash/munari/gpu'
+import { veilBandManifest, type VeilBandUniforms } from './veilBand.material.gen'
 import { VEIL_DEFAULTS, veilReturn, veilStrip } from './veilLaw'
-import { createVeilBand, createVeilBlur, createVeilCopy } from './veilNodes'
 import './veil.css'
 
-const FOV = 42
+const CANVAS_ID = 'veil'
 const BAND_H = VEIL_DEFAULTS.height
-// How far the window continues below the viewport. During a fast flick
-// the compositor is ahead of the scroll value that placed the window,
-// and the window's far edge would otherwise surface: at 4px/ms with
-// two frames of slack the gap peaks well under this.
 const UNDERHANG = 120
 const WINDOW_H = BAND_H + UNDERHANG
-// How long a frame keeps requesting the next one after a scroll event.
-// Momentum scrolling coalesces its events, and a window that moves only
-// on the events trails in steps — the tail keeps the loop at vsync
-// until the glide is over, then demand resumes.
 const GLIDE_MS = 180
-
-// ── the article (rendered once; the capture parks a clone for paint) ─────
 
 function VeilSheet() {
   return (
@@ -125,7 +81,7 @@ function VeilSheet() {
               </tr>
               <tr>
                 <td>kernel</td>
-                <td>13 × 13, separable</td>
+                <td>25-tap mip-filtered disk</td>
               </tr>
             </tbody>
           </table>
@@ -154,29 +110,7 @@ function VeilSheet() {
   )
 }
 
-// ── the camera: 1 world unit = 1 CSS px of the window ───────────────────
-
-function PixelPerfect() {
-  // SAFETY: r3f types the store's camera as the base class and hands back a
-  // PerspectiveCamera unless the Canvas asks for `orthographic`. This one
-  // does not, and could not: fitting the frustum to the viewport is what
-  // makes a CSS pixel a world unit, and orthographic has no fov to fit.
-  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
-  const size = useThree((s) => s.size)
-  useEffect(() => {
-    camera.fov = FOV
-    camera.position.set(0, 0, cameraDistance(size.height, FOV))
-    camera.near = 1
-    camera.far = camera.position.z * 3
-    camera.updateProjectionMatrix()
-  }, [camera, size.height])
-  return null
-}
-
-/** How far the return ramp has opened this frame. The raster's box has to
- *  match the live page's before the ramp starts, and any mismatch restarts
- *  it — blending two disagreeing layouts reads as text doubled sideways. */
-function stepGate(matched: boolean, matchedSince: RefObject<number | null>): number {
+function stepGate(matched: boolean, matchedSince: { current: number | null }): number {
   if (!matched) {
     matchedSince.current = null
   } else if (matchedSince.current === null) {
@@ -187,300 +121,112 @@ function stepGate(matched: boolean, matchedSince: RefObject<number | null>): num
     : 0
 }
 
-// The demand loop's alarm clock: a scroll moves the window, late fonts
-// change the article's paint, and neither produces a frame on its own
-// under frameloop='demand'. The page scrolls in its own container, and
-// element scrolls never reach a window listener — the document capture
-// phase is the one place that hears them all.
-function WakeOn() {
-  const invalidate = useThree((s) => s.invalidate)
-  const lastScroll = useRef(0)
-  useEffect(() => {
-    const wake = () => {
-      lastScroll.current = performance.now()
-      invalidate()
-    }
-    document.addEventListener('scroll', wake, { capture: true, passive: true })
-    // A resize reflows the live page in the COMPOSITOR's frame — the same
-    // frame the browser lays out the new width, before React or a
-    // ResizeObserver callback have said anything about it. The band's
-    // generation gate has to be written that same frame too, or the veil
-    // keeps blending a stale-generation copy for however long
-    // frameloop='demand' goes without a reason to draw. Routing resize
-    // through the same `wake` as scroll also buys it the glide tail below
-    // — the reason frames keep flowing for the length of a drag, not just
-    // at its individual resize events.
-    window.addEventListener('resize', wake, { passive: true })
-    document.fonts?.ready.then(() => invalidate())
-    return () => {
-      document.removeEventListener('scroll', wake, { capture: true })
-      window.removeEventListener('resize', wake)
-    }
-  }, [invalidate])
-  // Each frame inside the glide window asks for the next one, so the
-  // window tracks the scroll at vsync instead of at event cadence.
-  useFrame(() => {
-    if (performance.now() - lastScroll.current < GLIDE_MS) invalidate()
-  })
-  return null
-}
-
-// ── the band: copy and horizontal passes offscreen, then the quad ───────
-
-interface BandProps {
-  capture: CaptureHandle
-  painted: boolean
-  content: { w: number; h: number }
-  scroller: React.RefObject<HTMLDivElement | null>
-  slab: React.RefObject<HTMLDivElement | null>
-  /** The live article's root — read synchronously in useFrame for the
-   *  generation gate (see the useFrame comment below). Different purpose
-   *  from `content`: that's this component's last-committed React state,
-   *  which during a drag trails what `sheet` measures right now. */
-  sheet: React.RefObject<HTMLDivElement | null>
-}
-
-function makeRt(w: number, h: number) {
-  // HalfFloat linear, mipmapped on write: the mips are what turn the
-  // 13-tap comb into a gaussian at every density (veilBias in
-  // veilNodes.ts), and averaging is only honest in linear premultiplied.
-  return new THREE.RenderTarget(w, h, {
-    type: THREE.HalfFloatType,
-    depthBuffer: false,
-    generateMipmaps: true,
-    minFilter: THREE.LinearMipmapLinearFilter,
-    magFilter: THREE.LinearFilter,
-  })
-}
-
-
-function VeilBand({ capture, painted, content, scroller, slab, sheet }: BandProps) {
-  const frames = useCaptureFrame(capture)
-  const texture = frames.get()?.texture ?? null
-  const paintedSize = (): readonly [number, number] => { const frame = frames.get(); return frame ? [frame.width, frame.height] : [0, 0] }
-  const gl = useThree((s) => s.gl)
-  // Fiber types the renderer as WebGLRenderer; SurfaceCanvas supplies a
-  // WebGPURenderer, which is what takes a RenderTarget.
-  if (!(gl instanceof WebGPURenderer)) throw new Error('The veil needs the WebGPURenderer from SurfaceCanvas')
-  const size = useThree((s) => s.size)
-  const invalidate = useThree((s) => s.invalidate)
-  const dpr = gl.getPixelRatio()
-
-  const strip = veilStrip(WINDOW_H, VEIL_DEFAULTS)
-
-  const rts = useMemo(() => {
-    const w = Math.ceil(size.width * dpr)
-    const h = Math.ceil(strip.height * dpr)
-    return { window: makeRt(w, h), strip: makeRt(w, h) }
-  }, [size.width, strip.height, dpr])
-  useEffect(
-    () => () => {
-      rts.window.dispose()
-      rts.strip.dispose()
-    },
-    [rts],
-  )
-
-  // The offscreen passes: one clip-space quad each, no camera worth
-  // naming.
-  const passes = useMemo(() => {
-    // The texture nodes' stand-in until the frame loop points each at its
-    // real source, before any pass draws.
-    const placeholder = new THREE.Texture()
-    const quad = (material: THREE.Material) => {
-      const scene = new THREE.Scene()
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
-      mesh.frustumCulled = false
-      scene.add(mesh)
-      return scene
-    }
-    const copy = createVeilCopy(placeholder)
-    const blur = createVeilBlur(placeholder)
-    return {
-      placeholder,
-      copy: { ...copy, scene: quad(copy.material) },
-      blur: { ...blur, scene: quad(blur.material) },
-      band: createVeilBand(placeholder),
-      // passMaterial ignores the camera, but WebGPURenderer calls
-      // updateProjectionMatrix on it, which the base Camera lacks.
-      camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
-    }
-  }, [])
-  useEffect(
-    () => () => {
-      for (const scene of [passes.copy.scene, passes.blur.scene]) {
-        scene.traverse((o) => {
-          if (o instanceof THREE.Mesh) o.geometry.dispose()
-        })
-      }
-      passes.copy.material.dispose()
-      passes.blur.material.dispose()
-      passes.band.material.dispose()
-      passes.placeholder.dispose()
-    },
-    [passes],
-  )
-  // The frame this band's copy last started agreeing with the live
-  // page's own layout generation — null while they disagree. Re-stamped
-  // every time a mismatch resolves, so a second resize mid-return
-  // restarts the ramp from 0 instead of continuing one that no longer
-  // applies to the box now live.
-  const matchedSinceRef = useRef<number | null>(null)
-
-  useFrame(() => {
-    const el = scroller.current
-    const st = el?.scrollTop ?? 0
-    const viewH = el?.clientHeight ?? 0
-    // The window's article row, snapped to the device grid (a
-    // fractional offset puts every texel between two sample points and
-    // the band shimmers). Clamped inside the sheet: the slab is an
-    // absolutely positioned, transformed box, and one hanging past the
-    // article's end would EXTEND the scroller — more room to scroll,
-    // a longer slab, forever. The clamp only engages inside the
-    // article's blank tail padding, where a shifted window is over
-    // empty rows.
-    const ty = Math.max(
-      0,
-      Math.min(Math.round((st + viewH - BAND_H) * dpr) / dpr, content.h - WINDOW_H),
-    )
-    if (slab.current) slab.current.style.transform = `translate3d(0, ${ty}px, 0)`
-    if (!texture || !painted) return
-
-    // The generation gate. During a horizontal resize the live page
-    // reflows on the browser's own layout clock; the capture feeding this
-    // band's texture delivers on a separate, delayed one (resize observer
-    // -> source.setSize -> requestPaint -> compositor onpaint -> texture
-    // upload).
-    // Blending the two at partial alpha while they disagree reads as text
-    // doubled at a horizontal offset — measured by the veil-resize probe
-    // at 2.6-3.0x the noise floor on every mid-drag frame (2026-08-08;
-    // the probe was removed 2026-08-15, the number stands).
-    //
-    // `content` is this component's own last-committed dims — during a
-    // drag that is a commit BEHIND the live page, because the resize
-    // observer's callback and this frame both race the same rAF. Reading
-    // `sheet.current`'s offsetWidth/Height right here, synchronously, is
-    // the freshest truth the live page has. The copy is only ever as
-    // current as its OWN last completed paint — `paintedSize()`, not the
-    // capture's requested size — which is whatever box the capture
-    // pipeline had actually caught up to as of that paint.
-    const liveW = sheet.current?.offsetWidth ?? content.w
-    const liveH = sheet.current?.offsetHeight ?? content.h
-    const [pw, ph] = paintedSize()
-    const matched = pw > 0 && pw === liveW && ph === liveH
-    const gate = stepGate(matched, matchedSinceRef)
-
-    const cu = passes.copy
-    cu.map.value = texture
-    // The box the PIXELS were replayed at, never the box the page has
-    // this frame: the raster only ever holds what paintedSize() says it
-    // holds, and sampling it by any other box reads the wrong texels off
-    // the same texture memory. Correct at every frame regardless of the
-    // gate below — the fragment shader has no idea the gate exists, only
-    // the scene does.
-    cu.content.value.set(pw, ph)
-    cu.strip.value.set(strip.top, strip.height)
-    cu.size.value.set(size.width, size.height)
-    cu.windowY.value = ty
-    gl.setRenderTarget(rts.window)
-    gl.render(passes.copy.scene, passes.camera)
-
-    const bu = passes.blur
-    bu.map.value = rts.window.texture
-    bu.profile.strip.value.set(strip.top, strip.height)
-    bu.profile.size.value.set(size.width, size.height)
-    bu.profile.dpr.value = dpr
-    gl.setRenderTarget(rts.strip)
-    gl.render(passes.blur.scene, passes.camera)
-    gl.setRenderTarget(null)
-
-    // The band samples the strip RT through a node whose value is
-    // written here every frame. The strip RT is recreated on width
-    // change, and a band left sampling the DISPOSED old strip texture —
-    // which three re-initializes as an empty texture — fades in honest,
-    // invisible, alpha-zero fragments (observed as the veil vanishing on
-    // window resize, 2026-08-08).
-    const band = passes.band
-    band.map.value = rts.strip.texture
-    band.profile.strip.value.set(strip.top, strip.height)
-    band.profile.size.value.set(size.width, size.height)
-    band.profile.dpr.value = dpr
-    band.gate.value = gate
-
-    // A mismatch (or a still-closing return) must keep frames flowing:
-    // the frame after a delayed capture finally lands is the frame that
-    // has to notice the re-match and start the ramp, and
-    // frameloop='demand' only draws again when something asks. Once the
-    // gate is fully open there is nothing left to wait for and demand
-    // economy resumes.
-    if (gate < 1) invalidate()
-  })
-
-  return (
-    <mesh visible={painted}>
-      <planeGeometry args={[size.width, size.height]} />
-      <primitive object={passes.band.material} attach="material" />
-    </mesh>
-  )
-}
-
-// ── the page ────────────────────────────────────────────────────────────
-
 export function VeilApp() {
+  const [supported] = useState(() => supportsCapture())
   const sheetRef = useRef<HTMLDivElement | null>(null)
   const pageRef = useRef<HTMLDivElement | null>(null)
   const slabRef = useRef<HTMLDivElement | null>(null)
+  const lastScrollRef = useRef(0)
+  const matchedSinceRef = useRef<number | null>(null)
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null)
-  const capture = useElementCapture()
-  const attachSheet = useCallback((element: HTMLDivElement | null) => { sheetRef.current = element; capture.ref(element) }, [capture])
-  const painted = useCaptureStatus(capture).status === 'ready'
 
-  // The band must be told the article's size: the page's layout is the truth,
-  // and the observer keeps it true through resizes and late font loads.
-  useLayoutEffect(() => {
-    let frame = 0
-    let observer: ResizeObserver | null = null
-    const attach = () => {
-      const el = sheetRef.current
-      if (!el) return
-      const measure = () => {
-        const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight)
-        setDims(current => current?.w === w && current.h === h ? current : { w, h })
-      }
-      measure()
-      observer = new ResizeObserver(measure)
-      observer.observe(el)
-    }
-    frame = requestAnimationFrame(attach)
-    return () => {
-      cancelAnimationFrame(frame)
-      observer?.disconnect()
-    }
+  const syncSlabTransform = useCallback((): number => {
+    const scroller = pageRef.current
+    const slab = slabRef.current
+    const sheet = sheetRef.current
+    const dpr = Math.max(1, window.devicePixelRatio || 1)
+    const st = scroller?.scrollTop ?? 0
+    const viewH = scroller?.clientHeight ?? window.innerHeight
+    const contentH = sheet?.offsetHeight ?? WINDOW_H
+    const ty = Math.max(0, Math.min(Math.round((st + viewH - BAND_H) * dpr) / dpr, contentH - WINDOW_H))
+    if (slab) slab.style.transform = `translate3d(0, ${ty}px, 0)`
+    return ty
   }, [])
+
+  useLayoutEffect(() => {
+    const el = sheetRef.current
+    if (!el) return
+    const measure = () => {
+      const w = Math.max(1, Math.round(el.offsetWidth))
+      const h = Math.max(1, Math.round(el.offsetHeight))
+      setDims((cur) => (cur?.w === w && cur.h === h ? cur : { w, h }))
+      syncSlabTransform()
+      requestGpuFrame(CANVAS_ID)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+
+    const wake = () => {
+      lastScrollRef.current = performance.now()
+      syncSlabTransform()
+      requestGpuFrame(CANVAS_ID)
+    }
+    document.addEventListener('scroll', wake, { capture: true, passive: true })
+    window.addEventListener('resize', wake, { passive: true })
+    void document.fonts?.ready.then(measure)
+    return () => {
+      ro.disconnect()
+      document.removeEventListener('scroll', wake, { capture: true })
+      window.removeEventListener('resize', wake)
+    }
+  }, [syncSlabTransform])
+
+  const onFrame = useCallback(
+    (ctx: SurfaceFrameContext<VeilBandUniforms>) => {
+      const ty = syncSlabTransform()
+      const dpr = Math.max(1, ctx.viewport.dpr || window.devicePixelRatio || 1)
+      const liveW = Math.max(1, Math.round(sheetRef.current?.offsetWidth ?? ctx.size[0]))
+      const liveH = Math.max(1, Math.round(sheetRef.current?.offsetHeight ?? ctx.size[1]))
+      const matched = liveW === Math.round(ctx.size[0]) && liveH === Math.round(ctx.size[1])
+      const gate = stepGate(matched, matchedSinceRef)
+      const slabW = slabRef.current?.offsetWidth || ctx.viewport.width
+
+      ctx.setPose({ x: 0, y: 0, z: 0 })
+      ctx.setUniforms({
+        content: [liveW, liveH],
+        slabSize: [slabW, WINDOW_H],
+        band: [0, BAND_H, VEIL_DEFAULTS.maxRadius, VEIL_DEFAULTS.curve],
+        params: [ty, dpr, VEIL_DEFAULTS.fade, gate],
+      })
+      void veilStrip
+      return performance.now() - lastScrollRef.current < GLIDE_MS || gate < 1
+    },
+    [syncSlabTransform],
+  )
 
   return (
     <div className="veil-page" ref={pageRef}>
-      <div ref={attachSheet}><VeilSheet /></div>
+      <div ref={sheetRef}>
+        <VeilSheet />
+      </div>
 
-        {/* The slab rides the scroller: the compositor moves it with the
-            article around it, which is the whole hold fix. Its frame
-            only chooses which article rows the window covers. */}
+      {supported && (
         <div className="veil-slab" ref={slabRef} style={{ height: WINDOW_H }}>
           <SurfaceCanvas
+            id={CANVAS_ID}
             pointerMode="surfaces"
-            id="veil"
-            gl={{ alpha: true, antialias: false, depth: false }}
-            frameloop={painted ? 'demand' : 'always'}
-            dpr={[1, 2]}
-            camera={{ fov: FOV, position: [0, 0, 1000] }}
-            onCreated={(state) => state.gl.setClearAlpha(0)}
-          >
-            <PixelPerfect />
-            <WakeOn />
-            {dims && <VeilBand capture={capture} painted={painted} content={dims} scroller={pageRef} slab={slabRef} sheet={sheetRef} />}
-          </SurfaceCanvas>
+            frameloop="demand"
+            style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+          />
         </div>
+      )}
 
+      {supported && dims && (
+        <Surface
+          canvasId={CANVAS_ID}
+          exclusive={false}
+          inScene={true}
+          size={[dims.w, dims.h]}
+          resolution={2}
+          placement="manual"
+          pointerEvents="none"
+          material={veilBandManifest}
+          onFrame={onFrame}
+        >
+          <VeilSheet />
+        </Surface>
+      )}
     </div>
   )
 }

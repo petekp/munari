@@ -179,6 +179,64 @@ async function checkCandidateCopy(browser, baseUrl) {
   }
 }
 
+async function checkSelection(browser, baseUrl) {
+  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=selection&bare=1`)
+  try {
+    await page.waitForSelector('.sel-prose p', { timeout: 10_000 })
+    await sleep(200)
+    const fromPt = await page.evaluate(() => {
+      const r = document.querySelector('.sel-prose p').getBoundingClientRect()
+      return { x: Math.round(r.left + 8), y: Math.round(r.top + 14) }
+    })
+    await page.mouse.move(fromPt.x, fromPt.y)
+    await page.mouse.down()
+    await page.mouse.move(fromPt.x + 260, fromPt.y + 36, { steps: 6 })
+    await page.mouse.up()
+    await page.waitForFunction(
+      () => {
+        const len = (window.getSelection()?.toString() ?? '').trim().length
+        const s = window.__munari?.gpuStats?.('selection')
+        return len > 5 && s && s.renderCount > 1
+      },
+      { timeout: 10_000 },
+    )
+    const selectedLen = await page.evaluate(() => (window.getSelection()?.toString() ?? '').trim().length)
+    const idleSelected = await assertZeroIdle(page, 'Selection active', 'selection')
+
+    // Clear selection and confirm fade-out returns to 0 idle renders.
+    await page.evaluate(() => window.getSelection()?.removeAllRanges())
+    const idleCleared = await assertZeroIdle(page, 'Selection cleared', 'selection')
+    assert.deepEqual(threeUrls, [], `selection unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
+    assert.deepEqual(errors, [], `selection wave3 errors: ${errors.join('; ')}`)
+    return { selectedLen, idleSelected, idleCleared, zeroThreeModules: true }
+  } finally {
+    await page.close()
+  }
+}
+
+async function checkVeil(browser, baseUrl) {
+  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=veil&bare=1`)
+  try {
+    await page.waitForSelector('.veil-slab', { timeout: 10_000 })
+    const initialIdle = await assertZeroIdle(page, 'Veil initial', 'veil')
+
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.veil-page')
+      if (scroller) scroller.scrollTop = 240
+    })
+    await sleep(300)
+    const slabTransform = await page.$eval('.veil-slab', (el) => el.style.transform)
+    assert.ok(slabTransform.includes('translate3d'), `Expected slab transform after scroll, got ${slabTransform}`)
+    const scrolledIdle = await assertZeroIdle(page, 'Veil after scroll', 'veil')
+
+    assert.deepEqual(threeUrls, [], `veil unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
+    assert.deepEqual(errors, [], `veil wave3 errors: ${errors.join('; ')}`)
+    return { slabTransform, initialIdle, scrolledIdle, zeroThreeModules: true }
+  } finally {
+    await page.close()
+  }
+}
+
 let server
 let browser
 const deadline = setTimeout(() => {
@@ -212,7 +270,11 @@ try {
   const materialFinishes = await checkMaterialFinishes(browser, baseUrl)
   const materialFinishesGlass = await checkMaterialFinishesGlass(browser, baseUrl)
   const candidateCopy = await checkCandidateCopy(browser, baseUrl)
-  console.log(JSON.stringify({ gate: 'gpu-wave3', dpr: DPR, materialFinishes, materialFinishesGlass, candidateCopy }, null, 2))
+  const selection = await checkSelection(browser, baseUrl)
+  const veil = await checkVeil(browser, baseUrl)
+  console.log(
+    JSON.stringify({ gate: 'gpu-wave3', dpr: DPR, materialFinishes, materialFinishesGlass, candidateCopy, selection, veil }, null, 2),
+  )
 } finally {
   clearTimeout(deadline)
   await browser?.close()
