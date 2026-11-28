@@ -518,7 +518,7 @@ export function Surface<TUniforms = Record<string, never>>({
     const src = sourceRef.current
     if (!src) return
     askReadRef.current = src.nextRead()
-    const next = crossingRequest(crossingRef.current, inScene)
+    const next = crossingRequest(crossingRef.current, inScene && Boolean(host.renderer))
     if (next !== crossingRef.current) {
       crossingRef.current = next
       syncDomHold()
