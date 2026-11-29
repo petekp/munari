@@ -1,6 +1,6 @@
-// Candidate Copy ("suck") material — pulls a captured DOM block along a
-// twisted, bowed arc toward the cursor with radial vertex lag, tangent normal
-// lighting, and post-encode premultiplied exit fade.
+// Suck copy material — pulls a captured DOM block along a twisted, bowed arc
+// toward the cursor with radial vertex lag, tangent normal lighting, and
+// post-encode premultiplied exit fade.
 
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
@@ -112,7 +112,7 @@ const fragment = tgpu.fragmentFn({
 })
 
 export default defineManifestMaterial({
-  name: 'candidate-copy',
+  name: 'suck-copy',
   sampleViewFormat: 'rgba8unorm',
   doubleSided: true,
   depthTest: true,

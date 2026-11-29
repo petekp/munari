@@ -88,6 +88,30 @@
       "runtime": "gpu",
       "needsBackdrop": true,
       "summary": "Physical transmissive glass SurfaceFinish shader with Beer-Lambert tinting, dispersion, and blurred backdrop refraction."
+    },
+    {
+      "name": "veil-band",
+      "file": "veilBand",
+      "manifest": "veilBandManifest",
+      "runtime": "gpu",
+      "needsBackdrop": false,
+      "summary": "Mip-assisted 25-tap progressive scroll blur band with seamless compositor edge fade."
+    },
+    {
+      "name": "selection-bead",
+      "file": "selectionBead",
+      "manifest": "selectionBeadManifest",
+      "runtime": "gpu",
+      "needsBackdrop": false,
+      "summary": "Multi-pill liquid glass selection lens with smooth SDF welding, chromatic Snell dispersion, and caustic gleam."
+    },
+    {
+      "name": "suck-copy",
+      "file": "suckCopy",
+      "manifest": "suckCopyManifest",
+      "runtime": "gpu",
+      "needsBackdrop": false,
+      "summary": "Radial-lag twisted arc pull shader for copy-to-clipboard, archive, and minimize micro-interactions."
     }
   ],
   "tools": [

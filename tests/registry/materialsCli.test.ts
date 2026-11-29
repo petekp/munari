@@ -56,6 +56,9 @@ describe('munari CLI & Materials registry', () => {
       'finish-opaque',
       'finish-layered',
       'finish-transmissive',
+      'veil-band',
+      'selection-bead',
+      'suck-copy',
     ])
     expect(parsed.materials.every((m) => ['gpu', 'three', 'shared'].includes(m.runtime))).toBe(true)
     expect(parsed.tools.every((t) => ['gpu', 'three', 'shared'].includes(t.runtime))).toBe(true)

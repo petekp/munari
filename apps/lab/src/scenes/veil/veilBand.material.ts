@@ -11,7 +11,15 @@ import {
   srgbOetf,
   surfaceLayout,
 } from '@petepetrash/munari-cli/author'
-import { VEIL_DEFAULTS } from './veilLaw'
+
+// Defaults mirror VEIL_DEFAULTS in apps/lab/src/scenes/veil/veilLaw.ts
+// so the shader preset compiles standalone outside the lab scene.
+const VEIL_DEFAULTS = {
+  height: 180,
+  maxRadius: 24,
+  curve: 1.6,
+  fade: 56,
+} as const
 
 const VeilUniformsSchema = d.struct({
   // [articleW, articleH]

@@ -38,7 +38,7 @@ Working catalog of the effects and shaders used across the 12 keep-forward demos
    - *Shaders:* `flight-card-aero` (`6,607 B` WGSL, `48 B` uniforms, `@group(0)` only). Vertex displacement computes directional aerodynamic bow + hash-based paper crumple wad folding toward the pointer; fragment applies dual-normal directional gloss band + `dpdx/dpdy` screen-derivative facet shading + grounded `Surface` shadow (`shadow`).
    - *CPU / behavior:* Velocity-driven drag, throw trajectory, destination slot reversal, and portal persistence across Kanban columns.
 
-4. **Candidates/Copy** — [`CandidateCopy.tsx`](../apps/lab/src/scenes/candidates/CandidateCopy.tsx), [`candidateCopy.material.ts`](../apps/lab/src/scenes/candidates/candidateCopy.material.ts)
+4. **Candidates/Copy** — [`CandidateCopy.tsx`](../apps/lab/src/scenes/candidates/CandidateCopy.tsx), [`suckCopy.material.ts`](../apps/lab/src/scenes/candidates/suckCopy.material.ts)
    - *Shaders:* `candidate-copy` (`4,648 B` WGSL, `48 B` uniforms, `@group(0)` only). Vertex pulls vertices into a radially lagged, twisted parabolic arc toward the copy trigger with analytical tangent normals; fragment lights specular/diffuse against those normals and fades premultiplied output cleanly after sRGB encode.
 
 5. **Selection** — [`Selection.tsx`](../apps/lab/src/scenes/selection/Selection.tsx), [`selectionBead.material.ts`](../apps/lab/src/scenes/selection/selectionBead.material.ts)
@@ -77,7 +77,7 @@ Working catalog of the effects and shaders used across the 12 keep-forward demos
 - **Tier 1 — High-leverage standalone `@petepetrash/munari/gpu` material presets (promote first):**
   1. **`veil-band`** (`2.2 KB` WGSL, `@group(0)` only) — Drop-in progressive header/footer/drawer scrim blur; minimal surface area, huge day-to-day UI applicability.
   2. **`selection-bead`** (`9.8 KB` WGSL, `@group(0)` only) — Liquid glass highlight / merging indicator for multi-pill toolbars, segmented controls, and text selections up to 8 rects.
-  3. **`suck-copy`** (from `candidateCopy`, `4.6 KB` WGSL, `@group(0)` only) — Compact radial-lag funnel effect for copy-to-clipboard, archive, and minimize micro-interactions.
+  3. **`suck-copy`** (`4.6 KB` WGSL, `@group(0)` only) — Compact radial-lag funnel effect for copy-to-clipboard, archive, and minimize micro-interactions.
   4. **`lateral-bounce`** (from `frontierBounce`, `10.7 KB` WGSL, `@group(1)` emitter texture) — Strong flagship showcase for `useGpuDomTexture` + `createDynamicManifestDriver`: real sibling DOM light bleed onto navigation chrome.
   5. **`distortion-wave`** (`11.2 KB` WGSL + `distortionWaveLaw.ts` helper, optional `@group(1)` paired capture) — Reusable state-change pulse across toggles, cards, or theme switches.
 - **Tier 2 — Compound transition / behavior recipes (bundle shader + JS law):**

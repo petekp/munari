@@ -12,7 +12,7 @@ import {
   supportsCapture,
   type SurfaceFrameContext,
 } from '@petepetrash/munari/gpu'
-import { candidateCopyManifest, type CandidateCopyUniforms } from './candidateCopy.material.gen'
+import { suckCopyManifest, type SuckCopyUniforms } from './suckCopy.material.gen'
 import { tokenize } from './candidateTokens'
 import { copyTuning } from './candidateTuning'
 
@@ -112,7 +112,7 @@ export function CandidateCopy() {
   )
 
   const onFrame = useCallback(
-    (ctx: SurfaceFrameContext<CandidateCopyUniforms>) => {
+    (ctx: SurfaceFrameContext<SuckCopyUniforms>) => {
       if (ctx.phase === 'page') return false
       if (ctx.presentation === 'scene') {
         elapsedRef.current += ctx.dtMs
@@ -185,7 +185,7 @@ export function CandidateCopy() {
             segments={[48, 32]}
             placement="manual"
             pointerEvents="none"
-            material={candidateCopyManifest}
+            material={suckCopyManifest}
             onFrame={onFrame}
           >
             {block}
