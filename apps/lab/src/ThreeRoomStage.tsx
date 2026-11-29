@@ -5,11 +5,22 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { useThree } from '@react-three/fiber'
 import { Environment, OrbitControls } from '@react-three/drei'
 import { ContactShadows } from './lib/ContactShadows'
-import { FocusScene, SurfaceCanvas } from '@petepetrash/munari'
+import { FocusScene, LoadingPending, SurfaceCanvas } from '@petepetrash/munari'
+import { SceneLoading } from './components/SceneLoading'
+import { readLabQuality } from './lib/labQuality'
 import { observeSurfaceSources } from './lib/surfaceFrames'
 import { SurfaceProviderProbe } from './lib/surfaceProvider'
 
 observeSurfaceSources()
+
+/** Shared `<Loading>` wrapper for Three.js page scenes, kept out of `App.tsx`'s static closure. */
+export function ThreePageLoading({ children }: { readonly children: ReactNode }) {
+  return (
+    <SceneLoading>
+      <Suspense fallback={<LoadingPending label="scene code" />}>{children}</Suspense>
+    </SceneLoading>
+  )
+}
 
 const Workspace = lazy(() => import('./scenes/workspace/Workspace').then((m) => ({ default: m.Workspace })))
 const WorkspaceHud = lazy(() => import('./scenes/workspace/Workspace').then((m) => ({ default: m.WorkspaceHud })))
@@ -69,32 +80,35 @@ export interface ThreeRoomStageProps {
 
 export function ThreeRoomStage({ scene, demand, showChrome, notice }: ThreeRoomStageProps) {
   return (
-    <div className="app">
-      <SurfaceProviderProbe value="lab">
-        <SurfaceCanvas
-          frameloop={demand ? 'demand' : 'always'}
-          shadows
-          camera={{ position: [0, 2.5, 9], fov: 45 }}
-          dpr={[1, 2]}
-          onCreated={(state) => {
-            // Dev diagnostics: lets automation inspect the scene graph.
-            window.__r3f = state
-          }}
-        >
-          <KeepDomFocus />
-          <FocusScene>
-            <Suspense fallback={null}>
-              <Room scene={scene} />
-            </Suspense>
-          </FocusScene>
-        </SurfaceCanvas>
-      </SurfaceProviderProbe>
-      {notice}
-      {showChrome && (
-        <Suspense fallback={null}>
-          <SceneHud scene={scene} />
-        </Suspense>
-      )}
-    </div>
+    <SceneLoading>
+      <div className="app">
+        <SurfaceProviderProbe value="lab">
+          <SurfaceCanvas
+            frameloop={demand ? 'demand' : 'always'}
+            shadows
+            camera={{ position: [0, 2.5, 9], fov: 45 }}
+            dpr={[1, 2]}
+            quality={readLabQuality()}
+            onCreated={(state) => {
+              // Dev diagnostics: lets automation inspect the scene graph.
+              window.__r3f = state
+            }}
+          >
+            <KeepDomFocus />
+            <FocusScene>
+              <Suspense fallback={null}>
+                <Room scene={scene} />
+              </Suspense>
+            </FocusScene>
+          </SurfaceCanvas>
+        </SurfaceProviderProbe>
+        {notice}
+        {showChrome && (
+          <Suspense fallback={null}>
+            <SceneHud scene={scene} />
+          </Suspense>
+        )}
+      </div>
+    </SceneLoading>
   )
 }

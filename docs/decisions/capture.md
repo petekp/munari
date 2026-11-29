@@ -62,9 +62,23 @@ Consumers apply the snap where they use the pose, never to the source trajectory
 
 ## #44 — Native text clarity is the default
 
-The renderer follows the native device pixel ratio unless the caller sets a limit. Captures start at native density and follow display and browser-zoom changes. Each source tracks density per axis: `scale()` reports the larger axis and `rasterScale()` reports both. Presenter demands combine by the maximum on each axis. The source runtime allocates mipmaps only for a pinned resolution or a capture at half scale or less. A density change cuts the requested backing size exactly; the band in #15 applies only to layout changes.
+The renderer follows the native device pixel ratio unless the caller sets a limit or a lower `quality` level (#83). Captures start at native density and follow display and browser-zoom changes. Each source tracks density per axis: `scale()` reports the larger axis and `rasterScale()` reports both. Presenter demands combine by the maximum on each axis. The source runtime allocates mipmaps only for a pinned resolution or a capture at half scale or less. A density change cuts the requested backing size exactly; the band in #15 applies only to layout changes.
 
 Flat, stationary, directly mapped Surfaces get the pixel-grid correction (#22) in their render matrix only. Physics poses stay exact, and moving or warped geometry stays unsnapped. Stationary text keeps 0.95 to 1.05 of native edge energy over the same content and crop (`probe:sharpness`, `probe:postcard-sharpness`, `probe:scene-sharpness`).
+
+<a id="83"></a>
+
+## #83 — `quality` scales the native pixel ratio, and `dpr` clamps after it
+
+`SurfaceCanvas` takes `quality`: `'high'`, `'medium'`, `'low'`, or `{ renderScale }`. Each level is a fraction of `window.devicePixelRatio`: `high` 1, `medium` 0.75 and `low` 0.5. `high` is the default, so the canvas draws at the native ratio and #44 holds. The object form sets the fraction directly. A field left out takes `high`'s value, and a `renderScale` outside (0, 1] logs a development error and draws at `high`.
+
+The canvas draws at the native ratio times the render scale, never below 1. When the native ratio is already below 1, as at 67% zoom on a DPR-1 screen, it draws at the native ratio. A `dpr` range then clamps that ratio, a numeric `dpr` replaces it, and the display-scale correction multiplies last (`surfaceCanvasPixelRatio`). The level answers "what share of this screen", which an absolute `dpr` cannot say for an unknown screen and zoom. `dpr` stays the absolute limit, such as `[1, 2]` on a 5K display.
+
+A level change passes a new ratio to R3F, which resizes the drawing buffer. The renderer is not replaced, and no Surface returns to the page. An `'auto'` capture that matches the canvas, through raster alignment or `match-dom` placement, rasterizes again at the drawn ratio on the next frame. One placed in perspective picks its density every 10th frame and changes after two agreeing picks, so on a `demand` canvas it follows only once the scene draws about 20 frames. A pinned `resolution` keeps its pin. The capture of a Surface on the page keeps the native ratio, because the page draws it.
+
+`quality` sets only the pixel ratio. MSAA is fixed when the renderer starts, and it keeps R3F's 4 samples. Environment size, glass taps and finish layers change the material the author chose. Munari picks no level from the device or from frame time. A `PerformanceMonitor` recipe ships only after one run confirms it.
+
+Measured with `instruments/quality/levels.mjs` on m2, Chrome headless, device scale 2, 2026-11-28. On the glass bench (12 glass-frosted cards over a full-screen backdrop), `medium` took 54% of `high`'s frame time and `low` 28%. Frame time here is wall time from submitting 30 frames to the GPU queue finishing them, so it counts CPU encoding and GPU work together. These are medians of 3 rounds, and one `medium` round reached 110% of `high`. On the workspace scene, which is not fill-bound, they took 88% and 82%. A level change on the finishes page kept the canvas element and every card in the scene. The canvas requested its next texture in the first animation frame after each resize, and the cards matched a fresh load at each level pixel for pixel. At `high`, the finishes and glass pages matched the build without `quality` pixel for pixel. The pixel tables, frame data and their limits are in [docs/quality/](../quality/README.md). No pixel data exists at device scale 3, and phones were not measured. A capture that starts on the page seeds at the native ratio and rasterizes again at a lower level when it lifts; that cost on the first frame was not measured.
 
 <a id="48"></a>
 

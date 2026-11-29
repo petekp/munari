@@ -5,12 +5,14 @@ import { HomeApp } from './scenes/home/Home'
 import { SceneNav } from './components/SceneNav'
 import { BROWSER_GUIDE, DEMOS, demoFor, type DemoId } from './components/sceneCatalog'
 import { SceneBoundary } from './components/SceneBoundary'
-import { revealSite } from './components/siteOpening'
+import { DemoFrame } from './components/DemoFrame'
+import { announcePageReady, revealSite } from './components/siteOpening'
 import { CAPTURE_MODE, sceneUrl } from './captureMode'
 import { DEMO_PAGES } from './demoPages'
 
-// Shared Three.js/R3F room stage loaded lazily so `/gpu` pages fetch zero Three.js.
+// Shared Three.js/R3F room stage and loader loaded lazily so `/gpu` pages fetch zero Three.js.
 const ThreeRoomStage = lazy(() => import('./ThreeRoomStage').then(m => ({ default: m.ThreeRoomStage })))
+const ThreePageLoading = lazy(() => import('./ThreeRoomStage').then(m => ({ default: m.ThreePageLoading })))
 const FisheyeApp = lazy(() => import('./scenes/fisheye/Fisheye').then(m => ({ default: m.FisheyeApp })))
 const SliderApp = lazy(() => import('./scenes/slider/Slider').then(m => ({ default: m.SliderApp })))
 const VeilApp = lazy(() => import('./scenes/veil/Veil').then(m => ({ default: m.VeilApp })))
@@ -197,6 +199,40 @@ function renderSitePage(scene: SceneId) {
   return null
 }
 
+const ZERO_THREE_PAGE_SCENES = new Set<SceneId>([
+  'home',
+  'style',
+  'why',
+  'architecture',
+  'polymer-prototype',
+  'beyond-prototype',
+  'signature-prototype',
+  'frontier-prototype',
+  'material-finishes',
+  'finish-demo',
+  'gpu-studio',
+  'flight',
+  'selection',
+  'veil',
+  'distortion-wave',
+  'refraction',
+  'candidates',
+  'fisheye',
+  'slider',
+  'tear-planner',
+])
+
+function GpuPageReady() {
+  useEffect(() => {
+    let alive = true
+    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
+      if (alive) requestAnimationFrame(() => announcePageReady())
+    })
+    return () => { alive = false }
+  }, [])
+  return null
+}
+
 export default function App() {
   const unsupported = !supportsCapture()
   const [scene, setScene] = useState(readScene)
@@ -324,13 +360,7 @@ export default function App() {
           }}
         />
         <main className="site-content" id="site-content" tabIndex={-1}>
-          <iframe
-            key={frameSrc}
-            src={frameSrc}
-            title={`${demoFor(scene)?.title ?? scene} demo`}
-            className="site-frame"
-            onLoad={revealSite}
-          />
+          <DemoFrame key={frameSrc} src={frameSrc} title={`${demoFor(scene)?.title ?? scene} demo`} />
         </main>
       </div>
     )
@@ -347,7 +377,16 @@ export default function App() {
     return (
       <>
         <SceneBoundary key={scene} scene={scene}>
-          <Suspense fallback={null}>{page}</Suspense>
+          {ZERO_THREE_PAGE_SCENES.has(scene) ? (
+            <Suspense fallback={null}>
+              {page}
+              <GpuPageReady />
+            </Suspense>
+          ) : (
+            <Suspense fallback={null}>
+              <ThreePageLoading>{page}</ThreePageLoading>
+            </Suspense>
+          )}
         </SceneBoundary>
         {notice}
       </>

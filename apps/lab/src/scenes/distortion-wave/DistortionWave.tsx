@@ -2,8 +2,8 @@
 // transition layer powered by `@petepetrash/munari/gpu` (`zero Three.js`).
 import { useLayoutEffect, useState } from 'react'
 import { SurfaceCanvas, supportsCapture } from '@petepetrash/munari/gpu'
-import { WaveHighlight, WaveIcon } from './distortionWaveArtwork'
 import { announcePageReady } from '../../components/siteOpening'
+import { WaveHighlight, WaveIcon } from './distortionWaveArtwork'
 import {
   DistortionWaveEffect,
   WAVE_CANVAS_ID,

@@ -36,7 +36,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Canvas, useFrame, useThree, type CanvasProps, type RootState } from '@react-three/fiber'
-import { Color, NoToneMapping, PCFShadowMap, RenderTarget, Scene, type Camera, type Object3D } from 'three'
+import { NoToneMapping, PCFShadowMap, type Object3D } from 'three'
 import { DirectRenderPipeline, WebGPURenderer, type WebGPURendererParameters } from 'three/webgpu'
 import {
   createSurfaceHost,
@@ -46,7 +46,13 @@ import {
 } from './surfaceHostRegistry'
 import { useSurfaceDevicePixelRatio } from './surfaceDevicePixelRatio'
 import { watchSurfacePlacement } from './surfacePlacement'
-import { surfaceCanvasPixelRatio, surfaceCanvasDisplayScale, counterSurfaceCanvasScale } from './surfacePixelDensity'
+import {
+  surfaceCanvasPixelRatio,
+  surfaceCanvasDisplayScale,
+  counterSurfaceCanvasScale,
+  surfaceQualityRenderScale,
+  type SurfaceQuality,
+} from './surfacePixelDensity'
 import { useLatest } from '../useLatest'
 import { SurfaceHostScope } from './surfaceHostScope'
 import { CanvasPointerGate } from '../CanvasPointerGate'
@@ -55,7 +61,11 @@ import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { createSurfaceCompiler, installSurfaceCompiler } from './surfaceCompile'
 import { prebuildMipmapPasses } from './surfaceMipmapPrebuild'
 import { RendererStartBoundary, RendererStartError } from './surfaceRendererStart'
+import { adapterTextureLimit, recordGrantedTextureLimit } from './surfaceTextureLimit'
+export { surfaceTextureLimit } from './surfaceTextureLimit'
 import { FinishRigProvider } from './finishLoader'
+import { useCanvasLoading, type CanvasDrawReport } from './surfaceCanvasLoading'
+import { renderWithObservedClear } from './surfaceObservedClear'
 import type { SurfaceLighting } from './surfaceLight'
 
 /**
@@ -116,40 +126,23 @@ export interface SurfaceCanvasProps
    * see the rig's lights.
    */
   lighting?: SurfaceLighting
+  /**
+   * How many pixels the canvas draws, as a share of the screen's native pixel
+   * ratio: `'high'` 1 (the default), `'medium'` 0.75, `'low'` 0.5, or
+   * `{ renderScale }` in (0, 1]. The canvas never draws below one pixel per
+   * CSS pixel unless the screen itself has fewer. A `dpr` range then clamps
+   * the result, and a numeric `dpr` replaces it. A change resizes the drawing
+   * buffer without remounting. `'auto'` captures that match the canvas
+   * follow the new ratio; one placed in perspective follows once the scene
+   * has drawn about 20 frames.
+   */
+  quality?: SurfaceQuality
 }
 
 // The reserved style fields, as a runtime list for the development check.
 // The type above catches an authored literal; this catches a spread style
 // object, which is how a real application usually gets here.
 const RESERVED_STYLE = ['opacity', 'visibility', 'pointerEvents'] as const
-
-const textureLimits = new WeakMap<RootState['gl'] | WebGPURenderer, number>()
-
-/**
- * The largest texture side a SurfaceCanvas renderer accepts. Both backends
- * reject a larger upload and draw nothing, while Three still reports the
- * texture updated (decisions.md #70). Null for a renderer this file did not
- * create.
- */
-export function surfaceTextureLimit(renderer: RootState['gl'] | WebGPURenderer): number | null {
-  return textureLimits.get(renderer) ?? null
-}
-
-/**
- * The adapter's own texture limit. A WebGPU device otherwise gets the spec
- * default of 8192, below the 16384 WebGL used on the same hardware.
- */
-async function adapterTextureLimit(powerPreference: GPUPowerPreference | undefined): Promise<number | null> {
-  const gpu = globalThis.navigator?.gpu
-  if (!gpu) return null
-  // Three requests its adapter with these options; matching them asks the
-  // same adapter. TypeScript's DOM types do not list `featureLevel` yet.
-  const options: GPURequestAdapterOptions & { readonly featureLevel: 'compatibility' } = { powerPreference, featureLevel: 'compatibility' }
-  // A rejection is not a start failure: Three's own request fails the same
-  // way inside `init()` and reaches its WebGL 2 fallback from there.
-  const adapter = await gpu.requestAdapter(options).catch(() => null)
-  return adapter?.limits.maxTextureDimension2D ?? null
-}
 
 // Fiber 9.8.1 calls this factory once per root and queues the Canvas's
 // `configure()` calls until it resolves (decisions.md #69).
@@ -183,18 +176,8 @@ async function startSurfaceRenderer(
   // A renderer without the prebuild still draws; its first mipmapped upload
   // builds the pass with the blocking call instead.
   await prebuildMipmapPasses(renderer).catch(reportError)
-  const limit = grantedTextureLimit(renderer)
-  if (limit !== null) textureLimits.set(renderer, limit)
+  recordGrantedTextureLimit(renderer)
   return renderer
-}
-
-// Read from what the renderer draws with, not from what was requested: a
-// supplied `gl.device` ignores `requiredLimits`.
-function grantedTextureLimit(renderer: WebGPURenderer): number | null {
-  const context = renderer.getContext()
-  if (context instanceof WebGL2RenderingContext) return context.getParameter(context.MAX_TEXTURE_SIZE)
-  const { backend } = renderer
-  return 'device' in backend && backend.device instanceof GPUDevice ? backend.device.limits.maxTextureDimension2D : null
 }
 
 // A replacement renderer lost sooner than this after it was created is not
@@ -219,37 +202,6 @@ export function settleFrameloop(
   if (state.frameloop !== mode) state.setFrameloop(mode)
 }
 
-function discardClearedTarget(host: SurfaceHost, renderer: WebGPURenderer, scene: Object3D, target = renderer.getRenderTarget()) {
-  if (!target || !renderer.autoClearColor) return
-  const backgroundClears = scene instanceof Scene && scene.background instanceof Color && !scene.backgroundNode
-  if (renderer.autoClear || backgroundClears) host.discardTargetPresentations(target)
-}
-
-function renderWithObservedClear(host: SurfaceHost, renderer: WebGPURenderer, render: WebGPURenderer['render'], scene: Object3D, camera: Camera) {
-  if (!(scene instanceof Scene)) {
-    discardClearedTarget(host, renderer, scene)
-    render(scene, camera)
-    return
-  }
-  const before = scene.onBeforeRender
-  const ownedBefore = Object.prototype.hasOwnProperty.call(scene, 'onBeforeRender')
-  const observe: Scene['onBeforeRender'] = function (this: Scene, ...args) {
-    before.apply(this, args)
-    // Scene supplies a fixed target here; Object3D types instead describe geometry.
-    const target: unknown = args[3]
-    if (target === null || target instanceof RenderTarget) discardClearedTarget(host, renderer, scene, target)
-  }
-  scene.onBeforeRender = observe
-  try {
-    render(scene, camera)
-  } finally {
-    if (scene.onBeforeRender === observe) {
-      if (ownedBefore) scene.onBeforeRender = before
-      else Reflect.deleteProperty(scene, 'onBeforeRender')
-    }
-  }
-}
-
 /**
  * The renderer half of the host, mounted inside the Canvas.
  *
@@ -265,12 +217,14 @@ function SurfaceHostBridge({
   onRendererLost,
   onDisplayScale,
   displaySized,
+  drawReport,
 }: {
   host: SurfaceHost
   frameloop: CanvasProps['frameloop']
   onRendererLost: () => void
   onDisplayScale: (scale: number) => void
   displaySized:boolean
+  drawReport: CanvasDrawReport
 }) {
   const gl = useThree((s) => s.gl)
   const invalidate = useThree((s) => s.invalidate)
@@ -357,19 +311,35 @@ function SurfaceHostBridge({
     }
     gl.clear = clear
     const pipeline = new DirectRenderPipeline(gl)
-    // Presenters' pipeline builds start in the draw of the scene that holds
-    // them, under that draw's target and output state (surfaceCompile.ts).
+    // Pipeline builds start in the draw of the scene that holds their
+    // objects, under that draw's target and output state, and every object
+    // whose pipelines are not built is held back from it (surfaceCompile.ts).
     const compiler = createSurfaceCompiler(gl, invalidate)
     const uninstallCompiler = installSurfaceCompiler(gl, compiler)
     // The pipeline's own render() calls gl.render; that inner call draws.
     let piping = false
+    let nestedRenders = 0
     let notifying = false
     let warnedToneMapping = false
     let lastGlslScan = -Infinity
     gl.render = (scene, camera) => {
       if (piping) {
+        // Queued builds start before the hold rolls the scene back, so
+        // they are built for the scene as it is.
         compiler.start(scene, camera)
-        return renderWithObservedClear(host, gl, original, scene, camera)
+        // Only the canvas scene's own draw is held. A render nested in it,
+        // such as the PMREM bake three runs from a material's updateBefore,
+        // draws into a target; held, it replaced the record of the scene the
+        // canvas draw is held against, and three's render list emptied under
+        // the outer draw (workspace, 2026-11-26).
+        const restore = nestedRenders === 0 ? compiler.hold(scene, camera) : () => {}
+        nestedRenders++
+        try {
+          return renderWithObservedClear(host, gl, original, scene, camera)
+        } finally {
+          nestedRenders--
+          restore()
+        }
       }
       if (isDevelopmentRuntime() && performance.now() - lastGlslScan > GLSL_SCAN_INTERVAL_MS) {
         lastGlslScan = performance.now()
@@ -377,11 +347,7 @@ function SurfaceHostBridge({
       }
       if (gl.toneMapping !== NoToneMapping && !warnedToneMapping && isDevelopmentRuntime()) {
         warnedToneMapping = true
-        console.error(
-          '[munari] <SurfaceCanvas> renderer tone mapping is on, which shifts every HTML pixel. ' +
-            'Leave renderer.toneMapping at NoToneMapping and tone-map 3D materials instead: ' +
-            'material.outputNode = toneMapping(mode, exposure, output).',
-        )
+        import('./surfaceCanvasDiagnostics').then((diagnostics) => diagnostics.reportToneMapping()).catch(reportError)
       }
       const ownsPreparation = !notifying
       const automatic = scene.matrixWorldAutoUpdate
@@ -402,6 +368,7 @@ function SurfaceHostBridge({
         if (target === null) {
           piping = true
           try { compiler.draw(() => pipeline.render(scene, camera)) } finally { piping = false }
+          drawReport.drew(compiler.holding())
         } else {
           compiler.start(scene, camera)
           renderWithObservedClear(host, gl, original, scene, camera)
@@ -420,7 +387,7 @@ function SurfaceHostBridge({
       // whatever deferred to this tail is discarded rather than proven.
       host.discardFrameTail()
     }
-  }, [gl, host, invalidate])
+  }, [gl, host, invalidate, drawReport])
 
   // Three reports a lost WebGPU device and a lost WebGL 2 context through
   // `onDeviceLost`, and that renderer draws nothing again: it has no restore
@@ -505,6 +472,7 @@ export function SurfaceCanvas({
   onRendererLost,
   shadows,
   lighting = 'studio',
+  quality = 'high',
   ...canvasProps
 }: SurfaceCanvasProps) {
   const candidate = useMemo(() => createSurfaceHost(id), [id])
@@ -519,7 +487,9 @@ export function SurfaceCanvas({
   const [created, setCreated] = useState(false)
   const [displayScale, setDisplayScale] = useState(1)
   const nativeDpr=useSurfaceDevicePixelRatio()
-  const drawingDpr = surfaceCanvasPixelRatio(dpr, nativeDpr, displayScale)
+  const requestedRenderScale = surfaceQualityRenderScale(quality)
+  const drawingDpr = surfaceCanvasPixelRatio(dpr, nativeDpr, displayScale, requestedRenderScale ?? 1)
+  const invalidQuality = requestedRenderScale === null ? JSON.stringify(quality) : null
   // A Canvas mount keeps the first renderer it resolves and ignores a later
   // `gl`, so a new renderer after a loss is a new Canvas mount.
   const renderer = useMemo(() => createSurfaceRenderer(gl), [gl])
@@ -534,6 +504,8 @@ export function SurfaceCanvas({
   )
   const [rendererMount, setRendererMount] = useState(0)
   const replacement = useRef<{ readonly createdAt: number } | null>(null)
+
+  const drawReport = useCanvasLoading(id, created, rendererLost)
 
   useEffect(() => {
     const mount = mountSurfaceHost(candidate)
@@ -550,16 +522,17 @@ export function SurfaceCanvas({
     // can still carry one at runtime, which is the case this check exists
     // for, and reading it through the full CSS shape is how to see it.
     const authored = style as React.CSSProperties
-    for (const field of RESERVED_STYLE) {
-      if (authored[field] === undefined) continue
-      console.error(
-        `[munari] <SurfaceCanvas${id ? ` id="${id}"` : ''}> reserves style.${field}. ` +
-          'Several Surfaces composite in one Canvas, so a Canvas-level ' +
-          'visibility change cannot describe one of them — use the Surface\'s ' +
-          'own presentation instead.',
-      )
-    }
+    const reserved = RESERVED_STYLE.filter((field) => authored[field] !== undefined)
+    if (reserved.length === 0) return
+    import('./surfaceCanvasDiagnostics')
+      .then((diagnostics) => { for (const field of reserved) diagnostics.reportReservedStyle(id, field) })
+      .catch(reportError)
   }, [style, id])
+
+  useEffect(() => {
+    if (!isDevelopmentRuntime() || invalidQuality === null) return
+    import('./surfaceCanvasDiagnostics').then((diagnostics) => diagnostics.reportInvalidQuality(id, invalidQuality)).catch(reportError)
+  }, [invalidQuality, id])
 
   // Chained, not replaced: the host needs the store the moment it exists,
   // and a caller's own onCreated (renderer configuration, shadow setup)
@@ -581,12 +554,13 @@ export function SurfaceCanvas({
   const onRendererLostRef = useLatest(onRendererLost)
   const handleRendererLost = useCallback(() => {
     setRendererLost(true)
+    drawReport.reset()
     onRendererLostRef.current?.()
     const previous = replacement.current
     if (previous && performance.now() - previous.createdAt < REPEATED_LOSS_MS) return
     replacement.current = { createdAt: Number.POSITIVE_INFINITY }
     setRendererMount((mount) => mount + 1)
-  }, [onRendererLostRef])
+  }, [onRendererLostRef, drawReport])
 
   const showFallback = fallback !== undefined && (rendererLost || !created)
 
@@ -627,6 +601,7 @@ export function SurfaceCanvas({
               onRendererLost={handleRendererLost}
               onDisplayScale={setDisplayScale}
               displaySized={resize?.offsetSize!==true}
+              drawReport={drawReport}
             />
             <FinishRigProvider lighting={lighting}>
               {children}

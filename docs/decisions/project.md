@@ -4,13 +4,11 @@ Rules for the repository shape, the published package, the kernel boundary, and 
 
 <a id="1"></a>
 
-## #1 — One public package, with three as a peer
+## #1 — Public packages, with three as a peer
 
-The only public package is `@petepetrash/munari`, built from `packages/react`. `@munari/core` (`packages/core`) is the kernel. It has zero runtime dependencies and is never published on its own. `registry/` holds copyable behaviors that are never published. `apps/lab` is a consumer, and `instruments/` holds maintained measurements.
+Two public packages ship from this repo: `@petepetrash/munari` (built from `packages/react`, including the `./gpu`, `./advanced`, `./snapdom`, and `./style.css` subpaths) and `@petepetrash/munari-cli` (built from `packages/cli`, providing the `munari` registry CLI, `/author` + `/finish-author` TypeGPU authoring helpers, and AOT `*.material.gen.ts` compiler). `@munari/core` (`packages/core`) is the internal zero-dependency kernel bundled into `@petepetrash/munari` and never published on its own. `registry/` holds copyable source packs, and `apps/lab` / `instruments/` hold the consumer lab and verification probes.
 
-`three` and `@react-three/fiber` are peer dependencies, so a consumer app has one copy of three. The root binding is specific to Three.js, and no renderer-abstraction layer exists. The DOM stays the retained content, and the scene shows its actual pixels rather than a rebuilt likeness.
-
-An opt-in zero-Three subpath, `@petepetrash/munari/gpu`, alongside the workspace CLI package `@petepetrash/munari-cli` (`#81`), keeps `three`, `@react-three/fiber`, and runtime TypeGPU out of pages that target WebGPU directly.
+`three` and `@react-three/fiber` are peer dependencies, optional when using `@petepetrash/munari/gpu` (`#84`), so a consumer app keeps one copy of `three` when using 3D scenes and pays zero `three` weight when targeting WebGPU directly. The root Three.js binding remains specific to Three.js with no renderer-abstraction layer: the DOM stays the retained content.
 
 <a id="2"></a>
 
@@ -86,9 +84,9 @@ Agent-facing work uses the same content, control and evidence owners as consumer
 
 `docs/system-model.md` names ownership and evidence. `docs/agent-workflow.md` routes a task to its control and check. `docs/agent-system-plan.md` is unbuilt except where a stage records its status. A pilot that adds state, idle work or required reading without an observed benefit is removed (#37).
 
-<a id="81"></a>
+<a id="84"></a>
 
-## #81 — `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI
+## #84 — `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI
 
 Pages that target WebGPU without a Three.js scene import `@petepetrash/munari/gpu` (`SurfaceCanvas`, `Surface`, `createManifestDriver`, `unlitSurfaceManifest`, `createSurfaceLight`, `pixelGridSnap`). It runs directly over `@munari/core` (`gpuSurface` payload: `80,069 B` gzip loaded + `42,106 B` gzip deferred for finishes and 64×64 LTC softbox tables, vs `537,715 B` gzip loaded on the Three.js `surface` entry) with `three`, `@react-three/fiber`, and `@zumer/snapdom` optional and excluded by bundle and boundary checks.
 

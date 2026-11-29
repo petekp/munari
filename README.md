@@ -112,7 +112,10 @@ the server. The canvas lights every finish with one key light, a rim light and
 an environment. A finish with a `color` paints the body in the scene, and
 Munari sets that color as `--munari-body` on the page copy. Give the content
 `background: var(--munari-body)` so it shows the color on the page and stays
-transparent in the capture. You set the text color in your own CSS.
+transparent in the capture. A finish's `pageLook` adds a CSS gradient and
+shadow that stand in for the lighting until the scene is ready, as
+`--munari-body-image` and `--munari-body-shadow`. You set the text color
+in your own CSS.
 
 ```tsx
 import { Surface, SurfaceCanvas, createSurfaceLight, type SurfaceFinish } from '@petepetrash/munari'
@@ -162,7 +165,7 @@ while their HTML stays in different parts of the page.
 - [Custom compositor output](https://github.com/petekp/munari/blob/v0.5.0/docs/compositor-output.md) covers confirming presentation when a compositor draws Surfaces into render targets.
 - [HTML that belongs in a scene](https://github.com/petekp/munari/blob/v0.5.0/docs/scene-surface.md) covers `SceneSurface`.
 - [Element capture](https://github.com/petekp/munari/blob/v0.5.0/docs/element-capture.md) covers `useElementCapture`, `CaptureContent` and `useCaptureTransition`, which capture an element that stays native, detached React children, and the state an update replaces.
-- [Sharpness](https://github.com/petekp/munari/blob/v0.5.0/docs/sharpness.md) covers pixel ratio and capture density.
+- [Sharpness](https://github.com/petekp/munari/blob/v0.5.0/docs/sharpness.md) covers pixel ratio, capture density and `quality`, which draws fewer pixels for a faster frame.
 - [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.5.0/docs/observing-a-surface.md) covers status, progress, drivers and `useSurfaceBeforeRender`.
 - [Page layouts and canvases](https://github.com/petekp/munari/blob/v0.5.0/docs/page-layouts-and-canvases.md) covers `usePageTarget()`, multiple canvases, pointer routing, and how a mesh in front of a Surface takes the pointer and how a prop lets it through.
 - [When enhanced rendering is unavailable](https://github.com/petekp/munari/blob/v0.5.0/docs/native-fallback.md) covers the native fallback.

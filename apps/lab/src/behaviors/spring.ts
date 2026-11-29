@@ -2,7 +2,7 @@
 //
 // The law: solving m*x'' + c*x' + k*x = 0 analytically across underdamped,
 // critically damped, and overdamped regimes guarantees frame-rate invariance across
-// 60 Hz, 120 Hz, and deterministic M5 manual steps (decisions.md #66, #81), while
+// 60 Hz, 120 Hz, and deterministic M5 manual steps (decisions.md #66, #84), while
 // settling cleanly to rest (`active === false`) with zero idle renders.
 //
 // Ownership: copyable `registry/behaviors` pack (welded to `apps/lab/src/behaviors`).

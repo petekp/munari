@@ -9,6 +9,7 @@ output. Preserve both distinctions when resolving a conflict.
 | Evaluate Munari against raw HTML-in-canvas | [Why Munari](why-munari.md) | Current overview with JSX examples and lab links |
 | Make payload opt-in by effect class | [Payload optimization research](payload-optimization-research.md) | Measured bundle breakdown and proposed opt-in tiers; unbuilt |
 | Design opt-in payload | [Opt-in payload proposal](opt-in-dx-proposal.md) | Per-module build and budget check (built); R3F 10 migration, lazy canvas recipe, and rollout (unbuilt) |
+| Choose what `quality` levels trade | [Quality levels](quality/README.md) | Measured costs, the accepted proposal, and the build's measurements; built as [decision #83](decisions/capture.md#83) |
 | Set up and use the package | [Root README](../README.md), public entry types | Current usage |
 | Choose a capture engine or enable snapDOM | [Capture engines](capture-engines.md) | Current usage |
 | Add custom scene content, materials and prewarming | [Custom scene content](scene-content.md) | Current usage |
@@ -26,11 +27,12 @@ output. Preserve both distinctions when resolving a conflict.
 | Understand how the abstractions fit | [System model](system-model.md), [glossary](../CONTEXT.md) | Current model and constraints |
 | Improve the public React authoring interface | [React API improvement plan](react-api-improvement-plan.md) | Superseded (pointer to current guides & Git history) |
 | WebGPU renderer, TSL materials, and fallback | [Decision #69](decisions/renderer.md#69) (with #70–#74) | Shipped in v0.4.0 (`WebGPURenderer` + TSL node materials, WebGL 2 fallback) |
-| GPU runtime (`/gpu`), registry behaviors & agent roadmap | [GPU roadmap](gpu-roadmap.md) | M0–M5 & Wave 3A–3E complete; remaining demos & presets tracked |
+| GPU runtime (`/gpu`), registry behaviors & agent roadmap | [Decision #84](decisions/project.md#84), [GPU roadmap](gpu-roadmap.md) | Shipped in 0.6.0 (`@petepetrash/munari/gpu`, `@petepetrash/munari-cli`, 11 registry presets) |
 | Build the next agent-facing capability | [Agent system plan](agent-system-plan.md) | Work in progress; unbuilt stages are explicit |
 | Diagnose capture and GPU costs | [Performance diagnosis](performance-diagnosis.md) | Baseline diagnosis and implemented capture optimizations (direct decode, background reuse, style cache) |
 | Add automatic canvas refresh without idle polling | [Automatic canvas refresh spec](automatic-canvas-refresh-spec.md) | Proposed, unbuilt; browser and pixel-lifetime gates are explicit |
 | Report when components first show complete content on load | [Loading spec](loading-spec.md) | Proposed, unbuilt; names and policy settled |
+| Make effects load without the user noticing | [Loading proposal](loading/README.md) | Proposed, unbuilt; measurements from 2026-11-26 and open decisions |
 | Add snapDOM as a second capture engine | [Decision #60](decisions/capture.md#60) (with #61–#64) | Shipped 2026-09-10; completed plan archived in Git history |
 | Read release notes for 0.4.1 and earlier | [Earlier changelog](changelog-0.4-and-earlier.md) | Released history; later releases are in [CHANGELOG.md](../CHANGELOG.md) |
 | Understand an architectural choice | [Decisions](decisions.md) | Current rules by number, grouped by area |
