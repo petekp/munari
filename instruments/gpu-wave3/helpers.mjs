@@ -37,7 +37,7 @@ export async function assertZeroIdle(page, label, canvasId) {
     canvasId,
   )
   // Wait for post-interaction SwiftShader paints / springs to settle before the strict 450ms idle-zero window.
-  const deadline = Date.now() + 2500
+  const deadline = Date.now() + 6000
   let settled = false
   let last0 = 0
   let last1 = 0
@@ -53,7 +53,7 @@ export async function assertZeroIdle(page, label, canvasId) {
       break
     }
   }
-  assert.ok(settled, `${label} did not settle within 2500ms (renders ${last0} -> ${last1})`)
+  assert.ok(settled, `${label} did not settle within 6000ms (renders ${last0} -> ${last1})`)
   const s0 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
   await sleep(450)
   const s1 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)

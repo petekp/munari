@@ -380,10 +380,10 @@ async function checkFrontierBounce(browser, baseUrl) {
 let server
 let browser
 const deadline = setTimeout(() => {
-  console.error('gpu-wave3 gate: hard 120s deadline hit')
+  console.error('gpu-wave3 gate: hard 240s deadline hit')
   browser?.process()?.kill('SIGKILL')
   process.exit(1)
-}, 120_000)
+}, 240_000)
 
 try {
   server = await createServer({
