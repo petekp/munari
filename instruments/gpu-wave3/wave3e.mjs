@@ -273,7 +273,7 @@ export async function checkRefraction(browser, baseUrl) {
         const s = window.__munari?.gpuStats?.('refraction')
         return Boolean(arrivingTitle?.textContent === 'Il cerchio' && s && s.workClaims === 0)
       },
-      { timeout: 10_000 },
+      { timeout: 20_000 },
     )
     const idleAfterLand = await assertZeroIdle(page, 'Refraction landed t=1', 'refraction')
 

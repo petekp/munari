@@ -30,7 +30,7 @@ import {
   writeCaptureBodyColor, type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'
 import type { GpuSurfaceShadowHandle } from './surfaceShadow'
-import { resolveSurfaceFactory, runSurfaceTick, syncSurfaceGeometrySize, syncSurfaceShadowHandle, type GeoMeta, type ManifestDriverCache } from './surfaceTick'
+import { needsSurfaceWorkClaim, resolveSurfaceFactory, runSurfaceTick, syncSurfaceGeometrySize, syncSurfaceShadowHandle, type GeoMeta, type ManifestDriverCache } from './surfaceTick'
 
 export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfacePresentation, SurfaceProps, SurfaceRefreshMode } from './surfaceDom'
 
@@ -113,10 +113,7 @@ export function Surface<TUniforms = Record<string, never>>({
   }, [host])
 
   const reconcileWorkClaim = useCallback(() => {
-    const c = crossingRef.current
-    const moving = c.phase === 'lifting' || c.phase === 'landing' || (c.phase === 'gl' && c.ramp < 1)
-    const busy = Boolean(matRef.current && (!matRef.current.isReady() || matRef.current.isPending?.()))
-    const needsWork = moving || uploadStateRef.current.extraUploads > 0 || busy
+    const needsWork = needsSurfaceWorkClaim(crossingRef.current, uploadStateRef.current.extraUploads, matRef.current)
     if (needsWork && !workClaimRef.current) workClaimRef.current = host.claimWork()
     else if (!needsWork && workClaimRef.current) { workClaimRef.current(); workClaimRef.current = null }
   }, [host])
@@ -298,6 +295,7 @@ export function Surface<TUniforms = Record<string, never>>({
         }
         if (!crossingDraws(crossingRef.current.phase).gl) {
           setFrameClaim(false)
+          reconcileWorkClaim()
           return null
         }
 

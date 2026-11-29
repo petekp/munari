@@ -8,6 +8,8 @@ import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ACTIVE_ATTR, HOVER_ATTR, setCaptureEngine, type CaptureEngine, type DomTextureSource } from '@munari/core'
+import { getOrCreateGpuHost, hostInternals } from './host'
+import * as realGpuEngine from './gpuEngine'
 import { Surface } from './Surface'
 
 describe('WebGPU Surface refresh modes', () => {
@@ -16,12 +18,18 @@ describe('WebGPU Surface refresh modes', () => {
   let setLiveSpy: ReturnType<typeof vi.fn<(live: boolean) => void>>
   let liveHistory: boolean[]
   let honorsLive = true
+  let mockDrawTrailsPaint = false
+  let mockPainted = false
+  let mockPaintCount = 0
 
   beforeEach(() => {
     repaint = vi.fn<(options?: { immediate?: boolean }) => void>()
     setLiveSpy = vi.fn<(live: boolean) => void>()
     liveHistory = []
     honorsLive = true
+    mockDrawTrailsPaint = false
+    mockPainted = false
+    mockPaintCount = 0
     const engine: CaptureEngine = {
       name: 'mock-gpu-surface-test',
       native: true,
@@ -40,7 +48,9 @@ describe('WebGPU Surface refresh modes', () => {
           canvas: document.createElement('canvas'),
           host,
           element,
-          drawTrailsPaint: false,
+          get drawTrailsPaint() {
+            return mockDrawTrailsPaint
+          },
           setHostPainted() {},
           repaint,
           setLive: setLiveSpy,
@@ -49,15 +59,24 @@ describe('WebGPU Surface refresh modes', () => {
           rasterScale: () => [1, 1] as const,
           size: () => [w, h] as const,
           paintedSize: () => [w, h] as const,
-          currentPaint: () => null,
-          nextRead: () => 1,
+          currentPaint: () =>
+            mockPainted
+              ? {
+                  frame: { sourceId: 1, generation: mockPaintCount, at: 0 },
+                  paintedSize: [w, h] as const,
+                  storeSize: [w, h] as const,
+                  changesDuringPaint: 0,
+                  read: mockPaintCount,
+                }
+              : null,
+          nextRead: () => mockPaintCount,
           subscribePaint: () => () => {},
           setScale() {},
           setRasterScale() {},
           setSize: () => false,
           resettle() {},
-          painted: () => false,
-          paintCount: () => 0,
+          painted: () => mockPainted,
+          paintCount: () => mockPaintCount,
           dispose() {
             element.remove()
             host.remove()
@@ -255,5 +274,110 @@ describe('WebGPU Surface refresh modes', () => {
     })
     await Promise.resolve()
     expect(repaint).toHaveBeenCalledTimes(1)
+  })
+
+  it('releases workClaims when a drawTrailsPaint source paints on the landing-to-page transition', () => {
+    const canvasId = 'landing-extra-upload-claim-test'
+    const host = getOrCreateGpuHost(canvasId)
+    const internal = hostInternals.get(host)!
+    let uploaded = false
+    let uploadedRead = -1
+
+    // Minimal host renderer + GpuEngine stub so Surface registers and ticks through crossing phases.
+    // SAFETY: only `renderer` truthiness and `device` identity are needed by mocked engine methods.
+    host.renderer = {} as NonNullable<typeof host.renderer>
+    const stubMat: ReturnType<typeof realGpuEngine.buildSurfaceMaterial> = {
+      ready: Promise.resolve(),
+      isReady: () => true,
+      isPending: () => false,
+      usesDynamicFrameOffset: true,
+      ensureBindGroup: () => null,
+      pipelineFor: () => null,
+      writeCustomUniforms() {},
+      updateFrameUniforms() {},
+      dispose() {},
+    }
+    let uploadedGen = -1
+    // SAFETY: stub GPU buffer is never passed to WebGPU in happy-dom unit tests.
+    const stubBuffer = {} as GPUBuffer
+    internal.setEngine({
+      ...realGpuEngine,
+      createGpuSurfaceTexture: () => ({
+        // SAFETY: stub sampler is forwarded untouched into GpuDrawItem.
+        sampler: {} as GPUSampler,
+        syncUpload(_src: DomTextureSource, gen: number, read: number) {
+          uploaded = true
+          uploadedGen = gen
+          uploadedRead = read
+        },
+        uploaded: () => uploaded,
+        uploadedGeneration: () => uploadedGen,
+        uploadedRead: () => uploadedRead,
+        // SAFETY: stub texture view is forwarded untouched into GpuDrawItem.
+        view: () => ({}) as GPUTextureView,
+        dispose() {},
+      }),
+      createPlaneGeometry: () => ({
+        positions: new Float32Array(12),
+        uvs: new Float32Array(8),
+        indices: new Uint32Array(6),
+        indexCount: 6,
+        vertexCount: 4,
+        posBuffer: stubBuffer,
+        uvBuffer: stubBuffer,
+        indexBuffer: stubBuffer,
+        extraBuffers: new Map(),
+        bounds: { minX: -100, minY: -60, minZ: 0, maxX: 100, maxY: 60, maxZ: 0 },
+        updatePositions() {},
+        setExtraAttribute() {},
+        dispose() {},
+      }),
+      buildSurfaceMaterial: () => stubMat,
+      syncSurfaceMaterialSlot: () => ({ mat: stubMat, active: { isFinish: false, factory: undefined } }),
+      deformGpuGeometry() {},
+      resolveKeyPos: () => [0, 0, 100] as const,
+    })
+
+    mockDrawTrailsPaint = true
+    mockPainted = true
+    mockPaintCount = 1
+
+    try {
+      const container = document.createElement('div')
+      document.body.append(container)
+      const root = createRoot(container)
+      roots.push(root)
+
+      flushSync(() => {
+        root.render(
+          createElement(Surface, { canvasId, inScene: true, size: [200, 120] }, createElement('div', null, 'Sheet')),
+        )
+      })
+      const surface = [...internal.surfaces.values()][0]!
+
+      // Advance lifting -> gl (ramp=1) and drain initial extraUploads -> 0.
+      for (let i = 0; i < 3; i++) {
+        const drawn = surface.tick(16, (i + 1) * 16, host.viewport)
+        const item = drawn && 'onPassComplete' in drawn ? drawn : null
+        item?.onPassComplete?.({ colorWritten: true, triangles: 2 })
+      }
+      expect(host.workClaims()).toBe(0)
+
+      // Flip back to page (enters 'landing') and emit a trailing paint on the landing tick itself.
+      flushSync(() => {
+        root.render(
+          createElement(Surface, { canvasId, inScene: false, size: [200, 120] }, createElement('div', null, 'Sheet')),
+        )
+      })
+      mockPaintCount = 2
+      expect(surface.tick(16, 64, host.viewport)).toBeNull()
+
+      // Even if one extra tick runs in page phase, workClaims must be 0 and never stay stuck at 1.
+      expect(surface.tick(16, 80, host.viewport)).toBeNull()
+      expect(host.workClaims()).toBe(0)
+    } finally {
+      host.renderer = null
+      internal.setEngine(null)
+    }
   })
 })

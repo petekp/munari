@@ -246,3 +246,15 @@ export function runSurfaceTick<TUniforms>(
   }
   return cardItem
 }
+
+/** Whether a WebGPU Surface still needs a demand-loop work claim on its host. */
+export function needsSurfaceWorkClaim(
+  crossing: CrossingState,
+  extraUploads: number,
+  mat: GpuMaterial | null,
+): boolean {
+  const drawsGl = crossingDraws(crossing.phase).gl
+  const moving = crossing.phase === 'lifting' || crossing.phase === 'landing' || (crossing.phase === 'gl' && crossing.ramp < 1)
+  const busy = drawsGl && Boolean(mat && (!mat.isReady() || mat.isPending?.()))
+  return moving || (drawsGl && extraUploads > 0) || busy
+}
