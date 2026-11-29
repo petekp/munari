@@ -32,6 +32,13 @@ function resolveTargetManifests(argv) {
   return catalog.materials.map((m) => path.join(repoRoot, 'registry', 'materials', `${m.file}.material.gen.ts`))
 }
 
+const ACTIVE_UNIFORMS = {
+  // Full-quad progressive blur strip: slabSize=[1,1] discards at rest; seamRow=12 keeps (2,2) transparent.
+  veilBand: { content: [256, 256], slabSize: [256, 256], band: [12, 180, 24, 1.6], params: [0, 1, 56, 1] },
+  // Selection bead discards when t=0 / rectCount=0; stage an active centered bead on the 220x220 plane.
+  selectionBead: { rect0: [20, 20, 180, 180], sizeShadow: [220, 220, 0, 5], lightPosCount: [110, 110, 570, 1], shape: [1, 12, 30, 17.5] },
+}
+
 const ORACLE_HTML = `<!doctype html>
 <html>
 <head><meta charset="utf-8"><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent;}canvas{width:256px;height:256px;display:block;}</style></head>
@@ -85,7 +92,7 @@ const windowTex = makeDomTex(null)
 const backdropBgTex = makeDomTex('#00b4d8')
 
 window.__munariOracle = {
-  async runManifest(fsUrl, keyOpt = { x: 128, y: 128, z: 320, brightness: 1, size: [240, 160] }) {
+  async runManifest(fsUrl, keyOpt = { x: 128, y: 128, z: 320, brightness: 1, size: [240, 160] }, uniformsOverride = null) {
     const mod = await import(fsUrl)
     const manifestKey = Object.keys(mod).find((k) => k.endsWith('Manifest'))
     if (!manifestKey) throw new Error('No *Manifest export in ' + fsUrl)
@@ -97,6 +104,9 @@ window.__munariOracle = {
       geo.setExtraAttribute(attr.location - 2, new Float32Array(geo.vertexCount * comps))
     }
     const mat = createManifestMaterial(renderer, manifest)
+    if (uniformsOverride && manifest.customUniforms) {
+      mat.setUniforms({ ...manifest.customUniforms.initial, ...uniformsOverride })
+    }
     const backGeo = manifest.needsBackdrop ? createPlaneGeometry(renderer.device, 220, 220, 1, 1) : null
     const backMat = manifest.needsBackdrop ? createManifestMaterial(renderer, unlitSurfaceManifest) : null
     try {
@@ -270,7 +280,9 @@ try {
   const results = []
   for (const absPath of targets) {
     const fsUrl = `/@fs/${absPath}`
-    const run1 = await page.evaluate((u) => window.__munariOracle.runManifest(u), fsUrl)
+    const stem = path.basename(absPath, '.material.gen.ts')
+    const uniformsOverride = ACTIVE_UNIFORMS[stem] ?? null
+    const run1 = await page.evaluate((u, o) => window.__munariOracle.runManifest(u, undefined, o), fsUrl, uniformsOverride)
     assert.deepEqual(run1.validationErrors, [], `${run1.name}: WebGPU validation errors: ${run1.validationErrors.join('; ')}`)
     const snap1 = await readScreenshotImage(page)
     assert.ok(snap1.center.a > 100, `${run1.name}: transparent center ${JSON.stringify(snap1.center)}`)
@@ -281,7 +293,9 @@ try {
         `${run1.name}: expected cyan backdrop refraction at (50,50), got ${JSON.stringify(snap1.body)}`,
       )
     }
-    assert.equal(snap1.radiusCorner.a, 0, `${run1.name}: surfaceRadiusMask leaked at (19,19): ${JSON.stringify(snap1.radiusCorner)}`)
+    if (run1.name !== 'veil-band') {
+      assert.equal(snap1.radiusCorner.a, 0, `${run1.name}: surfaceRadiusMask leaked at (19,19): ${JSON.stringify(snap1.radiusCorner)}`)
+    }
     assert.equal(snap1.outside.a, 0, `${run1.name}: non-zero outside alpha ${JSON.stringify(snap1.outside)}`)
 
     let keyShiftDiff = null
