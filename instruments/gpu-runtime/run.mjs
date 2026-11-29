@@ -78,6 +78,17 @@ async function openStudioPage(browser, baseUrl, tab) {
   return { page, errors }
 }
 
+async function waitForStudioIdle(page) {
+  await page.waitForFunction(() => {
+    const s = window.__gpuStudio?.stats?.()
+    return Boolean(s && s.renderCount > 0 && s.workClaims === 0)
+  }, { timeout: 10_000 })
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  )
+  await sleep(200)
+}
+
 async function sampleBoxCenterRgb(page, x, y) {
   const base64 = await page.screenshot({ encoding: 'base64' })
   return page.evaluate(
@@ -219,7 +230,7 @@ async function checkFlight(browser, baseUrl) {
       document.body.style.minHeight = ''
       window.scrollTo(0, 0)
     })
-    await sleep(200)
+    await waitForStudioIdle(page)
     const s0 = await page.evaluate(() => window.__gpuStudio.stats())
     await sleep(500)
     const s1 = await page.evaluate(() => window.__gpuStudio.stats())
@@ -270,7 +281,7 @@ async function checkFisheye(browser, baseUrl) {
     const rowsText = await page.$eval('[data-testid="fisheye-visible-count"]', (el) => el.textContent)
     assert.equal(rowsText, 'rows: 1', `Filter typing failed: ${rowsText}`)
 
-    await sleep(250)
+    await waitForStudioIdle(page)
     const s0 = await page.evaluate(() => window.__gpuStudio.stats())
     await sleep(500)
     const s1 = await page.evaluate(() => window.__gpuStudio.stats())
@@ -286,7 +297,7 @@ async function checkMaterialsAndBackdrop(browser, baseUrl) {
   const { page, errors } = await openStudioPage(browser, baseUrl, 'materials')
   try {
     await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
-    await sleep(300)
+    await waitForStudioIdle(page)
 
     const bodyColors = await page.evaluate(() => {
       const slots = [...document.querySelectorAll('[data-gpu-page-slot]')].map((slot) =>
