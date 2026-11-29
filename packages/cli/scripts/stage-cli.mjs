@@ -15,6 +15,7 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { getCompilerAbi } from '../src/checkFast.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const pkgDir = resolve(here, '..')
@@ -53,11 +54,15 @@ function copyFile(from, to, mode) {
   if (mode !== undefined) chmodSync(to, mode)
 }
 
-// Stage CLI entry binary and runtime modules.
+// Stage CLI entry binary and runtime modules, plus frozen ABI hashes from `src/*.ts`.
 copyFile(join(pkgDir, 'bin', 'munari.mjs'), join(dist, 'bin', 'munari.mjs'), 0o755)
 for (const file of ['cli.mjs', 'compiler.mjs', 'checkFast.mjs', 'preload.mjs']) {
   copyFile(join(pkgDir, 'src', file), join(dist, 'src', file))
 }
+writeFileSync(
+  join(dist, 'src', 'abi.json'),
+  `${JSON.stringify({ base: getCompilerAbi(false), finish: getCompilerAbi(true) }, null, 2)}\n`,
+)
 
 // Stage cataloged materials and tools so `findRegistryRoot()` works outside the repo.
 const registryRoot = join(repoRoot, 'registry')

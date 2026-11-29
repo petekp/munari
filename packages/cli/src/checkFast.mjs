@@ -2,7 +2,7 @@
 // Folds compiler authoring helper hashes into ABI so edits invalidate stale outputs.
 
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 const ABI_TAG = 'v2.1'
@@ -15,6 +15,14 @@ export function sha256Hex(text) {
 
 export function getCompilerAbi(includeFinish = true) {
   const dir = import.meta.dirname
+  if (!cachedBaseAbi || !cachedFinishAbi) {
+    const packagedAbi = path.join(dir, 'abi.json')
+    if (existsSync(packagedAbi)) {
+      const parsed = JSON.parse(readFileSync(packagedAbi, 'utf8'))
+      cachedBaseAbi ??= parsed.base
+      cachedFinishAbi ??= parsed.finish
+    }
+  }
   if (!cachedBaseAbi) {
     const baseSrcs = ['author.ts', 'ltcAuthor.ts']
       .map((f) => readFileSync(path.join(dir, f), 'utf8'))
