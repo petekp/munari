@@ -1,59 +1,22 @@
 // The refraction scene — one sheet of glass showing two live documents at
-// once, the second one seen only through the first.
-//
-// The law: the page you are leaving decides WHERE a drop of glass opens,
-// and the page you are arriving at is seen through that drop. The leaving
-// page's ink grows a front; the front is the drop's contact line; the
-// arriving page is refracted by the meniscus and reads straight through the
-// flat middle. One Surface owns two named HTML parts. Its leaving-part mesh
-// also declares the arriving part in sampledParts, so preparation covers both
-// textures. At either endpoint the corresponding HTML part is visible and
-// native; during the crossing the material samples both parts.
-//
-// The two trade roles at the ends. The crossing lifts off the leaving page
-// and LANDS on the arriving one, which becomes ordinary DOM the browser
-// hit-tests, focuses and selects. Skipping that landing is why a canvas layer
-// used to sit over the page forever (Pete, 2026-08-22): the words a viewer
-// had just watched arrive could not be selected, because they had never been
-// anywhere but a texture.
-//
-// The fault this scene exists to press on: a transition between two views
-// is normally a crossfade between two *pictures*, because only one of the
-// two can be a live layout at a time. Everything else — screen grabs, CSS
-// view transitions, a render target of a second scene — freezes the
-// arriving view the moment the transition starts. Measured 2026-08-22
-// (docs/spikes/cross-surface-sampling.md): a Surface with zero presenters
-// still rasterizes and uploads, its `texture.version` climbing 175 → 318
-// over 1.2s, under both `frameloop` modes. Both documents here run a
-// shared clock at 10Hz, and both readouts are visible mid-crossing — if
-// the arriving one lags the leaving one, that capture stopped painting.
-//
-// The correspondence is content-space, not screen-space: the shader picks
-// the arriving page at a uv the leaving page's ink decides. A framebuffer
-// copy could not produce this picture even in principle, because the
-// arriving page is drawn nowhere to copy from.
-//
-// Ownership: this module owns time, layout and the shared handle. The sheet
-// itself is `refractionMaterial.tsx`, which the gallery scene mounts too.
-// Shape belongs to `refractionLaw.ts`, numbers to `refractionTuning.ts`,
-// pixels to `refractionNodes.ts`.
+// once on `@petepetrash/munari/gpu` (`zero Three.js`), the second one seen only
+// through the first and landing back on selectable page DOM at `t = 1`.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useThree } from '@react-three/fiber'
-import * as THREE from 'three'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Surface,
   SurfaceCanvas,
-  useSurfaceHandle,
-} from '@petepetrash/munari'
-import { cameraDistance } from '@petepetrash/munari/advanced'
+  createDynamicManifestDriver,
+  createGpuDataTexture,
+  requestGpuFrame,
+  useGpuDomTexture,
+  type SurfaceFrameContext,
+} from '@petepetrash/munari/gpu'
 import { showChrome } from '../../bareMode'
 import { RefractionTweaks } from './RefractionTweaks'
-import { springEase } from './refractionLaw'
-import {
-  RefractionMaterial,
-  type RefractionDrive,
-} from './refractionMaterial'
+import { buildRefractionCpuField, type RefractionFormKind } from './refractionCpuField'
+import { refractionStage, springEase } from './refractionLaw'
+import { refractionSheetManifest } from './refraction.material.gen'
 import {
   refractionTuning as tune,
   STAGE_H,
@@ -62,13 +25,7 @@ import {
 import './refraction.css'
 
 const FOV = 42
-
-// ── the shared clock ───────────────────────────────────────────────────
-
-// One epoch for every copy of every document, so the two readouts print
-// the SAME string at the same instant. Two independent counters would
-// drift by a tick and a stalled capture would be indistinguishable from
-// ordinary drift — the whole liveness claim rests on them agreeing.
+const CANVAS_ID = 'refraction'
 const EPOCH = performance.now()
 
 function useTenthSecond(): string {
@@ -80,17 +37,13 @@ function useTenthSecond(): string {
   return ((performance.now() - EPOCH) / 1000).toFixed(1)
 }
 
-// ── the two documents ──────────────────────────────────────────────────
-
-type FormKind = 'square' | 'circle' | 'grid'
-
-const FORMS: readonly { id: FormKind; label: string }[] = [
+const FORMS: readonly { id: RefractionFormKind; label: string }[] = [
   { id: 'square', label: 'quadrato' },
   { id: 'circle', label: 'cerchio' },
   { id: 'grid', label: 'griglia' },
 ]
 
-function Figure({ form }: { form: FormKind }) {
+function Figure({ form }: { form: RefractionFormKind }) {
   if (form === 'grid') {
     return (
       <div className="refraction-grid">
@@ -116,7 +69,7 @@ function Doc({
   eyebrow: string
   title: string
   columns: readonly [string, string]
-  form: FormKind
+  form: RefractionFormKind
   folio: string
   controls?: React.ReactNode
 }) {
@@ -164,96 +117,151 @@ const CIRCLE_COLUMNS = [
     'movimento. È la forma che si ottiene quando nulla ferma il compasso.',
 ] as const
 
-// ── the camera: 1 world unit = 1 CSS px ────────────────────────────────
-
-function PixelPerfect() {
-  // SAFETY: r3f types the store's camera as the base class and hands back a
-  // PerspectiveCamera unless the Canvas asks for `orthographic`, which this
-  // one does not — fitting the frustum to the viewport is what makes a CSS
-  // pixel a world unit, and orthographic has no fov to fit.
-  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
-  const size = useThree((s) => s.size)
-  useEffect(() => {
-    camera.fov = FOV
-    camera.position.set(0, 0, cameraDistance(size.height, FOV))
-    camera.near = 1
-    camera.far = camera.position.z * 3
-    camera.updateProjectionMatrix()
-  }, [camera, size.height])
-  return null
-}
-
-// ── the page ───────────────────────────────────────────────────────────
-
 export function RefractionApp() {
-  const surface = useSurfaceHandle('refraction')
-
   const [t, setT] = useState(0)
   const [running, setRunning] = useState(false)
-  const [form, setForm] = useState<FormKind>('square')
+  const [form, setForm] = useState<RefractionFormKind>('square')
   const holderRef = useRef<HTMLDivElement>(null)
-  const drive = useRef<RefractionDrive>({ t: 0 })
-  drive.current.t = t
+  const tRef = useRef(0)
+  tRef.current = t
+  const runningRef = useRef(false)
+  runningRef.current = running
 
-  // Which document the compositor is holding, if either. At both ends of
-  // the crossing one of them is ordinary DOM — selectable, focusable, and
-  // hit-tested by the browser — and the other is a hidden HTML part. In
-  // between the answer is NEITHER: the mesh owns the sheet and both
-  // documents feed it by handle.
-  //
-  // Landing on the far side is the half this scene skipped until Pete's
-  // report on 2026-08-22. A crossing that lifts and never lands leaves a
-  // canvas layer over the page forever, and the words a viewer just watched
-  // arrive cannot be selected, because they were never anywhere but a
-  // texture.
   const landed: 'leaving' | 'arriving' | null =
     running ? null : t === 0 ? 'leaving' : t === 1 ? 'arriving' : null
   const lifted = landed === null
+  const liftedRef = useRef(lifted)
+  liftedRef.current = lifted
 
-  // The animated crossing. Driven from `requestAnimationFrame` rather than
-  // the renderer's frame because it also moves the scrub input, which is
-  // page DOM — the material reads `drive.current` and never waits on React.
+  const spreadSizeRef = useRef<readonly [number, number]>([11, 8])
+  const dpr = window.devicePixelRatio || 1
+
+  const inkTex = useMemo(() => createGpuDataTexture('rgba8unorm'), [])
+  const spreadTex = useMemo(() => createGpuDataTexture('rgba8unorm'), [])
+
+  useEffect(
+    () => () => {
+      inkTex.dispose()
+      spreadTex.dispose()
+    },
+    [inkTex, spreadTex],
+  )
+
+  const wakeIfLifted = useCallback(() => {
+    if (liftedRef.current) requestGpuFrame(CANVAS_ID)
+  }, [])
+
+  const arrivingTex = useGpuDomTexture({
+    size: [STAGE_W, STAGE_H],
+    resolution: dpr,
+    live: lifted,
+    format: 'rgba8unorm',
+    onPaint: wakeIfLifted,
+  })
+  const arrivingTexRef = useRef(arrivingTex)
+  arrivingTexRef.current = arrivingTex
+
+  const rebuildField = useCallback(() => {
+    const docEl = holderRef.current?.querySelector<HTMLElement>('.refraction-doc[data-doc="I"]') ?? null
+    const field = buildRefractionCpuField({
+      stageW: STAGE_W,
+      stageH: STAGE_H,
+      fieldPx: tune.fieldPx,
+      spreadPx: tune.spreadPx,
+      spreadReachPx: tune.spreadReachPx,
+      apertureFloor: tune.apertureFloor,
+      apertureCeil: tune.apertureCeil,
+      apertureDetail: tune.apertureDetail,
+      form,
+      docEl,
+    })
+    spreadSizeRef.current = [field.spreadWidth, field.spreadHeight]
+    inkTex.update(field.inkWidth, field.inkHeight, field.inkRgba)
+    spreadTex.update(field.spreadWidth, field.spreadHeight, field.spreadHollowRgba)
+  }, [form, inkTex, spreadTex])
+
+  useLayoutEffect(() => {
+    rebuildField()
+    requestGpuFrame(CANVAS_ID)
+  }, [rebuildField, lifted])
+
+  const driver = useMemo(
+    () =>
+      createDynamicManifestDriver(refractionSheetManifest, [
+        {
+          textureBinding: 2,
+          samplerBinding: 1,
+          filter: 'linear',
+          getView: (r) => arrivingTexRef.current.getView(r),
+        },
+        {
+          textureBinding: 4,
+          samplerBinding: 3,
+          filter: 'linear',
+          getView: (r) => inkTex.getView(r),
+        },
+        {
+          textureBinding: 5,
+          filter: 'linear',
+          getView: (r) => spreadTex.getView(r),
+        },
+      ]),
+    [inkTex, spreadTex],
+  )
+
   useEffect(() => {
     if (!running) return
-    const from = t
+    const from = tRef.current
     const to = from < 0.5 ? 1 : 0
     const span = tune.crossingMs * Math.abs(to - from)
     const start = performance.now()
     let raf = 0
     const step = () => {
       const p = span <= 0 ? 1 : Math.min(1, (performance.now() - start) / span)
-      // Eased here rather than inside the law: the law is a function of the
-      // scrub, and the scrub is also a slider a hand drags. Easing it there
-      // would bend the hand's own timing and move where a parked scrub sits.
-      setT(from + (to - from) * springEase(p, tune.crossingSpring))
+      const nextT = from + (to - from) * springEase(p, tune.crossingSpring)
+      tRef.current = nextT
+      setT(nextT)
+      requestGpuFrame(CANVAS_ID)
       if (p < 1) raf = requestAnimationFrame(step)
       else setRunning(false)
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-    // Deliberately not depending on `t`: the effect reads the start value
-    // once and owns `t` until it finishes. Re-running on every write would
-    // restart the crossing from wherever it had got to, forever.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running])
 
-  // The mesh stands where the page copy's layout box is. Measured, not
-  // authored: the stage is centered by CSS and its center moves with the
-  // viewport.
-  const [pos, setPos] = useState<{ wx: number; wy: number } | null>(null)
-  useLayoutEffect(() => {
-    const measure = () => {
-      const r = holderRef.current?.getBoundingClientRect()
-      if (!r) return
-      setPos({
-        wx: r.left + r.width / 2 - window.innerWidth / 2,
-        wy: window.innerHeight / 2 - (r.top + r.height / 2),
-      })
-    }
-    measure()
-    window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
+  const onScrub = useCallback((nextT: number) => {
+    tRef.current = nextT
+    setT(nextT)
+    requestGpuFrame(CANVAS_ID)
   }, [])
+
+  const onTweakChange = useCallback(() => {
+    rebuildField()
+    requestGpuFrame(CANVAS_ID)
+  }, [rebuildField])
+
+  const onFrame = useCallback(
+    (ctx: SurfaceFrameContext): boolean => {
+      const stage = refractionStage(tRef.current, tune)
+      const [sw, sh] = spreadSizeRef.current
+      driver.writeUniforms(ctx.material, {
+        crossing: [stage.relief, stage.transmission, stage.zoom, tune.frontRounding],
+        apertureA: [
+          arrivingTexRef.current.ready() ? 1 : 0,
+          tune.dispersion,
+          tune.apertureFloor,
+          tune.apertureCeil,
+        ],
+        apertureB: [tune.apertureInk, tune.apertureGamma, tune.apertureOvershoot, tune.apertureEdgePx],
+        dropA: [tune.bendTaperPx, tune.rimPx, tune.heightPx, tune.ior],
+        roomA: [tune.refractPx, tune.reflect, tune.roomBand, tune.roomWidth],
+        roomB: [tune.rim, tune.rimPow, tune.mirrorFalloff, 0],
+        texels: [1 / STAGE_W, 1 / STAGE_H, 1 / Math.max(1, sw), 1 / Math.max(1, sh)],
+      })
+      return runningRef.current
+    },
+    [driver],
+  )
 
   const leaving = useMemo(
     () => (
@@ -284,8 +292,6 @@ export function RefractionApp() {
     [form],
   )
 
-  // The arriving part has no input route during the crossing: it is sampled
-  // by the leaving part's mesh. Landing makes its retained HTML native again.
   const arriving = useMemo(
     () => (
       <Doc
@@ -302,6 +308,9 @@ export function RefractionApp() {
 
   return (
     <div className="refraction-page">
+      <div ref={arrivingTex.dockRef} style={{ display: 'contents', pointerEvents: 'none' }} />
+      {lifted && arrivingTex.portal(arriving)}
+
       <div className="refraction-stage">
         <div className="refraction-caption">
           <h2>refraction</h2>
@@ -327,7 +336,7 @@ export function RefractionApp() {
                 step={0.001}
                 value={t}
                 disabled={running}
-                onChange={(e) => setT(Number(e.target.value))}
+                onChange={(e) => onScrub(Number(e.target.value))}
                 aria-label="crossing position"
               />
               <span className="refraction-readout">{t.toFixed(2)}</span>
@@ -346,59 +355,43 @@ export function RefractionApp() {
           </div>
         </div>
 
-        <div ref={holderRef} className="refraction-holder">
-          <Surface.Root surface={surface} inScene={lifted}>
-            {/* Both documents carry the tenth-second clock: content that moves on its own. */}
-            <Surface.HTML part="leaving" hidden={landed === 'arriving'} size={[STAGE_W, STAGE_H]} live>{leaving}</Surface.HTML>
-            <Surface.HTML part="arriving" hidden={landed !== 'arriving'} size={[STAGE_W, STAGE_H]} live>{arriving}</Surface.HTML>
-          </Surface.Root>
+        <div ref={holderRef} className="refraction-holder" style={{ width: STAGE_W, height: STAGE_H }}>
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              visibility: landed === 'arriving' ? 'hidden' : 'visible',
+              pointerEvents: landed === 'arriving' ? 'none' : 'auto',
+            }}
+          >
+            <Surface
+              canvasId={CANVAS_ID}
+              size={[STAGE_W, STAGE_H]}
+              inScene={lifted}
+              refresh={lifted ? 'live' : 'manual'}
+              materialFactory={driver.factory}
+              onFrame={onFrame}
+            >
+              {leaving}
+            </Surface>
+          </div>
+          {landed === 'arriving' && (
+            <div className="refraction-arriving-host" style={{ position: 'relative', zIndex: 1 }}>
+              {arriving}
+            </div>
+          )}
         </div>
       </div>
 
       <SurfaceCanvas
+        id={CANVAS_ID}
         pointerMode="surfaces"
-        style={{ position: 'fixed', inset: 0 }}
-        gl={{ alpha: true, antialias: true, depth: false }}
-        frameloop={lifted ? 'always' : 'demand'}
-        dpr={[1, 2]}
-        camera={{ fov: FOV, position: [0, 0, 1000] }}
-        onCreated={(state) => {
-          state.gl.setClearAlpha(0)
-          window.__r3f = state
-        }}
-      >
-        <PixelPerfect />
-        {/* The custom scene subtree is active only during the business
-            interaction. The declared meshes retain their own handoff
-            lifetime, including preparation and return. */}
-        {pos && (
-          <Surface.Scene surface={surface}>
-          <group position={[pos.wx, pos.wy, 0]}>
-            <Surface.Mesh
-              surface={surface}
-              part="leaving"
-              sampledParts={['arriving']}
-              placement="manual"
-              alpha="source"
-              frustumCulled={false}
-              geometry={<planeGeometry args={[STAGE_W, STAGE_H]} />}
-              material={
-                <RefractionMaterial
-                  incoming={surface}
-                  incomingPart="arriving"
-                  drive={drive}
-                  tune={tune}
-                  stageW={STAGE_W}
-                  stageH={STAGE_H}
-                />
-              }
-            />
-          </group>
-          </Surface.Scene>
-        )}
-      </SurfaceCanvas>
+        frameloop="demand"
+        fov={FOV}
+        style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}
+      />
 
-      {showChrome && <RefractionTweaks />}
+      {showChrome && <RefractionTweaks onChange={onTweakChange} />}
     </div>
   )
 }

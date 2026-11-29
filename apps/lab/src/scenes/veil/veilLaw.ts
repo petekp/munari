@@ -1,10 +1,9 @@
 // The veil — the laws behind the progressive blur.
 //
 // Pure profiles: distance into the band in, blur radius out, plus the
-// clock of the return ramp. The shaders in veilNodes.ts restate the
-// radius in TSL, fed the same constants through uniforms, and no test
-// compares the two copies. Nothing in this file knows about textures or
-// scrolling.
+// clock of the return ramp. `veilBand.material.ts` evaluates the radius in
+// WGSL from the same uniform constants. Nothing in this file knows about
+// textures or scrolling.
 //
 // Two constraints carry the hold story:
 //
@@ -17,8 +16,7 @@
 //   alpha(0) is EXACTLY zero. The seam row contributes nothing, so
 //   continuity at the seam belongs to the compositor alone; the copy
 //   reaches full strength only at depths where its own blur swallows
-//   small errors. The band material's seam fade in veilNodes.ts
-//   carries it, and no test checks it.
+//   small errors. `veilBand.material.ts`'s seam fade carries it.
 //
 // Everything is in the band's OWN coordinates: d = 0 at the seam,
 // growing downward. The scene decides where the band sits on screen;
@@ -82,11 +80,11 @@ export function veilRadius(d: number, p: VeilParams): number {
  * another reads as doubled text (the resize ghosting, 2026-08-08), so
  * mismatch is not a ramp, it is absence.
  *
- * The odd one out in this file: `d` above is a distance the shader also
- * walks, fed by a TSL twin; `msSinceMatch` is a clock only the scene
- * can read (the raster's paintedSize versus the live DOM's own box), so
- * this ramp is evaluated JS-side once per frame and its result crosses
- * into the shader as a single uniform, not as a per-fragment function.
+ * The odd one out in this file: `d` above is a distance the WGSL shader also
+ * walks; `msSinceMatch` is a clock only the scene can read (the raster's
+ * paintedSize versus the live DOM's own box), so this ramp is evaluated
+ * JS-side once per frame and its result crosses into the shader as a single
+ * uniform, not as a per-fragment function.
  */
 export function veilReturn(msSinceMatch: number, p: VeilParams): number {
   return smoothstep(msSinceMatch / p.returnMs)

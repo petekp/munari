@@ -13,7 +13,7 @@ import {
   type SelectionKnobDef,
 } from './selectionTuning'
 
-function Row({ knob }: { knob: SelectionKnobDef<typeof selectionTuning> }) {
+function Row({ knob, onChange }: { knob: SelectionKnobDef<typeof selectionTuning>; onChange?: () => void }) {
   // Seeded from the live bag, so the panel shows the truth even when the
   // console has been poking the same values.
   const [value, setValue] = useState<number>(() => selectionTuning[knob.key])
@@ -23,8 +23,9 @@ function Row({ knob }: { knob: SelectionKnobDef<typeof selectionTuning> }) {
       setValue(nextValue)
       const writable: Record<string, number> = selectionTuning
       writable[knob.key] = nextValue
+      onChange?.()
     },
-    [knob],
+    [knob, onChange],
   )
 
   return (
@@ -39,7 +40,7 @@ function Row({ knob }: { knob: SelectionKnobDef<typeof selectionTuning> }) {
   )
 }
 
-export function SelectionTweaks() {
+export function SelectionTweaks({ onChange }: { readonly onChange?: () => void } = {}) {
   const dump = useCallback(() => {
     const out = JSON.stringify({ selection: selectionTuning }, null, 2)
     // eslint-disable-next-line no-console
@@ -52,7 +53,7 @@ export function SelectionTweaks() {
       {SELECTION_GROUPS.map((g) => (
         <TuningGroup key={g.title} title={g.title} initialState="open">
           {g.knobs.map((k) => (
-            <Row key={k.key} knob={k} />
+            <Row key={k.key} knob={k} onChange={onChange} />
           ))}
         </TuningGroup>
       ))}

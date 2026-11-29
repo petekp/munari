@@ -4,11 +4,11 @@ Rules for the repository shape, the published package, the kernel boundary, and 
 
 <a id="1"></a>
 
-## #1 — One public package, with three as a peer
+## #1 — Public packages, with three as a peer
 
-The only public package is `@petepetrash/munari`, built from `packages/react`. `@munari/core` (`packages/core`) is the kernel. It has zero runtime dependencies and is never published on its own. `registry/` holds copyable behaviors that are never published. `apps/lab` is a consumer, and `instruments/` holds maintained measurements.
+Two public packages ship from this repo: `@petepetrash/munari` (built from `packages/react`, including the `./gpu`, `./advanced`, `./snapdom`, and `./style.css` subpaths) and `@petepetrash/munari-cli` (built from `packages/cli`, providing the `munari` registry CLI, `/author` + `/finish-author` TypeGPU authoring helpers, and AOT `*.material.gen.ts` compiler). `@munari/core` (`packages/core`) is the internal zero-dependency kernel bundled into `@petepetrash/munari` and never published on its own. `registry/` holds copyable source packs, and `apps/lab` / `instruments/` hold the consumer lab and verification probes.
 
-`three` and `@react-three/fiber` are peer dependencies, so a consumer app has one copy of three. The binding is specific to Three.js, and no renderer-abstraction layer exists. The DOM stays the retained content, and the scene shows its actual pixels rather than a rebuilt likeness.
+`three` and `@react-three/fiber` are peer dependencies, optional when using `@petepetrash/munari/gpu` (`#84`), so a consumer app keeps one copy of `three` when using 3D scenes and pays zero `three` weight when targeting WebGPU directly. The root Three.js binding remains specific to Three.js with no renderer-abstraction layer: the DOM stays the retained content.
 
 <a id="2"></a>
 
@@ -83,3 +83,13 @@ The part ledger is such a gap. A Surface with a declared part and no registered 
 Agent-facing work uses the same content, control and evidence owners as consumer code. An agent requests application intent, then checks the relevant receipts and the visible result. There is no second mutable state and no setter that can fake readiness or a hold. Scene tuning stays scene policy. A new observation is a bounded, read-only view that claims no work and retains no sources by default.
 
 `docs/system-model.md` names ownership and evidence. `docs/agent-workflow.md` routes a task to its control and check. `docs/agent-system-plan.md` is unbuilt except where a stage records its status. A pilot that adds state, idle work or required reading without an observed benefit is removed (#37).
+
+<a id="84"></a>
+
+## #84 — `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI
+
+Pages that target WebGPU without a Three.js scene import `@petepetrash/munari/gpu` (`SurfaceCanvas`, `Surface`, `createManifestDriver`, `createDynamicManifestDriver`, `unlitSurfaceManifest`, `createSurfaceLight`, `pixelGridSnap`). It runs directly over `@munari/core` (`gpuSurface` payload: `73,376 B` gzip loaded, `15,034 B` React-external + `87,037 B` gzip deferred for finishes and 64×64 LTC softbox tables, vs `540,820 B` gzip loaded on the Three.js `surface` entry) with `three`, `@react-three/fiber`, and `@zumer/snapdom` optional and excluded by bundle and boundary checks.
+
+Material authors edit standalone TypeGPU `*.material.ts` modules from `registry/materials/` (installed cleanly via `packages/cli` — `@petepetrash/munari-cli` `init`, `list`, `add`, `compile`, `check`), which `unplugin-typegpu` compiles ahead of time into zero-dependency `*.material.gen.ts` manifests with static WGSL and `DataView` uniform packers verified byte-for-byte against `typed-binary` (`0` TypeGPU runtime modules in app bundles).
+
+The `/gpu` host preserves retained DOM focus/input state across `@group(0)`/`@group(1)`/`@group(2)` pass draws (two-pass backdrop copy `#80` with zero backdrop copy cost for opaque finishes), applies DPR 2 `pixelGridSnap`, degrades gracefully to live page HTML when WebGPU is unavailable or after a repeated `device.lost` within `10 s` (`#73`), and is verified end-to-end in Chrome by `instruments/gpu-runtime/run.mjs` (`npm run gate:gpu`). `instruments/gpu-film/run.mjs` (`gate:gpu-film`) records the Flight landing handoff baseline (macOS hardware GPU `meanAbsDiff 1.63 / p95 1.67`, Linux SwiftShader CI `meanAbsDiff 4.31 / p95 2.33`; tolerance `meanAbsDiff < 5.5 && p95AbsDiff <= 6`, post-return `< 0.25` / max `<= 2`).

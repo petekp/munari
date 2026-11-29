@@ -15,14 +15,23 @@ Read the consumer's installed README/types or this checkout's README and
 README and exports define current usage. The development checkout may be newer than a released
 package. Read `docs/authoring.md` before writing captured markup.
 
-Import only `@petepetrash/munari`, `@petepetrash/munari/advanced`,
-`@petepetrash/munari/snapdom` and `@petepetrash/munari/style.css`. A missing
-export is a package concern, not a reason to reach into private source files.
-Peers are `react` and `react-dom` 19, `three` ~0.186.1 and
-`@react-three/fiber` ^9.8.1. A TypeScript project needs `@types/three`
-~0.186.0; without it `tsc` fails inside Munari's own types. `@zumer/snapdom` is
-optional. npm saves `three@~0.186.1` as `^0.186.1`, so restore the tilde in
-`package.json`.
+Import only `@petepetrash/munari`, `@petepetrash/munari/gpu`,
+`@petepetrash/munari/advanced`, `@petepetrash/munari/snapdom`, and
+`@petepetrash/munari/style.css`. A missing export is a package concern, not a
+reason to reach into private source files. Peers are `react` and `react-dom` 19+.
+For Three.js scenes (`.` / `/advanced`), `three` ~0.186.1, `@react-three/fiber`
+^9.8.1, and `@types/three` ~0.186.0 are required peers (`three`, R3F, `@types/three`,
+and `@zumer/snapdom` are optional when using `@petepetrash/munari/gpu`). npm saves
+`three@~0.186.1` as `^0.186.1`, so restore the tilde in `package.json`.
+
+## Zero-Three WebGPU (`/gpu`) & `@petepetrash/munari-cli`
+
+Prefer `@petepetrash/munari/gpu` when effects do not require a 3D Three.js room:
+
+- `<SurfaceCanvas id? frameloop?: 'demand'|'always'|'manual' pointerMode?: 'scene'|'surfaces' fov? lighting? />`
+- `<Surface canvasId? inScene? exclusive? size? refresh?: 'auto'|'manual'|'live' refreshKey? bleed? shadow? finish? material? uniforms? onFrame? onPresentationChange? />`
+- `createDynamicManifestDriver(manifest, slots)` + `useGpuDomTexture` / `createGpuDataTexture` bind runtime DOM or data textures alongside static manifests; `stepGpuFrame` / `settleGpuFrames` drive deterministic `frameloop="manual"` frames.
+- Install dev dependency `@petepetrash/munari-cli` (`munari init/list/add/compile/check`) to vendor starter presets or compile `*.material.ts` shaders (`@petepetrash/munari-cli/author`) into zero-dep `*.material.gen.ts` manifests.
 
 ## Starter
 

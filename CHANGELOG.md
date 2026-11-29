@@ -1,15 +1,33 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-11-28
 
-Upgrading from 0.5.x: a visible scene mesh in front of a Surface now takes the
-pointer, so a click on a prop no longer reaches the HTML behind it. Give a
-prop that should let the pointer through, such as a shadow plane, a no-op
-`raycast`.
+Upgrading from 0.5.x: `three`, `@react-three/fiber`, and `@types/three` are now
+optional peer dependencies when you only import `@petepetrash/munari/gpu`. On the
+Three.js entry, a visible scene mesh in front of a Surface now takes the pointer,
+so a click on a prop no longer reaches the HTML behind it — give a passive prop
+(such as a shadow plane) a no-op `raycast`.
 
 ### Added
 
-- `quality` on `SurfaceCanvas` draws fewer pixels for a faster frame:
+- **`@petepetrash/munari/gpu`**: zero-Three, zero-TypeGPU WebGPU runtime entry
+  (`SurfaceCanvas`, `Surface`, `createManifestDriver`, `createDynamicManifestDriver`,
+  `useGpuDomTexture`, `unlitSurfaceManifest`, `createSurfaceLight`, `loadLtcTable`,
+  `stepGpuFrame`, `settleGpuFrames`, `getGpuHostStats`, `simulateGpuDeviceLoss`),
+  shipping in ~73 kB gzip loaded (~15 kB React-external).
+- **`@petepetrash/munari-cli`**: publishable CLI (`munari init/list/add/compile/check/info`)
+  and ahead-of-time TypeGPU-to-WGSL compiler (`@petepetrash/munari-cli/author`,
+  `/finish-author`) producing standalone `*.material.gen.ts` manifests and
+  vendoring 14 starter shaders (`veil-band`, `selection-bead`, `suck-copy`,
+  `flight-card`, `fisheye-lens`, `foil`, `vignette`, `bleed-glow`,
+  `tilt-shadow`, `glass-refract`, `lacquer-ltc`, and physical finishes).
+- **`refresh`, `refreshKey`, and `bleed` on `/gpu` `Surface`**: `refresh="auto"`
+  (default) repaints on input, layout, and DOM mutations; `refresh="manual"` +
+  `refreshKey` support explicit transitions; `bleed` expands the WebGPU quad apron
+  beyond `[0, 1]` UV for halos and subpixel DOM edge coverage.
+- **`<Loading>` & `LoadingPending` on the Three.js entry**: reports when a
+  scene's Surfaces and `SurfaceCanvas` pipelines have finished building.
+- **`quality` on `SurfaceCanvas`** draws fewer pixels for a faster frame:
   `"high"` (the default, the native pixel ratio), `"medium"` (0.75 of it),
   `"low"` (0.5 of it), or `{ renderScale }`. The canvas never draws below one
   pixel per CSS pixel unless the screen has fewer. Changing it resizes the

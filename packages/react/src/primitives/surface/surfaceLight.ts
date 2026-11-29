@@ -11,7 +11,7 @@
 // The cost a move pays, measured on m2 (Chrome for Testing 156, three
 // Surfaces, frameloop "demand"): writing the light and drawing at the next
 // frame cost 0.9 ms of main-thread time above idle per move; a React state
-// update at the page root cost 3.8 ms (docs/materials-api/light-control.md).
+// update at the page root cost 3.8 ms (`docs/decisions/renderer.md #79`).
 //
 // Ownership: this module owns the handle's position, the pointer and
 // reduced-motion listeners, and which canvases redraw when it moves. The
@@ -79,7 +79,7 @@ export type SurfaceLighting =
 // The looks were tuned with the key this far down the viewport and this
 // high over the page: a coat's highlight lands about halfway between the
 // key and the camera's axis, so it falls just below the middle
-// (docs/materials-api/lighting.md).
+// (docs/decisions/renderer.md #79).
 export const KEY_REST_Y = 0.687
 export const KEY_HEIGHT_PX = 480
 const DEFAULT_POINTERS: readonly PointerKind[] = ['mouse', 'pen']
@@ -160,6 +160,7 @@ export function createSurfaceLight(options: SurfaceLightOptions = {}): SurfaceLi
         changed()
       }, { signal })
       window.addEventListener('pointermove', (event) => {
+        if (!event.isTrusted) return
         // SAFETY: includes only compares; a pointer type outside the list answers false.
         if (!pointerTypes.includes(event.pointerType as PointerKind)) return
         pointer = { x: event.clientX, y: event.clientY }

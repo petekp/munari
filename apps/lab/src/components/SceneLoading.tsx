@@ -7,9 +7,10 @@
 //
 // Ownership: <Loading> reports; siteOpening.ts reveals.
 
-import { useRef, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { Loading } from '@petepetrash/munari'
-import { announcePageReady, revealSite, useFramePageReady } from './siteOpening'
+import { announcePageReady } from './siteOpening'
+export { DemoFrame } from './DemoFrame'
 
 // A scene that is still loading this long is revealed on its page
 // presentation, and lifts to the scene when that is ready (docs/loading/
@@ -23,11 +24,4 @@ export function SceneLoading({ children }: { readonly children: ReactNode }) {
       {children}
     </Loading>
   )
-}
-
-/** The shell's frame of the current demo, revealed when the demo says it is ready. */
-export function DemoFrame({ src, title }: { readonly src: string; readonly title: string }) {
-  const frame = useRef<HTMLIFrameElement>(null)
-  useFramePageReady(frame, revealSite)
-  return <iframe ref={frame} src={src} title={title} className="site-frame" />
 }

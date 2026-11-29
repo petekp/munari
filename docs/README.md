@@ -25,18 +25,11 @@ output. Preserve both distinctions when resolving a conflict.
 | Animate an app update behind a capture | [Element capture](element-capture.md#run-an-update-behind-a-capture), [capture transitions](transition-api.md), [decision #77](decisions/handoff.md#77) | Built; the effect hook is provisional |
 | Find the owner, control and relevant check | [Agent operating guide](agent-workflow.md) | Current workflow |
 | Understand how the abstractions fit | [System model](system-model.md), [glossary](../CONTEXT.md) | Current model and constraints |
-| Improve the public React authoring interface | [React API improvement plan](react-api-improvement-plan.md) | Partially shipped (SurfaceCanvas, SurfaceStatus, handles/callbacks in v0.4.x); remaining items proposed |
+| Improve the public React authoring interface | [React API improvement plan](react-api-improvement-plan.md) | Superseded (pointer to current guides & Git history) |
 | WebGPU renderer, TSL materials, and fallback | [Decision #69](decisions/renderer.md#69) (with #70–#74) | Shipped in v0.4.0 (`WebGPURenderer` + TSL node materials, WebGL 2 fallback) |
+| GPU runtime (`/gpu`), registry behaviors & agent roadmap | [Decision #84](decisions/project.md#84), [GPU roadmap](gpu-roadmap.md) | Shipped in 0.6.0 (`@petepetrash/munari/gpu`, `@petepetrash/munari-cli`, 14 registry presets) |
 | Build the next agent-facing capability | [Agent system plan](agent-system-plan.md) | Work in progress; unbuilt stages are explicit |
-| Review earlier performance findings | [Performance audit](performance-audit.md) | Assessment of 2026-09-26; each remedy is unbuilt unless its finding says otherwise |
-| Diagnose capture and GPU costs | [Performance diagnosis](performance-diagnosis.md) | 2026-10-14 diagnosis; capture optimizations are linked below |
-| Review the first-edit capture experiment | [Full capture input reuse](full-capture-input-reuse.md) | Rejected; CPU typing gains did not pass GPU tail checks |
-| Review input-window pacing experiments | [Input capture pacing](input-capture-pacing.md) | Rejected; shorter input pacing added extra captures |
-| Review clone-removal experiments | [Capture spike report](svg-splitting-performance.md) | Rejected; production typing or submission regressions remained |
-| Review snapDOM optimization summary | [Performance optimization](performance-optimization.md) | Implemented summary across font, style, and input-region passes |
-| Check full SVG capture performance | [Full-capture report](full-capture-performance.md) | Implemented; CPU background reuse, production benchmarks and exact-pixel evidence |
-| Check serialized-style caching | [Style-cache report](style-cache-performance.md) | Implemented; production benchmarks and exact-pixel evidence |
-| Check snapDOM input region performance | [Incremental capture report](incremental-capture.md) | Implementation and local benchmark evidence |
+| Diagnose capture and GPU costs | [Performance diagnosis](performance-diagnosis.md) | Baseline diagnosis and implemented capture optimizations (direct decode, background reuse, style cache) |
 | Add automatic canvas refresh without idle polling | [Automatic canvas refresh spec](automatic-canvas-refresh-spec.md) | Proposed, unbuilt; browser and pixel-lifetime gates are explicit |
 | Report when components first show complete content on load | [Loading spec](loading-spec.md) | Proposed, unbuilt; names and policy settled |
 | Make effects load without the user noticing | [Loading proposal](loading/README.md) | Proposed, unbuilt; measurements from 2026-11-26 and open decisions |
@@ -49,6 +42,7 @@ output. Preserve both distinctions when resolving a conflict.
 | Implement focus and spatial navigation | [Focus](focus.md) | Contract, implemented in the binding |
 | Check a kernel law | [Conformance suites](../tests/conformance/README.md) | Intended behavior with scoped evidence |
 | Find an implemented example | [Demo source map](../ALL-DEMO-API.md) | Current source links; verification belongs to each instrument |
+| Audit 12-demo effects, shaders & presets | [Demo effects & shaders catalog](demo-effects-catalog.md) | Working catalog of all 12 keep-forward demos; preset rollout proposed, unbuilt |
 | Understand the retained-HTML cutover | [Decision #43](decisions/surface.md#43), with #42, #44, #45 and #48 | Current API, behavior, sharpness and naming rules |
 
 Code comments cite `decisions.md #N` and `platform.md #N`; numbering never

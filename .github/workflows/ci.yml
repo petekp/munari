@@ -81,3 +81,24 @@ jobs:
       - run: npm run gate:knobs-resize
         env:
           STRICT_CAPABILITY: '1'
+
+  # Zero-Three `@petepetrash/munari/gpu` browser acceptance gates run serially
+  # under Linux SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`).
+  gpu-gates:
+    needs: checks
+    runs-on: ubuntu-latest
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run gate:gpu
+      - run: npm run gate:oracle
+      - run: npm run gate:gpu-wave1
+      - run: npm run gate:gpu-wave2
+      - run: npm run gate:gpu-wave3
+      - run: npm run gate:gpu-film

@@ -4,22 +4,23 @@
 // Uses a single Munari `<Bar>` shell so each stage claims ~78% of the viewport,
 // mounting one demand-driven SurfaceCanvas at a time (`0 fps` at rest).
 
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
 import { Bar, Status } from '../../components/system'
 import { sceneUrl } from '../../captureMode'
 import './frontierPrototype.css'
 import { FrontierBounce } from './FrontierBounce'
-import { FrontierCmdk } from './FrontierCmdk'
-import { FrontierLetterpress } from './FrontierLetterpress'
-import { FrontierPatchbay } from './FrontierPatchbay'
-import { FrontierPeel } from './FrontierPeel'
 import {
   frontierTelemetry,
   resetFrontierFrameCounters,
   subscribeFrontierHud,
   type FrontierVariantId,
-} from './frontierStage'
+} from './frontierTelemetry'
+
+const FrontierCmdk = lazy(() => import('./FrontierCmdk').then((m) => ({ default: m.FrontierCmdk })))
+const FrontierLetterpress = lazy(() => import('./FrontierLetterpress').then((m) => ({ default: m.FrontierLetterpress })))
+const FrontierPeel = lazy(() => import('./FrontierPeel').then((m) => ({ default: m.FrontierPeel })))
+const FrontierPatchbay = lazy(() => import('./FrontierPatchbay').then((m) => ({ default: m.FrontierPatchbay })))
 
 interface VariantEntry {
   readonly id: FrontierVariantId
@@ -240,10 +241,12 @@ export function FrontierPrototypeApp({ onReady }: { readonly onReady?: () => voi
       />
 
       <main className="frontier-main">
-        {variant === 'cmdk' && <FrontierCmdk key="cmdk" />}
-        {variant === 'letterpress' && <FrontierLetterpress key="letterpress" />}
-        {variant === 'peel' && <FrontierPeel key="peel" />}
-        {variant === 'patchbay' && <FrontierPatchbay key="patchbay" />}
+        <Suspense fallback={null}>
+          {variant === 'cmdk' && <FrontierCmdk key="cmdk" />}
+          {variant === 'letterpress' && <FrontierLetterpress key="letterpress" />}
+          {variant === 'peel' && <FrontierPeel key="peel" />}
+          {variant === 'patchbay' && <FrontierPatchbay key="patchbay" />}
+        </Suspense>
         {variant === 'bounce' && <FrontierBounce key="bounce" />}
       </main>
 

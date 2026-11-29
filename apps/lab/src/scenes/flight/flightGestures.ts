@@ -4,7 +4,7 @@
 // consumed the events first (2026-09-05). This module owns the gesture;
 // CanvasPointerGate owns forwarding to the captured content.
 
-import * as THREE from 'three'
+import type { Vec3 } from './flightMath'
 import { tossSpin, type Plate } from './flightPhysicsLaw'
 
 /** The slice of `Flight` the window gesture actually touches. */
@@ -28,11 +28,11 @@ export interface GestureFlight {
    */
   tossed: boolean
   /** The wad's tumble — written here at release, read by the driver. */
-  spin: THREE.Vector3
-  anchor: THREE.Vector3
+  spin: Vec3
+  anchor: Vec3
   anchorScroll: number
-  hold: THREE.Vector3
-  handVel: THREE.Vector3
+  hold: Vec3
+  handVel: Vec3
   plate: Pick<Plate, 'p' | 'v' | 'q'>
 }
 
@@ -48,7 +48,7 @@ export interface GestureDeps<Col> {
    * camera). A tap releases mid-rise, and an anchor left below the lift
    * plane hangs the card where its pinned texture is minified forever.
    */
-  toLiftPlane: (a: THREE.Vector3) => void
+  toLiftPlane: (a: Vec3) => void
 }
 
 /**

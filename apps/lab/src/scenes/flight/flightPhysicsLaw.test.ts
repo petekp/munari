@@ -10,12 +10,8 @@
 // is a theorem, the rendered bend is zero at the swap by construction,
 // the bend must be VISIBLE at real hand speeds (a perceptual floor),
 // and the crumple exit is a place, not a time.
-//
-// makeShadowFrame, shadowQuadFrame, and their ShadowFrame return type are
-// deliberately not imported here. `flightShadowFrameLaw.test.ts` owns that
-// separate contract.
 import { describe, expect, it } from 'vitest'
-import * as THREE from 'three'
+import { Quat, Vec3 } from './flightMath'
 import {
   type AeroFollow,
   HAND,
@@ -38,7 +34,7 @@ import {
 } from './flightPhysicsLaw'
 
 const DT = 1 / 120
-const FLAT = new THREE.Quaternion()
+const FLAT = new Quat()
 
 function run(steps: number, fn: (i: number) => void) {
   for (let i = 0; i < steps; i++) fn(i)
@@ -47,8 +43,8 @@ function run(steps: number, fn: (i: number) => void) {
 describe('plate — held by the centre', () => {
   it('settles at the hand without ever rotating', () => {
     const plate = makePlate(320, 180)
-    const target = new THREE.Vector3(240, -120, 0)
-    const hold = new THREE.Vector3(0, 0, 0)
+    const target = new Vec3(240, -120, 0)
+    const hold = new Vec3(0, 0, 0)
     run(360, () => stepHeld(plate, DT, target, hold, FLAT))
 
     expect(plate.p.distanceTo(target)).toBeLessThan(0.5)
@@ -61,11 +57,11 @@ describe('plate — held by the centre', () => {
 })
 
 describe('plate — held by a corner', () => {
-  const hold = new THREE.Vector3(-160, 90, 0) // top-left corner of a 320×180
+  const hold = new Vec3(-160, 90, 0) // top-left corner of a 320×180
 
   it('swings: an off-centre grab converts a pull into spin', () => {
     const plate = makePlate(320, 180)
-    const target = new THREE.Vector3(400, 0, 0)
+    const target = new Vec3(400, 0, 0)
 
     let peak = 0
     run(120, () => {
@@ -77,7 +73,7 @@ describe('plate — held by a corner', () => {
 
   it('settles with the GRAB POINT at the hand, not the centre', () => {
     const plate = makePlate(320, 180)
-    const target = new THREE.Vector3(400, 0, 0)
+    const target = new Vec3(400, 0, 0)
     run(1200, () => stepHeld(plate, DT, target, hold, FLAT))
 
     const grab = hold.clone().applyQuaternion(plate.q).add(plate.p)
@@ -88,9 +84,9 @@ describe('plate — held by a corner', () => {
 
   it('the finger torque flattens a tilted card', () => {
     const plate = makePlate(320, 180)
-    plate.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.9)
-    const target = new THREE.Vector3(0, 0, 0)
-    run(900, () => stepHeld(plate, DT, target, new THREE.Vector3(), FLAT))
+    plate.q.setFromAxisAngle(new Vec3(0, 1, 0), 0.9)
+    const target = new Vec3(0, 0, 0)
+    run(900, () => stepHeld(plate, DT, target, new Vec3(), FLAT))
     expect(plate.q.angleTo(FLAT)).toBeLessThan(0.02)
   })
 })
@@ -119,11 +115,11 @@ describe('plate — tracking a hand that is moving', () => {
    * where it was at step i−1 — and drawing the card there is what cancels
    * the one frame of staleness every real input pipeline has.
    */
-  function drag(speed: number, hold: THREE.Vector3, seconds = 1.5) {
+  function drag(speed: number, hold: Vec3, seconds = 1.5) {
     const plate = makePlate(...CARD)
-    const hand = (t: number) => new THREE.Vector3(speed * t, 0, 0)
-    const handVel = new THREE.Vector3(speed, 0, 0)
-    const grab = new THREE.Vector3()
+    const hand = (t: number) => new Vec3(speed * t, 0, 0)
+    const handVel = new Vec3(speed, 0, 0)
+    const grab = new Vec3()
     const n = Math.round(seconds / DT)
     let err = 0
     let tilt = 0
@@ -158,9 +154,9 @@ describe('plate — tracking a hand that is moving', () => {
     // its own — everything left is the input pipeline, and no amount of
     // tuning in this file can reach it.
     const frame = (speed: number) => speed * DT * 0.5
-    expect(drag(500, new THREE.Vector3()).err).toBeLessThan(frame(500))
-    expect(drag(1000, new THREE.Vector3()).err).toBeLessThan(frame(1000))
-    expect(drag(2000, new THREE.Vector3()).err).toBeLessThan(frame(2000))
+    expect(drag(500, new Vec3()).err).toBeLessThan(frame(500))
+    expect(drag(1000, new Vec3()).err).toBeLessThan(frame(1000))
+    expect(drag(2000, new Vec3()).err).toBeLessThan(frame(2000))
   })
 
   it('…and does not tilt while it does, when held off-centre', () => {
@@ -168,7 +164,7 @@ describe('plate — tracking a hand that is moving', () => {
     // the card also flew at a permanent speed-dependent angle. Turn around
     // and the angle reverses through zero: the card visibly rocks whenever
     // the hand changes direction, which it does constantly.
-    const corner = new THREE.Vector3(-199, 44.3, 0)
+    const corner = new Vec3(-199, 44.3, 0)
     expect(drag(1000, corner).tilt).toBeLessThan(0.02) // just over 1°
     expect(drag(1000, corner).err).toBeLessThan(1000 * DT * 0.5)
   })
@@ -178,10 +174,10 @@ describe('plate — tracking a hand that is moving', () => {
     // Yank the hand from rest to 1600 px/s in 120 ms and the card is allowed
     // to fall behind — then it has to arrive, quickly, and stay arrived.
     const plate = makePlate(...CARD)
-    const hold = new THREE.Vector3(-199, 44.3, 0)
-    const target = new THREE.Vector3()
-    const handVel = new THREE.Vector3()
-    const grab = new THREE.Vector3()
+    const hold = new Vec3(-199, 44.3, 0)
+    const target = new Vec3()
+    const handVel = new Vec3()
+    const grab = new Vec3()
 
     const speed = (t: number) => (t < 0.12 ? (1600 * t) / 0.12 : 1600)
     let x = 0
@@ -218,8 +214,8 @@ describe('plate — tracking a hand that is moving', () => {
 describe('plate — stability', () => {
   it('a stiff spring at 60 Hz does not walk itself apart', () => {
     const plate = makePlate(320, 180)
-    const target = new THREE.Vector3(600, -400, 0)
-    const hold = new THREE.Vector3(-160, 90, 0)
+    const target = new Vec3(600, -400, 0)
+    const hold = new Vec3(-160, 90, 0)
 
     let peak = 0
     run(1800, () => {
@@ -244,9 +240,9 @@ describe('plate — free flight home', () => {
     plate.p.set(500, 300, 200)
     plate.v.set(-800, 400, -200)
     plate.w.set(3, -2, 1.5)
-    plate.q.setFromAxisAngle(new THREE.Vector3(1, 1, 0).normalize(), 1.2)
+    plate.q.setFromAxisAngle(new Vec3(1, 1, 0).normalize(), 1.2)
 
-    const slot = new THREE.Vector3(-100, -50, 0)
+    const slot = new Vec3(-100, -50, 0)
     let landed = -1
     run(600, (i) => {
       stepFree(plate, DT, slot, FLAT)
@@ -262,7 +258,7 @@ describe('plate — free flight home', () => {
     const plate = makePlate(320, 180)
     plate.w.set(6, 0, 0)
     const start = plate.w.length()
-    const slot = new THREE.Vector3()
+    const slot = new Vec3()
     let peak = start
     run(360, () => {
       stepFree(plate, DT, slot, FLAT)
@@ -554,13 +550,13 @@ describe('crumple — the exit is a place, not a time', () => {
 
 describe('crumple — the toss reads the throw', () => {
   it('a dead drop spins not at all (the caller randomizes that case)', () => {
-    const out = new THREE.Vector3(9, 9, 9)
+    const out = new Vec3(9, 9, 9)
     tossSpin(0, 0, out)
     expect(out.length()).toBe(0)
   })
 
   it('topspin: the axis is ẑ × d̂, rate ∝ speed, saturating', () => {
-    const out = new THREE.Vector3()
+    const out = new Vec3()
     // Throw along +x: axis must be +y (camera-facing side rolls with the throw).
     tossSpin(TOSS_SPIN_V0, 0, out)
     expect(out.x).toBeCloseTo(0, 10)
@@ -572,7 +568,7 @@ describe('crumple — the toss reads the throw', () => {
     expect(out.y).toBeCloseTo(0, 10)
     // The axis is perpendicular to the throw for any direction.
     tossSpin(371, -842, out)
-    expect(out.dot(new THREE.Vector3(371, -842, 0))).toBeCloseTo(0, 8)
+    expect(out.dot(new Vec3(371, -842, 0))).toBeCloseTo(0, 8)
     // And the rate saturates at the cap, however hard the fling.
     tossSpin(1e6, 0, out)
     expect(out.length()).toBeCloseTo(TOSS_SPIN_MAX, 10)

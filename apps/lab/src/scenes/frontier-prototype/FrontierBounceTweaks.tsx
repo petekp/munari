@@ -1,36 +1,27 @@
-// Light bounce tweak panel — a DOM overlay that writes the shared bounce
-// uniforms directly and wakes the demand-driven canvas.
-//
-// Picking a finish or toggling boost in the toolbar reseeds every value, so the
-// scene remounts this panel then; the rows read the uniforms again on mount.
+// Light bounce tweak panel — updates the mutable tuning ref and wakes WebGPU.
 
 import { useCallback, useState } from 'react'
 import { TuningGroup, TuningPanel, TuningSlider } from '@/components/TuningPanel'
-import {
-  BOUNCE_KNOB_GROUPS,
-  readBounceTuning,
-  type BounceKnob,
-  type BounceTuningUniforms,
-} from './frontierBounceTuning'
+import { BOUNCE_KNOB_GROUPS, type BounceKnob, type MutableBounceTuning } from './frontierBounceTuning'
 
 function Row({
   knob,
-  uniforms,
+  tuningRef,
   onChange,
 }: {
   readonly knob: BounceKnob
-  readonly uniforms: BounceTuningUniforms
+  readonly tuningRef: { readonly current: MutableBounceTuning }
   readonly onChange: () => void
 }) {
-  const [value, setValue] = useState(() => uniforms[knob.key].value)
+  const [value, setValue] = useState(() => tuningRef.current[knob.key])
 
   const onValueChange = useCallback(
     (next: number) => {
       setValue(next)
-      uniforms[knob.key].value = next
+      tuningRef.current[knob.key] = next
       onChange()
     },
-    [knob, uniforms, onChange],
+    [knob, tuningRef, onChange],
   )
 
   return (
@@ -46,29 +37,25 @@ function Row({
 }
 
 export function FrontierBounceTweaks({
-  uniforms,
+  tuningRef,
   onChange,
 }: {
-  readonly uniforms: BounceTuningUniforms
+  readonly tuningRef: { readonly current: MutableBounceTuning }
   readonly onChange: () => void
 }) {
   const copy = useCallback(() => {
-    const out = JSON.stringify({ bounce: readBounceTuning(uniforms) }, null, 2)
+    const out = JSON.stringify({ bounce: tuningRef.current }, null, 2)
     // eslint-disable-next-line no-console
     console.log(out)
     void navigator.clipboard?.writeText(out).catch(() => {})
-  }, [uniforms])
+  }, [tuningRef])
 
   return (
     <TuningPanel title="light bounce tweaks" side="right" zIndex={200} onCopy={copy}>
       {BOUNCE_KNOB_GROUPS.map((group, index) => (
-        <TuningGroup
-          key={group.title}
-          title={group.title}
-          initialState={index === 0 ? 'open' : 'closed'}
-        >
+        <TuningGroup key={group.title} title={group.title} initialState={index === 0 ? 'open' : 'closed'}>
           {group.knobs.map((knob) => (
-            <Row key={knob.key} knob={knob} uniforms={uniforms} onChange={onChange} />
+            <Row key={knob.key} knob={knob} tuningRef={tuningRef} onChange={onChange} />
           ))}
         </TuningGroup>
       ))}

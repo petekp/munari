@@ -1,11 +1,10 @@
 // Semantic HTML subtrees for Variant 05 (Lateral light bounce):
-// - Left reflective navigation sidebar (`<Surface.HTML>` #1)
-// - Top reflective path & finish bar (`<Surface.HTML>` #2)
-// - Right reflective inspector pane (`<Surface.HTML>` #3)
+// - Left reflective navigation sidebar (`<Surface>` #1)
+// - Top reflective path & finish bar (`<Surface>` #2)
+// - Right reflective inspector pane (`<Surface>` #3)
 // - Native center-stage draggable emitter specimens + Finder gallery filmstrip
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useSurfaceRefresh } from '@petepetrash/munari'
 import type { BouncePosePreset, BounceSeamGaps } from './frontierBounceLaw'
 import { BOUNCE_FINISHES, type BounceFinishId } from './frontierBounceTuning'
 import { BOUNCE_SPECIMENS, type BounceSpecimenId, type SpecimenMeta } from './frontierBounceSpecimens'
@@ -274,6 +273,7 @@ export function BounceInspectorPane({
   gaps,
   emitterDims,
   onPosePreset,
+  onRefresh,
 }: {
   readonly supported: boolean
   readonly size: readonly [number, number]
@@ -282,8 +282,8 @@ export function BounceInspectorPane({
   readonly gaps: BounceSeamGaps
   readonly emitterDims: readonly [number, number]
   readonly onPosePreset: (preset: BouncePosePreset) => void
+  readonly onRefresh?: () => void
 }) {
-  const refreshSurface = useSurfaceRefresh()
   const [tags, setTags] = useState<string[]>(['liquid-glass', 'light-bounce'])
   const [draft, setDraft] = useState('')
   const mountedRef = useRef(false)
@@ -294,8 +294,8 @@ export function BounceInspectorPane({
       mountedRef.current = true
       return
     }
-    refreshSurface()
-  }, [tagsKey, draft, refreshSurface])
+    onRefresh?.()
+  }, [tagsKey, draft, onRefresh])
 
   const onSubmitTag = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -312,7 +312,7 @@ export function BounceInspectorPane({
     >
       <div className="fb-insp-top-group">
         <div className="fb-insp-head">
-          <SpecimenThumb specimen={specimen} className="fb-insp-thumb" onImageLoad={refreshSurface} />
+          <SpecimenThumb specimen={specimen} className="fb-insp-thumb" onImageLoad={onRefresh} />
           <div className="fb-insp-title-wrap">
             <div className="fb-insp-title">{specimen.fileName}</div>
             <div className="fb-insp-sub">{specimen.kindLabel}</div>

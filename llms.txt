@@ -1,13 +1,31 @@
 # Munari
 
-> HTML, 3D, and Shaders, Unified. Munari renders retained HTML in Three.js scenes, preserving the original DOM and state. It captures through Chrome's HTML-in-canvas capability where the browser has it and through snapDOM everywhere else; the [capture engines guide](https://github.com/petekp/munari/blob/v0.5.0/docs/capture-engines.md) says what each one follows and what it draws.
+> HTML, WebGPU, and 3D Shaders, Unified. Munari renders retained HTML directly to WebGPU (`@petepetrash/munari/gpu`, zero Three.js) or inside Three.js scenes (`@petepetrash/munari`), preserving the original DOM and state. It captures through Chrome's HTML-in-canvas capability where available and through snapDOM everywhere else; the [capture engines guide](https://github.com/petekp/munari/blob/v0.6.0/docs/capture-engines.md) says what each one follows and what it draws.
 
 The current public API is documented in the README and published types.
-[Decision #43](https://github.com/petekp/munari/blob/v0.5.0/docs/decisions.md#43) records the retained-HTML API adoption.
-Earlier decisions describe historical interfaces and must be read with their
-later amendments.
+[Decision #43](https://github.com/petekp/munari/blob/v0.6.0/docs/decisions.md#43) records the retained-HTML API adoption, and [Decision #84](https://github.com/petekp/munari/blob/v0.6.0/docs/decisions/project.md#84) records `@petepetrash/munari/gpu` and `@petepetrash/munari-cli`.
 
-## Minimal use
+## Minimal use (zero-Three `/gpu`)
+
+```tsx
+import { useState } from 'react'
+import { Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
+import { foilManifest } from './materials/foil.material.gen'
+import '@petepetrash/munari/style.css'
+
+export function App({ Card }: { Card: React.ComponentType }) {
+  const [inScene, setInScene] = useState(false)
+  return (
+    <>
+      <button onClick={() => setInScene(v => !v)}>Toggle</button>
+      <Surface inScene={inScene} material={foilManifest}><Card /></Surface>
+      <SurfaceCanvas pointerMode="surfaces" style={{ position: 'fixed', inset: 0 }} />
+    </>
+  )
+}
+```
+
+## Minimal use (Three.js + R3F root entry)
 
 ```tsx
 import { useState } from 'react'
@@ -31,12 +49,10 @@ export function App({ Card }: { Card: React.ComponentType }) {
 
 `Card` is your own component with a fixed-size root. `pointerMode` defaults to
 `"scene"`, which takes pointer input over the whole canvas; use `"surfaces"` for
-an overlay. A TypeScript project needs `@types/three`. HTML-in-canvas is enabled
-by default in Chrome 157+ (older Chrome needs `--enable-features=CanvasDrawElement`
-or an origin trial token); other browsers need `enableSnapdomCapture()`. With no usable engine, `useSurfaceStatus()`
-returns `supported: false`, `engine: null` and a `reason` naming those options,
-and the content stays native. The skill file below covers pointer routes,
-placement and `style.css`.
+an overlay. `three`, `@react-three/fiber`, `@types/three`, and `@zumer/snapdom`
+are optional peers when using `@petepetrash/munari/gpu` (required when importing
+`.` or `./advanced` in TypeScript). For custom TypeGPU shaders (`npx munari add`
+/ `munari compile`), install dev dependency `@petepetrash/munari-cli`.
 
 ## Start in the version you are using
 
@@ -45,31 +61,31 @@ placement and `style.css`.
 - [Munari agent skill](.agents/skills/munari/SKILL.md)
 
 In a checkout, confirm the repository, branch and dirty scope, then choose a
-task route below. In an installed package, read its index.d.ts, advanced.d.ts
-and snapdom.d.ts for exact APIs. The package ships the three files above, not
-the full repository docs or registry. The links below point at the v0.5.0 tag
-on GitHub. Do not substitute mutable main as version-local truth.
+task route below. In an installed package, read its `index.d.ts`, `gpu.d.ts`,
+`advanced.d.ts`, and `snapdom.d.ts` for exact APIs. The links below point at
+the v0.6.0 tag on GitHub. Do not substitute mutable main as version-local truth.
 
-## Repository task routes (at the v0.5.0 tag)
+## Repository task routes (at the v0.6.0 tag)
 
-- [Task → owner → control → proof](https://github.com/petekp/munari/blob/v0.5.0/docs/agent-workflow.md)
-- [System model and evidence boundaries](https://github.com/petekp/munari/blob/v0.5.0/docs/system-model.md)
-- [Shared terms](https://github.com/petekp/munari/blob/v0.5.0/CONTEXT.md)
-- [DOM authoring rules](https://github.com/petekp/munari/blob/v0.5.0/docs/authoring.md)
-- [Current public React exports](https://github.com/petekp/munari/blob/v0.5.0/packages/react/src/index.ts)
-- [Current advanced exports](https://github.com/petekp/munari/blob/v0.5.0/packages/react/src/advanced.ts)
-- [Demo source map](https://github.com/petekp/munari/blob/v0.5.0/ALL-DEMO-API.md)
-- [Copyable recipes](https://github.com/petekp/munari/blob/v0.5.0/registry/README.md)
-- [Lab scene contracts](https://github.com/petekp/munari/blob/v0.5.0/apps/lab/README.md)
-- [Browser gates and limits](https://github.com/petekp/munari/blob/v0.5.0/instruments/README.md)
+- [Task → owner → control → proof](https://github.com/petekp/munari/blob/v0.6.0/docs/agent-workflow.md)
+- [System model and evidence boundaries](https://github.com/petekp/munari/blob/v0.6.0/docs/system-model.md)
+- [Shared terms](https://github.com/petekp/munari/blob/v0.6.0/CONTEXT.md)
+- [DOM authoring rules](https://github.com/petekp/munari/blob/v0.6.0/docs/authoring.md)
+- [Current public React exports](https://github.com/petekp/munari/blob/v0.6.0/packages/react/src/index.ts)
+- [Current GPU exports](https://github.com/petekp/munari/blob/v0.6.0/packages/react/src/gpu.ts)
+- [Current advanced exports](https://github.com/petekp/munari/blob/v0.6.0/packages/react/src/advanced.ts)
+- [Demo source map](https://github.com/petekp/munari/blob/v0.6.0/ALL-DEMO-API.md)
+- [Copyable recipes](https://github.com/petekp/munari/blob/v0.6.0/registry/README.md)
+- [Lab scene contracts](https://github.com/petekp/munari/blob/v0.6.0/apps/lab/README.md)
+- [Browser gates and limits](https://github.com/petekp/munari/blob/v0.6.0/instruments/README.md)
 
-## Read only when the task needs it (at the v0.5.0 tag)
+## Read only when the task needs it (at the v0.6.0 tag)
 
-- [Canonical document map and status](https://github.com/petekp/munari/blob/v0.5.0/docs/README.md)
-- [Numbered handoff decisions and amendments](https://github.com/petekp/munari/blob/v0.5.0/docs/decisions.md)
-- [Dated platform measurements](https://github.com/petekp/munari/blob/v0.5.0/docs/platform.md)
-- [Conformance specification](https://github.com/petekp/munari/blob/v0.5.0/tests/conformance/README.md)
-- [Agent system delivery plan: proposed, not shipped](https://github.com/petekp/munari/blob/v0.5.0/docs/agent-system-plan.md)
+- [Canonical document map and status](https://github.com/petekp/munari/blob/v0.6.0/docs/README.md)
+- [Numbered handoff decisions and amendments](https://github.com/petekp/munari/blob/v0.6.0/docs/decisions.md)
+- [Dated platform measurements](https://github.com/petekp/munari/blob/v0.6.0/docs/platform.md)
+- [Conformance specification](https://github.com/petekp/munari/blob/v0.6.0/tests/conformance/README.md)
+- [Agent system delivery plan: proposed, not shipped](https://github.com/petekp/munari/blob/v0.6.0/docs/agent-system-plan.md)
 
 Superseded proposals and completed implementation plans remain in Git history.
 Use the README and exported types for current usage and signatures. Treat a

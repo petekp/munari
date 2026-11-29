@@ -317,8 +317,8 @@ Controls uses one 6,566,400-byte background at DPR 2. The cache accepts at most
 diagnostic timing disabled for these comparisons.
 
 For serialized-style caching, use baseline `a1a0456` and require positive
-`styleCacheHits`. The [style-cache report](../../docs/style-cache-performance.md)
-records that comparison separately.
+`styleCacheHits`. The [performance diagnosis](../../docs/performance-diagnosis.md)
+summarizes that comparison.
 
 `PERF_GPU_DIAGNOSTICS=1` measures the synchronous native canvas-copy submission
 and starts an asynchronous queue checkpoint at each texture update. Rendering

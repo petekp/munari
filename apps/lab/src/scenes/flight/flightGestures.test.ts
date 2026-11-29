@@ -15,12 +15,7 @@
 // window in one short drag.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import * as THREE from 'three'
-import {
-  cameraDistance,
-  carryToPlane,
-  planeScale,
-} from '@petepetrash/munari/advanced'
+import { Quat, Vec3, cameraDistance, carryToPlane, planeScale } from './flightMath'
 import { makePlate } from './flightPhysicsLaw'
 import { attachFlightGestures, type GestureFlight } from './flightGestures'
 
@@ -50,11 +45,11 @@ function makeFlight(
     floated: false,
     crumpleHeld: false,
     tossed: false,
-    spin: new THREE.Vector3(),
-    anchor: new THREE.Vector3(),
+    spin: new Vec3(),
+    anchor: new Vec3(),
     anchorScroll: 0,
-    hold: new THREE.Vector3(-40, 20, 0),
-    handVel: new THREE.Vector3(120, -60, 0),
+    hold: new Vec3(-40, 20, 0),
+    handVel: new Vec3(120, -60, 0),
     plate,
     ...over,
   }
@@ -182,9 +177,9 @@ describe('the hand is the only pointer that moves a held card', () => {
     const flight = {
       current: makeFlight({
         plate: {
-          p: new THREE.Vector3(300, -80, 34),
-          v: new THREE.Vector3(),
-          q: new THREE.Quaternion(),
+          p: new Vec3(300, -80, 34),
+          v: new Vec3(),
+          q: new Quat(),
         },
       }),
     }
@@ -254,11 +249,11 @@ describe('the ✕ is a toss, not a timer', () => {
       current: makeFlight({
         mode: 'crumple',
         crumpleHeld: true,
-        handVel: new THREE.Vector3(300, 0, 0),
+        handVel: new Vec3(300, 0, 0),
         plate: {
-          p: new THREE.Vector3(300, -80, 55),
-          v: new THREE.Vector3(900, 0, 0),
-          q: new THREE.Quaternion(),
+          p: new Vec3(300, -80, 55),
+          v: new Vec3(900, 0, 0),
+          q: new Quat(),
         },
       }),
     }
@@ -294,7 +289,7 @@ describe('the ✕ is a toss, not a timer', () => {
       current: makeFlight({
         mode: 'crumple',
         crumpleHeld: true,
-        handVel: new THREE.Vector3(),
+        handVel: new Vec3(),
       }),
     }
     attach(flight)
