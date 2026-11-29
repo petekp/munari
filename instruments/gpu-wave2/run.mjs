@@ -49,6 +49,7 @@ async function openWave2Page(browser, url) {
 }
 
 async function assertZeroIdle(page, canvasId, label) {
+  await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(
     (id) => {
       const s = window.__munari?.gpuStats?.(id)
@@ -57,7 +58,8 @@ async function assertZeroIdle(page, canvasId, label) {
     { timeout: 10_000 },
     canvasId,
   )
-  await sleep(120)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await sleep(250)
   const s0 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
   await sleep(400)
   const s1 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)

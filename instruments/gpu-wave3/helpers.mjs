@@ -27,6 +27,7 @@ export async function openWave3Page(browser, url) {
 }
 
 export async function assertZeroIdle(page, label, canvasId) {
+  await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(
     (id) => {
       const s = window.__munari?.gpuStats?.(id)
@@ -35,7 +36,8 @@ export async function assertZeroIdle(page, label, canvasId) {
     { timeout: 10_000 },
     canvasId,
   )
-  await sleep(120)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await sleep(250)
   const s0 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
   await sleep(450)
   const s1 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
