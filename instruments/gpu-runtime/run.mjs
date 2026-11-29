@@ -371,12 +371,33 @@ async function checkDeviceLostRecovery(browser, baseUrl) {
     await page.keyboard.type('Device loss kept')
     await sleep(100)
 
+    await page.evaluate(() => {
+      window.__canvasesBeforeLoss = [...document.querySelectorAll('canvas')]
+      window.__rendersBeforeLoss = window.__gpuStudio?.stats().renderCount ?? 0
+    })
     assert.equal(await page.evaluate(() => window.__gpuStudio?.simulateLoss()), true)
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
+    await page.waitForFunction(
+      () => {
+        const cur = [...document.querySelectorAll('canvas')]
+        const prev = window.__canvasesBeforeLoss ?? []
+        const canvasReplaced =
+          cur.length === prev.length && cur.some((el, i) => el !== prev[i])
+        const stats = window.__gpuStudio?.stats()
+        return Boolean(
+          canvasReplaced &&
+            stats &&
+            stats.renderCount > (window.__rendersBeforeLoss ?? 0) &&
+            stats.workClaims === 0 &&
+            window.__gpuStudio?.presentation() === 'scene',
+        )
+      },
+      { timeout: 20_000 },
+    )
     const noteAfterFirst = await page.$eval('[data-testid="flight-note"]', (el) => el.value)
     assert.equal(noteAfterFirst, 'Device loss kept', 'Note lost after first device recovery')
 
     assert.equal(await page.evaluate(() => window.__gpuStudio?.simulateLoss()), true)
+    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'page', { timeout: 10_000 })
     await sleep(450)
     const presAfterSecond = await page.evaluate(() => window.__gpuStudio?.presentation())
     assert.equal(presAfterSecond, 'page', `Expected permanent page fallback, got ${presAfterSecond}`)
