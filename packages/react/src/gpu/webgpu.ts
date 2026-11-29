@@ -31,6 +31,7 @@ export {
   deformGpuGeometry,
   resolveFrameContext,
   resolveKeyPos,
+  resolveShadowLight,
   type CachedPipelines,
   type DeformedPoint,
   type GpuDrawItem,
@@ -41,6 +42,7 @@ export {
   type GpuPassReceipt,
   type GpuRenderer,
   type GpuSurfaceTexture,
+  type ShadowLight,
   type StaticTexturePayload,
   type StaticTextureResource,
 } from './gpuGeometry'
@@ -430,13 +432,18 @@ export async function createGpuRenderer(
         if (item.material.needsBackdrop) backdropIndices.push(i)
         else baseIndices.push(i)
       }
-      baseIndices.sort((a, b) => items[a]!.modelWorld[14]! - items[b]!.modelWorld[14]! || a - b)
-      backdropIndices.sort((a, b) => items[a]!.modelWorld[14]! - items[b]!.modelWorld[14]! || a - b)
+      const sortOrder = (a: number, b: number) =>
+        (items[a]!.drawOrder ?? 0) - (items[b]!.drawOrder ?? 0) ||
+        items[a]!.modelWorld[14]! - items[b]!.modelWorld[14]! ||
+        a - b
+      baseIndices.sort(sortOrder)
+      backdropIndices.sort(sortOrder)
 
       const colorTex = context.getCurrentTexture()
       const colorView = colorTex.createView()
       const depthView = ensureDepth(colorTex.width, colorTex.height)
       const encoder = device.createCommandEncoder()
+      for (let i = 0; i < items.length; i++) items[i]!.prePass?.(encoder)
       const runPass2 = backdropIndices.length > 0 && Boolean(blurEngine)
       const pass = encoder.beginRenderPass({
         colorAttachments: [

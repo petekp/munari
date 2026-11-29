@@ -415,7 +415,7 @@ export const ${camelName(def.name)}Manifest: MaterialManifest<${valuesTypeRef}> 
   depthWrite: ${Boolean(def.depthWrite)},
   depthTest: ${def.depthTest ?? true},
   needsBackdrop: ${Boolean(def.needsBackdrop)},
-  animated: ${Boolean(def.animated)},
+  animated: ${Boolean(def.animated)},${def.deformsVertices ? `\n  deformsVertices: true,` : ''}
 }
 `
   const code = formatManifestFile(path.basename(absPath), bodyCode)

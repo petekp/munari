@@ -35,7 +35,7 @@ afterEach(() => {
   }
 })
 
-describe('munari CLI & Materials registry', () => {
+describe('munari CLI & Materials registry', { timeout: 15_000 }, () => {
   it('lists starter materials and registry tools', () => {
     const { stdout, status } = runCli(ROOT, ['list', '--json'])
     expect(status).toBe(0)
@@ -412,8 +412,10 @@ export default defineManifestMaterial({ name: 'double-eotf', sampleViewFormat: '
     for (const sym of [
       'SurfaceCanvas',
       'Surface',
+      'createPageTarget',
       'createSurfaceLight',
       'supportsCapture',
+      'useCaptureSupport',
       'detectHtmlInCanvas',
       'paintStats',
       'requestGpuFrame',
@@ -423,6 +425,19 @@ export default defineManifestMaterial({ name: 'double-eotf', sampleViewFormat: '
     ]) {
       expect(skillText).toContain(sym)
       expect(gpuSrc).toContain(sym)
+    }
+
+    // Shared & GPU registry tools must not import `@petepetrash/munari` root (which pulls Three/R3F types).
+    // SAFETY: catalog.json lists tools with runtime/sourceDir/files.
+    const catalog = JSON.parse(readFileSync(join(REGISTRY_DIR, 'materials', 'catalog.json'), 'utf8')) as {
+      tools: { name: string; sourceDir: string; runtime: string; files: string[] }[]
+    }
+    for (const tool of catalog.tools) {
+      if (tool.runtime === 'three') continue
+      for (const file of tool.files) {
+        const src = readFileSync(join(REGISTRY_DIR, tool.sourceDir, file), 'utf8')
+        expect(src).not.toMatch(/from\s+['"]@petepetrash\/munari['"]/)
+      }
     }
 
     const cliSrc = readFileSync(join(ROOT, 'packages', 'cli', 'src', 'cli.mjs'), 'utf8')

@@ -26,6 +26,8 @@
     "gate:gpu-wave1": "node instruments/gpu-wave1/run.mjs",
     "gate:gpu-wave2": "node instruments/gpu-wave2/run.mjs",
     "gate:gpu-wave3": "node instruments/gpu-wave3/run.mjs",
+    "gate:gpu-flight-handoff": "node instruments/gpu-flight-handoff/run.mjs",
+    "probe:gpu-shadow": "node instruments/gpu-shadow-probe/run.mjs",
     "film:gpu": "node instruments/gpu-film/run.mjs",
     "gate:oracle": "node instruments/gpu-oracle/run.mjs",
     "probe:finish-parity": "node instruments/gpu-finish-parity/run.mjs",
@@ -99,7 +101,9 @@
     "probe:api-gestures": "node instruments/api-all-demos/gestures.mjs",
     "probe:api-composition-check": "node instruments/api-composition/lifecycle.mjs",
     "probe:api-contracts": "node instruments/api-contracts/lifecycle.mjs",
-    "gate:payload": "node instruments/payload/run.mjs"
+    "gate:payload": "node instruments/payload/run.mjs",
+    "gate:consumer": "node instruments/consumer-smoke/run.mjs",
+    "gate:consumer:pack": "node instruments/consumer-smoke/run.mjs --no-browser"
   },
   "devDependencies": {
     "@oxlint/plugins": "^1.78.0",

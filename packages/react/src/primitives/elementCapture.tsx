@@ -3,11 +3,12 @@
 import { use, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { context as threeRootContext } from '@react-three/fiber'
-import { captureAvailable, createInputWindow, hasRunningMotion, PARKED_HOST_ATTRIBUTE, restoreScroll } from '@munari/core'
+import { captureAvailable, createInputWindow, hasRunningMotion, PARKED_HOST_ATTRIBUTE } from '@munari/core'
 import {
   CaptureSource, connectCapture, setCaptureUnavailable, useCaptureHandle,
   type CaptureConnection, type CaptureHandle,
 } from './capture'
+import { applyCopyScrolls, copyFieldState } from './domSnapshot'
 import type { SurfaceResolution, SurfaceSize } from './surface/surfaceSourceRuntime'
 import { useLatest } from './useLatest'
 import type { ScrollOffsets } from './retainedMove'
@@ -80,29 +81,7 @@ function unsupported(element: Element, selector: string | undefined): string | n
 interface ElementCaptureCopy { element: HTMLElement; size: SurfaceSize; scrolls: ScrollOffsets }
 class UnmeasuredCapture extends Error {}
 class UnsupportedCaptureContent extends Error {}
-/**
- * A clone drops properties that are not attributes: field values, checked
- * state, scroll offsets. Scroll offsets are only recorded, for
- * `applyCopyScrolls` once the clone is attached.
- */
-export function copyFieldState(source: Element, target: Element, scrolls: ScrollOffsets) {
-  if (source instanceof HTMLInputElement && target instanceof HTMLInputElement) {
-    target.value = source.value
-    target.checked = source.checked
-    target.indeterminate = source.indeterminate
-  } else if (source instanceof HTMLTextAreaElement && target instanceof HTMLTextAreaElement) target.value = source.value
-  else if (source instanceof HTMLSelectElement && target instanceof HTMLSelectElement) target.selectedIndex = source.selectedIndex
-  if (source.scrollTop || source.scrollLeft) scrolls.push([target, source.scrollTop, source.scrollLeft])
-}
-
-/**
- * Give an attached copy its original's scroll offsets. Chrome ignores
- * `scrollTop` on an element with no layout box (retainedMove.ts), and the
- * scroll events this causes are not the user's (`restoreScroll`).
- */
-export function applyCopyScrolls(scrolls: ScrollOffsets) {
-  for (const [element, top, left] of scrolls) restoreScroll(element, top, left)
-}
+export { applyCopyScrolls, copyFieldState }
 
 /** Copies only visual state. No React component, media decoder, or custom element is mounted twice. */
 export function copyElementForCapture(element: HTMLElement, exclude?: string): ElementCaptureCopy {

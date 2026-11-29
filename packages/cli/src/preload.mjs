@@ -20,7 +20,16 @@ registerHooks({
       const tsxPath = resolvePath(parentDir, `${specifier}.tsx`)
       if (existsSync(tsxPath)) return nextResolve(pathToFileURL(tsxPath).href, context)
     }
-    return nextResolve(specifier, context)
+    try {
+      return nextResolve(specifier, context)
+    } catch (err) {
+      // Under strict non-hoisted installs (pnpm, nested npm), consumer *.material.ts
+      // files cannot see `typegpu` inside @petepetrash/munari-cli/node_modules.
+      if (specifier === 'typegpu' || specifier.startsWith('typegpu/')) {
+        return nextResolve(specifier, { ...context, parentURL: import.meta.url })
+      }
+      throw err
+    }
   },
 })
 

@@ -586,6 +586,7 @@ function uploadRipples(
   let nr = 0
   for (let k = ripples.length - 1; k >= 0 && nr < MAX_RIPPLES; k--) {
     const rp = ripples[k]
+    if (!rp) continue
     const age = now - rp.t0
     if (age < 0 || age > q.rippleLife) continue
     // The retirement window folds into the amplitude here — one multiply per
@@ -593,9 +594,9 @@ function uploadRipples(
     // describing physics only.
     const fade = rippleRetirement(age, q.rippleLife)
     if (fade <= 0) continue
-    vels[nr].set(rp.vx ?? 0, rp.vy ?? 0)
+    vels[nr]?.set(rp.vx ?? 0, rp.vy ?? 0)
     srcs[nr] = Math.max(rp.src ?? q.rippleSource, 1e-4)
-    slots[nr++].set(rp.x, rp.y, age, rp.amp * q.rippleAmp * fade)
+    slots[nr++]?.set(rp.x, rp.y, age, rp.amp * q.rippleAmp * fade)
   }
   return nr
 }
@@ -616,9 +617,31 @@ function uploadGlows(
     if (ng >= MAX_GLOWS) break
     const age = now - gw.t0
     if (age < 0 || age > q.glowLife) continue
-    slots[ng++].set(gw.x, gw.y, age, gw.amp * q.glowAmp)
+    slots[ng++]?.set(gw.x, gw.y, age, gw.amp * q.glowAmp)
   }
   return ng
+}
+
+function uploadPanelShapes(
+  u: ReturnType<typeof createGlassSdfValues>,
+  blobs: readonly GlassBlob[],
+  rects: readonly GlassRect[],
+): void {
+  const nb = Math.min(blobs.length, MAX_BLOBS)
+  for (let i = 0; i < nb; i++) {
+    const b = blobs[i]
+    if (b) u.blobSlots[i]?.set(b.x, b.y, b.r)
+  }
+  u.blobCount.value = nb
+  const nq = Math.min(rects.length, MAX_RECTS)
+  for (let i = 0; i < nq; i++) {
+    const r = rects[i]
+    if (!r) continue
+    u.rectSlots[i]?.set(r.x, r.y, r.hw, r.hh)
+    // Clamp radius to smaller half-extent so sdRoundRect never inverts when animated.
+    u.rectRadii[i] = Math.min(r.r, Math.min(r.hw, r.hh))
+  }
+  u.rectCount.value = nq
 }
 
 interface GlassSample {
@@ -801,26 +824,7 @@ export function GlassSdfCompositor({
       u.specular.value = q.specular
       u.inkOpacity.value = q.inkOpacity
       u.smooth.value = Math.max(q.smooth, 1e-4)   // smin divides by k
-      const blobs = p.blobs
-      const nb = Math.min(blobs.length, MAX_BLOBS)
-      for (let i = 0; i < nb; i++) {
-        u.blobSlots[i].set(blobs[i].x, blobs[i].y, blobs[i].r)
-      }
-      u.blobCount.value = nb
-      const rects = p.rects
-      const nq = Math.min(rects.length, MAX_RECTS)
-      const rectSlots = u.rectSlots
-      const radii = u.rectRadii
-      for (let i = 0; i < nq; i++) {
-        const r = rects[i]
-        rectSlots[i].set(r.x, r.y, r.hw, r.hh)
-        // A corner radius may never exceed the smaller half extent, or
-        // sdRoundRect stops being a distance and the bezel inverts. Clamping
-        // here rather than in every caller means a rect can be animated from
-        // a wide pane down to a bead without the scene minding the geometry.
-        radii[i] = Math.min(r.r, Math.min(r.hw, r.hh))
-      }
-      u.rectCount.value = nq
+      uploadPanelShapes(u, p.blobs, p.rects)
 
       // Ages, not timestamps: the material gets `now - t0`, so the wave loop
       // reads no clock, and a ripple that has outlived `rippleLife` simply never

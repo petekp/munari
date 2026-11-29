@@ -11,6 +11,17 @@
 // texture, and once an input is focused, native keystrokes type into it with
 // no forwarding needed at all (we just stop the canvas from stealing focus).
 
+import {
+  DEFAULT_POINTER_SAMPLE,
+  type ForwardPointerSample,
+  type PointerMirror,
+  clearSeededActive,
+  hoverRoots,
+  mirrorOf,
+  mirrors,
+  refCounted,
+  releasedSample,
+} from './pointerMirror'
 import { relay } from './relay'
 import { ACTIVE_ATTR, HOVER_ATTR, chainOf, swapChainAttr } from './twins'
 
@@ -158,37 +169,6 @@ const onModalityFocusOut = (e: FocusEvent) => {
   if (el instanceof HTMLElement) el.removeAttribute(POINTER_FOCUS_ATTR)
 }
 
-/**
- * One shared document-level install: the first caller installs, the last
- * release tears down, and a release called twice counts once. `install`
- * returns the teardown.
- */
-function refCounted(install: () => () => void): () => () => void {
-  let refs = 0
-  let teardown: (() => void) | null = null
-  return () => {
-    if (refs++ === 0) teardown = install()
-    let released = false
-    return () => {
-      if (released) return
-      released = true
-      if (--refs === 0) {
-        teardown?.()
-        teardown = null
-      }
-    }
-  }
-}
-
-/**
- * Install the document-level half of the mirror (keydown resets to keyboard;
- * focusin stamps, focusout cleans). Reference-counted: every Surface calls
- * this, one set of listeners serves them all. Returns a release.
- *
- * keydown listens on CAPTURE so a handler that stops propagation (FocusScene
- * claims Tab and arrows at the document) cannot hide a keyboard interaction
- * from the mirror.
- */
 export const trackFocusModality: () => () => void = refCounted(() => {
   document.addEventListener('keydown', onModalityKeydown, true)
   document.addEventListener('focusin', onModalityFocusIn)
@@ -222,59 +202,6 @@ export function notePointerModality(): void {
 // belongs here is WHEN the relay swaps them: mirror before dispatch, clear on
 // departure, and hand the hover twin to the page copy at a landing.
 
-interface PointerMirror {
-  hovered: Element | null
-  active: { target: Element; pointerId: number; button: number } | null
-  /** Last forwarded position, in the source subtree's page coordinates. */
-  at: { x: number; y: number }
-  /** Identity and device data from the latest forwarded native sample. */
-  sample: ForwardPointerSample
-  /** Pending animation frame for the departure moves; 0 when none. */
-  away: number
-}
-
-const mirrors = new WeakMap<HTMLElement, PointerMirror>()
-
-/**
- * The native pointer facts that survive the DOM-to-canvas-to-DOM relay.
- * Passing no sample keeps the historic primary-mouse behavior.
- */
-export interface ForwardPointerSample {
-  readonly pointerId: number
-  readonly pointerType: string
-  readonly isPrimary: boolean
-  readonly button: number
-  readonly buttons: number
-  readonly pressure: number
-  readonly width: number
-  readonly height: number
-  readonly tiltX: number
-  readonly tiltY: number
-  readonly twist: number
-  readonly altKey: boolean
-  readonly ctrlKey: boolean
-  readonly metaKey: boolean
-  readonly shiftKey: boolean
-}
-
-const DEFAULT_POINTER_SAMPLE: ForwardPointerSample = Object.freeze({
-  pointerId: 1,
-  pointerType: 'mouse',
-  isPrimary: true,
-  button: 0,
-  buttons: 0,
-  pressure: 0,
-  width: 1,
-  height: 1,
-  tiltX: 0,
-  tiltY: 0,
-  twist: 0,
-  altKey: false,
-  ctrlKey: false,
-  metaKey: false,
-  shiftKey: false,
-})
-
 function pointerInit(
   sample: ForwardPointerSample,
   x: number,
@@ -305,23 +232,9 @@ function pointerInit(
 }
 
 const clearActive = (root: HTMLElement, mirror: PointerMirror) => {
+  clearSeededActive(root)
   swapChainAttr(root, mirror.active?.target ?? null, null, ACTIVE_ATTR)
   mirror.active = null
-}
-
-const mirrorOf = (root: HTMLElement): PointerMirror => {
-  let m = mirrors.get(root)
-  if (!m) {
-    m = {
-      hovered: null,
-      active: null,
-      at: { x: 0, y: 0 },
-      sample: DEFAULT_POINTER_SAMPLE,
-      away: 0,
-    }
-    mirrors.set(root, m)
-  }
-  return m
 }
 
 /** One pointer event and its mouse compatibility twin, pointer first. */
@@ -400,13 +313,6 @@ function crossBoundary(
     relayPair(el, 'enter', { ...init, bubbles: false, relatedTarget: prev })
   }
 }
-
-// Roots whose mirror is currently hovering — the set a wheel event consults
-// to find which surface (if any) is under the pointer. A WeakMap can't be
-// iterated, and the wheel arrives on the CANVAS with screen coordinates, so
-// the only way back to the parked point is through the mirrors that already
-// know it.
-const hoverRoots = new Set<HTMLElement>()
 
 function updateHover(
   root: HTMLElement,
@@ -767,6 +673,7 @@ export function forwardPointer(
     // Real browsers hover before they press — a down with no prior move
     // (surface just appeared under the cursor) still hovers correctly.
     updateHover(root, target, init)
+    clearSeededActive(root)
     swapChainAttr(root, null, target, ACTIVE_ATTR)
     mirror.active = { target, pointerId: pointer.pointerId, button: pointer.button }
     relayPair(target, 'down', init)
@@ -984,87 +891,6 @@ export const trackDrag: () => () => void = refCounted(() => {
     flushPendingClears()
   }
 })
-
-/**
- * The relay-surviving facts of a native event, as a PLAIN object. A retained
- * PointerEvent spreads to nothing — its properties live on prototype getters
- * — so a sample built by `{...event}` carries `pointerId: undefined`, and
- * forwardPointer's cancel guard then refuses the cancel it was built for.
- * Every sample that will be stored or spread goes through here.
- */
-export function pointerSampleOf(e: PointerEvent): ForwardPointerSample {
-  return {
-    pointerId: e.pointerId,
-    pointerType: e.pointerType,
-    isPrimary: e.isPrimary,
-    button: e.button,
-    buttons: e.buttons,
-    pressure: e.pressure,
-    width: e.width,
-    height: e.height,
-    tiltX: e.tiltX,
-    tiltY: e.tiltY,
-    twist: e.twist,
-    altKey: e.altKey,
-    ctrlKey: e.ctrlKey,
-    metaKey: e.metaKey,
-    shiftKey: e.shiftKey,
-  }
-}
-
-/** `sample` with no button held: the pointer as it is when nothing is pressed. */
-export function releasedSample(sample: ForwardPointerSample): ForwardPointerSample {
-  return { ...sample, button: 0, buttons: 0, pressure: 0 }
-}
-
-/** Where the trusted pointer last was, in viewport coordinates. */
-export interface PointerPlace {
-  readonly x: number
-  readonly y: number
-  readonly sample: ForwardPointerSample
-}
-
-let pointerPlace: PointerPlace | null = null
-
-/**
- * Reference-counted document-capture record of the pointer's last trusted
- * position. It exists for the crossing's arrival burst (decisions.md #33):
- * the flip that gives the canvas input is a protocol event with no pointer
- * event attached, so a presenter re-arming hover under a STILL pointer has
- * no event to read the position from — only this record, written before
- * the flip.
- */
-export const trackPointerPlace: () => () => void = refCounted(() => {
-  const onPoint = (e: PointerEvent) => {
-    if (!e.isTrusted) return
-    pointerPlace = { x: e.clientX, y: e.clientY, sample: pointerSampleOf(e) }
-  }
-  // A pointerout with no relatedTarget is the pointer leaving the
-  // document: a place kept past that would re-arm hover on content the
-  // pointer is no longer over at all.
-  const onOut = (e: PointerEvent) => {
-    if (e.isTrusted && e.relatedTarget === null) pointerPlace = null
-  }
-  // pointerup included: a lift triggered on release flips the hold with
-  // the DOWN as the newest sample otherwise, and its buttons:1 made the
-  // arrival burst read a finished press as still open (2026-08-20).
-  document.addEventListener('pointermove', onPoint, true)
-  document.addEventListener('pointerdown', onPoint, true)
-  document.addEventListener('pointerup', onPoint, true)
-  document.addEventListener('pointerout', onOut, true)
-  return () => {
-    document.removeEventListener('pointermove', onPoint, true)
-    document.removeEventListener('pointerdown', onPoint, true)
-    document.removeEventListener('pointerup', onPoint, true)
-    document.removeEventListener('pointerout', onOut, true)
-    pointerPlace = null
-  }
-})
-
-/** The record `trackPointerPlace` keeps; null before any trusted event. */
-export function lastPointerPlace(): PointerPlace | null {
-  return pointerPlace
-}
 
 /**
  * Parked capture content must never hold the real pointer. A consumer that calls

@@ -15,6 +15,7 @@ import {
   checkNoNativeCaptureWithSnapdom,
   checkNoWebGpuFallback,
 } from './fallbackChecks.mjs'
+import { waitForStudioIdle } from './helpers.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -76,17 +77,6 @@ async function openStudioPage(browser, baseUrl, tab) {
     assert.equal(cap?.drawElementImage, true, `STRICT_CAPABILITY=1 requires HTML-in-canvas support: ${JSON.stringify(cap)}`)
   }
   return { page, errors }
-}
-
-async function waitForStudioIdle(page) {
-  await page.waitForFunction(() => {
-    const s = window.__gpuStudio?.stats?.()
-    return Boolean(s && s.renderCount > 0 && s.workClaims === 0)
-  }, { timeout: 10_000 })
-  await page.evaluate(
-    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
-  )
-  await sleep(200)
 }
 
 async function sampleBoxCenterRgb(page, x, y) {

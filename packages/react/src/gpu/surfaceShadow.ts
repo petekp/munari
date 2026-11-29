@@ -1,23 +1,34 @@
-// Content-less grounded cast shadow for `@petepetrash/munari/gpu` Surfaces —
-// lazily loaded only when `shadow` is passed so non-shadow pages pay zero weight.
+// Grounded cast shadow for `@petepetrash/munari/gpu` Surfaces — lazily loaded
+// only when `shadow` is passed, combining exact CSS `box-shadow` parity at rest
+// with unified elevation crossfade and real deformed-vertex silhouette masks.
 //
-// The law: four card corners transform by the Surface's world pose and project
-// along `keyPos` onto `z = -0.5` behind the card. Parallelogram half-edge vectors
-// keep `(uv * 2 - 1) * quadHalf` exact in CSS px, while `modelWorld[14] = -0.5`
-// sorts the shadow before the card in pass 1 (`depthWrite: false`, premultiplied).
+// The law: corners project onto `z = 0` along the uniform lighting rig's point
+// key (`null` skips cast shadow when key is disabled); `SHADOW_Z = -0.5` sorts
+// the shadow in the depth buffer (`drawOrder: -1`) without leaking 0.5 px into
+// projection geometry. Analytic 2D Gaussian `erf` renders up to 4 CSS layers
+// plus the cast layer, prewarming & delegating deformed cards to `./surfaceSilhouetteShadow`.
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
 import type { SurfaceShadowLayer } from '@munari/core'
 import {
   GPU_BUFFER_USAGE,
+  GPU_COLOR_WRITE_ALL,
+  MAX_SHADOW_LAYERS,
+  SHADOW_UNIFORM_BYTES,
+  SHADOW_WGSL,
+  SHADOW_Z,
+} from './surfaceShadowConstants'
+import type { SilhouetteShadowHandle } from './surfaceSilhouetteShadow'
+import { mat4FromPositionEulerScale, mat4Identity, type Mat4 } from './math'
+import type { ShadowLight } from './webgpu'
+import {
   createPlaneGeometry,
   type GpuDrawItem,
   type GpuGeometry,
   type GpuMaterial,
   type GpuRenderer,
-} from './gpuGeometry'
-import { mat4FromPositionEulerScale, type Mat4 } from './math'
+} from './webgpu'
 import type { SurfacePose } from './surfaceDom'
 
 export interface SurfaceShadowOptions {
@@ -32,106 +43,64 @@ export interface ShadowProjection {
   readonly verts: readonly [number, number, number, number, number, number, number, number]
   readonly cardHalf: readonly [number, number]
   readonly quadHalf: readonly [number, number]
-  readonly sigma: number
   readonly visible: boolean
 }
 
 export interface GpuSurfaceShadowHandle {
   readonly ready: Promise<void>
+  readonly isReady: () => boolean
+  prewarmDeformed(cardMaterial: GpuMaterial | null, cardGeo: GpuGeometry | null): void
   updateDrawItem(params: {
     readonly size: readonly [number, number]
+    readonly viewportSize: readonly [number, number]
+    readonly camera: readonly [number, number, number, number]
     readonly radii: readonly [number, number, number, number]
     readonly shadowLayers?: readonly SurfaceShadowLayer[]
     readonly pose: SurfacePose
-    readonly keyPos: readonly [number, number, number]
+    readonly light: ShadowLight | null
     readonly viewProj: Mat4
     readonly view: GPUTextureView | null
     readonly sampler: GPUSampler
     readonly colorWrite: boolean
-  }): GpuDrawItem | null
+    readonly cardMaterial?: GpuMaterial
+    readonly cardGeo?: GpuGeometry
+    readonly worldMat?: Mat4
+  }): readonly GpuDrawItem[] | null
   updateOptions(options: boolean | SurfaceShadowOptions): void
   dispose(): void
 }
 
-const MAX_SHADOW_LAYERS = 4
-const SHADOW_UNIFORM_BYTES = 176
-const SHADOW_Z = -0.5
-const GPU_COLOR_WRITE_ALL = 0xf
+// Altitude over which CSS box-shadow layers crossfade into the elevated cast shadow.
+const ALT_CROSSFADE_PX = 36
 
-const SHADOW_WGSL = /* wgsl */ `
-struct FrameUniforms {
-  mvp: mat4x4f,
-  modelWorld: mat4x4f,
-  size: vec2f,
-  viewport: vec2f,
-  radii: vec4f,
-  camera: vec4f,
-  keyPos: vec4f,
-  keySize: vec4f,
-  rimDir: vec4f,
-  uvRect: vec4f,
-  _r1: vec4f,
-};
+type SilhouetteModule = typeof import('./surfaceSilhouetteShadow')
+let silhouetteLoadPromise: Promise<SilhouetteModule> | null = null
+let loadedSilhouetteMod: SilhouetteModule | null = null
+let silhouetteLoadFailed = false
+const silhouetteWaiters = new Set<() => void>()
 
-struct ShadowUniforms {
-  radii: vec4f,
-  halfs: vec4f,
-  info: vec4f,
-  layerGeom: array<vec4f, 4>,
-  layerColor: array<vec4f, 4>,
-};
-
-@group(0) @binding(0) var<uniform> frame: FrameUniforms;
-@group(0) @binding(1) var samp: sampler;
-@group(0) @binding(2) var tex: texture_2d<f32>;
-@group(1) @binding(0) var<uniform> u: ShadowUniforms;
-
-struct VsOut {
-  @builtin(position) pos: vec4f,
-  @location(0) uv: vec2f,
-};
-
-@vertex
-fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VsOut {
-  var out: VsOut;
-  out.pos = frame.mvp * vec4f(position, 1.0);
-  out.uv = uv;
-  return out;
-}
-
-fn erfA(x: f32) -> f32 {
-  let a = abs(x);
-  let t = 1.0 / (1.0 + 0.3275911 * a);
-  let poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
-  return sign(x) * (1.0 - poly * exp(-a * a));
-}
-
-@fragment
-fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let baseP = (uv * 2.0 - 1.0) * u.halfs.xy;
-  let layerCount = u32(clamp(u.info.x + 0.5, 0.0, 4.0));
-  var acc = vec4f(0.0);
-  for (var i = 0u; i < layerCount; i = i + 1u) {
-    let g = u.layerGeom[i];
-    let col = u.layerColor[i];
-    let p = baseP - g.xy;
-    let halfC = max(u.halfs.zw + vec2f(g.w), vec2f(1.0));
-    let leftR = select(u.radii.w, u.radii.x, p.y > 0.0);
-    let rightR = select(u.radii.z, u.radii.y, p.y > 0.0);
-    let cornerR = max(select(rightR, leftR, p.x < 0.0), 0.0);
-    let r = min(select(0.0, max(cornerR + g.w, 0.0), cornerR > 0.001), min(halfC.x, halfC.y));
-    let q = abs(p) - halfC + vec2f(r);
-    let sd = min(max(q.x, q.y), 0.0) + length(max(q, vec2f(0.0))) - r;
-    let cov = clamp(0.5 * (1.0 - erfA(sd / max(1.41421356 * g.z, 0.35))), 0.0, 1.0);
-    let a = clamp(cov * col.a, 0.0, 1.0);
-    acc = vec4f(acc.rgb + (1.0 - acc.a) * (col.rgb * a), acc.a + (1.0 - acc.a) * a);
+function requestSilhouetteModule(wake: () => void): SilhouetteModule | null {
+  if (loadedSilhouetteMod || silhouetteLoadFailed) return loadedSilhouetteMod
+  silhouetteWaiters.add(wake)
+  if (!silhouetteLoadPromise) {
+    silhouetteLoadPromise = import('./surfaceSilhouetteShadow').then(
+      (mod) => {
+        loadedSilhouetteMod = mod
+        for (const fn of [...silhouetteWaiters]) fn()
+        silhouetteWaiters.clear()
+        return mod
+      },
+      (err) => {
+        silhouetteLoadPromise = null
+        silhouetteLoadFailed = true
+        for (const fn of [...silhouetteWaiters]) fn()
+        silhouetteWaiters.clear()
+        throw err
+      },
+    )
   }
-  if (acc.a < 0.002) {
-    discard;
-  }
-  return acc;
+  return null
 }
-`
 
 function hexToSrgb(hex: string): readonly [number, number, number] {
   const raw = hex.startsWith('#') ? hex.slice(1).trim() : hex.trim()
@@ -144,7 +113,7 @@ function hexToSrgb(hex: string): readonly [number, number, number] {
 function normalizeOptions(options: boolean | SurfaceShadowOptions) {
   const obj = options === true || options === false ? {} : options
   return {
-    opacity: obj.opacity ?? 0.28,
+    opacity: obj.opacity ?? 0.24,
     blur: Math.max(0.5, obj.blur ?? 14),
     spread: obj.spread ?? 0,
     elevationScale: Math.max(0, obj.elevationScale ?? 0.35),
@@ -152,44 +121,41 @@ function normalizeOptions(options: boolean | SurfaceShadowOptions) {
   }
 }
 
-/** Projects card corners onto the ground plane along `keyPos` and returns parallelogram geometry metrics. */
+function projectCornerZ0(cx: number, cy: number, cz: number, light: ShadowLight): readonly [number, number] {
+  const [kx, ky, kz] = light
+  const t = Math.max(0, cz / Math.max(20, kz - cz))
+  return [cx + t * (cx - kx), cy + t * (cy - ky)]
+}
+
+const WORLD_SCRATCH = new Float32Array(16)
+const CORNERS_X = [-1, 1, 1, -1] as const
+const CORNERS_Y = [1, 1, -1, -1] as const
+
+/** Projects card corners onto `z = 0` along `light` and returns quad metrics sized strictly to `margin`. */
 export function computeShadowProjection(
   size: readonly [number, number],
   pose: SurfacePose,
-  keyPos: readonly [number, number, number],
-  options: { readonly blur: number; readonly spread: number; readonly elevationScale: number },
-  extraMargin = 0,
+  light: ShadowLight | null,
+  margin: number,
 ): ShadowProjection {
   const hw = size[0] * 0.5
   const hh = size[1] * 0.5
-  const altitude = Math.max(0, pose.z)
-  const sigma = Math.max(0.5, options.blur + altitude * options.elevationScale)
-  const margin = Math.max(4, sigma * 3 + Math.max(0, options.spread), extraMargin)
+  const pad = Math.max(4, margin)
 
   if (Math.abs(pose.z) <= 0.01 && Math.abs(pose.rx ?? 0) < 1e-4 && Math.abs(pose.ry ?? 0) < 1e-4 && Math.abs(pose.rz ?? 0) < 1e-4) {
     const shw = hw * Math.abs(pose.sx ?? 1)
     const shh = hh * Math.abs(pose.sy ?? 1)
-    const qhx = shw + margin
-    const qhy = shh + margin
+    const qhx = shw + pad
+    const qhy = shh + pad
     return {
-      verts: [
-        pose.x - qhx,
-        pose.y + qhy,
-        pose.x + qhx,
-        pose.y + qhy,
-        pose.x - qhx,
-        pose.y - qhy,
-        pose.x + qhx,
-        pose.y - qhy,
-      ],
+      verts: [pose.x - qhx, pose.y + qhy, pose.x + qhx, pose.y + qhy, pose.x - qhx, pose.y - qhy, pose.x + qhx, pose.y - qhy],
       cardHalf: [shw, shh],
       quadHalf: [qhx, qhy],
-      sigma,
       visible: true,
     }
   }
 
-  const world = new Float32Array(16)
+  const key = light ?? [pose.x, pose.y, 1000]
   mat4FromPositionEulerScale(
     pose.x,
     pose.y,
@@ -200,26 +166,22 @@ export function computeShadowProjection(
     pose.sx ?? 1,
     pose.sy ?? 1,
     pose.sz ?? 1,
-    world,
+    WORLD_SCRATCH,
   )
-  const lx = [-hw, hw, hw, -hw] as const
-  const ly = [hh, hh, -hh, -hh] as const
   const px = [0, 0, 0, 0]
   const py = [0, 0, 0, 0]
-  const [kx, ky, kz] = keyPos
   let maxCz = -Infinity
 
   for (let i = 0; i < 4; i++) {
-    const x = lx[i]!
-    const y = ly[i]!
-    const cx = world[0]! * x + world[4]! * y + world[12]!
-    const cy = world[1]! * x + world[5]! * y + world[13]!
-    const cz = world[2]! * x + world[6]! * y + world[14]!
+    const x = CORNERS_X[i]! * hw
+    const y = CORNERS_Y[i]! * hh
+    const cx = WORLD_SCRATCH[0]! * x + WORLD_SCRATCH[4]! * y + WORLD_SCRATCH[12]!
+    const cy = WORLD_SCRATCH[1]! * x + WORLD_SCRATCH[5]! * y + WORLD_SCRATCH[13]!
+    const cz = WORLD_SCRATCH[2]! * x + WORLD_SCRATCH[6]! * y + WORLD_SCRATCH[14]!
     if (cz > maxCz) maxCz = cz
-    const denom = Math.max(20, kz - cz)
-    const t = Math.max(0, (cz - SHADOW_Z) / denom)
-    px[i] = cx + t * (cx - kx)
-    py[i] = cy + t * (cy - ky)
+    const [gx, gy] = projectCornerZ0(cx, cy, cz, key)
+    px[i] = gx
+    py[i] = gy
   }
 
   const fcx = (px[0]! + px[1]! + px[2]! + px[3]!) * 0.25
@@ -230,63 +192,107 @@ export function computeShadowProjection(
   let evy = (py[0]! + py[1]! - py[3]! - py[2]!) * 0.25
   const lu = Math.max(Math.hypot(eux, euy), 1e-3)
   const lv = Math.max(Math.hypot(evx, evy), 1e-3)
-  eux /= lu
-  euy /= lu
-  evx /= lv
-  evy /= lv
+  eux /= lu; euy /= lu
+  evx /= lv; evy /= lv
 
-  const qhx = lu + margin
-  const qhy = lv + margin
-
+  const qhx = lu + pad
+  const qhy = lv + pad
   return {
     verts: [
-      fcx - eux * qhx + evx * qhy,
-      fcy - euy * qhx + evy * qhy,
-      fcx + eux * qhx + evx * qhy,
-      fcy + euy * qhx + evy * qhy,
-      fcx - eux * qhx - evx * qhy,
-      fcy - euy * qhx - evy * qhy,
-      fcx + eux * qhx - evx * qhy,
-      fcy + euy * qhx - evy * qhy,
+      fcx - eux * qhx + evx * qhy, fcy - euy * qhx + evy * qhy,
+      fcx + eux * qhx + evx * qhy, fcy + euy * qhx + evy * qhy,
+      fcx - eux * qhx - evx * qhy, fcy - euy * qhx - evy * qhy,
+      fcx + eux * qhx - evx * qhy, fcy + euy * qhx - evy * qhy,
     ],
     cardHalf: [lu, lv],
     quadHalf: [qhx, qhy],
-    sigma,
     visible: maxCz > SHADOW_Z,
   }
+}
+
+function floatsDiffer(a: Float32Array, b: Float32Array, len: number, eps = 1e-3): boolean {
+  for (let i = 0; i < len; i++) {
+    if (Math.abs(a[i]! - b[i]!) > eps) return true
+  }
+  return false
+}
+
+function fillLayerArrays(
+  uniformScratch: Float32Array,
+  cssLayers: readonly SurfaceShadowLayer[],
+  cssWeight: number,
+  alt: number,
+  hasSilhouette: boolean,
+  castAlpha: number,
+  castSigma: number,
+  opts: ReturnType<typeof normalizeOptions>,
+) {
+  uniformScratch.fill(0)
+  let maxReach = 0
+  let layerCount = 0
+  const pushLayer = (ox: number, oy: number, sigma: number, spread: number, r: number, g: number, b: number, a: number) => {
+    if (layerCount >= MAX_SHADOW_LAYERS || a <= 0.002) return
+    const gOff = 12 + layerCount * 4
+    const cOff = 12 + MAX_SHADOW_LAYERS * 4 + layerCount * 4
+    uniformScratch[gOff] = ox; uniformScratch[gOff + 1] = oy; uniformScratch[gOff + 2] = sigma; uniformScratch[gOff + 3] = spread
+    uniformScratch[cOff] = r; uniformScratch[cOff + 1] = g; uniformScratch[cOff + 2] = b; uniformScratch[cOff + 3] = a
+    maxReach = Math.max(maxReach, Math.hypot(ox, oy) + 3 * sigma + Math.max(0, spread))
+    layerCount += 1
+  }
+
+  if (cssWeight > 0.002) {
+    const maxCss = !hasSilhouette && castAlpha > 0.002 ? MAX_SHADOW_LAYERS - 1 : MAX_SHADOW_LAYERS
+    for (let i = 0; i < cssLayers.length && i < maxCss; i++) {
+      const l = cssLayers[i]!
+      const sigma = Math.max(0.25, l.blur * 0.5 + 0.17 * alt)
+      const spread = l.spread / (1 + alt / 140)
+      pushLayer(l.x, -l.y, sigma, spread, l.color[0], l.color[1], l.color[2], l.color[3] * cssWeight)
+    }
+  }
+  if (!hasSilhouette && castAlpha > 0.002) {
+    pushLayer(0, 0, castSigma, opts.spread, opts.color[0], opts.color[1], opts.color[2], castAlpha)
+  }
+  return { layerCount, maxReach }
 }
 
 /** Creates a lazily loaded grounded shadow draw-item builder for one `Surface`. */
 export function createGpuSurfaceShadow(
   renderer: GpuRenderer,
   initialOptions: boolean | SurfaceShadowOptions,
+  invalidate: () => void = () => {},
 ): GpuSurfaceShadowHandle {
   let opts = normalizeOptions(initialOptions)
   let disposed = false
   let readyState = false
+  let silhouetteHandle: SilhouetteShadowHandle | null = null
+  let prewarmMat: GpuMaterial | null = null
+  let prewarmGeo: GpuGeometry | null = null
   const geo: GpuGeometry = createPlaneGeometry(renderer.device, 2, 2, 1, 1)
   const uniformBuf = renderer.device.createBuffer({
     size: SHADOW_UNIFORM_BYTES,
     usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST,
   })
   const uniformScratch = new Float32Array(SHADOW_UNIFORM_BYTES / 4)
+  const prevUniforms = new Float32Array(SHADOW_UNIFORM_BYTES / 4)
+  const nextGeoVerts = new Float32Array(8)
+  const prevGeoVerts = new Float32Array(8)
+  let hasUploadedUni = false
+  let hasUploadedGeo = false
   const customBg = renderer.device.createBindGroup({
     layout: renderer.customBindGroupLayout,
     entries: [{ binding: 0, resource: { buffer: uniformBuf } }],
   })
   const customBgs: readonly GPUBindGroup[] = [customBg]
-  const shadowWorld = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, SHADOW_Z, 1])
+  const shadowWorld = mat4Identity()
 
   let colorPipe: GPURenderPipeline | null = null
-  let warmPipe: GPURenderPipeline | null = null
   const ready = renderer
     .getOrCreatePipelines('munari:surface-shadow', async () => {
       const module = renderer.device.createShaderModule({ label: 'munari-surface-shadow', code: SHADOW_WGSL })
-      const layout = renderer.device.createPipelineLayout({
-        bindGroupLayouts: [renderer.surfaceBindGroupLayout, renderer.customBindGroupLayout],
-      })
-      const baseDesc = (writeMask: number): GPURenderPipelineDescriptor => ({
-        layout,
+      const pipe = await renderer.device.createRenderPipelineAsync({
+        layout: renderer.device.createPipelineLayout({
+          bindGroupLayouts: [renderer.surfaceBindGroupLayout, renderer.customBindGroupLayout],
+        }),
         vertex: {
           module,
           entryPoint: 'vsMain',
@@ -301,7 +307,7 @@ export function createGpuSurfaceShadow(
           targets: [
             {
               format: renderer.format,
-              writeMask,
+              writeMask: GPU_COLOR_WRITE_ALL,
               blend: {
                 color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
                 alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
@@ -312,24 +318,26 @@ export function createGpuSurfaceShadow(
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
       })
-      const [color, warm] = await Promise.all([
-        renderer.device.createRenderPipelineAsync(baseDesc(GPU_COLOR_WRITE_ALL)),
-        renderer.device.createRenderPipelineAsync(baseDesc(0)),
-      ])
-      return { color, warm }
+      return { color: pipe, warm: pipe }
     })
-    .then((pipes) => {
-      if (disposed) return
-      colorPipe = pipes.color
-      warmPipe = pipes.warm
-      readyState = true
-    })
+    .then(
+      (pipes) => {
+        if (disposed) return
+        colorPipe = pipes.color
+        readyState = true
+        invalidate()
+      },
+      () => {
+        if (!disposed) {
+          readyState = true
+          invalidate()
+        }
+      },
+    )
 
   let lastView: GPUTextureView | null = null
   let lastSampler: GPUSampler | null = null
   let cachedBg: GPUBindGroup | null = null
-  let lastGeoSig = ''
-  let lastUniSig = ''
 
   const shadowMat: GpuMaterial = {
     ready,
@@ -354,92 +362,116 @@ export function createGpuSurfaceShadow(
       return cachedBg
     },
     extraBindGroups: () => customBgs,
-    pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
+    pipelineFor: (colorWrite) => (colorWrite ? colorPipe : null),
     dispose() {
       disposed = true
+      silhouetteWaiters.delete(invalidate)
+      silhouetteHandle?.dispose()
+      silhouetteHandle = null
       geo.dispose()
       uniformBuf.destroy()
       cachedBg = null
     },
   }
 
+  const ensureSilhouetteHandle = (cardMaterial: GpuMaterial | null, cardGeo: GpuGeometry | null) => {
+    const deformed = Boolean(cardMaterial?.deformsVertices || cardGeo?.deformed)
+    if (!deformed || silhouetteLoadFailed) return null
+    const mod = requestSilhouetteModule(() => {
+      if (!disposed && !silhouetteHandle && loadedSilhouetteMod) {
+        silhouetteHandle = loadedSilhouetteMod.createSilhouetteShadow(renderer, invalidate)
+        silhouetteHandle.prewarm(prewarmMat, prewarmGeo)
+      }
+      invalidate()
+    })
+    if (!mod) return null
+    silhouetteHandle ??= mod.createSilhouetteShadow(renderer, invalidate)
+    silhouetteHandle.prewarm(cardMaterial, cardGeo)
+    return silhouetteHandle
+  }
+
+  const uploadShadowQuad = (proj: ShadowProjection, radii: readonly [number, number, number, number], layerCount: number) => {
+    for (let i = 0; i < 8; i++) nextGeoVerts[i] = proj.verts[i]!
+    if (!hasUploadedGeo || floatsDiffer(nextGeoVerts, prevGeoVerts, 8)) {
+      hasUploadedGeo = true
+      prevGeoVerts.set(nextGeoVerts)
+      for (let i = 0; i < 4; i++) {
+        geo.positions[i * 3] = nextGeoVerts[i * 2]!
+        geo.positions[i * 3 + 1] = nextGeoVerts[i * 2 + 1]!
+        geo.positions[i * 3 + 2] = SHADOW_Z
+      }
+      geo.updatePositions()
+    }
+    uniformScratch.set(radii, 0)
+    uniformScratch[4] = proj.quadHalf[0]; uniformScratch[5] = proj.quadHalf[1]
+    uniformScratch[6] = proj.cardHalf[0]; uniformScratch[7] = proj.cardHalf[1]
+    uniformScratch[8] = layerCount
+    if (!hasUploadedUni || floatsDiffer(uniformScratch, prevUniforms, SHADOW_UNIFORM_BYTES / 4, 5e-4)) {
+      hasUploadedUni = true
+      prevUniforms.set(uniformScratch)
+      renderer.device.queue.writeBuffer(uniformBuf, 0, uniformScratch)
+    }
+  }
+
   return {
     ready,
+    prewarmDeformed(cardMaterial, cardGeo) {
+      prewarmMat = cardMaterial
+      prewarmGeo = cardGeo
+      ensureSilhouetteHandle(cardMaterial, cardGeo)
+    },
+    isReady() {
+      if (!readyState) return false
+      const deformed = Boolean(prewarmMat?.deformsVertices || prewarmGeo?.deformed)
+      if (!deformed || silhouetteLoadFailed) return true
+      const handle = ensureSilhouetteHandle(prewarmMat, prewarmGeo)
+      if (!handle || !handle.isReady()) return false
+      if (prewarmMat?.getShadowMaskPipeline && !prewarmMat.getShadowMaskPipeline(invalidate)) return false
+      return true
+    },
     updateOptions(nextOptions) {
       opts = normalizeOptions(nextOptions)
-      lastUniSig = ''
+      hasUploadedUni = false
     },
     updateDrawItem(params) {
-      if (disposed || !readyState || !params.view) return null
+      if (disposed || !readyState || !params.view || !params.colorWrite) return null
       const alt = Math.max(0, params.pose.z)
-      const t = Math.min(1, alt / 20)
+      const t = Math.min(1, alt / ALT_CROSSFADE_PX)
       const elevFade = t * t * (3 - 2 * t)
-      const castAlpha = opts.opacity * elevFade
       const cssLayers = params.shadowLayers ?? []
-      const geomVals: number[] = []
-      const colVals: number[] = []
-      let maxReach = 0
-      let layerCount = 0
+      const cssWeight = cssLayers.length > 0 ? 1 - elevFade : 0
+      const castAlpha = params.light ? opts.opacity * elevFade : 0
+      const castSigma = Math.max(0.5, opts.blur + alt * opts.elevationScale)
 
-      const pushLayer = (ox: number, oy: number, sigma: number, spread: number, r: number, g: number, b: number, a: number) => {
-        if (layerCount >= MAX_SHADOW_LAYERS || a <= 0.002) return
-        geomVals.push(ox, oy, sigma, spread)
-        colVals.push(r, g, b, a)
-        maxReach = Math.max(maxReach, Math.hypot(ox, oy) + 3 * sigma + Math.max(0, spread))
-        layerCount += 1
-      }
-
-      const maxCss = castAlpha > 0.002 ? MAX_SHADOW_LAYERS - 1 : MAX_SHADOW_LAYERS
-      for (let i = 0; i < cssLayers.length && i < maxCss; i++) {
-        const l = cssLayers[i]!
-        const sigma = Math.max(0.25, l.blur * 0.5 + 0.17 * alt)
-        const spread = l.spread / (1 + alt / 140)
-        const alpha = l.color[3] / (1 + alt / 210)
-        pushLayer(l.x, -l.y, sigma, spread, l.color[0], l.color[1], l.color[2], alpha)
-      }
-      if (castAlpha > 0.002) {
-        const castSigma = Math.max(0.5, opts.blur + alt * opts.elevationScale)
-        pushLayer(0, 0, castSigma, opts.spread, opts.color[0], opts.color[1], opts.color[2], castAlpha)
-      }
-      if (layerCount === 0) return null
-
-      const proj = computeShadowProjection(params.size, params.pose, params.keyPos, opts, maxReach)
-      if (!proj.visible) return null
-      const geoSig = proj.verts.map((v) => v.toFixed(3)).join(',')
-      if (geoSig !== lastGeoSig) {
-        lastGeoSig = geoSig
-        for (let i = 0; i < 4; i++) {
-          geo.positions[i * 3] = proj.verts[i * 2]!
-          geo.positions[i * 3 + 1] = proj.verts[i * 2 + 1]!
-          geo.positions[i * 3 + 2] = SHADOW_Z
+      let silhouetteItem: GpuDrawItem | null = null
+      const { cardGeo, cardMaterial, worldMat, light } = params
+      if (light && castAlpha > 0.002 && cardGeo && cardMaterial && worldMat) {
+        const handle = ensureSilhouetteHandle(cardMaterial, cardGeo)
+        if (handle) {
+          silhouetteItem = handle.updateDrawItem({
+            cardMaterial, cardGeo, worldMat, size: params.size, viewportSize: params.viewportSize,
+            camera: params.camera, radii: params.radii, light, sigma: castSigma, color: opts.color,
+            alpha: castAlpha, viewProj: params.viewProj, cardView: params.view,
+            cardSampler: params.sampler, colorWrite: params.colorWrite,
+          })
         }
-        geo.updatePositions()
       }
-      const uniSig = `${params.radii.join(',')}|${proj.quadHalf[0].toFixed(2)},${proj.quadHalf[1].toFixed(2)}|${layerCount}|${geomVals.map((v) => v.toFixed(2)).join(',')}|${colVals.map((v) => v.toFixed(3)).join(',')}`
-      if (uniSig !== lastUniSig) {
-        lastUniSig = uniSig
-        uniformScratch.fill(0)
-        uniformScratch.set(params.radii, 0)
-        uniformScratch[4] = proj.quadHalf[0]
-        uniformScratch[5] = proj.quadHalf[1]
-        uniformScratch[6] = proj.cardHalf[0]
-        uniformScratch[7] = proj.cardHalf[1]
-        uniformScratch[8] = layerCount
-        uniformScratch.set(geomVals, 12)
-        uniformScratch.set(colVals, 28)
-        renderer.device.queue.writeBuffer(uniformBuf, 0, uniformScratch)
+
+      const { layerCount, maxReach } = fillLayerArrays(
+        uniformScratch, cssLayers, cssWeight, alt, Boolean(silhouetteItem), castAlpha, castSigma, opts,
+      )
+      const items: GpuDrawItem[] = []
+      const proj = layerCount > 0 ? computeShadowProjection(params.size, params.pose, light, maxReach) : null
+      if (proj?.visible) {
+        uploadShadowQuad(proj, params.radii, layerCount)
+        items.push({
+          geometry: geo, material: shadowMat, view: params.view, sampler: params.sampler,
+          modelWorld: shadowWorld, mvp: params.viewProj, size: params.size, radii: params.radii,
+          colorWrite: params.colorWrite, drawOrder: -1,
+        })
       }
-      return {
-        geometry: geo,
-        material: shadowMat,
-        view: params.view,
-        sampler: params.sampler,
-        modelWorld: shadowWorld,
-        mvp: params.viewProj,
-        size: params.size,
-        radii: params.radii,
-        colorWrite: params.colorWrite,
-      }
+      if (silhouetteItem) items.push(silhouetteItem)
+      return items.length > 0 ? items : null
     },
     dispose() {
       shadowMat.dispose()

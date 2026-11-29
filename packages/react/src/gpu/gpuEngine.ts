@@ -14,7 +14,14 @@ import { isFinishMaterial, isManifestMaterial, type FinishModule } from './surfa
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer } from './webgpu'
 
 export { createManifestDriver } from './manifest'
-export { bridgeHoverAtLastPointer, installPointerGate } from './gpuPointerGate'
+export { clearCaptureHover, enterCaptureHover, installPointerGate, leaveCaptureToPage } from './gpuPointerGate'
+export {
+  advanceAndTickSurface,
+  populateSurfaceGpuSlots,
+  resolveSurfaceFactory,
+  syncSurfaceGeometrySize,
+  syncSurfaceShadowHandle,
+} from './surfaceTick'
 export {
   createGpuRenderer,
   createGpuSurfaceTexture,
@@ -22,6 +29,7 @@ export {
   deformGpuGeometry,
   resolveFrameContext,
   resolveKeyPos,
+  resolveShadowLight,
 } from './webgpu'
 
 export interface ActiveMaterialSlot {
@@ -91,6 +99,9 @@ function createSwappingMaterial<TUniforms>(
     get needsBackdrop() {
       return active.needsBackdrop
     },
+    get deformsVertices() {
+      return active.deformsVertices
+    },
     get extraLocations() {
       return active.extraLocations
     },
@@ -105,6 +116,7 @@ function createSwappingMaterial<TUniforms>(
     ensureBindGroup: (view, sampler) => active.ensureBindGroup(view, sampler),
     extraBindGroups: () => active.extraBindGroups?.() ?? [],
     pipelineFor: (colorWrite) => active.pipelineFor(colorWrite),
+    getShadowMaskPipeline: (onReady?: () => void) => active.getShadowMaskPipeline?.(onReady) ?? null,
     updateFrameUniforms: (mvp, modelWorld, size, radii) => active.updateFrameUniforms(mvp, modelWorld, size, radii),
     dispose() {
       disposed = true

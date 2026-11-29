@@ -5,24 +5,36 @@
 
 import {
   crossingDraws,
+  crossingFrame,
   crossingProgress,
+  presentationRoute,
+  readinessProve,
+  readinessSettled,
+  surfaceEpochCurrent,
   type CrossingState,
   type DomTextureSource,
   type SurfaceChrome,
+  type SurfaceIdentity,
+  type SurfaceReadiness,
 } from '@munari/core'
 import {
   applyPixelSnap,
   buildWorldAndMvp,
   computeBasePose,
+  computeBleedUvRect,
   isManifestMaterial,
   snapSurfacePose,
+  syncUploadIfNeeded,
+  type FinishModule,
   type ShadowModule,
   type SurfaceFrameContext,
   type SurfacePose,
   type SurfacePresentation,
 } from './surfaceDom'
+import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
+import type { SurfaceGpuState } from './surfaceResources'
 import type { Mat4 } from './math'
-import type { ViewportState } from './host'
+import type { HostInternal, RegisteredSurface, ViewportState } from './host'
 import type { ManifestDriver, MaterialManifest } from './manifest'
 import type { GpuEngine } from './gpuEngine'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
@@ -36,6 +48,9 @@ import type {
   GpuRenderer,
   GpuSurfaceTexture,
 } from './webgpu'
+
+// Wait ceiling for fresh capture after a lift request (`decisions.md #65`).
+export const CURRENT_CAPTURE_WAIT_MS = 500
 
 export interface GeoMeta {
   readonly w: number
@@ -102,7 +117,7 @@ export function syncSurfaceShadowHandle(
     invalidate()
     return current
   }
-  const nextShadow = shadowMod.createGpuSurfaceShadow(renderer, shadow)
+  const nextShadow = shadowMod.createGpuSurfaceShadow(renderer, shadow, invalidate)
   void nextShadow.ready.then(invalidate, () => {})
   return nextShadow
 }
@@ -131,13 +146,14 @@ export interface SurfaceTickInput<TUniforms> {
   readonly setPose: (pose: SurfacePose) => void
   readonly worldMat: Mat4
   readonly invWorldMat: Mat4
-  readonly engine: Pick<GpuEngine, 'deformGpuGeometry' | 'resolveKeyPos'>
+  readonly engine: Pick<GpuEngine, 'deformGpuGeometry' | 'resolveShadowLight'>
   readonly onFrame?: (ctx: SurfaceFrameContext<TUniforms>) => boolean | void
   readonly setFrameClaim: (active: boolean) => void
+  readonly deformedRef?: { current: boolean }
   readonly onPassComplete: (receipt: GpuPassReceipt) => void
 }
 
-/** Runs one WebGPU Surface tick and returns one or two draw items (optional grounded shadow + card). */
+/** Runs one WebGPU Surface tick and returns one or more draw items (optional shadows + card). */
 export function runSurfaceTick<TUniforms>(
   input: SurfaceTickInput<TUniforms>,
 ): GpuDrawItem | readonly GpuDrawItem[] {
@@ -175,6 +191,7 @@ export function runSurfaceTick<TUniforms>(
   let nextPose = placement === 'match-dom' ? basePose : pose
   if (placement === 'match-dom') setPose(nextPose)
   let wrotePoseThisFrame = false
+  let deformedThisFrame = false
 
   const progress = crossing.ramp
   const easedProgress = crossingProgress(progress)
@@ -201,18 +218,25 @@ export function runSurfaceTick<TUniforms>(
       setPose(p)
     },
     snapPose: (x, y, mag) => snapSurfacePose(x, y, size, viewport, src, mag),
-    deform: (place) => input.engine.deformGpuGeometry(geo, size, place),
+    deform: (place) => {
+      deformedThisFrame = true
+      input.engine.deformGpuGeometry(geo, size, place)
+    },
     setExtraAttribute: (slot, data) => geo.setExtraAttribute(slot, data),
     setUniforms: (values) => {
       if (isManifestMaterial<TUniforms>(mat)) mat.setUniforms(values)
     },
     setCustomUniforms: (data) => mat.writeCustomUniforms(data),
   })
+  if (input.deformedRef) {
+    input.deformedRef.current = deformedThisFrame || Boolean(mat.deformsVertices)
+  }
   setFrameClaim(keepGoing === true)
 
   const poseToDraw = applyPixelSnap(nextPose, pixelSnap, size, viewport, src)
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
-  const colorWrite = ready && (crossing.phase !== 'lifting' || mat.isReady())
+  // Stage-1 'lifting' stays write-free (`decisions.md #29`); 'gl'/'landing' write color.
+  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady()
   const view = tex.view(viewFmt)
 
   const cardItem: GpuDrawItem = {
@@ -229,32 +253,252 @@ export function runSurfaceTick<TUniforms>(
     onPassComplete,
   }
 
-  if (shadow && !crossingDraws(crossing.phase).page) {
-    const keyPos = input.engine.resolveKeyPos(viewport, lighting)
-    const shadowItem = shadow.updateDrawItem({
+  if (shadow && crossing.phase !== 'lifting' && !crossingDraws(crossing.phase).page) {
+    const light = input.engine.resolveShadowLight(viewport, lighting)
+    const shadowItems = shadow.updateDrawItem({
       size,
+      viewportSize: [viewport.width, viewport.height],
+      camera: [viewport.cameraZ, viewport.dpr, elapsedMs * 0.001, dtMs * 0.001],
       radii: chrome.radii,
       shadowLayers: chrome.shadow,
       pose: poseToDraw,
-      keyPos,
+      light,
       viewProj: viewport.viewProj,
       view,
       sampler: tex.sampler,
       colorWrite,
+      cardMaterial: mat,
+      cardGeo: geo,
+      worldMat,
     })
-    if (shadowItem) return [shadowItem, cardItem]
+    if (shadowItems && shadowItems.length > 0) return [...shadowItems, cardItem]
   }
   return cardItem
 }
 
-/** Whether a WebGPU Surface still needs a demand-loop work claim on its host. */
-export function needsSurfaceWorkClaim(
-  crossing: CrossingState,
-  extraUploads: number,
-  mat: GpuMaterial | null,
-): boolean {
-  const drawsGl = crossingDraws(crossing.phase).gl
-  const moving = crossing.phase === 'lifting' || crossing.phase === 'landing' || (crossing.phase === 'gl' && crossing.ramp < 1)
-  const busy = drawsGl && Boolean(mat && (!mat.isReady() || mat.isPending?.()))
-  return moving || (drawsGl && extraUploads > 0) || busy
+/** Lazily allocates texture, geometry, shadow, and material slots once `GpuRenderer` is active. */
+export function populateSurfaceGpuSlots<TUniforms>(params: {
+  readonly state: SurfaceGpuState<TUniforms>
+  readonly renderer: GpuRenderer
+  readonly engine: GpuEngine
+  readonly size: readonly [number, number]
+  readonly segments: readonly [number, number]
+  readonly bleed: readonly [number, number]
+  readonly shadow: boolean | SurfaceShadowOptions | undefined
+  readonly shadowMod: ShadowModule | null
+  readonly finish: SurfaceFinish | undefined
+  readonly finishMod: FinishModule | null
+  readonly materialFactory: GpuMaterialFactory | undefined
+  readonly materialProp: MaterialManifest<TUniforms> | undefined
+  readonly uniforms: TUniforms | undefined
+  readonly invalidate: () => void
+  readonly onReadyChange: () => void
+}): void {
+  const { state, renderer, engine, size, segments, bleed, invalidate, onReadyChange } = params
+  if (state.tex) return
+  const [w, h] = size
+  const [sx, sy] = segments
+  const [bx, by] = bleed
+  state.tex = engine.createGpuSurfaceTexture(renderer)
+  state.geo = engine.createPlaneGeometry(renderer.device, w, h, sx, sy, bx, by)
+  state.geoMeta = { w, h, sx, sy, bx, by }
+  if (!state.mat) {
+    const cacheBox = { current: state.manifestCache }
+    const factory = resolveSurfaceFactory(engine, params.materialFactory, params.materialProp, cacheBox)
+    state.manifestCache = cacheBox.current
+    state.mat = engine.buildSurfaceMaterial(renderer, params.finish, params.finishMod, factory, invalidate)
+    state.activeMat = state.mat ? { isFinish: Boolean(params.finish), factory } : null
+    if (state.mat) {
+      if (params.uniforms !== undefined && isManifestMaterial<TUniforms>(state.mat)) {
+        state.mat.setUniforms(params.uniforms)
+      }
+      void state.mat.ready.then(() => {
+        state.shadow?.prewarmDeformed(state.mat, state.geo)
+        onReadyChange()
+      }, onReadyChange)
+    }
+  }
+  if (!state.shadow && params.shadow && params.shadowMod) {
+    state.shadow = params.shadowMod.createGpuSurfaceShadow(renderer, params.shadow, onReadyChange)
+    state.shadow.prewarmDeformed(state.mat, state.geo)
+    void state.shadow.ready.then(onReadyChange, onReadyChange)
+  } else {
+    state.shadow?.prewarmDeformed(state.mat, state.geo)
+  }
+  state.upload.lastPaint = -1
+}
+
+function stepCrossingAtFrameStart(params: {
+  readonly crossing: CrossingState
+  readonly readiness: SurfaceReadiness
+  readonly mat: GpuMaterial
+  readonly tex: GpuSurfaceTexture
+  readonly hasShadow: boolean
+  readonly shadow: { readonly isReady: () => boolean } | null
+  readonly askRead: number
+  readonly dtMs: number
+}): CrossingState {
+  const { crossing, readiness, mat, tex, hasShadow, shadow, askRead, dtMs } = params
+  if (crossing.phase === 'lifting') {
+    const shadowReady = !hasShadow || Boolean(shadow?.isReady()) || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
+    const warmed = readinessSettled(readiness) && mat.isReady() && tex.uploaded() && shadowReady
+    const contentCurrent = crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS || tex.uploadedRead() >= askRead
+    return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, dtMs)
+  }
+  if (crossing.phase === 'gl' || crossing.phase === 'landing') {
+    return crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, dtMs)
+  }
+  return crossing
+}
+
+function recordPassEvidence(params: {
+  readonly receipt: GpuPassReceipt
+  readonly tex: GpuSurfaceTexture
+  readonly identity: SurfaceIdentity
+  readonly acquiredEpoch: number
+  readonly presenterKey: string
+  readonly crossing: CrossingState
+  readonly readiness: SurfaceReadiness
+}): { readonly readiness: SurfaceReadiness; readonly releasePageHold: boolean } | null {
+  if (!params.tex.uploaded()) return null
+  const route = presentationRoute(
+    {
+      defaultFramebuffer: true,
+      colorWrite: params.receipt.colorWritten,
+      depthWrite: false,
+      stencilWrite: false,
+      drawable: params.receipt.triangles > 0,
+    },
+    true,
+  )
+  if (route === 'empty') return null
+  if (!surfaceEpochCurrent(params.identity, params.acquiredEpoch)) return null
+  const nextReadiness = readinessProve(params.readiness, params.presenterKey, params.readiness.lifetime)
+  const releasePageHold = route === 'now' && params.crossing.phase === 'gl'
+  return { readiness: nextReadiness, releasePageHold }
+}
+
+/** Runs per-Surface crossing step, readiness proof, and GPU draw-item generation inside `Surface.tick`. */
+export function advanceAndTickSurface<TUniforms>(params: {
+  readonly dtMs: number
+  readonly elapsedMs: number
+  readonly viewport: ViewportState
+  readonly src: DomTextureSource
+  readonly g: SurfaceGpuState<TUniforms>
+  readonly resolution: 'auto' | 'max' | number
+  readonly liveRoot: HTMLDivElement | null
+  readonly pageEl: HTMLDivElement | null
+  readonly size: readonly [number, number]
+  readonly bleed: readonly [number, number]
+  readonly placement: 'match-dom' | 'manual'
+  readonly pixelSnap: boolean
+  readonly lighting: SurfaceLighting
+  readonly viewFmt: 'rgba8unorm' | 'rgba8unorm-srgb'
+  readonly hasShadow: boolean
+  readonly askRead: number
+  readonly acquiredEpoch: number
+  readonly surfaceId: string
+  readonly inSceneRef: { readonly current: boolean }
+  readonly mountedRef: { readonly current: boolean }
+  readonly crossingRef: { current: CrossingState }
+  readonly pageHeldRef: { current: boolean }
+  readonly identityRef: { readonly current: SurfaceIdentity }
+  readonly readinessRef: { current: SurfaceReadiness }
+  readonly presentedRef: { readonly current: SurfacePresentation }
+  readonly poseRef: { current: SurfacePose }
+  readonly worldMat: Mat4
+  readonly invWorldMat: Mat4
+  readonly deformedRef?: { current: boolean }
+  readonly engine: GpuEngine
+  readonly internal: HostInternal
+  readonly onFrame?: (ctx: SurfaceFrameContext<TUniforms>) => boolean | void
+  readonly syncDomHold: () => void
+  readonly reconcileWorkClaim: () => void
+  readonly setFrameClaim: (active: boolean) => void
+  readonly teardownResources: () => void
+}): ReturnType<RegisteredSurface['tick']> {
+  const { g, src, crossingRef, readinessRef } = params
+  const { tex, geo, mat } = g
+  if (!tex || !geo || !mat) {
+    params.setFrameClaim(false)
+    return null
+  }
+  syncUploadIfNeeded(src, tex, params.resolution, params.liveRoot, g.upload)
+  const nextCrossing = stepCrossingAtFrameStart({
+    crossing: crossingRef.current,
+    readiness: readinessRef.current,
+    mat,
+    tex,
+    hasShadow: params.hasShadow,
+    shadow: g.shadow,
+    askRead: params.askRead,
+    dtMs: params.dtMs,
+  })
+  if (nextCrossing !== crossingRef.current) {
+    const prevPhase = crossingRef.current.phase
+    crossingRef.current = nextCrossing
+    if (nextCrossing.phase === 'page' && prevPhase === 'landing') {
+      params.pageHeldRef.current = true
+      params.syncDomHold()
+    }
+    params.reconcileWorkClaim()
+  }
+  if (!crossingDraws(crossingRef.current.phase).gl) {
+    params.setFrameClaim(false)
+    params.reconcileWorkClaim()
+    if (!params.inSceneRef.current && crossingRef.current.phase === 'page') {
+      params.internal.deferPostRender(() => {
+        if (!params.inSceneRef.current && crossingRef.current.phase === 'page') params.teardownResources()
+      })
+    }
+    return null
+  }
+  return runSurfaceTick({
+    dtMs: params.dtMs,
+    elapsedMs: params.elapsedMs,
+    viewport: params.viewport,
+    src,
+    tex,
+    geo,
+    mat,
+    placement: params.placement,
+    pageEl: params.pageEl,
+    size: params.size,
+    pixelSnap: params.pixelSnap,
+    bleedUvRect: computeBleedUvRect(params.size, params.bleed),
+    shadow: g.shadow,
+    lighting: params.lighting,
+    viewFmt: params.viewFmt,
+    chrome: g.upload.chrome,
+    crossing: crossingRef.current,
+    presentation: params.presentedRef.current,
+    ready: readinessSettled(readinessRef.current),
+    pose: params.poseRef.current,
+    setPose: (p) => { params.poseRef.current = p },
+    worldMat: params.worldMat,
+    invWorldMat: params.invWorldMat,
+    engine: params.engine,
+    onFrame: params.onFrame,
+    setFrameClaim: params.setFrameClaim,
+    deformedRef: params.deformedRef,
+    onPassComplete(receipt) {
+      const ev = recordPassEvidence({
+        receipt,
+        tex,
+        identity: params.identityRef.current,
+        acquiredEpoch: params.acquiredEpoch,
+        presenterKey: params.surfaceId,
+        crossing: crossingRef.current,
+        readiness: readinessRef.current,
+      })
+      if (ev) {
+        readinessRef.current = ev.readiness
+        if (ev.releasePageHold && params.pageHeldRef.current) {
+          params.pageHeldRef.current = false
+          params.syncDomHold()
+        }
+      }
+      if (params.mountedRef.current) params.reconcileWorkClaim()
+    },
+  })
 }

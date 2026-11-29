@@ -23,6 +23,8 @@ export interface ViewportState {
   dpr: number
   fov: number
   cameraZ: number
+  proj: Mat4
+  view: Mat4
   viewProj: Mat4
   invViewProj: Mat4
 }
@@ -30,8 +32,14 @@ export interface ViewportState {
 export interface RegisteredSurface {
   readonly id: string
   readonly pointerEvents: () => 'geometry' | 'content' | 'none'
+  readonly pointerRoute: () => 'relay' | 'auto'
+  readonly exclusive: () => boolean
+  readonly deformed: () => boolean
   readonly hears: () => boolean
   readonly element: () => HTMLElement | null
+  readonly sourceHost: () => HTMLElement | null
+  readonly captureRoot: () => HTMLElement
+  readonly pageEl: () => HTMLElement | null
   readonly size: () => readonly [number, number]
   readonly radii: () => [number, number, number, number]
   readonly geometry: () => GpuGeometry | null
@@ -65,6 +73,10 @@ export interface HostInternal {
   setScheduler(invalidateFn: () => void, claimFn: () => void): void
   setEngine(engine: GpuEngine | null): void
   setManualStepper(fn: ((dtMs: number) => boolean) | null): void
+  beginRenderFrame(): void
+  endRenderFrame(): void
+  deferPostRender(fn: () => void): void
+  deferDispose(fn: () => void): void
 }
 
 const hosts = new Map<string, GpuHost>()
@@ -82,6 +94,9 @@ function createIdentityMat4(): Mat4 {
 function createHost(id: string): GpuHost {
   const surfaces = new Map<string, RegisteredSurface>()
   const readyListeners = new Set<() => void>()
+  const postRenderQueue: (() => void)[] = []
+  const disposeQueue: (() => void)[] = []
+  let rendering = false
   let claims = 0
   let onClaimChange: (() => void) | null = null
   let onInvalidate: (() => void) | null = null
@@ -94,6 +109,8 @@ function createHost(id: string): GpuHost {
     dpr: 1,
     fov: 42,
     cameraZ: 1000,
+    proj: createIdentityMat4(),
+    view: createIdentityMat4(),
     viewProj: createIdentityMat4(),
     invViewProj: createIdentityMat4(),
   }
@@ -152,6 +169,22 @@ function createHost(id: string): GpuHost {
     },
     setManualStepper(fn) {
       internal.manualStepper = fn
+    },
+    beginRenderFrame() {
+      rendering = true
+    },
+    endRenderFrame() {
+      rendering = false
+      while (disposeQueue.length > 0) disposeQueue.shift()?.()
+      while (postRenderQueue.length > 0) postRenderQueue.shift()?.()
+    },
+    deferPostRender(fn) {
+      if (rendering) postRenderQueue.push(fn)
+      else fn()
+    },
+    deferDispose(fn) {
+      if (rendering) disposeQueue.push(fn)
+      else fn()
     },
   }
   hostInternals.set(host, internal)

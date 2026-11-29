@@ -7,7 +7,7 @@
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { captureAvailable, createDomTextureSource, type DomTextureSource } from '@munari/core'
 import {
@@ -21,7 +21,7 @@ import {
   type GpuSurfaceTexture,
 } from './gpuGeometry'
 import type { ManifestDriver, MaterialManifest } from './manifest'
-import { dockSourceHost, makeCaptureRoot } from './surfaceDom'
+import { dockSourceHost, useCaptureRoot, useIsoLayoutEffect } from './surfaceDom'
 
 const GPU_SHADER_STAGE_VF = 0x3
 const GPU_COLOR_WRITE_ALL = 0xf
@@ -31,7 +31,7 @@ export interface DynamicTextureSlot {
   readonly samplerBinding?: number
   readonly filter?: 'linear' | 'nearest'
   readonly mipmapFilter?: 'linear' | 'nearest'
-  readonly addressMode?: GPUAddressMode
+  readonly addressMode?: 'clamp-to-edge' | 'repeat' | 'mirror-repeat'
   readonly getView: (renderer: GpuRenderer) => GPUTextureView | null
 }
 
@@ -334,7 +334,7 @@ export function useGpuDomTexture({
   format = 'rgba8unorm-srgb',
   onPaint,
 }: UseGpuDomTextureOptions): GpuDomTextureHandle {
-  const [captureRoot] = useState(makeCaptureRoot)
+  const captureRoot = useCaptureRoot()
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null)
   const sourceRef = useRef<DomTextureSource | null>(null)
   const onPaintRef = useRef(onPaint)
@@ -346,8 +346,8 @@ export function useGpuDomTexture({
     new WeakMap<GpuRenderer, { tex: GpuSurfaceTexture; lastPaint: number; extraUploads: number }>(),
   )
 
-  useLayoutEffect(() => {
-    if (!captureAvailable()) {
+  useIsoLayoutEffect(() => {
+    if (!captureRoot || !captureAvailable()) {
       sourceRef.current = null
       return
     }
@@ -367,21 +367,22 @@ export function useGpuDomTexture({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captureRoot])
 
-  useLayoutEffect(() => {
+  useIsoLayoutEffect(() => {
     dockSourceHost(sourceRef.current, dockEl)
   }, [dockEl])
 
-  useLayoutEffect(() => {
+  useIsoLayoutEffect(() => {
+    if (!captureRoot) return
     captureRoot.style.width = `${sizeW}px`
     captureRoot.style.height = `${sizeH}px`
     sourceRef.current?.setSize(sizeW, sizeH)
   }, [captureRoot, sizeW, sizeH])
 
-  useLayoutEffect(() => {
+  useIsoLayoutEffect(() => {
     sourceRef.current?.setScale(resolution)
   }, [resolution])
 
-  useLayoutEffect(() => {
+  useIsoLayoutEffect(() => {
     sourceRef.current?.setLive(live)
   }, [live])
 
@@ -418,7 +419,10 @@ export function useGpuDomTexture({
 
   const ready = useCallback(() => Boolean(sourceRef.current?.painted()), [])
 
-  const portal = useCallback((children: ReactNode) => createPortal(children, captureRoot), [captureRoot])
+  const portal = useCallback(
+    (children: ReactNode) => (captureRoot ? createPortal(children, captureRoot) : null),
+    [captureRoot],
+  )
 
   return useMemo(
     () => ({ portal, dockRef: setDockEl, getView, ready, refresh }),

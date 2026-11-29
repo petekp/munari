@@ -1,0 +1,157 @@
+// Flight card surface wrapper — binds each task card to `@petepetrash/munari/gpu`.
+//
+// Each card stays mounted in one `<Surface exclusive target={...}>` so landing
+// and lifting never remount DOM or lose input state. Frame physics and aero
+// uniforms advance in `stepFlightFrame` while `FlightApp` owns board state.
+//
+// Ownership: `CardSurface` and the board lighting/shadow constants live here;
+// `Flight.tsx` owns board CRUD, drag gestures, and layout.
+
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import {
+  Surface,
+  type PageTarget,
+  type SurfaceFrameContext,
+  type SurfacePresentation,
+} from '@petepetrash/munari/gpu'
+import { closestFrom } from '../../lib/dom'
+import { CardBody, type Card, type CardBodyProps, type ColId } from './FlightCardBody'
+import { flightCardAeroManifest, type FlightCardAeroUniforms } from './flightCard.material.gen'
+import { stepFlightFrame, type Flight } from './flightDriver'
+import { type Quat, type Vec3 } from './flightMath'
+import { type AeroFollow } from './flightPhysicsLaw'
+
+export const CANVAS_ID = 'flight'
+const FLIGHT_SHADOW = { opacity: 0.24, blur: 12, elevationScale: 0.35 } as const
+// Distant top-left key matching flightCard.material shade `L = (-0.45, 0.62, 0.65)`.
+export const FLIGHT_LIGHTING = { key: { x: -440, y: -1200, z: 3600 } } as const
+
+export interface CardSurfaceProps {
+  readonly card: Card
+  readonly column: ColId
+  readonly position: number
+  readonly counts: Record<ColId, number>
+  readonly target: PageTarget
+  readonly flight: React.RefObject<Flight | null>
+  readonly reduced: boolean
+  readonly isFlying: boolean
+  readonly dragging: boolean
+  readonly inScene: boolean
+  readonly density: number
+  readonly slotRect: (id: string) => DOMRect | null
+  readonly scrollTop: () => number
+  readonly onChange: (patch: Partial<Card>) => void
+  readonly onGrab: (e: React.PointerEvent<HTMLDivElement>) => void
+  readonly onDelete: (e?: React.PointerEvent<HTMLButtonElement>) => void
+  readonly onMove: (col: ColId, position: number) => void
+  readonly onOpenMove: CardBodyProps['onOpenMove']
+  readonly onRegrab: (localX: number, localY: number) => void
+  readonly onAltitude: (hi: boolean) => void
+  readonly onLanded: () => void
+  readonly onCrumpled: () => void
+  readonly onPresentationChange: (next: SurfacePresentation) => void
+}
+
+export function CardSurface({
+  card,
+  column,
+  position,
+  counts,
+  target,
+  flight,
+  reduced,
+  isFlying,
+  dragging,
+  inScene,
+  density,
+  slotRect,
+  scrollTop,
+  onChange,
+  onGrab,
+  onDelete,
+  onMove,
+  onOpenMove,
+  onRegrab,
+  onAltitude,
+  onLanded,
+  onCrumpled,
+  onPresentationChange,
+}: CardSurfaceProps) {
+  const chromeRef = useRef<SurfaceFrameContext['chrome'] | null>(null)
+  const cardRef = useRef<{ position: Vec3; quaternion: Quat } | null>(null)
+  const wadSeed = useMemo(() => Math.random() * 10, [])
+  const aeroSmRef = useRef<AeroFollow>({ amt: 0, dirX: 1, dirY: 0 })
+  const ownedLastFrame = useRef(false)
+
+  useEffect(() => {
+    if (!isFlying) return
+    window.__flight = { flight, cardRef, chromeRef }
+    return () => {
+      delete window.__flight
+    }
+  }, [flight, isFlying])
+
+  const handleFrame = useCallback(
+    (ctx: SurfaceFrameContext<FlightCardAeroUniforms>) => {
+      chromeRef.current = ctx.chrome
+      const active = flight.current
+      if (!active || active.id !== card.id) return false
+      return stepFlightFrame({
+        ctx,
+        flight: active,
+        reduced,
+        density,
+        wadSeed,
+        aeroSm: aeroSmRef.current,
+        ownedLastFrame,
+        cardRef,
+        slotRect,
+        scrollTop,
+        onAltitude,
+        onCrumpled,
+        onLanded,
+      })
+    },
+    [flight, card.id, reduced, density, wadSeed, slotRect, scrollTop, onAltitude, onCrumpled, onLanded],
+  )
+
+  const handleGrabAirborne = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
+      const active = flight.current
+      if (!active) return
+      const r = e.currentTarget.getBoundingClientRect()
+      onRegrab(e.clientX - r.left - active.w / 2, -(e.clientY - r.top - active.h / 2))
+    },
+    [flight, onRegrab],
+  )
+
+  return (
+    <Surface<FlightCardAeroUniforms>
+      canvasId={CANVAS_ID}
+      exclusive
+      target={target}
+      placement="manual"
+      inScene={inScene}
+      segments={[20, 14]}
+      resolution={isFlying ? density : 'auto'}
+      material={flightCardAeroManifest}
+      shadow={FLIGHT_SHADOW}
+      onFrame={handleFrame}
+      onPresentationChange={isFlying ? onPresentationChange : undefined}
+    >
+      <CardBody
+        card={card}
+        dragging={dragging}
+        column={column}
+        position={position}
+        counts={counts}
+        onOpenMove={onOpenMove}
+        onMove={onMove}
+        onChange={onChange}
+        onGrab={isFlying ? handleGrabAirborne : onGrab}
+        onDelete={onDelete}
+      />
+    </Surface>
+  )
+}

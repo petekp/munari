@@ -4,12 +4,13 @@ import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import {
-  SURFACE_ATTRIBS,
   createTypeGpuMaterial,
+  posVertexLayout,
   sampleSurface,
   scalarVertexLayout,
   surfaceLayout,
   surfaceRadiusMask,
+  uvVertexLayout,
 } from '../engine/typegpuMaterial'
 import type { MicroMaterialFactory } from '../engine/reactHost'
 import type { MicroMaterial, MicroRenderer } from '../engine/webgpu'
@@ -72,7 +73,8 @@ export function createFisheyeTypeGpuMaterial(renderer: MicroRenderer): MicroMate
     buildPipeline: (root, colorTarget, depthStencil, primitive) =>
       root.createRenderPipeline({
         attribs: {
-          ...SURFACE_ATTRIBS,
+          position: posVertexLayout.attrib,
+          uv: uvVertexLayout.attrib,
           aSlope: slopeVertexLayout.attrib,
           aLens: lensVertexLayout.attrib,
         },

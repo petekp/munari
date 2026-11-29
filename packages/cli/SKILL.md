@@ -13,12 +13,12 @@ Write real WGSL shaders in TypeScript, compile them AOT with `munari compile`, a
 munari init            # initialize munari.json in a project
 munari list            # shows [gpu], [shared], or [three] runtime per entry
 munari info --json     # exports, compiled files, frameloop="manual" API, frameUniforms
-munari add <name>      # vendor a starter shader (e.g. liquid-glass, frosted, shadow)
+munari add <name>      # vendor a starter shader (e.g. foil, flight-card, glass-refract)
 ```
 
 ## 2. Author a `*.material.ts` Shader
 
-Default-export `defineGpuMaterial(...)` (or `defineManifestMaterial({ name, vertex, fragment, uniforms?, needsBackdrop? })` when writing custom vertex/fragment passes outside `[0,1]` into `bleed`). Inside `defineGpuMaterial`, `shade(ctx)` takes and returns **straight linear RGB + alpha** while Munari applies `sampleSurfaceLinear`, `surfaceRadiusMask`, `srgbOetf`, premultiply, and discard (`alpha < 0.004`).
+Default-export `defineGpuMaterial(...)` (or `defineManifestMaterial({ name, vertex, fragment, uniforms?, needsBackdrop?, deformsVertices? })` when writing custom vertex/fragment passes outside `[0,1]` into `bleed`, setting `deformsVertices: true` if your vertex shader displaces positions). Inside `defineGpuMaterial`, `shade(ctx)` takes and returns **straight linear RGB + alpha** while Munari applies `sampleSurfaceLinear`, `surfaceRadiusMask`, `srgbOetf`, premultiply, and discard (`alpha < 0.004`).
 
 ```ts
 import tgpu from 'typegpu'
@@ -72,8 +72,10 @@ Import the generated manifest by its camelCased name: `import { customFinishMani
 import {
   SurfaceCanvas,
   Surface,
+  createPageTarget,
   createSurfaceLight,
   supportsCapture,
+  useCaptureSupport,
   detectHtmlInCanvas,
   paintStats,
   requestGpuFrame,
@@ -83,10 +85,10 @@ import {
 } from '@petepetrash/munari/gpu'
 ```
 
-- **Tree & transitions**: place `<Surface inScene={bool}>` inside `<SurfaceCanvas id="main">` (or pass `canvasId="main"`). Toggling `inScene` drives `phase` `'page' -> 'entering' -> 'scene' -> 'landing' -> 'page'` and `presentation` (`'page' | 'scene' | 'none'`). `exclusive` hides the retained DOM slot once presented in-scene.
+- **Tree & transitions**: place `<Surface inScene={bool}>` inside `<SurfaceCanvas id="main">` (or pass `canvasId="main"`). Toggling `inScene` drives `phase` `'page' -> 'entering' -> 'scene' -> 'landing' -> 'page'` and `presentation` (`'page' | 'scene' | 'none'`). Pass `target={createPageTarget()}` for write-free `exclusive` crossings (`target.ref` holds the slot box). `useCaptureSupport()` / `supportsCapture()` check engine availability.
 - **`SurfaceCanvas`**: `id?`, `frameloop?: 'demand' | 'always' | 'manual'`, `pointerMode?: 'scene' | 'surfaces'`, `fov?: number` (default `42`), `lighting?: 'studio' | 'none' | { key?: SurfaceLight | KeyLight, rim?, environmentIntensity? }`.
 - **`createSurfaceLight({ x?, y?, z?, brightness?, size?: [w, h], follow?: 'pointer' })`**: client CSS px key-light handle; pass via `lighting={{ key: light }}` and mutate with `light.set(...)` without React re-renders.
-- **`Surface`**: `canvasId?`, `inScene?`, `exclusive?`, `size?: [w, h]` (DOM-measured if omitted), `refresh?: 'auto' | 'manual' | 'live'` (default `'auto'`), `refreshKey?`, `bleed?: number | [bx, by]` (px), `shadow?: boolean | { opacity?, blur?, spread?, elevationScale?, color? }`, `finish?: SurfaceFinish`, `material?: MaterialManifest<T>`, `uniforms?: T`, `onFrame?: (ctx) => boolean | void`, `onPresentationChange?: (p) => void`.
+- **`Surface`**: `canvasId?`, `inScene?`, `exclusive?`, `target?`, `pointerRoute?: 'relay' | 'auto'`, `size?: [w, h]` (DOM-measured if omitted), `refresh?: 'auto' | 'manual' | 'live'` (default `'auto'`), `refreshKey?`, `bleed?: number | [bx, by]` (px), `shadow?: boolean | { opacity?, blur?, spread?, elevationScale?, color? }`, `finish?: SurfaceFinish`, `material?: MaterialManifest<T>`, `uniforms?: T`, `onFrame?: (ctx) => boolean | void`, `onPresentationChange?: (p) => void`.
 - **`onFrame(ctx)`**: `dtMs`, `elapsedMs`, `progress`, `easedProgress`, `phase`, `presentation`, `size`, `pageRect`, `basePose`, `pose` (`{ x, y, z, rx?, ry?, rz?, sx?, sy?, sz? }` in CSS px & radians), `setPose(p)`, `snapPose(x, y, mag?)`, `deform((lx, ly, i) => ({ x, y, z? }))` (`lx, ly` card-local px returning absolute vertex position), `setUniforms(fullValues)` (use number tuples like `[1, 1, 1]` for `vec*f`). Return `true` to keep drawing.
 - **Capabilities & telemetry**: `supportsCapture()` / `detectHtmlInCanvas()`, `paintStats()`, `getGpuHostStats(id)`, `requestGpuFrame(id)`.
 - **Pointer events**: in `'scene'` mode, HTML child handlers (`onPointerDown`, clicks) receive relayed synthetic events (`isTrusted === false`), while `window` sees native events.

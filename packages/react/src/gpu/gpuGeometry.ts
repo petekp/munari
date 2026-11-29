@@ -86,12 +86,28 @@ function readLightingValues(
   return { keyX, keyY, keyZ, keyBrightness, keyW, keyH, rimBrightness, rimElev, envIntensity }
 }
 
+export type ShadowLight = readonly [number, number, number]
+
 /** Resolves the viewport-centered light key `(x, y, z)` in CSS px for grounded shadow projection. */
 export function resolveKeyPos(
   viewport: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
   lighting: SurfaceLighting,
 ): readonly [number, number, number] {
   const rig = readLightingValues(lighting, viewport.width, viewport.height, viewport.left, viewport.top)
+  return [
+    rig.keyX - viewport.left - viewport.width / 2,
+    viewport.height / 2 - (rig.keyY - viewport.top),
+    rig.keyZ,
+  ]
+}
+
+/** Resolves uniform point-key projection coords matching `resolveFrameContext`, or `null` when key is off. */
+export function resolveShadowLight(
+  viewport: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
+  lighting: SurfaceLighting,
+): ShadowLight | null {
+  const rig = readLightingValues(lighting, viewport.width, viewport.height, viewport.left, viewport.top)
+  if (rig.keyBrightness <= 0) return null
   return [
     rig.keyX - viewport.left - viewport.width / 2,
     viewport.height / 2 - (rig.keyY - viewport.top),
@@ -231,6 +247,7 @@ export interface GpuGeometry {
   readonly indexBuffer: GPUBuffer
   readonly extraBuffers: Map<number, GPUBuffer>
   bounds: Aabb
+  deformed?: boolean
   updatePositions(): void
   setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>): void
   dispose(): void
@@ -377,6 +394,7 @@ export function deformGpuGeometry(
     geo.positions[i * 3 + 1] = next.y
     geo.positions[i * 3 + 2] = next.z ?? 0
   }
+  geo.deformed = true
   geo.updatePositions()
 }
 
@@ -471,11 +489,13 @@ export interface GpuMaterial {
   readonly isPending?: () => boolean
   readonly usesDynamicFrameOffset?: boolean
   readonly needsBackdrop?: boolean
+  readonly deformsVertices?: boolean
   readonly extraLocations?: readonly number[]
   readonly writeCustomUniforms: (data: Float32Array<ArrayBuffer>) => void
   readonly ensureBindGroup: (view: GPUTextureView, sampler: GPUSampler) => GPUBindGroup | null
   readonly extraBindGroups?: () => readonly GPUBindGroup[]
   readonly pipelineFor: (colorWrite: boolean) => GPURenderPipeline | null
+  readonly getShadowMaskPipeline?: (onReady?: () => void) => GPURenderPipeline | null
   readonly updateFrameUniforms: (
     mvp: Mat4,
     modelWorld: Mat4,
@@ -506,6 +526,8 @@ export interface GpuDrawItem {
   readonly radii: readonly [number, number, number, number]
   readonly uvRect?: readonly [number, number, number, number]
   readonly colorWrite: boolean
+  readonly drawOrder?: number
+  readonly prePass?: (encoder: GPUCommandEncoder) => void
   readonly onPassComplete?: (receipt: GpuPassReceipt) => void
 }
 

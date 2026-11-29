@@ -9,6 +9,7 @@ const GPU_ENTRY = [
   'createDynamicManifestDriver',
   'createGpuDataTexture',
   'createManifestDriver',
+  'createPageTarget',
   'loadLtcTable',
   'unlitSurfaceManifest',
   'getGpuHostStats',
@@ -17,11 +18,13 @@ const GPU_ENTRY = [
   'simulateGpuDeviceLoss',
   'stepGpuFrame',
   'supportsCapture',
+  'useCaptureSupport',
   'createSurfaceLight',
   'detectHtmlInCanvas',
   'paintStats',
   'pixelGridSnap',
   'useGpuDomTexture',
+  'usePageTarget',
 ]
 
 describe('@petepetrash/munari/gpu', () => {

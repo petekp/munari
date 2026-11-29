@@ -11,8 +11,9 @@
 // Ownership: this component owns the WebGPU `<canvas>` and `GpuHost`; `Surface`
 // owns its retained DOM source and GPU presenter.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { cameraDistance } from '@munari/core'
+import { useIsoLayoutEffect } from './surfaceDom'
 import {
   attachSurfaceLight,
   isSurfaceLight,
@@ -27,7 +28,7 @@ import {
 import type { GpuEngine } from './gpuEngine'
 import type { GpuDrawItem, GpuRenderer } from './webgpu'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals } from './host'
-import { registerHoverBridge } from './surfaceDom'
+import { registerPointerLifecycleBridge } from './surfaceResources'
 
 // Same 10s guard window as Three SurfaceCanvas (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
@@ -81,7 +82,7 @@ export function SurfaceCanvas({
     return detach
   }, [host, lighting])
 
-  useLayoutEffect(() => {
+  useIsoLayoutEffect(() => {
     if (!canvasEl || degraded) return
     let disposed = false
     let rafId = 0
@@ -105,8 +106,8 @@ export function SurfaceCanvas({
       host.viewport.dpr = dpr
       host.viewport.fov = fovRef.current
       host.viewport.cameraZ = camZ
-      const proj = mat4PerspectiveZeroToOne(fovRef.current, width / height, 1, camZ * 3)
-      const view = mat4FromPositionEulerScale(0, 0, -camZ, 0, 0, 0, 1, 1, 1)
+      const proj = mat4PerspectiveZeroToOne(fovRef.current, width / height, 1, camZ * 3, host.viewport.proj)
+      const view = mat4FromPositionEulerScale(0, 0, -camZ, 0, 0, 0, 1, 1, 1, host.viewport.view)
       mat4Multiply(proj, view, host.viewport.viewProj)
       mat4Invert(host.viewport.viewProj, host.viewport.invViewProj)
       renderer?.resize(width * dpr, height * dpr)
@@ -129,17 +130,22 @@ export function SurfaceCanvas({
 
       const internal = hostInternals.get(host)
       const items: GpuDrawItem[] = []
-      if (internal) {
-        for (const surface of internal.surfaces.values()) {
-          const item = surface.tick(dtMs, elapsedMs, host.viewport)
-          if (!item) continue
-          if ('length' in item) items.push(...item)
-          else items.push(item)
+      internal?.beginRenderFrame()
+      try {
+        if (internal) {
+          for (const surface of [...internal.surfaces.values()]) {
+            const item = surface.tick(dtMs, elapsedMs, host.viewport)
+            if (!item) continue
+            if ('length' in item) items.push(...item)
+            else items.push(item)
+          }
         }
+        renderer.render(items, loadedEngine.resolveFrameContext(host.viewport, host.lighting, elapsedMs, dtMs, frameTail))
+        host.renderCount += 1
+        gate?.syncHover()
+      } finally {
+        internal?.endRenderFrame()
       }
-      renderer.render(items, loadedEngine.resolveFrameContext(host.viewport, host.lighting, elapsedMs, dtMs, frameTail))
-      host.renderCount += 1
-      gate?.syncHover()
 
       if (explicitDtMs === undefined && frameloopRef.current !== 'manual' && (frameloopRef.current === 'always' || host.workClaims() > 0)) {
         schedule()
@@ -203,7 +209,11 @@ export function SurfaceCanvas({
     void import('./gpuEngine')
       .then(async (engine) => {
         if (disposed) return
-        registerHoverBridge(engine.bridgeHoverAtLastPointer)
+        registerPointerLifecycleBridge({
+          onEnterCapture: engine.enterCaptureHover,
+          onLeaveCapture: engine.leaveCaptureToPage,
+          onClearCapture: engine.clearCaptureHover,
+        })
         const r = await engine.createGpuRenderer(canvasEl, handleLoss)
         if (disposed) {
           r.dispose()

@@ -100,25 +100,31 @@ export {
 export { relay, isRelayed, isRelayedEvent, type NativeEventCarrier } from './pointer/relay'
 export { ACTIVE_ATTR, HOVER_ATTR } from './pointer/twins'
 export {
+  hasMirroredActive,
+  hasMirroredHover,
+  lastPointerPlace,
+  pointerSampleOf,
+  releasedSample,
+  seedActiveFromPage,
+  seedHoverFromPage,
+  trackPointerPlace,
+  type ForwardPointerSample,
+  type PointerPlace,
+} from './pointer/pointerMirror'
+export {
   bridgeHover,
   clearPointerState,
   deepestElementAt,
   forwardPointer,
   forwardWheel,
   guardPointerCapture,
-  lastPointerPlace,
   notePointerModality,
   nudgeSelect,
-  pointerSampleOf,
-  releasedSample,
   silenceHoverMove,
   surfaceCursorAt,
   trackDrag,
   trackFocusModality,
-  trackPointerPlace,
   trackWheel,
-  type ForwardPointerSample,
-  type PointerPlace,
   type ForwardResult,
 } from './pointer/forwardEvents'
 // pointer — the second route, and the law that picks between them (#39)

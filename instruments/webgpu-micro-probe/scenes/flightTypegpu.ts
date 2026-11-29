@@ -4,11 +4,12 @@ import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import {
-  SURFACE_ATTRIBS,
   createTypeGpuMaterial,
+  posVertexLayout,
   sampleSurface,
   surfaceLayout,
   surfaceRadiusMask,
+  uvVertexLayout,
 } from '../engine/typegpuMaterial'
 import type { MicroMaterialFactory } from '../engine/reactHost'
 import type { MicroMaterial, MicroRenderer } from '../engine/webgpu'
@@ -101,7 +102,10 @@ export function createFlightTypeGpuMaterial(renderer: MicroRenderer): FlightType
     doubleSided: true,
     buildPipeline: (root, colorTarget, depthStencil, primitive) =>
       root.createRenderPipeline({
-        attribs: SURFACE_ATTRIBS,
+        attribs: {
+          position: posVertexLayout.attrib,
+          uv: uvVertexLayout.attrib,
+        },
         vertex: flightVertexFn,
         fragment: flightFragmentFn,
         targets: colorTarget,

@@ -13,6 +13,7 @@ export {
   type SurfaceProps,
   type SurfaceRefreshMode,
 } from './gpu/Surface'
+export { createPageTarget, usePageTarget, type PageTarget } from './primitives/pageTarget'
 export type { SurfaceShadowOptions } from './gpu/surfaceShadow'
 export { SurfaceCanvas, type SurfaceCanvasProps } from './gpu/SurfaceCanvas'
 export { createManifestDriver, unlitSurfaceManifest, type ManifestAttribute, type ManifestDriver, type ManifestMaterial, type ManifestStaticTexture, type ManifestStaticTextureData, type ManifestUniformSpec, type MaterialManifest } from './gpu/manifest'
@@ -36,7 +37,7 @@ export {
   type GpuSettleResult,
   type GpuStepResult,
 } from './gpu/host'
-export { supportsCapture } from './primitives/surface/surfaceSupport'
+export { supportsCapture, useCaptureSupport } from './primitives/surface/surfaceSupport'
 export type { DeformedPoint, GpuGeometry, GpuMaterial, GpuMaterialFactory, GpuRenderer } from './gpu/webgpu'
 export { createSurfaceLight, type KeyLight, type LightPosition, type PointerKind, type SurfaceLight, type SurfaceLightOptions, type SurfaceLighting } from './primitives/surface/surfaceLight'
 export type { FinishValues, SurfaceDetailKind, SurfaceFinish } from './primitives/surface/surfaceFinish'

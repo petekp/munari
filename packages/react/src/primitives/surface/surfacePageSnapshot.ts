@@ -16,8 +16,9 @@
 // Ownership: this module builds copies and answers eligibility. Surface.tsx
 // decides when to borrow the live node.
 
-import { copyFieldState } from '../elementCapture'
-import type { ScrollOffsets } from '../retainedMove'
+import { matchMotion, seedActiveFromPage, seedHoverFromPage } from '@munari/core'
+import { copyFieldState, copyPseudoTwins } from '../domSnapshot'
+import { moveRetained, type ScrollOffsets } from '../retainedMove'
 
 export interface PageSnapshot {
   readonly node: HTMLElement
@@ -83,9 +84,7 @@ export function snapshotPageContent(
     if (!target) return
     target.removeAttribute('id')
     target.removeAttribute('data-api-live')
-    target.toggleAttribute('data-hover', original.matches(':hover') || original.hasAttribute('data-hover'))
-    target.toggleAttribute('data-active', original.matches(':active') || original.hasAttribute('data-active'))
-    target.toggleAttribute('data-focus-visible', original.matches(':focus-visible'))
+    copyPseudoTwins(original, target)
     copyFieldState(original, target, scrolls)
     if (original instanceof HTMLInputElement) {
       state.push(`${index}v${original.value}|${original.checked}|${original.indeterminate}`)
@@ -108,6 +107,21 @@ export function placeholderCopy(liveRoot: HTMLElement, unsupported?: string | nu
   copy.inert = true
   copy.setAttribute('aria-hidden', 'true')
   copy.style.visibility = 'hidden'
+  return copy
+}
+
+export function prepareLiveCapture(
+  liveRoot: HTMLElement,
+  holder: HTMLElement,
+  captureRoot: HTMLElement,
+): HTMLElement {
+  const copy = placeholderCopy(liveRoot)
+  holder.append(copy)
+  matchMotion(liveRoot, copy)
+  for (const node of [...captureRoot.children]) if (node !== liveRoot) node.remove()
+  seedHoverFromPage(liveRoot)
+  seedActiveFromPage(liveRoot)
+  moveRetained(liveRoot, captureRoot)
   return copy
 }
 

@@ -4,10 +4,15 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  ACTIVE_ATTR,
   clearPointerState,
   forwardPointer,
+  hasMirroredActive,
+  hasMirroredHover,
   HOVER_ATTR,
   nudgeSelect,
+  seedActiveFromPage,
+  seedHoverFromPage,
   trackDrag,
   type ForwardPointerSample,
 } from '@munari/core'
@@ -151,5 +156,86 @@ describe('forwardEvents edge cases', () => {
     forwardPointer(root, 0.5, 0.15, 'down', sample({ buttons: 1, pressure: 0.5 }))
     forwardPointer(root, 0.5, 0.15, 'up', sample({ buttons: 0 }))
     expect(document.activeElement).not.toBe(input)
+  })
+
+  it('seeds mirrored hover from page :hover without firing boundary events or synthetic active state', () => {
+    const root = document.createElement('div')
+    const card = document.createElement('div')
+    const btn = document.createElement('button')
+    card.append(btn)
+    root.append(card)
+    document.body.append(root)
+    box(root, 0, 0, 100, 100)
+    box(card, 0, 0, 100, 100)
+    box(btn, 10, 10, 90, 90)
+
+    card.setAttribute('data-sim-hover', '')
+    btn.setAttribute('data-sim-hover', '')
+    const origQueryAll = root.querySelectorAll.bind(root)
+    vi.spyOn(root, 'querySelectorAll').mockImplementation((sel: string) =>
+      sel === ':hover' ? origQueryAll('[data-sim-hover]') : origQueryAll(sel),
+    )
+
+    let boundaryCount = 0
+    let clicks = 0
+    btn.addEventListener('pointerover', () => { boundaryCount += 1 })
+    btn.addEventListener('click', () => { clicks += 1 })
+
+    const seeded = seedHoverFromPage(root)
+    expect(seeded).toBe(btn)
+    expect(hasMirroredHover(root)).toBe(true)
+    expect(card.hasAttribute(HOVER_ATTR)).toBe(true)
+    expect(btn.hasAttribute(HOVER_ATTR)).toBe(true)
+    expect(btn.hasAttribute(ACTIVE_ATTR)).toBe(false)
+    expect(boundaryCount).toBe(0)
+
+    // Without a matching down inside the mirror, up must not synthesize a click.
+    forwardPointer(root, 0.5, 0.5, 'up', sample({ buttons: 0 }))
+    expect(clicks).toBe(0)
+
+    clearPointerState(root)
+    expect(hasMirroredHover(root)).toBe(false)
+    expect(card.hasAttribute(HOVER_ATTR)).toBe(false)
+    expect(btn.hasAttribute(HOVER_ATTR)).toBe(false)
+  })
+
+  it('seeds visual active twins from page :active without firing synthetic clicks and clears on trusted release', () => {
+    const root = document.createElement('div')
+    const card = document.createElement('div')
+    const btn = document.createElement('button')
+    card.append(btn)
+    root.append(card)
+    document.body.append(root)
+    box(root, 0, 0, 100, 100)
+    box(card, 0, 0, 100, 100)
+    box(btn, 10, 10, 90, 90)
+
+    card.setAttribute('data-sim-active', '')
+    btn.setAttribute('data-sim-active', '')
+    const origQueryAll = root.querySelectorAll.bind(root)
+    vi.spyOn(root, 'querySelectorAll').mockImplementation((sel: string) =>
+      sel === ':active' ? origQueryAll('[data-sim-active]') : origQueryAll(sel),
+    )
+
+    let clicks = 0
+    btn.addEventListener('click', () => { clicks += 1 })
+
+    const seeded = seedActiveFromPage(root)
+    expect(seeded).toBe(btn)
+    expect(hasMirroredActive(root)).toBe(true)
+    expect(card.hasAttribute(ACTIVE_ATTR)).toBe(true)
+    expect(btn.hasAttribute(ACTIVE_ATTR)).toBe(true)
+
+    // Releasing inside forwardPointer must not synthesize a click from seeded active state alone.
+    forwardPointer(root, 0.5, 0.5, 'up', sample({ buttons: 0 }))
+    expect(clicks).toBe(0)
+
+    // Trusted document pointerup unwinds seeded active twins automatically.
+    const up = new Event('pointerup', { bubbles: true })
+    Object.defineProperty(up, 'isTrusted', { value: true })
+    document.dispatchEvent(up)
+    expect(hasMirroredActive(root)).toBe(false)
+    expect(card.hasAttribute(ACTIVE_ATTR)).toBe(false)
+    expect(btn.hasAttribute(ACTIVE_ATTR)).toBe(false)
   })
 })

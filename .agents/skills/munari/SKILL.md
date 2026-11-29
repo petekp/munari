@@ -28,8 +28,11 @@ and `@zumer/snapdom` are optional when using `@petepetrash/munari/gpu`). npm sav
 
 Prefer `@petepetrash/munari/gpu` when effects do not require a 3D Three.js room:
 
-- `<SurfaceCanvas id? frameloop?: 'demand'|'always'|'manual' pointerMode?: 'scene'|'surfaces' fov? lighting? />`
-- `<Surface canvasId? inScene? exclusive? size? refresh?: 'auto'|'manual'|'live' refreshKey? bleed? shadow? finish? material? uniforms? onFrame? onPresentationChange? />`
+- `<SurfaceCanvas id? frameloop?: 'demand'|'always'|'manual' pointerMode?: 'scene'|'surfaces' fov? lighting? onRendererLost? />`
+- `<Surface canvasId? target? inScene? exclusive? size? refresh?: 'auto'|'manual'|'live' refreshKey? pointerRoute?: 'relay'|'auto' bleed? shadow? finish? material? uniforms? onFrame? onPresentationChange? />`
+- Pass `target={pageTarget}` (from `createPageTarget` / `usePageTarget`, exported from `/gpu`) to move one retained DOM tree across changing layout slots without duplicating markup or losing input focus; idle surfaces (`inScene={false}`) allocate zero capture/GPU sources and cross via a write-free Stage-1 warm-up (keeping the live DOM node interactive on the page with a synced capture snapshot until Stage-2 `moveRetained` handoff + `:hover`/`:active` seeding) to Stage-2 receipt with no `flushSync`.
+- Pass `pointerRoute="auto"` on planar exclusive `html-in-canvas` surfaces for native browser hit-testing and text selection (falling back automatically to `'relay'` when deformed, edge-on, occluded, or under snapDOM).
+- `lighting` uses one uniform point-key rig across surfaces and shadows (`lighting="none"` disables cast shadows); vertex-deforming `*.material.ts` shaders emit `deformsVertices` at compile time and automatically route through the blurred silhouette shadow path.
 - `createDynamicManifestDriver(manifest, slots)` + `useGpuDomTexture` / `createGpuDataTexture` bind runtime DOM or data textures alongside static manifests; `stepGpuFrame` / `settleGpuFrames` drive deterministic `frameloop="manual"` frames.
 - Install dev dependency `@petepetrash/munari-cli` (`munari init/list/add/compile/check`) to vendor starter presets or compile `*.material.ts` shaders (`@petepetrash/munari-cli/author`) into zero-dep `*.material.gen.ts` manifests.
 

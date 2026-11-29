@@ -161,6 +161,8 @@ describe('MaterialManifest runtime', () => {
       dpr: 2,
       fov: 42,
       cameraZ: 780,
+      proj: mat4Identity(),
+      view: mat4Identity(),
       viewProj: mat4Identity(),
       invViewProj: mat4Identity(),
     }
@@ -174,8 +176,14 @@ describe('MaterialManifest runtime', () => {
     const surface: RegisteredSurface = {
       id: 'rounded',
       pointerEvents: () => 'geometry',
+      pointerRoute: () => 'relay',
+      exclusive: () => true,
+      deformed: () => false,
       hears: () => true,
       element: () => null,
+      sourceHost: () => null,
+      captureRoot: () => asGpu<HTMLElement>({}),
+      pageEl: () => null,
       size: () => [200, 100],
       radii: () => [16, 16, 16, 16],
       geometry: () => null,
@@ -199,6 +207,8 @@ describe('MaterialManifest runtime', () => {
       dpr: 2,
       fov: 42,
       cameraZ: 780,
+      proj: mat4Identity(),
+      view: mat4Identity(),
       viewProj: mat4Identity(),
       invViewProj: mat4Identity(),
     }
@@ -376,8 +386,14 @@ describe('MaterialManifest runtime', () => {
     const regSurface: RegisteredSurface = {
       id: 'bleed-surface',
       pointerEvents: () => 'geometry',
+      pointerRoute: () => 'relay',
+      exclusive: () => true,
+      deformed: () => false,
       hears: () => true,
       element: () => null,
+      sourceHost: () => null,
+      captureRoot: () => asGpu<HTMLElement>({}),
+      pageEl: () => null,
       size: () => [200, 100],
       radii: () => [0, 0, 0, 0],
       geometry: () => null,
@@ -391,28 +407,28 @@ describe('MaterialManifest runtime', () => {
     expect(hitPassesSurfaceMask(regSurface, bleedHit)).toBe(false)
     expect(hitPassesSurfaceMask(regSurface, cardHit)).toBe(true)
 
+    const lightCenter: readonly [number, number, number] = [0, 0, 480]
     const proj = computeShadowProjection(
       [200, 100],
       { x: 100, y: 50, z: 32, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 },
-      [0, 0, 480],
-      { blur: 14, spread: 0, elevationScale: 0.4 },
+      lightCenter,
+      14 + 32 * 0.4,
     )
-    const scale = 1 + (32 - -0.5) / (480 - 32)
-    expect(proj.sigma).toBeCloseTo(14 + 32 * 0.4, 4)
+    const scale = 1 + 32 / (480 - 32)
     expect(proj.cardHalf[0]).toBeCloseTo(100 * scale, 4)
-    expect(proj.quadHalf[0]).toBeGreaterThan(proj.cardHalf[0] + proj.sigma * 2)
+    expect(proj.quadHalf[0]).toBeCloseTo(proj.cardHalf[0] + (14 + 32 * 0.4), 4)
 
     const projLeft = computeShadowProjection(
       [200, 100],
       { x: 0, y: 0, z: 32, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 },
       [-200, 0, 480],
-      { blur: 14, spread: 0, elevationScale: 0.4 },
+      26.8,
     )
     const projRight = computeShadowProjection(
       [200, 100],
       { x: 0, y: 0, z: 32, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 },
       [200, 0, 480],
-      { blur: 14, spread: 0, elevationScale: 0.4 },
+      26.8,
     )
     const cxLeft = (projLeft.verts[0] + projLeft.verts[2]) * 0.5
     const cxRight = (projRight.verts[0] + projRight.verts[2]) * 0.5
@@ -423,8 +439,8 @@ describe('MaterialManifest runtime', () => {
     const belowGround = computeShadowProjection(
       [200, 100],
       { x: 0, y: 0, z: -12, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 },
-      [0, 0, 480],
-      { blur: 14, spread: 0, elevationScale: 0.4 },
+      lightCenter,
+      14,
     )
     expect(belowGround.visible).toBe(false)
 
@@ -440,6 +456,28 @@ describe('MaterialManifest runtime', () => {
       w: 41,
       h: 31,
     })
+    renderer.dispose()
+  })
+
+  it('compiles shadow mask pipelines for displaced materials even when hitting the renderer pipeline cache', async () => {
+    const { renderer } = makeFakeRenderer()
+    const displaceManifest: MaterialManifest = {
+      ...unlitSurfaceManifest,
+      name: 'displace-test',
+      deformsVertices: true,
+    }
+    const matA = createManifestMaterial(renderer, displaceManifest)
+    const matB = createManifestMaterial(renderer, displaceManifest)
+    await Promise.all([matA.ready, matB.ready])
+    expect(matA.deformsVertices).toBe(true)
+    const onMaskReady = vi.fn()
+    expect(matB.getShadowMaskPipeline?.(onMaskReady)).toBeNull()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(onMaskReady).toHaveBeenCalled()
+    expect(matB.getShadowMaskPipeline?.(onMaskReady)).not.toBeNull()
+    matA.dispose()
+    matB.dispose()
     renderer.dispose()
   })
 })

@@ -23,6 +23,30 @@ features or authority from a plan.
 Do not use, install, or run Smithers. No new orchestrator is a prerequisite
 for working in this repo.
 
+## Engineering standard
+
+Every change serves the long-term soundness of Munari, not the fastest green
+check. Before editing — and again before committing — test the design against
+four bars:
+
+- **Fix the owning seam, not the symptom.** Trace every bug back to the broken
+  invariant or missing library capability that allowed it. When a demo is
+  working around a missing primitive (such as duplicating DOM trees or copying
+  shader constants across files), build or repair the primitive rather than
+  papering over the consumer.
+- **Make contracts uniform, never mode-switched.** Equivalent inputs must
+  behave equivalently. Reject hidden sniffing on incidental input (such as
+  whether an option was explicitly passed or omitted) and reject one-demo
+  escape hatches added to public APIs.
+- **Sweep siblings for the same class of fault.** Whenever a fix exposes a
+  broken invariant, inspect every sibling path and consumer (`html-in-canvas`
+  and `snapdom`, `exclusive` and non-exclusive, sibling scenes and renderers)
+  before calling the task done.
+- **Surface the durable trade-off early.** When the principled fix is larger
+  than a tactical stopgap, stop and put the trade-off to the owner rather than
+  shipping the shortcut. Every fix names the causal chain, the alternatives
+  rejected, and a mechanical check that fails on a deliberate fault.
+
 ## Shape
 
 - `packages/core` (`@munari/core`) — the kernel: holds and handoffs,
