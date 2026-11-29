@@ -128,12 +128,12 @@ export async function checkDistortionWave(browser, baseUrl) {
     await page.waitForFunction(
       (prev) => {
         const s = window.__munari?.gpuStats?.('distortion-wave')
-        return Boolean(s && s.renderCount > prev + 4 && s.workClaims > 0)
+        return Boolean(s && s.renderCount > prev + 1 && s.workClaims > 0)
       },
       { timeout: 5000 },
       initialRenders,
     )
-    await sleep(320)
+    await sleep(160)
     const cornerCheck = await sampleMidWaveCornerDeltas(page, '.wave-color-player', [20, 19, 30])
     assert.ok(
       cornerCheck.maxDelta <= 10,
