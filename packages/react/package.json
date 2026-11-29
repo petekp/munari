@@ -1,9 +1,9 @@
 {
   "name": "@petepetrash/munari",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "HTML, 3D, and Shaders, Unified. Retained HTML and interactive Three.js scenes for React.",
+  "description": "HTML, WebGPU, and 3D Shaders, Unified. Retained HTML rendered directly in WebGPU (`/gpu`) or interactive Three.js scenes for React.",
   "license": "MIT",
   "author": "Pete Petrash",
   "homepage": "https://github.com/petekp/munari#readme",

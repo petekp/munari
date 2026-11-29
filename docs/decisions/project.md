@@ -88,7 +88,7 @@ Agent-facing work uses the same content, control and evidence owners as consumer
 
 ## #84 — `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI
 
-Pages that target WebGPU without a Three.js scene import `@petepetrash/munari/gpu` (`SurfaceCanvas`, `Surface`, `createManifestDriver`, `unlitSurfaceManifest`, `createSurfaceLight`, `pixelGridSnap`). It runs directly over `@munari/core` (`gpuSurface` payload: `80,069 B` gzip loaded + `42,106 B` gzip deferred for finishes and 64×64 LTC softbox tables, vs `537,715 B` gzip loaded on the Three.js `surface` entry) with `three`, `@react-three/fiber`, and `@zumer/snapdom` optional and excluded by bundle and boundary checks.
+Pages that target WebGPU without a Three.js scene import `@petepetrash/munari/gpu` (`SurfaceCanvas`, `Surface`, `createManifestDriver`, `createDynamicManifestDriver`, `unlitSurfaceManifest`, `createSurfaceLight`, `pixelGridSnap`). It runs directly over `@munari/core` (`gpuSurface` payload: `73,354 B` gzip loaded, `15,008 B` React-external + `87,040 B` gzip deferred for finishes and 64×64 LTC softbox tables, vs `540,820 B` gzip loaded on the Three.js `surface` entry) with `three`, `@react-three/fiber`, and `@zumer/snapdom` optional and excluded by bundle and boundary checks.
 
 Material authors edit standalone TypeGPU `*.material.ts` modules from `registry/materials/` (installed cleanly via `packages/cli` — `@petepetrash/munari-cli` `init`, `list`, `add`, `compile`, `check`), which `unplugin-typegpu` compiles ahead of time into zero-dependency `*.material.gen.ts` manifests with static WGSL and `DataView` uniform packers verified byte-for-byte against `typed-binary` (`0` TypeGPU runtime modules in app bundles).
 
