@@ -51,6 +51,48 @@ async function openWave1Page(browser, url) {
   return { page, threeUrls, errors }
 }
 
+async function readStats(page, source) {
+  return page.evaluate(
+    (src) => (src === 'finishDemo' ? window.__finishDemoStats?.() : window.__gpuStudio?.stats?.()),
+    source,
+  )
+}
+
+async function assertZeroIdle(page, source, label) {
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(
+    (src) => {
+      const s = src === 'finishDemo' ? window.__finishDemoStats?.() : window.__gpuStudio?.stats?.()
+      return Boolean(s && s.renderCount > 0 && s.workClaims === 0)
+    },
+    { timeout: 10_000 },
+    source,
+  )
+  // Allow active springs (e.g. SPRING_SNAPPY pointer tilt on slow SwiftShader) up to 2.5s to settle before the idle window.
+  const deadline = Date.now() + 2500
+  let settled = false
+  let last0 = 0
+  let last1 = 0
+  while (Date.now() < deadline) {
+    const r0 = await readStats(page, source)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    await sleep(200)
+    const r1 = await readStats(page, source)
+    last0 = r0?.renderCount ?? 0
+    last1 = r1?.renderCount ?? 0
+    if (r0 && r1 && r1.renderCount === r0.renderCount && r1.workClaims === 0) {
+      settled = true
+      break
+    }
+  }
+  assert.ok(settled, `${label} did not settle within 2500ms (renders ${last0} -> ${last1})`)
+  const s0 = await readStats(page, source)
+  await sleep(400)
+  const s1 = await readStats(page, source)
+  assert.equal(s1.renderCount, s0.renderCount, `${label} rendered while idle: ${s0.renderCount} -> ${s1.renderCount}`)
+  return s1.renderCount - s0.renderCount
+}
+
 async function checkFinishDemo(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave1Page(browser, `${baseUrl}/?scene=finish-demo`)
   try {
@@ -170,12 +212,7 @@ async function checkFinishDemo(browser, baseUrl) {
       { timeout: 5_000 },
       tiltBefore,
     )
-    await page.waitForFunction(() => (window.__finishDemoStats?.()?.workClaims ?? 1) === 0, { timeout: 10_000 })
-    await sleep(120)
-    const t0 = await page.evaluate(() => window.__finishDemoStats?.())
-    await sleep(400)
-    const t1 = await page.evaluate(() => window.__finishDemoStats?.())
-    assert.equal(t1.renderCount, t0.renderCount, `FinishDemo rendered while tilt idle: ${t0.renderCount} -> ${t1.renderCount}`)
+    const tiltIdleRenders = await assertZeroIdle(page, 'finishDemo', 'FinishDemo tilt')
 
     if (process.env.M4_DEMO_DIR) {
       mkdirSync(process.env.M4_DEMO_DIR, { recursive: true })
@@ -185,7 +222,7 @@ async function checkFinishDemo(browser, baseUrl) {
 
     assert.deepEqual(threeUrls, [], `finish-demo unexpectedly requested Three.js modules: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `finish-demo errors: ${errors.join('; ')}`)
-    return { cardsInScene: 4, bagText, keyMoved: true, tiltIdleRenders: t1.renderCount - t0.renderCount, zeroThreeModules: true }
+    return { cardsInScene: 4, bagText, keyMoved: true, tiltIdleRenders, zeroThreeModules: true }
   } finally {
     await page.close()
   }
@@ -232,13 +269,9 @@ async function checkGenieAndRealHover(browser, baseUrl) {
       },
       { timeout: 10_000 },
     )
-    await sleep(100)
 
     // Verify idle-zero once minimized funnel settles.
-    const s0 = await page.evaluate(() => window.__gpuStudio.stats())
-    await sleep(400)
-    const s1 = await page.evaluate(() => window.__gpuStudio.stats())
-    assert.equal(s1.renderCount, s0.renderCount, `Genie rendered while minimized idle: ${s0.renderCount} -> ${s1.renderCount}`)
+    const genieIdleRenders = await assertZeroIdle(page, 'gpuStudio', 'Genie minimized')
 
     // Restore from dock tile and confirm retained input state survived.
     await page.click('[data-testid="genie-dock"]')
@@ -307,7 +340,7 @@ async function checkGenieAndRealHover(browser, baseUrl) {
 
     assert.deepEqual(threeUrls, [], `gpu-studio unexpectedly requested Three.js modules: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `gpu-studio wave1 errors: ${errors.join('; ')}`)
-    return { genieNote: afterNote, genieIdleRenders: s1.renderCount - s0.renderCount, fisheyeHoverWoke: true, glassDragged: true, zeroThreeModules: true }
+    return { genieNote: afterNote, genieIdleRenders, fisheyeHoverWoke: true, glassDragged: true, zeroThreeModules: true }
   } finally {
     await page.close()
   }
@@ -340,15 +373,11 @@ async function checkFlightLandingAndIdle(browser, baseUrl) {
         (window.__gpuStudio?.stats().workClaims ?? 1) === 0,
       { timeout: 10_000 },
     )
-    await sleep(100)
-    const f0 = await page.evaluate(() => window.__gpuStudio.stats())
-    await sleep(400)
-    const f1 = await page.evaluate(() => window.__gpuStudio.stats())
-    assert.equal(f1.renderCount, f0.renderCount, `Flight rendered while settled lifted: ${f0.renderCount} -> ${f1.renderCount}`)
+    const settledIdleRenders = await assertZeroIdle(page, 'gpuStudio', 'Flight settled lifted')
 
     assert.deepEqual(threeUrls, [], `gpu-studio flight unexpectedly requested Three.js modules: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `gpu-studio flight errors: ${errors.join('; ')}`)
-    return { smoothDescendFrames: midLand.renderCount - beforeLand, settledIdleRenders: f1.renderCount - f0.renderCount, zeroThreeModules: true }
+    return { smoothDescendFrames: midLand.renderCount - beforeLand, settledIdleRenders, zeroThreeModules: true }
   } finally {
     await page.close()
   }
