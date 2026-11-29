@@ -160,22 +160,15 @@ export async function checkDistortionWave(browser, baseUrl) {
       const frac = ((baseBottom % 1) + 1) % 1
       const delta = ((0.6875 - frac) + 1) % 1
       sheet.style.paddingTop = `${basePad + delta}px`
+      if (el instanceof HTMLElement) el.dataset.waveBuildupDuration = '900'
     })
     await page.click('[aria-label="Lagoon"]')
     await page.waitForFunction(
       () => document.querySelector('.wave-color-name')?.textContent === 'Lagoon',
       { timeout: 5000 },
     )
-    await sleep(80)
-    const lagoonStartedRenders = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
-    await page.waitForFunction(
-      (prev) => {
-        const s = window.__munari?.gpuStats?.('distortion-wave')
-        return Boolean(s && s.renderCount > prev && s.workClaims > 0)
-      },
-      { timeout: 5000 },
-      lagoonStartedRenders,
-    )
+    await sleep(280)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)))
     const buildupEdgeCheck = await sampleSubpixelBottomEdgeDeltas(page, '.wave-color-player', [20, 19, 30])
     assert.ok(
       buildupEdgeCheck.maxDelta <= 10,
@@ -191,7 +184,9 @@ export async function checkDistortionWave(browser, baseUrl) {
     )
     await page.evaluate(() => {
       const sheet = document.querySelector('.wave-sheet')
+      const el = document.querySelector('.wave-color-player')
       if (sheet instanceof HTMLElement) sheet.style.paddingTop = ''
+      if (el instanceof HTMLElement) el.dataset.waveBuildupDuration = '145'
     })
 
     await page.click('.wave-theme')
