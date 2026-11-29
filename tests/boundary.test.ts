@@ -159,6 +159,15 @@ describe('the hourglass', () => {
     expect(bad).toEqual([])
   })
 
+  it('gpu runtime never uses flushSync outside tests', () => {
+    const gpuDir = join(ROOT, 'packages/react/src/gpu')
+    const offenders = sourceFiles(gpuDir)
+      .filter((file) => !/\.test\.tsx?$/.test(file))
+      .filter((file) => /\bflushSync\b/.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(ROOT, file))
+    expect(offenders).toEqual([])
+  })
+
   it('conformance suites reach core through @munari/core, never relative paths or react', () => {
     const base = join(ROOT, 'tests/conformance')
     expect(

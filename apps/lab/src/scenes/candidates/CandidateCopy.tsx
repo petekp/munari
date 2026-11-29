@@ -105,7 +105,6 @@ export function CandidateCopy() {
       elapsedRef.current = 0
       finishingRef.current = false
       setFlying(true)
-      setGone(true)
       requestGpuFrame(CANVAS_ID)
     },
     [measureHolder, track, supported],
@@ -187,6 +186,7 @@ export function CandidateCopy() {
             pointerEvents="none"
             material={suckCopyManifest}
             onFrame={onFrame}
+            onPresentationChange={(p) => setGone(p === 'scene')}
           >
             {block}
           </Surface>

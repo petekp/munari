@@ -294,6 +294,7 @@ export interface MaterialDefinition<TSchema extends d.AnyWgslStruct = d.AnyWgslS
   readonly depthWrite?: boolean
   readonly needsBackdrop?: boolean
   readonly animated?: boolean
+  readonly deformsVertices?: boolean
   readonly staticTextures?: readonly SurfaceStaticTextureSpec[]
   readonly extraAttributes?: readonly ExtraAttributeDef[]
   readonly uniforms?: MaterialUniformDefinition<TSchema>
@@ -308,6 +309,7 @@ export interface GpuMaterialDefinition<TSchema extends d.AnyWgslStruct = d.AnyWg
   readonly depthWrite?: boolean
   readonly needsBackdrop?: boolean
   readonly animated?: boolean
+  readonly deformsVertices?: boolean
   readonly staticTextures?: readonly SurfaceStaticTextureSpec[]
   readonly uniforms?: MaterialUniformDefinition<TSchema>
   readonly displace?: SurfaceDisplaceFn
@@ -414,6 +416,7 @@ export function defineGpuMaterial<TSchema extends d.AnyWgslStruct>(
     depthWrite: def.depthWrite,
     needsBackdrop: def.needsBackdrop,
     animated: def.animated,
+    deformsVertices: def.deformsVertices ?? Boolean(def.displace),
     staticTextures: def.staticTextures,
     uniforms: def.uniforms,
     vertex,

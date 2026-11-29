@@ -111,6 +111,7 @@ export const START = {
 
 export interface CardBodyProps {
   card: Card
+  dragging?: boolean
   onChange: (patch: Partial<Card>) => void
   onGrab?: (e: React.PointerEvent<HTMLDivElement>) => void
   onDelete?: (e?: React.PointerEvent<HTMLButtonElement>) => void
@@ -119,7 +120,6 @@ export interface CardBodyProps {
   counts: Record<ColId, number>
   onMove: (column: ColId, position: number) => void
   onOpenMove: (request: { open: () => void; cancel: () => void }) => 'open' | 'deferred' | 'blocked'
-  idSuffix?: string
 }
 
 function CardMove({
@@ -129,14 +129,13 @@ function CardMove({
   counts,
   onMove,
   onOpenMove,
-  idSuffix = '',
-}: Pick<CardBodyProps, 'card' | 'column' | 'position' | 'counts' | 'onMove' | 'onOpenMove' | 'idSuffix'>) {
+}: Pick<CardBodyProps, 'card' | 'column' | 'position' | 'counts' | 'onMove' | 'onOpenMove'>) {
   const disclosure = useRef<HTMLDetailsElement>(null)
   const summary = useRef<HTMLElement>(null)
   const pendingOpen = useRef<(() => void) | null>(null)
   const [destination, setDestination] = useState({ column, position })
-  const columnId = `flight-column-${card.id}${idSuffix}`
-  const positionId = `flight-position-${card.id}${idSuffix}`
+  const columnId = `flight-column-${card.id}`
+  const positionId = `flight-position-${card.id}`
 
   const close = () => {
     pendingOpen.current = null
@@ -244,6 +243,7 @@ function CardMove({
 
 export function CardBody({
   card,
+  dragging = false,
   onChange,
   onGrab,
   onDelete,
@@ -252,12 +252,12 @@ export function CardBody({
   counts,
   onMove,
   onOpenMove,
-  idSuffix,
 }: CardBodyProps) {
   return (
     <div
       className="l14-card"
       data-done={card.done}
+      data-dragging={dragging ? 'true' : undefined}
       data-card={card.id}
       onPointerDown={onGrab}
     >
@@ -306,7 +306,6 @@ export function CardBody({
         counts={counts}
         onMove={onMove}
         onOpenMove={onOpenMove}
-        idSuffix={idSuffix}
       />
     </div>
   )

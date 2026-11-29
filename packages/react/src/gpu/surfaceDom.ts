@@ -14,23 +14,17 @@ import {
   chromeEquals,
   clampScale,
   clampTiers,
-  holdMotion,
   maxTier,
   measureSurfaceChrome,
   pixelGridSnap,
-  presentationRoute,
-  readinessProve,
-  releaseMotion,
   seedTier,
-  surfaceEpochCurrent,
   type CrossingPhase,
-  type CrossingState,
   type DomTextureSource,
   type PixelGridSnap,
   type SurfaceChrome,
-  type SurfaceIdentity,
-  type SurfaceReadiness,
 } from '@munari/core'
+import type { PageTarget } from '../primitives/pageTarget'
+import { insertRetained } from '../primitives/retainedMove'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import type { GpuFinishHandle } from './finishLookup'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
@@ -46,7 +40,6 @@ import type {
   GpuGeometry,
   GpuMaterial,
   GpuMaterialFactory,
-  GpuPassReceipt,
   GpuSurfaceTexture,
 } from './webgpu'
 import type { ViewportState } from './host'
@@ -199,6 +192,8 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   readonly canvasId?: string
   readonly inScene?: boolean
   readonly exclusive?: boolean
+  /** Moves this Surface's retained DOM node into the layout element holding `target.ref`. */
+  readonly target?: PageTarget
   readonly size?: readonly [number, number]
   readonly resolution?: 'auto' | 'max' | number
   /**
@@ -211,6 +206,7 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   /** Triggers an immediate capture repaint for DOM-invisible changes or `'manual'` Surfaces. */
   readonly refreshKey?: unknown
   readonly pointerEvents?: 'geometry' | 'content' | 'none'
+  readonly pointerRoute?: 'relay' | 'auto'
   readonly placement?: 'match-dom' | 'manual'
   readonly segments?: readonly [number, number]
   readonly pixelSnap?: boolean
@@ -226,21 +222,6 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────
-
-export function insertClean(node: HTMLElement, parent: HTMLElement): void {
-  if (node.parentElement === parent) return
-  if ('moveBefore' in parent) {
-    try {
-      // SAFETY: Chrome 133+ exposes Element.prototype.moveBefore to keep focus & animations intact across reparents.
-      const movedParent = parent as HTMLElement & { moveBefore: (n: Node, ref: Node | null) => void }
-      movedParent.moveBefore(node, null)
-      return
-    } catch {
-      // Fall back to standard append when cross-tree moveBefore throws.
-    }
-  }
-  parent.append(node)
-}
 
 export function resolveInitialScale(resolution: 'auto' | 'max' | number, size: readonly [number, number]): number {
   const ladder = clampTiers(DEFAULT_TIERS, size[0], size[1])
@@ -308,15 +289,6 @@ export function computeBasePose(
   return { ...IDENTITY_POSE }
 }
 
-export function clonePlaceholder(liveRoot: HTMLElement, pageEl: HTMLElement): HTMLElement | null {
-  const copy = liveRoot.cloneNode(true)
-  if (!(copy instanceof HTMLElement)) return null
-  copy.inert = true
-  copy.setAttribute('aria-hidden', 'true')
-  pageEl.append(copy)
-  return copy
-}
-
 export function buildWorldAndMvp(p: SurfacePose, viewProj: Mat4, worldMat: Mat4, invWorldMat: Mat4): Mat4 {
   mat4FromPositionEulerScale(
     p.x,
@@ -336,29 +308,10 @@ export function buildWorldAndMvp(p: SurfacePose, viewProj: Mat4, worldMat: Mat4,
 
 export function dockSourceHost(source: DomTextureSource | null, dock: HTMLElement | null): void {
   if (source && dock && source.host.parentElement !== dock) {
-    dock.append(source.host)
+    // Obeys platform.md #35 (`insertBefore`, never `moveBefore` for fixed-position capture hosts)
+    // while keeping focus, selection, and scroll offsets intact via `insertRetained`.
+    insertRetained(source.host, dock)
   }
-}
-
-export interface SurfaceGpuSlots {
-  mat: GpuMaterial | null
-  activeMat: unknown
-  geo: GpuGeometry | null
-  geoMeta: unknown
-  tex: GpuSurfaceTexture | null
-  lastPaint: number
-}
-
-export function disposeSurfaceGpuSlots(slots: SurfaceGpuSlots): void {
-  slots.mat?.dispose()
-  slots.mat = null
-  slots.activeMat = null
-  slots.geo?.dispose()
-  slots.geo = null
-  slots.geoMeta = null
-  slots.tex?.dispose()
-  slots.tex = null
-  slots.lastPaint = -1
 }
 
 export function observeElementSize(
@@ -430,45 +383,6 @@ export function isManifestMaterial<T>(mat: GpuMaterial | null): mat is ManifestM
   return Boolean(mat && 'setUniforms' in mat)
 }
 
-let hoverBridge: ((pageNode: HTMLElement) => void) | null = null
-
-export function registerHoverBridge(fn: (pageNode: HTMLElement) => void): void {
-  hoverBridge = fn
-}
-
-export function reparentLiveDom(
-  liveNode: HTMLElement | null,
-  pageNode: HTMLElement | null,
-  captureRoot: HTMLElement,
-  exclusive: boolean,
-  draws: { readonly page: boolean; readonly gl: boolean },
-  state: { placeholder: HTMLElement | null; heldMotion: Animation[] },
-  source: DomTextureSource | null,
-): void {
-  if (!liveNode || !pageNode) return
-  const useCapture = !exclusive || draws.gl
-  const targetParent = useCapture ? captureRoot : pageNode
-  if (liveNode.parentElement !== targetParent) {
-    if (!useCapture) {
-      state.placeholder?.remove()
-      state.placeholder = null
-      hoverBridge?.(pageNode)
-      releaseMotion(state.heldMotion)
-      state.heldMotion = []
-    } else {
-      if (exclusive && draws.page && !state.placeholder) {
-        state.placeholder = clonePlaceholder(liveNode, pageNode)
-      }
-      state.heldMotion = holdMotion(liveNode)
-    }
-    insertClean(liveNode, targetParent)
-    source?.repaint({ immediate: true })
-  } else if (!draws.page && state.placeholder) {
-    state.placeholder.remove()
-    state.placeholder = null
-  }
-}
-
 export function applyPixelSnap(
   pose: SurfacePose,
   enabled: boolean,
@@ -516,15 +430,6 @@ export function buildSurfaceSlotStyle(
   return base
 }
 
-export function resolvePageSlotSize(
-  size: readonly [number, number] | undefined,
-  slotPinned: boolean,
-  hasMeasured: boolean,
-  measured: readonly [number, number],
-): readonly [number, number] | undefined {
-  return size ?? (slotPinned && hasMeasured ? measured : undefined)
-}
-
 export function liveRootStyle(size: readonly [number, number] | undefined) {
   return { width: size ? size[0] : undefined, height: size ? size[1] : undefined }
 }
@@ -538,50 +443,12 @@ export function resolveSurfaceViewFormat<TUniforms>(
   return factory?.sampleViewFormat ?? material?.sampleViewFormat ?? 'rgba8unorm'
 }
 
-export function advanceSurfacePass(params: {
-  readonly receipt: GpuPassReceipt
-  readonly tex: GpuSurfaceTexture
-  readonly identity: SurfaceIdentity
-  readonly acquiredEpoch: number
-  readonly presenterKey: string
-  readonly askRead: number
-  readonly dtMs: number
-  readonly crossing: CrossingState
-  readonly readiness: SurfaceReadiness
-  readonly crossingFrameFn: (
-    state: CrossingState,
-    signal: { readonly presented: number; readonly required: number; readonly contentCurrent: boolean },
-    dtMs: number,
-  ) => CrossingState
-}): { readonly crossing: CrossingState; readonly readiness: SurfaceReadiness } | null {
-  if (!params.tex.uploaded()) return null
-  const route = presentationRoute(
-    {
-      defaultFramebuffer: true,
-      colorWrite: params.receipt.colorWritten,
-      depthWrite: false,
-      stencilWrite: false,
-      drawable: params.receipt.triangles > 0,
-    },
-    true,
-  )
-  if (route === 'empty') return null
-  if (!surfaceEpochCurrent(params.identity, params.acquiredEpoch)) return null
-  const nextReadiness = readinessProve(params.readiness, params.presenterKey, params.readiness.lifetime)
-  const contentCurrent = params.crossing.heldMs >= 200 || params.tex.uploadedRead() >= params.askRead
-  const nextCrossing = params.crossingFrameFn(
-    params.crossing,
-    { presented: route === 'now' ? 1 : 0, required: 1, contentCurrent },
-    params.dtMs,
-  )
-  return { crossing: nextCrossing, readiness: nextReadiness }
-}
-
-/** Watch React/DOM mutations inside `target`, ignoring Munari's hover/active twins. */
+/** Watch React/DOM mutations and live control/hover events inside `target`. */
 export function observeSurfaceMutations(
   target: HTMLElement | null,
   shouldRepaint: () => boolean,
   repaint: () => void,
+  onLiveInput?: () => void,
 ): (() => void) | undefined {
   const Observer = globalThis.MutationObserver
   if (!target || !Observer) return
@@ -593,5 +460,17 @@ export function observeSurfaceMutations(
     if (!twinOnly && shouldRepaint()) repaint()
   })
   observer.observe(target, { subtree: true, childList: true, attributes: true, characterData: true })
-  return () => observer.disconnect()
+  const onEvent = () => {
+    if (shouldRepaint()) onLiveInput?.()
+  }
+  const events = ['input', 'change', 'pointerover', 'pointerout', 'focusin', 'focusout'] as const
+  if (onLiveInput) {
+    for (const ev of events) target.addEventListener(ev, onEvent, true)
+  }
+  return () => {
+    observer.disconnect()
+    if (onLiveInput) {
+      for (const ev of events) target.removeEventListener(ev, onEvent, true)
+    }
+  }
 }

@@ -37,7 +37,7 @@
  * `Matrix4.elements` layout, and CSS `matrix3d`'s argument order. The two
  * agreeing is why no transposition happens anywhere below.
  */
-export type Mat4Elements = readonly number[]
+export type Mat4Elements = readonly number[] | Float32Array
 
 /** Everything the presented pose is a function of. */
 export interface SurfacePoseInput {

@@ -47,7 +47,6 @@
 
 /* A deleted card stays mounted only until the page owns the pixels again.
  * Hide that page copy while the off-screen wad completes the handoff. */
-.l14-slot[data-empty='true'] .l14-card,
 .l14-slot[data-deleting] .l14-card {
   visibility: hidden;
 }
@@ -294,6 +293,13 @@
 .l14-card[data-hover] .l14-del,
 .l14-del:focus-visible {
   opacity: 1;
+}
+
+.l14-card[data-dragging='true'] .l14-del,
+.l14-card.l14-carrying .l14-del {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
 }
 
 /* Removal is a black square, not a red one. Red on this board means HERE —

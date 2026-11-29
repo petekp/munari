@@ -13,6 +13,7 @@ export {
   type SurfaceProps,
   type SurfaceRefreshMode,
 } from './gpu/Surface'
+export { createPageTarget, usePageTarget, type PageTarget } from './primitives/pageTarget'
 export type { SurfaceShadowOptions } from './gpu/surfaceShadow'
 export { SurfaceCanvas, type SurfaceCanvasProps } from './gpu/SurfaceCanvas'
 export { createManifestDriver, unlitSurfaceManifest, type ManifestAttribute, type ManifestDriver, type ManifestMaterial, type ManifestStaticTexture, type ManifestStaticTextureData, type ManifestUniformSpec, type MaterialManifest } from './gpu/manifest'

@@ -117,6 +117,7 @@ export default defineManifestMaterial({
   doubleSided: true,
   depthTest: true,
   depthWrite: false,
+  deformsVertices: true,
   uniforms: {
     schema: CopyUniformsSchema,
     layout: uniformsLayout,

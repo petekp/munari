@@ -209,6 +209,9 @@ export function createGpuFinishMaterial(
     get needsBackdrop() {
       return Boolean(active?.needsBackdrop)
     },
+    get deformsVertices() {
+      return Boolean(active?.deformsVertices)
+    },
     writeCustomUniforms() {},
     updateFrameUniforms(_m: Mat4, _w: Mat4) {},
     updateFinish(finish: SurfaceFinish) {
@@ -234,6 +237,7 @@ export function createGpuFinishMaterial(
     ensureBindGroup: (view, sampler) => active?.ensureBindGroup(view, sampler) ?? null,
     extraBindGroups: () => active?.extraBindGroups?.() ?? [],
     pipelineFor: (colorWrite) => active?.pipelineFor(colorWrite) ?? null,
+    getShadowMaskPipeline: (onReady) => active?.getShadowMaskPipeline?.(onReady) ?? null,
     dispose() {
       disposed = true
       active?.dispose()

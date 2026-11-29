@@ -14,18 +14,17 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { createPortal } from 'react-dom'
 import {
-  Surface,
   SurfaceCanvas,
+  createPageTarget,
   requestGpuFrame,
   supportsCapture,
-  type SurfaceFrameContext,
+  type PageTarget,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
 import { closestFrom } from '../../lib/dom'
-import { CardBody, COLS, SEED, START, type Card, type CardBodyProps, type ColId } from './FlightCardBody'
-import { flightCardAeroManifest, type FlightCardAeroUniforms } from './flightCard.material.gen'
+import { COLS, SEED, START, type Card, type CardBodyProps, type ColId } from './FlightCardBody'
+import { CANVAS_ID, CardSurface, FLIGHT_LIGHTING } from './FlightCardSurface'
 import { densitySupply } from './flightDensityLaw'
 import {
   FLAT,
@@ -34,16 +33,12 @@ import {
   crumpleInFlight,
   resetReleaseSample,
   sampleRelease,
-  stepFlightFrame,
   type Flight,
 } from './flightDriver'
 import { attachFlightGestures } from './flightGestures'
-import { Quat, Vec3, cameraDistance, carryToPlane, planeScale } from './flightMath'
-import { makePlate, type AeroFollow } from './flightPhysicsLaw'
+import { Vec3, cameraDistance, carryToPlane, planeScale } from './flightMath'
+import { makePlate } from './flightPhysicsLaw'
 import './flight.css'
-
-const CANVAS_ID = 'flight'
-const FLIGHT_SHADOW = { opacity: 0.24, blur: 12, elevationScale: 0.35 } as const
 
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 const reducedMotion = () => window.matchMedia(MOTION_QUERY).matches
@@ -88,133 +83,6 @@ function playFlip(root: HTMLElement, before: Map<Element, DOMRect>) {
 
 const canvasDpr = () => Math.min(2, Math.max(1, window.devicePixelRatio))
 
-interface FlyingCardSurfaceProps {
-  readonly card: Card
-  readonly column: ColId
-  readonly position: number
-  readonly counts: Record<ColId, number>
-  readonly flight: React.RefObject<Flight | null>
-  readonly reduced: boolean
-  readonly view: SurfacePresentation
-  readonly density: number
-  readonly slotRect: (id: string) => DOMRect | null
-  readonly scrollTop: () => number
-  readonly onChange: (patch: Partial<Card>) => void
-  readonly onDelete: (e?: React.PointerEvent<HTMLButtonElement>) => void
-  readonly onMove: (col: ColId, position: number) => void
-  readonly onOpenMove: CardBodyProps['onOpenMove']
-  readonly onRegrab: (localX: number, localY: number) => void
-  readonly onAltitude: (hi: boolean) => void
-  readonly onLanded: () => void
-  readonly onCrumpled: () => void
-  readonly onPresentationChange: (next: SurfacePresentation) => void
-}
-
-function FlyingCardSurface({
-  card,
-  column,
-  position,
-  counts,
-  flight,
-  reduced,
-  view,
-  density,
-  slotRect,
-  scrollTop,
-  onChange,
-  onDelete,
-  onMove,
-  onOpenMove,
-  onRegrab,
-  onAltitude,
-  onLanded,
-  onCrumpled,
-  onPresentationChange,
-}: FlyingCardSurfaceProps) {
-  const f = flight.current
-  const chromeRef = useRef<SurfaceFrameContext['chrome'] | null>(null)
-  const cardRef = useRef<{ position: Vec3; quaternion: Quat } | null>(null)
-  const wadSeed = useMemo(() => Math.random() * 10, [])
-  const aeroSmRef = useRef<AeroFollow>({ amt: 0, dirX: 1, dirY: 0 })
-  const ownedLastFrame = useRef(false)
-
-  useEffect(() => {
-    window.__flight = { flight, cardRef, chromeRef }
-    return () => {
-      delete window.__flight
-    }
-  }, [flight])
-
-  const initialSize = useMemo<readonly [number, number]>(
-    () => [f?.w ?? 320, f?.h ?? 180],
-    [f?.w, f?.h],
-  )
-
-  const handleFrame = useCallback(
-    (ctx: SurfaceFrameContext<FlightCardAeroUniforms>) => {
-      chromeRef.current = ctx.chrome
-      const active = flight.current
-      if (!active || active.id !== card.id) return false
-      return stepFlightFrame({
-        ctx,
-        flight: active,
-        reduced,
-        density,
-        wadSeed,
-        aeroSm: aeroSmRef.current,
-        ownedLastFrame,
-        cardRef,
-        slotRect,
-        scrollTop,
-        onAltitude,
-        onCrumpled,
-        onLanded,
-      })
-    },
-    [flight, card.id, reduced, density, wadSeed, slotRect, scrollTop, onAltitude, onCrumpled, onLanded],
-  )
-
-  const handleGrabAirborne = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
-      const active = flight.current
-      if (!active) return
-      const r = e.currentTarget.getBoundingClientRect()
-      onRegrab(e.clientX - r.left - active.w / 2, -(e.clientY - r.top - active.h / 2))
-    },
-    [flight, onRegrab],
-  )
-
-  return (
-    <Surface<FlightCardAeroUniforms>
-      canvasId={CANVAS_ID}
-      exclusive={false}
-      placement="manual"
-      inScene={view === 'scene'}
-      size={initialSize}
-      segments={[32, 12]}
-      resolution={density}
-      material={flightCardAeroManifest}
-      shadow={FLIGHT_SHADOW}
-      onFrame={handleFrame}
-      onPresentationChange={onPresentationChange}
-    >
-      <CardBody
-        card={card}
-        column={column}
-        position={position}
-        counts={counts}
-        onOpenMove={onOpenMove}
-        onMove={onMove}
-        onChange={onChange}
-        onGrab={handleGrabAirborne}
-        onDelete={onDelete}
-        idSuffix="-air"
-      />
-    </Surface>
-  )
-}
-
 export function FlightApp() {
   const reduced = useSyncExternalStore(subscribeMotion, reducedMotion, reducedMotionOnServer)
   const [announcement, setAnnouncement] = useState('')
@@ -235,6 +103,7 @@ export function FlightApp() {
   const supported = supportsCapture()
   const physicalMotion = supported && !reduced
   const [flyingId, setFlyingId] = useState<string | null>(null)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
   const [view, setView] = useState<SurfacePresentation>('page')
   const [presented, setPresented] = useState<SurfacePresentation>('page')
   const [atAltitude, setAtAltitude] = useState(false)
@@ -260,18 +129,34 @@ export function FlightApp() {
 
   const flight = useRef<Flight | null>(null)
   const slots = useRef(new Map<string, HTMLLIElement>())
-  const cardHosts = useMemo(() => new Map<string, HTMLDivElement>(), [])
-  const cardHost = useCallback(
+  const cardTargets = useMemo(() => new Map<string, PageTarget>(), [])
+  const slotRefCallbacks = useMemo(() => new Map<string, (el: HTMLLIElement | null) => void>(), [])
+  const cardTarget = useCallback(
     (id: string) => {
-      let host = cardHosts.get(id)
-      if (!host) {
-        host = document.createElement('div')
-        host.style.display = 'contents'
-        cardHosts.set(id, host)
+      let target = cardTargets.get(id)
+      if (!target) {
+        target = createPageTarget()
+        cardTargets.set(id, target)
       }
-      return host
+      return target
     },
-    [cardHosts],
+    [cardTargets],
+  )
+  const slotRef = useCallback(
+    (id: string) => {
+      let cb = slotRefCallbacks.get(id)
+      if (!cb) {
+        const target = cardTarget(id)
+        cb = (el: HTMLLIElement | null) => {
+          if (el) slots.current.set(id, el)
+          else slots.current.delete(id)
+          target.ref(el)
+        }
+        slotRefCallbacks.set(id, cb)
+      }
+      return cb
+    },
+    [slotRefCallbacks, cardTarget],
   )
   const boardEl = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -480,6 +365,7 @@ export function FlightApp() {
       }
       ending.current = false
       setAtAltitude(false)
+      setDraggingId(id)
       requestLift(true)
       setFlyingId(id)
     },
@@ -501,6 +387,7 @@ export function FlightApp() {
     pendingMoveOpen.current?.cancel()
     pendingMoveOpen.current = null
     ending.current = false
+    setDraggingId(null)
     setFlyingId(null)
     setAtAltitude(false)
     setView('page')
@@ -602,7 +489,12 @@ export function FlightApp() {
     f.downAt = performance.now()
     f.downX = f.px
     f.downY = f.py
+    setDraggingId(f.id)
     requestGpuFrame(CANVAS_ID)
+  }, [])
+
+  const onFloat = useCallback(() => {
+    setDraggingId(null)
   }, [])
 
   const toLiftPlane = useCallback(
@@ -630,6 +522,7 @@ export function FlightApp() {
       snapshot,
       scrollTop,
       toLiftPlane,
+      onFloat,
     })
     return () => {
       window.removeEventListener('pointermove', onReleaseSample, true)
@@ -637,7 +530,7 @@ export function FlightApp() {
       window.removeEventListener('pointercancel', onReleaseSample, true)
       detach()
     }
-  }, [ownedDropTarget, moveTo, snapshot, scrollTop, toLiftPlane])
+  }, [ownedDropTarget, moveTo, snapshot, scrollTop, toLiftPlane, onFloat])
 
   useLayoutEffect(() => {
     if (!glHolds) return
@@ -710,6 +603,7 @@ export function FlightApp() {
     }
     ending.current = false
     flight.current = null
+    setDraggingId(null)
     setFlyingId(null)
     setAtAltitude(false)
     setView('page')
@@ -825,12 +719,28 @@ export function FlightApp() {
     return () => cancelAnimationFrame(raf)
   }, [flyingId, slotRect])
 
+  const handleRendererLost = useCallback(() => {
+    const deleteId = pendingDelete.current
+    if (deleteId) {
+      commitDelete(deleteId)
+      return
+    }
+    ending.current = false
+    flight.current = null
+    setDraggingId(null)
+    setFlyingId(null)
+    setAtAltitude(false)
+    setView('page')
+    setPresented('page')
+    pendingMove.current = null
+    pendingMoveOpen.current?.cancel()
+    pendingMoveOpen.current = null
+  }, [commitDelete])
+
   const counts = useMemo(
     () => ({ queue: board.queue.length, today: board.today.length }),
     [board.queue.length, board.today.length],
   )
-  const flyingCard = flyingId ? cards[flyingId] : undefined
-  const flyingLoc = flyingId ? cardLocations.get(flyingId) : undefined
 
   return (
     <div className="l14" ref={scroller} data-reduced-motion={reduced}>
@@ -855,16 +765,7 @@ export function FlightApp() {
                     <li
                       className="l14-slot"
                       key={id}
-                      ref={(el) => {
-                        if (el) {
-                          slots.current.set(id, el)
-                          const host = cardHost(id)
-                          if (host.parentElement !== el) el.append(host)
-                        } else {
-                          slots.current.delete(id)
-                        }
-                      }}
-                      data-empty={flyingId === id && glHolds ? 'true' : undefined}
+                      ref={slotRef(id)}
                       data-away={flyingId === id && glHolds && atAltitude ? 'true' : undefined}
                       data-deleting={pendingDelete.current === id ? '' : undefined}
                     />
@@ -880,23 +781,34 @@ export function FlightApp() {
         {Object.values(cards).map((card) => {
           const loc = cardLocations.get(card.id)
           if (!loc) return null
+          const isFlying = flyingId === card.id
           return (
-            <div key={card.id} style={{ display: 'contents' }}>
-              {createPortal(
-                <CardBody
-                  card={card}
-                  column={loc.column}
-                  position={loc.position}
-                  counts={counts}
-                  onOpenMove={openMove}
-                  onMove={(toCol, pos) => moveCard(card.id, toCol, pos)}
-                  onChange={(change) => patch(card.id, change)}
-                  onGrab={(event) => beginDrag(card.id, event)}
-                  onDelete={(event) => deleteCard(card.id, event)}
-                />,
-                cardHost(card.id),
-              )}
-            </div>
+            <CardSurface
+              key={card.id}
+              card={card}
+              column={loc.column}
+              position={loc.position}
+              counts={counts}
+              target={cardTarget(card.id)}
+              flight={flight}
+              reduced={reduced}
+              isFlying={isFlying}
+              dragging={draggingId === card.id}
+              inScene={isFlying && view === 'scene'}
+              density={density}
+              slotRect={slotRect}
+              scrollTop={scrollTop}
+              onChange={(change) => patch(card.id, change)}
+              onGrab={(event) => beginDrag(card.id, event)}
+              onDelete={(event) => deleteCard(card.id, event)}
+              onMove={(toCol, pos) => moveCard(card.id, toCol, pos)}
+              onOpenMove={openMove}
+              onRegrab={regrab}
+              onAltitude={setAtAltitude}
+              onLanded={onLanded}
+              onCrumpled={onCrumpled}
+              onPresentationChange={onPresentationChange}
+            />
           )
         })}
       </div>
@@ -907,33 +819,10 @@ export function FlightApp() {
           pointerMode="surfaces"
           frameloop="demand"
           fov={FOV}
+          lighting={FLIGHT_LIGHTING}
           style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}
-        >
-          {flyingCard && flyingLoc && flight.current?.id === flyingCard.id && (
-            <FlyingCardSurface
-              key={flyingCard.id}
-              card={flyingCard}
-              column={flyingLoc.column}
-              position={flyingLoc.position}
-              counts={counts}
-              flight={flight}
-              reduced={reduced}
-              view={view}
-              density={density}
-              slotRect={slotRect}
-              scrollTop={scrollTop}
-              onChange={(change) => patch(flyingCard.id, change)}
-              onDelete={(event) => deleteCard(flyingCard.id, event)}
-              onMove={(toCol, pos) => moveCard(flyingCard.id, toCol, pos)}
-              onOpenMove={openMove}
-              onRegrab={regrab}
-              onAltitude={setAtAltitude}
-              onLanded={onLanded}
-              onCrumpled={onCrumpled}
-              onPresentationChange={onPresentationChange}
-            />
-          )}
-        </SurfaceCanvas>
+          onRendererLost={handleRendererLost}
+        />
       </div>
     </div>
   )

@@ -102,3 +102,4 @@ jobs:
       - run: npm run gate:gpu-wave2
       - run: npm run gate:gpu-wave3
       - run: npm run gate:gpu-film
+      - run: npm run gate:gpu-flight-handoff

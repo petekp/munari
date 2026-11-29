@@ -9,6 +9,7 @@ const GPU_ENTRY = [
   'createDynamicManifestDriver',
   'createGpuDataTexture',
   'createManifestDriver',
+  'createPageTarget',
   'loadLtcTable',
   'unlitSurfaceManifest',
   'getGpuHostStats',
@@ -22,6 +23,7 @@ const GPU_ENTRY = [
   'paintStats',
   'pixelGridSnap',
   'useGpuDomTexture',
+  'usePageTarget',
 ]
 
 describe('@petepetrash/munari/gpu', () => {

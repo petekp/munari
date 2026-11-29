@@ -26,6 +26,8 @@
     "gate:gpu-wave1": "node instruments/gpu-wave1/run.mjs",
     "gate:gpu-wave2": "node instruments/gpu-wave2/run.mjs",
     "gate:gpu-wave3": "node instruments/gpu-wave3/run.mjs",
+    "gate:gpu-flight-handoff": "node instruments/gpu-flight-handoff/run.mjs",
+    "probe:gpu-shadow": "node instruments/gpu-shadow-probe/run.mjs",
     "film:gpu": "node instruments/gpu-film/run.mjs",
     "gate:oracle": "node instruments/gpu-oracle/run.mjs",
     "probe:finish-parity": "node instruments/gpu-finish-parity/run.mjs",

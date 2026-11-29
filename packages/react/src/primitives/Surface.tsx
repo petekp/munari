@@ -30,7 +30,7 @@ import { registerHostSpace, hostSpace, boxInHostSpace, hostSpaceScale, hostSpace
 import { createSurfacePageClip } from './surface/surfacePageClip'
 import { moveRetained } from './retainedMove'
 import { applyCopyScrolls } from './elementCapture'
-import { placeholderCopy, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
+import { placeholderCopy, prepareLiveCapture, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
 import { readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
 
 export interface SurfaceControls {
@@ -261,10 +261,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     if (captured) captureRoot.removeAttribute('aria-hidden')
     else captureRoot.setAttribute('aria-hidden', 'true')
     if (captured && liveRoot.parentElement !== captureRoot && captureRoot.isConnected) {
-      const copy = placeholderCopy(liveRoot)
-      holder.append(copy); matchMotion(liveRoot, copy); placeholder.current = copy
-      for (const node of [...captureRoot.children]) if (node !== liveRoot) node.remove()
-      moveRetained(liveRoot, captureRoot)
+      placeholder.current = prepareLiveCapture(liveRoot, holder, captureRoot)
       // Explicit, not left to the source's own observer: a source that is
       // not live follows only what the user did to the content, and the
       // request that lifts a Surface usually comes from outside it. The

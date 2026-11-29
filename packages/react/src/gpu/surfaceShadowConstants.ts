@@ -1,0 +1,172 @@
+// Shared WebGPU buffer/texture usage bits and shadow sorting Z offset so
+// `surfaceSilhouetteShadow.ts` never imports from `surfaceShadow.ts`.
+
+export const GPU_BUFFER_USAGE = {
+  INDEX: 0x0010,
+  VERTEX: 0x0020,
+  UNIFORM: 0x0040,
+  COPY_DST: 0x0008,
+} as const
+
+export const GPU_TEXTURE_USAGE = {
+  COPY_SRC: 0x0001,
+  COPY_DST: 0x0002,
+  TEXTURE_BINDING: 0x0004,
+  RENDER_ATTACHMENT: 0x0010,
+} as const
+
+export const SHADOW_Z = -0.5
+export const GPU_COLOR_WRITE_ALL = 0xf
+export const MAX_SHADOW_LAYERS = 5
+export const SHADOW_UNIFORM_BYTES = 208
+
+export const FRAME_UNIFORMS_WGSL = /* wgsl */ `
+struct FrameUniforms {
+  mvp: mat4x4f,
+  modelWorld: mat4x4f,
+  size: vec2f,
+  viewport: vec2f,
+  radii: vec4f,
+  camera: vec4f,
+  keyPos: vec4f,
+  keySize: vec4f,
+  rimDir: vec4f,
+  uvRect: vec4f,
+  _r1: vec4f,
+};
+`
+
+export const SHADOW_MASK_FRAG_WGSL = /* wgsl */ `${FRAME_UNIFORMS_WGSL}
+@group(0) @binding(0) var<uniform> frame: FrameUniforms;
+
+@fragment
+fn fsShadowMask(@location(0) uv: vec2f) -> @location(0) vec4f {
+  let pt = (uv - 0.5) * frame.size;
+  let left = select(frame.radii.w, frame.radii.x, pt.y > 0.0);
+  let right = select(frame.radii.z, frame.radii.y, pt.y > 0.0);
+  let r = max(select(right, left, pt.x < 0.0), 0.0);
+  let dBox = abs(pt) - frame.size * 0.5 + vec2f(r);
+  let dist = min(max(dBox.x, dBox.y), 0.0) + length(max(dBox, vec2f(0.0))) - r;
+  let edge = max(fwidth(dist), 1e-4);
+  let m = 1.0 - smoothstep(-edge, edge, dist);
+  return vec4f(m, m, m, m);
+}
+`
+
+export const SHADOW_MASK_FALLBACK_VERT_WGSL = /* wgsl */ `${FRAME_UNIFORMS_WGSL}
+@group(0) @binding(0) var<uniform> frame: FrameUniforms;
+
+struct MaskVsOut {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+};
+
+@vertex
+fn vsShadowMask(@location(0) position: vec3f, @location(1) uv: vec2f) -> MaskVsOut {
+  var out: MaskVsOut;
+  out.pos = frame.mvp * vec4f(position, 1.0);
+  out.uv = uv;
+  return out;
+}
+`
+
+export const SHADOW_WGSL = /* wgsl */ `${FRAME_UNIFORMS_WGSL}
+
+struct ShadowUniforms {
+  radii: vec4f,
+  halfs: vec4f,
+  info: vec4f,
+  layerGeom: array<vec4f, 5>,
+  layerColor: array<vec4f, 5>,
+};
+
+@group(0) @binding(0) var<uniform> frame: FrameUniforms;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var tex: texture_2d<f32>;
+@group(1) @binding(0) var<uniform> u: ShadowUniforms;
+
+struct VsOut {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+};
+
+@vertex
+fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VsOut {
+  var out: VsOut;
+  out.pos = frame.mvp * vec4f(position, 1.0);
+  out.uv = uv;
+  return out;
+}
+
+fn erfA(x: f32) -> f32 {
+  let a = abs(x);
+  let t = 1.0 / (1.0 + 0.3275911 * a);
+  let poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
+  return sign(x) * (1.0 - poly * exp(-a * a));
+}
+
+fn rowIntervalX(yk: f32, halfC: vec2f, cr: vec4f) -> vec2f {
+  var xMin = -halfC.x;
+  let rL = select(cr.w, cr.x, yk >= 0.0);
+  let yEdgeL = halfC.y - rL;
+  if (abs(yk) > yEdgeL && rL > 0.001) {
+    let dy = abs(yk) - yEdgeL;
+    xMin = -halfC.x + (rL - sqrt(max(rL * rL - dy * dy, 0.0)));
+  }
+  var xMax = halfC.x;
+  let rR = select(cr.z, cr.y, yk >= 0.0);
+  let yEdgeR = halfC.y - rR;
+  if (abs(yk) > yEdgeR && rR > 0.001) {
+    let dy = abs(yk) - yEdgeR;
+    xMax = halfC.x - (rR - sqrt(max(rR * rR - dy * dy, 0.0)));
+  }
+  return vec2f(xMin, xMax);
+}
+
+fn boxShadowCov(p: vec2f, halfC: vec2f, cr: vec4f, sigma: f32) -> f32 {
+  let invS = 1.0 / max(1.41421356 * sigma, 0.35);
+  let maxR = max(max(cr.x, cr.y), max(cr.z, cr.w));
+  if (maxR <= 0.001) {
+    let cx = 0.5 * (erfA((p.x + halfC.x) * invS) - erfA((p.x - halfC.x) * invS));
+    let cy = 0.5 * (erfA((p.y + halfC.y) * invS) - erfA((p.y - halfC.y) * invS));
+    return clamp(cx * cy, 0.0, 1.0);
+  }
+  let y0 = max(-halfC.y, p.y - 3.0 * sigma);
+  let y1 = min(halfC.y, p.y + 3.0 * sigma);
+  if (y1 <= y0) {
+    return 0.0;
+  }
+  let stepY = (y1 - y0) * 0.125;
+  var sum = 0.0;
+  for (var k = 0u; k < 8u; k = k + 1u) {
+    let yk = y0 + (f32(k) + 0.5) * stepY;
+    let b = rowIntervalX(yk, halfC, cr);
+    let sliceX = 0.5 * (erfA((p.x - b.x) * invS) - erfA((p.x - b.y) * invS));
+    let dy = (yk - p.y) * invS;
+    sum = sum + sliceX * exp(-dy * dy);
+  }
+  return clamp(sum * (stepY * invS * 0.5641895835), 0.0, 1.0);
+}
+
+@fragment
+fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
+  let baseP = (uv * 2.0 - 1.0) * u.halfs.xy;
+  let layerCount = u32(clamp(u.info.x + 0.5, 0.0, 5.0));
+  var acc = vec4f(0.0);
+  for (var i = 0u; i < layerCount; i = i + 1u) {
+    let g = u.layerGeom[i];
+    let col = u.layerColor[i];
+    let p = baseP - g.xy;
+    let halfC = max(u.halfs.zw + vec2f(g.w), vec2f(1.0));
+    let lim = min(halfC.x, halfC.y);
+    let cr = clamp(select(vec4f(0.0), max(u.radii + vec4f(g.w), vec4f(0.0)), u.radii > vec4f(0.001)), vec4f(0.0), vec4f(lim));
+    let cov = boxShadowCov(p, halfC, cr, g.z);
+    let a = clamp(cov * col.a, 0.0, 1.0);
+    acc = vec4f(acc.rgb + (1.0 - acc.a) * (col.rgb * a), acc.a + (1.0 - acc.a) * a);
+  }
+  if (acc.a < 0.002) {
+    discard;
+  }
+  return acc;
+}
+`

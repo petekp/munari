@@ -11,6 +11,7 @@
 // Ownership: `packages/cli` generates `MaterialManifest` objects; this module
 // executes them on `GpuRenderer` and supplies `unlitSurfaceManifest` as default.
 
+import { SHADOW_MASK_FRAG_WGSL } from './surfaceShadowConstants'
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
   FRAME_UNIFORM_BYTES,
@@ -26,6 +27,30 @@ const GPU_BUFFER_USAGE = {
 } as const
 
 const GPU_COLOR_WRITE_ALL = 0xf
+const maskFragCache = new WeakMap<GPUDevice, GPUShaderModule>()
+function getMaskFragmentModule(device: GPUDevice): GPUShaderModule {
+  let mod = maskFragCache.get(device)
+  if (!mod) {
+    mod = device.createShaderModule({ label: 'munari-shadow-mask-frag', code: SHADOW_MASK_FRAG_WGSL })
+    maskFragCache.set(device, mod)
+  }
+  return mod
+}
+
+interface CompiledPipelineMeta {
+  readonly module: GPUShaderModule
+  readonly layout: GPUPipelineLayout
+}
+
+const manifestPipelineMeta = new WeakMap<GpuRenderer, Map<string, CompiledPipelineMeta>>()
+function recordPipelineMeta(renderer: GpuRenderer, key: string, meta: CompiledPipelineMeta): void {
+  let map = manifestPipelineMeta.get(renderer)
+  if (!map) {
+    map = new Map()
+    manifestPipelineMeta.set(renderer, map)
+  }
+  map.set(key, meta)
+}
 
 export type ManifestStaticTextureData = StaticTexturePayload
 
@@ -68,6 +93,7 @@ export interface MaterialManifest<TValues = Record<string, never>> {
   readonly depthTest: boolean
   readonly needsBackdrop?: boolean
   readonly animated?: boolean
+  readonly deformsVertices?: boolean
 }
 
 export interface ManifestMaterial<TValues = Record<string, never>> extends GpuMaterial {
@@ -136,12 +162,16 @@ export function createManifestMaterial<TValues>(
 
   let colorPipe: GPURenderPipeline | null = null
   let warmPipe: GPURenderPipeline | null = null
+  let shadowMaskPipe: GPURenderPipeline | null = null
+  let shadowMaskRequested = false
+  let shadowMaskFailed = false
   let built = false
   let disposed = false
   let cachedView: GPUTextureView | null = null
   let cachedSampler: GPUSampler | null = null
   let cachedFrameBuffer: GPUBuffer | null = null
   let cachedBindGroup: GPUBindGroup | null = null
+  const deformsVertices = Boolean(manifest.deformsVertices)
 
   const hasStatic = staticSpecs.length > 0
   let customBindGroup: GPUBindGroup | null =
@@ -166,6 +196,7 @@ export function createManifestMaterial<TValues>(
         label: `${manifest.name}-layout`,
         bindGroupLayouts,
       })
+      recordPipelineMeta(renderer, cacheKey, { module, layout: pipelineLayout })
 
       const makePipeline = (colorWrite: boolean) => {
         const vertexDesc: GPUVertexState = manifest.vertexEntry
@@ -229,11 +260,49 @@ export function createManifestMaterial<TValues>(
     return () => [customBindGroup ?? renderer.emptyBindGroup]
   })()
 
+  const ensureShadowMaskPipeline = (onReady?: () => void): GPURenderPipeline | null => {
+    if (shadowMaskPipe) return shadowMaskPipe
+    const meta = manifestPipelineMeta.get(renderer)?.get(cacheKey)
+    if (shadowMaskRequested || shadowMaskFailed || !built || !meta) return null
+    shadowMaskRequested = true
+    void renderer
+      .getOrCreatePipelines(`mask:${cacheKey}`, async () => {
+        const pipe = await device.createRenderPipelineAsync({
+          label: `${manifest.name}-shadow-mask`,
+          layout: meta.layout,
+          vertex: manifest.vertexEntry
+            ? { module: meta.module, entryPoint: manifest.vertexEntry, buffers: vertexBuffers }
+            : { module: meta.module, buffers: vertexBuffers },
+          fragment: {
+            module: getMaskFragmentModule(device),
+            entryPoint: 'fsShadowMask',
+            targets: [{ format: 'r8unorm' }],
+          },
+          primitive: { topology: 'triangle-list', cullMode: 'none' },
+        })
+        return { color: pipe, warm: pipe }
+      })
+      .then(
+        (pipes) => {
+          if (!disposed) {
+            shadowMaskPipe = pipes.color
+            onReady?.()
+          }
+        },
+        () => {
+          shadowMaskFailed = true
+          if (!disposed) onReady?.()
+        },
+      )
+    return null
+  }
+
   return {
     ready,
     isReady: () => built,
     usesDynamicFrameOffset: true,
     needsBackdrop: Boolean(manifest.needsBackdrop),
+    deformsVertices,
     extraLocations,
     setUniforms(values: TValues) {
       if (!customSpec || !staging || !stagingView || !customBuffer) return
@@ -272,6 +341,7 @@ export function createManifestMaterial<TValues>(
     },
     extraBindGroups,
     pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
+    getShadowMaskPipeline: ensureShadowMaskPipeline,
     dispose() {
       disposed = true
       customBuffer?.destroy()

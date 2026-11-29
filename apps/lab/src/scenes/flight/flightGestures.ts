@@ -49,6 +49,7 @@ export interface GestureDeps<Col> {
    * plane hangs the card where its pinned texture is minified forever.
    */
   toLiftPlane: (a: Vec3) => void
+  onFloat?: () => void
 }
 
 /**
@@ -76,6 +77,7 @@ export function attachFlightGestures<Col>({
   snapshot,
   scrollTop,
   toLiftPlane,
+  onFloat,
 }: GestureDeps<Col>): () => void {
   const onMove = (e: PointerEvent) => {
     if (!e.isTrusted) return
@@ -133,6 +135,7 @@ export function attachFlightGestures<Col>({
     if (tap && !f.floated) {
       f.floated = true
       f.mode = 'float'
+      onFloat?.()
       // Hang it exactly where the fingers were, not where the centre is —
       // otherwise a card tapped by its corner jumps half its width sideways
       // at the moment of release. "Where the fingers were" is a SCREEN

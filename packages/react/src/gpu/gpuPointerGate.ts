@@ -13,10 +13,13 @@ import {
   deepestElementAt,
   forwardPointer,
   forwardWheel,
+  hasMirroredHover,
   isRelayed,
   lastPointerPlace,
   pointerSampleOf,
   releasedSample,
+  seedActiveFromPage,
+  seedHoverFromPage,
   surfaceCursorAt,
   surfaceRadiusSd,
   trackDrag,
@@ -27,6 +30,7 @@ import {
 } from '@munari/core'
 import { rayFromNdc, raycastIndexedMesh, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
+import { createGpuNativeRouteManager } from './gpuNativeRoute'
 
 interface SurfaceHitResult {
   readonly surface: RegisteredSurface
@@ -38,9 +42,24 @@ export interface GpuPointerGateHandle {
   readonly syncHover: () => void
 }
 
-export function bridgeHoverAtLastPointer(pageNode: HTMLElement): void {
+export function enterCaptureHover(liveNode: HTMLElement): void {
+  seedHoverFromPage(liveNode)
+  seedActiveFromPage(liveNode)
+}
+
+export function clearCaptureHover(liveNode: HTMLElement): void {
+  clearPointerState(liveNode)
+}
+
+export function leaveCaptureToPage(
+  liveNode: HTMLElement,
+  pageNode: HTMLElement,
+  reparentToPage: () => void,
+): void {
+  clearPointerState(liveNode)
+  reparentToPage()
   const place = lastPointerPlace()
-  if (place) bridgeHover(pageNode, place.x, place.y)
+  if (place && place.sample.buttons === 0) bridgeHover(pageNode, place.x, place.y)
 }
 
 export function hitPassesSurfaceMask(surface: RegisteredSurface, hit: RayHit): boolean {
@@ -63,7 +82,12 @@ export function hitPassesSurfaceMask(surface: RegisteredSurface, hit: RayHit): b
   return true
 }
 
-function raycastSurfaces(host: GpuHost, clientX: number, clientY: number): SurfaceHitResult | null {
+function raycastSurfaces(
+  host: GpuHost,
+  clientX: number,
+  clientY: number,
+  shouldInclude?: (surface: RegisteredSurface) => boolean,
+): SurfaceHitResult | null {
   const canvas = host.canvas
   const internal = hostInternals.get(host)
   if (!canvas || !internal) return null
@@ -84,6 +108,7 @@ function raycastSurfaces(host: GpuHost, clientX: number, clientY: number): Surfa
   let best: SurfaceHitResult | null = null
   for (const surface of internal.surfaces.values()) {
     if (!surface.hears() || surface.pointerEvents() === 'none') continue
+    if (shouldInclude && !shouldInclude(surface)) continue
     const geo = surface.geometry()
     if (!geo) continue
     const hit = raycastIndexedMesh(
@@ -163,28 +188,92 @@ export function installPointerGate(
     if (el) forwardPointer(el, u, v, kind, sample)
   }
 
+  const clearOtherSeededHovers = (keepSurface: RegisteredSurface | null) => {
+    const internal = hostInternals.get(host)
+    if (!internal) return
+    for (const surface of internal.surfaces.values()) {
+      if (surface === keepSurface || !surface.hears() || !nativeRoutes.relays(surface)) continue
+      const el = surface.element()
+      if (el && hasMirroredHover(el)) clearPointerState(el)
+    }
+  }
+
+  const clearHoveredSurface = () => {
+    if (hovered) {
+      const prevEl = hovered.element()
+      if (prevEl) clearPointerState(prevEl)
+      hovered = null
+    }
+    lastHover = null
+    setSolid(false)
+  }
+
+  const nativeRoutes = createGpuNativeRouteManager(host, canvas, {
+    closeRelay(surface) {
+      for (const [pointerId, claimed] of claims) {
+        if (claimed === surface) claims.delete(pointerId)
+      }
+      if (hovered === surface) {
+        hovered = null
+        lastHover = null
+        setSolid(false)
+      }
+      const el = surface.element()
+      if (el) clearPointerState(el)
+    },
+    rearmRelay(surface) {
+      const place = lastPointerPlace()
+      const el = surface.element()
+      if (!place || place.sample.buttons !== 0 || !el) return
+      const hitResult = raycastSurfaces(host, place.x, place.y, (s) => s === surface)
+      if (!hitResult || !canvasIsTopmostAt(canvas, place.x, place.y)) return
+      setSolid(true)
+      hovered = surface
+      lastHover = { surface, u: hitResult.hit.u, v: hitResult.hit.v }
+      deliverSample(surface, hitResult.hit.u, hitResult.hit.v, 'move', releasedSample(place.sample))
+      updateCanvasCursor(canvas, hitResult)
+    },
+    bridgePage(surface) {
+      const pageNode = surface.pageEl()
+      const place = lastPointerPlace()
+      if (pageNode && place && place.sample.buttons === 0) bridgeHover(pageNode, place.x, place.y)
+    },
+    isUnobstructed(surface) {
+      const place = lastPointerPlace()
+      if (!place) return true
+      const best = raycastSurfaces(host, place.x, place.y)
+      return !best || best.surface === surface
+    },
+  })
+  const canRelay = (surface: RegisteredSurface) => nativeRoutes.relays(surface)
+
+  const isSameHoverHit = (topmostHit: SurfaceHitResult | null): boolean =>
+    Boolean(
+      topmostHit &&
+        hovered === topmostHit.surface &&
+        lastHover &&
+        Math.abs(lastHover.u - topmostHit.hit.u) < 1e-4 &&
+        Math.abs(lastHover.v - topmostHit.hit.v) < 1e-4,
+    )
+
   const applyHoverHit = (
     topmostHit: SurfaceHitResult | null,
     sample: ForwardPointerSample,
     force: boolean,
   ) => {
-    if (!force) {
-      if (!topmostHit && !hovered) return
-      if (
-        topmostHit &&
-        hovered === topmostHit.surface &&
-        lastHover &&
-        Math.abs(lastHover.u - topmostHit.hit.u) < 1e-4 &&
-        Math.abs(lastHover.v - topmostHit.hit.v) < 1e-4
-      ) {
-        return
-      }
+    // A held button with no claimed press on the canvas belongs to the page or another
+    // listener: leave canvas pointer-events transparent and avoid poisoning `lastHover`.
+    if (sample.buttons !== 0) {
+      clearHoveredSurface()
+      clearOtherSeededHovers(topmostHit?.surface ?? null)
+      return
     }
-    if (hovered && hovered !== topmostHit?.surface) {
-      const prevEl = hovered.element()
-      if (prevEl) clearPointerState(prevEl)
-      hovered = null
+    if (!force && ((!topmostHit && !hovered) || isSameHoverHit(topmostHit))) {
+      if (!topmostHit) clearOtherSeededHovers(null)
+      return
     }
+    if (hovered && hovered !== topmostHit?.surface) clearHoveredSurface()
+    clearOtherSeededHovers(topmostHit?.surface ?? null)
     if (topmostHit) {
       setSolid(true)
       hovered = topmostHit.surface
@@ -200,7 +289,7 @@ export function installPointerGate(
   const onMove = (e: PointerEvent) => {
     if (!e.isTrusted) return
     const claimed = claims.get(e.pointerId)
-    const hitResult = raycastSurfaces(host, e.clientX, e.clientY)
+    const hitResult = raycastSurfaces(host, e.clientX, e.clientY, canRelay)
     if (claimed) {
       setSolid(true)
       if (hitResult && hitResult.surface === claimed) {
@@ -216,6 +305,7 @@ export function installPointerGate(
   }
 
   const syncHover = () => {
+    nativeRoutes.stepAll()
     if (claims.size > 0) return
     const place = lastPointerPlace()
     if (!place) return
@@ -224,14 +314,14 @@ export function installPointerGate(
       applyHoverHit(null, place.sample, false)
       return
     }
-    const hitResult = raycastSurfaces(host, place.x, place.y)
+    const hitResult = raycastSurfaces(host, place.x, place.y, canRelay)
     const topmostHit = hitResult && canvasIsTopmostAt(canvas, place.x, place.y) ? hitResult : null
     applyHoverHit(topmostHit, place.sample, false)
   }
 
   const onDown = (e: PointerEvent) => {
     if (!e.isTrusted) return
-    const hitResult = raycastSurfaces(host, e.clientX, e.clientY)
+    const hitResult = raycastSurfaces(host, e.clientX, e.clientY, canRelay)
     if (!hitResult || !canvasIsTopmostAt(canvas, e.clientX, e.clientY)) return
     claims.set(e.pointerId, hitResult.surface)
     setSolid(true)
@@ -249,7 +339,7 @@ export function installPointerGate(
     if (!claimed) return
     claims.delete(e.pointerId)
     const kind = e.type === 'pointercancel' ? 'cancel' : 'up'
-    const hitResult = raycastSurfaces(host, e.clientX, e.clientY)
+    const hitResult = raycastSurfaces(host, e.clientX, e.clientY, canRelay)
     const el = claimed.element()
     if (el && hitResult && hitResult.surface === claimed) {
       forwardPointer(el, hitResult.hit.u, hitResult.hit.v, kind, pointerSampleOf(e))
@@ -282,7 +372,7 @@ export function installPointerGate(
 
   const onWheel = (e: WheelEvent) => {
     if (!e.isTrusted) return
-    const hitResult = raycastSurfaces(host, e.clientX, e.clientY)
+    const hitResult = raycastSurfaces(host, e.clientX, e.clientY, canRelay)
     const el = hitResult?.surface.element()
     if (!hitResult || !el || !canvasIsTopmostAt(canvas, e.clientX, e.clientY)) return
     const r = el.getBoundingClientRect()
@@ -304,6 +394,7 @@ export function installPointerGate(
   return {
     syncHover,
     dispose() {
+      nativeRoutes.dispose()
       document.removeEventListener('pointermove', onMove, true)
       document.removeEventListener('pointerdown', onDown, true)
       document.removeEventListener('pointerup', onUpOrCancel, true)
