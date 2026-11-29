@@ -1,13 +1,30 @@
 {
   "name": "@petepetrash/munari-cli",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "Shadcn-style CLI and AOT TypeGPU-to-WGSL compiler for Munari Materials and registry tools.",
+  "description": "CLI and AOT TypeGPU-to-WGSL compiler for Munari Materials and registry tools.",
   "license": "MIT",
   "author": "Pete Petrash",
+  "homepage": "https://github.com/petekp/munari#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/petekp/munari.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/petekp/munari/issues"
+  },
+  "keywords": [
+    "munari",
+    "webgpu",
+    "wgsl",
+    "typegpu",
+    "shaders",
+    "cli"
+  ],
   "engines": {
-    "node": ">=22"
+    "node": ">=22.15"
   },
   "bin": {
     "munari": "./bin/munari.mjs"
@@ -15,6 +32,9 @@
   "exports": {
     "./author": "./src/author.ts",
     "./finish-author": "./src/finishAuthor.ts"
+  },
+  "scripts": {
+    "build": "tsdown && node scripts/stage-cli.mjs"
   },
   "dependencies": {
     "typegpu": "^0.12.12",
