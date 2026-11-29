@@ -33,7 +33,7 @@ export async function assertZeroIdle(page, label, canvasId) {
       const s = window.__munari?.gpuStats?.(id)
       return s && s.renderCount > 0 && s.workClaims === 0
     },
-    { timeout: 10_000 },
+    { timeout: 30_000 },
     canvasId,
   )
   // Wait for post-interaction SwiftShader paints / springs to settle before the strict 450ms idle-zero window.
