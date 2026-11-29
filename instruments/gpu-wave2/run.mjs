@@ -136,9 +136,14 @@ async function checkTearPlanner(browser, baseUrl) {
     assert.equal(typedMonday, true, 'Typing into WebGPU TearPlanner sheet input failed before Tear off')
 
     await page.click('.tp-tear')
+    // `.tp-statement` switches to Tuesday as soon as fall starts; `.tp-tear` stays disabled until the sheet finishes falling and `onFallen` restores `rest`.
     await page.waitForFunction(
-      () => document.querySelector('.tp-statement')?.textContent?.includes('Tuesday'),
-      { timeout: 15_000 },
+      () => {
+        const stmt = document.querySelector('.tp-statement')?.textContent
+        const btn = document.querySelector('.tp-tear')
+        return Boolean(stmt?.includes('Tuesday') && btn instanceof HTMLButtonElement && !btn.disabled)
+      },
+      { timeout: 30_000 },
     )
     const settledIdleRenders = await assertZeroIdle(page, 'munari-tear-planner', 'TearPlanner after tear')
     const carriedFound = await page.evaluate(() =>
