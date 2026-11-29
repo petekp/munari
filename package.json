@@ -101,7 +101,9 @@
     "probe:api-gestures": "node instruments/api-all-demos/gestures.mjs",
     "probe:api-composition-check": "node instruments/api-composition/lifecycle.mjs",
     "probe:api-contracts": "node instruments/api-contracts/lifecycle.mjs",
-    "gate:payload": "node instruments/payload/run.mjs"
+    "gate:payload": "node instruments/payload/run.mjs",
+    "gate:consumer": "node instruments/consumer-smoke/run.mjs",
+    "gate:consumer:pack": "node instruments/consumer-smoke/run.mjs --no-browser"
   },
   "devDependencies": {
     "@oxlint/plugins": "^1.78.0",

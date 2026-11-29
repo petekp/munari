@@ -205,7 +205,7 @@ export interface SurfaceStaticTextureSpec {
   readonly textureBinding: number
   readonly samplerBinding?: number
   readonly filter?: 'linear' | 'nearest'
-  readonly addressMode?: GPUAddressMode
+  readonly addressMode?: 'clamp-to-edge' | 'repeat' | 'mirror-repeat'
 }
 
 export const LTC_STATIC_TEXTURES: readonly SurfaceStaticTextureSpec[] = [
@@ -263,7 +263,7 @@ export function createLtcMaterialLayout<TSchema extends d.AnyWgslStruct>(
 export interface ExtraAttributeDef {
   readonly name: string
   readonly location: number
-  readonly format: GPUVertexFormat
+  readonly format: 'float32' | 'float32x2' | 'float32x3' | 'float32x4'
   readonly stride: number
   readonly layout: ReturnType<typeof tgpu.vertexLayout>
 }
@@ -294,6 +294,7 @@ export interface MaterialDefinition<TSchema extends d.AnyWgslStruct = d.AnyWgslS
   readonly depthWrite?: boolean
   readonly needsBackdrop?: boolean
   readonly animated?: boolean
+  /** Set true when a custom vertex shader displaces vertices so cast shadows re-project every frame. */
   readonly deformsVertices?: boolean
   readonly staticTextures?: readonly SurfaceStaticTextureSpec[]
   readonly extraAttributes?: readonly ExtraAttributeDef[]
@@ -309,6 +310,7 @@ export interface GpuMaterialDefinition<TSchema extends d.AnyWgslStruct = d.AnyWg
   readonly depthWrite?: boolean
   readonly needsBackdrop?: boolean
   readonly animated?: boolean
+  /** Set true when a custom vertex shader displaces vertices so cast shadows re-project every frame. */
   readonly deformsVertices?: boolean
   readonly staticTextures?: readonly SurfaceStaticTextureSpec[]
   readonly uniforms?: MaterialUniformDefinition<TSchema>

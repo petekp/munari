@@ -8,7 +8,7 @@
 // Ownership: pure DOM/pose helpers & public Surface prop types live here;
 // `Surface.tsx` owns React state, lifecycles, and host registration.
 
-import { useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import {
   DEFAULT_TIERS,
   chromeEquals,
@@ -400,6 +400,18 @@ export function applyPixelSnap(
     sx: (pose.sx ?? 1) * snap.sx,
     sy: (pose.sy ?? 1) * snap.sy,
   }
+}
+
+export const useIsoLayoutEffect = 'document' in globalThis ? useLayoutEffect : useEffect
+
+const noopSubscribe = () => () => {}
+const isClientSnapshot = () => 'document' in globalThis
+const isServerSnapshot = () => false
+
+/** SSR + hydration-safe capture root: null during SSR and hydration, synchronous on CSR mount. */
+export function useCaptureRoot(): HTMLDivElement | null {
+  const ready = useSyncExternalStore(noopSubscribe, isClientSnapshot, isServerSnapshot)
+  return useMemo(() => (ready ? makeCaptureRoot() : null), [ready])
 }
 
 export function makeCaptureRoot(): HTMLDivElement {

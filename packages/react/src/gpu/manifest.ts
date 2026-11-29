@@ -54,20 +54,24 @@ function recordPipelineMeta(renderer: GpuRenderer, key: string, meta: CompiledPi
 
 export type ManifestStaticTextureData = StaticTexturePayload
 
+export type ManifestAddressMode = 'clamp-to-edge' | 'repeat' | 'mirror-repeat'
+export type ManifestVertexFormat = 'float32' | 'float32x2' | 'float32x3' | 'float32x4'
+export type ManifestCullMode = 'none' | 'front' | 'back'
+
 export interface ManifestStaticTexture {
   readonly name: string
   readonly cacheKey: string
   readonly textureBinding: number
   readonly samplerBinding?: number
   readonly filter?: 'linear' | 'nearest'
-  readonly addressMode?: GPUAddressMode
+  readonly addressMode?: ManifestAddressMode
   readonly load: () => Promise<ManifestStaticTextureData> | ManifestStaticTextureData
 }
 
 export interface ManifestAttribute {
   readonly name: string
   readonly location: number
-  readonly format: GPUVertexFormat
+  readonly format: ManifestVertexFormat
   readonly stride: number
 }
 
@@ -88,7 +92,7 @@ export interface MaterialManifest<TValues = Record<string, never>> {
   readonly attributes: readonly ManifestAttribute[]
   readonly customUniforms: ManifestUniformSpec<TValues> | null
   readonly staticTextures?: readonly ManifestStaticTexture[]
-  readonly cullMode: GPUCullMode
+  readonly cullMode: ManifestCullMode
   readonly depthWrite: boolean
   readonly depthTest: boolean
   readonly needsBackdrop?: boolean

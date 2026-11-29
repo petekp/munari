@@ -3,7 +3,7 @@
 // mutations without ambient CSS animation churn), supports `'manual'` +
 // `refreshKey`, and honors `CaptureEngine.honorsSurfaceLive` for `'live'`.
 
-import { createElement } from 'react'
+import { createElement, useLayoutEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -255,5 +255,28 @@ describe('WebGPU Surface refresh modes', () => {
     })
     await Promise.resolve()
     expect(repaint).toHaveBeenCalledTimes(1)
+  })
+
+  it('mounts non-exclusive portal child refs synchronously on initial client commit', () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    let commitHasChild = false
+    function Probe() {
+      const childRef = useRef<HTMLDivElement | null>(null)
+      useLayoutEffect(() => {
+        commitHasChild = Boolean(childRef.current)
+      }, [])
+      return createElement(
+        Surface,
+        { canvasId: 'commit1-portal-ref-test', exclusive: false, size: [120, 80] },
+        createElement('div', { ref: childRef }, 'Portal Child'),
+      )
+    }
+    flushSync(() => {
+      root.render(createElement(Probe))
+    })
+    expect(commitHasChild).toBe(true)
   })
 })

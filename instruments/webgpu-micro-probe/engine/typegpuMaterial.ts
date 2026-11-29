@@ -33,7 +33,7 @@ export function scalarVertexLayout() {
   return tgpu.vertexLayout((n) => d.arrayOf(d.f32, n))
 }
 
-export const SURFACE_ATTRIBS = {
+const SURFACE_ATTRIBS = {
   position: posVertexLayout.attrib,
   uv: uvVertexLayout.attrib,
 }

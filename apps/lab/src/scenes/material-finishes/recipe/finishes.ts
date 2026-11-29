@@ -36,7 +36,7 @@
 // Ownership: this file is copied into a project (registry/finishes) and
 // byte-welded to the lab's reference copy by tests/registry/finishesPack.test.ts.
 
-import type { SurfaceFinish } from '@petepetrash/munari'
+import type { SurfaceFinish } from '@petepetrash/munari/gpu'
 
 // Velvet's direct light, relative to the studio's. Tuned under its own
 // lights, velvet raised the key 3.2 times and the rim 1.25 times; one gain

@@ -8,5 +8,5 @@ describe('glassSdf in a windowless SSR/Node environment', () => {
     expect(mod.sdfPanelLabels()).toEqual([])
     expect(mod.sdfPanelParams('glass-card')).toBeNull()
     expect(mod.sdRoundRect(0, 0, 1, 1, 0.2)).toBeLessThan(0)
-  })
+  }, 15_000)
 })

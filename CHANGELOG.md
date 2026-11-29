@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.6.1 — 2026-11-29
+
+### Added
+
+- **`target?: PageTarget` and `pointerRoute?: 'relay' | 'auto'` on `@petepetrash/munari/gpu`**:
+  retained `PageTarget` slots across column/layout moves without remounting DOM or losing
+  input focus, plus lazy pointer routing parity with the Three.js `Surface`.
+- **`useCaptureSupport` on `@petepetrash/munari/gpu`**: exported directly on the zero-Three
+  WebGPU entry.
+- **Lazy deformed silhouette cast shadows (`deformsVertices`)**: compiler emits
+  `deformsVertices` metadata and `surfaceShadow` lazily loads `r8unorm` deformed
+  silhouette shadows with zero idle GPU allocations.
+- **Clean-room consumer smoke gate (`gate:consumer`, `gate:consumer:pack`) and Node 22 CI**:
+  verifies packed tarballs across Vite + React 19 + `<StrictMode>`, pure-Node SSR
+  (`renderToString`), Chrome `hydrateRoot`, strict `pnpm` / nested `node_modules`,
+  `skipLibCheck: false` with `@webgpu/types`, Three.js coexistence, and snapDOM fallback.
+
+### Fixed
+
+- **Pure-Node SSR, `hydrateRoot`, and Commit-1 portal ref parity (`useCaptureRoot`)**:
+  replaced eager `document.createElement` state initialization on `@petepetrash/munari/gpu`
+  (`Surface`, `useGpuDomTexture`), `SurfaceCanvas`, and `pageTarget` so SSR renders with
+  zero DOM globals and zero recoverable hydration errors while keeping initial client
+  non-exclusive portal refs synchronous on Commit 1.
+- **Write-free two-stage crossing & `:hover`/`:active` parity**: removed `flushSync` and
+  eager capture allocations on `/gpu` `Surface` with page-resident lifting snapshots,
+  symmetric page-to-capture hover/active twin mirroring across `/gpu` and Three.js
+  `Surface`, and zero flicker/bounce during drag liftoff.
+- **Strict `pnpm` & `skipLibCheck: false` package compatibility**: fallback resolution for
+  `typegpu` relative to `import.meta.url` in `@petepetrash/munari-cli` (`engines.node >= 22.18`),
+  WebGPU string-literal manifest unions (`ManifestAddressMode`, `ManifestVertexFormat`,
+  `ManifestCullMode`) without pulling `@types/three`, zero-Three type imports in
+  `registry/finishes`, and `noUncheckedIndexedAccess` guards in `registry/glass/glassSdf.tsx`.
+
 ## 0.6.0 — 2026-11-28
 
 Upgrading from 0.5.x: `three`, `@react-three/fiber`, and `@types/three` are now

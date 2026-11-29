@@ -12,7 +12,7 @@
 // owns pure DOM/pose helpers; `surfaceResources` owns resource & hold duties;
 // `Surface` owns React lifecycle & crossing coordination.
 
-import { use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { use, useCallback, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   captureAvailable, captureEngine, createDomTextureSource, crossingAtRest, crossingDraws,
@@ -24,9 +24,9 @@ import { usePageTargetAttachment } from '../primitives/pageTarget'
 import { mat4Identity, type Mat4 } from './math'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals, type RegisteredSurface } from './host'
 import {
-  buildSurfaceSlotStyle, dockSourceHost, liveRootStyle, makeCaptureRoot,
+  buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
   observeElementSize, observeSurfaceMutations, resolveBleed, resolveInitialScale, resolveSurfaceViewFormat,
-  useFinishModule, useShadowModule, writeCaptureBodyColor,
+  useCaptureRoot, useFinishModule, useIsoLayoutEffect as useIsoEffect, useShadowModule, writeCaptureBodyColor,
   type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'
 import {
@@ -51,7 +51,7 @@ export function Surface<TUniforms = Record<string, never>>({
   const [boundaryEl, setBoundaryEl] = useState<HTMLDivElement | null>(null)
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null)
   const [liveRoot, setLiveRoot] = useState<HTMLDivElement | null>(null)
-  const [captureRoot] = useState(makeCaptureRoot)
+  const captureRoot = useCaptureRoot()
 
   usePageTargetAttachment(exclusive ? target : undefined, boundaryEl, pageEl, false)
 
@@ -118,6 +118,7 @@ export function Surface<TUniforms = Record<string, never>>({
   }, [host])
 
   const syncDomHold = useCallback(() => {
+    if (!captureRoot) return
     const heldByPage = pageHeldRef.current
     const nextPres: SurfacePresentation = heldByPage ? 'page' : 'scene'
     const p = propsRef.current
@@ -154,7 +155,8 @@ export function Surface<TUniforms = Record<string, never>>({
   }, [])
 
   const ensureResources = useCallback(() => {
-    if (cleanupRef.current || !captureAvailable()) return
+    const cr = captureRoot
+    if (!cr || cleanupRef.current || !captureAvailable()) return
     const internal = hostInternals.get(host)
 
     const setupGpu = () => {
@@ -185,7 +187,7 @@ export function Surface<TUniforms = Record<string, never>>({
 
     const g = gpuRef.current!
     const p0 = propsRef.current
-    const source = createDomTextureSource(captureRoot, p0.size[0], p0.size[1], {
+    const source = createDomTextureSource(cr, p0.size[0], p0.size[1], {
       scale: resolveInitialScale(p0.resolution, p0.size),
       live: p0.effectiveLive,
     })
@@ -213,9 +215,9 @@ export function Surface<TUniforms = Record<string, never>>({
       exclusive: () => propsRef.current.exclusive,
       deformed: () => deformedRef.current || Boolean(g.mat?.deformsVertices),
       hears: () => crossingDraws(crossingRef.current.phase).gl && !pageHeldRef.current,
-      element: () => propsRef.current.liveRoot ?? captureRoot,
+      element: () => propsRef.current.liveRoot ?? cr,
       sourceHost: () => sourceRef.current?.host ?? null,
-      captureRoot: () => captureRoot,
+      captureRoot: () => cr,
       pageEl: () => propsRef.current.pageEl,
       size: () => propsRef.current.size,
       radii: () => g.upload.chrome.radii,
@@ -273,7 +275,7 @@ export function Surface<TUniforms = Record<string, never>>({
     }
   }, [host, captureRoot, surfaceId, reconcileWorkClaim, setFrameClaim, teardownResources])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
@@ -281,19 +283,20 @@ export function Surface<TUniforms = Record<string, never>>({
     }
   }, [host, teardownResources])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
+    if (!captureRoot) return
     const shownAsPage = exclusive && pageHeldRef.current
     writeCaptureBodyColor(captureRoot, finish?.color ?? null, shownAsPage, sourceRef.current)
   }, [captureRoot, finish, exclusive])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
     if (Object.is(prevRefreshKeyRef.current, refreshKey)) return
     prevRefreshKeyRef.current = refreshKey
     sourceRef.current?.repaint({ immediate: true })
   }, [refreshKey])
 
-  useLayoutEffect(() => {
-    if (refresh === 'manual' || effectiveLive) return
+  useIsoEffect(() => {
+    if (refresh === 'manual' || effectiveLive || !captureRoot) return
     return observeSurfaceMutations(
       liveRoot,
       () => !exclusive || !pageHeldRef.current || crossingRef.current.phase !== 'page',
@@ -308,7 +311,7 @@ export function Surface<TUniforms = Record<string, never>>({
     )
   }, [liveRoot, refresh, effectiveLive, exclusive, captureRoot])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
     const targetEl = liveRoot ?? pageEl
     if (size || !targetEl) return
     return observeElementSize(targetEl, (w, h) => {
@@ -316,7 +319,7 @@ export function Surface<TUniforms = Record<string, never>>({
     })
   }, [liveRoot, pageEl, size])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
     const renderer = host.renderer
     const engine = hostInternals.get(host)?.engine
     const g = gpuRef.current!
@@ -340,7 +343,7 @@ export function Surface<TUniforms = Record<string, never>>({
     reconcileWorkClaim()
   }, [host, finish, finishMod, materialFactory, materialProp, uniforms, reconcileWorkClaim])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
     const renderer = host.renderer
     const engine = hostInternals.get(host)?.engine
     const g = gpuRef.current!
@@ -357,7 +360,7 @@ export function Surface<TUniforms = Record<string, never>>({
   const [sizeW, sizeH] = effectiveSize
   const [segX, segY] = segments
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
     const renderer = host.renderer
     const engine = hostInternals.get(host)?.engine
     const g = gpuRef.current!
@@ -371,7 +374,7 @@ export function Surface<TUniforms = Record<string, never>>({
     }
   }, [host, sizeW, sizeH, segX, segY, bleedX, bleedY])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
     const src = sourceRef.current
     if (!src) return
     const nextScale = resolveInitialScale(resolution, [sizeW, sizeH])
@@ -381,7 +384,7 @@ export function Surface<TUniforms = Record<string, never>>({
     }
   }, [host, resolution, sizeW, sizeH])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
     const src = sourceRef.current
     if (!src || prevLiveRef.current === effectiveLive) return
     prevLiveRef.current = effectiveLive
@@ -389,14 +392,15 @@ export function Surface<TUniforms = Record<string, never>>({
     host.invalidate()
   }, [host, effectiveLive])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
+    if (!captureRoot) return
     const [w, h] = effectiveSize
     captureRoot.style.width = `${w}px`
     captureRoot.style.height = `${h}px`
     sourceRef.current?.setSize(w, h)
   }, [captureRoot, effectiveSize])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
     if (inScene && captureAvailable()) {
       ensureResources()
     }
@@ -428,7 +432,7 @@ export function Surface<TUniforms = Record<string, never>>({
     }
   }, [inScene, host, ensureResources, teardownResources, syncDomHold, reconcileWorkClaim])
 
-  useLayoutEffect(() => {
+  useIsoEffect(() => {
     dockSourceHost(sourceRef.current, dockEl)
   }, [dockEl])
 
@@ -452,7 +456,7 @@ export function Surface<TUniforms = Record<string, never>>({
 function renderSurfaceTree(p: {
   readonly exclusive: boolean
   readonly target: SurfaceProps['target']
-  readonly captureRoot: HTMLElement
+  readonly captureRoot: HTMLElement | null
   readonly pageSlotStyle: ReturnType<typeof buildSurfaceSlotStyle>
   readonly rootBoxStyle: ReturnType<typeof liveRootStyle>
   readonly setDockEl: (el: HTMLDivElement | null) => void
@@ -465,7 +469,7 @@ function renderSurfaceTree(p: {
     return (
       <>
         <div ref={p.setDockEl} style={{ display: 'contents', pointerEvents: 'none' }} />
-        {createPortal(<div ref={p.setLiveRoot} style={p.rootBoxStyle}>{p.children}</div>, p.captureRoot)}
+        {p.captureRoot && createPortal(<div ref={p.setLiveRoot} style={p.rootBoxStyle}>{p.children}</div>, p.captureRoot)}
       </>
     )
   }

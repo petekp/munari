@@ -24,13 +24,13 @@ scene. The project is named for the Italian designer and artist Bruno Munari.
   - `@petepetrash/munari` (root) renders with Three's `WebGPURenderer` and
     falls back to WebGL 2. Neither accepts GLSL (`ShaderMaterial` /
     `onBeforeCompile`); write custom 3D materials as TSL node materials. See
-    [Materials on a SurfaceCanvas](https://github.com/petekp/munari/blob/v0.6.0/docs/scene-content.md#materials-on-a-surfacecanvas).
+    [Materials on a SurfaceCanvas](https://github.com/petekp/munari/blob/v0.6.1/docs/scene-content.md#materials-on-a-surfacecanvas).
 - **Capture:** HTML-in-canvas is available by default in Chrome 157 and later,
   without a feature flag or origin trial token. See
   [Chrome's stable release announcement](https://developer.chrome.com/blog/html-in-canvas).
   Browsers without this API need snapDOM (`@petepetrash/munari/snapdom`).
   In Safari, which has no `Element.moveBefore`, a handoff works but restarts a
-  running CSS animation. The [capture engines](https://github.com/petekp/munari/blob/v0.6.0/docs/capture-engines.md) table compares
+  running CSS animation. The [capture engines](https://github.com/petekp/munari/blob/v0.6.1/docs/capture-engines.md) table compares
   the two.
 
 Without a capture engine, handoff content stays native and usable, but it never
@@ -45,6 +45,8 @@ enters the scene. `useCaptureSupport()` reports capability after hydration;
 npm install @petepetrash/munari
 npm install -D @petepetrash/munari-cli   # optional: CLI presets & AOT *.material.ts compiler
 ```
+
+TypeScript projects with `skipLibCheck: false` on TypeScript 5.x should also install `@webgpu/types` when importing low-level WebGPU helpers (`GpuRenderer`, `GpuGeometry`, `DynamicTextureSlot`); default Vite `skipLibCheck: true` and TypeScript 6/7 need nothing extra.
 
 ### Three.js + R3F (3D scenes on the root entry)
 
@@ -160,7 +162,7 @@ HTML-in-canvas, and snapDOM has not been enabled. `useCaptureSupport()` is
 the same sentence once in development. To enable capture:
 
 - Use Chrome 157 or later, where HTML-in-canvas is available by default.
-- Call [`enableSnapdomCapture()`](https://github.com/petekp/munari/blob/v0.6.0/docs/capture-engines.md), which also covers other
+- Call [`enableSnapdomCapture()`](https://github.com/petekp/munari/blob/v0.6.1/docs/capture-engines.md), which also covers other
   browsers.
 
 `canvasId` selects the `SurfaceCanvas` with a matching `id`. Omit `canvasId` when
@@ -192,21 +194,21 @@ import '@petepetrash/munari/style.css'
 
 ## Guides
 
-- [Capture engines](https://github.com/petekp/munari/blob/v0.6.0/docs/capture-engines.md) compares HTML-in-canvas with snapDOM and covers enabling snapDOM, refresh and `live`.
-- [Custom scene content](https://github.com/petekp/munari/blob/v0.6.0/docs/scene-content.md) covers `Surface.Root`, custom materials, `Surface.Prewarm` and renderer settings.
-- [Custom compositor output](https://github.com/petekp/munari/blob/v0.6.0/docs/compositor-output.md) covers confirming presentation when a compositor draws Surfaces into render targets.
-- [HTML that belongs in a scene](https://github.com/petekp/munari/blob/v0.6.0/docs/scene-surface.md) covers `SceneSurface`.
-- [Element capture](https://github.com/petekp/munari/blob/v0.6.0/docs/element-capture.md) covers `useElementCapture`, `CaptureContent` and `useCaptureTransition`, which capture an element that stays native, detached React children, and the state an update replaces.
-- [Sharpness](https://github.com/petekp/munari/blob/v0.6.0/docs/sharpness.md) covers pixel ratio, capture density and `quality`, which draws fewer pixels for a faster frame.
-- [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.6.0/docs/observing-a-surface.md) covers status, progress, drivers and `useSurfaceBeforeRender`.
-- [Page layouts and canvases](https://github.com/petekp/munari/blob/v0.6.0/docs/page-layouts-and-canvases.md) covers `usePageTarget()`, multiple canvases, pointer routing, and how a mesh in front of a Surface takes the pointer and how a prop lets it through.
-- [When enhanced rendering is unavailable](https://github.com/petekp/munari/blob/v0.6.0/docs/native-fallback.md) covers the native fallback.
-- [Next.js and server rendering](https://github.com/petekp/munari/blob/v0.6.0/docs/nextjs.md) covers client entries and `useCaptureSupport()` on the server.
-- [Testing and troubleshooting](https://github.com/petekp/munari/blob/v0.6.0/docs/testing-and-troubleshooting.md) covers the inert copy in the DOM and known console output.
-- [Authoring rules](https://github.com/petekp/munari/blob/v0.6.0/docs/authoring.md) describe the browser capture constraints.
-- [Demo source map](https://github.com/petekp/munari/blob/v0.6.0/ALL-DEMO-API.md) links the implementations across Flight, Controls, Knobs, Selection, Gallery and the other scenes.
-- [Agent workflow](https://github.com/petekp/munari/blob/v0.6.0/docs/agent-workflow.md) maps a change to its owner and check.
+- [Capture engines](https://github.com/petekp/munari/blob/v0.6.1/docs/capture-engines.md) compares HTML-in-canvas with snapDOM and covers enabling snapDOM, refresh and `live`.
+- [Custom scene content](https://github.com/petekp/munari/blob/v0.6.1/docs/scene-content.md) covers `Surface.Root`, custom materials, `Surface.Prewarm` and renderer settings.
+- [Custom compositor output](https://github.com/petekp/munari/blob/v0.6.1/docs/compositor-output.md) covers confirming presentation when a compositor draws Surfaces into render targets.
+- [HTML that belongs in a scene](https://github.com/petekp/munari/blob/v0.6.1/docs/scene-surface.md) covers `SceneSurface`.
+- [Element capture](https://github.com/petekp/munari/blob/v0.6.1/docs/element-capture.md) covers `useElementCapture`, `CaptureContent` and `useCaptureTransition`, which capture an element that stays native, detached React children, and the state an update replaces.
+- [Sharpness](https://github.com/petekp/munari/blob/v0.6.1/docs/sharpness.md) covers pixel ratio, capture density and `quality`, which draws fewer pixels for a faster frame.
+- [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.6.1/docs/observing-a-surface.md) covers status, progress, drivers and `useSurfaceBeforeRender`.
+- [Page layouts and canvases](https://github.com/petekp/munari/blob/v0.6.1/docs/page-layouts-and-canvases.md) covers `usePageTarget()`, multiple canvases, pointer routing, and how a mesh in front of a Surface takes the pointer and how a prop lets it through.
+- [When enhanced rendering is unavailable](https://github.com/petekp/munari/blob/v0.6.1/docs/native-fallback.md) covers the native fallback.
+- [Next.js and server rendering](https://github.com/petekp/munari/blob/v0.6.1/docs/nextjs.md) covers client entries and `useCaptureSupport()` on the server.
+- [Testing and troubleshooting](https://github.com/petekp/munari/blob/v0.6.1/docs/testing-and-troubleshooting.md) covers the inert copy in the DOM and known console output.
+- [Authoring rules](https://github.com/petekp/munari/blob/v0.6.1/docs/authoring.md) describe the browser capture constraints.
+- [Demo source map](https://github.com/petekp/munari/blob/v0.6.1/ALL-DEMO-API.md) links the implementations across Flight, Controls, Knobs, Selection, Gallery and the other scenes.
+- [Agent workflow](https://github.com/petekp/munari/blob/v0.6.1/docs/agent-workflow.md) maps a change to its owner and check.
 - `/advanced` exports frame sources, manual presentation receipts,
   `readSurfaceFrameState`, and capture inspection. These are for custom renderers.
-- The tracked [Munari skill](https://github.com/petekp/munari/blob/v0.6.0/.agents/skills/munari/SKILL.md) teaches this API to agents.
-- [Development](https://github.com/petekp/munari/blob/v0.6.0/docs/development.md) has the repo layout, the check commands and how to run the lab locally.
+- The tracked [Munari skill](https://github.com/petekp/munari/blob/v0.6.1/.agents/skills/munari/SKILL.md) teaches this API to agents.
+- [Development](https://github.com/petekp/munari/blob/v0.6.1/docs/development.md) has the repo layout, the check commands and how to run the lab locally.

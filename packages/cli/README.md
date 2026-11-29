@@ -20,6 +20,8 @@ npm install -D @petepetrash/munari-cli
 - `munari check [files...] [--deep]` — fast content-hash check (`check`) or full WGSL/uniform bytecode re-verification (`check --deep`).
 - `munari info [--json]` — inspect compiler ABI, configured paths, and local `*.material.ts` status.
 
+Under strict non-hoisted package managers (`pnpm`), `munari compile` and `munari check --deep` resolve `typegpu` from the CLI automatically; if you edit `*.material.ts` files in TypeScript, either install `typegpu` as a dev dependency for IDE typechecking or add manifests with `--no-source`.
+
 ## Authoring helpers
 
 - `@petepetrash/munari-cli/author` — `defineManifestMaterial`, `defineGpuMaterial`, `composeShades`, `surfaceLayout`, `backdropLayout`, `createMaterialUniformLayout`, `createLtcMaterialLayout`, `sampleSurfaceLinear`, `surfaceRadiusMask`, `srgbEotf`, `srgbOetf`, and LTC softbox helpers.

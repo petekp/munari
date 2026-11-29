@@ -120,7 +120,7 @@
       "sourceDir": "finishes",
       "runtime": "shared",
       "files": ["finishes.ts"],
-      "summary": "Seventeen tuned SurfaceFinish presets with contrasting text colors."
+      "summary": "Twenty-one tuned SurfaceFinish presets with contrasting text colors."
     },
     {
       "name": "behaviors",

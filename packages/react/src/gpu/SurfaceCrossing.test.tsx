@@ -4,7 +4,7 @@
 // teardown (including degraded renderer=null), PageTarget DOM/focus moves,
 // and workClaim drainage when transitioning back to the page.
 
-import { createElement } from 'react'
+import { StrictMode, createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -373,5 +373,157 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     })
     expect(intA.surfaces.size).toBe(0)
     expect(intB.surfaces.size).toBe(1)
+  })
+
+  it('keeps page slot visible and interactive on rapid lift-then-abort before GPU receipt', () => {
+    const canvasId = 'rapid-abort-test'
+    const host = getOrCreateGpuHost(canvasId)
+    const internal = hostInternals.get(host)!
+    // SAFETY: renderer truthiness only.
+    host.renderer = {} as NonNullable<typeof host.renderer>
+    const { engine } = makeMockGpuEngine()
+    internal.setEngine(engine)
+
+    try {
+      const container = document.createElement('div')
+      document.body.append(container)
+      const root = createRoot(container)
+      roots.push(root)
+
+      flushSync(() => {
+        root.render(createElement(Surface, { canvasId, inScene: false, size: [160, 90] }, createElement('div', null, 'Abort')))
+      })
+      const slot = container.querySelector<HTMLElement>('[data-gpu-page-slot]')!
+      expect(slot.style.visibility).toBe('')
+
+      // Lift starts, then aborts before any GPU pass delivers a receipt.
+      flushSync(() => {
+        root.render(createElement(Surface, { canvasId, inScene: true, size: [160, 90] }, createElement('div', null, 'Abort')))
+      })
+      expect(slot.style.visibility).toBe('')
+      flushSync(() => {
+        root.render(createElement(Surface, { canvasId, inScene: false, size: [160, 90] }, createElement('div', null, 'Abort')))
+      })
+
+      expect(slot.style.visibility).toBe('')
+      expect(slot.inert).toBe(false)
+      expect(slot.hasAttribute('aria-hidden')).toBe(false)
+      expect(internal.surfaces.size).toBe(0)
+    } finally {
+      host.renderer = null
+      internal.setEngine(null)
+    }
+  })
+
+  it('disposes capture source and unregisters host entry when unmounted while lifted', () => {
+    const canvasId = 'unmount-while-lifted-test'
+    const host = getOrCreateGpuHost(canvasId)
+    const internal = hostInternals.get(host)!
+    // SAFETY: renderer truthiness only.
+    host.renderer = {} as NonNullable<typeof host.renderer>
+    const { engine } = makeMockGpuEngine()
+    internal.setEngine(engine)
+    mockPainted = true
+    mockPaintCount = 1
+
+    try {
+      const container = document.createElement('div')
+      document.body.append(container)
+      const root = createRoot(container)
+      roots.push(root)
+
+      flushSync(() => {
+        root.render(createElement(Surface, { canvasId, inScene: true, size: [180, 100] }, createElement('div', null, 'Unmount')))
+      })
+      expect(sourceCreateCount).toBe(1)
+      expect(internal.surfaces.size).toBe(1)
+
+      flushSync(() => {
+        root.unmount()
+      })
+      expect(sourceDisposeCount).toBe(1)
+      expect(internal.surfaces.size).toBe(0)
+    } finally {
+      host.renderer = null
+      internal.setEngine(null)
+    }
+  })
+
+  it('keeps page DOM visible and interactive when canvasId has no mounted SurfaceCanvas', () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+
+    flushSync(() => {
+      root.render(
+        createElement(
+          Surface,
+          { canvasId: 'missing-canvas-host-test', inScene: true, size: [150, 80] },
+          createElement('button', { type: 'button' }, 'Clickable'),
+        ),
+      )
+    })
+
+    const slot = container.querySelector<HTMLElement>('[data-gpu-page-slot]')!
+    expect(slot.style.visibility).toBe('')
+    expect(slot.inert).toBe(false)
+    expect(slot.hasAttribute('aria-hidden')).toBe(false)
+    expect(container.querySelector('button')?.textContent).toBe('Clickable')
+  })
+
+  it('registers once and tears down cleanly under React StrictMode with target', () => {
+    const canvasId = 'strict-mode-target-test'
+    const host = getOrCreateGpuHost(canvasId)
+    const internal = hostInternals.get(host)!
+    // SAFETY: renderer truthiness only.
+    host.renderer = {} as NonNullable<typeof host.renderer>
+    const { engine } = makeMockGpuEngine()
+    internal.setEngine(engine)
+    mockPainted = true
+    mockPaintCount = 1
+
+    try {
+      const target = createPageTarget()
+      const pageHost = document.createElement('div')
+      const mount = document.createElement('div')
+      document.body.append(pageHost, mount)
+      target.ref(pageHost)
+
+      const root = createRoot(mount)
+      roots.push(root)
+
+      flushSync(() => {
+        root.render(
+          createElement(
+            StrictMode,
+            null,
+            createElement(Surface, { canvasId, exclusive: true, target, inScene: false, size: [160, 90] }, createElement('div', null, 'Strict')),
+          ),
+        )
+      })
+      expect(internal.surfaces.size).toBe(0)
+      expect(pageHost.textContent).toContain('Strict')
+
+      flushSync(() => {
+        root.render(
+          createElement(
+            StrictMode,
+            null,
+            createElement(Surface, { canvasId, exclusive: true, target, inScene: true, size: [160, 90] }, createElement('div', null, 'Strict')),
+          ),
+        )
+      })
+      expect(internal.surfaces.size).toBe(1)
+
+      flushSync(() => {
+        root.unmount()
+      })
+      expect(internal.surfaces.size).toBe(0)
+      expect(sourceDisposeCount).toBe(sourceCreateCount)
+    } finally {
+      host.renderer = null
+      internal.setEngine(null)
+    }
   })
 })

@@ -11,8 +11,9 @@
 // Ownership: this component owns the WebGPU `<canvas>` and `GpuHost`; `Surface`
 // owns its retained DOM source and GPU presenter.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { cameraDistance } from '@munari/core'
+import { useIsoLayoutEffect } from './surfaceDom'
 import {
   attachSurfaceLight,
   isSurfaceLight,
@@ -81,7 +82,7 @@ export function SurfaceCanvas({
     return detach
   }, [host, lighting])
 
-  useLayoutEffect(() => {
+  useIsoLayoutEffect(() => {
     if (!canvasEl || degraded) return
     let disposed = false
     let rafId = 0

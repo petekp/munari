@@ -105,6 +105,8 @@ async function runMode(browser, baseUrl, mode, query) {
       cy: cr.top + 28,
       delX: dr.left + dr.width * 0.5,
       delY: dr.top + dr.height * 0.5,
+      homeX: cr.left + cr.width * 0.5 - window.innerWidth * 0.5,
+      homeY: window.innerHeight * 0.5 - (cr.top + cr.height * 0.5),
       cr: { left: cr.left, top: cr.top, width: cr.width, height: cr.height },
       cardRect,
       shadowRect,
@@ -148,10 +150,18 @@ async function runMode(browser, baseUrl, mode, query) {
   )
   await page.evaluate(() => {
     const slot = document.querySelector('.l14-slot')
+    const pageSlot = slot.querySelector('[data-gpu-page-slot]')
     const liveCard = slot.querySelector('.l14-card')
-    window.__liftHoverStats = { sawPlaceholder: false, maxDelOpAfterDrag: 0, stop: false }
+    window.__liftHoverStats = { sawPlaceholder: false, maxDelOpAfterDrag: 0, swapAt: 0, stop: false }
+    const mo = new MutationObserver(() => {
+      if (!window.__liftHoverStats.swapAt && pageSlot && pageSlot.style.visibility === 'hidden') {
+        window.__liftHoverStats.swapAt = performance.timeOrigin + performance.now()
+        mo.disconnect()
+      }
+    })
+    if (pageSlot) mo.observe(pageSlot, { attributes: true, attributeFilter: ['style'] })
     function watch() {
-      if (window.__liftHoverStats.stop) return
+      if (window.__liftHoverStats.stop) { mo.disconnect(); return }
       if (slot.querySelector('[inert] .l14-card')) window.__liftHoverStats.sawPlaceholder = true
       const del = liveCard.querySelector('.l14-del')
       if (liveCard.hasAttribute('data-dragging') && del) {
@@ -166,14 +176,11 @@ async function runMode(browser, baseUrl, mode, query) {
   await recLift.start()
   await page.mouse.down()
   await page.waitForFunction(
-    () => {
-      const slot = document.querySelector('.l14-slot [data-gpu-page-slot]')
-      return Boolean(slot) && getComputedStyle(slot).visibility === 'hidden'
-    },
+    () => Boolean(window.__liftHoverStats?.swapAt),
     { timeout: 10_000 },
   )
-  const swapAt = await page.evaluate(() => performance.timeOrigin + performance.now())
-  const liftCapture = await recLift.stop({ through: swapAt, timeoutMs: 2000 })
+  const liftSwapAt = await page.evaluate(() => window.__liftHoverStats.swapAt)
+  const liftCapture = await recLift.stop({ through: liftSwapAt + 25, timeoutMs: 2000 })
   assert.equal(liftCapture.collectionEnd.reached, true, `${mode}: lift screencast did not reach swap timestamp`)
   const liftHoverStats = await page.evaluate(() => {
     window.__liftHoverStats.stop = true
@@ -189,11 +196,14 @@ async function runMode(browser, baseUrl, mode, query) {
     createScorer: createFlightRectScorer,
   })
   await recLift.dispose()
-  assert.ok(liftScore.summary.length >= 2, `${mode}: expected >= 2 liftoff frames, got ${liftScore.summary.length}`)
-  const liftVerdict = verifyHandoffSequence(liftScore.summary, baseCardLuma, baseShadowLuma, 0)
+  const firstSwapRow = liftScore.rows.find((r) => r.t >= liftSwapAt + 16)
+  const swapCutoff = Math.max(liftSwapAt + 45, firstSwapRow ? firstSwapRow.t : liftSwapAt)
+  const liftBoundarySummary = liftScore.rows.filter((r) => r.t <= swapCutoff && r.value).map((r) => r.value)
+  assert.ok(liftBoundarySummary.length >= 2, `${mode}: expected >= 2 liftoff frames, got ${liftBoundarySummary.length}`)
+  const liftVerdict = verifyHandoffSequence(liftBoundarySummary, baseCardLuma, baseShadowLuma, 0)
   assert.ok(liftVerdict.ok, `${mode} liftoff blank check failed: ${liftVerdict.reason}`)
   // Before the rising card tilts or covers shadowRect, check both brightening dropout and double-shadow spikes.
-  const preTiltFrames = liftScore.summary.filter(
+  const preTiltFrames = liftBoundarySummary.filter(
     (f) => f.shadowStripLuma < 220 && Math.abs(f.centerLuma - baseCardLuma) <= 2,
   )
   assert.ok(preTiltFrames.length >= 1, `${mode}: expected >= 1 pre-tilt liftoff frame`)
@@ -256,18 +266,20 @@ async function runMode(browser, baseUrl, mode, query) {
     },
     { timeout: 10_000 },
   )
-  const pinnedZ0 = await page.evaluate(() => {
+  const pinnedZ0 = await page.evaluate(({ homeX, homeY }) => {
     const f = window.__flight?.flight?.current
     if (!f) return false
     f.mode = 'float'
-    f.anchor.set(f.plate.p.x, f.plate.p.y, 0)
-    f.plate.p.z = 0
+    f.anchor.set(homeX, homeY, 0)
+    f.plate.p.set(homeX, homeY, 0)
     f.plate.v.set(0, 0, 0)
     f.plate.w.set(0, 0, 0)
     f.plate.q.set(0, 0, 0, 1)
     f.hold.set(0, 0, 0)
+    f.handVel.set(0, 0, 0)
+    f.prevTarget.set(homeX, homeY, 0)
     return true
-  })
+  }, { homeX: geom.homeX, homeY: geom.homeY })
   assert.equal(pinnedZ0, true, `${mode}: window.__flight.flight.current missing during z=0 parity check`)
   await sleep(100)
   const glShadowZ0Luma = await sampleClipLuma(geom.shadowRect)

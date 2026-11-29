@@ -116,12 +116,12 @@ describe('generateArt', () => {
   })
 
   it('never draws a point farther than ART_MAX_RADIUS from the origin, across the full knob ranges', () => {
+    let maxR = 0
     for (const hue of [0, 90, 210, 359]) {
       for (const layers of [2, 8, 16]) {
         for (const complexity of [6, 12, 24]) {
           for (const speed of [0, 1, 2]) {
-            // `spread` has no dial any more (KNOBS_FIXED), but it is
-            // still a parameter of the law, so the sweep still covers it.
+            // `spread` has no dial (KNOBS_FIXED) but remains a parameter of the law.
             for (const spread of [0.4, 0.7, 1]) {
               for (const mirror of [true, false]) {
                 const scene = generateArt(
@@ -130,9 +130,8 @@ describe('generateArt', () => {
                 )
                 for (const layer of scene.layers) {
                   for (const [x, y] of points(layer.points)) {
-                    expect(Number.isFinite(x)).toBe(true)
-                    expect(Number.isFinite(y)).toBe(true)
-                    expect(Math.hypot(x, y)).toBeLessThanOrEqual(ART_MAX_RADIUS + 0.01)
+                    const r = Math.hypot(x, y)
+                    if (Number.isFinite(maxR) && (!Number.isFinite(r) || r > maxR)) maxR = r
                   }
                 }
               }
@@ -141,6 +140,7 @@ describe('generateArt', () => {
         }
       }
     }
+    expect(maxR).toBeLessThanOrEqual(ART_MAX_RADIUS + 0.01)
   })
 
   it('produces valid, in-range hsl(a) colors for every layer and the backdrop', () => {
