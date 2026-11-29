@@ -46,7 +46,13 @@ import {
 } from './surfaceHostRegistry'
 import { useSurfaceDevicePixelRatio } from './surfaceDevicePixelRatio'
 import { watchSurfacePlacement } from './surfacePlacement'
-import { surfaceCanvasPixelRatio, surfaceCanvasDisplayScale, counterSurfaceCanvasScale } from './surfacePixelDensity'
+import {
+  surfaceCanvasPixelRatio,
+  surfaceCanvasDisplayScale,
+  counterSurfaceCanvasScale,
+  surfaceQualityRenderScale,
+  type SurfaceQuality,
+} from './surfacePixelDensity'
 import { useLatest } from '../useLatest'
 import { SurfaceHostScope } from './surfaceHostScope'
 import { CanvasPointerGate } from '../CanvasPointerGate'
@@ -55,6 +61,8 @@ import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { createSurfaceCompiler, installSurfaceCompiler } from './surfaceCompile'
 import { prebuildMipmapPasses } from './surfaceMipmapPrebuild'
 import { RendererStartBoundary, RendererStartError } from './surfaceRendererStart'
+import { adapterTextureLimit, recordGrantedTextureLimit } from './surfaceTextureLimit'
+export { surfaceTextureLimit } from './surfaceTextureLimit'
 import { FinishRigProvider } from './finishLoader'
 import { useCanvasLoading, type CanvasDrawReport } from './surfaceCanvasLoading'
 import { renderWithObservedClear } from './surfaceObservedClear'
@@ -118,40 +126,23 @@ export interface SurfaceCanvasProps
    * see the rig's lights.
    */
   lighting?: SurfaceLighting
+  /**
+   * How many pixels the canvas draws, as a share of the screen's native pixel
+   * ratio: `'high'` 1 (the default), `'medium'` 0.75, `'low'` 0.5, or
+   * `{ renderScale }` in (0, 1]. The canvas never draws below one pixel per
+   * CSS pixel unless the screen itself has fewer. A `dpr` range then clamps
+   * the result, and a numeric `dpr` replaces it. A change resizes the drawing
+   * buffer without remounting. `'auto'` captures that match the canvas
+   * follow the new ratio; one placed in perspective follows once the scene
+   * has drawn about 20 frames.
+   */
+  quality?: SurfaceQuality
 }
 
 // The reserved style fields, as a runtime list for the development check.
 // The type above catches an authored literal; this catches a spread style
 // object, which is how a real application usually gets here.
 const RESERVED_STYLE = ['opacity', 'visibility', 'pointerEvents'] as const
-
-const textureLimits = new WeakMap<RootState['gl'] | WebGPURenderer, number>()
-
-/**
- * The largest texture side a SurfaceCanvas renderer accepts. Both backends
- * reject a larger upload and draw nothing, while Three still reports the
- * texture updated (decisions.md #70). Null for a renderer this file did not
- * create.
- */
-export function surfaceTextureLimit(renderer: RootState['gl'] | WebGPURenderer): number | null {
-  return textureLimits.get(renderer) ?? null
-}
-
-/**
- * The adapter's own texture limit. A WebGPU device otherwise gets the spec
- * default of 8192, below the 16384 WebGL used on the same hardware.
- */
-async function adapterTextureLimit(powerPreference: GPUPowerPreference | undefined): Promise<number | null> {
-  const gpu = globalThis.navigator?.gpu
-  if (!gpu) return null
-  // Three requests its adapter with these options; matching them asks the
-  // same adapter. TypeScript's DOM types do not list `featureLevel` yet.
-  const options: GPURequestAdapterOptions & { readonly featureLevel: 'compatibility' } = { powerPreference, featureLevel: 'compatibility' }
-  // A rejection is not a start failure: Three's own request fails the same
-  // way inside `init()` and reaches its WebGL 2 fallback from there.
-  const adapter = await gpu.requestAdapter(options).catch(() => null)
-  return adapter?.limits.maxTextureDimension2D ?? null
-}
 
 // Fiber 9.8.1 calls this factory once per root and queues the Canvas's
 // `configure()` calls until it resolves (decisions.md #69).
@@ -185,18 +176,8 @@ async function startSurfaceRenderer(
   // A renderer without the prebuild still draws; its first mipmapped upload
   // builds the pass with the blocking call instead.
   await prebuildMipmapPasses(renderer).catch(reportError)
-  const limit = grantedTextureLimit(renderer)
-  if (limit !== null) textureLimits.set(renderer, limit)
+  recordGrantedTextureLimit(renderer)
   return renderer
-}
-
-// Read from what the renderer draws with, not from what was requested: a
-// supplied `gl.device` ignores `requiredLimits`.
-function grantedTextureLimit(renderer: WebGPURenderer): number | null {
-  const context = renderer.getContext()
-  if (context instanceof WebGL2RenderingContext) return context.getParameter(context.MAX_TEXTURE_SIZE)
-  const { backend } = renderer
-  return 'device' in backend && backend.device instanceof GPUDevice ? backend.device.limits.maxTextureDimension2D : null
 }
 
 // A replacement renderer lost sooner than this after it was created is not
@@ -495,6 +476,7 @@ export function SurfaceCanvas({
   onRendererLost,
   shadows,
   lighting = 'studio',
+  quality = 'high',
   ...canvasProps
 }: SurfaceCanvasProps) {
   const candidate = useMemo(() => createSurfaceHost(id), [id])
@@ -509,7 +491,9 @@ export function SurfaceCanvas({
   const [created, setCreated] = useState(false)
   const [displayScale, setDisplayScale] = useState(1)
   const nativeDpr=useSurfaceDevicePixelRatio()
-  const drawingDpr = surfaceCanvasPixelRatio(dpr, nativeDpr, displayScale)
+  const requestedRenderScale = surfaceQualityRenderScale(quality)
+  const drawingDpr = surfaceCanvasPixelRatio(dpr, nativeDpr, displayScale, requestedRenderScale ?? 1)
+  const invalidQuality = requestedRenderScale === null ? JSON.stringify(quality) : null
   // A Canvas mount keeps the first renderer it resolves and ignores a later
   // `gl`, so a new renderer after a loss is a new Canvas mount.
   const renderer = useMemo(() => createSurfaceRenderer(gl), [gl])
@@ -552,6 +536,14 @@ export function SurfaceCanvas({
       )
     }
   }, [style, id])
+
+  useEffect(() => {
+    if (!isDevelopmentRuntime() || invalidQuality === null) return
+    console.error(
+      `[munari] <SurfaceCanvas${id ? ` id="${id}"` : ''}> quality=${invalidQuality} has a renderScale outside (0, 1]. ` +
+        'The canvas draws at the high level.',
+    )
+  }, [invalidQuality, id])
 
   // Chained, not replaced: the host needs the store the moment it exists,
   // and a caller's own onCreated (renderer configuration, shadow setup)

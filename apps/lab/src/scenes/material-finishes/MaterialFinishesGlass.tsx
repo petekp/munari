@@ -3,7 +3,8 @@
 // (?scene=material-finishes&compare=glass). With &finish=<id>&count=<n> the
 // page shows n cards of one finish over the same backdrop instead, so a
 // glass finish's cost can be measured against another finish on the same
-// page; &bare hides the captions.
+// page; &bare hides the captions, and &quality=high|medium|low sets the
+// canvas quality level.
 //
 // The law: a glass finish shows only what the canvas drew before it, so the
 // backdrop is a Surface in the same canvas, and every card draws after it
@@ -18,6 +19,7 @@ import { WebGPURenderer } from 'three/webgpu'
 import { Surface, SurfaceCanvas, useCaptureSupport, type SurfaceCanvasId, type SurfaceFinish, type SurfacePresentation } from '@petepetrash/munari'
 import { finishes, inks, type FinishPreset } from './recipe/finishes'
 import { keyLight, lightingOf, startStudio, studio } from './materialFinishesTuning'
+import { readLabQuality } from '../../lib/labQuality'
 
 interface GlassLook {
   readonly preset: FinishPreset
@@ -172,6 +174,7 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
     return readCards()
   })
   const bare = new URLSearchParams(window.location.search).has('bare')
+  const [quality] = useState(readLabQuality)
   const handleRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -220,6 +223,7 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
           pointerMode="surfaces"
           frameloop="demand"
           dpr={[1, 2]}
+          quality={quality}
           gl={{ alpha: true, antialias: false, depth: false }}
           onCreated={({ gl }) => gl.setClearAlpha(0)}
           style={{ position: 'fixed', inset: 0, zIndex: 10 }}

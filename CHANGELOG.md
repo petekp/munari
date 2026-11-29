@@ -9,6 +9,11 @@ prop that should let the pointer through, such as a shadow plane, a no-op
 
 ### Added
 
+- `quality` on `SurfaceCanvas` draws fewer pixels for a faster frame:
+  `"high"` (the default, the native pixel ratio), `"medium"` (0.75 of it),
+  `"low"` (0.5 of it), or `{ renderScale }`. The canvas never draws below one
+  pixel per CSS pixel unless the screen has fewer. Changing it resizes the
+  canvas without remounting, and `'auto'` captures follow the new ratio.
 - `finish` on `Surface`, `Surface.Root`, `SceneSurface` and
   `SceneSurface.Root` gives the Surface's mesh a lit physical material: a
   body color, roughness, metalness, and optional coat, sheen, anisotropy,

@@ -1,13 +1,51 @@
 // Surface pixel density — compare the displayed image with its actual backing pixels.
 // A scaled canvas and a wide quad defeated DPR-only and sphere-diagonal estimates
-// in the September 6 sharpness probe. The binding owns these display measurements.
+// in the September 6 sharpness probe. The binding owns these display measurements
+// and the canvas pixel ratio that quality levels scale (decisions.md #83).
 import type { CanvasProps } from '@react-three/fiber'
 import type { RectLike } from '@munari/core'
 import type { SurfaceSize } from './surfaceSourceRuntime'
 
-export function surfaceCanvasPixelRatio(dpr: CanvasProps['dpr'], native: number, scale: number): number {
-  const requested = dpr === undefined ? native : Array.isArray(dpr) ? Math.min(dpr[1], Math.max(dpr[0], native)) : dpr
-  return requested * scale
+// ── quality ─────────────────────────────────────────────────────────────
+
+/** A canvas quality level. Each draws a fixed share of the native pixel ratio. */
+export type SurfaceQualityLevel = 'high' | 'medium' | 'low'
+
+/** Quality set field by field. A field left out takes `high`'s value. */
+export interface SurfaceQualitySettings {
+  /** The fraction of the native pixel ratio the canvas draws at, in (0, 1]. */
+  readonly renderScale?: number
+}
+
+export type SurfaceQuality = SurfaceQualityLevel | SurfaceQualitySettings
+
+// Each level's share of the native ratio (decisions.md #83). On m2 at native
+// ratio 2, a fill-bound page took 54% of high's frame time at 0.75 and 28% at 0.5.
+const LEVEL_RENDER_SCALE = { high: 1, medium: 0.75, low: 0.5 } as const satisfies Record<SurfaceQualityLevel, number>
+
+function isQualityLevel(quality: SurfaceQuality): quality is SurfaceQualityLevel {
+  return quality === 'high' || quality === 'medium' || quality === 'low'
+}
+
+/** The render scale `quality` asks for, or null when its `renderScale` is outside (0, 1]. */
+export function surfaceQualityRenderScale(quality: SurfaceQuality): number | null {
+  if (isQualityLevel(quality)) return LEVEL_RENDER_SCALE[quality]
+  const scale = quality.renderScale ?? LEVEL_RENDER_SCALE.high
+  return scale > 0 && scale <= 1 ? scale : null
+}
+
+// ── canvas pixel ratio ──────────────────────────────────────────────────
+
+/**
+ * The ratio the canvas draws at: the native ratio times the render scale,
+ * never below one canvas pixel per CSS pixel unless the screen has fewer;
+ * then `dpr` clamps it (a number replaces it), then the display scale
+ * multiplies (decisions.md #83).
+ */
+export function surfaceCanvasPixelRatio(dpr: CanvasProps['dpr'], native: number, displayScale: number, renderScale: number): number {
+  const scaled = Math.max(Math.min(native, 1), native * renderScale)
+  const requested = dpr === undefined ? scaled : Array.isArray(dpr) ? Math.min(dpr[1], Math.max(dpr[0], scaled)) : dpr
+  return requested * displayScale
 }
 
 export function surfaceCanvasDisplayScale(canvas: HTMLCanvasElement): number {

@@ -2,7 +2,8 @@
 // real UI cards, each with its text lit with the body or laid over it unlit,
 // under a choice of studio light rigs, flat or tilting toward the pointer
 // (?scene=material-finishes&finish=<id>&text=lit|unlit
-// &light=softbox|point&tilt=none|pointer&follow=drag|pointer). With
+// &light=softbox|point&tilt=none|pointer&follow=drag|pointer
+// &quality=high|medium|low). With
 // &compare=<family id> the page shows the presets of one material side by
 // side instead.
 //
@@ -17,10 +18,11 @@
 // runs; under reduced motion it rests where the dragged light stood.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { SurfaceCanvas, useCaptureSupport, type SurfaceCanvasId, type SurfaceFinish } from '@petepetrash/munari'
+import { SurfaceCanvas, useCaptureSupport, type SurfaceCanvasId, type SurfaceFinish, type SurfaceQualityLevel } from '@petepetrash/munari'
 import { Button, Status, Tag } from '../../components/system'
 import { showChrome } from '../../bareMode'
 import { sceneUrl } from '../../captureMode'
+import { readLabQuality } from '../../lib/labQuality'
 import { MaterialFinishesCompare } from './MaterialFinishesCompare'
 import { MaterialFinishesGlass } from './MaterialFinishesGlass'
 import { familyOf, familyOfFinish } from './materialFinishesFamilies'
@@ -68,6 +70,7 @@ interface SceneParams {
   readonly light: LightRig
   readonly tilt: CardTilt
   readonly follow: KeyFollow
+  readonly quality: SurfaceQualityLevel
 }
 
 /** Whether the key stays where it is dragged or follows the pointer. */
@@ -79,6 +82,7 @@ const TEXT_PILLS: PillOptions<TextLighting> = [['unlit', 'Unlit text'], ['lit', 
 const RIG_PILLS: PillOptions<LightRig> = LIGHT_RIGS.map((item) => [item.id, item.label] as const)
 const TILT_PILLS: PillOptions<CardTilt> = [['none', 'Flat'], ['pointer', 'Tilt to pointer']]
 const FOLLOW_PILLS: PillOptions<KeyFollow> = [['drag', 'Drag light'], ['pointer', 'Light follows pointer']]
+const QUALITY_PILLS: PillOptions<SurfaceQualityLevel> = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']]
 
 interface PillsProps<T extends string> {
   readonly label: string
@@ -109,10 +113,11 @@ function readParams(): SceneParams {
     light: isLightRig(light) ? light : 'softbox',
     tilt: params.get('tilt') === 'pointer' ? 'pointer' : 'none',
     follow: params.get('follow') === 'pointer' ? 'pointer' : 'drag',
+    quality: readLabQuality(),
   }
 }
 
-function writeParams({ finish, text, light, tilt, follow }: SceneParams): void {
+function writeParams({ finish, text, light, tilt, follow, quality }: SceneParams): void {
   const params = new URLSearchParams(window.location.search)
   params.set('scene', 'material-finishes')
   params.set('finish', finish)
@@ -120,6 +125,7 @@ function writeParams({ finish, text, light, tilt, follow }: SceneParams): void {
   params.set('light', light)
   params.set('tilt', tilt)
   params.set('follow', follow)
+  params.set('quality', quality)
   window.history.replaceState(null, '', `?${params.toString()}`)
 }
 
@@ -224,6 +230,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
   const [rig, setRig] = useState<LightRig>(initial.light)
   const [tilt, setTilt] = useState<CardTilt>(initial.tilt)
   const [follow, setFollow] = useState<KeyFollow>(initial.follow)
+  const [quality, setQuality] = useState<SurfaceQualityLevel>(initial.quality)
   const followsPointer = follow === 'pointer'
   const [inScene, setInScene] = useState(true)
   const [sweeping, setSweeping] = useState(false)
@@ -280,11 +287,15 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
     return () => cancelAnimationFrame(frame)
   }, [sweeping, moveLight])
 
-  const current: SceneParams = { finish, text, light: rig, tilt, follow }
+  const current: SceneParams = { finish, text, light: rig, tilt, follow, quality }
   const selectFinish = (next: FinishId) => {
     setFinish(next)
     applyFinish(next)
     writeParams({ ...current, finish: next })
+  }
+  const selectQuality = (next: SurfaceQualityLevel) => {
+    setQuality(next)
+    writeParams({ ...current, quality: next })
   }
   const selectText = (next: TextLighting) => {
     setText(next)
@@ -334,6 +345,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
           pointerMode="surfaces"
           frameloop="demand"
           dpr={[1, 2]}
+          quality={quality}
           gl={{ alpha: true, antialias: false, depth: false }}
           onCreated={({ gl }) => gl.setClearAlpha(0)}
           style={{ position: 'fixed', inset: 0, zIndex: 10 }}
@@ -365,6 +377,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
         <Pills label="Light" value={rig} options={RIG_PILLS} onSelect={selectRig} />
         <Pills label="Tilt" value={tilt} options={TILT_PILLS} onSelect={selectTilt} />
         <Pills label="Key light" value={follow} options={FOLLOW_PILLS} onSelect={selectFollow} />
+        <Pills label="Quality" value={quality} options={QUALITY_PILLS} onSelect={selectQuality} />
       </header>
       )}
 

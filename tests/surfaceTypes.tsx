@@ -5,7 +5,7 @@ import {
   useSurfaceStatus, useSurfaceRefresh, useSurfaceDriver, useSurfaceMotion, useFreezeSurface, useSurfaceProgress, useCaptureSupport, supportsCapture,
   useElementCapture, CaptureContent, useCaptureHandle, usePageTarget, useSurfaceBeforeRender,
   type SurfaceHandle, type SurfacePresentation, type SurfaceDestination, type SurfaceProps,
-  type SurfaceStatus, type CaptureContentProps, type SurfaceFinish, type SurfaceLighting, createSurfaceLight, type SurfaceChromeState,
+  type SurfaceStatus, type SurfaceQuality, type SurfaceQualityLevel, type SurfaceQualitySettings, type CaptureContentProps, type SurfaceFinish, type SurfaceLighting, createSurfaceLight, type SurfaceChromeState,
   type FocusSceneProps, type FocusGroupProps, type Viewport, type Dir, type SurfacePartId, type PointerRouteRequest,
 } from '@petepetrash/munari'
 import { FrameSurface, type FrameSource, type PresentationRequirement } from '@petepetrash/munari/advanced'
@@ -192,14 +192,23 @@ function ExportedTypeErgonomics(
   dir: Dir,
   partId: SurfacePartId,
   routeRequest: PointerRouteRequest,
+  quality: SurfaceQuality,
+  qualityLevel: SurfaceQualityLevel,
+  qualitySettings: SurfaceQualitySettings,
 ) {
-  void [captureProps, finish, lighting, chromeState, focusSceneProps, focusGroupProps, viewport, dir, partId, routeRequest]
+  void [captureProps, finish, lighting, chromeState, focusSceneProps, focusGroupProps, viewport, dir, partId, routeRequest, quality, qualityLevel, qualitySettings]
 }
 void ExportedTypeErgonomics
 
 const pointerLight = createSurfaceLight({ follow: 'pointer', z: 480 })
 ;<SurfaceCanvas lighting={{ key: pointerLight, rim: false }} />
 ;<SurfaceCanvas lighting="none" />
+;<SurfaceCanvas quality="medium" />
+;<SurfaceCanvas quality={{ renderScale: 0.6 }} dpr={[1, 2]} />
+// @ts-expect-error The levels are high, medium and low.
+;<SurfaceCanvas quality="ultra" />
+// @ts-expect-error renderScale is the only setting.
+;<SurfaceCanvas quality={{ msaa: 2 }} />
 ;<Surface.Root inScene finish={{ color: '#1d4e89', coat: { amount: 1, roughness: 0.05 } }}><Surface.HTML><div /></Surface.HTML></Surface.Root>
 // @ts-expect-error A layer is one object, not a bare amount.
 ;<Surface.Root inScene finish={{ coat: 1 }}><Surface.HTML><div /></Surface.HTML></Surface.Root>

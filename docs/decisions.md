@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #83, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #84, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -100,3 +100,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="80"></a>[#80](decisions/renderer.md#80) | A glass finish samples the canvas once per render, decoded |
 | <a id="81"></a>[#81](decisions/renderer.md#81) | A SurfaceCanvas draws nothing whose pipelines are not built |
 | <a id="82"></a>[#82](decisions/surface.md#82) | `<Loading>` reports when a scene is complete, and time is only a notice |
+| <a id="83"></a>[#83](decisions/capture.md#83) | `quality` scales the native pixel ratio, and `dpr` clamps after it |

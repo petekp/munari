@@ -165,7 +165,7 @@ while their HTML stays in different parts of the page.
 - [Custom compositor output](https://github.com/petekp/munari/blob/v0.5.0/docs/compositor-output.md) covers confirming presentation when a compositor draws Surfaces into render targets.
 - [HTML that belongs in a scene](https://github.com/petekp/munari/blob/v0.5.0/docs/scene-surface.md) covers `SceneSurface`.
 - [Element capture](https://github.com/petekp/munari/blob/v0.5.0/docs/element-capture.md) covers `useElementCapture`, `CaptureContent` and `useCaptureTransition`, which capture an element that stays native, detached React children, and the state an update replaces.
-- [Sharpness](https://github.com/petekp/munari/blob/v0.5.0/docs/sharpness.md) covers pixel ratio and capture density.
+- [Sharpness](https://github.com/petekp/munari/blob/v0.5.0/docs/sharpness.md) covers pixel ratio, capture density and `quality`, which draws fewer pixels for a faster frame.
 - [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.5.0/docs/observing-a-surface.md) covers status, progress, drivers and `useSurfaceBeforeRender`.
 - [Page layouts and canvases](https://github.com/petekp/munari/blob/v0.5.0/docs/page-layouts-and-canvases.md) covers `usePageTarget()`, multiple canvases, pointer routing, and how a mesh in front of a Surface takes the pointer and how a prop lets it through.
 - [When enhanced rendering is unavailable](https://github.com/petekp/munari/blob/v0.5.0/docs/native-fallback.md) covers the native fallback.

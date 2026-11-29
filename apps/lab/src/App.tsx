@@ -18,6 +18,7 @@ import { SceneBoundary } from './components/SceneBoundary'
 import { revealSite } from './components/siteOpening'
 import { DemoFrame, SceneLoading } from './components/SceneLoading'
 import { sceneUrl } from './captureMode'
+import { readLabQuality } from './lib/labQuality'
 import { DEMO_PAGES } from './demoPages'
 
 // A home visit must not fetch or evaluate every lab. Keep Home eager; each
@@ -434,6 +435,7 @@ export default function App() {
             shadows
             camera={{ position: [0, 2.5, 9], fov: 45 }}
             dpr={[1, 2]}
+            quality={readLabQuality()}
             onCreated={(state) => {
               // Dev diagnostics: lets automation inspect the scene graph.
               window.__r3f = state
