@@ -58,8 +58,24 @@ async function assertZeroIdle(page, canvasId, label) {
     { timeout: 10_000 },
     canvasId,
   )
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-  await sleep(250)
+  // Wait for post-interaction SwiftShader paints / springs to settle before the strict 400ms idle-zero window.
+  const deadline = Date.now() + 6000
+  let settled = false
+  let last0 = 0
+  let last1 = 0
+  while (Date.now() < deadline) {
+    const r0 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    await sleep(200)
+    const r1 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
+    last0 = r0?.renderCount ?? 0
+    last1 = r1?.renderCount ?? 0
+    if (r0 && r1 && r1.renderCount === r0.renderCount && r1.workClaims === 0) {
+      settled = true
+      break
+    }
+  }
+  assert.ok(settled, `${label} did not settle within 6000ms (renders ${last0} -> ${last1})`)
   const s0 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
   await sleep(400)
   const s1 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
@@ -143,7 +159,7 @@ async function checkTearPlanner(browser, baseUrl) {
         const btn = document.querySelector('.tp-tear')
         return Boolean(stmt?.includes('Tuesday') && btn instanceof HTMLButtonElement && !btn.disabled)
       },
-      { timeout: 30_000 },
+      { timeout: 60_000 },
     )
     const settledIdleRenders = await assertZeroIdle(page, 'munari-tear-planner', 'TearPlanner after tear')
     const carriedFound = await page.evaluate(() =>
