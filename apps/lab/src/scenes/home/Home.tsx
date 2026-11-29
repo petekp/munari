@@ -2,6 +2,7 @@
 // that chooses which one runs. The catalog (sceneCatalog.ts) is the only list:
 // a new entry appears in the index and can take the stage with no change here.
 import { useEffect, useRef, useState } from 'react'
+import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { MunariLogo } from '../../components/MunariLogo'
 import { DEMOS, GUIDE_URL, SOURCE_ROOT, BROWSER_GUIDE, type Demo } from '../../components/sceneCatalog'
 import { HomeStage } from './HomeStage'
@@ -49,6 +50,7 @@ export function HomeApp({ onReady }: HomeProps) {
           <a href={sceneUrl('why')}>Why Munari</a>
           <a href={GUIDE_URL} target="_blank" rel="noreferrer">Guide</a>
           <a href={SOURCE_ROOT} target="_blank" rel="noreferrer">GitHub</a>
+          <AgentPromptButton />
         </nav>
       </header>
 

@@ -1,0 +1,154 @@
+/* Agent prompt button & modal — Swiss paper/ink trigger and native top-layer
+ * dialog matching the site header language across Home, Why, Architecture, and SceneNav. */
+
+.agent-prompt-trigger {
+  flex: none;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--m-ink, #000);
+  border-radius: 0;
+  background: var(--m-paper, #fff);
+  color: var(--m-ink, #000);
+  font: 500 14px/1 var(--m-sans, Archivo, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.agent-prompt-trigger:hover {
+  background: var(--m-ink, #000);
+  color: var(--m-paper, #fff);
+}
+
+.agent-prompt-trigger:focus-visible {
+  outline: 2px solid var(--m-ink, #000);
+  outline-offset: 3px;
+}
+
+/* Scope `display` strictly to `[open]` so closed `<dialog>` keeps browser hidden state. */
+.agent-prompt-dialog {
+  box-sizing: border-box;
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(84vh, 720px);
+  margin: auto;
+  padding: 24px;
+  border: 1px solid #000;
+  border-radius: 0;
+  background: #fff;
+  color: #000;
+  font-family: Archivo, system-ui, sans-serif;
+}
+
+.agent-prompt-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.agent-prompt-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.agent-prompt-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(0 0 0 / 0.42);
+}
+
+.agent-prompt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.agent-prompt-title {
+  margin: 0;
+  font: 600 21px/1.2 Archivo, system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.agent-prompt-lead {
+  max-width: 52ch;
+  margin: 6px 0 0;
+  color: #5c5c5c;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.agent-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-prompt-actions form {
+  margin: 0;
+}
+
+.agent-prompt-copy,
+.agent-prompt-close {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #000;
+  border-radius: 0;
+  font: 600 14px/1 Archivo, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.agent-prompt-copy {
+  background: #000;
+  color: #fff;
+}
+
+.agent-prompt-copy:hover {
+  background: #2b2b2b;
+}
+
+.agent-prompt-close {
+  background: #fff;
+  color: #000;
+}
+
+.agent-prompt-close:hover {
+  background: #f2f2f2;
+}
+
+.agent-prompt-dialog :is(button, pre):focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 3px;
+}
+
+.agent-prompt-status {
+  min-width: 4ch;
+  font-size: 13px;
+  font-weight: 500;
+  color: #000;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.agent-prompt-status[data-visible='true'] {
+  opacity: 1;
+}
+
+.agent-prompt-status[data-state='failed'] {
+  color: #9e1c1c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-prompt-status {
+    transition: none;
+  }
+}
+
+.agent-prompt-pre {
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid #000;
+  background: #fafafa;
+  font: 400 13.5px/1.55 'Courier Prime', ui-monospace, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from 'react'
 import exportMap from 'virtual:munari-export-map'
+import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { MunariLogo } from '../../components/MunariLogo'
 import { demoFor, GUIDE_URL, SOURCE_REF, SOURCE_ROOT, type DemoId } from '../../components/sceneCatalog'
 import { sceneUrl } from '../../captureMode'
@@ -274,6 +275,7 @@ export function ArchitectureApp({ onReady }: { onReady?: () => void }) {
           <a className="m-link m-link--nav" href={SOURCE_ROOT} target="_blank" rel="noreferrer">
             GitHub
           </a>
+          <AgentPromptButton />
         </nav>
       </header>
 

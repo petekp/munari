@@ -9,6 +9,7 @@
 // specimens, and single-active demo frame.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
 import { MunariLogo } from '../../components/MunariLogo'
 import { CopyBlock, Tag } from '../../components/system'
@@ -283,6 +284,7 @@ export function WhyApp({ onReady }: WhyProps) {
           <a className="m-link m-link--nav" href={SOURCE_ROOT} target="_blank" rel="noreferrer">
             GitHub
           </a>
+          <AgentPromptButton />
         </nav>
       </header>
 

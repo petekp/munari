@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { AGENT_PROMPT } from '../apps/lab/src/components/agentPrompt'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const BLOB_PREFIX = 'https://github.com/petekp/munari/blob/'
@@ -145,5 +146,25 @@ describe('canonical documentation integrity', () => {
     }
 
     expect(badScripts).toEqual([])
+  })
+
+  it('keeps the copyable agent prompt identical across README.md, llms.txt, and the lab masthead', () => {
+    const extractTextBlock = (file: string, heading: string) => {
+      const content = readFileSync(join(ROOT, file), 'utf8')
+      const start = content.indexOf(heading)
+      expect(start, `${file}: missing ${heading}`).toBeGreaterThanOrEqual(0)
+      const match = content.slice(start).match(/```text\n([\s\S]*?)\n```/)
+      expect(match?.[1], `${file}: missing \`\`\`text fence under ${heading}`).toBeTruthy()
+      return match?.[1] ?? ''
+    }
+
+    const readmePrompt = extractTextBlock('README.md', '## Start with an AI agent')
+    const llmsPrompt = extractTextBlock('llms.txt', '## Agent onboarding prompt')
+
+    expect(AGENT_PROMPT.length).toBeGreaterThan(200)
+    expect(readmePrompt).toBe(AGENT_PROMPT)
+    expect(llmsPrompt).toBe(AGENT_PROMPT)
+    expect(AGENT_PROMPT).toContain('Default to `@petepetrash/munari/gpu`')
+    expect(AGENT_PROMPT).toContain('leave `@petepetrash/munari/advanced` for custom renderer integrations')
   })
 })

@@ -7,6 +7,32 @@ DOM and interactive state. It captures the HTML, keeps its texture current as th
 user works with it, routes input, and coordinates the handoff between page and
 scene. The project is named for the Italian designer and artist Bruno Munari.
 
+## Start with an AI agent
+
+Copy this prompt into Claude Code, Cursor, Codex, or any coding agent (add what you want to build if you already have an idea):
+
+```text
+Help me set up Munari (`@petepetrash/munari`) in this project and build my first working interaction.
+
+1. Inspect the repo first (silently): check `package.json`, package manager, React version (`>= 19` required), bundler/SSR setup, and whether `three` is already installed. If React is `< 19` or absent, flag that before installing anything.
+2. Clarify only what's missing: if I already described what I want, proceed directly to setup. Otherwise ask 2–3 short questions:
+   - What UI element or effect I want (e.g., card tilt/lift, glass/foil/physical finish, custom shader, or HTML inside a 3D scene).
+   - Whether I need Safari/Firefox capture now (snapDOM) or prefer Chrome 157+ native HTML-in-canvas with graceful native-HTML fallback.
+3. Choose the smallest matching entry point and explain the trade-off calmly in one line:
+   - Default to `@petepetrash/munari/gpu` (~15 kB gzip over React, zero Three.js) for UI shaders, starter presets, finishes, 3D card tilt/lift/bend, cast shadows, and pointer lights.
+   - Use `@petepetrash/munari` (root, ~540 kB gzip with Three.js + R3F — easily lazy-loaded per route with `React.lazy`, and already paid for if `three` is installed) when I want a 3D room/models, OrbitControls, or WebGL 2 fallback.
+   - Stay on `/gpu` or the root entry; leave `@petepetrash/munari/advanced` for custom renderer integrations.
+4. Install and configure using the project's package manager:
+   - `/gpu` path: install `@petepetrash/munari` and dev dep `@petepetrash/munari-cli` (Node >= 22.18). Run `npx munari init`, `npx munari list`, and `npx munari info`, and read `node_modules/@petepetrash/munari-cli/SKILL.md` + `node_modules/@petepetrash/munari/gpu.d.ts` before coding. Vendor a starter preset (`npx munari add <name>`) or author a `*.material.ts` shader and compile it (`npx munari compile`).
+   - Three.js path: install `@petepetrash/munari`, `@react-three/fiber`, `three@0.186.1` (exact pin), and `@types/three`; read `node_modules/@petepetrash/munari/index.d.ts` and `node_modules/@petepetrash/munari/.agents/skills/munari/SKILL.md`.
+   - Cross-browser capture (if requested): install `@zumer/snapdom` and call `enableSnapdomCapture()` from `@petepetrash/munari/snapdom` once before mount.
+   - Import `@petepetrash/munari/style.css` once.
+5. Wire one real interactive component (or a clean demo route if I prefer a sandbox):
+   - Give `SurfaceCanvas`'s parent and the captured content root explicit sizes, set `pointerMode="surfaces"` on overlays, guard canvas mounting with `useCaptureSupport()` (SSR-safe), and pair `:hover`/`:active` CSS with `[data-hover]`/`[data-active]`.
+   - Wrap Three.js routes in `React.lazy` unless they are the main landing view.
+6. Verify with the project's typecheck/build (plus `npx munari check --deep` for compiled shaders), then summarize what you installed, which entry point you chose, how to preview it, and one easy visual tweak to try next.
+```
+
 ## Requirements
 
 - **Peer dependencies:** `react` and `react-dom` 19 or later.
