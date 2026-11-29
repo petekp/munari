@@ -347,11 +347,7 @@ function SurfaceHostBridge({
       }
       if (gl.toneMapping !== NoToneMapping && !warnedToneMapping && isDevelopmentRuntime()) {
         warnedToneMapping = true
-        console.error(
-          '[munari] <SurfaceCanvas> renderer tone mapping is on, which shifts every HTML pixel. ' +
-            'Leave renderer.toneMapping at NoToneMapping and tone-map 3D materials instead: ' +
-            'material.outputNode = toneMapping(mode, exposure, output).',
-        )
+        import('./surfaceCanvasDiagnostics').then((diagnostics) => diagnostics.reportToneMapping()).catch(reportError)
       }
       const ownsPreparation = !notifying
       const automatic = scene.matrixWorldAutoUpdate
@@ -526,23 +522,16 @@ export function SurfaceCanvas({
     // can still carry one at runtime, which is the case this check exists
     // for, and reading it through the full CSS shape is how to see it.
     const authored = style as React.CSSProperties
-    for (const field of RESERVED_STYLE) {
-      if (authored[field] === undefined) continue
-      console.error(
-        `[munari] <SurfaceCanvas${id ? ` id="${id}"` : ''}> reserves style.${field}. ` +
-          'Several Surfaces composite in one Canvas, so a Canvas-level ' +
-          'visibility change cannot describe one of them — use the Surface\'s ' +
-          'own presentation instead.',
-      )
-    }
+    const reserved = RESERVED_STYLE.filter((field) => authored[field] !== undefined)
+    if (reserved.length === 0) return
+    import('./surfaceCanvasDiagnostics')
+      .then((diagnostics) => { for (const field of reserved) diagnostics.reportReservedStyle(id, field) })
+      .catch(reportError)
   }, [style, id])
 
   useEffect(() => {
     if (!isDevelopmentRuntime() || invalidQuality === null) return
-    console.error(
-      `[munari] <SurfaceCanvas${id ? ` id="${id}"` : ''}> quality=${invalidQuality} has a renderScale outside (0, 1]. ` +
-        'The canvas draws at the high level.',
-    )
+    import('./surfaceCanvasDiagnostics').then((diagnostics) => diagnostics.reportInvalidQuality(id, invalidQuality)).catch(reportError)
   }, [invalidQuality, id])
 
   // Chained, not replaced: the host needs the store the moment it exists,
