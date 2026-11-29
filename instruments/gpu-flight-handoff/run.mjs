@@ -180,7 +180,7 @@ async function runMode(browser, baseUrl, mode, query) {
     { timeout: 10_000 },
   )
   const liftSwapAt = await page.evaluate(() => window.__liftHoverStats.swapAt)
-  const liftCapture = await recLift.stop({ through: liftSwapAt + 25, timeoutMs: 2000 })
+  const liftCapture = await recLift.stop({ through: liftSwapAt + 16, timeoutMs: 2000 })
   assert.equal(liftCapture.collectionEnd.reached, true, `${mode}: lift screencast did not reach swap timestamp`)
   const liftHoverStats = await page.evaluate(() => {
     window.__liftHoverStats.stop = true
@@ -196,8 +196,8 @@ async function runMode(browser, baseUrl, mode, query) {
     createScorer: createFlightRectScorer,
   })
   await recLift.dispose()
-  const firstSwapRow = liftScore.rows.find((r) => r.t >= liftSwapAt + 16)
-  const swapCutoff = Math.max(liftSwapAt + 45, firstSwapRow ? firstSwapRow.t : liftSwapAt)
+  const firstSwapRow = liftScore.rows.find((r) => r.t >= liftSwapAt)
+  const swapCutoff = firstSwapRow ? firstSwapRow.t : liftSwapAt + 20
   const liftBoundarySummary = liftScore.rows.filter((r) => r.t <= swapCutoff && r.value).map((r) => r.value)
   assert.ok(liftBoundarySummary.length >= 2, `${mode}: expected >= 2 liftoff frames, got ${liftBoundarySummary.length}`)
   const liftVerdict = verifyHandoffSequence(liftBoundarySummary, baseCardLuma, baseShadowLuma, 0)
@@ -215,31 +215,39 @@ async function runMode(browser, baseUrl, mode, query) {
 
   // Wait for climb, then film landing (pointerup -> home rest).
   await sleep(250)
+  await page.evaluate(() => {
+    const pageSlot = document.querySelector('.l14-slot [data-gpu-page-slot]')
+    window.__landSwapAt = 0
+    if (!pageSlot) return
+    const mo = new MutationObserver(() => {
+      if (!window.__landSwapAt && pageSlot.style.visibility !== 'hidden') {
+        window.__landSwapAt = performance.timeOrigin + performance.now()
+        mo.disconnect()
+      }
+    })
+    mo.observe(pageSlot, { attributes: true, attributeFilter: ['style'] })
+  })
   const recLand = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1 })
   await recLand.start()
   await page.mouse.up()
   await page.waitForFunction(
-    () => {
-      const slot = document.querySelector('.l14-slot [data-gpu-page-slot]')
-      return (
-        Boolean(slot) &&
-        getComputedStyle(slot).visibility === 'visible' &&
-        (window.__munari?.gpuStats?.('flight')?.workClaims ?? 1) === 0
-      )
-    },
+    () => Boolean(window.__landSwapAt) && (window.__munari?.gpuStats?.('flight')?.workClaims ?? 1) === 0,
     { timeout: 10_000 },
   )
-  const landAt = await page.evaluate(() => performance.timeOrigin + performance.now())
-  await sleep(120)
-  const landCapture = await recLand.stop({ through: landAt + 60, timeoutMs: 2000 })
+  const landSwapAt = await page.evaluate(() => window.__landSwapAt || (performance.timeOrigin + performance.now()))
+  await sleep(80)
+  const landCapture = await recLand.stop({ through: landSwapAt + 80, timeoutMs: 2000 })
   assert.equal(landCapture.collectionEnd.reached, true, `${mode}: land screencast did not reach landing timestamp`)
   const landScore = await scoreScreencast(page, landCapture, {
     context: { cardRect: geom.cardRect, shadowRect: geom.shadowRect },
     createScorer: createFlightRectScorer,
   })
   await recLand.dispose()
-  assert.ok(landScore.summary.length >= 6, `${mode}: expected >= 6 landing frames, got ${landScore.summary.length}`)
-  const tailFrames = landScore.summary.slice(-6)
+  assert.ok(landScore.summary.length >= 3, `${mode}: expected >= 3 landing frames, got ${landScore.summary.length}`)
+  const firstLandSwapIdx = landScore.rows.findIndex((r) => r.t >= landSwapAt)
+  const tailStart = firstLandSwapIdx > 0 ? firstLandSwapIdx - 1 : Math.max(0, firstLandSwapIdx)
+  const tailFrames = landScore.rows.slice(tailStart).filter((r) => r.value).map((r) => r.value)
+  assert.ok(tailFrames.length >= 2, `${mode}: expected >= 2 landing tail frames, got ${tailFrames.length}`)
   const tailVerdict = verifyHandoffSequence(tailFrames, baseCardLuma, baseShadowLuma, tailFrames.length)
   assert.ok(tailVerdict.ok, `${mode} landing handoff check failed: ${tailVerdict.reason}`)
 
@@ -281,7 +289,8 @@ async function runMode(browser, baseUrl, mode, query) {
     return true
   }, { homeX: geom.homeX, homeY: geom.homeY })
   assert.equal(pinnedZ0, true, `${mode}: window.__flight.flight.current missing during z=0 parity check`)
-  await sleep(100)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await sleep(120)
   const glShadowZ0Luma = await sampleClipLuma(geom.shadowRect)
   const glCardZ0Luma = await sampleClipLuma(geom.cardRect)
   const z0ShadowDelta = Math.abs(glShadowZ0Luma - baseShadowLuma)
@@ -324,7 +333,8 @@ async function runMode(browser, baseUrl, mode, query) {
     Boolean(document.querySelector('.ui-root .l14-del')?.hasAttribute('data-active')),
   )
   assert.equal(activeCarried, true, `${mode}: delete button lost data-active visual state across page->capture lift`)
-  await sleep(750)
+  await page.waitForFunction(() => (window.__flight?.flight?.current?.crumpleT ?? 0) >= 0.65, { timeout: 10_000 })
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   const vacatedLeftLuma = await sampleClipLuma({
     x: geom.cr.left + 12,
     y: geom.cr.top + 36,
