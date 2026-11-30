@@ -41,7 +41,7 @@ describe('retained Surface observations', () => {
     const status=store.getStatus()
     expect(status.supported).toBe(false)
     expect(status.engine).toBeNull()
-    expect(status.reason).toContain('CanvasDrawElement')
+    expect(status.reason).toContain('Chrome 157 or later')
     expect(status.reason).toContain('enableSnapdomCapture()')
   })
 

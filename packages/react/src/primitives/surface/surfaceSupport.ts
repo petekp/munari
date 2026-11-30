@@ -27,8 +27,8 @@ import { captureAvailable } from '@munari/core'
 
 /** What `useSurfaceStatus().reason` and the development warning say when no engine can run. */
 export const CAPTURE_UNAVAILABLE_REASON =
-  'No capture engine is available. Use Chrome 157+ (or enable Chrome\'s CanvasDrawElement flag / ' +
-  'HTML-in-canvas origin trial), or call enableSnapdomCapture() from @petepetrash/munari/snapdom.'
+  'No capture engine is available. Use Chrome 157 or later, where HTML-in-canvas is available by ' +
+  'default, or call enableSnapdomCapture() from @petepetrash/munari/snapdom for other browsers.'
 
 let warnedCaptureUnavailable = false
 
