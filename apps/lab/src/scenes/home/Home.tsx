@@ -100,7 +100,7 @@ export function HomeApp({ onReady }: HomeProps) {
           <CopyLine text={INSTALL} />
           <p>
             Follow <a href={GUIDE_URL} target="_blank" rel="noreferrer">the guide</a> to put your first component in a scene, or read <a href={sceneUrl('why')}>Why Munari</a> for how selective DOM promotion works.
-            Chrome 157+ and the <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">HTML-in-canvas origin trial</a> draw live elements directly; Safari, Firefox, and iOS run the same components through snapDOM.
+            Chrome 157 and later draw live elements directly with <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">HTML-in-canvas</a>; Safari, Firefox, and iOS run the same components through snapDOM.
           </p>
         </section>
       </main>
