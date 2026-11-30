@@ -223,6 +223,8 @@ const liveFallback: SurfaceLiveFallback = 'page'
 const softwareRendering: SurfaceSoftwareRendering = 'allow'
 ;<SurfaceCanvas softwareRendering={softwareRendering} />
 ;<Surface inScene live liveFallback={liveFallback}><div /></Surface>
+// @ts-expect-error The root Surface takes live; refresh belongs to the /gpu Surface.
+;<Surface inScene refresh="live" liveFallback="page"><div /></Surface>
 ;<GpuSurfaceCanvas softwareRendering={softwareRendering}>
   <GpuSurface refresh="live" liveFallback={liveFallback}><div /></GpuSurface>
 </GpuSurfaceCanvas>
