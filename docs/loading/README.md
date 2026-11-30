@@ -158,10 +158,10 @@ This proposal is the behavior layer under it. Four amendments:
 
 ## What this changes in the finish API proposal
 
-The finish API proposal on the `materials-api` branch
-([relationships](https://github.com/petekp/munari/blob/materials-api/docs/materials-api/relationships.md),
-[lighting](https://github.com/petekp/munari/blob/materials-api/docs/materials-api/lighting.md))
-is a proposal, unbuilt. This design touches it in four places.
+The finish API proposal
+([relationships](https://github.com/petekp/munari/blob/018f0a1e6621048cec00ae6bcf346f6317886c96/docs/materials-api/relationships.md),
+[lighting](https://github.com/petekp/munari/blob/018f0a1e6621048cec00ae6bcf346f6317886c96/docs/materials-api/lighting.md))
+has since shipped as `finish` and `lighting`. This design touched it in four places.
 
 - `Surface.Prewarm finishes` must build from the finished material, with
   its environment and finish values set. Bench's stand-ins miss both today.

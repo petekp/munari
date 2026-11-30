@@ -7,8 +7,8 @@ today. [Measurements](measurements.md) gives each step's cost.
 
 Each row names its owner. "Library" is `@petepetrash/munari` and its
 kernel, `@munari/core`. "Lab" is `apps/lab`, which stands in for an app.
-Under the finish API proposal, which is unbuilt, the finish rows would
-move from the lab into the library ([materials API](https://github.com/petekp/munari/blob/materials-api/docs/materials-api/relationships.md)).
+The finish API has since moved the finish rows from the lab into the library
+([materials API proposal](https://github.com/petekp/munari/blob/018f0a1e6621048cec00ae6bcf346f6317886c96/docs/materials-api/relationships.md)).
 
 ## Page
 
