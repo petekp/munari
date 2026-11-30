@@ -1,5 +1,6 @@
 // Compositor-locked scroll window — bounds WebGPU canvas size to viewport +
-// overscan while anchoring it in document flow via CSS transform.
+// overscan, absolutely positioned inside the scrolling wrapper and moved with
+// a CSS transform.
 //
 // The law: a canvas sized to a multi-thousand-pixel document exceeds GPU
 // texture limits, while a `position: fixed` canvas lags 1–2 compositor frames
