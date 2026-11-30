@@ -2,7 +2,8 @@
 // bounding, edge-margin hysteresis, bottom clamping, and horizontal scrolling.
 
 import { describe, expect, it } from 'vitest'
-import { computeScrollWindow, DEFAULT_SCROLL_OVERSCAN } from './scrollWindow'
+import { DEFAULT_OVERSCAN_PX } from './overscan'
+import { computeScrollWindow } from './scrollWindow'
 
 describe('computeScrollWindow', () => {
   it('stays inactive when wrapper fits inside the viewport or overscan is negative', () => {
@@ -26,7 +27,7 @@ describe('computeScrollWindow', () => {
       { left: 0, top: 0, width: 1280, height: 5400 },
       1280,
       800,
-      DEFAULT_SCROLL_OVERSCAN,
+      DEFAULT_OVERSCAN_PX,
       null,
     )
     expect(initial.changed).toBe(true)
@@ -37,7 +38,7 @@ describe('computeScrollWindow', () => {
       { left: 0, top: -420, width: 1280, height: 5400 },
       1280,
       800,
-      DEFAULT_SCROLL_OVERSCAN,
+      DEFAULT_OVERSCAN_PX,
       initial.state,
     )
     expect(withinBuffer.changed).toBe(false)
@@ -48,7 +49,7 @@ describe('computeScrollWindow', () => {
       { left: 0, top: -500, width: 1280, height: 5400 },
       1280,
       800,
-      DEFAULT_SCROLL_OVERSCAN,
+      DEFAULT_OVERSCAN_PX,
       initial.state,
     )
     expect(crossedEdge.changed).toBe(true)

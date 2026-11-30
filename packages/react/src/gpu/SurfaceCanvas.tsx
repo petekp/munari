@@ -26,12 +26,12 @@ import {
 import type { GpuEngine } from './gpuEngine'
 import type { GpuDrawItem, GpuRenderer } from './webgpu'
 import type { ScrollWindowBox } from './scrollWindow'
+import { DEFAULT_OVERSCAN_PX } from './overscan'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals } from './host'
 import { registerPointerLifecycleBridge } from './surfaceResources'
 
 // Same 10s guard window as Three SurfaceCanvas (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
-const DEFAULT_OVERSCAN_PX = 320
 
 export interface SurfaceCanvasProps {
   readonly id?: string

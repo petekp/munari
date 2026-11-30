@@ -8,7 +8,7 @@
 // Ownership: pure DOM/pose helpers & public Surface prop types live here;
 // `Surface.tsx` owns React state, lifecycles, and host registration.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import {
   DEFAULT_TIERS,
   captureEngine,
@@ -45,6 +45,7 @@ import type {
   GpuSurfaceTexture,
 } from './webgpu'
 import { hostInternals, type GpuHost, type ViewportState } from './host'
+import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 
 // ── lazy finish module loader ─────────────────────────────────────────────
 
@@ -410,7 +411,7 @@ export function applyPixelSnap(
   }
 }
 
-export const useIsoLayoutEffect = 'document' in globalThis ? useLayoutEffect : useEffect
+export { useIsoLayoutEffect }
 
 const noopSubscribe = () => () => {}
 const isClientSnapshot = () => 'document' in globalThis

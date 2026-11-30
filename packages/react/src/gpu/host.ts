@@ -13,6 +13,7 @@ import { createContext } from 'react'
 import type { Mat4 } from './math'
 import type { GpuEngine } from './gpuEngine'
 import type { ProximityTracker } from './proximity'
+import { DEFAULT_OVERSCAN_PX, isElementNearViewport, resolveProximityMargins } from './overscan'
 import type { GpuDrawItem, GpuGeometry, GpuRenderer } from './webgpu'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 
@@ -185,7 +186,7 @@ function createHost(id: string): GpuHost {
     readyListeners,
     engine: null,
     manualStepper: null,
-    overscan: 320,
+    overscan: DEFAULT_OVERSCAN_PX,
     degraded: false,
     setDegraded(next) {
       if (next === internal.degraded) return
@@ -205,15 +206,9 @@ function createHost(id: string): GpuHost {
       proximityWatchers.set(el, cb)
       if (tracker) {
         activeSubs.set(el, tracker.observe(el, cb))
-      } else if (internal.overscan < 0 || !('window' in globalThis)) {
-        cb(true)
       } else {
-        const r = el.getBoundingClientRect()
-        const m = Math.max(Math.round(internal.overscan) * 2, 640)
-        cb(
-          (r.width === 0 && r.height === 0) ||
-            (r.bottom >= -m && r.top <= window.innerHeight + m && r.right >= -m && r.left <= window.innerWidth + m),
-        )
+        const { enabled, wake } = resolveProximityMargins(internal.overscan)
+        cb(!enabled || isElementNearViewport(el, wake))
       }
       return () => {
         proximityWatchers.delete(el)

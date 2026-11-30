@@ -3,7 +3,8 @@
 // hysteresis deadband retention, outer eviction, and observer cleanup.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createProximityTracker, isElementNearViewport, resolveProximityMargins } from './proximity'
+import { isElementNearViewport, resolveProximityMargins } from './overscan'
+import { createProximityTracker } from './proximity'
 
 afterEach(() => {
   vi.unstubAllGlobals()

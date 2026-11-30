@@ -1,11 +1,10 @@
 // A page target keeps a Surface's React content mounted while its layout slot changes.
 // Ref detachment moves the content to its retained home before React removes the old slot.
 // The movable boundary is the sole child of a stationary React-owned home (#45).
-import { useEffect, useLayoutEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { useLatest } from './useLatest'
 import { moveRetained } from './retainedMove'
-
-const useIsoLayoutEffect = 'document' in globalThis ? useLayoutEffect : useEffect
+import { useIsoLayoutEffect } from './useIsoLayoutEffect'
 
 export interface PageTarget {
   readonly ref: (element: HTMLElement | null) => void

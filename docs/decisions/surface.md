@@ -77,3 +77,13 @@ Time never finishes a load. Past `late.afterMs` of frame time the boundary calls
 The page presentation is the first frame and stays until the lift. A finish can carry a `pageLook`: CSS background-image layers and a box-shadow that Munari writes as `--munari-body-image` and `--munari-body-shadow` on the page copy, and as `none` in the capture. A `SceneSurface` has no page presentation (#43), so the app places its own placeholder until the boundary loads. Plans and measurements: [docs/loading/](../loading/README.md).
 
 Not yet built from [the loading spec](../loading-spec.md): the capture and `FrameSurface` entries, the `CaptureStatus` rename, the renderer-status fallback reason, and `gate:loading`.
+
+<a id="86"></a>
+
+## #86 — The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident
+
+A `/gpu` `SurfaceCanvas` that wraps scrolling content sizes its canvas to the viewport plus `overscan` on each side, 320 CSS px by default (`DEFAULT_OVERSCAN_PX`, `overscan.ts`). The canvas is absolutely positioned inside the scrolling wrapper and moves with `translate3d`, so it scrolls with the page in the same compositor layer. It moves to a new anchor once the viewport comes within half the overscan of its edge, at most 160 px (`scrollWindow.ts`). A `position: fixed` canvas instead trails native scrolling: gate:gpu-scroll-sync measures 66 px of lag for it, against 0 px for the windowed canvas (m2, Chrome 159, 2026-11-30).
+
+Each Surface is resident, holding its GPU resources, while its box is within `wake = max(2 × overscan, 640)` px of the viewport. It gives them up only beyond `keep = wake + max(overscan, 320)` px. The defaults are 640 and 960 px. The gap between the bands stops a reversing scroll from freeing and rebuilding the same Surfaces. A negative `overscan` turns windowing and residency off. A box with no size counts as near, so a Surface in a hidden container stays resident. `proximity.ts` watches the bands with two IntersectionObservers once the engine loads. Before that, `host.ts` answers with `isElementNearViewport`, which compares the box with the viewport alone. It ignores clipping by scrollers, so it can wake a Surface early but never late.
+
+No measurement backs 320, 640, 160 or the 320 px gap. They shipped in 0.6.2 (commit 4b993f0) with no measurement of these values. gate:gpu-scroll-sync shows only that the defaults work on its fixture: 24 rows 176 px apart in a 1280 × 800 viewport, scrolled by 22 wheel steps of 110 px. There 9 of 24 Surfaces are resident at load, no frame shows bare page HTML, and a 240 px reversal frees nothing in a scrolling page. It does not show that smaller bands would fail, or that these hold for larger rows, faster scrolling or slower devices.

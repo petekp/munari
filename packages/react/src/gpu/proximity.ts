@@ -1,21 +1,13 @@
-// Viewport-proximity residency — wakes Surfaces 640px ahead of scroll and
-// only evicts them past 960px (two-band hysteresis) so offscreen grids hold
-// bounded VRAM with zero pop-in and zero reversal thrash.
+// Viewport-proximity residency — wakes a Surface as it nears the viewport and
+// sleeps it only past a wider band (two-band hysteresis), so an offscreen grid
+// holds bounded GPU memory with no pop-in and no thrash when scrolling reverses.
 //
-// The law: wake < keep and both exceed `overscan`; unlaid-out `0x0` boxes
-// stay resident rather than spuriously hibernating in unit/hidden containers.
+// The law: the bands come from `overscan.ts` (decisions.md #86).
 //
 // Ownership: `@petepetrash/munari/gpu` (`gpuEngine` constructs one tracker per
 // `GpuHost`; `host.ts` and `Surface.tsx` drive residency through it).
 
-export const DEFAULT_WAKE_MARGIN_PX = 640
-export const DEFAULT_KEEP_DEADBAND_PX = 320
-
-export interface ProximityMargins {
-  readonly enabled: boolean
-  readonly wake: number
-  readonly keep: number
-}
+import { isElementNearViewport, resolveProximityMargins } from './overscan'
 
 export interface ProximityTracker {
   observe(el: HTMLElement, onChange: (near: boolean) => void): () => void
@@ -25,25 +17,6 @@ export interface ProximityTracker {
 interface WatchedEntry {
   readonly onChange: (near: boolean) => void
   resident: boolean
-}
-
-export function resolveProximityMargins(overscan: number): ProximityMargins {
-  if (overscan < 0) return { enabled: false, wake: 0, keep: 0 }
-  const wake = Math.max(Math.round(overscan) * 2, DEFAULT_WAKE_MARGIN_PX)
-  const keep = wake + Math.max(Math.round(overscan), DEFAULT_KEEP_DEADBAND_PX)
-  return { enabled: true, wake, keep }
-}
-
-export function isElementNearViewport(el: HTMLElement, margin: number): boolean {
-  if (margin < 0 || !('window' in globalThis)) return true
-  const r = el.getBoundingClientRect()
-  if (r.width === 0 && r.height === 0) return true
-  return (
-    r.bottom >= -margin &&
-    r.top <= window.innerHeight + margin &&
-    r.right >= -margin &&
-    r.left <= window.innerWidth + margin
-  )
 }
 
 function isUsableEntry(entry: IntersectionObserverEntry): boolean {

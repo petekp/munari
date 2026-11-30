@@ -10,8 +10,6 @@
 // Ownership: `@petepetrash/munari/gpu` (`SurfaceCanvas.tsx` drives this per
 // scroll/resize/frame).
 
-export const DEFAULT_SCROLL_OVERSCAN = 320
-
 export interface ScrollWindowState {
   readonly active: boolean
   readonly x: number
@@ -56,6 +54,8 @@ export function computeScrollWindow(
   const visTop = -wrapper.top
   const visRight = viewW - wrapper.left
   const visBottom = viewH - wrapper.top
+  // Re-anchor once the viewport comes within half the overscan of the canvas
+  // edge, at most 160 px (decisions.md #86).
   const margin = Math.min(Math.floor(pad * 0.5), 160)
 
   if (current && current.active && current.width === targetW && current.height === targetH) {
