@@ -3,6 +3,65 @@
 import assert from 'node:assert/strict'
 import { DPR, assertZeroIdle, openWave3Page, sleep } from './helpers.mjs'
 
+// ── page clock ─────────────────────────────────────────────
+// The wave reads `performance.now()`, so a sleep cannot choose the frame a
+// check samples: under CI's SwiftShader the screenshot outlasted the rest of
+// the wave (run 46481275543, workClaims 1 -> 0 across the corner capture).
+// The gate holds the page clock before a wave starts and moves it by exact
+// steps, so each sample sees the same wave time on any renderer, at the
+// buildup speed the lab ships. Frames keep drawing while the clock is held,
+// because the wave keeps its work claim until its time runs out.
+
+// Wave time of each sample. 320 ms is in the 1800 ms Papaya wave's flight,
+// where the band crosses the corners. 140 ms is the end of the Lagoon player's
+// shipped 145 ms buildup, where the pull that bends its bottom edge peaks
+// (distortionWaveLaw.ts `pull`).
+const MID_WAVE_MS = 320
+const LATE_BUILDUP_MS = 140
+
+async function installPageClock(page) {
+  await page.evaluate(() => {
+    const realNow = performance.now.bind(performance)
+    let held = null
+    let offset = 0
+    performance.now = () => held ?? realNow() - offset
+    window.__gatePageClock = {
+      hold() {
+        held = realNow() - offset
+      },
+      advance(ms) {
+        held += ms
+      },
+      release() {
+        offset = realNow() - held
+        held = null
+      },
+    }
+  })
+}
+
+async function waitForWaveFrames(page, count) {
+  const prev = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
+  await page.waitForFunction(
+    (p, n) => {
+      const s = window.__munari?.gpuStats?.('distortion-wave')
+      return Boolean(s && s.renderCount >= p + n && s.workClaims > 0)
+    },
+    { timeout: 10_000 },
+    prev,
+    count,
+  )
+}
+
+// Starts a held-clock wave with `click`, then shows the frame `waveMs` into it.
+async function showWaveAt(page, click, waveMs) {
+  await page.evaluate(() => window.__gatePageClock.hold())
+  await click()
+  await waitForWaveFrames(page, 2)
+  await page.evaluate((ms) => window.__gatePageClock.advance(ms), waveMs)
+  await waitForWaveFrames(page, 2)
+}
+
 async function sampleMidWaveCornerDeltas(page, selector, expectedBg) {
   const rect = await page.evaluate((sel) => {
     const el = document.querySelector(sel)
@@ -120,21 +179,10 @@ export async function checkDistortionWave(browser, baseUrl) {
     const idleInitial = await assertZeroIdle(page, 'DistortionWave initial', 'distortion-wave')
     const initialRenders = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
 
-    await page.click('[aria-label="Papaya"]')
-    await page.waitForFunction(
-      () => document.querySelector('.wave-color-name')?.textContent === 'Papaya',
-      { timeout: 5000 },
-    )
-    await page.waitForFunction(
-      (prev) => {
-        const s = window.__munari?.gpuStats?.('distortion-wave')
-        return Boolean(s && s.renderCount > prev + 1 && s.workClaims > 0)
-      },
-      { timeout: 5000 },
-      initialRenders,
-    )
-    await sleep(160)
+    await installPageClock(page)
+    await showWaveAt(page, () => page.click('[aria-label="Papaya"]'), MID_WAVE_MS)
     const cornerCheck = await sampleMidWaveCornerDeltas(page, '.wave-color-player', [20, 19, 30])
+    await page.evaluate(() => window.__gatePageClock.release())
     assert.ok(
       cornerCheck.maxDelta <= 10,
       `DistortionWave corner bleed beyond border-radius: ${JSON.stringify(cornerCheck.corners)}`,
@@ -160,16 +208,13 @@ export async function checkDistortionWave(browser, baseUrl) {
       const frac = ((baseBottom % 1) + 1) % 1
       const delta = ((0.6875 - frac) + 1) % 1
       sheet.style.paddingTop = `${basePad + delta}px`
-      if (el instanceof HTMLElement) el.dataset.waveBuildupDuration = '900'
     })
-    await page.click('[aria-label="Lagoon"]')
-    await page.waitForFunction(
-      () => document.querySelector('.wave-color-name')?.textContent === 'Lagoon',
-      { timeout: 5000 },
-    )
-    await sleep(280)
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)))
+    const buildupMs = await page.evaluate(() => Number(document.querySelector('.wave-color-player')?.getAttribute('data-wave-buildup-duration')))
+    assert.ok(buildupMs > LATE_BUILDUP_MS, `Lagoon buildup ${buildupMs} ms ends before the ${LATE_BUILDUP_MS} ms sample`)
+    await showWaveAt(page, () => page.click('[aria-label="Lagoon"]'), LATE_BUILDUP_MS)
+    assert.equal(await page.evaluate(() => document.querySelector('.wave-color-name')?.textContent), 'Lagoon')
     const buildupEdgeCheck = await sampleSubpixelBottomEdgeDeltas(page, '.wave-color-player', [20, 19, 30])
+    await page.evaluate(() => window.__gatePageClock.release())
     assert.ok(
       buildupEdgeCheck.maxDelta <= 10,
       `DistortionWave subpixel bottom border leak during buildup: ${JSON.stringify(buildupEdgeCheck.samples)}`,
@@ -184,9 +229,7 @@ export async function checkDistortionWave(browser, baseUrl) {
     )
     await page.evaluate(() => {
       const sheet = document.querySelector('.wave-sheet')
-      const el = document.querySelector('.wave-color-player')
       if (sheet instanceof HTMLElement) sheet.style.paddingTop = ''
-      if (el instanceof HTMLElement) el.dataset.waveBuildupDuration = '145'
     })
 
     await page.click('.wave-theme')
