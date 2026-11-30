@@ -8,12 +8,64 @@
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
+import { cameraDistance } from '@munari/core'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import { createManifestMaterial, unlitSurfaceManifest } from './manifest'
+import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZeroToOne } from './math'
+import { computeScrollWindow, type ScrollWindowState } from './scrollWindow'
 import { isFinishMaterial, isManifestMaterial, type FinishModule } from './surfaceDom'
+import type { ViewportState } from './host'
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer } from './webgpu'
 
 export { createManifestDriver } from './manifest'
+export { createProximityTracker } from './proximity'
+
+export function syncScrollViewport(params: {
+  readonly hostEl: HTMLElement
+  readonly canvasEl: HTMLCanvasElement
+  readonly viewport: ViewportState
+  readonly renderer: GpuRenderer | null
+  readonly overscan: number
+  readonly fov: number
+  readonly stateBox: { current: ScrollWindowState | null }
+  readonly applyStyle: boolean
+}): boolean {
+  const { hostEl, canvasEl, viewport, renderer, overscan, fov, stateBox, applyStyle } = params
+  const wrapperRect = hostEl.getBoundingClientRect()
+  const next = computeScrollWindow(wrapperRect, window.innerWidth, window.innerHeight, overscan, stateBox.current)
+  const win = applyStyle || !stateBox.current ? next.state : stateBox.current
+  if (applyStyle && next.changed) {
+    stateBox.current = next.state
+    if (next.state.active) {
+      canvasEl.style.width = `${next.state.width}px`
+      canvasEl.style.height = `${next.state.height}px`
+      canvasEl.style.transform = `translate3d(${next.state.x}px, ${next.state.y}px, 0)`
+      canvasEl.style.willChange = 'transform'
+    } else {
+      canvasEl.style.width = '100%'
+      canvasEl.style.height = '100%'
+      canvasEl.style.transform = ''
+      canvasEl.style.willChange = ''
+    }
+  }
+  const width = Math.max(1, win.width)
+  const height = Math.max(1, win.height)
+  const dpr = window.devicePixelRatio || 1
+  const camZ = cameraDistance(height, fov)
+  viewport.left = wrapperRect.left + hostEl.clientLeft + win.x
+  viewport.top = wrapperRect.top + hostEl.clientTop + win.y
+  viewport.width = width
+  viewport.height = height
+  viewport.dpr = dpr
+  viewport.fov = fov
+  viewport.cameraZ = camZ
+  const proj = mat4PerspectiveZeroToOne(fov, width / height, 1, camZ * 3, viewport.proj)
+  const view = mat4FromPositionEulerScale(0, 0, -camZ, 0, 0, 0, 1, 1, 1, viewport.view)
+  mat4Multiply(proj, view, viewport.viewProj)
+  mat4Invert(viewport.viewProj, viewport.invViewProj)
+  renderer?.resize(width * dpr, height * dpr)
+  return next.changed
+}
 export { clearCaptureHover, enterCaptureHover, installPointerGate, leaveCaptureToPage } from './gpuPointerGate'
 export {
   advanceAndTickSurface,

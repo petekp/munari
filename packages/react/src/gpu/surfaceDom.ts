@@ -8,7 +8,7 @@
 // Ownership: pure DOM/pose helpers & public Surface prop types live here;
 // `Surface.tsx` owns React state, lifecycles, and host registration.
 
-import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import {
   DEFAULT_TIERS,
   chromeEquals,
@@ -42,7 +42,7 @@ import type {
   GpuMaterialFactory,
   GpuSurfaceTexture,
 } from './webgpu'
-import type { ViewportState } from './host'
+import { hostInternals, type GpuHost, type ViewportState } from './host'
 
 // ── lazy finish module loader ─────────────────────────────────────────────
 
@@ -412,6 +412,35 @@ const isServerSnapshot = () => false
 export function useCaptureRoot(): HTMLDivElement | null {
   const ready = useSyncExternalStore(noopSubscribe, isClientSnapshot, isServerSnapshot)
   return useMemo(() => (ready ? makeCaptureRoot() : null), [ready])
+}
+
+/** Keeps far-offscreen match-dom Surfaces idle in `'page'` until they enter the host wake band. */
+export function useSurfaceResidency(
+  host: GpuHost,
+  inScene: boolean,
+  exclusive: boolean,
+  placement: 'match-dom' | 'manual',
+  pageEl: HTMLElement | null,
+): boolean {
+  const enabled = inScene && exclusive && placement === 'match-dom'
+  const [near, setNear] = useState(!enabled)
+  useIsoLayoutEffect(() => {
+    if (!enabled) {
+      setNear(true)
+      return
+    }
+    if (!pageEl) {
+      setNear(false)
+      return
+    }
+    const internal = hostInternals.get(host)
+    if (!internal) {
+      setNear(true)
+      return
+    }
+    return internal.observeProximity(pageEl, setNear)
+  }, [host, enabled, pageEl])
+  return inScene && (!enabled || near)
 }
 
 export function makeCaptureRoot(): HTMLDivElement {

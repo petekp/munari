@@ -27,6 +27,7 @@
     "gate:gpu-wave2": "node instruments/gpu-wave2/run.mjs",
     "gate:gpu-wave3": "node instruments/gpu-wave3/run.mjs",
     "gate:gpu-flight-handoff": "node instruments/gpu-flight-handoff/run.mjs",
+    "gate:gpu-scroll-sync": "node instruments/gpu-scroll-sync/run.mjs",
     "probe:gpu-shadow": "node instruments/gpu-shadow-probe/run.mjs",
     "film:gpu": "node instruments/gpu-film/run.mjs",
     "gate:oracle": "node instruments/gpu-oracle/run.mjs",

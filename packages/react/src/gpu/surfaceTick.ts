@@ -132,7 +132,9 @@ export interface SurfaceTickInput<TUniforms> {
   readonly mat: GpuMaterial
   readonly placement: 'match-dom' | 'manual'
   readonly pageEl: HTMLElement | null
+  readonly preReadRect?: DOMRect | null
   readonly size: readonly [number, number]
+  readonly bleed: readonly [number, number]
   readonly pixelSnap: boolean
   readonly bleedUvRect: readonly [number, number, number, number]
   readonly shadow: GpuSurfaceShadowHandle | null
@@ -153,10 +155,30 @@ export interface SurfaceTickInput<TUniforms> {
   readonly onPassComplete: (receipt: GpuPassReceipt) => void
 }
 
+function isOffscreenPose(
+  pose: SurfacePose,
+  size: readonly [number, number],
+  bleed: readonly [number, number],
+  hasShadow: boolean,
+  viewport: ViewportState,
+): boolean {
+  if ((pose.z ?? 0) !== 0) return false
+  const halfExtent =
+    Math.hypot(size[0] * Math.abs(pose.sx ?? 1), size[1] * Math.abs(pose.sy ?? 1)) * 0.5 +
+    Math.max(bleed[0], bleed[1]) +
+    (hasShadow ? 128 : 16)
+  return (
+    pose.x + halfExtent < -viewport.width / 2 ||
+    pose.x - halfExtent > viewport.width / 2 ||
+    pose.y + halfExtent < -viewport.height / 2 ||
+    pose.y - halfExtent > viewport.height / 2
+  )
+}
+
 /** Runs one WebGPU Surface tick and returns one or more draw items (optional shadows + card). */
 export function runSurfaceTick<TUniforms>(
   input: SurfaceTickInput<TUniforms>,
-): GpuDrawItem | readonly GpuDrawItem[] {
+): GpuDrawItem | readonly GpuDrawItem[] | null {
   const {
     dtMs,
     elapsedMs,
@@ -167,7 +189,9 @@ export function runSurfaceTick<TUniforms>(
     mat,
     placement,
     pageEl,
+    preReadRect,
     size,
+    bleed,
     pixelSnap,
     bleedUvRect,
     shadow,
@@ -186,7 +210,7 @@ export function runSurfaceTick<TUniforms>(
     onPassComplete,
   } = input
 
-  const pageRect = pageEl ? pageEl.getBoundingClientRect() : null
+  const pageRect = preReadRect !== undefined ? preReadRect : pageEl ? pageEl.getBoundingClientRect() : null
   const basePose = computeBasePose(placement, pageRect, viewport, size)
   let nextPose = placement === 'match-dom' ? basePose : pose
   if (placement === 'match-dom') setPose(nextPose)
@@ -234,6 +258,10 @@ export function runSurfaceTick<TUniforms>(
   setFrameClaim(keepGoing === true)
 
   const poseToDraw = applyPixelSnap(nextPose, pixelSnap, size, viewport, src)
+  // Cull settled flat/unshifted surfaces outside the active canvas window.
+  if (ready && crossing.phase === 'gl' && isOffscreenPose(poseToDraw, size, bleed, Boolean(shadow), viewport)) {
+    return null
+  }
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
   // Stage-1 'lifting' stays write-free (`decisions.md #29`); 'gl'/'landing' write color.
   const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady()
@@ -383,6 +411,7 @@ export function advanceAndTickSurface<TUniforms>(params: {
   readonly dtMs: number
   readonly elapsedMs: number
   readonly viewport: ViewportState
+  readonly preReadRect?: DOMRect | null
   readonly src: DomTextureSource
   readonly g: SurfaceGpuState<TUniforms>
   readonly resolution: 'auto' | 'max' | number
@@ -463,7 +492,9 @@ export function advanceAndTickSurface<TUniforms>(params: {
     mat,
     placement: params.placement,
     pageEl: params.pageEl,
+    preReadRect: params.preReadRect,
     size: params.size,
+    bleed: params.bleed,
     pixelSnap: params.pixelSnap,
     bleedUvRect: computeBleedUvRect(params.size, params.bleed),
     shadow: g.shadow,

@@ -113,6 +113,8 @@ export type { DomPaintReceipt, PresentationReceipt } from '@munari/core'
 export {
   supportsCapture,
   useCaptureSupport,
+  supportsHardwareAcceleration,
+  useHardwareAcceleration,
   supportsSurfaces,
   useSurfaceSupport,
 } from './primitives/surface/surfaceSupport'

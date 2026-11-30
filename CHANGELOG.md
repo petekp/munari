@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.2 — 2026-11-29
+
+### Added
+
+- **Compositor-locked scroll window (`320px` overscan)**: wrapping scrolling page content in
+  `<SurfaceCanvas>` now anchors the backing canvas in document flow with `translate3d(...)` and
+  hysteresis re-anchoring (`320px` default overscan), batched `getBoundingClientRect()` reads, and
+  offscreen pose culling, eliminating compositor scroll lag and tearing.
+- **Built-in asymmetric viewport-proximity residency (`640px` wake / `960px` evict)**:
+  `<Surface>` on `@petepetrash/munari/gpu` now tracks viewport proximity per `GpuHost`, pre-warming
+  surfaces `640px` before entry and keeping a `320px` eviction deadband (`960px`) so scrolling
+  grids hold bounded GPU allocations with zero pop-in and zero reversal thrash.
+- **Hardware-acceleration detection**: exported `supportsHardwareAcceleration()` and SSR-safe
+  `useHardwareAcceleration()` from both `@petepetrash/munari` and `@petepetrash/munari/gpu`
+  (checking `webgl2` / `webgl` with `{ failIfMajorPerformanceCaveat: true }` and immediately
+  releasing the temporary context) so apps can skip GPU effects on software renderers.
+- **Chrome scroll-sync gate (`gate:gpu-scroll-sync`)**: verifies bounded initial active sources,
+  zero bare-DOM pop-in frames, zero `-240px -> +240px` reversal allocation transitions, and `0px`
+  mid-scroll lag against DOM stripes alongside a `fixed`-mode deliberate fault.
+
+### Changed
+
+- Updated `AGENT_PROMPT`, `README.md`, `llms.txt`, and `SKILL.md` guidance to wrap scrolling
+  content in `<SurfaceCanvas>`, rely on Munari's built-in proximity residency instead of manual
+  `IntersectionObserver` wrappers, and use real Munari effects rather than CSS simulacra.
+
 ## 0.6.1 — 2026-11-29
 
 ### Added

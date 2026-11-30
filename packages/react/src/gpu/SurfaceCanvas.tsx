@@ -12,32 +12,28 @@
 // owns its retained DOM source and GPU presenter.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { cameraDistance } from '@munari/core'
 import { useIsoLayoutEffect } from './surfaceDom'
 import {
   attachSurfaceLight,
   isSurfaceLight,
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
-import {
-  mat4FromPositionEulerScale,
-  mat4Invert,
-  mat4Multiply,
-  mat4PerspectiveZeroToOne,
-} from './math'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuDrawItem, GpuRenderer } from './webgpu'
+import type { ScrollWindowBox } from './scrollWindow'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals } from './host'
 import { registerPointerLifecycleBridge } from './surfaceResources'
 
 // Same 10s guard window as Three SurfaceCanvas (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
+const DEFAULT_OVERSCAN_PX = 320
 
 export interface SurfaceCanvasProps {
   readonly id?: string
   readonly frameloop?: 'demand' | 'always' | 'manual'
   readonly pointerMode?: 'scene' | 'surfaces'
   readonly fov?: number
+  readonly overscan?: number
   readonly lighting?: SurfaceLighting
   readonly style?: CSSProperties
   readonly children?: ReactNode
@@ -50,6 +46,7 @@ export function SurfaceCanvas({
   frameloop = 'demand',
   pointerMode = 'surfaces',
   fov = 42,
+  overscan = DEFAULT_OVERSCAN_PX,
   lighting = 'studio',
   style,
   children,
@@ -58,6 +55,7 @@ export function SurfaceCanvas({
 }: SurfaceCanvasProps) {
   const host = useMemo(() => getOrCreateGpuHost(id), [id])
   host.lighting = lighting
+  const wrapperRef = useRef<HTMLDivElement>(null)
   const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null)
   const [mountEpoch, setMountEpoch] = useState(0)
   const [degraded, setDegraded] = useState(false)
@@ -67,6 +65,8 @@ export function SurfaceCanvas({
   frameloopRef.current = frameloop
   const fovRef = useRef(fov)
   fovRef.current = fov
+  const overscanRef = useRef(overscan)
+  overscanRef.current = overscan
   const onReadyRef = useRef(onReady)
   onReadyRef.current = onReady
   const onLostRef = useRef(onRendererLost)
@@ -83,6 +83,7 @@ export function SurfaceCanvas({
   }, [host, lighting])
 
   useIsoLayoutEffect(() => {
+    hostInternals.get(host)?.setOverscan(overscanRef.current)
     if (!canvasEl || degraded) return
     let disposed = false
     let rafId = 0
@@ -92,25 +93,20 @@ export function SurfaceCanvas({
     let loadedEngine: GpuEngine | null = null
     let renderer: GpuRenderer | null = null
     let gate: { readonly dispose: () => void; readonly syncHover: () => void } | null = null
+    const scrollWinBox: ScrollWindowBox = { current: null }
 
-    const syncViewport = () => {
-      const rect = canvasEl.getBoundingClientRect()
-      const width = Math.max(1, rect.width)
-      const height = Math.max(1, rect.height)
-      const dpr = window.devicePixelRatio || 1
-      const camZ = cameraDistance(height, fovRef.current)
-      host.viewport.left = rect.left
-      host.viewport.top = rect.top
-      host.viewport.width = width
-      host.viewport.height = height
-      host.viewport.dpr = dpr
-      host.viewport.fov = fovRef.current
-      host.viewport.cameraZ = camZ
-      const proj = mat4PerspectiveZeroToOne(fovRef.current, width / height, 1, camZ * 3, host.viewport.proj)
-      const view = mat4FromPositionEulerScale(0, 0, -camZ, 0, 0, 0, 1, 1, 1, host.viewport.view)
-      mat4Multiply(proj, view, host.viewport.viewProj)
-      mat4Invert(host.viewport.viewProj, host.viewport.invViewProj)
-      renderer?.resize(width * dpr, height * dpr)
+    const syncViewport = (applyStyle = true): boolean => {
+      if (!loadedEngine) return false
+      return loadedEngine.syncScrollViewport({
+        hostEl: wrapperRef.current ?? canvasEl,
+        canvasEl,
+        viewport: host.viewport,
+        renderer,
+        overscan: overscanRef.current,
+        fov: fovRef.current,
+        stateBox: scrollWinBox,
+        applyStyle,
+      })
     }
 
     const renderFrame = (explicitDtMs?: number): boolean => {
@@ -126,15 +122,17 @@ export function SurfaceCanvas({
       if (explicitDtMs === undefined) prevTime = now
       const elapsedMs = host.elapsedMs + dtMs
       host.elapsedMs = elapsedMs
-      syncViewport()
+      syncViewport(true)
 
       const internal = hostInternals.get(host)
       const items: GpuDrawItem[] = []
       internal?.beginRenderFrame()
       try {
         if (internal) {
-          for (const surface of [...internal.surfaces.values()]) {
-            const item = surface.tick(dtMs, elapsedMs, host.viewport)
+          const surfaces = [...internal.surfaces.values()]
+          const rects = surfaces.map((s) => s.pageEl()?.getBoundingClientRect() ?? null)
+          for (let i = 0; i < surfaces.length; i++) {
+            const item = surfaces[i]!.tick(dtMs, elapsedMs, host.viewport, rects[i])
             if (!item) continue
             if ('length' in item) items.push(...item)
             else items.push(item)
@@ -167,12 +165,18 @@ export function SurfaceCanvas({
       scheduled = false
     }
 
-    const ro = new ResizeObserver(() => {
-      syncViewport()
+    const hostEl = wrapperRef.current ?? canvasEl
+    const onResize = () => {
+      syncViewport(false)
       schedule()
-    })
-    ro.observe(canvasEl)
-    const onScroll = () => syncViewport()
+    }
+    const ro = new ResizeObserver(onResize)
+    ro.observe(hostEl)
+    const onScroll = () => {
+      const reanchor = syncViewport(false)
+      if (reanchor || (!scrollWinBox.current?.active && Boolean(internal?.surfaces.size))) schedule()
+    }
+    window.addEventListener('resize', onResize, { passive: true })
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
 
     const handleLoss = (reason: string) => {
@@ -248,6 +252,7 @@ export function SurfaceCanvas({
       internal?.setEngine(null)
       loadedEngine = null
       ro.disconnect()
+      window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', onScroll, true)
       gate?.dispose()
       gate = null
@@ -258,12 +263,13 @@ export function SurfaceCanvas({
   }, [canvasEl, degraded, host, mountEpoch, pointerMode])
 
   useEffect(() => {
+    hostInternals.get(host)?.setOverscan(overscan)
     if (frameloop === 'manual') {
       cancelPendingRef.current?.()
       return
     }
     host.invalidate()
-  }, [host, frameloop, fov])
+  }, [host, frameloop, fov, overscan])
 
   const wrapperStyle = useMemo<CSSProperties>(
     () => ({
@@ -275,14 +281,15 @@ export function SurfaceCanvas({
 
   return (
     <GpuHostContext value={host}>
-      <div style={wrapperStyle}>
+      <div ref={wrapperRef} style={wrapperStyle}>
         {children}
         <canvas
           key={mountEpoch}
           ref={setCanvasEl}
           style={{
             position: 'absolute',
-            inset: 0,
+            top: 0,
+            left: 0,
             width: '100%',
             height: '100%',
             zIndex: 10,

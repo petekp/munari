@@ -73,7 +73,9 @@ export function App() {
 The card keeps its count and input value across the toggle. Give the content
 root a fixed size. HTML-in-canvas is enabled by default in Chrome 157+ (older
 Chrome needs `--enable-features=CanvasDrawElement` or an origin trial token);
-other browsers need `enableSnapdomCapture()`.
+other browsers need `enableSnapdomCapture()`. Pair `useCaptureSupport()` with
+`useHardwareAcceleration()` (or `supportsHardwareAcceleration()`) if you also
+want to skip effects on software renderers.
 
 With no usable engine, `useSurfaceStatus()` returns `supported: false`,
 `engine: null` and a `reason` that names Chrome 157+, the flag/trial and

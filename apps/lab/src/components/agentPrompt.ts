@@ -23,7 +23,9 @@ export const AGENT_PROMPT = `Help me set up Munari (\`@petepetrash/munari\`) in 
    - Three.js path: install \`@petepetrash/munari\`, \`@react-three/fiber\`, \`three@0.186.1\` (exact pin), and \`@types/three\`; read \`node_modules/@petepetrash/munari/index.d.ts\` and \`node_modules/@petepetrash/munari/.agents/skills/munari/SKILL.md\`.
    - Cross-browser capture (if requested): install \`@zumer/snapdom\` and call \`enableSnapdomCapture()\` from \`@petepetrash/munari/snapdom\` once before mount.
    - Import \`@petepetrash/munari/style.css\` once.
-5. Wire one real interactive component (or a clean demo route if I prefer a sandbox):
+5. Wire one real interactive component (or a clean demo route if I prefer a sandbox — always using real Munari \`<SurfaceCanvas>\` + \`<Surface>\`, never CSS approximations):
    - Give \`SurfaceCanvas\`'s parent and the captured content root explicit sizes, set \`pointerMode="surfaces"\` on overlays, guard canvas mounting with \`useCaptureSupport()\` (SSR-safe), and pair \`:hover\`/\`:active\` CSS with \`[data-hover]\`/\`[data-active]\`.
+   - For scrolling pages or grids, wrap the scrolling container with \`<SurfaceCanvas>\` (or place it \`position: absolute; inset: 0\` inside that container) rather than \`position: fixed; inset: 0\` so Munari's windowed canvas moves in Chrome's compositor scroll layer with zero lag, and keep \`exclusive={true}\` (the default) when replacing cards cleanly.
+   - Skip manual \`IntersectionObserver\` wrappers around \`<Surface>\` (Munari manages offscreen residency automatically); if lazy-loading heavy \`<video>\` media inside cards, use a generous \`rootMargin\` (\`>= 600px\`) so media is ready before entering view.
    - Wrap Three.js routes in \`React.lazy\` unless they are the main landing view.
 6. Verify with the project's typecheck/build (plus \`npx munari check --deep\` for compiled shaders), then summarize what you installed, which entry point you chose, how to preview it, and one easy visual tweak to try next.`

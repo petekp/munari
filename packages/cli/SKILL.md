@@ -75,7 +75,9 @@ import {
   createPageTarget,
   createSurfaceLight,
   supportsCapture,
+  supportsHardwareAcceleration,
   useCaptureSupport,
+  useHardwareAcceleration,
   detectHtmlInCanvas,
   paintStats,
   requestGpuFrame,
@@ -85,8 +87,8 @@ import {
 } from '@petepetrash/munari/gpu'
 ```
 
-- **Tree & transitions**: place `<Surface inScene={bool}>` inside `<SurfaceCanvas id="main">` (or pass `canvasId="main"`). Toggling `inScene` drives `phase` `'page' -> 'entering' -> 'scene' -> 'landing' -> 'page'` and `presentation` (`'page' | 'scene' | 'none'`). Pass `target={createPageTarget()}` for write-free `exclusive` crossings (`target.ref` holds the slot box). `useCaptureSupport()` / `supportsCapture()` check engine availability.
-- **`SurfaceCanvas`**: `id?`, `frameloop?: 'demand' | 'always' | 'manual'`, `pointerMode?: 'scene' | 'surfaces'`, `fov?: number` (default `42`), `lighting?: 'studio' | 'none' | { key?: SurfaceLight | KeyLight, rim?, environmentIntensity? }`.
+- **Tree & transitions**: wrap scrolling content in `<SurfaceCanvas id="main">` (or place it `position: absolute; inset: 0` inside the scrolling container) rather than `position: fixed; inset: 0` — oversized containers automatically window `<canvas>` to `viewport + 2 * overscan` in document flow for 0px compositor-locked scrolling while waking/hibernating far-offscreen `match-dom` Surfaces automatically (`640px` wake / `960px` evict; no manual `IntersectionObserver` wrapper needed). Place `<Surface inScene={bool}>` inside `<SurfaceCanvas>` (or pass `canvasId="main"`). Toggling `inScene` drives `phase` `'page' -> 'entering' -> 'scene' -> 'landing' -> 'page'` and `presentation` (`'page' | 'scene' | 'none'`). Pass `target={createPageTarget()}` for write-free `exclusive` crossings (`target.ref` holds the slot box). `useCaptureSupport()` / `supportsCapture()` check engine availability; add `useHardwareAcceleration()` / `supportsHardwareAcceleration()` when you also want to hide effects on software renderers.
+- **`SurfaceCanvas`**: `id?`, `frameloop?: 'demand' | 'always' | 'manual'`, `pointerMode?: 'scene' | 'surfaces'`, `fov?: number` (default `42`), `overscan?: number` (default `320` CSS px scroll window padding; `-1` disables windowing & proximity hibernation), `lighting?: 'studio' | 'none' | { key?: SurfaceLight | KeyLight, rim?, environmentIntensity? }`.
 - **`createSurfaceLight({ x?, y?, z?, brightness?, size?: [w, h], follow?: 'pointer' })`**: client CSS px key-light handle; pass via `lighting={{ key: light }}` and mutate with `light.set(...)` without React re-renders.
 - **`Surface`**: `canvasId?`, `inScene?`, `exclusive?`, `target?`, `pointerRoute?: 'relay' | 'auto'`, `size?: [w, h]` (DOM-measured if omitted), `refresh?: 'auto' | 'manual' | 'live'` (default `'auto'`), `refreshKey?`, `bleed?: number | [bx, by]` (px), `shadow?: boolean | { opacity?, blur?, spread?, elevationScale?, color? }`, `finish?: SurfaceFinish`, `material?: MaterialManifest<T>`, `uniforms?: T`, `onFrame?: (ctx) => boolean | void`, `onPresentationChange?: (p) => void`.
 - **`onFrame(ctx)`**: `dtMs`, `elapsedMs`, `progress`, `easedProgress`, `phase`, `presentation`, `size`, `pageRect`, `basePose`, `pose` (`{ x, y, z, rx?, ry?, rz?, sx?, sy?, sz? }` in CSS px & radians), `setPose(p)`, `snapPose(x, y, mag?)`, `deform((lx, ly, i) => ({ x, y, z? }))` (`lx, ly` card-local px returning absolute vertex position), `setUniforms(fullValues)` (use number tuples like `[1, 1, 1]` for `vec*f`). Return `true` to keep drawing.

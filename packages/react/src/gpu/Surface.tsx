@@ -12,7 +12,7 @@
 // owns pure DOM/pose helpers; `surfaceResources` owns resource & hold duties;
 // `Surface` owns React lifecycle & crossing coordination.
 
-import { use, useCallback, useMemo, useRef, useState } from 'react'
+import { use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   captureAvailable, captureEngine, createDomTextureSource, crossingAtRest, crossingDraws,
@@ -26,7 +26,7 @@ import { GpuHostContext, getOrCreateGpuHost, hostInternals, type RegisteredSurfa
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
   observeElementSize, observeSurfaceMutations, resolveBleed, resolveInitialScale, resolveSurfaceViewFormat,
-  useCaptureRoot, useFinishModule, useIsoLayoutEffect as useIsoEffect, useShadowModule, writeCaptureBodyColor,
+  useCaptureRoot, useFinishModule, useIsoLayoutEffect as useIsoEffect, useShadowModule, useSurfaceResidency, writeCaptureBodyColor,
   type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'
 import {
@@ -58,13 +58,13 @@ export function Surface<TUniforms = Record<string, never>>({
   const finishMod = useFinishModule(Boolean(finish))
   const shadowMod = useShadowModule(Boolean(shadow))
   const [bleedX, bleedY] = resolveBleed(bleed)
-  const [size0, size1] = size ?? [320, 180]
-  const [measured, setMeasured] = useState<readonly [number, number]>(() => [size0, size1])
+  const [measured, setMeasured] = useState<readonly [number, number]>(() => size ?? [320, 180])
   const effectiveSize: readonly [number, number] = size ?? measured
   const viewFmt = resolveSurfaceViewFormat(finish, materialFactory, materialProp)
   const effectiveLive = refresh === 'live' && captureEngine().honorsSurfaceLive
 
-  const inSceneRef = useRef(inScene); inSceneRef.current = inScene
+  const activeInScene = useSurfaceResidency(host, inScene, exclusive, placement, pageEl)
+  const inSceneRef = useRef(activeInScene); inSceneRef.current = activeInScene
   const renderProps = {
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
@@ -237,7 +237,7 @@ export function Surface<TUniforms = Record<string, never>>({
           if (!inSceneRef.current && crossingRef.current.phase === 'page') teardownResources()
         })
       },
-      tick(dtMs, elapsedMs, viewport) {
+      tick(dtMs, elapsedMs, viewport, preReadRect) {
         const src = sourceRef.current
         const engine = internal?.engine
         if (!src || !host.renderer || !engine || !internal) {
@@ -246,7 +246,7 @@ export function Surface<TUniforms = Record<string, never>>({
         }
         const p = propsRef.current
         return engine.advanceAndTickSurface({
-          dtMs, elapsedMs, viewport, src, g, resolution: p.resolution, liveRoot: p.liveRoot,
+          dtMs, elapsedMs, viewport, preReadRect, src, g, resolution: p.resolution, liveRoot: p.liveRoot,
           pageEl: p.pageEl, size: p.size, bleed: p.bleed,
           placement: p.placement, pixelSnap: p.pixelSnap, lighting: host.lighting,
           viewFmt: p.viewFmt, hasShadow: Boolean(p.shadow), askRead: askReadRef.current,
@@ -401,12 +401,12 @@ export function Surface<TUniforms = Record<string, never>>({
   }, [captureRoot, effectiveSize])
 
   useIsoEffect(() => {
-    if (inScene && captureAvailable()) {
+    if (activeInScene && captureAvailable()) {
       ensureResources()
     }
     const src = sourceRef.current
     if (!src) return
-    const wantGl = inScene && Boolean(host.renderer)
+    const wantGl = activeInScene && Boolean(host.renderer)
     const next = crossingRequest(crossingRef.current, wantGl)
     if (next !== crossingRef.current) {
       const enteringLift = crossingRef.current.phase === 'page' && next.phase === 'lifting'
@@ -420,7 +420,7 @@ export function Surface<TUniforms = Record<string, never>>({
       reconcileWorkClaim()
       host.invalidate()
     }
-    if (!inScene && crossingRef.current.phase === 'page') {
+    if (!activeInScene && crossingRef.current.phase === 'page') {
       const internal = hostInternals.get(host)
       if (internal) {
         internal.deferPostRender(() => {
@@ -430,7 +430,7 @@ export function Surface<TUniforms = Record<string, never>>({
         teardownResources()
       }
     }
-  }, [inScene, host, ensureResources, teardownResources, syncDomHold, reconcileWorkClaim])
+  }, [activeInScene, host, ensureResources, teardownResources, syncDomHold, reconcileWorkClaim])
 
   useIsoEffect(() => {
     dockSourceHost(sourceRef.current, dockEl)
@@ -438,55 +438,42 @@ export function Surface<TUniforms = Record<string, never>>({
 
   const pageSlotStyle = useMemo(() => buildSurfaceSlotStyle(size, bodyColor), [bodyColor, size])
   const rootBoxStyle = useMemo(() => liveRootStyle(size), [size])
-
-  return renderSurfaceTree({
-    exclusive,
-    target,
-    captureRoot,
-    pageSlotStyle,
-    rootBoxStyle,
-    setDockEl,
-    setPageEl,
-    setBoundaryEl,
-    setLiveRoot,
-    children,
+  return renderSurfacePortal({
+    exclusive, target, captureRoot, pageSlotStyle,
+    liveNode: <div ref={setLiveRoot} style={rootBoxStyle}>{children}</div>,
+    setDockEl, setPageEl, setBoundaryEl,
   })
 }
 
-function renderSurfaceTree(p: {
+function renderSurfacePortal(p: {
   readonly exclusive: boolean
   readonly target: SurfaceProps['target']
   readonly captureRoot: HTMLElement | null
   readonly pageSlotStyle: ReturnType<typeof buildSurfaceSlotStyle>
-  readonly rootBoxStyle: ReturnType<typeof liveRootStyle>
+  readonly liveNode: ReactNode
   readonly setDockEl: (el: HTMLDivElement | null) => void
   readonly setPageEl: (el: HTMLDivElement | null) => void
   readonly setBoundaryEl: (el: HTMLDivElement | null) => void
-  readonly setLiveRoot: (el: HTMLDivElement | null) => void
-  readonly children: SurfaceProps['children']
 }) {
+  const dockNode = <div ref={p.setDockEl} style={{ display: 'contents', pointerEvents: 'none' }} />
   if (!p.exclusive) {
     return (
       <>
-        <div ref={p.setDockEl} style={{ display: 'contents', pointerEvents: 'none' }} />
-        {p.captureRoot && createPortal(<div ref={p.setLiveRoot} style={p.rootBoxStyle}>{p.children}</div>, p.captureRoot)}
+        {dockNode}
+        {p.captureRoot && createPortal(p.liveNode, p.captureRoot)}
       </>
     )
   }
-  const pageNodeJsx = (
-    <div ref={p.setPageEl} data-gpu-page-slot="" style={p.pageSlotStyle}>
-      <div ref={p.setLiveRoot} style={p.rootBoxStyle}>{p.children}</div>
-    </div>
-  )
+  const pageNode = <div ref={p.setPageEl} data-gpu-page-slot="" style={p.pageSlotStyle}>{p.liveNode}</div>
   return (
     <>
-      <div ref={p.setDockEl} style={{ display: 'contents', pointerEvents: 'none' }} />
+      {dockNode}
       {p.target ? (
         <div style={{ display: 'contents' }}>
-          <div ref={p.setBoundaryEl} style={{ display: 'contents' }}>{pageNodeJsx}</div>
+          <div ref={p.setBoundaryEl} style={{ display: 'contents' }}>{pageNode}</div>
         </div>
       ) : (
-        pageNodeJsx
+        pageNode
       )}
     </>
   )

@@ -12,6 +12,7 @@
 import { createContext } from 'react'
 import type { Mat4 } from './math'
 import type { GpuEngine } from './gpuEngine'
+import type { ProximityTracker } from './proximity'
 import type { GpuDrawItem, GpuGeometry, GpuRenderer } from './webgpu'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 
@@ -46,7 +47,12 @@ export interface RegisteredSurface {
   readonly worldMat: () => Mat4
   readonly invWorldMat: () => Mat4
   readonly onRendererLost: () => void
-  readonly tick: (dtMs: number, elapsedMs: number, viewport: ViewportState) => GpuDrawItem | readonly GpuDrawItem[] | null
+  readonly tick: (
+    dtMs: number,
+    elapsedMs: number,
+    viewport: ViewportState,
+    pageRect?: DOMRect | null,
+  ) => GpuDrawItem | readonly GpuDrawItem[] | null
 }
 
 export interface GpuHost {
@@ -70,6 +76,9 @@ export interface HostInternal {
   readonly readyListeners: Set<() => void>
   engine: GpuEngine | null
   manualStepper: ((dtMs: number) => boolean) | null
+  overscan: number
+  setOverscan(overscan: number): void
+  observeProximity(el: HTMLElement, onChange: (near: boolean) => void): () => void
   setScheduler(invalidateFn: () => void, claimFn: () => void): void
   setEngine(engine: GpuEngine | null): void
   setManualStepper(fn: ((dtMs: number) => boolean) | null): void
@@ -96,6 +105,9 @@ function createHost(id: string): GpuHost {
   const readyListeners = new Set<() => void>()
   const postRenderQueue: (() => void)[] = []
   const disposeQueue: (() => void)[] = []
+  const proximityWatchers = new Map<HTMLElement, (near: boolean) => void>()
+  const activeSubs = new Map<HTMLElement, () => void>()
+  let tracker: ProximityTracker | null = null
   let rendering = false
   let claims = 0
   let onClaimChange: (() => void) | null = null
@@ -155,17 +167,53 @@ function createHost(id: string): GpuHost {
     getRenderCount: () => host.renderCount,
   }
 
+  const rebuildTracker = () => {
+    for (const unsub of activeSubs.values()) unsub()
+    activeSubs.clear()
+    tracker?.dispose()
+    tracker = internal.engine ? internal.engine.createProximityTracker(internal.overscan) : null
+    if (!tracker) return
+    for (const [el, cb] of proximityWatchers) activeSubs.set(el, tracker.observe(el, cb))
+  }
+
   const internal: HostInternal = {
     surfaces,
     readyListeners,
     engine: null,
     manualStepper: null,
+    overscan: 320,
+    setOverscan(next) {
+      if (next === internal.overscan) return
+      internal.overscan = next
+      rebuildTracker()
+    },
+    observeProximity(el, cb) {
+      proximityWatchers.set(el, cb)
+      if (tracker) {
+        activeSubs.set(el, tracker.observe(el, cb))
+      } else if (internal.overscan < 0 || !('window' in globalThis)) {
+        cb(true)
+      } else {
+        const r = el.getBoundingClientRect()
+        const m = Math.max(Math.round(internal.overscan) * 2, 640)
+        cb(
+          (r.width === 0 && r.height === 0) ||
+            (r.bottom >= -m && r.top <= window.innerHeight + m && r.right >= -m && r.left <= window.innerWidth + m),
+        )
+      }
+      return () => {
+        proximityWatchers.delete(el)
+        activeSubs.get(el)?.()
+        activeSubs.delete(el)
+      }
+    },
     setScheduler(invalidateFn, claimFn) {
       onInvalidate = invalidateFn
       onClaimChange = claimFn
     },
     setEngine(engine) {
       internal.engine = engine
+      rebuildTracker()
     },
     setManualStepper(fn) {
       internal.manualStepper = fn

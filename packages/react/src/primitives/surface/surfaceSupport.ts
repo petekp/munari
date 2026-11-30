@@ -77,3 +77,42 @@ export const supportsSurfaces = supportsCapture
 
 /** @deprecated Renamed `useCaptureSupport`. This alias is removed in the next minor release. */
 export const useSurfaceSupport = useCaptureSupport
+
+let cachedHardwareAcceleration: boolean | null = null
+
+function hasDocument(): boolean {
+  return 'document' in globalThis && globalThis.document !== undefined
+}
+
+function probeHardwareAcceleration(): boolean {
+  if (!hasDocument()) return false
+  try {
+    const canvas = document.createElement('canvas')
+    const opts = { failIfMajorPerformanceCaveat: true } as const
+    const gl = canvas.getContext('webgl2', opts) ?? canvas.getContext('webgl', opts)
+    if (!gl) return false
+    if ('getExtension' in gl) gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether this browser exposes a hardware-accelerated GPU context (not a
+ * software/SwiftShader fallback). Safe on the server (`false`) and cached
+ * once probed in the browser. For SSR render branching, use the hook.
+ */
+export function supportsHardwareAcceleration(): boolean {
+  if (!hasDocument()) return false
+  cachedHardwareAcceleration ??= probeHardwareAcceleration()
+  return cachedHardwareAcceleration
+}
+
+/**
+ * SSR- and hydration-safe GPU hardware-acceleration check: `false` on the
+ * server and first client hydration pass, then `supportsHardwareAcceleration()`.
+ */
+export function useHardwareAcceleration(): boolean {
+  return useSyncExternalStore(subscribe, supportsHardwareAcceleration, unsupported)
+}
