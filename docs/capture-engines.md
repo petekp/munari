@@ -45,7 +45,7 @@ Mark eligible inputs with `data-munari-capture-region=""`. This declares that
 value edits affect only pixels inside the input's border box. The field must
 not change surrounding layout, counters or content through CSS state selectors.
 Its capture area must be free of unrelated overlapping paint. Controls' Project
-field is the [working example](https://github.com/petekp/munari/blob/v0.7.0/apps/lab/src/scenes/controls/Controls.tsx).
+field is the [working example](https://github.com/petekp/munari/blob/v0.7.1/apps/lab/src/scenes/controls/Controls.tsx).
 
 This opt-in keeps the original form and input nodes. It supports focused text
 inputs with stable geometry and paint. Focus, other content changes, unsupported
@@ -108,4 +108,4 @@ Web Animations.
 
 `useSurfaceStatus().engine` names the engine a Surface is using, or is `null`
 when no engine can run.
-[Authoring](https://github.com/petekp/munari/blob/v0.7.0/docs/authoring.md) lists the content rules each engine adds.
+[Authoring](https://github.com/petekp/munari/blob/v0.7.1/docs/authoring.md) lists the content rules each engine adds.

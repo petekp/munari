@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1 — 2026-11-30
+
+Ships the `0.7.0` release on npm (`@petepetrash/munari@0.7.1` and
+`@petepetrash/munari-cli@0.7.1`) after an interrupted publish session
+reserved `0.7.0` on the registry. See the `0.7.0` notes below for all
+changes.
+
 ## 0.7.0 — 2026-11-29
 
 Upgrading from 0.6.x: `<SurfaceCanvas>` now skips software/fallback GPUs cleanly

@@ -1,9 +1,9 @@
 # Munari
 
-> HTML, WebGPU, and 3D Shaders, Unified. Munari renders retained HTML directly to WebGPU (`@petepetrash/munari/gpu`, zero Three.js) or inside Three.js scenes (`@petepetrash/munari`), preserving the original DOM and state. It captures through Chrome's HTML-in-canvas capability where available and through snapDOM everywhere else; the [capture engines guide](https://github.com/petekp/munari/blob/v0.7.0/docs/capture-engines.md) says what each one follows and what it draws.
+> HTML, WebGPU, and 3D Shaders, Unified. Munari renders retained HTML directly to WebGPU (`@petepetrash/munari/gpu`, zero Three.js) or inside Three.js scenes (`@petepetrash/munari`), preserving the original DOM and state. It captures through Chrome's HTML-in-canvas capability where available and through snapDOM everywhere else; the [capture engines guide](https://github.com/petekp/munari/blob/v0.7.1/docs/capture-engines.md) says what each one follows and what it draws.
 
 The current public API is documented in the README and published types.
-[Decision #43](https://github.com/petekp/munari/blob/v0.7.0/docs/decisions.md#43) records the retained-HTML API adoption, and [Decision #84](https://github.com/petekp/munari/blob/v0.7.0/docs/decisions/project.md#84) records `@petepetrash/munari/gpu` and `@petepetrash/munari-cli`.
+[Decision #43](https://github.com/petekp/munari/blob/v0.7.1/docs/decisions.md#43) records the retained-HTML API adoption, and [Decision #84](https://github.com/petekp/munari/blob/v0.7.1/docs/decisions/project.md#84) records `@petepetrash/munari/gpu` and `@petepetrash/munari-cli`.
 
 ## Agent onboarding prompt
 
@@ -89,29 +89,29 @@ are optional peers when using `@petepetrash/munari/gpu` (required when importing
 In a checkout, confirm the repository, branch and dirty scope, then choose a
 task route below. In an installed package, read its `index.d.ts`, `gpu.d.ts`,
 `advanced.d.ts`, and `snapdom.d.ts` for exact APIs. The links below point at
-the v0.7.0 tag on GitHub. Do not substitute mutable main as version-local truth.
+the v0.7.1 tag on GitHub. Do not substitute mutable main as version-local truth.
 
-## Repository task routes (at the v0.7.0 tag)
+## Repository task routes (at the v0.7.1 tag)
 
-- [Task → owner → control → proof](https://github.com/petekp/munari/blob/v0.7.0/docs/agent-workflow.md)
-- [System model and evidence boundaries](https://github.com/petekp/munari/blob/v0.7.0/docs/system-model.md)
-- [Shared terms](https://github.com/petekp/munari/blob/v0.7.0/CONTEXT.md)
-- [DOM authoring rules](https://github.com/petekp/munari/blob/v0.7.0/docs/authoring.md)
-- [Current public React exports](https://github.com/petekp/munari/blob/v0.7.0/packages/react/src/index.ts)
-- [Current GPU exports](https://github.com/petekp/munari/blob/v0.7.0/packages/react/src/gpu.ts)
-- [Current advanced exports](https://github.com/petekp/munari/blob/v0.7.0/packages/react/src/advanced.ts)
-- [Demo source map](https://github.com/petekp/munari/blob/v0.7.0/ALL-DEMO-API.md)
-- [Copyable recipes](https://github.com/petekp/munari/blob/v0.7.0/registry/README.md)
-- [Lab scene contracts](https://github.com/petekp/munari/blob/v0.7.0/apps/lab/README.md)
-- [Browser gates and limits](https://github.com/petekp/munari/blob/v0.7.0/instruments/README.md)
+- [Task → owner → control → proof](https://github.com/petekp/munari/blob/v0.7.1/docs/agent-workflow.md)
+- [System model and evidence boundaries](https://github.com/petekp/munari/blob/v0.7.1/docs/system-model.md)
+- [Shared terms](https://github.com/petekp/munari/blob/v0.7.1/CONTEXT.md)
+- [DOM authoring rules](https://github.com/petekp/munari/blob/v0.7.1/docs/authoring.md)
+- [Current public React exports](https://github.com/petekp/munari/blob/v0.7.1/packages/react/src/index.ts)
+- [Current GPU exports](https://github.com/petekp/munari/blob/v0.7.1/packages/react/src/gpu.ts)
+- [Current advanced exports](https://github.com/petekp/munari/blob/v0.7.1/packages/react/src/advanced.ts)
+- [Demo source map](https://github.com/petekp/munari/blob/v0.7.1/ALL-DEMO-API.md)
+- [Copyable recipes](https://github.com/petekp/munari/blob/v0.7.1/registry/README.md)
+- [Lab scene contracts](https://github.com/petekp/munari/blob/v0.7.1/apps/lab/README.md)
+- [Browser gates and limits](https://github.com/petekp/munari/blob/v0.7.1/instruments/README.md)
 
-## Read only when the task needs it (at the v0.7.0 tag)
+## Read only when the task needs it (at the v0.7.1 tag)
 
-- [Canonical document map and status](https://github.com/petekp/munari/blob/v0.7.0/docs/README.md)
-- [Numbered handoff decisions and amendments](https://github.com/petekp/munari/blob/v0.7.0/docs/decisions.md)
-- [Dated platform measurements](https://github.com/petekp/munari/blob/v0.7.0/docs/platform.md)
-- [Conformance specification](https://github.com/petekp/munari/blob/v0.7.0/tests/conformance/README.md)
-- [Agent system delivery plan: proposed, not shipped](https://github.com/petekp/munari/blob/v0.7.0/docs/agent-system-plan.md)
+- [Canonical document map and status](https://github.com/petekp/munari/blob/v0.7.1/docs/README.md)
+- [Numbered handoff decisions and amendments](https://github.com/petekp/munari/blob/v0.7.1/docs/decisions.md)
+- [Dated platform measurements](https://github.com/petekp/munari/blob/v0.7.1/docs/platform.md)
+- [Conformance specification](https://github.com/petekp/munari/blob/v0.7.1/tests/conformance/README.md)
+- [Agent system delivery plan: proposed, not shipped](https://github.com/petekp/munari/blob/v0.7.1/docs/agent-system-plan.md)
 
 Superseded proposals and completed implementation plans remain in Git history.
 Use the README and exported types for current usage and signatures. Treat a
