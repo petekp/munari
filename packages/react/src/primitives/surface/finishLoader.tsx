@@ -146,7 +146,7 @@ export function FinishRigProvider({ lighting, children }: { readonly lighting: S
   useEffect(() => created?.connect(), [created, handle])
   // A new `lighting` value draws a frame under it.
   useEffect(() => {
-    if (created) invalidate()
+    created?.apply()
   })
   const rig = created?.rig ?? null
   const loading = lightsFinishes && !code

@@ -380,6 +380,12 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
     configure(next: StudioLighting) {
       lighting = next
     },
+    /**
+     * Run the effects of the last `configure`: load the softbox tables a key
+     * with a `size` needs, rebuild the finishes when the key's kind changed,
+     * and draw a frame. A plain key object has no handle to report a change.
+     */
+    apply: keyMoved,
     connect() {
       const handle = isSurfaceLight(lighting.key) ? lighting.key : null
       detach = handle ? attachSurfaceLight(handle, keyMoved) : null
