@@ -80,6 +80,10 @@ are optional peers when using `@petepetrash/munari/gpu` (required when importing
 `.` or `./advanced` in TypeScript). For custom TypeGPU shaders (`npx munari add`
 / `munari compile`), install dev dependency `@petepetrash/munari-cli`.
 
+On the root entry, `<Loading onLoaded>` reports once every `Surface`,
+`SurfaceCanvas` and `useLoadingWait` inside it is complete; the README's
+"Know when a scene has loaded" section shows it.
+
 ## Start in the version you are using
 
 - [README and package setup](README.md)

@@ -187,6 +187,41 @@ your scene's own lights. The repository's `registry/finishes` folder holds 21 tu
 presets, such as lacquer, anodized aluminum, velvet, paper and glass, with a
 suggested text color for each. Copy it into your project.
 
+### Know when a scene has loaded
+
+`<Loading>` calls `onLoaded` once, from an animation frame, when everything
+inside it is complete. Each `Surface` must be shown in the scene or settled on
+its page presentation. Each `SurfaceCanvas` must have drawn a frame with every
+pipeline built. A canvas draws no object until that object's pipelines are
+built, so an object can appear a frame or more after it mounts. Keep your own
+cover over the scene until `onLoaded` runs.
+
+```tsx
+import { Loading, Surface, SurfaceCanvas, useLoadingWait } from '@petepetrash/munari'
+
+function Model({ ready }: { ready: boolean }) {
+  useLoadingWait('model', ready) // holds the boundary while false
+  return null
+}
+
+<Loading
+  onLoaded={() => setCovered(false)}
+  late={{ afterMs: 3000, onLate: (report) => console.info(report.entries) }}
+>
+  <SurfaceCanvas id={canvasId} style={{ position: 'absolute', inset: 0 }} />
+  <Surface canvasId={canvasId} inScene>…</Surface>
+  <Model ready={modelReady} />
+</Loading>
+```
+
+Time never finishes a load. Past `late.afterMs` the boundary calls `onLate`
+once and keeps waiting. `useLoadingStatus()` reads the nearest boundary's
+entries, and `<LoadingPending label="…" />` holds it while mounted, for a
+Suspense fallback. A `Surface` with `loading="lazy"` prepares its scene
+presentation only when its page copy comes within half a viewport of the
+viewport, and does not hold the boundary until then. `<Loading>` is on the
+root entry only.
+
 ### If "Show in scene" stays disabled
 
 No capture engine can run in this browser. The browser does not provide
