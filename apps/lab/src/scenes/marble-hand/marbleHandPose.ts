@@ -55,3 +55,15 @@ export function marbleHandSafeHeight(
   // their requested hover and press heights unchanged.
   return Math.max(requested, 1 - minimumMarbleHandZ(support, transform))
 }
+
+export const FOV = 42
+export const PAGE_SHADOW_OPACITY = 0.28
+export const TAP_FADE_IN_MS = 300
+export const TAP_FADE_OUT_MS = 120
+
+/** Whether a press at client (x, y) lands on visible text — starting a selection pinch. */
+export function pressOnText(x: number, y: number): boolean {
+  const caret = document.caretPositionFromPoint?.(x, y)
+  const node = caret?.offsetNode
+  return node?.nodeType === Node.TEXT_NODE && /\S/.test(node.textContent ?? '')
+}

@@ -15,7 +15,7 @@
 import { use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  captureAvailable, captureEngine, createDomTextureSource, crossingAtRest, crossingDraws,
+  captureAvailable, createDomTextureSource, crossingAtRest, crossingDraws,
   crossingRequest, readinessAtBirth, readinessReborn, readinessRegister,
   readinessUnregister, surfaceAcquire, surfaceRelease, surfaceUnclaimed,
   type CrossingState, type DomTextureSource, type SurfaceIdentity, type SurfaceReadiness,
@@ -40,7 +40,7 @@ let surfaceSeq = 0
 let tokenSeq = 1
 
 export function Surface<TUniforms = Record<string, never>>({
-  canvasId = '', inScene = true, exclusive = true, target, size, resolution = 'auto', refresh = 'auto',
+  canvasId = '', inScene = true, exclusive = true, target, size, resolution = 'auto', refresh = 'auto', liveFallback = 'freeze',
   refreshKey, pointerEvents = 'geometry', pointerRoute = 'relay', placement = 'match-dom', segments = [1, 1], pixelSnap = false,
   bleed, shadow, finish, material: materialProp, uniforms, materialFactory, onFrame, onPresentationChange, children,
 }: SurfaceProps<TUniforms>) {
@@ -61,9 +61,9 @@ export function Surface<TUniforms = Record<string, never>>({
   const [measured, setMeasured] = useState<readonly [number, number]>(() => size ?? [320, 180])
   const effectiveSize: readonly [number, number] = size ?? measured
   const viewFmt = resolveSurfaceViewFormat(finish, materialFactory, materialProp)
-  const effectiveLive = refresh === 'live' && captureEngine().honorsSurfaceLive
-
-  const activeInScene = useSurfaceResidency(host, inScene, exclusive, placement, pageEl)
+  const { effectiveLive, activeInScene } = useSurfaceResidency(
+    host, inScene, exclusive, placement, pageEl, refresh, liveFallback,
+  )
   const inSceneRef = useRef(activeInScene); inSceneRef.current = activeInScene
   const renderProps = {
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, uniforms, onFrame,

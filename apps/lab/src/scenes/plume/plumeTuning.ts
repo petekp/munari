@@ -274,3 +274,20 @@ export const PLUME_GROUPS: readonly PlumeControlGroup[] = [
     ],
   },
 ]
+
+export const FOV = 42
+export const OPENING = 'Some thoughts only need\nenough time to become weather.'
+export const FONT_FAMILIES = {
+  serif: 'var(--display)',
+  sans: 'var(--body)',
+  mono: 'var(--data)',
+} satisfies Readonly<Record<PlumeTuning['fontFamily'], string>>
+
+// A new letter shape needs new anchor keys; stale receipts release un-drawn ink.
+export const CAPTURE_TUNING_KEYS = [
+  'fontFamily', 'typeScale', 'fontWeight', 'lineHeight', 'letterSpacing', 'textWidth', 'inkColor',
+  'releaseUnit',
+] as const satisfies readonly (keyof PlumeTuning)[]
+export const REPLAY_TUNING_KEYS = [
+  'holdMs', 'durationMs', 'reducedDurationMs', 'staggerMs', 'pitch',
+] as const satisfies readonly (keyof PlumeTuning)[]

@@ -72,47 +72,32 @@ export function useCaptureSupport(): boolean {
   return useSyncExternalStore(subscribe, supportsCapture, unsupported)
 }
 
-/** @deprecated Renamed `supportsCapture`. This alias is removed in the next minor release. */
-export const supportsSurfaces = supportsCapture
+/** What `Surface` uses to decide what to do when `live` runs on a non-following engine. */
+export type SurfaceLiveFallback = 'freeze' | 'page'
 
-/** @deprecated Renamed `useCaptureSupport`. This alias is removed in the next minor release. */
-export const useSurfaceSupport = useCaptureSupport
+/** What `SurfaceCanvas` does on a software/fallback GPU adapter. */
+export type SurfaceSoftwareRendering = 'page' | 'allow'
 
-let cachedHardwareAcceleration: boolean | null = null
+/** What `useSurfaceStatus().reason` says when a live Surface stays on the page for a non-following engine. */
+export const LIVE_FALLBACK_PAGE_REASON =
+  'This capture engine does not follow live updates; keeping live content on the page.'
 
-function hasDocument(): boolean {
-  return 'document' in globalThis && globalThis.document !== undefined
+/** What `useSurfaceStatus().reason` and `<Loading>` say when a software GPU skips canvas rendering. */
+export const SOFTWARE_RENDERING_SKIPPED_REASON =
+  'Software GPU rendering skipped; keeping content on the page.'
+
+export interface GpuAdapterFallbackProbe {
+  readonly info?: { readonly isFallbackAdapter?: boolean }
+  readonly isFallbackAdapter?: boolean
 }
 
-function probeHardwareAcceleration(): boolean {
-  if (!hasDocument()) return false
-  try {
-    const canvas = document.createElement('canvas')
-    const opts = { failIfMajorPerformanceCaveat: true } as const
-    const gl = canvas.getContext('webgl2', opts) ?? canvas.getContext('webgl', opts)
-    if (!gl) return false
-    if ('getExtension' in gl) gl.getExtension('WEBGL_lose_context')?.loseContext()
-    return true
-  } catch {
-    return false
+/**
+ * Whether `adapter` is a software/fallback GPU adapter (`info.isFallbackAdapter`
+ * in current WebGPU, or legacy `adapter.isFallbackAdapter`).
+ */
+export function isFallbackGpuAdapter(adapter: GpuAdapterFallbackProbe): boolean {
+  if (adapter.info && 'isFallbackAdapter' in adapter.info) {
+    return Boolean(adapter.info.isFallbackAdapter)
   }
-}
-
-/**
- * Whether this browser exposes a hardware-accelerated GPU context (not a
- * software/SwiftShader fallback). Safe on the server (`false`) and cached
- * once probed in the browser. For SSR render branching, use the hook.
- */
-export function supportsHardwareAcceleration(): boolean {
-  if (!hasDocument()) return false
-  cachedHardwareAcceleration ??= probeHardwareAcceleration()
-  return cachedHardwareAcceleration
-}
-
-/**
- * SSR- and hydration-safe GPU hardware-acceleration check: `false` on the
- * server and first client hydration pass, then `supportsHardwareAcceleration()`.
- */
-export function useHardwareAcceleration(): boolean {
-  return useSyncExternalStore(subscribe, supportsHardwareAcceleration, unsupported)
+  return Boolean(adapter.isFallbackAdapter)
 }

@@ -205,8 +205,8 @@ function ElementCapture() {
       <p data-munari-anchor="caption">Native element {version}</p>
     </div>}
     <div style={{display:'flex',gap:12,marginTop:12}}>
-      <div style={{width:240,height:144}}><SurfaceCanvas id="capture-a" frameloop="demand" camera={{position:[0,0,1]}}><CaptureReader capture={capture} name="a"/></SurfaceCanvas></div>
-      {second && <div style={{width:240,height:144}}><SurfaceCanvas id="capture-b" frameloop="demand" camera={{position:[0,0,1]}}><CaptureReader capture={capture} name="b"/></SurfaceCanvas></div>}
+      <div style={{width:240,height:144}}><SurfaceCanvas id="capture-a" frameloop="demand" softwareRendering="allow" camera={{position:[0,0,1]}}><CaptureReader capture={capture} name="a"/></SurfaceCanvas></div>
+      {second && <div style={{width:240,height:144}}><SurfaceCanvas id="capture-b" frameloop="demand" softwareRendering="allow" camera={{position:[0,0,1]}}><CaptureReader capture={capture} name="b"/></SurfaceCanvas></div>}
     </div>
   </section>
 }
@@ -218,7 +218,7 @@ function App() {
     <DifferentContent/>
     <ElementCapture/>
     <PageTargets/>
-    <SurfaceCanvas id="composed" pointerMode="surfaces" frameloop="demand" style={{position:'fixed',inset:0,zIndex:10}}
+    <SurfaceCanvas id="composed" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0,zIndex:10}}
       camera={{position:[0,0,1000],fov:45}}><PixelCamera/></SurfaceCanvas>
   </>
 }

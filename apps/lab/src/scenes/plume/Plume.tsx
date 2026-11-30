@@ -47,6 +47,11 @@ import { createPlumeMaterial, createPlumeValues } from './plumeNodes'
 import { PlumeReleaseBridge } from './plumeReleaseBridge'
 import { PlumeTweaks } from './plumeTweaks'
 import {
+  CAPTURE_TUNING_KEYS,
+  FONT_FAMILIES,
+  FOV,
+  OPENING,
+  REPLAY_TUNING_KEYS,
   defaultPlumeEffects,
   plumeTuning,
   type PlumeEffects,
@@ -54,27 +59,7 @@ import {
 } from './plumeTuning'
 import './plume.css'
 
-const FOV = 42
-const OPENING = 'Some thoughts only need\nenough time to become weather.'
-const FONT_FAMILIES = {
-  serif: 'var(--display)',
-  sans: 'var(--body)',
-  mono: 'var(--data)',
-} satisfies Readonly<Record<PlumeTuning['fontFamily'], string>>
-
 type PlumeStyle = React.CSSProperties & { [key: `--plume-${string}`]: string | number }
-
-// A new letter shape needs new anchor keys. Reusing a painted key after a
-// font edit would let that old receipt release ink the new texture never drew.
-const CAPTURE_TUNING_KEYS = [
-  'fontFamily', 'typeScale', 'fontWeight', 'lineHeight', 'letterSpacing', 'textWidth', 'inkColor',
-  // Switching between words and characters changes how many anchors exist
-  // and what each one covers, so every painted receipt has to be reissued.
-  'releaseUnit',
-] as const satisfies readonly (keyof PlumeTuning)[]
-const REPLAY_TUNING_KEYS = [
-  'holdMs', 'durationMs', 'reducedDurationMs', 'staggerMs', 'pitch',
-] as const satisfies readonly (keyof PlumeTuning)[]
 
 interface TextLedger {
   readonly value: string
@@ -550,6 +535,7 @@ export function PlumeApp() {
           </CaptureContent>
 
           <SurfaceCanvas
+            softwareRendering="allow"
             className="plume-canvas"
             frameloop="demand"
             style={{ position: 'fixed', inset: 0 }}

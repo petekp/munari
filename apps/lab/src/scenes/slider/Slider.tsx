@@ -255,6 +255,7 @@ export function SliderApp() {
 
   return (
     <SurfaceCanvas
+      softwareRendering="allow"
       id={CANVAS_ID}
       frameloop="demand"
       pointerMode="surfaces"

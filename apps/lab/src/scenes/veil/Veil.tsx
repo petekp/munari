@@ -204,6 +204,7 @@ export function VeilApp() {
       {supported && (
         <div className="veil-slab" ref={slabRef} style={{ height: WINDOW_H }}>
           <SurfaceCanvas
+            softwareRendering="allow"
             id={CANVAS_ID}
             pointerMode="surfaces"
             frameloop="demand"

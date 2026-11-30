@@ -81,6 +81,7 @@ function App() {
           id="scroll-sync"
           frameloop="demand"
           pointerMode="surfaces"
+          softwareRendering="allow"
           style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}
         />
         <GridRows />
@@ -90,7 +91,7 @@ function App() {
 
   return (
     <div style={{ background: '#0b0d12', color: '#fff' }}>
-      <SurfaceCanvas id="scroll-sync" frameloop="demand" pointerMode="surfaces">
+      <SurfaceCanvas id="scroll-sync" frameloop="demand" pointerMode="surfaces" softwareRendering="allow">
         <GridRows />
       </SurfaceCanvas>
     </div>

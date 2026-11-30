@@ -130,6 +130,7 @@ function ThreeParityApp() {
         id={canvasId}
         pointerMode="surfaces"
         frameloop="demand"
+        softwareRendering="allow"
         dpr={2}
         camera={{ fov: 42 }}
         gl={{ alpha: true, antialias: false, depth: false }}

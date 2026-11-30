@@ -1,6 +1,6 @@
 {
   "name": "@petepetrash/munari-cli",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "CLI and AOT TypeGPU-to-WGSL compiler for Munari Materials and registry tools.",

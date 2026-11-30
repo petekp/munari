@@ -80,3 +80,23 @@ export const GENIE_KNOB_GROUPS: { title: string; knobs: GenieKnobDef[] }[] = [
     knobs: [{ key: 'loopRadius', label: 'loop radius', min: -120, max: 120, step: 2 }],
   },
 ]
+
+// Subdivision is vertical-heavy: the funnel's curvature lives almost
+// entirely in y, and a flat sheet renders identically at any tessellation
+// so the rest cost is zero.
+export const GRID_X = 24
+export const GRID_Y = 96
+export const MINIMIZE_S = 0.62
+export const RESTORE_S = 0.52
+export const SLOW = 6
+// The sheet's grabbable band, as a fraction of its height — the titlebar
+// plus a little grace. Content below it keeps taking clicks mid-flight.
+export const TITLEBAR_V = 0.13
+// A press becomes a drag at this travel; under it, it is a click.
+export const CLAIM_PX = 8
+// How far off straight-down a titlebar drag may lean and still be read
+// as a pour rather than a move: |dx| <= dy * this, a +-26 deg cone.
+export const POUR_CONE = 0.5
+// Minimum graspable remainder left inside the desk edges and clear of dock.
+export const KEEP = 44
+export const MIN_END_SLOPE = 3

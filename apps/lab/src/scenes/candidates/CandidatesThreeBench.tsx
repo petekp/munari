@@ -28,6 +28,7 @@ export function CandidatesThreeBench({ id }: { readonly id: LegacyCandidateId })
     <>
       <Body key={id} />
       <SurfaceCanvas
+        softwareRendering="allow"
         pointerMode="surfaces"
         style={{ position: 'fixed', inset: 0, zIndex: 40 }}
         gl={{ alpha: true, antialias: true }}

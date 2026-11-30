@@ -420,6 +420,7 @@ export function GalleryApp() {
       </div>
 
       <SurfaceCanvas
+        softwareRendering="allow"
         pointerMode="surfaces"
         style={{ position: 'fixed', inset: 0 }}
         gl={{ alpha: true, antialias: false, depth: false }}

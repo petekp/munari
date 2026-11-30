@@ -9,6 +9,12 @@ import {
   type FocusSceneProps, type FocusGroupProps, type Viewport, type Dir, type SurfacePartId, type PointerRouteRequest,
 } from '@petepetrash/munari'
 import { FrameSurface, type FrameSource, type PresentationRequirement } from '@petepetrash/munari/advanced'
+import {
+  Surface as GpuSurface,
+  SurfaceCanvas as GpuSurfaceCanvas,
+  type SurfaceLiveFallback,
+  type SurfaceSoftwareRendering,
+} from '@petepetrash/munari/gpu'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 declare const frame: FrameSource
@@ -212,3 +218,13 @@ const pointerLight = createSurfaceLight({ follow: 'pointer', z: 480 })
 ;<Surface.Root inScene finish={{ color: '#1d4e89', coat: { amount: 1, roughness: 0.05 } }}><Surface.HTML><div /></Surface.HTML></Surface.Root>
 // @ts-expect-error A layer is one object, not a bare amount.
 ;<Surface.Root inScene finish={{ coat: 1 }}><Surface.HTML><div /></Surface.HTML></Surface.Root>
+
+const liveFallback: SurfaceLiveFallback = 'page'
+const softwareRendering: SurfaceSoftwareRendering = 'allow'
+;<SurfaceCanvas softwareRendering={softwareRendering} />
+;<Surface inScene live liveFallback={liveFallback}><div /></Surface>
+;<GpuSurfaceCanvas softwareRendering={softwareRendering}>
+  <GpuSurface refresh="live" liveFallback={liveFallback}><div /></GpuSurface>
+</GpuSurfaceCanvas>
+// @ts-expect-error SceneSurface has no page presentation for liveFallback.
+;<SceneSurface.HTML size={[100, 80]} live liveFallback="page"><div /></SceneSurface.HTML>

@@ -10,6 +10,12 @@
 // surfaceTextureLimit for FrameSurface.
 import type { RootState } from '@react-three/fiber'
 import type { WebGPURenderer } from 'three/webgpu'
+import { isFallbackGpuAdapter } from './surfaceSupport'
+
+export interface WebGpuAdapterProbe {
+  readonly maxTextureDimension2D: number
+  readonly isFallback: boolean
+}
 
 const textureLimits = new WeakMap<RootState['gl'] | WebGPURenderer, number>()
 
@@ -24,10 +30,10 @@ export function surfaceTextureLimit(renderer: RootState['gl'] | WebGPURenderer):
 }
 
 /**
- * The adapter's own texture limit. A WebGPU device otherwise gets the spec
- * default of 8192, below the 16384 WebGL used on the same hardware.
+ * Probes the WebGPU adapter that Three requests: texture limit plus whether
+ * the adapter is software/fallback. Returns null when WebGPU is unavailable.
  */
-export async function adapterTextureLimit(powerPreference: GPUPowerPreference | undefined): Promise<number | null> {
+export async function probeWebGpuAdapter(powerPreference: GPUPowerPreference | undefined): Promise<WebGpuAdapterProbe | null> {
   const gpu = globalThis.navigator?.gpu
   if (!gpu) return null
   // Three requests its adapter with these options; matching them asks the
@@ -36,7 +42,11 @@ export async function adapterTextureLimit(powerPreference: GPUPowerPreference | 
   // A rejection is not a start failure: Three's own request fails the same
   // way inside `init()` and reaches its WebGL 2 fallback from there.
   const adapter = await gpu.requestAdapter(options).catch(() => null)
-  return adapter?.limits.maxTextureDimension2D ?? null
+  if (!adapter) return null
+  return {
+    maxTextureDimension2D: adapter.limits.maxTextureDimension2D,
+    isFallback: isFallbackGpuAdapter(adapter),
+  }
 }
 
 // Read from what the renderer draws with, not from what was requested: a

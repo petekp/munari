@@ -23,105 +23,21 @@
 // one Surface's release strand every other Surface's frames, which reads as
 // a scene that freezes the moment a second panel settles.
 
-import type { ReactElement, ReactNode } from 'react'
 import type { Camera, Object3D, RenderTarget } from 'three'
-
-/** A Canvas host's public name. One unnamed host needs no id. */
-export type SurfaceCanvasId = string
-
-/** One Canvas-declared source waiting for a react-dom portal to fill it. */
-export interface SurfaceSourceEntry {
-  readonly key: string
-  /** The parked element the portal renders into. */
-  readonly container: HTMLElement
-  readonly content: ReactNode
-}
-
-/** One page-declared scene presentation waiting for the R3F reconciler. */
-export interface SurfacePresenterEntry {
-  readonly key: string
-  readonly element: ReactElement
-}
-
-type RasterListener = (scene: Object3D, camera: Camera, target: RenderTarget | null) => (() => void) | null
-
-/**
- * What the host can do once its renderer exists. Installed by the bridge
- * component inside the Canvas and cleared on unmount, so every method here
- * is called through a null check — a registration can outlive a renderer.
- */
-export interface SurfaceHostRuntime {
-  invalidate(): void
-  /** Promote to a continuous loop, or restore the caller's idle mode. */
-  setBusy(busy: boolean): void
-}
-
-export interface SurfaceHost {
-  readonly id: SurfaceCanvasId | undefined
-  runtime: SurfaceHostRuntime | null
-  setRuntime(runtime: SurfaceHostRuntime | null): void
-  subscribeRuntime(listener: () => void): () => void
-  mounted(): boolean
-  available(): boolean
-  setRendererLost(lost: boolean): void
-  notifyLifecycle(): void
-  registerSource(entry: SurfaceSourceEntry): () => void
-  sources(): readonly SurfaceSourceEntry[]
-  subscribeSources(listener: () => void): () => void
-  registerPresenter(entry: SurfacePresenterEntry): () => void
-  presenters(): readonly SurfacePresenterEntry[]
-  subscribePresenters(listener: () => void): () => void
-  /**
-   * Advance one registered Surface per renderer frame.
-   *
-   * Every source's capture and every handoff's protocol run from ONE
-   * `useFrame` inside the Canvas rather than one per Surface. Thirty-three
-   * resident panels would otherwise install thirty-three frame callbacks
-   * whose only job is to ask a counter whether it moved.
-   */
-  registerTick(tick: (dtMs: number) => void): () => void
-  ticks(): readonly ((dtMs: number) => void)[]
-  registerBeforeDraw(listener: (scene: Object3D, camera: Camera, target: RenderTarget | null) => void): () => void
-  registerRaster(listener: RasterListener): () => void
-  hasRaster():boolean
-  prepareRaster(scene:Object3D,camera:Camera,target:RenderTarget|null):()=>void
-  hasBeforeDraw(): boolean
-  beforeDraw(scene: Object3D, camera: Camera, target?: RenderTarget | null): void
-  /**
-   * Announce a presenter's mesh, for the pointer gate.
-   *
-   * The gate raycasts against exactly these objects and nothing else, so a
-   * full-page Canvas is clear everywhere a Surface is not. Registered by the
-   * presenter rather than found by traversal because unrelated scene objects are
-   * not Munari's to speak for.
-   */
-  registerObject(object: Object3D): () => void
-  objects(): readonly Object3D[]
-  /** Request continuous frames until the returned release is called. */
-  claimWork(): () => void
-  /** Live claims — the count the busy decision is made from. */
-  workClaims(): number
-  invalidate(): void
-  /**
-   * A presenter wrote color into an off-screen target this frame, so its
-   * own post-draw callback is not a presentation boundary. `close` runs at
-   * the frame tail if — and only if — the frame reached the screen.
-   */
-  deferPresentation(target: RenderTarget, close: () => void): void
-  /** Deferred presenters waiting on this frame's tail. */
-  deferredPresentations(): number
-  /**
-   * A qualified output draw includes these targets. Other targets stay pending.
-   */
-  closeFrameTail(targets: readonly RenderTarget[]): void
-  /** A color clear removes this target's previously deferred draw evidence. */
-  discardTargetPresentations(target: RenderTarget): void
-  /**
-   * A frame ended without ever reaching the screen. Whatever deferred
-   * during it is discarded and stays unproven until a frame that does.
-   */
-  discardFrameTail(): void
-}
+import type {
+  RasterListener,
+  SurfaceCanvasId,
+  SurfaceHost,
+  SurfacePresenterEntry,
+  SurfaceSourceEntry,
+} from './surfaceHostTypes'
+export type {
+  SurfaceCanvasId,
+  SurfaceHost,
+  SurfaceHostRuntime,
+  SurfacePresenterEntry,
+  SurfaceSourceEntry,
+} from './surfaceHostTypes'
 
 // The empty tuples are shared so an empty host returns a stable array identity
 // (`useSyncExternalStore` compares snapshots by reference).
@@ -150,6 +66,7 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
   let tickSnapshot: readonly ((dtMs: number) => void)[] = []
   let claims = 0
   let rendererLost = false
+  let unavailableReason: string | null = null
   // Presenters that wrote color into a render target this frame. A
   // post-processed scene draws every Surface this way, so without a tail
   // nothing ever proves and the crossing hangs in 'lifting' forever.
@@ -191,7 +108,13 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
       }
     },
     mounted: () => mounts.has(host),
-    available: () => mounts.has(host) && host.runtime !== null && !rendererLost,
+    available: () => mounts.has(host) && host.runtime !== null && !rendererLost && unavailableReason === null,
+    unavailableReason: () => unavailableReason,
+    setUnavailableReason(reason) {
+      if (unavailableReason === reason) return
+      unavailableReason = reason
+      host.notifyLifecycle()
+    },
     setRendererLost(lost) {
       if (rendererLost === lost) return
       rendererLost = lost

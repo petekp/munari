@@ -108,17 +108,12 @@ export type { DomPaintReceipt, PresentationReceipt } from '@munari/core'
 // render. `useCaptureSupport` is the one to reach for: it is
 // hydration-safe, and the branch it answers is decided above the Surface,
 // where a handle's state is not yet the obvious place to look.
-// `detectHtmlInCanvas` remains for diagnostics — it reports both trial
-// entry points, and a Surface only needs `drawElementImage`.
 export {
   supportsCapture,
   useCaptureSupport,
-  supportsHardwareAcceleration,
-  useHardwareAcceleration,
-  supportsSurfaces,
-  useSurfaceSupport,
+  type SurfaceLiveFallback,
+  type SurfaceSoftwareRendering,
 } from './primitives/surface/surfaceSupport'
-export { detectHtmlInCanvas } from '@munari/core'
 
 // ── Focus, and the camera that follows it ────────────────────────────────
 export { FocusScene, FocusGroup, type FocusSceneProps, type FocusGroupProps } from './primitives/FocusScene'

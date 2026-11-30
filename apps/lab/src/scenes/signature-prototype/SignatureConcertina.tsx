@@ -548,6 +548,7 @@ export function SignatureConcertina() {
 
         {supported && (
           <SurfaceCanvas
+            softwareRendering="allow"
             id={canvasId}
             frameloop="demand"
             pointerMode="surfaces"

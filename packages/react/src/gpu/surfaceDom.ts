@@ -8,9 +8,10 @@
 // Ownership: pure DOM/pose helpers & public Surface prop types live here;
 // `Surface.tsx` owns React state, lifecycles, and host registration.
 
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import {
   DEFAULT_TIERS,
+  captureEngine,
   chromeEquals,
   clampScale,
   clampTiers,
@@ -26,6 +27,7 @@ import {
 import type { PageTarget } from '../primitives/pageTarget'
 import { insertRetained } from '../primitives/retainedMove'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
+import type { SurfaceLiveFallback } from '../primitives/surface/surfaceSupport'
 import type { GpuFinishHandle } from './finishLookup'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
 import type { SurfaceShadowOptions } from './surfaceShadow'
@@ -200,9 +202,15 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
    * Capture update policy:
    * - `'auto'` (default): repaints on user input, layout, and DOM mutations inside the Surface (animations stay frozen).
    * - `'manual'`: repaints only on user input inside the Surface or `refreshKey` changes.
-   * - `'live'`: follows every compositor paint when the capture engine honors `live`, falling back to `'auto'` otherwise.
+   * - `'live'`: follows every compositor paint when the capture engine honors `live`; controlled by `liveFallback` otherwise.
    */
   readonly refresh?: SurfaceRefreshMode
+  /**
+   * What happens when `refresh="live"` runs on an engine whose `honorsSurfaceLive` is `false` (snapDOM):
+   * - `'freeze'` (default): stay in the GPU scene using quiet mutation captures.
+   * - `'page'`: stay on native page DOM so animations/videos keep running without reduced-rate capture artifacts.
+   */
+  readonly liveFallback?: SurfaceLiveFallback
   /** Triggers an immediate capture repaint for DOM-invisible changes or `'manual'` Surfaces. */
   readonly refreshKey?: unknown
   readonly pointerEvents?: 'geometry' | 'content' | 'none'
@@ -414,15 +422,29 @@ export function useCaptureRoot(): HTMLDivElement | null {
   return useMemo(() => (ready ? makeCaptureRoot() : null), [ready])
 }
 
-/** Keeps far-offscreen match-dom Surfaces idle in `'page'` until they enter the host wake band. */
+/** Resolves live capture intent (`refresh`, `liveFallback`) + viewport proximity residency. */
 export function useSurfaceResidency(
   host: GpuHost,
   inScene: boolean,
   exclusive: boolean,
   placement: 'match-dom' | 'manual',
   pageEl: HTMLElement | null,
-): boolean {
-  const enabled = inScene && exclusive && placement === 'match-dom'
+  refresh: SurfaceRefreshMode,
+  liveFallback: SurfaceLiveFallback,
+) {
+  const followsLive = captureEngine().honorsSurfaceLive
+  const effectiveLive = refresh === 'live' && followsLive
+  const subscribeDegraded = useCallback(
+    (cb: () => void) => hostInternals.get(host)?.subscribeDegraded(cb) ?? noopSubscribe(),
+    [host],
+  )
+  const hostDegraded = useSyncExternalStore(
+    subscribeDegraded,
+    () => hostInternals.get(host)?.degraded ?? false,
+    isServerSnapshot,
+  )
+  const wantInScene = inScene && !hostDegraded && !(refresh === 'live' && liveFallback === 'page' && !followsLive)
+  const enabled = wantInScene && exclusive && placement === 'match-dom'
   const [near, setNear] = useState(!enabled)
   useIsoLayoutEffect(() => {
     if (!enabled) {
@@ -440,7 +462,7 @@ export function useSurfaceResidency(
     }
     return internal.observeProximity(pageEl, setNear)
   }, [host, enabled, pageEl])
-  return inScene && (!enabled || near)
+  return { effectiveLive, activeInScene: wantInScene && (!enabled || near) }
 }
 
 export function makeCaptureRoot(): HTMLDivElement {

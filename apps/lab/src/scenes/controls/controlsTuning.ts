@@ -39,3 +39,25 @@ export const controlsTuning = Object.freeze({
   brassEdge: '#745529',
   shadow: '#3d2d22',
 })
+
+export interface ControlValues {
+  project: string
+  material: string
+  weight: number
+  alerts: boolean
+  mode: 'quiet' | 'exact' | 'playful'
+  accent: string
+  note: string
+  saves: number
+}
+
+export const INITIAL_VALUES: ControlValues = {
+  project: 'Direct projections',
+  material: 'Porcelain',
+  weight: 620,
+  alerts: true,
+  mode: 'exact',
+  accent: '#2148bd',
+  note: 'The state stays HTML. Only its physical presence changes.',
+  saves: 0,
+}

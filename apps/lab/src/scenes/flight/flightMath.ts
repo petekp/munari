@@ -309,6 +309,15 @@ export class Quat {
   }
 }
 
+const MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+export const reducedMotion = () => window.matchMedia(MOTION_QUERY).matches
+export const reducedMotionOnServer = () => true
+export function subscribeMotion(listener: () => void) {
+  const media = window.matchMedia(MOTION_QUERY)
+  media.addEventListener('change', listener)
+  return () => media.removeEventListener('change', listener)
+}
+
 /** Decomposes a unit quaternion into Euler `(rx, ry, rz)` for `Rz * Ry * Rx` (`SurfacePose`). */
 export function quatToEulerZyx(q: Quat): readonly [number, number, number] {
   const { x, y, z, w } = q

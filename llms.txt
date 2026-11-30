@@ -1,9 +1,9 @@
 # Munari
 
-> HTML, WebGPU, and 3D Shaders, Unified. Munari renders retained HTML directly to WebGPU (`@petepetrash/munari/gpu`, zero Three.js) or inside Three.js scenes (`@petepetrash/munari`), preserving the original DOM and state. It captures through Chrome's HTML-in-canvas capability where available and through snapDOM everywhere else; the [capture engines guide](https://github.com/petekp/munari/blob/v0.6.2/docs/capture-engines.md) says what each one follows and what it draws.
+> HTML, WebGPU, and 3D Shaders, Unified. Munari renders retained HTML directly to WebGPU (`@petepetrash/munari/gpu`, zero Three.js) or inside Three.js scenes (`@petepetrash/munari`), preserving the original DOM and state. It captures through Chrome's HTML-in-canvas capability where available and through snapDOM everywhere else; the [capture engines guide](https://github.com/petekp/munari/blob/v0.7.0/docs/capture-engines.md) says what each one follows and what it draws.
 
 The current public API is documented in the README and published types.
-[Decision #43](https://github.com/petekp/munari/blob/v0.6.2/docs/decisions.md#43) records the retained-HTML API adoption, and [Decision #84](https://github.com/petekp/munari/blob/v0.6.2/docs/decisions/project.md#84) records `@petepetrash/munari/gpu` and `@petepetrash/munari-cli`.
+[Decision #43](https://github.com/petekp/munari/blob/v0.7.0/docs/decisions.md#43) records the retained-HTML API adoption, and [Decision #84](https://github.com/petekp/munari/blob/v0.7.0/docs/decisions/project.md#84) records `@petepetrash/munari/gpu` and `@petepetrash/munari-cli`.
 
 ## Agent onboarding prompt
 
@@ -15,7 +15,7 @@ Help me set up Munari (`@petepetrash/munari`) in this project and build my first
    - What UI element or effect I want (e.g., card tilt/lift, glass/foil/physical finish, custom shader, or HTML inside a 3D scene).
    - Whether I need Safari/Firefox capture now (snapDOM) or prefer Chrome 157+ native HTML-in-canvas with graceful native-HTML fallback.
 3. Choose the smallest matching entry point and explain the trade-off calmly in one line:
-   - Default to `@petepetrash/munari/gpu` (~15 kB gzip over React, zero Three.js) for UI shaders, starter presets, finishes, 3D card tilt/lift/bend, cast shadows, and pointer lights.
+   - Default to `@petepetrash/munari/gpu` (~17 kB gzip over React, zero Three.js) for UI shaders, starter presets, finishes, 3D card tilt/lift/bend, cast shadows, and pointer lights.
    - Use `@petepetrash/munari` (root, ~540 kB gzip with Three.js + R3F — easily lazy-loaded per route with `React.lazy`, and already paid for if `three` is installed) when I want a 3D room/models, OrbitControls, or WebGL 2 fallback.
    - Stay on `/gpu` or the root entry; leave `@petepetrash/munari/advanced` for custom renderer integrations.
 4. Install and configure using the project's package manager:
@@ -24,7 +24,8 @@ Help me set up Munari (`@petepetrash/munari`) in this project and build my first
    - Cross-browser capture (if requested): install `@zumer/snapdom` and call `enableSnapdomCapture()` from `@petepetrash/munari/snapdom` once before mount.
    - Import `@petepetrash/munari/style.css` once.
 5. Wire one real interactive component (or a clean demo route if I prefer a sandbox — always using real Munari `<SurfaceCanvas>` + `<Surface>`, never CSS approximations):
-   - Give `SurfaceCanvas`'s parent and the captured content root explicit sizes, set `pointerMode="surfaces"` on overlays, guard canvas mounting with `useCaptureSupport()` (SSR-safe), and pair `:hover`/`:active` CSS with `[data-hover]`/`[data-active]`.
+   - Give `SurfaceCanvas`'s parent and the captured content root explicit sizes, set `pointerMode="surfaces"` on overlays, guard canvas-dependent gestures with `useCaptureSupport()` (SSR-safe), and pair `:hover`/`:active` CSS with `[data-hover]`/`[data-active]`.
+   - Rely on Munari's built-in fallbacks instead of manual GPU capability probes: `<SurfaceCanvas>` stays on plain DOM on software GPUs by default (`softwareRendering="page"`), and animated or `<video>` cards can pass `refresh="live" liveFallback="page"` on `<Surface>` to stay native when an engine cannot follow live frames (snapDOM) while keeping effects in Chrome HTML-in-canvas.
    - For scrolling pages or grids, wrap the scrolling container with `<SurfaceCanvas>` (or place it `position: absolute; inset: 0` inside that container) rather than `position: fixed; inset: 0` so Munari's windowed canvas moves in Chrome's compositor scroll layer with zero lag, and keep `exclusive={true}` (the default) when replacing cards cleanly.
    - Skip manual `IntersectionObserver` wrappers around `<Surface>` (Munari manages offscreen residency automatically); if lazy-loading heavy `<video>` media inside cards, use a generous `rootMargin` (`>= 600px`) so media is ready before entering view.
    - Wrap Three.js routes in `React.lazy` unless they are the main landing view.
@@ -88,29 +89,29 @@ are optional peers when using `@petepetrash/munari/gpu` (required when importing
 In a checkout, confirm the repository, branch and dirty scope, then choose a
 task route below. In an installed package, read its `index.d.ts`, `gpu.d.ts`,
 `advanced.d.ts`, and `snapdom.d.ts` for exact APIs. The links below point at
-the v0.6.2 tag on GitHub. Do not substitute mutable main as version-local truth.
+the v0.7.0 tag on GitHub. Do not substitute mutable main as version-local truth.
 
-## Repository task routes (at the v0.6.2 tag)
+## Repository task routes (at the v0.7.0 tag)
 
-- [Task → owner → control → proof](https://github.com/petekp/munari/blob/v0.6.2/docs/agent-workflow.md)
-- [System model and evidence boundaries](https://github.com/petekp/munari/blob/v0.6.2/docs/system-model.md)
-- [Shared terms](https://github.com/petekp/munari/blob/v0.6.2/CONTEXT.md)
-- [DOM authoring rules](https://github.com/petekp/munari/blob/v0.6.2/docs/authoring.md)
-- [Current public React exports](https://github.com/petekp/munari/blob/v0.6.2/packages/react/src/index.ts)
-- [Current GPU exports](https://github.com/petekp/munari/blob/v0.6.2/packages/react/src/gpu.ts)
-- [Current advanced exports](https://github.com/petekp/munari/blob/v0.6.2/packages/react/src/advanced.ts)
-- [Demo source map](https://github.com/petekp/munari/blob/v0.6.2/ALL-DEMO-API.md)
-- [Copyable recipes](https://github.com/petekp/munari/blob/v0.6.2/registry/README.md)
-- [Lab scene contracts](https://github.com/petekp/munari/blob/v0.6.2/apps/lab/README.md)
-- [Browser gates and limits](https://github.com/petekp/munari/blob/v0.6.2/instruments/README.md)
+- [Task → owner → control → proof](https://github.com/petekp/munari/blob/v0.7.0/docs/agent-workflow.md)
+- [System model and evidence boundaries](https://github.com/petekp/munari/blob/v0.7.0/docs/system-model.md)
+- [Shared terms](https://github.com/petekp/munari/blob/v0.7.0/CONTEXT.md)
+- [DOM authoring rules](https://github.com/petekp/munari/blob/v0.7.0/docs/authoring.md)
+- [Current public React exports](https://github.com/petekp/munari/blob/v0.7.0/packages/react/src/index.ts)
+- [Current GPU exports](https://github.com/petekp/munari/blob/v0.7.0/packages/react/src/gpu.ts)
+- [Current advanced exports](https://github.com/petekp/munari/blob/v0.7.0/packages/react/src/advanced.ts)
+- [Demo source map](https://github.com/petekp/munari/blob/v0.7.0/ALL-DEMO-API.md)
+- [Copyable recipes](https://github.com/petekp/munari/blob/v0.7.0/registry/README.md)
+- [Lab scene contracts](https://github.com/petekp/munari/blob/v0.7.0/apps/lab/README.md)
+- [Browser gates and limits](https://github.com/petekp/munari/blob/v0.7.0/instruments/README.md)
 
-## Read only when the task needs it (at the v0.6.2 tag)
+## Read only when the task needs it (at the v0.7.0 tag)
 
-- [Canonical document map and status](https://github.com/petekp/munari/blob/v0.6.2/docs/README.md)
-- [Numbered handoff decisions and amendments](https://github.com/petekp/munari/blob/v0.6.2/docs/decisions.md)
-- [Dated platform measurements](https://github.com/petekp/munari/blob/v0.6.2/docs/platform.md)
-- [Conformance specification](https://github.com/petekp/munari/blob/v0.6.2/tests/conformance/README.md)
-- [Agent system delivery plan: proposed, not shipped](https://github.com/petekp/munari/blob/v0.6.2/docs/agent-system-plan.md)
+- [Canonical document map and status](https://github.com/petekp/munari/blob/v0.7.0/docs/README.md)
+- [Numbered handoff decisions and amendments](https://github.com/petekp/munari/blob/v0.7.0/docs/decisions.md)
+- [Dated platform measurements](https://github.com/petekp/munari/blob/v0.7.0/docs/platform.md)
+- [Conformance specification](https://github.com/petekp/munari/blob/v0.7.0/tests/conformance/README.md)
+- [Agent system delivery plan: proposed, not shipped](https://github.com/petekp/munari/blob/v0.7.0/docs/agent-system-plan.md)
 
 Superseded proposals and completed implementation plans remain in Git history.
 Use the README and exported types for current usage and signatures. Treat a

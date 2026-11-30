@@ -279,4 +279,58 @@ describe('WebGPU Surface refresh modes', () => {
     })
     expect(commitHasChild).toBe(true)
   })
+
+  it('keeps refresh="live" on the page when liveFallback="page" and the engine ignores live updates', async () => {
+    honorsLive = false
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    const presentations: string[] = []
+
+    flushSync(() => {
+      root.render(
+        createElement(
+          Surface,
+          {
+            canvasId: 'live-fallback-page-test',
+            inScene: true,
+            exclusive: false,
+            size: [180, 100],
+            refresh: 'live',
+            liveFallback: 'page',
+            onPresentationChange: (p) => presentations.push(p),
+          },
+          createElement('div', null, 'Animated'),
+        ),
+      )
+    })
+    await Promise.resolve()
+    expect(liveHistory).toEqual([])
+    expect(presentations.every((p) => p === 'page')).toBe(true)
+
+    honorsLive = true
+    const containerNative = document.createElement('div')
+    document.body.append(containerNative)
+    const rootNative = createRoot(containerNative)
+    roots.push(rootNative)
+
+    flushSync(() => {
+      rootNative.render(
+        createElement(
+          Surface,
+          {
+            canvasId: 'live-fallback-native-test',
+            inScene: true,
+            exclusive: false,
+            size: [180, 100],
+            refresh: 'live',
+            liveFallback: 'page',
+          },
+          createElement('div', null, 'Animated native'),
+        ),
+      )
+    })
+    expect(liveHistory).toEqual([true])
+  })
 })

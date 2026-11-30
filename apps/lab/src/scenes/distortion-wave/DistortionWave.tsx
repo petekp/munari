@@ -143,6 +143,7 @@ export function DistortionWaveApp() {
       {supported && (
         <div className="wave-overlay" aria-hidden="true">
           <SurfaceCanvas
+            softwareRendering="allow"
             id={WAVE_CANVAS_ID}
             pointerMode="surfaces"
             frameloop="demand"

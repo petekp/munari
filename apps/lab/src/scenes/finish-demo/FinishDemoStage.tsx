@@ -207,6 +207,7 @@ export function FinishStage({ ground, className, pageHtml, followsPointer, tilts
     <div className={`fd-page ${className}`} data-page-ground={ground}>
       {supported && (
         <SurfaceCanvas
+          softwareRendering="allow"
           id={canvasId}
           pointerMode={CANVAS_PROPS.pointerMode}
           frameloop={CANVAS_PROPS.frameloop}

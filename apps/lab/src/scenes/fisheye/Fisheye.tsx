@@ -354,6 +354,7 @@ export function FisheyeApp() {
 
   return (
     <SurfaceCanvas
+      softwareRendering="allow"
       id={CANVAS_ID}
       frameloop="demand"
       pointerMode="surfaces"

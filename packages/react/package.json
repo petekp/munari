@@ -1,6 +1,6 @@
 {
   "name": "@petepetrash/munari",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "HTML, WebGPU, and 3D Shaders, Unified. Retained HTML rendered directly in WebGPU (`/gpu`) or interactive Three.js scenes for React.",

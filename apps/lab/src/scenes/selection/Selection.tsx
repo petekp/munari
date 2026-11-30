@@ -246,6 +246,7 @@ export function SelectionApp() {
         </div>
         {supported && (
           <SurfaceCanvas
+            softwareRendering="allow"
             id={CANVAS_ID}
             pointerMode="surfaces"
             frameloop="demand"

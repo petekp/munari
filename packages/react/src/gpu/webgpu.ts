@@ -10,6 +10,7 @@
 
 import type { BackdropBlurEngine } from './backdropBlur'
 import type { GpuTimestampTimer } from './gpuTiming'
+import { isFallbackGpuAdapter } from '../primitives/surface/surfaceSupport'
 import { type Mat4 } from './math'
 import {
   FRAME_UNIFORM_BYTES,
@@ -71,10 +72,6 @@ fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
   return textureSample(tex, samp, uv);
 }
 `
-
-interface AdapterWithFallback extends GPUAdapter {
-  readonly isFallbackAdapter?: boolean
-}
 
 function encodeDrawItem(
   pass: GPURenderPassEncoder,
@@ -200,9 +197,10 @@ const NOOP_GPU_TIMER: GpuTimestampTimer = {
 export async function createGpuRenderer(
   canvas: HTMLCanvasElement,
   onDeviceLost?: (reason: string) => void,
+  existingAdapter?: GPUAdapter | null,
 ): Promise<GpuRenderer> {
   if (!navigator.gpu) throw new Error('WebGPU is not available in this browser')
-  const adapter = await navigator.gpu.requestAdapter()
+  const adapter = existingAdapter ?? (await navigator.gpu.requestAdapter())
   if (!adapter) throw new Error('No WebGPU adapter available')
   const maxTextureDimension2D = adapter.limits.maxTextureDimension2D
   const hasTimestampQuery = adapter.features.has('timestamp-query')
@@ -224,15 +222,7 @@ export async function createGpuRenderer(
     if (process.env.NODE_ENV !== 'production') console.error('[munari/gpu WebGPU error]', msg)
   })
 
-  const info = adapter.info
-  // SAFETY: older WebGPU typings omit `isFallbackAdapter` on GPUAdapter even after `in` checks.
-  const adapterFallback = adapter as AdapterWithFallback
-  const isFallbackAdapter =
-    'isFallbackAdapter' in info
-      ? Boolean(info.isFallbackAdapter)
-      : 'isFallbackAdapter' in adapter
-        ? Boolean(adapterFallback.isFallbackAdapter)
-        : false
+  const isFallbackAdapter = isFallbackGpuAdapter(adapter)
 
   let intentionallyDisposed = false
   void device.lost.then((lostInfo) => {

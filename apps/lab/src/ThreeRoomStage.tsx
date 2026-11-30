@@ -84,6 +84,7 @@ export function ThreeRoomStage({ scene, demand, showChrome, notice }: ThreeRoomS
       <div className="app">
         <SurfaceProviderProbe value="lab">
           <SurfaceCanvas
+            softwareRendering="allow"
             frameloop={demand ? 'demand' : 'always'}
             shadows
             camera={{ position: [0, 2.5, 9], fov: 45 }}

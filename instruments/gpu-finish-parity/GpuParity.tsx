@@ -204,6 +204,7 @@ function GpuParityApp() {
         id={canvasId}
         pointerMode="surfaces"
         frameloop="demand"
+        softwareRendering="allow"
         fov={42}
         lighting={{ key: keyLight }}
         onReady={(r) => {

@@ -45,36 +45,16 @@ import {
 } from '@petepetrash/munari'
 import {
   CONTROLS_BOARD,
+  INITIAL_VALUES,
   controlsTuning,
   type ControlStyle,
+  type ControlValues,
 } from './controlsTuning'
 import './controls.css'
 
 interface ControlsProof { frames: {t:number;amount:number;presented:SurfacePresentation;requested:boolean}[]; holds: {t:number;presentation:SurfacePresentation;progress:number}[]; actions:{t:number;trusted:boolean;saves:number}[];status:ReturnType<typeof useSurfaceStatus>|null;sceneResolved:boolean;request:(value:boolean)=>void }
 const controlsProof: ControlsProof = { frames: [], holds: [], actions:[], status: null, sceneResolved:false,request:()=>{} }
 Object.assign(window, { __apiControls: controlsProof })
-
-interface ControlValues {
-  project: string
-  material: string
-  weight: number
-  alerts: boolean
-  mode: 'quiet' | 'exact' | 'playful'
-  accent: string
-  note: string
-  saves: number
-}
-
-const INITIAL_VALUES: ControlValues = {
-  project: 'Direct projections',
-  material: 'Porcelain',
-  weight: 620,
-  alerts: true,
-  mode: 'exact',
-  accent: '#2148bd',
-  note: 'The state stays HTML. Only its physical presence changes.',
-  saves: 0,
-}
 
 type HardwareKind = 'button' | 'field' | 'select' | 'range' | 'toggle' | 'radio' | 'segment' | 'color'
 
@@ -630,6 +610,7 @@ export function ControlsApp() {
     <div className="controls-page">
       {supported && (
         <SurfaceCanvas
+          softwareRendering="allow"
           id="controls"
           pointerMode="surfaces"
           shadows="variance"

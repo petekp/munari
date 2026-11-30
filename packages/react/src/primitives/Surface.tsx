@@ -1,7 +1,7 @@
 // Surface — one retained HTML instance handed between page and scene.
 // Renderer holds and before-render reads own synchronization; React supplies intent.
-import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type CSSProperties } from 'react'
-import { createNativePointerRig, matchMotion, nativeRideStyle, pixelGridSnap, clampScale, zIndexAbove, type NativePointerRig, type SurfaceChrome, type SurfacePartId } from '@munari/core'
+import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createNativePointerRig, matchMotion, nativeRideStyle, pixelGridSnap, clampScale, zIndexAbove, type NativePointerRig, type SurfacePartId } from '@munari/core'
 import { SurfaceRoot as SurfaceController, type SurfaceIdentityProps } from './surface/SurfaceRoot'
 import { SurfaceMesh } from './surface/SurfaceMeshDeclaration'
 import { SurfacePart } from './surface/SurfacePart'
@@ -9,7 +9,7 @@ import { SurfaceScene as SurfaceSceneBoundary } from './surface/SurfaceScene'
 import { SurfaceAnchor } from './surface/SurfaceAnchor'
 import { ScenePrewarm } from './surface/surfaceSceneLookup'
 import { SurfaceFinishContext, type SurfaceFinish } from './surface/surfaceFinish'
-import { useBodyColor, type CustomProperties } from './surface/surfaceBodyColor'
+import { useBodyColor } from './surface/surfaceBodyColor'
 import { PageBinding } from './surface/SurfacePageBinding'
 import { SceneContribution } from './surface/SurfaceSceneContribution'
 import { SurfaceRootContext, DEFAULT_PART } from './surface/surfaceContext'
@@ -20,8 +20,17 @@ import { useLatest } from './useLatest'
 import { useNearViewport, useSceneSurfaceLoading, useSurfaceLoading } from './surface/surfaceLoading'
 import { dockCaptureHost, matchingRuntime } from './surface/surfaceCaptureDock'
 import { useViewCallbacks } from './surface/surfaceViewCallbacks'
-import { usePageTargetAttachment, type PageTarget } from './pageTarget'
-import { useCaptureSupport } from './surface/surfaceSupport'
+import { usePageTargetAttachment } from './pageTarget'
+import { useCaptureSupport, type SurfaceLiveFallback } from './surface/surfaceSupport'
+import {
+  SurfaceContentContext,
+  useDeclarePagePresentation,
+  usePartSupport,
+  useSurfaceHtmlContext,
+  type SceneSurfaceHTMLProps,
+  type SurfaceHTMLProps,
+} from './surface/surfaceHtmlSupport'
+export type { SceneSurfaceHTMLProps, SurfaceHTMLProps } from './surface/surfaceHtmlSupport'
 import { surfaceChromeElement } from './surface/surfaceChromeElement'
 import { validateSurfaceSize } from './surface/surfaceSize'
 import { watchSurfacePlacement } from './surface/surfacePlacement'
@@ -68,14 +77,6 @@ export type SurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
   loading?: 'eager' | 'lazy'
   children: ReactNode
 }
-const SurfaceContentContext = createContext<{
-  handle: SurfaceHandle
-  canEnter: boolean
-  lazy: boolean
-  reportSupport(part: SurfacePartId, reason: string | null | undefined): void
-  reportNear(): void
-} | null>(null)
-
 function SurfaceRoot({ inScene, surface, canvasId, name, finish, loading = 'eager', children, ...controls }: SurfaceRootProps) {
   const own = useSurfaceHandle(name)
   const handle = surface ?? own
@@ -107,47 +108,14 @@ function SurfaceRoot({ inScene, surface, canvasId, name, finish, loading = 'eage
   </SurfaceContentContext>
 }
 
-export type SurfaceHTMLProps = {
-  children: ReactNode
-  part?: SurfacePartId
-  resolution?: SurfaceResolution
-  /**
-   * Follow unsolicited DOM/CSS changes — an animation, clock, video, or external
-   * prop update after mount. Without `live`, both engines follow user input,
-   * layout, fonts, images, transition ends, and `useSurfaceRefresh()`, and
-   * freeze CSS/Web Animations while in the scene (see `onFreezeChange`). With
-   * `live`, HTML-in-canvas accepts every compositor paint. snapDOM ignores
-   * `live`, because each of its captures is a full raster. Default `false`.
-   */
-  live?: boolean
-  onChrome?: (chrome: SurfaceChrome) => void
-  target?: PageTarget
-  pageClassName?: string
-  /** Use a span for content in a paragraph. The source remains one unbroken box. */
-  as?: 'div' | 'span'
-  /** Reflow removes the page slot only after a proven canvas draw. */
-  layout?: 'preserve' | 'reflow'
-  pageStyle?: Omit<CSSProperties, 'visibility' | 'pointerEvents' | 'display'> & CustomProperties
-} & ({ hidden?: false; size?: SurfaceSize } | { hidden: boolean; size: SurfaceSize })
-
-
-function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, live, onChrome, hidden, pageClassName, pageStyle, target, as: Tag = 'div', layout = 'preserve' }: SurfaceHTMLProps) {
+function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, live, liveFallback, onChrome, hidden, pageClassName, pageStyle, target, as: Tag = 'div', layout = 'preserve' }: SurfaceHTMLProps) {
   if (size) validateSurfaceSize(size)
-  const root = use(SurfaceContentContext)
-  const renderingRoot = use(SurfaceRootContext)
-  if (!root) throw new Error('Surface.HTML needs a Surface.Root.')
-  if (renderingRoot?.wiring === 'canvas') throw new Error('Surface.HTML belongs in the page tree. Use SceneSurface.HTML for scene-only content.')
+  const { root, controllerActive } = useSurfaceHtmlContext()
   const handle = root.handle
   const store = surfaceStoreOf(handle)
-  useLayoutEffect(() => {
-    if (renderingRoot?.controllerActive) return store.declarePresentation('page')
-  }, [store, renderingRoot?.controllerActive])
+  useDeclarePagePresentation(controllerActive, store)
   const [reason, setReason] = useState<string | null>(null)
-  const reportSupport = root.reportSupport
-  useLayoutEffect(() => {
-    reportSupport(partId, reason)
-    return () => reportSupport(partId, undefined)
-  }, [reportSupport, partId, reason])
+  const blocked = usePartSupport(root.reportSupport, partId, live, liveFallback, reason)
   const [captureRoot,setCaptureRoot] = useState<HTMLElement|null>(null)
   const [liveRoot,setLiveRoot] = useState<HTMLElement|null>(null)
   useLayoutEffect(()=>{const root=document.createElement(Tag);root.style.display='block';root.dataset.munariSourceHost='';root.dataset.munariInstance='source';setCaptureRoot(root)},[Tag])
@@ -163,7 +131,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const [dock,setDock]=useState<HTMLElement|null>(null)
   const [marker,setMarker]=useState<HTMLElement|null>(null)
   const publication = useSyncExternalStore(store.subscribeParts, () => store.part(partId) ?? null, () => null)
-  const desired = root.canEnter && !reason
+  const desired = root.canEnter && !blocked
   const pageRef = useLatest(page)
   const ownRuntime = matchingRuntime(publication, captureRoot)
   const body=useBodyColor(pageStyle,captureRoot,ownRuntime)
@@ -382,7 +350,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     <Tag ref={setDock} style={{display:'contents',pointerEvents:'none'}}>
       <Tag ref={setMarker} style={{all:'initial',position:'fixed',left:0,top:0,width:100,height:100,visibility:'hidden',pointerEvents:'none'}}/>
     </Tag>
-    {renderingRoot?.controllerActive && page && liveRoot && captureRoot && marker && <SurfacePart name={partId} adopt={captureRoot} size={size} resolution={resolution} live={live} onChrome={onChrome} pageContent={pageContent} refreshContent={refreshContent} chromeElement={() => surfaceChromeElement(liveRoot, false)}>
+    {!blocked && controllerActive && page && liveRoot && captureRoot && marker && <SurfacePart name={partId} adopt={captureRoot} size={size} resolution={resolution} live={live} onChrome={onChrome} pageContent={pageContent} refreshContent={refreshContent} chromeElement={() => surfaceChromeElement(liveRoot, false)}>
       <PageBinding page={page} marker={marker} pageContent={pageContent} layout={layout} inScene={root.canEnter}/>
     </SurfacePart>}
   </>
@@ -409,11 +377,17 @@ export type SurfaceProps = SurfaceRootProps & {
   resolution?: SurfaceResolution
   /** See `SurfaceHTMLProps.live`. */
   live?: boolean
+  /**
+   * What happens when `live` is set on an engine whose `honorsSurfaceLive` is `false` (snapDOM):
+   * - `'freeze'` (default): stay in the scene using quiet mutation captures (decisions.md #64).
+   * - `'page'`: stay on native page DOM so animations/videos keep running natively.
+   */
+  liveFallback?: SurfaceLiveFallback
 }
 
-function BasicSurface({ children, size, resolution, live, ...props }: SurfaceProps) {
+function BasicSurface({ children, size, resolution, live, liveFallback, ...props }: SurfaceProps) {
   return <SurfaceRoot {...props}>
-    <SurfaceHTML size={size} resolution={resolution} live={live}>{children}</SurfaceHTML>
+    <SurfaceHTML size={size} resolution={resolution} live={live} liveFallback={liveFallback}>{children}</SurfaceHTML>
     <SurfaceMesh />
   </SurfaceRoot>
 }
@@ -443,11 +417,6 @@ function SceneSurfaceRoot({ children, name, surface, canvasId, finish, ...contro
     <SurfaceFinishContext value={finish ?? null}>{children}</SurfaceFinishContext>
   </SurfaceController>
 }
-export type SceneSurfaceHTMLProps = {
-  part?: SurfacePartId; size: SurfaceSize; resolution?: SurfaceResolution
-  /** See `SurfaceHTMLProps.live`. */
-  live?: boolean
-} & ({ children: ReactNode; element?: never } | { element: HTMLElement; children?: never })
 function SceneSurfaceHTML({ children, element, part = DEFAULT_PART, ...props }: SceneSurfaceHTMLProps) {
   validateSurfaceSize(props.size)
   return <SurfacePart name={part} source={children} adopt={element} {...props}/>

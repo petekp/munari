@@ -432,6 +432,7 @@ export function FrontierBounce() {
         {supported && (
           <div className="frontier-overlay-canvas" style={{ pointerEvents: 'none' }}>
             <SurfaceCanvas
+              softwareRendering="allow"
               id={CANVAS_ID}
               frameloop="demand"
               pointerMode="surfaces"

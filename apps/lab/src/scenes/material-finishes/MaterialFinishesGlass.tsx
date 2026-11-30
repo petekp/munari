@@ -205,6 +205,7 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
     <div className="mfg-page" data-bare={bare || undefined}>
       {supported && (
         <SurfaceCanvas
+          softwareRendering="allow"
           id={canvasId}
           pointerMode="surfaces"
           frameloop="demand"

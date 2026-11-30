@@ -384,6 +384,7 @@ export function RefractionApp() {
       </div>
 
       <SurfaceCanvas
+        softwareRendering="allow"
         id={CANVAS_ID}
         pointerMode="surfaces"
         frameloop="demand"

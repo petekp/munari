@@ -156,6 +156,7 @@ function App() {
       </div>
       <SurfaceCanvas
         pointerMode="surfaces"
+        softwareRendering="allow"
         style={{ position: 'fixed', inset: 0 }}
         gl={{ alpha: true }}
         frameloop="demand"

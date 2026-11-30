@@ -20,7 +20,7 @@ import { flushSync } from 'react-dom'
 import { hydrateRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setCaptureEngine, type CaptureEngine } from '@munari/core'
-import { supportsCapture, useCaptureSupport } from './surfaceSupport'
+import { isFallbackGpuAdapter, supportsCapture, useCaptureSupport } from './surfaceSupport'
 
 const containers: HTMLElement[] = []
 const roots: Root[] = []
@@ -103,110 +103,11 @@ describe('useCaptureSupport', () => {
   })
 })
 
-interface FakeWebGlContext {
-  readonly getExtension: (name: string) => { readonly loseContext: () => void } | null
-}
-
-function stubCanvasGetContext(
-  impl: (kind: string, opts?: WebGLContextAttributes) => FakeWebGlContext | null,
-) {
-  const spy = vi.fn(impl)
-  const origCreateElement = document.createElement.bind(document)
-  vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: ElementCreationOptions) => {
-    const el = origCreateElement(tag, options)
-    if (tag.toLowerCase() === 'canvas') {
-      Object.defineProperty(el, 'getContext', { configurable: true, value: spy })
-    }
-    return el
-  })
-  return spy
-}
-
-describe('hardware acceleration detection', () => {
-  it('returns false when document is unavailable and probes again once document returns', async () => {
-    vi.resetModules()
-    const realDoc = globalThis.document
-    vi.stubGlobal('document', undefined)
-    const mod = await import('./surfaceSupport')
-    expect(mod.supportsHardwareAcceleration()).toBe(false)
-
-    vi.stubGlobal('document', realDoc)
-    const loseContext = vi.fn()
-    const spy = stubCanvasGetContext(() => ({ getExtension: vi.fn(() => ({ loseContext })) }))
-    expect(mod.supportsHardwareAcceleration()).toBe(true)
-    expect(spy).toHaveBeenCalledWith('webgl2', { failIfMajorPerformanceCaveat: true })
-    expect(loseContext).toHaveBeenCalledTimes(1)
-  })
-
-  it('falls back from webgl2 to webgl and caches positive results', async () => {
-    vi.resetModules()
-    const loseContext = vi.fn()
-    const spy = stubCanvasGetContext((kind) =>
-      kind === 'webgl' ? { getExtension: vi.fn(() => ({ loseContext })) } : null,
-    )
-    const mod = await import('./surfaceSupport')
-    expect(mod.supportsHardwareAcceleration()).toBe(true)
-    expect(mod.supportsHardwareAcceleration()).toBe(true)
-    expect(spy).toHaveBeenCalledTimes(2)
-    expect(spy).toHaveBeenNthCalledWith(1, 'webgl2', { failIfMajorPerformanceCaveat: true })
-    expect(spy).toHaveBeenNthCalledWith(2, 'webgl', { failIfMajorPerformanceCaveat: true })
-    expect(loseContext).toHaveBeenCalledTimes(1)
-  })
-
-  it('returns false and caches on software renderers (null) or thrown errors', async () => {
-    vi.resetModules()
-    const spyNull = stubCanvasGetContext(() => null)
-    const modNull = await import('./surfaceSupport')
-    expect(modNull.supportsHardwareAcceleration()).toBe(false)
-    expect(modNull.supportsHardwareAcceleration()).toBe(false)
-    expect(spyNull).toHaveBeenCalledTimes(2)
-
-    vi.restoreAllMocks()
-    vi.resetModules()
-    stubCanvasGetContext(() => {
-      throw new Error('blocked')
-    })
-    const modErr = await import('./surfaceSupport')
-    expect(modErr.supportsHardwareAcceleration()).toBe(false)
-  })
-
-  it('hydrates useHardwareAcceleration safely against server "no" markup', async () => {
-    for (const accelerated of [true, false]) {
-      vi.restoreAllMocks()
-      vi.resetModules()
-      const loseContext = vi.fn()
-      stubCanvasGetContext(() =>
-        accelerated ? { getExtension: vi.fn(() => ({ loseContext })) } : null,
-      )
-      const [react, reactDom, client, support] = await Promise.all([
-        import('react'),
-        import('react-dom'),
-        import('react-dom/client'),
-        import('./surfaceSupport'),
-      ])
-      const container = document.createElement('div')
-      container.innerHTML = '<p>no</p>'
-      document.body.append(container)
-      containers.push(container)
-      const seen: string[] = []
-      const Probe = () => {
-        const answer = support.useHardwareAcceleration() ? 'yes' : 'no'
-        seen.push(answer)
-        return react.createElement('p', null, answer)
-      }
-      const errors: unknown[] = []
-      let root: Root | null = null
-      reactDom.flushSync(() => {
-        root = client.hydrateRoot(container, react.createElement(Probe), {
-          onRecoverableError: (err) => errors.push(err),
-        })
-      })
-      expect(seen[0]).toBe('no')
-      expect(container.textContent).toBe(accelerated ? 'yes' : 'no')
-      expect(errors).toEqual([])
-      reactDom.flushSync(() => {
-        root?.unmount()
-      })
-    }
+describe('isFallbackGpuAdapter', () => {
+  it('reads modern adapter.info.isFallbackAdapter before legacy adapter.isFallbackAdapter', () => {
+    expect(isFallbackGpuAdapter({ info: { isFallbackAdapter: true }, isFallbackAdapter: false })).toBe(true)
+    expect(isFallbackGpuAdapter({ info: { isFallbackAdapter: false }, isFallbackAdapter: true })).toBe(false)
+    expect(isFallbackGpuAdapter({ isFallbackAdapter: true })).toBe(true)
+    expect(isFallbackGpuAdapter({})).toBe(false)
   })
 })

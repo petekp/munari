@@ -51,7 +51,7 @@ function Fixture() {
   const width = state.big ? 300 : 240
   const height = state.big ? 180 : 120
   return (
-    <SurfaceCanvas frameloop="demand" style={{ width: 600, height: 400 }}>
+    <SurfaceCanvas frameloop="demand" softwareRendering="allow" style={{ width: 600, height: 400 }}>
       <SceneSurface.Root>
         <SceneSurface.HTML size={[width, height]} resolution={resolution} live>
           <div style={{ width, height, background: state.blue ? 'rgb(0,0,255)' : 'rgb(255,0,0)' }} />

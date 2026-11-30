@@ -36,18 +36,17 @@ import {
   type Flight,
 } from './flightDriver'
 import { attachFlightGestures } from './flightGestures'
-import { Vec3, cameraDistance, carryToPlane, planeScale } from './flightMath'
+import {
+  Vec3,
+  cameraDistance,
+  carryToPlane,
+  planeScale,
+  reducedMotion,
+  reducedMotionOnServer,
+  subscribeMotion,
+} from './flightMath'
 import { makePlate } from './flightPhysicsLaw'
 import './flight.css'
-
-const MOTION_QUERY = '(prefers-reduced-motion: reduce)'
-const reducedMotion = () => window.matchMedia(MOTION_QUERY).matches
-const reducedMotionOnServer = () => true
-function subscribeMotion(listener: () => void) {
-  const media = window.matchMedia(MOTION_QUERY)
-  media.addEventListener('change', listener)
-  return () => media.removeEventListener('change', listener)
-}
 
 interface Carry {
   id: string
@@ -815,6 +814,7 @@ export function FlightApp() {
 
       <div className="l14-overlay">
         <SurfaceCanvas
+          softwareRendering="allow"
           id={CANVAS_ID}
           pointerMode="surfaces"
           frameloop="demand"

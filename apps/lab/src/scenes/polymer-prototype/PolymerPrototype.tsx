@@ -344,6 +344,7 @@ export function PolymerPrototypeApp({ onReady }: { readonly onReady?: () => void
 
           {supported && (
             <SurfaceCanvas
+              softwareRendering="allow"
               id={canvasId}
               pointerMode="surfaces"
               frameloop="demand"

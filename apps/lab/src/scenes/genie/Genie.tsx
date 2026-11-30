@@ -93,7 +93,19 @@ import {
 import { dockFill, dockPose, dockRingDone, dockSwell } from './genieDock'
 import { holdBounceMarks } from './genieBounce'
 import { PlayLayer, StudyPattern, type StudyId } from './GenieWindowContent'
-import { genieTuning } from './genieTuning'
+import {
+  CLAIM_PX,
+  GRID_X,
+  GRID_Y,
+  KEEP,
+  MINIMIZE_S,
+  MIN_END_SLOPE,
+  POUR_CONE,
+  RESTORE_S,
+  SLOW,
+  TITLEBAR_V,
+  genieTuning,
+} from './genieTuning'
 import { GenieTweakPanel } from './GenieTweaks'
 import { FOV, PixelPerfect } from './GenieCamera'
 import { showChrome } from '../../bareMode'
@@ -117,38 +129,9 @@ import { closestFrom } from '../../lib/dom'
 import { plainAttribute } from '../../lib/geometry'
 import './genie.css'
 
-// Subdivision is vertical-heavy: the funnel's curvature lives almost
-// entirely in y, and a flat sheet renders identically at any tessellation
-// so the rest cost is zero.
-const GRID_X = 24
-const GRID_Y = 96
-const MINIMIZE_S = 0.62
-const RESTORE_S = 0.52
-const SLOW = 6
-// The sheet's grabbable band, as a fraction of its height — the titlebar
-// plus a little grace. Content below it keeps taking clicks mid-flight.
-const TITLEBAR_V = 0.13
-// A press becomes a drag at this travel; under it, it is a click.
-const CLAIM_PX = 8
-// How far off straight-down a titlebar drag may lean and still be read
-// as a pour rather than a move: |dx| ≤ dy × this, so a cone of ±26°
-// around the dock's own direction. Wide enough that a hand aiming for
-// the dock never has to aim carefully, narrow enough that dragging a
-// window down and across the desk stays a move.
-const POUR_CONE = 0.5
-// The graspable remainder. A dragged window may hang off any edge of the
-// desk, but never by more than this — one titlebar's worth stays where a
-// hand can reach it. Also what holds a window clear of the dock, which
-// is the one edge it must not be able to hide behind.
-const KEEP = 44
-// The restore ease's end slope (≈0.8 of linear), measured off the law —
+// The restore ease's end slope (~0.8 of linear), measured off the law —
 // an untouched click-restore synthesizes its arrival speed from this.
 const POUR_END_SLOPE = (pourOut(1) - pourOut(1 - 1e-3)) / 1e-3
-// easeInCubic's derivative is 3p², exactly 3 at p = 1 — closed form,
-// unlike POUR_END_SLOPE's finite difference (pourOut has no clean
-// derivative to hand). The minimize's own arrival speed, for the
-// dock's landing ring.
-const MIN_END_SLOPE = 3
 // Read once, at module load: a live-updating query would mean the
 // ring's presence flips mid-session on a preference change, which is
 // not worth a listener. The swell still tracks progress either way —
@@ -2316,6 +2299,7 @@ export function GenieApp() {
       </div>
 
       <SurfaceCanvas
+        softwareRendering="allow"
         pointerMode="surfaces"
         id="genie"
         className="gen-overlay"

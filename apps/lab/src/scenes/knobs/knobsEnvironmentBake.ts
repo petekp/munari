@@ -54,3 +54,11 @@ export function useEnvironmentBake(state: EnvironmentBakeState): void {
     }
   }, [gl, scene, state])
 }
+
+export const FOV = 42
+export const OVERLAY_Z = 50
+export const RAIL_W = 320
+export const RIM_BUILD = { w: RAIL_W, h: 600 }
+export const FACE_Z = 1.4
+export const HARDWARE_LIFT = 0.2
+export const noRaycast = () => {}

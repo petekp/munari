@@ -135,3 +135,16 @@ export function worldCenter(b: Block): [number, number] {
 }
 
 export const WORLD_RECTS: readonly Block[] = SPECIMENS.map(worldRect)
+
+export const FOV = 42
+/** Drop an instrument this close to its cradle and it goes home. */
+export const CRADLE_SNAP = 96
+/** How long a block keeps its tier after the glass leaves it. */
+export const HOLD_MS = 500
+/** Bench colour, which is also what the glass sees past the sheet's edge. */
+export const BENCH = '#17181b'
+export const PAPER = '#f4f2ee'
+/** Width of the free sheet's frame, and of its corner grips. */
+export const FRAME = 13
+
+export const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)

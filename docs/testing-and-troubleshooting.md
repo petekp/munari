@@ -28,3 +28,7 @@ const live = [...document.querySelectorAll('[data-testid="count"]')]
 - Where the browser has no WebGPU adapter, Three logs that WebGPU is not
   available and that it runs under the WebGL 2 backend, with a few related
   warnings. These are Three's own messages for the fallback.
+- Headless CI browsers running SwiftShader expose a software/fallback GPU
+  adapter. Under default `softwareRendering="page"`, `SurfaceCanvas` keeps content
+  on native HTML; pass `softwareRendering="allow"` on `<SurfaceCanvas>` in test
+  fixtures that should exercise WebGPU/WebGL rendering on SwiftShader.

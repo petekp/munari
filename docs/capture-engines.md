@@ -8,7 +8,7 @@ browser and what they can draw.
 |---|---|---|
 | Needs | HTML-in-canvas support; enabled by default in Chrome 157+ | any browser with a document |
 | Draws | the live element | a rasterized copy of the subtree |
-| What the texture follows | user input, layout/font/image changes, transition ends, and `useSurfaceRefresh()`; ongoing changes need `live` | same, but a Surface ignores `live`; a live `useElementCapture` re-captures at most ~4 times/s |
+| What the texture follows | user input, layout/font/image changes, transition ends, and `useSurfaceRefresh()`; ongoing changes need `live` | same, but a Surface ignores `live` (staying quiet with `liveFallback="freeze"`, or native on the page with `liveFallback="page"`); a live `useElementCapture` re-captures at most ~4 times/s |
 | Caret and selection | real, painted by the browser | not painted |
 | Everything else on the page | pixel-exact | close: laid-out lengths snap to whole CSS pixels, and vertical geometry can sit up to two device pixels off |
 | Input to texture, Knobs panel at dpr 2 | 12 ms | 37 ms for a change that lands on a quiet Surface; up to 150 ms more on one that is already re-capturing |
@@ -45,7 +45,7 @@ Mark eligible inputs with `data-munari-capture-region=""`. This declares that
 value edits affect only pixels inside the input's border box. The field must
 not change surrounding layout, counters or content through CSS state selectors.
 Its capture area must be free of unrelated overlapping paint. Controls' Project
-field is the [working example](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/controls/Controls.tsx).
+field is the [working example](https://github.com/petekp/munari/blob/v0.7.0/apps/lab/src/scenes/controls/Controls.tsx).
 
 This opt-in keeps the original form and input nodes. It supports focused text
 inputs with stable geometry and paint. Focus, other content changes, unsupported
@@ -79,14 +79,18 @@ while pausing declarative CSS/Web Animations in the scene. Changes nobody asked
 for — a clock, an animation loop, or new props/data arriving from outside the
 Surface after mount — require `live`. With `live`, HTML-in-canvas accepts every
 compositor paint. snapDOM ignores a Surface's `live`, because each of its
-captures is a full raster, so that content holds still in the scene there. Call
+captures is a full raster, so by default (`liveFallback="freeze"`) that content
+holds still in the scene. Pass `liveFallback="page"` alongside `live` (or
+`refresh="live"` on `/gpu`) when animated or `<video>` content should stay on
+the native page DOM with zero capture sources on snapDOM while still entering
+the scene under HTML-in-canvas. Call
 the `useSurfaceRefresh()` function when a change must reach the scene on
 snapDOM. `useElementCapture` takes the same `live` option because it also
 maintains a copy of the native element; on snapDOM a live capture re-captures at
 most about four times a second.
 
 ```tsx
-<Surface inScene={inScene} live><Clock /></Surface>
+<Surface inScene={inScene} live liveFallback="page"><Clock /></Surface>
 ```
 
 After drawing canvas pixels, call the function returned by `useSurfaceRefresh()`.
@@ -104,4 +108,4 @@ Web Animations.
 
 `useSurfaceStatus().engine` names the engine a Surface is using, or is `null`
 when no engine can run.
-[Authoring](https://github.com/petekp/munari/blob/v0.4.1/docs/authoring.md) lists the content rules each engine adds.
+[Authoring](https://github.com/petekp/munari/blob/v0.7.0/docs/authoring.md) lists the content rules each engine adds.

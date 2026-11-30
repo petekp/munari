@@ -5,14 +5,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Surface,
   SurfaceCanvas,
+  captureEngine,
   createSurfaceLight,
-  detectHtmlInCanvas,
   getGpuHostStats,
   paintStats,
   requestGpuFrame,
   settleGpuFrames,
   simulateGpuDeviceLoss,
   stepGpuFrame,
+  supportsCapture,
   type GpuHostStats,
   type GpuSettleResult,
   type GpuStepResult,
@@ -51,7 +52,7 @@ const FISHEYE_ROWS = Array.from({ length: 28 }, (_, i) => ({
 
 export interface GpuStudioHandle {
   readonly stats: () => GpuHostStats & { readonly paints: number }
-  readonly capability: () => ReturnType<typeof detectHtmlInCanvas>
+  readonly capability: () => { readonly drawElementImage: boolean; readonly texElementSubImage2D: boolean }
   readonly simulateLoss: () => boolean
   readonly presentation: () => SurfacePresentation
   readonly setFisheyeFocus: (rowIndex: number | null) => void
@@ -394,7 +395,7 @@ export function GpuStudioApp() {
         ...getGpuHostStats(CANVAS_ID),
         paints: paintStats().reduce((total, entry) => total + entry.paints, 0),
       }),
-      capability: () => detectHtmlInCanvas(),
+      capability: () => ({ drawElementImage: supportsCapture() && captureEngine().native, texElementSubImage2D: false }),
       simulateLoss: () => simulateGpuDeviceLoss(CANVAS_ID),
       presentation: () => presRef.current,
       setFisheyeFocus: (row) => {
@@ -454,6 +455,7 @@ export function GpuStudioApp() {
   return (
     <div className="gpu-studio-root">
       <SurfaceCanvas
+        softwareRendering="allow"
         id={CANVAS_ID}
         frameloop={frameloop}
         pointerMode="surfaces"

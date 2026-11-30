@@ -39,7 +39,15 @@ import { MarbleHandStroke } from './marbleHandStroke'
 import { MarbleHandBackground } from './marbleHandBackground'
 import { MARBLE_HAND_THEMES, type MarbleHandThemeId } from './marbleHandThemes'
 import { MarbleHandPageCapture, createMarblePageCaptureState, type MarblePageCaptureState } from './marbleHandPageCapture'
-import { buildMarbleHandSupport, marbleHandSafeHeight } from './marbleHandPose'
+import {
+  FOV,
+  PAGE_SHADOW_OPACITY,
+  TAP_FADE_IN_MS,
+  TAP_FADE_OUT_MS,
+  buildMarbleHandSupport,
+  marbleHandSafeHeight,
+  pressOnText,
+} from './marbleHandPose'
 import {
   MARBLE_HAND_TAP_PHASE,
   marbleHandTapEnvelope,
@@ -51,19 +59,8 @@ import { MarbleHandTweaks } from './marbleHandTweaks'
 import { marbleHandTuning, type MarbleHandTuning } from './marbleHandTuning'
 import './marbleHand.css'
 
-const FOV = 42
 const IGNORE_RAYCAST: THREE.Object3D['raycast'] = () => {}
 const PIXEL_CAMERA = { fov: FOV, position: new THREE.Vector3(0, 0, 1000) }
-
-// The receiver carries only shadow alpha. A partial density leaves the
-// actual paper colour visible beneath it, rather than painting a black cutout.
-const PAGE_SHADOW_OPACITY = 0.28
-
-// The tap arrives over 300ms so the first lift grows out of stillness, and
-// leaves over 120ms so the hand is already flat by the time a 40px move has
-// carried the fingertip anywhere a reader is looking.
-const TAP_FADE_IN_MS = 300
-const TAP_FADE_OUT_MS = 120
 
 interface PointerDrive {
   x: number
@@ -74,14 +71,6 @@ interface PointerDrive {
   pinching: boolean
   /** performance.now() of the last trusted pointer event. Drives the idle tap. */
   movedAt: number
-}
-
-/** Whether a press at client (x, y) lands on visible text — the gesture
- *  that starts a selection, and so the one that starts the pinch. */
-function pressOnText(x: number, y: number): boolean {
-  const caret = document.caretPositionFromPoint?.(x, y)
-  const node = caret?.offsetNode
-  return node?.nodeType === Node.TEXT_NODE && /\S/.test(node.textContent ?? '')
 }
 
 function subscribeReducedMotion(change: () => void) {
@@ -574,6 +563,7 @@ export function MarbleHandApp() {
       {content}
       <MarbleOverlayBoundary onFailure={failOverlay}>
       <SurfaceCanvas
+        softwareRendering="allow"
         id="marble-hand-overlay"
         aria-hidden="true"
         pointerMode="surfaces"

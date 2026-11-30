@@ -91,3 +91,8 @@ export function logoMotionProgram({
 export function letterTransform(hop: LetterHop): string {
   return `translate(${hop.dx}em, ${hop.dy}em) rotate(${hop.tilt}deg) scale(${hop.scale})`
 }
+
+export const WORD = 'munari'
+export const SEED0 = 20260813
+export const FOV = 40
+export const EXCURSION_MS = 600

@@ -194,4 +194,4 @@ declare global {
   }
 }
 window.__hostPresentation = { result: () => ({ mode, requestedBackend, backend, samples, presentations, complete: samples.length === 4 }) }
-createRoot(document.getElementById('root')!).render(<SurfaceCanvas id="host-presentation" dpr={1} camera={{ position: [0, 0, 3] }} gl={{ alpha: true, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}><Scene /></SurfaceCanvas>)
+createRoot(document.getElementById('root')!).render(<SurfaceCanvas id="host-presentation" softwareRendering="allow" dpr={1} camera={{ position: [0, 0, 3] }} gl={{ alpha: true, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}><Scene /></SurfaceCanvas>)

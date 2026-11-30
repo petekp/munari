@@ -28,8 +28,8 @@ and `@zumer/snapdom` are optional when using `@petepetrash/munari/gpu`). npm sav
 
 Prefer `@petepetrash/munari/gpu` when effects do not require a 3D Three.js room:
 
-- `<SurfaceCanvas id? frameloop?: 'demand'|'always'|'manual' pointerMode?: 'scene'|'surfaces' fov? lighting? onRendererLost? />`
-- `<Surface canvasId? target? inScene? exclusive? size? refresh?: 'auto'|'manual'|'live' refreshKey? pointerRoute?: 'relay'|'auto' bleed? shadow? finish? material? uniforms? onFrame? onPresentationChange? />`
+- `<SurfaceCanvas id? frameloop?: 'demand'|'always'|'manual' pointerMode?: 'scene'|'surfaces' fov? overscan? softwareRendering?: 'page'|'allow' lighting? onRendererLost? />`
+- `<Surface canvasId? target? inScene? exclusive? size? refresh?: 'auto'|'manual'|'live' liveFallback?: 'freeze'|'page' refreshKey? pointerRoute?: 'relay'|'auto' bleed? shadow? finish? material? uniforms? onFrame? onPresentationChange? />`
 - Pass `target={pageTarget}` (from `createPageTarget` / `usePageTarget`, exported from `/gpu`) to move one retained DOM tree across changing layout slots without duplicating markup or losing input focus; idle surfaces (`inScene={false}`) allocate zero capture/GPU sources and cross via a write-free Stage-1 warm-up (keeping the live DOM node interactive on the page with a synced capture snapshot until Stage-2 `moveRetained` handoff + `:hover`/`:active` seeding) to Stage-2 receipt with no `flushSync`.
 - Pass `pointerRoute="auto"` on planar exclusive `html-in-canvas` surfaces for native browser hit-testing and text selection (falling back automatically to `'relay'` when deformed, edge-on, occluded, or under snapDOM).
 - `lighting` uses one uniform point-key rig across surfaces and shadows (`lighting="none"` disables cast shadows); vertex-deforming `*.material.ts` shaders emit `deformsVertices` at compile time and automatically route through the blurred silhouette shadow path.
@@ -73,9 +73,10 @@ export function App() {
 The card keeps its count and input value across the toggle. Give the content
 root a fixed size. HTML-in-canvas is enabled by default in Chrome 157+ (older
 Chrome needs `--enable-features=CanvasDrawElement` or an origin trial token);
-other browsers need `enableSnapdomCapture()`. Pair `useCaptureSupport()` with
-`useHardwareAcceleration()` (or `supportsHardwareAcceleration()`) if you also
-want to skip effects on software renderers.
+other browsers need `enableSnapdomCapture()`. `<SurfaceCanvas>` skips software
+GPUs cleanly by default (`softwareRendering="page"`; pass `"allow"` only in
+software CI/tests), and passing `liveFallback="page"` alongside `live` keeps
+animated/video content native when an engine cannot follow live frames.
 
 With no usable engine, `useSurfaceStatus()` returns `supported: false`,
 `engine: null` and a `reason` that names Chrome 157+, the flag/trial and
@@ -121,7 +122,10 @@ own: an animation, a clock, or props/data that arrive after mount. Without `live
 both engines follow only user input, layout, fonts, images, transition ends, and
 `useSurfaceRefresh()`, and freeze CSS/Web Animations while in the scene. With
 `live`, HTML-in-canvas accepts every compositor paint. snapDOM ignores a
-Surface's `live` and holds its content still in the scene; `CaptureContent`
+Surface's `live` and holds its content still in the scene by default
+(`liveFallback="freeze"`); pass `liveFallback="page"` alongside `live` (or
+`refresh="live"` on `/gpu`) when animated or `<video>` content should stay on
+native page DOM with zero capture sources on snapDOM. `CaptureContent`
 with `live` re-captures there at most ~4 times a second.
 
 Call `useSurfaceRefresh()` after canvas drawing. It returns a capture-request function for the enclosing

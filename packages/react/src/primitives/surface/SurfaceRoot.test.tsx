@@ -8,6 +8,7 @@ import { createRasterizedSource, htmlInCanvasEngine, setCaptureEngine, type Capt
 import { snapdomCaptureEngine } from '../../snapdom'
 import { Surface, SceneSurface } from '../Surface'
 import { SurfaceRoot } from './SurfaceRoot'
+import { LIVE_FALLBACK_PAGE_REASON } from './surfaceSupport'
 import { createSurfaceStore, type SurfaceStore } from './surfaceHandle'
 import { SurfaceRootContext } from './surfaceContext'
 import { SurfaceHostContext } from './surfaceHostContext'
@@ -283,6 +284,41 @@ it.each([
     expect(sourceLive).toEqual([expected])
   } finally {
     flushSync(() => root.unmount())
+    setCaptureEngine(null)
+  }
+})
+
+it('keeps a live part on the page with a reason when liveFallback="page" and honorsSurfaceLive is false', () => {
+  const sourceBuilt: boolean[] = []
+  const makeEngine = (builtIn: CaptureEngine): CaptureEngine => ({
+    ...builtIn,
+    available: () => true,
+    createSource: (content, width, height, options) => {
+      sourceBuilt.push(Boolean(options?.live))
+      return createRasterizedSource(() => new Promise(() => {}), builtIn.name, content, width, height, options)
+    },
+  })
+  const mounted = liveHost()
+  setCaptureEngine(makeEngine(snapdomCaptureEngine))
+  const store = createSurfaceStore('live-fallback-three')
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    flushSync(() =>
+      root.render(
+        <Surface.Root surface={store.handle} inScene>
+          <Surface.HTML live liveFallback="page">animated</Surface.HTML>
+        </Surface.Root>,
+      ),
+    )
+    expect(store.getStatus().supported).toBe(false)
+    expect(store.getStatus().reason).toBe(LIVE_FALLBACK_PAGE_REASON)
+    expect(store.getStatus().presentation).toBe('page')
+    expect(sourceBuilt).toEqual([])
+  } finally {
+    flushSync(() => root.unmount())
+    mounted.release()
     setCaptureEngine(null)
   }
 })

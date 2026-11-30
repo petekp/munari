@@ -55,7 +55,16 @@ import {
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { KnobsArt } from './KnobsArt'
 import { KnobsPanelPlaceholder } from './KnobsPanelPlaceholder'
-import { useEnvironmentBake } from './knobsEnvironmentBake'
+import {
+  FACE_Z,
+  FOV,
+  HARDWARE_LIFT,
+  OVERLAY_Z,
+  RAIL_W,
+  RIM_BUILD,
+  noRaycast,
+  useEnvironmentBake,
+} from './knobsEnvironmentBake'
 import { createCoronaMaterial, createCoronaValues } from './knobsNodes'
 import { KnobsPanel } from './KnobsPanel'
 import {
@@ -129,29 +138,6 @@ import { KnobsTweakPanel } from './KnobsTweaks'
 import { showChrome } from '../../bareMode'
 import { floatData, plainAttribute } from '../../lib/geometry'
 import './knobs.css'
-
-const FOV = 42
-const OVERLAY_Z = 50
-/** The floating slab: side-rail width, inset from the viewport edges. */
-const RAIL_W = 320
-
-/** The size the rim is machined at, once. Every panel size after that
- *  is a nine-slice re-fit of this buffer (knobsResize), so this number
- *  decides nothing about how the rim looks — only that the extrusion is
- *  built from a fixed reference instead of whatever the first render
- *  happened to be. */
-const RIM_BUILD = { w: RAIL_W, h: 600 }
-/** Where the captured face sits in front of the rim's front bevel. */
-const FACE_Z = 1.4
-/** Where hardware bases stand, just proud of the face. Anchors place
- *  hardware ON the presenter, so the constant travels as a lift along its
- *  normal rather than as a z in the rig. */
-const HARDWARE_LIFT = 0.2
-
-/** Hardware is visual only: every mesh declines
- *  the ray so input falls through to the Surface — and from there into
- *  the real DOM control standing under it. */
-const noRaycast = () => {}
 
 /** Live bag: the slab's footprint on the art plane, and how hard the
  *  artwork backlights it right now. PanelRig writes it each frame; the
@@ -2784,6 +2770,7 @@ export function KnobsApp() {
           except over a Surface mesh, and it is the host's gate that says
           when. The rest of the overlay's box is ordinary CSS. */}
       <SurfaceCanvas
+        softwareRendering="allow"
         id="knobs"
         lighting="none"
         style={{ position: 'fixed', inset: 0, zIndex: OVERLAY_Z }}

@@ -280,6 +280,7 @@ export function CutawayPrototypeApp({ onReady }: { readonly onReady?: () => void
         </div>
         {supported && (
           <SurfaceCanvas
+            softwareRendering="allow"
             id={canvasId}
             className="cw-canvas"
             frameloop="demand"

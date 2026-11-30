@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import {
   Surface,
   SurfaceCanvas,
-  detectHtmlInCanvas,
+  captureEngine,
   requestGpuFrame,
   supportsCapture,
   type SurfaceFrameContext,
@@ -350,10 +350,11 @@ export function TearPlannerApp() {
   const torn = reading.mode === 'fall'
   const done = countDone(torn ? tomorrowSlots : todaySlots)
   const carrying = tomorrowSlots.filter((t) => t && todayIds.has(t.id)).length
-  const engineKind = !supported ? 'none' : detectHtmlInCanvas().drawElementImage ? 'native' : 'snapdom'
+  const engineKind = !supported ? 'none' : captureEngine().name === 'html-in-canvas' ? 'native' : 'snapdom'
 
   return (
     <SurfaceCanvas
+      softwareRendering="allow"
       id={canvasId}
       fov={FOV}
       frameloop="demand"

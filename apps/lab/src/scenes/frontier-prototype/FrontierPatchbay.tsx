@@ -571,6 +571,7 @@ export function FrontierPatchbay() {
 
         {supported && (
           <SurfaceCanvas
+            softwareRendering="allow"
             id={canvasId}
             frameloop="demand"
             pointerMode="surfaces"

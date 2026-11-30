@@ -212,6 +212,7 @@ function App() {
       </div>
       <SurfaceCanvas
         pointerMode={pointerMode}
+        softwareRendering="allow"
         style={{ position: 'fixed', inset: 0 }}
         gl={{ alpha: true }}
         // 'always', not 'demand': the route steps inside useFrame, and this

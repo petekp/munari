@@ -128,7 +128,7 @@ export function SurfaceRoot({
 
   useLayoutEffect(() => {
     if (!canControl()) return
-    const sync = () => store.setRendererAvailable(host?.available() ?? false)
+    const sync = () => store.setRendererAvailable(host?.available() ?? false, host?.unavailableReason() ?? null)
     const release = host?.subscribeRuntime(sync)
     sync()
     return release

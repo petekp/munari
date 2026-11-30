@@ -14,9 +14,13 @@
 
 When no engine can run, `supported` is `false` and `reason` reports that capture
 is unavailable. See [Requirements](../README.md#requirements) for browser support and
-[Capture engines](capture-engines.md) to enable snapDOM. That reason takes
-precedence over a content reason such as inline handlers, which appears only
-when the engine works.
+[Capture engines](capture-engines.md) to enable snapDOM. A skipped software GPU
+(`softwareRendering="page"` on `SurfaceCanvas`) reports
+`"Software GPU rendering skipped; keeping content on the page."`, and a live
+Surface held on the page (`liveFallback="page"` under snapDOM) reports
+`"This capture engine does not follow live updates; keeping live content on the page."`.
+Those support reasons take precedence over a content reason such as inline
+handlers, which appears only when the engine and renderer can run.
 
 `useSurfaceStatus()` without a handle reads the nearest enclosing Surface, so it
 throws in the component that renders the `Surface`. That component creates the

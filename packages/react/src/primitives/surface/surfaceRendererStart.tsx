@@ -12,6 +12,8 @@ import { Component, type ReactNode } from 'react'
 
 export class RendererStartError extends Error {}
 
+export class SoftwareRendererSkippedError extends RendererStartError {}
+
 /**
  * Keeps a renderer that could not start at the Canvas.
  *
@@ -33,6 +35,10 @@ export class RendererStartBoundary extends Component<{ children: ReactNode }, Re
   }
 
   componentDidCatch(error: Error) {
+    if (error instanceof SoftwareRendererSkippedError) {
+      if (process.env.NODE_ENV !== 'production') console.warn(`[munari] ${error.message}`)
+      return
+    }
     if (error instanceof RendererStartError) reportError(error)
   }
 

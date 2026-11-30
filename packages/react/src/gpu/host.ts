@@ -77,6 +77,9 @@ export interface HostInternal {
   engine: GpuEngine | null
   manualStepper: ((dtMs: number) => boolean) | null
   overscan: number
+  degraded: boolean
+  setDegraded(degraded: boolean): void
+  subscribeDegraded(listener: () => void): () => void
   setOverscan(overscan: number): void
   observeProximity(el: HTMLElement, onChange: (near: boolean) => void): () => void
   setScheduler(invalidateFn: () => void, claimFn: () => void): void
@@ -103,6 +106,7 @@ function createIdentityMat4(): Mat4 {
 function createHost(id: string): GpuHost {
   const surfaces = new Map<string, RegisteredSurface>()
   const readyListeners = new Set<() => void>()
+  const degradedListeners = new Set<() => void>()
   const postRenderQueue: (() => void)[] = []
   const disposeQueue: (() => void)[] = []
   const proximityWatchers = new Map<HTMLElement, (near: boolean) => void>()
@@ -182,6 +186,16 @@ function createHost(id: string): GpuHost {
     engine: null,
     manualStepper: null,
     overscan: 320,
+    degraded: false,
+    setDegraded(next) {
+      if (next === internal.degraded) return
+      internal.degraded = next
+      for (const listener of degradedListeners) listener()
+    },
+    subscribeDegraded(listener) {
+      degradedListeners.add(listener)
+      return () => degradedListeners.delete(listener)
+    },
     setOverscan(next) {
       if (next === internal.overscan) return
       internal.overscan = next

@@ -265,6 +265,7 @@ export function CrystalApp() {
 
 
       <SurfaceCanvas
+        softwareRendering="allow"
         pointerMode="surfaces"
         style={{ position: 'fixed', inset: 0 }}
         gl={{ alpha: true, antialias: false, depth: false }}

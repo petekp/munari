@@ -18,7 +18,8 @@ import {
   useSurfaceNodes,
   useSurfaceTexture,
 } from '@petepetrash/munari'
-import type { LogoMotionSample } from './logoMotion'
+import { EXCURSION_MS, FOV, WORD, type LogoMotionSample } from './logoMotion'
+export { FOV, SEED0, WORD } from './logoMotion'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import {
   LOGO_DEFAULTS,
@@ -47,18 +48,9 @@ import { FIELD_DS, LetterFields, raster, readAlphaField } from './logoFields'
 import { traceContour, type InkIsland } from './logoContour'
 import { buildLetterMesh } from './logoSlab'
 
-export const WORD = 'munari'
-export const SEED0 = 20260813
-export const FOV = 40
 // The fixed grid: computed once, so a font swap can only ever repaint
 // a slot — never move one (logoLaw, "the word's fixed grid").
 export const GRID = slotLayout(WORD)
-// The excursion's length, either way. The bob, wobble, dodge and substances
-// all scale by eased progress, so this is how long the word takes to grow its
-// depth, and to give it back before the page takes the letters. 600 ms is the
-// ramp the word was tuned under when it was the library's default
-// (decisions.md #68).
-const EXCURSION_MS = 600
 
 // The six guest faces load only when a wordmark mounts, and stay for
 // the session — the bench's own <head> payload (index.html) is
@@ -1173,6 +1165,7 @@ export function LogoScene({
           the swap. */}
       <div ref={canvasRef} className="logo-canvas" data-holds={presented === 'scene'}>
         <SurfaceCanvas
+          softwareRendering="allow"
           pointerMode="surfaces"
           id="logo"
           gl={{ alpha: true }}

@@ -348,6 +348,7 @@ function ReviewNotesPage() {
       </section>
       <div ref={canvasHostRef} className="rn-canvas">
         <SurfaceCanvas
+          softwareRendering="allow"
           id={canvasId}
           pointerMode="surfaces"
           frameloop="always"

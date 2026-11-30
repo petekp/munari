@@ -333,6 +333,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
     <div className="mf-page" data-finish={finish} data-text={text}>
       {supported && (
         <SurfaceCanvas
+          softwareRendering="allow"
           id={canvasId}
           pointerMode="surfaces"
           frameloop="demand"

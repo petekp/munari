@@ -45,13 +45,21 @@ function createCanvasDrawReport(): CanvasDrawReport {
 }
 
 /** Registers the canvas with an enclosing `<Loading>` and returns the report its draws feed. */
-export function useCanvasLoading(id: SurfaceCanvasId | undefined, created: boolean, rendererLost: boolean): CanvasDrawReport {
+export function useCanvasLoading(
+  id: SurfaceCanvasId | undefined,
+  created: boolean,
+  rendererLost: boolean,
+  unavailableReason: string | null = null,
+): CanvasDrawReport {
   const [drawReport] = useState(createCanvasDrawReport)
-  const canvasState = useLatest({ created, rendererLost })
+  const canvasState = useLatest({ created, rendererLost, unavailableReason })
   const loadingMember = useMemo<LoadingMember>(() => ({
     kind: 'surface-canvas',
     label: id ?? null,
     read: () => {
+      if (canvasState.current.unavailableReason !== null) {
+        return { status: 'unavailable', reason: { cause: 'support', message: canvasState.current.unavailableReason } }
+      }
       if (!canvasState.current.created || canvasState.current.rendererLost) return { status: 'waiting', waitingFor: 'renderer' }
       if (!drawReport.complete()) return { status: 'waiting', waitingFor: 'presentation' }
       return { status: 'shown', presentation: 'scene', engine: null }
@@ -59,6 +67,6 @@ export function useCanvasLoading(id: SurfaceCanvasId | undefined, created: boole
   }), [id, canvasState, drawReport])
   const loadingChanged = useLoadingMember(loadingMember)
   useLayoutEffect(() => drawReport.subscribe(loadingChanged), [drawReport, loadingChanged])
-  useLayoutEffect(loadingChanged, [created, rendererLost, loadingChanged])
+  useLayoutEffect(loadingChanged, [created, rendererLost, unavailableReason, loadingChanged])
   return drawReport
 }

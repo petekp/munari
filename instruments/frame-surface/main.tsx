@@ -31,8 +31,22 @@ import {
   type PresentationRequirement,
 } from '@petepetrash/munari/advanced'
 
-type RGB = readonly [number, number, number]
-type GateBackend = 'webgpu' | 'webgl2'
+import {
+  FIRST_0,
+  FIRST_1,
+  FIRST_2,
+  SECOND_0,
+  SECOND_1,
+  SECOND_2,
+  SECOND_3,
+  SECOND_4,
+  SECOND_5,
+  SECOND_6,
+  SECOND_7,
+  SECOND_8,
+  type GateBackend,
+  type RGB,
+} from './frameSurfaceHelpers'
 
 const SURFACE_NAME = 'frame-surface-gate'
 const query = new URLSearchParams(location.search)
@@ -43,79 +57,6 @@ const staleSampleFault = query.has('staleSample')
 // Oracle fault: turn on the renderer tone mapping SurfaceCanvas keeps off.
 // HTML colors must then fail the byte-color oracle.
 const rendererToneMappingFault = query.has('rendererToneMapping')
-
-const FIRST_0: readonly RGB[] = [
-  [32, 64, 96],
-  [128, 96, 64],
-  [200, 150, 100],
-  [16, 200, 240],
-]
-const FIRST_1: readonly RGB[] = [
-  [40, 40, 40],
-  [80, 80, 80],
-  [120, 120, 120],
-  [160, 160, 160],
-]
-const FIRST_2: readonly RGB[] = [
-  [240, 30, 90],
-  [60, 180, 110],
-  [130, 70, 220],
-  [210, 210, 40],
-]
-const SECOND_0: readonly RGB[] = [
-  [18, 118, 218],
-  [224, 88, 44],
-  [72, 212, 152],
-  [186, 52, 196],
-]
-const SECOND_1: readonly RGB[] = [
-  [35, 55, 75],
-  [95, 115, 135],
-  [155, 175, 195],
-  [215, 225, 235],
-]
-const SECOND_2: readonly RGB[] = [
-  [12, 232, 122],
-  [242, 112, 32],
-  [92, 42, 232],
-  [202, 182, 62],
-]
-const SECOND_3: readonly RGB[] = [
-  [31, 61, 91],
-  [121, 151, 181],
-  [211, 41, 71],
-  [101, 221, 141],
-]
-const SECOND_4: readonly RGB[] = [
-  [250, 80, 20],
-  [20, 210, 160],
-  [150, 40, 240],
-  [70, 130, 220],
-]
-const SECOND_5: readonly RGB[] = [
-  [47, 77, 107],
-  [137, 167, 197],
-  [227, 57, 87],
-  [117, 237, 157],
-]
-const SECOND_6: readonly RGB[] = [
-  [24, 144, 224],
-  [234, 94, 54],
-  [84, 224, 164],
-  [194, 64, 204],
-]
-const SECOND_7: readonly RGB[] = [
-  [53, 83, 113],
-  [143, 173, 203],
-  [233, 63, 93],
-  [123, 243, 163],
-]
-const SECOND_8: readonly RGB[] = [
-  [226, 36, 126],
-  [46, 196, 116],
-  [136, 76, 226],
-  [216, 206, 46],
-]
 
 interface TestSource {
   source: CanvasFrameSource
@@ -1306,6 +1247,7 @@ createRoot(document.getElementById('root')!).render(
           near: 0.1,
           far: 10,
         }}
+        softwareRendering="allow"
         gl={{ alpha: false, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}
         onCreated={({ gl }) => {
           gl.outputColorSpace = THREE.SRGBColorSpace
@@ -1330,6 +1272,7 @@ createRoot(document.getElementById('root')!).render(
           near: 0.1,
           far: 10,
         }}
+        softwareRendering="allow"
         gl={{ alpha: false, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}
         onCreated={({ gl }) => {
           gl.outputColorSpace = THREE.SRGBColorSpace
@@ -1355,6 +1298,7 @@ createRoot(document.getElementById('root')!).render(
           near: 0.1,
           far: 10,
         }}
+        softwareRendering="allow"
         gl={{ alpha: false, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}
         onCreated={({ gl }) => {
           gl.outputColorSpace = THREE.SRGBColorSpace
@@ -1380,6 +1324,7 @@ createRoot(document.getElementById('root')!).render(
           near: 0.1,
           far: 10,
         }}
+        softwareRendering="allow"
         gl={{ alpha: false, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}
         onCreated={({ gl }) => {
           gl.outputColorSpace = THREE.SRGBColorSpace

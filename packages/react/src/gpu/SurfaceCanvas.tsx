@@ -18,6 +18,11 @@ import {
   isSurfaceLight,
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
+import {
+  SOFTWARE_RENDERING_SKIPPED_REASON,
+  isFallbackGpuAdapter,
+  type SurfaceSoftwareRendering,
+} from '../primitives/surface/surfaceSupport'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuDrawItem, GpuRenderer } from './webgpu'
 import type { ScrollWindowBox } from './scrollWindow'
@@ -35,6 +40,12 @@ export interface SurfaceCanvasProps {
   readonly fov?: number
   readonly overscan?: number
   readonly lighting?: SurfaceLighting
+  /**
+   * What this canvas does when the GPU adapter is software/fallback (e.g. SwiftShader):
+   * - `'page'` (default): keep every Surface on retained page HTML without loading the GPU engine.
+   * - `'allow'`: run WebGPU anyway (for software CI runners and tests).
+   */
+  readonly softwareRendering?: SurfaceSoftwareRendering
   readonly style?: CSSProperties
   readonly children?: ReactNode
   readonly onReady?: (renderer: GpuRenderer) => void
@@ -48,6 +59,7 @@ export function SurfaceCanvas({
   fov = 42,
   overscan = DEFAULT_OVERSCAN_PX,
   lighting = 'studio',
+  softwareRendering = 'page',
   style,
   children,
   onReady,
@@ -58,7 +70,8 @@ export function SurfaceCanvas({
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null)
   const [mountEpoch, setMountEpoch] = useState(0)
-  const [degraded, setDegraded] = useState(false)
+  const [degradedMode, setDegradedMode] = useState<SurfaceSoftwareRendering | 'fatal' | null>(null)
+  const degraded = degradedMode === 'fatal' || degradedMode === softwareRendering
   const lastLossMsRef = useRef<number | null>(null)
   const cancelPendingRef = useRef<(() => void) | null>(null)
   const frameloopRef = useRef(frameloop)
@@ -81,6 +94,12 @@ export function SurfaceCanvas({
     host.invalidate()
     return detach
   }, [host, lighting])
+
+  useIsoLayoutEffect(() => {
+    const internal = hostInternals.get(host)
+    internal?.setDegraded(degraded)
+    return () => internal?.setDegraded(false)
+  }, [host, degraded])
 
   useIsoLayoutEffect(() => {
     hostInternals.get(host)?.setOverscan(overscanRef.current)
@@ -198,27 +217,38 @@ export function SurfaceCanvas({
       const now = performance.now()
       const repeated = lastLossMsRef.current !== null && now - lastLossMsRef.current < REPEATED_LOSS_MS
       lastLossMsRef.current = now
-      if (repeated) setDegraded(true)
+      if (repeated) setDegradedMode('fatal')
       else setMountEpoch((e) => e + 1)
     }
 
-    if (!globalThis.navigator?.gpu) {
-      if (process.env.NODE_ENV !== 'production') {
-        console.warn('[munari/gpu] WebGPU unavailable; staying on retained page HTML.')
-      }
-      setDegraded(true)
-      return
+    const degrade = (reason: string, fatal = true) => {
+      if (process.env.NODE_ENV !== 'production') console.warn(`[munari/gpu] ${reason}`)
+      setDegradedMode(fatal ? 'fatal' : softwareRendering)
     }
+    const gpu = globalThis.navigator?.gpu
+    if (!gpu) return degrade('WebGPU unavailable; staying on retained page HTML.')
 
-    void import('./gpuEngine')
-      .then(async (engine) => {
+    void gpu
+      .requestAdapter()
+      .catch(() => null)
+      .then(async (adapter) => {
+        if (disposed) return
+        if (!adapter || (softwareRendering === 'page' && isFallbackGpuAdapter(adapter))) {
+          return degrade(
+            adapter
+              ? SOFTWARE_RENDERING_SKIPPED_REASON
+              : 'WebGPU unavailable; staying on retained page HTML.',
+            !adapter,
+          )
+        }
+        const engine = await import('./gpuEngine')
         if (disposed) return
         registerPointerLifecycleBridge({
           onEnterCapture: engine.enterCaptureHover,
           onLeaveCapture: engine.leaveCaptureToPage,
           onClearCapture: engine.clearCaptureHover,
         })
-        const r = await engine.createGpuRenderer(canvasEl, handleLoss)
+        const r = await engine.createGpuRenderer(canvasEl, handleLoss, adapter)
         if (disposed) {
           r.dispose()
           return
@@ -241,7 +271,7 @@ export function SurfaceCanvas({
         if (process.env.NODE_ENV !== 'production') {
           console.warn('[munari/gpu] WebGPU unavailable; staying on retained page HTML.', err)
         }
-        setDegraded(true)
+        setDegradedMode('fatal')
       })
 
     return () => {
@@ -260,7 +290,7 @@ export function SurfaceCanvas({
       host.canvas = null
       renderer?.dispose()
     }
-  }, [canvasEl, degraded, host, mountEpoch, pointerMode])
+  }, [canvasEl, degraded, host, mountEpoch, pointerMode, softwareRendering])
 
   useEffect(() => {
     hostInternals.get(host)?.setOverscan(overscan)

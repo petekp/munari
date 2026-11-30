@@ -59,10 +59,11 @@ import { CanvasPointerGate } from '../CanvasPointerGate'
 import { GLSL_SCAN_INTERVAL_MS, reportGlslInScene } from './glslMaterial'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { createSurfaceCompiler, installSurfaceCompiler } from './surfaceCompile'
-import { prebuildMipmapPasses } from './surfaceMipmapPrebuild'
-import { RendererStartBoundary, RendererStartError } from './surfaceRendererStart'
-import { adapterTextureLimit, recordGrantedTextureLimit } from './surfaceTextureLimit'
+import { RendererStartBoundary } from './surfaceRendererStart'
 export { surfaceTextureLimit } from './surfaceTextureLimit'
+import { createSurfaceRenderer, startSurfaceRenderer } from './surfaceRendererFactory'
+export { startSurfaceRenderer }
+import { SOFTWARE_RENDERING_SKIPPED_REASON, type SurfaceSoftwareRendering } from './surfaceSupport'
 import { FinishRigProvider } from './finishLoader'
 import { useCanvasLoading, type CanvasDrawReport } from './surfaceCanvasLoading'
 import { renderWithObservedClear } from './surfaceObservedClear'
@@ -81,13 +82,6 @@ export type SurfaceCanvasStyle = Omit<
   React.CSSProperties,
   'opacity' | 'visibility' | 'pointerEvents'
 >
-
-/** The parts of Fiber's renderer defaults the WebGPU renderer uses. */
-interface FiberRendererDefaults {
-  readonly canvas: object
-  readonly antialias?: boolean
-  readonly alpha?: boolean
-}
 
 export interface SurfaceCanvasProps
   extends Omit<CanvasProps, 'children' | 'fallback' | 'style' | 'gl' | 'flat' | 'shadows'> {
@@ -137,48 +131,18 @@ export interface SurfaceCanvasProps
    * has drawn about 20 frames.
    */
   quality?: SurfaceQuality
+  /**
+   * What this canvas does when only a software/fallback GPU is available (e.g. SwiftShader):
+   * - `'page'` (default): keep every Surface on retained page HTML without starting a software renderer.
+   * - `'allow'`: start the renderer anyway (for software CI runners and tests).
+   */
+  softwareRendering?: SurfaceSoftwareRendering
 }
 
 // The reserved style fields, as a runtime list for the development check.
 // The type above catches an authored literal; this catches a spread style
 // object, which is how a real application usually gets here.
 const RESERVED_STYLE = ['opacity', 'visibility', 'pointerEvents'] as const
-
-// Fiber 9.8.1 calls this factory once per root and queues the Canvas's
-// `configure()` calls until it resolves (decisions.md #69).
-function createSurfaceRenderer(
-  parameters: Omit<WebGPURendererParameters, 'canvas'> | undefined,
-): (defaults: FiberRendererDefaults) => Promise<WebGPURenderer> {
-  return (defaults) => {
-    // Fiber types its canvas with its own OffscreenCanvas stand-in.
-    if (!(defaults.canvas instanceof HTMLCanvasElement)) return Promise.reject(new Error('[munari] SurfaceCanvas needs a DOM canvas'))
-    return startSurfaceRenderer(parameters, defaults.canvas, defaults)
-  }
-}
-
-async function startSurfaceRenderer(
-  parameters: Omit<WebGPURendererParameters, 'canvas'> | undefined,
-  canvas: HTMLCanvasElement,
-  { antialias, alpha }: FiberRendererDefaults,
-): Promise<WebGPURenderer> {
-  const powerPreference = parameters?.powerPreference ?? 'high-performance'
-  // A supplied device keeps the limits it was created with.
-  const adapterLimit = parameters?.forceWebGL || parameters?.device ? null : await adapterTextureLimit(powerPreference)
-  const requiredLimits = adapterLimit === null ? parameters?.requiredLimits : { maxTextureDimension2D: adapterLimit, ...parameters?.requiredLimits }
-  const renderer = new WebGPURenderer({ antialias, alpha, ...parameters, powerPreference, requiredLimits, canvas })
-  try {
-    await renderer.init()
-  } catch (cause) {
-    // Three reaches its WebGL 2 fallback before rejecting, and a missing
-    // context surfaces there as a null dereference.
-    throw new RendererStartError('[munari] SurfaceCanvas could not start WebGPU or its WebGL 2 fallback', { cause })
-  }
-  // A renderer without the prebuild still draws; its first mipmapped upload
-  // builds the pass with the blocking call instead.
-  await prebuildMipmapPasses(renderer).catch(reportError)
-  recordGrantedTextureLimit(renderer)
-  return renderer
-}
 
 // A replacement renderer lost sooner than this after it was created is not
 // replaced again, so a GPU that fails on every frame stops after one retry
@@ -473,6 +437,7 @@ export function SurfaceCanvas({
   shadows,
   lighting = 'studio',
   quality = 'high',
+  softwareRendering = 'page',
   ...canvasProps
 }: SurfaceCanvasProps) {
   const candidate = useMemo(() => createSurfaceHost(id), [id])
@@ -484,15 +449,21 @@ export function SurfaceCanvas({
   // render one commit through the previous id's host while state catches up.
   const host = mounted.candidate === candidate ? mounted.host : candidate
   const [rendererLost, setRendererLost] = useState(false)
+  const [skippedMode, setSkippedMode] = useState<SurfaceSoftwareRendering | null>(null)
+  const softwareSkipped = skippedMode === softwareRendering
   const [created, setCreated] = useState(false)
   const [displayScale, setDisplayScale] = useState(1)
   const nativeDpr=useSurfaceDevicePixelRatio()
   const requestedRenderScale = surfaceQualityRenderScale(quality)
   const drawingDpr = surfaceCanvasPixelRatio(dpr, nativeDpr, displayScale, requestedRenderScale ?? 1)
   const invalidQuality = requestedRenderScale === null ? JSON.stringify(quality) : null
+  const onSoftwareSkip = useCallback(() => setSkippedMode(softwareRendering), [softwareRendering])
   // A Canvas mount keeps the first renderer it resolves and ignores a later
   // `gl`, so a new renderer after a loss is a new Canvas mount.
-  const renderer = useMemo(() => createSurfaceRenderer(gl), [gl])
+  const renderer = useMemo(
+    () => createSurfaceRenderer(gl, softwareRendering, onSoftwareSkip),
+    [gl, softwareRendering, onSoftwareSkip],
+  )
   // Fiber sets PCFSoftShadowMap for any boolean, false included. Three then
   // warns on the first render and draws PCFShadowMap.
   const fiberShadows = useMemo(
@@ -505,7 +476,12 @@ export function SurfaceCanvas({
   const [rendererMount, setRendererMount] = useState(0)
   const replacement = useRef<{ readonly createdAt: number } | null>(null)
 
-  const drawReport = useCanvasLoading(id, created, rendererLost)
+  useEffect(() => {
+    host.setUnavailableReason(softwareSkipped ? SOFTWARE_RENDERING_SKIPPED_REASON : null)
+    return () => host.setUnavailableReason(null)
+  }, [host, softwareSkipped])
+
+  const drawReport = useCanvasLoading(id, created, rendererLost, softwareSkipped ? SOFTWARE_RENDERING_SKIPPED_REASON : null)
 
   useEffect(() => {
     const mount = mountSurfaceHost(candidate)
@@ -583,7 +559,7 @@ export function SurfaceCanvas({
     <>
       <SurfaceOutwardSources host={host} />
       <SurfaceHostScope host={host}>
-        <RendererStartBoundary key={rendererMount}>
+        <RendererStartBoundary key={`${rendererMount}-${softwareRendering}`}>
           <Canvas
             {...canvasProps}
             gl={renderer}

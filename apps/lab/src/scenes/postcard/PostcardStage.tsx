@@ -34,6 +34,7 @@ export function PostcardStage({ supported, reduced, effectsEnabled, flyer, viewp
     <div className="postcard-section">
       {supported && effectsEnabled && (
         <SurfaceCanvas
+          softwareRendering="allow"
           id={canvasId}
           pointerMode="surfaces"
           style={{

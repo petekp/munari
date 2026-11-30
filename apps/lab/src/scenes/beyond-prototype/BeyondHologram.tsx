@@ -496,6 +496,7 @@ export function BeyondHologram() {
 
         {supported && (
           <SurfaceCanvas
+            softwareRendering="allow"
             id={canvasId}
             frameloop="demand"
             pointerMode="surfaces"

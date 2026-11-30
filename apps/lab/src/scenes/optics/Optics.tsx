@@ -73,11 +73,18 @@ import {
   type LensValues,
 } from './opticsNodes'
 import {
+  BENCH,
   BENCH_H,
+  CRADLE_SNAP,
+  FOV,
+  FRAME,
+  HOLD_MS,
+  PAPER,
   RAIL_Y,
   SHEET,
   SPECIMENS,
   WORLD_RECTS,
+  clamp,
   worldCenter,
   worldRect,
   type Specimen,
@@ -86,18 +93,6 @@ import { AquaSheet, Calculator, Ledger, LcdPanel, LunaBar, SPECIMEN_FINISH, Type
 import { showChrome } from '../../bareMode'
 import './optics.css'
 
-const FOV = 42
-/** Drop an instrument this close to its cradle and it goes home. */
-const CRADLE_SNAP = 96
-/** How long a block keeps its tier after the glass leaves it. */
-const HOLD_MS = 500
-/** Bench colour, which is also what the glass sees past the sheet's edge. */
-const BENCH = '#17181b'
-const PAPER = '#f4f2ee'
-/** Width of the free sheet's frame, and of its corner grips. */
-const FRAME = 13
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
 const NO_HIT: THREE.Object3D['raycast'] = () => {}
 
 /** Where a ray crosses a plane of constant z. The only projection here. */
@@ -1021,6 +1016,7 @@ export function OpticsApp() {
   return (
     <div className="opt-page">
       <SurfaceCanvas
+        softwareRendering="allow"
         dpr={[1, 2]}
         gl={{ antialias: true }}
         lighting="none"

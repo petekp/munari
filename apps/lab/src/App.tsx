@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
-import { detectHtmlInCanvas, getGpuHostStats, paintStats, supportsCapture } from '@petepetrash/munari/gpu'
+import { captureEngine, getGpuHostStats, paintStats, supportsCapture } from '@petepetrash/munari/gpu'
 import { showChrome, showShell } from './bareMode'
 import { HomeApp } from './scenes/home/Home'
 import { SceneNav } from './components/SceneNav'
@@ -7,7 +7,7 @@ import { BROWSER_GUIDE, DEMOS, demoFor, type DemoId } from './components/sceneCa
 import { SceneBoundary } from './components/SceneBoundary'
 import { DemoFrame } from './components/DemoFrame'
 import { announcePageReady, revealSite } from './components/siteOpening'
-import { CAPTURE_MODE, sceneUrl } from './captureMode'
+import { sceneUrl } from './captureMode'
 import { DEMO_PAGES } from './demoPages'
 
 // Shared Three.js/R3F room stage and loader loaded lazily so `/gpu` pages fetch zero Three.js.
@@ -279,7 +279,7 @@ export default function App() {
       // The URL says what was asked for; this says what was installed.
       engine: () => {
         if (!supportsCapture()) return 'none'
-        return CAPTURE_MODE !== 'snapdom' && detectHtmlInCanvas().drawElementImage ? 'native' : 'snapdom'
+        return captureEngine().name === 'html-in-canvas' ? 'native' : 'snapdom'
       },
     }
   }, [])

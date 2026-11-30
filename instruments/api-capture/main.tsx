@@ -67,8 +67,8 @@ function App() {
     <ControlsApp/>
     {mounted&&<CaptureContent capture={handle} element={root} size={dimensions} live/>}
     <div style={{position:'fixed',left:16,bottom:12,zIndex:20000,display:'flex',gap:12,pointerEvents:'none'}}>
-      <div style={{width:160,height:100,background:'#ddd'}}><SurfaceCanvas id="proof-a" frameloop="demand" camera={{position:[0,0,2]}}><Reader name="a" capture={handle}/></SurfaceCanvas></div>
-      {second&&<div style={{width:160,height:100,background:'#ddd'}}><SurfaceCanvas id="proof-b" frameloop="demand" camera={{position:[0,0,2]}}><Reader name="b" capture={handle}/></SurfaceCanvas></div>}
+      <div style={{width:160,height:100,background:'#ddd'}}><SurfaceCanvas id="proof-a" frameloop="demand" softwareRendering="allow" camera={{position:[0,0,2]}}><Reader name="a" capture={handle}/></SurfaceCanvas></div>
+      {second&&<div style={{width:160,height:100,background:'#ddd'}}><SurfaceCanvas id="proof-b" frameloop="demand" softwareRendering="allow" camera={{position:[0,0,2]}}><Reader name="b" capture={handle}/></SurfaceCanvas></div>}
     </div>
   </>
 }

@@ -205,12 +205,13 @@ export function App() {
         id="main"
         frameloop="demand"
         pointerMode="surfaces"
+        softwareRendering="allow"
         lighting={{ key: keyLight }}
         style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}
       />
 
       <div style={{ position: 'relative', width: 80, height: 80, opacity: 0, pointerEvents: 'none' }}>
-        <SurfaceCanvas id="manual" frameloop="manual" style={{ width: 80, height: 80 }}>
+        <SurfaceCanvas id="manual" frameloop="manual" softwareRendering="allow" style={{ width: 80, height: 80 }}>
           <Surface
             inScene
             onFrame={(ctx) => {
@@ -309,7 +310,7 @@ export function App() {
   return (
     <main style={{ position: 'relative', minHeight: 400, padding: 32 }} data-finish={finishes['ceramic-celadon'].color} {...{ [SURFACE_ANCHOR_ATTRIBUTE]: 'root' }}>
       {supported && (
-        <SurfaceCanvas id={canvasId} pointerMode="surfaces" frameloop="demand" lighting={{ key: keyLight }} style={{ position: 'absolute', inset: 0 }}>
+        <SurfaceCanvas id={canvasId} pointerMode="surfaces" frameloop="demand" softwareRendering="allow" lighting={{ key: keyLight }} style={{ position: 'absolute', inset: 0 }}>
           <FocusOrbitRig home={{ position: [0, 0, 5], target: [0, 0, 0] }} />
           <SdfGlassPanel label="g" width={200} height={100} px={100} position={[0, 0, 0]} content={<div>glass</div>} />
         </SurfaceCanvas>
@@ -320,7 +321,7 @@ export function App() {
         </button>
       </Surface>
       <div style={{ display: 'none' }}>
-        <GpuCanvas id="coexist"><GpuSurface inScene={false}><div /></GpuSurface></GpuCanvas>
+        <GpuCanvas id="coexist" softwareRendering="allow"><GpuSurface inScene={false}><div /></GpuSurface></GpuCanvas>
       </div>
     </main>
   )
@@ -396,7 +397,7 @@ export function StrictProbe() {
   const target = createPageTarget()
   const lift = createLiftBehavior({})
   return (
-    <SurfaceCanvas lighting={{ key: light }}>
+    <SurfaceCanvas softwareRendering="allow" lighting={{ key: light }}>
       <Surface
         exclusive
         target={target}
@@ -462,7 +463,7 @@ export function App() {
           </button>
         </div>
       </Surface>
-      <SurfaceCanvas id="snap" frameloop="demand" pointerMode="surfaces" style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }} />
+      <SurfaceCanvas id="snap" frameloop="demand" pointerMode="surfaces" softwareRendering="allow" style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }} />
     </div>
   )
 }

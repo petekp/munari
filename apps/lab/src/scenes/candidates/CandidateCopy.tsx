@@ -158,6 +158,7 @@ export function CandidateCopy() {
     <div className="cand-page cand-page--center">
       {supported && (
         <SurfaceCanvas
+          softwareRendering="allow"
           id={CANVAS_ID}
           pointerMode="surfaces"
           frameloop="demand"

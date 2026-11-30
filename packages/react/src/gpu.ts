@@ -39,11 +39,11 @@ export {
 } from './gpu/host'
 export {
   supportsCapture,
-  supportsHardwareAcceleration,
   useCaptureSupport,
-  useHardwareAcceleration,
+  type SurfaceLiveFallback,
+  type SurfaceSoftwareRendering,
 } from './primitives/surface/surfaceSupport'
 export type { DeformedPoint, GpuGeometry, GpuMaterial, GpuMaterialFactory, GpuRenderer } from './gpu/webgpu'
 export { createSurfaceLight, type KeyLight, type LightPosition, type PointerKind, type SurfaceLight, type SurfaceLightOptions, type SurfaceLighting } from './primitives/surface/surfaceLight'
 export type { FinishValues, SurfaceDetailKind, SurfaceFinish } from './primitives/surface/surfaceFinish'
-export { detectHtmlInCanvas, paintStats, pixelGridSnap, type PixelGridInput, type PixelGridSnap } from '@munari/core'
+export { captureEngine, paintStats, pixelGridSnap, type PixelGridInput, type PixelGridSnap } from '@munari/core'

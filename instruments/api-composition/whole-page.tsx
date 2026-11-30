@@ -64,7 +64,7 @@ function App() {
     <aside className="capture-preview" style={{position:'fixed',right:20,top:20,width:240,background:'#222',padding:12}}>
       <button id="target-kind" onClick={() => setKind(value => value === 'html' ? 'body' : 'html')}>Capture {kind === 'html' ? 'body' : 'html'}</button>
       <p>{kind}: {status.status} {status.reason}</p>
-      <div style={{width:240,height:400}}><SurfaceCanvas id="whole-preview" frameloop="demand" camera={{position:[0,0,1]}}><Preview capture={capture}/></SurfaceCanvas></div>
+      <div style={{width:240,height:400}}><SurfaceCanvas id="whole-preview" frameloop="demand" softwareRendering="allow" camera={{position:[0,0,1]}}><Preview capture={capture}/></SurfaceCanvas></div>
     </aside>
   </>
 }

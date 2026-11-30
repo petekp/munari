@@ -416,7 +416,6 @@ export default defineManifestMaterial({ name: 'double-eotf', sampleViewFormat: '
       'createSurfaceLight',
       'supportsCapture',
       'useCaptureSupport',
-      'detectHtmlInCanvas',
       'paintStats',
       'requestGpuFrame',
       'getGpuHostStats',
