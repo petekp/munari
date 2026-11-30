@@ -29,7 +29,7 @@ const ROWS = 24
 const ROW_H = 160
 const GAP = 16
 const params = new URLSearchParams(window.location.search)
-const mode = params.get('mode') === 'fixed' ? 'fixed' : 'window'
+const mode = params.get('mode') ?? 'window'
 
 function Card({ index }: { readonly index: number }) {
   return (
@@ -85,6 +85,16 @@ function App() {
           style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}
         />
         <GridRows />
+      </div>
+    )
+  }
+
+  if (mode === 'nested') {
+    return (
+      <div data-scroll-root="" style={{ height: '100vh', overflow: 'auto', background: '#0b0d12', color: '#fff' }}>
+        <SurfaceCanvas id="scroll-sync" frameloop="demand" pointerMode="surfaces" softwareRendering="allow">
+          <GridRows />
+        </SurfaceCanvas>
       </div>
     )
   }

@@ -2,7 +2,8 @@
 // sleeps it only past a wider band (two-band hysteresis), so an offscreen grid
 // holds bounded GPU memory with no pop-in and no thrash when scrolling reverses.
 //
-// The law: the bands come from `overscan.ts` (decisions.md #86).
+// The law: the bands come from `overscan.ts` (decisions.md #86), and they
+// widen every scroll container between a Surface and the viewport.
 //
 // Ownership: `@petepetrash/munari/gpu` (`gpuEngine` constructs one tracker per
 // `GpuHost`; `host.ts` and `Surface.tsx` drive residency through it).
@@ -17,6 +18,19 @@ export interface ProximityTracker {
 interface WatchedEntry {
   readonly onChange: (near: boolean) => void
   resident: boolean
+}
+
+// `rootMargin` widens only the root's box. A nested `overflow` scroller still
+// clips its children at its own edge, so its Surfaces woke only once visible
+// and slept as soon as they left it: 56 bare-DOM frames and 6 reversal
+// transitions in gate:gpu-scroll-sync's nested mode (m2, Chrome, 2026-11-30).
+// `scrollMargin` widens every scroll container's clip, the document's
+// included, so it carries the band alone: passing both doubled it to 1280 px
+// in a page-scrolled layout (Chrome 159, m2, 2026-11-30). A browser without
+// `scrollMargin` keeps `rootMargin` and the late wake in nested scrollers.
+function bandOptions(px: number): IntersectionObserverInit & { readonly scrollMargin?: string } {
+  const band = `${px}px ${px}px ${px}px ${px}px`
+  return 'scrollMargin' in IntersectionObserver.prototype ? { scrollMargin: band } : { rootMargin: band }
 }
 
 function isUsableEntry(entry: IntersectionObserverEntry): boolean {
@@ -50,7 +64,7 @@ export function createProximityTracker(overscan: number): ProximityTracker {
         }
       }
     },
-    { rootMargin: `${wake}px ${wake}px ${wake}px ${wake}px` },
+    bandOptions(wake),
   )
 
   const keepIo = new IntersectionObserver(
@@ -64,7 +78,7 @@ export function createProximityTracker(overscan: number): ProximityTracker {
         }
       }
     },
-    { rootMargin: `${keep}px ${keep}px ${keep}px ${keep}px` },
+    bandOptions(keep),
   )
 
   return {

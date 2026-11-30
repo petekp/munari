@@ -1,6 +1,8 @@
 // Chrome CDP scroll-sync gate — verifies compositor-locked WebGPU canvas
 // windowing (`?mode=window`) stays within 3px of DOM across fast wheel scroll
 // and re-anchoring, while fixed-canvas mode (`?mode=fixed`) fails the check.
+// `?mode=nested` puts the same grid in an `overflow: auto` scroller, where
+// residency must still wake Surfaces before they enter view (decisions.md #86).
 
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
@@ -175,8 +177,9 @@ async function runMode(browser, baseUrl, mode) {
     const r = c.getBoundingClientRect()
     window.__scrollProbeWatch.running = false
     const stats = window.__scrollProbeStats()
+    const scroller = document.querySelector('[data-scroll-root]')
     return {
-      scrollY: window.scrollY,
+      scrollY: scroller ? scroller.scrollTop : window.scrollY,
       canvasHeight: r.height,
       transform: c.style.transform,
       barePopInFrames: window.__scrollProbeWatch.barePopInFrames,
@@ -311,13 +314,26 @@ try {
   )
   assert.ok(windowed.minMatched >= 3, `window mode lost cards mid-scroll: minMatched=${windowed.minMatched}`)
 
+  const nested = await runMode(browser, baseUrl, 'nested')
+  assert.ok(
+    nested.initialActiveSources >= 4 && nested.initialActiveSources < 24,
+    `nested mode did not hibernate far-offscreen cards: initialActiveSources=${nested.initialActiveSources}`,
+  )
+  assert.equal(nested.barePopInFrames, 0, `nested mode popped in bare DOM: barePopInFrames=${nested.barePopInFrames}`)
+  assert.equal(
+    nested.reversalTransitions,
+    0,
+    `nested mode thrashed sources on reversal: reversalTransitions=${nested.reversalTransitions}`,
+  )
+  assert.ok(nested.maxLagPx <= MAX_WINDOW_LAG_PX, `nested mode lag ${nested.maxLagPx}px exceeded ${MAX_WINDOW_LAG_PX}px`)
+
   const fixed = await runMode(browser, baseUrl, 'fixed')
   assert.ok(
     fixed.maxLagPx >= MIN_FAULT_LAG_PX && fixed.maxLagPx > windowed.maxLagPx + 4,
     `deliberate fault check failed: fixed lag ${fixed.maxLagPx}px vs window ${windowed.maxLagPx}px`,
   )
 
-  console.log(JSON.stringify({ gate: 'gpu-scroll-sync', windowed, fixed }, null, 2))
+  console.log(JSON.stringify({ gate: 'gpu-scroll-sync', windowed, nested, fixed }, null, 2))
 } finally {
   await browser.close()
   await server.close()

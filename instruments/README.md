@@ -739,6 +739,11 @@ time, memory, or a lit material's encoded view. Without HTML-in-canvas it
 measures snapDOM only and warns; `STRICT_CAPABILITY=1` makes that a failure.
 `TEXTURE_UPLOADS_OUTPUT` selects where results are saved.
 
+## gpu-scroll-sync
+
+Local gate: `/gpu` scroll windowing and residency (decisions.md #86).
+`npm run gate:gpu-scroll-sync`. Its [guide](gpu-scroll-sync/README.md) lists the checks.
+
 ## degraded
 
 CI gate: every lab gesture in a browser with no origin trial.
@@ -822,10 +827,6 @@ After return and cleanup, the custom child's frame subscription must stop. A
 static scene hold must let the demand renderer become idle while its presenter
 remains mounted. Native-versus-relayed delivery is measured by the separate
 native-pointer gate, not inferred from two supposed React instances.
-
-The original 2026-08-19 failure involved two copies and routed 3/3 preparation
-clicks to the hidden one. That is historical context; this fixture now checks
-the retained-content API.
 
 ## native-pointer
 
