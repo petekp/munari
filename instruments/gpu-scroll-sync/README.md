@@ -35,3 +35,15 @@ interleaved nested recordings, DSF 1 skipped 1 of 100 and DSF 2 skipped 2 of
 50 (2026-12-01). The two DSF 2 skips came 17 s apart, so they may be one
 cluster. The difference is not significant (Fisher exact, two-sided p = 0.26),
 so the gate still records at DSF 2.
+
+A spike recorded this gate with Chrome's BeginFrame control (2026-12-01). It ran
+chrome-headless-shell with `--enable-begin-frame-control`, sent three
+BeginFrames per wheel step, and took a screenshot with each one. The page clock
+advances once per BeginFrame, so a recording can skip a page frame only if a
+BeginFrame returns no screenshot. On the hosted runner, headless shell 158
+returned all 8,056 screenshots of 106 recordings. In the same job, 1 of 20
+screencast recordings in the runner's Chrome skipped a page frame. Window and
+nested measured 0 px, and the fixed-canvas fault measured 66 px. With one
+BeginFrame per wheel step, the fault measured 0 px, so the pacing decides
+whether the gate can see a lag. Chrome 159 refused BeginFrame control on macOS.
+The gate still records with the screencast.
