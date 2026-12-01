@@ -26,6 +26,6 @@ IntersectionObserver `scrollMargin`. It runs on Chrome only.
 
 CI runs it in the `gpu-gates` job, where Chrome renders in software at about
 10 page frames a second. There a page frame sometimes stays on screen for less
-than 40 ms, and the screencast misses it: 3 of 95 nested recordings and 0 of
+than 40 ms, and the screencast misses it: 4 of 119 nested recordings and 0 of
 15 window recordings skipped one frame (2026-12-01). A recording that skips a
 page frame is retried on a fresh page, up to 3 attempts per layout.
