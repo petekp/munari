@@ -155,7 +155,11 @@ async function checkFinishDemo(browser, baseUrl) {
     await page.mouse.move(bagPt.x, bagPt.y)
     await sleep(40)
     await page.mouse.click(bagPt.x, bagPt.y)
-    await sleep(150)
+    await page
+      .waitForFunction(() => document.querySelector('[data-context="product"] button')?.textContent?.trim() === 'In bag: 1', {
+        timeout: 5_000,
+      })
+      .catch(() => undefined)
     const bagText = await page.$eval('[data-context="product"] button', (el) => el.textContent?.trim())
     assert.equal(bagText, 'In bag: 1', `Product click missed retained handler: ${bagText}`)
 
@@ -328,8 +332,10 @@ async function checkGenieAndRealHover(browser, baseUrl) {
     await page.mouse.down()
     await page.mouse.move(glassPt.x - 50, glassPt.y, { steps: 5 })
     await page.mouse.up()
-    await sleep(120)
-    const rendersAfterDrag = await page.evaluate(() => window.__gpuStudio.stats().renderCount)
+    const rendersAfterDrag = await page
+      .waitForFunction((before) => window.__gpuStudio.stats().renderCount > before && window.__gpuStudio.stats().renderCount, { timeout: 5_000 }, rendersBeforeDrag)
+      .then((handle) => handle.jsonValue())
+      .catch(() => rendersBeforeDrag)
     assert.ok(rendersAfterDrag > rendersBeforeDrag, 'Glass card drag did not drive GPU renders')
 
     assert.deepEqual(threeUrls, [], `gpu-studio unexpectedly requested Three.js modules: ${threeUrls.join(', ')}`)
@@ -349,13 +355,21 @@ async function checkFlightLandingAndIdle(browser, baseUrl) {
     // Landing must descend smoothly while staying in 'scene', before settling into 'page'.
     const beforeLand = await page.evaluate(() => window.__gpuStudio.stats().renderCount)
     await page.click('[data-testid="flight-toggle"]')
-    await sleep(90)
-    const midLand = await page.evaluate(() => ({
-      presentation: window.__gpuStudio.presentation(),
-      renderCount: window.__gpuStudio.stats().renderCount,
-    }))
-    assert.equal(midLand.presentation, 'scene', 'Flight snapped straight to page instead of descending smoothly')
+    // The first sample that shows either a new render or the finished landing. A landing that renders no
+    // transition frames reaches 'page' with the render count unchanged, and a snap shows 'page' at its first render.
+    const midLand = await page
+      .waitForFunction(
+        (before) => {
+          const presentation = window.__gpuStudio?.presentation()
+          const renderCount = window.__gpuStudio?.stats().renderCount ?? before
+          return (renderCount > before || presentation === 'page') && { presentation, renderCount }
+        },
+        { timeout: 10_000 },
+        beforeLand,
+      )
+      .then((handle) => handle.jsonValue())
     assert.ok(midLand.renderCount > beforeLand, 'Flight landing did not render transition frames')
+    assert.equal(midLand.presentation, 'scene', 'Flight snapped straight to page instead of descending smoothly')
 
     await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'page', { timeout: 10_000 })
 

@@ -28,8 +28,8 @@ const NATIVE_DEADLINE_MS = 4000, NATIVE_SLACK_MS = 250
 // postcard-mobile counted a frame drawn before ready as after it, 2 runs in 4).
 const STAMP_BITS = 12, STAMP_CELL = 4
 const scenes = {
-  light: {entry: 'Light', boxes: ['heading']},
-  postcard: {entry: 'Postcard', boxes: ['card']},
+  light: {entry: 'src/scenes/light/Light.tsx', boxes: ['heading']},
+  postcard: {entry: 'src/scenes/postcard/Postcard.tsx', boxes: ['card']},
 }
 const cases = [
   {name: 'light-desktop', scene: 'light'},
@@ -48,12 +48,12 @@ const selected = process.env.STARTUP_CASES?.split(',').map(name=>name.trim())
 if(selected)assert.ok(selected.length>0&&selected.every(name=>cases.some(scenario=>scenario.name===name)),'STARTUP_CASES must name existing cases')
 
 await mkdir(output, {recursive: true})
-await build({root, logLevel: 'warn'})
+await build({root, logLevel: 'warn', build: {manifest: true}})
 const server = await preview({root, logLevel: 'warn', preview: {host: '127.0.0.1', port: 0}})
 const url = `http://127.0.0.1:${server.httpServer.address().port}`
-const appSource=await readFile(path.join(root,'src/App.tsx'),'utf8')
-const sceneChunks=[...new Set([...appSource.matchAll(/import\(['"]\.\/scenes\/([^'"]+)['"]\)/g)].map(match=>path.basename(match[1])))]
-assert.ok(Object.values(scenes).every(scene=>sceneChunks.includes(scene.entry)),'The probe must discover the scene entries before checking their requests')
+const manifest=JSON.parse(await readFile(path.join(root,'dist/.vite/manifest.json'),'utf8'))
+const sceneChunks=Object.entries(manifest).filter(([source,chunk])=>chunk.isDynamicEntry&&source.startsWith('src/scenes/')).map(([source,chunk])=>({source,file:'/'+chunk.file}))
+assert.ok(Object.values(scenes).every(scene=>sceneChunks.some(chunk=>chunk.source===scene.entry)),'The probe must discover the scene entries before checking their requests')
 const results = []
 let browser
 
@@ -86,8 +86,8 @@ function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWork
   assert.equal(content.capture, capture)
   assert.equal(content.lit, gpu && !stalledWorker)
   assert.equal(content.overflow, false)
-  const others = sceneChunks.filter(name => name !== scenes[scene].entry)
-  assert.ok(!scripts.some(script => others.some(name=>script.startsWith(`/assets/${name}-`))), `${scene} must not fetch other demos`)
+  const others = sceneChunks.filter(chunk => chunk.source !== scenes[scene].entry)
+  assert.ok(!scripts.some(script => others.some(chunk=>script===chunk.file)), `${scene} must not fetch other demos`)
   assertControls(controls, states, announced, {scene, early, stalledWorker, fontDelay, brokenFonts, hiddenMs})
   if (!gpu || stalledWorker) {
     if (scene === 'light') assert.notEqual(content.colour, 'rgba(0, 0, 0, 0)', 'Native headline ink must be visible')
