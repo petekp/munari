@@ -159,7 +159,7 @@ async function runMode(browser, baseUrl, mode) {
     }
   })
 
-  const rec = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1 })
+  const rec = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1, maxWidth: 1280, maxHeight: 800 })
   await rec.start()
   const pageFrameNow = () => page.evaluate(() => window.__screencastClock.current())
   await page.waitForFunction(() => window.__screencastClock.current() !== null)
