@@ -29,3 +29,9 @@ CI runs it in the `gpu-gates` job, where Chrome renders in software at about
 of 143 nested recordings and 0 of 15 window recordings skipped one
 (2026-12-01). A recording that skips a page frame is retried on a fresh page,
 up to 3 attempts per layout.
+
+Recording at device scale factor 1 did not stop the skips. In one CI run of
+interleaved nested recordings, DSF 1 skipped 1 of 100 and DSF 2 skipped 2 of
+50 (2026-12-01). The two DSF 2 skips came 17 s apart, so they may be one
+cluster. The difference is not significant (Fisher exact, two-sided p = 0.26),
+so the gate still records at DSF 2.
