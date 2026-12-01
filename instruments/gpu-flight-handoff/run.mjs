@@ -9,7 +9,7 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { MAX_SHADOW_SWAP_DELTA, verifyCrumpleShadow, verifyHandoffSequence } from './flightHandoffScore.ts'
+import { MAX_SHADOW_SWAP_DELTA, verifyCrumpleShadow, verifyHandoffSequence, verifyLandingSwap } from './flightHandoffScore.ts'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -229,6 +229,37 @@ async function runMode(browser, baseUrl, mode, query) {
   })
   const recLand = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1 })
   await recLand.start()
+  // Who painted the card in each page frame. A ResizeObserver callback runs after
+  // every animation-frame callback of its frame, so it sees the clock number and
+  // the slot visibility that frame paints, whatever order the callbacks ran in.
+  await page.evaluate(() => {
+    const pageSlot = document.querySelector('.l14-slot [data-gpu-page-slot]')
+    const clock = window.__screencastClock
+    if (!pageSlot || !clock) throw new Error('Landing presenter log needs the page slot and the screencast clock')
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:fixed;left:1px;top:0;width:1px;height:1px;pointer-events:none'
+    document.body.append(probe)
+    const presenters = []
+    let raf = 0
+    const ro = new ResizeObserver(() => {
+      const frame = clock.current()
+      if (frame !== null) presenters.push([frame, pageSlot.style.visibility === 'hidden' ? 'canvas' : 'page'])
+    })
+    ro.observe(probe)
+    const grow = () => {
+      probe.style.width = probe.style.width === '1px' ? '2px' : '1px'
+      raf = requestAnimationFrame(grow)
+    }
+    raf = requestAnimationFrame(grow)
+    window.__landPresenters = {
+      stop() {
+        cancelAnimationFrame(raf)
+        ro.disconnect()
+        probe.remove()
+        return presenters
+      },
+    }
+  })
   await page.mouse.up()
   await page.waitForFunction(
     () => Boolean(window.__landSwapAt) && (window.__munari?.gpuStats?.('flight')?.workClaims ?? 1) === 0,
@@ -237,19 +268,17 @@ async function runMode(browser, baseUrl, mode, query) {
   const landSwapAt = await page.evaluate(() => window.__landSwapAt || (performance.timeOrigin + performance.now()))
   await sleep(80)
   const landCapture = await recLand.stop({ through: landSwapAt + 80, timeoutMs: 2000 })
+  const landPresenters = new Map(await page.evaluate(() => window.__landPresenters.stop()))
   assert.equal(landCapture.collectionEnd.reached, true, `${mode}: land screencast did not reach landing timestamp`)
   const landScore = await scoreScreencast(page, landCapture, {
     context: { cardRect: geom.cardRect, shadowRect: geom.shadowRect },
     createScorer: createFlightRectScorer,
   })
   await recLand.dispose()
-  assert.ok(landScore.summary.length >= 3, `${mode}: expected >= 3 landing frames, got ${landScore.summary.length}`)
-  const firstLandSwapIdx = landScore.rows.findIndex((r) => r.t >= landSwapAt)
-  const tailStart = firstLandSwapIdx > 0 ? firstLandSwapIdx - 1 : Math.max(0, firstLandSwapIdx)
-  const tailFrames = landScore.rows.slice(tailStart).filter((r) => r.value).map((r) => r.value)
-  assert.ok(tailFrames.length >= 2, `${mode}: expected >= 2 landing tail frames, got ${tailFrames.length}`)
-  const tailVerdict = verifyHandoffSequence(tailFrames, baseCardLuma, baseShadowLuma, tailFrames.length)
-  assert.ok(tailVerdict.ok, `${mode} landing handoff check failed: ${tailVerdict.reason}`)
+  const landFrames = landScore.rows.map((r) => ({ ...r.value, pageFrame: r.pageFrame }))
+  const landVerdict = verifyLandingSwap(landFrames, landPresenters, baseCardLuma, baseShadowLuma)
+  console.log(JSON.stringify({ gate: 'gpu-flight-handoff', mode, landing: landVerdict, baseShadowLuma: Number(baseShadowLuma.toFixed(2)) }))
+  assert.ok(landVerdict.ok, `${mode} landing handoff check failed: ${landVerdict.reason}`)
 
   // Focus, input value, and lazy source teardown must survive liftoff + landing.
   const postLand = await page.evaluate((sel) => {
@@ -360,8 +389,9 @@ async function runMode(browser, baseUrl, mode, query) {
     landFrames: landScore.summary.length,
     z0ShadowDelta: Number(z0ShadowDelta.toFixed(2)),
     maxLiftShadowDelta: Number(maxLiftShadowDelta.toFixed(2)),
-    maxLandBlankDrop: tailVerdict.maxBlankDrop,
-    maxLandTailShadowDelta: tailVerdict.maxShadowDelta,
+    landSwapStep: landVerdict.swapStep,
+    maxLandPostSwapShadowDelta: landVerdict.maxPostSwapShadowDelta,
+    maxLandBlankDrop: landVerdict.maxBlankDrop,
     crumpleVerdict,
     postLand,
   }

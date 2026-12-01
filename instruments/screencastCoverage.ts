@@ -24,6 +24,8 @@ export class IncompleteScreencastError extends Error {
 
 export interface ScreencastClockScope {
   read(context: CanvasRenderingContext2D, scaleX: number, scaleY: number): number | null
+  /** The page frame the strip shows now, or null before its first frame. */
+  current(): number | null
   dispose(): void
 }
 
@@ -92,6 +94,7 @@ export function installScreencastClock(): ScreencastClockScope {
   }
   const scope: ScreencastClockScope = {
     read,
+    current: () => (frame === 0 ? null : frame),
     dispose() {
       if (disposed) return
       disposed = true
