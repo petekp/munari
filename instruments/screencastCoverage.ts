@@ -182,6 +182,17 @@ export function requirePageFrameSpan(
   requireConsecutivePageFrames(shownFrames.slice(first, last + 1))
 }
 
+// A recording begins at its first image that shows its own clock. Images before
+// it were composited before the recording started and show no frame of this
+// clock. Returns how many leading images to drop: 0 when the recording never
+// shows its clock, so the gate that judges it fails instead of seeing no images.
+// An unreadable image after the first readable one is not a leftover, and the
+// coverage laws below still refuse it.
+export function leadingLeftoverCount(shownFrames: readonly (number | null)[]): number {
+  const first = shownFrames.findIndex((shown) => shown !== null)
+  return first < 0 ? 0 : first
+}
+
 // The coverage law for a span chosen by image order instead of time: the page
 // frames the images show, in recording order, leave no gap.
 export function requireConsecutivePageFrames(shownFrames: readonly (number | null)[]): void {

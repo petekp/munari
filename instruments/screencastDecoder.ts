@@ -2,7 +2,7 @@
 // Runs inside the page: createBrowserDecoder is serialized, and must not read
 // module scope. The recorder uses it to find a page-frame endpoint, and the
 // scorer to read every image it judges.
-import type { ScreencastEncoding } from './screencastRecording.ts'
+import type { ScreencastEncoding } from './screencastCapture.ts'
 
 export interface DecodedImage {
   ctx: CanvasRenderingContext2D

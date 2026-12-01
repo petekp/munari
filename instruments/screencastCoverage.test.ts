@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { IncompleteScreencastError, requirePageFrameCoverage, requirePageFrameSpan } from './screencastCoverage'
+import { IncompleteScreencastError, leadingLeftoverCount, requireConsecutivePageFrames, requirePageFrameCoverage, requirePageFrameSpan } from './screencastCoverage'
 
 // Each pair is [time in ms, page frame shown].
 const frames = (rows: [number, number | null][]) => rows.map(([t, pageFrame]) => ({ t, pageFrame }))
@@ -77,5 +77,29 @@ describe('the page frames a recording needs between two named page frames', () =
     const unreadable = () => requirePageFrameSpan([3, 4, null, 6, 7], 4, 7)
     expect(unreadable).toThrow('no readable page frame')
     expect(unreadable).not.toThrow(IncompleteScreencastError)
+  })
+})
+
+describe('a recording begins at its first image that shows its own clock', () => {
+  const trimmed = (rows: [number, number | null][]) => frames(rows).slice(leadingLeftoverCount(rows.map(([, shown]) => shown)))
+
+  it('lets leading leftovers inside the interval pass once they are dropped', () => {
+    const rows: [number, number | null][] = [[-40, null], [-25, null], [-8, null], [8, 1], [24, 2], [40, 3]]
+    expect(() => requirePageFrameCoverage(frames(rows), 0, 30)).toThrow('no readable page frame')
+    expect(() => requirePageFrameCoverage(trimmed(rows), 0, 30)).not.toThrow()
+  })
+
+  it('still refuses an unreadable image between readable ones', () => {
+    const rows: [number, number | null][] = [[-40, null], [-8, 1], [8, null], [24, 3], [40, 4]]
+    expect(() => requirePageFrameCoverage(trimmed(rows), -10, 30)).toThrow('no readable page frame')
+  })
+
+  it('drops nothing when the first image is readable', () => {
+    expect(leadingLeftoverCount([1, null, 3])).toBe(0)
+  })
+
+  it('drops nothing when no image shows the clock, so the gate fails', () => {
+    expect(leadingLeftoverCount([null, null])).toBe(0)
+    expect(() => requireConsecutivePageFrames([null, null])).toThrow('no readable page frame')
   })
 })

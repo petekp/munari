@@ -24,6 +24,15 @@ wrote, and reads any lower number as unreadable. A recording's first image can
 still show the previous recording's strip, and this keeps its number from naming
 a frame of the new clock.
 
+A recording starts at its first image that shows its own clock. Chrome can
+deliver images composited before the start call; on hosted runners about 3 in 4
+recordings began with one, 7 to 47 ms after start returned. At stop the recorder
+drops every image before the first one that reads a frame of its clock, and
+reports the count as `diagnostics.leftoverImages`. Original indices of the
+retained images do not change. A recording that never shows its clock keeps all
+its images, and its gate fails. An unreadable image after the first readable one
+is kept, and the coverage laws refuse it.
+
 A collection-tail timeout returns partial images and diagnostics. Acceptance
 still depends on the gate's required interval. Known case failures and instrument
 errors remain terminal; a tail timeout cannot erase them or invalidate an already
