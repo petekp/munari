@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { cpus, tmpdir } from 'node:os'
+import { requireChrome } from '../findChrome.mjs'
 
 const root = process.env.MUNARI_ROOT ?? path.resolve(import.meta.dirname, '../..')
 const require = createRequire(path.join(root, 'package.json'))
@@ -33,9 +34,7 @@ const replace = (source,marker,next) => {
   return source.replace(marker,next)
 }
 const observerModule = `
-import {InspectorBase} from 'three/webgpu'
-import { requireChrome } from '../findChrome.mjs'
-let renderer, current=null, active=false, rows=[], nextId=0, resolving=false, pending=[], errors=[], controls={mode:'baseline'}, frozen=null, captureRequest=null, captureFrames=0
+import {InspectorBase} from 'three/webgpu'let renderer, current=null, active=false, rows=[], nextId=0, resolving=false, pending=[], errors=[], controls={mode:'baseline'}, frozen=null, captureRequest=null, captureFrames=0
 class GlassInspector extends InspectorBase {
   beginRender(uid,scene,camera,target) {
     if (!current) return

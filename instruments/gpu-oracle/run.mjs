@@ -8,6 +8,7 @@ import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -40,8 +41,6 @@ const ORACLE_HTML = `<!doctype html>
 import { createGpuRenderer, createPlaneGeometry, resolveFrameContext } from '/@fs/${repoRoot}/packages/react/src/gpu/webgpu.ts'
 import { createManifestMaterial, unlitSurfaceManifest } from '/@fs/${repoRoot}/packages/react/src/gpu/manifest.ts'
 import { mat4FromPositionEulerScale, mat4Multiply, mat4PerspectiveZeroToOne } from '/@fs/${repoRoot}/packages/react/src/gpu/math.ts'
-import { findChrome } from '../findChrome.mjs'
-
 const canvas = document.getElementById('oracle-canvas')
 const renderer = await createGpuRenderer(canvas)
 renderer.resize(256, 256)
