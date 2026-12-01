@@ -23,16 +23,22 @@
 // a required presenter so preparation can be observed without racing a crossing. This
 // scene crosses in about three frames, which is too fast to tell "never
 // swapped" from "swapped once the scene took over".
+//
+// The gate also requires the sheet to show the window as it was at minimize.
+// A swatch added just before each minimize must be in the sheet images that
+// cover the desk, or the dock held a picture the page stopped updating
+// (sheetFreshness.mjs).
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { IncompleteScreencastError, requirePageFrameCoverage } from '../screencastCoverage.ts'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { findChrome } from '../findChrome.mjs'
+import { coverageGap } from './arrivalCoverage.mjs'
+import { addSwatch, createDeskScorer, judgeSheetFreshness, readTakeoverFrame, watchTakeoverFrame } from './sheetFreshness.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -207,7 +213,11 @@ try {
 
     // One minimize and one recorded restore. `control` shows the picture at
     // the press; the pixel scoring is the same either way.
+    let restoreNumber = 0
     const restore = async (control) => {
+      // The content changes just before the minimize, so the picture the dock holds is one
+      // the page has to have brought up to date.
+      const swatch = await addSwatch(page, WIN, restoreNumber++)
       // Minimize first, so the window is in its bay to be restored from.
       const minimizeWatch = page.evaluate(() => window.__flash.watch(20))
       await press(`.gen-slot[data-win="${WIN}"] .gen-lamp[data-role="minimize"]`)
@@ -225,6 +235,7 @@ try {
       // every later frame is differenced against.
       await sleep(250)
       const restoreWatch = page.evaluate(() => window.__flash.watch(45))
+      await watchTakeoverFrame(page, WIN)
       const pressedAt = await press(`.gen-tile[data-win="${WIN}"]`, control)
       await restoreWatch
       await page.waitForFunction(
@@ -245,39 +256,12 @@ try {
         recordingScore = await scoreScreencast(page, capture, {
           reference: { kind: 'recorded', index: referenceFrame.index },
           selectedIndices: [referenceFrame.index, ...afterPress.map(frame => frame.index)],
-          context: setup.desk,
-          createScorer(referenceImage, desk) {
-            const crop = (image) => {
-              const sx = image.width / window.innerWidth
-              const sy = image.height / window.innerHeight
-              return image.ctx.getImageData(
-                Math.round(desk.left * sx),
-                Math.round(desk.top * sy),
-                Math.round(desk.width * sx),
-                Math.round(desk.height * sy),
-              ).data
-            }
-            const reference = crop(referenceImage)
-            return {
-              inspect(image) {
-                const pixels = crop(image)
-                let changed = 0
-                for (let i = 0; i < pixels.length; i += 4) {
-                  const delta =
-                    Math.abs(pixels[i] - reference[i]) +
-                    Math.abs(pixels[i + 1] - reference[i + 1]) +
-                    Math.abs(pixels[i + 2] - reference[i + 2])
-                  if (delta > 30) changed++
-                }
-                return { pct: (100 * changed) / (pixels.length / 4) }
-              },
-              summarize: () => null,
-            }
-          },
+          context: { ...setup.desk, swatch },
+          createScorer: createDeskScorer,
         })
       }
       const recorded = recordingScore?.rows.map(row => ({
-        index: row.index, t: row.t, pageFrame: row.pageFrame, pct: row.value.pct,
+        index: row.index, t: row.t, pageFrame: row.pageFrame, pct: row.value.pct, swatch: row.value.swatch,
       })) ?? []
       const rides = [...minimizeSamples, ...restoreSamples].filter((sample) => sample.riding).length
 
@@ -295,20 +279,14 @@ try {
           flash: judged.slice(0, lastHidden < 0 ? judged.length : lastHidden + 1).filter(shows).length,
           sheetAt: arrival ? Math.round(arrival.t - pressedAt) : null,
           frames: frames.length,
+          freshness: arrival ? judgeSheetFreshness(recorded, arrival, await readTakeoverFrame(page)) : null,
         }
         unverified = null
         if (arrival && (control || (scored.flash === 0 && rides === 0 && pageErrors.length === 0))) {
           const observed = recorded.slice(0, recorded.indexOf(arrival) + 1)
-          const base = observed[0].pageFrame ?? 0
           pageFrames = new Set(observed.map((frame) => frame.pageFrame)).size
-          try {
-            requirePageFrameCoverage(recorded, pressedAt, arrival.t)
-          } catch (error) {
-            if (!(error instanceof IncompleteScreencastError)) throw error
-            // Each entry is the image's time after the press and the page frame it shows.
-            const shown = observed.map((frame) => `${Math.round(frame.t - pressedAt)}ms:${frame.pageFrame === null ? '?' : frame.pageFrame - base}`)
-            unverified = `${error.message} [${shown.join(' ')}]`
-          }
+          unverified = coverageGap(recorded, observed, pressedAt, arrival)
+          if (unverified === null && scored.freshness?.state === 'unverified') unverified = scored.freshness.reason
         }
       }
       return {
@@ -352,7 +330,7 @@ try {
       const { scored, unverified, ...observed } = await restore(false)
       // Observed faults fail even in an incomplete recording. Only missing
       // evidence is retried, and every required round still needs full coverage.
-      const failed = observed.rides > 0 || (scored && (scored.flash > 0 || scored.sheetAt === null))
+      const failed = observed.rides > 0 || (scored && (scored.flash > 0 || scored.sheetAt === null || scored.freshness?.state === 'stale'))
       if (failed || pageErrors.length) {
         problems.push(`${setup.engine}: attempt ${attempt + 1}: observed restore failure ${JSON.stringify({ ...scored, rides: observed.rides, pageErrors })}`)
         break
@@ -370,7 +348,7 @@ try {
     console.log(`\n  ${setup.engine} · ${rounds.length} verified restores / ${attempts} attempts · ${CAPTURE_FORMAT} · cpu /${SLOWCPU}`)
     for (const round of rounds)
       console.log(
-        `    flash frames ${round.flash}  swapped samples minimize ${round.minimizeSwaps} / restore ${round.restoreSwaps}  rides ${round.rides}  sheet at desk ${round.sheetAt ?? 'never'}ms  (${round.pageFrames} page frames before arrival, ${round.frames} recorded images)`,
+        `    flash frames ${round.flash}  swapped samples minimize ${round.minimizeSwaps} / restore ${round.restoreSwaps}  rides ${round.rides}  sheet at desk ${round.sheetAt ?? 'never'}ms  swatch ${JSON.stringify(round.freshness)}  (${round.pageFrames} page frames before arrival, ${round.frames} recorded images)`,
         `recording ${JSON.stringify(round.recording)}`,
       )
 

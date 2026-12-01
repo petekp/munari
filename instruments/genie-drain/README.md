@@ -127,6 +127,19 @@ incomplete coverage is retried; an observed flash, missing arrival, native
 ride, or page error fails immediately.
 This is a bounded sample of verified trials, not a claim about discarded trials.
 
+Each restore also checks that the sheet shows the window as it was when it was
+minimized. Just before each minimize the gate paints a colored swatch in the
+window's body, a different color from the one before. Every recorded sheet
+image that covers 95% of the desk must hold at least half of the swatch pixels
+that the page window holds once it takes over. The sheet is warped in flight,
+so earlier images are not judged: the funnel's wide top reaches the desk first,
+and the swatch has only about 1,000 pixels one image after arrival, against
+9,100 or more from 96% coverage. The page window takes over at the first page
+frame where `data-away` is no longer `true`, read from the recording's page
+frame clock. A picture the page stopped updating shows no swatch, and the
+check fails it. A sheet that is stale only until it covers 95% of the desk is
+not seen. `sheetFreshness.mjs` holds the judgment and its unit test.
+
 Each engine starts with a control. It shows a picture of the window at the
 desk for one page frame at the press, then restores as usual. The ordinary
 pixel scoring must count that frame as a flash within three recordings. A
