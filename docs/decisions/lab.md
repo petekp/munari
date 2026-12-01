@@ -36,7 +36,7 @@ The lamp follows the enclosing visual viewport and its zoom. It renders only the
 
 ## #56 — The headline demonstrates HTML, 3D and shaders
 
-The visible heading shows `<html>` in native monospace, `3D` as beveled Archivo geometry and `Shaders` through a thin-film shader. The accessible heading keeps the exact tagline. Native text owns layout and selection. One transparent canvas beneath it draws the two enhanced words from the masthead's existing frame and sits behind the postcard. Each text run supplies its own font, spacing and baseline to the shadow mask.
+The visible heading shows `<html>` in native monospace, `3D` as beveled Archivo geometry and `Shaders` through a thin-film shader. The accessible heading keeps the exact tagline. Native text owns layout and selection. One transparent canvas beneath it draws the two enhanced words from the masthead's existing frame and sits behind the postcard. Each text run supplies its own font, spacing, optical size and baseline to the shadow mask, which draws on a canvas attached to the document because canvas text reads optical size from its element's style (`probe:ink-masks`).
 
 Native text stays until the enhanced frame is ready and returns on context loss. The word treatments need WebGL but not HTML-in-canvas. Reduced motion freezes the material clock and removes ripple and tilt, and offscreen headings skip drawing. Edge contrast stays within 0.95 to 1.05 of native (`probe:light-headline`).
 

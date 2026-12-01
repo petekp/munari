@@ -66,6 +66,7 @@
     "probe:light": "node instruments/light/run.mjs",
     "probe:loading-matrix": "node instruments/loading-matrix/run.mjs",
     "probe:light-headline": "node instruments/light-headline/run.mjs",
+    "probe:ink-masks": "node instruments/ink-masks/run.mjs",
     "probe:light-opening": "node instruments/light-opening/run.mjs",
     "probe:heading-edges": "node instruments/light/text-edges.mjs",
     "probe:light-lamp": "node instruments/light-lamp/run.mjs",

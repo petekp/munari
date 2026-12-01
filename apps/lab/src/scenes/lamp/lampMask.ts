@@ -8,10 +8,15 @@
 // — rasterizing each blur level once here is far cheaper than widening
 // every shader tap into a wide blur kernel at every far-shadow pixel.
 //
+// The text passes draw on canvases attached inside the headline (lib/textCanvas.ts):
+// a detached canvas draws Bodoni Moda with the wrong optical size.
+//
 // Ownership: this module owns the offscreen canvas and reading the
 // headline's rendered metrics into it. Lamp.tsx owns when to rebuild it and
 // how its pixels reach the shader. lampNodes.ts owns mapping a shadow's
 // throw distance onto these four levels and mixing between them.
+
+import { applyTextSettings, attachTextCanvas, readTextSettings, type TextSettings } from '../../lib/textCanvas'
 
 // Room past each line's own box for a descender or diacritic, and for the
 // widest pre-blurred pass's own spread past the glyph's sharp edge.
@@ -46,9 +51,11 @@ interface LineLayout {
   readonly y: number
   readonly font: string
   readonly letterSpacing: string
+  readonly settings: TextSettings
 }
 
 function paintLines(
+  canvas: HTMLCanvasElement,
   context: CanvasRenderingContext2D,
   lines: readonly LineLayout[],
   pixelRatio: number,
@@ -60,6 +67,7 @@ function paintLines(
   context.textBaseline = 'top'
   context.filter = blurPx > 0 ? `blur(${blurPx}px)` : 'none'
   for (const line of lines) {
+    applyTextSettings(canvas, line.settings)
     context.font = line.font
     context.letterSpacing = line.letterSpacing
     context.fillText(line.text, line.x, line.y)
@@ -78,6 +86,7 @@ export function buildHeadlineMask(lines: readonly HTMLElement[]): HeadlineMask |
   const height = bottom - top
   if (width <= 0 || height <= 0) return null
 
+  const host = lines[0].parentElement ?? document.body
   const pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO)
   const pixelWidth = Math.ceil(width * pixelRatio)
   const pixelHeight = Math.ceil(height * pixelRatio)
@@ -91,16 +100,17 @@ export function buildHeadlineMask(lines: readonly HTMLElement[]): HeadlineMask |
       y: rect.top - top,
       font: `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
       letterSpacing: style.letterSpacing,
+      settings: readTextSettings(style),
     }
   })
 
   // One canvas per blur level, each read back for its own channel below —
   // a canvas can only carry one context.filter blur at a time, so there is
   // no way to paint all four levels in a single pass.
-  const sharpInk = paintPass(layout, pixelRatio, MASK_BLUR_RADII[0], pixelWidth, pixelHeight)
-  const blur4Ink = paintPass(layout, pixelRatio, MASK_BLUR_RADII[1], pixelWidth, pixelHeight)
-  const blur12Ink = paintPass(layout, pixelRatio, MASK_BLUR_RADII[2], pixelWidth, pixelHeight)
-  const blur28Ink = paintPass(layout, pixelRatio, MASK_BLUR_RADII[3], pixelWidth, pixelHeight)
+  const sharpInk = paintPass(host, layout, pixelRatio, MASK_BLUR_RADII[0], pixelWidth, pixelHeight)
+  const blur4Ink = paintPass(host, layout, pixelRatio, MASK_BLUR_RADII[1], pixelWidth, pixelHeight)
+  const blur12Ink = paintPass(host, layout, pixelRatio, MASK_BLUR_RADII[2], pixelWidth, pixelHeight)
+  const blur28Ink = paintPass(host, layout, pixelRatio, MASK_BLUR_RADII[3], pixelWidth, pixelHeight)
   if (!sharpInk || !blur4Ink || !blur12Ink || !blur28Ink) return null
 
   const canvas = document.createElement('canvas')
@@ -129,17 +139,22 @@ export function buildHeadlineMask(lines: readonly HTMLElement[]): HeadlineMask |
 }
 
 function paintPass(
+  host: HTMLElement,
   layout: readonly LineLayout[],
   pixelRatio: number,
   blurPx: number,
   pixelWidth: number,
   pixelHeight: number,
 ): ImageData | null {
-  const canvas = document.createElement('canvas')
-  canvas.width = pixelWidth
-  canvas.height = pixelHeight
-  const context = canvas.getContext('2d')
-  if (!context) return null
-  paintLines(context, layout, pixelRatio, blurPx)
-  return context.getImageData(0, 0, pixelWidth, pixelHeight)
+  const canvas = attachTextCanvas(host)
+  try {
+    canvas.width = pixelWidth
+    canvas.height = pixelHeight
+    const context = canvas.getContext('2d')
+    if (!context) return null
+    paintLines(canvas, context, layout, pixelRatio, blurPx)
+    return context.getImageData(0, 0, pixelWidth, pixelHeight)
+  } finally {
+    canvas.remove()
+  }
 }

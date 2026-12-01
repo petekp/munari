@@ -120,6 +120,12 @@ says how it picks the point and what the fault check proves.
 `npm run gate:chrome-over-canvas`: page UI above a Surface canvas stays
 clickable. Its [guide](chrome-over-canvas/README.md) has the method.
 
+## Ink masks
+
+`npm run probe:ink-masks`: the canvas ink behind Light's shadow and the
+lamp's headline shadow matches the native heading's weight and contrast.
+Its [guide](ink-masks/README.md) has the method and the fault it catches.
+
 ## Input regions
 
 `node instruments/input-regions/run.mjs` compares cached Controls captures with

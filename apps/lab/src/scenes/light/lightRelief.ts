@@ -22,6 +22,7 @@
 // boxes into them. LightLamp.tsx owns when to rebuild and how the pixels
 // reach the shader. lightShadowMaterial.ts owns what the channels mean.
 
+import { applyTextSettings, attachTextCanvas, readTextSettings, type TextSettings } from '../../lib/textCanvas'
 import { packShadowDistances, shadowDistances, SHADOW_DISTANCE_RANGE } from './lightShadowField'
 
 const INK_MARGIN = 40
@@ -62,6 +63,7 @@ interface LineLayout {
   readonly font: string
   readonly letterSpacing: string
   readonly lineHeight: number
+  readonly settings: TextSettings
 }
 
 function pixelRatio(): number {
@@ -131,13 +133,21 @@ export function buildInkMask(anchor: HTMLElement, lines: readonly HTMLElement[],
         font: `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
         letterSpacing: style.letterSpacing,
         lineHeight: rect.height,
+        settings: readTextSettings(style),
       })
     }
   }
   const ratio = pixelRatio()
+  const textCanvas = attachTextCanvas(anchor)
+  const createText: PainterFactory = (pixelWidth, pixelHeight) => {
+    textCanvas.width = pixelWidth
+    textCanvas.height = pixelHeight
+    return textCanvas.getContext('2d')
+  }
   const paintLines = (context: Painter) => {
     context.textBaseline = 'alphabetic'
     for (const line of layout) {
+      applyTextSettings(textCanvas, line.settings)
       context.font = line.font
       context.letterSpacing = line.letterSpacing
       const metrics = context.measureText(line.text)
@@ -145,7 +155,12 @@ export function buildInkMask(anchor: HTMLElement, lines: readonly HTMLElement[],
       context.fillText(line.text, line.x, baseline)
     }
   }
-  const image = pass(width, height, ratio, domPainter, paintLines)
+  let image: ImageData | null
+  try {
+    image = pass(width, height, ratio, createText, paintLines)
+  } finally {
+    textCanvas.remove()
+  }
   if (!image) return null
   const rect = { x: left - base.left, y: top - base.top, width, height }
   // Compare the browser's actual coverage, rather than guessing which font or
