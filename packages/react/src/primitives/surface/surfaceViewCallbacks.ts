@@ -7,7 +7,7 @@
 // Ownership: Surface.Root and SceneSurface.Root pass these to the handle.
 
 import { useMemo } from 'react'
-import type { SurfaceControls } from '../Surface'
+import type { SurfaceControls } from './surfaceRootProps'
 import type { SurfaceDestination, SurfacePresentation } from './surfaceHandle'
 import { surfaceViewPresentation } from './surfaceStatus'
 import { useLatest } from '../useLatest'

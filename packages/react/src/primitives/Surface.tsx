@@ -14,7 +14,8 @@ import { PageBinding } from './surface/SurfacePageBinding'
 import { SceneContribution } from './surface/SurfaceSceneContribution'
 import { SurfaceRootContext, DEFAULT_PART } from './surface/surfaceContext'
 import { surfaceStoreOf, useSurfaceHandle, type SurfaceHandle } from './surface/surfaceHandle'
-import { type SurfaceViewPresentation, type SurfaceViewDestination } from './surface/surfaceStatus'
+import type { SurfaceControls, SurfaceRootProps } from './surface/surfaceRootProps'
+export type { SurfaceControls, SurfaceRootProps } from './surface/surfaceRootProps'
 import { type SurfaceSize, type SurfaceSourceRuntime, type SurfaceResolution } from './surface/surfaceSourceRuntime'
 import { useLatest } from './useLatest'
 import { useNearViewport, useSceneSurfaceLoading, useSurfaceLoading } from './surface/surfaceLoading'
@@ -42,41 +43,6 @@ import { applyCopyScrolls } from './elementCapture'
 import { placeholderCopy, prepareLiveCapture, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
 import { readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
 
-export interface SurfaceControls {
-  onPresentationChange?: (presentation: SurfaceViewPresentation) => void
-  onMotionComplete?: (destination: SurfaceViewDestination) => void
-  /**
-   * Fired when content freezes on entering the scene or thaws on returning to
-   * the page. CSS/WAAPI motion freezes automatically; stop custom rAF/timers/video
-   * here. Never fires when every part is `live` and the engine is HTML-in-canvas
-   * (`useFreezeSurface` reads the same state).
-   */
-  onFreezeChange?: (frozen: boolean) => void
-  onReady?: () => void
-  onError?: (error: Error) => void
-}
-
-export type SurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
-  inScene: boolean
-  canvasId?: string
-  /**
-   * The physical finish the Surface's mesh wears in the scene, lit by its
-   * SurfaceCanvas's `lighting`. A finish with a `color` paints the body:
-   * Munari writes it as `--munari-body` on the page copy and `transparent`
-   * in the capture, so content styled `background: var(--munari-body, …)`
-   * shows the color on the page and the lit body in the scene. A
-   * Surface.Mesh with its own `material` ignores the finish.
-   */
-  finish?: SurfaceFinish
-  /**
-   * When the Surface prepares its scene presentation. `'eager'` (default)
-   * prepares at mount. `'lazy'` waits until its page presentation comes
-   * within half a viewport of the viewport, and until then does not hold an
-   * enclosing `<Loading>`, as a lazy image does not hold the page's `load`.
-   */
-  loading?: 'eager' | 'lazy'
-  children: ReactNode
-}
 function SurfaceRoot({ inScene, surface, canvasId, name, finish, loading = 'eager', children, ...controls }: SurfaceRootProps) {
   const own = useSurfaceHandle(name)
   const handle = surface ?? own
@@ -339,18 +305,19 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       subscriptions.abort()
     }
   }, [page, liveRoot, captureRoot, store])
-  useLayoutEffect(() => () => {
+  const releaseContent = useCallback(() => {
     const holder = pageRef.current
     if (holder) returnToHolder(holder)
     else parkWarmRig()
   }, [pageRef, returnToHolder, parkWarmRig])
+  useLayoutEffect(() => releaseContent, [releaseContent])
 
   const content = <>
     <Tag ref={setPage} hidden={hidden} className={pageClassName} style={body.style}><Tag ref={setLiveRoot} data-api-live="">{children}</Tag></Tag>
     <Tag ref={setDock} style={{display:'contents',pointerEvents:'none'}}>
       <Tag ref={setMarker} style={{all:'initial',position:'fixed',left:0,top:0,width:100,height:100,visibility:'hidden',pointerEvents:'none'}}/>
     </Tag>
-    {!blocked && controllerActive && page && liveRoot && captureRoot && marker && <SurfacePart name={partId} adopt={captureRoot} size={size} resolution={resolution} live={live} onChrome={onChrome} pageContent={pageContent} refreshContent={refreshContent} chromeElement={() => surfaceChromeElement(liveRoot, false)}>
+    {!blocked && controllerActive && page && liveRoot && captureRoot && marker && <SurfacePart name={partId} adopt={captureRoot} size={size} resolution={resolution} live={live} onChrome={onChrome} pageContent={pageContent} refreshContent={refreshContent} releaseContent={releaseContent} chromeElement={() => surfaceChromeElement(liveRoot, false)}>
       <PageBinding page={page} marker={marker} pageContent={pageContent} layout={layout} inScene={root.canEnter}/>
     </SurfacePart>}
   </>

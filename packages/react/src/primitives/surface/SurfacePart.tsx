@@ -36,6 +36,7 @@ export interface SurfacePartProps {
   chromeElement?: () => HTMLElement
   pageContent?: () => HTMLElement | null
   refreshContent?: () => void
+  releaseContent?: () => void
   children?: React.ReactNode
 }
 

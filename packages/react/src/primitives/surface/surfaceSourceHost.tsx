@@ -80,6 +80,8 @@ export interface SurfaceSourceHostProps {
   chromeElement?: () => HTMLElement
   pageContent?: () => HTMLElement | null
   refreshContent?: () => void
+  /** Takes back content lent into `adopt`, before the source is disposed. */
+  releaseContent?: () => void
   children?: React.ReactNode
 }
 
@@ -95,6 +97,7 @@ export function SurfaceSourceHost({
   chromeElement,
   pageContent,
   refreshContent,
+  releaseContent,
   children,
 }: SurfaceSourceHostProps) {
   const [sourceHostId] = useState(() => `source-${sourceHostSequence++}`)
@@ -119,6 +122,7 @@ export function SurfaceSourceHost({
   const onChromeRef = useLatest(onChrome)
   const chromeElementRef = useLatest(chromeElement)
   const refreshContentRef = useLatest(refreshContent)
+  const releaseContentRef = useLatest(releaseContent)
 
   // Authored size wins; a DOM presentation measures the rest. The default
   // exists so a resident Surface with neither still has a real box to paint
@@ -205,6 +209,11 @@ export function SurfaceSourceHost({
     return () => {
       carried.current = { root: captureRoot, scrolls: readScrollOffsets(captureRoot) }
       setRuntime((current) => (current === created ? null : current))
+      // Disposal removes the host from the document, and a focused element
+      // removed with it loses focus and selection for good. Lent content goes
+      // home first, by a move that keeps them (decisions.md #61).
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a useLatest callback, not a node: cleanup must call the current one
+      releaseContentRef.current?.()
       created.dispose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
