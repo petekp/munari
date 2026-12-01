@@ -54,7 +54,7 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const disposeSource = vi.fn()
     setCaptureEngine({
-      name: 'mock-gpu-canvas-test',
+      name: 'snapdom',
       native: true,
       honorsSurfaceLive: true,
       available: () => true,

@@ -23,7 +23,7 @@ describe('WebGPU Surface refresh modes', () => {
     liveHistory = []
     honorsLive = true
     const engine: CaptureEngine = {
-      name: 'mock-gpu-surface-test',
+      name: 'snapdom',
       native: true,
       get honorsSurfaceLive() {
         return honorsLive

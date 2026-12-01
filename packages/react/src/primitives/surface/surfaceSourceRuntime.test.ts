@@ -164,7 +164,7 @@ describe('uploads after one paint', () => {
     // Every reading is later than the gap the engine leaves between captures.
     let now = 0
     const engine: CaptureEngine = {
-      name: 'fake-raster',
+      name: 'snapdom',
       native: false,
       honorsSurfaceLive: false,
       available: () => true,

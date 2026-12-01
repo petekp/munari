@@ -95,7 +95,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     sourceCreateCount = 0
     sourceDisposeCount = 0
     const engine: CaptureEngine = {
-      name: 'mock-gpu-crossing-test',
+      name: 'snapdom',
       native: true,
       honorsSurfaceLive: true,
       available: () => true,

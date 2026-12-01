@@ -68,7 +68,7 @@ describe('supportsCapture', () => {
     // capable, and this is the answer a Surface acts on — the three lab
     // scenes that read the raw probe instead would still refuse to cross.
     const anywhere: CaptureEngine = {
-      name: 'anywhere',
+      name: 'snapdom',
       native: false,
       honorsSurfaceLive: false,
       available: () => true,

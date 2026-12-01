@@ -174,7 +174,7 @@ function rasterizedHarness(): EngineHarness {
   let restoreContext = () => {}
   const time = handCranked()
   const engine: CaptureEngine = {
-    name: 'fake-raster',
+    name: 'snapdom',
     native: false,
     honorsSurfaceLive: false,
     available: () => 'document' in globalThis,

@@ -221,7 +221,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
 
   it('rides the native rig for planar pointerRoute="auto" surfaces and falls back to relay when deformed', () => {
     const engine: CaptureEngine = {
-      name: 'mock-native-route',
+      name: 'snapdom',
       native: true,
       honorsSurfaceLive: true,
       available: () => true,
