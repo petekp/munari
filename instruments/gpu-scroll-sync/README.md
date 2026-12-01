@@ -25,7 +25,7 @@ does not test other row sizes, faster scrolling, or browsers without
 IntersectionObserver `scrollMargin`. It runs on Chrome only.
 
 CI runs it in the `gpu-gates` job, where Chrome renders in software at about
-10 page frames a second. There a page frame sometimes stays on screen for less
-than 40 ms, and the screencast misses it: 4 of 119 nested recordings and 0 of
-15 window recordings skipped one frame (2026-12-01). A recording that skips a
-page frame is retried on a fresh page, up to 3 attempts per layout.
+10 page frames a second. There the screencast sometimes misses a page frame: 6
+of 143 nested recordings and 0 of 15 window recordings skipped one
+(2026-12-01). A recording that skips a page frame is retried on a fresh page,
+up to 3 attempts per layout.
