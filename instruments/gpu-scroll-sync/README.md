@@ -1,6 +1,6 @@
 # gpu-scroll-sync
 
-Local gate: the `/gpu` scroll window and Surface residency (decisions.md #86).
+Gate: the `/gpu` scroll window and Surface residency (decisions.md #86).
 `STRICT_CAPABILITY=1 npm run gate:gpu-scroll-sync`.
 
 It scrolls a grid of 24 Surfaces, 176 px apart, with 22 wheel steps of 110 px
@@ -22,4 +22,10 @@ rebuild no Surface.
 Before the nested-scroller fix, the `nested` layout showed 56 frames of bare
 page HTML and 6 residency changes on reversal (m2, Chrome 159, 2026-11-30). The gate
 does not test other row sizes, faster scrolling, or browsers without
-IntersectionObserver `scrollMargin`. It runs on Chrome only and is not in CI.
+IntersectionObserver `scrollMargin`. It runs on Chrome only.
+
+CI runs it in the `gpu-gates` job, where Chrome renders in software at about
+10 page frames a second. There a page frame sometimes stays on screen for less
+than 40 ms, and the screencast misses it: 3 of 95 nested recordings and 0 of
+15 window recordings skipped one frame (2026-12-01). A recording that skips a
+page frame is retried on a fresh page, up to 3 attempts per layout.
