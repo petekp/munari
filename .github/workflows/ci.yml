@@ -78,10 +78,7 @@ jobs:
       # Last because it walks five scenes.
       - run: npm run gate:degraded
 
-  # The resize sweep gets a fresh runner after the focused gates. The broad
-  # lab walk (gate:lab-interactions) remains a local acceptance command: in
-  # August 2026, hosted Chrome closed after loading its GPU-heavy scenes,
-  # even with a fresh page for each.
+  # The resize sweep gets a fresh runner after the focused gates.
   knobs-resize:
     needs: browser-gates
     runs-on: ubuntu-latest
@@ -119,4 +116,6 @@ jobs:
       - run: npm run gate:gpu-film
       - run: npm run gate:gpu-flight-handoff
       - run: npm run gate:gpu-scroll-sync
+      - run: npm run gate:lab-interactions
+      - run: npm run probe:finish-body
       - run: npm run gate:consumer
