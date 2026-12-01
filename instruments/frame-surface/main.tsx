@@ -14,7 +14,7 @@
 // live replacement to the second, [B0, B2] there, then three release/
 // reacquire cycles of the same persistent source landing [B4, B6, B8] —
 // each hold period under a fresh surface epoch, with no stale receipt and
-// no clear or wrong-color frame in between (instruments/README.md has the
+// no clear or wrong-color frame in between (./README.md has the
 // full claim list).
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'

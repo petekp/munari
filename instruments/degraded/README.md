@@ -1,0 +1,35 @@
+# degraded
+
+CI gate: every lab gesture in a browser with no origin trial.
+`npm run gate:degraded`. It launches Chrome **without**
+`--enable-features=CanvasDrawElement` — that omission is the gate — and
+skips loudly if the browser turns out to have the trial anyway.
+
+A Surface without the trial keeps its DOM and reports the reason, so
+nothing throws and nothing looks broken from outside. What breaks is a
+gesture that arms a transition only a renderer can finish: the scene
+enters a state no further input can leave, and it does so silently.
+That shape shipped four times before anyone noticed — the knobs panel
+carry and resize had no consumer, genie's minimize waited on a flight
+that could not take off, flight's drag waited on the same thing, and
+logo offered a 3D segment whose Canvas never advanced a frame
+(2026-08-23). The other gates all launch capability-enabled, which is
+also every machine anyone develops on, so this path was the one nothing
+exercised.
+
+Per scene: flight carries a card across columns and requires the board
+to reorder **while the pointer is still down**, the card to stay under
+the hand within 4px, and delete to remove exactly one card; genie
+minimizes a window to the dock, restores it, and drags one by its
+titlebar; knobs moves its panel by the carry handle and resizes it by
+the grip; selection drags over the prose and requires real characters
+selected; logo requires the word on the page and the renderer toggle
+absent. Every scene must also finish with an empty console — a scene
+that throws is a blank page, and that is how the Safari fault stayed
+invisible.
+
+Every clause here was falsified before it was kept: a plausible bug was
+reintroduced and the gate had to report it. Two that could not fail were
+removed rather than repaired. The logo scene animates continuously, so
+"a control moved the word" passed whether the control was wired up or
+not.

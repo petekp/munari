@@ -193,3 +193,44 @@ subset, and `API_SOURCE_ROOT` for a saved source revision. The runner writes its
 observations and screenshots under `API_PROOF_OUTPUT`. These are minimal API
 regressions; the maintained Flight, Knobs and postcard gates still verify the
 actual demos.
+
+## Public API, postcard, and text clarity
+
+`npm run probe:postcard` checks the real postcard's handoff timing, companion
+pixels, compositor scrolling, and desktop/mobile form input.
+`npm run probe:api-targets` checks retained state and focus across layout parents.
+The [API instrument guide](README.md) describes these contracts,
+the full demo sweep, composition fixtures, and their measurement limits.
+These local probes are not added to CI.
+
+`npm run probe:sharpness` compares native HTML with the default stationary mesh,
+including inset/scaled canvases and explicit high-DPR cases. `npm run
+probe:postcard-sharpness` checks the Postcard demo with a hidden-mesh negative
+control. Visible checks preserve native display density; density emulation is
+explicit. The API instrument guide lists options and the 0.95–1.05 native text
+contrast budget. Motion and handoff budgets remain separate.
+The postcard comparison captures only within the current viewport and checks
+that its light stays fixed. Beyond-viewport capture can temporarily resize
+Chrome and move the light, invalidating a contrast comparison.
+`probe:scene-sharpness` covers scene-only HTML. `probe:display-density` checks an
+existing capture across display-density changes without replacing its content.
+
+`npm run probe:api-regressions` covers PR #83's keyed target lists, same-canvas
+capture-reader removal, continuous resize anchors, handle-swap focus, overflow
+clipping during preparation, and content-attribute eligibility.
+`dock-in-size-container` docks two Surface parts inside an absolutely
+positioned size container, adds a font face in the same task as the moves,
+and fails if the renderer crashes in any of four tabs of one browser, or if a
+surviving tab docks fewer than two capture canvases (platform.md #35). It runs
+in the enhanced pass only. The clipping
+cases compare the riding box with the nearest device-pixel rectangle around
+the native content, and compare rendered clipping against a native shot.
+Form controls and a narrow native-edge band are excluded from pixel equality
+because their rasterization differs. Four one-pixel displacement controls and
+a rectangular replacement of a rounded clip must fail the appropriate oracle.
+Whole-image mean and changed-line fraction remain diagnostics. It runs capable
+Chrome and a separate no-flag profile. Use `HEADED=1` for native-density visual
+checks, `API_CASES` for a comma-separated subset, and `API_PROOF_OUTPUT` for local
+evidence. `API_SOURCE_ROOT` can point at a saved source revision for comparison.
+The [API instrument guide](README.md) states the pixel/anchor budgets.
+This local command does not change CI membership.
