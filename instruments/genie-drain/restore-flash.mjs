@@ -149,10 +149,14 @@ try {
         slot,
         samples: [],
         // One sample per animation frame: has the live node been taken into the
-        // capture host, and is that host painting over the page copy?
+        // capture host, and is that host painting over the page copy? The gate
+        // starts a watch and awaits `done` in a later evaluate, so no evaluate
+        // is pending while the gate presses: a pending one would be rejected
+        // by the close after a failed press, and that rejection would end node
+        // before the press's own error is reported.
         watch(frames) {
           this.samples = []
-          return new Promise((resolve) => {
+          this.done = new Promise((resolve) => {
             let seen = 0
             const tick = () => {
               const host = slot.querySelector('[data-munari-parked]')
@@ -219,9 +223,9 @@ try {
       // the page has to have brought up to date.
       const swatch = await addSwatch(page, WIN, restoreNumber++)
       // Minimize first, so the window is in its bay to be restored from.
-      const minimizeWatch = page.evaluate(() => window.__flash.watch(20))
+      await page.evaluate(() => { window.__flash.watch(20) })
       await press(`.gen-slot[data-win="${WIN}"] .gen-lamp[data-role="minimize"]`)
-      await minimizeWatch
+      await page.evaluate(() => window.__flash.done)
       const minimizeSamples = await page.evaluate(() => window.__flash.samples)
       await page.waitForFunction(
         (win) => document.querySelector(`.gen-tile[data-win="${win}"]`).dataset.filled === 'true',
@@ -234,10 +238,10 @@ try {
       // Docked frames first: the last one before the press is the reference
       // every later frame is differenced against.
       await sleep(250)
-      const restoreWatch = page.evaluate(() => window.__flash.watch(45))
+      await page.evaluate(() => { window.__flash.watch(45) })
       await watchTakeoverFrame(page, WIN)
       const pressedAt = await press(`.gen-tile[data-win="${WIN}"]`, control)
-      await restoreWatch
+      await page.evaluate(() => window.__flash.done)
       await page.waitForFunction(
         (win) => document.querySelector(`.gen-slot[data-win="${win}"]`).dataset.away !== 'true',
         { timeout: 20_000 },
