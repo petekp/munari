@@ -5,7 +5,7 @@
 // The recorder owns recording transport and decoding; gates own scene judgments.
 import { CDPSession, type FlattenHandle, type Frame, type JSHandle, type Page, type Protocol } from 'puppeteer-core'
 import { installScreencastClock } from './screencastCoverage.ts'
-
+import { createBrowserDecoder, type BrowserDecoder, type DecodedImage } from './screencastDecoder.ts'
 export type ScreencastEncoding = 'png' | 'jpeg'
 export type ScreencastOptions = Protocol.Page.StartScreencastRequest & { format: ScreencastEncoding }
 
@@ -19,6 +19,7 @@ export interface ScreencastCapture {
   readonly encoding: ScreencastEncoding
   readonly frames: readonly EncodedScreencastFrame[]
   readonly collectionEnd: {
+    readonly endpoint: 'time' | 'pageFrame'
     readonly requested: number
     readonly reached: boolean
     readonly timedOut: boolean
@@ -31,21 +32,19 @@ export interface ScreencastCapture {
   }
 }
 
-export interface StopScreencastOptions {
-  through: number
-  timeoutMs: number
-}
+// Hosted image timestamps ran 80+ ms ahead of their frames (2026-12-01), so an
+// endpoint that must include a page event names that event's frame.
+export type StopScreencastOptions =
+  | { readonly through: number; readonly timeoutMs: number }
+  | { readonly throughPageFrame: number; readonly timeoutMs: number }
+
+// A 25 ms poll ends within two 60 Hz page frames of the endpoint.
+const PAGE_FRAME_POLL_MS = 25
 
 export interface ScreencastRecorder {
   start(): Promise<void>
   stop(options: StopScreencastOptions): Promise<ScreencastCapture>
   dispose(): Promise<void>
-}
-
-export interface DecodedImage {
-  ctx: CanvasRenderingContext2D
-  width: number
-  height: number
 }
 
 export interface RecordedFrameMetadata {
@@ -263,7 +262,7 @@ export async function createScreencastRecorder(page: Page, captureOptions: Scree
     }
   }
 
-  const waitThrough = (current: RecordingCycle, options: StopScreencastOptions): Promise<boolean> => {
+  const waitThrough = (current: RecordingCycle, options: { through: number; timeoutMs: number }): Promise<boolean> => {
     if (current.failure !== null || current.frames.some(frame => frame.t >= options.through)) return Promise.resolve(false)
     return new Promise(resolve => {
       const timer = setTimeout(() => current.endpoint?.settle(true), options.timeoutMs)
@@ -281,8 +280,40 @@ export async function createScreencastRecorder(page: Page, captureOptions: Scree
     })
   }
 
+  const waitThroughPageFrame = async (
+    current: RecordingCycle,
+    options: { throughPageFrame: number; timeoutMs: number },
+  ): Promise<{ reached: boolean; timedOut: boolean }> => {
+    const deadline = Date.now() + options.timeoutMs
+    let decoder: JSHandle<BrowserDecoder> | null = null
+    try {
+      decoder = await page.evaluateHandle(createBrowserDecoder)
+      let checked: EncodedScreencastFrame | undefined
+      for (;;) {
+        if (current.failure !== null) return { reached: false, timedOut: false }
+        const newest = current.frames.at(-1)
+        if (newest !== undefined && newest !== checked) {
+          checked = newest
+          const shown = await decoder.evaluate(async (worker, data, encoding) => worker.pageFrame(await worker.decode(data, encoding)), newest.data, recordingOptions.format)
+          if (shown !== null && shown >= options.throughPageFrame) return { reached: true, timedOut: false }
+        }
+        if (Date.now() >= deadline) return { reached: false, timedOut: true }
+        await new Promise(resolve => setTimeout(resolve, PAGE_FRAME_POLL_MS))
+      }
+    } catch (cause) {
+      failCycle(current, cause)
+      return { reached: false, timedOut: false }
+    } finally {
+      if (decoder !== null) {
+        try { await releaseHandle(decoder) } catch (cause) { failCycle(current, cause) }
+      }
+    }
+  }
+
   const end = async (current: RecordingCycle, options: StopScreencastOptions): Promise<ScreencastCapture> => {
-    const timedOut = await waitThrough(current, options)
+    const outcome = 'throughPageFrame' in options
+      ? { endpoint: 'pageFrame' as const, requested: options.throughPageFrame, ...await waitThroughPageFrame(current, options) }
+      : { endpoint: 'time' as const, requested: options.through, reached: null, timedOut: await waitThrough(current, options) }
     let failure = current.failure
     const cleanupErrors: unknown[] = []
     try {
@@ -305,7 +336,12 @@ export async function createScreencastRecorder(page: Page, captureOptions: Scree
     return Object.freeze({
       encoding: recordingOptions.format,
       frames,
-      collectionEnd: Object.freeze({ requested: options.through, reached: frames.some(frame => frame.t >= options.through), timedOut }),
+      collectionEnd: Object.freeze({
+        endpoint: outcome.endpoint,
+        requested: outcome.requested,
+        reached: outcome.reached ?? frames.some(frame => frame.t >= outcome.requested),
+        timedOut: outcome.timedOut,
+      }),
       diagnostics: Object.freeze({
         received: current.received,
         acknowledged: current.acknowledged,
@@ -350,7 +386,8 @@ export async function createScreencastRecorder(page: Page, captureOptions: Scree
       if (disposing || state !== 'recording' || cycle === null || startPromise !== null || unusable) {
         throw new Error(`Cannot stop a ${unusable ? 'failed' : state} screencast recorder`)
       }
-      if (!Number.isFinite(options.through) || !Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0) {
+      const valid = 'throughPageFrame' in options ? Number.isInteger(options.throughPageFrame) : Number.isFinite(options.through)
+      if (!valid || !Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0) {
         throw new Error('Invalid screencast collection endpoint or timeout')
       }
       state = 'stopping'
@@ -360,33 +397,6 @@ export async function createScreencastRecorder(page: Page, captureOptions: Scree
     dispose() {
       disposePromise ??= dispose()
       return disposePromise
-    },
-  }
-}
-
-interface BrowserDecoder {
-  decode(data: string, encoding: ScreencastEncoding): Promise<DecodedImage>
-  pageFrame(image: DecodedImage): number | null
-}
-
-function createBrowserDecoder(): BrowserDecoder {
-  return {
-    async decode(data, encoding) {
-      const image = new Image()
-      image.src = `data:image/${encoding};base64,${data}`
-      await image.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = image.width
-      canvas.height = image.height
-      const ctx = canvas.getContext('2d', { willReadFrequently: true })
-      if (!ctx || canvas.width === 0 || canvas.height === 0) throw new Error('A screencast image could not be decoded')
-      ctx.drawImage(image, 0, 0)
-      return { ctx, width: image.width, height: image.height }
-    },
-    pageFrame(image) {
-      const scope = window.__screencastClock
-      if (!scope) throw new Error('The screencast image has no owned page clock decoder')
-      return scope.read(image.ctx, image.width / window.innerWidth, image.height / window.innerHeight)
     },
   }
 }

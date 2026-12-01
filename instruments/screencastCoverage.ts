@@ -32,6 +32,8 @@ export interface ScreencastClockScope {
 declare global {
   interface Window {
     __screencastClock?: ScreencastClockScope
+    /** The first frame number the page's next clock may use; above every number an earlier clock wrote. */
+    __screencastClockNextFrame?: number
   }
 }
 
@@ -41,6 +43,12 @@ declare global {
 // A second strip writes the page's animation-frame number into pixels, so each
 // recorded image names the page frame it shows. Both run inside the page:
 // this function is serialized, and must not read module scope.
+//
+// Each clock on a page numbers its frames above every number an earlier clock
+// wrote, and reads any lower number as unreadable. A recording's first image can
+// still show the previous recording's strip; measured 2026-12-01 on hosted
+// SwiftShader, image 0 of a Flight landing read frame 10 of the disposed liftoff
+// clock before image 2 read frame 1 of its own, and frame 10 later named a real frame.
 export function installScreencastClock(): ScreencastClockScope {
   if (Object.hasOwn(window, '__screencastClock')) throw new Error('A screencast clock already owns this page')
   const marker = document.createElement('div')
@@ -62,7 +70,8 @@ export function installScreencastClock(): ScreencastClockScope {
   strip.dataset.screencastClock = 'strip'
   const ink = strip.getContext('2d')
   if (!ink) throw new Error('The screencast clock needs a 2D context')
-  let frame = 0
+  const firstFrame = window.__screencastClockNextFrame ?? 1
+  let frame = firstFrame - 1
   const tick = () => {
     if (disposed) return
     frame = (frame + 1) & 0xffffff
@@ -77,7 +86,7 @@ export function installScreencastClock(): ScreencastClockScope {
     callback = requestAnimationFrame(tick)
   }
 
-  // Returns null for an image recorded before the strip's first frame.
+  // Returns null for an image recorded before this clock's first frame.
   const read = (context: CanvasRenderingContext2D, scaleX: number, scaleY: number): number | null => {
     const bits: number[] = []
     for (let i = 0; i < 40; i++) {
@@ -90,14 +99,15 @@ export function installScreencastClock(): ScreencastClockScope {
     for (let i = 0; i < 24; i++) value |= bits[i + 8]! << i
     let check = 0
     for (let i = 0; i < 8; i++) check |= bits[i + 32]! << i
-    return check === checksum(value) ? value : null
+    return check === checksum(value) && value >= firstFrame ? value : null
   }
   const scope: ScreencastClockScope = {
     read,
-    current: () => (frame === 0 ? null : frame),
+    current: () => (frame < firstFrame ? null : frame),
     dispose() {
       if (disposed) return
       disposed = true
+      window.__screencastClockNextFrame = frame + 1
       const cleanupErrors: unknown[] = []
       try { cancelAnimationFrame(callback) } catch (error) { cleanupErrors.push(error) }
       try { animation?.cancel() } catch (error) { cleanupErrors.push(error) }

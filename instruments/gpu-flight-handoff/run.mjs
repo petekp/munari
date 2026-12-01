@@ -25,6 +25,9 @@ const chromePath = [
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const strict = process.env.STRICT_CAPABILITY === '1'
+// Page frames recorded after the first page-presented frame. Three give the
+// post-swap check more than one frame of the settled card (decision #27).
+const LANDING_PAGE_FRAMES_AFTER_SWAP = 3
 
 function createFlightRectScorer(_ref, ctx) {
   const sampleBoxLuma = (image, rect) => {
@@ -215,18 +218,6 @@ async function runMode(browser, baseUrl, mode, query) {
 
   // Wait for climb, then film landing (pointerup -> home rest).
   await sleep(250)
-  await page.evaluate(() => {
-    const pageSlot = document.querySelector('.l14-slot [data-gpu-page-slot]')
-    window.__landSwapAt = 0
-    if (!pageSlot) return
-    const mo = new MutationObserver(() => {
-      if (!window.__landSwapAt && pageSlot.style.visibility !== 'hidden') {
-        window.__landSwapAt = performance.timeOrigin + performance.now()
-        mo.disconnect()
-      }
-    })
-    mo.observe(pageSlot, { attributes: true, attributeFilter: ['style'] })
-  })
   const recLand = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1 })
   await recLand.start()
   // Who painted the card in each page frame. A ResizeObserver callback runs after
@@ -252,6 +243,7 @@ async function runMode(browser, baseUrl, mode, query) {
     }
     raf = requestAnimationFrame(grow)
     window.__landPresenters = {
+      firstPage: () => presenters.find(([, presenter]) => presenter === 'page')?.[0] ?? null,
       stop() {
         cancelAnimationFrame(raf)
         ro.disconnect()
@@ -262,14 +254,20 @@ async function runMode(browser, baseUrl, mode, query) {
   })
   await page.mouse.up()
   await page.waitForFunction(
-    () => Boolean(window.__landSwapAt) && (window.__munari?.gpuStats?.('flight')?.workClaims ?? 1) === 0,
+    () => window.__landPresenters.firstPage() !== null && (window.__munari?.gpuStats?.('flight')?.workClaims ?? 1) === 0,
     { timeout: 10_000 },
   )
-  const landSwapAt = await page.evaluate(() => window.__landSwapAt || (performance.timeOrigin + performance.now()))
-  await sleep(80)
-  const landCapture = await recLand.stop({ through: landSwapAt + 80, timeoutMs: 2000 })
+  // The recording runs until an image shows the third page frame after the page
+  // first presents the card. Hosted image timestamps ran more than 80 ms ahead of
+  // the frames they showed (2026-12-01), so a time bound ended before the swap.
+  const firstPageFrame = await page.evaluate(() => window.__landPresenters.firstPage())
+  const landCapture = await recLand.stop({ throughPageFrame: firstPageFrame + LANDING_PAGE_FRAMES_AFTER_SWAP, timeoutMs: 3000 })
   const landPresenters = new Map(await page.evaluate(() => window.__landPresenters.stop()))
-  assert.equal(landCapture.collectionEnd.reached, true, `${mode}: land screencast did not reach landing timestamp`)
+  assert.equal(
+    landCapture.collectionEnd.reached,
+    true,
+    `${mode}: no landing image showed page frame ${firstPageFrame + LANDING_PAGE_FRAMES_AFTER_SWAP} within 3000 ms (first page frame ${firstPageFrame})`,
+  )
   const landScore = await scoreScreencast(page, landCapture, {
     context: { cardRect: geom.cardRect, shadowRect: geom.shadowRect },
     createScorer: createFlightRectScorer,
