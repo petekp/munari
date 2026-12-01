@@ -21,6 +21,12 @@ const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
+// A wait for Logo's renderer switch, not a latency budget. The switch to 3D
+// took 0.4–0.7 s on m2 and 3.9 s on the hosted runner's software renderer
+// (2026-12-01); a 3 s wait failed there.
+const LOGO_HANDOFF_TIMEOUT_MS = 30_000
+// Frames sampled after the switch back, where page letters reappear.
+const RETURN_FRAMES = 30
 
 function skip(reason) {
   const message = `lab-interactions gate SKIPPED: ${reason}`
@@ -297,35 +303,46 @@ try {
 
   await walkFlight({ go, problems, get page() { return page } })
 
-  // Logo: each sampled CSS state must offer a visible presentation.
+  // Logo: each sampled CSS state must offer a visible presentation. The
+  // observer samples every frame from before the switch to 3D until the page
+  // has shown its letters for RETURN_FRAMES frames after the switch back, so
+  // its evidence covers both handoffs however long the renderer takes.
   await go('logo')
-  const logoSamples = page.evaluate(() => new Promise((resolve) => {
-    let gaps = 0
-    let total = 0
-    let missingLetters = 0
-    const phases = new Set()
-    const until = performance.now() + 4_000
+  await page.evaluate(() => {
+    const watch = { gaps: 0, total: 0, missingLetters: 0, phases: new Set(), returnedFrames: 0, running: true }
+    window.__logoWatch = watch
     const frame = () => {
+      if (!watch.running) return
       const letters = [...document.querySelectorAll('.logo-letter')]
       const canvas = document.querySelector('.logo-canvas')
-      phases.add(document.querySelector('.logo-word')?.dataset.phase)
+      const phase = document.querySelector('.logo-word')?.dataset.phase
+      watch.phases.add(phase)
+      if (watch.phases.has('gl') && phase === 'page') watch.returnedFrames++
       if (letters.length) {
-        total++
+        watch.total++
         const pageHidden = letters.every(letter => getComputedStyle(letter).visibility === 'hidden')
-        if (pageHidden && (!canvas || getComputedStyle(canvas).display === 'none' || getComputedStyle(canvas).visibility === 'hidden' || Number(getComputedStyle(canvas).opacity) < 0.01)) gaps++
-      } else missingLetters++
-      if (performance.now() >= until) resolve({ gaps, total, missingLetters, phases: [...phases] })
-      else requestAnimationFrame(frame)
+        if (pageHidden && (!canvas || getComputedStyle(canvas).display === 'none' || getComputedStyle(canvas).visibility === 'hidden' || Number(getComputedStyle(canvas).opacity) < 0.01)) watch.gaps++
+      } else watch.missingLetters++
+      requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
-  }))
+  })
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Tweaks').click())
   await page.waitForSelector('button[data-renderer="gl"]')
   await page.click('button[data-renderer="gl"]')
-  await page.waitForFunction(() => document.querySelector('.logo-word')?.getAttribute('data-phase') === 'gl', { timeout: 3_000 })
-  await page.click('button[data-renderer="html"]')
-  await page.waitForFunction(() => document.querySelector('.logo-word')?.getAttribute('data-phase') === 'page', { timeout: 3_000 })
-  const logo = await logoSamples
+  if (!(await settle(() => document.querySelector('.logo-word')?.getAttribute('data-phase') === 'gl', LOGO_HANDOFF_TIMEOUT_MS))) {
+    problems.push(`logo did not hand off to the 3D renderer within ${LOGO_HANDOFF_TIMEOUT_MS} ms`)
+  } else {
+    await page.click('button[data-renderer="html"]')
+    if (!(await settle((frames) => window.__logoWatch.returnedFrames >= frames, LOGO_HANDOFF_TIMEOUT_MS, RETURN_FRAMES))) {
+      problems.push(`logo did not show its page letters for ${RETURN_FRAMES} frames within ${LOGO_HANDOFF_TIMEOUT_MS} ms of the switch back`)
+    }
+  }
+  const logo = await page.evaluate(() => {
+    const watch = window.__logoWatch
+    watch.running = false
+    return { gaps: watch.gaps, total: watch.total, missingLetters: watch.missingLetters, phases: [...watch.phases] }
+  })
   if (!logo.total || logo.missingLetters || !logo.phases.includes('gl') || !logo.phases.includes('page')) problems.push(`logo visibility observer missed its required states: ${JSON.stringify(logo)}`)
   if (logo.gaps !== 0) problems.push(`logo had ${logo.gaps}/${logo.total} invisible handoff frames`)
 
