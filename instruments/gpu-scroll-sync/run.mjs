@@ -3,12 +3,15 @@
 // and re-anchoring, while fixed-canvas mode (`?mode=fixed`) fails the check.
 // `?mode=nested` puts the same grid in an `overflow: auto` scroller, where
 // residency must still wake Surfaces before they enter view (decisions.md #86).
+// The recording ends at a page frame and must show every page frame of the
+// scroll, so a recorder that skipped the worst frame cannot pass the lag check.
 
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
+import { IncompleteScreencastError, requirePageFrameSpan } from '../screencastCoverage.ts'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
@@ -158,19 +161,38 @@ async function runMode(browser, baseUrl, mode) {
 
   const rec = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1 })
   await rec.start()
+  const pageFrameNow = () => page.evaluate(() => window.__screencastClock.current())
+  await page.waitForFunction(() => window.__screencastClock.current() !== null)
+  const scrollStartFrame = await pageFrameNow()
   for (let i = 0; i < 22; i++) {
     await page.mouse.wheel({ deltaY: 110 })
     await sleep(16)
   }
-  const stopAt = await page.evaluate(() => performance.timeOrigin + performance.now())
+  // The judged span is named by page frames, which no image timestamp can
+  // shift: it must show every page frame from the first wheel to the one read
+  // here, after the last wheel. The stop is by time with END_SLACK_MS of slack:
+  // a stop by page frame decodes images inside this page, and an image that
+  // precedes the end frame's image fails the span check instead of shortening
+  // the judged scroll. After the last wheel the page re-anchors its canvas and
+  // the screencast skipped 15 page frames on m2 (2026-12-01), which the span
+  // does not claim.
+  const { frame: scrollEndFrame, at: scrollEndAt } = await page.evaluate(() => ({
+    frame: window.__screencastClock.current(),
+    at: performance.timeOrigin + performance.now(),
+  }))
   await sleep(120)
-  const capture = await rec.stop({ through: stopAt + 80, timeoutMs: 3000 })
-  assert.equal(capture.collectionEnd.reached, true, `${mode}: screencast did not reach stop timestamp`)
+  const capture = await rec.stop({ through: scrollEndAt + END_SLACK_MS, timeoutMs: 3000 })
   const scored = await scoreScreencast(page, capture, {
     context: {},
     createScorer: createStripeLagScorer,
   })
   await rec.dispose()
+  try {
+    requirePageFrameSpan(scored.rows.map((row) => row.pageFrame), scrollStartFrame, scrollEndFrame)
+  } catch (error) {
+    await page.close()
+    throw error
+  }
 
   const endState = await page.evaluate(() => {
     const c = [...document.querySelectorAll('canvas')].find((el) => el.style.zIndex === '10')
@@ -245,6 +267,22 @@ async function runMode(browser, baseUrl, mode) {
   }
 }
 
+// A recording that missed page frames is missing evidence, not a lag
+// measurement: it is retried on a fresh page, and fails after the last attempt.
+const RECORDING_ATTEMPTS = 3
+// Measured image timestamps ran 80+ ms ahead of their page frames (2026-12-01).
+const END_SLACK_MS = 400
+async function runModeVerified(browser, baseUrl, mode) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await runMode(browser, baseUrl, mode)
+    } catch (error) {
+      if (!(error instanceof IncompleteScreencastError) || attempt === RECORDING_ATTEMPTS) throw error
+      console.warn(`${mode}: recording ${attempt}/${RECORDING_ATTEMPTS} unverified: ${error.message}`)
+    }
+  }
+}
+
 const server = await createServer({
   root: labRoot,
   logLevel: 'silent',
@@ -289,7 +327,7 @@ const browser = await puppeteer.launch({
 })
 
 try {
-  const windowed = await runMode(browser, baseUrl, 'window')
+  const windowed = await runModeVerified(browser, baseUrl, 'window')
   assert.ok(
     windowed.initialCanvasHeight <= 800 + 680 && windowed.endCanvasHeight <= 800 + 680,
     `window mode exceeded overscan cap: initial=${windowed.initialCanvasHeight}, end=${windowed.endCanvasHeight}`,
@@ -314,7 +352,7 @@ try {
   )
   assert.ok(windowed.minMatched >= 3, `window mode lost cards mid-scroll: minMatched=${windowed.minMatched}`)
 
-  const nested = await runMode(browser, baseUrl, 'nested')
+  const nested = await runModeVerified(browser, baseUrl, 'nested')
   assert.ok(
     nested.initialActiveSources >= 4 && nested.initialActiveSources < 24,
     `nested mode did not hibernate far-offscreen cards: initialActiveSources=${nested.initialActiveSources}`,
@@ -327,7 +365,7 @@ try {
   )
   assert.ok(nested.maxLagPx <= MAX_WINDOW_LAG_PX, `nested mode lag ${nested.maxLagPx}px exceeded ${MAX_WINDOW_LAG_PX}px`)
 
-  const fixed = await runMode(browser, baseUrl, 'fixed')
+  const fixed = await runModeVerified(browser, baseUrl, 'fixed')
   assert.ok(
     fixed.maxLagPx >= MIN_FAULT_LAG_PX && fixed.maxLagPx > windowed.maxLagPx + 4,
     `deliberate fault check failed: fixed lag ${fixed.maxLagPx}px vs window ${windowed.maxLagPx}px`,

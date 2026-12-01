@@ -161,6 +161,27 @@ export function requirePageFrameCoverage(
   requireConsecutivePageFrames(frames.slice(first, last + 1).map((frame) => frame.pageFrame))
 }
 
+// The coverage law for an interval named by page frames, which no image
+// timestamp can shift: from the last image showing startFrame or earlier to
+// the first image showing endFrame or later, no page frame is skipped.
+// Hosted image timestamps ran 80+ ms ahead of their frames (2026-12-01), so a
+// time interval can end before the frames it was meant to cover.
+export function requirePageFrameSpan(
+  shownFrames: readonly (number | null)[],
+  startFrame: number,
+  endFrame: number,
+): void {
+  if (!Number.isInteger(startFrame) || !Number.isInteger(endFrame) || endFrame <= startFrame) {
+    throw new Error('Invalid screencast page-frame interval')
+  }
+  const first = shownFrames.map((shown) => shown !== null && shown <= startFrame).lastIndexOf(true)
+  const last = shownFrames.findIndex((shown) => shown !== null && shown >= endFrame)
+  if (first < 0 || last < 0 || last < first) {
+    throw new IncompleteScreencastError(`Screencast does not show page frames ${startFrame} and ${endFrame}`)
+  }
+  requireConsecutivePageFrames(shownFrames.slice(first, last + 1))
+}
+
 // The coverage law for a span chosen by image order instead of time: the page
 // frames the images show, in recording order, leave no gap.
 export function requireConsecutivePageFrames(shownFrames: readonly (number | null)[]): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { IncompleteScreencastError, requirePageFrameCoverage } from './screencastCoverage'
+import { IncompleteScreencastError, requirePageFrameCoverage, requirePageFrameSpan } from './screencastCoverage'
 
 // Each pair is [time in ms, page frame shown].
 const frames = (rows: [number, number | null][]) => rows.map(([t, pageFrame]) => ({ t, pageFrame }))
@@ -53,5 +53,29 @@ describe('the page frames a recording needs for a visual verdict', () => {
     const backward = () => requirePageFrameCoverage(frames([[0, 3], [10, 2], [20, 3]]), 0, 20)
     expect(backward).toThrow(Error)
     expect(backward).not.toThrow(IncompleteScreencastError)
+  })
+})
+
+describe('the page frames a recording needs between two named page frames', () => {
+  it('accepts consecutive frames from before the start to after the end', () => {
+    expect(() => requirePageFrameSpan([null, 3, 4, 5, 5, 6, 7, 9], 4, 7)).not.toThrow()
+  })
+
+  it('refuses a recording that skipped a frame between the two', () => {
+    expect(() => requirePageFrameSpan([3, 4, 6, 7], 4, 7)).toThrow(IncompleteScreencastError)
+  })
+
+  it('refuses a recording that never showed the end frame', () => {
+    expect(() => requirePageFrameSpan([3, 4, 5, 6], 4, 8)).toThrow(IncompleteScreencastError)
+  })
+
+  it('refuses a recording that began after the start frame', () => {
+    expect(() => requirePageFrameSpan([6, 7, 8], 4, 8)).toThrow(IncompleteScreencastError)
+  })
+
+  it('treats an unreadable image inside the span as a broken instrument', () => {
+    const unreadable = () => requirePageFrameSpan([3, 4, null, 6, 7], 4, 7)
+    expect(unreadable).toThrow('no readable page frame')
+    expect(unreadable).not.toThrow(IncompleteScreencastError)
   })
 })
