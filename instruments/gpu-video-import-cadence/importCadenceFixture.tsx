@@ -9,12 +9,11 @@ import {
   Surface,
   SurfaceCanvas,
   createDynamicManifestDriver,
-  unlitSurfaceManifest,
   type GpuRenderer,
-  type MaterialManifest,
 } from '@petepetrash/munari/gpu'
 import '@petepetrash/munari/style.css'
 import { afterEachRender, readCanvasRect } from '../canvasPixels'
+import { videoManifest, type SlotKind } from './videoManifest'
 
 const params = new URLSearchParams(window.location.search)
 const filmUrl = params.get('film') ?? ''
@@ -31,51 +30,6 @@ const COLUMNS = Math.min(3, cardCount)
 const ROWS = Math.ceil(cardCount / COLUMNS)
 const SCENE_W = GAP + COLUMNS * (CARD_W + GAP)
 const SCENE_H = GAP + ROWS * (CARD_H + GAP)
-
-type SlotKind = 'external' | 'copy'
-
-function videoManifest(kind: SlotKind): MaterialManifest {
-  const decl = kind === 'external' ? 'texture_external' : 'texture_2d<f32>'
-  const sample =
-    kind === 'external'
-      ? 'textureSampleBaseClampToEdge(videoTex, mediaSampler, uv + offset)'
-      : 'textureSampleLevel(videoTex, mediaSampler, uv + offset, 0.0)'
-  return {
-  ...unlitSurfaceManifest,
-  name: `import-cadence-${kind}-k${taps}`,
-  wgsl: `
-struct Frame {
-  mvp: mat4x4f,
-  modelWorld: mat4x4f,
-  size: vec2f,
-  viewport: vec2f,
-  radii: vec4f,
-};
-struct VertexOutput {
-  @builtin(position) position: vec4f,
-  @location(0) uv: vec2f,
-};
-@group(0) @binding(0) var<uniform> frame: Frame;
-@group(1) @binding(1) var mediaSampler: sampler;
-@group(1) @binding(2) var videoTex: ${decl};
-@vertex
-fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VertexOutput {
-  return VertexOutput(frame.mvp * vec4f(position, 1.0), uv);
-}
-@fragment
-fn fsMain(input: VertexOutput) -> @location(0) vec4f {
-  let uv = vec2f(input.uv.x, 1.0 - input.uv.y);
-  var c = vec4f(0.0);
-  for (var t = 0u; t < ${taps}u; t++) {
-    let offset = vec2f(f32(t) * 0.0021, f32(t) * -0.0013);
-    c += ${sample};
-  }
-  c /= ${taps}.0;
-  return vec4f(c.rgb * c.a, c.a);
-}
-`,
-  }
-}
 
 function cardKind(i: number): SlotKind {
   if (isCompare) return i % 2 === 0 ? 'external' : 'copy'
@@ -184,7 +138,7 @@ function countAnimationFrames() {
 
 function ProbeApp() {
   const drivers = useMemo(() => {
-    const manifests = { external: videoManifest('external'), copy: videoManifest('copy') }
+    const manifests = { external: videoManifest('external', taps), copy: videoManifest('copy', taps) }
     return Array.from({ length: cardCount }, (_, i) => {
       const kind = cardKind(i)
       const getSource = () => cardVideo(i)

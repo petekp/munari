@@ -2,7 +2,7 @@
 
 `npm run gate:payload` measures what each public import costs a consumer, in
 gzip bytes. Run `npm run build` first: it measures `packages/react/dist`, the
-package that is published. Six small apps in `instruments/payload/entries/`
+package that is published. Eight small apps in `instruments/payload/entries/`
 import it through the published specifiers and Vite builds each in production
 mode. The size is the entry chunk plus every chunk it imports statically. A
 chunk reached only through a dynamic `import()` is listed as deferred and not
@@ -18,9 +18,19 @@ behind `surfaceSceneLookup.tsx`, that first page measured 529.0 kB of the
 `Surface.tsx` measures 519.5 kB; that fault was run on 2026-11-25 and the check
 failed on `lazyCanvas`.
 
+`dynamicDriver` and `dynamicVideo` call `createDynamicManifestDriver` with a 2D slot and
+with a `video-copy` slot. The video draw code (`videoDrawCoordinator` and `videoCopy`)
+loads through a dynamic `import()` when a material with a video slot is created, so
+neither entry counts it: 82,937 and 82,943 B against 83,575 and 83,580 B when it was
+imported statically. A static import of `videoDrawCoordinator` in `dynamicTextures.ts`
+measures 83,746 and 83,750 B, and the check fails on both entries (run 2026-12-01).
+Their margin is 400 B, below that fault's 809 B excess, and
+`tests/boundary.test.ts` fails on the same import without a build.
+
 Each entry passes while it stays at or under its recorded size plus its margin
 in `budgets.json`. A failure names the entry. The margins are 1 kB for the two
-small entries (`advancedKernel`, `snapdomDefault`) and 2 kB for the others.
+small entries (`advancedKernel`, `snapdomDefault`), 400 B for the two dynamic driver
+entries and 2 kB for the others.
 They absorb a dependency patch release and are far below what a change of
 imports costs: a kernel entry that also imports `Surface` measures 224 kB, and
 an eager rasterizer import adds 7.4 kB to `snapdomDefault`. Both faults were

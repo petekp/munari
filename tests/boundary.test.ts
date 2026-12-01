@@ -243,6 +243,27 @@ describe('the hourglass', () => {
   })
 })
 
+describe('video slot code', () => {
+  const lazyModules = ['videoDrawCoordinator', 'videoCopy']
+  const owner = join('packages', 'react', 'src', 'gpu', 'videoDrawCoordinator.ts')
+
+  it('is reached only through a dynamic import, so a page without a video slot never loads it', () => {
+    const statics: string[] = []
+    for (const file of sourceFiles(join(ROOT, 'packages/react/src')).filter(f => !f.includes('.test.'))) {
+      if (relative(ROOT, file) === owner) continue
+      const visit = (spec: string) => {
+        if (lazyModules.some(name => spec.endsWith(`/${name}`))) statics.push(`${relative(ROOT, file)} imports ${spec}`)
+      }
+      new Visitor({
+        ImportDeclaration: node => { if (node.importKind !== 'type') visit(node.source.value) },
+        ExportNamedDeclaration: node => { if (node.source && node.exportKind !== 'type') visit(node.source.value) },
+        ExportAllDeclaration: node => { visit(node.source.value) },
+      }).visit(parseSync(file, readFileSync(file, 'utf8')).program)
+    }
+    expect(statics).toEqual([])
+  })
+})
+
 describe('import syntax', () => {
   it('reads dependencies from code, including dynamic and type imports', () => {
     expect(importSpecifiers(`

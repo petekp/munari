@@ -16,15 +16,12 @@
 // cannot be skipped (M2 hardware Chrome 159, 2026-12-01,
 // `instruments/gpu-video-import-cadence`).
 //
-// Ownership: `@petepetrash/munari/gpu` (`dynamicTextures.ts` consumes this module).
+// Ownership: `@petepetrash/munari/gpu` (`dynamicTextures.ts` loads this module with a
+// dynamic `import()` only for a material with a video slot, so a page without one never
+// fetches it or `videoCopy.ts`; `decisions.md #85`).
 
-import {
-  buildGroup1Entries,
-  getFallbackVideoFrame,
-  importExternalVideoTexture,
-  isExternalTextureSlot,
-  type DynamicTextureSlot,
-} from './externalTexture'
+import type { DynamicTextureSlot } from './externalTexture'
+import { buildGroup1Entries, importExternalVideoTexture, isExternalTextureSlot } from './slotBinding'
 import type { GpuMaterial, GpuRenderer } from './gpuGeometry'
 import { createVideoCopy } from './videoCopy'
 
@@ -32,6 +29,25 @@ export type VideoDrawState =
   | { readonly mode: 'primary'; readonly group1: GPUBindGroup }
   | { readonly mode: 'fallback' }
   | { readonly mode: 'skip' }
+
+function getFallbackVideoFrame(holder: { fallbackVideoFrame: VideoFrame | null | undefined }): VideoFrame | null {
+  if (holder.fallbackVideoFrame !== undefined) return holder.fallbackVideoFrame
+  if (!('VideoFrame' in globalThis) || !globalThis.VideoFrame) {
+    holder.fallbackVideoFrame = null
+    return null
+  }
+  try {
+    holder.fallbackVideoFrame = new globalThis.VideoFrame(new Uint8Array(16), {
+      format: 'RGBA',
+      codedWidth: 2,
+      codedHeight: 2,
+      timestamp: 0,
+    })
+  } catch {
+    holder.fallbackVideoFrame = null
+  }
+  return holder.fallbackVideoFrame
+}
 
 const FALLBACK_DRAW: VideoDrawState = { mode: 'fallback' }
 const SKIP_DRAW: VideoDrawState = { mode: 'skip' }

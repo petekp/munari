@@ -21,6 +21,7 @@ import {
   type ManifestDriverMeta,
   type MaterialManifest,
 } from './manifest'
+import { isExternalTextureSlot } from './slotBinding'
 
 const GPU_SHADER_STAGE_VF = 0x3
 
@@ -73,10 +74,6 @@ export interface CreateDynamicManifestDriverOptions<TValues> {
   readonly fallback?: DynamicManifestFallback<TValues>
 }
 
-export function isExternalTextureSlot(slot: DynamicTextureSlot): slot is DynamicExternalTextureSlot {
-  return slot.kind === 'external-texture'
-}
-
 export function isVideoSlot(slot: DynamicTextureSlot): slot is DynamicVideoSlot {
   return slot.kind === 'external-texture' || slot.kind === 'video-copy'
 }
@@ -85,81 +82,6 @@ export function isVideoSlot(slot: DynamicTextureSlot): slot is DynamicVideoSlot 
 // `texture_2d<f32>` as a 2D slot, so the two share layouts and pipelines.
 export function slotSignature(slot: DynamicTextureSlot): string {
   return `${isExternalTextureSlot(slot) ? 'ext' : '2d'}:${slot.textureBinding}:${slot.samplerBinding ?? ''}`
-}
-
-export function isImportableExternalSource(source: ExternalVideoSource | null): source is ExternalVideoSource {
-  if (!source) return false
-  if ('videoWidth' in source) {
-    return source.readyState >= 2 && source.videoWidth > 0 && source.videoHeight > 0
-  }
-  if ('codedWidth' in source) {
-    return source.codedWidth > 0 && source.codedHeight > 0
-  }
-  return false
-}
-
-const warnedVideoErrors = new WeakMap<ExternalVideoSource, Set<string>>()
-
-export function warnVideoFailure(
-  source: ExternalVideoSource,
-  operation: 'importExternalTexture' | 'copyExternalImageToTexture',
-  name: string,
-  message: string,
-): void {
-  if (process.env.NODE_ENV === 'production') return
-  let seen = warnedVideoErrors.get(source)
-  if (!seen) {
-    seen = new Set()
-    warnedVideoErrors.set(source, seen)
-  }
-  const key = `${operation}:${name}`
-  if (seen.has(key)) return
-  seen.add(key)
-  console.warn(`[munari/gpu] ${operation} failed (${name}): ${message}`)
-}
-
-export function videoSize(source: ExternalVideoSource): readonly [number, number] {
-  return 'videoWidth' in source ? [source.videoWidth, source.videoHeight] : [source.displayWidth, source.displayHeight]
-}
-
-/** Imports a ready `HTMLVideoElement` or `VideoFrame` into WebGPU in the current draw task, returning `null` if unavailable. */
-export function importExternalVideoTexture(
-  device: GPUDevice,
-  source: ExternalVideoSource | null,
-  colorSpace?: PredefinedColorSpace,
-): GPUExternalTexture | null {
-  if (!('importExternalTexture' in device) || !device.importExternalTexture) return null
-  if (!isImportableExternalSource(source)) return null
-  try {
-    return device.importExternalTexture(colorSpace ? { source, colorSpace } : { source })
-  } catch (err) {
-    warnVideoFailure(
-      source,
-      'importExternalTexture',
-      err instanceof Error ? err.name : 'UnknownError',
-      err instanceof Error ? err.message : String(err),
-    )
-    return null
-  }
-}
-
-export function getFallbackVideoFrame(holder: { fallbackVideoFrame: VideoFrame | null | undefined }): VideoFrame | null {
-  if (holder.fallbackVideoFrame !== undefined) return holder.fallbackVideoFrame
-  if (!('VideoFrame' in globalThis) || !globalThis.VideoFrame) {
-    holder.fallbackVideoFrame = null
-    return null
-  }
-  try {
-    holder.fallbackVideoFrame = new globalThis.VideoFrame(new Uint8Array(16), {
-      format: 'RGBA',
-      codedWidth: 2,
-      codedHeight: 2,
-      timestamp: 0,
-    })
-  } catch {
-    holder.fallbackVideoFrame = null
-  }
-  return holder.fallbackVideoFrame
 }
 
 export interface DeviceDynamicCache {
@@ -338,23 +260,4 @@ export function resolveFallbackDriver<TValues>(
   assertCompatibleMeta(primaryManifest.name, primaryMeta, manifestDriverMeta(fallback))
   // SAFETY: MaterialManifest<Record<string, never>> produces a no-op writeUniforms compatible with ManifestDriver<TValues>.
   return createManifestDriver(fallback as MaterialManifest<TValues>)
-}
-
-export function buildGroup1Entries(
-  slots: readonly DynamicTextureSlot[],
-  samplers: readonly (GPUSampler | null)[],
-  resources: readonly (GPUTextureView | GPUExternalTexture)[],
-  customBuffer: GPUBuffer | null,
-): GPUBindGroupEntry[] {
-  const entries: GPUBindGroupEntry[] = []
-  if (customBuffer) entries.push({ binding: 0, resource: { buffer: customBuffer } })
-  for (let i = 0; i < slots.length; i++) {
-    const s = slots[i]!
-    const samp = samplers[i]
-    if (s.samplerBinding !== undefined && samp) {
-      entries.push({ binding: s.samplerBinding, resource: samp })
-    }
-    entries.push({ binding: s.textureBinding, resource: resources[i]! })
-  }
-  return entries
 }

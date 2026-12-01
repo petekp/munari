@@ -8,6 +8,8 @@
 // draw task (an external slot imports, a `video-copy` slot copies a new frame)
 // and swap to a render-pass-compatible fallback material, or to a transparent
 // `2x2` `VideoFrame` or `1x1` texture, when they have no picture (`decisions.md #85`).
+// That code sits behind a dynamic `import()` that the material's `ready` awaits, so
+// a material with a video slot draws only once it has loaded.
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
@@ -16,11 +18,9 @@ import { createPortal } from 'react-dom'
 import { captureAvailable, createDomTextureSource, type DomTextureSource } from '@munari/core'
 import {
   assertCompatibleFallbackMaterial,
-  buildGroup1Entries,
   getDynamicCache,
   getOrCreateGroup1Layout,
   getOrCreateSampler,
-  importExternalVideoTexture,
   isVideoSlot,
   resolveFallbackDriver,
   slotSignature,
@@ -33,7 +33,8 @@ import {
   type DynamicVideoSlot,
   type ExternalVideoSource,
 } from './externalTexture'
-import { createVideoDrawCoordinator } from './videoDrawCoordinator'
+import { buildGroup1Entries, importExternalVideoTexture } from './slotBinding'
+import type { VideoDrawCoordinator } from './videoDrawCoordinator'
 import {
   FRAME_UNIFORM_BYTES,
   GPU_BUFFER_USAGE,
@@ -65,6 +66,20 @@ export {
 }
 
 const GPU_COLOR_WRITE_ALL = 0xf
+
+// The video draw code loads only for a material with a video slot, so a page that
+// binds 2D slots never fetches it (`decisions.md #85`). A failed load is not cached,
+// so the next material retries it.
+let videoDrawModule: Promise<typeof import('./videoDrawCoordinator')> | null = null
+function loadVideoDrawModule(): Promise<typeof import('./videoDrawCoordinator')> {
+  if (videoDrawModule) return videoDrawModule
+  const loading = import('./videoDrawCoordinator')
+  videoDrawModule = loading
+  loading.catch(() => {
+    if (videoDrawModule === loading) videoDrawModule = null
+  })
+  return loading
+}
 
 /** Builds a dynamic `@group(1)` ManifestDriver that rebinds runtime views, per-draw external video imports and per-frame video copies. */
 export function createDynamicManifestDriver<TValues>(
@@ -132,19 +147,8 @@ export function createDynamicManifestDriver<TValues>(
       let cachedBindGroup: GPUBindGroup | null = null
       let cachedGroup1: GPUBindGroup | null = null
       const lastViews: (GPUTextureView | null)[] = slots.map(() => null)
-      const videoCoordinator = hasVideoSlots
-        ? createVideoDrawCoordinator({
-            renderer,
-            slots,
-            samplers,
-            group1Layout,
-            customBuffer,
-            fallbackView: dynCache.fallbackView,
-            transparentView: dynCache.transparentView,
-            fallbackHolder: dynCache,
-            fallbackMat,
-          })
-        : null
+      const videoModule = hasVideoSlots ? loadVideoDrawModule() : null
+      let videoCoordinator: VideoDrawCoordinator | null = null
 
       const pipePromise = renderer.getOrCreatePipelines(cacheKey, async () => {
         const module = device.createShaderModule({ label: `${manifest.name}-dyn-shader`, code: manifest.wgsl })
@@ -188,14 +192,23 @@ export function createDynamicManifestDriver<TValues>(
       const baseReady = manifest.needsBackdrop
         ? Promise.all([pipePromise, renderer.prepareBackdropBlur()]).then(([pipes]) => pipes)
         : pipePromise
-      const ready = (
-        fallbackMat
-          ? Promise.all([baseReady, fallbackMat.ready]).then(([pipes]) => pipes)
-          : baseReady
-      ).then((pipes) => {
+      const ready = Promise.all([baseReady, fallbackMat?.ready, videoModule]).then(([pipes, , video]) => {
         if (disposed) return
         colorPipe = pipes.color
         warmPipe = pipes.warm
+        if (video) {
+          videoCoordinator = video.createVideoDrawCoordinator({
+            renderer,
+            slots,
+            samplers,
+            group1Layout,
+            customBuffer,
+            fallbackView: dynCache.fallbackView,
+            transparentView: dynCache.transparentView,
+            fallbackHolder: dynCache,
+            fallbackMat,
+          })
+        }
         built = true
       })
 
@@ -253,9 +266,9 @@ export function createDynamicManifestDriver<TValues>(
           })
           return cachedBindGroup
         },
-        extraBindGroups: () => (videoCoordinator ? videoCoordinator.consumeExtraBindGroups() : extraBindGroups2D()),
+        extraBindGroups: () => (hasVideoSlots ? (videoCoordinator?.consumeExtraBindGroups() ?? []) : extraBindGroups2D()),
         pipelineFor(colorWrite) {
-          if (!videoCoordinator) return colorWrite ? colorPipe : warmPipe
+          if (!videoCoordinator) return hasVideoSlots ? null : colorWrite ? colorPipe : warmPipe
           const state = videoCoordinator.beginPipelineDraw()
           if (state.mode === 'fallback') return fallbackMat?.pipelineFor(colorWrite) ?? null
           if (state.mode === 'skip') return null

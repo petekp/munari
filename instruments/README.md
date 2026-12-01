@@ -154,6 +154,13 @@ entries, the budget rule and the faults it was run against.
 `/gpu` external video bindings (decisions.md #85), local only. Its
 [guide](gpu-external-video/README.md) lists the checks.
 
+## gpu-video-first-frame
+
+How long after a video can first be drawn its picture reaches a `/gpu` video slot's
+canvas, for a build against a baseline build, with a held-back chunk as the fault
+control (decisions.md #85), local only. Its
+[guide](gpu-video-first-frame/README.md) lists the measurements and limits.
+
 ## gpu-video-import-cadence
 
 Per-frame cost of `/gpu` external and copied video slots: imports, copies,

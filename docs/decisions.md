@@ -14,6 +14,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
+| The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
 | Lab and demos | [decisions/lab.md](decisions/lab.md) |
 
@@ -102,6 +103,6 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="81"></a>[#81](decisions/pipelines.md#81) | A SurfaceCanvas draws nothing whose pipelines are not built |
 | <a id="82"></a>[#82](decisions/surface.md#82) | `<Loading>` reports when a scene is complete, and time is only a notice |
 | <a id="83"></a>[#83](decisions/capture.md#83) | `quality` scales the native pixel ratio, and `dpr` clamps after it |
-| <a id="84"></a>[#84](decisions/project.md#84) | `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI |
-| <a id="85"></a>[#85](decisions/project.md#85) | Per-draw external video bindings (`importExternalTexture`) in `/gpu` |
+| <a id="84"></a>[#84](decisions/gpu.md#84) | `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI |
+| <a id="85"></a>[#85](decisions/gpu.md#85) | Per-draw external video bindings (`importExternalTexture`) in `/gpu` |
 | <a id="86"></a>[#86](decisions/surface.md#86) | The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident |

@@ -3,6 +3,14 @@
     "gzipBytes": 3437,
     "marginBytes": 1000
   },
+  "dynamicDriver": {
+    "gzipBytes": 82937,
+    "marginBytes": 400
+  },
+  "dynamicVideo": {
+    "gzipBytes": 82943,
+    "marginBytes": 400
+  },
   "elementCapture": {
     "gzipBytes": 92059,
     "marginBytes": 2000

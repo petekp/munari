@@ -21,8 +21,13 @@
 //
 // Ownership: `@petepetrash/munari/gpu` (`videoDrawCoordinator.ts` consumes this module).
 
-import { isImportableExternalSource, videoSize, warnVideoFailure, type ExternalVideoSource } from './externalTexture'
+import type { ExternalVideoSource } from './externalTexture'
+import { isImportableExternalSource, warnVideoFailure } from './slotBinding'
 import { GPU_TEXTURE_USAGE } from './gpuGeometry'
+
+export function videoSize(source: ExternalVideoSource): readonly [number, number] {
+  return 'videoWidth' in source ? [source.videoWidth, source.videoHeight] : [source.displayWidth, source.displayHeight]
+}
 
 export interface VideoCopy {
   /** The copy of the source's newest frame; the last picture copied while the source cannot be copied; or null before any copy. */
