@@ -1,22 +1,16 @@
-// External WebGPU video binding helpers for `@petepetrash/munari/gpu` — owns
+// Video binding helpers for `@petepetrash/munari/gpu` — owns
 // `DynamicTextureSlot` types, `HTMLVideoElement` / `VideoFrame` readiness guards,
-// static fallback compatibility validation, and per-draw `importExternalTexture()`.
+// static fallback compatibility validation, `@group(1)` layouts and samplers,
+// and `importExternalTexture()`.
 //
 // The law: a `GPUExternalTexture` is valid only for the JS task in which it was
 // imported, and an ordinary 2D `GPUTextureView` cannot satisfy an
-// `externalTexture` layout binding. Every external slot therefore re-imports in
-// the draw task and swaps cleanly to a render-pass-compatible fallback material
-// or a `2x2` transparent `VideoFrame` when a decoded frame is absent (`decisions.md #85`).
-// The `@group(1)` bind group is rebuilt only when an import returns a different
-// object or a 2D view changes. Chrome returns the same object while the video
-// frame is unchanged, and re-importing it makes a bind group that holds it valid
-// for the new task. Before this, every draw built a bind group: 6 per render for
-// 6 playing cards, against 2.5 new frames. A texture submitted in a later task
-// without a new import fails with "External texture used in a submit is not
-// active", even on a paused video, so imports cannot be skipped (M2 hardware
-// Chrome 159, 2026-12-01, `instruments/gpu-video-import-cadence`).
+// `externalTexture` layout binding. Layout and pipeline keys therefore carry the
+// WGSL binding type, and every external slot imports in the draw task
+// (`decisions.md #85`).
 //
-// Ownership: `@petepetrash/munari/gpu` (`dynamicTextures.ts` consumes this module).
+// Ownership: `@petepetrash/munari/gpu` (`dynamicTextures.ts`,
+// `videoDrawCoordinator.ts` and `videoCopy.ts` consume this module).
 
 import { GPU_TEXTURE_USAGE, type GpuMaterial, type GpuRenderer } from './gpuGeometry'
 import {
@@ -42,6 +36,7 @@ export interface DynamicTexture2DSlot {
   readonly getView: (renderer: GpuRenderer) => GPUTextureView | null
 }
 
+/** Binds a video as WGSL `texture_external`; each read converts from the decoder's format. */
 export interface DynamicExternalTextureSlot {
   readonly kind: 'external-texture'
   readonly textureBinding: number
@@ -51,7 +46,22 @@ export interface DynamicExternalTextureSlot {
   readonly getSource: (renderer: GpuRenderer) => ExternalVideoSource | null
 }
 
-export type DynamicTextureSlot = DynamicTexture2DSlot | DynamicExternalTextureSlot
+/**
+ * Binds a video as WGSL `texture_2d<f32>`: an `rgba8unorm` copy, made once per
+ * new video frame, with the colors and orientation of `external-texture`.
+ */
+export interface DynamicVideoCopySlot {
+  readonly kind: 'video-copy'
+  readonly textureBinding: number
+  readonly samplerBinding?: number
+  readonly filter?: 'linear' | 'nearest'
+  readonly colorSpace?: PredefinedColorSpace
+  readonly getSource: (renderer: GpuRenderer) => ExternalVideoSource | null
+}
+
+export type DynamicVideoSlot = DynamicExternalTextureSlot | DynamicVideoCopySlot
+
+export type DynamicTextureSlot = DynamicTexture2DSlot | DynamicVideoSlot
 
 export type DynamicManifestFallback<TValues> =
   | ManifestDriver<TValues>
@@ -67,8 +77,14 @@ export function isExternalTextureSlot(slot: DynamicTextureSlot): slot is Dynamic
   return slot.kind === 'external-texture'
 }
 
+export function isVideoSlot(slot: DynamicTextureSlot): slot is DynamicVideoSlot {
+  return slot.kind === 'external-texture' || slot.kind === 'video-copy'
+}
+
+// Keyed by WGSL binding type, not slot kind: a `video-copy` slot binds the same
+// `texture_2d<f32>` as a 2D slot, so the two share layouts and pipelines.
 export function slotSignature(slot: DynamicTextureSlot): string {
-  return `${slot.kind === 'external-texture' ? 'ext' : '2d'}:${slot.textureBinding}:${slot.samplerBinding ?? ''}`
+  return `${isExternalTextureSlot(slot) ? 'ext' : '2d'}:${slot.textureBinding}:${slot.samplerBinding ?? ''}`
 }
 
 export function isImportableExternalSource(source: ExternalVideoSource | null): source is ExternalVideoSource {
@@ -82,18 +98,28 @@ export function isImportableExternalSource(source: ExternalVideoSource | null): 
   return false
 }
 
-const warnedImportErrors = new WeakMap<ExternalVideoSource, Set<string>>()
+const warnedVideoErrors = new WeakMap<ExternalVideoSource, Set<string>>()
 
-function warnImportFailure(source: ExternalVideoSource, name: string, msg: string): void {
+export function warnVideoFailure(
+  source: ExternalVideoSource,
+  operation: 'importExternalTexture' | 'copyExternalImageToTexture',
+  name: string,
+  message: string,
+): void {
   if (process.env.NODE_ENV === 'production') return
-  let seen = warnedImportErrors.get(source)
+  let seen = warnedVideoErrors.get(source)
   if (!seen) {
     seen = new Set()
-    warnedImportErrors.set(source, seen)
+    warnedVideoErrors.set(source, seen)
   }
-  if (seen.has(name)) return
-  seen.add(name)
-  console.warn(`[munari/gpu] importExternalTexture failed (${name}): ${msg}`)
+  const key = `${operation}:${name}`
+  if (seen.has(key)) return
+  seen.add(key)
+  console.warn(`[munari/gpu] ${operation} failed (${name}): ${message}`)
+}
+
+export function videoSize(source: ExternalVideoSource): readonly [number, number] {
+  return 'videoWidth' in source ? [source.videoWidth, source.videoHeight] : [source.displayWidth, source.displayHeight]
 }
 
 /** Imports a ready `HTMLVideoElement` or `VideoFrame` into WebGPU in the current draw task, returning `null` if unavailable. */
@@ -107,7 +133,12 @@ export function importExternalVideoTexture(
   try {
     return device.importExternalTexture(colorSpace ? { source, colorSpace } : { source })
   } catch (err) {
-    warnImportFailure(source, err instanceof Error ? err.name : 'UnknownError', err instanceof Error ? err.message : String(err))
+    warnVideoFailure(
+      source,
+      'importExternalTexture',
+      err instanceof Error ? err.name : 'UnknownError',
+      err instanceof Error ? err.message : String(err),
+    )
     return null
   }
 }
@@ -136,6 +167,8 @@ export interface DeviceDynamicCache {
   readonly samplers: Map<string, GPUSampler>
   readonly fallbackTex: GPUTexture
   readonly fallbackView: GPUTextureView
+  readonly transparentTex: GPUTexture
+  readonly transparentView: GPUTextureView
   fallbackVideoFrame: VideoFrame | null | undefined
 }
 
@@ -155,16 +188,25 @@ export function getDynamicCache(renderer: GpuRenderer): DeviceDynamicCache {
       { bytesPerRow: 4, rowsPerImage: 1 },
       [1, 1],
     )
+    // A new texture's contents are zero, which is transparent black.
+    const transparentTex = renderer.device.createTexture({
+      size: [1, 1],
+      format: 'rgba8unorm',
+      usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING,
+    })
     cache = {
       layouts: new Map(),
       samplers: new Map(),
       fallbackTex,
       fallbackView: fallbackTex.createView(),
+      transparentTex,
+      transparentView: transparentTex.createView(),
       fallbackVideoFrame: undefined,
     }
     const target = cache
     renderer.onDispose(() => {
       target.fallbackTex.destroy()
+      target.transparentTex.destroy()
       target.fallbackVideoFrame?.close()
       target.fallbackVideoFrame = null
       target.layouts.clear()
@@ -211,8 +253,8 @@ export function getOrCreateGroup1Layout(
 
 export function getOrCreateSampler(renderer: GpuRenderer, cache: DeviceDynamicCache, slot: DynamicTextureSlot): GPUSampler {
   const filter = slot.filter ?? 'linear'
-  const mipmapFilter = isExternalTextureSlot(slot) ? 'linear' : (slot.mipmapFilter ?? 'linear')
-  const addr = isExternalTextureSlot(slot) ? 'clamp-to-edge' : (slot.addressMode ?? 'clamp-to-edge')
+  const mipmapFilter = isVideoSlot(slot) ? 'linear' : (slot.mipmapFilter ?? 'linear')
+  const addr = isVideoSlot(slot) ? 'clamp-to-edge' : (slot.addressMode ?? 'clamp-to-edge')
   const key = `${filter}|${mipmapFilter}|${addr}`
   let sampler = cache.samplers.get(key)
   if (!sampler) {
@@ -277,13 +319,13 @@ export function assertCompatibleFallbackMaterial(
 
 export function resolveFallbackDriver<TValues>(
   primaryManifest: MaterialManifest<TValues>,
-  hasExternalSlots: boolean,
+  hasVideoSlots: boolean,
   fallback: DynamicManifestFallback<TValues> | undefined,
 ): ManifestDriver<TValues> | null {
   if (!fallback) return null
-  if (!hasExternalSlots) {
+  if (!hasVideoSlots) {
     throw new Error(
-      `createDynamicManifestDriver("${primaryManifest.name}"): options.fallback requires at least one kind: "external-texture" slot`,
+      `createDynamicManifestDriver("${primaryManifest.name}"): options.fallback requires at least one kind: "external-texture" or "video-copy" slot`,
     )
   }
   const primaryMeta = manifestDriverMeta(primaryManifest)
@@ -315,100 +357,4 @@ export function buildGroup1Entries(
     entries.push({ binding: s.textureBinding, resource: resources[i]! })
   }
   return entries
-}
-
-export type ExternalDrawState =
-  | { readonly mode: 'primary'; readonly group1: GPUBindGroup }
-  | { readonly mode: 'fallback' }
-  | { readonly mode: 'skip' }
-
-const FALLBACK_DRAW: ExternalDrawState = { mode: 'fallback' }
-const SKIP_DRAW: ExternalDrawState = { mode: 'skip' }
-
-export interface ExternalDrawCoordinator {
-  readonly beginPipelineDraw: () => ExternalDrawState
-  readonly activeState: () => ExternalDrawState | null
-  readonly consumeExtraBindGroups: () => readonly GPUBindGroup[]
-  readonly clear: () => void
-}
-
-export function createExternalDrawCoordinator(params: {
-  readonly renderer: GpuRenderer
-  readonly slots: readonly DynamicTextureSlot[]
-  readonly samplers: readonly (GPUSampler | null)[]
-  readonly group1Layout: GPUBindGroupLayout
-  readonly customBuffer: GPUBuffer | null
-  readonly fallbackView: GPUTextureView
-  readonly fallbackHolder: { fallbackVideoFrame: VideoFrame | null | undefined }
-  readonly fallbackMat: GpuMaterial | null
-}): ExternalDrawCoordinator {
-  const { renderer, slots, samplers, group1Layout, customBuffer, fallbackView, fallbackHolder, fallbackMat } = params
-  const { device } = renderer
-  let currentDraw: ExternalDrawState | null = null
-  let drawFromPipeline = false
-  let clearScheduled = false
-  let boundGroup1: ExternalDrawState | null = null
-  const boundResources: (GPUTextureView | GPUExternalTexture | null)[] = slots.map(() => null)
-  const drawResources: (GPUTextureView | GPUExternalTexture)[] = []
-
-  const scheduleClearDraw = () => {
-    if (clearScheduled) return
-    clearScheduled = true
-    queueMicrotask(() => {
-      currentDraw = null
-      drawFromPipeline = false
-      clearScheduled = false
-    })
-  }
-
-  const resolveExternalDraw = (): ExternalDrawState => {
-    let changed = false
-    for (let i = 0; i < slots.length; i++) {
-      const s = slots[i]!
-      let resource: GPUTextureView | GPUExternalTexture
-      if (isExternalTextureSlot(s)) {
-        let ext = importExternalVideoTexture(device, s.getSource(renderer), s.colorSpace)
-        if (!ext) {
-          if (fallbackMat) return FALLBACK_DRAW
-          ext = importExternalVideoTexture(device, getFallbackVideoFrame(fallbackHolder), s.colorSpace)
-        }
-        if (!ext) return SKIP_DRAW
-        resource = ext
-      } else {
-        resource = s.getView(renderer) ?? fallbackView
-      }
-      if (resource !== boundResources[i]) changed = true
-      drawResources[i] = resource
-    }
-    if (changed || !boundGroup1) {
-      const entries = buildGroup1Entries(slots, samplers, drawResources, customBuffer)
-      boundGroup1 = { mode: 'primary', group1: device.createBindGroup({ layout: group1Layout, entries }) }
-      for (let i = 0; i < slots.length; i++) boundResources[i] = drawResources[i]!
-    }
-    return boundGroup1
-  }
-
-  return {
-    beginPipelineDraw() {
-      currentDraw = resolveExternalDraw()
-      drawFromPipeline = true
-      scheduleClearDraw()
-      return currentDraw
-    },
-    activeState: () => currentDraw,
-    consumeExtraBindGroups() {
-      if (!drawFromPipeline || !currentDraw) return []
-      drawFromPipeline = false
-      if (currentDraw.mode === 'fallback') return fallbackMat?.extraBindGroups?.() ?? []
-      if (currentDraw.mode === 'skip') return []
-      return [currentDraw.group1]
-    },
-    clear() {
-      currentDraw = null
-      drawFromPipeline = false
-      boundGroup1 = null
-      boundResources.fill(null)
-      drawResources.length = 0
-    },
-  }
 }

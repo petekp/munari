@@ -1,6 +1,8 @@
 // Video import cadence fixture — one SurfaceCanvas drawing N playing videos
-// through `kind: 'external-texture'` slots every frame, with the device and
-// renderer wrapped to count imports, group-1 bind groups and render() CPU time.
+// through `kind: 'external-texture'` or `kind: 'video-copy'` slots every frame,
+// sampled `taps` times per pixel, with the device and renderer wrapped to count
+// imports, copies, group-1 bind groups and render() CPU time. `slot=compare`
+// alternates the two kinds over shared videos so a probe can compare their pixels.
 import { createRoot } from 'react-dom/client'
 import { useEffect, useMemo } from 'react'
 import {
@@ -12,17 +14,35 @@ import {
   type MaterialManifest,
 } from '@petepetrash/munari/gpu'
 import '@petepetrash/munari/style.css'
+import { afterEachRender, readCanvasRect } from '../canvasPixels'
 
 const params = new URLSearchParams(window.location.search)
 const filmUrl = params.get('film') ?? ''
 const cardCount = Number(params.get('n') ?? '6')
-const CARD_W = 240
-const CARD_H = 135
+const slotMode = params.get('slot') ?? 'external'
+const taps = Number(params.get('taps') ?? '1')
+const isCompare = slotMode === 'compare'
+const videoCount = isCompare ? Math.ceil(cardCount / 2) : cardCount
+const MEDIA_FILTER: GPUFilterMode = params.get('filter') === 'nearest' ? 'nearest' : 'linear'
+const CARD_W = Number(params.get('cardW') ?? '240')
+const CARD_H = Number(params.get('cardH') ?? '135')
 const GAP = 16
+const COLUMNS = Math.min(3, cardCount)
+const ROWS = Math.ceil(cardCount / COLUMNS)
+const SCENE_W = GAP + COLUMNS * (CARD_W + GAP)
+const SCENE_H = GAP + ROWS * (CARD_H + GAP)
 
-const externalVideoManifest: MaterialManifest = {
+type SlotKind = 'external' | 'copy'
+
+function videoManifest(kind: SlotKind): MaterialManifest {
+  const decl = kind === 'external' ? 'texture_external' : 'texture_2d<f32>'
+  const sample =
+    kind === 'external'
+      ? 'textureSampleBaseClampToEdge(videoTex, mediaSampler, uv + offset)'
+      : 'textureSampleLevel(videoTex, mediaSampler, uv + offset, 0.0)'
+  return {
   ...unlitSurfaceManifest,
-  name: 'import-cadence-video',
+  name: `import-cadence-${kind}-k${taps}`,
   wgsl: `
 struct Frame {
   mvp: mat4x4f,
@@ -37,17 +57,33 @@ struct VertexOutput {
 };
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(1) @binding(1) var mediaSampler: sampler;
-@group(1) @binding(2) var videoTex: texture_external;
+@group(1) @binding(2) var videoTex: ${decl};
 @vertex
 fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VertexOutput {
   return VertexOutput(frame.mvp * vec4f(position, 1.0), uv);
 }
 @fragment
 fn fsMain(input: VertexOutput) -> @location(0) vec4f {
-  let c = textureSampleBaseClampToEdge(videoTex, mediaSampler, vec2f(input.uv.x, 1.0 - input.uv.y));
+  let uv = vec2f(input.uv.x, 1.0 - input.uv.y);
+  var c = vec4f(0.0);
+  for (var t = 0u; t < ${taps}u; t++) {
+    let offset = vec2f(f32(t) * 0.0021, f32(t) * -0.0013);
+    c += ${sample};
+  }
+  c /= ${taps}.0;
   return vec4f(c.rgb * c.a, c.a);
 }
 `,
+  }
+}
+
+function cardKind(i: number): SlotKind {
+  if (isCompare) return i % 2 === 0 ? 'external' : 'copy'
+  return slotMode === 'copy' ? 'copy' : 'external'
+}
+
+function cardVideo(i: number): HTMLVideoElement | null {
+  return videos[isCompare ? Math.floor(i / 2) : i] ?? null
 }
 
 interface CadenceCounts {
@@ -56,9 +92,12 @@ interface CadenceCounts {
   gpuPassMs: number[]
   repeatImportMs: number[]
   newImportMs: number[]
+  copyCpuMs: number[]
   importCalls: number
+  copies: number
   newExternalTextures: number
   externalBindGroups: number
+  group1BindGroups: number
   videoFramesPresented: number
   animationFrames: number
 }
@@ -69,9 +108,12 @@ const counts: CadenceCounts = {
   gpuPassMs: [],
   repeatImportMs: [],
   newImportMs: [],
+  copyCpuMs: [],
   importCalls: 0,
+  copies: 0,
   newExternalTextures: 0,
   externalBindGroups: 0,
+  group1BindGroups: 0,
   videoFramesPresented: 0,
   animationFrames: 0,
 }
@@ -96,8 +138,17 @@ function instrument(r: GpuRenderer) {
     }
     return ext
   }
+  const copyExternalImageToTexture = device.queue.copyExternalImageToTexture.bind(device.queue)
+  device.queue.copyExternalImageToTexture = (source, destination, size) => {
+    const extent: GPUExtent3D = Array.isArray(size) ? size : Symbol.iterator in size ? [...size] : size
+    const t0 = performance.now()
+    copyExternalImageToTexture(source, destination, extent)
+    counts.copyCpuMs.push(performance.now() - t0)
+    counts.copies += 1
+  }
   const createBindGroup = device.createBindGroup.bind(device)
   device.createBindGroup = (desc) => {
+    if (desc.layout !== r.surfaceBindGroupLayout) counts.group1BindGroups += 1
     for (const entry of desc.entries) {
       if (entry.resource instanceof GPUExternalTexture) {
         counts.externalBindGroups += 1
@@ -132,22 +183,25 @@ function countAnimationFrames() {
 }
 
 function ProbeApp() {
-  const drivers = useMemo(
-    () =>
-      Array.from({ length: cardCount }, (_, i) =>
-        createDynamicManifestDriver(externalVideoManifest, [
-          { kind: 'external-texture', textureBinding: 2, samplerBinding: 1, getSource: () => videos[i] ?? null },
-        ]),
-      ),
-    [],
-  )
+  const drivers = useMemo(() => {
+    const manifests = { external: videoManifest('external'), copy: videoManifest('copy') }
+    return Array.from({ length: cardCount }, (_, i) => {
+      const kind = cardKind(i)
+      const getSource = () => cardVideo(i)
+      return createDynamicManifestDriver(manifests[kind], [
+        kind === 'external'
+          ? { kind: 'external-texture', textureBinding: 2, samplerBinding: 1, filter: MEDIA_FILTER, getSource }
+          : { kind: 'video-copy', textureBinding: 2, samplerBinding: 1, filter: MEDIA_FILTER, getSource },
+      ])
+    })
+  }, [])
 
   useEffect(() => {
     requestAnimationFrame(countAnimationFrames)
   }, [])
 
   return (
-    <div style={{ width: 800, height: 460, background: '#111', position: 'relative' }}>
+    <div style={{ width: SCENE_W, height: SCENE_H, background: '#111', position: 'relative' }}>
       <SurfaceCanvas
         id="import-cadence"
         frameloop="always"
@@ -164,8 +218,8 @@ function ProbeApp() {
             key={i}
             style={{
               position: 'absolute',
-              left: GAP + (i % 3) * (CARD_W + GAP),
-              top: GAP + Math.floor(i / 3) * (CARD_H + GAP),
+              left: GAP + (i % COLUMNS) * (CARD_W + GAP),
+              top: GAP + Math.floor(i / COLUMNS) * (CARD_H + GAP),
               width: CARD_W,
               height: CARD_H,
             }}
@@ -181,7 +235,7 @@ function ProbeApp() {
 }
 
 async function startVideos() {
-  for (let i = 0; i < cardCount; i++) {
+  for (let i = 0; i < videoCount; i++) {
     const video = document.createElement('video')
     video.muted = true
     video.playsInline = true
@@ -220,6 +274,7 @@ function summarize() {
   const repeatImport = [...counts.repeatImportMs].sort((a, b) => a - b)
   const newImport = [...counts.newImportMs].sort((a, b) => a - b)
   const gpu = [...counts.gpuPassMs].sort((a, b) => a - b)
+  const copyCpu = [...counts.copyCpuMs].sort((a, b) => a - b)
   const perRender = (n: number) => (counts.renders > 0 ? Number((n / counts.renders).toFixed(3)) : null)
   const round = (n: number | null) => (n === null ? null : Number(n.toFixed(4)))
   return {
@@ -229,9 +284,13 @@ function summarize() {
     importCalls: counts.importCalls,
     newExternalTextures: counts.newExternalTextures,
     externalBindGroups: counts.externalBindGroups,
+    copies: counts.copies,
+    group1BindGroups: counts.group1BindGroups,
     videoFramesPresented: counts.videoFramesPresented,
     perRender: {
       importCalls: perRender(counts.importCalls),
+      copies: perRender(counts.copies),
+      group1BindGroups: perRender(counts.group1BindGroups),
       newExternalTextures: perRender(counts.newExternalTextures),
       externalBindGroups: perRender(counts.externalBindGroups),
       videoFramesPresented: perRender(counts.videoFramesPresented),
@@ -246,12 +305,80 @@ function summarize() {
       repeatFrame: { samples: repeatImport.length, p50: round(percentile(repeatImport, 0.5)), p95: round(percentile(repeatImport, 0.95)) },
       newFrame: { samples: newImport.length, p50: round(percentile(newImport, 0.5)), p95: round(percentile(newImport, 0.95)) },
     },
+    copyCpuMs: { samples: copyCpu.length, p50: round(percentile(copyCpu, 0.5)), p95: round(percentile(copyCpu, 0.95)) },
   }
+}
+
+const CARD_INSET = 12
+
+function cardRect(i: number, canvasHeight: number) {
+  const left = GAP + (i % COLUMNS) * (CARD_W + GAP) + CARD_INSET
+  const top = GAP + Math.floor(i / COLUMNS) * (CARD_H + GAP) + CARD_INSET
+  const w = CARD_W - CARD_INSET * 2
+  const h = CARD_H - CARD_INSET * 2
+  return { x: left, yFromBottom: canvasHeight - top - h, w, h }
+}
+
+const PARITY_GRID = 5
+
+function comparePairs(): Promise<{ gridMaxDiff: number; maxDiff: number; p99Diff: number; meanDiff: number; pairs: number }> {
+  const canvas = [...document.querySelectorAll('canvas')].find((c) => c.width === SCENE_W && c.height === SCENE_H)
+  if (!renderer || !canvas) return Promise.reject(new Error('compare needs a renderer and the scene canvas'))
+  const target = renderer
+  return new Promise((resolve) => {
+    const undo = afterEachRender(target, () => {
+      undo()
+      let gridMaxDiff = 0
+      let maxDiff = 0
+      let sum = 0
+      let n = 0
+      const histogram = new Array<number>(256).fill(0)
+      for (let i = 0; i + 1 < cardCount; i += 2) {
+        const a = cardRect(i, canvas.height)
+        const b = cardRect(i + 1, canvas.height)
+        const pa = readCanvasRect(canvas, a.x, a.yFromBottom, a.w, a.h)
+        const pb = readCanvasRect(canvas, b.x, b.yFromBottom, b.w, b.h)
+        for (let p = 0; p < pa.length; p += 4) {
+          for (let ch = 0; ch < 3; ch++) {
+            const d = Math.abs((pa[p + ch] ?? 0) - (pb[p + ch] ?? 0))
+            if (d > maxDiff) maxDiff = d
+            sum += d
+            n += 1
+            histogram[d] = (histogram[d] ?? 0) + 1
+          }
+        }
+        for (let gy = 0; gy < PARITY_GRID; gy++) {
+          for (let gx = 0; gx < PARITY_GRID; gx++) {
+            const p = (Math.floor(((gy + 0.5) / PARITY_GRID) * a.h) * a.w + Math.floor(((gx + 0.5) / PARITY_GRID) * a.w)) * 4
+            for (let ch = 0; ch < 3; ch++) {
+              gridMaxDiff = Math.max(gridMaxDiff, Math.abs((pa[p + ch] ?? 0) - (pb[p + ch] ?? 0)))
+            }
+          }
+        }
+      }
+      let p99Diff = 0
+      for (let seen = 0; p99Diff < 255 && seen + (histogram[p99Diff] ?? 0) < n * 0.99; p99Diff++) seen += histogram[p99Diff] ?? 0
+      resolve({ gridMaxDiff, maxDiff, p99Diff, meanDiff: Number((sum / Math.max(1, n)).toFixed(2)), pairs: Math.floor(cardCount / 2) })
+    })
+  })
+}
+
+async function pauseAllAt(seconds: number) {
+  await Promise.all(
+    videos.map(
+      (v) =>
+        new Promise<void>((resolve) => {
+          v.pause()
+          v.addEventListener('seeked', () => resolve(), { once: true })
+          v.currentTime = seconds
+        }),
+    ),
+  )
 }
 
 Object.assign(window, {
   __importCadence: {
-    ready: () => Boolean(renderer) && videos.length === cardCount && videos.every((v) => !v.paused && v.readyState >= 2),
+    ready: () => Boolean(renderer) && videos.length === videoCount && videos.every((v) => !v.paused && v.readyState >= 2),
     crossOriginIsolated: () => globalThis.crossOriginIsolated,
     hardwareAdapter: () => (renderer ? !renderer.isFallbackAdapter : null),
     validationErrors: () => (renderer ? [...renderer.validationErrors] : []),
@@ -261,14 +388,19 @@ Object.assign(window, {
       counts.gpuPassMs = []
       counts.repeatImportMs = []
       counts.newImportMs = []
+      counts.copyCpuMs = []
       counts.importCalls = 0
+      counts.copies = 0
       counts.newExternalTextures = 0
       counts.externalBindGroups = 0
+      counts.group1BindGroups = 0
       counts.videoFramesPresented = 0
       counts.animationFrames = 0
     },
     summarize,
     pauseAll: () => videos.forEach((v) => v.pause()),
+    pauseAllAt,
+    comparePairs,
     playAll: () => Promise.all(videos.map((v) => v.play())),
   },
 })

@@ -18,6 +18,7 @@ import {
   type CreateDynamicManifestDriverOptions,
   type DynamicExternalTextureSlot,
   type DynamicTexture2DSlot,
+  type DynamicVideoCopySlot,
   type DynamicTextureSlot,
   type SurfaceLiveFallback,
   type SurfaceSoftwareRendering,
@@ -247,7 +248,14 @@ const extVideoSlot: DynamicExternalTextureSlot = {
   colorSpace: 'srgb',
   getSource: () => videoEl,
 }
-const gpuSlots: readonly DynamicTextureSlot[] = [tex2dSlot, extVideoSlot]
+const copyVideoSlot: DynamicVideoCopySlot = {
+  kind: 'video-copy',
+  textureBinding: 6,
+  samplerBinding: 7,
+  colorSpace: 'srgb',
+  getSource: () => videoEl,
+}
+const gpuSlots: readonly DynamicTextureSlot[] = [tex2dSlot, extVideoSlot, copyVideoSlot]
 const extOpts: CreateDynamicManifestDriverOptions<Record<string, never>> = {
   fallback: unlitSurfaceManifest,
 }
@@ -259,4 +267,6 @@ const badExtSlot: DynamicExternalTextureSlot = { kind: 'external-texture', textu
 const badExtMip: DynamicExternalTextureSlot = { kind: 'external-texture', textureBinding: 5, mipmapFilter: 'linear', getSource: () => videoEl }
 // @ts-expect-error Ordinary 2D texture slots read views via getView, not getSource.
 const bad2dSlot: DynamicTexture2DSlot = { textureBinding: 5, getSource: () => videoEl }
-void [badExtSlot, badExtMip, bad2dSlot]
+// @ts-expect-error Video copy slots read sources via getSource, not 2D getView.
+const badCopySlot: DynamicVideoCopySlot = { kind: 'video-copy', textureBinding: 6, getView: () => null }
+void [badExtSlot, badExtMip, bad2dSlot, badCopySlot]

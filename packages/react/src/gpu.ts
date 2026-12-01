@@ -27,6 +27,8 @@ export {
   type DynamicManifestFallback,
   type DynamicTexture2DSlot,
   type DynamicTextureSlot,
+  type DynamicVideoCopySlot,
+  type DynamicVideoSlot,
   type ExternalVideoSource,
   type GpuDataTexture,
   type GpuDomTextureHandle,

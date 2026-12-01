@@ -267,7 +267,10 @@ import '@petepetrash/munari/style.css'
   `importExternalVideoTexture(renderer.device, video)` — or guard
   `readyState >= 2 && videoWidth > 0 && videoHeight > 0` + `try/catch` around raw
   `importExternalTexture` — in the task they submit) alongside static TypeGPU
-  manifests.
+  manifests. A shader that reads its video several times per pixel uses
+  `kind: 'video-copy'` instead: the slot copies each new video frame once into
+  an `rgba8unorm` texture and binds it as `texture_2d<f32>`, read with
+  `textureSampleLevel()`, with the same colors, orientation and fallbacks.
 - `npx munari init`, `munari list`, `munari add <name>`, `munari compile`, and
   `munari check --deep` vendor any of the 14 starter shaders (`foil`,
   `flight-card`, `fisheye-lens`, `glass-refract`, `lacquer-ltc`, `veil-band`,

@@ -1,7 +1,11 @@
 // Per-tap sampling cost page — times a full-screen pass that samples one paused
 // video frame k times per pixel, once through `texture_external` and once through an
 // `rgba8unorm` copy of the same frame, with WebGPU timestamp queries. Raw
-// WebGPU, so only the sampling path differs between the two variants.
+// WebGPU, so only the sampling path differs between the two variants. Also
+// times `copyExternalImageToTexture` of that frame from the GPU gap between two
+// timestamped passes submitted around 0, 1 and 4 copies: the first copy's gap
+// over none, which includes any time the GPU waits on the copy's submission,
+// and the marginal cost of each further copy.
 
 const TARGET_W = 1920
 const TARGET_H = 1080
@@ -11,6 +15,8 @@ const ROUNDS = 40
 const FEW_TAPS = 1
 const MANY_TAPS = 5
 const TAP_COUNTS = [FEW_TAPS, MANY_TAPS] as const
+const COPY_ROUNDS = 40
+const MANY_COPIES = 4
 
 // WebGPU usage and map-mode flag values; the DOM typings here do not declare
 // the GPUTextureUsage, GPUBufferUsage and GPUMapMode globals.
@@ -172,6 +178,8 @@ async function measure() {
     }
   }
 
+  const copyCost = await measureCopyCost(device, video, copy, querySet, resolveBuf, readBuf)
+
   const quantile = (sorted: readonly number[], q: number) =>
     Number((sorted[Math.floor(sorted.length * q)] ?? Number.NaN).toFixed(4))
   const passMs = variants.map((v) => {
@@ -199,6 +207,87 @@ async function measure() {
     passMs,
     externalOverCopy,
     perExtraTapMs: { ...extraTap, externalOverCopy: Number((extraTap.external / extraTap.copy).toFixed(2)) },
+    copyCost,
+  }
+}
+
+async function measureCopyCost(
+  device: GPUDevice,
+  video: HTMLVideoElement,
+  copy: GPUTexture,
+  querySet: GPUQuerySet,
+  resolveBuf: GPUBuffer,
+  readBuf: GPUBuffer,
+) {
+  const marker = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: RENDER_ATTACHMENT })
+  const markerView = marker.createView()
+  const markerPass = (encoder: GPUCommandEncoder, first: number) => {
+    encoder
+      .beginRenderPass({
+        colorAttachments: [{ view: markerView, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
+        timestampWrites: { querySet, beginningOfPassWriteIndex: first, endOfPassWriteIndex: first + 1 },
+      })
+      .end()
+  }
+  const gapMs = async (copies: number) => {
+    const before = device.createCommandEncoder()
+    markerPass(before, 0)
+    device.queue.submit([before.finish()])
+    let cpuMs = 0
+    for (let c = 0; c < copies; c++) {
+      const t0 = performance.now()
+      device.queue.copyExternalImageToTexture({ source: video }, { texture: copy }, [video.videoWidth, video.videoHeight])
+      cpuMs += performance.now() - t0
+    }
+    const after = device.createCommandEncoder()
+    markerPass(after, 2)
+    after.resolveQuerySet(querySet, 0, 4, resolveBuf, 0)
+    after.copyBufferToBuffer(resolveBuf, 0, readBuf, 0, 32)
+    device.queue.submit([after.finish()])
+    await readBuf.mapAsync(MAP_MODE_READ, 0, 32)
+    const stamps = new BigUint64Array(readBuf.getMappedRange(0, 32).slice(0))
+    readBuf.unmap()
+    const endBefore = stamps[1]
+    const beginAfter = stamps[2]
+    const gap = endBefore !== undefined && beginAfter !== undefined && beginAfter > endBefore ? Number(beginAfter - endBefore) / 1e6 : 0
+    return { gap, cpuMs }
+  }
+  const COPY_COUNTS = [0, 1, MANY_COPIES] as const
+  const gaps = new Map<number, number[]>(COPY_COUNTS.map((n) => [n, []]))
+  const firstCopy: number[] = []
+  const extraCopy: number[] = []
+  const cpu: number[] = []
+  for (let round = 0; round < WARMUP_ROUNDS + COPY_ROUNDS; round++) {
+    await new Promise((r) => requestAnimationFrame(r))
+    const start = round % COPY_COUNTS.length
+    const order = [...COPY_COUNTS.slice(start), ...COPY_COUNTS.slice(0, start)]
+    const roundGaps = new Map<number, number>()
+    for (const copies of order) {
+      const { gap, cpuMs } = await gapMs(copies)
+      roundGaps.set(copies, gap)
+      if (copies === 1 && round >= WARMUP_ROUNDS) cpu.push(cpuMs)
+    }
+    if (round < WARMUP_ROUNDS) continue
+    for (const [copies, gap] of roundGaps) gaps.get(copies)?.push(gap)
+    const g0 = roundGaps.get(0) ?? 0
+    const g1 = roundGaps.get(1) ?? 0
+    const gMany = roundGaps.get(MANY_COPIES) ?? 0
+    firstCopy.push(g1 - g0)
+    extraCopy.push((gMany - g1) / (MANY_COPIES - 1))
+  }
+  marker.destroy()
+  const spread = (values: readonly number[]) => {
+    const sorted = [...values].sort((a, b) => a - b)
+    const at = (q: number) => Number((sorted[Math.floor(sorted.length * q)] ?? Number.NaN).toFixed(4))
+    return { p25: at(0.25), median: at(0.5), p75: at(0.75) }
+  }
+  return {
+    video: `${video.videoWidth}x${video.videoHeight}`,
+    rounds: firstCopy.length,
+    gapMsByCopies: Object.fromEntries(COPY_COUNTS.map((n) => [n, Number(median(gaps.get(n) ?? []).toFixed(4))])),
+    firstCopyGpuGapMs: spread(firstCopy),
+    extraCopyGpuMs: spread(extraCopy),
+    cpuMsPerCopy: Number(median(cpu).toFixed(4)),
   }
 }
 

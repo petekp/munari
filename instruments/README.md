@@ -156,10 +156,11 @@ entries, the budget rule and the faults it was run against.
 
 ## gpu-video-import-cadence
 
-Per-frame cost of `/gpu` external video slots: imports, bind groups, CPU and
-GPU time, and the per-tap cost of sampling `texture_external` (decisions.md
-#85), local only. Its [guide](gpu-video-import-cadence/README.md) lists the
-measurements and the fault it runs.
+Per-frame cost of `/gpu` external and copied video slots: imports, copies,
+bind groups, CPU and GPU time, the per-tap cost of sampling `texture_external`
+against a copy, and the copy's color and orientation against the external path
+(decisions.md #85), local only. Its [guide](gpu-video-import-cadence/README.md)
+lists the measurements and the faults it runs.
 
 ## House rules
 

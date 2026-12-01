@@ -4,9 +4,10 @@
 //
 // The law: imported only by pages that pass extra textures, never by `Surface` or
 // `SurfaceCanvas` (`instruments/payload/budgets.json` stays unchanged). Missing
-// 2D views fall back to a per-device `1x1` dark pixel; external video slots
-// re-import per draw task and swap to a render-pass-compatible fallback material
-// or transparent `2x2` `VideoFrame` when unready (`decisions.md #85`).
+// 2D views fall back to a per-device `1x1` dark pixel. Video slots resolve per
+// draw task (an external slot imports, a `video-copy` slot copies a new frame)
+// and swap to a render-pass-compatible fallback material, or to a transparent
+// `2x2` `VideoFrame` or `1x1` texture, when they have no picture (`decisions.md #85`).
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
@@ -16,12 +17,11 @@ import { captureAvailable, createDomTextureSource, type DomTextureSource } from 
 import {
   assertCompatibleFallbackMaterial,
   buildGroup1Entries,
-  createExternalDrawCoordinator,
   getDynamicCache,
   getOrCreateGroup1Layout,
   getOrCreateSampler,
   importExternalVideoTexture,
-  isExternalTextureSlot,
+  isVideoSlot,
   resolveFallbackDriver,
   slotSignature,
   type CreateDynamicManifestDriverOptions,
@@ -29,8 +29,11 @@ import {
   type DynamicManifestFallback,
   type DynamicTexture2DSlot,
   type DynamicTextureSlot,
+  type DynamicVideoCopySlot,
+  type DynamicVideoSlot,
   type ExternalVideoSource,
 } from './externalTexture'
+import { createVideoDrawCoordinator } from './videoDrawCoordinator'
 import {
   FRAME_UNIFORM_BYTES,
   GPU_BUFFER_USAGE,
@@ -56,20 +59,22 @@ export {
   type DynamicManifestFallback,
   type DynamicTexture2DSlot,
   type DynamicTextureSlot,
+  type DynamicVideoCopySlot,
+  type DynamicVideoSlot,
   type ExternalVideoSource,
 }
 
 const GPU_COLOR_WRITE_ALL = 0xf
 
-/** Builds a dynamic `@group(1)` ManifestDriver that rebinds runtime views and per-draw external video snapshots. */
+/** Builds a dynamic `@group(1)` ManifestDriver that rebinds runtime views, per-draw external video imports and per-frame video copies. */
 export function createDynamicManifestDriver<TValues>(
   manifest: MaterialManifest<TValues>,
   slots: readonly DynamicTextureSlot[],
   options?: CreateDynamicManifestDriverOptions<TValues>,
 ): ManifestDriver<TValues> {
   const writers = new WeakMap<GpuMaterial, (values: TValues) => void>()
-  const hasExternalSlots = slots.some(isExternalTextureSlot)
-  const fallbackDriver = resolveFallbackDriver(manifest, hasExternalSlots, options?.fallback)
+  const hasVideoSlots = slots.some(isVideoSlot)
+  const fallbackDriver = resolveFallbackDriver(manifest, hasVideoSlots, options?.fallback)
   const primaryMeta = manifestDriverMeta(manifest)
 
   const factory: GpuMaterialFactory = {
@@ -127,14 +132,15 @@ export function createDynamicManifestDriver<TValues>(
       let cachedBindGroup: GPUBindGroup | null = null
       let cachedGroup1: GPUBindGroup | null = null
       const lastViews: (GPUTextureView | null)[] = slots.map(() => null)
-      const extCoordinator = hasExternalSlots
-        ? createExternalDrawCoordinator({
+      const videoCoordinator = hasVideoSlots
+        ? createVideoDrawCoordinator({
             renderer,
             slots,
             samplers,
             group1Layout,
             customBuffer,
             fallbackView: dynCache.fallbackView,
+            transparentView: dynCache.transparentView,
             fallbackHolder: dynCache,
             fallbackMat,
           })
@@ -196,7 +202,7 @@ export function createDynamicManifestDriver<TValues>(
       const extraBindGroups2D = () => {
         let changed = cachedGroup1 === null
         const resolved = slots.map((s, i) => {
-          const v = isExternalTextureSlot(s) ? dynCache.fallbackView : (s.getView(renderer) ?? dynCache.fallbackView)
+          const v = isVideoSlot(s) ? dynCache.fallbackView : (s.getView(renderer) ?? dynCache.fallbackView)
           if (v !== lastViews[i]) changed = true
           return v
         })
@@ -226,7 +232,7 @@ export function createDynamicManifestDriver<TValues>(
         writeCustomUniforms() {},
         updateFrameUniforms() {},
         ensureBindGroup(view, sampler) {
-          if (extCoordinator?.activeState()?.mode === 'fallback') {
+          if (videoCoordinator?.activeState()?.mode === 'fallback') {
             return fallbackMat?.ensureBindGroup(view, sampler) ?? null
           }
           if (!colorPipe) return null
@@ -247,10 +253,10 @@ export function createDynamicManifestDriver<TValues>(
           })
           return cachedBindGroup
         },
-        extraBindGroups: () => (extCoordinator ? extCoordinator.consumeExtraBindGroups() : extraBindGroups2D()),
+        extraBindGroups: () => (videoCoordinator ? videoCoordinator.consumeExtraBindGroups() : extraBindGroups2D()),
         pipelineFor(colorWrite) {
-          if (!extCoordinator) return colorWrite ? colorPipe : warmPipe
-          const state = extCoordinator.beginPipelineDraw()
+          if (!videoCoordinator) return colorWrite ? colorPipe : warmPipe
+          const state = videoCoordinator.beginPipelineDraw()
           if (state.mode === 'fallback') return fallbackMat?.pipelineFor(colorWrite) ?? null
           if (state.mode === 'skip') return null
           return colorWrite ? colorPipe : warmPipe
@@ -261,7 +267,7 @@ export function createDynamicManifestDriver<TValues>(
           fallbackMat?.dispose()
           cachedBindGroup = null
           cachedGroup1 = null
-          extCoordinator?.clear()
+          videoCoordinator?.clear()
         },
       }
       writers.set(mat, writeUniformValues)

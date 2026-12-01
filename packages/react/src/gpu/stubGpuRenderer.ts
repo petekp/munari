@@ -1,0 +1,237 @@
+import type { CachedPipelines, GpuMaterial, GpuRenderer } from './gpuGeometry'
+import type { MaterialManifest } from './manifest'
+
+export function asGpu<T>(partial: Partial<T>): T {
+  // SAFETY: test double implements only the WebGPU members exercised by the dynamic texture and video copy tests.
+  return partial as T
+}
+
+interface StubRendererOptions {
+  readonly omitImportExternalTexture?: boolean
+  readonly shouldThrowImport?: (desc: GPUExternalTextureDescriptor) => boolean
+  readonly shouldThrowCopy?: () => boolean
+}
+
+interface RecordedCopy {
+  readonly source: GPUCopyExternalImageSourceInfo
+  readonly destination: GPUCopyExternalImageDestInfo
+  readonly size: readonly number[]
+}
+
+export function stubRenderer(options: StubRendererOptions = {}) {
+  const createdTextures: { width: number; height: number; format: GPUTextureFormat; usage: number; destroyed: boolean }[] = []
+  const copies: RecordedCopy[] = []
+  const writes: { width: number; height: number; bytesPerRow: number; len: number }[] = []
+  const bufferWrites: number[][] = []
+  const bindGroupLayouts: GPUBindGroupLayoutEntry[][] = []
+  const bindGroups: GPUBindGroupEntry[][] = []
+  const pipelineCacheKeys: string[] = []
+  const importedExternal: GPUExternalTextureDescriptor[] = []
+  const disposeHandlers: (() => void)[] = []
+  const currentExternal = new Map<unknown, GPUExternalTexture>()
+  let extSeq = 0
+
+  const importExternalTexture = options.omitImportExternalTexture
+    ? undefined
+    : (desc: GPUExternalTextureDescriptor) => {
+        importedExternal.push(desc)
+        if (options.shouldThrowImport?.(desc)) {
+          throw new Error('Synthetic importExternalTexture failure')
+        }
+        const held = currentExternal.get(desc.source)
+        if (held) return held
+        extSeq += 1
+        const ext = asGpu<GPUExternalTexture>({ label: `ext-${extSeq}` })
+        currentExternal.set(desc.source, ext)
+        return ext
+      }
+
+  const devicePartial: Partial<GPUDevice> = {
+    createTexture(desc: GPUTextureDescriptor) {
+      const size = Array.isArray(desc.size) ? desc.size : [1, 1]
+      const rec = { width: Number(size[0] ?? 1), height: Number(size[1] ?? 1), format: desc.format, usage: desc.usage, destroyed: false }
+      createdTextures.push(rec)
+      return asGpu<GPUTexture>({
+        width: rec.width,
+        height: rec.height,
+        createView: () => asGpu<GPUTextureView>({ label: `view-${rec.width}x${rec.height}` }),
+        destroy: () => {
+          rec.destroyed = true
+        },
+      })
+    },
+    createSampler: () => asGpu<GPUSampler>({ label: 'sampler' }),
+    createBuffer: () => asGpu<GPUBuffer>({ destroy() {} }),
+    createBindGroupLayout(desc: GPUBindGroupLayoutDescriptor) {
+      const list = [...desc.entries]
+      bindGroupLayouts.push(list)
+      return asGpu<GPUBindGroupLayout>({ label: 'bgl' })
+    },
+    createBindGroup(desc: GPUBindGroupDescriptor) {
+      const entries = [...desc.entries]
+      bindGroups.push(entries)
+      return asGpu<GPUBindGroup>({ label: `bg-${bindGroups.length}` })
+    },
+    createPipelineLayout: () => asGpu<GPUPipelineLayout>({ label: 'pl' }),
+    createShaderModule: () => asGpu<GPUShaderModule>({}),
+    createRenderPipelineAsync: async () => asGpu<GPURenderPipeline>({}),
+    queue: asGpu<GPUQueue>({
+      copyExternalImageToTexture(source: GPUCopyExternalImageSourceInfo, destination: GPUCopyExternalImageDestInfo, size: GPUExtent3D | Iterable<number>) {
+        if (options.shouldThrowCopy?.()) {
+          const err = new Error('Synthetic copyExternalImageToTexture failure')
+          err.name = 'OperationError'
+          throw err
+        }
+        copies.push({ source, destination, size: Array.isArray(size) ? [...size] : [] })
+      },
+      writeBuffer(_buf: GPUBuffer, _off: number, data: AllowSharedBufferSource) {
+        if (data instanceof ArrayBuffer) bufferWrites.push([...new Uint8Array(data)])
+      },
+      writeTexture(_dst: GPUTexelCopyTextureInfo, data: AllowSharedBufferSource, layout: GPUTexelCopyBufferLayout, size: GPUExtent3D | Iterable<number>) {
+        const s = Array.isArray(size) ? size : [...(Symbol.iterator in size ? size : [1, 1])]
+        const viewLen = ArrayBuffer.isView(data) ? data.byteLength : data.byteLength
+        writes.push({
+          width: Number(s[0] ?? 1),
+          height: Number(s[1] ?? 1),
+          bytesPerRow: layout.bytesPerRow ?? 0,
+          len: viewLen,
+        })
+      },
+    }),
+  }
+  if (importExternalTexture) devicePartial.importExternalTexture = importExternalTexture
+  const device = asGpu<GPUDevice>(devicePartial)
+
+  const dummyBg = asGpu<GPUBindGroup>({})
+  const dummyBgl = asGpu<GPUBindGroupLayout>({})
+  const renderer = asGpu<GpuRenderer>({
+    device,
+    format: 'bgra8unorm',
+    isFallbackAdapter: false,
+    maxTextureDimension2D: 8192,
+    surfaceBindGroupLayout: dummyBgl,
+    customBindGroupLayout: dummyBgl,
+    emptyBindGroupLayout: dummyBgl,
+    backdropBindGroupLayout: dummyBgl,
+    dummyBackdropBindGroup: dummyBg,
+    emptyBindGroup: dummyBg,
+    frameUniformBuffer: asGpu<GPUBuffer>({}),
+    validationErrors: [],
+    getOrCreatePipelines: async (key) => {
+      pipelineCacheKeys.push(key)
+      return {
+        color: asGpu<GPURenderPipeline>({ label: `color:${key}` }),
+        warm: asGpu<GPURenderPipeline>({ label: `warm:${key}` }),
+      } satisfies CachedPipelines
+    },
+    prepareBackdropBlur: async () => {},
+    onDispose(fn: () => void) {
+      disposeHandlers.push(fn)
+    },
+    resize() {},
+    generateMipmaps() {},
+    render: () => 0,
+    simulateDeviceLoss() {},
+    dispose() {
+      for (const fn of disposeHandlers) fn()
+    },
+  })
+
+  return {
+    renderer,
+    createdTextures,
+    writes,
+    bufferWrites,
+    bindGroupLayouts,
+    bindGroups,
+    pipelineCacheKeys,
+    importedExternal,
+    copies,
+    presentNewVideoFrames: () => currentExternal.clear(),
+  }
+}
+
+export function makeTestManifest(name: string, needsBackdrop = false): MaterialManifest<{ readonly v: number }> {
+  return {
+    name,
+    wgsl: `@group(0) @binding(0) var<uniform> f: vec4f; // ${name}`,
+    sampleViewFormat: 'rgba8unorm',
+    needsBackdrop,
+    attributes: [
+      { name: 'position', location: 0, format: 'float32x3', stride: 12 },
+      { name: 'uv', location: 1, format: 'float32x2', stride: 8 },
+    ],
+    customUniforms: {
+      byteSize: 16,
+      initial: { v: 1 },
+      pack(val, view, base) {
+        view.setFloat32(base, val.v, true)
+      },
+    },
+    cullMode: 'none',
+    depthWrite: false,
+    depthTest: true,
+  }
+}
+
+export function makeVideoDouble(readyState: number, width = 320, height = 180): HTMLVideoElement {
+  return asGpu<HTMLVideoElement>({ readyState, videoWidth: width, videoHeight: height })
+}
+
+interface WatchedVideo {
+  readonly video: HTMLVideoElement
+  readonly present: () => void
+  readonly setReadyState: (readyState: number) => void
+  readonly resize: (width: number, height: number) => void
+  readonly pendingCallbacks: () => number
+}
+
+export function makeWatchedVideo(width = 640, height = 360): WatchedVideo {
+  const state = { readyState: 4, videoWidth: width, videoHeight: height }
+  const callbacks = new Map<number, VideoFrameRequestCallback>()
+  let nextHandle = 1
+  let presentedFrames = 0
+  const video = asGpu<HTMLVideoElement>({
+    get readyState() {
+      return state.readyState
+    },
+    get videoWidth() {
+      return state.videoWidth
+    },
+    get videoHeight() {
+      return state.videoHeight
+    },
+    requestVideoFrameCallback(cb: VideoFrameRequestCallback) {
+      const handle = nextHandle++
+      callbacks.set(handle, cb)
+      return handle
+    },
+    cancelVideoFrameCallback(handle: number) {
+      callbacks.delete(handle)
+    },
+  })
+  return {
+    video,
+    present() {
+      presentedFrames += 1
+      const pending = [...callbacks.values()]
+      callbacks.clear()
+      for (const cb of pending) {
+        cb(0, asGpu<VideoFrameCallbackMetadata>({ presentedFrames, width: state.videoWidth, height: state.videoHeight }))
+      }
+    },
+    setReadyState(readyState) {
+      state.readyState = readyState
+    },
+    resize(w, h) {
+      state.videoWidth = w
+      state.videoHeight = h
+    },
+    pendingCallbacks: () => callbacks.size,
+  }
+}
+
+export function drawOnce(mat: GpuMaterial) {
+  const pipeline = mat.pipelineFor(true)
+  return { pipeline, groups: mat.extraBindGroups?.() ?? [] }
+}

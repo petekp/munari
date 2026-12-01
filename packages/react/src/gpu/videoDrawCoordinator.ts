@@ -1,0 +1,134 @@
+// Video draw coordinator for `@petepetrash/munari/gpu` — resolves a dynamic
+// material's `@group(1)` in each draw task when it has `external-texture` or
+// `video-copy` slots, and chooses the primary, fallback or skipped draw.
+//
+// The law: every external slot imports in the draw task, and every copy slot
+// copies a new frame there, before the draw is encoded. A slot without a
+// picture swaps to a render-pass-compatible fallback material, a `2x2`
+// transparent `VideoFrame` (external) or a `1x1` transparent texture (copy)
+// (`decisions.md #85`). The `@group(1)` bind group is rebuilt only when an
+// import returns a different object or a view changes. Chrome returns the same
+// object while the video frame is unchanged, and re-importing it makes a bind
+// group that holds it valid for the new task. Before this, every draw built a
+// bind group: 6 per render for 6 playing cards, against 2.5 new frames. A
+// texture submitted in a later task without a new import fails with "External
+// texture used in a submit is not active", even on a paused video, so imports
+// cannot be skipped (M2 hardware Chrome 159, 2026-12-01,
+// `instruments/gpu-video-import-cadence`).
+//
+// Ownership: `@petepetrash/munari/gpu` (`dynamicTextures.ts` consumes this module).
+
+import {
+  buildGroup1Entries,
+  getFallbackVideoFrame,
+  importExternalVideoTexture,
+  isExternalTextureSlot,
+  type DynamicTextureSlot,
+} from './externalTexture'
+import type { GpuMaterial, GpuRenderer } from './gpuGeometry'
+import { createVideoCopy } from './videoCopy'
+
+export type VideoDrawState =
+  | { readonly mode: 'primary'; readonly group1: GPUBindGroup }
+  | { readonly mode: 'fallback' }
+  | { readonly mode: 'skip' }
+
+const FALLBACK_DRAW: VideoDrawState = { mode: 'fallback' }
+const SKIP_DRAW: VideoDrawState = { mode: 'skip' }
+
+export interface VideoDrawCoordinator {
+  readonly beginPipelineDraw: () => VideoDrawState
+  readonly activeState: () => VideoDrawState | null
+  readonly consumeExtraBindGroups: () => readonly GPUBindGroup[]
+  readonly clear: () => void
+}
+
+export function createVideoDrawCoordinator(params: {
+  readonly renderer: GpuRenderer
+  readonly slots: readonly DynamicTextureSlot[]
+  readonly samplers: readonly (GPUSampler | null)[]
+  readonly group1Layout: GPUBindGroupLayout
+  readonly customBuffer: GPUBuffer | null
+  readonly fallbackView: GPUTextureView
+  readonly transparentView: GPUTextureView
+  readonly fallbackHolder: { fallbackVideoFrame: VideoFrame | null | undefined }
+  readonly fallbackMat: GpuMaterial | null
+}): VideoDrawCoordinator {
+  const { renderer, slots, samplers, group1Layout, customBuffer, fallbackView, transparentView, fallbackHolder, fallbackMat } =
+    params
+  const { device } = renderer
+  let currentDraw: VideoDrawState | null = null
+  let drawFromPipeline = false
+  let clearScheduled = false
+  let boundGroup1: VideoDrawState | null = null
+  const copies = slots.map((s) => (s.kind === 'video-copy' ? createVideoCopy(device, s.colorSpace) : null))
+  const boundResources: (GPUTextureView | GPUExternalTexture | null)[] = slots.map(() => null)
+  const drawResources: (GPUTextureView | GPUExternalTexture)[] = []
+
+  const scheduleClearDraw = () => {
+    if (clearScheduled) return
+    clearScheduled = true
+    queueMicrotask(() => {
+      currentDraw = null
+      drawFromPipeline = false
+      clearScheduled = false
+    })
+  }
+
+  const resolveVideoDraw = (): VideoDrawState => {
+    let changed = false
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i]!
+      let resource: GPUTextureView | GPUExternalTexture
+      if (isExternalTextureSlot(s)) {
+        let ext = importExternalVideoTexture(device, s.getSource(renderer), s.colorSpace)
+        if (!ext) {
+          if (fallbackMat) return FALLBACK_DRAW
+          ext = importExternalVideoTexture(device, getFallbackVideoFrame(fallbackHolder), s.colorSpace)
+        }
+        if (!ext) return SKIP_DRAW
+        resource = ext
+      } else if (s.kind === 'video-copy') {
+        const source = s.getSource(renderer)
+        const copied = source ? (copies[i]?.view(source) ?? null) : null
+        if (!copied && fallbackMat) return FALLBACK_DRAW
+        resource = copied ?? transparentView
+      } else {
+        resource = s.getView(renderer) ?? fallbackView
+      }
+      if (resource !== boundResources[i]) changed = true
+      drawResources[i] = resource
+    }
+    if (changed || !boundGroup1) {
+      const entries = buildGroup1Entries(slots, samplers, drawResources, customBuffer)
+      boundGroup1 = { mode: 'primary', group1: device.createBindGroup({ layout: group1Layout, entries }) }
+      for (let i = 0; i < slots.length; i++) boundResources[i] = drawResources[i]!
+    }
+    return boundGroup1
+  }
+
+  return {
+    beginPipelineDraw() {
+      currentDraw = resolveVideoDraw()
+      drawFromPipeline = true
+      scheduleClearDraw()
+      return currentDraw
+    },
+    activeState: () => currentDraw,
+    consumeExtraBindGroups() {
+      if (!drawFromPipeline || !currentDraw) return []
+      drawFromPipeline = false
+      if (currentDraw.mode === 'fallback') return fallbackMat?.extraBindGroups?.() ?? []
+      if (currentDraw.mode === 'skip') return []
+      return [currentDraw.group1]
+    },
+    clear() {
+      currentDraw = null
+      drawFromPipeline = false
+      boundGroup1 = null
+      boundResources.fill(null)
+      drawResources.length = 0
+      for (const copy of copies) copy?.release()
+    },
+  }
+}
