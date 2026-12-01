@@ -47,6 +47,18 @@ describe('flightHandoffScore', () => {
       expect(judge(withFrame(0, { pageFrame: null, centerLuma: 216 })).ok).toBe(false)
     })
 
+    it('fails when the recording skips the frame before or at the swap and passes consecutive frames', () => {
+      const wide: HandoffFrame[] = Array.from({ length: 5 }, (_, i) => ({ index: i, pageFrame: i + 1, centerLuma: card, shadowStripLuma: rest }))
+      const log = new Map<number, Presenter>(wide.map((_, i) => [i + 1, i < 3 ? 'page' : 'canvas']))
+      expect(judge(wide, log).ok).toBe(true)
+      for (const skipped of [1, 2, 3]) {
+        const gapped = wide.filter((_, i) => i !== skipped)
+        const verdict = judge(gapped, log)
+        expect(verdict.ok).toBe(false)
+        expect(verdict.reason).toContain('skipped')
+      }
+    })
+
     it('fails closed on an unreadable clock, an unmapped frame, a missing side, or a return to the page', () => {
       expect(judge(withFrame(1, { pageFrame: null })).ok).toBe(false)
       const unmapped = new Map(presenters)
@@ -120,6 +132,22 @@ describe('flightHandoffScore', () => {
       const unreadableAt = (at: number) => base.frames.map((f, i) => (i === at ? { ...f, pageFrame: null } : f))
       expect(verifyLandingSwap(unreadableAt(2), base.presenters, card, rest).ok).toBe(true)
       expect(verifyLandingSwap(unreadableAt(descent.length + 1), base.presenters, card, rest).ok).toBe(false)
+    })
+
+    it('fails when the recording skips the last canvas frame, the first page frame, or a later one', () => {
+      const base = landing(clean, descent.length)
+      expect(verifyLandingSwap(base.frames, base.presenters, card, rest).ok).toBe(true)
+      const lastCanvas = descent.length - 1
+      for (const skipped of [lastCanvas, descent.length, descent.length + 1]) {
+        const verdict = verifyLandingSwap(base.frames.filter((_, i) => i !== skipped), base.presenters, card, rest)
+        expect(verdict.ok).toBe(false)
+        expect(verdict.reason).toContain('skipped')
+      }
+    })
+
+    it('ignores a skipped frame before the last canvas image', () => {
+      const base = landing(clean, descent.length)
+      expect(verifyLandingSwap(base.frames.filter((_, i) => i !== 2), base.presenters, card, rest).ok).toBe(true)
     })
 
     it('fails closed on an unreadable clock, an unmapped frame, a missing side, or a return to the canvas', () => {

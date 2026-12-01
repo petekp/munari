@@ -15,6 +15,11 @@
 // 2.6-3.1 luma in 20 runs while the window read 2.7-4.8; Linux SwiftShader CI
 // failed 4 of 6 pushes at 6.9-10.8 with no evidence of a swap fault.
 //
+// Both verdicts also fail when the recorded images skip a page frame inside the
+// judged span, because a swap step between non-adjacent frames is not the swap
+// (screencastCoverage.ts law). Without this, the nearest recorded images were
+// compared even when the frame between them was never recorded.
+//
 // Ownership: `run.mjs` records frames and which presenter painted each page
 // frame; this module only judges them.
 
@@ -33,6 +38,8 @@ export const MAX_SHADOW_SWAP_DELTA = 6
 
 // ── swaps ────────────────────────────────────────────────────────────────
 
+import { requireConsecutivePageFrames } from '../screencastCoverage.ts'
+
 export type Presenter = 'canvas' | 'page'
 
 export interface HandoffFrame extends FlightSampleFrame {
@@ -44,6 +51,16 @@ const round2 = (n: number) => Number(n.toFixed(2))
 
 const blankReason = (f: FlightSampleFrame, drop: number, baselineCardLuma: number) =>
   `Blank card dropout at frame ${f.index}: card luma dropped ${drop.toFixed(1)} (${f.centerLuma.toFixed(1)} vs ${baselineCardLuma.toFixed(1)})`
+
+/** Why the judged images skip a page frame, or null when they show every one. */
+const coverageFault = (span: readonly HandoffFrame[]) => {
+  try {
+    requireConsecutivePageFrames(span.map((f) => f.pageFrame))
+    return null
+  } catch (error) {
+    return `${error instanceof Error ? error.message : String(error)} (frames ${span[0]?.index} to ${span[span.length - 1]?.index}, inside the judged span)`
+  }
+}
 
 /** Why a judged image lacks page-frame identity, or null when it has it. */
 const identityFault = (f: HandoffFrame, presenters: ReadonlyMap<number, Presenter>) => {
@@ -101,6 +118,9 @@ export function verifyLiftoffSwap(
     const fault = identityFault(f, presenters)
     if (fault !== null) return failed(fault)
   }
+
+  const coverage = coverageFault(frames.slice(firstPageIndex, firstCanvasIndex + 1))
+  if (coverage !== null) return failed(coverage)
 
   const judged = frames.slice(0, firstCanvasIndex + 1)
   const firstCanvas = judged[firstCanvasIndex]
@@ -205,6 +225,9 @@ export function verifyLandingSwap(
     const fault = identityFault(f, presenters)
     if (fault !== null) return failed(fault, { canvasFrames })
   }
+
+  const coverage = coverageFault(judged)
+  if (coverage !== null) return failed(coverage, { canvasFrames })
 
   const lastCanvas = judged[0]!
   const page = judged.slice(1)

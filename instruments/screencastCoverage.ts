@@ -158,9 +158,14 @@ export function requirePageFrameCoverage(
     if (time >= end && last < 0) last = i
   }
   if (first < 0 || last < 0) throw new IncompleteScreencastError('Screencast does not cover both ends of the observation')
+  requireConsecutivePageFrames(frames.slice(first, last + 1).map((frame) => frame.pageFrame))
+}
+
+// The coverage law for a span chosen by image order instead of time: the page
+// frames the images show, in recording order, leave no gap.
+export function requireConsecutivePageFrames(shownFrames: readonly (number | null)[]): void {
   let before: number | null = null
-  for (let i = first; i <= last; i++) {
-    const shown = frames[i]!.pageFrame
+  for (const shown of shownFrames) {
     if (shown === null || !Number.isInteger(shown)) throw new Error('A recorded image has no readable page frame')
     if (before !== null) {
       if (shown < before) throw new Error('Recorded page frames must not go backward')
