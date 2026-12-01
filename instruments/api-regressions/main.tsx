@@ -35,8 +35,9 @@ interface RegressionProbe {
   insideClicks:number
   outsideClicks:number
   activeHandle:RowId
+  handleStatus:{a:SurfaceStatus|null;b:SurfaceStatus|null}
 }
-const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchor:null,painted:()=>[0,0],capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a'}
+const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchor:null,painted:()=>[0,0],capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
 declare global {interface Window {__apiRegression:RegressionProbe}}
 window.__apiRegression=probe
 
@@ -97,6 +98,16 @@ function Focus(){
   return <><SurfaceCanvas id="focus" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><Surface.Root surface={surface} canvasId="focus" inScene={inScene}><Surface.HTML><form style={{margin:40,width:300,height:150,background:'white'}}><label>Retained field <input id="focus-input" defaultValue="preserved focus"/></label></form></Surface.HTML><Surface.Mesh/></Surface.Root></>
 }
 
+// The page holder wears an outline that no capture carries, so any image that
+// shows magenta shows the holder: the scene draws only the content inside it.
+const HOLDER_MARK={outline:'8px solid rgb(255,0,255)',outlineOffset:6}
+function HandleSwitch(){
+  const a=useSurfaceHandle('switch-a'),b=useSurfaceHandle('switch-b'),[active,setActive]=useState<RowId>('a'),[inScene,setInScene]=useState(false)
+  const surface=active==='a'?a:b
+  probe.status=useSurfaceStatus(surface);probe.handleStatus={a:useSurfaceStatus(a),b:useSurfaceStatus(b)};probe.request=setInScene;probe.swap=()=>setActive(value=>value==='a'?'b':'a');probe.activeHandle=active
+  return <><SurfaceCanvas id="switch" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div style={{position:'absolute',left:200,top:120}}><Surface.Root surface={surface} canvasId="switch" inScene={inScene}><Surface.HTML pageClassName="switch-holder" pageStyle={HOLDER_MARK}><div id="switch-content" style={{width:300,height:150,background:'white'}}>Handle switch</div></Surface.HTML><Surface.Mesh/></Surface.Root></div></>
+}
+
 function Clipping({nested,rounded,scaled,margin,border,longhand,preserve}:{nested?:boolean;rounded?:boolean;scaled?:boolean;margin?:boolean;border?:boolean;longhand?:boolean;preserve?:boolean}){
   const surface=useSurfaceHandle('clipping-regression'),[inScene,setInScene]=useState(false),[height,setHeight]=useState(180),[held,setHeld]=useState(true)
   probe.status=useSurfaceStatus(surface);probe.request=setInScene;probe.setClipHeight=setHeight;probe.releaseHold=()=>setHeld(false)
@@ -137,6 +148,7 @@ function Fixture(){
     case 'capture':return <Capture/>
     case 'resize':return <Resize/>
     case 'focus':return <Focus/>
+    case 'handle-switch':return <HandleSwitch/>
     case 'clip':case 'clip-dynamic':case 'prepare-unfocused':return <Clipping/>
     case 'clip-nested':return <Clipping nested/>
     case 'clip-rounded':return <Clipping rounded/>
@@ -150,4 +162,13 @@ function Fixture(){
     default:throw new Error('Unknown API regression case')
   }
 }
-createRoot(document.getElementById('root')!,{onUncaughtError:error=>probe.errors.push(String(error))}).render(<Fixture/>)
+async function start(){
+  if(new URLSearchParams(location.search).get('engine')==='snapdom'){
+    const {enableSnapdomCapture}=await import('@petepetrash/munari/snapdom')
+    enableSnapdomCapture()
+  }
+  const root=document.getElementById('root')
+  if(!root)throw new Error('api-regressions: the page has no #root')
+  createRoot(root,{onUncaughtError:error=>probe.errors.push(String(error))}).render(<Fixture/>)
+}
+void start()

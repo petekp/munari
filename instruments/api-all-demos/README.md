@@ -169,11 +169,15 @@ the resize notification path; it does not claim a physical multi-monitor test.
 
 ## PR #83 follow-up regressions
 
-`npm run probe:api-regressions` runs 16 capability-enabled cases and four cases in
-a separate no-flag Chrome profile. It checks keyed prepend/reorder/removal with
+`npm run probe:api-regressions` runs three Chrome profiles: 18 cases on the
+HTML-in-canvas engine, 16 on snapDOM with CanvasDrawElement disabled, and four
+with no capture engine. It checks keyed prepend/reorder/removal with
 one mounted counter per item, surviving capture-reader updates in a demand canvas,
 continuous resize anchors, focus across a handle swap and return, and ordinary
 versus inline-handler attributes. Source and DOM identities are part of the checks.
+`handle-switch` records every page frame of a switch back to a handle that is
+already in the scene, and fails if any image shows the page holder. Each run first
+shows the holder for one page frame and fails if the recording misses it.
 
 Preparation comparisons cover rectangular, nested, rounded, bordered, transformed
 and changing overflow clips, plus explicit clip margins. The native and preparing
@@ -222,15 +226,16 @@ clipping during preparation, and content-attribute eligibility.
 positioned size container, adds a font face in the same task as the moves,
 and fails if the renderer crashes in any of four tabs of one browser, or if a
 surviving tab docks fewer than two capture canvases (platform.md #35). It runs
-in the enhanced pass only. The clipping
+on HTML-in-canvas only, and so does `resize`, which reads the store off the
+host canvas. The clipping
 cases compare the riding box with the nearest device-pixel rectangle around
 the native content, and compare rendered clipping against a native shot.
 Form controls and a narrow native-edge band are excluded from pixel equality
 because their rasterization differs. Four one-pixel displacement controls and
 a rectangular replacement of a rounded clip must fail the appropriate oracle.
-Whole-image mean and changed-line fraction remain diagnostics. It runs capable
-Chrome and a separate no-flag profile. Use `HEADED=1` for native-density visual
-checks, `API_CASES` for a comma-separated subset, and `API_PROOF_OUTPUT` for local
-evidence. `API_SOURCE_ROOT` can point at a saved source revision for comparison.
+Whole-image mean and changed-line fraction remain diagnostics. Use `HEADED=1`
+for native-density visual checks, `API_CASES` for a comma-separated subset,
+`API_ENGINES` for a subset of `html-in-canvas`, `snapdom` and `null`, and
+`API_PROOF_OUTPUT` for local evidence. `API_SOURCE_ROOT` can point at a saved source revision for comparison.
 The [API instrument guide](README.md) states the pixel/anchor budgets.
 This local command does not change CI membership.

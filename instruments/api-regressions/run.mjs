@@ -8,7 +8,10 @@ import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
-import {pixels} from './pixels.mjs'
+import {ANSWER_MS,frameWait,pause,read} from './pageSteps.mjs'
+import {dockInSizeContainer} from './dockCase.mjs'
+import {clipCase} from './clipCase.mjs'
+import {handleSwitchCase} from './handleSwitchCase.mjs'
 
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/regressions')
 await mkdir(output,{recursive:true})
@@ -25,63 +28,14 @@ const server=await createServer({configFile:false,root:import.meta.dirname,cache
 await server.listen()
 const url=`http://127.0.0.1:${server.httpServer.address().port}`
 const results=[]
-// Chrome's native and captured raster edges differ under nonuniform scale.
-// Pixels check clipping; a separate box comparison checks placement.
-const POSITION_BUDGET_PX=0.25
-const frameWait=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
-const pause=(page,ms)=>page.evaluate(ms=>new Promise(resolve=>setTimeout(resolve,ms)),ms)
-const read=page=>page.evaluate(()=>{
-  const p=window.__apiRegression
-  return {frames:p.frames,revisions:p.revisions,pixels:p.pixels,capture:p.capture(),status:p.status,errors:p.errors,mounts:p.mounts}
-})
-// The fixture's dock crashes Chrome 153–157's renderer unless the library docks
-// with insertBefore (platform.md #35). On the site it crashed on loads after
-// the first in one browser, so each load is a new tab of the same browser. A
-// crash fires the page's 'error' event or leaves an evaluate unanswered.
-const DOCK_LOADS=4
-const DOCKED_PARTS=2
-const DOCK_SETTLE_MS=2500
-const ANSWER_MS=3000
-const isCrash=error=>/crash|Session closed|Target closed|detached/i.test(String(error))
-async function dockLoad(page,load){
-  let crashed=false
-  page.on('error',()=>{crashed=true})
-  await page.evaluateOnNewDocument(()=>{
-    const start=performance.now()
-    new MutationObserver((_,observer)=>{
-      if([...document.querySelectorAll('#size-container canvas')].some(canvas=>canvas.layoutSubtree)){window.__dockedMs=performance.now()-start;observer.disconnect()}
-    }).observe(document,{childList:true,subtree:true})
-  })
-  let docked=null
-  try{
-    await page.goto(`${url}/?case=dock-in-size-container`,{waitUntil:'load'})
-    await new Promise(resolve=>setTimeout(resolve,DOCK_SETTLE_MS))
-    const answer=await Promise.race([page.evaluate(()=>({docked:window.__dockedMs??null,sources:[...document.querySelectorAll('#size-container canvas')].filter(canvas=>canvas.layoutSubtree).length})),new Promise(resolve=>setTimeout(()=>resolve(null),ANSWER_MS))])
-    if(answer===null)crashed=true
-    else docked=answer
-  }catch(error){
-    if(!crashed&&!isCrash(error))throw error
-    crashed=true
-  }
-  return {load,crashed,dockedMs:docked?.docked??null,sources:docked?.sources??null}
-}
-async function dockInSizeContainer(page){
-  const loads=[await dockLoad(page,1)]
-  for(let load=2;load<=DOCK_LOADS;load++){
-    const tab=await page.browser().newPage()
-    try{await setChromeViewport(tab,{width:960,height:700});await tab.bringToFront();loads.push(await dockLoad(tab,load))}
-    finally{await tab.close().catch(()=>{})}
-  }
-  for(const entry of loads)if(!entry.crashed)assert.equal(entry.sources,DOCKED_PARTS,`load ${entry.load} docked ${entry.sources} capture canvases`)
-  assert.deepEqual(loads.filter(entry=>entry.crashed).map(entry=>entry.load),[],`The renderer crashed: ${JSON.stringify(loads)}`)
-  return {case:'dock-in-size-container',enhanced:true,loads}
-}
-async function check(page,kind,enhanced){
-  if(kind==='dock-in-size-container')return dockInSizeContainer(page)
+async function check(page,kind,engine){
+  if(kind==='dock-in-size-container')return dockInSizeContainer(page,url)
+  // `enhanced`: a capture engine is installed, so the Surface can reach the scene.
+  const enhanced=engine!==null
   const pageErrors=[];page.on('pageerror',error=>pageErrors.push(String(error)))
-  await page.goto(`${url}/?case=${kind}`,{waitUntil:'load'})
+  await page.goto(`${url}/?case=${kind}${engine==='snapdom'?'&engine=snapdom':''}`,{waitUntil:'load'})
   await page.waitForFunction(()=>window.__apiRegression)
-  assert.equal(await page.evaluate(()=>'drawElementImage' in CanvasRenderingContext2D.prototype),enhanced)
+  assert.equal(await page.evaluate(()=>'drawElementImage' in CanvasRenderingContext2D.prototype),engine==='html-in-canvas')
   await page.evaluate(()=>document.fonts.ready)
   let result
   if(kind==='targets'||kind==='reorder'){
@@ -143,6 +97,8 @@ async function check(page,kind,enhanced){
     await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='page'&&!window.__apiRegression.status.isTransitioning)
     result=await page.evaluate(node=>({same:document.getElementById('focus-input')===node,focused:document.activeElement===node,selection:[node.selectionStart,node.selectionEnd]}),original)
     assert.deepEqual(result,{same:true,focused:true,selection:[2,7]})
+  }else if(kind==='handle-switch'){
+    result=await handleSwitchCase(page)
   }else if(kind==='prepare-unfocused'){
     // While the page is still the one showing, the live node is taken into the
     // capture host only for what a page-side copy cannot carry: a caret or a
@@ -167,95 +123,7 @@ async function check(page,kind,enhanced){
     assert.equal(focused.parked,true,'a caret inside the source takes the live node into the capture host')
     result={unfocused,focused}
   }else if(kind.startsWith('clip')){
-    await page.waitForFunction(()=>window.__apiRegression.status?.supported)
-    await pause(page,150)
-    if(kind==='clip-dynamic'){await page.evaluate(()=>window.__apiRegression.setClipHeight(150));await frameWait(page)}
-    // The clip belongs to the RIDING host, and preparation rides only for a
-    // caret or a selection (decisions.md #63): a source nobody is
-    // in keeps its live node on the page, where the page's own overflow already
-    // clips it and there is no second box to get wrong. Focus is therefore this
-    // case's precondition, and it is taken before the native shot so both
-    // images carry the same focus ring.
-    await page.$eval('#clip-inside',node=>node.focus())
-    await frameWait(page)
-    const clip=await page.$eval('#clipped-source',node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})
-    // The case proves the RIDE: where the capture is placed and where it is
-    // clipped. A form control's interior is the one thing it cannot compare,
-    // because the compositor and drawElementImage raster a control's border
-    // and glyphs differently under a non-uniform scale — measured on
-    // clip-scaled, scale(1.2, 0.85): the button's outer box and the clip edges
-    // matched row for row while its top border drew as 1 row plus a blend
-    // natively and 2 full rows in the capture. Controls are left out,
-    // with their focus ring; the source's fill, edges and clip still count.
-    const controls=await page.$eval('#clipped-source',(node,clip)=>[...node.querySelectorAll('button,input,select,textarea')].map(el=>{const r=el.getBoundingClientRect(),ring=4;return {x:r.x-clip.x-ring,y:r.y-clip.y-ring,width:r.width+ring*2,height:r.height+ring*2}}),clip)
-    // A source that is not live takes no paint for a DOM change while its host is
-    // hidden (decisions.md #64). A swatch added now, after the focus paint, is
-    // in the native shot and is in the capture only if preparation brings the
-    // picture up to date. Without it the page and the picture never differ, so
-    // a picture that stopped following would still match.
-    await page.$eval('#clipped-source',node=>{const swatch=document.createElement('div');swatch.style.cssText='position:absolute;left:100px;top:60px;width:50px;height:40px;background:rgb(20,20,230)';node.append(swatch)})
-    await frameWait(page)
-    const native=await page.screenshot({clip,captureBeyondViewport:false,encoding:'base64'})
-    if(kind==='clip-dynamic'){await page.evaluate(()=>window.__apiRegression.setClipHeight(180));await frameWait(page)}
-    await page.evaluate(()=>window.__apiRegression.request(true))
-    await page.waitForFunction(()=>window.__apiRegression.status?.isTransitioning&&document.getElementById('clipped-source').closest('canvas'))
-    if(kind==='clip-dynamic'){await page.evaluate(()=>window.__apiRegression.setClipHeight(150));await frameWait(page)}
-    const preparing=await page.screenshot({clip,captureBeyondViewport:false,encoding:'base64'})
-    // Preparation aligns its texel footprint to the device grid (decision #44).
-    // The native box supplies the independent center and requested size.
-    const expectedBox=await page.evaluate(native=>{
-      const dpr=devicePixelRatio,width=Math.round(native.width*dpr)/dpr,height=Math.round(native.height*dpr)/dpr
-      return {x:Math.round((native.x+(native.width-width)/2)*dpr)/dpr,y:Math.round((native.y+(native.height-height)/2)*dpr)/dpr,width,height}
-    },clip)
-    const displacement=()=>page.$eval('#clipped-source',(node,expected)=>{
-      const r=node.getBoundingClientRect()
-      return Math.max(Math.abs(r.x-expected.x),Math.abs(r.y-expected.y),Math.abs(r.width-expected.width),Math.abs(r.height-expected.height))
-    },expectedBox)
-    const placementError=await displacement()
-    assert.ok(placementError<=POSITION_BUDGET_PX,`${kind}: preparation moved ${placementError}px`)
-    assert.equal((await read(page)).status.presentation,'page')
-    const {mean:imageError,worstLine:error,unexpectedPixels,referenceFillPixels}=await pixels(page,native,preparing,controls,clip.width)
-    await writeFile(path.join(output,`${kind}-native.png`),Buffer.from(native,'base64'))
-    await writeFile(path.join(output,`${kind}-preparing.png`),Buffer.from(preparing,'base64'))
-    assert.ok(referenceFillPixels>=1000,`${kind}: reference contains too little of the visible source`)
-    assert.equal(unexpectedPixels,0,`${kind}: ${unexpectedPixels} pixels differ away from native raster edges`)
-    let squareClipControl=null
-    if(kind==='clip-rounded'){
-      const previous=await page.$eval('#clipped-source',node=>{
-        const host=node.closest('canvas'),outer=document.querySelector('#clip-outer'),r=node.getBoundingClientRect(),c=outer.getBoundingClientRect()
-        const previous={clip:host.style.clipPath,radius:outer.style.borderRadius}
-        host.style.clipPath=`inset(${Math.max(0,c.top-r.top)}px ${Math.max(0,r.right-c.right)}px ${Math.max(0,r.bottom-c.bottom)}px ${Math.max(0,c.left-r.left)}px)`
-        outer.style.borderRadius='0'
-        return previous
-      })
-      try{
-        const faulty=await page.screenshot({clip,captureBeyondViewport:false,encoding:'base64'})
-        squareClipControl=await pixels(page,native,faulty,controls,clip.width)
-        assert.ok(squareClipControl.unexpectedPixels>0,'Rounded clipping check accepted a rectangular clip')
-        await writeFile(path.join(output,`${kind}-square-control.png`),Buffer.from(faulty,'base64'))
-      }finally{
-        await page.$eval('#clipped-source',(node,previous)=>{node.closest('canvas').style.clipPath=previous.clip;document.querySelector('#clip-outer').style.borderRadius=previous.radius},previous)
-      }
-    }
-    const negativeControls=[]
-    for(const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]]){
-      const previous=await page.$eval('#clipped-source',(node,[x,y])=>{const host=node.closest('canvas'),previous=host.style.translate;host.style.translate=`${x}px ${y}px`;return previous},[x,y])
-      try{
-        const error=await displacement()
-        negativeControls.push({x,y,error})
-        assert.ok(error>POSITION_BUDGET_PX,`${kind}: the placement check accepted a ${x},${y}px displacement`)
-      }finally{await page.$eval('#clipped-source',(node,value)=>{node.closest('canvas').style.translate=value},previous)}
-    }
-    const inside=await page.$eval('#clip-inside',node=>{const r=node.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})
-    const outside=await page.$eval('#clip-outside',node=>{const r=node.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})
-    await page.mouse.click(inside.x,inside.y);await page.mouse.click(outside.x,outside.y)
-    assert.equal(await page.evaluate(()=>window.__apiRegression.insideClicks),1)
-    assert.equal(await page.evaluate(()=>window.__apiRegression.outsideClicks),0)
-    await page.evaluate(()=>window.__apiRegression.releaseHold())
-    await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='scene')
-    const after=await page.$eval('#clipped-source',node=>node.closest('canvas').style.clipPath)
-    assert.equal(after,'','Preparation must release its clip before native scene input')
-    result={placementError,pixelDifference:error,imageError,unexpectedPixels,referenceFillPixels,squareClipControl,negativeControls,insideClicks:1,outsideClicks:0,clipAfterHandoff:after}
+    result=await clipCase(page,kind,output)
   }else if(kind==='attribute'){
     await page.waitForFunction(enhanced=>window.__apiRegression.status?.presentation===(enhanced?'scene':'page'),{},enhanced)
     // Without an engine the platform reason outranks any content reason,
@@ -273,23 +141,37 @@ async function check(page,kind,enhanced){
   }
   assert.deepEqual((await read(page)).errors,[])
   assert.deepEqual(pageErrors,[])
-  return {case:kind,enhanced,dpr:await page.evaluate(()=>devicePixelRatio),...result}
+  return {case:kind,engine,dpr:await page.evaluate(()=>devicePixelRatio),...result}
 }
-const enhancedCases=['targets','reorder','capture','resize','focus','prepare-unfocused','clip','clip-nested','clip-rounded','clip-scaled','clip-dynamic','clip-border','clip-margin','clip-longhand','clip-preserve','attribute','dock-in-size-container']
+const enhancedCases=['targets','reorder','capture','resize','focus','handle-switch','prepare-unfocused','clip','clip-nested','clip-rounded','clip-scaled','clip-dynamic','clip-border','clip-margin','clip-longhand','clip-preserve','attribute','dock-in-size-container']
+// `resize` reads the HTML-in-canvas store off its host canvas; the anchor law
+// it checks is the shared ledger's. The dock case is HTML-in-canvas's crash.
+const snapdomCases=enhancedCases.filter(name=>name!=='resize'&&name!=='dock-in-size-container')
 const nativeCases=['targets','reorder','focus','attribute']
+// Each profile is one Chrome launch and the capture engine the fixture
+// installs. snapDOM runs with CanvasDrawElement disabled, as in a browser
+// without HTML-in-canvas, where it is the engine Munari uses. The last
+// profile installs no engine, so every Surface stays on the page.
+const profiles=[
+  {engine:'html-in-canvas',feature:'--enable-features=CanvasDrawElement',cases:enhancedCases},
+  {engine:'snapdom',feature:'--disable-features=CanvasDrawElement',cases:snapdomCases},
+  {engine:null,feature:'--disable-features=CanvasDrawElement',cases:nativeCases},
+]
 const requestedCases=process.env.API_CASES?.split(',').map(name=>name.trim()).filter(Boolean)
+const requestedEngines=process.env.API_ENGINES?.split(',').map(name=>name.trim()).filter(Boolean)
+if(requestedEngines&&(!requestedEngines.length||requestedEngines.some(name=>!profiles.some(profile=>String(profile.engine)===name))))throw new Error('API_ENGINES contains no engines or an unknown engine (html-in-canvas, snapdom, null)')
 if(requestedCases&&(!requestedCases.length||requestedCases.some(name=>!enhancedCases.includes(name))))throw new Error('API_CASES contains no cases or an unknown case')
 try{
-  for(const enhanced of [true,false]){
-    const defaults=enhanced?enhancedCases:nativeCases
+  for(const {engine,feature,cases:defaults} of profiles){
+    if(requestedEngines&&!requestedEngines.includes(String(engine)))continue
     const cases=requestedCases?defaults.filter(name=>requestedCases.includes(name)):defaults
     if(!cases.length)continue
-    const browser=await puppeteer.launch({executablePath:chrome,headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,enhanced?'--enable-features=CanvasDrawElement':'--disable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
+    const browser=await puppeteer.launch({executablePath:chrome,headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,feature,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
     try{
       for(const kind of cases){
         const page=await browser.newPage();await setChromeViewport(page,{width:960,height:700});await page.bringToFront()
-        try{const result=await check(page,kind,enhanced);results.push(result);console.log(JSON.stringify(result));await writeFile(path.join(output,'results.json'),JSON.stringify(results,null,2))}
-        catch(error){await writeFile(path.join(output,'failure.json'),JSON.stringify({case:kind,enhanced,error:String(error),observed:await Promise.race([read(page).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),ANSWER_MS))])},null,2));throw error}
+        try{const result=await check(page,kind,engine);results.push(result);console.log(JSON.stringify(result));await writeFile(path.join(output,'results.json'),JSON.stringify(results,null,2))}
+        catch(error){await writeFile(path.join(output,'failure.json'),JSON.stringify({case:kind,engine,error:String(error),observed:await Promise.race([read(page).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),ANSWER_MS))])},null,2));throw error}
         finally{await page.close().catch(()=>{})}
       }
     }finally{await browser.close()}
