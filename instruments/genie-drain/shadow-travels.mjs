@@ -52,12 +52,7 @@ import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const CHROME = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-]
-  .filter(Boolean)
-  .find((p) => existsSync(p))
+const CHROME = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].find(existsSync)
 if (!CHROME) throw new Error('shadow-travels: Chrome was not found; set CHROME_PATH')
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
