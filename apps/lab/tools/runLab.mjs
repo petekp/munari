@@ -4,24 +4,15 @@
 // an isolated Chrome with CanvasDrawElement enabled. Vite owns the server and
 // Puppeteer owns the browser.
 
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
+import { findChrome } from '../../../instruments/findChrome.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find((candidate) => existsSync(candidate))
+const chromePath = findChrome()
 
 if (!chromePath) {
   throw new Error('lab: Chrome was not found; set CHROME_PATH to its executable')

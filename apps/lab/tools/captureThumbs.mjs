@@ -9,11 +9,12 @@
 //
 // Usage: `npm run thumbs` in apps/lab (CHROME_PATH overrides discovery).
 
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
+import { findChrome } from '../../../instruments/findChrome.mjs'
 
 const labRoot = path.resolve(import.meta.dirname, '..')
 const outDir = path.join(labRoot, 'public', 'thumbs')
@@ -29,13 +30,7 @@ const SETTLE_MS = { 'review-notes': 4_500 }
 const WIDTH = 1280
 const HEIGHT = 720
 
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-].filter(Boolean).find(existsSync)
+const chromePath = findChrome()
 
 if (!chromePath) {
   console.error('no Chrome executable found (set CHROME_PATH)')

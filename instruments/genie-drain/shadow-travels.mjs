@@ -48,6 +48,7 @@ import { createServer } from 'vite'
 import { installScreencastClock } from '../screencastCoverage.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
+import { pageCopyHideMs, watchPageCopyHide } from './pageCopyHide.mjs'
 import { findChrome } from '../findChrome.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -57,18 +58,16 @@ if (!CHROME) throw new Error('shadow-travels: Chrome was not found; set CHROME_P
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-// The window that has taken off is judged over this stretch, in ms after
-// the last resting frame. It opens after the swap is known to have
-// happened (asserted below, not assumed) and closes while the 6x flight
-// has still barely moved — at +650ms of it, easeInCubic has spent under
-// 2% of the journey.
+// The airborne window is judged for TO - FROM ms from FROM after the click,
+// or from the page copy's hide if later (pageCopyHide.mjs). At +650ms of the
+// 6x flight, easeInCubic has spent under 2% of the journey.
 const FROM = 200
 const TO = 650
+const SWAP_DEADLINE = 1000
 // The first transfer frames are a separate concern from whether the shadow
 // travels. The old presenter and the renderer can briefly occupy the same
 // pixels while the handoff happens; an opaque window hides that overlap, but two
 // translucent shadows compound into a dark flash. Read that boundary too.
-const BOUNDARY_TO = FROM
 // The strip must stay nearer the shadow than the bench for every frame
 // in that stretch. Halfway is the only non-arbitrary line between two
 // measured grounds, and a strip that lost its shadow does not land near
@@ -166,6 +165,7 @@ try {
 
   await client.send('Page.startScreencast', { format: 'jpeg', quality: 90, everyNthFrame: 1 })
   await sleep(300)
+  await watchPageCopyHide(page, 'scheda')
   await page.evaluate(() => {
     window.__shadowPressedAt = null
     document.querySelector('.gen-sheet[data-win="scheda"] .gen-lamp[data-role="minimize"]').addEventListener('click',()=>{
@@ -187,18 +187,16 @@ try {
   const t0 = await page.evaluate(() => window.__shadowPressedAt)
   if (!Number.isFinite(t0)) throw new Error('The minimize click was not observed')
 
-  // The guard that keeps this from passing on a scene that never took
-  // off: if the page copy is still on the desk, the strip below is the
-  // DOM's shadow and proves nothing about the texture.
-  await sleep(FROM)
-  const swapped = await page.evaluate(
-    () => document.querySelector('.gen-slot[data-win="scheda"]').dataset.away === 'true',
-  )
-  await sleep(TO - FROM + 200)
+  // Fails a scene that never took off: a page copy still on the desk makes
+  // the strip the DOM's shadow.
+  const swapMs = await pageCopyHideMs(page, t0, SWAP_DEADLINE)
+  const judgedFrom = Math.max(FROM, swapMs)
+  const judgedTo = judgedFrom + (TO - FROM)
+  if (swapMs < SWAP_DEADLINE) await sleep(judgedTo + 200 - swapMs)
   await client.send('Page.stopScreencast')
-  if (!swapped)
+  if (swapMs >= SWAP_DEADLINE)
     problems.push(
-      `the page copy was still visible ${FROM}ms in — the strip was reading the DOM's own shadow`,
+      `the page copy was still visible ${SWAP_DEADLINE}ms in — the strip was reading the DOM's own shadow`,
     )
 
   const readStrips = (captured) =>
@@ -245,8 +243,8 @@ try {
   for (let i = 0; i < frames.length; i++) {
     const ms = (frames[i].ts - t0) * 1000
     if (ms < 0) rest.push(read[i])
-    else if (ms < BOUNDARY_TO) boundary.push({ ms: Math.round(ms), ...read[i] })
-    else if (ms >= FROM && ms <= TO) watched.push({ ms: Math.round(ms), ...read[i] })
+    else if (ms < judgedFrom) boundary.push({ ms: Math.round(ms), ...read[i] })
+    else if (ms <= judgedTo) watched.push({ ms: Math.round(ms), ...read[i] })
   }
   const med = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1] ?? 0
   const restStrip = med(rest.map((r) => r.strip))
