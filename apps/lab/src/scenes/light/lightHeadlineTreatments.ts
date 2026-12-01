@@ -31,6 +31,10 @@ export function createHeadlineTreatments(heading:HTMLElement,lighting:LightShado
   if(!solid||!shaded)return null
   const inkCanvas=document.createElement('canvas'),context=inkCanvas.getContext('2d')
   if(!context)return null
+  // Canvas text takes the optical size and variation settings its element
+  // inherits. Detached, the ink lost the run's automatic optical size: Bodoni's
+  // hairlines drew heavier, at 1.45x the native edge energy (measured 2026-12-01).
+  inkCanvas.style.display='none';shaded.append(inkCanvas)
   const canvas=document.createElement('canvas')
   canvas.className='light-headline-canvas';canvas.setAttribute('aria-hidden','true')
   // Shown first where its first layout puts it; moved there from its static
@@ -154,7 +158,7 @@ export function createHeadlineTreatments(heading:HTMLElement,lighting:LightShado
       solid.removeEventListener('pointermove',move);solid.removeEventListener('pointerleave',leave)
       shaded.removeEventListener('pointermove',ripple);shaded.removeEventListener('pointerdown',ripple)
       renderer.onDeviceLost=report;wait.dispose()
-      geometry.dispose();face.dispose();side.dispose();plane.dispose();material.dispose();ink.dispose();pipeline.dispose()
+      geometry.dispose();face.dispose();side.dispose();plane.dispose();material.dispose();ink.dispose();pipeline.dispose();inkCanvas.remove()
       // dispose() skips the backend while init is pending, so wait for it. After
       // a failed init, dispose() re-awaits the rejected init without handling it,
       // so a renderer that never started is left alone.
