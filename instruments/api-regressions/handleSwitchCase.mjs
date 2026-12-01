@@ -1,5 +1,5 @@
 // Handle switch — a Surface switched back to a handle that is already in the
-// scene must not show its page holder in any frame.
+// scene must show its card, and never its page holder, in every frame.
 //
 // The hazard: disposing the old part's source returns the live node to the
 // page holder first (decisions.md #61), and that return clears the holder's
@@ -7,14 +7,17 @@
 // hides the holder again, from a passive effect. If a frame were composited
 // between the two, the holder would show over the scene.
 //
+// The new source cannot paint before the next frame, so that frame samples the
+// picture the disposed source left (decisions.md #28). Without it the card was
+// blank for one page frame: 6 of 6 recordings, both engines, 2026-12-01.
+//
 // The fixture's holder wears a magenta outline that no capture carries, so a
 // recorded image shows the holder exactly when it shows magenta. Each run first
 // shows the holder for one page frame and requires the recording to catch it,
 // which proves the recording can see the shortest fault it judges.
 //
 // Limits: one switch per attempt, on an idle page, at the probe's viewport. A
-// recording that skips a page frame is retried, never judged. Whether the card
-// shows in each image is reported as `blankCardImages`, not judged.
+// recording that skips a page frame is retried, never judged.
 import {createScreencastRecorder,scoreScreencast} from '../screencastRecording.ts'
 import {IncompleteScreencastError,requirePageFrameSpan} from '../screencastCoverage.ts'
 import {pause} from './pageSteps.mjs'
@@ -78,6 +81,7 @@ async function record(page,recorder,geometry,act){
     images:judged.length,
     holderImages:judged.filter(row=>row.magenta>HOLDER_SHOWN_PX).length,
     maxMagenta:Math.max(...judged.map(row=>row.magenta)),
+    minCard:Math.min(...judged.map(row=>row.card)),
     blankCardImages:judged.filter(row=>row.card<CARD_SHOWN_SHARE).map(row=>row.pageFrame-startFrame),
     rows:judged,
   }
@@ -127,6 +131,7 @@ export async function handleSwitchCase(page){
       return result
     })
     if(switched.holderImages>0)throw new Error(`handle-switch: the page holder showed in ${switched.holderImages} image(s) after switching to a handle in the scene: ${JSON.stringify(switched.rows)}`)
-    return {control:{images:control.images,holderImages:control.holderImages,maxMagenta:control.maxMagenta,tries:control.tries},switch:{images:switched.images,holderImages:0,maxMagenta:switched.maxMagenta,blankCardImages:switched.blankCardImages,tries:switched.tries}}
+    if(switched.blankCardImages.length>0)throw new Error(`handle-switch: the card was blank ${switched.blankCardImages.join(', ')} page frame(s) after switching to a handle in the scene: ${JSON.stringify(switched.rows)}`)
+    return {control:{images:control.images,holderImages:control.holderImages,maxMagenta:control.maxMagenta,tries:control.tries},switch:{images:switched.images,holderImages:0,maxMagenta:switched.maxMagenta,minCard:switched.minCard,tries:switched.tries}}
   }finally{await recorder.dispose()}
 }

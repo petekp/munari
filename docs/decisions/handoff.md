@@ -16,6 +16,8 @@ A crossing is one move of content between the page and a canvas (#31 defines hol
 
 A source never exists without its content. `surfaceSourceHost.tsx` creates and fills the capture container in the same commit that arms capture, because an empty container issues receipts for a blank card.
 
+A replaced source cannot paint before the next frame, so it draws the last upload of the source it replaced until its own first upload, when both captured the same element (`surfaceLeftPicture.ts`). That picture earns no receipt. Without it, a Surface switched back to a handle already in the scene drew a blank card for one page frame on both engines.
+
 <a id="29"></a>
 
 ## #29 — Presentation is exclusive, and drawing is inclusive
@@ -42,7 +44,7 @@ A scene scripts a transition as pure functions of the lift's progress, never as 
 
 A handoff moves the same node between the page and the capture host, so the content keeps its state. `moveRetained` in `retainedMove.ts` uses `moveBefore` where the browser has it. Without it, `moveRetained` saves focus, the text selection and every scroll offset, reparents with `insertBefore`, and restores them. Input values, canvas pixels, `<details>` state and listeners survive a reparent on their own. A running CSS animation restarts, and snapDOM already freezes compositor-only animation (platform.md #22).
 
-A source that is disposed while it holds the live node, as when a Surface switches handles, first returns the node to the page (`releaseContent` in `surfaceSourceHost.tsx`). Disposal removes the capture host from the document, and a focused element removed with it loses focus and selection. `probe:api-regressions` checks both across a handle switch, on HTML-in-canvas and on snapDOM. The return also clears the holder's `visibility`, `inert` and `aria-hidden`, and the new part's `PageBinding` hides the holder again in the same task. Its `handle-switch` case records every page frame of a switch back to a handle that is already in the scene and fails if one shows the holder (none of 31 on either engine, 2026-12-01).
+A source that is disposed while it holds the live node, as when a Surface switches handles, first returns the node to the page (`releaseContent` in `surfaceSourceHost.tsx`). Disposal removes the capture host from the document, and a focused element removed with it loses focus and selection. `probe:api-regressions` checks both across a handle switch, on HTML-in-canvas and on snapDOM. The return also clears the holder's `visibility`, `inert` and `aria-hidden`, and the new part's `PageBinding` hides the holder again in the same task. Its `handle-switch` case records every page frame of a switch back to a handle that is already in the scene and fails if one shows the holder or a blank card (#28).
 
 `unsupportedSnapshot` refuses content holding `iframe`, `video`, `audio`, `object` or `embed`, because a reparent reloads them. Surface never requires `moveBefore`.
 

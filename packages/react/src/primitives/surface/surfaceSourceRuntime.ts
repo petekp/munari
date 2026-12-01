@@ -17,6 +17,10 @@
 // upload, because the renderer can reach a texture marked `needsUpdate` and
 // bake storage before any upload runs.
 //
+// A runtime disposed after an upload leaves that picture to the next runtime
+// of the same content element (`surfaceLeftPicture.ts`). The left picture
+// proves nothing: `uploaded()` waits for this runtime's own upload.
+//
 // Ownership: this object owns capture, texture format, upload timing, LOD
 // resolution, and chrome measurement. It owns no scene node, no material,
 // and no React state. Presenters can change the requested raster density
@@ -41,6 +45,7 @@ import {
   type SurfaceChrome,
 } from '@munari/core'
 import type { SurfaceFinish } from './surfaceFinish'
+import { adoptPicture, leavePicture, type TextureAllocation } from './surfaceLeftPicture'
 
 /** Texture density policy, shaped like r3f's `dpr`. */
 export type SurfaceResolution =
@@ -217,7 +222,10 @@ export function createSurfaceSourceRuntime(
     onError,
   })
 
-  let texture: THREE.CanvasTexture | null = createDomSurfaceTexture(
+  const adopted = adoptPicture(content, source.canvas)
+  // Sampling a left picture: storage keeps its cut until the first upload.
+  let carrying = adopted !== null
+  let texture: THREE.CanvasTexture | null = adopted?.texture ?? createDomSurfaceTexture(
     source.canvas,
     source.scale(),
     pinned !== null,
@@ -225,7 +233,7 @@ export function createSurfaceSourceRuntime(
 
   // What the GPU texture storage was allocated FOR. Seeded here, not at the first
   // upload, because the allocation is armed here — see the module preamble.
-  let alloc: { width: number; height: number; mips: boolean } | null = {
+  let alloc: TextureAllocation | null = adopted?.alloc ?? {
     width: source.canvas.width,
     height: source.canvas.height,
     mips: texture.generateMipmaps,
@@ -259,7 +267,8 @@ export function createSurfaceSourceRuntime(
   }
 
   const syncStorage = () => {
-    if (!texture) return
+    // Re-cutting storage now would free the left picture before anything replaces it.
+    if (!texture || (carrying && !source.painted())) return
     // LOD and draw-time raster alignment can resize after frame() arms an
     // upload. Invalidate storage at that mutation too: waiting for the next
     // frame rejects a growing upload and leaves old pixels on screen (decision #48).
@@ -288,6 +297,7 @@ export function createSurfaceSourceRuntime(
     texture.source.dataReady = true
     texture.needsUpdate = true
     anyUpload = true
+    carrying = false
   }
 
   const applyTier = () => {
@@ -424,7 +434,11 @@ export function createSurfaceSourceRuntime(
       unsubscribePaint()
       if (texture) {
         texture.onUpdate = null
-        texture.dispose()
+        if (alloc && (uploadedGeneration >= 0 || carrying)) {
+          // No upload may reach this storage until a successor's canvas paints.
+          texture.source.dataReady = false
+          leavePicture(content, { texture, alloc })
+        } else texture.dispose()
       }
       texture = null
       source.dispose()
