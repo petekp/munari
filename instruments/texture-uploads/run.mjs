@@ -39,8 +39,8 @@ if (!chromePath) {
 }
 
 const STEPS = 6
-// Longer than a live source's 250 ms capture period plus the frame that
-// uploads it, so a late second upload is counted with the change it follows.
+// Longer than snapDOM's 150 ms capture gap (decisions.md #60) plus the frame
+// that uploads it, so a late second upload is counted with the change it follows.
 const SETTLE_MS = 600
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 // The fixture is pure red or pure blue. The margins allow color conversion in

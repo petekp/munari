@@ -2,7 +2,11 @@
 // size the runner changes, and the paint count the runner reads.
 //
 // The law: the fixture goes through the published entries, so the uploads the
-// runner counts are the ones a consumer's Surface makes.
+// runner counts are the ones a consumer's Surface makes. Each change calls
+// useSurfaceRefresh(), the request decisions.md #64 gives content that must
+// change in the scene on every engine. `live` would repaint only on
+// HTML-in-canvas: snapDOM ignores it, so from 2026-11-21 the snapDOM runs
+// waited 20 s for a paint that never came.
 //
 // The fault: measured 2026-09-29, each changed image was uploaded twice on
 // both engines. The second upload covers a draw that resolves late on the
@@ -11,9 +15,9 @@
 //
 // Ownership: this page owns the fixture. run.mjs owns the browser, the upload
 // count, the steps, the screenshots, and the verdict.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { SceneSurface, SurfaceCanvas } from '@petepetrash/munari'
+import { SceneSurface, SurfaceCanvas, useSurfaceHandle, useSurfaceRefresh } from '@petepetrash/munari'
 import { paintStats } from '@petepetrash/munari/advanced'
 import '@petepetrash/munari/style.css'
 
@@ -45,15 +49,22 @@ const resolution = asked === 'auto' ? 'auto' : Number(asked)
 
 function Fixture() {
   const [state, setState] = useState<FixtureState>({ blue: false, big: false })
+  const surface = useSurfaceHandle()
+  const refresh = useSurfaceRefresh(surface)
+  const mounted = useRef(false)
   useEffect(() => {
     fixture.set = setState
   }, [])
+  useEffect(() => {
+    if (mounted.current) refresh()
+    mounted.current = true
+  }, [state, refresh])
   const width = state.big ? 300 : 240
   const height = state.big ? 180 : 120
   return (
     <SurfaceCanvas frameloop="demand" softwareRendering="allow" style={{ width: 600, height: 400 }}>
-      <SceneSurface.Root>
-        <SceneSurface.HTML size={[width, height]} resolution={resolution} live>
+      <SceneSurface.Root surface={surface}>
+        <SceneSurface.HTML size={[width, height]} resolution={resolution}>
           <div style={{ width, height, background: state.blue ? 'rgb(0,0,255)' : 'rgb(255,0,0)' }} />
         </SceneSurface.HTML>
         <SceneSurface.Mesh scale={[2, 1, 1]} />
