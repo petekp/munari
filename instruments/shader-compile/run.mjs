@@ -26,24 +26,15 @@
 // walk below constructs is a program this gate does not see. Adding a
 // material means adding the state that builds it here.
 
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
-const CHROME = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find((p) => existsSync(p))
+const CHROME = findChrome()
 
 // The letter material's live uniform values, for the walk's state checks.
 // Node uniforms live on the material, not on a GL program, so the gate

@@ -1,6 +1,5 @@
 // Shared browser lifetime for API probes; each case owns its assertions.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -8,6 +7,7 @@ import { createServer } from 'vite'
 import puppeteer from 'puppeteer-core'
 import { setChromeViewport } from './chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from './webgpuChrome.mjs'
+import { findChrome } from './findChrome.mjs'
 
 const repo = path.resolve(import.meta.dirname, '..')
 
@@ -50,7 +50,7 @@ export function selectedCases(cases) {
 
 export async function runBrowserCases(cases, output) {
   const selected = selectedCases(cases)
-  const chrome = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean).find(existsSync)
+  const chrome = findChrome()
   assert.ok(chrome, 'Set CHROME_PATH to an installed Chrome executable')
   const results = []
   for (const entry of selected) {

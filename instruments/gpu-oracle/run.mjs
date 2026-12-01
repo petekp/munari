@@ -3,7 +3,7 @@
 // errors, non-collapsed center pixels, clean outer corner alpha, and LTC key response.
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
@@ -13,15 +13,7 @@ const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
 
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find(existsSync)
+const chromePath = findChrome()
 
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
@@ -48,6 +40,7 @@ const ORACLE_HTML = `<!doctype html>
 import { createGpuRenderer, createPlaneGeometry, resolveFrameContext } from '/@fs/${repoRoot}/packages/react/src/gpu/webgpu.ts'
 import { createManifestMaterial, unlitSurfaceManifest } from '/@fs/${repoRoot}/packages/react/src/gpu/manifest.ts'
 import { mat4FromPositionEulerScale, mat4Multiply, mat4PerspectiveZeroToOne } from '/@fs/${repoRoot}/packages/react/src/gpu/math.ts'
+import { findChrome } from '../findChrome.mjs'
 
 const canvas = document.getElementById('oracle-canvas')
 const renderer = await createGpuRenderer(canvas)

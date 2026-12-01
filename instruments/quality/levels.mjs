@@ -34,13 +34,14 @@ import { join } from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { decodePng } from './png.mjs'
+import { requireChrome } from '../findChrome.mjs'
 
 const MODE = process.env.MODE
 const LAB_URL = process.env.LAB_URL ?? 'http://127.0.0.1:5179'
 const BASE_URL = process.env.BASE_URL
 const OUT = process.env.OUT
 const ROUNDS = Number(process.env.ROUNDS ?? 3)
-const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+const CHROME = requireChrome()
 if (!OUT) throw new Error('Set OUT to an output directory')
 mkdirSync(OUT, { recursive: true })
 

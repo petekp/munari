@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -19,15 +20,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
 }
 
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find(existsSync)
+const chromePath = findChrome()
 
 function serveDist(distDir) {
   return new Promise((resolvePromise, reject) => {

@@ -39,7 +39,7 @@ import {
  */
 export interface CaptureEngine {
   /** Identifies the engine in status, diagnostics and documentation. */
-  readonly name: string
+  readonly name: 'html-in-canvas' | 'snapdom'
   /**
    * True when this engine's `host` hit-tests its children through its own
    * transform, clips their hits to its own box, and paints nothing of its

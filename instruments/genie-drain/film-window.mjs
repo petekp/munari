@@ -5,24 +5,17 @@
 // controller's DOM data attributes and Chrome's composited output. It checks
 // identity, frame progress, media continuity, visual coverage, and landings
 // across enough round trips to expose a later-cycle race.
-import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.join(here, '..', '..', 'apps', 'lab')
-const CHROME = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find((candidate) => existsSync(candidate))
+const CHROME = findChrome()
 
 const WIN = 'triangolo'
 // The ordinary gate is a short deterministic contract. The 24-round, 6x CPU

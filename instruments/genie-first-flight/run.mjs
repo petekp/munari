@@ -67,7 +67,6 @@
 // observation point added at serve time, the r3f state handed to onCreated.
 
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -78,6 +77,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { compileCheck, tracedReplay } from './compileCheck.mjs'
 import { loadSummary, round, summarize, TAIL_MS, traceSummary } from './flightSummary.mjs'
 import { INSTALL } from './pageInstall.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const OUTPUT = process.env.FIRST_FLIGHT_OUTPUT ?? path.join(tmpdir(), 'munari-genie-first-flight')
@@ -96,9 +96,7 @@ assert.ok(PREWARM_MODES.every((m) => m === 'on' || m === 'off'), 'PREWARM: on an
 assert.ok(SHADER_MODES.every((m) => m === 'cached' || m === 'fresh'), 'SHADERS: cached and/or fresh')
 assert.ok(ENGINES.every((e) => e === 'html-in-canvas' || e === 'snapdom'), 'ENGINES: html-in-canvas and/or snapdom')
 assert.ok(Number.isInteger(BROWSERS) && BROWSERS > 0 && Number.isInteger(LOADS) && LOADS > 0)
-const CHROME = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium']
-  .filter(Boolean)
-  .find((p) => existsSync(p))
+const CHROME = findChrome()
 assert.ok(CHROME, 'Chrome is required (set CHROME_PATH)')
 
 const VIEWPORT = { width: 1280, height: 860, deviceScaleFactor: 2 }

@@ -4,7 +4,6 @@
 // Exact spring/normal laws are covered by the adjacent numerical scene tests.
 
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -12,14 +11,14 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 const labRoot = path.join(repoRoot, 'apps/lab')
 const output = process.env.DETAIL_MOTION_OUTPUT ?? path.join(tmpdir(), 'munari-detail-motion')
 const selected = new Set((process.env.DETAIL_MOTION_CASES ?? 'unroll,genie,copy,lamp').split(','))
 const headed = process.env.HEADED === '1'
-const chrome = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(value => value && existsSync(value))
+const chrome = findChrome()
 assert.ok(chrome, 'Chrome is required (set CHROME_PATH)')
 await mkdir(output, { recursive: true })
 

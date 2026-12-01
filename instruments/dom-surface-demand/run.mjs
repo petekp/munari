@@ -1,7 +1,6 @@
 // The named Workspace panel must display its new capture on a demand renderer.
 // Other Workspace feeds can also wake that renderer; this is not an isolated wake-source test.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -9,11 +8,12 @@ import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const chromePath = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].filter(Boolean).find(existsSync)
+const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 const staleUpload = process.env.DOM_DEMAND_STALE_UPLOAD === '1'
 const output = process.env.DOM_DEMAND_OUTPUT ?? path.join(tmpdir(), 'munari-dom-surface-demand', staleUpload ? 'stale-upload' : 'normal')

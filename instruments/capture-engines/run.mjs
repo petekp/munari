@@ -10,7 +10,7 @@
 // real failure — which is what makes this gate runnable on a machine that
 // cannot run `idle-zero` at all.
 import { createServer as createHttpServer } from 'node:http'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -18,18 +18,10 @@ import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
-
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/chromium',
-].filter(Boolean)
 
 const strict = process.env.STRICT_CAPABILITY === '1'
 
@@ -43,7 +35,7 @@ function skip(reason) {
   process.exit(0)
 }
 
-const chromePath = CHROME_CANDIDATES.find((p) => existsSync(p))
+const chromePath = findChrome()
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
 const LAUNCH_ARGS = [

@@ -20,7 +20,6 @@
 //
 // The backend and GPU name print first: numbers from SwiftShader are
 // numbers about SwiftShader, and the report must say whose they are.
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -28,18 +27,12 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
 
-const CHROME = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find((p) => existsSync(p))
+const CHROME = findChrome()
 
 if (!CHROME) {
   console.error('knobs-hz: no Chrome executable found (set CHROME_PATH)')

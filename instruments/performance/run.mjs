@@ -13,6 +13,7 @@ import { gpuDiagnosticPlugin, installGpuDiagnostics } from './gpu-diagnostics.mj
 import { fullCacheFlushDiagnostic } from './raster-flush-diagnostic.mjs'
 import { productionBuildProof } from './production-build-proof.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { requireChrome } from '../findChrome.mjs'
 
 const buildMode = process.env.PERF_BUILD_MODE ?? 'development'
 assert.ok(['development','production'].includes(buildMode), 'PERF_BUILD_MODE must be development or production')
@@ -245,7 +246,7 @@ async function trial(server,version,engine,rate,index) {
   const directory=path.join(output,name)
   await mkdir(directory,{recursive:true})
   const hostBefore=hostActivity()
-  const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,defaultViewport:metadata.viewport,args:chromeArgs})
+  const browser=await puppeteer.launch({executablePath:requireChrome(),headless:true,defaultViewport:metadata.viewport,args:chromeArgs})
   let page
   const errors=[]
   try {

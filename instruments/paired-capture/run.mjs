@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
+import { requireChrome } from '../findChrome.mjs'
 
 function replaceOnce(source, from, to) {
   assert.equal(source.split(from).length, 2, `Browser probe injection changed: ${from}`)
@@ -304,7 +305,7 @@ const engines = process.argv.slice(2)
 for (const engine of engines.length ? engines : ['native', 'snapdom']) {
   assert(['native', 'snapdom'].includes(engine))
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    executablePath: requireChrome(),
     headless: true,
     args: [...WEBGPU_CHROME_ARGS, ...(engine === 'native' ? ['--enable-features=CanvasDrawElement'] : [])],
   })

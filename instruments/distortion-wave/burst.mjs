@@ -6,6 +6,7 @@ import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { compareWaveImages } from './images.mjs'
+import { requireChrome } from '../findChrome.mjs'
 
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
 await mkdir(output, { recursive: true })
@@ -152,7 +153,7 @@ async function rapid(browser, mode) {
 
 for (const mode of modes.length ? modes : ['native', 'snapdom']) {
   assert(['native', 'snapdom'].includes(mode))
-  const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: [...WEBGPU_CHROME_ARGS, ...(mode === 'native' ? ['--enable-features=CanvasDrawElement'] : [])] })
+  const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, ...(mode === 'native' ? ['--enable-features=CanvasDrawElement'] : [])] })
   try {
     const single = await sameTarget(browser, mode, false)
     const double = await sameTarget(browser, mode, true)

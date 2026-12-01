@@ -14,6 +14,7 @@ import {build, preview} from 'vite'
 import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { requireChrome } from '../findChrome.mjs'
 
 const root = path.resolve(import.meta.dirname, '../../apps/lab')
 const output = process.env.STARTUP_OUTPUT ?? path.join(tmpdir(), 'munari-light-opening')
@@ -97,7 +98,7 @@ function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWork
 
 function launchStartupBrowser({capture, gpu}) {
   return puppeteer.launch({
-    executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    executablePath: requireChrome(),
     headless: process.env.HEADED !== '1', defaultViewport: null,
     signal: AbortSignal.timeout(30_000),
     args: [...WEBGPU_CHROME_ARGS,capture ? '--enable-features=CanvasDrawElement' : '--disable-features=CanvasDrawElement',

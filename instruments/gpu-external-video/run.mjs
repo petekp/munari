@@ -9,20 +9,14 @@ import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
 const filmFsPath = path.join(repoRoot, 'apps', 'lab', 'src', 'scenes', 'genie', 'film.mp4')
 
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find(existsSync)
+const chromePath = findChrome()
 
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 assert.ok(existsSync(filmFsPath), `Missing film asset at ${filmFsPath}`)

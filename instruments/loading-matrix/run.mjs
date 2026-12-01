@@ -36,10 +36,11 @@ import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { INSTALL } from './recorder.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { requireChrome } from '../findChrome.mjs'
 
 const BROWSER_PATHS = {
   cft156: process.env.HOME + '/.cache/puppeteer/chrome/mac_arm-156.0.8078.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
-  chrome159: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  chrome159: requireChrome(),
 }
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5192'
 const OUT = process.env.OUT ?? path.join(import.meta.dirname, 'out')

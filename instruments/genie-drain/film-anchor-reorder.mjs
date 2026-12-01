@@ -1,17 +1,10 @@
 // Genie same-size film-anchor reorder gate.
-import { existsSync } from 'node:fs'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find((candidate) => existsSync(candidate))
+const chromePath = findChrome()
 if (!chromePath) throw new Error('film-anchor-reorder: Chrome was not found; set CHROME_PATH')
 
 let browser

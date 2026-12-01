@@ -23,7 +23,6 @@
 // a required presenter so preparation can be observed without racing a crossing. This
 // scene crosses in about three frames, which is too fast to tell "never
 // swapped" from "swapped once the scene took over".
-import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -33,17 +32,11 @@ import { IncompleteScreencastError, requirePageFrameCoverage } from '../screenca
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
+import { findChrome } from '../findChrome.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const CHROME = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find((candidate) => existsSync(candidate))
+const CHROME = findChrome()
 if (!CHROME) throw new Error('restore-flash: Chrome was not found; set CHROME_PATH')
 const HEADED = process.env.HEADED === '1'
 const SLOWCPU = Number(process.env.SLOWCPU ?? 1)

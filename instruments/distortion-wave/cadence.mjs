@@ -8,10 +8,11 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { requirePageFrameCoverage } from '../screencastCoverage.ts'
 import { HTML_IN_CANVAS_ENGINE } from '../captureEngineNames.ts'
+import { requireChrome } from '../findChrome.mjs'
 
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
 await mkdir(output, { recursive: true })
-const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement'] })
+const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement'] })
 const results = []
 try {
   for (const hidden of [false, true]) {

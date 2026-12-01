@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict'
 import {replaceSource} from './replaceSource.mjs'
 import {mkdir,writeFile} from 'node:fs/promises'
-import {existsSync} from 'node:fs'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
@@ -12,6 +11,7 @@ import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import {observeLightingDraw,measureLightingDraw} from './gpu.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const output=process.env.LIGHT_PROOF_OUTPUT??path.join(tmpdir(),'munari-light')
 await mkdir(output,{recursive:true})
@@ -35,7 +35,7 @@ const observer={name:'observe-light',enforce:'pre',transform(code,id){
 const lab=await createServer({root:path.join(root,'apps/lab'),configFile:path.join(root,'apps/lab/vite.config.ts'),plugins:[observer],cacheDir:path.join(output,'.vite-lab'),server:{host:'127.0.0.1',port:0},logLevel:'warn'})
 await fixture.listen();await lab.listen()
 const labUrl=scene=>`http://127.0.0.1:${lab.httpServer.address().port}/?scene=${scene}&framed`
-const executablePath=[process.env.CHROME_PATH,'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].filter(Boolean).find(existsSync)
+const executablePath=findChrome()
 assert.ok(executablePath,'Set CHROME_PATH to a Chrome executable')
 const launch=(flags,gpu=WEBGPU_CHROME_ARGS)=>puppeteer.launch({executablePath,headless:process.env.HEADED!=='1',defaultViewport:null,args:[...gpu,...flags,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
 const pageReady=page=>page.waitForFunction(()=>document.querySelector('.light-page')?.dataset.pageReady==='true')

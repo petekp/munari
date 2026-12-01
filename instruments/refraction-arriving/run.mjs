@@ -38,21 +38,15 @@
 // This also stands in for a compile check on the scene's shaders: a
 // shader that fails to build draws nothing, and the opaque-coverage
 // assertion below would read 0 instead of the full rect.
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
-const CHROME = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-].filter(Boolean).find(existsSync)
+const CHROME = findChrome()
 
 const strict = process.env.STRICT_CAPABILITY === '1'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

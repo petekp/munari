@@ -4,7 +4,6 @@
 // plus interactive DOM preservation, glass presentation, copy flight settle, and idle-zero.
 
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
@@ -14,18 +13,13 @@ const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
 
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-].filter(Boolean).find(existsSync)
+const chromePath = findChrome()
 
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 import { DPR, assertZeroIdle, clickSlotTarget, openWave3Page, sampleSlotTargetInsetRgb, sleep } from './helpers.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
   await page.goto(`${baseUrl}/?scene=material-finishes${queryExtra}`, { waitUntil: 'load' })

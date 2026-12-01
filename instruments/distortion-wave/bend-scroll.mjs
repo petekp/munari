@@ -3,6 +3,7 @@ import puppeteer from 'puppeteer-core'
 import { compareWaveImages } from './images.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
+import { requireChrome } from '../findChrome.mjs'
 
 const settle = page => page.evaluate(() => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(resolve)),
@@ -317,7 +318,7 @@ const modes = process.argv.slice(2)
 for (const mode of modes.length ? modes : ['native', 'snapdom']) {
   assert(['native', 'snapdom'].includes(mode))
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    executablePath: requireChrome(),
     headless: true,
     args: [...WEBGPU_CHROME_ARGS, ...(mode === 'native' ? ['--enable-features=CanvasDrawElement'] : [])],
   })

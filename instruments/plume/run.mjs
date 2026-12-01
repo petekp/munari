@@ -15,7 +15,6 @@
 // (204 over alpha 102 read back as 102, measured 2026-10-09, Chrome on
 // macOS), which would hide the very halo the alpha clause rejects.
 
-import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,16 +23,10 @@ import { createServer } from 'vite'
 import { defaultPlumeEffects, PLUME_GROUPS, plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { copiesMatch, readPlainLayout } from './plainLayout.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/chromium',
-].filter(Boolean).find(existsSync)
+const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 const viewport = { width: 1280, height: 900, deviceScaleFactor: 1 }
 const artifactDirectory = process.env.PLUME_ARTIFACT_DIR

@@ -2,15 +2,15 @@ import { setChromeViewport } from '../chromeViewport.mjs'
 // A state label is not proof of pixels: project four corners and click the visible button.
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
-import {existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import {createServer} from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const output=process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(),'munari-api','instance')
-const chrome=[process.env.CHROME_PATH,'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/google-chrome','/usr/bin/chromium'].find(file=>file&&existsSync(file))
+const chrome=findChrome()
 if(!chrome)throw new Error('Chrome is required; set CHROME_PATH')
 await mkdir(output,{recursive:true})
 const server=await createServer({configFile:false,root:import.meta.dirname,server:{host:'127.0.0.1',port:0,fs:{allow:[path.resolve(import.meta.dirname,'../..')]}},esbuild:{jsx:'automatic'},logLevel:'warn'})

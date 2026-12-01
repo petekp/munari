@@ -9,13 +9,14 @@ import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import {lampObserver} from './observer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { requireChrome } from '../findChrome.mjs'
 
 const output=process.env.LAMP_OUTPUT??path.join(tmpdir(),'munari-light-lamp')
 await mkdir(output,{recursive:true})
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),plugins:[lampObserver],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()
 const labUrl=scene=>`http://127.0.0.1:${server.httpServer.address().port}/?scene=${scene}&framed`
-const launch=flags=>puppeteer.launch({executablePath:process.env.CHROME_PATH??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,...flags,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
+const launch=flags=>puppeteer.launch({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,...flags,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
 let browser
 const results={},errors=[]
 const frames=(page,count=4)=>page.evaluate(count=>new Promise(resolve=>{const next=()=>--count?requestAnimationFrame(next):resolve();requestAnimationFrame(next)}),count)

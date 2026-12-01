@@ -28,7 +28,6 @@
 // The visible page never enters a Surface. An inert mirror supplies full-page
 // reflection pixels without a page presenter. A second route checks tuning.
 
-import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,19 +36,13 @@ import { createServer } from 'vite'
 import { MARBLE_HAND_GROUPS, marbleHandTuning as authoredTuning } from '../../apps/lab/src/scenes/marble-hand/marbleHandTuning.ts'
 import { MARBLE_BACKGROUND_REDUCED_TIME } from '../../apps/lab/src/scenes/marble-hand/marbleHandBackgroundClock.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 // Node 24 strips type declarations. Heights come from authored settings, never
 // from the object under test, so a stuck press cannot pass as its own reference.
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/chromium',
-].filter(Boolean).find(existsSync)
+const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 const viewport = { width: 1280, height: 900, deviceScaleFactor: 1 }
 const assetPath = '/models/marble-hand/classical-hand.stl'

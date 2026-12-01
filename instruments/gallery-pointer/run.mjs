@@ -45,21 +45,15 @@
 // neither document). The front is found from the routing map, not from the
 // field — a point whose four neighbours do not all route the same way is on
 // it — so nothing about the exclusion is borrowed from the thing under test.
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
-const CHROME = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-].filter(Boolean).find(existsSync)
+const CHROME = findChrome()
 
 const strict = process.env.STRICT_CAPABILITY === '1'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

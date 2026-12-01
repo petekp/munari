@@ -263,3 +263,20 @@ describe('import syntax', () => {
     `)).toEqual([])
   })
 })
+
+describe('browser lookup', () => {
+  const chromeInstallPath = /Google Chrome\.app|\/usr\/bin\/(google-chrome|chromium)/
+  const lookupOwner = join('instruments', 'findChrome.mjs')
+  const pendingMigration = join('instruments', 'finish-body') + '/'
+
+  it('keeps Chrome install paths in instruments/findChrome.mjs', () => {
+    const files = sourceFiles(join(ROOT, 'instruments'), /\.(mjs|ts)$/).map(file => relative(ROOT, file))
+    expect(files).toContain(lookupOwner)
+    const named = files.filter(file =>
+      file !== lookupOwner &&
+      !file.startsWith(pendingMigration) &&
+      chromeInstallPath.test(readFileSync(join(ROOT, file), 'utf8')),
+    )
+    expect(named).toEqual([])
+  })
+})

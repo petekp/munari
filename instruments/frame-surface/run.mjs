@@ -1,5 +1,4 @@
 // Real-Chrome receipt and RGB gate for the public frame-backed Surface.
-import { existsSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -8,20 +7,12 @@ import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/chromium',
-].filter(Boolean)
-
-const chromePath = CHROME_CANDIDATES.find((candidate) => existsSync(candidate))
+const chromePath = findChrome()
 if (!chromePath) {
   console.error('frame-surface gate: no Chrome executable found (set CHROME_PATH)')
   process.exit(1)

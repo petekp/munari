@@ -40,7 +40,6 @@
 // it a fade on compression rather than a fade on the clock, and a fade
 // on the clock is the plausible wrong implementation this leg exists to
 // reject.
-import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -49,10 +48,11 @@ import { createServer } from 'vite'
 import { installScreencastClock } from '../screencastCoverage.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
+import { findChrome } from '../findChrome.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const CHROME = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].find(existsSync)
+const CHROME = findChrome()
 if (!CHROME) throw new Error('shadow-travels: Chrome was not found; set CHROME_PATH')
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

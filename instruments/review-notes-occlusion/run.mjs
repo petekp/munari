@@ -24,15 +24,15 @@
 // one. The snapDOM run launches Chrome without the CanvasDrawElement flag, so
 // it is also the no-flag path. CHROME_PATH picks the browser.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { fixtureServer, evidenceDirectory } from '../apiBrowser.mjs'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
-const chromePath = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].filter(Boolean).find(existsSync)
+const chromePath = findChrome()
 if (!chromePath) throw new Error('no Chrome executable found (set CHROME_PATH)')
 const engines = process.env.ENGINE ? [process.env.ENGINE] : ['html-in-canvas', 'snapdom']
 const output = await evidenceDirectory('review-notes-occlusion')

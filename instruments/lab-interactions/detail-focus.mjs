@@ -1,7 +1,6 @@
 // Detail focus regressions: native editor Tab order and the actual Workspace.
 // Chrome is serial; HEADED=1 preserves a visible window at native display density.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -10,12 +9,13 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const sourceRoot = path.resolve(process.env.DETAIL_SOURCE_ROOT ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'))
 const output = process.env.DETAIL_OUTPUT ?? path.join(tmpdir(), 'munari-detail-focus')
 const selected = new Set((process.env.DETAIL_CASES ?? '35,40,52,55').split(','))
 assert.ok(selected.size > 0 && [...selected].every(number => ['35', '40', '52', '55'].includes(number)), 'DETAIL_CASES must select known cases')
-const chrome = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(candidate => candidate && existsSync(candidate))
+const chrome = findChrome()
 assert.ok(chrome, 'Chrome is required; set CHROME_PATH')
 await mkdir(output, { recursive: true })
 const server = await createServer({

@@ -1,19 +1,11 @@
 // Browser slice checks for FlightSlice and FisheyeSlice plus PNG diff helper.
 
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find(existsSync)
+const chromePath = findChrome()
 
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 

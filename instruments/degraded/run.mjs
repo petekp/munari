@@ -6,7 +6,6 @@
 // or flight drag (2026-08-23). Each scene must complete its native gestures
 // and finish with an empty error console.
 
-import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
@@ -14,17 +13,12 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { checkDegradedFlight } from './degradedFlight.mjs'
 import { checkDegradedScenes } from './degradedScenes.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-].filter(Boolean).find(existsSync)
+const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 

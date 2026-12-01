@@ -2,7 +2,9 @@
 // The lab returns the installed engine's own `name`, so a gate that asks
 // which engine answered must compare against that name. A literal in each gate
 // went stale silently when the lab reported 'native' instead (2026-11-27 to
-// 2026-12-01); captureEngineNames.test.ts fails when an engine is renamed.
+// 2026-12-01). `CaptureEngine['name']` is a literal union in core, so `satisfies`
+// below fails typecheck when an engine is renamed or removed.
+import type { CaptureEngine } from '@munari/core'
 import type { Page } from 'puppeteer-core'
 
 declare global {
@@ -12,8 +14,8 @@ declare global {
   }
 }
 
-export const HTML_IN_CANVAS_ENGINE = 'html-in-canvas'
-export const SNAPDOM_ENGINE = 'snapdom'
+export const HTML_IN_CANVAS_ENGINE = 'html-in-canvas' satisfies CaptureEngine['name']
+export const SNAPDOM_ENGINE = 'snapdom' satisfies CaptureEngine['name']
 
 export async function reportedEngine(page: Page): Promise<string | null> {
   return page.evaluate(() => window.__munari?.engine() ?? null)

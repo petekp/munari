@@ -10,25 +10,16 @@
 // successful capability probe is real: a page error, a timeout, or a
 // nonzero idle delta all fail the gate.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
-
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/chromium',
-].filter(Boolean)
 
 const strict = process.env.STRICT_CAPABILITY === '1'
 
@@ -43,7 +34,7 @@ function skip(reason) {
   process.exit(0)
 }
 
-const chromePath = CHROME_CANDIDATES.find((p) => existsSync(p))
+const chromePath = findChrome()
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
 const LAUNCH_ARGS = [

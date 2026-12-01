@@ -7,7 +7,6 @@
 // canvas keeps its last full-window framebuffer. A later title-bar move then
 // exposes two windows. State and DOM counts cannot see this; it is retained
 // compositor output, so this gate records the real page.
-import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -15,15 +14,11 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
+import { findChrome } from '../findChrome.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const CHROME = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-]
-  .filter(Boolean)
-  .find((candidate) => existsSync(candidate))
+const CHROME = findChrome()
 const HEADED = process.env.HEADED === '1'
 const SLOWCPU = Number(process.env.SLOWCPU ?? 6)
 const DSF = Number(process.env.DSF ?? 2)

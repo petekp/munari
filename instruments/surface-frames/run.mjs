@@ -6,9 +6,10 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
+import { requireChrome } from '../findChrome.mjs'
 
 const lab = path.resolve(import.meta.dirname, '../../apps/lab')
-const chrome = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+const chrome = requireChrome()
 
 function once(source, from, to) {
   assert.equal(source.split(from).length, 2, `Unexpected fixture marker ${from}`)

@@ -6,6 +6,7 @@ import {createServer} from 'vite'
 import puppeteer from 'puppeteer-core'
 import {replaceSource} from '../light/replaceSource.mjs'
 import {installSourceReader} from './sourceReader.mjs'
+import { requireChrome } from '../findChrome.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.REGION_OUTPUT??'/tmp/munari-input-regions')
 assert.ok(!process.env.REGION_STORAGE||['cpu','gpu'].includes(process.env.REGION_STORAGE),'REGION_STORAGE: cpu|gpu')
@@ -156,7 +157,7 @@ let browser
 const results=[]
 try{
  await server.listen()
- browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,defaultViewport:{width:1440,height:1000,deviceScaleFactor:2},args:['--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
+ browser=await puppeteer.launch({executablePath:requireChrome(),headless:true,defaultViewport:{width:1440,height:1000,deviceScaleFactor:2},args:['--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
  const page=await browser.newPage();const errors=[]
  if(process.env.REGION_NO_SCHEDULER==='1')await page.evaluateOnNewDocument(()=>{Object.defineProperty(globalThis,'scheduler',{configurable:true,value:undefined})})
  page.on('pageerror',e=>errors.push(String(e)))

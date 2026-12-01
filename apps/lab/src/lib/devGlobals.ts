@@ -40,7 +40,7 @@ export interface DemandProbeRecord {
 /**
  * What `__munari.engine()` reports: the installed capture engine's own name,
  * or 'none' when capture is unsupported. Gates compare against the names in
- * instruments/captureEngineNames.ts, which a test holds to the engines' names.
+ * instruments/captureEngineNames.ts, which typecheck against the same union.
  */
 export type LabEngineLabel = ReturnType<typeof captureEngine>['name'] | 'none'
 

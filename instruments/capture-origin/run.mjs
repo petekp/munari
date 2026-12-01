@@ -13,23 +13,17 @@
 // Ownership: main.ts captures through the published engines; this file
 // serves the page and a second origin, then judges the readback.
 
-import { existsSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import zlib from 'node:zlib'
 
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
+import { findChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-].filter(Boolean).find(existsSync)
+const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 
 function skip(reason) {

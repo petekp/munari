@@ -1,17 +1,17 @@
 // Distortion-wave probe — interaction cost and rendered output are measured separately.
 // Timing has no screenshot or CPU profiler observer. Pixel checks reject a skipped wave.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { compareWaveImages as compare } from './images.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
+import { findChrome } from '../findChrome.mjs'
 
 const base = process.env.WAVE_URL ?? 'http://127.0.0.1:5188/'
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
-const chrome = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean).find(existsSync)
+const chrome = findChrome()
 assert(chrome, 'Set CHROME_PATH to an installed Chrome executable')
 const modes = process.argv.slice(2)
 const results = []

@@ -18,7 +18,6 @@
 // frameloop. It does not measure upload time, memory, or a lit material's
 // encoded view, and a flat color cannot show a partly drawn image.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -27,19 +26,13 @@ import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const output = process.env.TEXTURE_UPLOADS_OUTPUT ?? path.join(tmpdir(), 'munari-texture-uploads')
 const strict = process.env.STRICT_CAPABILITY === '1'
-const chromePath = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/chromium',
-].filter(Boolean).find((candidate) => existsSync(candidate))
+const chromePath = findChrome()
 if (!chromePath) {
   console.error('texture-uploads probe: no Chrome executable found (set CHROME_PATH)')
   process.exit(1)

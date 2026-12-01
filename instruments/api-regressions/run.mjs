@@ -1,6 +1,5 @@
 // Verified PR #83 failures, exercised through the public API in serial Chrome profiles.
 import assert from 'node:assert/strict'
-import {existsSync} from 'node:fs'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
@@ -8,10 +7,11 @@ import {createServer} from 'vite'
 import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { findChrome } from '../findChrome.mjs'
 
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/regressions')
 await mkdir(output,{recursive:true})
-const chrome=[process.env.CHROME_PATH,'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/google-chrome','/usr/bin/chromium'].find(value=>value&&existsSync(value))
+const chrome=findChrome()
 assert.ok(chrome,'Chrome is required')
 const sourceRoot=process.env.API_SOURCE_ROOT&&path.resolve(process.env.API_SOURCE_ROOT)
 const alias=sourceRoot?[

@@ -5,20 +5,15 @@
 // object leaks, so their release is observed while it remains alive.
 // This check owns ordinary DOM fixtures; the Genie gates own rendered scene judgments.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
 import puppeteer from 'puppeteer-core'
 import { createScreencastRecorder, scoreScreencast } from './screencastRecording.ts'
 import { IncompleteScreencastError } from './screencastCoverage.ts'
 import { WEBGPU_CHROME_ARGS } from './webgpuChrome.mjs'
+import { findChrome } from './findChrome.mjs'
 
-const chrome = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-].filter(Boolean).find(candidate => existsSync(candidate))
+const chrome = findChrome()
 if (!chrome) throw new Error('screencast-recording: Chrome was not found; set CHROME_PATH')
 
 const viewport = { width: 320, height: 180, deviceScaleFactor: 1 }

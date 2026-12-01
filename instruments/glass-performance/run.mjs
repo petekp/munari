@@ -34,6 +34,7 @@ const replace = (source,marker,next) => {
 }
 const observerModule = `
 import {InspectorBase} from 'three/webgpu'
+import { requireChrome } from '../findChrome.mjs'
 let renderer, current=null, active=false, rows=[], nextId=0, resolving=false, pending=[], errors=[], controls={mode:'baseline'}, frozen=null, captureRequest=null, captureFrames=0
 class GlassInspector extends InspectorBase {
   beginRender(uid,scene,camera,target) {
@@ -132,7 +133,7 @@ const snapshots = new Map()
 const comparePixels=(a,b)=>{assert.equal(a.width,b.width);assert.equal(a.height,b.height);assert.equal(a.data.length,a.width*a.height*4);assert.equal(b.data.length,b.width*b.height*4);let changedPixels=0,maxDelta=0,channelTotal=0;for(let i=0;i<a.data.length;i+=4){let changed=false;for(let c=0;c<4;c++){const delta=Math.abs(a.data[i+c]-b.data[i+c]);maxDelta=Math.max(maxDelta,delta);channelTotal+=delta;if(delta)changed=true}if(changed)changedPixels++}return {width:a.width,height:a.height,changedPixels,maxDelta,meanChannelDelta:channelTotal/a.data.length}}
 const stats=values=>{const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);return {samples:sorted.length,p50:sorted[Math.floor(sorted.length*.5)]??null,p95:sorted[Math.floor(sorted.length*.95)]??null,max:sorted.at(-1)??null,total:sorted.reduce((a,b)=>a+b,0)}}
 try{
-  browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS.filter(a=>!a.startsWith(prefix)),prefix+features.join(','),'--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
+  browser=await puppeteer.launch({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS.filter(a=>!a.startsWith(prefix)),prefix+features.join(','),'--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
   results.browser=await browser.version()
   for(let trial=1;trial<=trials;trial++)for(const dpr of (trial%2?dprs:[...dprs].reverse()))for(const rate of rates)for(const mode of (trial%2?modes:[...modes].reverse())){
     const page=await browser.newPage(),errors=[]

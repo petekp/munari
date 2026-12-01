@@ -14,7 +14,6 @@
 // interval comes from the recorded images, so a longer recording judges no more.
 // This gate does not measure natural motion, freeze timing or performance.
 import assert from 'node:assert/strict'
-import {existsSync} from 'node:fs'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
@@ -24,6 +23,7 @@ import {IncompleteScreencastError,requirePageFrameCoverage} from '../screencastC
 import {createScreencastRecorder,scoreScreencast} from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { assertEngine } from '../captureEngineNames.ts'
+import { findChrome } from '../findChrome.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.POSE_OUTPUT??path.join(tmpdir(),'munari-genie-pose')
 const rounds=Number(process.env.ROUNDS??1)
@@ -31,7 +31,7 @@ assert.ok(Number.isInteger(rounds)&&rounds>0,'ROUNDS must be a positive integer'
 const modes=(process.env.POSE_MODES??'auto,snapdom').split(','),windows=(process.env.POSE_WINDOWS??'cerchio,quadrato').split(',')
 assert.ok(modes.length&&modes.every(mode=>['auto','snapdom'].includes(mode)))
 assert.ok(windows.length&&windows.every(win=>['cerchio','quadrato'].includes(win)))
-const chrome=[process.env.CHROME_PATH,'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/google-chrome','/usr/bin/chromium'].filter(Boolean).find(existsSync)
+const chrome=findChrome()
 assert.ok(chrome,'Chrome is required')
 const getter='  const api: GestureApi = {',frame='  useFrame(({ clock }, rawDt) => {',deform='deformSheets([geo, filmGeoRef.current], f, params, visibleT, wobble)',sheet='createGenieMaterial(surface, values)'
 const inspect={name:'stationary-genie-pose',enforce:'pre',transform(code,id){
