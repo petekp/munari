@@ -22,5 +22,5 @@ A last page clicks a button, a segment and a play control through the scene,
 types into a field, and checks each result in the DOM.
 
 The band covers one edge of one card, so text and other cards are not judged.
-`FINISH_BODY_ENGINES=auto` or `snapdom` runs one engine. This local probe is
-not in CI.
+`FINISH_BODY_ENGINES=auto` or `snapdom` runs one engine. CI runs this probe
+in the `gpu-gates` job.
