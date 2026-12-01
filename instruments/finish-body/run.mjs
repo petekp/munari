@@ -27,7 +27,6 @@
 //
 // Ownership: the lab's finish-demo scene owns the page; this probe owns the
 // recording and its judgment. It is a local probe, not in CI (README.md).
-import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -37,18 +36,12 @@ import { IncompleteScreencastError, requirePageFrameCoverage } from '../screenca
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
+import { requireChrome } from '../findChrome.mjs'
+import { readPageSlots } from '../gpuPage.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const CHROME = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-]
-  .filter(Boolean)
-  .find((candidate) => existsSync(candidate))
-if (!CHROME) throw new Error('finish-body: Chrome was not found; set CHROME_PATH')
+const CHROME = requireChrome()
 const HEADED = process.env.HEADED === '1'
 const ENGINES = (process.env.FINISH_BODY_ENGINES ?? 'auto,snapdom').split(',')
 
@@ -139,11 +132,11 @@ const clickButton = (page, label) => page.evaluate((text) => {
 // hides while the scene presents it; the live card then sits in a parked capture
 // subtree, away from where it is drawn (decisions/lab.md). A missing slot throws,
 // so a renamed marker fails the probe instead of reading as "on the page".
-const presentationOf = (page) => page.evaluate(() => {
-  const slot = document.querySelector('.fd-grid [data-context="settings"] [data-gpu-page-slot]')
-  if (!slot) throw new Error('the settings card has no page slot')
-  return getComputedStyle(slot).visibility === 'hidden' ? 'scene' : 'page'
-})
+const presentationOf = async (page) => {
+  const slots = await page.evaluate(readPageSlots, '.fd-grid [data-context="settings"]', 1)
+  if (slots === null) throw new Error('the finish demo has no settings context')
+  return slots[0].presenting ? 'scene' : 'page'
+}
 
 // The settings card's top padding, inside its corner radii, and the page ground.
 const bandOf = (page) => page.evaluate(() => {

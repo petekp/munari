@@ -37,6 +37,7 @@ import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { decodePng, encodePng } from './png.mjs'
 import { requireChrome } from '../findChrome.mjs'
+import { readPageSlots, slotBoxes } from '../gpuPage.mjs'
 
 const MODE = process.env.MODE
 const LAB_URL = process.env.LAB_URL ?? 'http://127.0.0.1:5183'
@@ -89,7 +90,10 @@ const applies = (config, preset) => (!config.glassOnly || isGlass(preset)) && (!
 
 // ── page instrumentation ───────────────────────────────────────────────
 
-function pageInit(quality) {
+// Runs in the page before any script. It cannot import, so it rebuilds the page
+// slot reader from its source (gpuPage.mjs).
+function pageInit(quality, slotsSource) {
+  const readSlots = new Function('return (' + slotsSource + ')')()
   window.__quality = quality
   const BYTES = { r8unorm: 1, rg8unorm: 2, rgba8unorm: 4, 'rgba8unorm-srgb': 4, bgra8unorm: 4, 'bgra8unorm-srgb': 4, rgba16float: 8, rg16float: 4, r16float: 2, rgba32float: 16, rg32float: 8, r32float: 4, depth16unorm: 2, depth24plus: 4, 'depth24plus-stencil8': 4, depth32float: 4, 'depth32float-stencil8': 5, rgb10a2unorm: 4 }
   const live = new Map()
@@ -120,17 +124,25 @@ function pageInit(quality) {
       return texture
     }
   }
-  // The first frame on which every material-finishes card's page copy is
-  // hidden, which the library does when the scene presents it; and the
-  // longest gap between animation frames until then.
+  // The first frame on which every material-finishes card's page slot is
+  // hidden, which the /gpu runtime does when the scene presents the card; and
+  // the longest gap between animation frames until then. A missing slot stops
+  // the watch and is recorded, so the wait fails with it instead of timing out.
   window.__presented = null
+  window.__presentationError = null
   window.__longestGap = 0
   let last = null
   const watch = (now) => {
     if (last !== null) window.__longestGap = Math.max(window.__longestGap, now - last)
     last = now
-    const copies = [...document.querySelectorAll('.mf-cards .mf-card')].filter((card) => !card.closest('[data-munari-source-host]'))
-    if (copies.length > 0 && copies.every((card) => getComputedStyle(card).visibility === 'hidden')) {
+    let slots
+    try {
+      slots = readSlots('.mf-cards', 3)
+    } catch (error) {
+      window.__presentationError = String(error)
+      return
+    }
+    if (slots !== null && slots.every((slot) => slot.presenting)) {
       window.__presented = performance.now()
       return
     }
@@ -151,7 +163,7 @@ async function openPage(context, url, quality) {
     if (message.type() === 'error') errors.push(message.text())
   })
   await page.setViewport(VIEWPORT)
-  await page.evaluateOnNewDocument(pageInit, quality)
+  await page.evaluateOnNewDocument(pageInit, quality, readPageSlots.toString())
   await page.goto(url, { waitUntil: 'load' })
   return { page, errors }
 }
@@ -159,6 +171,13 @@ async function openPage(context, url, quality) {
 const finishUrl = (preset, light = 'point') => LAB_URL + '/?scene=material-finishes&bare&finish=' + preset + '&text=unlit&light=' + light + '&tilt=' + TILT
 const benchUrl = (preset, count) => LAB_URL + '/?scene=material-finishes&compare=glass&bare&finish=' + preset + '&count=' + count
 const glassUrl = () => LAB_URL + '/?scene=material-finishes&compare=glass&bare'
+
+// Fails with the page's message when a card's page slot is missing.
+async function waitPresented(page) {
+  await page.waitForFunction(() => window.__presented !== null || window.__presentationError !== null, { timeout: 60_000 })
+  const error = await page.evaluate(() => window.__presentationError)
+  if (error) throw new Error(error)
+}
 
 async function engineOf(page) {
   return page.evaluate(() => window.__munari?.engine?.() ?? null)
@@ -220,7 +239,7 @@ async function firstMode() {
       chrome ??= await browser.version()
       try {
         const { page, errors } = await openPage(browser.defaultBrowserContext(), finishUrl(preset, config.light ?? 'point'), config.quality)
-        await page.waitForFunction(() => window.__presented !== null, { timeout: 60_000 })
+        await waitPresented(page)
         await sleep(2000)
         const result = await page.evaluate(() => ({
           presented: window.__presented,
@@ -289,20 +308,11 @@ function crop(image, { x, y, width, height }) {
   return { width, height, data }
 }
 
-async function cardRects(page, selector) {
-  return page.evaluate((s, scale) => [...document.querySelectorAll(s)]
-    .filter((card) => !card.closest('[data-munari-source-host]'))
-    .map((card) => {
-      const box = card.getBoundingClientRect()
-      return { x: Math.round(box.x * scale), y: Math.round(box.y * scale), width: Math.round(box.width * scale), height: Math.round(box.height * scale) }
-    }), selector, SCALE)
-}
-
 async function pixelsMode(glass) {
   const presets = glass ? ['compare'] : only('PRESETS', FINISH_PRESETS)
   const pool = process.env.CONFIGS ? CONFIGS : CONFIGS.filter((config) => !config.frameOnly)
   const configs = only('CONFIGS', pool.filter((config) => (glass ? !config.opaqueOnly : !config.glassOnly && config.id !== 'nodetail' && config.id !== 'plain')))
-  const selector = glass ? '[data-glass-card]' : '.mf-cards .mf-card'
+  const slotScope = glass ? ['.mfg-item'] : ['.mf-cards', 3]
   const browser = await launch()
   const results = []
   const worst = new Map()
@@ -314,12 +324,12 @@ async function pixelsMode(glass) {
         try {
           const { page, errors } = await openPage(context, glass ? glassUrl() : finishUrl(preset), config.quality)
           if (glass) await page.waitForFunction(() => (window.__glassPresented?.length ?? 0) >= 8, { timeout: 60_000 })
-          else await page.waitForFunction(() => window.__presented !== null, { timeout: 60_000 })
+          else await waitPresented(page)
           await page.evaluate(() => document.fonts.ready)
           if (TILT === 'pointer') await page.mouse.move(TILT_POINT.x, TILT_POINT.y, { steps: 8 })
           await sleep(1500)
           const image = decodePng(await stableShot(page))
-          const rects = await cardRects(page, selector)
+          const rects = await slotBoxes(page, SCALE, ...slotScope)
           if (config.id === 'base') {
             baseline = { image, rects }
             results.push({ preset, config: config.id, rects, engine: await engineOf(page), errors })

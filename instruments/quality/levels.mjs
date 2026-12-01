@@ -35,6 +35,7 @@ import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { decodePng } from './png.mjs'
 import { requireChrome } from '../findChrome.mjs'
+import { readPageSlots } from '../gpuPage.mjs'
 
 const MODE = process.env.MODE
 const LAB_URL = process.env.LAB_URL ?? 'http://127.0.0.1:5179'
@@ -77,15 +78,20 @@ async function openPage(context, url) {
   return { page, errors }
 }
 
-// Every material-finishes card presents in the scene when its page copy is hidden.
-const finishesPresented = () => {
-  const copies = [...document.querySelectorAll('.mf-cards .mf-card')].filter((card) => !card.closest('[data-munari-source-host]'))
-  return copies.length === 3 && copies.every((card) => getComputedStyle(card).visibility === 'hidden')
+// The page slots of the three material-finishes cards. The /gpu runtime hides a
+// slot while the scene presents its card, and draws the card over it (gpuPage.mjs).
+const FINISH_SLOTS = ['.mf-cards', 3]
+const slotsSource = readPageSlots.toString()
+
+// Every material-finishes card presents in the scene when its page slot is hidden.
+// Runs in the page, so it rebuilds the reader from its source.
+const finishesPresented = (source, scope, count) => {
+  const slots = new Function('return (' + source + ')')()(scope, count)
+  return slots !== null && slots.every((slot) => slot.presenting)
 }
 
 function sceneCanvas() {
   return [...document.querySelectorAll('canvas')]
-    .filter((canvas) => !canvas.closest('[data-munari-source-host]'))
     .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0] ?? null
 }
 
@@ -119,29 +125,32 @@ function difference(a, b) {
   return { max, changed, pixels: a.data.length / 4 }
 }
 
-// The three cards' union, in CSS px, from their page copies' boxes.
+// The three cards' union, in CSS px, from their page slots' boxes: where the scene draws each card.
 async function cardsClip(page) {
-  return page.evaluate(() => {
-    const boxes = [...document.querySelectorAll('.mf-cards .mf-card')].filter((card) => !card.closest('[data-munari-source-host]')).map((card) => card.getBoundingClientRect())
-    const left = Math.floor(Math.min(...boxes.map((box) => box.left))) - 24
-    const top = Math.floor(Math.min(...boxes.map((box) => box.top))) - 24
-    const right = Math.ceil(Math.max(...boxes.map((box) => box.right))) + 24
-    const bottom = Math.ceil(Math.max(...boxes.map((box) => box.bottom))) + 24
+  return page.evaluate((source, scope, count) => {
+    const boxes = new Function('return (' + source + ')')()(scope, count)
+    if (boxes === null) throw new Error('no page slots to clip to')
+    const left = Math.floor(Math.min(...boxes.map((box) => box.x))) - 24
+    const top = Math.floor(Math.min(...boxes.map((box) => box.y))) - 24
+    const right = Math.ceil(Math.max(...boxes.map((box) => box.x + box.width))) + 24
+    const bottom = Math.ceil(Math.max(...boxes.map((box) => box.y + box.height))) + 24
     return { x: Math.max(0, left), y: Math.max(0, top), width: Math.min(innerWidth, right) - Math.max(0, left), height: Math.min(innerHeight, bottom) - Math.max(0, top) }
-  })
+  }, slotsSource, ...FINISH_SLOTS)
 }
 
 async function readState(page) {
-  return page.evaluate((sceneCanvasSource) => {
+  return page.evaluate((sceneCanvasSource, source, scope, count) => {
     const canvas = new Function('return (' + sceneCanvasSource + ')()')()
+    const slots = new Function('return (' + source + ')')()(scope, count)
+    if (slots === null) throw new Error('no page slots to read')
     return {
       sameCanvas: canvas === window.__qualityCanvas,
       width: canvas?.width ?? 0,
       height: canvas?.height ?? 0,
       scales: window.__munari.stats().map((stats) => stats.scale),
-      copiesHidden: [...document.querySelectorAll('.mf-cards .mf-card')].filter((card) => !card.closest('[data-munari-source-host]')).every((card) => getComputedStyle(card).visibility === 'hidden'),
+      copiesHidden: slots.every((slot) => slot.presenting),
     }
-  }, sceneCanvas.toString())
+  }, sceneCanvas.toString(), slotsSource, ...FINISH_SLOTS)
 }
 
 // ── runtime ────────────────────────────────────────────────────────────
@@ -152,7 +161,7 @@ async function runtimeMode() {
   try {
     const context = await browser.createBrowserContext()
     const { page, errors } = await openPage(context, finishesUrl(LAB_URL, null, false))
-    await page.waitForFunction(finishesPresented, { timeout: 60_000 })
+    await page.waitForFunction(finishesPresented, { timeout: 60_000 }, slotsSource, ...FINISH_SLOTS)
     await page.evaluate(() => document.fonts.ready)
     await page.evaluate((source) => {
       const canvas = new Function('return (' + source + ')()')()
@@ -180,7 +189,7 @@ async function runtimeMode() {
       const freshContext = await browser.createBrowserContext()
       try {
         const { page: freshPage } = await openPage(freshContext, finishesUrl(LAB_URL, level, false))
-        await freshPage.waitForFunction(finishesPresented, { timeout: 60_000 })
+        await freshPage.waitForFunction(finishesPresented, { timeout: 60_000 }, slotsSource, ...FINISH_SLOTS)
         await freshPage.evaluate(() => document.fonts.ready)
         await sleep(1500)
         fresh.set(level, decodePng(await stableShot(freshPage, clip)))
@@ -245,7 +254,7 @@ async function pixelsMode() {
         const context = await browser.createBrowserContext()
         try {
           const { page, errors } = await openPage(context, url)
-          await page.waitForFunction(entry.ready, { timeout: 60_000 })
+          await page.waitForFunction(entry.ready, { timeout: 60_000 }, slotsSource, ...FINISH_SLOTS)
           await page.evaluate(() => document.fonts.ready)
           await sleep(1500)
           const shot = await stableShot(page)

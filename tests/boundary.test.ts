@@ -267,14 +267,12 @@ describe('import syntax', () => {
 describe('browser lookup', () => {
   const chromeInstallPath = /Google Chrome\.app|\/usr\/bin\/(google-chrome|chromium)/
   const lookupOwner = join('instruments', 'findChrome.mjs')
-  const pendingMigration = join('instruments', 'finish-body') + '/'
 
   it('keeps Chrome install paths in instruments/findChrome.mjs', () => {
     const files = sourceFiles(join(ROOT, 'instruments'), /\.(mjs|ts)$/).map(file => relative(ROOT, file))
     expect(files).toContain(lookupOwner)
     const named = files.filter(file =>
       file !== lookupOwner &&
-      !file.startsWith(pendingMigration) &&
       chromeInstallPath.test(readFileSync(join(ROOT, file), 'utf8')),
     )
     expect(named).toEqual([])
@@ -299,5 +297,113 @@ describe('browser lookup', () => {
       }
     }
     expect(missing).toEqual([])
+  })
+})
+
+describe('instrument markers', () => {
+  const scenesDir = join(ROOT, 'apps/lab/src/scenes')
+  const coreOnlyMarker = /data-munari-source-host|data-engine/
+
+  // Instruments that name a /gpu scene and a core-only marker on purpose. Each
+  // must still be flagged, so a fixed file leaves the list.
+  const intentionalCoreReads = new Map<string, string>([
+    [
+      join('instruments', 'lab-interactions', 'run.mjs'),
+      'one runner walks core scenes (workspace, glass, knobs) and the flight scene. Flight now mounts through its own marker, but its drag, shadow and render-count checks still read R3F internals the /gpu flight lacks (see REPORT.md)',
+    ],
+    [
+      join('instruments', 'lab-interactions', 'detail-motion.mjs'),
+      'its unroll candidate runs on the core binding (the lazy CandidatesThreeBench) while the copy candidate runs on /gpu',
+    ],
+  ])
+
+  function resolveSource(from: string, spec: string): string | null {
+    if (!spec.startsWith('.')) return null
+    const base = resolve(dirname(from), spec)
+    for (const candidate of [base, base + '.ts', base + '.tsx', join(base, 'index.ts'), join(base, 'index.tsx')]) {
+      if (existsSync(candidate) && statSync(candidate).isFile()) return candidate
+    }
+    return null
+  }
+
+  // A scene runs on the /gpu runtime when a module in its own folder imports
+  // the entry at run time, directly or through other modules of that folder. A
+  // dynamic import() is a different bundle and does not count.
+  function sceneImportsGpu(scene: string): boolean {
+    const folder = join(scenesDir, scene)
+    const queue = sourceFiles(folder).filter(file => /^[A-Z]/.test(basename(file)) && !file.includes('.test.'))
+    const seen = new Set<string>()
+    while (queue.length > 0) {
+      const file = queue.pop()
+      if (file === undefined || seen.has(file)) continue
+      seen.add(file)
+      let found = false
+      const visit = (spec: string) => {
+        if (spec === '@petepetrash/munari/gpu') found = true
+        const next = resolveSource(file, spec)
+        if (next !== null && !relative(folder, next).startsWith('..')) queue.push(next)
+      }
+      new Visitor({
+        ImportDeclaration: node => { if (node.importKind !== 'type') visit(node.source.value) },
+        ExportNamedDeclaration: node => { if (node.source && node.exportKind !== 'type') visit(node.source.value) },
+        ExportAllDeclaration: node => { visit(node.source.value) },
+      }).visit(parseSync(file, readFileSync(file, 'utf8')).program)
+      if (found) return true
+    }
+    return false
+  }
+
+  function stringsOf(text: string, file: string): string[] {
+    const strings: string[] = []
+    new Visitor({
+      Literal: node => { strings.push(String(node.value)) },
+      TemplateElement: node => { strings.push(node.value.cooked ?? node.value.raw) },
+    }).visit(parseSync(file, text).program)
+    return strings
+  }
+
+  // The /gpu scenes an instrument names in code, when it also names a marker
+  // only the core binding sets. Comments do not count.
+  function gpuScenesWithCoreMarker(text: string, file: string, scenes: ReadonlySet<string>, gpuScenes: ReadonlySet<string>): string[] {
+    const strings = stringsOf(text, file)
+    if (!strings.some(value => coreOnlyMarker.test(value))) return []
+    const named = new Set<string>()
+    for (const value of strings) {
+      for (const match of value.matchAll(/[?&]scene=([a-z0-9-]+)/g)) named.add(match[1] ?? '')
+    }
+    // A runner that fills in the scene (`scene=${scene}`) names its scenes where it calls it.
+    if (strings.some(value => /[?&]scene=$/.test(value))) {
+      for (const value of strings) if (scenes.has(value)) named.add(value)
+    }
+    return [...named].filter(scene => gpuScenes.has(scene)).sort()
+  }
+
+  const scenes = new Set(readdirSync(scenesDir).filter(entry => statSync(join(scenesDir, entry)).isDirectory()))
+  const gpuScenes = new Set([...scenes].filter(sceneImportsGpu))
+
+  it('finds the lab scenes that run on the /gpu runtime', () => {
+    for (const scene of ['refraction', 'material-finishes', 'finish-demo', 'flight']) expect(gpuScenes.has(scene), scene).toBe(true)
+    for (const scene of ['crystal', 'gallery', 'knobs', 'workspace']) expect(gpuScenes.has(scene), scene).toBe(false)
+  })
+
+  it('flags an instrument that names a /gpu scene and a marker only the core binding sets', () => {
+    const flagged = (source: string) => gpuScenesWithCoreMarker(source, 'probe.mjs', scenes, gpuScenes)
+    expect(flagged("await page.goto(base + '/?scene=refraction&bare'); await page.waitForSelector('canvas[data-engine]')")).toEqual(['refraction'])
+    expect(flagged("await page.goto(`/?scene=${scene}&bare`); document.querySelector('[data-munari-source-host]'); await go('material-finishes')")).toEqual(['material-finishes'])
+    expect(flagged("await page.goto(base + '/?scene=refraction&bare'); document.querySelector('[data-gpu-page-slot]')")).toEqual([])
+    expect(flagged("await page.goto(base + '/?scene=crystal&bare'); await page.waitForSelector('canvas[data-engine]')")).toEqual([])
+    expect(flagged("// ?scene=refraction waits for canvas[data-engine]\nawait page.goto(base)")).toEqual([])
+  })
+
+  it('has no instrument that reads a core-only marker on a /gpu scene', () => {
+    const flagged: Record<string, string[]> = {}
+    for (const file of sourceFiles(join(ROOT, 'instruments'), /\.(mjs|ts|tsx)$/)) {
+      const name = relative(ROOT, file)
+      const found = gpuScenesWithCoreMarker(readFileSync(file, 'utf8'), file, scenes, gpuScenes)
+      if (found.length > 0) flagged[name] = found
+    }
+    const unexplained = Object.keys(flagged).filter(name => !intentionalCoreReads.has(name))
+    const stale = [...intentionalCoreReads.keys()].filter(name => !(name in flagged))
+    expect({ unexplained, stale }).toEqual({ unexplained: [], stale: [] })
   })
 })

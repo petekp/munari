@@ -109,8 +109,7 @@ try {
       }
     })
     await page.goto(`http://localhost:${port}/?scene=${scene}&bare`, { waitUntil: 'load' })
-    if (scene === 'logo') await page.waitForSelector('.logo-word', { timeout: 20_000 })
-    else await page.waitForSelector('canvas[data-engine]', { timeout: 20_000 })
+    await page.waitForSelector({ flight: '.l14-card', logo: '.logo-word' }[scene] ?? 'canvas[data-engine]', { timeout: 20_000 })
     if (!(await settle(ready[scene], 30_000))) problems.push(`${scene} never finished mounting`)
   }
   const sourcePoint = async (sourceName, objectName, selector) => {
