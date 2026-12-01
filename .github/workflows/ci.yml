@@ -69,6 +69,7 @@ jobs:
       - run: npm run gate:genie-film-reorder
       - run: npm run gate:genie-restore-flash
       - run: npm run gate:genie-pose-flash
+      - run: npm run gate:genie-shadow
       - run: npm run gate:dom-surface-demand
       - run: npm run gate:lifting-pointer
       - run: npm run gate:shaders
@@ -117,4 +118,5 @@ jobs:
       - run: npm run gate:gpu-wave3
       - run: npm run gate:gpu-film
       - run: npm run gate:gpu-flight-handoff
+      - run: npm run gate:gpu-scroll-sync
       - run: npm run gate:consumer
