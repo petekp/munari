@@ -50,7 +50,7 @@ Wrapping either the DOM root or Canvas children in `StrictMode` does not prove
 an effect rehearsal there. This gate makes no StrictMode rehearsal claim. Its
 three explicit release and reacquisition cycles test the lifecycle directly.
 
-The host-output cases use `useSurfaceOutput` and run on both backends. They
+The host-output cases use `useSurfaceOutput` and run on both backends. Before it sets a presentation requirement, each page draws the direct and composed passes it will use until an enclosing `<Loading>` reports the canvas loaded, so the output mesh's pipelines are built (decisions.md #81) and its first judged draw is not held. A bundle page then sets the bundle's `needsUpdate`, so the bundle records under the requirement. Its last pixel before that must show the source: the canvas held the output mesh while the bundle first recorded, and only the canvas's own re-recording puts it back. They
 require a valid direct draw, a valid composed draw, and a retry after discarded
 output. Unrelated, color-disabled, empty, overridden, and stale output cannot
 confirm presentation. Color auto-clear, explicit color clear, and a forced

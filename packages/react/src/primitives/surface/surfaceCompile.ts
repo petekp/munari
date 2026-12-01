@@ -74,7 +74,7 @@ import { surfaceBelongsToScene } from './surfaceFrame'
 import { passMaterials, type Drawable, drawableOf, startBuild, settle, crossings, flagsKey } from './surfaceCompileBuild'
 import { pipelineKey, sharedKey, sceneKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
-import { type Look, type HeldObject, NOTHING, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, snapshotOf } from './surfaceHold'
+import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, standIn, rerecordBundles } from './surfaceHold'
 
 export { installSurfaceCompiler, surfaceCompilerOf, useSurfaceCompiled } from './surfaceCompiled'
 
@@ -220,9 +220,6 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       records.delete(object)
     }
   }
-  /** What an object draws while its new look builds, under the scene with `signature`. */
-  const standIn = (object: Drawable, record: HeldObject | undefined, signature: string): THREE.Material =>
-    record?.drawn?.signature === signature ? snapshotOf(record.drawn, object.material) : NOTHING
   /** Whether the object draws as it is now; otherwise what it draws instead. */
   const consult = (object: Drawable, record: HeldObject, key: string, signature: string, scene: THREE.Scene, camera: THREE.Camera, now: number): THREE.Material | null => {
     // An adopted presenter's look was built for the material it wears now.
@@ -308,7 +305,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       const objectRecords = drawables.map((object) => {
         let record = records.get(object)
         if (!record) {
-          record = { presenter: false, drawn: null, pending: null, changes: [], churnUntil: 0, seen: now }
+          record = { presenter: false, drawn: null, pending: null, changes: [], churnUntil: 0, seen: now, bundle: null }
           records.set(object, record)
         }
         record.seen = now
@@ -367,6 +364,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
         })
       }
       held = swaps.length
+      rerecordBundles(drawables, objectRecords, swaps, rest.pending() === 0)
       sweep(now)
       return () => {
         for (const [object, material] of swaps) object.material = material
@@ -387,7 +385,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       const builtUnder = owned.builtUnder
       const key = builtUnder ? pipelineKey(drawable, builtUnder.signature, true) : ''
       drawnScene ??= builtUnder
-      records.set(mesh, { presenter: true, drawn: { key, signature: builtUnder?.signature ?? '', materials: owned.materials, keys: [], built: true }, pending: null, changes: [], churnUntil: 0, seen: performance.now() })
+      records.set(mesh, { presenter: true, drawn: { key, signature: builtUnder?.signature ?? '', materials: owned.materials, keys: [], built: true }, pending: null, changes: [], churnUntil: 0, seen: performance.now(), bundle: null })
     },
     holding: () => held + rest.pending(),
     draw: rest.draw,

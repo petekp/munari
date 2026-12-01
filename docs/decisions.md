@@ -14,6 +14,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
+| Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
 | Lab and demos | [decisions/lab.md](decisions/lab.md) |
 
 | # | Decision |
@@ -93,12 +94,12 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="73"></a>[#73](decisions/renderer.md#73) | `SurfaceCanvas` replaces a lost renderer |
 | <a id="74"></a>[#74](decisions/capture.md#74) | Capture canvases use CPU storage on a software GPU |
 | <a id="75"></a>[#75](decisions/lab.md#75) | The overview leads with a running demo, and one catalog lists the demos |
-| <a id="76"></a>[#76](decisions/renderer.md#76) | A presenter first draws with pipelines already built |
+| <a id="76"></a>[#76](decisions/pipelines.md#76) | A presenter first draws with pipelines already built |
 | <a id="77"></a>[#77](decisions/handoff.md#77) | A capture transition applies each update once, behind its cover, within a bound |
 | <a id="78"></a>[#78](decisions/input.md#78) | A nearer scene mesh takes the pointer from the Surface behind it |
 | <a id="79"></a>[#79](decisions/renderer.md#79) | A finish is data on the Surface, and the canvas lights it |
 | <a id="80"></a>[#80](decisions/renderer.md#80) | A glass finish samples the canvas once per render, decoded |
-| <a id="81"></a>[#81](decisions/renderer.md#81) | A SurfaceCanvas draws nothing whose pipelines are not built |
+| <a id="81"></a>[#81](decisions/pipelines.md#81) | A SurfaceCanvas draws nothing whose pipelines are not built |
 | <a id="82"></a>[#82](decisions/surface.md#82) | `<Loading>` reports when a scene is complete, and time is only a notice |
 | <a id="83"></a>[#83](decisions/capture.md#83) | `quality` scales the native pixel ratio, and `dpr` clamps after it |
 | <a id="84"></a>[#84](decisions/project.md#84) | `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI |

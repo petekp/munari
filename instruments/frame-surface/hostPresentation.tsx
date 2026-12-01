@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync, useFrame } from '@react-three/fiber'
 import { BundleGroup, MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import * as THREE from 'three'
-import { SurfaceCanvas } from '@petepetrash/munari'
+import { Loading, SurfaceCanvas } from '@petepetrash/munari'
 import { FrameSurface, createCanvasFrameSource, useSurfaceOutput, type PresentationReceipt, type PresentationRequirement } from '@petepetrash/munari/advanced'
 
 const query = new URLSearchParams(location.search)
@@ -19,6 +19,12 @@ let frames = 0
 let armedFrames = 0
 let backend = 'unknown'
 let outputDraws = 0
+// The canvas reported a draw that held nothing back (decisions.md #81, #82).
+let loaded = false
+// The bundle's version when the armed frames began.
+let bundleBase = 0
+// The output pixel of the last frame before arming.
+let warmPixel: number[] = []
 
 const makeSource = (color: string) => {
   const canvas = document.createElement('canvas')
@@ -79,6 +85,10 @@ function prepareBundleOutput(
   output: { scene: THREE.Scene; mesh: THREE.Mesh; bundle: BundleGroup | null },
   setRequirement: (requirement: PresentationRequirement) => void,
 ) {
+  if (armedFrames === 1 && output.bundle) {
+    output.bundle.needsUpdate = true
+    bundleBase = output.bundle.version
+  }
   if (armedFrames === 2) {
     const context = first.canvas.getContext('2d')
     if (!context) throw new Error('Source context unavailable')
@@ -134,7 +144,7 @@ function Scene() {
   const handlers = useSurfaceOutput([target])
   useLayoutEffect(() => {
     output.mesh.onBeforeRender = function (...args) {
-      outputDraws++
+      if (armedFrames > 0) outputDraws++
       handlers.onBeforeRender.apply(this, args)
     }
     output.mesh.onAfterRender = handlers.onAfterRender
@@ -156,7 +166,12 @@ function Scene() {
     if (!armed) {
       gl.setRenderTarget(null)
       gl.render(scene, camera)
-      if (frames === 20) setArmed(true)
+      gl.setRenderTarget(target)
+      gl.render(scene, camera)
+      gl.setRenderTarget(null)
+      gl.render(output.scene, camera)
+      warmPixel = pixel(gl)
+      if (frames >= 20 && loaded) setArmed(true)
       return
     }
     armedFrames++
@@ -183,15 +198,15 @@ function Scene() {
       gl.setRenderTarget(null)
       gl.render(scene, camera)
     }
-    samples.push({ frame: armedFrames, pixel: pixel(gl), outputDraws, sourceGeneration: source.currentFrame().generation, bundleVersion: output.bundle?.version ?? null })
+    samples.push({ frame: armedFrames, pixel: pixel(gl), outputDraws, sourceGeneration: source.currentFrame().generation, bundleVersion: output.bundle ? output.bundle.version - bundleBase : null })
   }, 1)
   return mounted ? <FrameSurface name="host-presentation-source" frame={source} presentation={armed ? requirement : undefined} raycast={() => {}} onPresented={receipt => presentations.push({ frame: armedFrames, receipt })}><planeGeometry args={[2, 2]} /></FrameSurface> : null
 }
 
 declare global {
   interface Window {
-    __hostPresentation: { result(): { mode: string; requestedBackend: string; backend: string; samples: typeof samples; presentations: typeof presentations; complete: boolean } }
+    __hostPresentation: { result(): { mode: string; requestedBackend: string; backend: string; warmPixel: number[]; samples: typeof samples; presentations: typeof presentations; complete: boolean } }
   }
 }
-window.__hostPresentation = { result: () => ({ mode, requestedBackend, backend, samples, presentations, complete: samples.length === 4 }) }
-createRoot(document.getElementById('root')!).render(<SurfaceCanvas id="host-presentation" softwareRendering="allow" dpr={1} camera={{ position: [0, 0, 3] }} gl={{ alpha: true, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}><Scene /></SurfaceCanvas>)
+window.__hostPresentation = { result: () => ({ mode, requestedBackend, backend, warmPixel, samples, presentations, complete: samples.length === 4 }) }
+createRoot(document.getElementById('root')!).render(<Loading onLoaded={() => { loaded = true }}><SurfaceCanvas id="host-presentation" softwareRendering="allow" dpr={1} camera={{ position: [0, 0, 3] }} gl={{ alpha: true, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}><Scene /></SurfaceCanvas></Loading>)

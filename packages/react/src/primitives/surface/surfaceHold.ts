@@ -8,6 +8,7 @@
 // Ownership: the records and stand-ins; when to hold is surfaceCompile.ts's.
 
 import * as THREE from 'three'
+import { BundleGroup } from 'three/webgpu'
 
 /** A set of stand-in clones whose builds give a look its pipelines. */
 export interface Look {
@@ -28,6 +29,44 @@ export interface HeldObject {
   changes: number[]
   churnUntil: number
   seen: number
+  /**
+   * The BundleGroup that holds the object, set while a draw holds it back.
+   * A bundle records its objects once and replays that recording until its
+   * version moves, so a held object stays missing, or keeps its stand-in,
+   * in every replay. The bundle records again at the first draw where the
+   * object draws as itself and no build is pending: recorded at the draw
+   * the hold lifted, with the canvas's other builds still running, it
+   * replayed a blank output in every later frame (gate:frame-surface bundle,
+   * m2 WebGPU, 2026-12-01); recorded one draw later, it drew the source.
+   */
+  bundle: BundleGroup | null
+}
+
+/** The nearest BundleGroup above `object`, whose recording holds its draws. */
+function bundleOf(object: THREE.Object3D): BundleGroup | null {
+  for (let parent = object.parent; parent; parent = parent.parent) {
+    if (parent instanceof BundleGroup) return parent
+  }
+  return null
+}
+
+/**
+ * After a hold, mark the bundle of each object it held, and record again
+ * the bundle of each object it no longer holds once `settled`.
+ */
+export function rerecordBundles(objects: readonly THREE.Object3D[], records: readonly (HeldObject | undefined)[], swaps: readonly (readonly [THREE.Object3D, THREE.Material])[], settled: boolean): void {
+  const swapped = new Set(swaps.map(([object]) => object))
+  const rerecord = new Set<BundleGroup>()
+  objects.forEach((object, index) => {
+    const record = records[index]
+    if (!record) return
+    if (swapped.has(object)) record.bundle ??= bundleOf(object)
+    else if (record.bundle && settled) {
+      rerecord.add(record.bundle)
+      record.bundle = null
+    }
+  })
+  for (const bundle of rerecord) bundle.needsUpdate = true
 }
 
 // Drawn in place of an object whose first pipelines are building: three
@@ -93,3 +132,7 @@ export function createBuiltLooks(): BuiltLooks {
 export function snapshotOf(look: Look, material: THREE.Material): THREE.Material {
   return look.materials.find((clone) => clone.colorWrite === material.colorWrite && clone.depthWrite === material.depthWrite && clone.stencilWrite === material.stencilWrite && clone.side === material.side) ?? look.materials[0] ?? NOTHING
 }
+
+/** What an object draws while its new look builds, under the scene with `signature`. */
+export const standIn = (object: { material: THREE.Material }, record: HeldObject | undefined, signature: string): THREE.Material =>
+  record?.drawn?.signature === signature ? snapshotOf(record.drawn, object.material) : NOTHING

@@ -207,6 +207,7 @@ try {
       const bundleMode = ['bundle', 'bundle-dynamic', 'bundle-recovery'].includes(mode)
       assert.deepEqual(bundleReports, bundleMode ? ['[munari] useSurfaceOutput cannot confirm a mesh inside BundleGroup. Move the final output mesh outside BundleGroup.'] : [])
       if (bundleMode) {
+        assert.deepEqual(evidence.warmPixel, [0, 255, 0, 255])
         assert.deepEqual(evidence.samples[0].pixel, [0, 255, 0, 255])
         for (const sample of evidence.samples.slice(1)) {
           assert.deepEqual(sample.pixel, [0, 0, 255, 255])
