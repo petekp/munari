@@ -7,19 +7,16 @@ Two local measurements, not gates; CI runs neither.
 
 ```sh
 npm run dev -w @munari/lab -- --port 5179 --strictPort
-OUT=/tmp/quality-levels MODE=runtime npm run probe:quality-levels
 OUT=/tmp/quality-levels MODE=frame npm run probe:quality-levels
-BASE_URL=http://127.0.0.1:5180 OUT=/tmp/quality-levels MODE=pixels npm run probe:quality-levels
 ```
 
-- `runtime` changes the level through the finishes page's Quality control
-  and fails if the canvas remounts, a card returns to the page, the buffer
-  or a capture misses the level's ratio, no resize is recorded, the canvas
-  starts no frame in the first animation frame after a resize, or the cards differ from a fresh load at that level.
-- `pixels` compares the finishes and glass pages at the default level and
-  at `high` with another build served at `BASE_URL`, such as `main`, and
-  requires an exact match. `medium` is the control and must differ.
-- `frame` times each level on the glass bench and on the workspace scene.
+- `frame` times each level on the workspace scene and fails when the canvas
+  width misses the level's ratio, so a page that ignores `quality` fails it.
+
+The workspace is the only lab scene whose canvas takes `quality`. The `/gpu` runtime has no `quality` prop, and
+no lab page changes the level after load, so a level change at runtime is
+not measured, and neither is pixel identity: the workspace page did not hold
+still for a screenshot comparison.
 
 `LAB_URL` defaults to `http://127.0.0.1:5179`; `ROUNDS` sets the frame
 rounds (default 3). Results are in [build.md](../../docs/quality/build.md).

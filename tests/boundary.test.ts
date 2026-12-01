@@ -308,10 +308,6 @@ describe('instrument markers', () => {
   // must still be flagged, so a fixed file leaves the list.
   const intentionalCoreReads = new Map<string, string>([
     [
-      join('instruments', 'lab-interactions', 'run.mjs'),
-      'one runner walks core scenes (workspace, glass, knobs) and the flight scene. Flight now mounts through its own marker, but its drag, shadow and render-count checks still read R3F internals the /gpu flight lacks (see REPORT.md)',
-    ],
-    [
       join('instruments', 'lab-interactions', 'detail-motion.mjs'),
       'its unroll candidate runs on the core binding (the lazy CandidatesThreeBench) while the copy candidate runs on /gpu',
     ],

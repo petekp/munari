@@ -14,9 +14,14 @@ forever.
 The teeth are a figure switch inside the LEAVING document, square to
 grid: the sheet must change at the start of the crossing (measured 6.8
 on a 12×12 luminance signature) and must not change at the end (0.0).
-Liveness is a full-resolution luminance sum over the sheet while the
-crossing is parked at its end and nothing is touched — both documents
-print the same shared clock, so a frozen capture holds that sum still.
+Liveness has two clauses while the crossing is parked at its end and
+nothing is touched. The arriving document's footer clock must change in
+the sheet's pixels. And, with a CSS animation planted in the arriving
+document, a capture source must take at least 20 paints in a second. The
+clock alone cannot catch a capture that follows only DOM changes, because
+its text changes through React and that repaints the source anyway. The
+sheet cannot either: with `live: false` it still showed the animation, so
+only the paint count differs (about 60 a second live, 10 a second not).
 
 Everything that reads the sheet's pixels at the end of the crossing
 parks at t = 0.999, one step of the scrub short of the landing, because

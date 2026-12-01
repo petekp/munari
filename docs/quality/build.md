@@ -9,6 +9,11 @@ probe is `instruments/quality/levels.mjs`
 ([its README](../../instruments/quality/README.md)). The lab canvases
 measured set `dpr={[1, 2]}`, which does not bind at device scale 2.
 
+The finishes and glass pages measured below moved to the `/gpu` runtime,
+which has no `quality` prop. The probe now covers only the workspace scene,
+so the glass bench, runtime level change and pixel identity sections are
+dated records that no current check repeats.
+
 ## Frame time
 
 Wall time per frame from submitting it to the GPU queue finishing it, so CPU
