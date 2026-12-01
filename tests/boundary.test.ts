@@ -279,4 +279,25 @@ describe('browser lookup', () => {
     )
     expect(named).toEqual([])
   })
+
+  it('imports each lookup function a runner calls', () => {
+    const lookupNames = ['findChrome', 'requireChrome']
+    const missing: string[] = []
+    for (const file of sourceFiles(join(ROOT, 'instruments'), /\.mjs$/)) {
+      const text = readFileSync(file, 'utf8')
+      const imported = new Set<string>()
+      new Visitor({
+        ImportDeclaration: node => {
+          if (!node.source.value.endsWith('findChrome.mjs')) return
+          for (const specifier of node.specifiers) imported.add(specifier.local.name)
+        },
+      }).visit(parseSync(file, text).program)
+      for (const name of lookupNames) {
+        if (text.includes(`${name}(`) && !imported.has(name) && !file.endsWith('findChrome.mjs')) {
+          missing.push(`${relative(ROOT, file)} calls ${name}`)
+        }
+      }
+    }
+    expect(missing).toEqual([])
+  })
 })
