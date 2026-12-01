@@ -36,6 +36,7 @@ import { createServer } from 'vite'
 import { IncompleteScreencastError, requirePageFrameCoverage } from '../screencastCoverage.ts'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -113,7 +114,7 @@ async function openBench(port, engine) {
   await page.mouse.move(2, 2)
   await sleep(2500)
   const actual = await page.evaluate(() => window.__munari.engine())
-  const expected = engine === 'snapdom' ? 'snapdom' : 'html-in-canvas'
+  const expected = engine === 'snapdom' ? SNAPDOM_ENGINE : HTML_IN_CANVAS_ENGINE
   if (actual !== expected) throw new Error(`asked for ${engine} and got the ${actual} engine`)
   await page.evaluate(() => [...document.querySelectorAll('.fd-rail--controls .fd-finish')].find((b) => b.textContent.includes('Settings form')).click())
   await setBody(page, BODY)

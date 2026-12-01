@@ -5,6 +5,7 @@ import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 
 const lab = path.resolve(import.meta.dirname, '../../apps/lab')
 const chrome = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -176,7 +177,7 @@ async function gallery(browser, base, fault = false) {
     const url = new URL('?scene=gallery&framed&bare&capture=snapdom', base)
     await page.goto(url.href, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => window.__munari?.engine)
-    assert.equal(await page.evaluate(() => window.__munari.engine()), 'snapdom')
+    assert.equal(await page.evaluate(() => window.__munari.engine()), SNAPDOM_ENGINE)
     await page.waitForFunction(() => window.frameProbe.gallery.captures.some(c => c.item === 'genie'))
     await page.evaluate(() => { window.frameProbe.gallery.pauseOld = true })
     await page.waitForFunction(() => window.frameProbe.gallery.oldPending)
@@ -219,7 +220,7 @@ async function galleryNative(browser, base) {
   try {
     await page.goto(new URL('?scene=gallery&framed&bare', base).href, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => window.__munari?.engine && window.__r3f)
-    assert.equal(await page.evaluate(() => window.__munari.engine()), 'html-in-canvas')
+    assert.equal(await page.evaluate(() => window.__munari.engine()), HTML_IN_CANVAS_ENGINE)
     await page.click('.gallery-pick[aria-label="Knobs"]')
     await page.waitForFunction(() => {
       const position = document.querySelector('.gallery-scrub').valueAsNumber
@@ -240,7 +241,7 @@ async function glass(browser, base, early, snapdom) {
     if (snapdom) url.searchParams.set('capture', 'snapdom')
     await page.goto(url.href, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => window.__munari?.engine)
-    const engine = snapdom ? 'snapdom' : 'html-in-canvas'
+    const engine = snapdom ? SNAPDOM_ENGINE : HTML_IN_CANVAS_ENGINE
     assert.equal(await page.evaluate(() => window.__munari.engine()), engine)
     await page.waitForFunction(() => window.frameProbe.glass.samples === 2)
     const blocked = await page.evaluate(() => window.frameProbe.glass)
@@ -293,7 +294,7 @@ async function staleGpu(browser, base, scene) {
     })
     await page.goto(new URL(`?scene=${scene}&framed&bare&capture=snapdom`, base).href, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => window.__munari?.engine)
-    assert.equal(await page.evaluate(() => window.__munari.engine()), 'snapdom')
+    assert.equal(await page.evaluate(() => window.__munari.engine()), SNAPDOM_ENGINE)
     if (scene === 'gallery') {
       await page.waitForFunction(() => window.frameProbe.gallery.captures.some(c => c.item === 'genie'))
       await page.evaluate(() => window.frameProbe.gallery.releaseFresh())

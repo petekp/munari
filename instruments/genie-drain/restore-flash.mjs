@@ -32,6 +32,7 @@ import { createServer } from 'vite'
 import { IncompleteScreencastError, requirePageFrameCoverage } from '../screencastCoverage.ts'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -179,7 +180,7 @@ try {
       }
     }, WIN)
 
-    if (setup.engine !== (mode === 'snapdom' ? 'snapdom' : 'html-in-canvas'))
+    if (setup.engine !== (mode === 'snapdom' ? SNAPDOM_ENGINE : HTML_IN_CANVAS_ENGINE))
       problems.push(`${mode}: asked for ${mode} and got the ${setup.engine} engine`)
 
     // The control is a picture of the window at its desk. Shown for one page

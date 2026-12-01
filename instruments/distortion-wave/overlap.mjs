@@ -6,6 +6,7 @@ import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { requirePageFrameCoverage } from '../screencastCoverage.ts'
+import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
 await mkdir(output, { recursive: true })
@@ -25,7 +26,7 @@ try {
   if (mode === 'snapdom') url.searchParams.set('capture', 'snapdom')
   await page.goto(url.href, { waitUntil: 'networkidle0' })
   await page.waitForSelector('.wave-overlay canvas[data-api-capture-consumer]')
-  assert.equal(await page.evaluate(() => window.__munari.engine()), mode === 'native' ? 'html-in-canvas' : 'snapdom')
+  assert.equal(await page.evaluate(() => window.__munari.engine()), mode === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
   await page.$eval('.wave-color-player', element => element.scrollIntoView({ block: 'center' }))
   await page.hover('[aria-label="Orchid"]')
   const rect = await page.$eval('.wave-color-player', element => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })

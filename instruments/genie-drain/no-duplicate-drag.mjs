@@ -14,6 +14,7 @@ import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -64,7 +65,7 @@ try {
     { timeout: 15_000 },
   )
   await sleep(700)
-  if (!await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype && window.__munari?.engine() === 'html-in-canvas'))
+  if (!await isHtmlInCanvasActive(page))
     throw new Error('The enhanced renderer must be active to test a released canvas image')
 
   const client = await page.createCDPSession()

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 import { compareWaveImages } from './images.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 
 const settle = page => page.evaluate(() => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(resolve)),
@@ -16,7 +17,7 @@ async function prepare(browser, mode) {
   if (mode === 'snapdom') url.searchParams.set('capture', 'snapdom')
   await page.goto(url.href, { waitUntil: 'networkidle0' })
   await page.waitForSelector('.wave-overlay canvas[data-api-capture-consumer]')
-  assert.equal(await page.evaluate(() => window.__munari.engine()), mode === 'native' ? 'html-in-canvas' : 'snapdom')
+  assert.equal(await page.evaluate(() => window.__munari.engine()), mode === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
   await page.evaluate(() => {
     const start = performance.now()
     window.waveTime = 0

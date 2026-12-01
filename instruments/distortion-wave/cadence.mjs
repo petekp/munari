@@ -7,6 +7,7 @@ import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { requirePageFrameCoverage } from '../screencastCoverage.ts'
+import { HTML_IN_CANVAS_ENGINE } from '../captureEngineNames.ts'
 
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
 await mkdir(output, { recursive: true })
@@ -35,7 +36,7 @@ try {
       url.search = new URLSearchParams({ scene: 'distortion-wave', framed: '' })
       await page.goto(url.href, { waitUntil: 'networkidle0' })
       await page.waitForSelector('.wave-overlay canvas[data-api-capture-consumer]')
-      assert.equal(await page.evaluate(() => window.__munari.engine()), 'html-in-canvas')
+      assert.equal(await page.evaluate(() => window.__munari.engine()), HTML_IN_CANVAS_ENGINE)
       await page.select('select', '3600')
       if (hidden) await page.$eval('.wave-overlay', element => { element.style.visibility = 'hidden' })
       const rect = await page.$eval('.wave-like', element => {

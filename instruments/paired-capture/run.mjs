@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 
 function replaceOnce(source, from, to) {
   assert.equal(source.split(from).length, 2, `Browser probe injection changed: ${from}`)
@@ -136,7 +137,7 @@ async function handoff(browser, scene, engine, fault) {
     if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
     await page.goto(url.href, { waitUntil: 'networkidle0' })
     await page.waitForSelector(target.canvas)
-    assert.equal(await page.evaluate(() => window.__munari.engine()), engine === 'native' ? 'html-in-canvas' : 'snapdom')
+    assert.equal(await page.evaluate(() => window.__munari.engine()), engine === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
     if (scene === 'postcard') {
       await page.waitForSelector('.light-page[data-page-ready]')
       await page.$eval('.light-host', host => { host.style.visibility = 'hidden' })

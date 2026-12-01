@@ -48,6 +48,7 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { installScreencastClock } from '../screencastCoverage.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -117,7 +118,7 @@ try {
     { timeout: 15_000 },
   )
   await sleep(1500)
-  if (!await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype && window.__munari?.engine() === 'html-in-canvas'))
+  if (!await isHtmlInCanvasActive(page))
     throw new Error('The shadow check requires the enhanced renderer')
   await page.evaluate(installScreencastClock)
 

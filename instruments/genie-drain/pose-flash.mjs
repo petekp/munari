@@ -23,6 +23,7 @@ import {createServer} from 'vite'
 import {IncompleteScreencastError,requirePageFrameCoverage} from '../screencastCoverage.ts'
 import {createScreencastRecorder,scoreScreencast} from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { assertEngine } from '../captureEngineNames.ts'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.POSE_OUTPUT??path.join(tmpdir(),'munari-genie-pose')
 const rounds=Number(process.env.ROUNDS??1)
@@ -74,7 +75,7 @@ try{
    await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}])
    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?scene=genie&framed${mode==='snapdom'?'&capture=snapdom':''}`,{waitUntil:'load'})
    await page.waitForFunction(win=>window.__poseStore?.(win).parts().some(part=>part.runtime?.currentPaint())&&document.fonts.status==='loaded',{timeout:20000},win)
-   assert.equal(await page.evaluate(()=>window.__munari.engine()),mode==='snapdom'?'snapdom':'html-in-canvas')
+   await assertEngine(page,mode==='snapdom')
    recorder=await createScreencastRecorder(page,{format:'png',everyNthFrame:1,maxWidth:1100,maxHeight:800})
    const box=await page.evaluate(async({win,control})=>{
     for(const slot of document.querySelectorAll('.gen-slot'))slot.style.visibility=slot.dataset.win===win?'':'hidden'

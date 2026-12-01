@@ -9,6 +9,7 @@ import { DemoFrame } from './components/DemoFrame'
 import { announcePageReady, revealSite } from './components/siteOpening'
 import { sceneUrl } from './captureMode'
 import { DEMO_PAGES } from './demoPages'
+import type { LabEngineLabel } from './lib/devGlobals'
 
 // Shared Three.js/R3F room stage and loader loaded lazily so `/gpu` pages fetch zero Three.js.
 const ThreeRoomStage = lazy(() => import('./ThreeRoomStage').then(m => ({ default: m.ThreeRoomStage })))
@@ -277,7 +278,7 @@ export default function App() {
       gpuStats: getGpuHostStats,
       // Which engine actually answered, for the per-engine browser gates.
       // The URL says what was asked for; this says what was installed.
-      engine: () => {
+      engine: (): LabEngineLabel => {
         if (!supportsCapture()) return 'none'
         return captureEngine().name
       },

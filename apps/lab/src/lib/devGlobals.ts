@@ -15,6 +15,7 @@
 // `__glassInk` is missing on purpose — it is declared inside `glassSdf.tsx`,
 // which is welded byte-for-byte to its registry twin.
 
+import type { captureEngine, getGpuHostStats, paintStats } from '@petepetrash/munari/gpu'
 import type { FisheyeProbeApi } from '../scenes/fisheye/Fisheye'
 import type { SliderProbeApi } from '../scenes/slider/Slider'
 import type { KnobsResizeProbeApi } from '../scenes/knobs/Knobs'
@@ -36,10 +37,17 @@ export interface DemandProbeRecord {
   readSourceWidth: () => number
 }
 
+/**
+ * What `__munari.engine()` reports: the installed capture engine's own name,
+ * or 'none' when capture is unsupported. Gates compare against the names in
+ * instruments/captureEngineNames.ts, which a test holds to the engines' names.
+ */
+export type LabEngineLabel = ReturnType<typeof captureEngine>['name'] | 'none'
+
 declare global {
   interface Window {
     /** Library-wide paint counters, for the idle-zero gate. */
-    __munari?: unknown
+    __munari?: { stats: typeof paintStats; gpuStats: typeof getGpuHostStats; engine: () => LabEngineLabel }
     /** r3f's own store, so automation can walk the scene graph. */
     __r3f?: unknown
     __explode?: unknown
