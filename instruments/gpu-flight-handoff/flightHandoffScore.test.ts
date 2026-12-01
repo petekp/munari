@@ -93,6 +93,13 @@ describe('flightHandoffScore', () => {
       expect(verifyLandingSwap([...early, ...frames], presenters, card, rest).ok).toBe(true)
     })
 
+    it('skips an unreadable image before the last canvas image and fails one after it', () => {
+      const base = landing(clean, descent.length)
+      const unreadableAt = (at: number) => base.frames.map((f, i) => (i === at ? { ...f, pageFrame: null } : f))
+      expect(verifyLandingSwap(unreadableAt(2), base.presenters, card, rest).ok).toBe(true)
+      expect(verifyLandingSwap(unreadableAt(descent.length + 1), base.presenters, card, rest).ok).toBe(false)
+    })
+
     it('fails closed on an unreadable clock, an unmapped frame, a missing side, or a return to the canvas', () => {
       const base = landing(clean, descent.length)
       const unreadable = base.frames.map((f, i) => (i === descent.length ? { ...f, pageFrame: null } : f))

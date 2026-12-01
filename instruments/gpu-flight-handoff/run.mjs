@@ -278,6 +278,16 @@ async function runMode(browser, baseUrl, mode, query) {
   const landFrames = landScore.rows.map((r) => ({ ...r.value, pageFrame: r.pageFrame }))
   const landVerdict = verifyLandingSwap(landFrames, landPresenters, baseCardLuma, baseShadowLuma)
   console.log(JSON.stringify({ gate: 'gpu-flight-handoff', mode, landing: landVerdict, baseShadowLuma: Number(baseShadowLuma.toFixed(2)) }))
+  if (!landVerdict.ok) {
+    const rows = landFrames.map((f) => ({
+      index: f.index,
+      pageFrame: f.pageFrame,
+      presenter: f.pageFrame === null ? null : (landPresenters.get(f.pageFrame) ?? null),
+      strip: Number(f.shadowStripLuma.toFixed(1)),
+      card: Number(f.centerLuma.toFixed(1)),
+    }))
+    console.log(JSON.stringify({ gate: 'gpu-flight-handoff', mode, landingRows: rows }))
+  }
   assert.ok(landVerdict.ok, `${mode} landing handoff check failed: ${landVerdict.reason}`)
 
   // Focus, input value, and lazy source teardown must survive liftoff + landing.

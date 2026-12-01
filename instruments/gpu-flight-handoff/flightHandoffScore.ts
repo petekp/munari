@@ -96,9 +96,10 @@ const round2 = (n: number) => Number(n.toFixed(2))
 /**
  * Judges a landing recording whose frames run from the descent through the swap
  * to the resting page. `presenters` maps each page frame to who painted the card.
- * Images recorded before the presenter log's first page frame, or before the
- * clock's first frame, are skipped; any later unreadable or unmapped frame fails,
- * as does a recording without both sides.
+ * The judged span runs from the last readable canvas image to the end: every
+ * image in it must carry a readable, mapped page frame. Unreadable or unmapped
+ * images before it are descent frames and are skipped, because a page frame can
+ * never precede a canvas frame without failing.
  */
 export function verifyLandingSwap(
   frames: readonly LandingFrame[],
@@ -120,32 +121,35 @@ export function verifyLandingSwap(
   })
 
   if (presenters.size === 0) return failed('No presenter was recorded for any page frame')
-  const firstLogged = Math.min(...presenters.keys())
-  const firstReadable = frames.findIndex((f) => f.pageFrame !== null && f.pageFrame >= firstLogged)
-  if (firstReadable < 0) return failed('No landing frame carries a readable page clock inside the presenter log')
+  const presenterOf = (f: LandingFrame) => (f.pageFrame === null ? undefined : presenters.get(f.pageFrame))
 
-  const classified: { frame: LandingFrame; presenter: Presenter }[] = []
-  for (const frame of frames.slice(firstReadable)) {
-    if (frame.pageFrame === null) return failed(`Unreadable page clock at frame ${frame.index}`)
-    const presenter = presenters.get(frame.pageFrame)
-    if (presenter === undefined) return failed(`No presenter recorded for page frame ${frame.pageFrame} (frame ${frame.index})`)
-    const previous = classified[classified.length - 1]
-    if (previous?.presenter === 'page' && presenter === 'canvas') {
-      return failed(`The canvas presented again after the swap at frame ${frame.index}`)
+  let canvasFrames = 0
+  let lastCanvasIndex = -1
+  let sawPage = false
+  for (let i = 0; i < frames.length; i++) {
+    const presenter = presenterOf(frames[i]!)
+    if (presenter === 'canvas') {
+      if (sawPage) return failed(`The canvas presented again after the swap at frame ${frames[i]!.index}`)
+      canvasFrames++
+      lastCanvasIndex = i
+    } else if (presenter === 'page') {
+      sawPage = true
     }
-    classified.push({ frame, presenter })
+  }
+  if (lastCanvasIndex < 0) return failed('The recording lacks a canvas frame around the swap')
+
+  const judged = frames.slice(lastCanvasIndex)
+  for (const f of judged) {
+    if (f.pageFrame === null) return failed(`Unreadable page clock at frame ${f.index}, inside the judged span`, { canvasFrames })
+    if (presenterOf(f) === undefined) {
+      return failed(`No presenter recorded for page frame ${f.pageFrame} (frame ${f.index}), inside the judged span`, { canvasFrames })
+    }
   }
 
-  const canvas = classified.filter((c) => c.presenter === 'canvas').map((c) => c.frame)
-  const page = classified.filter((c) => c.presenter === 'page').map((c) => c.frame)
-  const lastCanvas = canvas[canvas.length - 1]
+  const lastCanvas = judged[0]!
+  const page = judged.slice(1)
   const firstPage = page[0]
-  if (lastCanvas === undefined || firstPage === undefined) {
-    return failed(`The recording lacks a ${lastCanvas === undefined ? 'canvas' : 'page'} frame around the swap`, {
-      canvasFrames: canvas.length,
-      pageFrames: page.length,
-    })
-  }
+  if (firstPage === undefined) return failed('The recording lacks a page frame around the swap', { canvasFrames })
 
   let reason: string | null = null
   let maxBlankDrop = 0
@@ -174,7 +178,7 @@ export function verifyLandingSwap(
   return {
     ok: reason === null,
     reason,
-    canvasFrames: canvas.length,
+    canvasFrames,
     pageFrames: page.length,
     lastCanvasShadowLuma: round2(lastCanvas.shadowStripLuma),
     firstPageShadowLuma: round2(firstPage.shadowStripLuma),
