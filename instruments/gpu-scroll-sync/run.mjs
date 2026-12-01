@@ -97,7 +97,7 @@ function createStripeLagScorer() {
   }
 }
 
-async function runMode(browser, baseUrl, mode) {
+async function runMode(browser, baseUrl, mode, deviceScaleFactor = 2) {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', (e) => {
@@ -110,7 +110,7 @@ async function runMode(browser, baseUrl, mode) {
       errors.push(`console: ${msg.text()}`)
     }
   })
-  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2 })
+  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor })
   await page.goto(`${baseUrl}/__scroll-probe__.html?mode=${mode}`, { waitUntil: 'load' })
   await page.waitForFunction(
     () => document.querySelectorAll('canvas').length >= 1,
@@ -365,6 +365,29 @@ try {
   )
 
   console.log(JSON.stringify({ gate: 'gpu-scroll-sync', windowed, nested, fixed }, null, 2))
+} catch (error) {
+  console.log('[diag] gate failed, continuing to A/B:', error?.message)
+  process.exitCode = 1
+}
+try {
+  // TEMPORARY diag: interleaved DSF 1 / DSF 2 nested recordings (2:1).
+  const tally = { 1: { ok: 0, skip: 0 }, 2: { ok: 0, skip: 0 } }
+  const orders = [[1, 1, 2], [1, 2, 1], [2, 1, 1]]
+  for (let i = 0; i < 50; i++) {
+    for (const dsf of orders[i % 3]) {
+      const t0 = Date.now()
+      try {
+        const r = await runMode(browser, baseUrl, 'nested', dsf)
+        tally[dsf].ok++
+        console.log(`[diag] ab ${i} dsf=${dsf} ok lag=${r.maxLagPx} frames=${r.frames} ms=${Date.now() - t0}`)
+      } catch (error) {
+        if (!(error instanceof IncompleteScreencastError)) throw error
+        tally[dsf].skip++
+        console.log(`[diag] ab ${i} dsf=${dsf} skip: ${error.message}`)
+      }
+    }
+  }
+  console.log('[diag] ab tally', JSON.stringify(tally))
 } finally {
   await browser.close()
   await server.close()
