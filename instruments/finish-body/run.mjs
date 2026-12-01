@@ -135,10 +135,14 @@ const clickButton = (page, label) => page.evaluate((text) => {
   button.click()
 }, label)
 
-// The page copy is the card outside the capture host; it hides while the scene presents.
-const inScene = (page) => page.evaluate(() => {
-  const copy = [...document.querySelectorAll('.fd-grid [data-context="settings"] .fd-card--settings')].find((card) => !card.closest('[data-munari-source-host]'))
-  return copy !== undefined && getComputedStyle(copy).visibility === 'hidden'
+// Where the settings card presents. Its page slot holds the card on the page and
+// hides while the scene presents it; the live card then sits in a parked capture
+// subtree, away from where it is drawn (decisions/lab.md). A missing slot throws,
+// so a renamed marker fails the probe instead of reading as "on the page".
+const presentationOf = (page) => page.evaluate(() => {
+  const slot = document.querySelector('.fd-grid [data-context="settings"] [data-gpu-page-slot]')
+  if (!slot) throw new Error('the settings card has no page slot')
+  return getComputedStyle(slot).visibility === 'hidden' ? 'scene' : 'page'
 })
 
 // The settings card's top padding, inside its corner radii, and the page ground.
@@ -232,13 +236,13 @@ const CASES = [
   {
     name: 'the page takes over',
     run: (page) => record(page, () => clickButton(page, 'Show page HTML'), 1500),
-    after: async (page) => (await inScene(page)) ? 'the card still presents in the scene' : null,
+    after: async (page) => (await presentationOf(page)) === 'page' ? null : 'the card still presents in the scene',
   },
   {
     name: 'a lift',
     before: toPage,
     run: (page) => record(page, () => clickButton(page, 'Show finishes'), 2500),
-    after: async (page) => (await inScene(page)) ? null : 'the card did not return to the scene',
+    after: async (page) => (await presentationOf(page)) === 'scene' ? null : 'the card did not return to the scene',
   },
   {
     name: 'a field focused on the page, then lifted',
@@ -292,12 +296,26 @@ async function runCase(port, engine, testCase) {
 async function clickChecks(port, engine) {
   const { page, pageErrors } = await openBench(port, engine)
   try {
+    if ((await presentationOf(page)) !== 'scene') throw new Error('the cards do not present in the scene, so a click would not go through it')
+    // The live control sits in the parked capture subtree, so its own rect is not
+    // where it is drawn. Its offset within its card, laid onto the card's page slot,
+    // is: the scene draws each card over its slot (placement match-dom, no tilt).
     const clickAt = async (selector) => {
       const point = await page.evaluate((s) => {
         const element = [...document.querySelectorAll(s)].find((e) => e.closest('.fd-grid'))
+        const card = element?.closest('.fd-card')
+        const slot = element?.closest('.fd-context')?.querySelector('[data-gpu-page-slot]')
+        if (!card || !slot) throw new Error(`no drawn place for ${s}`)
+        const c = card.getBoundingClientRect()
         const r = element.getBoundingClientRect()
-        return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+        const p = slot.getBoundingClientRect()
+        return {
+          x: p.left + ((r.left + r.width / 2 - c.left) / c.width) * p.width,
+          y: p.top + ((r.top + r.height / 2 - c.top) / c.height) * p.height,
+        }
       }, selector)
+      await page.mouse.move(point.x, point.y)
+      await sleep(50)
       await page.mouse.click(point.x, point.y)
       await sleep(400)
     }
