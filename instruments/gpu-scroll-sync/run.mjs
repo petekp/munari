@@ -97,7 +97,7 @@ function createStripeLagScorer() {
   }
 }
 
-async function runMode(browser, baseUrl, mode) {
+async function runMode(browser, baseUrl, mode, captureOptions = { format: 'png', everyNthFrame: 1, maxWidth: 1280, maxHeight: 800 }) {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', (e) => {
@@ -152,11 +152,17 @@ async function runMode(browser, baseUrl, mode) {
     }
   })
 
-  const rec = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1, maxWidth: 1280, maxHeight: 800 })
+  const rec = await createScreencastRecorder(page, captureOptions)
   await rec.start()
   const pageFrameNow = () => page.evaluate(() => window.__screencastClock.current())
   await page.waitForFunction(() => window.__screencastClock.current() !== null)
   const scrollStartFrame = await pageFrameNow()
+  await page.evaluate(() => {
+    const log = []
+    window.__diagFrames = { log, running: true }
+    const step = (t) => { if (!window.__diagFrames.running) return; log.push([t, window.__screencastClock.current()]); requestAnimationFrame(step) }
+    requestAnimationFrame(step)
+  })
   for (let i = 0; i < 22; i++) {
     await page.mouse.wheel({ deltaY: 110 })
     await sleep(16)
@@ -174,6 +180,11 @@ async function runMode(browser, baseUrl, mode) {
     at: performance.timeOrigin + performance.now(),
   }))
   await sleep(120)
+  const diagFrames = await page.evaluate(() => { window.__diagFrames.running = false; return window.__diagFrames.log })
+  const deltas = diagFrames.slice(1).map(([t, f], i) => ({ d: Math.round(t - diagFrames[i][0]), f }))
+  const long = deltas.filter((x) => x.d > 40).map((x) => `f${x.f}:${x.d}ms`)
+  const sortedD = deltas.map((x) => x.d).sort((a, b) => a - b)
+  console.log(`[diag] frames ${mode} dsf=${captureOptions.dsf ?? 2} start=${scrollStartFrame} end=${scrollEndFrame} n=${deltas.length} p50=${sortedD[Math.floor(sortedD.length / 2)]} max=${sortedD.at(-1)} long=[${long.join(' ')}]`)
   const capture = await rec.stop({ through: scrollEndAt + END_SLACK_MS, timeoutMs: 3000 })
   const scored = await scoreScreencast(page, capture, {
     context: {},
@@ -365,6 +376,19 @@ try {
   )
 
   console.log(JSON.stringify({ gate: 'gpu-scroll-sync', windowed, nested, fixed }, null, 2))
+  // TEMPORARY diag: paired PNG/JPEG A/B of nested recordings
+  const png = { format: 'png', everyNthFrame: 1, maxWidth: 1280, maxHeight: 800 }
+  const tally = { window: { ok: 0, skip: 0 }, nested: { ok: 0, skip: 0 } }
+  for (let i = 0; i < 15; i++) {
+    for (const m of i % 2 ? ['window', 'nested'] : ['nested', 'window']) {
+      try { await runMode(browser, baseUrl, m, png); tally[m].ok++ } catch (error) {
+        if (!(error instanceof IncompleteScreencastError)) throw error
+        tally[m].skip++
+        console.log(`[diag] ab ${i} ${m} skip: ${error.message}`)
+      }
+    }
+  }
+  console.log('[diag] ab tally', JSON.stringify(tally))
 } finally {
   await browser.close()
   await server.close()
