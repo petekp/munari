@@ -279,7 +279,7 @@ export default function App() {
       // The URL says what was asked for; this says what was installed.
       engine: () => {
         if (!supportsCapture()) return 'none'
-        return captureEngine().name === 'html-in-canvas' ? 'native' : 'snapdom'
+        return captureEngine().name
       },
     }
   }, [])
