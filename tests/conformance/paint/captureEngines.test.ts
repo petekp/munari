@@ -184,7 +184,7 @@ function rasterizedHarness(): EngineHarness {
           asked++
           return Promise.resolve(document.createElement('canvas'))
         },
-        'fake-raster',
+        'snapdom',
         content,
         width,
         height,

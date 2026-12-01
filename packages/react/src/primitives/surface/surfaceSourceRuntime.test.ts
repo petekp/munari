@@ -171,7 +171,7 @@ describe('uploads after one paint', () => {
       createSource: (content, width, height, sourceOptions) =>
         createRasterizedSource(
           () => Promise.resolve(document.createElement('canvas')),
-          'fake-raster',
+          'snapdom',
           content,
           width,
           height,
