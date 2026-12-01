@@ -1,11 +1,13 @@
 // Flight handoff scorer — pure verdicts on recorded Flight liftoff, landing and crumple frames.
 //
 // The law: a handoff neither blanks the card nor doubles or drops its translucent
-// shadow for a frame (decisions.md #27). The landing verdict judges the swap by
-// page-frame identity: the step from the last frame the canvas presented to the
-// first frame the page presented, and every page frame after it against rest.
-// Descent frames before the swap are not compared with rest, because a card
-// still above the page casts a darker shadow by design.
+// shadow for a frame (decisions.md #27). Both verdicts judge their swap by
+// page-frame identity. Landing judges the step from the last frame the canvas
+// presented to the first frame the page presented, and every page frame after it
+// against rest. Liftoff judges every image up to the first canvas image against
+// rest, and the step into it. Canvas frames of a card above the page (the descent,
+// and the climb after that first image) are not compared with rest, because such a
+// card casts a darker shadow by design.
 //
 // The fault, measured 2026-11-30: the landing window was chosen by screencast
 // timestamp against a DOM mutation time. Timestamps lag page content, so 1-3
@@ -22,13 +24,6 @@ export interface FlightSampleFrame {
   readonly shadowStripLuma: number
 }
 
-export interface FlightHandoffSummary {
-  readonly ok: boolean
-  readonly maxBlankDrop: number
-  readonly maxShadowDelta: number
-  readonly reason: string | null
-}
-
 // Resting card paper is ~242 luma while bench paper is ~216 (~26 luma apart);
 // a 1-frame blank drop falls >= 20 luma, while normal AA shifts < 3.
 export const MAX_BLANK_LUMA_DROP = 8
@@ -36,48 +31,117 @@ export const MAX_BLANK_LUMA_DROP = 8
 // Matches decisions.md #27 (`TRANSFER_LUMA_TOLERANCE = 6` in gate:genie-shadow).
 export const MAX_SHADOW_SWAP_DELTA = 6
 
-export function verifyHandoffSequence(
-  frames: readonly FlightSampleFrame[],
+// ── swaps ────────────────────────────────────────────────────────────────
+
+export type Presenter = 'canvas' | 'page'
+
+export interface HandoffFrame extends FlightSampleFrame {
+  /** The page frame this image shows, or null when its clock strip was unreadable. */
+  readonly pageFrame: number | null
+}
+
+const round2 = (n: number) => Number(n.toFixed(2))
+
+const blankReason = (f: FlightSampleFrame, drop: number, baselineCardLuma: number) =>
+  `Blank card dropout at frame ${f.index}: card luma dropped ${drop.toFixed(1)} (${f.centerLuma.toFixed(1)} vs ${baselineCardLuma.toFixed(1)})`
+
+/** Why a judged image lacks page-frame identity, or null when it has it. */
+const identityFault = (f: HandoffFrame, presenters: ReadonlyMap<number, Presenter>) => {
+  if (f.pageFrame === null) return `Unreadable page clock at frame ${f.index}, inside the judged span`
+  if (presenters.has(f.pageFrame)) return null
+  return `No presenter recorded for page frame ${f.pageFrame} (frame ${f.index}), inside the judged span`
+}
+
+// ── liftoff swap ─────────────────────────────────────────────────────────
+
+export interface LiftoffSwapVerdict {
+  readonly ok: boolean
+  readonly reason: string | null
+  readonly pageFrames: number
+  readonly lastPageShadowLuma: number | null
+  readonly firstCanvasShadowLuma: number | null
+  readonly swapStep: number | null
+  readonly maxShadowDelta: number | null
+  readonly maxBlankDrop: number
+}
+
+/**
+ * Judges a liftoff recording whose frames run from the resting page into the
+ * canvas. The judged span runs from the first readable page image to the first
+ * canvas image: every image in it must carry a readable, mapped page frame.
+ * Images before the span precede the swap by order, so their luma is judged too.
+ */
+export function verifyLiftoffSwap(
+  frames: readonly HandoffFrame[],
+  presenters: ReadonlyMap<number, Presenter>,
   baselineCardLuma: number,
   baselineShadowLuma: number,
-  boundaryFrameCount = frames.length,
-): FlightHandoffSummary {
-  let maxBlankDrop = 0
-  let maxShadowDelta = 0
-  let reason: string | null = null
+): LiftoffSwapVerdict {
+  const failed = (reason: string): LiftoffSwapVerdict => ({
+    ok: false,
+    reason,
+    pageFrames: 0,
+    lastPageShadowLuma: null,
+    firstCanvasShadowLuma: null,
+    swapStep: null,
+    maxShadowDelta: null,
+    maxBlankDrop: 0,
+  })
 
-  for (let i = 0; i < frames.length; i++) {
-    const f = frames[i]!
+  if (presenters.size === 0) return failed('No presenter was recorded for any page frame')
+  const presenterOf = (f: HandoffFrame) => (f.pageFrame === null ? undefined : presenters.get(f.pageFrame))
+  const firstPageIndex = frames.findIndex((f) => presenterOf(f) === 'page')
+  const firstCanvasIndex = frames.findIndex((f) => presenterOf(f) === 'canvas')
+  if (firstCanvasIndex < 0) return failed('The recording lacks a canvas frame around the swap')
+  const hasPageBeforeSwap = firstPageIndex >= 0 && firstPageIndex < firstCanvasIndex
+  if (!hasPageBeforeSwap) return failed('The recording lacks a page frame around the swap')
+  const returned = frames.slice(firstCanvasIndex).find((f) => presenterOf(f) === 'page')
+  if (returned) return failed(`The page presented again after the swap at frame ${returned.index}`)
+  for (const f of frames.slice(firstPageIndex, firstCanvasIndex)) {
+    const fault = identityFault(f, presenters)
+    if (fault !== null) return failed(fault)
+  }
+
+  const judged = frames.slice(0, firstCanvasIndex + 1)
+  const firstCanvas = judged[firstCanvasIndex]
+  const lastPage = judged[firstCanvasIndex - 1]
+  if (!firstCanvas || !lastPage) return failed('The recording lacks both sides of the swap')
+
+  let reason: string | null = null
+  let maxBlankDrop = 0
+  for (const f of judged) {
     const blankDrop = baselineCardLuma - f.centerLuma
-    if (blankDrop > maxBlankDrop) maxBlankDrop = blankDrop
-    if (blankDrop > MAX_BLANK_LUMA_DROP && !reason) {
-      reason = `Blank card dropout at frame ${f.index}: card luma dropped ${blankDrop.toFixed(1)} (${f.centerLuma.toFixed(1)} vs ${baselineCardLuma.toFixed(1)})`
-    }
-    if (i < boundaryFrameCount) {
-      const shadowDelta = Math.abs(f.shadowStripLuma - baselineShadowLuma)
-      if (shadowDelta > maxShadowDelta) maxShadowDelta = shadowDelta
-      if (shadowDelta > MAX_SHADOW_SWAP_DELTA && !reason) {
-        reason = `Shadow continuity fault at frame ${f.index}: strip luma delta ${shadowDelta.toFixed(1)} (${f.shadowStripLuma.toFixed(1)} vs ${baselineShadowLuma.toFixed(1)})`
-      }
+    maxBlankDrop = Math.max(maxBlankDrop, blankDrop)
+    if (blankDrop > MAX_BLANK_LUMA_DROP && !reason) reason = blankReason(f, blankDrop, baselineCardLuma)
+  }
+
+  const swapStep = Math.abs(firstCanvas.shadowStripLuma - lastPage.shadowStripLuma)
+  if (swapStep > MAX_SHADOW_SWAP_DELTA && !reason) {
+    reason = `Shadow step at the swap: frame ${lastPage.index} (page) ${lastPage.shadowStripLuma.toFixed(1)} to frame ${firstCanvas.index} (canvas) ${firstCanvas.shadowStripLuma.toFixed(1)}`
+  }
+
+  let maxShadowDelta = 0
+  for (const f of judged) {
+    const delta = Math.abs(f.shadowStripLuma - baselineShadowLuma)
+    maxShadowDelta = Math.max(maxShadowDelta, delta)
+    if (delta > MAX_SHADOW_SWAP_DELTA && !reason) {
+      reason = `Liftoff shadow fault at frame ${f.index}: strip luma delta ${delta.toFixed(1)} (${f.shadowStripLuma.toFixed(1)} vs ${baselineShadowLuma.toFixed(1)})`
     }
   }
 
   return {
     ok: reason === null,
-    maxBlankDrop: Number(maxBlankDrop.toFixed(2)),
-    maxShadowDelta: Number(maxShadowDelta.toFixed(2)),
     reason,
+    pageFrames: firstCanvasIndex,
+    lastPageShadowLuma: round2(lastPage.shadowStripLuma),
+    firstCanvasShadowLuma: round2(firstCanvas.shadowStripLuma),
+    swapStep: round2(swapStep),
+    maxShadowDelta: round2(maxShadowDelta),
+    maxBlankDrop: round2(maxBlankDrop),
   }
 }
 
 // ── landing swap ─────────────────────────────────────────────────────────
-
-export type Presenter = 'canvas' | 'page'
-
-export interface LandingFrame extends FlightSampleFrame {
-  /** The page frame this image shows, or null when its clock strip was unreadable. */
-  readonly pageFrame: number | null
-}
 
 export interface LandingSwapVerdict {
   readonly ok: boolean
@@ -91,8 +155,6 @@ export interface LandingSwapVerdict {
   readonly maxBlankDrop: number
 }
 
-const round2 = (n: number) => Number(n.toFixed(2))
-
 /**
  * Judges a landing recording whose frames run from the descent through the swap
  * to the resting page. `presenters` maps each page frame to who painted the card.
@@ -102,7 +164,7 @@ const round2 = (n: number) => Number(n.toFixed(2))
  * never precede a canvas frame without failing.
  */
 export function verifyLandingSwap(
-  frames: readonly LandingFrame[],
+  frames: readonly HandoffFrame[],
   presenters: ReadonlyMap<number, Presenter>,
   baselineCardLuma: number,
   baselineShadowLuma: number,
@@ -121,7 +183,7 @@ export function verifyLandingSwap(
   })
 
   if (presenters.size === 0) return failed('No presenter was recorded for any page frame')
-  const presenterOf = (f: LandingFrame) => (f.pageFrame === null ? undefined : presenters.get(f.pageFrame))
+  const presenterOf = (f: HandoffFrame) => (f.pageFrame === null ? undefined : presenters.get(f.pageFrame))
 
   let canvasFrames = 0
   let lastCanvasIndex = -1
@@ -140,10 +202,8 @@ export function verifyLandingSwap(
 
   const judged = frames.slice(lastCanvasIndex)
   for (const f of judged) {
-    if (f.pageFrame === null) return failed(`Unreadable page clock at frame ${f.index}, inside the judged span`, { canvasFrames })
-    if (presenterOf(f) === undefined) {
-      return failed(`No presenter recorded for page frame ${f.pageFrame} (frame ${f.index}), inside the judged span`, { canvasFrames })
-    }
+    const fault = identityFault(f, presenters)
+    if (fault !== null) return failed(fault, { canvasFrames })
   }
 
   const lastCanvas = judged[0]!
@@ -157,7 +217,7 @@ export function verifyLandingSwap(
     const blankDrop = baselineCardLuma - f.centerLuma
     maxBlankDrop = Math.max(maxBlankDrop, blankDrop)
     if (blankDrop > MAX_BLANK_LUMA_DROP && !reason) {
-      reason = `Blank card dropout at frame ${f.index}: card luma dropped ${blankDrop.toFixed(1)} (${f.centerLuma.toFixed(1)} vs ${baselineCardLuma.toFixed(1)})`
+      reason = blankReason(f, blankDrop, baselineCardLuma)
     }
   }
 

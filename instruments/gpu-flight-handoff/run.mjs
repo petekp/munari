@@ -9,7 +9,8 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { MAX_SHADOW_SWAP_DELTA, verifyCrumpleShadow, verifyHandoffSequence, verifyLandingSwap } from './flightHandoffScore.ts'
+import { verifyCrumpleShadow, verifyLandingSwap, verifyLiftoffSwap } from './flightHandoffScore.ts'
+import { installPresenterLog } from './presenterLog.ts'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -59,6 +60,19 @@ function createFlightRectScorer(_ref, ctx) {
       return rows
     },
   }
+}
+
+function reportSwap(mode, edge, verdict, frames, presenters, baseShadowLuma) {
+  console.log(JSON.stringify({ gate: 'gpu-flight-handoff', mode, [edge]: verdict, baseShadowLuma: Number(baseShadowLuma.toFixed(2)) }))
+  if (verdict.ok) return
+  const rows = frames.map((f) => ({
+    index: f.index,
+    pageFrame: f.pageFrame,
+    presenter: f.pageFrame === null ? null : (presenters.get(f.pageFrame) ?? null),
+    strip: Number(f.shadowStripLuma.toFixed(1)),
+    card: Number(f.centerLuma.toFixed(1)),
+  }))
+  console.log(JSON.stringify({ gate: 'gpu-flight-handoff', mode, [`${edge}Rows`]: rows }))
 }
 
 async function runMode(browser, baseUrl, mode, query) {
@@ -153,18 +167,10 @@ async function runMode(browser, baseUrl, mode, query) {
   )
   await page.evaluate(() => {
     const slot = document.querySelector('.l14-slot')
-    const pageSlot = slot.querySelector('[data-gpu-page-slot]')
     const liveCard = slot.querySelector('.l14-card')
-    window.__liftHoverStats = { sawPlaceholder: false, maxDelOpAfterDrag: 0, swapAt: 0, stop: false }
-    const mo = new MutationObserver(() => {
-      if (!window.__liftHoverStats.swapAt && pageSlot && pageSlot.style.visibility === 'hidden') {
-        window.__liftHoverStats.swapAt = performance.timeOrigin + performance.now()
-        mo.disconnect()
-      }
-    })
-    if (pageSlot) mo.observe(pageSlot, { attributes: true, attributeFilter: ['style'] })
+    window.__liftHoverStats = { sawPlaceholder: false, maxDelOpAfterDrag: 0, stop: false }
     function watch() {
-      if (window.__liftHoverStats.stop) { mo.disconnect(); return }
+      if (window.__liftHoverStats.stop) return
       if (slot.querySelector('[inert] .l14-card')) window.__liftHoverStats.sawPlaceholder = true
       const del = liveCard.querySelector('.l14-del')
       if (liveCard.hasAttribute('data-dragging') && del) {
@@ -177,14 +183,18 @@ async function runMode(browser, baseUrl, mode, query) {
   })
   const recLift = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1 })
   await recLift.start()
+  await page.evaluate(installPresenterLog)
+  await page.waitForFunction(() => window.__flightPresenters.first('page') !== null, { timeout: 10_000 })
   await page.mouse.down()
-  await page.waitForFunction(
-    () => Boolean(window.__liftHoverStats?.swapAt),
-    { timeout: 10_000 },
+  await page.waitForFunction(() => window.__flightPresenters.first('canvas') !== null, { timeout: 10_000 })
+  const firstCanvasFrame = await page.evaluate(() => window.__flightPresenters.first('canvas'))
+  const liftCapture = await recLift.stop({ throughPageFrame: firstCanvasFrame, timeoutMs: 2000 })
+  const liftPresenters = new Map(await page.evaluate(() => window.__flightPresenters.stop()))
+  assert.equal(
+    liftCapture.collectionEnd.reached,
+    true,
+    `${mode}: no liftoff image showed page frame ${firstCanvasFrame} within 2000 ms`,
   )
-  const liftSwapAt = await page.evaluate(() => window.__liftHoverStats.swapAt)
-  const liftCapture = await recLift.stop({ through: liftSwapAt + 16, timeoutMs: 2000 })
-  assert.equal(liftCapture.collectionEnd.reached, true, `${mode}: lift screencast did not reach swap timestamp`)
   const liftHoverStats = await page.evaluate(() => {
     window.__liftHoverStats.stop = true
     return {
@@ -199,70 +209,27 @@ async function runMode(browser, baseUrl, mode, query) {
     createScorer: createFlightRectScorer,
   })
   await recLift.dispose()
-  const firstSwapRow = liftScore.rows.find((r) => r.t >= liftSwapAt)
-  const swapCutoff = firstSwapRow ? firstSwapRow.t : liftSwapAt + 20
-  const liftBoundarySummary = liftScore.rows.filter((r) => r.t <= swapCutoff && r.value).map((r) => r.value)
-  assert.ok(liftBoundarySummary.length >= 2, `${mode}: expected >= 2 liftoff frames, got ${liftBoundarySummary.length}`)
-  const liftVerdict = verifyHandoffSequence(liftBoundarySummary, baseCardLuma, baseShadowLuma, 0)
-  assert.ok(liftVerdict.ok, `${mode} liftoff blank check failed: ${liftVerdict.reason}`)
-  // Before the rising card tilts or covers shadowRect, check both brightening dropout and double-shadow spikes.
-  const preTiltFrames = liftBoundarySummary.filter(
-    (f) => f.shadowStripLuma < 220 && Math.abs(f.centerLuma - baseCardLuma) <= 2,
-  )
-  assert.ok(preTiltFrames.length >= 1, `${mode}: expected >= 1 pre-tilt liftoff frame`)
-  const maxLiftShadowDelta = Math.max(0, ...preTiltFrames.map((f) => Math.abs(f.shadowStripLuma - baseShadowLuma)))
-  assert.ok(
-    maxLiftShadowDelta <= MAX_SHADOW_SWAP_DELTA,
-    `${mode} liftoff shadow discontinuity: ${maxLiftShadowDelta.toFixed(1)} luma vs ${baseShadowLuma.toFixed(1)}`,
-  )
+  const liftFrames = liftScore.rows.map((r) => ({ ...r.value, pageFrame: r.pageFrame }))
+  const liftVerdict = verifyLiftoffSwap(liftFrames, liftPresenters, baseCardLuma, baseShadowLuma)
+  reportSwap(mode, 'liftoff', liftVerdict, liftFrames, liftPresenters, baseShadowLuma)
+  assert.ok(liftVerdict.ok, `${mode} liftoff handoff check failed: ${liftVerdict.reason}`)
 
   // Wait for climb, then film landing (pointerup -> home rest).
   await sleep(250)
   const recLand = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1 })
   await recLand.start()
-  // Who painted the card in each page frame. A ResizeObserver callback runs after
-  // every animation-frame callback of its frame, so it sees the clock number and
-  // the slot visibility that frame paints, whatever order the callbacks ran in.
-  await page.evaluate(() => {
-    const pageSlot = document.querySelector('.l14-slot [data-gpu-page-slot]')
-    const clock = window.__screencastClock
-    if (!pageSlot || !clock) throw new Error('Landing presenter log needs the page slot and the screencast clock')
-    const probe = document.createElement('div')
-    probe.style.cssText = 'position:fixed;left:1px;top:0;width:1px;height:1px;pointer-events:none'
-    document.body.append(probe)
-    const presenters = []
-    let raf = 0
-    const ro = new ResizeObserver(() => {
-      const frame = clock.current()
-      if (frame !== null) presenters.push([frame, pageSlot.style.visibility === 'hidden' ? 'canvas' : 'page'])
-    })
-    ro.observe(probe)
-    const grow = () => {
-      probe.style.width = probe.style.width === '1px' ? '2px' : '1px'
-      raf = requestAnimationFrame(grow)
-    }
-    raf = requestAnimationFrame(grow)
-    window.__landPresenters = {
-      firstPage: () => presenters.find(([, presenter]) => presenter === 'page')?.[0] ?? null,
-      stop() {
-        cancelAnimationFrame(raf)
-        ro.disconnect()
-        probe.remove()
-        return presenters
-      },
-    }
-  })
+  await page.evaluate(installPresenterLog)
   await page.mouse.up()
   await page.waitForFunction(
-    () => window.__landPresenters.firstPage() !== null && (window.__munari?.gpuStats?.('flight')?.workClaims ?? 1) === 0,
+    () => window.__flightPresenters.first('page') !== null && (window.__munari?.gpuStats?.('flight')?.workClaims ?? 1) === 0,
     { timeout: 10_000 },
   )
   // The recording runs until an image shows the third page frame after the page
   // first presents the card. Hosted image timestamps ran more than 80 ms ahead of
   // the frames they showed (2026-12-01), so a time bound ended before the swap.
-  const firstPageFrame = await page.evaluate(() => window.__landPresenters.firstPage())
+  const firstPageFrame = await page.evaluate(() => window.__flightPresenters.first('page'))
   const landCapture = await recLand.stop({ throughPageFrame: firstPageFrame + LANDING_PAGE_FRAMES_AFTER_SWAP, timeoutMs: 3000 })
-  const landPresenters = new Map(await page.evaluate(() => window.__landPresenters.stop()))
+  const landPresenters = new Map(await page.evaluate(() => window.__flightPresenters.stop()))
   assert.equal(
     landCapture.collectionEnd.reached,
     true,
@@ -275,17 +242,7 @@ async function runMode(browser, baseUrl, mode, query) {
   await recLand.dispose()
   const landFrames = landScore.rows.map((r) => ({ ...r.value, pageFrame: r.pageFrame }))
   const landVerdict = verifyLandingSwap(landFrames, landPresenters, baseCardLuma, baseShadowLuma)
-  console.log(JSON.stringify({ gate: 'gpu-flight-handoff', mode, landing: landVerdict, baseShadowLuma: Number(baseShadowLuma.toFixed(2)) }))
-  if (!landVerdict.ok) {
-    const rows = landFrames.map((f) => ({
-      index: f.index,
-      pageFrame: f.pageFrame,
-      presenter: f.pageFrame === null ? null : (landPresenters.get(f.pageFrame) ?? null),
-      strip: Number(f.shadowStripLuma.toFixed(1)),
-      card: Number(f.centerLuma.toFixed(1)),
-    }))
-    console.log(JSON.stringify({ gate: 'gpu-flight-handoff', mode, landingRows: rows }))
-  }
+  reportSwap(mode, 'landing', landVerdict, landFrames, landPresenters, baseShadowLuma)
   assert.ok(landVerdict.ok, `${mode} landing handoff check failed: ${landVerdict.reason}`)
 
   // Focus, input value, and lazy source teardown must survive liftoff + landing.
@@ -396,7 +353,9 @@ async function runMode(browser, baseUrl, mode, query) {
     liftFrames: liftScore.summary.length,
     landFrames: landScore.summary.length,
     z0ShadowDelta: Number(z0ShadowDelta.toFixed(2)),
-    maxLiftShadowDelta: Number(maxLiftShadowDelta.toFixed(2)),
+    liftSwapStep: liftVerdict.swapStep,
+    maxLiftShadowDelta: liftVerdict.maxShadowDelta,
+    maxLiftBlankDrop: liftVerdict.maxBlankDrop,
     landSwapStep: landVerdict.swapStep,
     maxLandPostSwapShadowDelta: landVerdict.maxPostSwapShadowDelta,
     maxLandBlankDrop: landVerdict.maxBlankDrop,

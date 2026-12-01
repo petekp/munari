@@ -1,41 +1,63 @@
 import { describe, expect, it } from 'vitest'
-import { verifyCrumpleShadow, verifyHandoffSequence, verifyLandingSwap, type LandingFrame, type Presenter } from './flightHandoffScore'
+import { verifyCrumpleShadow, verifyLandingSwap, verifyLiftoffSwap, type HandoffFrame, type Presenter } from './flightHandoffScore'
 
 describe('flightHandoffScore', () => {
-  it('passes continuous card and shadow handoff and detects deliberate 1-frame faults', () => {
-    const clean = [
-      { index: 0, centerLuma: 242, shadowStripLuma: 210 },
-      { index: 1, centerLuma: 241.5, shadowStripLuma: 209.5 },
-      { index: 2, centerLuma: 242, shadowStripLuma: 210.2 },
-    ]
-    expect(verifyHandoffSequence(clean, 242, 210).ok).toBe(true)
-
-    const blankFrame = [
-      { index: 0, centerLuma: 242, shadowStripLuma: 210 },
-      { index: 1, centerLuma: 216, shadowStripLuma: 210 },
-      { index: 2, centerLuma: 242, shadowStripLuma: 210 },
-    ]
-    expect(verifyHandoffSequence(blankFrame, 242, 210).ok).toBe(false)
-
-    const shadowDropout = [
-      { index: 0, centerLuma: 242, shadowStripLuma: 210 },
-      { index: 1, centerLuma: 242, shadowStripLuma: 218 },
-      { index: 2, centerLuma: 242, shadowStripLuma: 210 },
-    ]
-    expect(verifyHandoffSequence(shadowDropout, 242, 210).ok).toBe(false)
-
-    const shadowSpike = [
-      { index: 0, centerLuma: 242, shadowStripLuma: 210 },
-      { index: 1, centerLuma: 242, shadowStripLuma: 196 },
-      { index: 2, centerLuma: 242, shadowStripLuma: 210 },
-    ]
-    expect(verifyHandoffSequence(shadowSpike, 242, 210).ok).toBe(false)
-  })
-
   it('passes compact wad crumple shadow and rejects stale or missing crumple shadows', () => {
     expect(verifyCrumpleShadow(215.8, 201, 216).ok).toBe(true)
     expect(verifyCrumpleShadow(195, 201, 216).ok).toBe(false)
     expect(verifyCrumpleShadow(216, 214, 216).ok).toBe(false)
+  })
+
+  describe('verifyLiftoffSwap', () => {
+    const rest = 183.9
+    const card = 239.4
+    const swapAt = 3
+    const frames: HandoffFrame[] = Array.from({ length: 4 }, (_, i) => ({ index: i, pageFrame: i + 1, centerLuma: card, shadowStripLuma: rest }))
+    const presenters = new Map<number, Presenter>(frames.map((_, i) => [i + 1, i < swapAt ? 'page' : 'canvas']))
+    const withFrame = (at: number, change: Partial<HandoffFrame>) => frames.map((f, i) => (i === at ? { ...f, ...change } : f))
+    const judge = (recorded: readonly HandoffFrame[], log: ReadonlyMap<number, Presenter> = presenters) => verifyLiftoffSwap(recorded, log, card, rest)
+
+    it('passes a resting page that swaps within tolerance and ignores the climb after it', () => {
+      const climb: HandoffFrame = { index: 4, pageFrame: 5, centerLuma: card, shadowStripLuma: rest - 30 }
+      const verdict = judge([...withFrame(swapAt, { shadowStripLuma: rest - 2 }), climb], new Map([...presenters, [5, 'canvas']]))
+      expect(verdict.ok).toBe(true)
+      expect(verdict.swapStep).toBeCloseTo(2, 5)
+      expect(verdict.pageFrames).toBe(swapAt)
+    })
+
+    it('fails a doubled or dropped shadow on either side of the swap', () => {
+      for (const at of [0, swapAt - 1, swapAt]) {
+        expect(judge(withFrame(at, { shadowStripLuma: rest - 30 })).ok).toBe(false)
+        expect(judge(withFrame(at, { shadowStripLuma: rest + 60 })).ok).toBe(false)
+      }
+    })
+
+    it('fails a swap step above tolerance when both sides are near rest', () => {
+      const stepped = frames.map((f, i) => ({ ...f, shadowStripLuma: i < swapAt ? rest + 4 : rest - 4 }))
+      expect(judge(stepped).ok).toBe(false)
+    })
+
+    it('fails a blank card on either side of the swap', () => {
+      expect(judge(withFrame(swapAt - 1, { centerLuma: 216 })).ok).toBe(false)
+      expect(judge(withFrame(swapAt, { centerLuma: 216 })).ok).toBe(false)
+    })
+
+    it('checks the luma of an unreadable image before the judged span without requiring its identity', () => {
+      expect(judge(withFrame(0, { pageFrame: null })).ok).toBe(true)
+      expect(judge(withFrame(0, { pageFrame: null, centerLuma: 216 })).ok).toBe(false)
+    })
+
+    it('fails closed on an unreadable clock, an unmapped frame, a missing side, or a return to the page', () => {
+      expect(judge(withFrame(1, { pageFrame: null })).ok).toBe(false)
+      const unmapped = new Map(presenters)
+      unmapped.delete(2)
+      expect(judge(frames, unmapped).ok).toBe(false)
+      expect(judge(frames.slice(0, swapAt)).ok).toBe(false)
+      expect(judge(frames.slice(swapAt)).ok).toBe(false)
+      const returned: HandoffFrame = { index: 4, pageFrame: 5, centerLuma: card, shadowStripLuma: rest }
+      expect(judge([...frames, returned], new Map([...presenters, [5, 'page']])).ok).toBe(false)
+      expect(judge(frames, new Map()).ok).toBe(false)
+    })
   })
 
   describe('verifyLandingSwap', () => {
@@ -43,7 +65,7 @@ describe('flightHandoffScore', () => {
     const card = 239.4
     const descent = [-11, -9, -6.4, -4.8, -3.7, -2.8]
     const landing = (strips: readonly number[], swapAt: number, firstPageFrame = 1) => {
-      const frames: LandingFrame[] = strips.map((strip, i) => ({ index: i, pageFrame: firstPageFrame + i, centerLuma: card, shadowStripLuma: strip }))
+      const frames: HandoffFrame[] = strips.map((strip, i) => ({ index: i, pageFrame: firstPageFrame + i, centerLuma: card, shadowStripLuma: strip }))
       const presenters = new Map<number, Presenter>(strips.map((_, i) => [firstPageFrame + i, i < swapAt ? 'canvas' : 'page']))
       return { frames, presenters }
     }
@@ -86,7 +108,7 @@ describe('flightHandoffScore', () => {
 
     it('skips frames recorded before the presenter log starts', () => {
       const { frames, presenters } = landing(clean, descent.length, 3)
-      const early: LandingFrame[] = [
+      const early: HandoffFrame[] = [
         { index: -2, pageFrame: null, centerLuma: 220, shadowStripLuma: 241 },
         { index: -1, pageFrame: 2, centerLuma: 220, shadowStripLuma: 241 },
       ]
