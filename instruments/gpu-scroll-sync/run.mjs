@@ -14,6 +14,7 @@ import { IncompleteScreencastError, requirePageFrameSpan } from '../screencastCo
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { launchBeginFrameBrowser, runModeBeginFrame } from './beginFrameDiag.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -365,7 +366,43 @@ try {
   )
 
   console.log(JSON.stringify({ gate: 'gpu-scroll-sync', windowed, nested, fixed }, null, 2))
+} catch (error) {
+  console.log('[diag] gate failed, continuing to the BeginFrame diagnostic:', error?.message)
+  process.exitCode = 1
+}
+// TEMPORARY diagnostic: BeginFrame recordings in chrome-headless-shell against
+// today's screencast recordings, interleaved in one job.
+let bfBrowser = null
+try {
+  bfBrowser = await launchBeginFrameBrowser(chromePath)
+  const tally = { bf: { ok: 0, skip: 0, fail: 0, ms: [] }, sc: { ok: 0, skip: 0, fail: 0, ms: [] } }
+  const record = async (kind, i, mode, run) => {
+    const t0 = Date.now()
+    try {
+      const r = await run()
+      const ms = Date.now() - t0
+      if (mode === 'nested') { tally[kind].ok++; tally[kind].ms.push(ms) }
+      console.log(`[diag] ${kind} ${i} ${mode} ok lag=${r.maxLagPx} frames=${r.frames} minMatched=${r.minMatched} images=${r.images ?? '-'} missing=${r.missing ?? '-'} bare=${r.barePopInFrames} rev=${r.reversalTransitions} active=${r.initialActiveSources} ms=${ms} at=${new Date().toISOString()}`)
+    } catch (error) {
+      const skip = error instanceof IncompleteScreencastError
+      if (mode === 'nested') tally[kind][skip ? 'skip' : 'fail']++
+      console.log(`[diag] ${kind} ${i} ${mode} ${skip ? 'skip' : 'FAIL'}: ${String(error?.message ?? error).slice(0, 300)} ms=${Date.now() - t0} at=${new Date().toISOString()}`)
+    }
+  }
+  for (const [i, mode] of ['window', 'fixed', 'window', 'fixed', 'window', 'fixed'].entries()) {
+    await record('bf', i, mode, () => runModeBeginFrame(bfBrowser, baseUrl, mode, createStripeLagScorer))
+  }
+  for (let i = 0; i < Number(process.env.DIAG_N ?? 100); i++) {
+    await record('bf', i, 'nested', () => runModeBeginFrame(bfBrowser, baseUrl, 'nested', createStripeLagScorer))
+    if (i % 5 === 0) await record('sc', i, 'nested', () => runMode(browser, baseUrl, 'nested'))
+  }
+  const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
+  console.log('[diag] tally', JSON.stringify({
+    bf: { ...tally.bf, ms: undefined, medianMs: median(tally.bf.ms) },
+    sc: { ...tally.sc, ms: undefined, medianMs: median(tally.sc.ms) },
+  }))
 } finally {
+  await bfBrowser?.close()
   await browser.close()
   await server.close()
 }
