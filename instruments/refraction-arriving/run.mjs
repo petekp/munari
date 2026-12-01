@@ -47,7 +47,7 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
 import { readPageSlots } from '../gpuPage.mjs'
-import { carets, clockRegion, documents, holderBox, paintCounts, plantBeacon, reduceInPage } from './pageReaders.mjs'
+import { arrivingPaints, carets, clockRegion, documents, holderBox, installPaintLedger, plantBeacon, reduceInPage } from './pageReaders.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
@@ -167,6 +167,7 @@ try {
       errors.push(m.text())
     }
   })
+  await page.evaluateOnNewDocument(installPaintLedger)
   await page.setViewport({ width: 1280, height: 860, deviceScaleFactor: 1 })
   await page.goto(`http://localhost:${port}/?scene=refraction&bare`, { waitUntil: 'load' })
   await page.waitForFunction(
@@ -203,7 +204,11 @@ try {
     if (region && (region.box.right <= region.box.left || region.box.bottom <= region.box.top)) {
       throw new Error('arriving clock has no measurable pixel region')
     }
-    const png = await page.screenshot({ clip: await page.evaluate(holderBox) })
+    // With Puppeteer's default `captureBeyondViewport`, each clipped
+    // screenshot makes Chrome fire `loadingdone` on `document.fonts`, and every
+    // capture source repaints for it (platform.md #38). The grabs would then
+    // refresh a stalled capture, and the clock clause would pass.
+    const png = await page.screenshot({ clip: await page.evaluate(holderBox), captureBeyondViewport: false })
     const reduced = await page.evaluate(reduceInPage, { b64: Buffer.from(png).toString('base64'), clockBox: region?.box ?? null })
     return { ...reduced, clock: { text: region?.text ?? null, pixels: reduced.clockPixels } }
   }
@@ -280,22 +285,19 @@ try {
       `(clock ${first.clock.text} → ${second.clock.text}; ${clockChanges} changed footer color values)`,
   )
 
-  // The same claim, read from the capture sources' own paint counts, on content
-  // that changes with no DOM mutation: a CSS animation. The clock above cannot
-  // catch a capture that follows only DOM changes, because its text changes
-  // through React and that makes the source repaint without `live`. The sheet
-  // cannot either: with `live: false` it still showed the animation (measured
-  // on m2). A live source takes a paint on nearly every frame. A source that
-  // follows only mutations takes ten a second, from the clocks.
+  // The same claim, read from the arriving source's own paints, on content
+  // that changes with no DOM mutation: a CSS animation. A live source takes a
+  // paint on nearly every frame. The count is the arriving source's alone,
+  // because the leaving source is live while the drop is open and its clock
+  // makes it paint about ten times a second.
   await page.evaluate(plantBeacon)
   await sleep(300)
-  const paintsBefore = await page.evaluate(paintCounts)
+  const paintsBefore = await page.evaluate(arrivingPaints)
   await sleep(LEDGER_WINDOW_MS)
-  const paintsAfter = await page.evaluate(paintCounts)
-  const busiest = Math.max(...paintsAfter.map((count, index) => count - (paintsBefore[index] ?? 0)))
+  const arrivingDelta = (await page.evaluate(arrivingPaints)) - paintsBefore
   check(
-    busiest >= MIN_PAINTS,
-    `and a capture source paints on nearly every frame (${busiest} paints in ${LEDGER_WINDOW_MS} ms, at least ${MIN_PAINTS} needed)`,
+    arrivingDelta >= MIN_PAINTS,
+    `and the arriving capture source paints on nearly every frame (${arrivingDelta} paints in ${LEDGER_WINDOW_MS} ms, at least ${MIN_PAINTS} needed)`,
   )
 
   // ── the crossing lands back in the compositor's hold ──────────────────

@@ -93,7 +93,30 @@ export const plantBeacon = () => {
   doc.append(style, beacon)
 }
 
-export const paintCounts = () => window.__munari.stats().map((source) => source.paints)
+// Counts the paints each capture canvas takes, installed before the page's
+// scripts run. A paint the HTML-in-canvas engine takes is one
+// `drawElementImage` call on its canvas that returns, so the count names a
+// source by the document it parks. The paint registry lists sources by
+// creation order only.
+export const installPaintLedger = () => {
+  const paints = new WeakMap()
+  const proto = CanvasRenderingContext2D.prototype
+  const draw = proto.drawElementImage
+  if (!draw) return
+  proto.drawElementImage = function (...args) {
+    const result = draw.apply(this, args)
+    paints.set(this.canvas, (paints.get(this.canvas) ?? 0) + 1)
+    return result
+  }
+  window.__gatePaints = (canvas) => paints.get(canvas) ?? 0
+}
+
+export const arrivingPaints = () => {
+  const canvas = document.querySelector('.refraction-doc[data-doc="II"]')?.closest('canvas')
+  if (!canvas) throw new Error('the arriving document is not parked in a capture canvas')
+  if (!window.__gatePaints) throw new Error('the paint ledger was not installed before the page loaded')
+  return window.__gatePaints(canvas)
+}
 
 // What the browser will let a user do over the sheet. Points are sampled
 // across the holder rather than at its centre: a single probe lands in a

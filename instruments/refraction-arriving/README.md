@@ -17,11 +17,19 @@ on a 12×12 luminance signature) and must not change at the end (0.0).
 Liveness has two clauses while the crossing is parked at its end and
 nothing is touched. The arriving document's footer clock must change in
 the sheet's pixels. And, with a CSS animation planted in the arriving
-document, a capture source must take at least 20 paints in a second. The
-clock alone cannot catch a capture that follows only DOM changes, because
-its text changes through React and that repaints the source anyway. The
-sheet cannot either: with `live: false` it still showed the animation, so
-only the paint count differs (about 60 a second live, 10 a second not).
+document, the arriving capture source must take at least 20 paints in a
+second. The count is that source's own `drawElementImage` calls, so
+another source's paints cannot satisfy it. The leaving source is live
+during the crossing and its clock makes it paint about ten times a second.
+With the arriving source set to `live: false`, both clauses fail: the
+clock stays put and the source takes 0 paints. A live source takes about 60.
+
+Screenshots pass `captureBeyondViewport: false`. With Puppeteer's default,
+each clipped screenshot makes Chrome fire `loadingdone` on
+`document.fonts`, and every capture source repaints for it (platform.md
+#38). The clock clause's first grab then repainted a source set to
+`live: false` before its second grab, so the clause passed on a stalled
+capture.
 
 Everything that reads the sheet's pixels at the end of the crossing
 parks at t = 0.999, one step of the scrub short of the landing, because
