@@ -7,6 +7,14 @@
 // `externalTexture` layout binding. Every external slot therefore re-imports in
 // the draw task and swaps cleanly to a render-pass-compatible fallback material
 // or a `2x2` transparent `VideoFrame` when a decoded frame is absent (`decisions.md #85`).
+// The `@group(1)` bind group is rebuilt only when an import returns a different
+// object or a 2D view changes. Chrome returns the same object while the video
+// frame is unchanged, and re-importing it makes a bind group that holds it valid
+// for the new task. Before this, every draw built a bind group: 6 per render for
+// 6 playing cards, against 2.5 new frames. A texture submitted in a later task
+// without a new import fails with "External texture used in a submit is not
+// active", even on a paused video, so imports cannot be skipped (M2 hardware
+// Chrome 159, 2026-12-01, `instruments/gpu-video-import-cadence`).
 //
 // Ownership: `@petepetrash/munari/gpu` (`dynamicTextures.ts` consumes this module).
 
@@ -314,6 +322,9 @@ export type ExternalDrawState =
   | { readonly mode: 'fallback' }
   | { readonly mode: 'skip' }
 
+const FALLBACK_DRAW: ExternalDrawState = { mode: 'fallback' }
+const SKIP_DRAW: ExternalDrawState = { mode: 'skip' }
+
 export interface ExternalDrawCoordinator {
   readonly beginPipelineDraw: () => ExternalDrawState
   readonly activeState: () => ExternalDrawState | null
@@ -336,6 +347,9 @@ export function createExternalDrawCoordinator(params: {
   let currentDraw: ExternalDrawState | null = null
   let drawFromPipeline = false
   let clearScheduled = false
+  let boundGroup1: ExternalDrawState | null = null
+  const boundResources: (GPUTextureView | GPUExternalTexture | null)[] = slots.map(() => null)
+  const drawResources: (GPUTextureView | GPUExternalTexture)[] = []
 
   const scheduleClearDraw = () => {
     if (clearScheduled) return
@@ -348,22 +362,30 @@ export function createExternalDrawCoordinator(params: {
   }
 
   const resolveExternalDraw = (): ExternalDrawState => {
-    const resources: (GPUTextureView | GPUExternalTexture)[] = []
-    for (const s of slots) {
+    let changed = false
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i]!
+      let resource: GPUTextureView | GPUExternalTexture
       if (isExternalTextureSlot(s)) {
         let ext = importExternalVideoTexture(device, s.getSource(renderer), s.colorSpace)
         if (!ext) {
-          if (fallbackMat) return { mode: 'fallback' }
+          if (fallbackMat) return FALLBACK_DRAW
           ext = importExternalVideoTexture(device, getFallbackVideoFrame(fallbackHolder), s.colorSpace)
         }
-        if (!ext) return { mode: 'skip' }
-        resources.push(ext)
+        if (!ext) return SKIP_DRAW
+        resource = ext
       } else {
-        resources.push(s.getView(renderer) ?? fallbackView)
+        resource = s.getView(renderer) ?? fallbackView
       }
+      if (resource !== boundResources[i]) changed = true
+      drawResources[i] = resource
     }
-    const entries = buildGroup1Entries(slots, samplers, resources, customBuffer)
-    return { mode: 'primary', group1: device.createBindGroup({ layout: group1Layout, entries }) }
+    if (changed || !boundGroup1) {
+      const entries = buildGroup1Entries(slots, samplers, drawResources, customBuffer)
+      boundGroup1 = { mode: 'primary', group1: device.createBindGroup({ layout: group1Layout, entries }) }
+      for (let i = 0; i < slots.length; i++) boundResources[i] = drawResources[i]!
+    }
+    return boundGroup1
   }
 
   return {
@@ -384,6 +406,9 @@ export function createExternalDrawCoordinator(params: {
     clear() {
       currentDraw = null
       drawFromPipeline = false
+      boundGroup1 = null
+      boundResources.fill(null)
+      drawResources.length = 0
     },
   }
 }

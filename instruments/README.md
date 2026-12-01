@@ -154,6 +154,13 @@ entries, the budget rule and the faults it was run against.
 `/gpu` external video bindings (decisions.md #85), local only. Its
 [guide](gpu-external-video/README.md) lists the checks.
 
+## gpu-video-import-cadence
+
+Per-frame cost of `/gpu` external video slots: imports, bind groups, CPU and
+GPU time, and the per-tap cost of sampling `texture_external` (decisions.md
+#85), local only. Its [guide](gpu-video-import-cadence/README.md) lists the
+measurements and the fault it runs.
+
 ## House rules
 
 - Scenes hang their live state on a `window.__<scene>` hook so a probe

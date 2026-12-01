@@ -23,6 +23,7 @@ function stubRenderer(options: StubRendererOptions = {}) {
   const pipelineCacheKeys: string[] = []
   const importedExternal: GPUExternalTextureDescriptor[] = []
   const disposeHandlers: (() => void)[] = []
+  const currentExternal = new Map<unknown, GPUExternalTexture>()
   let extSeq = 0
 
   const importExternalTexture = options.omitImportExternalTexture
@@ -32,8 +33,12 @@ function stubRenderer(options: StubRendererOptions = {}) {
         if (options.shouldThrowImport?.(desc)) {
           throw new Error('Synthetic importExternalTexture failure')
         }
+        const held = currentExternal.get(desc.source)
+        if (held) return held
         extSeq += 1
-        return asGpu<GPUExternalTexture>({ label: `ext-${extSeq}` })
+        const ext = asGpu<GPUExternalTexture>({ label: `ext-${extSeq}` })
+        currentExternal.set(desc.source, ext)
+        return ext
       }
 
   const devicePartial: Partial<GPUDevice> = {
@@ -128,6 +133,7 @@ function stubRenderer(options: StubRendererOptions = {}) {
     bindGroups,
     pipelineCacheKeys,
     importedExternal,
+    presentNewVideoFrames: () => currentExternal.clear(),
   }
 }
 
@@ -223,7 +229,7 @@ describe('dynamicTextures', () => {
     stub.renderer.dispose()
   })
 
-  it('imports external video sources fresh per draw and separates layout and pipeline cache keys by kind', async () => {
+  it('imports external video sources per draw, rebinds only when the import changes, and separates cache keys by kind', async () => {
     const stub = stubRenderer()
     const videoA = makeVideoDouble(2, 640, 360)
     const videoB = makeVideoDouble(4, 1280, 720)
@@ -258,13 +264,18 @@ describe('dynamicTextures', () => {
     expect(bg1.length).toBe(1)
     expect(stub.importedExternal).toEqual([{ source: videoA, colorSpace: 'srgb' }])
 
-    // Second draw re-imports the external texture even if the same HTMLVideoElement is active.
     const pipe2 = extMat.pipelineFor(true)
     expect(pipe2).not.toBeNull()
     const bg2 = extMat.extraBindGroups?.() ?? []
-    expect(bg2.length).toBe(1)
-    expect(bg2[0]).not.toBe(bg1[0])
+    expect(bg2).toEqual(bg1)
     expect(stub.importedExternal.length).toBe(2)
+
+    stub.presentNewVideoFrames()
+    extMat.pipelineFor(true)
+    const bg3 = extMat.extraBindGroups?.() ?? []
+    expect(bg3.length).toBe(1)
+    expect(bg3[0]).not.toBe(bg1[0])
+    expect(stub.importedExternal.length).toBe(3)
 
     // Out-of-band extraBindGroups() without pipelineFor() never binds stale or mismatched resources.
     expect(extMat.extraBindGroups?.()).toEqual([])
@@ -272,8 +283,9 @@ describe('dynamicTextures', () => {
     // Swapping to another HTMLVideoElement binds the new source in the next draw.
     currentVideo = videoB
     extMat.pipelineFor(true)
-    extMat.extraBindGroups?.()
-    expect(stub.importedExternal[2]).toEqual({ source: videoB, colorSpace: 'srgb' })
+    const bgB = extMat.extraBindGroups?.() ?? []
+    expect(stub.importedExternal[3]).toEqual({ source: videoB, colorSpace: 'srgb' })
+    expect(bgB[0]).not.toBe(bg3[0])
 
     extMat.dispose()
     texMat.dispose()
