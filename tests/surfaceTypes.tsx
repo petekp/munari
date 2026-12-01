@@ -12,6 +12,13 @@ import { FrameSurface, type FrameSource, type PresentationRequirement } from '@p
 import {
   Surface as GpuSurface,
   SurfaceCanvas as GpuSurfaceCanvas,
+  createDynamicManifestDriver,
+  importExternalVideoTexture,
+  unlitSurfaceManifest,
+  type CreateDynamicManifestDriverOptions,
+  type DynamicExternalTextureSlot,
+  type DynamicTexture2DSlot,
+  type DynamicTextureSlot,
   type SurfaceLiveFallback,
   type SurfaceSoftwareRendering,
 } from '@petepetrash/munari/gpu'
@@ -230,3 +237,26 @@ const softwareRendering: SurfaceSoftwareRendering = 'allow'
 </GpuSurfaceCanvas>
 // @ts-expect-error SceneSurface has no page presentation for liveFallback.
 ;<SceneSurface.HTML size={[100, 80]} live liveFallback="page"><div /></SceneSurface.HTML>
+
+declare const videoEl: HTMLVideoElement
+declare const gpuDevice: GPUDevice
+const tex2dSlot: DynamicTexture2DSlot = { textureBinding: 1, samplerBinding: 2, getView: () => null }
+const extVideoSlot: DynamicExternalTextureSlot = {
+  kind: 'external-texture',
+  textureBinding: 5,
+  colorSpace: 'srgb',
+  getSource: () => videoEl,
+}
+const gpuSlots: readonly DynamicTextureSlot[] = [tex2dSlot, extVideoSlot]
+const extOpts: CreateDynamicManifestDriverOptions<Record<string, never>> = {
+  fallback: unlitSurfaceManifest,
+}
+void createDynamicManifestDriver(unlitSurfaceManifest, gpuSlots, extOpts)
+void importExternalVideoTexture(gpuDevice, videoEl, 'srgb')
+// @ts-expect-error External video slots read sources via getSource, not 2D getView.
+const badExtSlot: DynamicExternalTextureSlot = { kind: 'external-texture', textureBinding: 5, getView: () => null }
+// @ts-expect-error External video slots use textureSampleBaseClampToEdge and do not accept mipmapFilter.
+const badExtMip: DynamicExternalTextureSlot = { kind: 'external-texture', textureBinding: 5, mipmapFilter: 'linear', getSource: () => videoEl }
+// @ts-expect-error Ordinary 2D texture slots read views via getView, not getSource.
+const bad2dSlot: DynamicTexture2DSlot = { textureBinding: 5, getSource: () => videoEl }
+void [badExtSlot, badExtMip, bad2dSlot]

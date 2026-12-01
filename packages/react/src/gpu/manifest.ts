@@ -354,6 +354,36 @@ export function createManifestMaterial<TValues>(
   }
 }
 
+export type ManifestMetaSource = Pick<MaterialManifest<never>, 'sampleViewFormat' | 'needsBackdrop' | 'attributes'>
+
+export interface ManifestDriverMeta {
+  readonly sampleViewFormat: 'rgba8unorm-srgb' | 'rgba8unorm'
+  readonly needsBackdrop: boolean
+  readonly attributesKey: string
+}
+
+const manifestDriverMetaMap = new WeakMap<GpuMaterialFactory, ManifestDriverMeta>()
+
+export function manifestDriverMeta(manifest: ManifestMetaSource): ManifestDriverMeta {
+  return {
+    sampleViewFormat: manifest.sampleViewFormat ?? 'rgba8unorm-srgb',
+    needsBackdrop: Boolean(manifest.needsBackdrop),
+    attributesKey: manifest.attributes.map((a) => `${a.location}:${a.format}:${a.stride}`).join(','),
+  }
+}
+
+export function registerManifestDriverMeta<TValues>(
+  driver: ManifestDriver<TValues>,
+  manifest: MaterialManifest<TValues>,
+): ManifestDriver<TValues> {
+  manifestDriverMetaMap.set(driver.factory, manifestDriverMeta(manifest))
+  return driver
+}
+
+export function getManifestDriverMeta(factory: GpuMaterialFactory): ManifestDriverMeta | undefined {
+  return manifestDriverMetaMap.get(factory)
+}
+
 export function createManifestDriver<TValues>(
   manifest: MaterialManifest<TValues>,
 ): ManifestDriver<TValues> {
@@ -366,10 +396,13 @@ export function createManifestDriver<TValues>(
       return mat
     },
   }
-  return {
-    factory,
-    writeUniforms(material, values) {
-      writers.get(material)?.(values)
+  return registerManifestDriverMeta(
+    {
+      factory,
+      writeUniforms(material, values) {
+        writers.get(material)?.(values)
+      },
     },
-  }
+    manifest,
+  )
 }

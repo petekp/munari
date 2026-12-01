@@ -1,15 +1,36 @@
 // Lazy dynamic GPU texture seam for `@petepetrash/munari/gpu` — binds extra
-// DOM captures and procedural byte textures at `@group(1)` with zero eager cost.
+// DOM captures, procedural byte textures, and external video inputs at `@group(1)`
+// with zero eager cost.
 //
 // The law: imported only by pages that pass extra textures, never by `Surface` or
 // `SurfaceCanvas` (`instruments/payload/budgets.json` stays unchanged). Missing
-// views fall back to a per-device `1x1` dark pixel so frame-0 pipelines never fail.
+// 2D views fall back to a per-device `1x1` dark pixel; external video slots
+// re-import per draw task and swap to a render-pass-compatible fallback material
+// or transparent `2x2` `VideoFrame` when unready (`decisions.md #85`).
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { captureAvailable, createDomTextureSource, type DomTextureSource } from '@munari/core'
+import {
+  assertCompatibleFallbackMaterial,
+  buildGroup1Entries,
+  createExternalDrawCoordinator,
+  getDynamicCache,
+  getOrCreateGroup1Layout,
+  getOrCreateSampler,
+  importExternalVideoTexture,
+  isExternalTextureSlot,
+  resolveFallbackDriver,
+  slotSignature,
+  type CreateDynamicManifestDriverOptions,
+  type DynamicExternalTextureSlot,
+  type DynamicManifestFallback,
+  type DynamicTexture2DSlot,
+  type DynamicTextureSlot,
+  type ExternalVideoSource,
+} from './externalTexture'
 import {
   FRAME_UNIFORM_BYTES,
   GPU_BUFFER_USAGE,
@@ -20,122 +41,52 @@ import {
   type GpuRenderer,
   type GpuSurfaceTexture,
 } from './gpuGeometry'
-import type { ManifestDriver, MaterialManifest } from './manifest'
+import {
+  manifestDriverMeta,
+  registerManifestDriverMeta,
+  type ManifestDriver,
+  type MaterialManifest,
+} from './manifest'
 import { dockSourceHost, useCaptureRoot, useIsoLayoutEffect } from './surfaceDom'
 
-const GPU_SHADER_STAGE_VF = 0x3
+export {
+  importExternalVideoTexture,
+  type CreateDynamicManifestDriverOptions,
+  type DynamicExternalTextureSlot,
+  type DynamicManifestFallback,
+  type DynamicTexture2DSlot,
+  type DynamicTextureSlot,
+  type ExternalVideoSource,
+}
+
 const GPU_COLOR_WRITE_ALL = 0xf
 
-export interface DynamicTextureSlot {
-  readonly textureBinding: number
-  readonly samplerBinding?: number
-  readonly filter?: 'linear' | 'nearest'
-  readonly mipmapFilter?: 'linear' | 'nearest'
-  readonly addressMode?: 'clamp-to-edge' | 'repeat' | 'mirror-repeat'
-  readonly getView: (renderer: GpuRenderer) => GPUTextureView | null
-}
-
-interface DeviceDynamicCache {
-  readonly layouts: Map<string, GPUBindGroupLayout>
-  readonly samplers: Map<string, GPUSampler>
-  readonly fallbackTex: GPUTexture
-  readonly fallbackView: GPUTextureView
-}
-
-const deviceDynamicCaches = new WeakMap<GPUDevice, DeviceDynamicCache>()
-
-function getDynamicCache(renderer: GpuRenderer): DeviceDynamicCache {
-  let cache = deviceDynamicCaches.get(renderer.device)
-  if (!cache) {
-    const fallbackTex = renderer.device.createTexture({
-      size: [1, 1],
-      format: 'rgba8unorm',
-      usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST,
-    })
-    renderer.device.queue.writeTexture(
-      { texture: fallbackTex },
-      new Uint8Array([18, 20, 24, 255]),
-      { bytesPerRow: 4, rowsPerImage: 1 },
-      [1, 1],
-    )
-    cache = {
-      layouts: new Map(),
-      samplers: new Map(),
-      fallbackTex,
-      fallbackView: fallbackTex.createView(),
-    }
-    const target = cache
-    renderer.onDispose(() => {
-      target.fallbackTex.destroy()
-      target.layouts.clear()
-      target.samplers.clear()
-      deviceDynamicCaches.delete(renderer.device)
-    })
-    deviceDynamicCaches.set(renderer.device, cache)
-  }
-  return cache
-}
-
-function getOrCreateGroup1Layout(
-  renderer: GpuRenderer,
-  cache: DeviceDynamicCache,
-  hasUniforms: boolean,
-  slots: readonly DynamicTextureSlot[],
-): GPUBindGroupLayout {
-  const key = `${hasUniforms}|${slots.map((s) => `${s.textureBinding}:${s.samplerBinding ?? ''}`).join(',')}`
-  let layout = cache.layouts.get(key)
-  if (!layout) {
-    const entries: GPUBindGroupLayoutEntry[] = []
-    if (hasUniforms) {
-      entries.push({ binding: 0, visibility: GPU_SHADER_STAGE_VF, buffer: { type: 'uniform', hasDynamicOffset: false } })
-    }
-    for (const s of slots) {
-      if (s.samplerBinding !== undefined) {
-        entries.push({ binding: s.samplerBinding, visibility: GPU_SHADER_STAGE_VF, sampler: { type: 'filtering' } })
-      }
-      entries.push({
-        binding: s.textureBinding,
-        visibility: GPU_SHADER_STAGE_VF,
-        texture: { sampleType: 'float', viewDimension: '2d' },
-      })
-    }
-    layout = renderer.device.createBindGroupLayout({ entries })
-    cache.layouts.set(key, layout)
-  }
-  return layout
-}
-
-function getOrCreateSampler(renderer: GpuRenderer, cache: DeviceDynamicCache, slot: DynamicTextureSlot): GPUSampler {
-  const filter = slot.filter ?? 'linear'
-  const mipmapFilter = slot.mipmapFilter ?? 'linear'
-  const addr = slot.addressMode ?? 'clamp-to-edge'
-  const key = `${filter}|${mipmapFilter}|${addr}`
-  let sampler = cache.samplers.get(key)
-  if (!sampler) {
-    sampler = renderer.device.createSampler({
-      magFilter: filter,
-      minFilter: filter,
-      mipmapFilter,
-      addressModeU: addr,
-      addressModeV: addr,
-    })
-    cache.samplers.set(key, sampler)
-  }
-  return sampler
-}
-
-/** Builds a dynamic `@group(1)` ManifestDriver that rebinds external views whenever they update. */
+/** Builds a dynamic `@group(1)` ManifestDriver that rebinds runtime views and per-draw external video snapshots. */
 export function createDynamicManifestDriver<TValues>(
   manifest: MaterialManifest<TValues>,
   slots: readonly DynamicTextureSlot[],
+  options?: CreateDynamicManifestDriverOptions<TValues>,
 ): ManifestDriver<TValues> {
   const writers = new WeakMap<GpuMaterial, (values: TValues) => void>()
+  const hasExternalSlots = slots.some(isExternalTextureSlot)
+  const fallbackDriver = resolveFallbackDriver(manifest, hasExternalSlots, options?.fallback)
+  const primaryMeta = manifestDriverMeta(manifest)
 
   const factory: GpuMaterialFactory = {
     sampleViewFormat: manifest.sampleViewFormat,
     create(renderer) {
       const { device, format } = renderer
       const dynCache = getDynamicCache(renderer)
+      const fallbackMat = fallbackDriver ? fallbackDriver.factory.create(renderer) : null
+      const extraLocations = manifest.attributes.filter((attr) => attr.location >= 2).map((attr) => attr.location)
+      if (fallbackMat && fallbackDriver) {
+        try {
+          assertCompatibleFallbackMaterial(manifest.name, primaryMeta, fallbackDriver, fallbackMat, extraLocations)
+        } catch (err) {
+          fallbackMat.dispose()
+          throw err
+        }
+      }
       const customSpec = manifest.customUniforms
       const bufSize = customSpec ? Math.max(16, Math.ceil(customSpec.byteSize / 16) * 16) : 0
       const staging = bufSize > 0 ? new ArrayBuffer(bufSize) : null
@@ -162,9 +113,8 @@ export function createDynamicManifestDriver<TValues>(
         arrayStride: attr.stride,
         attributes: [{ shaderLocation: attr.location, offset: 0, format: attr.format }],
       }))
-      const extraLocations = manifest.attributes.filter((attr) => attr.location >= 2).map((attr) => attr.location)
-      const slotKey = slots.map((s) => `${s.textureBinding}:${s.samplerBinding ?? ''}`).join(';')
-      const attrKey = manifest.attributes.map((a) => `${a.location}:${a.format}:${a.stride}`).join(',')
+      const slotKey = slots.map(slotSignature).join(';')
+      const attrKey = primaryMeta.attributesKey
       const cacheKey = `dyn|${manifest.name}|${manifest.vertexEntry ?? ''}|${manifest.fragmentEntry ?? ''}|${manifest.cullMode}|${String(manifest.depthWrite)}|${String(manifest.depthTest)}|${Boolean(customBuffer)}|${slotKey}|${Boolean(manifest.needsBackdrop)}|${attrKey}|${format}|${manifest.wgsl}`
 
       let colorPipe: GPURenderPipeline | null = null
@@ -177,6 +127,18 @@ export function createDynamicManifestDriver<TValues>(
       let cachedBindGroup: GPUBindGroup | null = null
       let cachedGroup1: GPUBindGroup | null = null
       const lastViews: (GPUTextureView | null)[] = slots.map(() => null)
+      const extCoordinator = hasExternalSlots
+        ? createExternalDrawCoordinator({
+            renderer,
+            slots,
+            samplers,
+            group1Layout,
+            customBuffer,
+            fallbackView: dynCache.fallbackView,
+            fallbackHolder: dynCache,
+            fallbackMat,
+          })
+        : null
 
       const pipePromise = renderer.getOrCreatePipelines(cacheKey, async () => {
         const module = device.createShaderModule({ label: `${manifest.name}-dyn-shader`, code: manifest.wgsl })
@@ -217,10 +179,13 @@ export function createDynamicManifestDriver<TValues>(
         return { color, warm }
       })
 
+      const baseReady = manifest.needsBackdrop
+        ? Promise.all([pipePromise, renderer.prepareBackdropBlur()]).then(([pipes]) => pipes)
+        : pipePromise
       const ready = (
-        manifest.needsBackdrop
-          ? Promise.all([pipePromise, renderer.prepareBackdropBlur()]).then(([pipes]) => pipes)
-          : pipePromise
+        fallbackMat
+          ? Promise.all([baseReady, fallbackMat.ready]).then(([pipes]) => pipes)
+          : baseReady
       ).then((pipes) => {
         if (disposed) return
         colorPipe = pipes.color
@@ -228,39 +193,32 @@ export function createDynamicManifestDriver<TValues>(
         built = true
       })
 
-      const extraBindGroups = () => {
+      const extraBindGroups2D = () => {
         let changed = cachedGroup1 === null
         const resolved = slots.map((s, i) => {
-          const v = s.getView(renderer) ?? dynCache.fallbackView
+          const v = isExternalTextureSlot(s) ? dynCache.fallbackView : (s.getView(renderer) ?? dynCache.fallbackView)
           if (v !== lastViews[i]) changed = true
           return v
         })
         if (changed) {
-          const entries: GPUBindGroupEntry[] = []
-          if (customBuffer) entries.push({ binding: 0, resource: { buffer: customBuffer } })
-          for (let i = 0; i < slots.length; i++) {
-            const s = slots[i]!
-            const samp = samplers[i]
-            if (s.samplerBinding !== undefined && samp) {
-              entries.push({ binding: s.samplerBinding, resource: samp })
-            }
-            entries.push({ binding: s.textureBinding, resource: resolved[i]! })
-            lastViews[i] = resolved[i]!
-          }
+          const entries = buildGroup1Entries(slots, samplers, resolved, customBuffer)
+          for (let i = 0; i < slots.length; i++) lastViews[i] = resolved[i]!
           cachedGroup1 = device.createBindGroup({ layout: group1Layout, entries })
         }
         return cachedGroup1 ? [cachedGroup1] : []
       }
 
       const writeUniformValues = (values: TValues) => {
-        if (!customSpec || !staging || !stagingView || !customBuffer) return
-        customSpec.pack(values, stagingView, 0)
-        device.queue.writeBuffer(customBuffer, 0, staging)
+        if (customSpec && staging && stagingView && customBuffer) {
+          customSpec.pack(values, stagingView, 0)
+          device.queue.writeBuffer(customBuffer, 0, staging)
+        }
+        if (fallbackMat && fallbackDriver) fallbackDriver.writeUniforms(fallbackMat, values)
       }
 
       const mat: GpuMaterial & { setUniforms(values: TValues): void } = {
         ready,
-        isReady: () => built,
+        isReady: () => built && (!fallbackMat || fallbackMat.isReady()),
         usesDynamicFrameOffset: true,
         needsBackdrop: Boolean(manifest.needsBackdrop),
         extraLocations,
@@ -268,6 +226,9 @@ export function createDynamicManifestDriver<TValues>(
         writeCustomUniforms() {},
         updateFrameUniforms() {},
         ensureBindGroup(view, sampler) {
+          if (extCoordinator?.activeState()?.mode === 'fallback') {
+            return fallbackMat?.ensureBindGroup(view, sampler) ?? null
+          }
           if (!colorPipe) return null
           const frameBuf = renderer.frameUniformBuffer
           if (cachedBindGroup && cachedView === view && cachedSampler === sampler && cachedFrameBuffer === frameBuf) {
@@ -286,13 +247,21 @@ export function createDynamicManifestDriver<TValues>(
           })
           return cachedBindGroup
         },
-        extraBindGroups,
-        pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
+        extraBindGroups: () => (extCoordinator ? extCoordinator.consumeExtraBindGroups() : extraBindGroups2D()),
+        pipelineFor(colorWrite) {
+          if (!extCoordinator) return colorWrite ? colorPipe : warmPipe
+          const state = extCoordinator.beginPipelineDraw()
+          if (state.mode === 'fallback') return fallbackMat?.pipelineFor(colorWrite) ?? null
+          if (state.mode === 'skip') return null
+          return colorWrite ? colorPipe : warmPipe
+        },
         dispose() {
           disposed = true
           customBuffer?.destroy()
+          fallbackMat?.dispose()
           cachedBindGroup = null
           cachedGroup1 = null
+          extCoordinator?.clear()
         },
       }
       writers.set(mat, writeUniformValues)
@@ -300,12 +269,15 @@ export function createDynamicManifestDriver<TValues>(
     },
   }
 
-  return {
-    factory,
-    writeUniforms(material, values) {
-      writers.get(material)?.(values)
+  return registerManifestDriverMeta(
+    {
+      factory,
+      writeUniforms(material, values) {
+        writers.get(material)?.(values)
+      },
     },
-  }
+    manifest,
+  )
 }
 
 export interface GpuDomTextureHandle {

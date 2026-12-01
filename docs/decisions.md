@@ -102,4 +102,5 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="82"></a>[#82](decisions/surface.md#82) | `<Loading>` reports when a scene is complete, and time is only a notice |
 | <a id="83"></a>[#83](decisions/capture.md#83) | `quality` scales the native pixel ratio, and `dpr` clamps after it |
 | <a id="84"></a>[#84](decisions/project.md#84) | `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI |
+| <a id="85"></a>[#85](decisions/project.md#85) | Per-draw external video bindings (`importExternalTexture`) in `/gpu` |
 | <a id="86"></a>[#86](decisions/surface.md#86) | The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident |
