@@ -180,7 +180,7 @@ try {
     // frame at the press, it is the shortest fault the coverage rule claims
     // to catch, so each run proves its own recorder before judging a restore.
     const { x, y, width, height } = setup.desk
-    const picture = await page.screenshot({ clip: { x, y, width, height }, encoding: 'base64' })
+    const picture = await page.screenshot({ clip: { x, y, width, height }, captureBeyondViewport: false, encoding: 'base64' })
     await page.evaluate(async ({ picture, desk }) => {
       const image = new Image()
       image.src = `data:image/png;base64,${picture}`

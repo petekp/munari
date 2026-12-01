@@ -29,7 +29,7 @@ try{
   return {x:Math.round(a.x),y:Math.round(a.y),width:Math.round(b.x-a.x),height:Math.round(b.y-a.y)}
  })
  assert.deepEqual([box.width,box.height],[240,80])
- const mesh=await page.screenshot({clip:box,encoding:'base64'})
+ const mesh=await page.screenshot({clip:box,captureBeyondViewport:false,encoding:'base64'})
  await page.evaluate(box=>{
   const source=document.querySelector('[data-scene-label]'),reference=source.cloneNode(true),style=getComputedStyle(source)
   reference.removeAttribute('data-scene-label')
@@ -37,7 +37,7 @@ try{
   document.body.append(reference)
   window.__pointerMeshes.renderer.gl.domElement.style.visibility='hidden'
  },box)
- const native=await page.screenshot({clip:box,encoding:'base64'})
+ const native=await page.screenshot({clip:box,captureBeyondViewport:false,encoding:'base64'})
  const result={...await textureClarity(page,native,mesh),box,dpr:await page.evaluate(()=>devicePixelRatio),browser:await browser.version()}
  await writeFile(path.join(output,'native.png'),Buffer.from(native,'base64'));await writeFile(path.join(output,'mesh.png'),Buffer.from(mesh,'base64'))
  await writeFile(path.join(output,'results.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result))

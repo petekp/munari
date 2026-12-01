@@ -57,7 +57,7 @@ try{
   const parent={x:0,y:0}
   const word=await frame.$eval('.light-headline-shaders',element=>element.getBoundingClientRect().toJSON())
   const clip={x:Math.floor(parent.x+word.x-6),y:Math.floor(parent.y+word.y-6),width:Math.ceil(word.width+12),height:Math.ceil(word.height+12)}
-  const shot=()=>page.screenshot({clip,encoding:'base64'})
+  const shot=()=>page.screenshot({clip,captureBeyondViewport:false,encoding:'base64'})
   const coloured=await shot()
   await frame.evaluate(()=>{window.__headline.values.testBlack.value=1;window.__headline.redraw()});await frames(frame)
   const black=await shot()

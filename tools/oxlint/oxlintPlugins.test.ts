@@ -117,6 +117,26 @@ describe('anti-slop plugin (confirmed contracts)', () => {
   })
 })
 
+describe('instrument-capture plugin (confirmed contracts)', () => {
+  it('rejects clipped screenshots that keep captureBeyondViewport on and accepts the explicit false', () => {
+    const diagnostics = lintSnippet(
+      'capture.mjs',
+      [
+        'export async function grab(page, clip, options) {',
+        '  const implicit = await page.screenshot({ clip, encoding: "base64" })',
+        '  const enabled = await page.screenshot({ clip, captureBeyondViewport: true })',
+        '  const spread = await page.screenshot({ ...options, clip })',
+        '  const clean = await page.screenshot({ clip, captureBeyondViewport: false })',
+        '  const unclipped = await page.screenshot({ encoding: "base64" })',
+        '  return [implicit, enabled, spread, clean, unclipped]',
+        '}',
+      ].join('\n'),
+    )
+    const codes = diagnostics.map((d) => d.code)
+    expect(codes).toEqual(Array(3).fill('instrument-capture(no-clipped-screenshot-beyond-viewport)'))
+  })
+})
+
 describe('no-tautological-absence (confirmed contracts)', () => {
   it('flags lone absence assertions for vanished instructional copy and allows live or state-flipping copy', () => {
     expect(isInstructionalCopyNeedle('Return to page now', 'Return to page now')).toBe(true)

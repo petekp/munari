@@ -118,6 +118,7 @@ async function checkFinishDemo(browser, baseUrl) {
     const lacquerShot = await page.screenshot({
       encoding: 'base64',
       clip: { x: Math.round(lacquerPt.x), y: Math.round(lacquerPt.y), width: 1, height: 1 },
+      captureBeyondViewport: false,
     })
     const lacquerSample = await page.evaluate((b64) => {
       return new Promise((resolve) => {

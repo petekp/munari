@@ -8,6 +8,7 @@ import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import {pixels} from './pixels.mjs'
 
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/regressions')
 await mkdir(output,{recursive:true})
@@ -27,56 +28,12 @@ const results=[]
 // Chrome's native and captured raster edges differ under nonuniform scale.
 // Pixels check clipping; a separate box comparison checks placement.
 const POSITION_BUDGET_PX=0.25
-// Summed |ΔRGB| above which a pixel counts as different, and the fewest
-// counted pixels a row or column needs before its fraction is read.
-const STRONG_DIFFERENCE=64
-const MIN_LINE_PIXELS=8
 const frameWait=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
 const pause=(page,ms)=>page.evaluate(ms=>new Promise(resolve=>setTimeout(resolve,ms)),ms)
 const read=page=>page.evaluate(()=>{
   const p=window.__apiRegression
   return {frames:p.frames,revisions:p.revisions,pixels:p.pixels,capture:p.capture(),status:p.status,errors:p.errors,mounts:p.mounts}
 })
-// Compare native vs preparation shots: `mean` is mean |ΔRGB| (0-255);
-// `worstLine` is peak strong-delta row/col share outside `exclude`.
-//
-// Background outside a clip dilutes a line's score, so this metric alone
-// cannot establish placement. The native and riding boxes are compared too.
-async function pixels(page,native,preparing,exclude=[],cssWidth=0){
-  return page.evaluate(async({native,preparing,exclude,cssWidth,strong,minLine})=>{
-    const decode=async data=>{const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'})),canvas=new OffscreenCanvas(bitmap.width,bitmap.height),ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);const size=[bitmap.width,bitmap.height];bitmap.close();return {data:ctx.getImageData(0,0,canvas.width,canvas.height).data,size}}
-    const a=await decode(native),b=await decode(preparing)
-    if(a.data.length!==b.data.length)throw new Error('The comparison viewport changed')
-    const [width,height]=a.size,k=cssWidth?width/cssWidth:1
-    const skip=exclude.map(r=>[Math.floor(r.x*k),Math.floor(r.y*k),Math.ceil((r.x+r.width)*k),Math.ceil((r.y+r.height)*k)])
-    const rows=Array.from({length:height},()=>[0,0]),cols=Array.from({length:width},()=>[0,0])
-    const edge=new Uint8Array(width*height)
-    const contrast=(i,j)=>Math.abs(a.data[i]-a.data[j])+Math.abs(a.data[i+1]-a.data[j+1])+Math.abs(a.data[i+2]-a.data[j+2])
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      const at=y*width+x,i=at*4
-      if(x>0&&contrast(i,i-4)>strong){edge[at]=1;edge[at-1]=1}
-      if(y>0&&contrast(i,i-width*4)>strong){edge[at]=1;edge[at-width]=1}
-    }
-    const nearEdge=(x,y)=>{
-      if(x<1||y<1||x>=width-1||y>=height-1)return true
-      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(edge[(y+dy)*width+x+dx])return true
-      return false
-    }
-    let error=0,unexpectedPixels=0,referenceFillPixels=0
-    for(let i=0;i<a.data.length;i+=4){
-      let d=0;for(let c=0;c<4;c++)error+=Math.abs(a.data[i+c]-b.data[i+c])
-      const x=(i/4)%width,y=Math.floor(i/4/width)
-      if(skip.some(([x0,y0,x1,y1])=>x>=x0&&x<x1&&y>=y0&&y<y1))continue
-      for(let c=0;c<3;c++)d+=Math.abs(a.data[i+c]-b.data[i+c])
-      const hit=d>strong?1:0
-      if(Math.abs(a.data[i]-230)+Math.abs(a.data[i+1]-20)+Math.abs(a.data[i+2]-20)<strong)referenceFillPixels++
-      if(hit&&!nearEdge(x,y))unexpectedPixels++
-      rows[y][0]+=hit;rows[y][1]++;cols[x][0]+=hit;cols[x][1]++
-    }
-    const worst=lines=>lines.reduce((m,[hits,n])=>n>=minLine?Math.max(m,hits/n):m,0)
-    return {mean:error/a.data.length,worstLine:Math.max(worst(rows),worst(cols)),unexpectedPixels,referenceFillPixels}
-  },{native,preparing,exclude,cssWidth,strong:STRONG_DIFFERENCE,minLine:MIN_LINE_PIXELS})
-}
 // The fixture's dock crashes Chrome 153–157's renderer unless the library docks
 // with insertBefore (platform.md #35). On the site it crashed on loads after
 // the first in one browser, so each load is a new tab of the same browser. A
@@ -231,12 +188,19 @@ async function check(page,kind,enhanced){
     // natively and 2 full rows in the capture. Controls are left out,
     // with their focus ring; the source's fill, edges and clip still count.
     const controls=await page.$eval('#clipped-source',(node,clip)=>[...node.querySelectorAll('button,input,select,textarea')].map(el=>{const r=el.getBoundingClientRect(),ring=4;return {x:r.x-clip.x-ring,y:r.y-clip.y-ring,width:r.width+ring*2,height:r.height+ring*2}}),clip)
-    const native=await page.screenshot({clip,encoding:'base64'})
+    // A source that is not live takes no paint for a DOM change while its host is
+    // hidden (decisions.md #64). A swatch added now, after the focus paint, is
+    // in the native shot and is in the capture only if preparation brings the
+    // picture up to date. Without it the page and the picture never differ, so
+    // a picture that stopped following would still match.
+    await page.$eval('#clipped-source',node=>{const swatch=document.createElement('div');swatch.style.cssText='position:absolute;left:100px;top:60px;width:50px;height:40px;background:rgb(20,20,230)';node.append(swatch)})
+    await frameWait(page)
+    const native=await page.screenshot({clip,captureBeyondViewport:false,encoding:'base64'})
     if(kind==='clip-dynamic'){await page.evaluate(()=>window.__apiRegression.setClipHeight(180));await frameWait(page)}
     await page.evaluate(()=>window.__apiRegression.request(true))
     await page.waitForFunction(()=>window.__apiRegression.status?.isTransitioning&&document.getElementById('clipped-source').closest('canvas'))
     if(kind==='clip-dynamic'){await page.evaluate(()=>window.__apiRegression.setClipHeight(150));await frameWait(page)}
-    const preparing=await page.screenshot({clip,encoding:'base64'})
+    const preparing=await page.screenshot({clip,captureBeyondViewport:false,encoding:'base64'})
     // Preparation aligns its texel footprint to the device grid (decision #44).
     // The native box supplies the independent center and requested size.
     const expectedBox=await page.evaluate(native=>{
@@ -265,7 +229,7 @@ async function check(page,kind,enhanced){
         return previous
       })
       try{
-        const faulty=await page.screenshot({clip,encoding:'base64'})
+        const faulty=await page.screenshot({clip,captureBeyondViewport:false,encoding:'base64'})
         squareClipControl=await pixels(page,native,faulty,controls,clip.width)
         assert.ok(squareClipControl.unexpectedPixels>0,'Rounded clipping check accepted a rectangular clip')
         await writeFile(path.join(output,`${kind}-square-control.png`),Buffer.from(faulty,'base64'))

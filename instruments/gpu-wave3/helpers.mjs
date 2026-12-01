@@ -108,6 +108,7 @@ export async function sampleSlotTargetInsetRgb(page, slotIndex, cardSelector, ta
   assert.ok(box && box.width > 12 && box.height > 8, `Missing box for ${targetSelector} in slot ${slotIndex}`)
   const png = await page.screenshot({
     clip: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height) },
+    captureBeyondViewport: false,
   })
   const base64 = Buffer.from(png).toString('base64')
   return page.evaluate(async (b64) => {

@@ -128,7 +128,7 @@ async function runMode(browser, baseUrl, mode, query) {
 
   // Measure resting baselines from live page screenshot.
   const sampleClipLuma = async (rect) => {
-    const b64 = await page.screenshot({ encoding: 'base64', clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h } })
+    const b64 = await page.screenshot({ encoding: 'base64', clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h }, captureBeyondViewport: false })
     return page.evaluate(async (img64) => {
       const img = new Image()
       img.src = `data:image/png;base64,${img64}`

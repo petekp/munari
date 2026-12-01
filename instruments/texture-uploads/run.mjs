@@ -119,7 +119,7 @@ try {
 
   // The mean color of a 10x10 CSS pixel block at the middle of the mesh.
   const centerColor = async (page) => {
-    const png = await page.screenshot({ encoding: 'base64', clip: { x: 295, y: 195, width: 10, height: 10 } })
+    const png = await page.screenshot({ encoding: 'base64', clip: { x: 295, y: 195, width: 10, height: 10 }, captureBeyondViewport: false })
     return reader.evaluate(async (data) => {
       const image = new Image()
       image.src = `data:image/png;base64,${data}`

@@ -61,7 +61,7 @@ async function openPage(browser, url) {
 }
 
 async function countNonBackgroundPixels(page, rect) {
-  const b64 = await page.screenshot({ encoding: 'base64', clip: rect })
+  const b64 = await page.screenshot({ encoding: 'base64', clip: rect, captureBeyondViewport: false })
   return page.evaluate(async (imgB64) => {
     const img = new Image()
     img.src = `data:image/png;base64,${imgB64}`
