@@ -81,17 +81,25 @@ describe('the page frames a recording needs between two named page frames', () =
 })
 
 describe('a recording begins at its first image that shows its own clock', () => {
-  const trimmed = (rows: [number, number | null][]) => frames(rows).slice(leadingLeftoverCount(rows.map(([, shown]) => shown)))
+  const dropLeftovers = <T extends { pageFrame: number | null }>(rows: T[]) => rows.slice(leadingLeftoverCount(rows.map((row) => row.pageFrame)))
 
-  it('lets leading leftovers inside the interval pass once they are dropped', () => {
-    const rows: [number, number | null][] = [[-40, null], [-25, null], [-8, null], [8, 1], [24, 2], [40, 3]]
-    expect(() => requirePageFrameCoverage(frames(rows), 0, 30)).toThrow('no readable page frame')
-    expect(() => requirePageFrameCoverage(trimmed(rows), 0, 30)).not.toThrow()
+  it('lets a span chosen by image order ignore leading leftovers', () => {
+    const shown = [null, null, 1, 2, 3, 4]
+    expect(() => requireConsecutivePageFrames(shown)).toThrow('no readable page frame')
+    expect(() => requireConsecutivePageFrames(shown.slice(leadingLeftoverCount(shown)))).not.toThrow()
+  })
+
+  it('reports an interval that starts among leftovers as missing evidence, not a broken instrument', () => {
+    const rows = frames([[5, null], [15, null], [40, 1], [56, 2], [72, 3]])
+    expect(() => requirePageFrameCoverage(rows, 20, 60)).toThrow('no readable page frame')
+    expect(() => requirePageFrameCoverage(dropLeftovers(rows), 20, 60)).toThrow(IncompleteScreencastError)
   })
 
   it('still refuses an unreadable image between readable ones', () => {
-    const rows: [number, number | null][] = [[-40, null], [-8, 1], [8, null], [24, 3], [40, 4]]
-    expect(() => requirePageFrameCoverage(trimmed(rows), -10, 30)).toThrow('no readable page frame')
+    const rows = frames([[-40, null], [-8, 1], [8, null], [24, 3], [40, 4]])
+    const unreadable = () => requirePageFrameCoverage(dropLeftovers(rows), 0, 30)
+    expect(unreadable).toThrow('no readable page frame')
+    expect(unreadable).not.toThrow(IncompleteScreencastError)
   })
 
   it('drops nothing when the first image is readable', () => {
