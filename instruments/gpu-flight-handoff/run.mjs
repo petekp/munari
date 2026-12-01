@@ -180,6 +180,7 @@ async function runMode(browser, baseUrl, mode, query) {
   await recLift.start()
   await page.evaluate(installPresenterLog)
   await page.waitForFunction(() => window.__flightPresenters.first('page') !== null, { timeout: 10_000 })
+  const pressFrame = await page.evaluate(() => window.__screencastClock.current())
   await page.mouse.down()
   await page.waitForFunction(() => window.__flightPresenters.first('canvas') !== null, { timeout: 10_000 })
   const firstCanvasFrame = await page.evaluate(() => window.__flightPresenters.first('canvas'))
@@ -205,7 +206,7 @@ async function runMode(browser, baseUrl, mode, query) {
   })
   await recLift.dispose()
   const liftFrames = liftScore.rows.map((r) => ({ ...r.value, pageFrame: r.pageFrame }))
-  const liftVerdict = verifyLiftoffSwap(liftFrames, liftPresenters, baseCardLuma, baseShadowLuma)
+  const liftVerdict = verifyLiftoffSwap(liftFrames, liftPresenters, pressFrame, baseCardLuma, baseShadowLuma)
   reportSwap(mode, 'liftoff', liftVerdict, liftFrames, liftPresenters, baseShadowLuma)
   assert.ok(liftVerdict.ok, `${mode} liftoff handoff check failed: ${liftVerdict.reason}`)
 

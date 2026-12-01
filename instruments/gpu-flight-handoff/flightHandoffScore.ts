@@ -4,10 +4,10 @@
 // shadow for a frame (decisions.md #27). Both verdicts judge their swap by
 // page-frame identity. Landing judges the step from the last frame the canvas
 // presented to the first frame the page presented, and every page frame after it
-// against rest. Liftoff judges every image up to the first canvas image against
-// rest, and the step into it. Canvas frames of a card above the page (the descent,
-// and the climb after that first image) are not compared with rest, because such a
-// card casts a darker shadow by design.
+// against rest. Liftoff judges every page frame from the press to the first canvas
+// frame against rest, and the step into it. Canvas frames of a card above the page
+// (the descent, and the climb after that first image) are not compared with rest,
+// because such a card casts a darker shadow by design.
 //
 // The fault, measured 2026-11-30: the landing window was chosen by screencast
 // timestamp against a DOM mutation time. Timestamps lag page content, so 1-3
@@ -19,6 +19,14 @@
 // judged span, because a swap step between non-adjacent frames is not the swap
 // (screencastCoverage.ts law). Without this, the nearest recorded images were
 // compared even when the frame between them was never recorded.
+//
+// Liftoff names its span by page frames, never by image order. Measured
+// 2026-12-01: hosted CI run 46612398601 failed snapDOM liftoff on image 0, which
+// had no readable clock and read bench paper (216.2) at the card. In 16 hosted
+// liftoff recordings with a phase strip painted from page load, 12 began with
+// such an image, and 10 of those showed the page before the gate's hover had
+// finished. m2 recorded none in 20. An image without this recording's clock shows
+// some moment before the recording, so it is not evidence of the liftoff.
 //
 // Ownership: `run.mjs` records frames and which presenter painted each page
 // frame; this module only judges them.
@@ -38,7 +46,7 @@ export const MAX_SHADOW_SWAP_DELTA = 6
 
 // ── swaps ────────────────────────────────────────────────────────────────
 
-import { requireConsecutivePageFrames } from '../screencastCoverage.ts'
+import { requireConsecutivePageFrames, requirePageFrameSpan } from '../screencastCoverage.ts'
 
 export type Presenter = 'canvas' | 'page'
 
@@ -84,13 +92,15 @@ export interface LiftoffSwapVerdict {
 
 /**
  * Judges a liftoff recording whose frames run from the resting page into the
- * canvas. The judged span runs from the first readable page image to the first
- * canvas image: every image in it must carry a readable, mapped page frame.
- * Images before the span precede the swap by order, so their luma is judged too.
+ * canvas. `pressFrame` is a page frame the clock showed before the press was
+ * sent. The judged span runs from the last image showing `pressFrame` or earlier
+ * to the first canvas image, and every image in it must carry a readable, mapped
+ * page frame with none skipped. Images before the span are not judged.
  */
 export function verifyLiftoffSwap(
   frames: readonly HandoffFrame[],
   presenters: ReadonlyMap<number, Presenter>,
+  pressFrame: number,
   baselineCardLuma: number,
   baselineShadowLuma: number,
 ): LiftoffSwapVerdict {
@@ -107,25 +117,27 @@ export function verifyLiftoffSwap(
 
   if (presenters.size === 0) return failed('No presenter was recorded for any page frame')
   const presenterOf = (f: HandoffFrame) => (f.pageFrame === null ? undefined : presenters.get(f.pageFrame))
-  const firstPageIndex = frames.findIndex((f) => presenterOf(f) === 'page')
   const firstCanvasIndex = frames.findIndex((f) => presenterOf(f) === 'canvas')
-  if (firstCanvasIndex < 0) return failed('The recording lacks a canvas frame around the swap')
-  const hasPageBeforeSwap = firstPageIndex >= 0 && firstPageIndex < firstCanvasIndex
-  if (!hasPageBeforeSwap) return failed('The recording lacks a page frame around the swap')
+  const firstCanvasFrame = frames[firstCanvasIndex]?.pageFrame
+  if (firstCanvasFrame === undefined || firstCanvasFrame === null) return failed('The recording lacks a canvas frame around the swap')
   const returned = frames.slice(firstCanvasIndex).find((f) => presenterOf(f) === 'page')
   if (returned) return failed(`The page presented again after the swap at frame ${returned.index}`)
-  for (const f of frames.slice(firstPageIndex, firstCanvasIndex)) {
+
+  const shown = frames.map((f) => f.pageFrame)
+  try {
+    requirePageFrameSpan(shown, pressFrame, firstCanvasFrame)
+  } catch (error) {
+    return failed(`${error instanceof Error ? error.message : String(error)} (press at page frame ${pressFrame})`)
+  }
+  const spanStart = shown.map((f) => f !== null && f <= pressFrame).lastIndexOf(true)
+  const judged = frames.slice(spanStart, firstCanvasIndex + 1)
+  for (const f of judged) {
     const fault = identityFault(f, presenters)
     if (fault !== null) return failed(fault)
   }
-
-  const coverage = coverageFault(frames.slice(firstPageIndex, firstCanvasIndex + 1))
-  if (coverage !== null) return failed(coverage)
-
-  const judged = frames.slice(0, firstCanvasIndex + 1)
-  const firstCanvas = judged[firstCanvasIndex]
-  const lastPage = judged[firstCanvasIndex - 1]
-  if (!firstCanvas || !lastPage) return failed('The recording lacks both sides of the swap')
+  const firstCanvas = judged[judged.length - 1]
+  const lastPage = judged[judged.length - 2]
+  if (!firstCanvas || !lastPage) return failed('The recording lacks a page frame around the swap')
 
   let reason: string | null = null
   let maxBlankDrop = 0
@@ -152,7 +164,7 @@ export function verifyLiftoffSwap(
   return {
     ok: reason === null,
     reason,
-    pageFrames: firstCanvasIndex,
+    pageFrames: judged.length - 1,
     lastPageShadowLuma: round2(lastPage.shadowStripLuma),
     firstCanvasShadowLuma: round2(firstCanvas.shadowStripLuma),
     swapStep: round2(swapStep),

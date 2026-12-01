@@ -15,7 +15,8 @@ describe('flightHandoffScore', () => {
     const frames: HandoffFrame[] = Array.from({ length: 4 }, (_, i) => ({ index: i, pageFrame: i + 1, centerLuma: card, shadowStripLuma: rest }))
     const presenters = new Map<number, Presenter>(frames.map((_, i) => [i + 1, i < swapAt ? 'page' : 'canvas']))
     const withFrame = (at: number, change: Partial<HandoffFrame>) => frames.map((f, i) => (i === at ? { ...f, ...change } : f))
-    const judge = (recorded: readonly HandoffFrame[], log: ReadonlyMap<number, Presenter> = presenters) => verifyLiftoffSwap(recorded, log, card, rest)
+    const pressFrame = 1
+    const judge = (recorded: readonly HandoffFrame[], log: ReadonlyMap<number, Presenter> = presenters) => verifyLiftoffSwap(recorded, log, pressFrame, card, rest)
 
     it('passes a resting page that swaps within tolerance and ignores the climb after it', () => {
       const climb: HandoffFrame = { index: 4, pageFrame: 5, centerLuma: card, shadowStripLuma: rest - 30 }
@@ -42,9 +43,16 @@ describe('flightHandoffScore', () => {
       expect(judge(withFrame(swapAt, { centerLuma: 216 })).ok).toBe(false)
     })
 
-    it('checks the luma of an unreadable image before the judged span without requiring its identity', () => {
-      expect(judge(withFrame(0, { pageFrame: null })).ok).toBe(true)
-      expect(judge(withFrame(0, { pageFrame: null, centerLuma: 216 })).ok).toBe(false)
+    it('judges the image showing the press frame and no image before it', () => {
+      const beforeClock: HandoffFrame = { index: -1, pageFrame: null, centerLuma: 216.2, shadowStripLuma: 216.2 }
+      expect(judge([beforeClock, ...frames]).ok).toBe(true)
+      expect(judge([beforeClock, ...withFrame(0, { centerLuma: 216.2 })]).ok).toBe(false)
+    })
+
+    it('fails when no image shows the press frame or an earlier one', () => {
+      const verdict = judge(frames.slice(1))
+      expect(verdict.ok).toBe(false)
+      expect(verdict.reason).toContain('does not show page frames')
     })
 
     it('fails when the recording skips the frame before or at the swap and passes consecutive frames', () => {
