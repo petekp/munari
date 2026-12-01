@@ -2413,10 +2413,11 @@ async function run() {
     if (delayAsset && new URL(request.url()).pathname === assetPath) held.push(request)
     else void request.continue().catch((error) => problems.push(String(error)))
   })
-  const requested = page.waitForRequest((request) => new URL(request.url()).pathname === assetPath)
   await page.evaluateOnNewDocument(installShaderProbes)
-  await page.goto(`http://127.0.0.1:${port}/?scene=marble-hand&framed`, { waitUntil: 'domcontentloaded' })
-  await requested
+  await Promise.all([
+    page.waitForRequest((request) => new URL(request.url()).pathname === assetPath),
+    page.goto(`http://127.0.0.1:${port}/?scene=marble-hand&framed`, { waitUntil: 'domcontentloaded' }),
+  ])
   await page.waitForSelector('.mh-app > .mh-sheet', { visible: true, timeout: 30_000 })
   await page.waitForSelector(`aside${panelSelector}`, { visible: true, timeout: 30_000 })
   await observeThemeClicks(page)
