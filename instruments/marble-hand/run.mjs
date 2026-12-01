@@ -37,6 +37,7 @@ import { MARBLE_HAND_GROUPS, marbleHandTuning as authoredTuning } from '../../ap
 import { MARBLE_BACKGROUND_REDUCED_TIME } from '../../apps/lab/src/scenes/marble-hand/marbleHandBackgroundClock.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { installShaderProbes } from './shaderProbes.mjs'
 
 // Node 24 strips type declarations. Heights come from authored settings, never
 // from the object under test, so a stuck press cannot pass as its own reference.
@@ -106,93 +107,6 @@ function watchEnvironmentRequests(page) {
 const nextPaint = (page) => page.evaluate(() => new Promise((resolve) => {
   requestAnimationFrame(() => requestAnimationFrame(resolve))
 }))
-
-// Runs before any page script. Shader failures are counted for every renderer
-// in the page, which is stricter than the hand renderer's program list this
-// replaced: WebGPU compile errors, the validation scopes Three opens around
-// pipeline creation, rejected async pipelines, and WebGL 2 link failures.
-// A node graph that throws while building raises none of those: Three draws a
-// plain NodeMaterial in its place and only logs. So the hand renderer's
-// `debug.onNodeBuilderCreated` records which material each build really used.
-function installShaderProbes() {
-  let failures = 0
-  const builds = []
-  const materials = new WeakMap()
-  // A build's material and shader exist only once it finishes, so entries
-  // are settled when read, then dropped.
-  const settle = () => {
-    for (let index = builds.length - 1; index >= 0; index--) {
-      const { builder, material, hand } = builds[index]
-      // NodeBuilder starts with a null shader and assigns it when built.
-      if (builder.fragmentShader === null) continue
-      builds.splice(index, 1)
-      const substituted = builder.material !== material
-      if (substituted) failures++
-      if (!hand) continue
-      const record = materials.get(material) ?? { built: 0, substituted: 0 }
-      if (substituted) record.substituted++
-      else if (builder.fragmentShader.length > 0) record.built++
-      materials.set(material, record)
-    }
-  }
-  window.__marbleShaderFailures = () => {
-    settle()
-    return failures
-  }
-  window.__marbleHandBuild = (material) => {
-    settle()
-    return materials.get(material) ?? { built: 0, substituted: 0 }
-  }
-  let state
-  Object.defineProperty(window, '__r3f', {
-    configurable: true,
-    get: () => state,
-    set(value) {
-      state = value
-      value.gl.debug.onNodeBuilderCreated = (builder, renderObject) => {
-        builds.push({
-          builder,
-          material: renderObject.material,
-          hand: renderObject.object.name === 'marble-hand-sculpture',
-        })
-      }
-    },
-  })
-  if ('GPUDevice' in globalThis) {
-    const createShaderModule = GPUDevice.prototype.createShaderModule
-    GPUDevice.prototype.createShaderModule = function (descriptor) {
-      const module = createShaderModule.call(this, descriptor)
-      void module.getCompilationInfo().then((info) => {
-        if (info.messages.some((message) => message.type === 'error')) failures++
-      })
-      return module
-    }
-    const popErrorScope = GPUDevice.prototype.popErrorScope
-    GPUDevice.prototype.popErrorScope = function () {
-      return popErrorScope.call(this).then((error) => {
-        if (error) failures++
-        return error
-      })
-    }
-    const createRenderPipelineAsync = GPUDevice.prototype.createRenderPipelineAsync
-    GPUDevice.prototype.createRenderPipelineAsync = function (descriptor) {
-      return createRenderPipelineAsync.call(this, descriptor).catch((error) => {
-        failures++
-        throw error
-      })
-    }
-  }
-  const failedPrograms = new WeakSet()
-  const getProgramParameter = WebGL2RenderingContext.prototype.getProgramParameter
-  WebGL2RenderingContext.prototype.getProgramParameter = function (program, name) {
-    const value = getProgramParameter.call(this, program, name)
-    if (name === this.LINK_STATUS && value === false && !failedPrograms.has(program)) {
-      failedPrograms.add(program)
-      failures++
-    }
-    return value
-  }
-}
 
 // One permanent wrapper on the overlay renderer. A listener runs once per
 // frame, when the outermost render of the main scene to the canvas returns:
@@ -1178,10 +1092,8 @@ function readHandMaterial(page) {
     const group = state.scene.getObjectByName('marble-hand-pointer')
     const material = hand?.material
     if (!material || !group) return null
-    // Compiled: the renderer built this material's own node graph into a
-    // shader, with no plain NodeMaterial drawn in its place. Carrara's veins
-    // are its colorNode, so a compiled material with one draws them; the
-    // node uniforms carry no names a shader-text search could find.
+    // Compiled: the renderer built this material's own node graph, with no
+    // plain NodeMaterial drawn in its place. Carrara's veins are its colorNode.
     const build = window.__marbleHandBuild(material)
     const compiled = build.built > 0 && build.substituted === 0
     return {
