@@ -214,6 +214,29 @@ describe('instrument-capture no-held-browser-promise-across-await (confirmed con
   })
 })
 
+describe('instrument-capture no-floating-browser-promise (confirmed contracts)', () => {
+  it('rejects browser calls used as statements and accepts awaited or handled ones', () => {
+    const diagnostics = lintSnippet(
+      'floating.mjs',
+      [
+        'export async function run(page, session) {',
+        '  page.evaluate(() => 1)',
+        '  void page.waitForFunction(() => true)',
+        '  session.send("Page.enable")',
+        '  page.click("a").then((value) => value)',
+        '  await page.evaluate(() => 1)',
+        '  page.evaluate(() => 1).catch(() => {})',
+        '  void page.click("a").catch(() => {})',
+        '  page.click("a").then(() => 0, () => 1)',
+        '  page.on("close", () => {})',
+        '  return page.evaluate(() => 1)',
+        '}',
+      ].join('\n'),
+    )
+    expect(diagnostics.map((d) => d.code)).toEqual(Array(4).fill('instrument-capture(no-floating-browser-promise)'))
+  })
+})
+
 describe('no-tautological-absence (confirmed contracts)', () => {
   it('flags lone absence assertions for vanished instructional copy and allows live or state-flipping copy', () => {
     expect(isInstructionalCopyNeedle('Return to page now', 'Return to page now')).toBe(true)

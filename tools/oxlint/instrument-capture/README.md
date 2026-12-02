@@ -32,3 +32,8 @@ is in `ignorePatterns` and is typechecked by `tools/tsconfig.json`.
   between them are all accepted. The rule reads one block at a time: a promise
   stored in a property, returned from a helper that is not awaited at once, or
   started as a bare statement is not checked.
+- **`no-floating-browser-promise`**: a browser call from the list above used as a
+  statement, with or without `void`, that is neither awaited nor ended with
+  `.catch(...)` or a two-argument `.then`. It has the same fault as the held
+  promise: closing the browser rejects it, and node exits on the rejection before
+  the real error is logged. Add `await`, or end the chain with `.catch`.

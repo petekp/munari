@@ -1,0 +1,66 @@
+import type { ESTree } from "@oxlint/plugins";
+
+// Puppeteer methods that start browser work and return a promise. `send` is only a
+// browser call on a CDP session, so it also needs a receiver named like one.
+const BROWSER_CALL_NAMES = new Set([
+  "evaluate",
+  "evaluateHandle",
+  "evaluateOnNewDocument",
+  "$eval",
+  "$$eval",
+  "goto",
+  "reload",
+  "goBack",
+  "goForward",
+  "click",
+  "screenshot",
+]);
+const WAIT_FOR_NAME = /^waitFor[A-Z]/;
+const CDP_RECEIVER_NAME = /(?:session|cdp|client)$/i;
+
+function receiverName(object: ESTree.Expression | ESTree.Super): string | null {
+  if (object.type === "Identifier") return object.name;
+  if (object.type === "MemberExpression" && !object.computed && object.property.type === "Identifier") {
+    return object.property.name;
+  }
+  return null;
+}
+
+export function methodName(callee: ESTree.CallExpression["callee"]): string | null {
+  if (callee.type !== "MemberExpression" || callee.computed) return null;
+  return callee.property.type === "Identifier" ? callee.property.name : null;
+}
+
+function isBrowserCall(call: ESTree.CallExpression): boolean {
+  const name = methodName(call.callee);
+  if (name === null) return false;
+  if (BROWSER_CALL_NAMES.has(name) || WAIT_FOR_NAME.test(name)) return true;
+  if (name !== "send" || call.callee.type !== "MemberExpression") return false;
+  const receiver = receiverName(call.callee.object);
+  return receiver !== null && CDP_RECEIVER_NAME.test(receiver);
+}
+
+/**
+ * The pending browser call that `init` leaves unhandled, or null. A chain ending in
+ * `.catch(...)` or `.then(onFulfilled, onRejected)` handles its rejection, so the
+ * promise it returns is safe to hold. `.then(onFulfilled)` and `.finally(...)` pass the
+ * rejection on, so the chain is followed to its source.
+ */
+export function unhandledBrowserCall(init: ESTree.Expression | null | undefined): ESTree.CallExpression | null {
+  let current = init;
+  while (current && current.type === "CallExpression") {
+    const name = methodName(current.callee);
+    if (name === "catch") return null;
+    if (name === "then" && current.arguments.length >= 2) return null;
+    if (isBrowserCall(current)) return current;
+    if ((name === "then" || name === "finally") && current.callee.type === "MemberExpression") {
+      const source = current.callee.object;
+      if (source.type !== "CallExpression") return null;
+      current = source;
+      continue;
+    }
+    return null;
+  }
+  return null;
+}
+
