@@ -58,6 +58,7 @@ import { GLYPH_STANDOFF, LIGHT_HEIGHT, RAISED_STANDOFF, WELL_DEPTH } from './lig
 import type { Mask } from './lightRelief'
 import { SHADOW_DISTANCE_RANGE } from './lightShadowField'
 import { LIGHT_TAPS, bulbBasis, bulbCosine, paperVisibility, sampleBulbRay, type PaperLightValues } from './lightPaperNodes'
+import { placeholder } from './lightPlaceholder'
 
 type Float = Node<'float'>
 type Vec2 = Node<'vec2'>
@@ -75,8 +76,7 @@ const LIGHT_POWER = LIGHT_HEIGHT * LIGHT_HEIGHT
 const SELECTION_SLOTS = 8
 
 // Bound while a mask or the paper map is absent; its `ready` flag keeps it unread.
-const EMPTY = new THREE.DataTexture(new Uint8Array(4), 1, 1)
-EMPTY.needsUpdate = true
+const EMPTY = placeholder()
 
 /** Every value the light reads, written in place by the masthead and the paper pass. */
 export interface LightShadowValues extends PaperLightValues {

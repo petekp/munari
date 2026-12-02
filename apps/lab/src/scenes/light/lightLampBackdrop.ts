@@ -7,6 +7,7 @@ import {captureAvailable,createDomTextureSource,type DomTextureSource} from '@pe
 import {type LightFlyerStore,type LightFlyer} from './lightFlyer'
 import {lampPixelRatio,watchLampViewport} from './lightLampViewport'
 import {LAMP_CANVAS_LAYERS,type LampBackdropValues} from './lightLampGlassNodes'
+import {placeholder} from './lightPlaceholder'
 
 const OMIT='.light-host,.light-scene,.light-handle,[data-lamp-capture],script,style,link,meta'
 const EVENTS=['input','change','focusin','focusout','pointerover','pointerout','pointerdown','pointerup','load','transitionend']
@@ -47,8 +48,8 @@ function copyViewport(page:HTMLElement,width:number,height:number){
 }
 
 export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFlyerStore){
-  const white=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);white.needsUpdate=true
-  const empty=new THREE.DataTexture(new Uint8Array(4),1,1);empty.needsUpdate=true
+  const white=placeholder([255,255,255,255])
+  const empty=placeholder()
   const values:LampBackdropValues={
     page:textureNode(empty),pageReady:uniform(0),
     viewport:uniform(new THREE.Vector2(1,1)),
