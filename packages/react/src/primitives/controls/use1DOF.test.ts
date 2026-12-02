@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom'
 import { _roots, context, createRoot as createCanvasRoot, type RootState, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { composeFields, damping, detentField } from '@munari/core'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { use1DOF } from './use1DOF'
 
 const mounted: Array<{ root: Root; container: HTMLElement; canvas: HTMLCanvasElement }> = []
@@ -21,9 +21,10 @@ function control(controls = new CameraControls()) {
   const frameStore = _roots.get(canvas)?.store
   if (!frameStore) throw new Error('R3F did not create its store')
   const renderer = { domElement: canvas }
+  const invalidate = vi.fn()
   // SAFETY: the unconfigured root stays inactive; its invalidation guard
   // only needs a non-null renderer and never calls a renderer method.
-  frameStore.setState({ controls, gl: renderer as RootState['gl'] })
+  frameStore.setState({ controls, gl: renderer as RootState['gl'], invalidate })
   const result: RefObject<ReturnType<typeof use1DOF> | null> = { current: null }
   const field = composeFields(detentField(8, 50), damping(6))
   function Probe() {
@@ -55,6 +56,7 @@ function control(controls = new CameraControls()) {
     up: (q: number, time: number, pointerId = 1) => instance.bind.onPointerUp(event(q, time, pointerId)),
     cancel: (q: number, time: number, pointerId = 1) => instance.bind.onPointerCancel?.(event(q, time, pointerId)),
     unmount() { flushSync(() => root.unmount()) },
+    frameRequests: () => invalidate.mock.calls.length,
     frames(count: number) {
       for (let index = 0; index < count; index++) {
         for (const subscription of frameStore.getState().internal.subscribers) subscription.ref.current(frameStore.getState(), 1 / 60)
@@ -117,6 +119,31 @@ describe('release momentum', () => {
   })
 })
 
+describe('frame requests on a demand canvas', () => {
+  it('asks for a frame on each drag move and keeps asking after release until the body rests', () => {
+    const hand = control()
+    flick(hand)
+    const duringDrag = hand.frameRequests()
+    expect(duringDrag).toBeGreaterThanOrEqual(4)
+    hand.up(1.5, 31)
+    expect(hand.frameRequests()).toBe(duringDrag + 1)
+    hand.frames(600)
+    const atRest = hand.frameRequests()
+    expect(atRest).toBeGreaterThan(duringDrag + 15)
+    hand.frames(60)
+    expect(hand.frameRequests()).toBe(atRest)
+  })
+
+  it('asks for frames after an impulse on a resting body', () => {
+    const hand = control()
+    hand.frames(30)
+    const resting = hand.frameRequests()
+    hand.impulse(5)
+    expect(hand.frameRequests()).toBe(resting + 1)
+    hand.frames(1)
+    expect(hand.frameRequests()).toBe(resting + 2)
+  })
+})
 
 describe('camera controls during overlapping gestures', () => {
   it('keeps controls suspended until both controls release their own pointers', () => {

@@ -1,5 +1,6 @@
 // idle-zero gate runner — CI's browser evidence for the upload-on-paint
-// economy (idle sources = 0 paints/s). See main.ts for what is
+// economy (idle sources = 0 paints/s) and for the demand frameloop (an idle
+// SurfaceCanvas = 0 frames/s). See main.ts and canvas.tsx for what is
 // actually asserted; this file is transport: find Chrome, prove the
 // origin-trial surface exists, drive the page, judge the numbers.
 //
@@ -66,9 +67,9 @@ let server
 let browser
 // The whole gate under one deadline so CI can never hang on it.
 const deadline = setTimeout(() => {
-  console.error('idle-zero gate: hard 90s deadline hit')
+  console.error('idle-zero gate: hard 180s deadline hit')
   process.exit(1)
-}, 90_000)
+}, 180_000)
 
 try {
   browser = await launch(true)
@@ -92,7 +93,11 @@ try {
     root: here,
     logLevel: 'warn',
     resolve: {
-      alias: { '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts') },
+      alias: {
+        '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
+        '@petepetrash/munari/style.css': path.join(repoRoot, 'packages', 'react', 'src', 'style.css'),
+        '@petepetrash/munari': path.join(repoRoot, 'packages', 'react', 'src', 'index.ts'),
+      },
     },
     server: { port: 0 },
   })
@@ -143,7 +148,67 @@ try {
   assert.ok(control.profiles[0].idleDeltas.every(delta => delta === 0), 'Frozen sources must decline the recurring callbacks')
   assert.ok(control.profiles[1].idleDeltas[0] > 0, 'Recurring callbacks must repaint the live source')
   assert.throws(() => requireQuiet(control), /Quiescent sources painted: live source 0:/)
-  console.log('idle-zero gate PASSED: frozen and live idle paints stayed zero; recurring live paints failed the same oracle.')
+  console.log('idle-zero: sources PASSED: frozen and live idle paints stayed zero; recurring live paints failed the same oracle.')
+
+  const SETTLE_MS = 1500
+  const IDLE_MS = 3000
+  const RESIZED = { width: 1000, height: 700 }
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  const runCanvas = async (frameloop) => {
+    const page = await browser.newPage()
+    const errors = []
+    page.on('pageerror', error => errors.push(String(error)))
+    page.on('console', message => {
+      if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
+        errors.push(message.text())
+      }
+    })
+    try {
+      await page.setViewport({ width: 1280, height: 800 })
+      await page.goto(`http://localhost:${port}/canvas.html${frameloop ? `?frameloop=${frameloop}` : ''}`, { waitUntil: 'load' })
+      await page.waitForFunction(() => window.__idleCanvas?.ready() === true, { timeout: 30_000 })
+      const read = () => page.evaluate(() => window.__idleCanvas.read())
+      await sleep(SETTLE_MS)
+      const start = await read()
+      await sleep(IDLE_MS)
+      const idle = await read()
+      await page.evaluate(() => window.__idleCanvas.change('changed'))
+      await page.waitForFunction(count => window.__idleCanvas.read().frames > count, { timeout: 5_000 }, idle.frames)
+        .catch(() => {})
+      await sleep(SETTLE_MS)
+      const changed = await read()
+      await page.setViewport(RESIZED)
+      await page.waitForFunction(({ width, height }) => {
+        const counts = window.__idleCanvas.read()
+        return counts.width === width && counts.height === height
+      }, { timeout: 5_000 }, RESIZED).catch(() => {})
+      await sleep(SETTLE_MS)
+      const resized = await read()
+      assert.deepEqual(errors, [], 'The canvas page reported browser errors')
+      const row = {
+        frameloop: frameloop ?? 'default',
+        startup: start.frames,
+        idle: idle.frames - start.frames,
+        change: changed.frames - idle.frames,
+        resize: resized.frames - changed.frames,
+        size: [resized.width, resized.height],
+      }
+      console.log(`idle-zero: canvas ${row.frameloop} · startup ${row.startup} frames · idle ${row.idle} in ${IDLE_MS}ms · change +${row.change} · resize +${row.resize} at ${row.size.join('x')}`)
+      assert.ok(row.startup > 0, 'The canvas must have drawn its first frames, or a zero idle count measures nothing')
+      return row
+    } finally {
+      await page.close()
+    }
+  }
+
+  const quiet = await runCanvas(undefined)
+  assert.equal(quiet.idle, 0, `An idle SurfaceCanvas drew ${quiet.idle} frames in ${IDLE_MS}ms`)
+  assert.ok(quiet.change >= 1, 'A DOM change inside a Surface must draw at least one frame')
+  assert.ok(quiet.resize >= 1, 'A resize must draw at least one frame')
+  assert.deepEqual(quiet.size, [RESIZED.width, RESIZED.height], 'The resize frame must draw at the new size')
+  const always = await runCanvas('always')
+  assert.ok(always.idle > 0, 'The always control must draw in the idle window, or the frame counter measures nothing')
+  console.log('idle-zero gate PASSED: idle sources painted nothing, an idle SurfaceCanvas drew nothing, and a DOM change and a resize each drew; the always control drew while idle.')
 } finally {
   clearTimeout(deadline)
   await browser?.close()

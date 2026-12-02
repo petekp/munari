@@ -89,3 +89,17 @@ Each Surface is resident, holding its GPU resources, while its box is within `wa
 The bands also widen the scrollers between the Surface and the viewport, through IntersectionObserver `scrollMargin`. One and two nested vertical scrollers were measured; horizontal scrollers were not. `rootMargin` widens only the viewport, so a Surface inside an `overflow: auto` scroller woke only once it was visible: 56 frames showed bare page HTML and a reversal made 6 residency changes. With `scrollMargin` both counts are 0. `scrollMargin` also widens the document's own scroll area, so passing both options doubled the band to 1280 px (Chrome 159, m2, 2026-11-30). A browser without `scrollMargin` gets `rootMargin`, and nested scrollers still wake late there.
 
 No measurement backs 320, 640, 160 or the 320 px gap. They shipped in 0.6.2 (commit 4b993f0) with no measurement of these values. gate:gpu-scroll-sync shows only that the defaults work on its fixture: 24 rows 176 px apart in a 1280 × 800 viewport, scrolled by 22 wheel steps of 110 px. There 9 of 24 Surfaces are resident at load, no frame shows bare page HTML, and a 240 px reversal frees nothing, both in a scrolling page and in a nested scroller. It does not show that smaller bands would fail, or that these hold for larger rows, faster scrolling or slower devices.
+
+<a id="87"></a>
+
+## #87 — A SurfaceCanvas draws only when something asks for a frame
+
+`SurfaceCanvas` defaults `frameloop` to `'demand'`, so an idle canvas draws no frames. Under R3F's `'always'` it drew on every display refresh. Idle Knobs spent 904 GPU ms per second, Glass 585, Workspace 187 and Optics 45 (m2, headless Chrome 159, 1440 × 900 at ratio 2, 2026-11-27). Under `'demand'` the canvases with nothing animating drew 0 frames.
+
+Every package path that changes what the canvas shows asks for its own frame. Captures, Surface motion, lights, resizes and handoffs did so already. `FocusScene`'s camera move and `use1DOF`'s drag and spring ask from this decision on. `useCarriedMotion` runs outside every canvas and cannot tell which canvas reads its sample. The canvas that reads it passes `frameloop="always"` or invalidates from that `useFrame`. R3F's global `invalidate()` is not an option: it throws on a root that has no renderer yet.
+
+An author's `useFrame` animation calls `invalidate()` while it moves and clamps `delta`, to 1/30 s in the package and lab. The first frame after a pause carries the whole pause as `delta`. A scene that never stops moving passes `frameloop="always"`. The /gpu `SurfaceCanvas` already defaulted to `'demand'` and is unchanged.
+
+A work claim, such as a capture, still switches the canvas to `'always'` until the last claim ends. R3F's `setFrameloop` restarts its clock, so `settleFrameloop` keeps the elapsed time across the switch. Without that, every capture on a demand canvas would reset `clock.elapsedTime` and jump time-driven shaders back to 0.
+
+`gate:idle-zero` mounts twelve Surfaces on a `SurfaceCanvas` that sets no `frameloop`. It requires 0 frames in a 3 s idle window, at least one frame for a DOM change inside a Surface, and at least one frame at the new size after a resize. The same page with `frameloop="always"` must draw in the idle window, or the count measures nothing. It counts R3F frames, not GPU time.

@@ -265,6 +265,9 @@ export function CrystalApp() {
 
 
       <SurfaceCanvas
+        // The sheet follows the camera and pointer in useFrame without
+        // requesting frames, so it draws on every display refresh.
+        frameloop="always"
         softwareRendering="allow"
         pointerMode="surfaces"
         style={{ position: 'fixed', inset: 0 }}

@@ -35,7 +35,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { Canvas, useFrame, useThree, type CanvasProps, type RootState } from '@react-three/fiber'
+import { Canvas, useFrame, useThree, type CanvasProps } from '@react-three/fiber'
 import { NoToneMapping, PCFShadowMap, type Object3D } from 'three'
 import { DirectRenderPipeline, WebGPURenderer, type WebGPURendererParameters } from 'three/webgpu'
 import {
@@ -54,6 +54,7 @@ import {
   type SurfaceQuality,
 } from './surfacePixelDensity'
 import { useLatest } from '../useLatest'
+import { settleFrameloop } from './settleFrameloop'
 import { SurfaceHostScope } from './surfaceHostScope'
 import { CanvasPointerGate } from '../CanvasPointerGate'
 import { GLSL_SCAN_INTERVAL_MS, reportGlslInScene } from './glslMaterial'
@@ -87,6 +88,15 @@ export interface SurfaceCanvasProps
   extends Omit<CanvasProps, 'children' | 'fallback' | 'style' | 'gl' | 'flat' | 'shadows'> {
   /** Names this host for a page-side `Surface canvasId={…}`. */
   id?: SurfaceCanvasId
+  /**
+   * When the canvas draws. Default `'demand'`: a frame runs only after
+   * something calls R3F's `invalidate()`. Captures, Surface motion, lights,
+   * resizes and handoffs request their own frames. An animation in `useFrame`
+   * calls `invalidate()` while it moves and clamps `delta`, because the
+   * first frame after a pause carries the whole pause. `'always'` draws on
+   * every display refresh, for a scene that never stops moving.
+   */
+  frameloop?: CanvasProps['frameloop']
   /**
    * Parameters for the `WebGPURenderer` this Canvas creates, such as
    * `alpha`, `antialias`, or `forceWebGL`.
@@ -150,23 +160,6 @@ const RESERVED_STYLE = ['opacity', 'visibility', 'pointerEvents'] as const
 const REPEATED_LOSS_MS = 10_000
 
 /**
- * Ask R3F for a frameloop mode only when it is not already the mode.
- *
- * `setFrameloop` in @react-three/fiber 9.8.1 restarts the shared clock
- * (`clock.elapsedTime = 0`) on every call, changed mode or not. The host
- * asks for a mode on every work-claim edge, twice per capture, so a scene
- * that poses itself as a function of `clock.elapsedTime` would snap to its
- * first frame at each one (measured 2026-09-11: 20 restarts in a 24-step
- * mouse sweep, none while idle). R3F's own prop re-apply has the same guard.
- */
-export function settleFrameloop(
-  state: Pick<RootState, 'frameloop' | 'setFrameloop'>,
-  mode: NonNullable<CanvasProps['frameloop']>,
-) {
-  if (state.frameloop !== mode) state.setFrameloop(mode)
-}
-
-/**
  * The renderer half of the host, mounted inside the Canvas.
  *
  * Everything that needs `gl`, `invalidate`, or `setFrameloop` lives here
@@ -184,7 +177,7 @@ function SurfaceHostBridge({
   drawReport,
 }: {
   host: SurfaceHost
-  frameloop: CanvasProps['frameloop']
+  frameloop: NonNullable<CanvasProps['frameloop']>
   onRendererLost: () => void
   onDisplayScale: (scale: number) => void
   displaySized:boolean
@@ -194,9 +187,7 @@ function SurfaceHostBridge({
   const invalidate = useThree((s) => s.invalidate)
   const get = useThree((s) => s.get)
   // The caller's idle mode, captured so a promotion can be undone exactly.
-  // `undefined` means R3F's own default, which is 'always'.
-  const idleMode = frameloop ?? 'always'
-  const idleModeRef = useLatest(idleMode)
+  const idleModeRef = useLatest(frameloop)
   useEffect(() => {
     const counter=counterSurfaceCanvasScale(gl.domElement)
     const update = () => { if(displaySized)counter.update(); onDisplayScale(displaySized?1:surfaceCanvasDisplayScale(gl.domElement)) }
@@ -238,8 +229,8 @@ function SurfaceHostBridge({
   }, [host, invalidate, get, idleModeRef])
 
   useEffect(() => {
-    settleFrameloop(get(), host.workClaims() > 0 ? 'always' : idleMode)
-  }, [host, idleMode, get])
+    settleFrameloop(get(), host.workClaims() > 0 ? 'always' : frameloop)
+  }, [host, frameloop, get])
 
   // One frame callback for every Surface on this host. It runs at the
   // default priority, so capture and protocol both land before the render,
@@ -427,7 +418,7 @@ export function SurfaceCanvas({
   children,
   style,
   fallback,
-  frameloop,
+  frameloop = 'demand',
   dpr,
   resize,
   onCreated,

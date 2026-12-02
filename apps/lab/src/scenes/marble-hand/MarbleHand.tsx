@@ -42,18 +42,12 @@ import { MarbleHandPageCapture, createMarblePageCaptureState, type MarblePageCap
 import {
   FOV,
   PAGE_SHADOW_OPACITY,
-  TAP_FADE_IN_MS,
-  TAP_FADE_OUT_MS,
   buildMarbleHandSupport,
+  settleMarbleHandPose,
   marbleHandSafeHeight,
   pressOnText,
 } from './marbleHandPose'
-import {
-  MARBLE_HAND_TAP_PHASE,
-  marbleHandTapEnvelope,
-  stepMarbleHandSpring,
-  type MarbleHandSpring,
-} from './marbleHandTapLaw'
+import { driveMarbleHandTap, marbleHandGestures, type MarbleHandTapState } from './marbleHandTapDrive'
 import { createMarbleHandTapUniforms, type MarbleHandTapUniforms } from './marbleHandTapNodes'
 import { MarbleHandTweaks } from './marbleHandTweaks'
 import { marbleHandTuning, type MarbleHandTuning } from './marbleHandTuning'
@@ -163,66 +157,6 @@ function PixelPerfect() {
   return null
 }
 
-interface MarbleHandTapState {
-  clockMs: number
-  gain: number
-  springs: MarbleHandSpring[]
-}
-
-// uTapBend order (marbleHandTapLaw MARBLE_HAND_HINGES): drum fingers
-// first, then index, then thumb.
-const PINCH_INDEX_FINGER = MARBLE_HAND_TAP_PHASE.length
-
-/** Which gestures may animate this frame, from one place, so the drum and
- *  the pinch cannot disagree about what "at rest" means. */
-function marbleHandGestures(
-  tuning: MarbleHandTuning,
-  motion: boolean,
-  pressed: boolean,
-  pointer: PointerDrive,
-  idleFor: number,
-) {
-  return {
-    drumming: tuning.tapEnabled && motion && !pressed && idleFor >= tuning.tapIdleDelayMs,
-    pinching: tuning.pinchEnabled && motion && pointer.pinching,
-  }
-}
-
-/**
- * Advances the drum and pinch targets and writes all five bend angles.
- * The drum clock only runs while the tap is audible, so a fresh idle
- * always starts on the first finger's rest rather than wherever a
- * free-running clock happened to be. Every joint reaches its target
- * through a slightly underdamped spring: the overshoot-and-settle is
- * what separates flesh arriving from a servo stopping.
- */
-function driveMarbleHandTap(
-  state: MarbleHandTapState,
-  tap: MarbleHandTapUniforms,
-  tuning: MarbleHandTuning,
-  stepMs: number,
-  drumming: boolean,
-  pinching: boolean,
-) {
-  state.gain = drumming
-    ? Math.min(1, state.gain + stepMs / TAP_FADE_IN_MS)
-    : Math.max(0, state.gain - stepMs / TAP_FADE_OUT_MS)
-  state.clockMs = state.gain > 0 ? state.clockMs + stepMs : 0
-  const cycle = state.clockMs / tuning.tapPeriodMs
-  const bend = tap.uTapBend.value
-  for (let finger = 0; finger < bend.length; finger++) {
-    let target = 0
-    if (finger < MARBLE_HAND_TAP_PHASE.length) {
-      target = tuning.tapLiftRad * state.gain
-        * marbleHandTapEnvelope(cycle + MARBLE_HAND_TAP_PHASE[finger])
-    } else if (pinching) {
-      target = finger === PINCH_INDEX_FINGER ? tuning.pinchIndexRad : tuning.pinchThumbRad
-    }
-    stepMarbleHandSpring(state.springs[finger], target, stepMs)
-    bend[finger] = state.springs[finger].bend
-  }
-}
-
 function MarblePointer({
   drive,
   reducedMotion,
@@ -250,6 +184,12 @@ function MarblePointer({
   ), [tuning.sculptureRoll, tuning.sculpturePitch])
   const group = useRef<THREE.Group>(null)
   const size = useThree((state) => state.size)
+  const invalidate = useThree((state) => state.invalidate)
+  const drumWake = useRef(0)
+  // The overlay canvas draws on demand. A change to what the pose aims at is
+  // a frame request; the pointer handlers in MarbleHand make their own.
+  useEffect(() => { invalidate() }, [invalidate, parked, previewPressed, reducedMotion, tuning])
+  useEffect(() => () => clearTimeout(drumWake.current), [])
   // SAFETY: PixelPerfect narrows and configures this same authored
   // perspective camera. The z position is the scale term that compensates
   // the raised fingertip back onto its page-plane pointer coordinate.
@@ -270,9 +210,11 @@ function MarblePointer({
     springs: tap.uTapBend.value.map(() => ({ bend: 0, velocity: 0 })),
   })
 
-  useFrame((_, delta) => {
+  useFrame((_, frameDelta) => {
     const node = group.current
     if (!node) return
+    // The first frame after an idle gap carries the whole gap.
+    const delta = Math.min(frameDelta, 1 / 30)
     const pointer = drive.current
     const state = pose.current
     const mobilePreview = size.width <= 700
@@ -300,20 +242,13 @@ function MarblePointer({
     const targetRz = motion
       ? THREE.MathUtils.clamp((dx - dy) * tuning.velocityTilt * 0.35, -tuning.maxSpin, tuning.maxSpin)
       : 0
-    state.rx = THREE.MathUtils.damp(
-      state.rx,
-      targetRx + (pressed ? tuning.pressPitch : 0),
-      tuning.poseDamping,
-      delta,
-    )
+    const pitch = targetRx + (pressed ? tuning.pressPitch : 0)
+    const lift = pressed ? tuning.pressHeightPx : tuning.heightPx
+    state.rx = THREE.MathUtils.damp(state.rx, pitch, tuning.poseDamping, delta)
     state.ry = THREE.MathUtils.damp(state.ry, targetRy, tuning.poseDamping, delta)
     state.rz = THREE.MathUtils.damp(state.rz, targetRz, tuning.poseDamping, delta)
-    state.z = THREE.MathUtils.damp(
-      state.z,
-      pressed ? tuning.pressHeightPx : tuning.heightPx,
-      tuning.poseDamping,
-      delta,
-    )
+    state.z = THREE.MathUtils.damp(state.z, lift, tuning.poseDamping, delta)
+    const poseResting = settleMarbleHandPose(state, { rx: pitch, ry: targetRy, rz: targetRz, z: lift }, dx !== 0 || dy !== 0)
     node.rotation.set(state.rx, state.ry, tuning.baseRotation + state.rz)
     supportTransform.makeRotationFromEuler(node.rotation).scale(node.scale).multiply(sculptureTransform)
     const height = tuning.keepAbovePage
@@ -336,8 +271,15 @@ function MarblePointer({
 
     const idleFor = performance.now() - pointer.movedAt
     const gestures = marbleHandGestures(tuning, motion, pressed, pointer, idleFor)
-    driveMarbleHandTap(tapState.current, tap, tuning, delta * 1000,
+    const tapResting = driveMarbleHandTap(tapState.current, tap, tuning, delta * 1000,
       gestures.drumming, gestures.pinching)
+
+    const resting = tapResting && poseResting
+    clearTimeout(drumWake.current)
+    if (!resting) invalidate()
+    // A resting hand asks for no frames, so a timer requests the one that
+    // starts the drum after tapIdleDelayMs of stillness.
+    else if (gestures.drumDueInMs !== null) drumWake.current = window.setTimeout(invalidate, gestures.drumDueInMs)
   }, -1)
 
   const responsiveScale = size.width <= 700 ? tuning.scale * tuning.mobileScale : tuning.scale
@@ -453,7 +395,10 @@ export function MarbleHandApp() {
     movedAt: performance.now(),
   })
   const lastPointer = useRef({ x: window.innerWidth * 0.7, y: window.innerHeight * 0.48 })
+  // The overlay draws on demand, so every write to the drive asks it for a frame.
+  const wakeOverlay = useRef(() => {})
   const park = useCallback((next: boolean) => {
+    wakeOverlay.current()
     drive.current.pressed = false
     drive.current.pinching = false
     drive.current.movedAt = performance.now()
@@ -479,6 +424,7 @@ export function MarbleHandApp() {
       drive.current.x = event.clientX
       drive.current.y = event.clientY
       drive.current.movedAt = event.timeStamp
+      wakeOverlay.current()
     }
     const down = (event: PointerEvent) => {
       if (!event.isTrusted) return
@@ -490,17 +436,20 @@ export function MarbleHandApp() {
       drive.current.pressed = true
       drive.current.pinching = pressOnText(event.clientX, event.clientY)
       drive.current.movedAt = event.timeStamp
+      wakeOverlay.current()
     }
     const release = () => {
       drive.current.pressed = false
       drive.current.pinching = false
       drive.current.movedAt = performance.now()
+      wakeOverlay.current()
     }
     // A drag that starts beside a headline still selects its words; the
     // moment a real range exists, the fingers close on it.
     const selection = () => {
       if (drive.current.pressed && !(document.getSelection()?.isCollapsed ?? true)) {
         drive.current.pinching = true
+        wakeOverlay.current()
       }
     }
     document.addEventListener('selectionchange', selection)
@@ -578,6 +527,7 @@ export function MarbleHandApp() {
         onCreated={(state) => {
           state.gl.setClearAlpha(0)
           state.gl.toneMappingExposure = tuning.exposure
+          wakeOverlay.current = () => state.invalidate()
           window.__r3f = state
           setRendererLost(false)
         }}

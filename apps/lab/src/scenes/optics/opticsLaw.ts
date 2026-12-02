@@ -306,3 +306,11 @@ export function footprint(
   for (const [x, y] of pts) r = Math.max(r, Math.hypot(x - cx, y - cy))
   return { x: center.x + cx, y: center.y + cy, r }
 }
+
+type Point3 = { readonly x: number; readonly y: number; readonly z: number }
+
+/** Where a ray crosses a plane of constant z. */
+export function planePoint(ray: { readonly origin: Point3; readonly direction: Point3 }, z: number) {
+  const t = (z - ray.origin.z) / ray.direction.z
+  return { x: ray.origin.x + t * ray.direction.x, y: ray.origin.y + t * ray.direction.y }
+}

@@ -21,7 +21,7 @@
 // background field, and swatch lights. Surface owns the borrowed full-page
 // texture, including its type and other content.
 
-import { useEffect, useLayoutEffect, useMemo, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { CubeRenderTarget, PMREMGenerator, WebGPURenderer } from 'three/webgpu'
@@ -41,6 +41,7 @@ import {
 import { MARBLE_HAND_THEMES, type MarbleHandThemeId } from './marbleHandThemes'
 import type { MarbleHandTuning } from './marbleHandTuning'
 import type { MarblePageCaptureState } from './marbleHandPageCapture'
+import { measureField, paintField, type PaintField } from './marbleHandPageField'
 
 // Knobs' 256×128 room resolves broad material reflections.
 // The flat 128×80 raster remains CPU-backed and never becomes a GPU texture.
@@ -54,17 +55,6 @@ const REFLECTION_FACE_SIZE = 256
 const ROOM_RADIUS = 10000
 const FIELDS = '.mh-themes, .mh-theme-button, .mh-theme-preview'
 const BOUNDARIES = ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'pointercancel', 'focusin', 'focusout']
-
-interface PaintField {
-  x: number
-  y: number
-  width: number
-  height: number
-  color: string
-  borders: readonly { width: number; color: string }[]
-  inset: { width: number; color: string } | null
-  swatch: string | null
-}
 
 interface EnvironmentState {
   flat: CanvasRenderingContext2D
@@ -103,56 +93,6 @@ function context(width: number, height: number, cpu = false): CanvasRenderingCon
   return result
 }
 
-function measureField(element: HTMLElement, viewport: DOMRect, swatch: string | null): PaintField {
-  const rect = element.getBoundingClientRect()
-  const style = getComputedStyle(element)
-  const shadowColor = style.boxShadow.match(/rgba?\([^)]+\)/)?.[0]
-  const shadowNumbers = style.boxShadow.replace(shadowColor ?? '', '').match(/-?[\d.]+px/g)?.map(parseFloat)
-  const inset = style.boxShadow.includes('inset') && shadowColor && shadowNumbers?.length === 4 &&
-    shadowNumbers[0] === 0 && shadowNumbers[1] === 0 && shadowNumbers[2] === 0 && shadowNumbers[3] > 0
-    ? { color: shadowColor, width: shadowNumbers[3] }
-    : null
-  return {
-    x: rect.left - viewport.left,
-    y: rect.top - viewport.top,
-    width: rect.width,
-    height: rect.height,
-    color: style.backgroundColor,
-    borders: [
-      { width: parseFloat(style.borderTopWidth), color: style.borderTopColor },
-      { width: parseFloat(style.borderRightWidth), color: style.borderRightColor },
-      { width: parseFloat(style.borderBottomWidth), color: style.borderBottomColor },
-      { width: parseFloat(style.borderLeftWidth), color: style.borderLeftColor },
-    ],
-    inset,
-    swatch,
-  }
-}
-
-function paintField(ctx: CanvasRenderingContext2D, field: PaintField) {
-  const { x, y, width, height } = field
-  ctx.fillStyle = field.color
-  ctx.fillRect(x, y, width, height)
-  const strips = [
-    [x, y, width, field.borders[0].width],
-    [x + width - field.borders[1].width, y, field.borders[1].width, height],
-    [x, y + height - field.borders[2].width, width, field.borders[2].width],
-    [x, y, field.borders[3].width, height],
-  ]
-  strips.forEach((strip, index) => {
-    ctx.fillStyle = field.borders[index].color
-    ctx.fillRect(strip[0], strip[1], strip[2], strip[3])
-  })
-  if (field.inset) {
-    const edge = field.inset.width
-    ctx.fillStyle = field.inset.color
-    ctx.fillRect(x, y, width, edge)
-    ctx.fillRect(x, y + height - edge, width, edge)
-    ctx.fillRect(x, y, edge, height)
-    ctx.fillRect(x + width - edge, y, edge, height)
-  }
-}
-
 function backgroundMaterialFor(state: EnvironmentState, theme: MarbleHandThemeId): MarbleBackgroundMaterial {
   const existing = state.backgroundMaterials.get(theme)
   if (existing) return existing
@@ -170,6 +110,13 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
 }) {
   const gl = useThree((state) => state.gl)
   const scene = useThree((state) => state.scene)
+  // The overlay draws on demand. A new page model, a new background second
+  // at the bake rate, and a bake that falls due later each ask for a frame.
+  const invalidate = useThree((state) => state.invalidate)
+  const reflectionFps = useRef(tuning.reflectionFps)
+  reflectionFps.current = tuning.reflectionFps
+  const bakeWake = useRef(0)
+  useEffect(() => () => clearTimeout(bakeWake.current), [])
   const lights = useMemo(() => MARBLE_HAND_THEMES.map(() => new THREE.PointLight(0xffffff, 0, 0, 2)), [])
   const state = useMemo<EnvironmentState>(() => {
     const env = context(ENV_WIDTH, ENV_HEIGHT)
@@ -245,9 +192,14 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
     // Taking the value as it is published, rather than reading the clock in
     // useFrame, keeps the reflected field on the page canvas's exact second
     // however the two render loops happen to be ordered within a frame.
+    let beat = Number.NaN
     const stopClock = marbleBackgroundClock.subscribe((seconds) => {
       state.backgroundTime = seconds
       scene.userData.marbleBackgroundTime = seconds
+      const next = Math.round(seconds * reflectionFps.current)
+      if (next === beat) return
+      beat = next
+      invalidate()
     })
     return () => {
       stopClock()
@@ -271,14 +223,15 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
       state.roomMesh.material.dispose()
       for (const light of lights) light.dispose()
     }
-  }, [gl, scene, state, lights])
+  }, [gl, scene, state, lights, invalidate])
 
   useEffect(() => {
     state.backgroundMesh.material = backgroundMaterialFor(state, theme)
     // The page's own theme attribute already moves state.revision, but the
     // reflected field must not wait on that to change programs.
     state.bakeKey = ''
-  }, [state, theme])
+    invalidate()
+  }, [state, theme, invalidate])
 
   // The returned cleanup owns both observers, listener loops and the queued
   // measure frame. fonts.ready cannot be cancelled; `alive` prevents its
@@ -347,6 +300,7 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
           (0.2126 * r + 0.7152 * g + 0.0722 * b)
       })
       state.revision++
+      invalidate()
     }
     const mutation = new MutationObserver(schedule)
     mutation.observe(root, { subtree: true, childList: true, characterData: true, attributes: true,
@@ -367,7 +321,7 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
       window.removeEventListener('scroll', schedule, true)
       document.fonts?.removeEventListener('loadingdone', schedule)
     }
-  }, [page, gl, state, lights])
+  }, [page, gl, state, lights, invalidate])
 
   useFrame(() => {
     lights.forEach((light, index) => { light.intensity = tuning.pageLightIntensity * state.weights[index] })
@@ -384,7 +338,6 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
       state.bakeFps = tuning.reflectionFps
       state.nextBake = state.lastBake + 1000 / tuning.reflectionFps
     }
-    if (now < state.nextBake) return
     // Eight-pixel lateral cells and four-pixel depth cells keep a resting
     // hand quiet while tracking changes below this coarse reflection map.
     // The DOM stops changing once the field moved into a canvas, so the
@@ -393,6 +346,11 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
     const beat = Math.round(state.backgroundTime * tuning.reflectionFps)
     const key = `${state.revision}|${capture.ready}:${capture.revision}:${capture.width}x${capture.height}|${Math.round(origin.x / 8)},${Math.round(origin.y / 8)},${Math.round(origin.z / 4)}|${tuning.roomBounce}|${theme}:${beat}|${marbleBackgroundTuningStamp(tuning, theme)}`
     if (key === state.bakeKey) return
+    if (now < state.nextBake) {
+      clearTimeout(bakeWake.current)
+      bakeWake.current = window.setTimeout(invalidate, state.nextBake - now)
+      return
+    }
     // Only the room is approximated. The page's headings, glyphs, images,
     // backgrounds and borders come from the full captured texture below.
     paintMarbleEnvironment(state.field, origin, tuning.roomBounce, state.rays, state.image.data)

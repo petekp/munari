@@ -38,6 +38,7 @@ import { MARBLE_BACKGROUND_REDUCED_TIME } from '../../apps/lab/src/scenes/marble
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
 import { installShaderProbes } from './shaderProbes.mjs'
+import { installFrameReader } from './frameReader.mjs'
 
 // Node 24 strips type declarations. Heights come from authored settings, never
 // from the object under test, so a stuck press cannot pass as its own reference.
@@ -51,7 +52,6 @@ const problems = []
 const hdrRequests = []
 const nativeThemeClicks = new WeakMap()
 const artifactDirectory = process.env.MARBLE_HAND_ARTIFACT_DIR
-const canvasPixelsUrl = '/@fs' + path.join(repoRoot, 'instruments', 'canvasPixels.ts')
 const themes = [
   { id: 'waves', name: 'Waves' },
   { id: 'tide', name: 'Tide' },
@@ -108,62 +108,6 @@ const nextPaint = (page) => page.evaluate(() => new Promise((resolve) => {
   requestAnimationFrame(() => requestAnimationFrame(resolve))
 }))
 
-// One permanent wrapper on the overlay renderer. A listener runs once per
-// frame, when the outermost render of the main scene to the canvas returns:
-// SurfaceCanvas has then drawn through its pipeline and closed its frame
-// tail, and the canvas is readable in this task on both backends.
-function installFrameReader(page) {
-  return page.evaluate(async (url) => {
-    if (window.__marbleFrames) return
-    const { readCanvasRect, gpuErrors } = await import(url)
-    const renderer = window.__r3f.gl
-    const errors = gpuErrors(renderer)
-    const listeners = new Set()
-    const render = renderer.render
-    let depth = 0
-    renderer.render = function (world, camera) {
-      depth++
-      try {
-        render.call(this, world, camera)
-      } finally {
-        depth--
-      }
-      if (depth > 0 || this.getRenderTarget() !== null || world !== window.__r3f.scene) return
-      for (const listener of [...listeners]) listener()
-    }
-    window.__marbleFrames = {
-      listen(listener) {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      },
-      // Premultiplied RGBA, rows from the bottom up.
-      read() {
-        const canvas = renderer.domElement
-        const { width, height } = canvas
-        if (width <= 0 || height <= 0 || errors() !== 0) throw new Error('unreadable overlay canvas')
-        return { width, height, pixels: readCanvasRect(canvas, 0, 0, width, height) }
-      },
-      // The next completed frame's pixels, read in the task that drew them.
-      next(label) {
-        return new Promise((resolve, reject) => {
-          const timer = setTimeout(() => {
-            stop()
-            reject(new Error(`no canvas draw for ${label}`))
-          }, 5_000)
-          const stop = this.listen(() => {
-            stop()
-            clearTimeout(timer)
-            try {
-              resolve(this.read())
-            } catch (error) {
-              reject(error)
-            }
-          })
-        })
-      },
-    }
-  }, canvasPixelsUrl)
-}
 
 function readColorMotion(page) {
   return page.evaluate(() => {
@@ -1226,6 +1170,7 @@ async function tapFrame(page) {
   await installFrameReader(page)
   return page.evaluate(() => new Promise((resolve, reject) => {
     const renderer = window.__r3f.gl
+    window.__r3f.invalidate()
     const timer = setTimeout(() => {
       stop()
       reject(new Error('no canvas draw for tap sample'))

@@ -47,6 +47,7 @@ import {
   footprint,
   inAperture,
   landOffset,
+  planePoint,
   type Disc,
   type LensSpec,
   type Vec3,
@@ -94,12 +95,6 @@ import { showChrome } from '../../bareMode'
 import './optics.css'
 
 const NO_HIT: THREE.Object3D['raycast'] = () => {}
-
-/** Where a ray crosses a plane of constant z. The only projection here. */
-function planePoint(ray: THREE.Ray, z: number) {
-  const t = (z - ray.origin.z) / ray.direction.z
-  return { x: ray.origin.x + t * ray.direction.x, y: ray.origin.y + t * ray.direction.y }
-}
 
 const CONTENT = new Map<string, ReactNode>(
   Object.entries({
@@ -1016,6 +1011,9 @@ export function OpticsApp() {
   return (
     <div className="opt-page">
       <SurfaceCanvas
+        // The instrument in hand follows the pointer in useFrame without
+        // requesting frames, so it draws on every display refresh.
+        frameloop="always"
         softwareRendering="allow"
         dpr={[1, 2]}
         gl={{ antialias: true }}

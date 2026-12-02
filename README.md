@@ -132,7 +132,6 @@ export function Example() {
       {supported && <SurfaceCanvas
         id={canvasId}
         pointerMode="surfaces"
-        frameloop="demand"
         style={{ position: 'absolute', inset: 0 }}
       />}
       <Surface canvasId={canvasId} inScene={inScene}><Counter /></Surface>
@@ -149,6 +148,21 @@ give the parent a size; an auto-height parent leaves a 150 px canvas. `Surface`
 supplies a flat mesh matching the HTML's page position. Switching alone preserves its appearance.
 A `finish` gives the mesh a lit physical material. Flight, deformation and
 shader effects come from your scene code.
+
+The canvas draws only when something asks for a frame, so an idle page costs
+no GPU time. Captures, Surface motion, resizes and handoffs ask for their own.
+An animation in `useFrame` calls `invalidate()` while it moves, and clamps
+`delta`, because the first frame after a pause carries the whole pause:
+
+```tsx
+useFrame((state, delta) => {
+  const step = Math.min(delta, 1 / 30)
+  mesh.current.rotation.y = MathUtils.damp(mesh.current.rotation.y, target, 6, step)
+  if (Math.abs(target - mesh.current.rotation.y) > 1e-4) state.invalidate()
+})
+```
+
+A scene that never stops moving passes `frameloop="always"`.
 
 ### Give a Surface a finish
 

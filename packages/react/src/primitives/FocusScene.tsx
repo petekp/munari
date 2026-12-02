@@ -56,6 +56,7 @@ import {
   type NavRect,
 } from '../lib/spatialNav'
 import { useLatest } from './useLatest'
+import { screenRect } from './focusScreenRect'
 import {
   FocusGroupContext,
   FocusSceneContext,
@@ -87,45 +88,7 @@ interface GroupRuntime {
 
 // --------------------------------------------------------------------------
 
-const _box = new THREE.Box3()
-const _corner = new THREE.Vector3()
 const _navPos = new THREE.Vector3()
-
-/** Projected screen-space AABB of an object, or null when it has no volume
- *  or sits entirely behind the camera (those groups ring-order last, in
- *  registration order). */
-function screenRect(
-  obj: THREE.Object3D,
-  camera: THREE.Camera,
-  el: HTMLCanvasElement,
-): Omit<OrderRect, 'id'> | null {
-  _box.setFromObject(obj)
-  if (_box.isEmpty()) return null
-  const w = el.clientWidth
-  const h = el.clientHeight
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  let anyInFront = false
-  for (let i = 0; i < 8; i++) {
-    _corner.set(
-      i & 1 ? _box.max.x : _box.min.x,
-      i & 2 ? _box.max.y : _box.min.y,
-      i & 4 ? _box.max.z : _box.min.z,
-    )
-    _corner.project(camera)
-    if (_corner.z > -1 && _corner.z < 1) anyInFront = true
-    const sx = ((_corner.x + 1) / 2) * w
-    const sy = ((1 - _corner.y) / 2) * h
-    if (sx < minX) minX = sx
-    if (sy < minY) minY = sy
-    if (sx > maxX) maxX = sx
-    if (sy > maxY) maxY = sy
-  }
-  if (!anyInFront) return null
-  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
-}
 
 type Located =
   | { level: 'page' }
@@ -175,6 +138,7 @@ export function FocusScene({
 }: FocusSceneProps) {
   const camera = useThree((s) => s.camera)
   const gl = useThree((s) => s.gl)
+  const invalidate = useThree((s) => s.invalidate)
 
   const [tree] = useState(() => createFocusTree<MemberData>())
   const [runtimes] = useState(() => new Map<string, GroupRuntime>())
@@ -387,6 +351,7 @@ export function FocusScene({
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         camera.position.add(delta)
         syncProxyRects()
+        invalidate()
         return
       }
       defaultTweenRef.current = {
@@ -394,6 +359,7 @@ export function FocusScene({
         to: camera.position.clone().add(delta),
         t: 0,
       }
+      invalidate()
     }
 
     /** Detect a focus-visibility violation and request fulfillment. Pointer
@@ -950,20 +916,24 @@ export function FocusScene({
       historySize: () => history.size(),
     }
     // The trailing refs are stable identities, not re-run triggers.
-  }, [camera, gl, tree, runtimes, subscribers, fulfillers, navPolicies, proxyLayer,
+  }, [camera, gl, invalidate, tree, runtimes, subscribers, fulfillers, navPolicies, proxyLayer,
       history, marginRef, initialFocusRef, onFocusChangeRef])
 
   // The built-in fulfiller's consumer: a 0.32s smoothstep truck. Armed only
   // in rigless scenes — registering any app fulfiller disarms it for good.
-  useFrame((_, dt) => {
+  // A demand canvas draws only while the truck asks for frames, and its first
+  // frame carries the idle gap since the last one, so the step is clamped.
+  useFrame((state, dt) => {
     const tw = defaultTweenRef.current
     if (!tw) return
-    tw.t = Math.min(1, tw.t + dt / 0.32)
+    tw.t = Math.min(1, tw.t + Math.min(dt, 1 / 30) / 0.32)
     const k = tw.t * tw.t * (3 - 2 * tw.t)
     camera.position.lerpVectors(tw.from, tw.to, k)
     if (tw.t >= 1) {
       defaultTweenRef.current = null
       bundle.api.syncProxyRects()
+    } else {
+      state.invalidate()
     }
   })
 

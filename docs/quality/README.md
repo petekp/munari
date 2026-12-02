@@ -39,12 +39,11 @@ Terms used below:
 
 ## Findings
 
-- A `SurfaceCanvas` renders on every display refresh while idle, because
-  `frameloop` defaults to `'always'` (`SurfaceCanvas.tsx:280`). On m2, a
-  frame of 12 cards takes 1.2–2.3 ms of GPU time at ratio 2, so an idle
-  page spends that 120 times a second. Changing the default to
-  `'demand'` is a separate decision. It would also stop
-  `PerformanceMonitor` from seeing frames.
+- A `SurfaceCanvas` draws no frames while idle, because `frameloop`
+  defaults to `'demand'` ([decisions #87](../decisions.md#87)). On m2, a
+  frame of 12 cards takes 1.2–2.3 ms of GPU time at ratio 2, which a
+  canvas set to `'always'` spends on every display refresh.
+  `PerformanceMonitor` sees no frames from an idle demand canvas.
 - Lab canvases differ from a default `SurfaceCanvas`. 17 lab canvases set
   `dpr`, most of them to `[1, 2]`, and the rest draw at the native ratio.
   The finishes pages also turn off MSAA and the depth buffer. Measurements on those pages do

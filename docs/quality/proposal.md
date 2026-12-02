@@ -149,7 +149,9 @@ the fallback. The recipe has the same costs as a built-in controller.
 Sharpness changes while someone reads, and every `'auto'` capture
 rasterizes again, which could itself drop frames and trigger another
 decline. `PerformanceMonitor` reads the frame rate, so it works only while
-the canvas renders continuously, which is the default today. The recipe is
+the canvas renders continuously. The default `'demand'` frameloop draws no
+frames while idle ([decisions #87](../decisions.md#87)), so the recipe needs
+`frameloop="always"`, which brings back the idle cost. The recipe is
 untested, and the README should not print it until one run confirms it.
 
 The reasons not to build automatic choice now:

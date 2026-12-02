@@ -195,7 +195,9 @@ intact. Carry any motion the scene draws for itself instead of reading it
 from the capture: the logo's letters hop on a carrier because each mesh
 places itself from its letter's pose. The trade is honest: the motion rides
 the main thread, giving up the compositor's immunity to jank, so carrying is
-a per-motion declaration.
+a per-motion declaration. The canvas that reads the sample must keep drawing:
+pass `frameloop="always"`, or call `state.invalidate()` from the `useFrame`
+that reads it (decisions.md #87).
 
 ## No `mask-image` anywhere in a drawn subtree
 

@@ -23,6 +23,12 @@
 // motion where a CSS animation would have glided — which is why
 // carrying is a per-motion declaration and not what Surfaces do to
 // your animations by default (docs/authoring.md).
+//
+// A SurfaceCanvas draws on demand (decisions.md #87), so the canvas that
+// reads the sample keeps drawing only if it asks: pass frameloop="always",
+// or call state.invalidate() from the useFrame that reads it. This hook
+// cannot ask for it. It runs outside every canvas, and R3F's global
+// invalidate() throws on a root that has no renderer yet.
 
 import { useEffect, useMemo } from 'react'
 import { createMotionCarrier } from '@munari/core'

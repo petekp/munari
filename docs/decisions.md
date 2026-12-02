@@ -106,3 +106,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="84"></a>[#84](decisions/gpu.md#84) | `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI |
 | <a id="85"></a>[#85](decisions/gpu.md#85) | Per-draw external video bindings (`importExternalTexture`) in `/gpu` |
 | <a id="86"></a>[#86](decisions/surface.md#86) | The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident |
+| <a id="87"></a>[#87](decisions/surface.md#87) | A SurfaceCanvas draws only when something asks for a frame |

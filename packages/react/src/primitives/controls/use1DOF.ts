@@ -52,6 +52,7 @@ export function use1DOF(opts: Use1DOFOptions) {
   // `enabled`; the key stays optional so one that does not is simply never
   // disabled, not a crash.
   const controls = useThree((s) => s.controls as { enabled?: boolean } | null)
+  const invalidate = useThree((s) => s.invalidate)
   const body = useRef<Body1D>({ q: opts.initialQ ?? 0, v: 0 })
   // Latest options in a ref so handlers/useFrame never see stale closures.
   const optsRef = useLatest(opts)
@@ -68,9 +69,12 @@ export function use1DOF(opts: Use1DOFOptions) {
   const plane = useRef(new THREE.Plane())
   const hit = useRef(new THREE.Vector3())
 
+  // A demand canvas draws only on request: every disturbance asks for the
+  // frame that steps the body, and useFrame keeps asking until it rests.
   const disturb = () => {
     rest.current.settled = false
     rest.current.frames = 0
+    invalidate()
   }
 
   const rawQ = (e: ThreeEvent<PointerEvent>) => {
@@ -119,13 +123,14 @@ export function use1DOF(opts: Use1DOFOptions) {
         b.q += delta
         d.lastT = e.timeStamp
         d.sampleMs = dt * 1000
+        invalidate()
       },
       onPointerUp: (e: ThreeEvent<PointerEvent>) => endDrag(e),
       onPointerCancel: (e: ThreeEvent<PointerEvent>) => endDrag(e),
       onLostPointerCapture: (e: ThreeEvent<PointerEvent>) => endDrag(e),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [controls],
+    [controls, invalidate],
   )
 
   const endDrag = (e: ThreeEvent<PointerEvent>) => {
@@ -137,6 +142,7 @@ export function use1DOF(opts: Use1DOFOptions) {
     if (e.target instanceof Element) e.target.releasePointerCapture?.(e.pointerId)
     resumeControls.current?.()
     resumeControls.current = null
+    disturb()
   }
 
   /** Kick the body (a toggle tap, a scripted nudge). */
@@ -145,7 +151,7 @@ export function use1DOF(opts: Use1DOFOptions) {
     disturb()
   }
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const b = body.current
     const d = drag.current
     if (!d.active) step(b, optsRef.current.field, Math.min(delta, 1 / 30), 2)
@@ -161,6 +167,7 @@ export function use1DOF(opts: Use1DOFOptions) {
       }
     }
     optsRef.current.onFrame?.(b.q, b.v, d.active)
+    if (!r.settled && !d.active) state.invalidate()
   })
 
   return { bind, body, impulse }

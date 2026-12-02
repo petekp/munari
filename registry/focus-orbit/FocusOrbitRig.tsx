@@ -96,6 +96,7 @@ export function FocusOrbitRig({
   // that lacks them reads as "no limits" rather than throwing.
   const controls = useThree((s) => s.controls as OrbitLike | null)
   const gl = useThree((s) => s.gl)
+  const invalidate = useThree((s) => s.invalidate)
   const focus = useFocusScene()
 
   const homePos = useRef(toVec3(home.position))
@@ -173,6 +174,8 @@ export function FocusOrbitRig({
   const armTween = (toPosRaw: THREE.Vector3, toTarget: THREE.Vector3, dur: number) => {
     if (!controls) return
     const toPos = clampOrbitPose(toPosRaw, toTarget, controls)
+    // A demand canvas draws the move only when asked.
+    invalidate()
     if (instantNow()) {
       tween.current = null
       camera.position.copy(toPos)
@@ -357,6 +360,7 @@ export function FocusOrbitRig({
       controls.target.copy(curTarget.current)
       controls.enabled = true
       controls.update()
+      invalidate()
     }
     // A scene-object handler may disable OrbitControls for its own drag.
     // The browser owns the final pointer-up, and it always arrives on this
@@ -376,9 +380,9 @@ export function FocusOrbitRig({
       el.removeEventListener('pointerup', release)
       el.removeEventListener('pointercancel', release)
     }
-  }, [gl, controls])
+  }, [gl, controls, invalidate])
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const tw = tween.current
     if (!controls) return
     const orbit = orbitMotion.current
@@ -394,7 +398,8 @@ export function FocusOrbitRig({
       return
     }
     orbit.pending = orbit.changed = false
-    tw.t = Math.min(1, tw.t + delta / tw.dur)
+    // The first frame after an idle gap carries the whole gap as delta.
+    tw.t = Math.min(1, tw.t + Math.min(delta, 1 / 30) / tw.dur)
     const k = tw.t * tw.t * (3 - 2 * tw.t) // smoothstep
     camera.position.lerpVectors(tw.fromPos, tw.toPos, k)
     gazeAt(tw.gaze, camera.position, k, curTarget.current)
@@ -415,6 +420,8 @@ export function FocusOrbitRig({
       // camera came to rest.
       focus?.syncProxyRects()
       orbit.pending = orbit.changed = false
+    } else {
+      state.invalidate()
     }
   })
 

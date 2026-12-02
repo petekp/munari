@@ -20,6 +20,7 @@ import {
 } from '@petepetrash/munari'
 import { EXCURSION_MS, FOV, WORD, type LogoMotionSample } from './logoMotion'
 export { FOV, SEED0, WORD } from './logoMotion'
+export { ensureLogoFonts } from './logoFonts'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import {
   LOGO_DEFAULTS,
@@ -51,22 +52,6 @@ import { buildLetterMesh } from './logoSlab'
 // The fixed grid: computed once, so a font swap can only ever repaint
 // a slot — never move one (logoLaw, "the word's fixed grid").
 export const GRID = slotLayout(WORD)
-
-// The six guest faces load only when a wordmark mounts, and stay for
-// the session — the bench's own <head> payload (index.html) is
-// deliberate and this sketch should not tax every other scene's boot.
-const FONT_LINK_ID = 'logo-playground-fonts'
-const FONT_URL =
-  'https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=DynaPuff:wght@400..700&family=Fraunces:opsz,wght@9..144,300..900&family=Pixelify+Sans:wght@400..700&family=Shrikhand&family=Silkscreen:wght@400;700&display=swap'
-
-export function ensureLogoFonts() {
-  if (document.getElementById(FONT_LINK_ID)) return
-  const link = document.createElement('link')
-  link.id = FONT_LINK_ID
-  link.rel = 'stylesheet'
-  link.href = FONT_URL
-  document.head.appendChild(link)
-}
 
 /** The paint a pose puts on a glyph — shared by the page letter and its
  *  parked twin so the two can never drift. Size is em-relative here;
@@ -1164,7 +1149,10 @@ export function LogoScene({
           and samples the texture) but the eye sees only the page until
           the swap. */}
       <div ref={canvasRef} className="logo-canvas" data-holds={presented === 'scene'}>
+        {/* The letters float and dodge on every frame, so the canvas draws
+            continuously instead of on demand. */}
         <SurfaceCanvas
+          frameloop="always"
           softwareRendering="allow"
           pointerMode="surfaces"
           id="logo"

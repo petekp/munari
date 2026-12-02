@@ -67,3 +67,33 @@ export function pressOnText(x: number, y: number): boolean {
   const node = caret?.offsetNode
   return node?.nodeType === Node.TEXT_NODE && /\S/.test(node.textContent ?? '')
 }
+
+export interface MarbleHandPoseAngles {
+  rx: number
+  ry: number
+  rz: number
+  z: number
+}
+
+// Within these the damped pose lands on its target and the overlay stops
+// asking for frames. 1e-5 rad moves a point 1000 px from its pivot by 0.01 px,
+// and 0.01 px of lift is under any device pixel, so the landing cannot be seen.
+const POSE_REST_RAD = 1e-5
+const POSE_REST_PX = 0.01
+
+/**
+ * Lands the damped pose exactly on its target once the pointer has stopped
+ * and the remaining distance is below a device pixel. Returns whether it did:
+ * a damp only approaches its target, so without the landing the hand would
+ * never rest and the overlay would draw forever.
+ */
+export function settleMarbleHandPose(
+  pose: MarbleHandPoseAngles,
+  target: MarbleHandPoseAngles,
+  moved: boolean,
+): boolean {
+  const turn = Math.abs(target.rx - pose.rx) + Math.abs(target.ry - pose.ry) + Math.abs(target.rz - pose.rz)
+  const resting = !moved && turn <= POSE_REST_RAD && Math.abs(target.z - pose.z) <= POSE_REST_PX
+  if (resting) Object.assign(pose, target)
+  return resting
+}
