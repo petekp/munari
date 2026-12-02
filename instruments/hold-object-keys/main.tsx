@@ -23,7 +23,7 @@ const mode = query.get('mode') ?? 'mirror'
 // A literal unique to this load in the box's shaders, so no shader cache
 // from an earlier run holds them and every run compiles them cold.
 const nonce = Number(query.get('nonce') ?? 0)
-const ARMED_FRAMES = 24
+const ARMED_FRAMES = 40
 const CAPTURED_FRAMES = 6
 const SIZE = 256
 
@@ -117,8 +117,11 @@ function Probe() {
       return
     }
     frames++
+    // Reading back before arming pays the readback's first-use cost, which
+    // otherwise lands on the change frame and hides up to 30 ms there.
     if (!armed) {
       gl.render(scene, camera)
+      read(gl, false)
       armed = frames >= 20 && loaded
       return
     }

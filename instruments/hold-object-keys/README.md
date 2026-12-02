@@ -6,7 +6,7 @@ Checks that a change to an object's own pipeline state reaches a
 is built (decisions.md #81). `npm run probe:hold-object-keys`.
 
 The page loads one object per mode, waits for `<Loading>` to report the
-canvas loaded, changes the object at armed frame 1, and records 24 armed
+canvas loaded, changes the object at armed frame 1, and records 40 armed
 frames. Each frame records the blocking pipelines three asked the device for
 while that frame drew, and the canvas pixels read back in the same task.
 
@@ -46,5 +46,6 @@ mode as PNGs.
 
 The probe counts only blocking calls made inside the armed draws. Times are
 taken in headless Chrome. Armed frames 1 to 6 also encode a PNG, which the
-next frame's interval includes, and armed frame 1's readback is slower in
-every mode, changed or not.
+next frame's interval includes. The page reads the canvas back on every
+frame before arming, so the readback's first-use cost stays off the change
+frame.
