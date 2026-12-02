@@ -175,6 +175,15 @@ const cases = {
       keyed('in a group without planes, in first', inside(empty)),
     ]
   },
+  'shadow flags': () => {
+    const material = new MeshBasicNodeMaterial()
+    return [
+      keyed('neither', mesh(material)),
+      keyed('casting', Object.assign(mesh(material), { castShadow: true })),
+      keyed('receiving', Object.assign(mesh(material), { receiveShadow: true })),
+      keyed('casting and receiving', Object.assign(mesh(material), { castShadow: true, receiveShadow: true })),
+    ]
+  },
   'geometry attributes swapped in place': () => {
     const swapped = mesh(new MeshBasicNodeMaterial())
     const { geometry } = swapped

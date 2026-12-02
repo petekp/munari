@@ -215,7 +215,7 @@ export function sharedKey(object: THREE.Object3D, material: THREE.Material, scen
   if (object instanceof THREE.SkinnedMesh) key += 's' + object.skeleton.bones.length
   if (object instanceof THREE.Mesh) key += object.morphTargetInfluences?.length ?? 0
   key += identityKey(object) + '|' + clippingKey(object)
-  return key + (object.receiveShadow ? 'r' : '') + (object.castShadow ? 'c' : '') + '|' + scene
+  return key + (object.receiveShadow ? 'r' : '') + '|' + scene
 }
 
 /**
