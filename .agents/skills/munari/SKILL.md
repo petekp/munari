@@ -28,12 +28,12 @@ and `@zumer/snapdom` are optional when using `@petepetrash/munari/gpu`). npm sav
 
 Prefer `@petepetrash/munari/gpu` when effects do not require a 3D Three.js room:
 
-- `<SurfaceCanvas id? frameloop?: 'demand'|'always'|'manual' pointerMode?: 'scene'|'surfaces' fov? overscan? softwareRendering?: 'page'|'allow' lighting? onRendererLost? />`
+- `<SurfaceCanvas id? frameloop?: 'demand'|'always'|'manual' (default 'demand') pointerMode?: 'scene'|'surfaces' fov? overscan? softwareRendering?: 'page'|'allow' lighting? onRendererLost? />`
 - `<Surface canvasId? target? inScene? exclusive? size? refresh?: 'auto'|'manual'|'live' liveFallback?: 'freeze'|'page' refreshKey? pointerRoute?: 'relay'|'auto' bleed? shadow? finish? material? uniforms? onFrame? onPresentationChange? />`
 - Pass `target={pageTarget}` (from `createPageTarget` / `usePageTarget`, exported from `/gpu`) to move one retained DOM tree across changing layout slots without duplicating markup or losing input focus; idle surfaces (`inScene={false}`) allocate zero capture/GPU sources and cross via a write-free Stage-1 warm-up (keeping the live DOM node interactive on the page with a synced capture snapshot until Stage-2 `moveRetained` handoff + `:hover`/`:active` seeding) to Stage-2 receipt with no `flushSync`.
 - Pass `pointerRoute="auto"` on planar exclusive `html-in-canvas` surfaces for native browser hit-testing and text selection (falling back automatically to `'relay'` when deformed, edge-on, occluded, or under snapDOM).
 - `lighting` uses one uniform point-key rig across surfaces and shadows (`lighting="none"` disables cast shadows); vertex-deforming `*.material.ts` shaders emit `deformsVertices` at compile time and automatically route through the blurred silhouette shadow path.
-- `createDynamicManifestDriver(manifest, slots, options?)` + `useGpuDomTexture` / `createGpuDataTexture` bind runtime DOM, data, or external video textures (`kind: 'external-texture'` importing `HTMLVideoElement | VideoFrame` per draw task via `device.importExternalTexture()`, with `options.fallback` matching `needsBackdrop`/`sampleViewFormat`/attributes when unready; custom offscreen passes on `<SurfaceCanvas onReady={(renderer) => ...}>` call `importExternalVideoTexture(renderer.device, video)` or check `readyState >= 2 && videoWidth > 0 && videoHeight > 0` inside `try/catch` before raw `importExternalTexture` in the task they submit) alongside static manifests; `stepGpuFrame` / `settleGpuFrames` drive deterministic `frameloop="manual"` frames.
+- `createDynamicManifestDriver(manifest, slots, options?)` + `useGpuDomTexture` / `createGpuDataTexture` bind runtime DOM, data, or external video textures (`kind: 'external-texture'` importing `HTMLVideoElement | VideoFrame` per draw task via `device.importExternalTexture()`, with `options.fallback` matching `needsBackdrop`/`sampleViewFormat`/attributes when unready; custom offscreen passes on `<SurfaceCanvas onReady={(renderer) => ...}>` call `importExternalVideoTexture(renderer.device, video)` or check `readyState >= 2 && videoWidth > 0 && videoHeight > 0` inside `try/catch` before raw `importExternalTexture` in the task they submit) alongside static manifests. A shader that reads its video more than once per pixel uses `kind: 'video-copy'` instead. That slot copies each new frame once into an `rgba8unorm` texture, bound as `texture_2d<f32>` and read with `textureSampleLevel()`, with the same colors, orientation and fallbacks. Each extra read through `texture_external` costs 11 to 14 times as much as a read from the copy. `stepGpuFrame` / `settleGpuFrames` drive deterministic `frameloop="manual"` frames.
 - Install dev dependency `@petepetrash/munari-cli` (`munari init/list/add/compile/check`) to vendor starter presets or compile `*.material.ts` shaders (`@petepetrash/munari-cli/author`) into zero-dep `*.material.gen.ts` manifests.
 
 ## Starter
@@ -173,9 +173,24 @@ Web Animation. A page-preparation copy does not clone those animations.
   Keep it mounted while needed. `pointerMode` defaults to `"scene"`, which
   takes pointer input over the whole canvas, so a full-viewport canvas blocks the
   page. Use `"surfaces"` for an overlay: the canvas is transparent to the pointer
-  except over Surface meshes, which also cover page controls beneath them. Use
-  demand rendering when the application has no ongoing animation. Flight must
-  keep frames through its own physics even after the handoff settles.
+  except over Surface meshes, which also cover page controls beneath them.
+  Flight must keep frames through its own physics even after the handoff settles.
+
+`SurfaceCanvas` draws only when something asks for a frame, so an idle page
+costs no GPU time. Captures, Surface motion, resizes and handoffs ask for their
+own. An animation in `useFrame` calls `state.invalidate()` while it moves and
+clamps `delta`, because the first frame after a pause carries the whole pause.
+Use the `invalidate` from `useFrame`'s state or from `useThree`. R3F's global
+`invalidate()` throws on a canvas that has no renderer yet. A scene that never
+stops moving passes `frameloop="always"`.
+
+```tsx
+useFrame((state, delta) => {
+  const step = Math.min(delta, 1 / 30)
+  mesh.current.rotation.y = MathUtils.damp(mesh.current.rotation.y, target, 6, step)
+  if (Math.abs(target - mesh.current.rotation.y) > 1e-4) state.invalidate()
+})
+```
 
 One unnamed canvas is the default. Use `canvasId` on `Surface`, `Surface.Root`, or
 `SceneSurface.Root` to select a named `SurfaceCanvas`; the host keeps its `id` prop.

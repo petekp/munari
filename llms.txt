@@ -80,6 +80,13 @@ are optional peers when using `@petepetrash/munari/gpu` (required when importing
 `.` or `./advanced` in TypeScript). For custom TypeGPU shaders (`npx munari add`
 / `munari compile`), install dev dependency `@petepetrash/munari-cli`.
 
+`SurfaceCanvas` draws only when something asks for a frame. On the root entry, a
+`useFrame` animation calls `state.invalidate()` while it moves and clamps
+`delta`. Use that store-bound `invalidate`, never R3F's global `invalidate()`.
+A scene that never stops moving passes `frameloop="always"`. On `/gpu`, a video
+slot that a shader reads more than once per pixel uses `kind: 'video-copy'`
+rather than `kind: 'external-texture'`.
+
 On the root entry, `<Loading onLoaded>` reports once every `Surface`,
 `SurfaceCanvas` and `useLoadingWait` inside it is complete; the README's
 "Know when a scene has loaded" section shows it.
