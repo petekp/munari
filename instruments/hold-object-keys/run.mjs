@@ -1,7 +1,7 @@
-// Hold object keys — runs main.tsx's three changes in headless Chrome and
-// judges each: a mirrored or regeometried object reaches the draw with no
-// blocking pipeline build, and a held InstancedMesh draws the instance
-// matrices it has now, not the ones its stand-in was cloned with.
+// Hold object keys — runs main.tsx's changes in headless Chrome and judges
+// each: a mirrored or regeometried object reaches the draw with no blocking
+// pipeline build, and a held InstancedMesh or Sprite draws the per-object
+// data it has now, not the copy its stand-in was cloned with.
 //
 // Without WebGPU the page proves nothing: it fails under
 // STRICT_CAPABILITY=1 and otherwise prints SKIP. HOLD_KEYS_OUT=<dir> writes
@@ -20,7 +20,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const strict = process.env.STRICT_CAPABILITY === '1'
 const out = process.env.HOLD_KEYS_OUT
-const modes = (process.env.HOLD_KEYS_MODES ?? 'mirror,geometry,instanced').split(',')
+const modes = (process.env.HOLD_KEYS_MODES ?? 'mirror,geometry,instanced,sprite').split(',')
 
 const chromePath = findChrome()
 if (!chromePath) {
@@ -34,6 +34,11 @@ const deadline = setTimeout(() => {
 }, 120_000)
 
 const isRed = ([r, g, b]) => r > 200 && g < 60 && b < 60
+const isGreen = ([r, g, b]) => g > 200 && r < 60 && b < 60
+const isBlank = ([r, g, b]) => r < 60 && g < 60 && b < 60
+// What each moving mode draws at the right point once changed; the left
+// point stays blank from armed frame 1.
+const MOVED = { instanced: ['green', isGreen], sprite: ['red', isRed] }
 
 let server
 let browser
@@ -69,8 +74,14 @@ try {
       if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) problems.push(message.text())
     })
     await page.setViewport({ width: 256, height: 256, deviceScaleFactor: 1 })
-    await page.goto(`${url}?mode=${mode}`, { waitUntil: 'load' })
-    await page.waitForFunction(() => window.__holdObjectKeys?.result().complete === true, { timeout: 30_000 })
+    await page.goto(`${url}?mode=${mode}&nonce=${1 + Math.floor(Math.random() * 999_999)}`, { waitUntil: 'load' })
+    try {
+      await page.waitForFunction(() => window.__holdObjectKeys?.result().complete === true, { timeout: 30_000 })
+    } catch (error) {
+      failures.push(`${mode}: no result (${error.message}); page problems: ${problems.join(' | ') || 'none'}`)
+      await page.close()
+      continue
+    }
     const { backend, samples } = await page.evaluate(() => window.__holdObjectKeys.result())
     const pipelines = await page.evaluate(() => window.__holdPipelines)
     await page.close()
@@ -80,23 +91,25 @@ try {
       console.log(`hold-object-keys [${mode}]: backend ${backend}, nothing measured`)
       continue
     }
-    const armed = pipelines.filter((pipeline) => pipeline.frame >= 1)
-    const byFrame = (kind) => samples.map(({ frame }) => armed.filter((pipeline) => pipeline.kind === kind && pipeline.frame === frame).length)
-    const blocking = byFrame('blocking')
-    const asynchronous = byFrame('async')
+    // An asynchronous build is asked for after an await, outside any draw,
+    // so only blocking calls carry a frame.
+    const blocking = samples.map(({ frame }) => pipelines.filter((pipeline) => pipeline.kind === 'blocking' && pipeline.frame === frame).length)
     const log = (line) => console.log(`hold-object-keys [${mode}]: ${line}`)
+    const series = (values) => `[${values.map((value) => value.toFixed(1)).join(' ')}]`
     log(`blocking pipelines by armed frame [${blocking.join(' ')}]`)
-    log(`async pipelines by armed frame    [${asynchronous.join(' ')}]`)
-    log(`frame intervals ms [${samples.map((sample) => sample.intervalMs.toFixed(1)).join(' ')}]`)
+    log(`frame intervals ms ${series(samples.map((sample) => sample.intervalMs))}`)
+    log(`draw call ms       ${series(samples.map((sample) => sample.drawMs))}`)
+    log(`GPU readback ms    ${series(samples.map((sample) => sample.readMs))}`)
     for (const point of Object.keys(samples[0].pixels)) log(`${point} pixel by armed frame [${samples.map((sample) => sample.pixels[point].slice(0, 3).join('/')).join(' ')}]`)
     if (problems.length > 0) failures.push(`${mode}: page problems ${problems.join(' | ')}`)
     if (mode === 'mirror' || mode === 'geometry') {
       const total = blocking.reduce((sum, count) => sum + count, 0)
       if (total > 0) failures.push(`${mode}: ${total} blocking pipeline build(s) after the change`)
     }
-    if (mode === 'instanced') {
-      const lastSample = samples.at(-1)
-      if (!isRed(lastSample.pixels.right) || isRed(lastSample.pixels.left)) failures.push(`instanced: the instance did not move: left ${lastSample.pixels.left}, right ${lastSample.pixels.right} at armed frame ${lastSample.frame}`)
+    if (mode in MOVED) {
+      const [color, isMoved] = MOVED[mode]
+      const stale = samples.filter((sample) => !isMoved(sample.pixels.right) || !isBlank(sample.pixels.left))
+      if (stale.length > 0) failures.push(`${mode}: ${stale.length} armed frame(s) not ${color} at the right point alone, first frame ${stale[0].frame}: left ${stale[0].pixels.left}, right ${stale[0].pixels.right}`)
     }
     if (out) {
       mkdirSync(out, { recursive: true })

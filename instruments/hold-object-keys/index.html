@@ -4,21 +4,15 @@
 <meta charset="utf-8">
 <title>Hold object keys</title>
 <script>
-  // Every pipeline three creates, by kind and by the canvas frame that was
+  // Every blocking pipeline three creates, by the canvas frame that was
   // drawing when it was asked for. Installed before three requests a device.
   window.__holdPipelines = []
   window.__holdFrame = -1
-  const record = (kind) => window.__holdPipelines.push({ kind, frame: window.__holdFrame, at: performance.now() })
   if (typeof GPUDevice !== 'undefined') {
     const blocking = GPUDevice.prototype.createRenderPipeline
     GPUDevice.prototype.createRenderPipeline = function (descriptor) {
-      record('blocking')
+      window.__holdPipelines.push({ kind: 'blocking', frame: window.__holdFrame })
       return blocking.call(this, descriptor)
-    }
-    const asynchronous = GPUDevice.prototype.createRenderPipelineAsync
-    GPUDevice.prototype.createRenderPipelineAsync = function (descriptor) {
-      record('async')
-      return asynchronous.call(this, descriptor)
     }
   }
 </script>
