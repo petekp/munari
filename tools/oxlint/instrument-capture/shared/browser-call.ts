@@ -12,10 +12,11 @@ const BROWSER_CALL_NAMES = new Set([
   "reload",
   "goBack",
   "goForward",
-  "click",
   "screenshot",
 ]);
 const WAIT_FOR_NAME = /^waitFor[A-Z]/;
+// DOM elements and test helpers also have `click`, so it only counts on a page or frame.
+const PAGE_RECEIVER_NAME = /(?:page|frame)$/i;
 const CDP_RECEIVER_NAME = /(?:session|cdp|client)$/i;
 
 function receiverName(object: ESTree.Expression | ESTree.Super): string | null {
@@ -48,9 +49,10 @@ function isBrowserCall(call: ESTree.CallExpression): boolean {
   const name = methodName(call.callee);
   if (name === null) return false;
   if (BROWSER_CALL_NAMES.has(name) || WAIT_FOR_NAME.test(name)) return true;
-  if (name !== "send" || call.callee.type !== "MemberExpression") return false;
+  if ((name !== "send" && name !== "click") || call.callee.type !== "MemberExpression") return false;
   const receiver = receiverName(call.callee.object);
-  return receiver !== null && CDP_RECEIVER_NAME.test(receiver);
+  if (receiver === null) return false;
+  return (name === "send" ? CDP_RECEIVER_NAME : PAGE_RECEIVER_NAME).test(receiver);
 }
 
 /**

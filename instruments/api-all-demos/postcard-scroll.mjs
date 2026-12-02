@@ -53,7 +53,7 @@ try {
  // The recorder's first image can be the last composited frame; let the hidden overlays reach it.
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
  const client=await page.createCDPSession(),frames=[]
- client.on('Page.screencastFrame',event=>{frames.push(event.data);void client.send('Page.screencastFrameAck',{sessionId:event.sessionId})})
+ client.on('Page.screencastFrame',event=>{frames.push(event.data);client.send('Page.screencastFrameAck',{sessionId:event.sessionId}).catch(()=>{})})
  await client.send('Page.startScreencast',{format:'png',everyNthFrame:1})
  const before=await page.screenshot({path:path.join(output,'before.png'),encoding:'base64'})
  const startTop=await page.evaluate(()=>document.querySelector('.light-page').scrollTop)

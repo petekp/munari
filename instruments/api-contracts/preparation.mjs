@@ -29,7 +29,7 @@ try{
  const session=await page.createCDPSession(),frames=[]
  let firstFrame
  const referenceReady=new Promise(resolve=>{firstFrame=resolve})
- session.on('Page.screencastFrame',frame=>{frames.push(frame);firstFrame(frame);void session.send('Page.screencastFrameAck',{sessionId:frame.sessionId})})
+ session.on('Page.screencastFrame',frame=>{frames.push(frame);firstFrame(frame);session.send('Page.screencastFrameAck',{sessionId:frame.sessionId}).catch(()=>{})})
  await session.send('Page.startScreencast',{format:'png',everyNthFrame:1})
  const referenceFrame=await referenceReady
  const reference=referenceFrame.data
