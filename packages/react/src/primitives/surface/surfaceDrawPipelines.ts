@@ -15,6 +15,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { type OutputSettings, createOutputRest } from './surfaceOutputRest'
 import { CHURN_CHANGES, CHURN_WINDOW_MS } from './surfaceHold'
+import { bakeObjectKey } from './surfacePipelineKey'
 
 /** A compileAsync of the pipelines a render of `scene` now would build. */
 function compileForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera: THREE.Camera, targetScene: THREE.Scene | null = null): Promise<void> {
@@ -81,26 +82,8 @@ function compileEachForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, cam
   return Promise.all(builds).then(() => {})
 }
 
-// three 0.186's material cache key (RenderObject.getMaterialCacheKey), which
-// keys a material's node build together with the scene's.
-const UNKEYED_PROPERTY = /^(is[A-Z]|_)|^(visible|version|uuid|name|opacity|userData)$/
-
-function materialBuildKey(material: THREE.Material): string {
-  let key = material.type + material.customProgramCacheKey()
-  for (const [name, value] of Object.entries(material)) {
-    if (UNKEYED_PROPERTY.test(name)) continue
-    if (Number.isFinite(value)) key += name === 'side' ? String(value) : Number(value) !== 0 ? '1' : '0'
-    else if (value instanceof THREE.Texture) key += `{${value.mapping}${value.magFilter}${value.minFilter}${value.wrapS}${value.wrapT}}`
-    else key += value instanceof Object ? '{}' : String(value)
-    key += ','
-  }
-  return key
-}
-
-function geometryBuildKey(geometry: THREE.BufferGeometry): string {
-  const attributes = Object.entries(geometry.attributes).map(([name, attribute]) => name + attribute.itemSize)
-  return `${attributes.join(',')}${geometry.index ? ' i' : ''} ${Object.keys(geometry.morphAttributes).join(',')}`
-}
+/** What three builds an object drawn with one of its materials under: `bakeObjectKey` (surfacePipelineKey.ts). */
+export type BakeObjectKey = (object: THREE.Object3D, material: THREE.Material) => string
 
 /**
  * What a render of `scene` now would build node graphs for, as one string.
@@ -108,7 +91,7 @@ function geometryBuildKey(geometry: THREE.BufferGeometry): string {
  * are the same, so objects are keyed by content. three keys a node build by
  * the render target it draws into, so the target is keyed by identity.
  */
-function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D): string {
+function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, objectKey: BakeObjectKey): string {
   const target = renderer.getRenderTarget()
   let key = `${target ? target.texture.uuid : 'screen'} ${renderer.toneMapping} ${renderer.outputColorSpace}`
   if (scene instanceof THREE.Scene) {
@@ -122,7 +105,7 @@ function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D): string 
     }
     if (!(object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite)) return
     const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material]
-    key += ` ${object.type}${object.receiveShadow ? 'r' : ''} ${geometryBuildKey(object.geometry)}:${materials.map(materialBuildKey).join(';')}`
+    key += ` ${materials.map((material) => objectKey(object, material)).join(';')}`
   })
   return key
 }
@@ -140,7 +123,16 @@ function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D): string 
  * nothing to the screen meanwhile. Nothing is built ahead on the WebGL 2
  * fallback.
  */
-export async function prebuildPipelines(renderer: WebGPURenderer, draw: () => void): Promise<void> {
+export function prebuildPipelines(renderer: WebGPURenderer, draw: () => void): Promise<void> {
+  return prebuildPipelinesKeyed(renderer, draw, bakeObjectKey)
+}
+
+/**
+ * `prebuildPipelines` with the object key handed in, for the finish rig: a
+ * module in the lazy finish code that imported the key would split the page's
+ * eager bundle (finishLoader.tsx).
+ */
+export async function prebuildPipelinesKeyed(renderer: WebGPURenderer, draw: () => void, objectKey: BakeObjectKey): Promise<void> {
   await renderer.init()
   if (!('device' in renderer.backend)) return
   const builds: Promise<void>[] = []
@@ -153,7 +145,7 @@ export async function prebuildPipelines(renderer: WebGPURenderer, draw: () => vo
   const compiled = new Set<string>()
   renderer.render = (scene, camera) => {
     if (!renderer.getRenderTarget()) screen = { toneMapping: renderer.toneMapping, outputColorSpace: renderer.outputColorSpace }
-    const key = bakeRenderKey(renderer, scene)
+    const key = bakeRenderKey(renderer, scene, objectKey)
     if (compiled.has(key)) return
     compiled.add(key)
     builds.push(compileForDraw(renderer, scene, camera))

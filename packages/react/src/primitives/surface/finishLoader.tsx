@@ -11,7 +11,8 @@
 //
 // The finish code imports nothing of the canvas: this module reads the
 // capture, the mesh's slot, the frames and the rig, and hands them over
-// (FinishSources). Under Vite 8, a lazy module importing a canvas module
+// (FinishSources), and it hands the rig the canvas's pipeline key for its
+// bakes (`bakeObjectKey`). Under Vite 8, a lazy module importing a canvas module
 // split the page's eager bundle into several chunks, whose gzip cost more
 // than the deferred code saved (instruments/payload, m2, 2026-11-26).
 //
@@ -32,6 +33,7 @@ import { SurfaceFrameContext } from './surfaceFrame'
 import { isSurfaceLight, type SurfaceLighting } from './surfaceLight'
 import { getSurfaceLitTexture } from './surfaceLitTexture'
 import { useMaterialSlot } from './surfaceMaterials'
+import { bakeObjectKey } from './surfacePipelineKey'
 
 // ── the finish code ────────────────────────────────────────────────────
 
@@ -136,7 +138,7 @@ export function FinishRigProvider({ lighting, children }: { readonly lighting: S
   // One rig per renderer: changing `lighting` writes values into it, so an
   // inline `lighting={{…}}` keeps the baked environments across renders.
   const created = useMemo(
-    () => (code && studioLit && gl instanceof WebGPURenderer ? code.createFinishRig(gl, invalidate) : null),
+    () => (code && studioLit && gl instanceof WebGPURenderer ? code.createFinishRig(gl, invalidate, bakeObjectKey) : null),
     [code, gl, invalidate, studioLit],
   )
   useEffect(() => () => created?.dispose(), [created])

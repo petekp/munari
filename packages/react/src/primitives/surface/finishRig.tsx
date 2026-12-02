@@ -46,7 +46,7 @@ import type { KeySheenUniforms } from './finishKeyLight'
 import type { FinishValues } from './surfaceFinish'
 import { attachSurfaceLight, isSurfaceLight, KEY_HEIGHT_PX, KEY_REST_Y, type KeyLight, type SurfaceLight, type SurfaceLighting } from './surfaceLight'
 import type { SurfaceRenderFrame } from './surfaceFrame'
-import { prebuildPipelines } from './surfaceDrawPipelines'
+import { prebuildPipelinesKeyed, type BakeObjectKey } from './surfaceDrawPipelines'
 
 // ── studio values ──────────────────────────────────────────────────────
 
@@ -224,7 +224,7 @@ export interface FinishRig {
   place(frame: SurfaceRenderFrame, key: KeySheenUniforms): void
 }
 
-export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void) {
+export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void, bakeObjectKey: BakeObjectKey) {
   let lighting: StudioLighting = studioLightingOf('studio')
   let detach: (() => void) | null = null
   const point = new THREE.PointLight(KEY_COLOR, 0, 0, 2)
@@ -264,9 +264,9 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
     // The bake draws about 20 passes, each a blocking pipeline build when
     // drawn cold, so they are built ahead (surfaceCompile.ts).
     let rehearsal: THREE.RenderTarget | null = null
-    prebuildPipelines(renderer, () => {
+    prebuildPipelinesKeyed(renderer, () => {
       rehearsal = generator.fromScene(scene, STUDIO_BLUR)
-    })
+    }, bakeObjectKey)
       .then(() => {
         rehearsal?.dispose()
         if (born !== generation) {

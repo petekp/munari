@@ -36,9 +36,14 @@ function geometryKey(geometry: THREE.BufferGeometry): string {
   let key = geometry.index ? 'i' : ''
   for (const name of names.sort()) {
     const attribute = geometry.getAttribute(name)
-    key += name + attribute.itemSize + (attribute.normalized ? 'n' : '') + ','
+    const layout = attribute instanceof THREE.InterleavedBufferAttribute ? `${attribute.data.stride}.${attribute.offset}.` : ''
+    key += name + layout + attribute.itemSize + (attribute.normalized ? 'n' : '') + ','
   }
-  key += Object.keys(geometry.morphAttributes).length
+  // three shares a morph texture only between equal targets
+  // (RenderObject.getGeometryCacheKey), so each target is keyed by identity.
+  for (const [name, targets] of Object.entries(geometry.morphAttributes).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    key += 'm' + name + targets.map((target) => (target instanceof THREE.BufferAttribute ? target.id : '-')).join('.') + ','
+  }
   geometryKeys.set(geometry, { attributes: names.length, key })
   return key
 }
@@ -83,6 +88,14 @@ export function sharedKey(object: THREE.Object3D, material: THREE.Material, scen
   if (object instanceof THREE.InstancedMesh) key += 'n' + object.uuid
   if (object instanceof THREE.Mesh) key += object.morphTargetInfluences?.length ?? 0
   return key + (object.receiveShadow ? 'r' : '') + (object.castShadow ? 'c' : '') + '|' + scene
+}
+
+/**
+ * The canvas's shared key for `object` drawn with `material`, without the
+ * scene and the render target, which a bake keys itself.
+ */
+export function bakeObjectKey(object: THREE.Object3D, material: THREE.Material): string {
+  return object.type + material.type + sharedKey(object, material, '', false)
 }
 
 export function sceneKey(scene: THREE.Scene, lights: readonly THREE.Light[], shadows: boolean): string {

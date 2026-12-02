@@ -67,6 +67,7 @@
 // logs the failure); whether a draw put pixels on screen stays with
 // surfacePass's primitive count. Renders into a target are not held: a bake
 // drawn once with something missing would keep the gap for good, so a bake
+// builds its pipelines ahead with `prebuildPipelines` (surfaceDrawPipelines.ts).
 
 import * as THREE from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
