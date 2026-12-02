@@ -137,6 +137,83 @@ describe('instrument-capture plugin (confirmed contracts)', () => {
   })
 })
 
+describe('instrument-capture no-held-browser-promise-across-await (confirmed contracts)', () => {
+  const rule = 'instrument-capture(no-held-browser-promise-across-await)'
+
+  it('rejects a browser-call promise held across an await that does not handle it', () => {
+    const diagnostics = lintSnippet(
+      'held.mjs',
+      [
+        'export async function run(page, session) {',
+        '  const watch = page.evaluate(() => 1)',
+        '  await page.click("a")',
+        '  await watch',
+        '  const request = page.waitForRequest(() => true)',
+        '  await page.goto("/")',
+        '  await request',
+        '  const sent = session.send("Page.enable")',
+        '  await page.reload()',
+        '  await sent',
+        '  let later',
+        '  later = page.waitForFunction(() => true)',
+        '  await page.reload()',
+        '  await later',
+        '  const unhandled = page.evaluate(() => 1).then((value) => value)',
+        '  await page.reload()',
+        '  await unhandled',
+        '  const afterLoop = page.evaluate(() => 1)',
+        '  for await (const _chunk of []) break',
+        '  await afterLoop',
+        '}',
+      ].join('\n'),
+    )
+    expect(diagnostics.map((d) => d.code)).toEqual(Array(6).fill(rule))
+    expect(diagnostics[0]?.message).toContain('`watch`')
+  })
+
+  it('accepts promises that are joined, handled, returned or started in the same tick', () => {
+    const diagnostics = lintSnippet(
+      'safe.mjs',
+      [
+        'export async function run(page, session, other) {',
+        '  const [request] = await Promise.all([page.waitForRequest(() => true), page.goto("/")])',
+        '  const first = page.evaluate(() => 1)',
+        '  const second = page.evaluate(() => 2)',
+        '  await Promise.all([first, second])',
+        '  const raced = page.waitForFunction(() => true)',
+        '  await Promise.race([raced, page.goto("/")])',
+        '  const handled = page.waitForResponse(() => true).catch((error) => error)',
+        '  await page.click("a")',
+        '  await handled',
+        '  const twoArgs = page.evaluate(() => 1).then(() => 0, () => 1)',
+        '  await page.click("a")',
+        '  await twoArgs',
+        '  const watched = page.evaluate(() => 1)',
+        '  watched.catch(() => {})',
+        '  await page.click("a")',
+        '  await watched',
+        '  const awaited = await page.evaluate(() => 1)',
+        '  await page.click("a")',
+        '  const notBrowser = other.compute()',
+        '  await page.click("a")',
+        '  const local = page.evaluate(() => 1)',
+        '  const later = async () => { await page.click("a"); return local }',
+        '  return [request, awaited, notBrowser, later, local, session]',
+        '}',
+        'export function start(page) {',
+        '  const evaluation = page.evaluate(() => 1)',
+        '  return evaluation',
+        '}',
+        'export async function wrapper(page) {',
+        '  const evaluation = page.evaluate(() => 1)',
+        '  return await evaluation',
+        '}',
+      ].join('\n'),
+    )
+    expect(diagnostics).toEqual([])
+  })
+})
+
 describe('no-tautological-absence (confirmed contracts)', () => {
   it('flags lone absence assertions for vanished instructional copy and allows live or state-flipping copy', () => {
     expect(isInstructionalCopyNeedle('Return to page now', 'Return to page now')).toBe(true)
