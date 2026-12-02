@@ -8,8 +8,12 @@
 // open.
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-// The bound a gate step gives its state (run.mjs, STATE_DEADLINE_MS).
-const KEEP_DEADLINE_MS = 30_000
+// The bound on everything a step does before its state wait, run.mjs's page
+// default: loading the scene, then its input. The state wait starts after it.
+// The slowest step measured, Postcard waiting for its page to be ready, took
+// 34 s at 1 to 4 frames a second on a hosted runner's software GPU
+// (2026-12-02, CI); this bound is 3.5 times that.
+export const INPUT_DEADLINE_MS = 120_000
 
 const press = async (page, selector) => (await page.waitForSelector(selector)).click()
 // React owns a range input's value, so the value goes in through the native
@@ -17,7 +21,7 @@ const press = async (page, selector) => (await page.waitForSelector(selector)).c
 // until it is ready, so this repeats until the input keeps the value.
 const scrub = async (page, selector, value) => {
   const began = Date.now()
-  while (Date.now() - began < KEEP_DEADLINE_MS) {
+  while (Date.now() - began < INPUT_DEADLINE_MS) {
     const kept = await page.$eval(
       selector,
       (el, v) => {

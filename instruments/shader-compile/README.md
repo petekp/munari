@@ -79,8 +79,11 @@ slot changed. That fails on every run, not only when the swap lands in a
 pause: with the backdrop's old placeholders it failed Light and Postcard.
 WebGL 2 has no separate samplers and is not checked this way.
 
-Each step waits up to 30 seconds for its state, then until no shader has
-compiled for half a second, and prints how long it took.
+Each step loads its scene and gives its input within 120 seconds, then
+waits up to 30 seconds for its state, then until no shader has compiled for
+half a second, and prints how long it took. On a hosted runner's software
+GPU the Postcard page runs at 1 to 4 frames a second and became ready after
+34 seconds (2026-12-02), so the input has its own bound.
 The check does not judge that time. A hosted runner took 7.65 seconds to
 return to the page, in one run on 2026-09-29.
 

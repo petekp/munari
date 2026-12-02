@@ -40,7 +40,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
 import { nodeMaterialScenes } from './labScenes.mjs'
 import { ownNodes } from './ownNodes.mjs'
-import { SCENE_INPUT } from './sceneInput.mjs'
+import { INPUT_DEADLINE_MS, SCENE_INPUT } from './sceneInput.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
@@ -229,7 +229,7 @@ function render(fail) {
 let server, browser
 // Booting the browser and the lab, then every step at its own deadline.
 const WALK_STEPS = 5
-const HARD_DEADLINE_MS = 60_000 + (WALK_STEPS + nodeScenes.length) * (STATE_DEADLINE_MS + QUIET_MAX_MS)
+const HARD_DEADLINE_MS = 60_000 + (WALK_STEPS + nodeScenes.length) * (STATE_DEADLINE_MS + QUIET_MAX_MS) + Object.keys(SCENE_INPUT).length * INPUT_DEADLINE_MS
 const deadline = setTimeout(() => {
   console.error(`shader-compile: hard ${HARD_DEADLINE_MS / 1000}s deadline hit`)
   browser?.process()?.kill('SIGKILL')
@@ -253,6 +253,7 @@ try {
   const port = server.config.server.port ?? server.httpServer.address().port
 
   const page = await browser.newPage()
+  page.setDefaultTimeout(INPUT_DEADLINE_MS)
   const errors = []
   page.on('pageerror', error => errors.push(String(error)))
   page.on('console', message => {
@@ -348,8 +349,9 @@ try {
     }
     const began = Date.now()
     await act()
+    const acted = Date.now()
     let observed = await page.evaluate(() => window.__shaderState())
-    while (!reached(observed) && Date.now() - began < STATE_DEADLINE_MS) {
+    while (!reached(observed) && Date.now() - acted < STATE_DEADLINE_MS) {
       await sleep(100)
       observed = await page.evaluate(() => window.__shaderState())
     }
