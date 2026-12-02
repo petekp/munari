@@ -98,7 +98,11 @@ function disposeLook(look: Look | null): void {
  * remount (gate:frame-surface, 2026-11-27).
  */
 export interface BuiltLooks {
-  /** Count a look whose builds have finished. */
+  /**
+   * Count a look whose builds have finished, unless it was released first:
+   * its clones are disposed, and three keeps a pipeline only while a render
+   * object uses it.
+   */
   add(look: Look): void
   has(keys: readonly string[]): boolean
   /** Dispose a look's clones, and stop counting its keys. */
@@ -108,14 +112,16 @@ export interface BuiltLooks {
 export function createBuiltLooks(): BuiltLooks {
   const counts = new Map<string, number>()
   const counted = new WeakSet<Look>()
+  const released = new WeakSet<Look>()
   return {
     add(look) {
-      if (counted.has(look)) return
+      if (counted.has(look) || released.has(look)) return
       counted.add(look)
       for (const key of look.keys) counts.set(key, (counts.get(key) ?? 0) + 1)
     },
     has: (keys) => keys.every((key) => (counts.get(key) ?? 0) > 0),
     release(look) {
+      if (look) released.add(look)
       if (look && counted.delete(look)) {
         for (const key of look.keys) {
           const left = (counts.get(key) ?? 1) - 1
