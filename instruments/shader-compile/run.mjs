@@ -91,9 +91,11 @@ const INSTALL = () => {
   }
   window.__flushShaderChecks = () => Promise.allSettled([...pending])
   const state = { compiled: 0, linked: 0 }
+  const sources = []
   window.__shaderState = () => ({
     compiled: state.compiled,
     linked: state.linked,
+    crystal: sources.some((src) => src.includes('sdArrowPolygon')),
     holds: document.querySelector('.logo-canvas')?.getAttribute('data-holds') === 'true',
     letters: [...(window.__letterMaterials ?? [])].map(({ u }) => ({ slab: u.slab.value, body: u.meshFrac.value })),
   })
@@ -106,6 +108,7 @@ const INSTALL = () => {
       // Three reuses one descriptor object for every module, so the source
       // is read now, not when the compile messages arrive.
       const src = descriptor.code || ''
+      sources.push(src)
       const module = createShaderModule.call(this, descriptor)
       state.compiled++
       track(
@@ -151,6 +154,7 @@ const INSTALL = () => {
     const shaderSource = C.prototype.shaderSource
     C.prototype.shaderSource = function (sh, src) {
       sh.__src = src
+      sources.push(src)
       return shaderSource.call(this, sh, src)
     }
     const compileShader = C.prototype.compileShader
@@ -286,10 +290,18 @@ try {
     // nothing reaches by default.
     ['mesh body', async () => knob('body', 1), state => state.holds && state.letters.some(letter => letter.body > 0)],
     ['back to the page', async () => page.click('button[data-renderer="html"]'), state => !state.holds],
+    // Crystal builds its material twice at load, and the second build once
+    // reused WGSL the first had cached with other uniform names
+    // (crystalNodes.ts says why). Its program declares `sdArrowPolygon`, so
+    // a source naming it means the material was built.
+    ['crystal', async () => page.goto(`http://localhost:${port}/?scene=crystal&bare`, { waitUntil: 'load' }), state => state.crystal],
   ]
   const seen = []
   let compiled = 0
   let linked = 0
+  // A navigation starts a new document and its counts from zero.
+  let earlier = { compiled: 0, linked: 0 }
+  let current = { compiled: 0, linked: 0 }
   for (const [what, act, reached] of steps) {
     const began = Date.now()
     await act()
@@ -309,8 +321,12 @@ try {
       for (const { what: state, f } of seen) console.error(`[${state}]\n${render(f)}`)
       throw new Error(`${what}: the shader walk did not reach its state: ${JSON.stringify(observed)}`)
     }
-    compiled = observed.compiled
-    linked = observed.linked
+    if (observed.compiled < current.compiled) {
+      earlier = { compiled: earlier.compiled + current.compiled, linked: earlier.linked + current.linked }
+    }
+    current = observed
+    compiled = earlier.compiled + observed.compiled
+    linked = earlier.linked + observed.linked
     console.log(`  ${what.padEnd(22)} ${fails.length ? `${fails.length} FAILED` : 'ok'}  ${took}ms`)
   }
 

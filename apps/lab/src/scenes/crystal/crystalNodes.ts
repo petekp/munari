@@ -183,6 +183,14 @@ type Float = Node<'float'>
 
 const arrow: Vec2[] = ARROW.map(([x, y]) => vec2(x, y))
 
+// Only a pure function carries a WGSL layout (`{ name, type, inputs }`):
+// one that reads only its inputs and constants. three 0.186 builds a layout
+// function once per renderer backend and reuses that WGSL in every later
+// build of the material (`NodeBuilder.buildFunctionNode`). A uniform read
+// inside one keeps the name the first build gave it, and a later build
+// numbers its uniforms differently. Measured 2026-12-01 on m2: the second
+// build read `scalePx` as a vec3, and the scene failed to compile in every
+// frame loop mode. Functions that read uniforms or the page are inlined.
 function solidOf(v: CrystalValues) {
   // One edge of the winding test per vertex: nearest-point distance, and the
   // crossing flip. `a` is the previous vertex and `b` the current one, which
@@ -220,7 +228,7 @@ function solidOf(v: CrystalValues) {
     // vertex. crystalLaw.ts carries the measurement that made it necessary.
     const cut = v.chamferPx.sub(dot(q, arrowAxis))
     return max(poly, cut).sub(v.roundPx)
-  }, { name: 'sdInner2', type: 'float', inputs: [{ name: 'q', type: 'vec2' }] })
+  })
 
   // hotspotDrop in crystalLaw.ts: the shift that puts local z = 0 on the
   // stone's underside at the arrow's own point, which is where the frame
@@ -242,7 +250,7 @@ function solidOf(v: CrystalValues) {
     const pavilion = d2.mul(sin(ap)).sub(q.z.sub(zg0).mul(cos(ap)))
     const table = q.z.sub(zg1.add(v.crownPx))
     return max(max(d2, hotDrop.negate().sub(q.z)), max(max(crown, pavilion), table))
-  }, { name: 'sdCrystal', type: 'float', inputs: [{ name: 'q', type: 'vec3' }] })
+  })
 
   // GRAD_EPS in crystalLaw.ts. Analytic would be exact but jumps direction
   // across the medial axis between two edges, and the two copies agreeing
@@ -255,7 +263,7 @@ function solidOf(v: CrystalValues) {
       sdCrystal(q.add(vec3(0, 0, e))).sub(sdCrystal(q.sub(vec3(0, 0, e)))),
     )
     return n.div(max(length(n), 1e-9))
-  }, { name: 'normalAt', type: 'vec3', inputs: [{ name: 'q', type: 'vec3' }] })
+  })
 
   // `rot` is orthonormal, so `v * m` is the inverse rotation. Spelled this
   // way round in both directions so neither is a transpose written by hand.
@@ -306,7 +314,7 @@ function solidOf(v: CrystalValues) {
       sdInner2(xy.add(vec2(0, e))).sub(sdInner2(xy.sub(vec2(0, e)))),
     )
     return g.div(max(length(g), 1e-9))
-  }, { name: 'outlineGrad', type: 'vec2', inputs: [{ name: 'xy', type: 'vec2' }] })
+  })
 
   return {
     sdInner2,
@@ -361,7 +369,7 @@ export function createCrystalMaterial(surface: SurfaceNodes, v: CrystalValues): 
       seen.assign(vec3(mix(v.skyLow, v.skyHigh, up.mul(up)).add(sun)))
     })
     return seen
-  }, { name: 'environment', type: 'vec3', inputs: [{ name: 'origin', type: 'vec3' }, { name: 'd', type: 'vec3' }] })
+  })
 
   // The page as seen along one exit ray: displaced, capped, and split by
   // wavelength. `flat_` is where this pixel's ray would have landed with no
@@ -383,7 +391,7 @@ export function createCrystalMaterial(surface: SurfaceNodes, v: CrystalValues): 
     const r = page(clamp(uvAt.add(duv.mul(v.dispersion)), 0, 1)).r
     const b = page(clamp(uvAt.sub(duv.mul(v.dispersion)), 0, 1)).b
     return vec3(r, g, b)
-  }, { name: 'pageAt', type: 'vec3', inputs: [{ name: 'origin', type: 'vec3' }, { name: 'd', type: 'vec3' }, { name: 'flat_', type: 'vec2' }] })
+  })
 
   // One view ray through the solid, following the ZIGZAG: in through a crown
   // facet, then bouncing between the inside faces until its light runs out.
@@ -513,7 +521,7 @@ export function createCrystalMaterial(surface: SurfaceNodes, v: CrystalValues): 
       })
     })
     return result
-  }, { name: 'glassAt', type: 'vec4', inputs: [{ name: 'p', type: 'vec2' }] })
+  })
 
   material.outputNode = Fn(() => {
     // Sheet pixels with y DOWN, which is the frame crystalLaw.ts, a bounding
