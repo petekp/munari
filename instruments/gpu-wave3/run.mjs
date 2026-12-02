@@ -20,6 +20,7 @@ assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 import { DPR, assertZeroIdle, clickSlotTarget, openWave3Page, sampleSlotTargetInsetRgb, sleep } from './helpers.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
 
 async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
   await page.goto(`${baseUrl}/?scene=material-finishes${queryExtra}`, { waitUntil: 'load' })
@@ -295,6 +296,7 @@ async function checkFlight(browser, baseUrl) {
     assert.equal(movedToToday, true, 'Expected dragged card c1 to land in Today column')
     const idleAfterDrop = await assertZeroIdle(page, 'Flight settled', 'flight')
 
+    await waitForFlightBoardAtRest(page)
     await page.click('.l14-card[data-card="c9"] .l14-del')
     await page.waitForFunction(() => !window.__flight && document.querySelectorAll('.l14-slot').length === 8, {
       timeout: 10_000,

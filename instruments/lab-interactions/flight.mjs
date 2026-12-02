@@ -2,7 +2,10 @@
 // motion on the /gpu Flight, read through the page's own markers (.l14-*,
 // data-col, data-card and window.__flight). `ctx.page` is the page `go` last opened.
 
+import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
+
 async function erase(ctx, nextCount) {
+  await waitForFlightBoardAtRest(ctx.page)
   const button = await ctx.page.$('[data-card] .l14-del')
   await button.click()
   await ctx.page.waitForFunction((count) => document.querySelectorAll('.l14-slot').length === count, { timeout: 10_000 }, nextCount)

@@ -1,5 +1,7 @@
 // Flight degraded-fallback check: board reorder, keyboard Move, drag drift, and reduced motion.
 
+import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
+
 export async function checkDegradedFlight({ go, currentPage, centre, dragSteps, settle, sleep, note }) {
   await go('flight', '.l14-card')
   const page = currentPage()
@@ -54,8 +56,7 @@ export async function checkDegradedFlight({ go, currentPage, centre, dragSteps, 
   await page.keyboard.press('Space')
   await page.click('[data-col="queue"] h2')
   if (await page.$eval(`${moveSelector} .l14-move`, element => element.open)) note('flight: outside press did not close Move')
-  // The keyboard move's sibling slots can still animate after its destination is visible.
-  await page.waitForFunction(() => ![...document.querySelectorAll('.l14-slot')].some(element => element.getAnimations().some(animation => animation.playState === 'running')))
+  await waitForFlightBoardAtRest(page)
   const flightBefore = await order()
   const held = flightBefore.queue[0]
   const grab = await page.evaluate(() => {
@@ -144,6 +145,7 @@ export async function checkDegradedFlight({ go, currentPage, centre, dragSteps, 
     note(`flight: the carried card left the hand — worst drift ${worstDrift.toFixed(1)}px; grab offset ${JSON.stringify(grabOffset)}; press ${JSON.stringify(pointerdown)}; samples ${JSON.stringify(carrySamples)}`)
   }
   const cardsBefore = await page.$$eval('.l14-card', (els) => els.length)
+  await waitForFlightBoardAtRest(page)
   const deleteAt = await centre('.l14-card [aria-label^="Delete"], .l14-card [data-nodrag] button')
   if (deleteAt) {
     await page.mouse.click(deleteAt.x, deleteAt.y)
