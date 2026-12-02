@@ -26,6 +26,19 @@ function receiverName(object: ESTree.Expression | ESTree.Super): string | null {
   return null;
 }
 
+const IN_PAGE_CALLBACK_HOSTS = new Set(["evaluate", "evaluateHandle", "evaluateOnNewDocument", "$eval", "$$eval", "waitForFunction"]);
+
+/** Whether `node` sits inside a function that runs in the page, such as the callback of `page.evaluate`. There `element.click()` is a DOM call, not a browser call. */
+export function isInsidePageCallback(node: ESTree.Node): boolean {
+  for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
+    const isFunction = ancestor.type === "ArrowFunctionExpression" || ancestor.type === "FunctionExpression";
+    if (!isFunction || ancestor.parent?.type !== "CallExpression") continue;
+    const name = methodName(ancestor.parent.callee);
+    if (name !== null && IN_PAGE_CALLBACK_HOSTS.has(name)) return true;
+  }
+  return false;
+}
+
 export function methodName(callee: ESTree.CallExpression["callee"]): string | null {
   if (callee.type !== "MemberExpression" || callee.computed) return null;
   return callee.property.type === "Identifier" ? callee.property.name : null;

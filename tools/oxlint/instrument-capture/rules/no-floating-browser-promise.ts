@@ -1,6 +1,6 @@
 import { defineRule } from "@oxlint/plugins";
 
-import { unhandledBrowserCall } from "../shared/browser-call.ts";
+import { isInsidePageCallback, unhandledBrowserCall } from "../shared/browser-call.ts";
 
 /** Reject a browser call used as a statement without `await` or a rejection handler. */
 export const noFloatingBrowserPromiseRule = defineRule({
@@ -21,7 +21,7 @@ export const noFloatingBrowserPromiseRule = defineRule({
         const expression = node.expression;
         const started = expression.type === "UnaryExpression" && expression.operator === "void" ? expression.argument : expression;
         const call = unhandledBrowserCall(started);
-        if (call) context.report({ node: call, messageId: "floating" });
+        if (call && !isInsidePageCallback(node)) context.report({ node: call, messageId: "floating" });
       },
     };
   },
