@@ -5,7 +5,7 @@ Gate: the `/gpu` scroll window and Surface residency (decisions.md #86).
 
 It scrolls a grid of 24 Surfaces, 176 px apart, with 22 wheel steps of 110 px
 in a 1280 × 800 viewport. Each row has a page stripe beside the Surface's
-stripe, and the gate compares the two in screencast frames. It runs three
+stripe, and the gate compares the two in recorded images. It runs three
 layouts:
 
 - `window`: the page scrolls. The canvas must stay within 3 px of the page,
@@ -24,26 +24,38 @@ page HTML and 6 residency changes on reversal (m2, Chrome 159, 2026-11-30). The 
 does not test other row sizes, faster scrolling, or browsers without
 IntersectionObserver `scrollMargin`. It runs on Chrome only.
 
-CI runs it in the `gpu-gates` job, where Chrome renders in software at about
-10 page frames a second. There the screencast sometimes misses a page frame: 6
-of 143 nested recordings and 0 of 15 window recordings skipped one
-(2026-12-01). A recording that skips a page frame is retried on a fresh page,
-up to 3 attempts per layout.
+## Recording
 
-Recording at device scale factor 1 did not stop the skips. In one CI run of
-interleaved nested recordings, DSF 1 skipped 1 of 100 and DSF 2 skipped 2 of
-50 (2026-12-01). The two DSF 2 skips came 17 s apart, so they may be one
-cluster. The difference is not significant (Fisher exact, two-sided p = 0.26),
-so the gate still records at DSF 2.
+The gate must see every page frame of the scroll, or it cannot claim the worst
+lag. Each recorded image carries a clock strip that names the page frame it
+shows. A recording that skips a page frame is retried on a fresh page, up to 3
+attempts per layout. The platform picks the recorder, and the gate prints which
+one it used and why.
 
-A spike recorded this gate with Chrome's BeginFrame control (2026-12-01). It ran
-chrome-headless-shell with `--enable-begin-frame-control`, sent three
-BeginFrames per wheel step, and took a screenshot with each one. The page clock
-advances once per BeginFrame, so a recording can skip a page frame only if a
-BeginFrame returns no screenshot. On the hosted runner, headless shell 158
-returned all 8,056 screenshots of 106 recordings. In the same job, 1 of 20
-screencast recordings in the runner's Chrome skipped a page frame. Window and
-nested measured 0 px, and the fixed-canvas fault measured 66 px. With one
-BeginFrame per wheel step, the fault measured 0 px, so the pacing decides
-whether the gate can see a lag. Chrome 159 refused BeginFrame control on macOS.
-The gate still records with the screencast.
+- On Linux it records with Chrome's BeginFrame control in chrome-headless-shell.
+  The page draws a frame only when the gate sends a BeginFrame, and each
+  BeginFrame returns the screenshot of that frame. The gate sends three
+  BeginFrames per wheel step. Set `CHROME_HEADLESS_SHELL` to the shell's
+  executable; without it the gate fails. In CI, a `gpu-gates` step installs
+  the shell for the runner's Chrome version.
+- On macOS it records with the screencast, because Chrome 159 refuses BeginFrame
+  control there.
+
+The two differ because the screencast misses frames on the hosted Linux runner.
+Chrome renders there in software at about 10 page frames a second, and the
+screencast skipped a page frame in 6 of 143 nested recordings (2026-12-01).
+Recording at device scale factor 1 did not stop the skips. With BeginFrame,
+chrome-headless-shell 158 returned all 8,056 screenshots of 106 recordings on the
+hosted runner (2026-12-01). A BeginFrame that returned no screenshot would leave
+a gap, and the span check would refuse the recording.
+
+Both recorders feed the same scorer and the same page-frame span check. The
+fixed-canvas fault runs under each recorder on every run, because the pacing
+decides whether a lag can be seen. With one BeginFrame per wheel step the fault
+measured 0 px, and with three it measured 66 px, as it does under the
+screencast. In an m2 Linux container, one BeginFrame per wheel step, sent 300 ms
+after the wheel, failed the gate with "fixed lag 0px vs window 0px" (2026-12-02).
+
+Chrome acknowledges a wheel step only after a later BeginFrame. The gate sends
+the step's BeginFrames before it awaits the wheel, or the wheel waits out the
+protocol timeout.

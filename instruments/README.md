@@ -94,8 +94,9 @@ lists the modes, outputs and limits.
 
 ## gpu-scroll-sync
 
-Local gate: `/gpu` scroll windowing and residency (decisions.md #86).
-`npm run gate:gpu-scroll-sync`. Its [guide](gpu-scroll-sync/README.md) lists the checks.
+`/gpu` scroll windowing and residency (decisions.md #86), in CI's `gpu-gates`
+job. `npm run gate:gpu-scroll-sync`. Its [guide](gpu-scroll-sync/README.md) lists
+the checks and says why Linux and macOS record differently.
 
 ## shader-compile
 

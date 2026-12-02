@@ -5,23 +5,20 @@
 // residency must still wake Surfaces before they enter view (decisions.md #86).
 // The recording ends at a page frame and must show every page frame of the
 // scroll, so a recorder that skipped the worst frame cannot pass the lag check.
+// scrollRecorders.mjs says which recorder each platform uses and why.
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { IncompleteScreencastError, requirePageFrameSpan } from '../screencastCoverage.ts'
-import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
+import { scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { platformScrollRecorder } from './scrollRecorders.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-
-const chromePath = findChrome()
-
-assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
+const recorder = platformScrollRecorder()
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const strict = process.env.STRICT_CAPABILITY === '1'
@@ -98,7 +95,8 @@ function createStripeLagScorer() {
 }
 
 async function runMode(browser, baseUrl, mode) {
-  const page = await browser.newPage()
+  const recording = await recorder.openPage(browser)
+  const { page } = recording
   const errors = []
   page.on('pageerror', (e) => {
     console.error('[scroll-probe pageerror]', e)
@@ -152,38 +150,15 @@ async function runMode(browser, baseUrl, mode) {
     }
   })
 
-  const rec = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1, maxWidth: 1280, maxHeight: 800 })
-  await rec.start()
-  const pageFrameNow = () => page.evaluate(() => window.__screencastClock.current())
-  await page.waitForFunction(() => window.__screencastClock.current() !== null)
-  const scrollStartFrame = await pageFrameNow()
-  for (let i = 0; i < 22; i++) {
-    await page.mouse.wheel({ deltaY: 110 })
-    await sleep(16)
-  }
-  // The judged span is named by page frames, which no image timestamp can
-  // shift: it must show every page frame from the first wheel to the one read
-  // here, after the last wheel. The stop is by time with END_SLACK_MS of slack:
-  // a stop by page frame decodes images inside this page, and an image that
-  // precedes the end frame's image fails the span check instead of shortening
-  // the judged scroll. After the last wheel the page re-anchors its canvas and
-  // the screencast skipped 15 page frames on m2 (2026-12-01), which the span
-  // does not claim.
-  const { frame: scrollEndFrame, at: scrollEndAt } = await page.evaluate(() => ({
-    frame: window.__screencastClock.current(),
-    at: performance.timeOrigin + performance.now(),
-  }))
-  await sleep(120)
-  const capture = await rec.stop({ through: scrollEndAt + END_SLACK_MS, timeoutMs: 3000 })
-  const scored = await scoreScreencast(page, capture, {
-    context: {},
-    createScorer: createStripeLagScorer,
+  const { scored, scrollStartFrame, scrollEndFrame } = await recording.recordScroll({
+    steps: 22,
+    deltaY: 110,
+    score: (capture) => scoreScreencast(page, capture, { context: {}, createScorer: createStripeLagScorer }),
   })
-  await rec.dispose()
   try {
     requirePageFrameSpan(scored.rows.map((row) => row.pageFrame), scrollStartFrame, scrollEndFrame)
   } catch (error) {
-    await page.close()
+    await recording.close()
     throw error
   }
 
@@ -244,7 +219,7 @@ async function runMode(browser, baseUrl, mode) {
   assert.ok(validRows.length >= 6, `${mode}: expected >= 6 scored mid-scroll frames, got ${validRows.length}`)
   const maxLagPx = Math.max(...validRows.map((r) => r.maxDiff))
   const minMatched = Math.min(...validRows.map((r) => r.matched))
-  await page.close()
+  await recording.close()
   return {
     mode,
     frames: validRows.length,
@@ -263,8 +238,6 @@ async function runMode(browser, baseUrl, mode) {
 // A recording that missed page frames is missing evidence, not a lag
 // measurement: it is retried on a fresh page, and fails after the last attempt.
 const RECORDING_ATTEMPTS = 3
-// Measured image timestamps ran 80+ ms ahead of their page frames (2026-12-01).
-const END_SLACK_MS = 400
 async function runModeVerified(browser, baseUrl, mode) {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -306,18 +279,21 @@ await server.listen()
 const address = server.httpServer?.address()
 const baseUrl = `http://127.0.0.1:${address.port}`
 
-const browser = await puppeteer.launch({
-  executablePath: chromePath,
-  headless: true,
-  args: [
+// A browser that fails to launch must still close the server, or node keeps running.
+const browser = await recorder
+  .launch([
     ...WEBGPU_CHROME_ARGS,
     '--enable-features=CanvasDrawElement',
     '--ignore-gpu-blocklist',
     '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
     ...(process.env.CI ? ['--no-sandbox'] : []),
-  ],
-})
+  ])
+  .catch(async (error) => {
+    await server.close()
+    throw error
+  })
+console.log(`gpu-scroll-sync: recording with ${recorder.name} in ${await browser.version()}, because ${recorder.reason}`)
 
 try {
   const windowed = await runModeVerified(browser, baseUrl, 'window')
@@ -364,7 +340,7 @@ try {
     `deliberate fault check failed: fixed lag ${fixed.maxLagPx}px vs window ${windowed.maxLagPx}px`,
   )
 
-  console.log(JSON.stringify({ gate: 'gpu-scroll-sync', windowed, nested, fixed }, null, 2))
+  console.log(JSON.stringify({ gate: 'gpu-scroll-sync', recorder: recorder.name, windowed, nested, fixed }, null, 2))
 } finally {
   await browser.close()
   await server.close()
