@@ -27,8 +27,9 @@ while that frame drew, and the canvas pixels read back in the same task.
 each on the change frame. While the new look builds, the canvas draws the
 object's last built look on the changed object, and that draw needs a
 pipeline nobody built. On m2, cold, the `geometry` build held its frame
-for 197 to 235 ms. Drawing nothing while the look builds passes both, and
-hid the box for 15 frames in `geometry` and 1 to 3 in `mirror`. The
+for 193 to 207 ms, and the `mirror` build cost nothing measurable.
+Drawing nothing while the look builds passes both, and hid the box for 13
+or 14 frames in `geometry` and 1 in `mirror`. The
 choice is open.
 
 Each load puts a random literal in the box's shaders, so every run compiles
