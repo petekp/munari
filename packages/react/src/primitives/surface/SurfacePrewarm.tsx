@@ -32,6 +32,7 @@ import { SurfaceContext, type SurfaceContextValue } from '../SurfaceContext'
 import { SurfaceMaterialContext, SurfacePrewarmContext, type SurfaceMaterialValue } from './surfaceContext'
 import { configureSurfaceMaterial } from './surfaceMaterials'
 import { surfaceCompilerOf, type SurfaceCompilation } from './surfaceCompile'
+import { drawableOf } from './surfaceCompileBuild'
 import { useLatest } from '../useLatest'
 import type { SurfaceFinish } from './surfaceFinish'
 import { DeferredFinishMaterial } from './finishLoader'
@@ -117,9 +118,11 @@ export function SurfacePrewarm({ children, alpha = 'opaque', onReady, finishes }
     const started: SurfaceCompilation[] = []
     if (compiler) {
       group.traverse((object) => {
-        if (!(object instanceof THREE.Mesh) || Array.isArray(object.material)) return
-        configureSurfaceMaterial(object.material)
-        started.push(compiler.compile(object, object.material))
+        if (!(object instanceof THREE.Mesh)) return
+        const drawable = drawableOf(object)
+        if (!drawable) return
+        configureSurfaceMaterial(drawable.material)
+        started.push(compiler.compile(object, drawable.material))
       })
     }
     compilations.current = started

@@ -13,6 +13,7 @@ import * as THREE from 'three'
 import { useFrame, useThree, type RootState } from '@react-three/fiber'
 import type { WebGPURenderer } from 'three/webgpu'
 import { type SurfaceCompilation, type SurfaceCompiler } from './surfaceCompile'
+import { drawableOf } from './surfaceCompileBuild'
 
 const compilers = new WeakMap<RootState['gl'] | WebGPURenderer, SurfaceCompiler>()
 
@@ -57,12 +58,13 @@ export function useSurfaceCompiled(mesh: THREE.Mesh | null, wait = true): boolea
     current?.compilation.release()
     pending.current = null
     const compiler = surfaceCompilerOf(gl)
-    if (!wait || !compiler || Array.isArray(material)) {
+    const drawable = drawableOf(mesh)
+    if (!wait || !compiler || !drawable) {
       setCompiledMesh(mesh)
       return
     }
-    const compilation = compiler.compile(mesh, material)
-    const record = { mesh, material, version: material.version, compilation }
+    const compilation = compiler.compile(mesh, drawable.material)
+    const record = { mesh, material: drawable.material, version: drawable.material.version, compilation }
     pending.current = record
     void compilation.ready.then(() => {
       if (pending.current !== record) return

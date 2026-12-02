@@ -9,7 +9,7 @@
 // and for how long, is surfaceCompile.ts's.
 
 import * as THREE from 'three'
-import type { WebGPURenderer } from 'three/webgpu'
+import { ClippingGroup, type WebGPURenderer } from 'three/webgpu'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 
 interface WriteFlags {
@@ -71,6 +71,9 @@ export function drawableOf(object: THREE.Object3D): Drawable | null {
   // A batched mesh keys its pipeline by its own data textures, which a
   // stand-in would not share.
   if (object instanceof THREE.BatchedMesh) return null
+  // three takes clipping planes from the ClippingGroups a draw passes
+  // through, and a stand-in compiled on its own passes through none.
+  for (let parent = object.parent; parent; parent = parent.parent) if (parent instanceof ClippingGroup && parent.enabled) return null
   // SAFETY: the checks above admit only classes that carry a material, and an array is refused.
   return object.material instanceof THREE.Material ? (object as Drawable) : null
 }
@@ -83,8 +86,10 @@ export function drawableOf(object: THREE.Object3D): Drawable | null {
  */
 export function startBuild(renderer: WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, object: THREE.Object3D, material: THREE.Material): Promise<void> {
   const standIn = object.clone(false)
-  // three keys an instanced mesh's build by its uuid.
+  // three keys the build of an instanced mesh, or of any object drawn more
+  // than once, by its uuid; Mesh.copy does not copy `count`.
   standIn.uuid = object.uuid
+  if ((standIn instanceof THREE.Mesh || standIn instanceof THREE.Sprite) && (object instanceof THREE.Mesh || object instanceof THREE.Sprite)) standIn.count = object.count
   // SAFETY: drawableOf and compile() admit only objects three draws with a material.
   const drawable = standIn as Drawable
   drawable.material = material
