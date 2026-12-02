@@ -65,6 +65,7 @@
     "probe:postcard": "node instruments/api-all-demos/run.mjs",
     "probe:light": "node instruments/light/run.mjs",
     "probe:loading-matrix": "node instruments/loading-matrix/run.mjs",
+    "probe:hold-object-keys": "node instruments/hold-object-keys/run.mjs",
     "probe:light-headline": "node instruments/light-headline/run.mjs",
     "probe:ink-masks": "node instruments/ink-masks/run.mjs",
     "probe:light-opening": "node instruments/light-opening/run.mjs",

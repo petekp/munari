@@ -90,6 +90,16 @@ export function startBuild(renderer: WebGPURenderer, scene: THREE.Scene, camera:
   // than once, by its uuid; Mesh.copy does not copy `count`.
   standIn.uuid = object.uuid
   if ((standIn instanceof THREE.Mesh || standIn instanceof THREE.Sprite) && (object instanceof THREE.Mesh || object instanceof THREE.Sprite)) standIn.count = object.count
+  // That shared node build draws with the instance matrices, colors and
+  // morph weights it was built from (three's Instance.js and Morph.js), and
+  // InstancedMesh.copy copies them, so a build from the stand-in's own froze
+  // the object at the stand-in's matrices (probe:hold-object-keys, m2,
+  // 2026-12-02). The stand-in draws from the object's.
+  if (standIn instanceof THREE.InstancedMesh && object instanceof THREE.InstancedMesh) {
+    standIn.instanceMatrix = object.instanceMatrix
+    standIn.instanceColor = object.instanceColor
+    standIn.morphTexture = object.morphTexture
+  }
   // SAFETY: drawableOf and compile() admit only objects three draws with a material.
   const drawable = standIn as Drawable
   drawable.material = material

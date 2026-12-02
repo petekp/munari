@@ -43,6 +43,7 @@ proposed addition to these probes, not a format they all produce today.
 - [crystal-pointer](crystal-pointer/README.md)
 - [plume](plume/README.md)
 - [marble-hand](marble-hand/README.md)
+- [hold-object-keys](hold-object-keys/README.md)
 
 ## Test result validity
 
