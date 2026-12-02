@@ -22,15 +22,25 @@
 // every info log against its own source. It is the cheapest gate in the
 // repo and it answers the one question the other gates assume.
 //
-// Coverage is honest rather than total: a program that no state in the
-// walk below constructs is a program this gate does not see. Adding a
-// material means adding the state that builds it here.
+// After the logo walk it opens every lab scene whose page builds node
+// materials, found from the lab's scene registry rather than listed here,
+// and requires that a shader built from each scene's own code compiled. The
+// Crystal scene's material failed to compile on `main` until 2026-12-01
+// because no gate opened that scene.
+//
+// Coverage is honest rather than total: a program that no state below
+// constructs is a program this gate does not see. A scene that builds its
+// materials only after input needs its input in SCENE_INPUT, and a material
+// that only a later input or a variant URL builds is not checked.
 
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { nodeMaterialScenes } from './labScenes.mjs'
+import { ownNodes } from './ownNodes.mjs'
+import { SCENE_INPUT } from './sceneInput.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
@@ -59,12 +69,23 @@ export function createLetterMaterial(t: LetterTextures, u: LetterUniforms): Mesh
   },
 }
 
+const { nodeScenes, ownersByName, unreached } = nodeMaterialScenes(labRoot)
+for (const scene of Object.keys(SCENE_INPUT)) {
+  if (!nodeScenes.includes(scene)) throw new Error(`SCENE_INPUT names ${scene}, whose page builds no node materials`)
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
 // How long a step may take to reach its state. This gate checks that shaders
 // compile and that each state is reached, not how fast. A hosted runner took
 // 7650 ms to return to the page (2026-09-29, one run), where a Mac takes about
 // 1200 ms. One sample at 1200 ms failed a walk whose shaders had all compiled.
 const STATE_DEADLINE_MS = 30_000
+// Once a step reaches its state, the scene may still be building materials.
+// The step waits until no shader has compiled for QUIET_MS, for at most
+// QUIET_MAX_MS, so the materials that follow the first one are checked too.
+const QUIET_MS = 500
+const QUIET_MAX_MS = 5_000
 
 // Same convention as the other browser gates: an environmental gap is a
 // loud annotation, not a red build, unless STRICT_CAPABILITY says so.
@@ -91,11 +112,15 @@ const INSTALL = () => {
   }
   window.__flushShaderChecks = () => Promise.allSettled([...pending])
   const state = { compiled: 0, linked: 0 }
-  const sources = []
+  const compiledSources = new Set()
   window.__shaderState = () => ({
     compiled: state.compiled,
     linked: state.linked,
-    crystal: sources.some((src) => src.includes('sdArrowPolygon')),
+    // The files whose nodes are in a compiled module: three generated that
+    // module's code from a graph those files built.
+    nodeFiles: [...new Set((window.__nodeBuilds ?? [])
+      .filter(({ codes }) => codes.some((code) => compiledSources.has(code)))
+      .flatMap(({ files }) => files))],
     holds: document.querySelector('.logo-canvas')?.getAttribute('data-holds') === 'true',
     letters: [...(window.__letterMaterials ?? [])].map(({ u }) => ({ slab: u.slab.value, body: u.meshFrac.value })),
   })
@@ -108,7 +133,7 @@ const INSTALL = () => {
       // Three reuses one descriptor object for every module, so the source
       // is read now, not when the compile messages arrive.
       const src = descriptor.code || ''
-      sources.push(src)
+      compiledSources.add(src)
       const module = createShaderModule.call(this, descriptor)
       state.compiled++
       track(
@@ -154,7 +179,7 @@ const INSTALL = () => {
     const shaderSource = C.prototype.shaderSource
     C.prototype.shaderSource = function (sh, src) {
       sh.__src = src
-      sources.push(src)
+      compiledSources.add(src)
       return shaderSource.call(this, sh, src)
     }
     const compileShader = C.prototype.compileShader
@@ -202,11 +227,14 @@ function render(fail) {
 }
 
 let server, browser
+// Booting the browser and the lab, then every step at its own deadline.
+const WALK_STEPS = 5
+const HARD_DEADLINE_MS = 60_000 + (WALK_STEPS + nodeScenes.length) * (STATE_DEADLINE_MS + QUIET_MAX_MS)
 const deadline = setTimeout(() => {
-  console.error('shader-compile: hard 120s deadline hit')
+  console.error(`shader-compile: hard ${HARD_DEADLINE_MS / 1000}s deadline hit`)
   browser?.process()?.kill('SIGKILL')
   process.exit(1)
-}, 120_000)
+}, HARD_DEADLINE_MS)
 
 try {
   browser = await puppeteer.launch({
@@ -220,7 +248,7 @@ try {
       ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
-  server = await createServer({ root: labRoot, plugins: [observeLetters], logLevel: 'warn', server: { port: 0 } })
+  server = await createServer({ root: labRoot, plugins: [observeLetters, ownNodes], logLevel: 'warn', server: { port: 0 } })
   await server.listen()
   const port = server.config.server.port ?? server.httpServer.address().port
 
@@ -290,26 +318,54 @@ try {
     // nothing reaches by default.
     ['mesh body', async () => knob('body', 1), state => state.holds && state.letters.some(letter => letter.body > 0)],
     ['back to the page', async () => page.click('button[data-renderer="html"]'), state => !state.holds],
-    // Crystal builds its material twice at load, and the second build once
-    // reused WGSL the first had cached with other uniform names
-    // (crystalNodes.ts says why). Its program declares `sdArrowPolygon`, so
-    // a source naming it means the material was built.
-    ['crystal', async () => page.goto(`http://localhost:${port}/?scene=crystal&bare`, { waitUntil: 'load' }), state => state.crystal],
+    // Every scene whose page builds node materials, each on its own load. A
+    // scene an earlier step already proved, such as the logo, is not opened
+    // again.
+    ...nodeScenes.map((scene) => [
+      scene,
+      async () => {
+        await page.goto(`http://localhost:${port}/?scene=${scene}&framed`, { waitUntil: 'load' })
+        await SCENE_INPUT[scene]?.(page)
+      },
+      (state) => state.nodeFiles.some((file) => ownersByName.get(file)?.includes(scene)),
+      () => proven.has(scene),
+    ]),
   ]
+  if (steps.length !== WALK_STEPS + nodeScenes.length) throw new Error('WALK_STEPS no longer counts the walk')
+  if (unreached.length) console.log(`  node modules no scene's page imports: ${unreached.join(', ')}`)
   const seen = []
+  const textureFlips = []
+  const proven = new Map()
   let compiled = 0
   let linked = 0
   // A navigation starts a new document and its counts from zero.
   let earlier = { compiled: 0, linked: 0 }
   let current = { compiled: 0, linked: 0 }
-  for (const [what, act, reached] of steps) {
+  for (const [what, act, reached, done = () => false] of steps) {
+    if (done()) {
+      console.log(`  ${what.padEnd(22)} proven earlier  ${proven.get(what).join(', ')}`)
+      continue
+    }
     const began = Date.now()
     await act()
-    await sleep(1200)
     let observed = await page.evaluate(() => window.__shaderState())
     while (!reached(observed) && Date.now() - began < STATE_DEADLINE_MS) {
       await sleep(100)
       observed = await page.evaluate(() => window.__shaderState())
+    }
+    const quietSince = Date.now()
+    let lastCompiled = observed.compiled
+    let lastChange = Date.now()
+    while (reached(observed) && Date.now() - lastChange < QUIET_MS && Date.now() - quietSince < QUIET_MAX_MS) {
+      await sleep(100)
+      observed = await page.evaluate(() => window.__shaderState())
+      if (observed.compiled !== lastCompiled) {
+        lastCompiled = observed.compiled
+        lastChange = Date.now()
+      }
+    }
+    for (const file of observed.nodeFiles) {
+      for (const scene of ownersByName.get(file) ?? []) proven.set(scene, [...new Set([...(proven.get(scene) ?? []), file])])
     }
     const took = Date.now() - began
     const fails = await page.evaluate(async () => {
@@ -317,6 +373,8 @@ try {
       return window.__shaderFails.splice(0)
     })
     for (const f of fails) seen.push({ what, f })
+    const flips = await page.evaluate(() => window.__textureFlips.splice(0))
+    for (const flip of flips) textureFlips.push({ what, flip })
     if (!reached(observed)) {
       for (const { what: state, f } of seen) console.error(`[${state}]\n${render(f)}`)
       throw new Error(`${what}: the shader walk did not reach its state: ${JSON.stringify(observed)}`)
@@ -327,10 +385,25 @@ try {
     current = observed
     compiled = earlier.compiled + observed.compiled
     linked = earlier.linked + observed.linked
-    console.log(`  ${what.padEnd(22)} ${fails.length ? `${fails.length} FAILED` : 'ok'}  ${took}ms`)
+    const own = observed.nodeFiles.filter((file) => ownersByName.get(file)?.includes(what)).join(', ')
+    const failed = fails.length + flips.length
+    console.log(`  ${what.padEnd(22)} ${failed ? `${failed} FAILED` : 'ok'}  ${took}ms  ${own}`.trimEnd())
   }
 
   if (compiled === 0 || linked === 0) throw new Error('shader observer saw no compile/link activity')
+  // three copies a texture node into each build that samples it, and a copy
+  // records no scene frame, so equal reports are counted rather than listed.
+  const flipLines = new Map()
+  for (const { what, flip } of textureFlips) {
+    const named = (filterable) => (filterable ? 'filterable' : 'unfilterable')
+    const line = `[${what}] a texture slot created in ${flip.files.join(', ') || 'three'} changed from ${named(flip.from)} to ${named(flip.to)}`
+    flipLines.set(line, (flipLines.get(line) ?? 0) + 1)
+  }
+  for (const [line, count] of flipLines) console.error(count > 1 ? `${line} (${count} slots)` : line)
+  if (textureFlips.length) {
+    console.error('shader-compile gate FAILED: three can build a shader whose sampler has no binding when a texture slot changes filterability (ownNodes.mjs)')
+    throw new Error(`${textureFlips.length} texture slot(s) changed filterability`)
+  }
   if (seen.length) {
     console.error('')
     for (const { what, f } of seen) {
@@ -342,7 +415,10 @@ try {
     throw new Error(`${seen.length} shader compilation or link failure(s)`)
   }
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
-  console.log(`shader-compile gate PASSED: ${compiled} compile calls, ${linked} link calls; every requested state reached`)
+  console.log(
+    `shader-compile gate PASSED: ${compiled} compile calls, ${linked} link calls; every requested state reached; ` +
+      `the own materials of ${nodeScenes.length} scenes compiled`,
+  )
 } catch (err) {
   console.error('shader-compile gate FAILED:', err)
   process.exitCode = 1
