@@ -128,9 +128,9 @@ export function prebuildPipelines(renderer: WebGPURenderer, draw: () => void): P
 }
 
 /**
- * `prebuildPipelines` with the object key handed in, for the finish rig: a
- * module in the lazy finish code that imported the key would split the page's
- * eager bundle (finishLoader.tsx).
+ * `prebuildPipelines` with the object key handed in, for the finish rig:
+ * finishLoader.tsx imports the key and hands it over, which keeps the key in
+ * the page's eager chunk.
  */
 export async function prebuildPipelinesKeyed(renderer: WebGPURenderer, draw: () => void, objectKey: BakeObjectKey): Promise<void> {
   await renderer.init()

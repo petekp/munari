@@ -9,12 +9,16 @@
 // holds for its bake (SurfaceFinishMaterial.tsx), so the card keeps its page
 // look until the code, the bake and the compile are all ready.
 //
-// The finish code imports nothing of the canvas: this module reads the
-// capture, the mesh's slot, the frames and the rig, and hands them over
-// (FinishSources), and it hands the rig the canvas's pipeline key for its
-// bakes (`bakeObjectKey`). Under Vite 8, a lazy module importing a canvas module
-// split the page's eager bundle into several chunks, whose gzip cost more
-// than the deferred code saved (instruments/payload, m2, 2026-11-26).
+// This module reads the capture, the mesh's slot, the frames and the rig, and
+// hands them over (FinishSources): under Vite 8, a lazy module importing a
+// canvas module split the page's eager bundle into several chunks, whose gzip
+// cost more than the deferred code saved (instruments/payload, m2,
+// 2026-11-26). It also hands the rig the canvas's pipeline key for its bakes
+// (`bakeObjectKey`). The rig reaches the key anyway, through
+// surfaceDrawPipelines.ts; this module's static import is what keeps the key
+// in the eager chunk. With the rig importing `prebuildPipelines` instead, the
+// surface entry loaded nine chunks, 7,096 gzip bytes more (gate:payload, m2,
+// 2026-12-02).
 //
 // Ownership: this module owns when the finish code loads, which rig a
 // canvas's finishes read, and what a finish is handed. The rig itself is
