@@ -15,3 +15,20 @@ is in `ignorePatterns` and is typechecked by `tools/tsconfig.json`.
   such a screenshot right before the step it judges can hide a stale or stalled
   picture. Add `captureBeyondViewport: false` beside `clip`. The clip must then lie
   inside the viewport. A call whose options are not an object literal is not checked.
+- **`no-held-browser-promise-across-await`**: a browser-call promise kept in a
+  variable while another `await` runs before the variable is awaited or handled.
+  Browser calls are `evaluate`, `evaluateHandle`, `evaluateOnNewDocument`, `$eval`,
+  `$$eval`, `goto`, `reload`, `goBack`, `goForward`, `click`, `screenshot`, any
+  `waitFor*`, and `send` on a receiver named like a CDP session. If a step in
+  between throws, the gate's `finally` closes the browser, the held promise rejects
+  with `TargetCloseError`, nothing handles it, and node exits on the rejection
+  before the step's own error reaches the log. lab-interactions (7e7bf0f2),
+  restore-flash (0c4ac4fd) and marble-hand (e25d9ea0) each lost their real error
+  this way. Await the promise together with the later steps, as in
+  `await Promise.all([held, step])`, or attach `.catch` (or a two-argument
+  `.then`) before the next await, or start the work in an awaited `evaluate` and
+  read its result in a later one. Returning the promise, passing it to
+  `Promise.all` or `Promise.race`, and starting two promises with no await
+  between them are all accepted. The rule reads one block at a time: a promise
+  stored in a property, returned from a helper that is not awaited at once, or
+  started as a bare statement is not checked.
