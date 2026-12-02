@@ -34,13 +34,18 @@ function isFunctionNode(node: AnyNode): boolean {
 }
 
 /** Visit `node` and its descendants, skipping the `parent` back-link. Stops when `visit` returns false. */
-function walk(node: AnyNode, visit: (node: AnyNode) => boolean | void): boolean {
+function walk(root: ESTree.Node, visit: (node: AnyNode) => boolean | void): boolean {
+  // The generic walk reads every child property by name, which the per-node ESTree types do not expose.
+  return walkAny(root as unknown as AnyNode, visit);
+}
+
+function walkAny(node: AnyNode, visit: (node: AnyNode) => boolean | void): boolean {
   if (visit(node) === false) return false;
   for (const [key, value] of Object.entries(node)) {
     if (key === "parent") continue;
     const children = Array.isArray(value) ? value : [value];
     for (const child of children) {
-      if (isNode(child) && !walk(child, visit)) return false;
+      if (isNode(child) && !walkAny(child, visit)) return false;
     }
   }
   return true;
@@ -113,7 +118,7 @@ function heldPromise(statement: ESTree.Node): { name: string; call: ESTree.CallE
 /** Whether `statement` reads or passes on `name`. Property names such as `obj.name` are not reads. */
 function mentions(statement: ESTree.Node, name: string): boolean {
   let found = false;
-  walk(statement as AnyNode, (node) => {
+  walk(statement, (node) => {
     if (node.type === "Identifier" && node.name === name) {
       const parent = node.parent as AnyNode | undefined;
       const isMemberProperty = parent?.type === "MemberExpression" && parent.property === node && parent.computed === false;
@@ -129,8 +134,9 @@ function mentions(statement: ESTree.Node, name: string): boolean {
 /** Whether `statement` awaits in its own function, not inside a function it defines. */
 function awaitsHere(statement: ESTree.Node): boolean {
   let awaits = false;
-  walk(statement as AnyNode, (node) => {
-    if (node !== (statement as AnyNode) && isFunctionNode(node)) return false;
+  const root = statement as unknown as AnyNode;
+  walk(statement, (node) => {
+    if (node !== root && isFunctionNode(node)) return false;
     if (node.type === "AwaitExpression" || (node.type === "ForOfStatement" && node.await === true)) awaits = true;
     return !awaits;
   });
