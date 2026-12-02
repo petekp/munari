@@ -1,16 +1,17 @@
-// Video binding helpers for `@petepetrash/munari/gpu` — owns
-// `DynamicTextureSlot` types, `HTMLVideoElement` / `VideoFrame` readiness guards,
-// static fallback compatibility validation, `@group(1)` layouts and samplers,
-// and `importExternalTexture()`.
+// Dynamic texture slot setup for `@petepetrash/munari/gpu` — owns the
+// `DynamicTextureSlot` types, the per-device fallback textures, the `@group(1)`
+// layouts and samplers, and the checks that a fallback material matches its primary.
 //
-// The law: a `GPUExternalTexture` is valid only for the JS task in which it was
-// imported, and an ordinary 2D `GPUTextureView` cannot satisfy an
-// `externalTexture` layout binding. Layout and pipeline keys therefore carry the
-// WGSL binding type, and every external slot imports in the draw task
-// (`decisions.md #85`).
+// The law: an ordinary 2D `GPUTextureView` cannot satisfy an `externalTexture`
+// layout binding, so layout and pipeline keys carry the WGSL binding type
+// (`decisions.md #85`). The per-draw import lives in `slotBinding.ts`.
 //
-// Ownership: `@petepetrash/munari/gpu` (`dynamicTextures.ts`,
-// `videoDrawCoordinator.ts` and `videoCopy.ts` consume this module).
+// The lazily loaded video modules and `slotBinding.ts` import only types from this
+// module. A runtime import from `videoDrawCoordinator.ts` moved `gpuGeometry` and the
+// preload helper out of the page's entry chunk, and a page with a 2D slot loaded
+// 521 B more gzip (Vite 8.2.0, 2026-12-01, `npm run gate:payload`, `decisions.md #85`).
+//
+// Ownership: `@petepetrash/munari/gpu`. `dynamicTextures.ts` is its only runtime consumer.
 
 import { GPU_TEXTURE_USAGE, type GpuMaterial, type GpuRenderer } from './gpuGeometry'
 import {

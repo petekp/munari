@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDynamicManifestDriver, createGpuDataTexture, importExternalVideoTexture } from './dynamicTextures'
 import { unlitSurfaceManifest, type MaterialManifest } from './manifest'
-import { asGpu, makeTestManifest, makeVideoDouble, stubRenderer } from './stubGpuRenderer'
+import { asGpu, makeTestManifest, makeVideoDouble, stubRenderer } from './gpuTestDoubles'
 import { isManifestMaterial } from './surfaceDom'
 
 describe('dynamicTextures', () => {

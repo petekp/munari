@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDynamicManifestDriver } from './dynamicTextures'
-import { asGpu, drawOnce, makeTestManifest, makeVideoDouble, makeWatchedVideo, stubRenderer } from './stubGpuRenderer'
+import { asGpu, drawOnce, makeTestManifest, makeVideoDouble, makeWatchedVideo, stubRenderer } from './gpuTestDoubles'
 
 describe('video-copy slots', () => {
   it('copies a video-copy slot only when the video presents a new frame, and binds it as a 2D texture', async () => {

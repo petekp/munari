@@ -89,6 +89,8 @@ export function createDynamicManifestDriver<TValues>(
 ): ManifestDriver<TValues> {
   const writers = new WeakMap<GpuMaterial, (values: TValues) => void>()
   const hasVideoSlots = slots.some(isVideoSlot)
+  // SAFETY: a slot list with no video slot holds only `DynamicTexture2DSlot`s.
+  const slots2D = hasVideoSlots ? null : (slots as readonly DynamicTexture2DSlot[])
   const fallbackDriver = resolveFallbackDriver(manifest, hasVideoSlots, options?.fallback)
   const primaryMeta = manifestDriverMeta(manifest)
 
@@ -212,10 +214,10 @@ export function createDynamicManifestDriver<TValues>(
         built = true
       })
 
-      const extraBindGroups2D = () => {
+      const extraBindGroups2D = (textureSlots: readonly DynamicTexture2DSlot[]) => {
         let changed = cachedGroup1 === null
-        const resolved = slots.map((s, i) => {
-          const v = isVideoSlot(s) ? dynCache.fallbackView : (s.getView(renderer) ?? dynCache.fallbackView)
+        const resolved = textureSlots.map((s, i) => {
+          const v = s.getView(renderer) ?? dynCache.fallbackView
           if (v !== lastViews[i]) changed = true
           return v
         })
@@ -266,7 +268,7 @@ export function createDynamicManifestDriver<TValues>(
           })
           return cachedBindGroup
         },
-        extraBindGroups: () => (hasVideoSlots ? (videoCoordinator?.consumeExtraBindGroups() ?? []) : extraBindGroups2D()),
+        extraBindGroups: () => (slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.consumeExtraBindGroups() ?? [])),
         pipelineFor(colorWrite) {
           if (!videoCoordinator) return hasVideoSlots ? null : colorWrite ? colorPipe : warmPipe
           const state = videoCoordinator.beginPipelineDraw()
