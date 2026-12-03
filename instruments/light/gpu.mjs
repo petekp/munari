@@ -8,9 +8,9 @@ import {replaceSource} from './replaceSource.mjs'
 export function observeLightingDraw(code,id) {
   if(!id.endsWith('/LightLamp.tsx'))return code
   const create='      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true })'
-  const begin='      pass.paper?.update(flyer.read())',end='      display.render(pass.scene, pass.camera, pass.paper)'
+  const begin='      pass.paper?.update(flyer.read())',end='      const drew = wait.draw(() => shown.render(pass.scene, pass.camera, pass.paper))'
   code=replaceSource(code,create,'      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true, trackTimestamp: true })\n      window.__lightRenderer = renderer')
-  return replaceSource(replaceSource(code,begin,'      window.__readPaper = flyer.read\n'+begin),end,end+'\n      window.__lightGpuEnd?.()')
+  return replaceSource(replaceSource(code,begin,'      window.__readPaper = flyer.read\n'+begin),end,end+'\n      if (drew) window.__lightGpuEnd?.()')
 }
 
 export async function measureLightingDraw(page) {
