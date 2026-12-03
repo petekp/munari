@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Munari video scroll test</title>
+    <link rel="icon" href="data:," />
+    <script>
+      function reportStartup(event, detail) {
+        fetch('./startup', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            event,
+            detail,
+            secure: isSecureContext,
+            gpu: Boolean(navigator.gpu),
+            nativeCapture: 'drawElementImage' in CanvasRenderingContext2D.prototype,
+          }),
+        }).catch(() => {})
+      }
+      reportStartup('html')
+      addEventListener(
+        'error',
+        (event) => {
+          if (event.message || event.target instanceof HTMLScriptElement)
+            reportStartup('error', event.message || 'Module failed to load')
+        },
+        true,
+      )
+      addEventListener('unhandledrejection', (event) => reportStartup('error', String(event.reason)))
+    </script>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        font:
+          16px/1.35 system-ui,
+          sans-serif;
+        background: #121920;
+        color: #fff;
+      }
+      body {
+        height: 100dvh;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+      header {
+        padding: 10px 14px;
+        background: #213343;
+      }
+      header p {
+        margin: 0;
+        min-height: 2.8em;
+      }
+      button {
+        font: inherit;
+        min-height: 44px;
+        padding: 3px 14px;
+      }
+      #root,
+      #list {
+        height: 100%;
+        min-height: 0;
+      }
+      #list {
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
+      article {
+        padding: 8px 12px;
+        border-bottom: 1px solid #55616d;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 0 0 4px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1.45fr;
+        gap: 8px;
+      }
+      .pair video,
+      .target,
+      .effect {
+        width: 100%;
+        height: 105px;
+        display: block;
+      }
+      video {
+        object-fit: fill;
+        background: #27323e;
+      }
+      .target {
+        background: #26303b;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <p id="prompt" role="status">
+        Loading the video test. The originals are on the left and Munari’s amber effect is on the right.
+      </p>
+      <button id="play" type="button" hidden>Play videos</button>
+    </header>
+    <div id="root"></div>
+    <script type="module" src="./graphicsFixture.tsx"></script>
+  </body>
+</html>

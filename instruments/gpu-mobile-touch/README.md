@@ -95,6 +95,42 @@ do not measure displayed video pixels or display latency. The report records
 whether the browser supports a secure context, WebGPU and native capture.
 Use plain private HTTP for the native fallback observation.
 
+### Graphics and video on a phone
+
+For a graphics run, serve the built package over HTTPS that the phone already
+trusts. The server binds to loopback. Point a private HTTPS proxy at its printed
+port. Set `MUNARI_GRAPHICS_HOST` to the proxy hostname and optionally
+`MUNARI_GRAPHICS_PORT` to a fixed loopback port. The host needs FFmpeg.
+
+```sh
+npm run build -w @petepetrash/munari
+npm test -- instruments/gpu-mobile-touch/graphics/report.test.ts
+node instruments/gpu-mobile-touch/graphics/serve.mjs
+node instruments/gpu-mobile-touch/graphics/report.mjs /path/to/trial.json
+```
+
+Each card shows an original looping movie beside an amber Munari WebGPU effect.
+Each shader samples its own HTML video through the public external-texture slot.
+The ordinary HTML stays in the page. The Surface uses snapDOM when native HTML
+capture is unavailable. The run exercises authored GPU video playback independently
+of moving a live HTML video into a Surface. Use `?slot=copy` for the separate
+video-copy slot or `?freeze` to hold the shader's source on one frame while
+the originals play. The server prints a private result file for each visit.
+
+Leave the page open for two automatic trips. The first measures page callback
+timing without reading pixels. The second samples the rendered canvas. When
+the page asks, swipe to Card 8 and back to Card 1. The human trip records
+touches and scroll positions, including movement after a finger lifts. The
+message **Done** confirms that the server saved the result.
+
+The report requires both a shader-drawn card ID and a readable frame number
+encoded into the movie. It counts same-card changes between samples during
+forward and reverse travel and checks the corresponding original players.
+Read the eligible and advancing counts together. The samples cover fully
+visible cards and exclude pairs more than 400 ms apart. Shader output proves
+what Munari drew at the sample. Page timing describes browser callbacks.
+Neither measures every frame shown on the physical display.
+
 ## Observations and checks
 
 - A trial is one cache-disabled navigation, one touchscreen checkbox tap,
