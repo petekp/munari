@@ -7,6 +7,8 @@ A fixed-age ripple must change at least 1% of the sampled field by more than
 panel; deliberately sorting by radial distance must turn that overlap red.
 
 The controls operate on the served scene, without forcing presentation receipts.
+Each capture waits for a canvas draw that held no object back for its pipelines
+(decisions.md #81); `heldFrames` in the results counts the draws it skipped.
 `GLASS_EFFECTS_OUTPUT` selects artifacts. This checks visible ripple contribution
 and panel ordering. It does not establish every ripple parameter, retirement,
 glow, or input behavior. CI membership is unchanged.

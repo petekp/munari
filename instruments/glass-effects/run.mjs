@@ -3,6 +3,11 @@
 // ordering independent of the backdrop, with a wrong-sort counterexample.
 // Pixels are read with canvasPixels.ts right after the screen blit returns,
 // in the same task: a WebGPU canvas is unreadable once the browser presents.
+// A capture waits for a canvas draw that held nothing back. A SurfaceCanvas
+// draws an object with nothing while its pipelines build (decisions.md #81),
+// the fixture's new backdrop included. Fault 2026-12-03 (m2,
+// Chrome 159): a capture three frames after setup read a canvas left fully
+// transparent in 6 of 8 runs, so the static control saw 222 on every pixel.
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -19,6 +24,7 @@ assert.ok(chrome, 'Chrome is required')
 await mkdir(output, { recursive: true })
 const owner = path.join(repo, 'apps/lab/src/scenes/glass/glassSdf.tsx')
 const blitOwner = path.join(repo, 'apps/lab/src/scenes/glass/glassSdfNodes.ts')
+const compilerModule = '/@fs' + path.join(repo, 'packages/react/src/primitives/surface/surfaceCompiled.ts')
 let transformed = false
 let blitTransformed = false
 const once = (source, marker, replacement) => {
@@ -40,12 +46,13 @@ const observer = {
     }
     if (id.split('?')[0] !== owner) return null
     transformed = true
+    source = `import {surfaceCompilerOf as __glassEffectsCompilerOf} from ${JSON.stringify(compilerModule)};\n` + source
     source = once(source, '    const now = clock.elapsedTime', `    globalThis.__glassEffects?.beforeFrame({gl, scene, camera, THREE, panels: ${panelView}})
     const now = globalThis.__glassEffects?.active ? globalThis.__glassEffects.time : clock.elapsedTime`)
     source = once(source, '    panels.sort((a, b) => a.depth - b.depth)', `    panels.sort((a, b) => globalThis.__glassEffects?.wrongSort
       ? b.group.current!.getWorldPosition(new THREE.Vector3()).distanceToSquared(camera.position) - a.group.current!.getWorldPosition(new THREE.Vector3()).distanceToSquared(camera.position)
       : a.depth - b.depth)`)
-    source = once(source, '    for (const p of presentedPanels) {', `    globalThis.__glassEffects?.afterFrame({gl, scene, camera, THREE, panels: ${panelView}})
+    source = once(source, '    for (const p of presentedPanels) {', `    globalThis.__glassEffects?.afterFrame({gl, scene, camera, THREE, compiler: __glassEffectsCompilerOf(gl), panels: ${panelView}})
     for (const p of presentedPanels) {`)
     return source
   },
@@ -53,7 +60,7 @@ const observer = {
 
 const install = () => {
   const probe = window.__glassEffects = {
-    active: false, time: 10, wrongSort: false, version: 0, frames: 0, captureAt: 0,
+    active: false, time: 10, wrongSort: false, version: 0, frames: 0, captureAt: 0, heldFrames: 0,
     configuration: null, result: null, backdrop: null,
   }
   probe.configure = configuration => {
@@ -62,6 +69,7 @@ const install = () => {
     probe.wrongSort = configuration.wrongSort ?? false
     probe.version++
     probe.captureAt = probe.frames + 3
+    probe.heldFrames = 0
     probe.result = null
     return probe.version
   }
@@ -123,10 +131,15 @@ const install = () => {
     }
     scene.updateMatrixWorld(true)
   }
-  probe.afterFrame = ({gl, camera, THREE, panels}) => {
+  probe.afterFrame = ({gl, camera, THREE, compiler, panels}) => {
     if (!probe.active) return
+    if (!compiler) throw new Error('The Glass canvas has no SurfaceCanvas pipeline compiler')
     probe.frames++
     if (probe.frames < probe.captureAt || probe.result) return
+    if (compiler.holding() > 0) {
+      probe.heldFrames++
+      return
+    }
     const canvas = gl.domElement
     const pixel = world => {
       const p = new THREE.Vector3(...world).project(camera)
@@ -143,7 +156,7 @@ const install = () => {
     const gpuErrors = probe.gpuErrors()
     if (gpuErrors !== 0) throw new Error(`Framebuffer observation saw ${gpuErrors} GPU errors`)
     probe.result = {
-      version: probe.version, frames: probe.frames, configuration: probe.configuration,
+      version: probe.version, frames: probe.frames, heldFrames: probe.heldFrames, configuration: probe.configuration,
       bounds, center: [...center], point, pixels: [...data],
       panels: panels.map(panel => {
         const world = panel.group.current.getWorldPosition(new THREE.Vector3())
@@ -223,7 +236,9 @@ try {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.__glassEffects.gpuErrors())))))
   summary = {
     output, thresholds: { channelDelta: PIXEL_DELTA, changedShare: MIN_CHANGED_SHARE }, region: zeroA.bounds,
-    url, browser: await browser.version(), staticControl: difference(zeroA, zeroB),
+    url, browser: await browser.version(),
+    heldFrames: Object.fromEntries(Object.entries(observations).map(([label, observation]) => [label, observation.heldFrames])),
+    staticControl: difference(zeroA, zeroB),
     rippleDifference: difference(zeroB, ripple), resetControl: difference(zeroB, zeroC),
     correctOrder: {center: depth.center, point: depth.point, panels: depth.panels},
     wrongOrder: {center: radial.center, point: radial.point, panels: radial.panels}, lateGpuErrors, errors,
