@@ -9,6 +9,8 @@ panel; deliberately sorting by radial distance must turn that overlap red.
 The controls operate on the served scene, without forcing presentation receipts.
 Each capture waits for a canvas draw that held no object back for its pipelines
 (decisions.md #81); `heldFrames` in the results counts the draws it skipped.
+Glass draws on demand, so each capture requests the frames it waits for, and the
+probe's pinned clock also sets the shader's time.
 `GLASS_EFFECTS_OUTPUT` selects artifacts. This checks visible ripple contribution
 and panel ordering. It does not establish every ripple parameter, retirement,
 glow, or input behavior. CI membership is unchanged.

@@ -1,13 +1,13 @@
 // Actual Glass SDF pixels under fixed scene inputs.
+// The pinned clock drives the shader's time too, not only the ripple ages.
 // Repeated/reset frames exclude unrelated motion; opaque tint makes depth
 // ordering independent of the backdrop, with a wrong-sort counterexample.
 // Pixels are read with canvasPixels.ts right after the screen blit returns,
 // in the same task: a WebGPU canvas is unreadable once the browser presents.
-// A capture waits for a canvas draw that held nothing back. A SurfaceCanvas
-// draws an object with nothing while its pipelines build (decisions.md #81),
-// the fixture's new backdrop included. Fault 2026-12-03 (m2,
-// Chrome 159): a capture three frames after setup read a canvas left fully
-// transparent in 6 of 8 runs, so the static control saw 222 on every pixel.
+// A capture waits for a canvas draw that held nothing back (completeDraw.ts),
+// since the fixture's new backdrop builds its own pipelines. Fault 2026-12-03
+// (m2, Chrome 159): a capture three frames after setup read a canvas left
+// fully transparent in 6 of 8 runs, so the static control saw 222 on every pixel.
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -24,7 +24,7 @@ assert.ok(chrome, 'Chrome is required')
 await mkdir(output, { recursive: true })
 const owner = path.join(repo, 'apps/lab/src/scenes/glass/glassSdf.tsx')
 const blitOwner = path.join(repo, 'apps/lab/src/scenes/glass/glassSdfNodes.ts')
-const compilerModule = '/@fs' + path.join(repo, 'packages/react/src/primitives/surface/surfaceCompiled.ts')
+const completeDrawModule = '/@fs' + path.join(repo, 'instruments/completeDraw.ts')
 let transformed = false
 let blitTransformed = false
 const once = (source, marker, replacement) => {
@@ -46,13 +46,15 @@ const observer = {
     }
     if (id.split('?')[0] !== owner) return null
     transformed = true
-    source = `import {surfaceCompilerOf as __glassEffectsCompilerOf} from ${JSON.stringify(compilerModule)};\n` + source
+    source = `import {isCompleteDraw as __glassEffectsIsCompleteDraw} from ${JSON.stringify(completeDrawModule)};\n` + source
     source = once(source, '    const now = clock.elapsedTime', `    globalThis.__glassEffects?.beforeFrame({gl, scene, camera, THREE, panels: ${panelView}})
     const now = globalThis.__glassEffects?.active ? globalThis.__glassEffects.time : clock.elapsedTime`)
+    source = once(source, '      u.time.value = restClock ? restClock.time() : now',
+      '      u.time.value = globalThis.__glassEffects?.active ? now : restClock ? restClock.time() : now')
     source = once(source, '    panels.sort((a, b) => a.depth - b.depth)', `    panels.sort((a, b) => globalThis.__glassEffects?.wrongSort
       ? b.group.current!.getWorldPosition(new THREE.Vector3()).distanceToSquared(camera.position) - a.group.current!.getWorldPosition(new THREE.Vector3()).distanceToSquared(camera.position)
       : a.depth - b.depth)`)
-    source = once(source, '    for (const p of presentedPanels) {', `    globalThis.__glassEffects?.afterFrame({gl, scene, camera, THREE, compiler: __glassEffectsCompilerOf(gl), panels: ${panelView}})
+    source = once(source, '    for (const p of presentedPanels) {', `    globalThis.__glassEffects?.afterFrame({gl, scene, camera, THREE, isCompleteDraw: () => __glassEffectsIsCompleteDraw(gl), invalidate, panels: ${panelView}})
     for (const p of presentedPanels) {`)
     return source
   },
@@ -71,6 +73,9 @@ const install = () => {
     probe.captureAt = probe.frames + 3
     probe.heldFrames = 0
     probe.result = null
+    // The Glass canvas draws on demand, and its rest clock stops asking for
+    // frames a few seconds after mount, so each capture asks for its own.
+    window.__r3f.invalidate()
     return probe.version
   }
   const addBackdrop = (scene, THREE) => {
@@ -131,13 +136,16 @@ const install = () => {
     }
     scene.updateMatrixWorld(true)
   }
-  probe.afterFrame = ({gl, camera, THREE, compiler, panels}) => {
-    if (!probe.active) return
-    if (!compiler) throw new Error('The Glass canvas has no SurfaceCanvas pipeline compiler')
+  probe.afterFrame = ({gl, camera, THREE, isCompleteDraw, invalidate, panels}) => {
+    if (!probe.active || probe.result) return
     probe.frames++
-    if (probe.frames < probe.captureAt || probe.result) return
-    if (compiler.holding() > 0) {
+    if (probe.frames < probe.captureAt) {
+      invalidate()
+      return
+    }
+    if (!isCompleteDraw()) {
       probe.heldFrames++
+      invalidate()
       return
     }
     const canvas = gl.domElement

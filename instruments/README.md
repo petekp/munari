@@ -180,6 +180,13 @@ lists the measurements and the faults it runs.
   same task: directly after your own `render()` call, or from an
   `afterEachRender` callback. Reads from a later task see a different
   frame, and they have blamed the wrong code before.
+- Read a SurfaceCanvas only after a draw that held nothing back. It draws an
+  object with nothing while its pipelines build (decisions.md #81), so a read
+  keyed to a frame count or a delay can see an incomplete draw. Skip draws for
+  which `isCompleteDraw(renderer)` in `completeDraw.ts` returns false, or draw
+  with its `drawUntilComplete`. A demand canvas draws only when asked, so a
+  probe that waits for a draw also requests one. `npm run lint` rejects a read
+  gated only by a frame count (`instrument-capture/no-frame-count-capture`).
 - A flight ends when its trace stops, never when a poll returns null;
   the flight reference outlives the flight.
 - Crispness checks must be position-aware: a texture landing in the
