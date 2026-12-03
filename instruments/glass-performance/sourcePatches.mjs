@@ -15,7 +15,7 @@ export const sourcePatches = [
     prefix: "import {begin as diagBegin,end as diagEnd,draw as diagDraw,includePanel as diagInclude,frozenTime as diagFrozenTime} from 'virtual:glass-diagnostic'\n",
     edits: [
       { marker: '      u.time.value = restClock ? restClock.time() : now', replacement: '      u.time.value = diagFrozenTime() ?? (restClock ? restClock.time() : now)' },
-      { marker: '    const now = clock.elapsedTime', replacement: '    const now = diagBegin(gl, panels, w, h, [...sdfInk.values()].filter(Boolean).length, camera, scene, clock.elapsedTime)' },
+      { marker: '    const now = clock.elapsedTime', replacement: '    const now = diagBegin(gl, panels, w, h, [...sdfInk.values()].filter(Boolean).length, camera, scene, clock.elapsedTime, restClock)' },
       { marker: '    gl.render(scene, camera)', replacement: "    diagDraw(gl, 'world', scene, camera)" },
       { marker: '      gl.render(blitScene, quadCam)', replacement: "      diagDraw(gl, 'blit', blitScene, quadCam)\n      diagEnd(gl)" },
       {

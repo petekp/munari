@@ -6,6 +6,9 @@
 // (completeDraw.ts), so a pass whose pipelines are still building is never read.
 // Glass draws on demand, so a pending capture asks for each frame it waits on,
 // and the frozen time reaches the shader's time as well as the ripple ages.
+// Glass also stops drawing once its rest clock rests, six seconds after the
+// last input, so timing wakes the clock each second: every measured frame is
+// Glass in motion, as a user sees it, and a window that rests fails.
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -38,7 +41,7 @@ await mkdir(output,{recursive:true})
 const observerModule = `
 import {InspectorBase} from 'three/webgpu'
 import {isCompleteDraw} from ${JSON.stringify('/@fs'+path.join(root,'instruments/completeDraw.ts'))}
-let renderer, current=null, active=false, rows=[], nextId=0, resolving=false, pending=[], errors=[], controls={mode:'baseline'}, frozen=null, captureRequest=null, captureDraws=0
+let renderer, restClock=null, keepAwake=0, rested=false, current=null, active=false, rows=[], nextId=0, resolving=false, pending=[], errors=[], controls={mode:'baseline'}, frozen=null, captureRequest=null, captureDraws=0
 class GlassInspector extends InspectorBase {
   beginRender(uid,scene,camera,target) {
     if (!current) return
@@ -50,15 +53,16 @@ export function install(gl) {
   renderer=gl
   renderer.inspector=new GlassInspector()
   window.__glassDiagnostic={
-    start(mode){controls.mode=mode;rows=[];pending=[];errors=[];active=true},
-    async stop(){active=false;const limit=performance.now()+1000;while(rows.some(r=>!r.resolved)&&performance.now()<limit)await new Promise(r=>setTimeout(r,10));return {rows,errors,controls,backend:renderer.backend.isWebGPUBackend?'webgpu':'webgl2',gpuTimer:renderer.backend.trackTimestamp===true,canvas:{width:renderer.domElement.width,height:renderer.domElement.height},info:{memory:{...renderer.info.memory},render:{...renderer.info.render}}}},
+    start(mode){if(!restClock)throw new Error('Glass has no rest clock to keep awake');controls.mode=mode;rows=[];pending=[];errors=[];rested=false;restClock.wake();clearInterval(keepAwake);keepAwake=setInterval(()=>{if(!restClock.active())rested=true;restClock.wake()},1000);active=true},
+    async stop(){if(!restClock.active())rested=true;clearInterval(keepAwake);active=false;const limit=performance.now()+1000;while(rows.some(r=>!r.resolved)&&performance.now()<limit)await new Promise(r=>setTimeout(r,10));return {rows,errors,rested,controls,backend:renderer.backend.isWebGPUBackend?'webgpu':'webgl2',gpuTimer:renderer.backend.trackTimestamp===true,canvas:{width:renderer.domElement.width,height:renderer.domElement.height},info:{memory:{...renderer.info.memory},render:{...renderer.info.render}}}},
     mode(){return controls.mode},
     capture(configuration=null){if(active)throw new Error('Pixel capture is forbidden during timing');if(captureRequest)throw new Error('A fixed capture is already pending');return new Promise((resolve,reject)=>{frozen=configuration;captureDraws=0;window.__r3f.invalidate();const finish=value=>{clearTimeout(timeout);resolve(value)};const timeout=setTimeout(()=>{if(captureRequest===finish)captureRequest=null;reject(new Error('Fixed-frame capture timed out after 10 seconds'))},10000);captureRequest=finish})},
     ready:false,
   }
 }
-export function begin(gl,panels,w,h,inkCount,camera,scene,now) {
+export function begin(gl,panels,w,h,inkCount,camera,scene,now,clock) {
   install(gl)
+  restClock=clock??null
   current={id:++nextId,t:performance.now(),width:w,height:h,panelCount:panels.length,inkCount,passes:[],passCpu:[],callsBefore:gl.info.render.calls}
   window.__glassDiagnostic.ready=inkCount===2
   if(captureRequest&&!frozen)frozen={time:now,camera:{position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),fov:camera.fov,aspect:camera.aspect},panels:panels.map(p=>({label:p.label,position:p.group.current.position.toArray(),quaternion:p.group.current.quaternion.toArray(),scale:p.group.current.scale.toArray(),params:{...p.params},blobs:structuredClone(p.blobs),rects:structuredClone(p.rects),ripples:structuredClone(p.ripples),glows:structuredClone(p.glows)}))}
@@ -149,6 +153,7 @@ try{
     const row={caseName,trial,dpr,rate,mode,frames:raw.rows.length,gpuFrames:raw.rows.filter(r=>Number.isFinite(r.gpuMs)).length,summary:{taskMs:(after.TaskDuration-before.TaskDuration)*1000,scriptMs:(after.ScriptDuration-before.ScriptDuration)*1000,layoutMs:(after.LayoutDuration-before.LayoutDuration)*1000,frameMs:stats(raw.frameMs),compositorCpuMs:stats(raw.rows.map(r=>r.cpuMs)),renderGpuMs:stats(raw.rows.map(r=>r.gpuMs)),passes:Object.fromEntries(passes.map(label=>[label,{gpuMs:stats(raw.rows.flatMap(r=>r.passes.filter(p=>p.label===label).map(p=>p.gpuMs))),cpuMs:stats(raw.rows.flatMap(r=>r.passCpu.filter(p=>p.label===label).map(p=>p.ms)))}]))},raw,errors}
     assert.deepEqual(errors,[])
     assert.deepEqual(raw.errors,[])
+    assert.equal(raw.rested,false,'Glass rested during the window, so part of it measured no drawing')
     assert.ok(row.frames>=20,'Need at least 20 actual compositor frames')
     assert.equal(row.gpuFrames,row.frames,'Every measured compositor frame needs complete GPU pass timestamps')
     assert.equal(new Set(raw.rows.flatMap(frame=>frame.passes.map(pass=>pass.uid))).size,raw.rows.reduce((count,frame)=>count+frame.passes.length,0),'Pass UIDs must identify distinct observed renders')
