@@ -13,6 +13,9 @@ while that frame drew, and the canvas pixels read back in the same task.
 - `mirror` sets a lit box's `scale.x` to -1, which flips its winding.
   three keys the winding in the pipeline (`WebGPUBackend.getRenderCacheKey`).
   It fails on any blocking `createRenderPipeline` call after the change.
+  Both also fail unless the box is drawn again by armed frame 30 and keeps
+  drawing after that. A box that never draws again would pass the build count
+  alone.
 - `geometry` gives the box a geometry with a `color` attribute, under a
   material with `vertexColors`, and sets `material.needsUpdate`. That
   changes the node build and the shaders. It fails like `mirror`.
