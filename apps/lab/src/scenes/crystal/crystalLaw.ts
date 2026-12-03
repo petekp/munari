@@ -678,9 +678,9 @@ export function makePose(x = 0, y = 0): CrystalPose {
 /**
  * One step of the follower, semi-implicit Euler.
  *
- * `dt` is clamped because a backgrounded tab hands back a whole second at
- * once, and this spring integrated over a second in one step throws the
- * mass off the screen and never recovers.
+ * The caller caps `dt` at 1/30 s (decisions.md #87): integrated over a whole
+ * second in one step, this spring throws the mass off the screen and never
+ * recovers.
  */
 export function stepCrystal(
   pose: CrystalPose,
@@ -691,7 +691,7 @@ export function stepCrystal(
 ): void {
   pose.tipX = tipX
   pose.tipY = tipY
-  const h = Math.min(Math.max(dt, 0), 1 / 30)
+  const h = dt
   const ax = t.followK * (tipX - pose.bodyX) - t.followD * pose.vx
   const ay = t.followK * (tipY - pose.bodyY) - t.followD * pose.vy
   pose.vx += ax * h

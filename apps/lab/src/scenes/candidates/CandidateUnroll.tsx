@@ -84,7 +84,7 @@ function RollSheet({
 }) {
   useFrame((_, delta) => {
     const d = drive.current
-    const next = unrollStep(d, delta, unrollTuning.tau)
+    const next = unrollStep(d, Math.min(delta, 1 / 30), unrollTuning.tau)
     d.t = next.t
 
     // The last of the close: the wound coil tucks away behind the trigger

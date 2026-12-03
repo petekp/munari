@@ -894,7 +894,7 @@ function KnobHardware({
     // The DOM wrote the bag (via the relayed drag); the hardware chases
     // it with mass. CSS-clockwise degrees → three's CCW-positive z.
     const target = (knobAngle(def, knobsValues[def.key]) * Math.PI) / 180
-    stepSpring(spring.current, target, KNOB_SPRING, dt)
+    stepSpring(spring.current, target, KNOB_SPRING, Math.min(dt, 1 / 30))
     if (grip.current) grip.current.rotation.z = -spring.current.x
   })
 
@@ -1003,7 +1003,7 @@ function ToggleHardware({
       spring.current.v += (on ? -1 : 1) * LEVER_THROW
       kick.current?.(on ? 1 : -1)
     }
-    stepSpring(spring.current, on ? -TOGGLE.throw : TOGGLE.throw, LEVER_SPRING, dt)
+    stepSpring(spring.current, on ? -TOGGLE.throw : TOGGLE.throw, LEVER_SPRING, Math.min(dt, 1 / 30))
     if (lever.current) lever.current.rotation.x = spring.current.x
   })
 
@@ -1874,7 +1874,8 @@ function PanelRig({
     }
   }, [rect])
 
-  useFrame((_, dt) => {
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 1 / 30)
     const m = motion.current
     const view = viewport.current
     if (!m.pose) {
@@ -1924,18 +1925,16 @@ function PanelRig({
     const clampTilt = (n: number) => Math.max(-DRAG_TILT_MAX, Math.min(DRAG_TILT_MAX, n))
     const leanY = clampTilt(m.pose.x.v * DRAG_TILT)
     const leanX = clampTilt(-m.pose.y.v * DRAG_TILT)
-    // Wherever it stands, the slab shows its face to the middle of the
-    // glass — a standing yaw from its own sprung position, so a carry
-    // re-aims it through the same sway spring instead of snapping.
+    // The slab faces the middle of the glass from wherever it stands,
+    // through the sway spring, so a carry re-aims it instead of snapping.
     const facing = centerFacingYaw(m.pose.x.x, window.innerWidth / 2)
     stepSpring(m.ry, facing + m.px * 0.055 + leanY, PANEL_SPRING, dt)
     stepSpring(m.rx, -m.py * 0.04 + leanX, PANEL_SPRING, dt)
 
-    // Publish the slab's footprint on the art plane, then how much
-    // luminous energy that footprint is standing in front of — the
-    // light rig occludes each glint against it, the corona traces
-    // its edge, and the face shade scales by the level. A dead
-    // picture (`artClock.lit` → 0) has no energy for the slab to block.
+    // Publish the slab's footprint on the art plane and the luminous
+    // energy behind it: the light rig occludes each glint against it, the
+    // corona traces its edge, and the face shade scales by the level. A
+    // dead picture (`artClock.lit` → 0) has no energy for the slab to block.
     backlight.x = m.pose.x.x
     backlight.y = m.pose.y.x
     backlight.w = rect.w + BEZEL_LIP * 2

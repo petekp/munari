@@ -124,7 +124,7 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
     const slot = slotRef.current
     const turntable = board.turntable
     if (!note || !m || !slot || !turntable || !m.parent) return
-    const dt = Math.min(delta, 1 / 20)
+    const dt = Math.min(delta, 1 / 30)
     note.t += dt
     advancePhase(note, board, readSurfaceFrameState(surface).presentation === 'scene', dt, world, onStuck)
 

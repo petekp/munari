@@ -318,12 +318,10 @@ describe('the hand', () => {
     }
   })
 
-  it('survives a backgrounded tab handing back a whole second', () => {
-
+  it('bounds the swing however far the tip runs ahead of the body', () => {
     const pose = makePose(0, 0)
-    stepCrystal(pose, 900, 400, 1, tune)
-    expect(Number.isFinite(pose.bodyX)).toBe(true)
-    expect(Number.isFinite(pose.bodyY)).toBe(true)
+    pose.tipX = 900
+    pose.tipY = 400
 
     const flung = frameOf(pose, tune, EYE)
     const rest = frameOf(makePose(pose.tipX, pose.tipY), tune, EYE)

@@ -39,7 +39,7 @@ function GravityWorld({ state }: { state: GravitySceneState }) {
   }, [camera, size, state, invalidate])
   useFrame((_, dt) => {
     const bodies = [...state.flights.values()].filter(flight => flight.presented && !flight.returning).map(flight => flight.body)
-    if (!state.reduced) stepWorld(bodies, boundsFromViewport(size.width, size.height), dt)
+    if (!state.reduced) stepWorld(bodies, boundsFromViewport(size.width, size.height), Math.min(dt, 1 / 30))
     if (bodies.some(body => !body.asleep)) invalidate()
   }, -2)
   return null

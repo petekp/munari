@@ -1,28 +1,10 @@
 import { defineRule } from "@oxlint/plugins";
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import type { ESTree } from "@oxlint/plugins";
+
+import { moduleExportName, propertyName, resolveVariable } from "../shared/scope.ts";
 
 const FIBER_MODULE = "@react-three/fiber";
 const GLOBAL_INVALIDATE = "invalidate";
-
-function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): Variable | null {
-  let scope: Scope | null = sourceCode.getScope(identifier);
-  while (scope !== null) {
-    const variable = scope.set.get(identifier.name);
-    if (variable !== undefined) return variable;
-    scope = scope.upper;
-  }
-  return null;
-}
-
-function propertyName(property: ESTree.Expression | ESTree.PrivateIdentifier, computed: boolean): string | null {
-  if (property.type === "Literal") return typeof property.value === "string" ? property.value : null;
-  if (computed) return null;
-  return property.type === "Identifier" ? property.name : null;
-}
-
-function moduleExportName(name: ESTree.ModuleExportName): string {
-  return name.type === "Identifier" ? name.name : String(name.value);
-}
 
 /** Ban R3F's module-level `invalidate`, which walks every root and throws on one that is not configured yet. */
 export const noGlobalInvalidateRule = defineRule({

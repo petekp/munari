@@ -202,7 +202,7 @@ function SinglePatchCord({
     const ty1 = ((toRect.vMin + toRect.vMax) * 0.5 - 0.5) * bh
 
     const p = physRef.current
-    const active = stepCordSpring(p, tx0, ty0, tx1, ty1, Math.min(delta, 0.035), reducedMotion)
+    const active = stepCordSpring(p, tx0, ty0, tx1, ty1, Math.min(delta, 1 / 30), reducedMotion)
     built.pulseUniform.value = pulseRef.current
     const pulsing = pulseRef.current > 0
 
@@ -421,7 +421,7 @@ function PatchbaySceneRig({
       if (reducedMotion) {
         pulseRef.current = 0
       } else {
-        pulseRef.current += Math.min(delta, 0.05) * 1.55
+        pulseRef.current += Math.min(delta, 1 / 30) * 1.55
         if (pulseRef.current >= 1.15) pulseRef.current = 0
         else invalidate()
       }

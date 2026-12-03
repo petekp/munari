@@ -153,14 +153,15 @@ function OrbDrift({
 }) {
   const touching = useRef<boolean[]>([])
   const lastGap = useRef<number[]>([])
-  // Where each orb last laid down a wake front, so the train is spaced by
-  // DISTANCE TRAVELLED rather than by a timer. A timer would make a slow orb
-  // stack fronts on top of each other and a fast one leave gaps; spacing by
-  // travel lays them along the path at even intervals whatever the speed,
-  // which is what a wake actually is.
+  const lastTime = useRef(0)
+  // Where each orb last laid down a wake front. Fronts are spaced by DISTANCE
+  // TRAVELLED, not by a timer, so a slow orb does not stack them and a fast
+  // one does not leave gaps.
   const lastWake = useRef<[number, number][]>([])
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock }) => {
     const t = glassRestClock.time()
+    const elapsed = t - lastTime.current
+    lastTime.current = t
     const wall = clock.elapsedTime
     const k = glassTuning
     // Resized in place: the compositor holds this exact array and reads its
@@ -209,11 +210,11 @@ function OrbDrift({
       const gap = sdRoundRect(b.x, b.y, CARD_HX, CARD_HY, CARD_R) - b.r
       const was = touching.current[i] ?? false
       const isNow = was ? gap < RIPPLE_BAND : gap < -RIPPLE_BAND
-      // Closing speed, in world units per second — a bead that drifts in
-      // slowly must not hit as hard as one that arrives fast. Momentum is
-      // the impulse, so it scales with radius too: the wave a big bead makes
-      // is not the wave a small one makes at the same speed.
-      const closing = Math.abs(gap - (lastGap.current[i] ?? gap)) / Math.max(dt, 1e-4)
+      // Closing speed in world units per wall second: the gap moves on the
+      // rest clock, so its change per clock second times the clock's rate. A
+      // slow bead hits softer than a fast one, and momentum scales the impulse
+      // with radius too.
+      const closing = (Math.abs(gap - (lastGap.current[i] ?? gap)) / Math.max(elapsed, 1e-4)) * glassRestClock.rate()
       lastGap.current[i] = gap
       // The orb's velocity, analytic rather than differenced. Differencing
       // would be simpler but x wraps from +SPAN to -SPAN at the end of each

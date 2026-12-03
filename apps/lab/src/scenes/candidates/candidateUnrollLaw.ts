@@ -9,8 +9,7 @@ export interface RollDrive {
   t: number
 }
 
-export function unrollStep(drive: RollDrive, delta: number, tau: number) {
-  const dt = Math.min(delta, 1 / 30)
+export function unrollStep(drive: RollDrive, dt: number, tau: number) {
   let t = drive.t + (drive.target - drive.t) * (1 - Math.exp(-dt / tau))
   // Keep the existing 0.1% endpoint snap; the geometry must reach exact rest
   // before its owner removes it.

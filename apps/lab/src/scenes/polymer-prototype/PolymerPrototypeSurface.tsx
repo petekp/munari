@@ -244,7 +244,7 @@ function PolymerMeshController({
     if (reducedMotion.current) {
       currentElev.current = goal
     } else {
-      const next = THREE.MathUtils.damp(currentElev.current, goal, 18, Math.min(delta, 0.05))
+      const next = THREE.MathUtils.damp(currentElev.current, goal, 18, Math.min(delta, 1 / 30))
       if (Math.abs(next - goal) > 0.025) {
         currentElev.current = next
         invalidate()

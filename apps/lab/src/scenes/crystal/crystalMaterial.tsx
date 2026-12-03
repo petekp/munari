@@ -100,7 +100,7 @@ export function CrystalMaterial({
     eye.current[1] = e[1]
     eye.current[2] = e[2]
 
-    stepCrystal(pose.current, drive.current.x, drive.current.y, delta, t)
+    stepCrystal(pose.current, drive.current.x, drive.current.y, Math.min(delta, 1 / 30), t)
     const f = frameOf(pose.current, t, e)
     // Copied field by field rather than swapped: the raycast holds this
     // object, and handing it a new one would leave the pointer reading a

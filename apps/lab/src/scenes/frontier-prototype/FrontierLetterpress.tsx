@@ -102,7 +102,7 @@ function LetterpressOverlayMesh({
     uniforms.sheetSize.value.set(box.w, box.h)
 
     if (introSweepRef.current < 1) {
-      introSweepRef.current = Math.min(1, introSweepRef.current + Math.max(0.016, Math.min(delta, 0.05)) * 2.1)
+      introSweepRef.current = Math.min(1, introSweepRef.current + Math.max(0.016, Math.min(delta, 1 / 30)) * 2.1)
       const t = introSweepRef.current
       const eased = 1 - Math.pow(1 - t, 3)
       lightRef.current.u = 0.10 + eased * 0.22

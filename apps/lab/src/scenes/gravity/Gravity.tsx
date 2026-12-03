@@ -244,7 +244,9 @@ function GravityNativeApp() {
     }
     const loop = () => {
       const now = performance.now()
-      const dt = (now - state.lastTime) / 1000
+      // A hidden tab pauses requestAnimationFrame, so the first frame back
+      // carries the whole absence.
+      const dt = Math.min((now - state.lastTime) / 1000, 1 / 30)
       state.lastTime = now
       if (!reducedMotionRef.current) stepWorld(state.bodies, state.bounds, dt)
       for (const body of state.bodies) {

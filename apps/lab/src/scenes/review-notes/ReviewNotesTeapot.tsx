@@ -151,7 +151,7 @@ export function Teapot({ board }: { board: Board }) {
 
   useFrame((_, delta) => {
     const spin = board.spin
-    const dt = Math.min(delta, 1 / 20)
+    const dt = Math.min(delta, 1 / 30)
     if (!spin.dragging && spin.target !== null) {
       const remaining = spin.target - spin.angle
       spin.angle += remaining * (1 - Math.exp(-dt * TURN_RATE))

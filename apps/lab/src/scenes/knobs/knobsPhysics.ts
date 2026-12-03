@@ -3,7 +3,8 @@
 //
 // Same doctrine as every lab law: pure math a test can pin, read every
 // frame by the scene, never touching React. The scene owns the state
-// objects and calls `stepSpring` with the frame's dt; determinism comes
+// objects and calls `stepSpring` with the frame's dt, capped at 1/30 s
+// (decisions.md #87); determinism comes
 // from a fixed internal substep, so a 30Hz frame and a 120Hz frame
 // integrate the same trajectory.
 //
@@ -34,10 +35,6 @@ export interface SpringParams {
  *  the lever; the method needs ωn·h < 2 and this is ωn·h = 0.17). */
 const SUBSTEP = 1 / 240
 
-/** Longest frame gap we integrate rather than teleport through — a
- *  background tab returning should not spend 10s of spring energy. */
-const MAX_FRAME = 1 / 20
-
 /**
  * Advance `s` toward `target` by `dt` seconds, in place, and return it.
  * Mutating is deliberate: this runs per mesh per frame inside useFrame,
@@ -49,7 +46,7 @@ export function stepSpring(
   p: SpringParams,
   dt: number,
 ): SpringState {
-  let remaining = Math.min(Math.max(dt, 0), MAX_FRAME)
+  let remaining = dt
   while (remaining > 0) {
     const h = Math.min(remaining, SUBSTEP)
     const a = p.stiffness * (target - s.x) - p.damping * s.v
@@ -198,6 +195,10 @@ export const KNOB_FLICK_MIN = 1.1
  *  value stops moving and the loop may stop scheduling. */
 export const KNOB_SPIN_MIN = 0.02
 
+/** Longest frame gap a spin coasts through rather than skips — a background
+ *  tab returning should not spend 10s of spin. */
+const MAX_SPIN_FRAME = 1 / 20
+
 /**
  * Advance a free spin by `dt`: returns the distance traveled this frame
  * and drains the velocity in place. Exponential decay integrated
@@ -205,7 +206,7 @@ export const KNOB_SPIN_MIN = 0.02
  * with no substepping at all.
  */
 export function stepSpin(s: { v: number }, dt: number): number {
-  const clamped = Math.min(Math.max(dt, 0), MAX_FRAME)
+  const clamped = Math.min(Math.max(dt, 0), MAX_SPIN_FRAME)
   const decay = Math.exp(-clamped / KNOB_SPIN_TAU)
   const travel = s.v * KNOB_SPIN_TAU * (1 - decay)
   s.v *= decay

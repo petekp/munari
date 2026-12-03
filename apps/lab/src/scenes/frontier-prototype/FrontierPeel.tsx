@@ -136,7 +136,7 @@ function PeelSceneRig({
     const h = Math.max(240, cardSize[1])
     const sizeKey = `${w}x${h}`
 
-    const dt = Math.min(delta, 0.05)
+    const dt = Math.min(delta, 1 / 30)
     const nextPeel = reducedMotion
       ? peelTargetRef.current
       : THREE.MathUtils.damp(currentPeelRef.current, peelTargetRef.current, 15, dt)

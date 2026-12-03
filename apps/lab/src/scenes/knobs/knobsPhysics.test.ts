@@ -64,14 +64,6 @@ describe('stepSpring', () => {
     }
   })
 
-  it('never spends a background-tab absence in one step', () => {
-    const s: SpringState = { x: 0, v: 0 }
-    stepSpring(s, 1, LEVER_SPRING, 10)
-    const capped: SpringState = { x: 0, v: 0 }
-    stepSpring(capped, 1, LEVER_SPRING, 1 / 20)
-    expect(s.x).toBeCloseTo(capped.x, 9)
-  })
-
   it('settles every tuned spring within two seconds', () => {
     for (const p of [LEVER_SPRING, KNOB_SPRING, PANEL_SPRING]) {
       const s: SpringState = { x: 0, v: 0 }

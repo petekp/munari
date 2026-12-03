@@ -988,7 +988,7 @@ function Flight({
         filmFramed.current && filmAnchored.current && store.film.canvasPresents()
     }
     if (landed.current) return
-    const dt = Math.min(rawDt, 1 / 20)
+    const dt = Math.min(rawDt, 1 / 30)
     const d = air.drive
     const restoring = dir === 'restoring'
 
@@ -1148,7 +1148,7 @@ interface BaysProps {
 
 function Bays({ slotOf, ringOf, ringing, held, docked, stopRing }: BaysProps) {
   useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 1 / 20)
+    const dt = Math.min(rawDt, 1 / 30)
     for (const win of ringing) {
       const r = ringOf(win)
       r.t += dt

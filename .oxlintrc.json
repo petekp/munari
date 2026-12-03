@@ -50,6 +50,12 @@
       }
     },
     {
+      "files": ["packages/**", "apps/lab/**", "registry/**"],
+      "rules": {
+        "r3f/require-delta-cap": "error"
+      }
+    },
+    {
       "files": ["**/tests/**", "**/__tests__/**/*", "**/*.test.*", "**/*.spec.*"],
       "rules": {
         "eslint/no-restricted-imports": "off",

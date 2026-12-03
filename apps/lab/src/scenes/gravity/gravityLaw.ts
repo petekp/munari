@@ -60,7 +60,6 @@ export const SLEEP_LINEAR_SPEED = 6 // px/s
 export const SLEEP_ANGULAR_SPEED = 0.05 // rad/s
 export const SLEEP_DELAY = 0.15 // s under threshold before a body sleeps
 export const SUBSTEP_DT = 1 / 120 // s, fixed step for the collision solver
-export const MAX_FRAME_DT = 0.25 // s, caps the catch-up after a stalled tab
 export const COLLISION_PASSES = 4 // relaxation passes per substep, keeps piles from sinking
 export const FLOOR_MARGIN = 8 // px above the viewport bottom, spec'd
 const REST_EPS = 0.5 // px, "touching the floor" tolerance
@@ -249,12 +248,12 @@ function substep(bodies: GravityBody[], bounds: GravityBounds, dt: number): void
   }
 }
 
-/** Advances the whole world by `dt` seconds of real time, in fixed
- *  substeps. Frame time above `MAX_FRAME_DT` (a stalled tab, a debugger
- *  pause) is clamped rather than replayed, so the pile doesn't tunnel
- *  through the floor catching up. */
+/** Advances the whole world by `dt` seconds, in fixed substeps. The caller
+ *  caps `dt` at 1/30 s (decisions.md #87), so a stalled tab or a debugger
+ *  pause is dropped rather than replayed and the pile doesn't tunnel through
+ *  the floor catching up. */
 export function stepWorld(bodies: GravityBody[], bounds: GravityBounds, dt: number): void {
-  let remaining = Math.min(dt, MAX_FRAME_DT)
+  let remaining = dt
   while (remaining > 0) {
     const h = Math.min(SUBSTEP_DT, remaining)
     substep(bodies, bounds, h)
