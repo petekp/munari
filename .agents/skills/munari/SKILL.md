@@ -28,8 +28,9 @@ and `@zumer/snapdom` are optional when using `@petepetrash/munari/gpu`). npm sav
 
 Prefer `@petepetrash/munari/gpu` when effects do not require a 3D Three.js room:
 
-- `<SurfaceCanvas id? frameloop?: 'demand'|'always'|'manual' (default 'demand') pointerMode?: 'scene'|'surfaces' fov? overscan? softwareRendering?: 'page'|'allow' lighting? onRendererLost? />`
+- `<SurfaceCanvas id? frameloop?: 'demand'|'always'|'manual' (default 'demand') pointerMode?: 'scene'|'surfaces' fov? overscan? softwareRendering?: 'page'|'allow' lighting? onReady? onRendererLost? />`
 - `<Surface canvasId? target? inScene? exclusive? size? refresh?: 'auto'|'manual'|'live' liveFallback?: 'freeze'|'page' refreshKey? pointerRoute?: 'relay'|'auto' bleed? shadow? finish? material? uniforms? onFrame? onPresentationChange? />`
+- Keep the native action available until its renderer or presentation is ready. Use `SurfaceCanvas.onReady` when the action itself requests the scene. Use `Surface.onPresentationChange` when the action requires a Surface already shown in the scene.
 - Pass `target={pageTarget}` (from `createPageTarget` / `usePageTarget`, exported from `/gpu`) to move one retained DOM tree across changing layout slots without duplicating markup or losing input focus; idle surfaces (`inScene={false}`) allocate zero capture/GPU sources and cross via a write-free Stage-1 warm-up (keeping the live DOM node interactive on the page with a synced capture snapshot until Stage-2 `moveRetained` handoff + `:hover`/`:active` seeding) to Stage-2 receipt with no `flushSync`.
 - Pass `pointerRoute="auto"` on planar exclusive `html-in-canvas` surfaces for native browser hit-testing and text selection (falling back automatically to `'relay'` when deformed, edge-on, occluded, or under snapDOM).
 - `lighting` uses one uniform point-key rig across surfaces and shadows (`lighting="none"` disables cast shadows); vertex-deforming `*.material.ts` shaders emit `deformsVertices` at compile time and automatically route through the blurred silhouette shadow path.
@@ -209,7 +210,7 @@ the target ref to the current page slot. A normal fixed-slot handoff needs none.
 
 ## Read intent, hold and motion separately
 
-`useSurfaceStatus(handle?)` reports author `requestedInScene`, accepted
+On the root Three.js entry, `useSurfaceStatus(handle?)` reports author `requestedInScene`, accepted
 `presentation` (`page`, `scene`, or null), `sceneReady`, `isTransitioning`,
 `engine` (`'html-in-canvas' | 'snapdom' | null`), and `supported`/`reason`. Callbacks use the same presentation vocabulary; motion
 completion and string driver targets use page or scene.
@@ -234,9 +235,10 @@ scene declared before its first request is valid and stays quiet.
 
 ## Input and paint contracts
 
-- Ordinary handoff HTML stays native when capture is unavailable. Branch inside
-  scene-dependent actions with `supportsCapture()` so their native outcomes
-  still finish. A SceneSurface needs its own native fallback when necessary.
+- Ordinary handoff HTML stays native when capture or its renderer is unavailable.
+  Use `supportsCapture()` to check capture capability. Use the accepted presentation
+  to choose between the native and scene paths of an action, so it can finish
+  while the page holds the content. A SceneSurface needs its own native fallback when necessary.
 - Page-owned preparation leaves the live instance on the page and captures a copy.
   It borrows the instance through a native rig only when focus is inside the
   content or a selection intersects it. An inert clone then reserves layout.

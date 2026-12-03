@@ -28,7 +28,7 @@ Help me set up Munari (`@petepetrash/munari`) in this project and build my first
    - Cross-browser capture (if requested): install `@zumer/snapdom` and call `enableSnapdomCapture()` from `@petepetrash/munari/snapdom` once before mount.
    - Import `@petepetrash/munari/style.css` once.
 5. Wire one real interactive component (or a clean demo route if I prefer a sandbox — always using real Munari `<SurfaceCanvas>` + `<Surface>`, never CSS approximations):
-   - Give `SurfaceCanvas`'s parent and the captured content root explicit sizes, set `pointerMode="surfaces"` on overlays, guard canvas-dependent gestures with `useCaptureSupport()` (SSR-safe), and pair `:hover`/`:active` CSS with `[data-hover]`/`[data-active]`.
+   - Give `SurfaceCanvas`'s parent and the captured content root explicit sizes, set `pointerMode="surfaces"` on overlays, and pair `:hover`/`:active` CSS with `[data-hover]`/`[data-active]`. Use `useCaptureSupport()` (SSR-safe) to check capture capability. Start gestures that require the scene after `onPresentationChange` reports `'scene'`.
    - Rely on Munari's built-in fallbacks instead of manual GPU capability probes: `<SurfaceCanvas>` stays on plain DOM on software GPUs by default (`softwareRendering="page"`), and animated or `<video>` cards can pass `live liveFallback="page"` on `<Surface>` (`refresh="live" liveFallback="page"` on the `/gpu` Surface) to stay native when an engine cannot follow live frames (snapDOM) while keeping effects in Chrome HTML-in-canvas.
    - For scrolling pages or grids, wrap the scrolling container with `<SurfaceCanvas>` (or place it `position: absolute; inset: 0` inside that container) rather than `position: fixed; inset: 0` so Munari's windowed canvas moves in Chrome's compositor scroll layer with zero lag, and keep `exclusive={true}` (the default) when replacing cards cleanly.
    - Skip manual `IntersectionObserver` wrappers around `<Surface>` (Munari manages offscreen residency automatically); if lazy-loading heavy `<video>` media inside cards, use a generous `rootMargin` (`>= 600px`) so media is ready before entering view.
@@ -62,14 +62,12 @@ Help me set up Munari (`@petepetrash/munari`) in this project and build my first
   running CSS animation. The [capture engines](https://github.com/petekp/munari/blob/v0.7.1/docs/capture-engines.md) table compares
   the two.
 
-Without a capture engine, or on a software/fallback GPU under `<SurfaceCanvas>`'s
-default `softwareRendering="page"`, content stays native in plain DOM without
-loading effects or stalling frames (pass `softwareRendering="allow"` only if
-software CI runners should render). On a `Surface` with animated or `<video>`
-children, pass `liveFallback="page"` alongside `refresh="live"` (or `live`) so
-content stays native when an engine cannot follow live frames (`snapDOM`).
-`useCaptureSupport()` and `supportsCapture()` answer whether any capture engine
-is available when your app logic gates canvas-only gestures.
+Without a capture engine, or on a software GPU with `softwareRendering="page"`
+(the default), content stays on the page. Use `softwareRendering="allow"` to
+exercise software rendering in CI. With snapDOM, `liveFallback="page"` keeps
+live content native. Pair it with `refresh="live"` on `/gpu` or `live` on the
+Three.js entry. `useCaptureSupport()` reports capture capability.
+`onPresentationChange` reports which renderer holds the content.
 
 ## Install
 
@@ -136,7 +134,7 @@ export function Example() {
       />}
       <Surface canvasId={canvasId} inScene={inScene}><Counter /></Surface>
       <button type="button" disabled={!supported} onClick={() => setInScene(value => !value)}>
-        {inScene ? 'Return to page' : 'Show in scene'}
+        {inScene ? 'Show on page' : 'Show in scene'}
       </button>
     </main>
   )
@@ -241,11 +239,8 @@ root entry only.
 
 ### If "Show in scene" stays disabled
 
-No capture engine can run in this browser. The browser does not provide
-HTML-in-canvas, and snapDOM has not been enabled. `useCaptureSupport()` is
-`false`, so the example renders no canvas and the content stays on the page.
-`useSurfaceStatus().reason` says so, and a Surface asked to enter the scene logs
-the same sentence once in development. To enable capture:
+The example keeps the card on the page when `useCaptureSupport()` is false.
+The root entry's `useSurfaceStatus().reason` explains why. Either option enables capture.
 
 - Use Chrome 157 or later, where HTML-in-canvas is available by default.
 - Call [`enableSnapdomCapture()`](https://github.com/petekp/munari/blob/v0.7.1/docs/capture-engines.md), which also covers other
@@ -265,6 +260,9 @@ import { Surface, SurfaceCanvas, supportsCapture } from '@petepetrash/munari/gpu
 import { foilManifest } from './materials/foil.material.gen'
 import '@petepetrash/munari/style.css'
 ```
+
+`SurfaceCanvas.onReady` reports renderer startup. Use `Surface.onPresentationChange`
+to observe a handoff.
 
 - `<Surface refresh="auto" | "manual" | "live" liveFallback="freeze" | "page" refreshKey={...} bleed={px} />`
   controls when captured DOM repaints (`'auto'` default repaints on input,

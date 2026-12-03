@@ -1,9 +1,7 @@
 // The flight scene — the page has a third dimension, on `@petepetrash/munari/gpu`.
 //
-// An ordinary scrollable HTML board of task cards. Press a card and it lifts
-// off the page as a GPU Surface running rigid-body physics, casting a cast
-// shadow back down onto the document, while keeping the page slot at full height.
-// Drop or tap again and it settles back to pixel-identical page DOM at 0 idle fps.
+// The DOM owns the task board. The renderer handles lift and landing once
+// ready, while the page slot keeps the card's space.
 
 import {
   useCallback,
@@ -100,7 +98,8 @@ export function FlightApp() {
   }, [board])
 
   const supported = supportsCapture()
-  const physicalMotion = supported && !reduced
+  const rendererReady = useRef(false)
+  const canAnimate = useCallback(() => supported && !reduced && rendererReady.current, [supported, reduced])
   const [flyingId, setFlyingId] = useState<string | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [view, setView] = useState<SurfacePresentation>('page')
@@ -317,7 +316,7 @@ export function FlightApp() {
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
       if (flight.current || carry.current) return
-      if (!physicalMotion) return carryPlainly(id, e)
+      if (!canAnimate()) return carryPlainly(id, e)
       const el = e.currentTarget.getBoundingClientRect()
       e.preventDefault()
 
@@ -368,7 +367,7 @@ export function FlightApp() {
       requestLift(true)
       setFlyingId(id)
     },
-    [requestLift, physicalMotion, carryPlainly],
+    [requestLift, canAnimate, carryPlainly],
   )
 
   const commitDelete = useCallback((id: string) => {
@@ -399,7 +398,7 @@ export function FlightApp() {
   const deleteCard = useCallback(
     (id: string, e?: React.PointerEvent<HTMLButtonElement>) => {
       if (ending.current) return
-      if (!physicalMotion) {
+      if (!canAnimate()) {
         if (e) e.preventDefault()
         snapshot()
         commitDelete(id)
@@ -468,7 +467,7 @@ export function FlightApp() {
       requestLift(true)
       setFlyingId(id)
     },
-    [requestLift, physicalMotion, snapshot, commitDelete],
+    [requestLift, canAnimate, snapshot, commitDelete],
   )
 
   const regrab = useCallback((localX: number, localY: number) => {
@@ -594,14 +593,13 @@ export function FlightApp() {
   }, [board])
 
   const releaseFlight = useCallback(() => {
-    if (!ending.current) return
+    ending.current = false
+    flight.current = null
     const id = pendingDelete.current
     if (id) {
       commitDelete(id)
       return
     }
-    ending.current = false
-    flight.current = null
     setDraggingId(null)
     setFlyingId(null)
     setAtAltitude(false)
@@ -719,22 +717,14 @@ export function FlightApp() {
   }, [flyingId, slotRect])
 
   const handleRendererLost = useCallback(() => {
-    const deleteId = pendingDelete.current
-    if (deleteId) {
-      commitDelete(deleteId)
-      return
+    rendererReady.current = false
+    const activeFlight = flight.current
+    if (activeFlight?.mode === 'crumple' && !pendingDelete.current) {
+      snapshot()
+      pendingDelete.current = activeFlight.id
     }
-    ending.current = false
-    flight.current = null
-    setDraggingId(null)
-    setFlyingId(null)
-    setAtAltitude(false)
-    setView('page')
-    setPresented('page')
-    pendingMove.current = null
-    pendingMoveOpen.current?.cancel()
-    pendingMoveOpen.current = null
-  }, [commitDelete])
+    releaseFlight()
+  }, [releaseFlight, snapshot])
 
   const counts = useMemo(
     () => ({ queue: board.queue.length, today: board.today.length }),
@@ -821,6 +811,7 @@ export function FlightApp() {
           fov={FOV}
           lighting={FLIGHT_LIGHTING}
           style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}
+          onReady={() => { rendererReady.current = true }}
           onRendererLost={handleRendererLost}
         />
       </div>

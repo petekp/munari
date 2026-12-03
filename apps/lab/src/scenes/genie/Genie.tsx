@@ -33,7 +33,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame, type RootState } from '@react-three/fiber'
 import { flushSync } from 'react-dom'
 import * as THREE from 'three'
 import type { MeshBasicNodeMaterial } from 'three/webgpu'
@@ -72,7 +72,6 @@ import { filmPageSheet, probeFilm, REORDER_PROBE } from './genieFilmProbe'
 import {
   GENIE_DEFAULTS,
   SETTLE_DEFAULTS,
-  genieGrabSolve,
   genieRestBottomVelocity,
   genieSettle,
   genieSettleDone,
@@ -82,7 +81,6 @@ import {
 import {
   DRIVE_DEFAULTS,
   type DriveBox,
-  driveCommit,
   driveGrabStep,
   drivePresentationStep,
   driveSpringPresentationStep,
@@ -94,19 +92,16 @@ import { dockFill, dockPose, dockRingDone, dockSwell } from './genieDock'
 import { holdBounceMarks } from './genieBounce'
 import { PlayLayer, StudyPattern, type StudyId } from './GenieWindowContent'
 import {
-  CLAIM_PX,
   GRID_X,
   GRID_Y,
-  KEEP,
   MINIMIZE_S,
   MIN_END_SLOPE,
-  POUR_CONE,
   RESTORE_S,
   SLOW,
-  TITLEBAR_V,
   genieTuning,
 } from './genieTuning'
 import { GenieTweakPanel } from './GenieTweaks'
+import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
 import { FOV, PixelPerfect } from './GenieCamera'
 import { showChrome } from '../../bareMode'
 import { createGenieMaterial, createGenieShade } from './genieNodes'
@@ -185,8 +180,6 @@ interface GenieFlight {
 // drive, a geometry, a bay wobble, and a paint gate each — and the
 // kernel needed nothing, because the law and the drive were always
 // written about ONE sheet and never knew how many there were.
-
-type WinId = 'quadrato' | 'cerchio' | 'triangolo' | 'scheda'
 
 interface Scheda {
   id: WinId
@@ -683,7 +676,6 @@ interface Ring {
   v: number
 }
 
-type Dir = 'minimizing' | 'restoring'
 interface AirState {
   direction: Dir
   requestedPresentation: SurfacePresentation
@@ -1174,393 +1166,14 @@ function Bays({ slotOf, ringOf, ringing, held, docked, stopRing }: BaysProps) {
   return null
 }
 
-// ── the gesture rig: one hand, many windows, window-level listeners ─────
-//
-// All pointer logic lives here, inside the Canvas where the raycaster
-// is. Presses on the DOM (a titlebar, a filled bay) are recognized by
-// target; only a press on an airborne sheet needs a raycast, since there
-// is no DOM element under the cursor mid-flight. One state machine
-// either way: idle → armed → (CLAIM_PX of travel) → move or grab →
-// release.
-//
-// The DOM is asked FIRST, before any question about what is in the air.
-// It can be, because mid-flight the canvas is solid only where there is
-// a sheet — so a press that reaches a titlebar really is a press on a
-// window standing on the desk, even while three others are pouring.
-
-interface GestureApi {
-  anyAir: boolean
-  airOf: (win: WinId) => Airborne | undefined
-  dirOf: (win: WinId) => Dir | undefined
-  beginGrabMinimize: (win: WinId) => boolean
-  beginGrabRestore: (win: WinId) => boolean
-  clickRestore: (win: WinId, slow: boolean) => void
-  raise: (win: WinId) => void
-  elOf: (win: WinId) => HTMLDivElement | null
-  posOf: (win: WinId) => { x: number; y: number }
-  moveTo: (win: WinId, x: number, y: number) => void
-  desk: () => DOMRect | null
-}
-
-interface ArmedWindow {
-  kind: 'armed-window'
-  id: number
-  win: WinId
-  x0: number
-  y0: number
-}
-
-// Every state after `idle` names its window. It has to now: four sheets
-// can be in the air at once, so "the flight" is never a thing the rig
-// can refer to without saying which.
-type GestState =
-  | { kind: 'idle' }
-  | ArmedWindow
-  | { kind: 'armed-tile'; id: number; win: WinId; y0: number }
-  | {
-      kind: 'move'
-      id: number
-      win: WinId
-      el: HTMLDivElement
-      x0: number
-      y0: number
-      /** The window's offset when the drag claimed, and where it is now
-       *  — mutated in place each move and committed to React on release. */
-      ox: number
-      oy: number
-      lx: number
-      ly: number
-      bounds: { minX: number; maxX: number; minY: number; maxY: number }
-    }
-  // `home` is the wall this gesture would return to if it were abandoned,
-  // which is not always the wall it started from: a pull from the titlebar
-  // came from the desk and a pull from a bay came from the dock, but a
-  // sheet CAUGHT mid-flight was already on its way somewhere, and letting
-  // go of it should put it back on that journey rather than undo it.
-  | { kind: 'grab'; id: number; win: WinId; handY0: number; midY0: number; home: 0 | 1 }
-
-const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v)
-
-function GestureRig({ api }: { api: React.RefObject<GestureApi> }) {
-  const gl = useThree((s) => s.gl)
-  const camera = useThree((s) => s.camera)
-  const scene = useThree((s) => s.scene)
-  const gest = useRef<GestState>({ kind: 'idle' })
-
-  useEffect(() => {
-    const ray = new THREE.Raycaster()
-    const ndc = new THREE.Vector2()
-    // The topmost sheet under the cursor, decided by the order the
-    // sheets are DRAWN in rather than by depth: they all sit at z = 0,
-    // so their ray distances are equal to within float noise and three's
-    // own sort cannot break the tie. The paint order can, and it is the
-    // one the eye has already agreed to.
-    const topHit = (e: PointerEvent) => {
-      ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
-      ray.setFromCamera(ndc, camera)
-      return ray
-        .intersectObjects(scene.children, true)
-        .filter((h) => h.object.userData.isGenieSheet)
-        .sort((a, b) => (b.object.userData.stack ?? 0) - (a.object.userData.stack ?? 0))[0]
-    }
-    const hold = () => {
-      document.body.style.cursor = 'grabbing'
-      document.body.style.userSelect = 'none'
-    }
-    const release = () => {
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-    }
-    const beginGrip = (e: PointerEvent, win: WinId, midY0: number, home: 0 | 1) => {
-      gest.current = { kind: 'grab', id: e.pointerId, win, handY0: e.clientY, midY0, home }
-      try {
-        gl.domElement.setPointerCapture(e.pointerId)
-      } catch {
-        /* a pointer that already ended cannot be captured — fine */
-      }
-      hold()
-    }
-    const endGrip = (id: number) => {
-      try {
-        gl.domElement.releasePointerCapture(id)
-      } catch {
-        /* already released */
-      }
-      release()
-    }
-
-    const onDown = (e: PointerEvent) => {
-      if (!e.isTrusted || gest.current.kind !== 'idle') return
-
-      // The page copy's titlebar: arm, and only a real drag claims — the
-      // lamps keep their clicks.
-      const bar = closestFrom(e.target, '.gen-titlebar')
-      if (bar) {
-        const win = closestFrom(bar, '[data-win]')?.dataset.win
-        if (isWinId(win)) {
-          // While the window is crossing, the presented copy is the PAGE
-          // one (decisions.md #33), so a titlebar press mid-lift arrives
-          // here instead of at the sheet. It means what pressing the sheet
-          // means: catch. Arming a window-move instead would drag the page
-          // copy while the flight's pose stays frozen — two copies of one
-          // window disagreeing at the swap.
-          const a = api.current.airOf(win)
-          if (a) {
-            api.current.raise(win)
-            a.drive.mode = 'grab'
-            a.drive.grabT = a.drive.t
-            beginGrip(
-              e,
-              win,
-              genieWarp(0.5, 0.5, a.drive.t, a.f.params).y,
-              api.current.dirOf(win) === 'minimizing' ? 1 : 0,
-            )
-            return
-          }
-          gest.current = {
-            kind: 'armed-window',
-            id: e.pointerId,
-            win,
-            x0: e.clientX,
-            y0: e.clientY,
-          }
-        }
-        return
-      }
-      // A FILLED bay arms; drag up pours, release clicks. An empty bay is
-      // just a drawing of a window that is already on the desk.
-      const tile = closestFrom(e.target, '.gen-tile[data-role="window"]')
-      const tileWin = tile?.dataset.win
-      if (tile?.dataset.filled === 'true' && isWinId(tileWin)) {
-        gest.current = {
-          kind: 'armed-tile',
-          id: e.pointerId,
-          win: tileWin,
-          y0: e.clientY,
-        }
-        return
-      }
-
-      // Nothing in the DOM claimed it, so this is either bare bench or a
-      // sheet in the air. The catch: a press on an airborne titlebar
-      // takes t from whoever owned it (clock or spring) — mid-movie is
-      // not a protected state, it is still a movable sheet.
-      if (!api.current.anyAir) return
-      const hit = topHit(e)
-      if (!hit?.uv || 1 - hit.uv.y >= TITLEBAR_V) return
-      const win = hit.object.userData.win
-      if (!isWinId(win)) return
-      const a = api.current.airOf(win)
-      if (!a) return
-      // Catching a sheet is picking it up: it comes to the front, the
-      // same as pressing any window would.
-      api.current.raise(win)
-      a.drive.mode = 'grab'
-      a.drive.grabT = a.drive.t
-      beginGrip(
-        e,
-        win,
-        genieWarp(0.5, 0.5, a.drive.t, a.f.params).y,
-        api.current.dirOf(win) === 'minimizing' ? 1 : 0,
-      )
-    }
-
-    // A titlebar drag does nothing until it has travelled CLAIM_PX.
-    const dragArmedWindow = (e: PointerEvent, g: ArmedWindow) => {
-      const dx = e.clientX - g.x0
-      const dy = e.clientY - g.y0
-      if (Math.hypot(dx, dy) < CLAIM_PX) return
-      // A titlebar drag has two jobs, and the drag's own direction
-      // picks between them. Down is where the dock is, so a pull
-      // within POUR_CONE of straight down hands the window to the
-      // genie — the scene's signature gesture, and the one the
-      // window's own copy tells you to try. Anything else moves the
-      // window, which is what a titlebar does everywhere else. The
-      // cone is narrow enough that "down and over" still repositions:
-      // only a deliberate pull toward the dock pours.
-      if (dy > 0 && Math.abs(dx) <= dy * POUR_CONE) {
-        if (api.current.beginGrabMinimize(g.win)) {
-          const a = api.current.airOf(g.win)
-          if (a) beginGrip(e, g.win, genieWarp(0.5, 0.5, 0, a.f.params).y, 0)
-        }
-        return
-      }
-      const el = api.current.elOf(g.win)
-      const desk = api.current.desk()
-      if (!el || !desk) {
-        gest.current = { kind: 'idle' }
-        return
-      }
-      const r = el.getBoundingClientRect()
-      const p = api.current.posOf(g.win)
-      gest.current = {
-        kind: 'move',
-        id: g.id,
-        win: g.win,
-        el,
-        x0: g.x0,
-        y0: g.y0,
-        ox: p.x,
-        oy: p.y,
-        lx: p.x,
-        ly: p.y,
-        // A window may hang off an edge of the desk; it may not be
-        // lost over one, and it may never end up behind the dock
-        // where its own bay is. KEEP is the graspable remainder — a
-        // titlebar's worth, in every direction.
-        bounds: {
-          minX: desk.left + KEEP - r.right,
-          maxX: desk.right - KEEP - r.left,
-          minY: desk.top - r.top,
-          maxY: desk.bottom - KEEP - r.top,
-        },
-      }
-      // Captured on the WINDOW, not the canvas: the canvas is
-      // pointer-events:none whenever nothing is airborne, which is
-      // most of the time a window gets dragged.
-      try {
-        el.setPointerCapture(g.id)
-      } catch {
-        /* a pointer that already ended cannot be captured — fine */
-      }
-      hold()
-    }
-
-    const onMove = (e: PointerEvent) => {
-      if (!e.isTrusted) return
-      const g = gest.current
-
-      if (g.kind === 'armed-window' && e.pointerId === g.id) {
-        dragArmedWindow(e, g)
-      } else if (g.kind === 'armed-tile' && e.pointerId === g.id) {
-        if (g.y0 - e.clientY >= CLAIM_PX && api.current.beginGrabRestore(g.win)) {
-          const a = api.current.airOf(g.win)
-          if (a) beginGrip(e, g.win, genieWarp(0.5, 0.5, 1, a.f.params).y, 1)
-        }
-      } else if (g.kind === 'move' && e.pointerId === g.id) {
-        g.lx = g.ox + clamp(e.clientX - g.x0, g.bounds.minX, g.bounds.maxX)
-        g.ly = g.oy + clamp(e.clientY - g.y0, g.bounds.minY, g.bounds.maxY)
-        // Written straight to the element rather than through state. A
-        // re-render per pointermove would rebuild the window's whole
-        // subtree — and every OTHER window's, including any airborne
-        // copy, which repaints and re-uploads a texture for each pixel
-        // the hand travels. React hears about it once, on release.
-        g.el.style.setProperty('--dx', `${g.lx}px`)
-        g.el.style.setProperty('--dy', `${g.ly}px`)
-      } else if (g.kind === 'grab' && e.pointerId === g.id) {
-        const a = api.current.airOf(g.win)
-        if (!a) return
-        // Relative, not absolute: the hand carries the midline by ITS
-        // OWN displacement (screen y down = world y down), so the grab
-        // never teleports the sheet under the cursor.
-        a.drive.grabT = genieGrabSolve(g.midY0 - (e.clientY - g.handY0), a.f.params)
-      }
-    }
-
-    const commitGrab = (win: WinId, v: number) => {
-      const a = api.current.airOf(win)
-      if (!a) return
-      a.drive.target = driveCommit(a.drive.t, v, DRIVE_DEFAULTS)
-      a.drive.v = clamp(a.drive.v, -DRIVE_DEFAULTS.vMax, DRIVE_DEFAULTS.vMax)
-      a.drive.mode = 'spring'
-    }
-
-    const onUp = (e: PointerEvent) => {
-      if (!e.isTrusted) return
-      const g = gest.current
-      if (g.kind === 'idle' || e.pointerId !== g.id) return
-      gest.current = { kind: 'idle' }
-      if (g.kind === 'armed-tile') {
-        // Never claimed: it was a click. The tile pours the window back.
-        api.current.clickRestore(g.win, e.shiftKey)
-        return
-      }
-      if (g.kind === 'move') {
-        try {
-          g.el.releasePointerCapture(g.id)
-        } catch {
-          /* already released */
-        }
-        release()
-        api.current.moveTo(g.win, g.lx, g.ly)
-        return
-      }
-      if (g.kind === 'grab') {
-        endGrip(g.id)
-        commitGrab(g.win, api.current.airOf(g.win)?.drive.v ?? 0)
-      }
-    }
-
-    const onCancel = (e: PointerEvent) => {
-      const g = gest.current
-      if (g.kind === 'idle' || e.pointerId !== g.id) return
-      gest.current = { kind: 'idle' }
-      if (g.kind === 'move') {
-        release()
-        api.current.moveTo(g.win, g.lx, g.ly)
-        return
-      }
-      if (g.kind === 'grab') {
-        endGrip(g.id)
-        commitGrab(g.win, 0)
-      }
-    }
-
-    // Escape abandons the gesture without committing it — the oldest
-    // promise a drag makes anywhere, and the reason it is safe to start
-    // one to see what happens. A move snaps back to the offset React
-    // still believes in, so the abort writes the element and no state at
-    // all; a scrub hands the sheet to the spring aimed at `home`.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
-      const g = gest.current
-      if (g.kind === 'idle') return
-      gest.current = { kind: 'idle' }
-      if (g.kind === 'move') {
-        try {
-          g.el.releasePointerCapture(g.id)
-        } catch {
-          /* already released */
-        }
-        release()
-        g.el.style.setProperty('--dx', `${g.ox}px`)
-        g.el.style.setProperty('--dy', `${g.oy}px`)
-        return
-      }
-      if (g.kind === 'grab') {
-        endGrip(g.id)
-        const a = api.current.airOf(g.win)
-        if (a) {
-          a.drive.target = g.home
-          a.drive.v = clamp(a.drive.v, -DRIVE_DEFAULTS.vMax, DRIVE_DEFAULTS.vMax)
-          a.drive.mode = 'spring'
-        }
-      }
-    }
-
-    window.addEventListener('pointerdown', onDown, true)
-    window.addEventListener('pointermove', onMove, true)
-    window.addEventListener('pointerup', onUp, true)
-    window.addEventListener('pointercancel', onCancel, true)
-    window.addEventListener('keydown', onKey, true)
-    return () => {
-      window.removeEventListener('pointerdown', onDown, true)
-      window.removeEventListener('pointermove', onMove, true)
-      window.removeEventListener('pointerup', onUp, true)
-      window.removeEventListener('pointercancel', onCancel, true)
-      window.removeEventListener('keydown', onKey, true)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-    }
-  }, [gl, camera, scene, api])
-  return null
-}
-
 // ── the page ────────────────────────────────────────────────────────────
 
 export function GenieApp() {
   // No trial, no flight — see `fold`.
   const supported = useCaptureSupport()
+  const renderer = useRef<RootState | null>(null)
+  const [rendererReady, setRendererReady] = useState(false)
+  const canAnimate = supported && rendererReady
   const [filmController] = useState<GenieFilmController>(() =>
     createGenieFilmController({
       onError: (error) => console.warn('[munari] Genie film frame failed:', error),
@@ -1607,7 +1220,7 @@ export function GenieApp() {
   const [order, setOrder] = useState<WinId[]>(['triangolo', 'cerchio', 'quadrato', 'scheda'])
   // Where the hand has left each window, relative to its place in the
   // layout. Set once per drag, on release: the drag itself writes the
-  // element directly (see GestureRig), so a re-render never happens
+  // element directly (see GenieGestures), so a re-render never happens
   // under a moving hand.
   const [pos, setPos] = useState<Partial<Record<WinId, { x: number; y: number }>>>({})
   // The page copy is hidden and the scene canvas is showing — reported by
@@ -1933,7 +1546,7 @@ export function GenieApp() {
   const takeOff = (id: WinId, to: Dir, d: DriveBox, slow: boolean): boolean => {
     if (flights.current.has(id)) return false
     if (dockedRef.current.includes(id) !== (to === 'restoring')) return false
-    if (!supported) return fold(id, to)
+    if (!canAnimate) return fold(id, to)
     const f = measure(id, slow, to === 'restoring' ? RESTORE_S : MINIMIZE_S)
     if (!f) return false
     d.visibleT = to === 'restoring' ? 1 : 0
@@ -2117,6 +1730,8 @@ export function GenieApp() {
   )
 
   const revokeRendererHold = useCallback(() => {
+    renderer.current = null
+    setRendererReady(false)
     const revoked = [...flights.current.entries()]
     if (!revoked.length) return
 
@@ -2169,6 +1784,7 @@ export function GenieApp() {
 
   const api: GestureApi = {
     anyAir,
+    isWinId,
     airOf: (win) => flights.current.get(win),
     dirOf: (win) => air[win]?.direction,
     beginGrabMinimize,
@@ -2189,7 +1805,7 @@ export function GenieApp() {
     <div
       className="gen-page"
       data-genie-prewarm={PREWARM_OFF ? 'off' : prewarmed ? 'ready' : 'building'}
-      data-degraded={supported ? undefined : 'true'}
+      data-degraded={canAnimate ? undefined : 'true'}
       data-genie-film-direction={air[FILM_WIN]?.direction}
       data-genie-film-framed={framed[FILM_WIN] ? 'true' : 'false'}
       data-genie-film-shown={shown[FILM_WIN] ? 'true' : 'false'}
@@ -2278,7 +1894,7 @@ export function GenieApp() {
               data-win={s.id}
               data-filled={full}
               aria-label={full ? `restore ${s.title}` : `${s.title} — on the desk`}
-              // GestureRig's onUp also fires clickRestore for an unclaimed
+              // GenieGestures also fires clickRestore for an unclaimed
               // armed-tile press — the two paths answer the same click, and
               // clickRestore is guarded, so a double call is harmless.
               onClick={(e) => clickRestore(s.id, e.shiftKey)}
@@ -2298,6 +1914,7 @@ export function GenieApp() {
         })}
       </div>
 
+      <GenieGestures api={apiRef} renderer={renderer} />
       <SurfaceCanvas
         softwareRendering="allow"
         pointerMode="surfaces"
@@ -2328,12 +1945,15 @@ export function GenieApp() {
         frameloop={anyAir || ringing.length > 0 ? 'always' : 'demand'}
         dpr={[1, 2]}
         camera={{ fov: FOV, position: [0, 0, 1000] }}
-        onCreated={(state) => state.gl.setClearAlpha(0)}
+        onCreated={(state) => {
+          state.gl.setClearAlpha(0)
+          renderer.current = state
+          setRendererReady(true)
+        }}
         onRendererLost={revokeRendererHold}
       >
         <PixelPerfect />
         {!PREWARM_OFF && <GeniePrewarm onReady={markPrewarmed} />}
-        <GestureRig api={apiRef} />
         <Bays
           slotOf={slotOf}
           ringOf={ringOf}

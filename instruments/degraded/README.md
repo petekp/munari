@@ -1,9 +1,16 @@
 # degraded
 
-CI gate: every lab gesture in a browser with no origin trial.
-`npm run gate:degraded`. It launches Chrome **without**
-`--enable-features=CanvasDrawElement` — that omission is the gate — and
-skips loudly if the browser turns out to have the trial anyway.
+`npm run gate:degraded` is the CI gate for native HTML gestures with canvas
+capture disabled. It passes `--disable-features=CanvasDrawElement` and checks
+that Chrome honored the flag.
+
+Run `DEGRADED_RENDERER=1 STRICT_CAPABILITY=1 npm run gate:degraded` locally to
+exercise a different fallback. Chrome can capture DOM, but the test refuses
+WebGPU adapters and WebGL 2 contexts. It verifies real input completes two
+planner day turns with task carry, Flight deletes, Genie minimize and restore,
+and a keyboard change to a native Knobs slider. The Three scenes report the
+induced startup refusal through their renderer error boundary. The probe logs
+that report and fails on other console or page errors.
 
 A Surface without the trial keeps its DOM and reports the reason, so
 nothing throws and nothing looks broken from outside. What breaks is a

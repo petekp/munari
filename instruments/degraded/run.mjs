@@ -13,6 +13,7 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { checkDegradedFlight } from './degradedFlight.mjs'
 import { checkDegradedScenes } from './degradedScenes.mjs'
+import { checkRendererFallback } from './rendererFallback.mjs'
 import { findChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -20,6 +21,8 @@ const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
+const rendererUnavailable = process.env.DEGRADED_RENDERER === '1'
+const rendererStartRefusal = 'RendererStartError: [munari] SurfaceCanvas could not start WebGPU or its WebGL 2 fallback'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function skip(reason) {
@@ -42,14 +45,13 @@ const problems = []
 const note = (message) => problems.push(message)
 
 try {
-  // Explicitly disable CanvasDrawElement so Chrome 157+ (which enables it by
-  // default) exercises the native fallback path rather than skipping.
+  // Chrome 157+ enables CanvasDrawElement by default, so set it explicitly.
   browser = await puppeteer.launch({
     executablePath: chromePath,
     headless: true,
     args: [
       ...WEBGPU_CHROME_ARGS,
-      '--disable-features=CanvasDrawElement',
+      rendererUnavailable ? '--enable-features=CanvasDrawElement' : '--disable-features=CanvasDrawElement',
       '--enable-unsafe-swiftshader',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
@@ -68,20 +70,46 @@ try {
     page = await browser.newPage()
     await page.setViewport({ width: 1200, height: 820, deviceScaleFactor: 1 })
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }])
-    page.on('pageerror', (error) => errors.push(String(error)))
+    const expectRendererRefusal = rendererUnavailable && (scene === 'genie' || scene === 'knobs')
+    let reportedRefusal = false
+    const recordError = (text) => {
+      const isStartupReport = text.split('\n', 1)[0] === rendererStartRefusal
+      const isBoundaryReport =
+        text.startsWith(`%o\n\n%s\n\n%s\n ${rendererStartRefusal} The above error occurred in the <CanvasImpl> component.`) &&
+        text.endsWith('using the error boundary you provided, RendererStartBoundary.')
+      if (expectRendererRefusal && (isStartupReport || isBoundaryReport)) {
+        if (!reportedRefusal) console.log(`${scene}: observed the induced renderer startup refusal`)
+        reportedRefusal = true
+      } else errors.push(text)
+    }
+    page.on('pageerror', (error) => recordError(String(error)))
     page.on('response', response => { if (response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico') errors.push(`HTTP ${response.status()} ${response.url()}`) })
     page.on('requestfailed', request => { if (new URL(request.url()).pathname !== '/favicon.ico') errors.push(`${request.failure()?.errorText} ${request.url()}`) })
     page.on('console', (message) => {
       const text = message.text()
       if (message.type() !== 'error') return
       if (text.startsWith('Failed to load resource')) return
-      errors.push(text)
+      recordError(text)
     })
+    if (rendererUnavailable) {
+      await page.evaluateOnNewDocument(() => {
+        if (navigator.gpu) navigator.gpu.requestAdapter = async () => null
+        const getContext = HTMLCanvasElement.prototype.getContext
+        HTMLCanvasElement.prototype.getContext = function (type, ...options) {
+          if (type === 'webgl2') return null
+          return getContext.call(this, type, ...options)
+        }
+      })
+    }
     await page.goto(`http://localhost:${port}/?scene=${scene}&bare&capture=none`, { waitUntil: 'load' })
     await page.waitForSelector(ready, { timeout: 20_000 })
     await sleep(500)
-    const capability = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
-    if (capability) note(`${scene}: the served page enabled capture, so this is not a native fallback run`)
+    if (rendererUnavailable) {
+      await page.waitForFunction(() => window.__munari?.engine() === 'html-in-canvas')
+    } else {
+      const capability = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
+      if (capability) note(`${scene}: the served page enabled capture, so this is not a native fallback run`)
+    }
   }
   const settle = async (scene) => {
     if (errors.length) note(`${scene}: console/page errors — ${errors.join(' | ')}`)
@@ -116,25 +144,33 @@ try {
       () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
     )
     await probe.close()
-    if (capable) {
+    if (capable !== rendererUnavailable) {
       await browser.close()
       browser = null
       await server.close()
       server = null
-      skip(`Chrome at ${chromePath} kept CanvasDrawElement enabled despite --disable-features=CanvasDrawElement`)
+      const reason = rendererUnavailable
+        ? 'does not support CanvasDrawElement for the renderer fallback test'
+        : 'kept CanvasDrawElement enabled despite --disable-features=CanvasDrawElement'
+      skip(`Chrome at ${chromePath} ${reason}`)
     }
   }
 
   const context = { go, currentPage: () => page, centre, dragSteps, settle, sleep, note }
-  await checkDegradedFlight(context)
-  await checkDegradedScenes(context)
+  if (rendererUnavailable) await checkRendererFallback(context)
+  else {
+    await checkDegradedFlight(context)
+    await checkDegradedScenes(context)
+  }
 
   if (problems.length) {
     console.error(`degraded gate FAILED (${problems.length}):`)
     for (const problem of problems) console.error(`  - ${problem}`)
     process.exit(1)
   }
-  console.log('degraded gate PASSED — native fallback gestures in five scenes')
+  console.log(rendererUnavailable
+    ? 'degraded gate PASSED — native actions with capture available and renderer unavailable'
+    : 'degraded gate PASSED — native fallback gestures in five scenes')
 } finally {
   clearTimeout(deadline)
   await browser?.close()

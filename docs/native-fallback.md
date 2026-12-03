@@ -1,9 +1,13 @@
 # When enhanced rendering is unavailable
 
-A `Surface` keeps its HTML native and preserves author intent. No scene-only
-completion callback can finish a gesture that never entered the scene, so branch
-inside actions with `supportsCapture()` / `useCaptureSupport()` and commit their
-ordinary HTML outcome.
+A `Surface` keeps its HTML native while its renderer is unavailable or preparing.
+Use `supportsCapture()` or `useCaptureSupport()` to check capture capability.
+Use `onPresentationChange` to choose the action's native or scene path from the
+current presentation. If the first gesture itself requests the scene, use
+renderer readiness to decide whether to start it. The root Three.js
+`SurfaceCanvas` reports renderer startup with `onCreated`. The `/gpu` canvas
+reports it with `onReady`. Keep the action available on the page while the
+renderer is unavailable or starting.
 
 `<SurfaceCanvas>` skips software/fallback GPUs cleanly under its default
 `softwareRendering="page"`, leaving every `Surface` in retained HTML without

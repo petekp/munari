@@ -9,14 +9,15 @@
 // and demand ticks; `tearPlannerMotion` owns curl/tear/fall physics; this file
 // owns task state and DOM slots.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import {
   Surface,
   SurfaceCanvas,
   captureEngine,
   requestGpuFrame,
-  supportsCapture,
+  useCaptureSupport,
   type SurfaceFrameContext,
+  type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
 import { HOLE_PITCH_PX, foldPoint } from './tearPlannerFoldLaw'
 import { tearPlannerSheetManifest, type TearPlannerSheetUniforms } from './tearPlannerSheet.material.gen'
@@ -51,6 +52,8 @@ function SheetSurface({
   index,
   canvasId,
   inScene,
+  scenePresented,
+  onPresentationChange,
   motion,
   slotRef,
   lastPointerRef,
@@ -59,6 +62,8 @@ function SheetSurface({
   readonly index: 0 | 1
   readonly canvasId: string
   readonly inScene: boolean
+  readonly scenePresented: boolean
+  readonly onPresentationChange: (index: 0 | 1, presentation: SurfacePresentation) => void
   readonly motion: SheetMotion
   readonly slotRef: RefObject<HTMLDivElement | null>
   readonly lastPointerRef: RefObject<{ readonly x: number; readonly y: number } | null>
@@ -139,8 +144,9 @@ function SheetSurface({
       segments={[70, 99]}
       material={tearPlannerSheetManifest}
       onFrame={onFrame}
+      onPresentationChange={presentation => onPresentationChange(index, presentation)}
     >
-      <div onPointerDown={handleDown} onPointerMove={handleMove} onPointerLeave={handleLeave}>
+      <div onPointerDown={scenePresented ? handleDown : undefined} onPointerMove={scenePresented ? handleMove : undefined} onPointerLeave={scenePresented ? handleLeave : undefined}>
         {children}
       </div>
     </Surface>
@@ -205,11 +211,13 @@ function FallingDropShadow({
 }
 
 export function TearPlannerApp() {
-  const supported = supportsCapture()
+  const supported = useCaptureSupport()
   const canvasId = CANVAS_ID
   const slotRef = useRef<HTMLDivElement>(null)
   const lastPointerRef = useRef<{ readonly x: number; readonly y: number } | null>(null)
   const motion = useMemo(() => createSheetMotion(SHEET_WIDTH, SHEET_HEIGHT), [])
+  const sceneSheets = useRef(new Set<0 | 1>())
+  const [scenePresented, setScenePresented] = useState(false)
   const [offset, setOffset] = useState(0)
   const [topIndex, setTopIndex] = useState<0 | 1>(0)
   const [days, setDays] = useState<Days>(SEED)
@@ -231,13 +239,13 @@ export function TearPlannerApp() {
 
   const latest = useRef({ offset, tomorrowSlots })
   latest.current = { offset, tomorrowSlots }
-  useEffect(() => {
+  useLayoutEffect(() => {
     motion.state.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const slowmo = Number(new URLSearchParams(window.location.search).get('slowmo'))
     if (slowmo > 1) motion.state.timeScale = 1 / slowmo
     motion.state.wake = () => requestGpuFrame(canvasId)
     motion.state.onReading = setReading
-    motion.state.onFallen = () => {
+    motion.state.onTurn = () => {
       const { offset: was, tomorrowSlots: carried } = latest.current
       setDays((current) => ({ ...current, [was + 1]: carried }))
       setOffset(was + 1)
@@ -245,7 +253,7 @@ export function TearPlannerApp() {
     }
     return () => {
       motion.state.wake = null
-      motion.state.onFallen = null
+      motion.state.onTurn = null
       motion.state.onReading = null
     }
   }, [motion, canvasId])
@@ -322,12 +330,19 @@ export function TearPlannerApp() {
     [tomorrowSlots],
   )
 
+  const handleSheetPresentation = (index: 0 | 1, presentation: SurfacePresentation) => {
+    const wasPresented = sceneSheets.current.size === 2
+    if (presentation === 'scene') sceneSheets.current.add(index)
+    else sceneSheets.current.delete(index)
+    const isPresented = sceneSheets.current.size === 2
+    if (isPresented === wasPresented) return
+    setScenePresented(isPresented)
+    if (!isPresented) motion.returnToPage()
+  }
+
   const tearOff = () => {
-    if (!supported) {
-      latest.current.tomorrowSlots = tomorrowSlots
-      setDays((current) => ({ ...current, [offset + 1]: tomorrowSlots }))
-      setOffset(offset + 1)
-      setTopIndex(topIndex === 0 ? 1 : 0)
+    if (sceneSheets.current.size < 2) {
+      motion.turnPage()
       return
     }
     motion.tearOff()
@@ -350,7 +365,8 @@ export function TearPlannerApp() {
   const torn = reading.mode === 'fall'
   const done = countDone(torn ? tomorrowSlots : todaySlots)
   const carrying = tomorrowSlots.filter((t) => t && todayIds.has(t.id)).length
-  const engineKind = !supported ? 'none' : captureEngine().name === 'html-in-canvas' ? 'native' : 'snapdom'
+  const engineName = scenePresented ? captureEngine().name : null
+  const turningPage = reading.mode === 'fall' || reading.mode === 'auto'
 
   return (
     <SurfaceCanvas
@@ -364,8 +380,8 @@ export function TearPlannerApp() {
       <div className="tp-stage">
         <header className="tp-caption">
           <p className="tp-caption-title">Tear-off planner</p>
-          <p>Lift the bottom corner. Pull through the perforation to tear the day off.</p>
-          <p className="tp-caption-engine">{engineNote(engineKind)}</p>
+          <p>{scenePresented ? 'Lift the bottom corner. Pull through the perforation to tear the day off.' : 'Use Tear off to turn the page.'}</p>
+          <p className="tp-caption-engine">{engineNote(engineName)}</p>
         </header>
 
         <div className="tp-pad">
@@ -386,6 +402,8 @@ export function TearPlannerApp() {
                     index={page.index}
                     canvasId={canvasId}
                     inScene={supported}
+                    scenePresented={scenePresented}
+                    onPresentationChange={handleSheetPresentation}
                     motion={motion}
                     slotRef={slotRef}
                     lastPointerRef={lastPointerRef}
@@ -410,7 +428,7 @@ export function TearPlannerApp() {
             {(torn ? tomorrow : today).weekday} · {done.done} of {done.total} done
           </p>
           <p className="tp-readout-line">{readingLine(reading, carrying, tomorrow.weekday, today.daysLeft)}</p>
-          <button type="button" className="tp-tear" onClick={tearOff} disabled={reading.mode === 'fall' || reading.mode === 'auto'}>
+          <button type="button" className="tp-tear" onClick={tearOff} disabled={turningPage}>
             Tear off {today.weekday}
           </button>
         </footer>
@@ -453,8 +471,8 @@ function readingLine(reading: SheetReading, carrying: number, nextWeekday: strin
   return reading.holesTorn > 0 ? `${pad} · ${torn}` : pad
 }
 
-function engineNote(engine: string): string {
+function engineNote(engine: string | null): string {
   if (engine === 'snapdom') return 'Drawn by snapDOM: no caret on the sheet.'
-  if (engine === 'none') return 'No capture engine here: the button turns the page.'
+  if (engine === null) return 'Showing page HTML.'
   return 'Drawn by HTML-in-canvas.'
 }

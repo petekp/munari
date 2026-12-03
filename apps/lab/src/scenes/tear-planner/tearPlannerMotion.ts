@@ -82,7 +82,7 @@ export interface SheetState {
   lastTime: number
   timeScale: number
   version: number
-  onFallen: (() => void) | null
+  onTurn: (() => void) | null
   onReading: ((reading: SheetReading) => void) | null
   wake: (() => void) | null
   view: { cx: number; cy: number; distance: number }
@@ -116,7 +116,7 @@ export function createSheetMotion(width: number, height: number) {
     /** Slows every motion for frame captures (`?slowmo=N` gives 1 / N). */
     timeScale: 1,
     version: 0,
-    onFallen: null,
+    onTurn: null,
     onReading: null,
     wake: null,
     /** The camera, in page px: the screen centre and the eye's distance from the page. */
@@ -144,6 +144,24 @@ export function createSheetMotion(width: number, height: number) {
       m.lastReading = key
       m.onReading?.(reading)
     }
+  }
+
+  function resetSheet() {
+    m.fold = null
+    m.fall = null
+    m.tearFront = width
+    m.tension = 0
+    m.grab = { ...corner }
+    m.handVel = { x: 0, y: 0 }
+    m.version++
+    atRest()
+    read()
+  }
+
+  function turnPage() {
+    m.topIndex = m.topIndex === 0 ? 1 : 0
+    resetSheet()
+    m.onTurn?.()
   }
 
   function startFall() {
@@ -179,16 +197,8 @@ export function createSheetMotion(width: number, height: number) {
     m.fold = flat.fold
     m.version++
     const gone = f.y > m.stageHeight + 160 || f.age > 2.4
-    if (gone) {
-      m.topIndex = m.topIndex === 0 ? 1 : 0
-      m.fold = null
-      m.fall = null
-      m.tearFront = width
-      m.grab = { ...corner }
-      atRest()
-    }
-    read()
-    if (gone) m.onFallen?.()
+    if (gone) turnPage()
+    else read()
     return !gone
   }
 
@@ -281,6 +291,11 @@ export function createSheetMotion(width: number, height: number) {
   return {
     state: m,
     advance,
+    turnPage,
+    returnToPage() {
+      if (m.mode === 'auto' || m.mode === 'fall') turnPage()
+      else resetSheet()
+    },
     /** Is this page point on the part of the sheet a hand would lift? */
     inGrabZone(x: number, y: number): boolean {
       return Math.hypot(width - x, height - y) < GRAB_RADIUS || y > height - 40
