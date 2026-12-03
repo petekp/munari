@@ -10,6 +10,7 @@
 
 import { useEffect, useRef } from 'react'
 import { ART_MAX_LAYERS, artClock, generateArt, knobsValues, stepFade } from './knobsLaw'
+import { knobsRestClock } from './knobsRest'
 
 export function KnobsArt() {
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -22,10 +23,13 @@ export function KnobsArt() {
     let t = 0
     let lastBackdrop = ''
     let lastBright = ''
+    let lastPicture = ''
+    const stopListening = knobsRestClock.subscribe(() => {})
     const tick = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.1)
       last = now
-      if (knobsValues.power) t += dt
+      const rate = knobsRestClock.rate(now)
+      if (knobsValues.power) t += dt * rate
       // Publish the clock: the scene's light rig reads this so the glints
       // in the metal orbit in the art's exact phase (and freeze with it
       // when the power switch drops).
@@ -67,6 +71,14 @@ export function KnobsArt() {
       }
       lastWrite = now
 
+      // At rest the clock holds, so the picture changes only with the knobs.
+      const picture = rate === 0 ? JSON.stringify(knobsValues) + t : ''
+      if (picture !== '' && picture === lastPicture) {
+        raf = requestAnimationFrame(tick)
+        return
+      }
+      lastPicture = picture
+
       const scene = generateArt(knobsValues, t)
 
       scene.layers.forEach((layer, i) => {
@@ -94,7 +106,10 @@ export function KnobsArt() {
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      stopListening()
+    }
   }, [])
 
   return (

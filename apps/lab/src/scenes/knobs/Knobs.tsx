@@ -51,9 +51,12 @@ import {
   useSurfacePaintedSize,
   useSurfaceSourceRoot,
   useSurfaceTexture,
+  useRestClock,
 } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { KnobsArt } from './KnobsArt'
+import { knobsRestClock } from './knobsRest'
+import { roundedRectOutline, roundedRectPath } from './knobsRoundedRect'
 import { KnobsPanelPlaceholder } from './KnobsPanelPlaceholder'
 import {
   FACE_Z,
@@ -466,6 +469,7 @@ function ArtEnvironment() {
  * onto the flat front of the panel.
  */
 function ArtLightRig() {
+  useRestClock(knobsRestClock)
   const lights = useRef<(THREE.PointLight | null)[]>([])
   const ambient = useRef<THREE.AmbientLight>(null)
   const key = useRef<THREE.DirectionalLight>(null)
@@ -1098,39 +1102,6 @@ function ScrewHardware({ clock, assets }: { clock: number; assets: HardwareAsset
       />
     </group>
   )
-}
-
-/** The panel's rounded rect, centered on the origin — one path builder
- *  for the rim extrusion, the face shade, and anything else that must
- *  wear the corner the DOM authored. */
-function roundedRectOutline(w: number, h: number, r: number): THREE.Shape {
-  const outline = new THREE.Shape()
-  outline.moveTo(-w / 2 + r, -h / 2)
-  outline.lineTo(w / 2 - r, -h / 2)
-  outline.absarc(w / 2 - r, -h / 2 + r, r, -Math.PI / 2, 0, false)
-  outline.lineTo(w / 2, h / 2 - r)
-  outline.absarc(w / 2 - r, h / 2 - r, r, 0, Math.PI / 2, false)
-  outline.lineTo(-w / 2 + r, h / 2)
-  outline.absarc(-w / 2 + r, h / 2 - r, r, Math.PI / 2, Math.PI, false)
-  outline.lineTo(-w / 2, -h / 2 + r)
-  outline.absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5, false)
-  return outline
-}
-
-/** The same rounded rect as a Path (for cutting holes), centered at
- *  (cx, cy) in the parent outline's local space. */
-function roundedRectPath(cx: number, cy: number, w: number, h: number, r: number): THREE.Path {
-  const p = new THREE.Path()
-  p.moveTo(cx - w / 2 + r, cy - h / 2)
-  p.lineTo(cx + w / 2 - r, cy - h / 2)
-  p.absarc(cx + w / 2 - r, cy - h / 2 + r, r, -Math.PI / 2, 0, false)
-  p.lineTo(cx + w / 2, cy + h / 2 - r)
-  p.absarc(cx + w / 2 - r, cy + h / 2 - r, r, 0, Math.PI / 2, false)
-  p.lineTo(cx - w / 2 + r, cy + h / 2)
-  p.absarc(cx - w / 2 + r, cy + h / 2 - r, r, Math.PI / 2, Math.PI, false)
-  p.lineTo(cx - w / 2, cy - h / 2 + r)
-  p.absarc(cx - w / 2 + r, cy - h / 2 + r, r, Math.PI, Math.PI * 1.5, false)
-  return p
 }
 
 /** Quad margin past the slab: bezel lip + the corona's outward skirt at
@@ -2775,9 +2746,6 @@ export function KnobsApp() {
         lighting="none"
         style={{ position: 'fixed', inset: 0, zIndex: OVERLAY_Z }}
         gl={{ alpha: true, antialias: true }}
-        // A held knob drag paints the captured DOM many times a second,
-        // and the springs/lights move every frame regardless.
-        frameloop="always"
         // The ceiling is a tuning dial now (see RenderScale). This prop
         // only sets the value the scene MOUNTS at; every later move goes
         // through setDpr, so the two must read the same number.
