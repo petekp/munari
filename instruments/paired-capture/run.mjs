@@ -105,6 +105,9 @@ async function handoff(browser, scene, engine, fault) {
   const target = scenes[scene]
   const page = await browser.newPage()
   const errors = []
+  const allMessages = []
+  page.on('console', m => allMessages.push(m.type() + ': ' + m.text().slice(0, 300)))
+  page.on('requestfailed', r => allMessages.push('REQFAIL ' + r.url().slice(0, 150)))
   page.on('pageerror', error => errors.push(String(error)))
   page.on('console', message => {
     if (message.type() === 'error' && !message.text().includes('404 (Not Found)')) errors.push(message.text())
@@ -187,7 +190,8 @@ async function handoff(browser, scene, engine, fault) {
     await installDrawLog(page)
     assert.equal(await page.evaluate(() => window.__munari.engine()), engine === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
     if (scene === 'postcard') {
-      await page.waitForSelector('.light-page[data-page-ready]')
+      try { await page.waitForSelector('.light-page[data-page-ready]', { timeout: 20000 }) } catch (e) {
+        console.error('DIAG', JSON.stringify(await page.evaluate(() => ({ html: document.documentElement.dataset, fonts: document.fonts.status, opening: document.getElementById('site-opening') !== null, lp: document.querySelector('.light-page')?.outerHTML.slice(0, 300), handoff: { failure: window.handoff.failure, last: window.handoff.last, draws: window.handoff.draws }, canvases: Array.from(document.querySelectorAll('canvas'), c => [c.className, c.width, c.height, c.dataset.engine]), gpu: !!navigator.gpu, loading: document.body.innerText.slice(0, 200) }))), 'ALLMSG', JSON.stringify(allMessages)); throw e }
       await page.$eval('.light-host', host => { host.style.visibility = 'hidden' })
       await page.type('[data-api-live] .postcard-addr input', 'Ada')
     }
