@@ -13,7 +13,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { requireChrome } from '../findChrome.mjs'
 import { applySourcePatches, patchesForFile } from '../sourcePatches.mjs'
-import { sourcePatches } from './sourcePatches.mjs'
+import { sourcePatches, WAIT_MS } from './sourcePatches.mjs'
 
 const scenes = {
   postcard: {
@@ -57,16 +57,16 @@ const settle = async page => {
   await page.evaluate(() => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(resolve)),
   ))
-  await page.evaluate(async () => {
+  await page.evaluate(async waitMs => {
     const handoff = window.handoff
     const seen = handoff.canvasDraws
-    const deadline = Date.now() + 5000
+    const deadline = Date.now() + waitMs
     while (!(handoff.canvasDraws > seen && handoff.lastDrawComplete)) {
-      if (Date.now() > deadline) throw new Error('The overlay canvas did not complete a draw within 5 s')
+      if (Date.now() > deadline) throw new Error(`The overlay canvas did not complete a draw within ${waitMs} ms`)
       handoff.invalidate()
       await new Promise(requestAnimationFrame)
     }
-  })
+  }, WAIT_MS)
 }
 
 function distance(page, actual, expected, region) {
@@ -106,6 +106,7 @@ async function handoff(browser, scene, engine, fault) {
   try {
     // At this width the postcard is scaled below its native layout size.
     await page.setViewport({ width: 390, height: 850, deviceScaleFactor: 1 })
+    page.setDefaultTimeout(WAIT_MS)
     await page.evaluateOnNewDocument(stale => {
       window.handoff = { draw: stale, copies: [], draws: 0, blocked: null, uploads: 0 }
       if (!stale) return
@@ -159,6 +160,8 @@ async function handoff(browser, scene, engine, fault) {
     if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
     await page.goto(url.href, { waitUntil: 'networkidle0' })
     await page.waitForSelector(target.canvas)
+    // A blinking caret differs between the covered and the live screenshot of a focused input.
+    await page.addStyleTag({ content: '* { caret-color: transparent !important }' })
     await installDrawLog(page)
     assert.equal(await page.evaluate(() => window.__munari.engine()), engine === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
     if (scene === 'postcard') {
@@ -230,7 +233,7 @@ async function handoff(browser, scene, engine, fault) {
       verifyIncoming()
       await page.evaluate(() => { window.handoff.blocked = null })
     }
-    await page.waitForFunction(() => window.handoff.copies.includes('before'), { timeout: 4000 })
+    await page.waitForFunction(() => window.handoff.copies.includes('before'))
     await settle(page)
     if (!staleGpu) {
       const blocked = await page.screenshot()
@@ -298,10 +301,10 @@ async function handoff(browser, scene, engine, fault) {
         input.setSelectionRange(input.value.length, input.value.length)
         document.querySelector('[data-api-live] .postcard-msg button').click()
       })
-      await page.waitForFunction(() => document.querySelectorAll('[data-api-live] .postcard-postmark').length === 2, { timeout: 4000 })
+      await page.waitForFunction(() => document.querySelectorAll('[data-api-live] .postcard-postmark').length === 2)
       assert(await page.$eval('[data-api-live] .postcard-addr input', input => input === document.activeElement))
       await page.keyboard.type(' Lovelace')
-      await page.waitForFunction(() => document.querySelector('[data-api-live] .postcard-line').textContent === 'For Ada Lovelace, with love.', { timeout: 4000 })
+      await page.waitForFunction(() => document.querySelector('[data-api-live] .postcard-line').textContent === 'For Ada Lovelace, with love.')
       await settle(page)
       const typed = await page.screenshot()
       await page.$eval(target.canvas, canvas => { canvas.style.visibility = 'hidden' })
