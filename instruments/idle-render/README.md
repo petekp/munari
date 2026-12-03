@@ -1,0 +1,42 @@
+# idle-render
+
+Local probe, not a CI gate. It measures what a `SurfaceCanvas` page costs while
+nobody uses it, and finds lab scenes that stop updating when their canvas
+draws on demand. Decisions #87 and #88 cite its cost numbers. `run.mjs` is
+the entry point; each mode lives in its own module beside it.
+
+```bash
+OUT=.scratch/out/cost MODE=cost ROUNDS=3 npm run probe:idle-render
+OUT=.scratch/out/cost MODE=cost PAGES=knobs MODES=authored,default-always npm run probe:idle-render
+OUT=.scratch/out/activity MODE=activity npm run probe:idle-render
+OUT=.scratch/out/fixture MODE=fixture npm run probe:idle-render
+```
+
+- A Vite transform patches `SurfaceCanvas.tsx` in the served copy only. It
+  chooses each canvas's frame loop from `__idleRenderMode`:
+  - `authored` keeps what each scene passes, and `"demand"` where it passes
+    nothing, as shipped;
+  - `default-always` gives `"always"` to canvases that pass nothing, the
+    default before #87;
+  - `all-demand` and `all-always` override every canvas.
+
+  It also turns on three's timestamp queries for every `SurfaceCanvas`
+  renderer and for the Light scene's own renderers. The run fails if the
+  transform matched nothing, and a page fails on an unknown mode.
+- `cost` measures a 5 s quiet window after an 8 s settle: frames per
+  canvas (`getCurrentTexture` calls), GPU time (sum of pass durations), main
+  thread time, and CPU time per Chrome process. `PAGES`, `MODES` and
+  `ROUNDS` narrow it. Passes can overlap on Apple GPUs, so GPU time is an
+  upper bound on busy time. A scene following a rest clock (#88) rests 6 s
+  after its last input, so the 8 s settle puts the window at rest.
+- `activity` runs each lab scene with `?bare` in four modes, sweeps the
+  pointer and clicks the centre, and compares the settled screenshots with
+  `all-always`. A second `all-always` run gives the noise floor. It does not
+  drag, type, scroll or focus, and pixel differences mean nothing on scenes
+  that animate continuously.
+- `fixture` mounts 12 Surfaces and an author's `useFrame` animation
+  (`fixture/`) with `frameloop` unset and `"always"`. It records idle
+  frames, the frames an external `invalidate()` draws, a resize, and a
+  renderer loss forced with CDP `Browser.crashGpuProcess`.
+- It uses the same launch flags as `idle-zero`, plus
+  `--enable-webgpu-developer-features` for unquantized timestamps.

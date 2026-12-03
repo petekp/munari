@@ -1,0 +1,63 @@
+// Idle-render probe — what a SurfaceCanvas page costs while nobody uses it,
+// and which lab scenes stop updating when their canvas draws on demand.
+//
+// The law: an idle page draws only the frames something asks for
+// (decisions.md #87), and ambient motion that follows a rest clock stops
+// asking once it rests (decisions.md #88). The fault that produced the probe:
+// before #87, SurfaceCanvas defaulted to frameloop "always", and on m2 idle
+// Knobs spent 904 GPU ms/s, Glass 585, Workspace 187 and Optics 45
+// (2026-11-27). Whether a page pays depends on the frame loop each canvas
+// actually runs, so the probe counts frames drawn rather than inferring them.
+//
+// The idle mode reaches the library through a Vite transform of
+// SurfaceCanvas.tsx at serve time; the package source is not edited.
+//   authored         each canvas keeps what its scene passes; one that passes
+//                    nothing gets "demand", as shipped
+//   default-always   a canvas that passes no frameloop gets "always", the
+//                    default before #87
+//   all-demand       every canvas gets "demand", whatever it passes
+//   all-always       every canvas gets "always", whatever it passes
+//
+// Modes (MODE=…):
+// - cost: each page in PAGES, idle for WINDOW_MS after SETTLE_MS, per mode.
+//   Counts frames presented per canvas (GPUCanvasContext.getCurrentTexture
+//   calls), queue submits, and animation-frame callbacks; reads main-thread
+//   task time (CDP Performance.getMetrics) and CPU time per Chrome process
+//   (CDP SystemInfo.getProcessInfo). GPU time is the sum of every
+//   SurfaceCanvas pass's timestamp-query duration (three's trackTimestamp,
+//   switched on by the same transform), resolved every 250 ms; it covers
+//   SurfaceCanvas renderers and the Light scene's own renderers, not Chrome's
+//   compositor. PROFILE=1 adds a 3 s CPU profile per row, after the window.
+//   Rounds interleave modes and pages; every load is a new browser context.
+//   about:blank is the floor.
+// - activity: every lab scene with `bare`, per mode. Screenshots before and
+//   after an idle window, after a pointer sweep, and after a click at the
+//   centre, plus frames drawn in each phase. A scene that changes while idle
+//   under all-always but not under a demand mode has stopped updating; a
+//   settled frame that differs from all-always (beyond the all-always repeat)
+//   is a missed final frame.
+// - fixture: instruments/idle-render/fixture, a canvas with 12 cards and an
+//   author's own useFrame animation, with frameloop unset and "always".
+//
+// Limits: one machine (m2) and its GPU; headless Chrome at 60 Hz, which has
+// no display to present to; timestamp queries add a little GPU work of their
+// own and miss work outside render and compute passes; the activity sweep
+// drives one pointer path and one click, so a scene can still stall on an
+// interaction it does not exercise.
+//
+//   MODE=cost OUT=<dir> node instruments/idle-render/run.mjs
+
+
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { MODE, OUT } from './probeConfig.mjs'
+import { costMode } from './costMode.mjs'
+import { activityMode } from './activityMode.mjs'
+import { fixtureMode } from './fixtureMode.mjs'
+
+const modes = { cost: costMode, activity: activityMode, fixture: fixtureMode }
+if (!modes[MODE]) throw new Error('Set MODE to one of ' + Object.keys(modes).join(', '))
+const result = await modes[MODE]()
+if (result.transformed === 0) throw new Error('idle-render: SurfaceCanvas was never transformed, so the idle mode did not reach the library')
+writeFileSync(path.join(OUT, MODE + '.json'), JSON.stringify(result, null, 2))
+console.log('wrote ' + path.join(OUT, MODE + '.json'))

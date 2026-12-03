@@ -20,6 +20,7 @@ proposed addition to these probes, not a format they all produce today.
 - [capture-origin](capture-origin/README.md)
 - [capture-engines](capture-engines/README.md)
 - [idle-zero](idle-zero/README.md)
+- [idle-render](idle-render/README.md)
 - [frame-surface](frame-surface/README.md)
 - [genie-film](genie-drain/README.md)
 - [genie duplicate drag](genie-drain/README.md)
