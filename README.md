@@ -30,7 +30,7 @@ Help me set up Munari (`@petepetrash/munari`) in this project and build my first
 5. Wire one real interactive component (or a clean demo route if I prefer a sandbox — always using real Munari `<SurfaceCanvas>` + `<Surface>`, never CSS approximations):
    - Give `SurfaceCanvas`'s parent and the captured content root explicit sizes, set `pointerMode="surfaces"` on overlays, and pair `:hover`/`:active` CSS with `[data-hover]`/`[data-active]`. Use `useCaptureSupport()` (SSR-safe) to check capture capability. Start gestures that require the scene after `onPresentationChange` reports `'scene'`.
    - Rely on Munari's built-in fallbacks instead of manual GPU capability probes: `<SurfaceCanvas>` stays on plain DOM on software GPUs by default (`softwareRendering="page"`), and animated or `<video>` cards can pass `live liveFallback="page"` on `<Surface>` (`refresh="live" liveFallback="page"` on the `/gpu` Surface) to stay native when an engine cannot follow live frames (snapDOM) while keeping effects in Chrome HTML-in-canvas.
-   - For scrolling pages or grids, wrap the scrolling container with `<SurfaceCanvas>` (or place it `position: absolute; inset: 0` inside that container) rather than `position: fixed; inset: 0` so Munari's windowed canvas moves in Chrome's compositor scroll layer with zero lag, and keep `exclusive={true}` (the default) when replacing cards cleanly.
+   - For scrolling `/gpu` content, wrap native headings and material cards together in `<SurfaceCanvas>`. If a panel scrolls independently, put that wrapper inside the element with `overflow: auto`. Keep the default `exclusive={true}` when a scene replaces a page card.
    - Munari manages which Surfaces keep GPU resources. Load visible videos first. If distant videos delay the renderer, defer their sources and check when each clip first plays as it enters view.
    - Wrap Three.js routes in `React.lazy` unless they are the main landing view.
 6. Verify with the project's typecheck/build (plus `npx munari check --deep` for compiled shaders), then summarize what you installed, which entry point you chose, how to preview it, and one easy visual tweak to try next.
@@ -261,6 +261,9 @@ import { foilManifest } from './materials/foil.material.gen'
 import '@petepetrash/munari/style.css'
 ```
 
+For a scrolling panel, put `<SurfaceCanvas>` inside the element with `overflow: auto`
+and wrap the headings and material cards together.
+
 `SurfaceCanvas.onReady` reports renderer startup. Use `Surface.onPresentationChange`
 to observe a handoff. `Surface.onStatusChange` also reports why a requested
 handoff is waiting or staying on the page. Use `status.reason?.code` in app logic
@@ -303,7 +306,7 @@ and `formatSurfaceStatusReason` for display. See the [fallback guide](https://gi
 - [Element capture](https://github.com/petekp/munari/blob/v0.7.1/docs/element-capture.md) covers `useElementCapture`, `CaptureContent` and `useCaptureTransition`, which capture an element that stays native, detached React children, and the state an update replaces.
 - [Sharpness](https://github.com/petekp/munari/blob/v0.7.1/docs/sharpness.md) covers pixel ratio, capture density and `quality`, which draws fewer pixels for a faster frame.
 - [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.7.1/docs/observing-a-surface.md) covers status, progress, drivers and `useSurfaceBeforeRender`.
-- [Page layouts and canvases](https://github.com/petekp/munari/blob/v0.7.1/docs/page-layouts-and-canvases.md) covers `usePageTarget()`, multiple canvases, pointer routing, and how a mesh in front of a Surface takes the pointer and how a prop lets it through.
+- [Page layouts and canvases](https://github.com/petekp/munari/blob/main/docs/page-layouts-and-canvases.md) covers scrolling panels, `usePageTarget()`, multiple canvases, and pointer routing around meshes.
 - [When enhanced rendering is unavailable](https://github.com/petekp/munari/blob/v0.7.1/docs/native-fallback.md) covers the native fallback.
 - [Next.js and server rendering](https://github.com/petekp/munari/blob/v0.7.1/docs/nextjs.md) covers client entries and `useCaptureSupport()` on the server.
 - [Testing and troubleshooting](https://github.com/petekp/munari/blob/v0.7.1/docs/testing-and-troubleshooting.md) covers the inert copy in the DOM and known console output.

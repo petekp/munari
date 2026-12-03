@@ -30,6 +30,34 @@ while page-owned preparation remains interactive.
 any press on a Surface. Use `onPointerUp`. `onDoubleClick` and `onContextMenu`
 fire under the relay route.
 
+## Scrolling panels with `/gpu`
+
+In a scrolling panel, put `<SurfaceCanvas>` inside the element with `overflow: auto`
+and let its wrapper grow with the content. The browser can then scroll the heading
+and the material cards together between Munari draws.
+Load `@petepetrash/munari/style.css` once in the app entry point.
+
+```tsx
+import { Surface, SurfaceCanvas, type SurfaceFinish } from '@petepetrash/munari/gpu'
+
+type Take = { id: string; name: string; finish: SurfaceFinish }
+
+export function TakeList({ takes }: { takes: readonly Take[] }) {
+  return (
+    <section style={{ maxHeight: 320, overflow: 'auto' }}>
+      <SurfaceCanvas>
+        <h2>Takes</h2>
+        {takes.map(take => (
+          <Surface key={take.id} finish={take.finish}>
+            <div style={{ background: 'var(--munari-body)' }}>{take.name}</div>
+          </Surface>
+        ))}
+      </SurfaceCanvas>
+    </section>
+  )
+}
+```
+
 ## Meshes in front of a Surface
 
 A visible scene mesh that is nearer the camera than a Surface takes the
