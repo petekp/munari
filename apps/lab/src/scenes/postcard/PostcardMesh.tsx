@@ -274,11 +274,13 @@ export function PostcardMesh({
     }
   },[holderRef,paper,viewportRef])
 
-  useFrame((_, delta) => {
+  useFrame((_, frameDelta) => {
     const group = groupRef.current
     const mesh = meshRef.current
     const holder = holderRef.current
     if (!group || !mesh || !holder) return
+    // The first frame after an idle gap carries the whole gap.
+    const delta = Math.min(frameDelta, 1 / 30)
 
     const frameState = readSurfaceFrameState(surface)
     if (lastRequest.current !== frameState.targetInScene) {

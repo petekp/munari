@@ -595,10 +595,9 @@ function WebAppFraming() {
     const k = glassTuning
     const tx = k.parallax > 0 ? s.pointer.x * k.parallax : 0
     const ty = k.parallax > 0 ? s.pointer.y * k.parallax : 0
-    // Exponential approach written against dt, so the feel of the easing is
-    // the same on a 60Hz panel and a 120Hz one. A raw lerp factor per frame
-    // would silently double the speed on the faster display.
-    const a = 1 - Math.exp(-dt / Math.max(k.parallaxEase, 1e-3))
+    // Exponential approach in seconds, so the easing feels the same at 60 and
+    // 120 Hz. Clamped: the first frame after a pause carries the whole pause.
+    const a = 1 - Math.exp(-Math.min(dt, 1 / 30) / Math.max(k.parallaxEase, 1e-3))
     eased.current.x += (tx - eased.current.x) * a
     eased.current.y += (ty - eased.current.y) * a
     s.camera.position.set(eased.current.x, eased.current.y, CAM_Z)

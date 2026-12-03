@@ -243,8 +243,8 @@ function PlumeMaterial({ texture, grid, durationMs, reduced, effects, tuning, dr
     invalidate()
   }, [grid, invalidate, values])
 
-  // Sliders update the existing material. They must also request one frame
-  // when the cloud is at rest; otherwise a demand canvas can show old values.
+  // Sliders update the existing material, and ask for one frame when the
+  // cloud is at rest; otherwise a demand canvas can show old values.
   useLayoutEffect(() => {
     values.duration.value = durationMs / 1000
     values.stagger.value = tuning.staggerMs / 1000
@@ -275,9 +275,9 @@ function PlumeMaterial({ texture, grid, durationMs, reduced, effects, tuning, dr
     invalidate()
   }, [durationMs, effects, invalidate, material, reduced, tuning, values])
 
-  useFrame((_, delta) => {
+  useFrame((_, dt) => {
     values.time.value = performance.now() / 1000
-    values.draft.value.lerp(draft.current, 1 - Math.exp(-tuning.draftDamping * delta))
+    values.draft.value.lerp(draft.current, 1 - Math.exp(-tuning.draftDamping * Math.min(dt, 1 / 30)))
   })
 
   return <primitive object={material} attach="material" />

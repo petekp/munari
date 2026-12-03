@@ -1037,11 +1037,11 @@ const LAMP_CORE_ON = 3.4
 const LAMP_LIGHT_ON = 350
 
 /**
- * One annunciator: a turned chrome rim, a glass shell, and inside it an
- * emissive die that follows `lampLit` — the same law the captured bulb
+ * One annunciator: a turned chrome rim, a glass shell, and in it an
+ * emissive die that follows `lampLit` — the law the captured bulb
  * underneath paints with. The die strikes near-instantly and cools a
  * beat slower, the asymmetry a real LED die has; a small point light
- * rides the same level, so a lit lamp genuinely lights its own bezel.
+ * rides the same level, so a lit lamp lights its own bezel.
  */
 function LampHardware({ def, assets }: { def: LampDef; assets: HardwareAssets }) {
   const coreMat = useMemo(
@@ -1063,7 +1063,7 @@ function LampHardware({ def, assets }: { def: LampDef; assets: HardwareAssets })
   useFrame((_, dt) => {
     const target = lampLit(def, knobsValues) ? 1 : 0
     const tau = target > level.current ? 0.035 : 0.12
-    level.current += (target - level.current) * (1 - Math.exp(-dt / tau))
+    level.current += (target - level.current) * (1 - Math.exp(-Math.min(dt, 1 / 30) / tau))
     coreMat.emissiveIntensity = LAMP_CORE_ON * level.current
     if (light.current) light.current.intensity = LAMP_LIGHT_ON * level.current
   })
