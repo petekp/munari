@@ -8,7 +8,8 @@ of the overlay canvas that held no object back (decisions.md #81;
 draw once its pipelines are built. This lab check pauses the outgoing screen draw and compares
 painted pixels before the draw, over the committed DOM, and after the
 overlay ends. It repeats with the update moved to the outgoing texture copy
-and requires the same assertion to reject that early commit. Postcard uses a
+and requires the same assertion to reject that early commit. The lab's Distortion Wave scene no longer uses the capture
+transition, so only the postcard scene is checked. Postcard uses a
 scaled card, verifies the incoming stamp with the live card hidden, and
 checks that typing releases the cover while focus stays on the same input.
 The clock is frozen for pixel comparisons, so this does not measure latency.

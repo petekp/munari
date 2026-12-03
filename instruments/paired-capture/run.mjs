@@ -19,16 +19,6 @@ function replaceOnce(source, from, to) {
 }
 
 const scenes = {
-  'distortion-wave': {
-    target: '.wave-color-player',
-    trigger: '[aria-label="Papaya"]',
-    canvas: '.wave-overlay canvas',
-    module: 'distortionWaveEffect.tsx',
-    visibility: 'element.visible = drawing.length > 0;',
-    patchedVisibility: 'element.visible = drawing.length > 0 && window.handoff.draw;',
-    changed: () => document.querySelector('.wave-color-name').textContent === 'Papaya',
-    done: 4000,
-  },
   postcard: {
     target: '[data-api-live] .postcard-card',
     trigger: '[data-api-live] .postcard-msg button',
@@ -121,7 +111,7 @@ async function handoff(browser, scene, engine, fault) {
   })
   try {
     // At this width the postcard is scaled below its native layout size.
-    await page.setViewport({ width: scene === 'postcard' ? 390 : 895, height: 850, deviceScaleFactor: 1 })
+    await page.setViewport({ width: 390, height: 850, deviceScaleFactor: 1 })
     await page.evaluateOnNewDocument(stale => {
       window.handoff = { draw: stale, copies: [], draws: 0, blocked: null, uploads: 0 }
       if (!stale) return
@@ -347,7 +337,7 @@ async function handoff(browser, scene, engine, fault) {
     return 'both captures, held and settled pixels, no early commit'
   } catch (error) {
     console.error(scene, engine, fault, errors, await page.evaluate(() => ({
-      status: window.handoff, selected: document.querySelector('.wave-color-name')?.textContent,
+      status: window.handoff,
       parked: document.querySelectorAll('[data-munari-parked]').length,
       postcardMarks: Array.from(document.querySelectorAll('.postcard-hero-holder'), holder => holder.querySelectorAll('.postcard-postmark').length),
       postcardName: document.querySelector('[data-api-live] .postcard-addr input')?.value,
