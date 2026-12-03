@@ -38,6 +38,10 @@ const isGreen = ([r, g, b]) => g > 200 && r < 60 && b < 60
 const isBlank = ([r, g, b]) => r < 60 && g < 60 && b < 60
 // What each moving mode draws at the right point once changed; the left
 // point stays blank from armed frame 1.
+// A changed box must draw again by this armed frame (of 40), and keep drawing.
+// The hold lasted 13 or 14 frames cold on m2 and 6 on CI (decisions.md #81);
+// the bound leaves twice the slowest and still 10 frames to confirm it stays.
+const DRAWN_BY_FRAME = 30
 const MOVED = { instanced: ['green', isGreen], sprite: ['red', isRed] }
 
 let server
@@ -105,6 +109,13 @@ try {
     if (mode === 'mirror' || mode === 'geometry') {
       const total = blocking.reduce((sum, count) => sum + count, 0)
       if (total > 0) failures.push(`${mode}: ${total} blocking pipeline build(s) after the change`)
+    }
+    if (mode === 'mirror' || mode === 'geometry') {
+      const drawn = samples.map((sample) => !isBlank(sample.pixels.center))
+      const first = drawn.indexOf(true)
+      const flicker = first < 0 ? -1 : drawn.indexOf(false, first)
+      if (first < 0 || first + 1 > DRAWN_BY_FRAME) failures.push(`${mode}: the box was not drawn again by armed frame ${DRAWN_BY_FRAME}, first drawn frame ${first < 0 ? 'none' : first + 1}`)
+      else if (flicker >= 0) failures.push(`${mode}: the box stopped drawing at armed frame ${flicker + 1} after drawing from frame ${first + 1}`)
     }
     if (mode in MOVED) {
       const [color, isMoved] = MOVED[mode]
