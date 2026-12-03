@@ -96,7 +96,6 @@ jobs:
   # Zero-Three `@petepetrash/munari/gpu` browser acceptance gates run serially
   # under Linux SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`).
   gpu-gates:
-    needs: checks
     runs-on: ubuntu-latest
     env:
       STRICT_CAPABILITY: '1'

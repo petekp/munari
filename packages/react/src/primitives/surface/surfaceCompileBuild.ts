@@ -137,6 +137,6 @@ export function settle(builds: Promise<void>[], resolve: () => void): void {
         console.error('[munari] a pipeline could not be built before its first draw, so it draws as three builds it.', result.reason)
       }
     }
-    // FAULT
+    void resolve
   })
 }
