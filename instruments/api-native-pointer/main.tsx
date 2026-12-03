@@ -4,7 +4,9 @@ import { useRef, useState } from 'react'
 import { useThree, type RootState } from '@react-three/fiber'
 import { SphereGeometry, type Mesh } from 'three'
 import { Surface, SceneSurface, SurfaceCanvas, useSurfaceHandle, useSurfaceStatus } from '@petepetrash/munari'
+import { Surface as GpuSurface, SurfaceCanvas as GpuSurfaceCanvas, type SurfacePresentation } from '@petepetrash/munari/gpu'
 import '@petepetrash/munari/style.css'
+import { CanvasPointerFixture } from './CanvasPointerFixture'
 
 const events: { target: string; trusted: boolean; x: number; y: number }[] = []
 function Form({swapped}:{swapped:boolean}) {
@@ -45,7 +47,53 @@ function App() {
     </Surface.Root>
   </main>
 }
+function GpuApp() {
+  const [inScene, setInScene] = useState(false)
+  const [presentation, setPresentation] = useState<SurfacePresentation>('page')
+  const [clicks, setClicks] = useState(0)
+  return (
+    <main style={{ minHeight: 1300, paddingTop: 420 }}>
+      <button type="button" data-gpu-lift onClick={() => setInScene(true)} style={{ position: 'fixed', top: 16, left: 16 }}>
+        Lift note
+      </button>
+      <div data-gpu-pointer-box data-presentation={presentation} style={{ marginLeft: 560, width: 320, height: 240 }}>
+        <GpuSurfaceCanvas lighting="none" softwareRendering="allow" style={{ width: '100%', height: '100%' }}>
+          <GpuSurface size={[180, 100]} placement="manual" pointerRoute="auto" inScene={inScene} onPresentationChange={setPresentation}>
+            <div style={{ position: 'relative', width: 180, height: 100, background: '#dceafb' }}>
+              <button
+                type="button"
+                data-gpu-pointer-button
+                style={{ position: 'absolute', top: 46, width: 180, height: 30 }}
+                onClick={event => {
+                  const { clientX: x, clientY: y, isTrusted: trusted } = event.nativeEvent
+                  events.push({ target: 'gpu', trusted, x, y })
+                  setClicks(count => count + 1)
+                }}
+              >Count {clicks}</button>
+              <label htmlFor="inset-note" style={{ display: 'block', paddingLeft: 8, lineHeight: '16px' }}>Inset note</label>
+              <input
+                id="inset-note"
+                type="text"
+                defaultValue="North bay"
+                style={{ display: 'block', marginLeft: 8, width: 156, minHeight: 24, font: '14px monospace' }}
+                onKeyDown={event => { if (event.key === 'Escape') setInScene(false) }}
+              />
+            </div>
+          </GpuSurface>
+        </GpuSurfaceCanvas>
+      </div>
+    </main>
+  )
+}
+
 declare global { interface Window {
   __pointerMeshes?: {first:React.RefObject<Mesh|null>;other:React.RefObject<Mesh|null>;renderer:RootState}
 }}
-createRoot(document.getElementById('root')!).render(<App/> )
+const mount = document.getElementById('root')
+if (!mount) throw new Error('Missing pointer fixture root')
+const params = new URLSearchParams(location.search)
+const gpu = params.has('gpu')
+const overlay = params.get('overlay')
+if (gpu) Object.assign(window, { __gpuPointerEvents: events })
+const app = gpu ? <GpuApp /> : <App />
+createRoot(mount).render(overlay === null ? app : <CanvasPointerFixture variant={overlay} />)

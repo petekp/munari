@@ -59,3 +59,10 @@
 .ui-layer > * {
   pointer-events: auto;
 }
+
+/* A renderer-only overlay can pass hits through its wrapper. */
+@layer munari {
+  :where([data-munari-gpu-pass-through]) {
+    pointer-events: none;
+  }
+}

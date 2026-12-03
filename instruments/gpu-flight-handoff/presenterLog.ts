@@ -16,8 +16,8 @@ declare global {
 }
 
 // Serialized into the page: it must not read module scope.
-export function installPresenterLog(): void {
-  const pageSlot = document.querySelector<HTMLElement>('.l14-slot [data-gpu-page-slot]')
+export function installPresenterLog(slot = '.l14-slot [data-gpu-page-slot]'): void {
+  const pageSlot = document.querySelector<HTMLElement>(slot)
   const clock = window.__screencastClock
   if (!pageSlot || !clock) throw new Error('The presenter log needs the page slot and the screencast clock')
   const probe = document.createElement('div')

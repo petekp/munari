@@ -244,6 +244,33 @@ and its descendants; without it a plain `<button>` in the content
 resolves to `default` and the arrow comes back over exactly the elements
 the pointer is aimed at.
 
+## WebGPU overlays and layout containers
+
+With `pointerMode="surfaces"`, a `/gpu` `SurfaceCanvas` beside the page
+content lets clicks through the gaps between Surfaces. A canvas that wraps
+HTML or text keeps ordinary hit-testing, text selection and inherited pointer
+settings. Set `style.pointerEvents` for an explicit override.
+
+## Keep forms and their controls together
+
+Both bindings keep a page-to-scene Surface on the page if a control has an
+explicit `form` attribute or belongs to a form outside the Surface. Named
+radios without a containing form also stay on the page. A warm-up copy could
+otherwise change which radio is checked or add a second value to a form
+submission.
+
+This complete form can lift with its Surface.
+
+```html
+<form>
+  <fieldset>
+    <legend>Finish</legend>
+    <label><input type="radio" name="finish" value="matte" checked> Matte</label>
+    <label><input type="radio" name="finish" value="gloss"> Gloss</label>
+  </fieldset>
+</form>
+```
+
 ## Window listeners that follow a press need `capture: true`
 
 With `pointerMode="surfaces"`, from a press on a Surface until its release, the

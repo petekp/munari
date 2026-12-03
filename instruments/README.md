@@ -27,6 +27,7 @@ proposed addition to these probes, not a format they all produce today.
 - [genie duplicate drag](genie-drain/README.md)
 - [genie shadow handoff](genie-drain/README.md)
 - [Screencast recording](screencastRecording.md)
+- [Video Surface handoff](gpu-flight-handoff/held-input.mjs). Run `node instruments/gpu-flight-handoff/held-input.mjs` for page input, the first GPU video frame, and native fallback resource checks. Timings begin with decoded media and a ready renderer. Warm-up step time ends at submission and excludes GPU completion.
 - [genie pose flash](genie-drain/README.md)
 - [genie restore flash](genie-drain/README.md)
 - [knobs-hz](knobs-hz/README.md)
@@ -46,6 +47,12 @@ proposed addition to these probes, not a format they all produce today.
 - [plume](plume/README.md)
 - [marble-hand](marble-hand/README.md)
 - [hold-object-keys](hold-object-keys/README.md)
+
+Set `HELD_INPUT_VIDEO_URL` to a repository clip served by the fixture’s Vite server to replay the first-frame check.
+
+```sh
+HELD_INPUT_VIDEO_URL=/.scratch/verify/fixture-4k.mp4 node instruments/gpu-flight-handoff/held-input.mjs video-pixels
+```
 
 ## Test result validity
 

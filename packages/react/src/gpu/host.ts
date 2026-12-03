@@ -83,7 +83,7 @@ export interface HostInternal {
   subscribeDegraded(listener: () => void): () => void
   setOverscan(overscan: number): void
   observeProximity(el: HTMLElement, onChange: (near: boolean) => void): () => void
-  setScheduler(invalidateFn: () => void, claimFn: () => void): void
+  setScheduler(invalidateFn: () => void, claimFn: () => void): () => void
   setEngine(engine: GpuEngine | null): void
   setManualStepper(fn: ((dtMs: number) => boolean) | null): void
   beginRenderFrame(): void
@@ -219,6 +219,10 @@ function createHost(id: string): GpuHost {
     setScheduler(invalidateFn, claimFn) {
       onInvalidate = invalidateFn
       onClaimChange = claimFn
+      return () => {
+        if (onInvalidate === invalidateFn) onInvalidate = null
+        if (onClaimChange === claimFn) onClaimChange = null
+      }
     },
     setEngine(engine) {
       internal.engine = engine

@@ -28,7 +28,6 @@ import type { GpuDrawItem, GpuRenderer } from './webgpu'
 import type { ScrollWindowBox } from './scrollWindow'
 import { DEFAULT_OVERSCAN_PX } from './overscan'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals } from './host'
-import { registerPointerLifecycleBridge } from './surfaceResources'
 
 // Same 10s guard window as Three SurfaceCanvas (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
@@ -104,6 +103,13 @@ export function SurfaceCanvas({
   useIsoLayoutEffect(() => {
     hostInternals.get(host)?.setOverscan(overscanRef.current)
     if (!canvasEl || degraded) return
+    const degrade = (reason: string, fatal = true) => {
+      if (process.env.NODE_ENV !== 'production') console.warn(`[munari/gpu] ${reason}`)
+      setDegradedMode(fatal ? 'fatal' : softwareRendering)
+    }
+    const gpu = globalThis.navigator?.gpu
+    if (!gpu) return degrade('WebGPU unavailable; staying on retained page HTML.')
+
     let disposed = false
     let rafId = 0
     let scheduled = false
@@ -177,7 +183,7 @@ export function SurfaceCanvas({
     }
 
     const internal = hostInternals.get(host)
-    internal?.setScheduler(schedule, schedule)
+    const releaseScheduler = internal?.setScheduler(schedule, schedule)
     internal?.setManualStepper((dtMs) => (frameloopRef.current === 'manual' ? renderFrame(dtMs) : false))
     cancelPendingRef.current = () => {
       cancelAnimationFrame(rafId)
@@ -221,13 +227,6 @@ export function SurfaceCanvas({
       else setMountEpoch((e) => e + 1)
     }
 
-    const degrade = (reason: string, fatal = true) => {
-      if (process.env.NODE_ENV !== 'production') console.warn(`[munari/gpu] ${reason}`)
-      setDegradedMode(fatal ? 'fatal' : softwareRendering)
-    }
-    const gpu = globalThis.navigator?.gpu
-    if (!gpu) return degrade('WebGPU unavailable; staying on retained page HTML.')
-
     void gpu
       .requestAdapter()
       .catch(() => null)
@@ -243,7 +242,7 @@ export function SurfaceCanvas({
         }
         const engine = await import('./gpuEngine')
         if (disposed) return
-        registerPointerLifecycleBridge({
+        engine.registerPointerLifecycleBridge({
           onEnterCapture: engine.enterCaptureHover,
           onLeaveCapture: engine.leaveCaptureToPage,
           onClearCapture: engine.clearCaptureHover,
@@ -278,6 +277,7 @@ export function SurfaceCanvas({
       disposed = true
       cancelPendingRef.current = null
       cancelAnimationFrame(rafId)
+      releaseScheduler?.()
       internal?.setManualStepper(null)
       internal?.setEngine(null)
       loadedEngine = null
@@ -301,6 +301,24 @@ export function SurfaceCanvas({
     host.invalidate()
   }, [host, frameloop, fov, overscan])
 
+  useIsoLayoutEffect(() => {
+    const wrapper = wrapperRef.current
+    if (!wrapper || !canvasEl || pointerMode !== 'surfaces') return
+    const syncPointerPassthrough = () => {
+      const hasNativeContent = Array.from(wrapper.childNodes).some(child => (
+        child !== canvasEl && (child.nodeType === Node.ELEMENT_NODE || child.nodeType === Node.TEXT_NODE)
+      ))
+      wrapper.toggleAttribute('data-munari-gpu-pass-through', !hasNativeContent)
+    }
+    syncPointerPassthrough()
+    const observer = new MutationObserver(syncPointerPassthrough)
+    observer.observe(wrapper, { childList: true })
+    return () => {
+      observer.disconnect()
+      wrapper.removeAttribute('data-munari-gpu-pass-through')
+    }
+  }, [canvasEl, pointerMode])
+
   const wrapperStyle = useMemo<CSSProperties>(
     () => ({
       position: 'relative',
@@ -308,7 +326,6 @@ export function SurfaceCanvas({
     }),
     [style],
   )
-
   return (
     <GpuHostContext value={host}>
       <div ref={wrapperRef} style={wrapperStyle}>

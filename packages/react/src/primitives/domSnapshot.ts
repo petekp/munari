@@ -46,40 +46,79 @@ export function applyCopyScrolls(scrolls: ScrollOffsets): void {
   for (const [element, top, left] of scrolls) restoreScroll(element, top, left)
 }
 
-/** Whether `root` contains media/iframe/custom/shadow nodes that cannot be cloned safely for warm-up. */
-export function hasUncloneableSubtree(root: HTMLElement): boolean {
+export function unsupportedFormOwnership(root: Element, element: Element): string | null {
+  if (element.hasAttribute('form')) return 'Explicit form associations remain native.'
+  const form =
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLButtonElement ||
+    element instanceof HTMLSelectElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLFieldSetElement
+      ? element.form
+      : null
+  if (form && !root.contains(form)) return 'Keep the form and its controls inside the same Surface.'
+  if (element instanceof HTMLInputElement && element.type === 'radio' && element.name && !form) {
+    return 'Named radio groups without a containing form remain native.'
+  }
+  return null
+}
+
+export function snapshotSubtreeKind(root: Element): 'plain' | 'video' | 'opaque' {
+  let hasVideo = false
   for (const element of [root, ...root.querySelectorAll('*')]) {
     if (
-      ['iframe', 'video', 'audio', 'object', 'embed'].includes(element.localName) ||
+      ['iframe', 'object', 'embed', 'audio'].includes(element.localName) ||
       element.localName.includes('-') ||
       element.hasAttribute('is') ||
-      Boolean(element.shadowRoot)
+      Boolean(element.shadowRoot) ||
+      unsupportedFormOwnership(root, element) !== null
     ) {
-      return true
+      return 'opaque'
     }
+    if (element.localName === 'video') hasVideo = true
   }
-  return false
+  return hasVideo ? 'video' : 'plain'
 }
 
 /** Clone `liveRoot` with live field values, pseudo-state twins, scroll offsets, and 2D canvas bitmaps. */
 export function cloneVisualSnapshot(
   liveRoot: HTMLElement,
+  replacements?: ReadonlyMap<Element, Element>,
 ): { readonly node: HTMLElement; readonly scrolls: ScrollOffsets } | null {
+  const scrolls: ScrollOffsets = []
+  if (replacements?.size) {
+    const node = cloneWithReplacements(liveRoot, replacements, scrolls)
+    return node instanceof HTMLElement ? { node, scrolls } : null
+  }
   const copy = liveRoot.cloneNode(true)
   if (!(copy instanceof HTMLElement)) return null
   const originals = [liveRoot, ...liveRoot.querySelectorAll('*')]
   const copies = [copy, ...copy.querySelectorAll('*')]
-  const scrolls: ScrollOffsets = []
   for (let i = 0; i < originals.length; i++) {
     const original = originals[i]
     const target = copies[i]
     if (!original || !target) break
-    target.removeAttribute('id')
-    copyPseudoTwins(original, target)
-    copyFieldState(original, target, scrolls)
-    if (original instanceof HTMLCanvasElement && target instanceof HTMLCanvasElement) {
-      target.getContext('2d')?.drawImage(original, 0, 0)
-    }
+    copyVisualState(original, target, scrolls)
   }
   return { node: copy, scrolls }
+}
+
+function cloneWithReplacements(node: Node, replacements: ReadonlyMap<Element, Element>, scrolls: ScrollOffsets): Node {
+  if (!(node instanceof Element)) return node.cloneNode(true)
+  const replacement = replacements.get(node)
+  if (replacement) return replacement
+  const copy = node.cloneNode(node instanceof HTMLTemplateElement)
+  if (!(copy instanceof Element)) return copy
+  copyVisualState(node, copy, scrolls)
+  for (const child of node.childNodes) copy.append(cloneWithReplacements(child, replacements, scrolls))
+  return copy
+}
+
+function copyVisualState(original: Element, target: Element, scrolls: ScrollOffsets): void {
+  target.removeAttribute('id')
+  copyPseudoTwins(original, target)
+  copyFieldState(original, target, scrolls)
+  if (original instanceof HTMLCanvasElement && target instanceof HTMLCanvasElement) {
+    target.getContext('2d')?.drawImage(original, 0, 0)
+  }
 }

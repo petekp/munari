@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setCaptureEngine, type DomTextureSource } from '@munari/core'
+import { setCaptureEngine } from '@munari/core'
 import { Surface } from './Surface'
 import { SurfaceCanvas } from './SurfaceCanvas'
 import { getOrCreateGpuHost, hostInternals } from './host'
@@ -50,50 +50,44 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
     vi.restoreAllMocks()
   })
 
-  it('skips gpuEngine, hides canvas, and tears down Surface sources on fallback adapters under default "page"', async () => {
+  it('releases observed layout elements when a browser without WebGPU unmounts the canvas', async () => {
+    vi.stubGlobal('navigator', {})
+    const observed = new Set<Element>()
+    vi.stubGlobal('ResizeObserver', class {
+      private readonly elements = new Set<Element>()
+
+      observe(element: Element) {
+        this.elements.add(element)
+        observed.add(element)
+      }
+
+      disconnect() {
+        for (const element of this.elements) observed.delete(element)
+        this.elements.clear()
+      }
+    })
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    flushSync(() => root.render(createElement(SurfaceCanvas, { id: 'no-webgpu' })))
+    await vi.waitFor(() => expect(container.querySelector('canvas')?.style.display).toBe('none'))
+    flushSync(() => root.render(null))
+    expect([...observed]).toEqual([])
+  })
+
+  it('keeps the focused page input and skips capture on a fallback adapter under default "page"', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const disposeSource = vi.fn()
+    const createSource = vi.fn(() => {
+      throw new Error('A skipped renderer must not create a capture source')
+    })
     setCaptureEngine({
       name: 'snapdom',
       native: true,
       honorsSurfaceLive: true,
       available: () => true,
       refusal: 'unused',
-      createSource(content, w, h) {
-        const host = document.createElement('div')
-        const element = content instanceof HTMLElement ? content : document.createElement('div')
-        host.append(element)
-        const source: DomTextureSource = {
-          sourceId: 1,
-          canvas: document.createElement('canvas'),
-          host,
-          element,
-          drawTrailsPaint: false,
-          setHostPainted() {},
-          repaint() {},
-          setLive() {},
-          hearInput: () => () => {},
-          scale: () => 1,
-          rasterScale: () => [1, 1] as const,
-          size: () => [w, h] as const,
-          paintedSize: () => [w, h] as const,
-          currentPaint: () => null,
-          nextRead: () => 0,
-          subscribePaint: () => () => {},
-          setScale() {},
-          setRasterScale() {},
-          setSize: () => false,
-          resettle() {},
-          painted: () => false,
-          paintCount: () => 0,
-          dispose() {
-            disposeSource()
-            element.remove()
-            host.remove()
-          },
-        }
-        return source
-      },
+      createSource,
     })
     const { requestAdapter, requestDevice } = stubAdapter(true)
     const container = document.createElement('div')
@@ -106,10 +100,16 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
         createElement(
           SurfaceCanvas,
           { id: 'sw-skip' },
-          createElement(Surface, { size: [200, 120] }, createElement('div', null, 'Page')),
+          createElement(Surface, { size: [200, 120] }, createElement('input')),
         ),
       )
     })
+    const slot = container.querySelector<HTMLElement>('[data-gpu-page-slot]')
+    const input = slot?.querySelector('input')
+    if (!slot || !input) throw new Error('The Surface did not mount its page input')
+    input.focus()
+    input.value = 'Edited while waiting for the adapter'
+
     await vi.waitFor(() => {
       const canvases = container.querySelectorAll('canvas')
       expect(canvases.length).toBe(1)
@@ -119,7 +119,12 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
     expect(requestAdapter).toHaveBeenCalledTimes(1)
     expect(requestDevice).not.toHaveBeenCalled()
     expect(hostInternals.get(getOrCreateGpuHost('sw-skip'))?.surfaces.size).toBe(0)
-    expect(disposeSource).toHaveBeenCalledTimes(1)
+    expect(createSource).not.toHaveBeenCalled()
+    expect(slot.querySelector('input')).toBe(input)
+    expect(slot.inert).toBe(false)
+    expect(slot.style.visibility).toBe('')
+    expect(document.activeElement).toBe(input)
+    expect(input.value).toBe('Edited while waiting for the adapter')
     expect(warn.mock.calls.some((args) => String(args[0]).includes('Software GPU'))).toBe(true)
   })
 

@@ -17,7 +17,7 @@
 // decides when to borrow the live node.
 
 import { matchMotion, seedActiveFromPage, seedHoverFromPage } from '@munari/core'
-import { copyFieldState, copyPseudoTwins } from '../domSnapshot'
+import { copyFieldState, copyPseudoTwins, unsupportedFormOwnership } from '../domSnapshot'
 import { moveRetained, type ScrollOffsets } from '../retainedMove'
 
 export interface PageSnapshot {
@@ -36,24 +36,11 @@ export function unsupportedSnapshot(root: HTMLElement): string | null {
     ) {
       return `The single-instance handoff has not validated <${element.localName}>; keep this content native.`
     }
-    if (
-      element.hasAttribute('form') ||
-      element.getAttributeNames().some((name) => name.startsWith('on') && name in Object.getPrototypeOf(element))
-    ) {
-      return 'Explicit form associations and inline DOM handlers remain native.'
+    if (element.getAttributeNames().some((name) => name.startsWith('on') && name in Object.getPrototypeOf(element))) {
+      return 'Inline DOM handlers remain native.'
     }
-    const form =
-      element instanceof HTMLInputElement ||
-      element instanceof HTMLButtonElement ||
-      element instanceof HTMLSelectElement ||
-      element instanceof HTMLTextAreaElement ||
-      element instanceof HTMLFieldSetElement
-        ? element.form
-        : null
-    if (form && !root.contains(form)) return 'Keep the form and its controls inside the same Surface.'
-    if (element instanceof HTMLInputElement && element.type === 'radio' && element.name && !form) {
-      return 'Named radio groups without a containing form remain native.'
-    }
+    const formRefusal = unsupportedFormOwnership(root, element)
+    if (formRefusal) return formRefusal
   }
   return null
 }

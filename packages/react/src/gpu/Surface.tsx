@@ -1,19 +1,10 @@
-// WebGPU Surface primitive — retained HTML content in a single React reconciler
-// paired with an exclusive or non-exclusive dual-view WebGPU presenter.
-//
-// The law: HTML stays alive in React's tree (native inputs, focus, selection,
-// ARIA), and idle `inScene={false}` Surfaces allocate zero capture or GPU
-// resources until lifted. A lift runs a strict two-stage crossing (`lifting`
-// write-free warm-up -> frame-start promotion to `gl` with shadow -> receipt
-// hides page DOM atomically) and defers `onPresentationChange` / buffer cleanup
-// to end-of-frame (`decisions.md #27, #29, #65, #79`).
-//
-// Ownership: `SurfaceCanvas` owns `GpuHost` & device lifecycle; `surfaceDom`
-// owns pure DOM/pose helpers; `surfaceResources` owns resource & hold duties;
-// `Surface` owns React lifecycle & crossing coordination.
+// WebGPU Surface — one retained HTML tree across page and scene.
+// The page keeps input until the incoming draw qualifies. An idle Surface
+// allocates no capture source. The deferred GPU engine owns the DOM handoff
+// and the host delivers presentation callbacks after the draw (decisions #27 and #29).
 
-import { use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { use, useCallback, useMemo, useRef, useState } from 'react'
+import { renderSurfacePortal } from './surfacePortal'
 import {
   captureAvailable, createDomTextureSource, crossingAtRest, crossingDraws,
   crossingRequest, readinessAtBirth, readinessReborn, readinessRegister,
@@ -21,6 +12,7 @@ import {
   type CrossingState, type DomTextureSource, type SurfaceIdentity, type SurfaceReadiness,
 } from '@munari/core'
 import { usePageTargetAttachment } from '../primitives/pageTarget'
+import type { GpuEngine } from './gpuEngine'
 import { mat4Identity, type Mat4 } from './math'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals, type RegisteredSurface } from './host'
 import {
@@ -30,8 +22,8 @@ import {
   type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'
 import {
-  clearCapturePointerMirror, clearSurfaceGpuSlots, createSurfaceGpuState, createSurfaceHoldState, needsSurfaceWorkClaim,
-  syncLiftingSnapshot, syncSurfaceDomHold, type SurfaceGpuState, type SurfaceHoldState,
+  clearSurfaceGpuSlots, createSurfaceGpuState, createSurfaceHoldState, needsSurfaceWorkClaim,
+  type SurfaceGpuState, type SurfaceHoldState,
 } from './surfaceResources'
 
 export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfacePresentation, SurfaceProps, SurfaceRefreshMode } from './surfaceDom'
@@ -64,7 +56,8 @@ export function Surface<TUniforms = Record<string, never>>({
   const { effectiveLive, activeInScene } = useSurfaceResidency(
     host, inScene, exclusive, placement, pageEl, refresh, liveFallback,
   )
-  const inSceneRef = useRef(activeInScene); inSceneRef.current = activeInScene
+  const inSceneRef = useRef(false)
+  const requestPresentationRef = useRef<(() => void) | null>(null)
   const renderProps = {
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
@@ -78,6 +71,7 @@ export function Surface<TUniforms = Record<string, never>>({
 
   const mountedRef = useRef(true)
   const sourceRef = useRef<DomTextureSource | null>(null)
+  const captureEngineRef = useRef<GpuEngine | null>(null)
   const gpuRef = useRef<SurfaceGpuState<TUniforms> | null>(null)
   gpuRef.current ??= createSurfaceGpuState<TUniforms>()
   const crossingRef = useRef<CrossingState>(crossingAtRest())
@@ -118,11 +112,13 @@ export function Surface<TUniforms = Record<string, never>>({
   }, [host])
 
   const syncDomHold = useCallback(() => {
-    if (!captureRoot) return
+    const engine = captureEngineRef.current
+    const hold = holdStateRef.current
+    if (!captureRoot || !engine || !hold) return
     const heldByPage = pageHeldRef.current
     const nextPres: SurfacePresentation = heldByPage ? 'page' : 'scene'
     const p = propsRef.current
-    syncSurfaceDomHold({
+    engine.syncSurfaceDomHold({
       phase: crossingRef.current.phase,
       pageHeld: heldByPage,
       exclusive,
@@ -131,14 +127,16 @@ export function Surface<TUniforms = Record<string, never>>({
       liveNode: p.liveRoot,
       captureRoot,
       finishColor: p.finish?.color ?? null,
-      state: holdStateRef.current!,
+      state: hold,
       source: sourceRef.current,
     })
 
     if (nextPres !== presentedRef.current) {
       presentedRef.current = nextPres
       const notify = () => {
-        if (mountedRef.current) propsRef.current.onPresentationChange?.(nextPres)
+        if (!mountedRef.current) return
+        propsRef.current.onPresentationChange?.(nextPres)
+        if (nextPres === 'page' && holdStateRef.current?.video) requestPresentationRef.current?.()
       }
       const internal = hostInternals.get(host)
       if (internal) internal.deferPostRender(notify)
@@ -149,6 +147,7 @@ export function Surface<TUniforms = Record<string, never>>({
   syncDomHoldRef.current = syncDomHold
 
   const teardownResources = useCallback(() => {
+    holdStateRef.current?.video?.enterPage()
     if (!cleanupRef.current) return
     cleanupRef.current()
     cleanupRef.current = null
@@ -164,6 +163,7 @@ export function Surface<TUniforms = Record<string, never>>({
       const engine = internal?.engine
       const g = gpuRef.current!
       if (!renderer || !engine || g.tex) return
+      captureEngineRef.current = engine
       const p = propsRef.current
       engine.populateSurfaceGpuSlots({
         state: g, renderer, engine, size: p.size, segments: p.segments, bleed: p.bleed,
@@ -269,7 +269,7 @@ export function Surface<TUniforms = Record<string, never>>({
       readinessRef.current = readinessUnregister(readinessRef.current, surfaceId)
       identityRef.current = surfaceRelease(identityRef.current, token)
       clearSurfaceGpuSlots(g, internal)
-      clearCapturePointerMirror(propsRef.current.liveRoot)
+      captureEngineRef.current?.clearCapturePointerMirror(propsRef.current.liveRoot)
       source.dispose()
       if (sourceRef.current === source) sourceRef.current = null
     }
@@ -297,17 +297,21 @@ export function Surface<TUniforms = Record<string, never>>({
 
   useIsoEffect(() => {
     if (refresh === 'manual' || effectiveLive || !captureRoot) return
+    const refreshSnapshot = () => {
+      const hold = holdStateRef.current
+      if (hold) captureEngineRef.current?.syncLiftingSnapshot(liveRoot, captureRoot, hold, sourceRef.current)
+    }
     return observeSurfaceMutations(
       liveRoot,
       () => !exclusive || !pageHeldRef.current || crossingRef.current.phase !== 'page',
       () => {
         if (holdStateRef.current?.captureSnapshot) {
-          syncLiftingSnapshot(liveRoot, captureRoot, holdStateRef.current, sourceRef.current)
+          refreshSnapshot()
         } else {
           sourceRef.current?.repaint({ immediate: true })
         }
       },
-      () => syncLiftingSnapshot(liveRoot, captureRoot, holdStateRef.current!, sourceRef.current),
+      refreshSnapshot,
     )
   }, [liveRoot, refresh, effectiveLive, exclusive, captureRoot])
 
@@ -400,18 +404,20 @@ export function Surface<TUniforms = Record<string, never>>({
     sourceRef.current?.setSize(w, h)
   }, [captureRoot, effectiveSize])
 
-  useIsoEffect(() => {
-    if (activeInScene && captureAvailable()) {
-      ensureResources()
-    }
+  const requestPresentation = useCallback(() => {
+    const hold = holdStateRef.current
+    const engine = hostInternals.get(host)?.engine
+    const captureRequested = activeInScene && (engine?.canCaptureExclusiveContent(liveRoot, hold, pageHeldRef.current, propsRef.current) ?? !exclusive)
+    inSceneRef.current = captureRequested
+    if (captureRequested) ensureResources()
     const src = sourceRef.current
     if (!src) return
-    const wantGl = activeInScene && Boolean(host.renderer)
-    const next = crossingRequest(crossingRef.current, wantGl)
+    const wantGl = captureRequested && Boolean(host.renderer)
+    const current = crossingRef.current
+    const next = engine?.requestGpuCrossing(current, wantGl, hold) ?? crossingRequest(current, wantGl)
     if (next !== crossingRef.current) {
-      const enteringLift = crossingRef.current.phase === 'page' && next.phase === 'lifting'
       crossingRef.current = next
-      if (enteringLift || next.phase === 'gl') {
+      if (next.phase === 'lifting' || next.phase === 'gl') {
         askReadRef.current = src.nextRead()
         src.repaint({ immediate: true })
       }
@@ -420,7 +426,7 @@ export function Surface<TUniforms = Record<string, never>>({
       reconcileWorkClaim()
       host.invalidate()
     }
-    if (!activeInScene && crossingRef.current.phase === 'page') {
+    if (!captureRequested && crossingRef.current.phase === 'page') {
       const internal = hostInternals.get(host)
       if (internal) {
         internal.deferPostRender(() => {
@@ -430,7 +436,24 @@ export function Surface<TUniforms = Record<string, never>>({
         teardownResources()
       }
     }
-  }, [activeInScene, host, ensureResources, teardownResources, syncDomHold, reconcileWorkClaim])
+  }, [activeInScene, exclusive, liveRoot, host, ensureResources, teardownResources, syncDomHold, reconcileWorkClaim])
+  requestPresentationRef.current = requestPresentation
+
+  useIsoEffect(requestPresentation, [requestPresentation, resolution, sizeW, sizeH])
+  useIsoEffect(() => {
+    const hold = holdStateRef.current
+    if (!exclusive || !activeInScene || !liveRoot || !captureRoot || !hold || !captureAvailable()) return
+    let unobserve: (() => void) | undefined
+    const start = () => {
+      unobserve?.()
+      const engine = hostInternals.get(host)?.engine
+      unobserve = engine?.observeExclusiveContent(liveRoot, hold,
+        () => requestPresentationRef.current?.(), () => engine.syncLiftingSnapshot(liveRoot, captureRoot, hold, sourceRef.current))
+    }
+    start()
+    const stop = host.onReady(start)
+    return () => { stop(); unobserve?.() }
+  }, [exclusive, activeInScene, liveRoot, captureRoot, host])
 
   useIsoEffect(() => {
     dockSourceHost(sourceRef.current, dockEl)
@@ -443,38 +466,4 @@ export function Surface<TUniforms = Record<string, never>>({
     liveNode: <div ref={setLiveRoot} style={rootBoxStyle}>{children}</div>,
     setDockEl, setPageEl, setBoundaryEl,
   })
-}
-
-function renderSurfacePortal(p: {
-  readonly exclusive: boolean
-  readonly target: SurfaceProps['target']
-  readonly captureRoot: HTMLElement | null
-  readonly pageSlotStyle: ReturnType<typeof buildSurfaceSlotStyle>
-  readonly liveNode: ReactNode
-  readonly setDockEl: (el: HTMLDivElement | null) => void
-  readonly setPageEl: (el: HTMLDivElement | null) => void
-  readonly setBoundaryEl: (el: HTMLDivElement | null) => void
-}) {
-  const dockNode = <div ref={p.setDockEl} style={{ display: 'contents', pointerEvents: 'none' }} />
-  if (!p.exclusive) {
-    return (
-      <>
-        {dockNode}
-        {p.captureRoot && createPortal(p.liveNode, p.captureRoot)}
-      </>
-    )
-  }
-  const pageNode = <div ref={p.setPageEl} data-gpu-page-slot="" style={p.pageSlotStyle}>{p.liveNode}</div>
-  return (
-    <>
-      {dockNode}
-      {p.target ? (
-        <div style={{ display: 'contents' }}>
-          <div ref={p.setBoundaryEl} style={{ display: 'contents' }}>{pageNode}</div>
-        </div>
-      ) : (
-        pageNode
-      )}
-    </>
-  )
 }

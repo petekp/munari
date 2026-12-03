@@ -11,72 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCaptureEngine, type CaptureEngine, type DomTextureSource } from '@munari/core'
 import { createPageTarget } from '../primitives/pageTarget'
 import { getOrCreateGpuHost, hostInternals } from './host'
-import * as realGpuEngine from './gpuEngine'
+import { stubRenderer } from './gpuTestDoubles'
 import { Surface } from './Surface'
-
-function makeMockGpuEngine(
-  texSpy?: {
-    readonly onUpload: (gen: number, read: number) => void
-    readonly uploaded: () => boolean
-    readonly uploadedGen: () => number
-    readonly uploadedRead: () => number
-    readonly dispose?: () => void
-  },
-  geoDispose?: () => void,
-  matDispose?: () => void,
-) {
-  // SAFETY: stub GPU buffer is never passed to WebGPU in happy-dom unit tests.
-  const stubBuffer = {} as GPUBuffer
-  const stubMat: ReturnType<typeof realGpuEngine.buildSurfaceMaterial> = {
-    ready: Promise.resolve(),
-    isReady: () => true,
-    isPending: () => false,
-    usesDynamicFrameOffset: true,
-    ensureBindGroup: () => null,
-    pipelineFor: () => null,
-    writeCustomUniforms() {},
-    updateFrameUniforms() {},
-    dispose: matDispose ?? (() => {}),
-  }
-  return {
-    stubMat,
-    engine: {
-      ...realGpuEngine,
-      createGpuSurfaceTexture: () => ({
-        // SAFETY: stub sampler is forwarded untouched into GpuDrawItem.
-        sampler: {} as GPUSampler,
-        syncUpload(_src: DomTextureSource, gen: number, read: number) {
-          texSpy?.onUpload(gen, read)
-        },
-        uploaded: () => texSpy?.uploaded() ?? true,
-        uploadedGeneration: () => texSpy?.uploadedGen() ?? 1,
-        uploadedRead: () => texSpy?.uploadedRead() ?? 1,
-        // SAFETY: stub texture view is forwarded untouched into GpuDrawItem.
-        view: () => ({}) as GPUTextureView,
-        dispose: texSpy?.dispose ?? (() => {}),
-      }),
-      createPlaneGeometry: () => ({
-        positions: new Float32Array(12),
-        uvs: new Float32Array(8),
-        indices: new Uint32Array(6),
-        indexCount: 6,
-        vertexCount: 4,
-        posBuffer: stubBuffer,
-        uvBuffer: stubBuffer,
-        indexBuffer: stubBuffer,
-        extraBuffers: new Map(),
-        bounds: { minX: -100, minY: -60, minZ: 0, maxX: 100, maxY: 60, maxZ: 0 },
-        updatePositions() {},
-        setExtraAttribute() {},
-        dispose: geoDispose ?? (() => {}),
-      }),
-      buildSurfaceMaterial: () => stubMat,
-      syncSurfaceMaterialSlot: () => ({ mat: stubMat, active: { isFinish: false, factory: undefined } }),
-      deformGpuGeometry() {},
-      resolveKeyPos: () => [0, 0, 100] as const,
-    },
-  }
-}
+import { makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 
 describe('WebGPU Surface crossing & lazy lifecycle', () => {
   const roots: Root[] = []
@@ -168,7 +105,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     // SAFETY: only `renderer` truthiness and `device` identity are needed by mocked engine methods.
     host.renderer = {} as NonNullable<typeof host.renderer>
     let uploadedGen = -1
-    const { engine } = makeMockGpuEngine({
+    const engine = makeCrossingTestEngine({
       onUpload(gen, read) { uploaded = true; uploadedGen = gen; uploadedRead = read },
       uploaded: () => uploaded,
       uploadedGen: () => uploadedGen,
@@ -228,7 +165,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     const matDispose = vi.fn()
     // SAFETY: only renderer truthiness is exercised in this happy-dom lifecycle test.
     host.renderer = {} as NonNullable<typeof host.renderer>
-    const { engine } = makeMockGpuEngine(
+    const engine = makeCrossingTestEngine(
       { onUpload() {}, uploaded: () => true, uploadedGen: () => 1, uploadedRead: () => 1, dispose: texDispose },
       geoDispose,
       matDispose,
@@ -340,39 +277,72 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     }
   })
 
-  it('tears down capture source when returning idle without a renderer and re-registers on canvasId change', () => {
+  it('retains the page while waiting and acquires only when the current canvas becomes ready', () => {
     const mount = document.createElement('div')
     document.body.append(mount)
     const root = createRoot(mount)
     roots.push(root)
     const hostA = getOrCreateGpuHost('host-switch-a')
     const hostB = getOrCreateGpuHost('host-switch-b')
-    const intA = hostInternals.get(hostA)!
-    const intB = hostInternals.get(hostB)!
-
-    // Without a renderer (degraded mode), lifting then returning to inScene=false must dispose the capture source.
-    flushSync(() => {
-      root.render(createElement(Surface, { canvasId: 'host-switch-a', inScene: true, size: [120, 80] }, createElement('div', null, 'Degraded')))
+    const intA = hostInternals.get(hostA)
+    const intB = hostInternals.get(hostB)
+    if (!intA || !intB) throw new Error('The test canvases have no hosts')
+    const engine = makeCrossingTestEngine()
+    const show = (canvasId: string, inScene: boolean) => flushSync(() => {
+      root.render(createElement(Surface, { canvasId, inScene, placement: 'manual', size: [120, 80] }, createElement('input')))
     })
-    expect(sourceCreateCount).toBe(1)
-    expect(intA.surfaces.size).toBe(1)
 
-    flushSync(() => {
-      root.render(createElement(Surface, { canvasId: 'host-switch-a', inScene: false, size: [120, 80] }, createElement('div', null, 'Degraded')))
-    })
-    expect(sourceDisposeCount).toBe(1)
+    show(hostA.id, true)
+    const slot = mount.querySelector<HTMLElement>('[data-gpu-page-slot]')
+    const input = slot?.querySelector('input')
+    if (!slot || !input) throw new Error('The Surface did not mount its page input')
+    input.focus()
+    input.value = 'Retained before the renderer arrived'
+    expect(sourceCreateCount).toBe(0)
     expect(intA.surfaces.size).toBe(0)
 
-    // Changing canvasId while active unregisters from hostA and registers on hostB.
-    flushSync(() => {
-      root.render(createElement(Surface, { canvasId: 'host-switch-a', inScene: true, size: [120, 80] }, createElement('div', null, 'Move')))
-    })
-    expect(intA.surfaces.size).toBe(1)
-    flushSync(() => {
-      root.render(createElement(Surface, { canvasId: 'host-switch-b', inScene: true, size: [120, 80] }, createElement('div', null, 'Move')))
-    })
-    expect(intA.surfaces.size).toBe(0)
-    expect(intB.surfaces.size).toBe(1)
+    show(hostA.id, false)
+    expect(sourceDisposeCount).toBe(0)
+    show(hostA.id, true)
+    show(hostB.id, true)
+    expect(sourceCreateCount).toBe(0)
+    expect(intB.surfaces.size).toBe(0)
+    expect(slot.querySelector('input')).toBe(input)
+    expect(document.activeElement).toBe(input)
+
+    try {
+      intA.setEngine(engine)
+      hostA.renderer = stubRenderer().renderer
+      flushSync(() => {
+        for (const listener of intA.readyListeners) listener()
+      })
+      expect(sourceCreateCount).toBe(0)
+      expect(intA.surfaces.size).toBe(0)
+
+      intB.setEngine(engine)
+      hostB.renderer = stubRenderer().renderer
+      flushSync(() => {
+        for (const listener of intB.readyListeners) listener()
+      })
+      expect(sourceCreateCount).toBe(1)
+      expect(intA.surfaces.size).toBe(0)
+      expect(intB.surfaces.size).toBe(1)
+      expect(slot.inert).toBe(false)
+      expect(slot.style.visibility).toBe('')
+      expect(slot.querySelector('input')).toBe(input)
+      expect(document.activeElement).toBe(input)
+      expect(input.value).toBe('Retained before the renderer arrived')
+
+      show(hostB.id, false)
+      expect(sourceDisposeCount).toBe(1)
+      expect(intB.surfaces.size).toBe(0)
+      expect(hostB.workClaims()).toBe(0)
+    } finally {
+      hostA.renderer = null
+      hostB.renderer = null
+      intA.setEngine(null)
+      intB.setEngine(null)
+    }
   })
 
   it('keeps page slot visible and interactive on rapid lift-then-abort before GPU receipt', () => {
@@ -381,7 +351,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     const internal = hostInternals.get(host)!
     // SAFETY: renderer truthiness only.
     host.renderer = {} as NonNullable<typeof host.renderer>
-    const { engine } = makeMockGpuEngine()
+    const engine = makeCrossingTestEngine()
     internal.setEngine(engine)
 
     try {
@@ -421,7 +391,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     const internal = hostInternals.get(host)!
     // SAFETY: renderer truthiness only.
     host.renderer = {} as NonNullable<typeof host.renderer>
-    const { engine } = makeMockGpuEngine()
+    const engine = makeCrossingTestEngine()
     internal.setEngine(engine)
     mockPainted = true
     mockPaintCount = 1
@@ -478,7 +448,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     const internal = hostInternals.get(host)!
     // SAFETY: renderer truthiness only.
     host.renderer = {} as NonNullable<typeof host.renderer>
-    const { engine } = makeMockGpuEngine()
+    const engine = makeCrossingTestEngine()
     internal.setEngine(engine)
     mockPainted = true
     mockPaintCount = 1

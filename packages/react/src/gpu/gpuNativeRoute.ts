@@ -20,7 +20,7 @@ import {
   type PointerRoute,
   type SurfacePose,
 } from '@munari/core'
-import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
+import { hostInternals, type GpuHost, type RegisteredSurface, type ViewportState } from './host'
 
 interface NativeRouteSlot {
   route: PointerRoute
@@ -49,6 +49,30 @@ function buildUnitModel(worldMat: Float32Array<ArrayBuffer>, w: number, h: numbe
   for (let i = 4; i < 8; i++) out[i] = (worldMat[i] ?? 0) * h
   for (let i = 8; i < 16; i++) out[i] = worldMat[i] ?? 0
 }
+
+function measurePose(surface: RegisteredSurface, slot: NativeRouteSlot, viewport: ViewportState, view: Window | null) {
+  const [w, h] = surface.size()
+  buildUnitModel(surface.worldMat(), w, h, slot.unitModel)
+  surfacePose({
+    contentWidth: w,
+    contentHeight: h,
+    mirrorU: false,
+    model: slot.unitModel,
+    view: viewport.view,
+    projection: viewport.proj,
+    viewportLeft: viewport.left,
+    viewportTop: viewport.top,
+    viewportWidth: viewport.width,
+    viewportHeight: viewport.height,
+  }, slot.pose)
+  return {
+    planar: slot.pose.planar && !surface.deformed(),
+    facing: slot.pose.frontFacing,
+    onScreen: view !== null && poseOnScreen(slot.pose, view.innerWidth, view.innerHeight),
+  }
+}
+
+const unmeasuredPose = { planar: false, facing: false, onScreen: false }
 
 export function createGpuNativeRouteManager(
   gpuHost: GpuHost,
@@ -94,33 +118,10 @@ export function createGpuNativeRouteManager(
     const rootEl = surface.element()
     const canInspectPose = Boolean(hearing && hostEl && rootEl && request === 'auto')
 
-    let planar = false
-    let facing = false
-    let onScreen = false
-    let unobstructed = false
-    if (canInspectPose) {
-      const [w, h] = surface.size()
-      buildUnitModel(surface.worldMat(), w, h, slot.unitModel)
-      surfacePose(
-        {
-          contentWidth: w,
-          contentHeight: h,
-          mirrorU: false,
-          model: slot.unitModel,
-          view: gpuHost.viewport.view,
-          projection: gpuHost.viewport.proj,
-          viewportLeft: gpuHost.viewport.left,
-          viewportTop: gpuHost.viewport.top,
-          viewportWidth: gpuHost.viewport.width,
-          viewportHeight: gpuHost.viewport.height,
-        },
-        slot.pose,
-      )
-      planar = slot.pose.planar && !surface.deformed()
-      facing = slot.pose.frontFacing
-      onScreen = poseOnScreen(slot.pose, gpuHost.viewport.width, gpuHost.viewport.height)
-      unobstructed = planar && facing && onScreen ? duties.isUnobstructed(surface) : false
-    }
+    const { planar, facing, onScreen } = canInspectPose
+      ? measurePose(surface, slot, gpuHost.viewport, canvas.ownerDocument.defaultView)
+      : unmeasuredPose
+    const unobstructed = planar && facing && onScreen && duties.isUnobstructed(surface)
 
     const next = routeFor({
       request,

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // WebGPU pointer gate, lifting retention & native route — verifies page-resident
 // `'lifting'` snapshots, Stage-2 focus/selection preservation without moveBefore,
-// uncloneable `<video>` placeholder fallback, foreign drag silence, and lazy
+// foreign drag silence and lazy
 // `pointerRoute="auto"` handoffs.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -16,11 +16,12 @@ import {
 import { getOrCreateGpuHost, hostInternals, type RegisteredSurface } from './host'
 import { installPointerGate } from './gpuPointerGate'
 import {
-  createSurfaceHoldState,
   registerPointerLifecycleBridge,
   reparentLiveDom,
   syncLiftingSnapshot,
-} from './surfaceResources'
+} from './surfaceDomHold'
+import { createSurfaceHoldState } from './surfaceResources'
+import { canKeepPresentingVideos } from './surfaceVideoSnapshot'
 
 function makeTestSurface(
   overrides: Partial<RegisteredSurface> & { readonly element: () => HTMLElement },
@@ -113,7 +114,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     reparentLiveDom(liveNode, pageNode, captureRoot, true, { page: true, gl: true }, true, holdState, null)
     expect(liveNode.parentElement).toBe(pageNode)
     expect(document.activeElement).toBe(input)
-    expect(holdState.placeholder).toBeNull()
+    expect(pageNode.querySelector('[inert]')).toBeNull()
     expect(holdState.captureSnapshot).not.toBeNull()
     const snapInput = captureRoot.querySelector<HTMLInputElement>('input')!
     const snapBtn = captureRoot.querySelector<HTMLButtonElement>('button')!
@@ -148,20 +149,30 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     }
   })
 
-  it('falls back to cloning an inert placeholder during lifting when liveNode contains uncloneable media', () => {
-    const pageNode = document.createElement('div')
-    const captureRoot = document.createElement('div')
-    const liveNode = document.createElement('div')
+  it('does not keep presenting a video after its stream changes without a URL change', () => {
+    const root = document.createElement('div')
     const video = document.createElement('video')
-    liveNode.append(video)
-    pageNode.append(liveNode)
-    document.body.append(pageNode, captureRoot)
+    root.append(video)
+    const originalStream = {}
+    Object.defineProperty(video, 'srcObject', { value: originalStream, configurable: true })
+    const presented = [{ video, source: video.currentSrc, provider: video.srcObject }]
+    expect(canKeepPresentingVideos(root, presented)).toBe(true)
 
-    const holdState = createSurfaceHoldState()
-    reparentLiveDom(liveNode, pageNode, captureRoot, true, { page: true, gl: true }, true, holdState, null)
-    expect(liveNode.parentElement).toBe(captureRoot)
-    expect(holdState.placeholder).not.toBeNull()
-    expect(holdState.placeholder!.inert).toBe(true)
+    const replacementStream = {}
+    Object.defineProperty(video, 'srcObject', { value: replacementStream, configurable: true })
+    expect(video.currentSrc).toBe('')
+    expect(canKeepPresentingVideos(root, presented)).toBe(false)
+  })
+
+  it('does not keep presenting a video after a media key session attaches', () => {
+    const root = document.createElement('div')
+    const video = document.createElement('video')
+    root.append(video)
+    const presented = [{ video, source: video.currentSrc, provider: video.srcObject }]
+    expect(canKeepPresentingVideos(root, presented)).toBe(true)
+
+    Object.defineProperty(video, 'mediaKeys', { value: {} })
+    expect(canKeepPresentingVideos(root, presented)).toBe(false)
   })
 
   it('ignores foreign held-button presses in syncHover, keeps canvas pass-through, and clears seeded hover off-surface', () => {
