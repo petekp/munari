@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Field recordings · Shared light</title>
+    <script>
+      const startup = (stage, detail) => {
+        fetch('./startup', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ stage, detail, secure: isSecureContext, gpu: Boolean(navigator.gpu) }),
+        }).catch(() => {})
+      }
+      startup('html')
+      addEventListener(
+        'error',
+        (e) => {
+          if (e.message || e.target instanceof HTMLScriptElement)
+            startup('error', e.message || 'Script failed to load')
+        },
+        true,
+      )
+    </script>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./layout.css" />
+  </head>
+  <body>
+    <header class="tools">
+      <p id="message" role="status">Field recordings</p>
+      <label
+        >Light <input id="lamp" aria-label="Light position" type="range" min="0" max="100" step="1" value="28"
+      /></label>
+    </header>
+    <div id="root"></div>
+    <script type="module" src="./main.mjs"></script>
+  </body>
+</html>

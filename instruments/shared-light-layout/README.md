@@ -1,0 +1,62 @@
+# Materials in a composed layout
+
+The recording workspace puts real buttons, take rows, a waveform, metrics, a
+settings form and a product panel into one responsive layout. Seventeen
+independently finished regions share one WebGPU SurfaceCanvas and one movable
+softbox. A small material button overlaps the waveform. The renderer's rim is
+off and its environment intensity stays fixed. The form and product panel use
+the Finish Demo's components and the finishes come from the registry.
+
+```sh
+npm run build -w @petepetrash/munari
+node instruments/shared-light-layout/serve.mjs
+node instruments/shared-light-layout/run.mjs "$ORIGIN" "$RESULT_DIRECTORY" html-in-canvas
+node instruments/shared-light-layout/run.mjs "$ORIGIN" "$RESULT_DIRECTORY" snapdom
+node instruments/shared-light-layout/report.mjs /path/to/saved-result.json
+node instruments/shared-light-layout/contrast.mjs "$ORIGIN" "$CONTRAST_DIRECTORY"
+node instruments/shared-light-layout/overlap.mjs "$ORIGIN" /path/to/pointer-results.json
+```
+
+The server binds to loopback and prints its port and result directory. Use
+`MUNARI_LIGHT_PORT`, `MUNARI_LIGHT_RESULTS`, and `MUNARI_DIST` to choose them
+and the package build. For a phone, forward its port through a trusted private
+HTTPS origin and set `MUNARI_LIGHT_HOST` to that hostname. Open the root to
+explore, or open `/?run=1` for the measurements. Leave the page in front as it
+moves the light and scrolls. Tap **Mark take** once when prompted. **Saved**
+confirms the server received the record.
+
+The timing run rotates three orders of captured unlit HTML, mixed opaque
+finishes, and the same layout with the overlapping ceramic button replaced
+by frosted glass. Each warm sweep uses the same light path and performs no
+pixel reads. The probe records page callback intervals, actual draws, source
+paint counters and WebGPU copies with an HTML canvas source. It reads the
+renderer’s existing timestamp query results where supported. The GPU interval
+includes intervening backdrop work for glass. It excludes CPU work, texture
+uploads outside the measured passes, and screen presentation. The report's
+repeat intervals resample whole blocks on the same device. It separately
+checks whether the demand canvas rests after motion.
+
+In a separate visual run, fully visible regions must have an accepted scene
+presentation. The probe samples the same interior strip at three light positions
+and repeats the first. An average change of at least one 8-bit RGB level beyond
+the repeated-position difference qualifies as a response. Uncovered, transparent
+or moved regions stay unverified. In the fault run a single take row uses an
+unlit material. The scorer should isolate that row. These samples establish
+changes in the rendered material body; they do not establish readable text
+everywhere or continuous physical display output.
+
+The desktop driver also edits and saves the workspace name, checks the status
+text region in compositor screenshots, reflows the layout, and selects another
+take. The contrast diagnostic compares the registry's suggested dark ink
+with a light alternative over the actual waveform. It samples the background
+under the same high-coverage glyph pixels using a transparent label and a
+black/white glyph mask. An unstable repeated background invalidates the sample.
+
+The overlapping button and waveform normally occupy the same scene depth.
+The overlap diagnostic clicks three points at four widths on the native
+page, in the coplanar scene, and with the button raised by two scene units.
+It records the actual element that received each relayed event. Pass
+`--raised` to the desktop driver to exercise that separate depth control.
+The diagnostic saves all cases before exiting nonzero if any click misses.
+The interactive fixture uses light ink for the glass button over the dark
+waveform. Both ink choices remain measurable in the contrast diagnostic.
