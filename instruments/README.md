@@ -195,6 +195,13 @@ lists the measurements and the faults it runs.
   with its `drawUntilComplete`. A demand canvas draws only when asked, so a
   probe that waits for a draw also requests one. `npm run lint` rejects a read
   gated only by a frame count (`instrument-capture/no-frame-count-capture`).
+- A probe that edits repo source for a measurement declares each edit in its
+  folder's `sourcePatches.mjs` (shape in `sourcePatches.mjs` at this level)
+  and applies it with `sourcePatchPlugin` or `applySourcePatches`.
+  `sourcePatches.test.ts` fails when a marker no longer occurs in its target
+  file, and when a plugin edits source without the shared shape. Match the id
+  the transform hook receives; a probe that routes by served URL must resolve
+  the URL to the file first, since lab files are served as `/src/...`.
 - A flight ends when its trace stops, never when a poll returns null;
   the flight reference outlives the flight.
 - Crispness checks must be position-aware: a texture landing in the
