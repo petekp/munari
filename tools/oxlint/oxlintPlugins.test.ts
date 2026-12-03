@@ -70,6 +70,8 @@ describe('r3f no-global-invalidate (confirmed contracts)', () => {
     'import { invalidate } from "@react-three/fiber"\nexport const flush = invalidate',
     'import { invalidate as flush } from "@react-three/fiber"\nexport const call = flush',
     'export { invalidate } from "@react-three/fiber"',
+    'export * from "@react-three/fiber"',
+    'export * as fiber from "@react-three/fiber"',
     'import * as fiber from "@react-three/fiber"\nexport const call = () => fiber.invalidate()',
     'import * as fiber from "@react-three/fiber"\nexport const call = () => fiber["invalidate"]()',
     'import * as fiber from "@react-three/fiber"\nexport const { invalidate: flush } = fiber',
@@ -80,7 +82,7 @@ describe('r3f no-global-invalidate (confirmed contracts)', () => {
     expect(codes).toEqual(['r3f(no-global-invalidate)'])
   })
 
-  it('accepts the store-bound invalidate, type-only imports and a shadowed namespace name', () => {
+  it('accepts the store-bound invalidate, type-only imports and re-exports, and a shadowed namespace name', () => {
     const diagnostics = lintSnippetAt(
       'packages/react/src/sample.ts',
       [
@@ -90,6 +92,8 @@ describe('r3f no-global-invalidate (confirmed contracts)', () => {
         'export const useInvalidate = () => useThree((s) => s.invalidate)',
         'export const shadowed = (fiber: { invalidate: () => void }) => fiber.invalidate()',
         'export const root = fiber.createRoot',
+        'export { type invalidate } from "@react-three/fiber"',
+        'export type * from "@react-three/fiber"',
       ].join('\n'),
     )
     expect(diagnostics).toEqual([])

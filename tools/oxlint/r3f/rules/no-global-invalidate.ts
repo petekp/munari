@@ -63,10 +63,15 @@ export const noGlobalInvalidateRule = defineRule({
       ExportNamedDeclaration(node) {
         if (node.source?.value !== FIBER_MODULE || node.exportKind === "type") return;
         for (const specifier of node.specifiers) {
+          if (specifier.exportKind === "type") continue;
           if (moduleExportName(specifier.local) === GLOBAL_INVALIDATE) {
             context.report({ node: specifier, messageId: "globalInvalidate" });
           }
         }
+      },
+      ExportAllDeclaration(node) {
+        if (node.source.value !== FIBER_MODULE || node.exportKind === "type") return;
+        context.report({ node, messageId: "globalInvalidate" });
       },
       MemberExpression(node) {
         if (!isFiberNamespace(node.object)) return;
