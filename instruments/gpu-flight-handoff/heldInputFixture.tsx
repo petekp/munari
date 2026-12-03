@@ -99,11 +99,11 @@ function Fixture() {
                 objectPosition: fit === 'cover' ? '25% 80%' : undefined,
               }} controls={kind === 'video-controls'} muted autoPlay loop playsInline />
             )}
-            {kind === 'iframe' && <iframe title="Embedded document" width={160} height={90} srcDoc="Embedded document" />}
+            {kind === 'iframe' && <iframe title="Embedded document" width={160} height={90} sandbox="" srcDoc="Embedded document" />}
             {(kind === 'native-radio' || kind === 'form-mutations') && (
               <input id="form-control" type="radio" name={kind === 'native-radio' ? 'shared-choice' : undefined} defaultChecked aria-label="Inside choice" />
             )}
-            {kind === 'external-form' && <input id="form-control" form="outside-form" name="answer" defaultValue="Retained answer" />}
+            {kind === 'external-form' && <input id="form-control" form="outside-form" name="answer" aria-label="Answer" defaultValue="Retained answer" />}
             {kind === 'contained-form' && (
               <form id="contained-form">
                 <input id="form-control" type="radio" name="shared-choice" defaultChecked aria-label="Inside choice" />

@@ -37,7 +37,7 @@ export function unsupportedSnapshot(root: HTMLElement): string | null {
       return `The single-instance handoff has not validated <${element.localName}>; keep this content native.`
     }
     if (element.getAttributeNames().some((name) => name.startsWith('on') && name in Object.getPrototypeOf(element))) {
-      return 'Inline DOM handlers remain native.'
+      return 'Elements with inline DOM handlers remain native.'
     }
     const formRefusal = unsupportedFormOwnership(root, element)
     if (formRefusal) return formRefusal
