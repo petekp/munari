@@ -12,125 +12,17 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { requireChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 
 const lab = path.resolve(import.meta.dirname, '../../apps/lab')
 const completeDrawModule = '/@fs' + path.resolve(import.meta.dirname, '../completeDraw.ts')
 const chrome = requireChrome()
 
-function once(source, from, to) {
-  assert.equal(source.split(from).length, 2, `Unexpected fixture marker ${from}`)
-  return source.replace(from, to)
-}
-
-const probe = {
-  name: 'lab-surface-frame-proof',
-  enforce: 'pre',
-  transform(code, id) {
-    if (id.endsWith('/surface/surfaceRendererFactory.ts')) {
-      return once(code, '    await renderer.init()', `
-        await renderer.init()
-        const probe = globalThis.gpuProbe
-        if (probe) {
-          const update = renderer.backend.updateTexture.bind(renderer.backend)
-          renderer.backend.updateTexture = (texture, options) => {
-            const source = probe.sources.get(texture)
-            if (!probe.held(source)) return update(texture, options)
-            probe.blocked++
-            const edited = source.element.querySelector('.gallery-card[data-gallery-edit="1"]')
-            if (edited && source.currentPaint()?.read >= probe.minimumRead) probe.freshPaint = true
-            if (!probe.primed.has(texture)) {
-              probe.primed.add(texture)
-              const old = new OffscreenCanvas(source.canvas.width, source.canvas.height)
-              return update(texture, { ...options, image: old })
-            }
-          }
-        }`)
-    }
-    if (id.endsWith('/surface/surfaceSourceRuntime.ts')) {
-      return once(code, '  texture.onUpdate = () => {', `
-      const probe = globalThis.gpuProbe
-      if (probe) {
-        probe.sources.set(texture, source)
-        let onUpdate = texture.onUpdate
-        Object.defineProperty(texture, 'onUpdate', {
-          get: () => probe.held(source) ? null : onUpdate,
-          set: callback => { onUpdate = callback },
-        })
-      }
-      texture.onUpdate = () => {`)
-    }
-    if (id.endsWith('/scenes/gallery/galleryCrossing.ts')) {
-      return once(code, '      setP(from + (to - from) * springEase(q, tune.crossingSpring))', `
-      if (globalThis.gpuProbe && !globalThis.gpuProbe.finish && q >= 1) {
-        setP(from + (to - from) * 0.98)
-        globalThis.gpuProbe.pausedCrossing = true
-        raf = requestAnimationFrame(step)
-        return
-      }
-      setP(from + (to - from) * springEase(q, tune.crossingSpring))`)
-    }
-    if (id.endsWith('/scenes/gallery/Gallery.tsx')) {
-      return once(code, '      <div className="gallery-figure">', `
-      <div className="gallery-figure">
-        {globalThis.gpuProbe && revision === 1 && <div style={{position:'absolute', inset:0, background:'#ff00ff', zIndex:1}} />}`)
-    }
-    if (id.endsWith('/scenes/glass/Glass.tsx')) {
-      return once(code, "'linear-gradient(180deg, rgba(6,8,12,0.62) 0%, rgba(6,8,12,0.44) 55%, rgba(6,8,12,0.30) 100%)'", "globalThis.gpuProbe ? '#ff00ff' : 'linear-gradient(180deg, rgba(6,8,12,0.62) 0%, rgba(6,8,12,0.44) 55%, rgba(6,8,12,0.30) 100%)'")
-    }
-    if (id.endsWith('/paint/rasterizedSource.ts')) {
-      code = once(code, '    let drawn = false\n    try {\n      const image = await rasterize(element, scaleX, scaleY)', `    let drawn = false
-    const check = globalThis.frameProbe?.gallery
-    const card = element.querySelector('.gallery-card')
-    const item = card?.getAttribute('data-item')
-    const edit = card?.getAttribute('data-gallery-edit')
-    try {
-      if (check && edit && edit !== '0') {
-        check.pendingEdit = edit
-        await check.fresh
-      }
-      const image = await rasterize(element, scaleX, scaleY)
-      if (check && check.pauseOld && item === 'genie' && edit === '0') {
-        check.oldPending = true
-        await check.old
-      }`)
-      return once(code, '      if (drawn && !disposed) body.completePaint(box, changesDuringPaint, read)', `      if (drawn && !disposed) {
-        body.completePaint(box, changesDuringPaint, read)
-        if (check) {
-          check.captures.push({ item, edit, read })
-          if (item === 'genie' && edit === '0' && check.oldPending) check.oldPublished = true
-        }
-      }`)
-    }
-    if (id.endsWith('/lib/surfaceFrames.ts')) {
-      if (process.env.STALE_GPU_CONTROL === '1') {
-        code = once(code, '  return uploaded', '  return true')
-      }
-      code = once(code, '        minimumRead = source.nextRead()', '        minimumRead = source.nextRead(); if (globalThis.gpuProbe) globalThis.gpuProbe.minimumRead = minimumRead')
-      return once(code, 'frame.paint.read >= minimumRead', '(frame.paint.read >= minimumRead || (globalThis.frameProbe?.acceptStale && globalThis.frameProbe.gallery.oldPublished))')
-    }
-    if (id.endsWith('/scenes/glass/glassSdf.tsx')) {
-      code = `import {isCompleteDraw as __surfaceFramesIsCompleteDraw} from ${JSON.stringify(completeDrawModule)};\n` + code
-      return once(code, '    if (frameOutput) frameOutput.draw(blitMesh, drawFinal, sampledFrames)\n    else drawFinal()', `
-      const check = globalThis.frameProbe?.glass
-      const fault = check?.fault
-      blitMesh.visible = fault !== 'skip' && fault !== 'early'
-      blit.material.colorWrite = fault !== 'colorless'
-      if (fault === 'early') {
-        for (const { presenter } of sampledFrames) {
-          presenter.prove()
-          presenter.present()
-        }
-      }
-      frameOutput.draw(blitMesh, drawFinal, sampledFrames)
-      if (check) {
-        check.samples = sampledFrames.length
-        check.heard = panels.filter(({ presenter }) => presenter.hearsPointer()).length
-        if (__surfaceFramesIsCompleteDraw(gl)) check.completeDraws++
-        if (check.requestDraws) invalidate()
-      }`)
-    }
-  },
-}
+const probe = sourcePatchPlugin('lab-surface-frame-proof', sourcePatches, () => ({
+  completeDrawModule,
+  staleGpuControl: process.env.STALE_GPU_CONTROL === '1',
+}))
 
 const server = await createServer({ root: lab, plugins: [probe], server: { host: '127.0.0.1', port: 0 } })
 try {

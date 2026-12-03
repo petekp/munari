@@ -1,0 +1,57 @@
+// Paired-capture source patches — the markers the probe replaces in the served capture-transition code
+// and in the postcard stamp. Markers match Vite's served JavaScript, so
+// sourcePatches.test.ts transforms each file before it counts them.
+// A fault is the phase whose upload the stale-GPU variant reports early.
+export const sourcePatches = [
+  {
+    probe: 'paired-capture',
+    file: 'packages/react/src/primitives/captureTransitionEffect.ts',
+    served: true,
+    edits: [
+      {
+        marker: 'renderer.initTexture(texture);',
+        replacement: 'window.holdUpload(renderer, texture); renderer.initTexture(texture);',
+        when: context => context.staleGpu === true,
+      },
+      {
+        marker: 'return uploaded;',
+        replacementFor: context => `return uploaded || window.handoff.requested === ${JSON.stringify(context.fault)};`,
+        when: context => context.staleGpu === true && Boolean(context.fault),
+      },
+      {
+        marker: 'gl.domElement.dataset.apiCaptureConsumer = "";',
+        replacement: 'gl.domElement.dataset.apiCaptureConsumer = ""; window.handoff.gl = gl; window.handoff.invalidate = invalidate;',
+      },
+      { marker: 'pending.current = current;', replacement: 'pending.current = current; window.handoff.requested = phase;' },
+      {
+        marker: 'if (status.status === "error" || status.status === "unsupported") {',
+        replacement: 'if (status.status === "error" || status.status === "unsupported") { window.handoff.failure = status;',
+      },
+      {
+        marker: 'if (!matches) return;',
+        replacement: 'window.handoff.last = [status.status, frame && [frame.width, frame.height], source.size]; if (!matches) return;',
+      },
+      {
+        marker: 'current.job.run.copy(frame, incoming ? "after" : "before");',
+        replacement: 'current.job.run.copy(frame, incoming ? "after" : "before"); window.handoff.copies.push(incoming ? "after" : "before");',
+      },
+      {
+        marker: 'current.phase = "present-before";',
+        replacementFor: context => `current.phase = "present-before"; ${context.fault && !context.staleGpu ? 'presented();' : ''}`,
+      },
+      {
+        marker: 'const presented = () => {',
+        replacement: 'const presented = () => { if (window.handoff.draw) window.handoff.draws++;',
+      },
+    ],
+  },
+  {
+    probe: 'paired-capture',
+    file: 'apps/lab/src/scenes/postcard/PostcardStamp.tsx',
+    served: true,
+    edits: [{
+      marker: 'element.visible = !!active.current?.visible;',
+      replacement: 'element.visible = !!active.current?.visible && window.handoff.draw;',
+    }],
+  },
+]

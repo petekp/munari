@@ -15,6 +15,8 @@ import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { cpus, tmpdir } from 'node:os'
 import { requireChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 
 const root = process.env.MUNARI_ROOT ?? path.resolve(import.meta.dirname, '../..')
 const require = createRequire(path.join(root, 'package.json'))
@@ -33,10 +35,6 @@ for(const n of [...rates,...dprs,duration,trials]) assert.ok(Number.isFinite(n)&
 for(const mode of modes) assert.ok(['baseline','final-aa-off','card-only'].includes(mode))
 if(snapshotEnabled&&modes.includes('card-only'))assert.equal(modes[0],'baseline','The card-only pixel negative control requires a baseline reference first')
 await mkdir(output,{recursive:true})
-const replace = (source,marker,next) => {
-  assert.equal(source.split(marker).length,2,`Required exactly one source marker: ${marker}`)
-  return source.replace(marker,next)
-}
 const observerModule = `
 import {InspectorBase} from 'three/webgpu'
 import {isCompleteDraw} from ${JSON.stringify('/@fs'+path.join(root,'instruments/completeDraw.ts'))}
@@ -113,22 +111,8 @@ export function end(gl) {
 export function frozenTime(){return frozen?.time??null}
 export function includePanel(label){return controls.mode!=='card-only'||label==='glass-card'}
 `
-const plugin={name:'glass-diagnostic',enforce:'pre',resolveId(id){if(id==='virtual:glass-diagnostic')return '\0glass-diagnostic'},load(id){if(id==='\0glass-diagnostic')return observerModule},transform(code,id){
-  if(id.endsWith('/primitives/surface/surfaceRendererFactory.ts')) {
-    return replace(code,'  const renderer = new WebGPURenderer(options)','  const renderer = new WebGPURenderer({ ...options, trackTimestamp: true, ...(window.__glassFinalAA === false ? { antialias: false, samples: 0 } : {}) })')
-  }
-  if(!id.endsWith('/scenes/glass/glassSdf.tsx'))return code
-  code="import {begin as diagBegin,end as diagEnd,draw as diagDraw,includePanel as diagInclude,frozenTime as diagFrozenTime} from 'virtual:glass-diagnostic'\n"+code
-  code=replace(code,'      u.time.value = restClock ? restClock.time() : now','      u.time.value = diagFrozenTime() ?? (restClock ? restClock.time() : now)')
-  code=replace(code,'    const now = clock.elapsedTime','    const now = diagBegin(gl, panels, w, h, [...sdfInk.values()].filter(Boolean).length, camera, scene, clock.elapsedTime)')
-  code=replace(code,'    gl.render(scene, camera)',"    diagDraw(gl, 'world', scene, camera)")
-  code=replace(code,'      gl.render(blitScene, quadCam)',"      diagDraw(gl, 'blit', blitScene, quadCam)\n      diagEnd(gl)")
-  code=replace(code,'    for (const p of panels) {\n      const g = p.group.current!',"    for (const p of panels) {\n      if (!diagInclude(p.label)) continue\n      const g = p.group.current!")
-  code=replace(code,'      gl.render(glassScene, quadCam)',"      diagDraw(gl, p.label, glassScene, quadCam)")
-  code=replace(code,'const drawFinal = () => gl.render(blitScene, quadCam)',"const drawFinal = () => diagDraw(gl, 'blit', blitScene, quadCam)")
-  code=replace(code,'    if (liveWaves > 0) invalidate()\n  }, 1)','    diagEnd(gl)\n    if (liveWaves > 0) invalidate()\n  }, 1)')
-  return code
-}}
+const patchPlugin=sourcePatchPlugin('glass-diagnostic',sourcePatches)
+const plugin={name:'glass-diagnostic',enforce:'pre',resolveId(id){if(id==='virtual:glass-diagnostic')return '\0glass-diagnostic'},load(id){if(id==='\0glass-diagnostic')return observerModule},transform:patchPlugin.transform}
 const server=await createServer({root:path.join(root,'apps/lab'),configFile:path.join(root,'apps/lab/vite.config.ts'),plugins:[plugin],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()
 const prefix='--enable-features='

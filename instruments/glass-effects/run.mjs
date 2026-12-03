@@ -16,47 +16,26 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 
 const repo = path.resolve(process.env.MUNARI_SOURCE_ROOT ?? path.join(import.meta.dirname, '../..'))
 const output = process.env.GLASS_EFFECTS_OUTPUT ?? await mkdtemp(path.join(tmpdir(), 'munari-glass-effects-'))
 const chrome = findChrome()
 assert.ok(chrome, 'Chrome is required')
 await mkdir(output, { recursive: true })
-const owner = path.join(repo, 'apps/lab/src/scenes/glass/glassSdf.tsx')
-const blitOwner = path.join(repo, 'apps/lab/src/scenes/glass/glassSdfNodes.ts')
 const completeDrawModule = '/@fs' + path.join(repo, 'instruments/completeDraw.ts')
 let transformed = false
 let blitTransformed = false
-const once = (source, marker, replacement) => {
-  assert.equal(source.split(marker).length - 1, 1, `Glass observer marker must occur once: ${marker}`)
-  return source.replace(marker, replacement)
-}
-const panelView = 'panels.map(({label, group, half, params, blobs, rects, ripples, glows}) => ({label, group, half, params, blobs, rects, ripples, glows}))'
+const patches = sourcePatchPlugin('glass-effects-observer', sourcePatches, () => ({ completeDrawModule }))
 const observer = {
-  name: 'glass-effects-observer',
-  enforce: 'pre',
+  ...patches,
   transform(source, id) {
-    // The blit owns tone mapping, so renderer.toneMapping no longer reaches
-    // it. The fixture's exact tint and ripple contrast are measured without
-    // tone mapping, as they were when the blit read the renderer's setting.
-    if (id.split('?')[0] === blitOwner) {
-      blitTransformed = true
-      return once(source, 'toneMapping(THREE.NeutralToneMapping, 1,',
-        'toneMapping(globalThis.__glassEffects ? THREE.NoToneMapping : THREE.NeutralToneMapping, 1,')
-    }
-    if (id.split('?')[0] !== owner) return null
-    transformed = true
-    source = `import {isCompleteDraw as __glassEffectsIsCompleteDraw} from ${JSON.stringify(completeDrawModule)};\n` + source
-    source = once(source, '    const now = clock.elapsedTime', `    globalThis.__glassEffects?.beforeFrame({gl, scene, camera, THREE, panels: ${panelView}})
-    const now = globalThis.__glassEffects?.active ? globalThis.__glassEffects.time : clock.elapsedTime`)
-    source = once(source, '      u.time.value = restClock ? restClock.time() : now',
-      '      u.time.value = globalThis.__glassEffects?.active ? now : restClock ? restClock.time() : now')
-    source = once(source, '    panels.sort((a, b) => a.depth - b.depth)', `    panels.sort((a, b) => globalThis.__glassEffects?.wrongSort
-      ? b.group.current!.getWorldPosition(new THREE.Vector3()).distanceToSquared(camera.position) - a.group.current!.getWorldPosition(new THREE.Vector3()).distanceToSquared(camera.position)
-      : a.depth - b.depth)`)
-    source = once(source, '    for (const p of presentedPanels) {', `    globalThis.__glassEffects?.afterFrame({gl, scene, camera, THREE, isCompleteDraw: () => __glassEffectsIsCompleteDraw(gl), invalidate, panels: ${panelView}})
-    for (const p of presentedPanels) {`)
-    return source
+    const patched = patches.transform(source, id)
+    if (patched === null) return null
+    if (id.split('?')[0].endsWith('/glassSdfNodes.ts')) blitTransformed = true
+    else transformed = true
+    return patched
   },
 }
 

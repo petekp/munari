@@ -12,20 +12,14 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { requireChrome } from '../findChrome.mjs'
-
-function replaceOnce(source, from, to) {
-  assert.equal(source.split(from).length, 2, `Browser probe injection changed: ${from}`)
-  return source.replace(from, to)
-}
+import { applySourcePatches, patchesForFile } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 
 const scenes = {
   postcard: {
     target: '[data-api-live] .postcard-card',
     trigger: '[data-api-live] .postcard-msg button',
     canvas: 'canvas[data-api-capture-consumer]',
-    module: 'PostcardStamp.tsx',
-    visibility: 'element.visible = !!active.current?.visible;',
-    patchedVisibility: 'element.visible = !!active.current?.visible && window.handoff.draw;',
     changed: () => !!document.querySelector('[data-api-live] .postcard-postmark'),
     done: 1000,
   },
@@ -145,34 +139,15 @@ async function handoff(browser, scene, engine, fault) {
     await page.setRequestInterception(true)
     page.on('request', async request => {
       const pathname = new URL(request.url()).pathname
-      const shared = pathname.endsWith('/captureTransitionEffect.ts')
-      const upload = staleGpu && shared
-      if (!shared && !upload && !pathname.endsWith(`/${target.module}`)) {
+      const servedFile = pathname.startsWith('/@fs/') ? pathname.slice('/@fs'.length) : path.join(ROOT, 'apps', 'lab', pathname)
+      if (patchesForFile(sourcePatches, servedFile).length === 0) {
         await request.continue()
         return
       }
       try {
         const response = await fetch(request.url())
         assert(response.ok)
-        let body = await response.text()
-        if (upload) {
-          body = replaceOnce(body, 'renderer.initTexture(texture);', 'window.holdUpload(renderer, texture); renderer.initTexture(texture);')
-          if (fault) body = replaceOnce(body, 'return uploaded;', `return uploaded || window.handoff.requested === ${JSON.stringify(fault)};`)
-        }
-        if (shared) {
-          body = replaceOnce(body, 'gl.domElement.dataset.apiCaptureConsumer = "";', 'gl.domElement.dataset.apiCaptureConsumer = ""; window.handoff.gl = gl; window.handoff.invalidate = invalidate;')
-          body = replaceOnce(body, 'pending.current = current;', 'pending.current = current; window.handoff.requested = phase;')
-          body = replaceOnce(body, 'if (status.status === "error" || status.status === "unsupported") {', 'if (status.status === "error" || status.status === "unsupported") { window.handoff.failure = status;')
-          body = replaceOnce(body, 'if (!matches) return;', 'window.handoff.last = [status.status, frame && [frame.width, frame.height], source.size]; if (!matches) return;')
-          body = replaceOnce(body, 'current.job.run.copy(frame, incoming ? "after" : "before");',
-            'current.job.run.copy(frame, incoming ? "after" : "before"); window.handoff.copies.push(incoming ? "after" : "before");')
-          body = replaceOnce(body, 'current.phase = "present-before";',
-            `current.phase = "present-before"; ${fault && !staleGpu ? 'presented();' : ''}`)
-          body = replaceOnce(body, 'const presented = () => {',
-            'const presented = () => { if (window.handoff.draw) window.handoff.draws++;')
-        } else {
-          body = replaceOnce(body, target.visibility, target.patchedVisibility)
-        }
+        const body = applySourcePatches(sourcePatches, servedFile, await response.text(), { staleGpu, fault })
         await request.respond({ contentType: 'text/javascript', body })
       } catch (error) {
         errors.push(String(error))
