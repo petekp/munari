@@ -166,6 +166,7 @@ async function handoff(browser, scene, engine, fault) {
           body = replaceOnce(body, 'gl.domElement.dataset.apiCaptureConsumer = "";', 'gl.domElement.dataset.apiCaptureConsumer = ""; window.handoff.gl = gl; window.handoff.invalidate = invalidate;')
           body = replaceOnce(body, 'pending.current = current;', 'pending.current = current; window.handoff.requested = phase;')
           body = replaceOnce(body, 'if (status.status === "error" || status.status === "unsupported") {', 'if (status.status === "error" || status.status === "unsupported") { window.handoff.failure = status;')
+          body = replaceOnce(body, 'if (!samePaint ||', 'window.handoff.rd = (window.handoff.rd || 0) + 1; window.handoff.sp = [samePaint, paint && [paint.frame.sourceId, paint.frame.generation], [frame.sourceId, frame.generation], current.connection.drawTrailsPaint(), current.settledSourceId, frame.texture.source.dataReady]; if (!samePaint ||')
           body = replaceOnce(body, 'if (!matches) return;', 'window.handoff.last = [status.status, frame && [frame.width, frame.height], source.size]; if (!matches) return;')
           body = replaceOnce(body, 'current.job.run.copy(frame, incoming ? "after" : "before");',
             'current.job.run.copy(frame, incoming ? "after" : "before"); window.handoff.copies.push(incoming ? "after" : "before");')
@@ -260,7 +261,7 @@ async function handoff(browser, scene, engine, fault) {
       await page.evaluate(() => { window.handoff.blocked = null })
     }
     try { await page.waitForFunction(() => window.handoff.copies.includes('before'), { timeout: 4000 }) } catch (e) {
-      console.error('DIAG2', JSON.stringify(await page.evaluate(() => ({ h: { failure: window.handoff.failure, last: window.handoff.last, requested: window.handoff.requested, copies: window.handoff.copies, draws: window.handoff.draws, canvasDraws: window.handoff.canvasDraws, lastDrawComplete: window.handoff.lastDrawComplete }, dei: 'drawElementImage' in CanvasRenderingContext2D.prototype, layoutsubtree: 'layoutSubtree' in HTMLCanvasElement.prototype, engine: window.__munari.engine() }))), 'ALLMSG', JSON.stringify(allMessages.slice(-30))); throw e }
+      console.error('DIAG2', JSON.stringify(await page.evaluate(() => ({ h: { failure: window.handoff.failure, last: window.handoff.last, requested: window.handoff.requested, rd: window.handoff.rd, sp: window.handoff.sp, copies: window.handoff.copies, draws: window.handoff.draws, canvasDraws: window.handoff.canvasDraws, lastDrawComplete: window.handoff.lastDrawComplete }, dei: 'drawElementImage' in CanvasRenderingContext2D.prototype, layoutsubtree: 'layoutSubtree' in HTMLCanvasElement.prototype, engine: window.__munari.engine() }))), 'ALLMSG', JSON.stringify(allMessages.slice(-30))); throw e }
     await settle(page)
     if (!staleGpu) {
       const blocked = await page.screenshot()
