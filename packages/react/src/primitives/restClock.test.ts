@@ -55,7 +55,7 @@ describe('a rest clock', () => {
     stop()
   })
 
-  it('reports active until the rate reaches 0, then tells its subscribers', () => {
+  it('reports active until the rate reaches 0, then tells its subscribers and keeps no timer', () => {
     const clock = createRestClock({ restAfter: 5000, fadeOut: 1000 })
     const seen: boolean[] = []
     const stop = clock.subscribe(() => seen.push(clock.active()))
@@ -64,6 +64,10 @@ describe('a rest clock', () => {
     vi.advanceTimersByTime(1)
     expect(clock.active()).toBe(false)
     expect(seen).toEqual([true, false])
+    expect(vi.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(600_000)
+    expect(seen).toEqual([true, false])
+    expect(vi.getTimerCount()).toBe(0)
     move()
     expect(clock.active()).toBe(true)
     expect(seen).toEqual([true, false, true])
@@ -137,6 +141,7 @@ describe('a rest clock', () => {
     const clock = createRestClock({ restAfter: 1000, fadeOut: 0 })
     const stop = clock.subscribe(() => {})
     stop()
+    expect(vi.getTimerCount()).toBe(0)
     vi.advanceTimersByTime(2000)
     move()
     expect(clock.active()).toBe(false)

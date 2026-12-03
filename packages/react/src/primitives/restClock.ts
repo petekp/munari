@@ -118,13 +118,17 @@ export function createRestClock(options: RestClockOptions = {}): RestClock {
     for (const listener of listeners) listener()
   }
 
+  // The timer fires once, when the rate reaches 0. A clock already at rest
+  // has nothing to time.
   const armTimer = () => {
-    if (timer !== null || !plan || !Number.isFinite(restsAt(plan))) return
+    if (timer !== null || !plan) return
+    const untilRest = restsAt(plan) - performance.now()
+    if (!Number.isFinite(untilRest) || untilRest <= 0) return
     timer = setTimeout(() => {
       timer = null
       armTimer()
       notify()
-    }, Math.max(0, restsAt(plan) - performance.now()))
+    }, untilRest)
   }
 
   const replan = (now: number, rate: number, held: boolean) => {
