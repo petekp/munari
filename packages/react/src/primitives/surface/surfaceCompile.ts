@@ -74,7 +74,7 @@ import * as THREE from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { surfaceBelongsToScene } from './surfaceFrame'
 import { passMaterials, type Drawable, drawableOf, startBuild, settle, crossings, flagsKey } from './surfaceCompileBuild'
-import { pipelineKey, sharedKey, sceneKey, objectStateKey } from './surfacePipelineKey'
+import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
 import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, standIn, rerecordBundles, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene, type SceneState } from './surfaceHold'
 
@@ -117,7 +117,8 @@ export interface SurfaceCompiler {
 // The presenter can mirror or change material before the builds finish, and
 // a record keyed by its state at adoption would claim pipelines nobody built.
 type BuiltFor = { readonly scene: SceneState; readonly key: string; readonly objectStateKey: string }
-type CompilationRecord = { readonly material: THREE.Material; readonly materials: THREE.Material[]; adopted: boolean; built: BuiltFor | null }
+// `materialKey` is read with the clones (materialPipelineKey says why).
+type CompilationRecord = { readonly materialKey: string; readonly materials: THREE.Material[]; adopted: boolean; built: BuiltFor | null }
 const compilationMaterials = new WeakMap<SurfaceCompilation, CompilationRecord>()
 
 export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () => void): SurfaceCompiler {
@@ -258,7 +259,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
   return {
     compile(mesh, material) {
       const materials = passMaterials(material)
-      const owned: CompilationRecord = { material, materials, adopted: false, built: null }
+      const owned: CompilationRecord = { materialKey: materialPipelineKey(mesh, material, true), materials, adopted: false, built: null }
       let released = false
       let queued: QueuedCompilation | null = null
       const ready = new Promise<void>((resolve) => {
@@ -290,8 +291,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
         if (!surfaceBelongsToScene(entry.mesh, scene)) continue
         queue.delete(entry)
         const state = stateOf(scene)
-        const { material } = entry.owned
-        entry.owned.built = { scene: state, key: pipelineKey(entry.mesh, material, state.signature, true), objectStateKey: objectStateKey(entry.mesh) }
+        entry.owned.built = { scene: state, key: withObjectAndScene(entry.owned.materialKey, entry.mesh, state.signature), objectStateKey: objectStateKey(entry.mesh) }
         build(scene, camera, entry.mesh, entry.materials, state.signature, entry.resolve)
       }
     },

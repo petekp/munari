@@ -63,6 +63,22 @@ describe('a presenter compilation', () => {
     expect(presenter.material).toBe(material)
   })
 
+  it('holds a presenter whose pipeline state changed without a version bump between compile and start', async () => {
+    const compiler = createSurfaceCompiler(stubRenderer([]), () => {})
+    const { scene, presenter, camera } = presenterInScene()
+    const material = presenter.material
+    const compilation = compiler.compile(presenter, material)
+    material.side = THREE.DoubleSide
+    compiler.start(scene, camera)
+    await finish(compiler, compilation, scene, camera)
+    compiler.adopt(presenter, compilation)
+    const restore = compiler.hold(scene, camera)
+    const drawnWith = presenter.material
+    restore()
+    expect(drawnWith).not.toBe(material)
+    expect(drawnWith.side).toBe(THREE.FrontSide)
+  })
+
   it('draws an adopted presenter whose state is unchanged with its own material', async () => {
     const compiler = createSurfaceCompiler(stubRenderer([]), () => {})
     const { scene, presenter, camera } = presenterInScene()

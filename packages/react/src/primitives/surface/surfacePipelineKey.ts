@@ -198,7 +198,26 @@ function identityKey(object: THREE.Object3D): string {
  * left out: its look builds every variant it draws with.
  */
 export function pipelineKey(object: THREE.Object3D, material: THREE.Material, scene: string, presenter: boolean): string {
-  return material.uuid + material.version + sharedKey(object, material, scene, presenter)
+  return withObjectAndScene(materialPipelineKey(object, material, presenter), object, scene)
+}
+
+/**
+ * The part of `pipelineKey` that `material` sets. A build that clones the
+ * material reads this part when it makes the clones, because a pipeline-state
+ * field can change on the material afterwards without a version bump.
+ */
+export function materialPipelineKey(object: THREE.Object3D, material: THREE.Material, presenter: boolean): string {
+  return material.uuid + material.version + materialSharedKey(object, material, presenter)
+}
+
+/** `pipelineKey` from its material part and the object and scene as they are now. */
+export function withObjectAndScene(materialPart: string, object: THREE.Object3D, scene: string): string {
+  return materialPart + '|' + objectStateKey(object) + '|' + scene
+}
+
+function materialSharedKey(object: THREE.Object3D, material: THREE.Material, presenter: boolean): string {
+  const key = materialKey(material) + pipelineStateKey(material) + topologyKey(object, material)
+  return presenter ? key : key + flagsKey(material)
 }
 
 /**
@@ -208,9 +227,7 @@ export function pipelineKey(object: THREE.Object3D, material: THREE.Material, sc
  * their builds by their own identity, so they share nothing.
  */
 export function sharedKey(object: THREE.Object3D, material: THREE.Material, scene: string, presenter: boolean): string {
-  let key = materialKey(material) + pipelineStateKey(material) + topologyKey(object, material)
-  if (!presenter) key += flagsKey(material)
-  return key + '|' + objectStateKey(object) + '|' + scene
+  return withObjectAndScene(materialSharedKey(object, material, presenter), object, scene)
 }
 
 /**
