@@ -9,22 +9,25 @@ export function observePostcardRenderer(code,id) {
 }
 
 // A WebGPU canvas is readable only in the task that drew it (canvasPixels.ts).
-// window.__postcardPng(read) requests a frame and, as that draw returns, copies
-// the canvas and calls `read`, so both describe the same frame.
+// window.__postcardPng(read) requests frames until one holds nothing back
+// (completeDraw.ts) and, as that draw returns, copies the canvas and calls
+// `read`, so both describe the same complete frame.
 export async function installPostcardCapture(page) {
   await page.waitForFunction(()=>Boolean(window.__postcardState))
-  await page.evaluate(async url=>{
+  await page.evaluate(async (url,completeDrawUrl)=>{
     const {afterEachRender}=await import(url)
+    const {isCompleteDraw}=await import(completeDrawUrl)
     const state=window.__postcardState
     window.__postcardPng=(read=()=>null)=>new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{undo();reject(new Error('The postcard canvas did not draw'))},5000)
       const undo=afterEachRender(state.gl,()=>{
         if(state.gl.getRenderTarget()!==null)return
+        if(!isCompleteDraw(state.gl)){state.invalidate();return}
         clearTimeout(timer);undo();resolve({png:state.gl.domElement.toDataURL(),read:read()})
       })
       state.invalidate()
     })
-  },'/@fs'+path.resolve(import.meta.dirname,'../canvasPixels.ts'))
+  },'/@fs'+path.resolve(import.meta.dirname,'../canvasPixels.ts'),'/@fs'+path.resolve(import.meta.dirname,'../completeDraw.ts'))
 }
 
 export async function installPaperReader(page) {

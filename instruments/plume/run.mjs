@@ -24,6 +24,7 @@ import { defaultPlumeEffects, PLUME_GROUPS, plumeTuning } from '../../apps/lab/s
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { copiesMatch, readPlainLayout } from './plainLayout.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { installReader } from './canvasReader.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const chromePath = findChrome()
@@ -319,69 +320,6 @@ async function waitForGone(page) {
   }, { timeout: plumeTuning.holdMs + plumeTuning.durationMs + 5_000 })
 }
 
-// In the page: draws one frame and copies the canvas's stored bytes in the
-// same task. A WebGPU canvas texture is replaced once the browser presents,
-// and a deferred read after the compositor has cleared it is not particle
-// evidence. Returns the wait for premultiplied RGBA, rows from the bottom, as
-// readPixels returns them. Draws captured back to back share one particle
-// clock, because the frame loop cannot run between them.
-async function installCanvasReader(pixelsUrl) {
-  window.__plumeGpuErrors ??= (await import(pixelsUrl)).gpuErrors(window.__r3f.gl)
-  const readWebGL = (gl, width, height) => {
-    const pixels = new Uint8Array(width * height * 4)
-    const bound = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
-    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, bound)
-    if (gl.isContextLost()) throw new Error('plume framebuffer read failed')
-    return async () => pixels
-  }
-  const readWebGPU = (device, texture, width, height) => {
-    if (texture.width !== width || texture.height !== height) throw new Error('plume canvas texture does not match the canvas')
-    if (texture.format !== 'bgra8unorm' && texture.format !== 'rgba8unorm') throw new Error(`unread canvas format ${texture.format}`)
-    const stride = Math.ceil(width * 4 / 256) * 256
-    const buffer = device.createBuffer({ size: stride * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ })
-    const encoder = device.createCommandEncoder()
-    encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: stride }, [width, height])
-    device.queue.submit([encoder.finish()])
-    const [red, blue] = texture.format === 'bgra8unorm' ? [2, 0] : [0, 2]
-    return async () => {
-      await buffer.mapAsync(GPUMapMode.READ)
-      const rows = new Uint8Array(buffer.getMappedRange())
-      const pixels = new Uint8Array(width * height * 4)
-      for (let row = 0; row < height; row++) {
-        const from = (height - 1 - row) * stride
-        for (let x = 0; x < width; x++) {
-          const source = from + x * 4
-          const destination = (row * width + x) * 4
-          pixels[destination] = rows[source + red]
-          pixels[destination + 1] = rows[source + 1]
-          pixels[destination + 2] = rows[source + blue]
-          pixels[destination + 3] = rows[source + 3]
-        }
-      }
-      buffer.unmap()
-      buffer.destroy()
-      return pixels
-    }
-  }
-  window.__plumeDraw = (renderer, scene, camera) => {
-    renderer.setRenderTarget(null)
-    renderer.render(scene, camera)
-    const { width, height } = renderer.domElement
-    return renderer.backend.isWebGPUBackend
-      ? readWebGPU(renderer.backend.device, renderer.getContext().getCurrentTexture(), width, height)
-      : readWebGL(renderer.getContext(), width, height)
-  }
-}
-
-// Installed as soon as the cloud exists: WebGPU errors are events, so a
-// counter made later would miss the startup and layout draws, which the
-// WebGL error flag kept until the first read.
-function installReader(page) {
-  return page.evaluate(installCanvasReader, '/@fs' + path.join(repoRoot, 'instruments', 'canvasPixels.ts'))
-}
-
 async function sampleFlight(page, age, name, isolate = false) {
   await installReader(page)
   const sample = await page.evaluate(async ({ age, isolate, image }) => {
@@ -409,6 +347,7 @@ async function sampleFlight(page, age, name, isolate = false) {
     })
 
     const renderer = state.gl
+    await window.__plumeDrawUntilComplete(renderer, state.scene, state.camera)
     const width = renderer.domElement.width
     const height = renderer.domElement.height
     if (width <= 0 || height <= 0) throw new Error('unreadable plume framebuffer')

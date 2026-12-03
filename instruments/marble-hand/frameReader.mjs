@@ -10,8 +10,9 @@ const completeDrawUrl = '/@fs' + fileURLToPath(new URL('../completeDraw.ts', imp
 // SurfaceCanvas has then drawn through its pipeline and closed its frame
 // tail, and the canvas is readable in this task on both backends. The
 // overlay draws on demand, so a reader that waits for a frame requests one.
-// `next` skips a frame that held an object back while its pipelines built,
-// such as the first frame after a material swap (completeDraw.ts).
+// `onCompleteDraw` and `next` skip a frame that held an object back while its
+// pipelines built, such as the first frame after a material swap, and request
+// another (completeDraw.ts).
 export function installFrameReader(page) {
   return page.evaluate(async (pixelsUrl, completeDrawUrl) => {
     if (window.__marbleFrames) return
@@ -44,6 +45,13 @@ export function installFrameReader(page) {
         if (width <= 0 || height <= 0 || errors() !== 0) throw new Error('unreadable overlay canvas')
         return { width, height, pixels: readCanvasRect(canvas, 0, 0, width, height) }
       },
+      // Calls `listener` after each frame that held nothing back.
+      onCompleteDraw(listener) {
+        return this.listen(() => {
+          if (isCompleteDraw(renderer)) listener()
+          else window.__r3f.invalidate()
+        })
+      },
       // The next completed frame's pixels, read in the task that drew them.
       next(label) {
         return new Promise((resolve, reject) => {
@@ -52,11 +60,7 @@ export function installFrameReader(page) {
             stop()
             reject(new Error(`no canvas draw for ${label}`))
           }, 5_000)
-          const stop = this.listen(() => {
-            if (!isCompleteDraw(renderer)) {
-              window.__r3f.invalidate()
-              return
-            }
+          const stop = this.onCompleteDraw(() => {
             stop()
             clearTimeout(timer)
             try {
