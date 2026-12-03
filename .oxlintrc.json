@@ -4,7 +4,8 @@
   "jsPlugins": [
     { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
     { "name": "no-tautological-absence", "specifier": "./tools/oxlint/no-tautological-absence/index.mjs" },
-    { "name": "instrument-capture", "specifier": "./tools/oxlint/instrument-capture/index.ts" }
+    { "name": "instrument-capture", "specifier": "./tools/oxlint/instrument-capture/index.ts" },
+    { "name": "r3f", "specifier": "./tools/oxlint/r3f/index.ts" }
   ],
   "categories": {
     "correctness": "warn"
@@ -43,6 +44,12 @@
   },
   "overrides": [
     {
+      "files": ["packages/**"],
+      "rules": {
+        "r3f/no-global-invalidate": "error"
+      }
+    },
+    {
       "files": ["**/tests/**", "**/__tests__/**/*", "**/*.test.*", "**/*.spec.*"],
       "rules": {
         "eslint/no-restricted-imports": "off",
@@ -70,6 +77,7 @@
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
     "tools/oxlint/instrument-capture/**",
-    "tools/oxlint/no-tautological-absence/**"
+    "tools/oxlint/no-tautological-absence/**",
+    "tools/oxlint/r3f/**"
   ]
 }

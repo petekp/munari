@@ -1,6 +1,6 @@
 // Confirmed contracts of tools/oxlint custom plugins (anti-slop and no-tautological-absence).
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -36,6 +36,72 @@ function lintSnippet(filename: string, source: string): OxlintDiagnostic[] {
     rmSync(dir, { recursive: true, force: true })
   }
 }
+
+interface OxlintJsPlugin {
+  readonly name: string
+  readonly specifier: string
+}
+
+function lintSnippetAt(relativePath: string, source: string): OxlintDiagnostic[] {
+  const dir = mkdtempSync(path.join(tmpdir(), 'munari-oxlint-scope-'))
+  // SAFETY: .oxlintrc.json is the repo's own config; only jsPlugins is read here.
+  const config = JSON.parse(readFileSync(oxlintConfig, 'utf8')) as { jsPlugins: OxlintJsPlugin[] }
+  config.jsPlugins = config.jsPlugins.map((plugin) => ({ ...plugin, specifier: path.join(repoRoot, plugin.specifier) }))
+  writeFileSync(path.join(dir, '.oxlintrc.json'), JSON.stringify(config))
+  const file = path.join(dir, relativePath)
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, source)
+  try {
+    const result = spawnSync(oxlintBin, ['-c', path.join(dir, '.oxlintrc.json'), '--format=json', file], {
+      cwd: dir,
+      encoding: 'utf8',
+    })
+    if (result.error) throw result.error
+    // SAFETY: oxlint --format=json emits an object with a `diagnostics` array on stdout.
+    const parsed = JSON.parse(result.stdout) as { diagnostics: OxlintDiagnostic[] }
+    return parsed.diagnostics
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+describe('r3f no-global-invalidate (confirmed contracts)', () => {
+  const globalImports = [
+    'import { invalidate } from "@react-three/fiber"\nexport const flush = invalidate',
+    'import { invalidate as flush } from "@react-three/fiber"\nexport const call = flush',
+    'export { invalidate } from "@react-three/fiber"',
+    'import * as fiber from "@react-three/fiber"\nexport const call = () => fiber.invalidate()',
+    'import * as fiber from "@react-three/fiber"\nexport const call = () => fiber["invalidate"]()',
+    'import * as fiber from "@react-three/fiber"\nexport const { invalidate: flush } = fiber',
+  ]
+
+  it.each(globalImports)('rejects the global invalidate in packages/: %s', (source) => {
+    const codes = lintSnippetAt('packages/react/src/sample.ts', source).map((d) => d.code)
+    expect(codes).toEqual(['r3f(no-global-invalidate)'])
+  })
+
+  it('accepts the store-bound invalidate, type-only imports and a shadowed namespace name', () => {
+    const diagnostics = lintSnippetAt(
+      'packages/react/src/sample.ts',
+      [
+        'import * as fiber from "@react-three/fiber"',
+        'import { useThree, type RootState } from "@react-three/fiber"',
+        'export const select = (state: RootState) => state.invalidate',
+        'export const useInvalidate = () => useThree((s) => s.invalidate)',
+        'export const shadowed = (fiber: { invalidate: () => void }) => fiber.invalidate()',
+        'export const root = fiber.createRoot',
+      ].join('\n'),
+    )
+    expect(diagnostics).toEqual([])
+  })
+
+  it('leaves apps, registry and instruments alone', () => {
+    const source = 'import { invalidate } from "@react-three/fiber"\nexport const flush = invalidate'
+    for (const file of ['apps/lab/src/sample.ts', 'registry/sample/sample.ts', 'instruments/sample/sample.ts']) {
+      expect(lintSnippetAt(file, source)).toEqual([])
+    }
+  })
+})
 
 describe('anti-slop plugin (confirmed contracts)', () => {
   it('enforces SAFETY comments on non-const assertions while allowing const assertions', () => {
