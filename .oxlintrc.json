@@ -31,6 +31,7 @@
     "no-tautological-absence/no-tautological-absence": "error",
     "instrument-capture/no-clipped-screenshot-beyond-viewport": "error",
     "instrument-capture/no-floating-browser-promise": "error",
+    "instrument-capture/no-frame-count-capture": "error",
     "instrument-capture/no-held-browser-promise-across-await": "error",
     "eslint/no-warning-comments": ["error", { "terms": ["TODO", "FIXME", "HACK"], "location": "anywhere" }],
     "eslint/no-unused-vars": ["error", { "args": "after-used", "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "ignoreRestSiblings": true }],

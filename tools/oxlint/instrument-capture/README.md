@@ -37,3 +37,20 @@ is in `ignorePatterns` and is typechecked by `tools/tsconfig.json`.
   `.catch(...)` or a two-argument `.then`. It has the same fault as the held
   promise: closing the browser rejects it, and node exits on the rejection before
   the real error is logged. Add `await`, or end the chain with `.catch`.
+- **`no-frame-count-capture`**: a canvas read keyed only to a frame count. A
+  SurfaceCanvas draws an object with nothing while its pipelines build
+  (decisions.md #81), so a read a fixed number of frames after a change can see
+  an incomplete draw. gate:glass-effects read a transparent canvas in 6 of 8 runs
+  this way (e0173831). The rule reports two shapes. The first is a comparison of a
+  name ending in `frames` that gates a function which reads the canvas
+  (`readCanvasRect`, `snapshotCanvas`, `readPixels`, `getImageData`,
+  `toDataURL`, `toBlob`) and never calls `isCompleteDraw` or
+  `drawUntilComplete`. The second is a `waitFor*` predicate that compares such a
+  name with an earlier count plus a number, as in `frames > start + 2`. Skip
+  draws for which `isCompleteDraw(renderer)` from `instruments/completeDraw.ts`
+  returns false, or draw with its `drawUntilComplete` and read right after. Count
+  only complete draws and name the counter for them, as in `completeDraws`. The
+  rule matches names, not types. It does not check singular names such as
+  `firstFrame`, which are indexes, nor absolute thresholds such as
+  `frames >= 120`, nor reads timed by sleeps, chained `requestAnimationFrame`
+  calls or code built inside template strings.
