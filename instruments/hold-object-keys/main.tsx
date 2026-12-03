@@ -143,6 +143,7 @@ function Probe() {
 }
 
 function change(object: THREE.Object3D) {
+  if (mode === 'mirror' || mode === 'geometry') object.visible = false
   if (mode === 'mirror' && object instanceof THREE.Mesh) object.scale.x = -1
   // A color attribute under a material with vertexColors changes the
   // shaders, not only the node build. three rebuilds an object's node build
