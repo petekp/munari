@@ -8,7 +8,8 @@ import path from 'node:path'
 import {cpus, loadavg, tmpdir} from 'node:os'
 import {build, preview} from 'vite'
 import puppeteer from 'puppeteer-core'
-import {replaceSource} from '../light/replaceSource.mjs'
+import {sourcePatchPlugin} from '../sourcePatches.mjs'
+import {sourcePatches} from './sourcePatches.mjs'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { requireChrome } from '../findChrome.mjs'
@@ -28,61 +29,18 @@ function requireHeadroom() {
 }
 requireHeadroom()
 await mkdir(output, {recursive: true})
-const helper = `
-function profileMark(name,extra={}){(window.__lightProfile??=[]).push({name,time:performance.timeOrigin+performance.now(),...extra})}
-const profileSeen=new Set();
-function profileWork(name,run){const start=performance.now();try{return run()}finally{profileMark(name,{duration:performance.now()-start})}}
-function profileCall(name,run){if(profileSeen.has(name))return run();profileSeen.add(name);return profileWork(name,run)}
-`
 function observer(useBaseline = false) {
-  return {name: 'readiness-cost-observer', enforce: 'pre',
+  const patch = sourcePatchPlugin('readiness-cost-observer', sourcePatches)
+  return {name: patch.name, enforce: 'pre',
     transformIndexHtml: {order: 'pre', handler(html) { return useBaseline && baseline ? readFileSync(path.join(baseline, 'index.html'), 'utf8') : html }},
     transform(code, id) {
     if (useBaseline && baseline && id.includes('/src/scenes/light/') && !id.includes('?')) {
       const file = path.join(baseline, 'light', path.basename(id))
       code = readFileSync(file, 'utf8')
     }
-    if (id.endsWith('/LightLamp.tsx')) {
-      for (const [label, expression] of [
-        ['shadow-renderer', 'new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true })'],
-        ['bulb-renderer', 'new WebGPURenderer({ canvas, antialias: true, alpha: true, depth: true })'],
-        ['headline-setup', [
-          'createHeadlineTreatments(title.current,pass.mesh.material,redraw,page,headlineLost)',
-          'createHeadlineTreatments(title.current,pass.mesh.material,redraw,page)',
-        ].find(call => code.includes(call)) ?? 'createHeadlineTreatments(title.current,pass.mesh.material,redraw)'],
-        ['environment', 'pmrem.fromScene(new RoomEnvironment(), 0.04).texture'],
-        ['shadow-first-draw', 'display.render(pass.scene, pass.camera, pass.paper)'],
-        ['bulb-first-draw', 'state.bulb.pipeline.render(state.bulb.scene, state.bulb.camera)'],
-      ]) code = replaceSource(code, expression, `profileCall('${label}',()=>${expression})`)
-      // Constructing a WebGPURenderer acquires no device; init() does, asynchronously.
-      const shadowNext = code.includes('setDegraded(false)\n        pass.paper = createPaperLighting(') ? 'setDegraded(false)\n        pass.paper = createPaperLighting(' : 'pass.paper = createPaperLighting('
-      for (const [label, next] of [['shadow-init', shadowNext], ['bulb-init', 'const pmrem = new PMREMGenerator(renderer)']]) {
-        const resolved = `      () => {\n        if (cancelled) return\n        ${next}`
-        code = replaceSource(code, `    const init = renderer.init()\n    void init.then(\n${resolved}`,
-          `    const profileInitStart = performance.now()\n    const init = renderer.init()\n    void init.then(\n      () => {\n        profileMark('${label}',{duration:performance.now()-profileInitStart})\n        if (cancelled) return\n        ${next}`)
-      }
-      const inkCall = code.includes('buildInkMask(inner, lines, previous?.mask)') ? 'buildInkMask(inner, lines, previous?.mask)' : 'buildInkMask(inner, lines)'
-      code = replaceSource(code, inkCall, `profileWork('headline-mask',()=>${inkCall})`)
-      code = replaceSource(code, '      worker.onmessage = (event: MessageEvent<ReliefReply>) => {', "      worker.onmessage = (event: MessageEvent<ReliefReply>) => {\nprofileMark('worker-received',{worker:event.data.__profile});")
-      code = replaceSource(code, '        worker.postMessage(request)', "        profileMark('worker-request',{size:[plan.width,plan.height],boxes:plan.boxes.length});worker.postMessage(request)")
-      code = replaceSource(code, "        reportReady('enhanced')", "        profileMark('composition-ready');reportReady('enhanced')")
-    } else if (id.endsWith('/lightHeadlineTreatments.ts')) {
-      code = replaceSource(code, 'pipeline.render(scene,camera)', "profileCall('headline-first-draw',()=>pipeline.render(scene,camera))")
-      code = replaceSource(code, '  const init=renderer.init()\n  void init.then(()=>{if(alive){', "  const profileInitStart=performance.now()\n  const init=renderer.init()\n  void init.then(()=>{profileMark('headline-init',{duration:performance.now()-profileInitStart});if(alive){")
-    } else if (id.endsWith('/lightReliefWorker.ts')) {
-      code = replaceSource(code, '  const mask = paintRelief(plan, offscreenPainter)', '  const start=performance.now();const mask = paintRelief(plan, offscreenPainter)')
-      return replaceSource(code, '  const reply: ReliefReply = { id, mask }', '  const reply: ReliefReply = { id, mask, __profile:{start:performance.timeOrigin+start,duration:performance.now()-start} }')
-    } else if (id.endsWith('/lightOpening.ts')) {
-      code = replaceSource(code, "    void document.fonts.ready.then(() => { if (alive) setPhase('graphics') })", "    profileMark('fonts-wait');void document.fonts.ready.then(() => { if(alive){profileMark('fonts-ready');setPhase('graphics')} })")
-    } else if (id.endsWith('/lightLampBackdrop.ts')) {
-      code = replaceSource(code, 'copyViewport(page,width,height)', "profileCall('backdrop-clone',()=>copyViewport(page,width,height))")
-      code = replaceSource(code, '          waitingPaint=false', "          profileMark('backdrop-paint');waitingPaint=false")
-    } else if (id.endsWith('/components/siteOpening.ts')) {
-      code = replaceSource(code, 'export function announcePageReady() {', "export function announcePageReady() {\nprofileMark('page-ready');")
-    } else if (id.endsWith('/src/main.tsx')) {
-      code = replaceSource(code, "createRoot(document.getElementById('root')!).render(", "profileMark('entry-evaluated');createRoot(document.getElementById('root')!).render(")
-    } else return useBaseline ? code : undefined
-    return helper + code
+    const patched = patch.transform(code, id)
+    if (patched === null) return useBaseline ? code : undefined
+    return patched
   }}
 }
 

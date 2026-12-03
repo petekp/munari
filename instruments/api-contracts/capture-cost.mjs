@@ -6,19 +6,22 @@ import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
 import puppeteer from 'puppeteer-core'
-import {replaceSource} from '../light/replaceSource.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { requireChrome } from '../findChrome.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/capture-cost')
 await mkdir(output,{recursive:true})
-const instrumentation={name:'capture-cost-observer',enforce:'pre',transform(source,id){
- if(id.endsWith('/capture.tsx'))return replaceSource(source,'export function useCaptureFrame(handle:CaptureHandle) {','export function useCaptureFrame(handle:CaptureHandle) { window.__captureConsumerRenders=(window.__captureConsumerRenders??0)+1;')
- const name=id.endsWith('/elementCapture.tsx')?'copyElementForCapture':id.endsWith('/surfacePageSnapshot.ts')?'snapshotPageContent':null
- if(!name)return null
- const declaration=`export function ${name}(`,kind=name==='snapshotPageContent'?'snapshot':name
+const patches=sourcePatchPlugin('capture-cost-observer',sourcePatches.filter(patch=>patch.probe==='capture-cost'))
+const measuredCopies={'/elementCapture.tsx':'copyElementForCapture','/surfacePageSnapshot.ts':'snapshotPageContent'}
+const instrumentation={...patches,transform(source,id){
+ const patched=patches.transform(source,id)
+ const suffix=Object.keys(measuredCopies).find(file=>id.split('?')[0].endsWith(file))
+ if(patched===null||suffix===undefined)return patched
+ const name=measuredCopies[suffix],kind=name==='snapshotPageContent'?'snapshot':name
  const renamed=`${name}Measured`
- return replaceSource(source,declaration,`function ${renamed}(`)+`
+ return patched+`
  export function ${name}(...args: Parameters<typeof ${renamed}>) {
    const started=performance.now();
    try{return ${renamed}(...args)} finally {

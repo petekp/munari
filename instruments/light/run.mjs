@@ -2,36 +2,24 @@
 // Light: selection lift, native selection, light drag and keys, light distance.
 // Postcard: hover shadow, a typed scene round trip, and narrow-width resizes.
 import assert from 'node:assert/strict'
-import {replaceSource} from './replaceSource.mjs'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
 import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
-import {observeLightingDraw,measureLightingDraw} from './gpu.mjs'
+import {measureLightingDraw} from './gpu.mjs'
+import {sourcePatchPlugin} from '../sourcePatches.mjs'
+import {fixturePatches,lightingDrawPatches,lightMaterialPatches} from './sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
 
 const output=process.env.LIGHT_PROOF_OUTPUT??path.join(tmpdir(),'munari-light')
 await mkdir(output,{recursive:true})
 const root=path.resolve(import.meta.dirname,'../..')
-// The fixture's observation switches (main.ts): the shader's visibility before
-// tint and exposure, and a control whose emitter is parallel to the page.
-const shaded='vec4(clamp(vec3(shade.mul(float(1).sub(contact)).mul(pool)).mul(tint), 0, 1), 1)'
-const sphericalRay='basis.tangent.mul(local.x).add(basis.bitangent.mul(local.y)).add(basis.direction.mul(local.z))'
-const fixtureObserver={name:'observe-light-shadow-fixture',enforce:'pre',transform(code,id){
-  if(id.endsWith('/lightShadowMaterial.ts'))return replaceSource(code,`    return ${shaded}`,`    return window.__lightObserve.visibility.greaterThan(.5).select(vec4(vec3(visibility), 1), ${shaded})`)
-  if(id.endsWith('/lightPaperNodes.ts'))return replaceSource(code,`  return ${sphericalRay}`,`  return window.__lightObserve.parallel.greaterThan(.5).select(normalize(basis.direction.add(vec3(samplePoint.mul(sqrt(float(1).sub(cosineLimit.mul(cosineLimit)))), 0))), ${sphericalRay})`)
-  return code
-}}
+const fixtureObserver=sourcePatchPlugin('observe-light-shadow-fixture',fixturePatches)
 const fixture=await createServer({configFile:false,root:import.meta.dirname,plugins:[fixtureObserver],cacheDir:path.join(output,'.vite-fixture'),server:{host:'127.0.0.1',port:0,fs:{allow:[root]}},logLevel:'warn'})
-const observer={name:'observe-light',enforce:'pre',transform(code,id){
-  code=observeLightingDraw(code,id)
-  if(!id.endsWith('/lightShadowMaterial.ts'))return code
-  const marker='  material.values.lightHeight.value = lightHeight'
-  return replaceSource(code,marker,'  window.__lightMaterial = material\n'+marker)
-}}
+const observer=sourcePatchPlugin('observe-light',[...lightingDrawPatches,...lightMaterialPatches])
 const lab=await createServer({root:path.join(root,'apps/lab'),configFile:path.join(root,'apps/lab/vite.config.ts'),plugins:[observer],cacheDir:path.join(output,'.vite-lab'),server:{host:'127.0.0.1',port:0},logLevel:'warn'})
 await fixture.listen();await lab.listen()
 const labUrl=scene=>`http://127.0.0.1:${lab.httpServer.address().port}/?scene=${scene}&framed`

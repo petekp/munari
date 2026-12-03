@@ -3,14 +3,11 @@
 // Three's trackTimestamp times each render pass: WebGPU's timestamp-query, or
 // EXT_disjoint_timer_query_webgl2 on the fallback. A sample is the sum of the
 // redraw's passes, so GPU idle time between passes is not included.
-import {replaceSource} from './replaceSource.mjs'
+import {applySourcePatches} from '../sourcePatches.mjs'
+import {lightingDrawPatches} from './sourcePatches.mjs'
 
 export function observeLightingDraw(code,id) {
-  if(!id.endsWith('/LightLamp.tsx'))return code
-  const create='      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true })'
-  const begin='      pass.paper?.update(flyer.read())',end='      const drew = wait.draw(() => shown.render(pass.scene, pass.camera, pass.paper))'
-  code=replaceSource(code,create,'      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true, trackTimestamp: true })\n      window.__lightRenderer = renderer')
-  return replaceSource(replaceSource(code,begin,'      window.__readPaper = flyer.read\n'+begin),end,end+'\n      if (drew) window.__lightGpuEnd?.()')
+  return applySourcePatches(lightingDrawPatches,id,code)??code
 }
 
 export async function measureLightingDraw(page) {

@@ -4,154 +4,41 @@ import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {createServer} from 'vite'
 import puppeteer from 'puppeteer-core'
-import {replaceSource} from '../light/replaceSource.mjs'
+import {sourcePatchPlugin} from '../sourcePatches.mjs'
+import {sourcePatches} from './sourcePatches.mjs'
 import {installSourceReader} from './sourceReader.mjs'
 import { requireChrome } from '../findChrome.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.REGION_OUTPUT??'/tmp/munari-input-regions')
 assert.ok(!process.env.REGION_STORAGE||['cpu','gpu'].includes(process.env.REGION_STORAGE),'REGION_STORAGE: cpu|gpu')
 await mkdir(output,{recursive:true})
-const plugin={name:'region-quality',enforce:'pre',transform(source,id){
- if(id.endsWith('/paint/domTextureSource.ts')) {
-  if(process.env.REGION_GPU_CARRY==='1')source=replaceSource(source,'const kctx = captureContext(scratch)',"const kctx = scratch.getContext('2d')")
-  if(process.env.REGION_STORAGE)source=replaceSource(source,
-   `captureMemory = adapter?.info${source.includes('info?.')?'?':''}.isFallbackAdapter ? 'cpu' : 'gpu'`,
-   `captureMemory = ${JSON.stringify(process.env.REGION_STORAGE)}`)
-  return source
- }
- if(id.endsWith('/controls/Controls.tsx'))return replaceSource(source,'export function ControlsApp() {','function OriginalControlsApp() {')+'\nexport function ControlsApp(){return <div className="controls-page"><ControlBoard /></div>}\n'
- if(id.endsWith('/src/snapdomInputRegions.ts')) {
-  source=replaceSource(source,'  const styles = (element: Element, style: CSSStyleDeclaration) => {',`  const proveStyle = (style: CSSStyleDeclaration, serialized: string) => {
-    if(window.regionProofCheckStyles){
-      const expected=Array.from(style,property=>property+':'+style.getPropertyValue(property)).join(';')
-      window.regionProofStyleIntegrityChecks=(window.regionProofStyleIntegrityChecks??0)+1
-      if(serialized!==expected)(window.regionProofStyleMismatches??=[]).push({serialized,expected})
-    }
-    return serialized
-  }
-  const styles = (element: Element, style: CSSStyleDeclaration) => {`)
-  source=replaceSource(source,'      if (unchanged === count) return previous.serialized',`      if (unchanged === count) {
-        window.regionProofStyleCacheHits=(window.regionProofStyleCacheHits??0)+1
-        return proveStyle(style,previous.serialized)
-      }`)
-  source=replaceSource(source,"    return serialized\n  }\n  const controlState",`    window.regionProofStyleSerializations=(window.regionProofStyleSerializations??0)+1
-    return proveStyle(style,serialized)
-  }
-  const controlState`)
-  if(process.env.REGION_FREEZE_STYLES==='1')source=replaceSource(source,'    let unchanged = 0',`    if(window.regionProofFreezeStyles&&previous&&previous.names.length===count){
-      window.regionProofFrozenStyles=(window.regionProofFrozenStyles??0)+1
-      return previous.serialized
-    }
-    let unchanged = 0`)
-  if(process.env.REGION_IGNORE_INPUT_VERSION==='1')source=replaceSource(source,' && cachedInputVersion === inputVersion','')
-  if(process.env.REGION_REUSE_FAILED_CACHE==='1')source=replaceSource(source,'    cpuStorage ??= context.getContextAttributes().willReadFrequently === true\n    cachedEpoch = -1','    cpuStorage ??= context.getContextAttributes().willReadFrequently === true')
-  if(process.env.REGION_LOCAL_ORIGIN==='1'){
-   source=replaceSource(source,'const bufferWidth = Math.min(state.width, Math.max(1, x + image.width))','const bufferWidth = image.width')
-   source=replaceSource(source,'const bufferHeight = Math.min(state.height, Math.max(1, y + image.height))','const bufferHeight = image.height')
-   source=replaceSource(source,'regionContext.clearRect(x, y, image.width, image.height)','regionContext.clearRect(0, 0, image.width, image.height)')
-   source=replaceSource(source,'regionContext.drawImage(image, x, y, image.width, image.height)','regionContext.drawImage(image, 0, 0, image.width, image.height)')
-   source=replaceSource(source,'context.drawImage(regionCanvas, left, top, width, height, left, top, width, height)','context.drawImage(regionCanvas, left - x, top - y, width, height, left, top, width, height)')
-  }
-  source=replaceSource(source,"    if (!context) throw new Error('munari: input region cache has no 2D context')","    window.regionProofCacheMemory=context?.getContextAttributes().willReadFrequently;\n    if (!context) throw new Error('munari: input region cache has no 2D context')")
-  source=replaceSource(source,'      if (!fullBackground.paint(image, context)) context.drawImage(image, 0, 0, canvas.width, canvas.height)',`      if(window.regionProofDrawFail){window.regionProofDrawFail=false;throw new Error('deliberate region cache draw failure')}
-      if (!fullBackground.paint(image, context)) context.drawImage(image, 0, 0, canvas.width, canvas.height)`)
-  if(process.env.REGION_SHIFT_PATCH==='1')source=replaceSource(source,
-   'context.drawImage(image, x, y, image.width, image.height)',
-   'context.drawImage(image, x + 1, y, image.width, image.height)')
-  return source
- }
- if(id.endsWith('/src/snapdomFullBackground.ts')){
-  source=replaceSource(source,'  let frame: BackgroundFrame | null = null','  const proofReusedBackgrounds = new WeakSet<HTMLImageElement>()\n  let frame: BackgroundFrame | null = null')
-  source=replaceSource(source,'    async decodeFull(url: string, width: number, height: number): Promise<HTMLImageElement> {',`    async decodeFull(url: string, width: number, height: number): Promise<HTMLImageElement> {
-      window.regionProofBackgroundCalls=(window.regionProofBackgroundCalls??0)+1
-      try {`)
-  source=replaceSource(source,'    },\n    paint(image: HTMLImageElement, context: CanvasRenderingContext2D): boolean {',`      } finally { window.regionProofBackgroundFinished=(window.regionProofBackgroundFinished??0)+1 }
-    },
-    paint(image: HTMLImageElement, context: CanvasRenderingContext2D): boolean {`)
-  source=replaceSource(source,'      if (!context?.getContextAttributes().willReadFrequently) return decodeImage(url, width, height)',`      if (!context?.getContextAttributes().willReadFrequently) {
-        window.regionProofBackgroundFallbacks=(window.regionProofBackgroundFallbacks??0)+1
-        return decodeImage(url, width, height)
-      }`)
-  source=replaceSource(source,'      if (!backgroundSizeSupported(width, height)) return decodeImage(url, width, height)',`      if (!backgroundSizeSupported(width, height)) {
-        window.regionProofBackgroundBudgetFallbacks=(window.regionProofBackgroundBudgetFallbacks??0)+1
-        window.regionProofBackgroundFallbacks=(window.regionProofBackgroundFallbacks??0)+1
-        return decodeImage(url, width, height)
-      }`)
-  source=replaceSource(source,'        if (width * split.cssHeight !== height * split.cssWidth) return decodeImage(url, width, height)',`        if (width * split.cssHeight !== height * split.cssWidth) {
-          window.regionProofBackgroundFallbacks=(window.regionProofBackgroundFallbacks??0)+1
-          return decodeImage(url, width, height)
-        }`)
-  source=replaceSource(source,'        if (!split) return decodeImage(url, width, height)',`        if (!split) {
-          window.regionProofBackgroundFallbacks=(window.regionProofBackgroundFallbacks??0)+1
-          return decodeImage(url, width, height)
-        }`)
-  source=replaceSource(source,'          images.set(image, frame)','          proofReusedBackgrounds.add(image)\n          images.set(image, frame)')
-  source=replaceSource(source,'        pending = backgroundCanvas',`        pending = backgroundCanvas
-        window.regionProofBackgroundPreparations=(window.regionProofBackgroundPreparations??0)+1
-        window.regionProofBackgroundPending={canvas:backgroundCanvas,signal}`)
-  source=replaceSource(source,'        const backgroundImage = await decodeImage(svgUrl(split.background), width, height)',`        if(window.regionProofBackgroundDecodeFail){window.regionProofBackgroundDecodeFail=false;throw new Error('deliberate background decode failure')}
-        if(window.regionProofBackgroundHold){window.regionProofBackgroundHold=false;await new Promise(resolve=>{window.regionProofBackgroundRelease=resolve})}
-        const backgroundImage = await decodeImage(svgUrl(split.background), width, height)`)
-  source=replaceSource(source,'      } catch {\n        if (pending)',`      } catch {
-        window.regionProofBackgroundFallbacks=(window.regionProofBackgroundFallbacks??0)+1
-        if (pending)`)
-  source=replaceSource(source,'      context.drawImage(background.canvas, 0, 0, image.width, image.height)',`      context.drawImage(background.canvas, 0, 0, image.width, image.height)
-      if(window.regionProofBackgroundDrawFail){window.regionProofBackgroundDrawFail=false;throw new Error('deliberate background draw failure')}`)
-  source=replaceSource(source,'      images.delete(image)\n      return true',`      images.delete(image)
-      if(proofReusedBackgrounds.has(image))window.regionProofBackgroundHits=(window.regionProofBackgroundHits??0)+1
-      else window.regionProofBackgroundPreparedPaints=(window.regionProofBackgroundPreparedPaints??0)+1
-      return true`)
-  if(process.env.REGION_FREEZE_BACKGROUND==='1')source=replaceSource(source,'        const key = `${width}x${height}:${split.key}`',`        let key = \`\${width}x\${height}:\${split.key}\`
-        if(window.regionProofFreezeBackground&&frame){key=frame.key;window.regionProofFrozenBackgrounds=(window.regionProofFrozenBackgrounds??0)+1}`)
-  return source
- }
- if(id.endsWith('/src/snapdomInputText.ts')){
-  if(process.env.REGION_AUTO_KERNING==='1')source=replaceSource(source,'    configureText(context, paint)\n    context.beginPath()',"    configureText(context, paint)\n    if(window.regionProofAutoKerningActive)context.fontKerning='auto'\n    context.beginPath()")
-  source=replaceSource(source,'    !disposed && !options.signal.aborted && field === options.field','    !window.regionProofForceSvg && !disposed && !options.signal.aborted && field === options.field')
-  source=replaceSource(source,'  !options.signal.aborted && options.root.contains(options.field)','  !window.regionProofForceSvg && !options.signal.aborted && options.root.contains(options.field)')
-  source=replaceSource(source,'  attachTextCanvas(certificate, paint)',`  attachTextCanvas(certificate, paint)
-  window.regionProofTextPreparations=(window.regionProofTextPreparations??0)+1`)
-  source=replaceSource(source,'    const image = await template.blank()',`    const imagePromise=template.blank()
-    if(window.regionProofTextHold){window.regionProofTextHold=false;window.regionProofTextPending={certificate,blank,signal};await new Promise(resolve=>{window.regionProofTextRelease=resolve})}
-    const image = await imagePromise`)
-  source=replaceSource(source,'        context.drawImage(blank, pixels.left, pixels.top)',`        window.regionProofTextAttempts=(window.regionProofTextAttempts??0)+1
-        context.drawImage(blank, pixels.left, pixels.top)
-        if(window.regionProofTextDrawFail){window.regionProofTextDrawFail=false;throw new Error('deliberate text draw failure')}`)
-  source=replaceSource(source,'      return true\n    },\n    dispose()',`      window.regionProofTextHits=(window.regionProofTextHits??0)+1
-      return true
-    },
-    dispose()`)
-  return replaceSource(source,"    signal.removeEventListener('abort', releasePending)",`    signal.removeEventListener('abort', releasePending)
-    window.regionProofTextFinished=(window.regionProofTextFinished??0)+1`)
- }
- if(id.endsWith('/src/snapdomInputSvg.ts')){
-  source=replaceSource(source,'    render(next: string) {','    async render(next: string) {')
-  return replaceSource(source,'      return decodeInputSvg(document, width, height)',`      window.regionProofSvgAttempts=(window.regionProofSvgAttempts??0)+1
-      if(window.regionProofSvgFail){window.regionProofSvgFail=false;throw new Error('deliberate region decode failure')}
-      if(window.regionProofSvgHold){window.regionProofSvgHold=false;await new Promise(resolve=>{window.regionProofRelease=resolve})}
-      const image=await decodeInputSvg(document, width, height)
-      window.regionProofSvgHits=(window.regionProofSvgHits??0)+1
-      return image`)
- }
- if(!id.endsWith('/src/snapdom.ts'))return null
- if(process.env.REGION_LEGACY_VIEWPORT==='1')source=replaceSource(source,
-  'layout ? normalizeRegionLayout(url, layout, capture.meta) : null','null')
- source=replaceSource(source,
-  "const root = new DOMParser().parseFromString(decodeURIComponent(url.slice(comma + 1)), 'image/svg+xml').documentElement",
-  "const root = new DOMParser().parseFromString(decodeURIComponent(url.slice(comma + 1)), 'image/svg+xml').documentElement; if(window.regionProofUnknownViewport)root.querySelector('foreignObject')?.remove()")
- source=replaceSource(source,'  const capture = await snapdom(element, {',`  if(!window.regionProofReference)window.regionProofCalls?.push({clip:options.clip??null,invalidate:options.invalidate??false});
-  if(window.regionProofHoldBeforeCapture && options.clip){window.regionProofHoldBeforeCapture=false;await new Promise(resolve=>{window.regionProofReleaseBeforeCapture=resolve})}
-  const capture = await snapdom(element, {`)
- source=replaceSource(source,'  if (decodeFull) {',`  if(!options.clip&&options.decodeFull&&!decodeFull){
-    window.regionProofBackgroundViewportFallbacks=(window.regionProofBackgroundViewportFallbacks??0)+1
-    window.regionProofBackgroundFallbacks=(window.regionProofBackgroundFallbacks??0)+1
-  }
-  if (decodeFull) {`)
- source=replaceSource(source,'  await image.decode()',`  if(window.regionProofFail && options.clip){window.regionProofFail=false;throw new Error('deliberate region decode failure')}
-  if(window.regionProofHold && options.clip){window.regionProofHold=false;await new Promise(resolve=>{window.regionProofRelease=resolve})}
-  await image.decode()`)
- return source+`\nwindow.regionProofFull=async(root,sx,sy)=>{window.regionProofReference=true;try{return await rasterize(root,sx,sy,{invalidate:true})}finally{window.regionProofReference=false}}\n`
-}}
+const env=process.env
+const patches=sourcePatchPlugin('region-quality',sourcePatches,()=>({
+ gpuCarry:env.REGION_GPU_CARRY==='1',
+ storage:env.REGION_STORAGE,
+ freezeStyles:env.REGION_FREEZE_STYLES==='1',
+ ignoreInputVersion:env.REGION_IGNORE_INPUT_VERSION==='1',
+ reuseFailedCache:env.REGION_REUSE_FAILED_CACHE==='1',
+ localOrigin:env.REGION_LOCAL_ORIGIN==='1',
+ shiftPatch:env.REGION_SHIFT_PATCH==='1',
+ freezeBackground:env.REGION_FREEZE_BACKGROUND==='1',
+ autoKerning:env.REGION_AUTO_KERNING==='1',
+ legacyViewport:env.REGION_LEGACY_VIEWPORT==='1',
+}))
+const appendedSource=[
+ ['/apps/lab/src/scenes/controls/Controls.tsx','\nexport function ControlsApp(){return <div className="controls-page"><ControlBoard /></div>}\n'],
+ ['/packages/react/src/snapdom.ts','\nwindow.regionProofFull=async(root,sx,sy)=>{window.regionProofReference=true;try{return await rasterize(root,sx,sy,{invalidate:true})}finally{window.regionProofReference=false}}\n'],
+]
+const plugin={
+ ...patches,
+ transform(source,id){
+  const patched=patches.transform(source,id)
+  if(patched===null)return null
+  const file=id.split('?')[0]
+  const appended=appendedSource.find(([suffix])=>file.endsWith(suffix))
+  return appended?patched+appended[1]:patched
+ },
+}
 const server=await createServer({root:path.join(root,'apps/lab'),cacheDir:path.join(output,'.vite'),plugins:[plugin],server:{host:'127.0.0.1',port:0,watch:null,fs:{allow:[root]}},logLevel:'warn'})
 let browser
 const results=[]

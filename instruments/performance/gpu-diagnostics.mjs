@@ -3,20 +3,16 @@
 // not visible presentation (docs/performance-diagnosis.md). Controls
 // submission took 1.2 ms median at 6× on 2026-10-14; capture took far longer.
 // This module owns checkpoints; the performance observer owns phase bounds.
-import assert from 'node:assert/strict'
-import path from 'node:path'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { gpuPatches } from './sourcePatches.mjs'
 
-export function gpuDiagnosticPlugin(root) {
+export function gpuDiagnosticPlugin() {
+  const patches = sourcePatchPlugin('munari-gpu-diagnostic', gpuPatches)
   return {
-    name: 'munari-gpu-diagnostic', enforce: 'pre',
+    ...patches,
     transform(source, id) {
       if (new URLSearchParams(id.split('?')[1] ?? '').has('raw')) return null
-      const file = path.relative(root, id.split('?')[0]).replaceAll(path.sep, '/')
-      if (file !== 'packages/react/src/primitives/surface/surfaceSourceRuntime.ts') return null
-      const marker = 'texture.onUpdate = () => {'
-      assert.equal(source.split(marker).length - 1, 1, 'Expected one texture update callback')
-      return source.replace(marker, `${marker}
-    window.__munariGpuDiagnostics.onUpload(source.canvas, {sourceId:source.sourceId,read:pendingUploadRead,generation:pendingUploadGeneration,version:texture?.version,width:source.canvas.width,height:source.canvas.height});`)
+      return patches.transform(source, id)
     },
   }
 }

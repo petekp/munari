@@ -10,17 +10,13 @@ import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { requireChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/detail-tuning')
 await mkdir(output,{recursive:true})
-const observer={name:'observe-ink-field',enforce:'pre',transform(code,id){
-  if(!id.endsWith('/refractionField.tsx'))return
-  assert.equal(code.split('  return rig\n').length,2,'The field observer insertion must be unique')
-  return code.replace('  return rig\n',`  window.__inkFieldProof = {rig,config:cfg,stage:()=>[stageW,stageH]}
-  return rig
-`)
-}}
+const observer=sourcePatchPlugin('observe-ink-field',sourcePatches)
 let server,browser
 const results=[]
 const frames=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))

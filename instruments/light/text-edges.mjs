@@ -1,11 +1,12 @@
 // Compare the native heading with its lit cutout while keeping cast shadows.
 // Receiver controls affect only the served measurement copy.
 import assert from 'node:assert/strict'
-import {replaceSource} from './replaceSource.mjs'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
+import {sourcePatchPlugin} from '../sourcePatches.mjs'
+import {textEdgePatches} from './sourcePatches.mjs'
 import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -13,18 +14,7 @@ import { requireChrome } from '../findChrome.mjs'
 
 const output=process.env.LIGHT_PROOF_OUTPUT??path.join(tmpdir(),'munari-text-edges')
 await mkdir(output,{recursive:true})
-const observer={name:'text-edge-observer',enforce:'pre',transform(code,id){
-  // Isolate the native fallback's receiver edge; shader coverage has its own probe.
-  if(id.endsWith('/lightHeadlineTreatments.ts'))code=replaceSource(code,'  if(!solid||!shaded)return null','  return null')
-  if(id.endsWith('/lightShadowMaterial.ts')){
-    code=replaceSource(code,'  material.values.lightHeight.value = lightHeight','  window.__typeLight=material;\n  material.values.lightHeight.value = lightHeight')
-    // The receiver inset becomes a uniform, so each control redraws the same shader.
-    code=replaceSource(code,'const GLYPH_RECEIVER_INSET = 1.5\n','const GLYPH_RECEIVER_INSET = uniform(1.5)\nwindow.__typeInset = {node: GLYPH_RECEIVER_INSET, original: 1.5}\n')
-    code=replaceSource(code,'ink.lessThan(-GLYPH_RECEIVER_INSET)','ink.lessThan(GLYPH_RECEIVER_INSET.negate())')
-  }
-  if(id.endsWith('/LightLamp.tsx'))code=replaceSource(code,'    build()\n    void document.fonts.ready.then(build)\n    const observer = new ResizeObserver(build)','    window.__buildTypeMask=build;\n    build()\n    void document.fonts.ready.then(build)\n    const observer = new ResizeObserver(build)')
-  return code
-}}
+const observer=sourcePatchPlugin('text-edge-observer',textEdgePatches)
 const shell={name:'text-zoom-shell',configureServer(server){server.middlewares.use((req,res,next)=>{
   if(req.url!=='/__text_zoom'){next();return}
   res.setHeader('Content-Type','text/html');res.end('<!doctype html><style>body{margin:0;overflow:hidden}iframe{position:absolute;left:-180px;top:-100px;width:700px;height:650px;border:0}</style><iframe src="/?scene=light&framed"></iframe>')

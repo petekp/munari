@@ -15,7 +15,7 @@ const records:Records = { renders:{a:0,b:0}, draws:{a:0,b:0}, latest:{}, samples
 let setSecond:(value:boolean)=>void=()=>{}
 let setSource:(value:boolean)=>void=()=>{}
 let setDimensions:(value:readonly[number,number])=>void=()=>{}
-let replaceSource:()=>void=()=>{}
+let replaceRoot:()=>void=()=>{}
 let invalidSource:()=>void=()=>{}
 let source:HTMLElement
 let capture:CaptureHandle
@@ -62,7 +62,7 @@ function App() {
   const [dimensions,changeDimensions]=useState<readonly[number,number]>([200,120])
   const [second,changeSecond]=useState(true)
   const [mounted,changeMounted]=useState(true)
-  useLayoutEffect(()=>{capture=handle;source=root;setSecond=changeSecond;setSource=changeMounted;setDimensions=changeDimensions;replaceSource=()=>{changeRoot(makeSource);changeDimensions([200,120])};invalidSource=()=>{const node=makeSource();node.id='parented-source';document.body.append(node);changeRoot(node)}},[handle,root])
+  useLayoutEffect(()=>{capture=handle;source=root;setSecond=changeSecond;setSource=changeMounted;setDimensions=changeDimensions;replaceRoot=()=>{changeRoot(makeSource);changeDimensions([200,120])};invalidSource=()=>{const node=makeSource();node.id='parented-source';document.body.append(node);changeRoot(node)}},[handle,root])
   return <>
     <ControlsApp/>
     {mounted&&<CaptureContent capture={handle} element={root} size={dimensions} live/>}
@@ -78,7 +78,7 @@ Object.assign(window,{__captureProbe:{
   read:()=>{const d=inspectCapture(capture);return {...records,status:d.status,consumers:d.consumers,frame:d.frame&&{sourceId:d.frame.sourceId,generation:d.frame.generation,revision:d.frame.revision,width:d.frame.width,height:d.frame.height,uuid:d.frame.texture.uuid}}},
   paint:(color:string,text:string)=>{source.style.background=color;source.querySelector('span')!.textContent=text},
   resize:(w:number,h:number)=>{source.style.width=`${w}px`;source.style.height=`${h}px`;source.querySelector<HTMLElement>('span')!.style.left='24px';setDimensions([w,h])},
-  showSecond:(value:boolean)=>setSecond(value),showSource:(value:boolean)=>setSource(value),replace:()=>replaceSource(),invalid:()=>invalidSource(),
+  showSecond:(value:boolean)=>setSecond(value),showSource:(value:boolean)=>setSource(value),replace:()=>replaceRoot(),invalid:()=>invalidSource(),
 }})
 // SAFETY: this optional property is owned only by this instrument's entry module.
 const page = window as Window & { __integrationRoot?: ReturnType<typeof createRoot> }

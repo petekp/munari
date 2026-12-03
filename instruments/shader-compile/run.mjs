@@ -38,36 +38,17 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { nodeMaterialScenes } from './labScenes.mjs'
 import { ownNodes } from './ownNodes.mjs'
 import { INPUT_DEADLINE_MS, SCENE_INPUT } from './sceneInput.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
 const CHROME = findChrome()
 
-// The letter material's live uniform values, for the walk's state checks.
-// Node uniforms live on the material, not on a GL program, so the gate
-// wraps the factory and keeps each live material with its values.
-const LETTER_FACTORY = 'export function createLetterMaterial('
-const observeLetters = {
-  name: 'shader-compile-letters',
-  enforce: 'pre',
-  transform(code, id) {
-    if (!id.endsWith('/scenes/logo/logoNodes.ts')) return
-    if (code.split(LETTER_FACTORY).length !== 2) throw new Error(`logoNodes.ts: expected one ${LETTER_FACTORY}`)
-    return `${code.replace(LETTER_FACTORY, 'function __createLetterMaterial(')}
-export function createLetterMaterial(t: LetterTextures, u: LetterUniforms): MeshBasicNodeMaterial {
-  const material = __createLetterMaterial(t, u)
-  const letters = (window.__letterMaterials ??= new Set())
-  const entry = { material, u }
-  letters.add(entry)
-  material.addEventListener('dispose', () => letters.delete(entry))
-  return material
-}
-`
-  },
-}
+const observeLetters = sourcePatchPlugin('shader-compile-letters', sourcePatches)
 
 const { nodeScenes, ownersByName, unreached } = nodeMaterialScenes(labRoot)
 for (const scene of Object.keys(SCENE_INPUT)) {

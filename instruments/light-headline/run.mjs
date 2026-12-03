@@ -6,7 +6,8 @@ import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
 import puppeteer from 'puppeteer-core'
-import {replaceSource} from '../light/replaceSource.mjs'
+import {sourcePatchPlugin} from '../sourcePatches.mjs'
+import {sourcePatches} from './sourcePatches.mjs'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import {textureClarity} from '../textureClarity.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -14,17 +15,7 @@ import { requireChrome } from '../findChrome.mjs'
 
 const output=process.env.HEADLINE_OUTPUT??path.join(tmpdir(),'munari-headline')
 await mkdir(output,{recursive:true})
-const observer={name:'headline-observer',enforce:'pre',transform(code,id){
-  if(id.endsWith('/lightHeadlineTreatments.ts')){
-    const marker='  return {\n    render(reduced:boolean)'
-    code=replaceSource(code,marker,'  window.__headline={renderer,letters,values,inkCanvas,redraw:wake}\n'+marker)
-  }
-  if(id.endsWith('/lightHeadlineNodes.ts')){
-    code=replaceSource(code,'rippleAge:uniform(1000)}','rippleAge:uniform(1000),testBlack:uniform(0)}')
-    code=replaceSource(code,'encodedOutput(vec4(encoded.mul(alpha),alpha))','encodedOutput(vec4(encoded.mul(v.testBlack.oneMinus()).mul(alpha),alpha))')
-  }
-  return code
-}}
+const observer=sourcePatchPlugin('headline-observer',sourcePatches)
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),plugins:[observer],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()
 let browser=await puppeteer.launch({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,signal:AbortSignal.timeout(30_000),args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})

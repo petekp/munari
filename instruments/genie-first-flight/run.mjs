@@ -72,9 +72,10 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { replaceSource } from '../light/replaceSource.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { compileCheck, tracedReplay } from './compileCheck.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 import { loadSummary, round, summarize, TAIL_MS, traceSummary } from './flightSummary.mjs'
 import { INSTALL } from './pageInstall.mjs'
 import { findChrome } from '../findChrome.mjs'
@@ -115,15 +116,7 @@ const TRACE_CATEGORIES = [
   'blink.user_timing',
 ]
 
-const RENDERER_HANDOFF = 'onCreated={(state) => state.gl.setClearAlpha(0)}'
-const observeRenderer = {
-  name: 'genie-first-flight-renderer',
-  enforce: 'pre',
-  transform(code, id) {
-    if (!id.endsWith('/scenes/genie/Genie.tsx')) return
-    return replaceSource(code, RENDERER_HANDOFF, 'onCreated={(state) => { state.gl.setClearAlpha(0); window.__genieRenderer = state.gl; window.__genieState = state }}')
-  },
-}
+const observeRenderer = sourcePatchPlugin('genie-first-flight-renderer', sourcePatches)
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 

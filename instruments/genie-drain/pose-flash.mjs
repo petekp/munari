@@ -24,6 +24,8 @@ import {createScreencastRecorder,scoreScreencast} from '../screencastRecording.t
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { assertEngine } from '../captureEngineNames.ts'
 import { findChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.POSE_OUTPUT??path.join(tmpdir(),'munari-genie-pose')
 const rounds=Number(process.env.ROUNDS??1)
@@ -33,17 +35,7 @@ assert.ok(modes.length&&modes.every(mode=>['auto','snapdom'].includes(mode)))
 assert.ok(windows.length&&windows.every(win=>['cerchio','quadrato'].includes(win)))
 const chrome=findChrome()
 assert.ok(chrome,'Chrome is required')
-const getter='  const api: GestureApi = {',frame='  useFrame(({ clock }, rawDt) => {',deform='deformSheets([geo, filmGeoRef.current], f, params, visibleT, wobble)',sheet='createGenieMaterial(surface, values)'
-const inspect={name:'stationary-genie-pose',enforce:'pre',transform(code,id){
- if(!id.endsWith('/scenes/genie/Genie.tsx'))return
- for(const marker of [getter,frame,deform,sheet])assert.equal(code.split(marker).length,2,`Unique observation point: ${marker}`)
- return `import {surfaceStoreOf as __poseStoreOf} from ${JSON.stringify('/@fs'+path.join(root,'packages/react/src/primitives/surface/surfaceHandle.ts'))};\n`+code
-  .replace(getter,'  window.__poseStore=(win:WinId)=>__poseStoreOf(storeOf(win).handle);\n'+getter)
-  .replace(frame,'  useFrame(({ clock, scene, camera, gl }, rawDt) => {')
-  // The texture controls replace what the sheet samples, which on a node material is its capture node's value.
-  .replace(sheet,'Object.assign(createGenieMaterial(surface, values), {userData: {captureNode: surface.map}})')
-  .replace(deform,'deformSheets([geo, filmGeoRef.current], f, params, window.__fixedPose?.win===win ? 0 : visibleT, wobble); window.__fixedPose?.observe({scene,camera,gl,win})')
-}}
+const inspect=sourcePatchPlugin('stationary-genie-pose',sourcePatches,()=>({surfaceHandleModule:'/@fs'+path.join(root,'packages/react/src/primitives/surface/surfaceHandle.ts')}))
 let server,browser,failure=null,caseFailure=null
 const includeCleanupFailure=(failure,cleanupError)=>{
  const errors=failure?.cleanupErrors===undefined?(failure===null?[cleanupError]:[failure.error,cleanupError]):[...failure.cleanupErrors,cleanupError]

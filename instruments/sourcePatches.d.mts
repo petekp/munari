@@ -3,6 +3,7 @@ export interface PatchContext {
   staleGpu?: boolean
   staleGpuControl?: boolean
   fault?: string | true
+  [option: string]: unknown
 }
 
 export interface SourceEdit {

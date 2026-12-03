@@ -9,6 +9,8 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -22,18 +24,14 @@ const MAGENTA = [255, 0, 170, 255]
 const matches = (actual, expected) => actual?.length === 4 && actual.every((channel, i) => Math.abs(channel - expected[i]) <= 3)
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 let patchedRuntime = false
+const uploadPatches = sourcePatchPlugin('dom-demand-stale-upload', sourcePatches)
 const holdTargetUploads = {
-  name: 'dom-demand-stale-upload', enforce: 'pre',
+  ...uploadPatches,
   transform(source, id) {
-    if (!staleUpload || !id.split('?')[0].endsWith('/primitives/surface/surfaceSourceRuntime.ts')) return null
-    let changed = source
-    for (const name of ['syncStorage', 'upload']) {
-      const needle = `  const ${name} = () => {`
-      assert.equal(changed.split(needle).length - 1, 1, `Stale-upload control lost its ${name} insertion point`)
-      changed = changed.replace(needle, `${needle}\n    const held = globalThis.__domDemandStaleUpload;\n    if (held?.active && held.label === label) { held.blocked++; return; }`)
-    }
-    patchedRuntime = true
-    return changed
+    if (!staleUpload) return null
+    const patched = uploadPatches.transform(source, id)
+    if (patched !== null) patchedRuntime = true
+    return patched
   },
 }
 

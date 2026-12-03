@@ -5,13 +5,15 @@ import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
 import puppeteer from 'puppeteer-core'
-import {replaceSource} from '../light/replaceSource.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 import {textureClarity} from '../textureClarity.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { requireChrome } from '../findChrome.mjs'
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/sharpness')
 await mkdir(output,{recursive:true})
-const disableAlignment={name:'negative-raster-alignment',enforce:'pre',transform(source,id){if(process.env.QUALITY_NEGATIVE==='1'&&id.endsWith('/surfaceRasterAlignment.ts'))return replaceSource(source,'prepare(input:SurfaceRasterInput):(()=>void)|null {','prepare(input:SurfaceRasterInput):(()=>void)|null { return null;')}}
+const alignmentPatch=sourcePatchPlugin('negative-raster-alignment',sourcePatches.filter(patch=>patch.probe==='sharpness'))
+const disableAlignment={...alignmentPatch,transform(source,id){return process.env.QUALITY_NEGATIVE==='1'?alignmentPatch.transform(source,id):null}}
 const server=await createServer({configFile:false,plugins:[disableAlignment],root:path.resolve(import.meta.dirname,'../api-instance'),cacheDir:path.join(output,'.vite'),server:{host:'127.0.0.1',port:0},esbuild:{jsx:'automatic'},logLevel:'warn'})
 await server.listen()
 const browser=await puppeteer.launch({executablePath:requireChrome(),headless:!!process.env.TEST_DPR,defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--window-size=1280,980','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})

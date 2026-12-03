@@ -21,6 +21,8 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { requireChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -40,30 +42,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const PARITY_SEEK_S = 1.2
 // decisions.md #85 records the external path within 1/255 of a copy.
 const PARITY_MAX_DIFF = 1
-
-const FAULTS = {
-  rebuild: {
-    file: '/gpu/videoDrawCoordinator.ts',
-    marker: '    if (changed || !boundGroup1) {',
-    replacement: '    if (changed || !boundGroup1 || drawResources.length > 0) {',
-  },
-  copyEveryDraw: { file: '/gpu/videoCopy.ts', marker: '      if (!isNewFrame) return view\n', replacement: '' },
-  copyFlip: { file: '/gpu/videoCopy.ts', marker: '          { source },\n', replacement: '          { source, flipY: true },\n' },
-  copyColorSpace: { file: '/gpu/videoCopy.ts', marker: "colorSpace ?? 'srgb'", replacement: "'display-p3'" },
-}
-
-function sourceFault(name) {
-  const { file, marker, replacement } = FAULTS[name]
-  return {
-    name: `import-cadence-fault-${name}`,
-    enforce: 'pre',
-    transform(code, id) {
-      if (!id.endsWith(file)) return null
-      assert.equal(code.split(marker).length, 2, `fault marker for ${name} missing from ${id}`)
-      return code.replace(marker, replacement)
-    },
-  }
-}
 
 function pages() {
   const page = (route, entry) => ({ route, entry })
@@ -104,7 +82,7 @@ async function startServer(faults = []) {
     root: labRoot,
     logLevel: 'silent',
     server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } },
-    plugins: [...faults.map(sourceFault), pages()],
+    plugins: [...(faults.length > 0 ? [sourcePatchPlugin('import-cadence-faults', sourcePatches, () => ({ faults }))] : []), pages()],
   })
   await server.listen()
   return { server, baseUrl: `http://127.0.0.1:${server.httpServer.address().port}` }
