@@ -9,7 +9,13 @@ import { build, createServer, preview } from 'vite'
 const root = import.meta.dirname
 export const defaultDist = path.join(root, '../../packages/react/dist')
 
-export async function serveMobileFixture({ dist = defaultDist, visibleMedia = false, nativeLazy = false, bindAddress = '127.0.0.1' } = {}) {
+export async function serveMobileFixture({
+  dist = defaultDist,
+  visibleMedia = false,
+  nativeLazy = false,
+  bindAddress = '127.0.0.1',
+  film = path.join(root, '../../apps/lab/src/scenes/genie/film.mp4'),
+} = {}) {
   const alias = [
     { find: /^@petepetrash\/munari\/gpu$/, replacement: path.join(dist, 'gpu.js') },
     { find: /^@petepetrash\/munari\/style\.css$/, replacement: path.join(dist, 'style.css') },
@@ -28,7 +34,7 @@ export async function serveMobileFixture({ dist = defaultDist, visibleMedia = fa
       assert.ok(html.includes(mount), 'Built fixture is missing the SSR mount')
       const markup = renderToString(createElement(App, { visibleMedia, nativeLazy }))
       writeFileSync(file, html.replace(mount, `<div id="cards" data-visible-media="${visibleMedia}" data-native-lazy="${nativeLazy}">${markup}</div>`))
-      copyFileSync(path.join(root, '../../apps/lab/src/scenes/genie/film.mp4'), path.join(outDir, 'film.mp4'))
+      copyFileSync(film, path.join(outDir, 'film.mp4'))
     } finally {
       await ssr.close()
     }

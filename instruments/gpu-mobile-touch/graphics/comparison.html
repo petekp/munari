@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Munari video comparison</title
+  ><style>
+    * {
+      box-sizing: border-box;
+    }
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+    body {
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: 118px minmax(0, 1fr);
+      font: 17px/1.35 system-ui;
+      background: #15212b;
+      color: white;
+    }
+    header {
+      padding: 10px 16px;
+      background: #233745;
+    }
+    p {
+      margin: 0 0 6px;
+    }
+    button,
+    a {
+      font: inherit;
+      min-height: 44px;
+      padding: 8px 12px;
+    }
+  </style>
+  <header>
+    <p id="status" role="status">
+      Tap Start, then leave Safari open. The page will scroll by itself for about two minutes.
+    </p>
+    <button type="button" id="start">Start comparison</button
+    ><a id="next" href="./voiceover.html" hidden>Open VoiceOver test</a>
+  </header>
+  <script type="module" src="./comparison.mjs"></script>
+</html>

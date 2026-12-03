@@ -23,9 +23,21 @@ export interface ScrollImage {
   readonly reference: readonly Stripe[]
   readonly cards: readonly Stripe[]
   readonly feedback: boolean | null
+  readonly movies?: Readonly<Record<number, number | 'blank' | 'unknown'>>
 }
 
-interface Viewport { readonly width: number; readonly height: number }
+interface MovieBox {
+  x: number
+  fromMark: number
+  width: number
+  height: number
+  visibleHeight: number
+}
+interface Viewport {
+  readonly width: number
+  readonly height: number
+  movieBoxes?: Record<number, MovieBox>
+}
 
 export function createMobileScorer(_reference: DecodedImage | null, viewport: Viewport) {
   const rgb = {
@@ -78,6 +90,49 @@ export function createMobileScorer(_reference: DecodedImage | null, viewport: Vi
     return stripes
   }
 
+  function movieFrame(image: DecodedImage, box: MovieBox, center: number) {
+    const sx = image.width / viewport.width
+    const sy = image.height / viewport.height
+    const top = center + box.fromMark
+    const y = Math.round((top + box.height * .08) * sy)
+    if (y < 0 || y >= image.height) return 'unknown'
+    const bits = Array.from({ length: 8 }, (_, i) => {
+      const x = Math.round((box.x + box.width * (i + .5) / 8) * sx)
+      const rgb = image.ctx.getImageData(x, y, 1, 1).data.subarray(0, 3)
+      if (Math.min(...rgb) > 176) return 1
+      return Math.max(...rgb) < 72 ? 0 : -1
+    })
+    if (bits[0] === 1 && bits[7] === 0 && !bits.includes(-1)) {
+      return bits.slice(1, 7).reduce<number>((code, bit, i) => code + bit * 2 ** i, 0)
+    }
+    const left = Math.round((box.x + 4) * sx)
+    const width = Math.floor((box.width - 8) * sx)
+    const upper = Math.max(0, Math.ceil((top + 4) * sy))
+    const lower = Math.min(image.height, Math.floor((top + box.visibleHeight - 4) * sy))
+    if (lower - upper < 12 * sy || width <= 0) return 'unknown'
+    const area = image.ctx.getImageData(left, upper, width, lower - upper).data
+    const reference = area.subarray(0, 3)
+    if (Math.max(...reference) > 75) return 'unknown'
+    for (let i = 0; i < area.length; i += 4) {
+      for (let channel = 0; channel < 3; channel++) {
+        if (Math.abs((area[i + channel] ?? 255) - (reference[channel] ?? 0)) > 8) return 'unknown'
+      }
+    }
+    return 'blank'
+  }
+
+  function movieRows(image: DecodedImage, reference: Stripe[], cards: Stripe[], boxes: Record<number, MovieBox>) {
+    const result: Record<number, number | 'blank' | 'unknown'> = {}
+    for (const row of cards) {
+      const box = boxes[row.row]
+      const expected = reference.find(other => other.row === row.row && other.full)
+      if (box && row.full && expected && Math.abs(expected.y - row.y) <= 3) {
+        result[row.row] = movieFrame(image, box, row.y)
+      }
+    }
+    return result
+  }
+
   return {
     inspect(image: DecodedImage): ScrollImage {
       const reference = marks(image, 24, false)
@@ -93,7 +148,8 @@ export function createMobileScorer(_reference: DecodedImage | null, viewport: Vi
           if (r > 210 && g < 110 && b < 72) feedback = false
         }
       }
-      return { reference, cards, feedback }
+      if (!viewport.movieBoxes) return { reference, cards, feedback }
+      return { reference, cards, feedback, movies: movieRows(image, reference, cards, viewport.movieBoxes) }
     },
     summarize: () => null,
   }

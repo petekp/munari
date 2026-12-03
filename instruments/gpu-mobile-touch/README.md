@@ -131,6 +131,62 @@ visible cards and exclude pairs more than 400 ms apart. Shader output proves
 what Munari drew at the sample. Page timing describes browser callbacks.
 Neither measures every frame shown on the physical display.
 
+### Native, unchanged, and amber video
+
+Open `/comparison.html` on the private graphics server. Tap **Start comparison**
+and leave Safari in front until **Comparison saved**. The page runs six
+order-balanced blocks of native video, Munari sampling the same video unchanged,
+and the amber shader. All three modes draw one movie-sized picture per card.
+A fresh top-level document runs each trial. Timing trips omit pixel readback.
+Three additional trips check the decoded frame number and a blue patch that
+turns amber only in the effect. The native check samples the player and hit-tests
+its visible box. The two Munari checks sample the rendered canvas.
+
+```sh
+node instruments/gpu-mobile-touch/pairedResults.mjs comparison /path/to/phone-result.json
+```
+
+The report compares whole trips within each block. Its repeat intervals
+resample those blocks on the measured phone. Page callback timing cannot
+resolve GPU work that fits between callbacks. Open a fresh Safari tab for
+a new comparison; the current tab keeps its progress across navigations.
+
+### Cold tap and incoming videos
+
+Start the cold fixture on loopback with `node instruments/gpu-mobile-touch/coldOrigin.mjs`.
+Forward an already trusted private HTTPS origin to its printed port. Both
+loading policies use this one origin; the runner requires HTTP/2. Use
+`MUNARI_COLD_PORT` to select a fixed loopback port. FFmpeg adds a frame number
+to the movie before serving it.
+
+```sh
+node instruments/gpu-mobile-touch/coldStart.mjs "$PRIVATE_HTTPS_ORIGIN" "$RESULT_DIRECTORY"
+node instruments/gpu-mobile-touch/pairedResults.mjs cold "$RESULT_DIRECTORY"
+```
+
+The runner alternates eager and nearby-first loading across three blocks
+using a fresh, throttled, cache-disabled Chrome for each navigation. It saves
+the images' measurements on a common clock with a trusted checkbox input.
+The first effect image must show the checked card, the GPU tint, and a matching
+row position and phase. Each distant player is counted at its first readable
+exposure. A uniform dark interior with no movie code is classified blank;
+a nonuniform unrecognized image stays unknown. Missing or clipped images can
+hide an earlier blank or an earlier picture.
+
+### Physical VoiceOver
+
+Open `/voiceover.html` on the graphics server with VoiceOver enabled. Swipe
+right to **Play previews** and double-tap it once. Listen to what VoiceOver
+announces and note where its focus lands. Swipe right to **Save setting** and
+double-tap. The second round repeats the task with WebGPU unavailable in that
+document. **Skip this round** records an unfinished task.
+
+The first round checks a scene-to-page return. Each round records the original
+input, form ownership, reported presentation, input events, and submitted value.
+Record the operator's account of speech, focus and any duplicated or missing
+control separately. Desktop keyboard and accessibility-tree checks exercise
+the fixture but cannot establish the physical VoiceOver experience.
+
 ## Observations and checks
 
 - A trial is one cache-disabled navigation, one touchscreen checkbox tap,

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { build, preview } from 'vite'
+import { writeCodedMovie } from '../codedMovie.mjs'
 
 const root = import.meta.dirname
 const repo = path.resolve(root, '../../..')
@@ -59,8 +59,8 @@ async function record(req, res) {
         JSON.stringify({
           trip: data.trip,
           name: data.name,
-          frames: data.frames.length,
-          images: data.images.length,
+          frames: data.frames?.length,
+          images: data.images?.length,
           agent: req.headers['user-agent'],
           saved: file,
         }),
@@ -93,41 +93,22 @@ const options = {
   logLevel: 'warn',
   resolve: { alias },
   esbuild: { jsx: 'automatic' },
-  build: { outDir, emptyOutDir: true },
+  build: {
+    outDir,
+    emptyOutDir: true,
+    rollupOptions: {
+      input: Object.fromEntries(
+        ['index', 'comparison', 'arm', 'voiceover'].map((name) => [name, path.join(root, name + '.html')]),
+      ),
+    },
+  },
 }
 let server
 try {
   await build(options)
-  const band = [
-    'fps=24',
-    'scale=320:180',
-    'setsar=1',
-    'drawbox=x=0:y=0:w=320:h=32:color=black:t=fill',
-    'drawbox=x=0:y=0:w=40:h=32:color=white:t=fill',
-  ]
-  for (let bit = 0; bit < 6; bit++) {
-    band.push(`drawbox=x=${40 * (bit + 1)}:y=0:w=40:h=32:color=white:t=fill:enable='mod(floor(n/${2 ** bit}),2)'`)
-  }
-  execFileSync('ffmpeg', [
-    '-loglevel',
-    'error',
-    '-i',
-    path.join(repo, 'apps/lab/src/scenes/genie/film.mp4'),
-    '-t',
-    '8',
-    '-an',
-    '-vf',
-    band.join(','),
-    '-c:v',
-    'libx264',
-    '-threads',
-    '2',
-    '-pix_fmt',
-    'yuv420p',
-    '-movflags',
-    '+faststart',
-    path.join(outDir, 'coded.mp4'),
-  ])
+  const film = path.join(repo, 'apps/lab/src/scenes/genie/film.mp4')
+  writeCodedMovie(film, path.join(outDir, 'coded.mp4'))
+  writeCodedMovie(film, path.join(outDir, 'comparison.mp4'), { colorPatch: true })
   const host = process.env.MUNARI_GRAPHICS_HOST
   server = await preview({
     ...options,
