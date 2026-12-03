@@ -59,6 +59,7 @@
     "gate:gallery-pointer": "node instruments/gallery-pointer/run.mjs",
     "gate:crystal-pointer": "node instruments/crystal-pointer/run.mjs",
     "gate:marble-hand": "node instruments/marble-hand/run.mjs",
+    "gate:paired-capture": "node instruments/paired-capture/run.mjs",
     "gate:plume": "node instruments/plume/run.mjs",
     "dev": "npm run dev -w @munari/lab",
     "lab": "node apps/lab/tools/runLab.mjs",

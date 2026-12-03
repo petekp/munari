@@ -1,7 +1,14 @@
 // Paired capture handoff — actual page pixels with the outgoing draw paused.
 // Repeat with the DOM update triggered at texture copy to expose an early commit.
+//
+// Every screenshot follows a complete draw of the overlay canvas (completeDraw.ts,
+// decisions.md #81): the postcard stamp mounts hidden and joins the draw once its
+// pipelines are built, so a screenshot two frames after a settle can show a cover
+// that lacks it. The helper must be served from this checkout, as '/@fs' + path.
 import assert from 'node:assert/strict'
+import path from 'node:path'
 import puppeteer from 'puppeteer-core'
+import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { requireChrome } from '../findChrome.mjs'
@@ -34,9 +41,49 @@ const scenes = {
   },
 }
 
-const settle = page => page.evaluate(() => new Promise(resolve =>
-  requestAnimationFrame(() => requestAnimationFrame(resolve)),
-))
+const ROOT = path.resolve(import.meta.dirname, '..', '..')
+const completeDrawUrl = '/@fs' + path.join(ROOT, 'instruments', 'completeDraw.ts')
+
+// Wraps the overlay renderer once per page, so each outermost draw to the canvas
+// records whether it held an object back.
+const installDrawLog = page => page.evaluate(async url => {
+  const { isCompleteDraw } = await import(url)
+  const handoff = window.handoff
+  const { gl } = handoff
+  const render = gl.render
+  let depth = 0
+  handoff.canvasDraws = 0
+  handoff.lastDrawComplete = false
+  gl.render = function (...args) {
+    depth++
+    try {
+      return render.apply(this, args)
+    } finally {
+      depth--
+      if (depth === 0 && this.getRenderTarget() === null) {
+        handoff.canvasDraws++
+        handoff.lastDrawComplete = isCompleteDraw(this)
+      }
+    }
+  }
+}, completeDrawUrl)
+
+// Two frames, then a draw that held nothing back. A demand canvas draws only when asked.
+const settle = async page => {
+  await page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+  ))
+  await page.evaluate(async () => {
+    const handoff = window.handoff
+    const seen = handoff.canvasDraws
+    const deadline = Date.now() + 5000
+    while (!(handoff.canvasDraws > seen && handoff.lastDrawComplete)) {
+      if (Date.now() > deadline) throw new Error('The overlay canvas did not complete a draw within 5 s')
+      handoff.invalidate()
+      await new Promise(requestAnimationFrame)
+    }
+  })
+}
 
 function distance(page, actual, expected, region) {
   return page.evaluate(async (left, right, region) => {
@@ -55,6 +102,14 @@ function distance(page, actual, expected, region) {
 }
 
 const staleGpu = process.env.STALE_GPU === '1'
+
+let server
+const lab = { url: process.env.HANDOFF_URL }
+if (!lab.url) {
+  server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 } })
+  await server.listen()
+  lab.url = `http://localhost:${server.config.server.port ?? server.httpServer.address().port}/`
+}
 
 async function handoff(browser, scene, engine, fault) {
   const target = scenes[scene]
@@ -115,6 +170,7 @@ async function handoff(browser, scene, engine, fault) {
           if (fault) body = replaceOnce(body, 'return uploaded;', `return uploaded || window.handoff.requested === ${JSON.stringify(fault)};`)
         }
         if (shared) {
+          body = replaceOnce(body, 'gl.domElement.dataset.apiCaptureConsumer = "";', 'gl.domElement.dataset.apiCaptureConsumer = ""; window.handoff.gl = gl; window.handoff.invalidate = invalidate;')
           body = replaceOnce(body, 'pending.current = current;', 'pending.current = current; window.handoff.requested = phase;')
           body = replaceOnce(body, 'if (status.status === "error" || status.status === "unsupported") {', 'if (status.status === "error" || status.status === "unsupported") { window.handoff.failure = status;')
           body = replaceOnce(body, 'if (!matches) return;', 'window.handoff.last = [status.status, frame && [frame.width, frame.height], source.size]; if (!matches) return;')
@@ -133,11 +189,12 @@ async function handoff(browser, scene, engine, fault) {
         await request.abort()
       }
     })
-    const url = new URL(process.env.HANDOFF_URL ?? 'http://127.0.0.1:5188/')
+    const url = new URL(lab.url)
     url.search = new URLSearchParams({ scene, framed: '' })
     if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
     await page.goto(url.href, { waitUntil: 'networkidle0' })
     await page.waitForSelector(target.canvas)
+    await installDrawLog(page)
     assert.equal(await page.evaluate(() => window.__munari.engine()), engine === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
     if (scene === 'postcard') {
       await page.waitForSelector('.light-page[data-page-ready]')
@@ -323,3 +380,4 @@ for (const engine of engines.length ? engines : ['native', 'snapdom']) {
     await browser.close()
   }
 }
+await server?.close()

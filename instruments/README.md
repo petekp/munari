@@ -15,6 +15,7 @@ proposed addition to these probes, not a format they all produce today.
 
 - [Public API, postcard, and text clarity](api-all-demos/README.md)
 - [Glass effects](glass-effects/README.md)
+- [Paired capture handoff](paired-capture/README.md)
 - [Light and Postcard demos](light/README.md)
 - [Detail issue regressions](surface-textures/README.md)
 - [capture-origin](capture-origin/README.md)

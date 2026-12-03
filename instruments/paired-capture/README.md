@@ -1,8 +1,11 @@
 # Paired state captures
 
-Run `node instruments/paired-capture/run.mjs` against the lab's Vite dev
-server on port 5188, or set `HANDOFF_URL`. Pass `native` or `snapdom` to
-run one engine. This lab check pauses the outgoing screen draw and compares
+Run `npm run gate:paired-capture`. It starts the lab's Vite server, or uses the
+one at `HANDOFF_URL`. Add `-- native` or `-- snapdom` to run one engine, and
+`STALE_GPU=1` for the upload checks below. Every screenshot waits for a draw
+of the overlay canvas that held no object back (decisions.md #81;
+`completeDraw.ts`), because the postcard stamp mounts hidden and joins the
+draw once its pipelines are built. This lab check pauses the outgoing screen draw and compares
 painted pixels before the draw, over the committed DOM, and after the
 overlay ends. It repeats with the update moved to the outgoing texture copy
 and requires the same assertion to reject that early commit. Postcard uses a
