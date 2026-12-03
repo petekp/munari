@@ -76,7 +76,7 @@ import { surfaceBelongsToScene } from './surfaceFrame'
 import { passMaterials, type Drawable, drawableOf, startBuild, settle, crossings, flagsKey } from './surfaceCompileBuild'
 import { pipelineKey, sharedKey, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
-import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, standIn, rerecordBundles, updateMatricesFirst, rollBackScene, type SceneState } from './surfaceHold'
+import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, standIn, rerecordBundles, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene, type SceneState } from './surfaceHold'
 
 export { installSurfaceCompiler, surfaceCompilerOf, useSurfaceCompiled } from './surfaceCompiled'
 
@@ -292,7 +292,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
     hold(scene, camera) {
       if (!(scene instanceof THREE.Scene)) return () => {}
       const now = performance.now()
-      const restoreMatrices = updateMatricesFirst(scene)
+      updateMatricesFirst(scene)
       const drawables: Drawable[] = []
       const lights: THREE.Light[] = []
       scene.traverseVisible((object) => {
@@ -357,6 +357,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       held = swaps.length
       rerecordBundles(drawables, objectRecords, swaps, rest.pending() === 0)
       sweep(now)
+      const restoreMatrices = skipRenderMatrixUpdate(scene)
       return () => {
         for (const [object, material] of swaps) object.material = material
         restoreScene()

@@ -175,15 +175,22 @@ export function rollBackScene(scene: THREE.Scene, drawn: SceneState, lights: rea
 }
 
 /**
- * Update the scene's world matrices before the hold keys its objects, and
- * keep render from updating them again; returns the undo. three updates
- * them inside render, after the hold has keyed every object, so a mirroring
- * matrix reached a draw keyed for the winding before it
+ * Update the scene's world matrices before the hold keys its objects. three
+ * updates them inside render, after the hold has keyed every object, so a
+ * mirroring matrix reached a draw keyed for the winding before it
  * (probe:hold-object-keys, m2, 2026-12-02).
  */
-export function updateMatricesFirst(scene: THREE.Scene): () => void {
+export function updateMatricesFirst(scene: THREE.Scene): void {
+  if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld()
+}
+
+/**
+ * Keep render from updating the matrices `updateMatricesFirst` updated;
+ * returns the undo. Called only once the hold can no longer throw, so a
+ * failed hold cannot leave the scene's matrices frozen.
+ */
+export function skipRenderMatrixUpdate(scene: THREE.Scene): () => void {
   const updatesMatrices = scene.matrixWorldAutoUpdate
-  if (updatesMatrices) scene.updateMatrixWorld()
   scene.matrixWorldAutoUpdate = false
   return () => {
     scene.matrixWorldAutoUpdate = updatesMatrices
