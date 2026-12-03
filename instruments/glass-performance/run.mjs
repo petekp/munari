@@ -2,6 +2,10 @@
 // Timestamp coverage must be complete; queue wait and presentation stay outside it.
 // At DPR 2, Glass used four full-screen passes in the 2026-10-14 probe
 // (docs/performance-diagnosis.md). Served instrumentation owns measurement only.
+// A fixed-image capture counts only canvas draws that held nothing back
+// (completeDraw.ts), so a pass whose pipelines are still building is never read.
+// Glass draws on demand, so a pending capture asks for each frame it waits on,
+// and the frozen time reaches the shader's time as well as the ripple ages.
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -34,7 +38,9 @@ const replace = (source,marker,next) => {
   return source.replace(marker,next)
 }
 const observerModule = `
-import {InspectorBase} from 'three/webgpu'let renderer, current=null, active=false, rows=[], nextId=0, resolving=false, pending=[], errors=[], controls={mode:'baseline'}, frozen=null, captureRequest=null, captureFrames=0
+import {InspectorBase} from 'three/webgpu'
+import {isCompleteDraw} from ${JSON.stringify('/@fs'+path.join(root,'instruments/completeDraw.ts'))}
+let renderer, current=null, active=false, rows=[], nextId=0, resolving=false, pending=[], errors=[], controls={mode:'baseline'}, frozen=null, captureRequest=null, captureDraws=0
 class GlassInspector extends InspectorBase {
   beginRender(uid,scene,camera,target) {
     if (!current) return
@@ -49,7 +55,7 @@ export function install(gl) {
     start(mode){controls.mode=mode;rows=[];pending=[];errors=[];active=true},
     async stop(){active=false;const limit=performance.now()+1000;while(rows.some(r=>!r.resolved)&&performance.now()<limit)await new Promise(r=>setTimeout(r,10));return {rows,errors,controls,backend:renderer.backend.isWebGPUBackend?'webgpu':'webgl2',gpuTimer:renderer.backend.trackTimestamp===true,canvas:{width:renderer.domElement.width,height:renderer.domElement.height},info:{memory:{...renderer.info.memory},render:{...renderer.info.render}}}},
     mode(){return controls.mode},
-    capture(configuration=null){if(active)throw new Error('Pixel capture is forbidden during timing');if(captureRequest)throw new Error('A fixed capture is already pending');return new Promise((resolve,reject)=>{frozen=configuration;captureFrames=0;const finish=value=>{clearTimeout(timeout);resolve(value)};const timeout=setTimeout(()=>{if(captureRequest===finish)captureRequest=null;reject(new Error('Fixed-frame capture timed out after 10 seconds'))},10000);captureRequest=finish})},
+    capture(configuration=null){if(active)throw new Error('Pixel capture is forbidden during timing');if(captureRequest)throw new Error('A fixed capture is already pending');return new Promise((resolve,reject)=>{frozen=configuration;captureDraws=0;window.__r3f.invalidate();const finish=value=>{clearTimeout(timeout);resolve(value)};const timeout=setTimeout(()=>{if(captureRequest===finish)captureRequest=null;reject(new Error('Fixed-frame capture timed out after 10 seconds'))},10000);captureRequest=finish})},
     ready:false,
   }
 }
@@ -80,7 +86,8 @@ export function end(gl) {
   if(active)rows.push(current)
   pending.push(current)
   current=null
-  if(captureRequest&&++captureFrames>=3){
+  if(captureRequest&&!(isCompleteDraw(gl)&&++captureDraws>=3))window.__r3f.invalidate()
+  else if(captureRequest){
     const canvas=document.createElement('canvas');canvas.width=gl.domElement.width;canvas.height=gl.domElement.height
     const context=canvas.getContext('2d',{willReadFrequently:true});context.drawImage(gl.domElement,0,0)
     const width=canvas.width,height=canvas.height,png=canvas.toDataURL('image/png'),pixels=context.getImageData(0,0,width,height).data
@@ -103,14 +110,16 @@ export function end(gl) {
     }
   }).catch(e=>errors.push(String(e))).finally(()=>{resolving=false})
 }
+export function frozenTime(){return frozen?.time??null}
 export function includePanel(label){return controls.mode!=='card-only'||label==='glass-card'}
 `
 const plugin={name:'glass-diagnostic',enforce:'pre',resolveId(id){if(id==='virtual:glass-diagnostic')return '\0glass-diagnostic'},load(id){if(id==='\0glass-diagnostic')return observerModule},transform(code,id){
-  if(id.endsWith('/primitives/surface/SurfaceCanvas.tsx')) {
-    return replace(code,'new WebGPURenderer({ antialias, alpha, ...parameters, powerPreference, requiredLimits, canvas })','new WebGPURenderer({ antialias, alpha, ...parameters, powerPreference, requiredLimits, canvas, trackTimestamp: true, ...(window.__glassFinalAA === false ? { antialias: false, samples: 0 } : {}) })')
+  if(id.endsWith('/primitives/surface/surfaceRendererFactory.ts')) {
+    return replace(code,'  const renderer = new WebGPURenderer(options)','  const renderer = new WebGPURenderer({ ...options, trackTimestamp: true, ...(window.__glassFinalAA === false ? { antialias: false, samples: 0 } : {}) })')
   }
   if(!id.endsWith('/scenes/glass/glassSdf.tsx'))return code
-  code="import {begin as diagBegin,end as diagEnd,draw as diagDraw,includePanel as diagInclude} from 'virtual:glass-diagnostic'\n"+code
+  code="import {begin as diagBegin,end as diagEnd,draw as diagDraw,includePanel as diagInclude,frozenTime as diagFrozenTime} from 'virtual:glass-diagnostic'\n"+code
+  code=replace(code,'      u.time.value = restClock ? restClock.time() : now','      u.time.value = diagFrozenTime() ?? (restClock ? restClock.time() : now)')
   code=replace(code,'    const now = clock.elapsedTime','    const now = diagBegin(gl, panels, w, h, [...sdfInk.values()].filter(Boolean).length, camera, scene, clock.elapsedTime)')
   code=replace(code,'    gl.render(scene, camera)',"    diagDraw(gl, 'world', scene, camera)")
   code=replace(code,'      gl.render(blitScene, quadCam)',"      diagDraw(gl, 'blit', blitScene, quadCam)\n      diagEnd(gl)")

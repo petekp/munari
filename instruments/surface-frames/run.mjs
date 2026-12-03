@@ -1,5 +1,10 @@
 // Real lab routes with capture and screen output faults injected by Vite.
 // Run with node instruments/surface-frames/run.mjs.
+// Glass checks count only canvas draws that held nothing back
+// (completeDraw.ts): the colorless fault changes the blit's own state, and a
+// held blit draws nothing, so a plain frame count could read `heard` before
+// any colorless draw reached the screen. Glass draws on demand, so a wait for
+// draws also asks for them.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
@@ -9,6 +14,7 @@ import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { requireChrome } from '../findChrome.mjs'
 
 const lab = path.resolve(import.meta.dirname, '../../apps/lab')
+const completeDrawModule = '/@fs' + path.resolve(import.meta.dirname, '../completeDraw.ts')
 const chrome = requireChrome()
 
 function once(source, from, to) {
@@ -20,7 +26,7 @@ const probe = {
   name: 'lab-surface-frame-proof',
   enforce: 'pre',
   transform(code, id) {
-    if (id.endsWith('/surface/SurfaceCanvas.tsx')) {
+    if (id.endsWith('/surface/surfaceRendererFactory.ts')) {
       return once(code, '    await renderer.init()', `
         await renderer.init()
         const probe = globalThis.gpuProbe
@@ -103,6 +109,7 @@ const probe = {
       return once(code, 'frame.paint.read >= minimumRead', '(frame.paint.read >= minimumRead || (globalThis.frameProbe?.acceptStale && globalThis.frameProbe.gallery.oldPublished))')
     }
     if (id.endsWith('/scenes/glass/glassSdf.tsx')) {
+      code = `import {isCompleteDraw as __surfaceFramesIsCompleteDraw} from ${JSON.stringify(completeDrawModule)};\n` + code
       return once(code, '    if (frameOutput) frameOutput.draw(blitMesh, drawFinal, sampledFrames)\n    else drawFinal()', `
       const check = globalThis.frameProbe?.glass
       const fault = check?.fault
@@ -118,7 +125,8 @@ const probe = {
       if (check) {
         check.samples = sampledFrames.length
         check.heard = panels.filter(({ presenter }) => presenter.hearsPointer()).length
-        check.drawFrames++
+        if (__surfaceFramesIsCompleteDraw(gl)) check.completeDraws++
+        if (check.requestDraws) invalidate()
       }`)
     }
   },
@@ -161,7 +169,7 @@ async function pageFor(browser, config) {
   await page.setViewport({ width: 1024, height: 700 })
   await page.evaluateOnNewDocument(({ scene, fault }) => {
     if (scene === 'glass') {
-      window.frameProbe = { glass: { fault, samples: 0, heard: 0, drawFrames: 0 } }
+      window.frameProbe = { glass: { fault, samples: 0, heard: 0, completeDraws: 0, requestDraws: false } }
       return
     }
     const state = { captures: [], pauseOld: false, oldPublished: false, oldPending: false, pendingEdit: null }
@@ -252,11 +260,18 @@ async function glass(browser, base, early, snapdom) {
       return
     }
     assert.equal(blocked.heard, 0)
-    await page.evaluate(() => { window.frameProbe.glass.fault = 'colorless' })
-    await page.waitForFunction(frames => window.frameProbe.glass.drawFrames > frames + 2, {}, blocked.drawFrames)
+    await page.evaluate(() => {
+      window.frameProbe.glass.fault = 'colorless'
+      window.frameProbe.glass.requestDraws = true
+      window.__r3f.invalidate()
+    })
+    await page.waitForFunction(draws => window.frameProbe.glass.completeDraws > draws + 2, {}, blocked.completeDraws)
     const colorless = await page.evaluate(() => window.frameProbe.glass)
     assert.equal(colorless.heard, 0)
-    await page.evaluate(() => { window.frameProbe.glass.fault = null })
+    await page.evaluate(() => {
+      window.frameProbe.glass.fault = null
+      window.__r3f.invalidate()
+    })
     await page.waitForFunction(() => window.frameProbe.glass.heard === 2)
     assert.deepEqual(errors, [])
     console.log(`Glass claimed presentation after the final color draw with ${engine}`)
@@ -303,7 +318,12 @@ async function staleGpu(browser, base, scene) {
       await page.waitForFunction(() => window.gpuProbe.freshPaint)
       assert.equal(await page.$eval('.gallery-scrub', input => input.valueAsNumber), 0)
     } else {
-      await page.waitForFunction(() => window.gpuProbe.blocked > 0 && window.frameProbe.glass.drawFrames > 3)
+      await page.waitForFunction(() => window.__r3f)
+      await page.evaluate(() => {
+        window.frameProbe.glass.requestDraws = true
+        window.__r3f.invalidate()
+      })
+      await page.waitForFunction(() => window.gpuProbe.blocked > 0 && window.frameProbe.glass.completeDraws > 3)
       assert.equal(await page.evaluate(() => window.frameProbe.glass.heard), 0)
     }
     const before = await magentaPixels(page)
