@@ -42,7 +42,7 @@ export interface RestClock {
   active(): boolean
   /** Counts as input. Use it for activity no event reports, such as audio or arriving data. */
   wake(): void
-  /** Calls `listener` when `active()` changes. The clock listens for input while it has a subscriber or a canvas. */
+  /** Calls `listener` when `active()` changes after it subscribes; read `active()` for the state it starts in. The clock listens for input while it has a subscriber or a canvas. */
   subscribe(listener: () => void): () => void
 }
 
@@ -206,8 +206,8 @@ export function createRestClock(options: RestClockOptions = {}): RestClock {
     active: () => plan !== null && performance.now() < restsAt(plan),
     wake: () => input(performance.now()),
     subscribe(listener) {
-      listeners.add(listener)
       const release = holdListening()
+      listeners.add(listener)
       return () => {
         listeners.delete(listener)
         release()
