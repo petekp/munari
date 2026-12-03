@@ -64,6 +64,37 @@ and a bind address (loopback by default) and returns a port and cleanup method.
 of Puppeteer. A driver without Chrome's screencast must qualify its own visual
 coverage.
 
+## Manual touch on a private device
+
+Bind the server to a private IPv4 address the phone can reach. On a shared
+Tailscale network, use the host’s Tailscale address.
+
+```sh
+MUNARI_MOBILE_BIND_ADDRESS="$(tailscale ip -4)" node instruments/gpu-mobile-touch/manual.mjs
+npx vitest run instruments/gpu-mobile-touch/manualTrip.test.ts
+```
+
+The server prints an instruction page URL and a local output directory. Each
+visit to the fixture gets its own result file. Use `MUNARI_MOBILE_DIST` to
+select an existing build. Open the instruction page on the intended device
+and choose **Start touch check**. Tap the checkbox, scroll to Card 18, then scroll back to the checkbox
+and wait for **Done**. Use any number of swipes. Extra movement leaves the
+last-card checkpoint intact. **Done** means the server saved that run.
+
+The page sends partial results after the checkbox and last-card checkpoints.
+The final sample starts once the list returns to the top, fingers lift and
+the scroll position and visual viewport settle. A failed save can be retried
+without repeating the trip. The report records navigation and trusted input
+timings. It records a touch start only when the browser identifies the touch
+pointer that activated the checkbox. It also records sampled scroll distance
+in both directions, including momentum, and page animation-frame gaps between the
+tap and return. The report separates concurrent frame callbacks from visible
+native video elements and from original video sources of visible scene rows.
+Those callbacks measure decoder activity. Public scene receipts and JS timing
+do not measure displayed video pixels or display latency. The report records
+whether the browser supports a secure context, WebGPU and native capture.
+Use plain private HTTP for the native fallback observation.
+
 ## Observations and checks
 
 - A trial is one cache-disabled navigation, one touchscreen checkbox tap,
