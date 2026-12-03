@@ -113,7 +113,11 @@ export interface SurfaceCompiler {
 
 
 // ── the canvas hold ────────────────────────────────────────────────────
-type CompilationRecord = { readonly materials: THREE.Material[]; adopted: boolean; builtUnder: SceneState | null }
+// What a presenter's compilation was built for, read when its builds start.
+// The presenter can mirror or change material before the builds finish, and
+// a record keyed by its state at adoption would claim pipelines nobody built.
+type BuiltFor = { readonly scene: SceneState; readonly key: string; readonly objectStateKey: string }
+type CompilationRecord = { readonly material: THREE.Material; readonly materials: THREE.Material[]; adopted: boolean; built: BuiltFor | null }
 const compilationMaterials = new WeakMap<SurfaceCompilation, CompilationRecord>()
 
 export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () => void): SurfaceCompiler {
@@ -223,8 +227,6 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
   }
   /** Whether the object draws as it is now; otherwise what it draws instead. */
   const consult = (object: Drawable, record: HeldObject, key: string, signature: string, scene: THREE.Scene, camera: THREE.Camera, now: number): THREE.Material | null => {
-    // An adopted presenter's look was built for the material it wears now.
-    if (record.drawn?.key === '') record.drawn = { ...record.drawn, key, signature }
     if (record.drawn?.key === key) {
       release(record.pending)
       record.pending = null
@@ -256,7 +258,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
   return {
     compile(mesh, material) {
       const materials = passMaterials(material)
-      const owned: CompilationRecord = { materials, adopted: false, builtUnder: null }
+      const owned: CompilationRecord = { material, materials, adopted: false, built: null }
       let released = false
       let queued: QueuedCompilation | null = null
       const ready = new Promise<void>((resolve) => {
@@ -278,14 +280,18 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       return compilation
     },
     start(scene, camera) {
-      if (!(scene instanceof THREE.Scene)) return
+      if (!(scene instanceof THREE.Scene) || (queue.size === 0 && crossingQueue.size === 0)) return
+      // A stand-in copies its object's world matrix, and a build started
+      // before three's update compiled a mirrored presenter for the winding
+      // it had before.
+      updateMatricesFirst(scene)
       cross(scene, camera)
-      if (queue.size === 0) return
       for (const entry of [...queue]) {
         if (!surfaceBelongsToScene(entry.mesh, scene)) continue
         queue.delete(entry)
         const state = stateOf(scene)
-        entry.owned.builtUnder = state
+        const { material } = entry.owned
+        entry.owned.built = { scene: state, key: pipelineKey(entry.mesh, material, state.signature, true), objectStateKey: objectStateKey(entry.mesh) }
         build(scene, camera, entry.mesh, entry.materials, state.signature, entry.resolve)
       }
     },
@@ -328,7 +334,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
         drawables.forEach((object, index) => {
           const record = objectRecords[index]
           if (!record) return
-          const key = pipelineKey(object, signature, record.presenter)
+          const key = pipelineKey(object, object.material, signature, record.presenter)
           if (record.drawn?.key === key) return
           if (record.pending?.key !== key) {
             release(record.pending)
@@ -350,7 +356,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
         drawables.forEach((object, index) => {
           const record = objectRecords[index]
           if (!record) return
-          const instead = consult(object, record, pipelineKey(object, signature, record.presenter), signature, scene, camera, now)
+          const instead = consult(object, record, pipelineKey(object, object.material, signature, record.presenter), signature, scene, camera, now)
           if (instead) swap(object, instead)
         })
       }
@@ -366,8 +372,8 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
     },
     adopt(mesh, compilation) {
       const owned = compilationMaterials.get(compilation)
-      const drawable = drawableOf(mesh)
-      if (!owned || owned.adopted || !drawable) return
+      const built = owned?.built
+      if (!owned || owned.adopted || !built || !drawableOf(mesh)) return
       owned.adopted = true
       const previous = records.get(mesh)
       release(previous?.drawn ?? null)
@@ -375,10 +381,8 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       // The look was built under the scene as it stood then. When it has
       // changed since, the next draw rolls back to that scene until the
       // look for the new one is built.
-      const builtUnder = owned.builtUnder
-      const key = builtUnder ? pipelineKey(drawable, builtUnder.signature, true) : ''
-      drawnScene ??= builtUnder
-      records.set(mesh, { presenter: true, drawn: { key, objectStateKey: objectStateKey(drawable), signature: builtUnder?.signature ?? '', materials: owned.materials, keys: [], built: true }, pending: null, changes: [], churnUntil: 0, seen: performance.now(), bundle: null })
+      drawnScene ??= built.scene
+      records.set(mesh, { presenter: true, drawn: { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, keys: [], built: true }, pending: null, changes: [], churnUntil: 0, seen: performance.now(), bundle: null })
     },
     holding: () => held + rest.pending(),
     draw: rest.draw,

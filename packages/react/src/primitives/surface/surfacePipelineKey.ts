@@ -30,7 +30,7 @@
 
 import * as THREE from 'three'
 import { ClippingGroup } from 'three/webgpu'
-import { flagsKey, type Drawable } from './surfaceCompileBuild'
+import { flagsKey } from './surfaceCompileBuild'
 
 // ── material ───────────────────────────────────────────────────────────
 
@@ -189,15 +189,16 @@ function identityKey(object: THREE.Object3D): string {
 }
 
 /**
- * What would make three build a new pipeline for `object`: its material and
+ * What would make three build a new pipeline for `object` drawn with
+ * `material`: the material and
  * that material's version, the properties three keys, the geometry's layout,
  * and the scene's environment, fog and lights. A version bump can change the
  * shader, so it starts a build even when it changes nothing; that build hits
  * three's cache and lands in a frame or two. A presenter's write flags are
  * left out: its look builds every variant it draws with.
  */
-export function pipelineKey(object: Drawable, scene: string, presenter: boolean): string {
-  return object.material.uuid + object.material.version + sharedKey(object, object.material, scene, presenter)
+export function pipelineKey(object: THREE.Object3D, material: THREE.Material, scene: string, presenter: boolean): string {
+  return material.uuid + material.version + sharedKey(object, material, scene, presenter)
 }
 
 /**
