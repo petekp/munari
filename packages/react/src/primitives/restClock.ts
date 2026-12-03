@@ -40,7 +40,7 @@ export interface RestClock {
   rate(at?: number): number
   /** True from an input until the rate has come to rest. A canvas following the clock draws every frame while this holds. */
   active(): boolean
-  /** Counts as input. Use it for activity no event reports, such as audio or arriving data. */
+  /** Counts as input while the clock has a subscriber, and does nothing without one. Use it for activity no event reports, such as audio or arriving data. */
   wake(): void
   /** Calls `listener` when `active()` changes after it subscribes; read `active()` for the state it starts in. The clock listens for input while it has a subscriber or a canvas. */
   subscribe(listener: () => void): () => void
@@ -143,8 +143,11 @@ export function createRestClock(options: RestClockOptions = {}): RestClock {
     notify()
   }
 
+  // Input counts only while the clock listens, so a wake() after the last
+  // subscriber leaves arms no timer. The plan stays, and the next listen()
+  // continues ambient time from it.
   const input = (now: number) => {
-    if (!plan) return
+    if (!plan || users === 0) return
     replan(now, rateOf(plan, now), plan.held)
   }
 
