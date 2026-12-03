@@ -117,7 +117,7 @@ const plugin={name:'glass-diagnostic',enforce:'pre',resolveId(id){if(id==='virtu
   code=replace(code,'    for (const p of panels) {\n      const g = p.group.current!',"    for (const p of panels) {\n      if (!diagInclude(p.label)) continue\n      const g = p.group.current!")
   code=replace(code,'      gl.render(glassScene, quadCam)',"      diagDraw(gl, p.label, glassScene, quadCam)")
   code=replace(code,'const drawFinal = () => gl.render(blitScene, quadCam)',"const drawFinal = () => diagDraw(gl, 'blit', blitScene, quadCam)")
-  code=replace(code,'      p.presenter.present()\n    }\n  }, 1)','      p.presenter.present()\n    }\n    diagEnd(gl)\n  }, 1)')
+  code=replace(code,'    if (liveWaves > 0) invalidate()\n  }, 1)','    diagEnd(gl)\n    if (liveWaves > 0) invalidate()\n  }, 1)')
   return code
 }}
 const server=await createServer({root:path.join(root,'apps/lab'),configFile:path.join(root,'apps/lab/vite.config.ts'),plugins:[plugin],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})

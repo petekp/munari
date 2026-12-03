@@ -133,7 +133,7 @@
       "name": "glass",
       "sourceDir": "glass",
       "runtime": "three",
-      "files": ["glassSdf.tsx", "glassSdfNodes.ts"],
+      "files": ["glassSdf.tsx", "glassSdfContact.ts", "glassSdfNodes.ts"],
       "summary": "Screen-space glass SDF compositor (Three/TSL)."
     },
     {
