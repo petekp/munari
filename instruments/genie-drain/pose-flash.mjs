@@ -26,6 +26,7 @@ import { assertEngine } from '../captureEngineNames.ts'
 import { findChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { hideOtherWindows } from './hideOtherWindows.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.POSE_OUTPUT??path.join(tmpdir(),'munari-genie-pose')
 const rounds=Number(process.env.ROUNDS??1)
@@ -69,8 +70,8 @@ try{
    await page.waitForFunction(win=>window.__poseStore?.(win).parts().some(part=>part.runtime?.currentPaint())&&document.fonts.status==='loaded',{timeout:20000},win)
    await assertEngine(page,mode==='snapdom')
    recorder=await createScreencastRecorder(page,{format:'png',everyNthFrame:1,maxWidth:1100,maxHeight:800})
+   await hideOtherWindows(page,win)
    const box=await page.evaluate(async({win,control})=>{
-    for(const slot of document.querySelectorAll('.gen-slot'))slot.style.visibility=slot.dataset.win===win?'':'hidden'
     const store=window.__poseStore(win),part=store.parts().find(part=>part.runtime),runtime=part.runtime
     const native=document.querySelector(`.gen-slot[data-win="${win}"] .gen-math-pattern`)
     const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))

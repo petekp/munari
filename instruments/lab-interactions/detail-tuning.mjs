@@ -1,4 +1,7 @@
 // Live tuning regressions — mounted fields, debug controls and held keys.
+// The gallery is the one scene that still mounts the GPU ink field. Its page clock
+// re-captures every 100 ms and the field follows each capture, so the probe stops
+// that interval: a sample then changes only when a knob changes it.
 // The observer is injected only into the served test copy; production has no
 // new globals. It reads the actual render targets and CPU routing callback.
 import assert from 'node:assert/strict'
@@ -43,12 +46,13 @@ try {
   server=await createServer({root:path.join(root,'apps/lab'),configFile:path.join(root,'apps/lab/vite.config.ts'),plugins:[observer],cacheDir:path.join(output,'.vite'),server:{host:'127.0.0.1',port:0},logLevel:'warn'})
   await server.listen()
   browser=await puppeteer.launch({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',...(process.env.CI?['--no-sandbox']:[])]})
-  for(const scene of ['refraction','gallery','glass','crystal']) {
+  for(const scene of ['gallery','glass','crystal']) {
     const page=await browser.newPage(),errors=[]
     page.on('pageerror',error=>errors.push(String(error)))
     page.on('response', response => { if (response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico') errors.push(`HTTP ${response.status()} ${response.url()}`) })
     page.on('requestfailed', request => { if (new URL(request.url()).pathname !== '/favicon.ico') errors.push(`${request.failure()?.errorText} ${request.url()}`) })
     page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text()) })
+    await page.evaluateOnNewDocument(()=>{const real=window.setInterval;window.setInterval=(callback,delay,...rest)=>delay===100?0:real(callback,delay,...rest)})
     await setChromeViewport(page,{width:1200,height:900})
     try {
       await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?scene=${scene}&framed`,{waitUntil:'load'})
@@ -79,6 +83,9 @@ try {
         await page.waitForFunction(()=>{const rig=window.__inkFieldProof?.rig;return rig&&rig.fieldPass.source.value!==rig.target.texture})
         await page.evaluate(()=>document.fonts.ready)
         await frames(page)
+        const quiet=[]
+        for(let i=0;i<6;i++){await frames(page);await frames(page);quiet.push((await read(page)).samples)}
+        for(const samples of quiet.slice(2))assert.deepEqual(samples,quiet[2],'The field must hold still before a knob can be said to change it')
         const before=await read(page)
         // Open the actual native tweak controls; each input must reach the
         // existing mounted field, without changing source or target identity.
@@ -102,7 +109,7 @@ try {
           const next=Math.min(knob.max,Math.max(knob.min,knob.min+Math.round((proposed-knob.min)/knob.step)*knob.step))
           assert.notEqual(next,old,`${key}: the control must request a different value`)
           await page.evaluate(label=>{
-            const row=[...document.querySelectorAll('label')].find(el=>el.firstElementChild?.textContent===label)
+            const row=[...document.querySelectorAll('label.m-slider')].find(el=>el.querySelector('.m-small')?.textContent.toLowerCase()===label.toLowerCase())
             if(!row)throw new Error(`Missing tuning control: ${label}`)
             row.querySelector('input').id='detail-tuning-input'
           },knob.label)

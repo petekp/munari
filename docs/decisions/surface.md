@@ -32,7 +32,7 @@ The binding projects client coordinates relative to the GL canvas's own client r
 
 Renderer loss or unmount returns a handoff to its page hold and discards preparation evidence. Author intent survives, and recovery prepares again. A presenter owes no evidence while its mesh is outside the camera frustum. Development builds warn after 10 s (`WAIT_WARNING_MS`) when a requested presentation still waits for its host; the warning never forces a handoff.
 
-Capture copies on the Controls and Selection fixtures stay at p95 ≤ 5 ms and max ≤ 8 ms, with no idle copies (`instruments/api-contracts/capture-cost.mjs`).
+Capture copies on the Controls fixture and the whole-page html and body fixtures stay at p95 ≤ 5 ms and max ≤ 12 ms, with no idle copies while a resting page or a pending scene preparation waits (`instruments/api-contracts/capture-cost.mjs`). The max was 8 ms. On m2 (headless Chrome 159, 2026-12-03) the html fixture's slowest copy over 20 runs had a median of 6.6 ms and a worst of 8.5 ms, 2 runs passed 8 ms, and an earlier run reached 10.8 ms. Its p95 stayed between 3.5 and 4.9 ms. At cd727d47 (2026-11-29) on the same host the html fixture had a p50 of 3.8 to 4.1 ms and a p95 of 4.3 to 4.5 ms, the same as now, so the copy cost did not change. The p95 bounds the cost of a copy; the max of 24 copies follows the host's worst moment.
 
 <a id="43"></a>
 

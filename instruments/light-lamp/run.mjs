@@ -133,13 +133,13 @@ try{
     assert.deepEqual(errors,[])
   }
   await browser.close();browser=null
-  browser=await launch([])
+  browser=await launch(['--disable-features=CanvasDrawElement'])
   const native=await browser.newPage();native.on('pageerror',e=>errors.push(String(e)))
   await setChromeViewport(native,{width:1200,height:900})
   await native.goto(labUrl('light'),{waitUntil:'load'})
   await native.waitForFunction(()=>window.__lamp?.group.visible)
   results.native=await native.evaluate(()=>({captureAvailable:'drawElementImage' in CanvasRenderingContext2D.prototype,ready:window.__lamp.backdrop.pageReady.value}))
-  assert.equal(results.native.captureAvailable,false);assert.equal(results.native.ready,0)
+  assert.equal(results.native.captureAvailable,false,'The native profile must actually disable HTML capture');assert.equal(results.native.ready,0)
   await move(native,600,280)
   await native.screenshot({path:path.join(output,'native.png')})
   assert.deepEqual(errors,[])

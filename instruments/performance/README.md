@@ -44,9 +44,9 @@ produces a nonzero exit after the measured results and screenshots are saved.
 The workload and timing defaults stay the same when the bound is enabled.
 
 Before it builds or launches anything, the runner samples busy CPU cores for
-one second. It refuses to run when more than two cores are busy, and records
-the reading as `metadata.hostBusyCores`. Background load changes input and
-frame timings, so measure only on a quiet host.
+one second. It refuses to run when fewer than four cores are idle, and records
+the reading as `metadata.hostBusyCores`. [host-load.md](host-load.md) has the
+measurements behind the limit.
 
 The default matrix runs both engines at CPU rates 1 and 4, with two trials.
 A quick smoke run uses `PERF_TRIALS=1 PERF_ENGINES=snapdom PERF_CPU_RATES=1`.

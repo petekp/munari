@@ -131,8 +131,9 @@ low-resolution window is not mistaken for the product's default rendering.
   captured pixels use the same display density; this is pixel evidence, not an unrecorded timing
   measurement or a claim that screencast delivers every display refresh.
 - `npm run probe:api-capture-cost`: instrument the actual served copy functions in
-  Controls, Selection, html and body. The package gets no profiling globals. Pin
-  p95 <=5 ms, max <=8 ms, <=26 copies for 24 event bursts, no idle copies and no
+  Controls, html and body. Selection is not measured: it draws through
+  `@petepetrash/munari/gpu` and never calls either copy function. The package gets no profiling globals. Pin
+  p95 <=5 ms, max <=12 ms, <=26 copies for 24 event bursts, no idle copies and no
   per-paint consumer React renders. Those are the named fixture workloads only.
 
 The retained-content preparation bitmap preserves native caret, selection, focus,

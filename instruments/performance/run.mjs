@@ -226,9 +226,9 @@ async function sourceSnapshot(page) {
   })
 }
 const hostActivity=()=>({at:new Date().toISOString(),loadAverage:loadavg(),cpuTimes:cpus().map(cpu=>cpu.times)})
-// The one-minute load average still counts this runner's previous trial, so the
-// gate samples busy time over a second instead.
-const MAX_BUSY_CORES=2
+// The one-minute load average counts this runner's last trial, so the gate
+// samples busy time over a second. host-load.md measures the limit.
+const MIN_IDLE_CORES=4
 async function sampleBusyCores(intervalMs=1000) {
   const before=cpus().map(cpu=>cpu.times)
   await new Promise(resolve=>setTimeout(resolve,intervalMs))
@@ -383,7 +383,7 @@ async function trial(server,version,engine,rate,index) {
 }
 try {
   metadata.hostBusyCores=await sampleBusyCores()
-  assert.ok(metadata.hostBusyCores<=MAX_BUSY_CORES,`Host is busy: ${metadata.hostBusyCores.toFixed(1)} cores in use, limit ${MAX_BUSY_CORES}. Stop background work and rerun.`)
+  assert.ok(cpus().length-metadata.hostBusyCores>=MIN_IDLE_CORES,`Host is busy: ${metadata.hostBusyCores.toFixed(1)} cores in use, need ${MIN_IDLE_CORES} idle`)
   for(const version of versions) {
     const loadedSources={}
     results.loadedSources[version.label]=loadedSources
