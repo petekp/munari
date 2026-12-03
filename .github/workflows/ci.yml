@@ -115,6 +115,7 @@ jobs:
       - run: npm run gate:gpu-wave3
       - run: npm run gate:gpu-film
       - run: npm run gate:gpu-flight-handoff
+      - run: npm run probe:hold-object-keys
       # gate:gpu-scroll-sync records with BeginFrame control on Linux, which only
       # chrome-headless-shell offers. It installs the runner's Chrome version.
       - name: Install chrome-headless-shell for gate:gpu-scroll-sync
