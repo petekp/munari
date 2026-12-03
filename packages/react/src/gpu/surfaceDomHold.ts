@@ -34,23 +34,11 @@ export function syncLiftingSnapshot(
   installLiftingSnapshot(liveNode, captureRoot, state, source)
 }
 
-/** Pins unsized exclusive page slots directly in DOM so hiding `pageNode` never causes a 1-frame height collapse. */
-export function syncPinnedSlotLayout(
-  pageNode: HTMLElement | null,
-  pin: boolean,
-  explicitSize: readonly [number, number] | undefined,
-  liveRoot: HTMLElement | null,
-): void {
-  if (!pageNode) return
-  if (pin && !explicitSize) {
-    const r = (liveRoot ?? pageNode).getBoundingClientRect()
-    if (r.width > 0 && r.height > 0) {
-      pageNode.style.width = `${r.width}px`
-      pageNode.style.height = `${r.height}px`
-    }
-  } else if (!pin && !explicitSize) {
-    pageNode.style.width = ''
-    pageNode.style.height = ''
+function pinPageSlot(slot: HTMLElement, liveRoot: HTMLElement | null): void {
+  const rect = (liveRoot ?? slot).getBoundingClientRect()
+  if (rect.width > 0 && rect.height > 0) {
+    slot.style.width = `${rect.width}px`
+    slot.style.height = `${rect.height}px`
   }
 }
 
@@ -105,7 +93,7 @@ function installLiftingSnapshot(
   source: DomTextureSource | null,
 ): void {
   const kind = snapshotSubtreeKind(liveNode)
-  if (kind === 'opaque' || (kind === 'video' && !state.video)) return
+  if (kind !== 'plain' && (kind !== 'video' || !state.video)) return
   const snap = state.video ? state.video.copy(source) : cloneVisualSnapshot(liveNode)
   if (!snap) return
   captureRoot.replaceChildren(snap.node)
@@ -155,7 +143,8 @@ export function syncSurfaceDomHold(params: {
 }): void {
   const draws = crossingDraws(params.phase)
   const hidePage = Boolean(params.exclusive && !params.pageHeld)
-  syncPinnedSlotLayout(params.pageNode, hidePage, params.explicitSize, params.liveNode)
+  const autoSizedSlot = params.explicitSize ? null : params.pageNode
+  if (hidePage && autoSizedSlot) pinPageSlot(autoSizedSlot, params.liveNode)
   writeCaptureBodyColor(params.captureRoot, params.finishColor, params.exclusive && params.pageHeld, params.source)
   if (!hidePage) updatePageVisibility(params.pageNode, false)
   reparentLiveDom(
@@ -163,5 +152,11 @@ export function syncSurfaceDomHold(params: {
     draws, params.pageHeld, params.state, params.source,
   )
   // Hide & inert pageNode AFTER seeding `:hover`/`:active` and moving `liveNode` out.
-  if (hidePage) updatePageVisibility(params.pageNode, true)
+  if (hidePage) {
+    updatePageVisibility(params.pageNode, true)
+  } else if (autoSizedSlot) {
+    // The returned content must size the slot before an ancestor can anchor scrolling to it.
+    autoSizedSlot.style.width = ''
+    autoSizedSlot.style.height = ''
+  }
 }

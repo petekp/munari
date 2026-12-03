@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Munari touch scroll probe</title>
+  <link rel="stylesheet" href="./fixture.css">
+</head>
+<body>
+  <main id="scroller"><div id="cards"></div></main>
+  <script>
+    const first = document.getElementById('first-tap')
+    const probe = window.touchProbe = {
+      original: first, firstUsableAt: null, firstInput: null, rendererAt: null, firstSceneAt: null, firstCardSceneAt: null, scene: new Set(),
+      media: new Map(), videos: new Map(), firstVisibility: new Map(), halfVisible: new Map(),
+    }
+    const usable = () => {
+      const rect = first.getBoundingClientRect()
+      if (document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === first) probe.firstUsableAt = performance.now()
+      else requestAnimationFrame(usable)
+    }
+    requestAnimationFrame(usable)
+    const rowsByElement = new Map()
+    const firstFrames = new Map()
+    let visitNumber = 0
+    const visibility = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const row = rowsByElement.get(entry.target)
+        const previous = probe.firstVisibility.get(row)
+        const visible = entry.intersectionRatio >= .5
+        if (visible && !probe.halfVisible.has(row)) probe.halfVisible.set(row, ++visitNumber)
+        if (!visible) probe.halfVisible.delete(row)
+        if (!previous && visible) {
+          const firstFrameAt = firstFrames.get(row)
+          probe.firstVisibility.set(row, {
+            enteredAt: entry.time,
+            frameAt: firstFrameAt === undefined ? null : Math.max(entry.time, firstFrameAt),
+            leftAt: null,
+          })
+        } else if (previous && !visible) {
+          previous.leftAt ??= entry.time
+        }
+      }
+    }, { root: document.getElementById('scroller'), threshold: .5 })
+    for (const video of document.querySelectorAll('video[data-media-row]')) {
+      const row = Number(video.dataset.mediaRow)
+      const reference = video.closest('.row')
+      probe.videos.set(row, video)
+      rowsByElement.set(reference, row)
+      visibility.observe(reference)
+      if (!video.requestVideoFrameCallback) continue
+      const record = (time, metadata) => {
+        probe.media.set(row, metadata.presentedFrames)
+        if (!firstFrames.has(row)) firstFrames.set(row, time)
+        const visit = probe.firstVisibility.get(row)
+        if (visit && visit.leftAt === null) visit.frameAt ??= Math.max(visit.enteredAt, time)
+        video.requestVideoFrameCallback(record)
+      }
+      video.requestVideoFrameCallback(record)
+    }
+    first.addEventListener('input', event => {
+      probe.firstInput ??= { at: performance.now(), trusted: event.isTrusted, checked: event.target.checked, frame: window.__screencastClock?.current() ?? null }
+    })
+  </script>
+  <script type="module" async src="./client.tsx"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow: hidden; font: 16px/1.4 system-ui, sans-serif; background: #131922; color: #f4f6f9; }
+#scroller { height: 100dvh; overflow: auto; overscroll-behavior: contain; }
+.setting { display: flex; align-items: center; gap: 8px; margin: 4px 0 0 60px; }
+.setting input { width: 24px; height: 24px; margin: 0; }
+.feedback { width: 20px; height: 20px; background: #f84418; }
+.setting input:checked + .feedback { background: #16e85d; }
+.row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; padding: 0 12px 12px; }
+.card { height: 140px; background: #253242; overflow: hidden; }
+.marks { display: flex; width: 48px; height: 24px; margin: 0; }
+.card .marks { width: 72px; }
+.identity, .phase, .witness { width: 24px; }
+.phase { background: var(--beat-colour, rgb(18 24 24)); }
+.witness { background: #0808b4; }
+.card p, .card video { margin: 6px 0 0 60px; }
+.card video { display: block; width: 140px; height: 88px; object-fit: contain; }

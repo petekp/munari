@@ -2,7 +2,7 @@
 // was holding for it.
 //
 // `Element.moveBefore` relocates a node without removing it first, so focus,
-// scroll offsets, iframes, media and running animations all survive the trip.
+// the subtree's scroll offsets, iframes, media and running animations survive the trip.
 // Safari has not shipped it, and there a plain `insertBefore` is a remove and
 // an insert. Measured 2026-09-11 across Chromium, Firefox and WebKit, an
 // insert-based reparent loses exactly four things: focus, every scroll offset
@@ -88,13 +88,24 @@ function restore(held: HeldState): void {
     active.setSelectionRange(selection.start, selection.end, selection.direction)
 }
 
+function destinationScrollOffsets(parent: Element): ScrollOffsets {
+  const offsets: ScrollOffsets = []
+  let element: Element | null = parent
+  while (element) {
+    offsets.push([element, element.scrollTop, element.scrollLeft])
+    const ancestor: Element | null = element.assignedSlot ?? element.parentElement
+    if (ancestor) {
+      element = ancestor
+    } else {
+      const root = element.getRootNode()
+      element = root instanceof ShadowRoot ? root.host : null
+    }
+  }
+  return offsets
+}
+
 /**
  * Move `node` to `parent`, keeping the state the move would otherwise drop.
- *
- * Where `moveBefore` exists this IS `moveBefore` and costs nothing. Where it
- * does not, the subtree is walked once for scroll offsets — a handoff happens
- * at a phase boundary, not per frame, so that walk is affordable where a
- * per-frame one would not be.
  */
 export function moveRetained(
   node: HTMLElement,
@@ -102,7 +113,13 @@ export function moveRetained(
   before: ChildNode | null = null,
 ): void {
   if (movesInPlace() && node.isConnected && parent.isConnected) {
+    // Chromium can scroll the destination to reveal an already-focused control (decision #86).
+    const offsets = node.matches(':focus-within') ? destinationScrollOffsets(parent) : []
     parent.moveBefore(node, before)
+    for (const [element, top, left] of offsets) {
+      const scrolledDuringMove = element.scrollTop !== top || element.scrollLeft !== left
+      if (scrolledDuringMove) element.scrollTo({ top, left, behavior: 'instant' })
+    }
     return
   }
   insertRetained(node, parent, before)
