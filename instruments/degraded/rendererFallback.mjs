@@ -65,6 +65,56 @@ async function adjustNativeSlider(page) {
   { timeout: 4_000 }, slider, expected)
 }
 
+async function checkColdFlightTap({ go, currentPage, centre, settle }, cancel) {
+  const heading = '[data-col="queue"] .l14-card[data-card="c1"] h3'
+  await go('flight', heading, true)
+  const page = currentPage()
+  await page.waitForFunction(() => window.testAdapterRequested)
+  const point = await centre(heading)
+  assert.ok(point, 'The first Flight heading must have a click target')
+  if (cancel === 'held') {
+    await page.evaluate(() => {
+      const now = performance.now.bind(performance)
+      const pressedAt = now()
+      performance.now = () => pressedAt
+      window.restoreTestClock = () => { performance.now = now }
+    })
+    await page.mouse.move(point.x, point.y)
+    await page.mouse.down()
+  } else await page.mouse.click(point.x, point.y)
+  if (cancel) await page.keyboard.press('Escape')
+  assert.equal(await page.evaluate(() => window.__munari.gpuStats('flight').renderCount), 0, 'The tap must precede renderer startup')
+  await page.evaluate(() => window.releaseTestAdapter())
+  await page.waitForFunction(() => window.__munari.gpuStats('flight').renderCount > 0)
+  if (cancel === 'held') {
+    await page.mouse.up()
+    await page.evaluate(() => window.restoreTestClock())
+  }
+
+  if (cancel) {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await page.evaluate(() => Boolean(window.__flight)), false, 'Escape must cancel the pre-start tap')
+    const note = '.l14-card[data-card="c1"] .l14-note'
+    await page.click(note)
+    await page.keyboard.type('Still on the board')
+    assert.equal(await page.$eval(note, input => input.value), 'Still on the board')
+  } else {
+    await page.waitForFunction(() => {
+      const flight = window.__flight?.flight.current
+      const slot = document.querySelector('[data-col="queue"] .l14-slot:first-child')
+      return flight?.id === 'c1' && flight.mode === 'float' && slot?.dataset.away === 'true'
+    })
+    await page.mouse.move(point.x, point.y)
+    await page.mouse.down()
+    await page.waitForFunction(() => {
+      const flight = window.__flight?.flight.current
+      return flight?.id === 'c1' && flight.mode === 'held'
+    })
+    await page.mouse.up()
+  }
+  await settle('flight')
+}
+
 export async function checkRendererFallback({ go, currentPage, centre, settle, note }) {
   const cases = [
     ['tear-planner', '.tp-tear', 'turn the page and carry a task', turnPlannerPages],
@@ -81,4 +131,8 @@ export async function checkRendererFallback({ go, currentPage, centre, settle, n
     }
     await settle(scene)
   }
+  const context = { go, currentPage, centre, settle }
+  await checkColdFlightTap(context)
+  await checkColdFlightTap(context, 'released')
+  await checkColdFlightTap(context, 'held')
 }

@@ -12,6 +12,13 @@ and a keyboard change to a native Knobs slider. The Three scenes report the
 induced startup refusal through their renderer error boundary. The probe logs
 that report and fails on other console or page errors.
 
+The same local run delays Flight's renderer startup for three more checks.
+A tap before startup must float a card that can be picked up after the
+renderer starts. Pressing Escape before startup must leave the card on the
+board and its note editable, whether Escape comes before or after pointer
+release. The held-press case pauses the tap clock while the renderer starts
+so the result does not depend on whether initialization fits in a tap.
+
 A Surface without the trial keeps its DOM and reports the reason, so
 nothing throws and nothing looks broken from outside. What breaks is a
 gesture that arms a transition only a renderer can finish: the scene

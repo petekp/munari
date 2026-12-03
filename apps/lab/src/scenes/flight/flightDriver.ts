@@ -16,6 +16,7 @@ import {
   aeroReach,
   atRest,
   crumplePhase,
+  makePlate,
   stepFree,
   stepHeld,
   wadOffscreen,
@@ -58,6 +59,44 @@ export interface Flight {
   lift: number
   hiDensity: boolean
   done: boolean
+}
+
+export function createHeldFlight(id: string, rect: DOMRect, x: number, y: number, timeStamp: number): Flight {
+  const plate = makePlate(rect.width, rect.height)
+  const centerX = rect.left + rect.width / 2
+  const centerY = rect.top + rect.height / 2
+  plate.p.set(centerX - window.innerWidth / 2, window.innerHeight / 2 - centerY, 0)
+  return {
+    id,
+    w: rect.width,
+    h: rect.height,
+    hold: new Vec3(x - centerX, centerY - y, 0),
+    plate,
+    mode: 'held',
+    crumpleT: 0,
+    crumpleHeld: false,
+    tossed: false,
+    spin: new Vec3(),
+    anchor: new Vec3(),
+    anchorScroll: 0,
+    downAt: performance.now(),
+    downX: x,
+    downY: y,
+    floated: false,
+    hiDensity: false,
+    px: x,
+    py: y,
+    handVel: new Vec3(),
+    prevTarget: new Vec3(),
+    handSeeded: false,
+    releaseVel: new Vec3(),
+    releaseX: x,
+    releaseY: y,
+    releaseAt: timeStamp,
+    releaseSeeded: false,
+    lift: 0,
+    done: false,
+  }
 }
 
 export const FLAT = new Quat()

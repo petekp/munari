@@ -50,6 +50,23 @@ export interface GestureDeps<Col> {
    */
   toLiftPlane: (a: Vec3) => void
   onFloat?: () => void
+  cancelTapIntent?: () => void
+}
+
+export const FLIGHT_TAP_DISTANCE = 6
+
+export function isFlightTap(distance: number, elapsedMs: number): boolean {
+  return distance < FLIGHT_TAP_DISTANCE && elapsedMs < 320
+}
+
+export function floatFlight(flight: GestureFlight, toLiftPlane: (anchor: Vec3) => void, scrollTop: number): void {
+  flight.floated = true
+  flight.mode = 'float'
+  // Hold the anchor at the contact's screen position as the card finishes
+  // climbing to the plane its texture is sized for.
+  flight.anchor.copy(flight.hold).applyQuaternion(flight.plate.q).add(flight.plate.p)
+  toLiftPlane(flight.anchor)
+  flight.anchorScroll = scrollTop
 }
 
 /**
@@ -78,6 +95,7 @@ export function attachFlightGestures<Col>({
   scrollTop,
   toLiftPlane,
   onFloat,
+  cancelTapIntent,
 }: GestureDeps<Col>): () => void {
   const onMove = (e: PointerEvent) => {
     if (!e.isTrusted) return
@@ -131,22 +149,10 @@ export function attachFlightGestures<Col>({
     // usual slop for "the hand did not mean to move"; 320 ms is long enough
     // that a slow, deliberate pick-up still counts.
     const moved = Math.hypot(f.px - f.downX, f.py - f.downY)
-    const tap = moved < 6 && performance.now() - f.downAt < 320
+    const tap = isFlightTap(moved, performance.now() - f.downAt)
     if (tap && !f.floated) {
-      f.floated = true
-      f.mode = 'float'
+      floatFlight(f, toLiftPlane, scrollTop())
       onFloat?.()
-      // Hang it exactly where the fingers were, not where the centre is —
-      // otherwise a card tapped by its corner jumps half its width sideways
-      // at the moment of release. "Where the fingers were" is a SCREEN
-      // place, though, not a world one: the tap interrupted the rise partway,
-      // and an anchor left at that height hangs the card below the plane its
-      // texture is pinned for — texels squeezed into fewer pixels, a card
-      // that never comes into focus. The carry finishes the climb without
-      // moving the anchor's screen position.
-      f.anchor.copy(f.hold).applyQuaternion(f.plate.q).add(f.plate.p)
-      toLiftPlane(f.anchor)
-      f.anchorScroll = scrollTop()
       return
     }
 
@@ -172,11 +178,24 @@ export function attachFlightGestures<Col>({
     f.mode = 'home'
   }
 
+  const cancelTap = (event: Event) => {
+    if (event.isTrusted) cancelTapIntent?.()
+  }
+  window.addEventListener('pointerdown', cancelTap, true)
+  window.addEventListener('pointercancel', cancelTap, true)
+  window.addEventListener('keydown', cancelTap, true)
+  window.addEventListener('wheel', cancelTap, true)
+  window.addEventListener('blur', cancelTap)
   window.addEventListener('pointermove', onMove, true)
   window.addEventListener('pointerup', onUp, true)
   window.addEventListener('pointercancel', onUp, true)
   window.addEventListener('keydown', onKey)
   return () => {
+    window.removeEventListener('pointerdown', cancelTap, true)
+    window.removeEventListener('pointercancel', cancelTap, true)
+    window.removeEventListener('keydown', cancelTap, true)
+    window.removeEventListener('wheel', cancelTap, true)
+    window.removeEventListener('blur', cancelTap)
     window.removeEventListener('pointermove', onMove, true)
     window.removeEventListener('pointerup', onUp, true)
     window.removeEventListener('pointercancel', onUp, true)

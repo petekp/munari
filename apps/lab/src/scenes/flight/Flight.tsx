@@ -28,12 +28,15 @@ import {
   FLAT,
   FOV,
   LIFT_Z,
+  createHeldFlight,
   crumpleInFlight,
   resetReleaseSample,
   sampleRelease,
   type Flight,
 } from './flightDriver'
-import { attachFlightGestures } from './flightGestures'
+import {
+  attachFlightGestures, FLIGHT_TAP_DISTANCE, floatFlight, isFlightTap,
+} from './flightGestures'
 import {
   Vec3,
   cameraDistance,
@@ -43,11 +46,13 @@ import {
   reducedMotionOnServer,
   subscribeMotion,
 } from './flightMath'
-import { makePlate } from './flightPhysicsLaw'
 import './flight.css'
+
+type PendingTap = { id: string; x: number; y: number }
 
 interface Carry {
   id: string
+  tapArmed: boolean
   x: number
   y: number
   tx: number
@@ -227,7 +232,15 @@ export function FlightApp() {
 
   const carry = useRef<Carry | null>(null)
   const finishCarry = useRef<(() => void) | null>(null)
-  useEffect(() => () => finishCarry.current?.(), [])
+  const pendingTap = useRef<PendingTap | null>(null)
+  const cancelTapIntent = useCallback(() => {
+    pendingTap.current = null
+    if (carry.current) carry.current.tapArmed = false
+  }, [])
+  useEffect(() => () => {
+    cancelTapIntent()
+    finishCarry.current?.()
+  }, [cancelTapIntent])
 
   const placeCarried = useCallback(() => {
     const c = carry.current
@@ -264,16 +277,46 @@ export function FlightApp() {
     [dropTarget, snapshot, moveTo],
   )
 
+  const toLiftPlane = useCallback(
+    (anchor: Vec3) => carryToPlane(anchor, cameraDistance(window.innerHeight, FOV), LIFT_Z),
+    [],
+  )
+
+  const lift = useCallback((next: Flight) => {
+    flight.current = next
+    ending.current = false
+    setAtAltitude(false)
+    setDraggingId(next.mode === 'held' ? next.id : null)
+    requestLift(true)
+    setFlyingId(next.id)
+  }, [requestLift])
+
+  const floatCard = useCallback((tap: PendingTap) => {
+    if (!supported || reducedMotion()) return
+    if (!rendererReady.current) {
+      pendingTap.current = tap
+      return
+    }
+    const rect = slotRect(tap.id)
+    if (!rect || flight.current || carry.current) return
+    const next = createHeldFlight(tap.id, rect, rect.left + tap.x, rect.top + tap.y, performance.now())
+    floatFlight(next, toLiftPlane, scrollTop())
+    lift(next)
+  }, [supported, slotRect, toLiftPlane, scrollTop, lift])
+
   const carryPlainly = useCallback(
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
       const card = e.currentTarget
       const rect = card.getBoundingClientRect()
-      const grabX = e.clientX - rect.left
-      const grabY = e.clientY - rect.top
+      const { clientX, clientY, pointerId } = e
+      const grabX = clientX - rect.left
+      const grabY = clientY - rect.top
+      const downAt = performance.now()
+      const distanceFromPress = (ev: PointerEvent) => Math.hypot(ev.clientX - clientX, ev.clientY - clientY)
       let raf = 0
       e.preventDefault()
       card.classList.add('l14-carrying')
-      carry.current = { id, x: rect.left, y: rect.top, tx: 0, ty: 0, el: card }
+      carry.current = { id, tapArmed: true, x: rect.left, y: rect.top, tx: 0, ty: 0, el: card }
 
       const frame = () => {
         placeCarried()
@@ -282,9 +325,10 @@ export function FlightApp() {
       raf = requestAnimationFrame(frame)
 
       const onMove = (ev: PointerEvent) => {
-        if (ev.pointerId !== e.pointerId) return
+        if (ev.pointerId !== pointerId) return
         const c = carry.current
         if (!c) return
+        if (distanceFromPress(ev) >= FLIGHT_TAP_DISTANCE) c.tapArmed = false
         c.x = ev.clientX - grabX
         c.y = ev.clientY - grabY
         carryStep(ev.clientX, ev.clientY, id)
@@ -302,14 +346,18 @@ export function FlightApp() {
         el?.style.removeProperty('transform')
       }
       const onDone = (ev: PointerEvent) => {
-        if (ev.pointerId === e.pointerId) finish()
+        if (ev.pointerId !== pointerId) return
+        const tapped = carry.current?.tapArmed && ev.isTrusted && ev.type === 'pointerup' &&
+          isFlightTap(distanceFromPress(ev), performance.now() - downAt)
+        finish()
+        if (tapped) floatCard({ id, x: grabX, y: grabY })
       }
       finishCarry.current = finish
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onDone)
       window.addEventListener('pointercancel', onDone)
     },
-    [carryStep, placeCarried],
+    [carryStep, placeCarried, floatCard],
   )
 
   const beginDrag = useCallback(
@@ -317,57 +365,10 @@ export function FlightApp() {
       if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
       if (flight.current || carry.current) return
       if (!canAnimate()) return carryPlainly(id, e)
-      const el = e.currentTarget.getBoundingClientRect()
       e.preventDefault()
-
-      const plate = makePlate(el.width, el.height)
-      plate.p.set(
-        el.left + el.width / 2 - window.innerWidth / 2,
-        window.innerHeight / 2 - (el.top + el.height / 2),
-        0,
-      )
-      flight.current = {
-        id,
-        w: el.width,
-        h: el.height,
-        hold: new Vec3(
-          e.clientX - (el.left + el.width / 2),
-          el.top + el.height / 2 - e.clientY,
-          0,
-        ),
-        plate,
-        mode: 'held',
-        crumpleT: 0,
-        crumpleHeld: false,
-        tossed: false,
-        spin: new Vec3(),
-        anchor: new Vec3(),
-        anchorScroll: 0,
-        downAt: performance.now(),
-        downX: e.clientX,
-        downY: e.clientY,
-        floated: false,
-        hiDensity: false,
-        px: e.clientX,
-        py: e.clientY,
-        handVel: new Vec3(),
-        prevTarget: new Vec3(),
-        handSeeded: false,
-        releaseVel: new Vec3(),
-        releaseX: e.clientX,
-        releaseY: e.clientY,
-        releaseAt: e.timeStamp,
-        releaseSeeded: false,
-        lift: 0,
-        done: false,
-      }
-      ending.current = false
-      setAtAltitude(false)
-      setDraggingId(id)
-      requestLift(true)
-      setFlyingId(id)
+      lift(createHeldFlight(id, e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY, e.timeStamp))
     },
-    [requestLift, canAnimate, carryPlainly],
+    [lift, canAnimate, carryPlainly],
   )
 
   const commitDelete = useCallback((id: string) => {
@@ -417,51 +418,18 @@ export function FlightApp() {
       const r = el.getBoundingClientRect()
       if (e) e.preventDefault()
       const held = !!e
-      const plate = makePlate(r.width, r.height)
-      plate.p.set(
-        r.left + r.width / 2 - window.innerWidth / 2,
-        window.innerHeight / 2 - (r.top + r.height / 2),
-        0,
-      )
-      flight.current = {
-        id,
-        w: r.width,
-        h: r.height,
-        hold: e
-          ? new Vec3(e.clientX - (r.left + r.width / 2), r.top + r.height / 2 - e.clientY, 0)
-          : new Vec3(),
-        plate,
-        mode: 'crumple',
-        crumpleT: 0,
-        crumpleHeld: held,
-        tossed: false,
-        spin: held
-          ? new Vec3()
-          : new Vec3(
-              (Math.random() - 0.5) * 2.0,
-              (Math.random() - 0.5) * 2.0,
-              (Math.random() - 0.5) * 5.0,
-            ),
-        anchor: new Vec3(),
-        anchorScroll: 0,
-        downAt: performance.now(),
-        downX: e ? e.clientX : 0,
-        downY: e ? e.clientY : 0,
-        floated: false,
-        hiDensity: false,
-        px: e ? e.clientX : 0,
-        py: e ? e.clientY : 0,
-        handVel: new Vec3(),
-        prevTarget: new Vec3(),
-        handSeeded: false,
-        releaseVel: new Vec3(),
-        releaseX: e ? e.clientX : 0,
-        releaseY: e ? e.clientY : 0,
-        releaseAt: e ? e.timeStamp : performance.now(),
-        releaseSeeded: false,
-        lift: 0,
-        done: false,
+      const next = createHeldFlight(id, r, e?.clientX ?? 0, e?.clientY ?? 0, e?.timeStamp ?? performance.now())
+      next.mode = 'crumple'
+      next.crumpleHeld = held
+      if (!held) {
+        next.hold.set(0, 0, 0)
+        next.spin.set(
+          (Math.random() - 0.5) * 2.0,
+          (Math.random() - 0.5) * 2.0,
+          (Math.random() - 0.5) * 5.0,
+        )
       }
+      flight.current = next
       ending.current = false
       setAtAltitude(false)
       requestLift(true)
@@ -495,11 +463,6 @@ export function FlightApp() {
     setDraggingId(null)
   }, [])
 
-  const toLiftPlane = useCallback(
-    (a: Vec3) => carryToPlane(a, cameraDistance(window.innerHeight, FOV), LIFT_Z),
-    [],
-  )
-
   useEffect(() => {
     const onReleaseSample = (event: PointerEvent) => {
       if (!event.isTrusted) return
@@ -521,6 +484,7 @@ export function FlightApp() {
       scrollTop,
       toLiftPlane,
       onFloat,
+      cancelTapIntent,
     })
     return () => {
       window.removeEventListener('pointermove', onReleaseSample, true)
@@ -528,7 +492,7 @@ export function FlightApp() {
       window.removeEventListener('pointercancel', onReleaseSample, true)
       detach()
     }
-  }, [ownedDropTarget, moveTo, snapshot, scrollTop, toLiftPlane, onFloat])
+  }, [ownedDropTarget, moveTo, snapshot, scrollTop, toLiftPlane, onFloat, cancelTapIntent])
 
   useLayoutEffect(() => {
     if (!glHolds) return
@@ -631,6 +595,7 @@ export function FlightApp() {
 
   useLayoutEffect(() => {
     if (!reduced) return
+    cancelTapIntent()
     pending.current = null
     boardEl.current?.querySelectorAll('.l14-slot').forEach((element) => {
       element.getAnimations().forEach((animation) => animation.cancel())
@@ -654,7 +619,7 @@ export function FlightApp() {
     f.done = true
     setAtAltitude(false)
     requestLift(false)
-  }, [reduced, requestLift, slotRect])
+  }, [reduced, requestLift, slotRect, cancelTapIntent])
 
   useLayoutEffect(() => {
     if (flyingId !== null) return
@@ -718,13 +683,14 @@ export function FlightApp() {
 
   const handleRendererLost = useCallback(() => {
     rendererReady.current = false
+    cancelTapIntent()
     const activeFlight = flight.current
     if (activeFlight?.mode === 'crumple' && !pendingDelete.current) {
       snapshot()
       pendingDelete.current = activeFlight.id
     }
     releaseFlight()
-  }, [releaseFlight, snapshot])
+  }, [cancelTapIntent, releaseFlight, snapshot])
 
   const counts = useMemo(
     () => ({ queue: board.queue.length, today: board.today.length }),
@@ -811,7 +777,12 @@ export function FlightApp() {
           fov={FOV}
           lighting={FLIGHT_LIGHTING}
           style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}
-          onReady={() => { rendererReady.current = true }}
+          onReady={() => {
+            rendererReady.current = true
+            const tap = pendingTap.current
+            pendingTap.current = null
+            if (tap) floatCard(tap)
+          }}
           onRendererLost={handleRendererLost}
         />
       </div>

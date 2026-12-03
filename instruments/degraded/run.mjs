@@ -64,7 +64,7 @@ try {
 
   let page
   let errors = []
-  const go = async (scene, ready) => {
+  const go = async (scene, ready, delayRenderer = false) => {
     await page?.close()
     errors = []
     page = await browser.newPage()
@@ -92,14 +92,25 @@ try {
       recordError(text)
     })
     if (rendererUnavailable) {
-      await page.evaluateOnNewDocument(() => {
+      await page.evaluateOnNewDocument(delayed => {
+        const gpu = navigator.gpu
+        if (delayed && gpu) {
+          const requestAdapter = gpu.requestAdapter.bind(gpu)
+          const held = new Promise(resolve => { window.releaseTestAdapter = resolve })
+          gpu.requestAdapter = async (...options) => {
+            window.testAdapterRequested = true
+            await held
+            return requestAdapter(...options)
+          }
+          return
+        }
         if (navigator.gpu) navigator.gpu.requestAdapter = async () => null
         const getContext = HTMLCanvasElement.prototype.getContext
         HTMLCanvasElement.prototype.getContext = function (type, ...options) {
           if (type === 'webgl2') return null
           return getContext.call(this, type, ...options)
         }
-      })
+      }, delayRenderer)
     }
     await page.goto(`http://localhost:${port}/?scene=${scene}&bare&capture=none`, { waitUntil: 'load' })
     await page.waitForSelector(ready, { timeout: 20_000 })
