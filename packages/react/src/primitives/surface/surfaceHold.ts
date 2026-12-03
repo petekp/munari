@@ -2,17 +2,24 @@
 // pipelines build: its last built look, or nothing.
 //
 // The law: an object whose pipelines are not built is never drawn as it is
-// (decisions.md #81). Its last built look stands in, and an object with none
+// (decisions.md #81). Its last built look stands in when it was built under
+// the object's state as it is now. Otherwise, and for an object with none, it
 // draws nothing; three skips an invisible material without building for it.
 //
 // Ownership: the records and stand-ins; when to hold is surfaceCompile.ts's.
 
 import * as THREE from 'three'
 import { BundleGroup } from 'three/webgpu'
+import { objectStateKey } from './surfacePipelineKey'
+
+/** The scene state a draw was held against: its signature, environment, fog and lights. */
+export type SceneState = { readonly signature: string; readonly environment: THREE.Texture | null; readonly fog: THREE.Scene['fog']; readonly lights: ReadonlySet<THREE.Light> }
 
 /** A set of stand-in clones whose builds give a look its pipelines. */
 export interface Look {
   readonly key: string
+  /** The object state the look was built under (`objectStateKey`). */
+  readonly objectStateKey: string
   /** The scene the look was built under; drawn under another, it blocks. */
   readonly signature: string
   readonly materials: THREE.Material[]
@@ -139,6 +146,46 @@ export function snapshotOf(look: Look, material: THREE.Material): THREE.Material
   return look.materials.find((clone) => clone.colorWrite === material.colorWrite && clone.depthWrite === material.depthWrite && clone.stencilWrite === material.stencilWrite && clone.side === material.side) ?? look.materials[0] ?? NOTHING
 }
 
-/** What an object draws while its new look builds, under the scene with `signature`. */
-export const standIn = (object: { material: THREE.Material }, record: HeldObject | undefined, signature: string): THREE.Material =>
-  record?.drawn?.signature === signature ? snapshotOf(record.drawn, object.material) : NOTHING
+/**
+ * What an object draws while its new look builds, under the scene with
+ * `signature`: its last built look, when that look was built under that
+ * scene and the object's state as it is now. Drawn on a changed geometry
+ * layout or winding, the last look needed a pipeline nobody built, and three
+ * built it with the blocking call (probe:hold-object-keys, m2, 2026-12-02).
+ */
+export const standIn = (object: THREE.Object3D & { material: THREE.Material }, record: HeldObject | undefined, signature: string): THREE.Material =>
+  record?.drawn?.signature === signature && record.drawn.objectStateKey === objectStateKey(object) ? snapshotOf(record.drawn, object.material) : NOTHING
+
+/**
+ * Put back the environment and fog of `drawn` and hide each light that
+ * arrived since; returns the undo. A light that left cannot be brought
+ * back, and a look drawn without it blocks.
+ */
+export function rollBackScene(scene: THREE.Scene, drawn: SceneState, lights: readonly THREE.Light[]): () => void {
+  const { environment, fog } = scene
+  const arrived = lights.filter((light) => !drawn.lights.has(light))
+  scene.environment = drawn.environment
+  scene.fog = drawn.fog
+  for (const light of arrived) light.visible = false
+  return () => {
+    scene.environment = environment
+    scene.fog = fog
+    for (const light of arrived) light.visible = true
+  }
+}
+
+/**
+ * Update the scene's world matrices before the hold keys its objects, and
+ * keep render from updating them again; returns the undo. three updates
+ * them inside render, after the hold has keyed every object, so a mirroring
+ * matrix reached a draw keyed for the winding before it
+ * (probe:hold-object-keys, m2, 2026-12-02).
+ */
+export function updateMatricesFirst(scene: THREE.Scene): () => void {
+  const updatesMatrices = scene.matrixWorldAutoUpdate
+  if (updatesMatrices) scene.updateMatrixWorld()
+  scene.matrixWorldAutoUpdate = false
+  return () => {
+    scene.matrixWorldAutoUpdate = updatesMatrices
+  }
+}

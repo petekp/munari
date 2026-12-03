@@ -6,8 +6,9 @@
 // in three's pipeline cache. A Surface presenter is held before its first
 // draw (`useSurfaceCompiled`); every other object in a canvas draw is held
 // by the canvas (`hold`), which draws it with nothing until its first
-// pipelines are built, and with its last built look while a changed
-// material builds (decisions.md #81). three 0.186 builds a pipeline it
+// pipelines are built, with its last built look while a changed material
+// builds, and with nothing while a change to its own state, such as its
+// geometry's layout or winding, builds (decisions.md #81). three 0.186 builds a pipeline it
 // lacks at the draw, with the blocking `createRenderPipeline`, and Chrome's
 // Dawn runs that call on the GPU process's main thread, where the Metal
 // compile stops raster and compositing until it returns, for every canvas
@@ -73,9 +74,9 @@ import * as THREE from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { surfaceBelongsToScene } from './surfaceFrame'
 import { passMaterials, type Drawable, drawableOf, startBuild, settle, crossings, flagsKey } from './surfaceCompileBuild'
-import { pipelineKey, sharedKey, sceneKey } from './surfacePipelineKey'
+import { pipelineKey, sharedKey, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
-import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, standIn, rerecordBundles } from './surfaceHold'
+import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, standIn, rerecordBundles, updateMatricesFirst, rollBackScene, type SceneState } from './surfaceHold'
 
 export { installSurfaceCompiler, surfaceCompilerOf, useSurfaceCompiled } from './surfaceCompiled'
 
@@ -112,7 +113,6 @@ export interface SurfaceCompiler {
 
 
 // ── the canvas hold ────────────────────────────────────────────────────
-type SceneState = { readonly signature: string; readonly environment: THREE.Texture | null; readonly fog: THREE.Scene['fog']; readonly lights: ReadonlySet<THREE.Light> }
 type CompilationRecord = { readonly materials: THREE.Material[]; adopted: boolean; builtUnder: SceneState | null }
 const compilationMaterials = new WeakMap<SurfaceCompilation, CompilationRecord>()
 
@@ -203,7 +203,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
   const lookFor = (scene: THREE.Scene, camera: THREE.Camera, object: Drawable, key: string, presenter: boolean, signature: string): Look => {
     const materials = passMaterials(object.material, presenter)
     const keys = [...materials.map((material) => sharedKey(object, material, signature, false)), ...crossings(materials).map(({ built, flags }) => crossingKey(object, built, flags, signature))]
-    const look: Look = { key, signature, materials, keys, built: looks.has(keys) }
+    const look: Look = { key, objectStateKey: objectStateKey(object), signature, materials, keys, built: looks.has(keys) }
     build(scene, camera, object, materials, signature, () => {
       look.built = true
       looks.add(look)
@@ -292,6 +292,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
     hold(scene, camera) {
       if (!(scene instanceof THREE.Scene)) return () => {}
       const now = performance.now()
+      const restoreMatrices = updateMatricesFirst(scene)
       const drawables: Drawable[] = []
       const lights: THREE.Light[] = []
       scene.traverseVisible((object) => {
@@ -338,19 +339,8 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       }
       let restoreScene = () => {}
       if (rollback && drawnScene) {
-        const { environment, fog } = scene
-        const { lights: drawnLights, signature: drawnSignature } = drawnScene
-        // A light that arrived since is hidden; one that left cannot be
-        // brought back, and a look drawn without it blocks.
-        const arrived = lights.filter((light) => !drawnLights.has(light))
-        scene.environment = drawnScene.environment
-        scene.fog = drawnScene.fog
-        for (const light of arrived) light.visible = false
-        restoreScene = () => {
-          scene.environment = environment
-          scene.fog = fog
-          for (const light of arrived) light.visible = true
-        }
+        restoreScene = rollBackScene(scene, drawnScene, lights)
+        const drawnSignature = drawnScene.signature
         drawables.forEach((object, index) => {
           const record = objectRecords[index]
           swap(object, standIn(object, record, drawnSignature))
@@ -370,6 +360,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       return () => {
         for (const [object, material] of swaps) object.material = material
         restoreScene()
+        restoreMatrices()
       }
     },
     adopt(mesh, compilation) {
@@ -386,7 +377,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       const builtUnder = owned.builtUnder
       const key = builtUnder ? pipelineKey(drawable, builtUnder.signature, true) : ''
       drawnScene ??= builtUnder
-      records.set(mesh, { presenter: true, drawn: { key, signature: builtUnder?.signature ?? '', materials: owned.materials, keys: [], built: true }, pending: null, changes: [], churnUntil: 0, seen: performance.now(), bundle: null })
+      records.set(mesh, { presenter: true, drawn: { key, objectStateKey: objectStateKey(drawable), signature: builtUnder?.signature ?? '', materials: owned.materials, keys: [], built: true }, pending: null, changes: [], churnUntil: 0, seen: performance.now(), bundle: null })
     },
     holding: () => held + rest.pending(),
     draw: rest.draw,

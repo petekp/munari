@@ -23,14 +23,11 @@ while that frame drew, and the canvas pixels read back in the same task.
   right. A stand-in built from copies of the instance data or the center
   failed both: the object kept drawing as it was when its look was built.
 
-`mirror` and `geometry` fail at 2026-12-02 HEAD, with one blocking build
-each on the change frame. While the new look builds, the canvas draws the
-object's last built look on the changed object, and that draw needs a
-pipeline nobody built. On m2, cold, the `geometry` build held its frame
-for 193 to 207 ms, and the `mirror` build cost nothing measurable.
-Drawing nothing while the look builds passes both, and hid the box for 13
-or 14 frames in `geometry` and 1 in `mirror`. The
-choice is open.
+While the new look builds, the canvas draws nothing for the changed object
+(decisions.md #81). Its last built look on the changed object needed a
+pipeline nobody built: on m2, cold, the `geometry` build held its frame
+for 193 to 207 ms. Hidden instead, the box is missing for 13 or 14 frames
+in `geometry` and 1 in `mirror`.
 
 Each load puts a random literal in the box's shaders, so every run compiles
 them cold, as a first visit would, whatever ran before.

@@ -209,13 +209,24 @@ export function pipelineKey(object: Drawable, scene: string, presenter: boolean)
 export function sharedKey(object: THREE.Object3D, material: THREE.Material, scene: string, presenter: boolean): string {
   let key = materialKey(material) + pipelineStateKey(material) + topologyKey(object, material)
   if (!presenter) key += flagsKey(material)
-  if ('geometry' in object && object.geometry instanceof THREE.BufferGeometry) key += '|' + geometryKey(object.geometry)
+  return key + '|' + objectStateKey(object) + '|' + scene
+}
+
+/**
+ * The part of an object's shared key that the object sets, not its
+ * material: its geometry's layout, its winding, skinning and morph count,
+ * the identity three keys it by, its clipping and `receiveShadow`. A look
+ * built under another object state has none of the pipelines the object
+ * now needs.
+ */
+export function objectStateKey(object: THREE.Object3D): string {
+  let key = ''
+  if ('geometry' in object && object.geometry instanceof THREE.BufferGeometry) key += geometryKey(object.geometry)
   // three sets a mesh with a mirroring world matrix to wind clockwise.
   if (object instanceof THREE.Mesh && object.matrixWorld.determinantAffine() < 0) key += 'w'
   if (object instanceof THREE.SkinnedMesh) key += 's' + object.skeleton.bones.length
   if (object instanceof THREE.Mesh) key += object.morphTargetInfluences?.length ?? 0
-  key += identityKey(object) + '|' + clippingKey(object)
-  return key + (object.receiveShadow ? 'r' : '') + '|' + scene
+  return key + identityKey(object) + '|' + clippingKey(object) + (object.receiveShadow ? 'r' : '')
 }
 
 /**
