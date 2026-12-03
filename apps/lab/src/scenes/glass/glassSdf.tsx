@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
-import { SceneSurface, useSurfaceHandle, useSurfaceTexture } from '@petepetrash/munari'
+import { SceneSurface, useSurfaceHandle, useSurfaceTexture, type RestClock } from '@petepetrash/munari'
 import { surfaceManualPresenter, type DomPaintReceipt, type SurfaceManualPresenter } from '@petepetrash/munari/advanced'
 import { createBlitMaterial, createGlassMaterial, createGlassSdfValues } from './glassSdfNodes'
 
@@ -220,34 +220,7 @@ function rippleRetirement(age: number, life: number): number {
  */
 export const MAX_GLOWS = 4
 
-/**
- * The panel's rounded-rect distance, in JS. The same function the shader
- * evaluates per pixel — here it runs three times a frame, to answer "has
- * this bead touched yet". Contact detection belongs on the CPU: it is a
- * sign change over time, and a fragment shader has no memory of last frame.
- */
-export function sdRoundRect(px: number, py: number, bx: number, by: number, r: number) {
-  const dx = Math.abs(px) - bx + r
-  const dy = Math.abs(py) - by + r
-  return (
-    Math.min(Math.max(dx, dy), 0) +
-    Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) -
-    r
-  )
-}
-
-/** Its gradient — the outward direction, for placing the contact point. */
-export function sdRoundRectGrad(px: number, py: number, bx: number, by: number, r: number) {
-  const sx = Math.sign(px) || 1
-  const sy = Math.sign(py) || 1
-  const dx = Math.abs(px) - bx + r
-  const dy = Math.abs(py) - by + r
-  if (dx > 0 && dy > 0) {
-    const l = Math.hypot(dx, dy) || 1
-    return [(sx * dx) / l, (sy * dy) / l] as const
-  }
-  return dx > dy ? ([sx, 0] as const) : ([0, sy] as const)
-}
+export { sdRoundRect, sdRoundRectGrad } from './glassSdfContact'
 
 // Tuned in the browser against the lab's own wall (loud, high-frequency,
 // live DOM). The two that matter most: `roughness` above ~0.15 stops being
@@ -661,9 +634,12 @@ interface GlassFrameOutput {
 export function GlassSdfCompositor({
   lightDir = [4, 7, 5],
   frameOutput,
+  restClock,
 }: {
   lightDir?: [number, number, number]
   frameOutput?: GlassFrameOutput
+  /** The clock the edge warp runs on, so it rests with the scene's other ambient motion. Omitted: wall time. */
+  restClock?: RestClock
 }) {
   const size = useThree((s) => s.size)
   const dpr = useThree((s) => s.viewport.dpr)
@@ -746,9 +722,10 @@ export function GlassSdfCompositor({
   )
   useEffect(() => () => noInk.dispose(), [noInk])
 
-  useFrame(({ scene, camera, clock }) => {
+  useFrame(({ scene, camera, clock, invalidate }) => {
     const panels = [...sdfPanels.values()].filter((p) => p.group.current)
     const now = clock.elapsedTime
+    let liveWaves = 0
 
     // Hide the panel groups during the world pass so no child is refracted into its own panel.
     for (const p of panels) p.group.current!.visible = false
@@ -820,7 +797,7 @@ export function GlassSdfCompositor({
       u.edgeReflect.value = q.edgeReflect
       u.edgeWarp.value = Math.max(q.edgeWarp, 0)
       u.edgeWarpSpeed.value = q.edgeWarpSpeed
-      u.time.value = now
+      u.time.value = restClock ? restClock.time() : now
       u.specular.value = q.specular
       u.inkOpacity.value = q.inkOpacity
       u.smooth.value = Math.max(q.smooth, 1e-4)   // smin divides by k
@@ -847,6 +824,7 @@ export function GlassSdfCompositor({
       u.glowReach.value = Math.max(q.glowReach, 1e-3)
       u.glowLife.value = Math.max(q.glowLife, 1e-3)
       u.glowCount.value = uploadGlows(u.glowSlots, p.glows, q, now)
+      liveWaves += u.rippleCount.value + u.glowCount.value
 
       const boundInk = u.ink.value
       const triangles = gl.info.render.triangles
@@ -869,6 +847,8 @@ export function GlassSdfCompositor({
       p.presenter.prove()
       p.presenter.present()
     }
+    // Ripples and glows age in wall time and can outlive any input window.
+    if (liveWaves > 0) invalidate()
   }, 1)
 
   return null

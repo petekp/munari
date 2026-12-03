@@ -21,12 +21,12 @@ import {
   glassTuning,
   type Knob,
 } from './glassTuning'
-import { sdfPanelParams, type GlassParams } from './glassSdf'
+import type { NumericParams } from './glassConsole'
+import { sdfPanelParams } from './glassSdf'
 
 // Every knob addresses a number. The two strings in a panel's params (`tint`
 // and `glowColor`) have no knob — the colour inputs write them directly.
 type Bag = Record<string, number>
-type NumericParams = Omit<GlassParams, 'tint' | 'glowColor'>
 
 /** Every live object a knob might address, resolved at the moment of use. */
 function targetsOf(target: Knob['target']): Bag[] {

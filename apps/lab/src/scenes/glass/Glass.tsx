@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SceneSurface, useSurfaceTexture } from '@petepetrash/munari'
+import { SceneSurface, useRestClock, useSurfaceTexture } from '@petepetrash/munari'
 import { GlassOutput } from './GlassOutput'
 import { usePressSpring } from './glassPress'
+import { pokeKnob, type GlassKnobs, type NumericParams } from './glassConsole'
+import { glassRestClock } from './glassRest'
 import {
   GLASS_DEFAULTS,
   MAX_BLOBS,
@@ -16,7 +18,6 @@ import {
   sdfPanelParams,
   type GlassBlob,
   type GlassGlow,
-  type GlassParams,
   type GlassRipple,
 } from './glassSdf'
 import { glassTuning } from './glassTuning'
@@ -115,29 +116,6 @@ const RIPPLE_LIFE = GLASS_DEFAULTS.rippleLife
 
 // ---- the console ---------------------------------------------------------
 
-// Every knob the console addresses is a number. The two strings in a panel's
-// params (`tint`, `glowColor`) are set through their own colour entries.
-type GlassKnobs = Record<string, number>
-type NumericParams = Omit<GlassParams, 'tint' | 'glowColor'>
-
-/**
- * Write one named knob onto a live object, and report whether it landed.
- *
- * The caller is a person at a console, so the name is untrusted and this is
- * the boundary that checks it. A name the target does not already carry is
- * refused rather than installed — otherwise a typo leaves a dead property on
- * an object the renderer reads every frame, and the console says it worked.
- */
-function pokeKnob(bag: GlassKnobs, key: string, value: number): boolean {
-  // `in` walks the REAL object, which also carries the colour strings `tint`
-  // and `glowColor`. The second guard is what refuses those, even though the
-  // index type says otherwise.
-  if (!(key in bag)) return false
-  if (!Number.isFinite(bag[key])) return false
-  bag[key] = value
-  return true
-}
-
 // ---- the liquid part ----------------------------------------------------
 //
 // Three circles sharing the sign-in card's plane, smooth-min-unioned into
@@ -182,7 +160,8 @@ function OrbDrift({
   // which is what a wake actually is.
   const lastWake = useRef<[number, number][]>([])
   useFrame(({ clock }, dt) => {
-    const t = clock.elapsedTime
+    const t = glassRestClock.time()
+    const wall = clock.elapsedTime
     const k = glassTuning
     // Resized in place: the compositor holds this exact array and reads its
     // length every frame, so growing or shrinking it is the whole operation.
@@ -270,7 +249,7 @@ function OrbDrift({
         ripples.push({
           x: b.x - gx * inset,
           y: b.y - gy * inset,
-          t0: t,
+          t0: wall,
           // A release recoils — surface tension letting go pulls the sheet
           // back rather than pushing it out — and it recoils WEAKLY. An impact
           // spends the bead's kinetic energy; a pinch-off only releases the
@@ -313,7 +292,7 @@ function OrbDrift({
           ripples.push({
             x: b.x,
             y: b.y,
-            t0: t,
+            t0: wall,
             // Weaker than the impact — a steady plough displaces less than
             // a sudden slap — and scaled by the same momentum the impulse
             // uses, so a big fast orb still writes a heavier line.
@@ -331,9 +310,9 @@ function OrbDrift({
     // A ripple pushed from the console (or anywhere without this clock)
     // arrives with t0 < 0 meaning "stamp me": the array's owner knows the
     // time base, the emitter shouldn't have to.
-    for (const rp of ripples) if (rp.t0 < 0) rp.t0 = t
+    for (const rp of ripples) if (rp.t0 < 0) rp.t0 = wall
     // Retire the dead, oldest first — the array is chronological.
-    while (ripples.length && t - ripples[0].t0 > RIPPLE_LIFE) ripples.shift()
+    while (ripples.length && wall - ripples[0].t0 > RIPPLE_LIFE) ripples.shift()
 
     // Glows are NOT stamped here. They arrive the same way — a click handler
     // runs on the DOM's schedule and has no access to this clock — but there
@@ -632,6 +611,7 @@ function WebAppFraming() {
 // ---- the scene ----------------------------------------------------------
 
 export function Glass() {
+  useRestClock(glassRestClock)
   // Six, and "sparse" is a consequence of the span rather than the count:
   // each orb is off screen for most of its cycle (see glassTuning.orbSpan),
   // so six in the array is three or four on screen, arriving at uneven

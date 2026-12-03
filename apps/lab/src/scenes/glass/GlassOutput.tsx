@@ -3,6 +3,7 @@ import { useThree } from '@react-three/fiber'
 import type { Texture } from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { drawSurfaceOutput, readSurfaceFrame, uploadSurfaceFrame } from '../../lib/surfaceFrames'
+import { glassRestClock } from './glassRest'
 import { GlassSdfCompositor } from './glassSdf'
 
 export function GlassOutput() {
@@ -14,5 +15,5 @@ export function GlassOutput() {
     },
     draw: drawSurfaceOutput,
   }
-  return <GlassSdfCompositor frameOutput={frameOutput} />
+  return <GlassSdfCompositor frameOutput={frameOutput} restClock={glassRestClock} />
 }

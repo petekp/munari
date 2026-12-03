@@ -9,7 +9,7 @@ result.
 
 ## What to copy
 
-Both files; they travel together:
+All three files; they travel together:
 
 - **`glassSdf.tsx`**: the compositor. Panels declared as rounded-rect
   SDFs (smooth-min union), ink clipped to the rect rather than the
@@ -20,11 +20,14 @@ Both files; they travel together:
   normal is the gradient of the unioned field; a merged shape needs a
   merged gradient), dispersion taps, the ripple train, and the blit
   that applies Neutral tone mapping once on the way to the screen.
+- **`glassSdfContact.ts`**: the same rounded-rect field and its
+  gradient on the CPU, for a scene that detects when something touches
+  a panel. `glassSdf.tsx` re-exports it.
 
-Both need Three's `WebGPURenderer`, which `SurfaceCanvas` supplies.
+The compositor and the node materials need Three's `WebGPURenderer`, which `SurfaceCanvas` supplies.
 
 Imports are `@petepetrash/munari` + peers only (enforced by
-`tests/boundary.test.ts`). Both files must stay byte-identical to the
+`tests/boundary.test.ts`). All three files must stay byte-identical to the
 copies in `apps/lab/src/scenes/glass/`; `tests/registry/glassPack.test.ts`
 fails if they differ, so the lab's typecheck and browser tests cover
 this copy too.
