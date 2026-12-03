@@ -92,4 +92,23 @@ describe('a presenter compilation', () => {
     restore()
     expect(drawnWith).toBe(material)
   })
+
+  it('counts a presenter as held back from its compile until it is adopted', async () => {
+    const compiler = createSurfaceCompiler(stubRenderer([]), () => {})
+    const { scene, presenter, camera } = presenterInScene()
+    const compilation = compiler.compile(presenter, presenter.material)
+    const queued = compiler.holding()
+    await finish(compiler, compilation, scene, camera)
+    const built = compiler.holding()
+    compiler.adopt(presenter, compilation)
+    expect([queued, built, compiler.holding()]).toEqual([1, 1, 0])
+  })
+
+  it('stops counting a presenter compilation once it is released', () => {
+    const compiler = createSurfaceCompiler(stubRenderer([]), () => {})
+    const { presenter } = presenterInScene()
+    const compilation = compiler.compile(presenter, presenter.material)
+    compilation.release()
+    expect(compiler.holding()).toBe(0)
+  })
 })

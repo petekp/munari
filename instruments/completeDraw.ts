@@ -21,8 +21,8 @@ import { surfaceCompilerOf } from '../packages/react/src/primitives/surface/surf
 type SurfaceRenderer = Parameters<typeof surfaceCompilerOf>[0]
 
 /**
- * Whether the renderer's last canvas draw held no object back and no
- * pipeline build is still running. Throws when the renderer has no
+ * Whether the renderer's last canvas draw held no object back, no pipeline
+ * build is still running, and no presenter waits to be shown (decisions.md #81). Throws when the renderer has no
  * SurfaceCanvas compiler, so a probe on the wrong renderer, or one that loaded
  * a second copy of the compiler module, fails instead of passing.
  */

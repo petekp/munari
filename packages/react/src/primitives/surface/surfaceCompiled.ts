@@ -8,7 +8,7 @@
 // Ownership: this module finds the compiler for a renderer; holding and
 // building are surfaceCompile.ts's.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type RootState } from '@react-three/fiber'
 import type { WebGPURenderer } from 'three/webgpu'
@@ -45,13 +45,14 @@ export function surfaceCompilerOf(renderer: RootState['gl'] | WebGPURenderer): S
 export function useSurfaceCompiled(mesh: THREE.Mesh | null, wait = true): boolean {
   const gl = useThree((state) => state.gl)
   const [compiledMesh, setCompiledMesh] = useState<THREE.Mesh | null>(null)
-  const pending = useRef<{ readonly mesh: THREE.Mesh; readonly material: THREE.Material; readonly version: number; readonly compilation: SurfaceCompilation } | null>(null)
+  const pending = useRef<{ readonly mesh: THREE.Mesh; readonly material: THREE.Material; readonly version: number; readonly compilation: SurfaceCompilation; readonly compiler: SurfaceCompiler; built: boolean } | null>(null)
   const compiled = mesh !== null && compiledMesh === mesh
 
   useFrame(() => {
     if (!mesh || compiled) return
     const material = mesh.material
     const current = pending.current
+    if (current?.mesh === mesh && current.built) return
     // A version bump while the build runs (a texture or envMap assigned at
     // commit) can change the shader the clones were built with.
     if (current?.mesh === mesh && current.material === material && !Array.isArray(material) && current.version === material.version) return
@@ -64,14 +65,24 @@ export function useSurfaceCompiled(mesh: THREE.Mesh | null, wait = true): boolea
       return
     }
     const compilation = compiler.compile(mesh, drawable.material)
-    const record = { mesh, material: drawable.material, version: drawable.material.version, compilation }
+    const record = { mesh, material: drawable.material, version: drawable.material.version, compilation, compiler, built: false }
     pending.current = record
     void compilation.ready.then(() => {
       if (pending.current !== record) return
-      compiler.adopt(mesh, compilation)
+      record.built = true
       setCompiledMesh(mesh)
     })
   })
+
+  // The compiler counts an unadopted presenter as held back, so adopting
+  // before the commit that shows the mesh lets a draw without it count as
+  // complete (decisions.md #81).
+  useLayoutEffect(() => {
+    const current = pending.current
+    if (!compiled || current?.mesh !== mesh || !current.built) return
+    pending.current = null
+    current.compiler.adopt(current.mesh, current.compilation)
+  }, [compiled, mesh])
 
   useEffect(
     () => () => {

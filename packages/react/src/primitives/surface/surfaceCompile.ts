@@ -76,40 +76,13 @@ import { surfaceBelongsToScene } from './surfaceFrame'
 import { passMaterials, type Drawable, drawableOf, startBuild, settle, crossings, flagsKey } from './surfaceCompileBuild'
 import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
+import type { SurfaceCompilation, SurfaceCompiler } from './surfaceCompilerTypes'
 import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, standIn, rerecordBundles, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene, type SceneState } from './surfaceHold'
 
 export { installSurfaceCompiler, surfaceCompilerOf, useSurfaceCompiled } from './surfaceCompiled'
+export type { SurfaceCompilation, SurfaceCompiler } from './surfaceCompilerTypes'
 
 const crossingKey = (object: Parameters<typeof sharedKey>[0], built: THREE.Material, flags: Parameters<typeof flagsKey>[0], signature: string) => `${sharedKey(object, built, signature, false)} as ${flagsKey(flags)}`
-
-export interface SurfaceCompilation {
-  /**
-   * Resolves when every build has finished. A build that fails is logged in
-   * development and still resolves: the presenter then draws as three
-   * builds its pipeline, which blocks a frame but shows the content.
-   */
-  readonly ready: Promise<void>
-  /** Release the clones that hold the pipelines in three's cache. */
-  release(): void
-}
-
-export interface SurfaceCompiler {
-  compile(mesh: THREE.Mesh, material: THREE.Material): SurfaceCompilation
-  /** Start every queued compilation whose mesh is in `scene`, under the renderer state of this draw. */
-  start(scene: THREE.Object3D, camera: THREE.Camera): void
-  /**
-   * Hold back, for one canvas draw of `scene`, every object whose pipelines
-   * are not built, starting their builds. Returns the undo, to run after the draw.
-   */
-  hold(scene: THREE.Object3D, camera: THREE.Camera): () => void
-  /** A presenter now draws with `compilation`'s pipelines; the canvas holds its later looks. */
-  adopt(mesh: THREE.Mesh, compilation: SurfaceCompilation): void
-  /** Objects the last canvas draw held back, and builds still running. */
-  holding(): number
-  /** Run one canvas draw with the renderer's own output settings. */
-  draw(render: () => void): void
-  dispose(): void
-}
 
 
 // ── the canvas hold ────────────────────────────────────────────────────
@@ -129,6 +102,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
     readonly owned: CompilationRecord
   }
   const queue = new Set<QueuedCompilation>()
+  const unadopted = new Set<CompilationRecord>()
   const records = new Map<THREE.Object3D, HeldObject>()
   const looks = createBuiltLooks()
   const release = looks.release
@@ -260,6 +234,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
     compile(mesh, material) {
       const materials = passMaterials(material)
       const owned: CompilationRecord = { materialKey: materialPipelineKey(mesh, material, true), materials, adopted: false, built: null }
+      unadopted.add(owned)
       let released = false
       let queued: QueuedCompilation | null = null
       const ready = new Promise<void>((resolve) => {
@@ -272,6 +247,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
         release() {
           if (released || owned.adopted) return
           released = true
+          unadopted.delete(owned)
           if (queued) queue.delete(queued)
           for (const clone of materials) clone.dispose()
           materials.length = 0
@@ -372,6 +348,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
     },
     adopt(mesh, compilation) {
       const owned = compilationMaterials.get(compilation)
+      if (owned) unadopted.delete(owned)
       const built = owned?.built
       if (!owned || owned.adopted || !built || !drawableOf(mesh)) return
       owned.adopted = true
@@ -384,10 +361,11 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       drawnScene ??= built.scene
       records.set(mesh, { presenter: true, drawn: { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, keys: [], built: true }, pending: null, changes: [], churnUntil: 0, seen: performance.now(), bundle: null })
     },
-    holding: () => held + rest.pending(),
+    holding: () => held + rest.pending() + unadopted.size,
     draw: rest.draw,
     dispose() {
       queue.clear()
+      unadopted.clear()
       crossingQueue.clear()
       for (const record of records.values()) {
         release(record.drawn)
