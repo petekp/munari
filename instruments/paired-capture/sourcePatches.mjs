@@ -2,6 +2,12 @@
 // and in the postcard stamp. Markers match Vite's served JavaScript, so
 // sourcePatches.test.ts transforms each file before it counts them.
 // A fault is the phase whose upload the stale-GPU variant reports early.
+// A hosted Linux runner renders in software: a capture took 5-10 s after the click and the
+// overlay drew about once a second (measured 2026-12-03 on GitHub's ubuntu-latest). Every
+// probe wait, and the transition's own 1 s request bound (decisions.md #77), scales to it.
+// The gate checks draw and upload order, which that wall-clock bound does not decide.
+export const WAIT_MS = 60_000
+
 export const sourcePatches = [
   {
     probe: 'paired-capture',
@@ -18,6 +24,7 @@ export const sourcePatches = [
         replacementFor: context => `return uploaded || window.handoff.requested === ${JSON.stringify(context.fault)};`,
         when: context => context.staleGpu === true && Boolean(context.fault),
       },
+      { marker: 'CAPTURE_REQUEST_LIMIT_MS = 1e3;', replacement: `CAPTURE_REQUEST_LIMIT_MS = ${WAIT_MS};` },
       {
         marker: 'gl.domElement.dataset.apiCaptureConsumer = "";',
         replacement: 'gl.domElement.dataset.apiCaptureConsumer = ""; window.handoff.gl = gl; window.handoff.invalidate = invalidate;',
