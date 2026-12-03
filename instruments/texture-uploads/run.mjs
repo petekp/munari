@@ -155,6 +155,9 @@ try {
           await page.goto(`${origin}/?engine=${engine}&resolution=${resolution}`, { waitUntil: 'load' })
           await page.waitForFunction(() => window.__uploadCount.uploads >= 1, { timeout: 20_000 })
           await sleep(900)
+          // The first draw holds the mesh back while its pipelines build
+          // (completeDraw.ts); a screenshot before a complete draw shows none.
+          await page.waitForFunction(() => window.__uploadFixture.completeDraw(), { timeout: 10_000 })
           const born = await centerColor(page)
           if (!shows(born, false)) problems.push(`${name}: the first image drew ${born}, not red`)
 

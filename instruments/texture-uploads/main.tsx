@@ -20,6 +20,7 @@ import { createRoot } from 'react-dom/client'
 import { SceneSurface, SurfaceCanvas, useSurfaceHandle, useSurfaceRefresh } from '@petepetrash/munari'
 import { paintStats } from '@petepetrash/munari/advanced'
 import '@petepetrash/munari/style.css'
+import { isCompleteDraw } from '../completeDraw.ts'
 
 interface FixtureState {
   blue: boolean
@@ -28,6 +29,7 @@ interface FixtureState {
 
 interface UploadFixture {
   paints: () => number
+  completeDraw: () => boolean
   set: (next: FixtureState) => void
 }
 
@@ -39,6 +41,7 @@ declare global {
 
 const fixture: UploadFixture = {
   paints: () => paintStats().reduce((sum, source) => sum + source.paints, 0),
+  completeDraw: () => false,
   set: () => {},
 }
 window.__uploadFixture = fixture
@@ -62,7 +65,14 @@ function Fixture() {
   const width = state.big ? 300 : 240
   const height = state.big ? 180 : 120
   return (
-    <SurfaceCanvas frameloop="demand" softwareRendering="allow" style={{ width: 600, height: 400 }}>
+    <SurfaceCanvas
+      frameloop="demand"
+      softwareRendering="allow"
+      style={{ width: 600, height: 400 }}
+      onCreated={({ gl }) => {
+        fixture.completeDraw = () => isCompleteDraw(gl)
+      }}
+    >
       <SceneSurface.Root surface={surface}>
         <SceneSurface.HTML size={[width, height]} resolution={resolution}>
           <div style={{ width, height, background: state.blue ? 'rgb(0,0,255)' : 'rgb(255,0,0)' }} />

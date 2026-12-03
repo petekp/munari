@@ -3,16 +3,20 @@
 import { fileURLToPath } from 'node:url'
 
 const canvasPixelsUrl = '/@fs' + fileURLToPath(new URL('../canvasPixels.ts', import.meta.url))
+const completeDrawUrl = '/@fs' + fileURLToPath(new URL('../completeDraw.ts', import.meta.url))
 
 // One permanent wrapper on the overlay renderer. A listener runs once per
 // frame, when the outermost render of the main scene to the canvas returns:
 // SurfaceCanvas has then drawn through its pipeline and closed its frame
 // tail, and the canvas is readable in this task on both backends. The
 // overlay draws on demand, so a reader that waits for a frame requests one.
+// `next` skips a frame that held an object back while its pipelines built,
+// such as the first frame after a material swap (completeDraw.ts).
 export function installFrameReader(page) {
-  return page.evaluate(async (url) => {
+  return page.evaluate(async (pixelsUrl, completeDrawUrl) => {
     if (window.__marbleFrames) return
-    const { readCanvasRect, gpuErrors } = await import(url)
+    const { readCanvasRect, gpuErrors } = await import(pixelsUrl)
+    const { isCompleteDraw } = await import(completeDrawUrl)
     const renderer = window.__r3f.gl
     const errors = gpuErrors(renderer)
     const listeners = new Set()
@@ -49,6 +53,10 @@ export function installFrameReader(page) {
             reject(new Error(`no canvas draw for ${label}`))
           }, 5_000)
           const stop = this.listen(() => {
+            if (!isCompleteDraw(renderer)) {
+              window.__r3f.invalidate()
+              return
+            }
             stop()
             clearTimeout(timer)
             try {
@@ -60,5 +68,5 @@ export function installFrameReader(page) {
         })
       },
     }
-  }, canvasPixelsUrl)
+  }, canvasPixelsUrl, completeDrawUrl)
 }

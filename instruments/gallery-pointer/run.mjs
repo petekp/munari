@@ -190,15 +190,17 @@ try {
   // ── the reference frames and the sheet, as luminance grids ───────────
   // Read back in the same task as the render: a WebGPU canvas texture is
   // replaced once the browser presents, so a read is only valid right after
-  // `render()` returns.
-  await page.evaluate(async (pixelsUrl) => {
+  // `render()` returns. A draw that held a card back while its pipelines
+  // built is drawn again (completeDraw.ts).
+  await page.evaluate(async (pixelsUrl, completeDrawUrl) => {
     window.__canvasPixels = await import(pixelsUrl)
-  }, '/@fs' + path.join(ROOT, 'instruments', 'canvasPixels.ts'))
+    window.__completeDraw = await import(completeDrawUrl)
+  }, '/@fs' + path.join(ROOT, 'instruments', 'canvasPixels.ts'), '/@fs' + path.join(ROOT, 'instruments', 'completeDraw.ts'))
   const G = 128
   const H = 84
-  const grab = (gw, gh) => {
+  const grab = async (gw, gh) => {
     const { gl, scene, camera } = window.__r3f
-    gl.render(scene, camera)
+    await window.__completeDraw.drawUntilComplete(gl, () => gl.render(scene, camera))
     const canvas = gl.domElement
     const dpr = canvas.width / canvas.clientWidth
     const r = document.querySelector('.gallery-holder').getBoundingClientRect()
