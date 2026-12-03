@@ -3,7 +3,23 @@ export interface PatchContext {
   staleGpu?: boolean
   staleGpuControl?: boolean
   fault?: string | true
-  [option: string]: unknown
+  faults?: readonly string[]
+  surfaceHandleModule?: string
+  flat?: boolean
+  routeTiming?: boolean
+  captureStages?: boolean
+  captureDiagnostics?: boolean
+  captureStorage?: string | null
+  storage?: string
+  gpuCarry?: boolean
+  freezeStyles?: boolean
+  ignoreInputVersion?: boolean
+  reuseFailedCache?: boolean
+  localOrigin?: boolean
+  shiftPatch?: boolean
+  freezeBackground?: boolean
+  autoKerning?: boolean
+  legacyViewport?: boolean
 }
 
 export interface SourceEdit {

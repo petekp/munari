@@ -1,11 +1,11 @@
 // Geometry and framebuffer evidence for the actual drawn postcard.
 import path from 'node:path'
-import {replaceSource} from '../light/replaceSource.mjs'
+import {applySourcePatches} from '../sourcePatches.mjs'
+import {postcardRendererPatches} from './sourcePatches.mjs'
 
 // Exposes the postcard's Fiber state in the served copy, for postcardPng below.
 export function observePostcardRenderer(code,id) {
-  if(!id.endsWith('/PostcardStage.tsx'))return code
-  return replaceSource(code,'onCreated={(state) => state.gl.setClearAlpha(0)}','onCreated={(state) => { state.gl.setClearAlpha(0); window.__postcardState = state }}')
+  return applySourcePatches(postcardRendererPatches,id,code)??code
 }
 
 // A WebGPU canvas is readable only in the task that drew it (canvasPixels.ts).

@@ -107,34 +107,6 @@ describe('probe marker faults', () => {
 })
 
 describe('probe plugins that edit source', () => {
-  const NOT_YET_ON_SOURCE_PATCHES = new Set<string>([
-    'instruments/api-capture/main.tsx',
-    'instruments/api-contracts/capture-cost.mjs',
-    'instruments/api-contracts/sharpness.mjs',
-    'instruments/dom-surface-demand/run.mjs',
-    'instruments/genie-drain/pose-flash.mjs',
-    'instruments/genie-first-flight/run.mjs',
-    'instruments/gpu-video-import-cadence/run.mjs',
-    'instruments/idle-render/idleModeTransform.mjs',
-    'instruments/input-regions/run.mjs',
-    'instruments/lab-interactions/detail-tuning.mjs',
-    'instruments/light-headline/run.mjs',
-    'instruments/light-lamp/observer.mjs',
-    'instruments/light-opening/profile.mjs',
-    'instruments/light/gpu.mjs',
-    'instruments/light/run.mjs',
-    'instruments/light/text-edges.mjs',
-    'instruments/performance/capture-diagnostics.mjs',
-    'instruments/performance/gpu-diagnostics.mjs',
-    'instruments/performance/observer.mjs',
-    'instruments/performance/raster-flush-diagnostic.mjs',
-    'instruments/postcard-paper/edges.mjs',
-    'instruments/postcard-paper/metrics.mjs',
-    'instruments/postcard-paper/run.mjs',
-    'instruments/shader-compile/ownNodes.mjs',
-    'instruments/shader-compile/run.mjs',
-  ])
-
   function walk(folder: string): string[] {
     return readdirSync(folder, { withFileTypes: true }).flatMap(entry => {
       const path = join(folder, entry.name)
@@ -143,14 +115,16 @@ describe('probe plugins that edit source', () => {
     })
   }
 
-  const editsSource = /enforce: ?'pre'|replaceSource\(|replaceOnce\(/
+  const editsSource = (text: string) => /replaceSource\(|replaceOnce\(/.test(text) || (/enforce: ?'pre'/.test(text) && /\btransform\(/.test(text))
 
   it('declare their markers through sourcePatches.mjs', () => {
     const undeclared = walk(INSTRUMENTS)
-      .filter(path => !path.endsWith('/sourcePatches.mjs') && !path.endsWith('/replaceSource.mjs'))
-      .filter(path => editsSource.test(readFileSync(path, 'utf8')) && !readFileSync(path, 'utf8').includes('sourcePatches.mjs'))
+      .filter(path => !path.endsWith('/sourcePatches.mjs'))
+      .filter(path => {
+        const text = readFileSync(path, 'utf8')
+        return editsSource(text) && !text.includes('sourcePatches.mjs')
+      })
       .map(path => relative(REPO, path))
-    expect(undeclared.filter(path => !NOT_YET_ON_SOURCE_PATCHES.has(path))).toEqual([])
-    expect([...NOT_YET_ON_SOURCE_PATCHES].filter(path => !undeclared.includes(path))).toEqual([])
+    expect(undeclared).toEqual([])
   })
 })

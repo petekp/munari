@@ -1,7 +1,8 @@
 // Compare the real curled postcard at native density with a supersampled draw.
 // The fixed pose and renderer controls exist only in the served instrument copy.
 import assert from 'node:assert/strict'
-import {replaceSource} from '../light/replaceSource.mjs'
+import {applySourcePatches} from '../sourcePatches.mjs'
+import {edgePatches} from './sourcePatches.mjs'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
@@ -16,22 +17,7 @@ const output=process.env.PAPER_OUTPUT??path.join(tmpdir(),'munari-postcard-edges
 await mkdir(output,{recursive:true})
 const observer={name:'postcard-edge-observer',enforce:'pre',transform(code,id){
   code=observePostcardRenderer(code,id)
-  if(id.endsWith('/PostcardMesh.tsx')){
-    const marker='    const frameState = readSurfaceFrameState(surface)'
-    code=replaceSource(code,marker,'    if(window.__freezeEdgePose)return;\n'+marker)
-    const pose='    const st = f.current\n    const a = aim.current'
-    code=replaceSource(code,pose,`    window.__setEdgePose=()=>{
-      f.current.phase='afloat';f.current.t=1;f.current.still=1;
-      group.position.set(sx,sy+HOVER_LIFT,0);group.rotation.set(-.22,-.06,-.035);
-      deformSurfaceGeometry(mesh.geometry,[HERO_W,HERO_H],(x,y)=>paperPoint(x,y,{amount:1,bow:.6,curlA:2.85,curlB:.7,twist:0,ripple:0,time:0}));
-      window.__freezeEdgePose=true;
-    };\n`+pose)
-  }
-  if(id.endsWith('/LightLamp.tsx')){
-    const marker='        pass.paper = createPaperLighting(renderer, pipeline, pass.mesh.material)'
-    code=replaceSource(code,marker,marker+'\n        window.__edgeLight={renderer,draw:()=>state.draw()};')
-  }
-  return code
+  return applySourcePatches(edgePatches,id,code)??code
 }}
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),plugins:[observer],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()

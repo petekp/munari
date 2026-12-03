@@ -1,6 +1,7 @@
 // Real paper motion, native controls, and a short recorded Chrome sequence.
 import assert from 'node:assert/strict'
-import {replaceSource} from '../light/replaceSource.mjs'
+import {applySourcePatches} from '../sourcePatches.mjs'
+import {paperRunPatches} from './sourcePatches.mjs'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {spawnSync} from 'node:child_process'
 import path from 'node:path'
@@ -19,13 +20,7 @@ const flat=process.env.PAPER_FLAT==='1',record=process.env.PAPER_RECORD==='1'
 const observer={name:'paper-observer',enforce:'pre',transform(code,id){
   code=observeLightingDraw(code,id)
   code=observePostcardRenderer(code,id)
-  if(id.endsWith('/lightShadowMaterial.ts'))code=replaceSource(code,'  material.values.lightHeight.value = lightHeight','  window.__paperLight = material\n  material.values.lightHeight.value = lightHeight')
-  if(id.endsWith('/PostcardMesh.tsx')){
-    const marker='  deformSurfaceGeometry(mesh.geometry,[HERO_W,HERO_H],(x,y)=>paperPoint(x,y,shape))'
-    code=replaceSource(code,marker,'  window.__paperShape = shape\n  window.__paperRipplePeak = Math.max(window.__paperRipplePeak ?? 0, shape.ripple)\n  window.__paperContact = {quiet:modes.quiet,edgeA,edgeB}\n'+marker)
-    if(flat)code=replaceSource(code,'paperPoint(x,y,shape)','({x,y,z:0})')
-  }
-  return code
+  return applySourcePatches(paperRunPatches,id,code,{flat})??code
 }}
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),plugins:[observer],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()
