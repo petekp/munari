@@ -14,6 +14,7 @@ import { IncompleteScreencastError, requirePageFrameSpan } from '../screencastCo
 import { scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { platformScrollRecorder } from './scrollRecorders.mjs'
+import { createStripeLagScorer, verifyStripeFrames } from './stripeScore.ts'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -25,74 +26,7 @@ const strict = process.env.STRICT_CAPABILITY === '1'
 const MAX_WINDOW_LAG_PX = 3
 const MIN_FAULT_LAG_PX = 6
 
-function createStripeLagScorer() {
-  const findStripes = (image, xCss, wCss) => {
-    const sx = image.width / window.innerWidth
-    const sy = image.height / window.innerHeight
-    const x0 = Math.round(xCss * sx)
-    const w = Math.max(4, Math.round(wCss * sx))
-    const data = image.ctx.getImageData(x0, 0, w, image.height).data
-    const activeRows = []
-    for (let y = Math.round(24 * sy); y < image.height - Math.round(24 * sy); y++) {
-      let hits = 0
-      const base = y * w * 4
-      for (let x = 0; x < w; x++) {
-        const i = base + x * 4
-        if (data[i] > 180 && data[i] - data[i + 1] > 100) hits++
-      }
-      if (hits >= w * 0.7) activeRows.push(y / sy)
-    }
-    const centers = []
-    let start = -1
-    let sum = 0
-    let count = 0
-    for (let i = 0; i < activeRows.length; i++) {
-      const y = activeRows[i]
-      if (start < 0) {
-        start = y
-        sum = y
-        count = 1
-      } else if (y - activeRows[i - 1] <= 3) {
-        sum += y
-        count++
-      } else {
-        if (count >= 10) centers.push(sum / count)
-        start = y
-        sum = y
-        count = 1
-      }
-    }
-    if (count >= 10) centers.push(sum / count)
-    return centers
-  }
-
-  const rows = []
-  return {
-    inspect(image, frame) {
-      const domYs = findStripes(image, 100, 60)
-      const gpuYs = findStripes(image, 320, 100)
-      let maxDiff = 0
-      let matched = 0
-      for (const dy of domYs) {
-        let best = Infinity
-        for (const gy of gpuYs) {
-          const d = Math.abs(gy - dy)
-          if (d < best) best = d
-        }
-        if (best <= 80) {
-          matched++
-          if (best > maxDiff) maxDiff = best
-        }
-      }
-      const row = { index: frame.index, matched, gpuCount: gpuYs.length, maxDiff }
-      rows.push(row)
-      return row
-    },
-    summarize() {
-      return rows
-    },
-  }
-}
+const VIEWPORT = { width: 1280, height: 800, deviceScaleFactor: 2 }
 
 async function runMode(browser, baseUrl, mode) {
   const recording = await recorder.openPage(browser)
@@ -108,7 +42,7 @@ async function runMode(browser, baseUrl, mode) {
       errors.push(`console: ${msg.text()}`)
     }
   })
-  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2 })
+  await page.setViewport(VIEWPORT)
   await page.goto(`${baseUrl}/__scroll-probe__.html?mode=${mode}`, { waitUntil: 'load' })
   await page.waitForFunction(
     () => document.querySelectorAll('canvas').length >= 1,
@@ -153,7 +87,10 @@ async function runMode(browser, baseUrl, mode) {
   const { scored, scrollStartFrame, scrollEndFrame } = await recording.recordScroll({
     steps: 22,
     deltaY: 110,
-    score: (capture) => scoreScreencast(page, capture, { context: {}, createScorer: createStripeLagScorer }),
+    score: (capture) => scoreScreencast(page, capture, {
+      context: { width: VIEWPORT.width, height: VIEWPORT.height, edgeAllowance: mode === 'fixed' ? 0 : MAX_WINDOW_LAG_PX },
+      createScorer: createStripeLagScorer,
+    }),
   })
   try {
     requirePageFrameSpan(scored.rows.map((row) => row.pageFrame), scrollStartFrame, scrollEndFrame)
@@ -215,16 +152,11 @@ async function runMode(browser, baseUrl, mode) {
   assert.deepEqual(errors, [], `${mode}: unexpected browser errors: ${errors.join('; ')}`)
   assert.ok(endState.scrollY >= 2000, `${mode}: expected scrollY >= 2000, got ${endState.scrollY}`)
 
-  const validRows = scored.rows.filter((r) => r.value && r.value.matched >= 2).map((r) => r.value)
-  assert.ok(validRows.length >= 6, `${mode}: expected >= 6 scored mid-scroll frames, got ${validRows.length}`)
-  const maxLagPx = Math.max(...validRows.map((r) => r.maxDiff))
-  const minMatched = Math.min(...validRows.map((r) => r.matched))
+  const stripes = verifyStripeFrames(scored.rows, mode, MAX_WINDOW_LAG_PX)
   await recording.close()
   return {
     mode,
-    frames: validRows.length,
-    minMatched,
-    maxLagPx: Number(maxLagPx.toFixed(2)),
+    ...stripes,
     scrollY: endState.scrollY,
     initialActiveSources: initialState.activeSources,
     barePopInFrames: endState.barePopInFrames,
@@ -315,11 +247,6 @@ try {
     windowed.endTransform.includes('translate3d('),
     `window mode did not re-anchor via translate3d: ${windowed.endTransform}`,
   )
-  assert.ok(
-    windowed.maxLagPx <= MAX_WINDOW_LAG_PX,
-    `window mode lag ${windowed.maxLagPx}px exceeded ${MAX_WINDOW_LAG_PX}px`,
-  )
-  assert.ok(windowed.minMatched >= 3, `window mode lost cards mid-scroll: minMatched=${windowed.minMatched}`)
 
   const nested = await runModeVerified(browser, baseUrl, 'nested')
   assert.ok(
@@ -332,7 +259,6 @@ try {
     0,
     `nested mode thrashed sources on reversal: reversalTransitions=${nested.reversalTransitions}`,
   )
-  assert.ok(nested.maxLagPx <= MAX_WINDOW_LAG_PX, `nested mode lag ${nested.maxLagPx}px exceeded ${MAX_WINDOW_LAG_PX}px`)
 
   const fixed = await runModeVerified(browser, baseUrl, 'fixed')
   assert.ok(

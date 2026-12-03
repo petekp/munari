@@ -15,6 +15,14 @@ layouts:
 - `fixed`: a `position: fixed` canvas, the deliberate fault. It must lag by at
   least 6 px, and by more than 4 px beyond the `window` layout.
 
+In `window` and `nested`, every recorded image must show a matching GPU
+stripe for each visible native reference stripe. At least three native stripes
+must be readable in each image. A stripe is readable when it covers at least
+ten image rows inside the 24 CSS px edge margins. Both sides are sampled an
+extra 3 CSS px past those margins so an in-tolerance shift does not hide a
+stripe that clips the margin. The fixed fault still measures pairs that can be
+matched as its stripes drift past the margins.
+
 In `window` and `nested`, between 4 and 23 Surfaces must be resident at load,
 no frame may show bare page HTML, and a 240 px scroll reversal must free or
 rebuild no Surface.
