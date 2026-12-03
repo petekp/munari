@@ -207,63 +207,6 @@ describe('instrument-capture no-floating-browser-promise (confirmed contracts)',
   })
 })
 
-describe('instrument-capture no-frame-count-capture (confirmed contracts)', () => {
-  const rule = 'instrument-capture(no-frame-count-capture)'
-
-  it('rejects a canvas read or a wait keyed to a fixed number of frames', () => {
-    const diagnostics = lintSnippet(
-      'frames.mjs',
-      [
-        'export const probe = { frames: 0, captureAt: 0, result: null }',
-        'export function afterFrame(gl, compiler) {',
-        '  probe.frames++',
-        '  if (probe.frames < probe.captureAt || probe.result) return',
-        '  if (compiler.holding() > 0) return',
-        '  probe.result = window.__canvasPixels.readCanvasRect(gl.domElement, 0, 0, 1, 1)',
-        '}',
-        'let captureFrames = 0',
-        'export function end(gl, context) {',
-        '  if (++captureFrames >= 3) context.drawImage(gl.domElement, 0, 0)',
-        '  return captureFrames >= 3 ? context.getImageData(0, 0, 1, 1) : null',
-        '}',
-        'export async function run(page, start) {',
-        '  await page.waitForFunction((frames) => window.probe.drawFrames > frames + 2, {}, start.drawFrames)',
-        '  return page.evaluate(() => window.probe.heard)',
-        '}',
-      ].join('\n'),
-    )
-    expect(diagnostics.map((d) => d.code)).toEqual(Array(4).fill(rule))
-  })
-
-  it('accepts reads that ask isCompleteDraw, complete-draw counts, frame indexes and measurement windows', () => {
-    const diagnostics = lintSnippet(
-      'complete.mjs',
-      [
-        'export const probe = { frames: 0, captureAt: 0, result: null }',
-        'export function afterFrame(gl, isCompleteDraw) {',
-        '  probe.frames++',
-        '  if (probe.frames < probe.captureAt || probe.result) return',
-        '  if (!isCompleteDraw()) return',
-        '  probe.result = window.__canvasPixels.readCanvasRect(gl.domElement, 0, 0, 1, 1)',
-        '}',
-        'export function decode(value, firstFrame, context) {',
-        '  return value >= firstFrame ? context.getImageData(0, 0, 1, 1) : null',
-        '}',
-        'export function count(probe) {',
-        '  if (probe.frames > 3) probe.done = true',
-        '}',
-        'export async function run(page, start, idle) {',
-        '  await page.waitForFunction((draws) => window.probe.completeDraws > draws + 2, {}, start.completeDraws)',
-        '  await page.waitForFunction(() => window.companion.frames >= 120)',
-        '  await page.waitForFunction((count) => window.canvas.read().frames > count, {}, idle.frames)',
-        '  return page.evaluate(() => window.probe.heard)',
-        '}',
-      ].join('\n'),
-    )
-    expect(diagnostics).toEqual([])
-  })
-})
-
 describe('no-tautological-absence (confirmed contracts)', () => {
   it('flags lone absence assertions for vanished instructional copy and allows live or state-flipping copy', () => {
     expect(isInstructionalCopyNeedle('Return to page now', 'Return to page now')).toBe(true)

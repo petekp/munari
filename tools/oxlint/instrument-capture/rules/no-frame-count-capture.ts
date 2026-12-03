@@ -1,5 +1,5 @@
 import { defineRule } from "@oxlint/plugins";
-import type { ESTree } from "@oxlint/plugins";
+import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
 
 import { methodName } from "../shared/browser-call.ts";
 
@@ -14,6 +14,8 @@ const WAIT_FOR_NAME = /^waitFor[A-Z]/;
 
 type AnyNode = ESTree.Node;
 type FunctionNode = ESTree.Function | ESTree.ArrowFunctionExpression;
+// A function, or the program for code at the top level of a module.
+type Body = FunctionNode | ESTree.Program;
 
 function lastName(node: ESTree.Expression | ESTree.PrivateIdentifier): string | null {
   if (node.type === "Identifier") return node.name;
@@ -27,6 +29,11 @@ function isFrameCount(node: ESTree.Expression | ESTree.PrivateIdentifier): boole
   return name !== null && FRAME_COUNT_NAME.test(name);
 }
 
+/** Whether `node` is a frame count minus an earlier value, as in `drawFrames - start`. */
+function isFramesSince(node: ESTree.Expression | ESTree.PrivateIdentifier): boolean {
+  return node.type === "BinaryExpression" && node.operator === "-" && isFrameCount(node.left);
+}
+
 function isFunction(node: AnyNode): node is FunctionNode {
   return node.type === "FunctionDeclaration" || node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression";
 }
@@ -36,6 +43,13 @@ function enclosingFunction(node: AnyNode): FunctionNode | null {
     if (isFunction(ancestor)) return ancestor;
   }
   return null;
+}
+
+/** Whether `fn` is passed straight to a call or called at once, so it runs at the moment of the code around it. */
+function isInlineCallback(fn: FunctionNode): boolean {
+  const parent = fn.parent;
+  if (parent?.type !== "CallExpression" && parent?.type !== "NewExpression") return false;
+  return parent.callee === fn || parent.arguments.some((argument) => argument === fn);
 }
 
 /** Whether `node` decides control flow: it sits in the test of an if, a loop, or a conditional expression. */
@@ -51,11 +65,31 @@ function gatesControlFlow(node: AnyNode): boolean {
   return false;
 }
 
-/** Whether `node` is `start + N` or `N + start` for a numeric literal N: a count taken earlier plus N more. */
-function isCountPlusFrames(node: ESTree.Expression): boolean {
+function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): Variable | null {
+  for (let scope: Scope | null = sourceCode.getScope(identifier); scope !== null; scope = scope.upper) {
+    const variable = scope.set.get(identifier.name);
+    if (variable !== undefined) return variable;
+  }
+  return null;
+}
+
+/** Whether `node` is a fixed number: a numeric literal, or a `const` bound to one. */
+function isFixedNumber(sourceCode: SourceCode, node: ESTree.Expression | ESTree.PrivateIdentifier, seen = new Set<Variable>()): boolean {
+  if (node.type === "Literal") return typeof node.value === "number";
+  if (node.type === "ParenthesizedExpression") return isFixedNumber(sourceCode, node.expression, seen);
+  if (node.type !== "Identifier") return false;
+  const variable = resolveVariable(sourceCode, node);
+  if (variable === null || seen.has(variable)) return false;
+  const def = variable.defs.length === 1 ? variable.defs[0] : undefined;
+  if (def?.type !== "Variable" || def.node.type !== "VariableDeclarator" || def.node.init === null) return false;
+  if (def.parent?.type !== "VariableDeclaration" || def.parent.kind !== "const") return false;
+  return isFixedNumber(sourceCode, def.node.init, new Set([...seen, variable]));
+}
+
+/** Whether `node` is `start + N` or `N + start` for a fixed number N: a count taken earlier plus N more. */
+function isCountPlusFrames(sourceCode: SourceCode, node: ESTree.Expression | ESTree.PrivateIdentifier): boolean {
   if (node.type !== "BinaryExpression" || node.operator !== "+") return false;
-  const isNumber = (side: ESTree.Expression | ESTree.PrivateIdentifier) => side.type === "Literal" && typeof side.value === "number";
-  return isNumber(node.left) || isNumber(node.right);
+  return isFixedNumber(sourceCode, node.left) || isFixedNumber(sourceCode, node.right);
 }
 
 /** The waitFor* call whose predicate `fn` is, or null. */
@@ -66,10 +100,26 @@ function waitPredicateOf(fn: FunctionNode): ESTree.CallExpression | null {
   return name !== null && WAIT_FOR_NAME.test(name) ? call : null;
 }
 
-/** Names of the functions each function body calls, collected as the walk goes. */
 function calledName(call: ESTree.CallExpression): string | null {
   if (call.callee.type === "Identifier") return call.callee.name;
   return methodName(call.callee);
+}
+
+/**
+ * The scopes whose moment `node` runs at, innermost first: its own function,
+ * then each enclosing one for as long as the function below it is an inline
+ * callback. A helper declared inside a function runs whenever it is called.
+ */
+function momentScopes(node: AnyNode, program: ESTree.Program): Body[] {
+  const scopes: Body[] = [];
+  for (let fn = enclosingFunction(node); ; fn = enclosingFunction(fn)) {
+    if (fn === null) {
+      scopes.push(program);
+      return scopes;
+    }
+    scopes.push(fn);
+    if (!isInlineCallback(fn)) return scopes;
+  }
 }
 
 /** Reject a canvas capture whose moment is chosen by a frame count alone. */
@@ -88,45 +138,54 @@ export const noFrameCountCaptureRule = defineRule({
     },
   },
   createOnce(context) {
-    // Per function: frame-count comparisons that gate it, whether it reads a canvas, whether it asks completeDraw.ts.
-    const scopes = new Map<FunctionNode, { gates: ESTree.BinaryExpression[]; reads: boolean; asksComplete: boolean }>();
-    const scopeOf = (fn: FunctionNode) => {
-      let scope = scopes.get(fn);
-      if (!scope) {
-        scope = { gates: [], reads: false, asksComplete: false };
-        scopes.set(fn, scope);
-      }
-      return scope;
-    };
-    // Every function a node sits in reads or asks, since a nested callback shares the gate's moment.
-    const forEachEnclosing = (node: AnyNode, visit: (fn: FunctionNode) => void) => {
-      for (let fn = enclosingFunction(node); fn; fn = enclosingFunction(fn)) visit(fn);
-    };
+    let program: ESTree.Program | null = null;
+    const gates: { node: ESTree.BinaryExpression; scope: Body }[] = [];
+    const reads: AnyNode[] = [];
+    // The scope each completeDraw.ts call guards. A call in a waitFor*
+    // predicate guards the function that waits.
+    const asks = new Set<Body>();
     return {
       before() {
-        scopes.clear();
+        program = null;
+        gates.length = 0;
+        reads.length = 0;
+        asks.clear();
+      },
+      Program(node) {
+        program = node;
       },
       BinaryExpression(node) {
-        if (!COMPARISONS.has(node.operator)) return;
-        if (!isFrameCount(node.left) && !isFrameCount(node.right)) return;
+        if (!COMPARISONS.has(node.operator) || program === null) return;
+        const frameSide = [node.left, node.right].find((side) => isFrameCount(side) || isFramesSince(side));
+        if (frameSide === undefined) return;
+        const other = frameSide === node.left ? node.right : node.left;
         const fn = enclosingFunction(node);
         if (fn && waitPredicateOf(fn)) {
-          const counter = isFrameCount(node.left) ? node.right : node.left;
-          if (isCountPlusFrames(counter)) context.report({ node, messageId: "waitForFrames" });
+          const fixedAfterEarlier = isFramesSince(frameSide) ? isFixedNumber(context.sourceCode, other) : isCountPlusFrames(context.sourceCode, other);
+          if (fixedAfterEarlier) context.report({ node, messageId: "waitForFrames" });
           return;
         }
-        if (fn && gatesControlFlow(node)) scopeOf(fn).gates.push(node);
+        if (gatesControlFlow(node)) gates.push({ node, scope: fn ?? program });
       },
       CallExpression(node) {
         const name = calledName(node);
-        if (name === null) return;
-        if (CANVAS_READ_NAMES.has(name)) forEachEnclosing(node, (fn) => { scopeOf(fn).reads = true; });
-        if (COMPLETE_DRAW_NAMES.has(name)) forEachEnclosing(node, (fn) => { scopeOf(fn).asksComplete = true; });
+        if (name === null || program === null) return;
+        if (CANVAS_READ_NAMES.has(name)) reads.push(node);
+        if (!COMPLETE_DRAW_NAMES.has(name)) return;
+        const fn = enclosingFunction(node);
+        const guarded = fn && waitPredicateOf(fn) ? enclosingFunction(fn) : fn;
+        asks.add(guarded ?? program);
       },
       "Program:exit"() {
-        for (const scope of scopes.values()) {
-          if (!scope.reads || scope.asksComplete) continue;
-          for (const gate of scope.gates) context.report({ node: gate, messageId: "readAfterFrames" });
+        if (program === null) return;
+        const root = program;
+        for (const gate of gates) {
+          const unchecked = reads.some((read) => {
+            const scopes = momentScopes(read, root);
+            const reach = scopes.indexOf(gate.scope);
+            return reach !== -1 && !scopes.slice(0, reach + 1).some((scope) => asks.has(scope));
+          });
+          if (unchecked) context.report({ node: gate.node, messageId: "readAfterFrames" });
         }
       },
     };

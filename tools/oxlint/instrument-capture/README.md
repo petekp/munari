@@ -42,11 +42,16 @@ is in `ignorePatterns` and is typechecked by `tools/tsconfig.json`.
   (decisions.md #81), so a read a fixed number of frames after a change can see
   an incomplete draw. gate:glass-effects read a transparent canvas in 6 of 8 runs
   this way (e0173831). The rule reports two shapes. The first is a comparison of a
-  name ending in `frames` that gates a function which reads the canvas
-  (`readCanvasRect`, `snapshotCanvas`, `readPixels`, `getImageData`,
-  `toDataURL`, `toBlob`) and never calls `isCompleteDraw` or
-  `drawUntilComplete`. The second is a `waitFor*` predicate that compares such a
-  name with an earlier count plus a number, as in `frames > start + 2`. Skip
+  name ending in `frames` that gates a function, or a module's top level, which
+  reads the canvas (`readCanvasRect`, `snapshotCanvas`, `readPixels`,
+  `getImageData`, `toDataURL`, `toBlob`) itself or in a callback passed inline,
+  with no `isCompleteDraw` or `drawUntilComplete` call in the reading function,
+  in a function between it and the gate, or in a `waitFor*` predicate that one
+  of them awaits. A helper declared inside the function runs when it is called,
+  so its reads and calls count only for its own gates. The second is a
+  `waitFor*` predicate that compares such a name with an earlier count plus a
+  number or a `const` number, as in `frames > start + 2`, or the frames since an
+  earlier count with one, as in `frames - start > 2`. Skip
   draws for which `isCompleteDraw(renderer)` from `instruments/completeDraw.ts`
   returns false, or draw with its `drawUntilComplete` and read right after. Count
   only complete draws and name the counter for them, as in `completeDraws`. The
