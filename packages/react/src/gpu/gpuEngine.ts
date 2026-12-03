@@ -13,6 +13,7 @@ import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import { createManifestMaterial, unlitSurfaceManifest } from './manifest'
 import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZeroToOne } from './math'
 import { computeScrollWindow, type ScrollWindowState } from './scrollWindow'
+import { observeMaterialReadiness } from './surfaceSlots'
 import { isFinishMaterial, isManifestMaterial, type FinishModule } from './surfaceDom'
 import type { ViewportState } from './host'
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer } from './webgpu'
@@ -90,6 +91,7 @@ export {
 export interface ActiveMaterialSlot {
   readonly isFinish: boolean
   readonly factory: GpuMaterialFactory | undefined
+  rejectedMaterial?: GpuMaterial
 }
 
 export interface SyncedMaterialSlot {
@@ -199,23 +201,24 @@ function createNewMaterialSlot<TUniforms>(
   effectiveFactory: GpuMaterialFactory | undefined,
   uniforms: TUniforms | undefined,
   invalidate: () => void,
+  onMaterialRejected?: () => void,
 ): SyncedMaterialSlot {
   const isFin = Boolean(finish)
   const keepCur = Boolean(curMat?.isReady() && !isFin && effectiveFactory)
   if (!keepCur) curMat?.dispose()
   const nextMat = buildSurfaceMaterial(renderer, finish, finishMod, effectiveFactory, invalidate)
-  const nextActive: ActiveMaterialSlot | null = nextMat ? { isFinish: isFin, factory: effectiveFactory } : null
   if (!nextMat) {
     if (keepCur) curMat?.dispose()
     invalidate()
     return { mat: null, active: null }
   }
+  const nextActive: ActiveMaterialSlot = { isFinish: isFin, factory: effectiveFactory }
   if (uniforms !== undefined && isManifestMaterial<TUniforms>(nextMat)) nextMat.setUniforms(uniforms)
   if (keepCur && curMat && !nextMat.isReady()) {
     invalidate()
     return { mat: createSwappingMaterial<TUniforms>(curMat, nextMat, invalidate), active: nextActive }
   }
-  void nextMat.ready.then(invalidate, () => {})
+  observeMaterialReadiness(nextMat, nextActive, invalidate, onMaterialRejected)
   invalidate()
   return { mat: nextMat, active: nextActive }
 }
@@ -230,6 +233,7 @@ export function syncSurfaceMaterialSlot<TUniforms>(params: {
   readonly effectiveFactory: GpuMaterialFactory | undefined
   readonly uniforms: TUniforms | undefined
   readonly invalidate: () => void
+  readonly onMaterialRejected?: () => void
 }): SyncedMaterialSlot {
   const { renderer, curMat, active, finish, finishMod, effectiveFactory, uniforms, invalidate } = params
   const isFin = Boolean(finish)
@@ -240,7 +244,7 @@ export function syncSurfaceMaterialSlot<TUniforms>(params: {
     invalidate()
     return { mat: curMat, active }
   }
-  return createNewMaterialSlot(renderer, curMat, finish, finishMod, effectiveFactory, uniforms, invalidate)
+  return createNewMaterialSlot(renderer, curMat, finish, finishMod, effectiveFactory, uniforms, invalidate, params.onMaterialRejected)
 }
 
 export type GpuEngine = typeof import('./gpuEngine')

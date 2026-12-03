@@ -33,6 +33,7 @@ import {
 } from './surfaceDom'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import type { SurfaceGpuState } from './surfaceResources'
+import { observeMaterialReadiness } from './surfaceSlots'
 import type { Mat4 } from './math'
 import type { HostInternal, RegisteredSurface, ViewportState } from './host'
 import type { ManifestDriver, MaterialManifest } from './manifest'
@@ -321,6 +322,7 @@ export function populateSurfaceGpuSlots<TUniforms>(params: {
   readonly uniforms: TUniforms | undefined
   readonly invalidate: () => void
   readonly onReadyChange: () => void
+  readonly onMaterialRejected: () => void
 }): void {
   const { state, renderer, engine, size, segments, bleed, invalidate, onReadyChange } = params
   if (state.tex) return
@@ -336,14 +338,14 @@ export function populateSurfaceGpuSlots<TUniforms>(params: {
     state.manifestCache = cacheBox.current
     state.mat = engine.buildSurfaceMaterial(renderer, params.finish, params.finishMod, factory, invalidate)
     state.activeMat = state.mat ? { isFinish: Boolean(params.finish), factory } : null
-    if (state.mat) {
+    if (state.mat && state.activeMat) {
       if (params.uniforms !== undefined && isManifestMaterial<TUniforms>(state.mat)) {
         state.mat.setUniforms(params.uniforms)
       }
-      void state.mat.ready.then(() => {
+      observeMaterialReadiness(state.mat, state.activeMat, () => {
         state.shadow?.prewarmDeformed(state.mat, state.geo)
         onReadyChange()
-      }, onReadyChange)
+      }, params.onMaterialRejected)
     }
   }
   if (!state.shadow && params.shadow && params.shadowMod) {

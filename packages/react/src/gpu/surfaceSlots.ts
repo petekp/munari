@@ -1,11 +1,24 @@
 // Ready Surface slots — updates after the lazy renderer has attached.
 
 import { crossingDraws, crossingRequest, type CrossingState, type DomTextureSource } from '@munari/core'
-import type { GpuEngine } from './gpuEngine'
+import type { ActiveMaterialSlot, GpuEngine } from './gpuEngine'
 import type { GpuHost, HostInternal } from './host'
 import type { FinishModule, ShadowModule, SurfaceProps } from './surfaceDom'
 import type { SurfaceGpuState } from './surfaceResources'
 import type { GeoMeta } from './surfaceTick'
+import type { GpuMaterial } from './webgpu'
+
+export function observeMaterialReadiness(
+  material: GpuMaterial,
+  slot: ActiveMaterialSlot,
+  onReady: () => void,
+  onRejected?: () => void,
+): void {
+  void material.ready.then(onReady, () => {
+    slot.rejectedMaterial = material
+    onRejected?.()
+  })
+}
 
 interface SlotEnvironment<TUniforms> {
   readonly engine: GpuEngine
@@ -33,18 +46,21 @@ interface SurfaceSlotStart<TUniforms> extends SlotEnvironment<TUniforms> {
   readonly captureRead: { current: number }
   readonly syncDomHold: () => void
   readonly reconcileWork: () => void
+  readonly publishStatus: () => void
 }
 
 export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>): void {
-  const { engine, host, state, props, inScene, source, crossing, captureRead, syncDomHold, reconcileWork } = params
+  const { engine, host, state, props, inScene, source, crossing, captureRead, syncDomHold, reconcileWork, publishStatus } = params
   const renderer = host.renderer
   if (!renderer) return
+  const onReadyChange = () => { host.invalidate(); reconcileWork() }
   engine.populateSurfaceGpuSlots({
     state, renderer, engine, size: props.size, segments: props.segments, bleed: props.bleed,
     shadow: props.shadow, shadowMod: props.shadowMod, finish: props.finish,
     finishMod: props.finishMod, materialFactory: props.materialFactory, materialProp: props.materialProp,
     uniforms: props.uniforms, invalidate: host.invalidate,
-    onReadyChange: () => { host.invalidate(); reconcileWork() },
+    onReadyChange,
+    onMaterialRejected: () => { onReadyChange(); publishStatus() },
   })
   const next = crossingRequest(crossing.current, inScene)
   if (next !== crossing.current) {
@@ -63,6 +79,7 @@ export function updateSurfaceMaterial<TUniforms>(
   { engine, host, state }: SlotEnvironment<TUniforms>,
   { finish, finishMod, materialProp, materialFactory, uniforms }: MaterialInputs<TUniforms>,
   reconcileWork: () => void,
+  publishStatus: () => void,
 ): void {
   const renderer = host.renderer
   if (!renderer) return
@@ -71,7 +88,7 @@ export function updateSurfaceMaterial<TUniforms>(
   state.manifestCache = cache.current
   const next = engine.syncSurfaceMaterialSlot({
     renderer, curMat: state.mat, active: state.activeMat, finish, finishMod,
-    effectiveFactory, uniforms, invalidate: host.invalidate,
+    effectiveFactory, uniforms, invalidate: host.invalidate, onMaterialRejected: publishStatus,
   })
   state.mat = next.mat
   state.activeMat = next.active

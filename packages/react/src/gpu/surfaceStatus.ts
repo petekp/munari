@@ -5,11 +5,9 @@ import { captureAvailable } from '@munari/core'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 import type { SurfacePresentation } from './surfaceDom'
 import { rendererFallback, type GpuRendererStatus } from './host'
-import type { GpuMaterial } from './webgpu'
 import type { SurfaceStatusCode } from './surfaceStatusMessages'
 
 export type { SurfaceStatusCode } from './surfaceStatusMessages'
-
 
 export interface SurfaceStatusReason {
   readonly code: SurfaceStatusCode
@@ -21,108 +19,81 @@ export interface SurfaceStatus {
   readonly reason: SurfaceStatusReason | null
 }
 
-function observeSurfaceStatus(
-  previous: SurfaceStatus | null,
-  requestedInScene: boolean,
-  presentation: SurfaceStatus['presentation'],
-  code: SurfaceStatusCode,
-): SurfaceStatus {
-  const reasonCode = requestedInScene && presentation !== 'scene' ? code : undefined
-  const unchanged = previous && previous.requestedInScene === requestedInScene && previous.presentation === presentation && previous.reason?.code === reasonCode
-  if (unchanged) return previous
-  const reason = reasonCode ? Object.freeze({ code: reasonCode }) : null
-  return Object.freeze({ requestedInScene, presentation, reason })
-}
-
 export interface SurfaceStatusObservation {
   readonly requested: boolean
   readonly presentation: SurfaceStatus['presentation']
   readonly refusal: SurfaceStatusCode | null
   readonly residency: SurfaceStatusCode
   readonly renderer: GpuRendererStatus
-  readonly material: GpuMaterial | null
+  readonly materialFailed: boolean
 }
 
-function createSurfaceStatusReporter(callback: (status: SurfaceStatus) => void) {
-  let notify: typeof callback | null = callback
-  let previous: SurfaceStatus | null = null
-  let read: (() => SurfaceStatusObservation) | null = null
-  let watchedMaterial: GpuMaterial | null = null
-  let failedMaterial: GpuMaterial | null = null
-  let scheduled = false
+type StatusCallback = (status: SurfaceStatus) => void
 
-  const publish = () => {
-    scheduled = false
-    if (!notify || !read) return
-    const { requested, presentation, refusal, residency, renderer, material } = read()
-    if (material !== watchedMaterial) {
-      watchedMaterial = material
-      failedMaterial = null
-      if (material) void material.ready.then(undefined, () => {
-        if (watchedMaterial !== material || material.isReady()) return
-        failedMaterial = material
-        schedule()
-      })
-    }
+interface StatusSubscription {
+  read: () => SurfaceStatusObservation
+  notify: StatusCallback
+  previous?: SurfaceStatus
+  scheduled?: boolean
+}
 
-    const waiting = residency === 'canvas-missing' || residency === 'preparing'
-    const residencyReason = waiting ? renderer === 'canvas-missing' ? renderer : 'preparing' : residency
-    const reason = refusal && refusal !== 'preparing' ? refusal : residencyReason
-    const failure = rendererFallback(renderer)
-    const code = requested && !captureAvailable() ? 'capture-unavailable' : failure ??
-      (failedMaterial && reason === 'preparing' ? 'material-unavailable' : reason)
-    const snapshot = observeSurfaceStatus(previous, requested, presentation, code)
-    if (snapshot === previous) return
-    previous = snapshot
-    notify(snapshot)
-  }
+function surfaceStatusReason({ requested, presentation, renderer, refusal, residency, materialFailed }: SurfaceStatusObservation): SurfaceStatusCode | undefined {
+  if (!requested || presentation === 'scene') return
+  if (!captureAvailable()) return 'capture-unavailable'
+  const failure = rendererFallback(renderer)
+  if (failure) return failure
+  if (refusal && refusal !== 'preparing') return refusal
+  if (residency !== 'preparing' && residency !== 'canvas-missing') return residency
+  if (renderer === 'canvas-missing') return renderer
+  return materialFailed ? 'material-unavailable' : 'preparing'
+}
 
-  const schedule = () => {
-    if (scheduled) return
-    scheduled = true
-    queueMicrotask(publish)
-  }
-
-  return {
-    update(observe: () => SurfaceStatusObservation) {
-      read = observe
-      schedule()
-    },
-    dispose() {
-      notify = null
-      read = null
-      watchedMaterial = null
-      failedMaterial = null
-    },
-  }
+function publishStatus(subscription: StatusSubscription): void {
+  const observation = subscription.read()
+  const { requested, presentation } = observation
+  const reasonCode = surfaceStatusReason(observation)
+  const previous = subscription.previous
+  const unchanged = previous?.requestedInScene === requested && previous.presentation === presentation && previous.reason?.code === reasonCode
+  if (unchanged) return
+  const reason = reasonCode ? Object.freeze({ code: reasonCode }) : null
+  const status = Object.freeze({ requestedInScene: requested, presentation, reason })
+  subscription.previous = status
+  subscription.notify(status)
 }
 
 export function useSurfaceStatusReporter(
   observe: boolean,
   read: () => SurfaceStatusObservation,
-  onStatusChange: ((status: SurfaceStatus) => void) | undefined,
+  onStatusChange: StatusCallback | undefined,
 ): () => void {
-  const reporter = useRef<ReturnType<typeof createSurfaceStatusReporter> | null>(null)
-  const notify = useRef(onStatusChange)
-  const readCurrent = useRef(read)
+  const active = useRef<StatusSubscription | null>(null)
+  const schedule = useCallback(() => {
+    const subscription = active.current
+    if (!subscription || subscription.scheduled) return
+    subscription.scheduled = true
+    queueMicrotask(() => {
+      if (active.current !== subscription) return
+      subscription.scheduled = false
+      publishStatus(subscription)
+    })
+  }, [])
 
-  useIsoLayoutEffect(() => {
-    notify.current = onStatusChange
-    if (readCurrent.current === read) return
-    readCurrent.current = read
-    reporter.current?.update(read)
-  }, [onStatusChange, read])
-
-  useIsoLayoutEffect(() => {
-    if (!observe) return
-    const next = createSurfaceStatusReporter(status => notify.current?.(status))
-    reporter.current = next
-    next.update(readCurrent.current)
-    return () => {
-      reporter.current = null
-      next.dispose()
-    }
+  useIsoLayoutEffect(() => () => {
+    active.current = null
   }, [observe])
 
-  return useCallback(() => reporter.current?.update(readCurrent.current), [])
+  useIsoLayoutEffect(() => {
+    if (!onStatusChange) return
+    const subscription = active.current
+    if (subscription) {
+      subscription.notify = onStatusChange
+      if (subscription.read === read) return
+      subscription.read = read
+    } else {
+      active.current = { read, notify: onStatusChange }
+    }
+    schedule()
+  }, [read, onStatusChange, schedule])
+
+  return schedule
 }

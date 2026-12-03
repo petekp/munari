@@ -101,7 +101,7 @@ export function Surface<TUniforms = Record<string, never>>({
       refusal: refusalRef.current,
       residency: residencyReason,
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',
-      material: gpuRef.current?.mat ?? null,
+      materialFailed: gpuRef.current?.activeMat?.rejectedMaterial?.isReady() === false,
     }
   }, [exclusive, host, inScene, residencyReason])
   const publishStatus = useSurfaceStatusReporter(observesStatus, readStatus, onStatusChange)
@@ -184,7 +184,7 @@ export function Surface<TUniforms = Record<string, never>>({
       captureEngineRef.current = engine
       engine.startSurfaceSlots({
         engine, host, state: g, props: propsRef.current, inScene: inSceneRef.current, source: sourceRef.current,
-        crossing: crossingRef, captureRead: askReadRef, syncDomHold: syncDomHoldRef.current, reconcileWork: reconcileWorkClaim,
+        crossing: crossingRef, captureRead: askReadRef, syncDomHold: syncDomHoldRef.current, reconcileWork: reconcileWorkClaim, publishStatus,
       })
       publishStatus()
     }
@@ -328,7 +328,7 @@ export function Surface<TUniforms = Record<string, never>>({
     const engine = hostInternals.get(host)?.engine
     const state = gpuRef.current
     if (!engine || !state || !sourceRef.current) return
-    engine.updateSurfaceMaterial({ engine, host, state }, propsRef.current, reconcileWorkClaim)
+    engine.updateSurfaceMaterial({ engine, host, state }, propsRef.current, reconcileWorkClaim, publishStatus)
     publishStatus()
   }, [host, finish, finishMod, materialFactory, materialProp, uniforms, reconcileWorkClaim, publishStatus])
 
