@@ -181,8 +181,12 @@ costs no GPU time. Captures, Surface motion, resizes and handoffs ask for their
 own. An animation in `useFrame` calls `state.invalidate()` while it moves and
 clamps `delta`, because the first frame after a pause carries the whole pause.
 Use the `invalidate` from `useFrame`'s state or from `useThree`. R3F's global
-`invalidate()` throws on a canvas that has no renderer yet. A scene that never
-stops moving passes `frameloop="always"`.
+`invalidate()` throws on a canvas that has no renderer yet. Motion that plays
+while nobody uses the page, such as a drift, reads `time()` from a
+`createRestClock()` clock, and `useRestClock(clock)` inside the canvas keeps it
+drawing until that motion rests: 5 s after the last input, over a 1 s fade-out.
+Input animations keep wall time. A scene that must draw on every refresh passes
+`frameloop="always"`.
 
 ```tsx
 useFrame((state, delta) => {

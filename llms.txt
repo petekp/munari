@@ -83,7 +83,10 @@ are optional peers when using `@petepetrash/munari/gpu` (required when importing
 `SurfaceCanvas` draws only when something asks for a frame. On the root entry, a
 `useFrame` animation calls `state.invalidate()` while it moves and clamps
 `delta`. Use that store-bound `invalidate`, never R3F's global `invalidate()`.
-A scene that never stops moving passes `frameloop="always"`. On `/gpu`, a video
+Motion that plays while nobody uses the page reads `time()` from a
+`createRestClock()` clock, and `useRestClock(clock)` inside the canvas keeps it
+drawing until that motion rests, 5 s after the last input. A scene that must
+draw on every refresh passes `frameloop="always"`. On `/gpu`, a video
 slot that a shader reads more than once per pixel uses `kind: 'video-copy'`
 rather than `kind: 'external-texture'`.
 

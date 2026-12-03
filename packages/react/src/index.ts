@@ -70,6 +70,10 @@ export {
   type SurfaceLighting,
   type SurfaceLightOptions,
 } from './primitives/surface/surfaceLight'
+// Ambient motion that rests after a pause without input, and the hook that
+// keeps a canvas drawing until it does (decisions.md #87).
+export { createRestClock, type RestClock, type RestClockOptions } from './primitives/restClock'
+export { useRestClock } from './primitives/surface/useRestClock'
 // The shader half of the corner mask (the JS half lives in the kernel), for a
 // node material that samples a second capture with its own size and radii.
 export { surfaceRadiusMask } from './lib/surfaceRadius'

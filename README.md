@@ -162,7 +162,10 @@ useFrame((state, delta) => {
 })
 ```
 
-A scene that never stops moving passes `frameloop="always"`.
+Motion that plays while nobody uses the page, such as a drift, can rest. It
+reads the time of a `createRestClock()` clock, which slows to a stop 5 s after
+the last input, and `useRestClock(clock)` keeps the canvas drawing while it
+moves. A scene that must draw on every refresh passes `frameloop="always"`.
 
 ### Give a Surface a finish
 
