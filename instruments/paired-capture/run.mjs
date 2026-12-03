@@ -31,6 +31,12 @@ const scenes = {
   },
 }
 
+// Hosted Linux runs on software rendering, where one capture took 5.2 s after the click
+// and the overlay drew about once a second (measured 2026-12-03). Every wait and the
+// transition's own 1 s bound (decisions.md #77) scale to it. The gate checks draw and
+// upload order, which the wall-clock bound does not decide.
+const WAIT_MS = 60_000
+
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const completeDrawUrl = '/@fs' + path.join(ROOT, 'instruments', 'completeDraw.ts')
 
@@ -63,16 +69,16 @@ const settle = async page => {
   await page.evaluate(() => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(resolve)),
   ))
-  await page.evaluate(async () => {
+  await page.evaluate(async waitMs => {
     const handoff = window.handoff
     const seen = handoff.canvasDraws
-    const deadline = Date.now() + 5000
+    const deadline = Date.now() + waitMs
     while (!(handoff.canvasDraws > seen && handoff.lastDrawComplete)) {
-      if (Date.now() > deadline) throw new Error('The overlay canvas did not complete a draw within 5 s')
+      if (Date.now() > deadline) throw new Error(`The overlay canvas did not complete a draw within ${waitMs} ms`)
       handoff.invalidate()
       await new Promise(requestAnimationFrame)
     }
-  })
+  }, WAIT_MS)
 }
 
 function distance(page, actual, expected, region) {
@@ -161,7 +167,7 @@ async function handoff(browser, scene, engine, fault) {
         }
         if (shared) {
           assert(/CAPTURE_REQUEST_LIMIT_MS = (1e3|1000);/.test(body), 'limit not found')
-          body = body.replace(/CAPTURE_REQUEST_LIMIT_MS = (1e3|1000);/, 'CAPTURE_REQUEST_LIMIT_MS = 60000;')
+          body = body.replace(/CAPTURE_REQUEST_LIMIT_MS = (1e3|1000);/, `CAPTURE_REQUEST_LIMIT_MS = ${WAIT_MS};`)
           body = replaceOnce(body, 'gl.domElement.dataset.apiCaptureConsumer = "";', 'gl.domElement.dataset.apiCaptureConsumer = ""; window.handoff.gl = gl; window.handoff.invalidate = invalidate;')
           body = replaceOnce(body, 'pending.current = current;', 'pending.current = current; window.handoff.requested = phase;')
           body = replaceOnce(body, 'if (status.status === "error" || status.status === "unsupported") {', 'if (status.status === "error" || status.status === "unsupported") { window.handoff.failure = status;')
@@ -259,7 +265,7 @@ async function handoff(browser, scene, engine, fault) {
       verifyIncoming()
       await page.evaluate(() => { window.handoff.blocked = null })
     }
-    await page.waitForFunction(() => window.handoff.copies.includes('before'), { timeout: 4000 })
+    await page.waitForFunction(() => window.handoff.copies.includes('before'), { timeout: WAIT_MS })
     await settle(page)
     console.error('TIMING', fault, JSON.stringify(await page.evaluate(at => ({ sinceClick: window.handoff.copyTimes?.map(t => t - at), canvasDraws: window.handoff.canvasDraws }), clickedAt)))
     if (!staleGpu) {
@@ -328,10 +334,10 @@ async function handoff(browser, scene, engine, fault) {
         input.setSelectionRange(input.value.length, input.value.length)
         document.querySelector('[data-api-live] .postcard-msg button').click()
       })
-      await page.waitForFunction(() => document.querySelectorAll('[data-api-live] .postcard-postmark').length === 2, { timeout: 4000 })
+      await page.waitForFunction(() => document.querySelectorAll('[data-api-live] .postcard-postmark').length === 2, { timeout: WAIT_MS })
       assert(await page.$eval('[data-api-live] .postcard-addr input', input => input === document.activeElement))
       await page.keyboard.type(' Lovelace')
-      await page.waitForFunction(() => document.querySelector('[data-api-live] .postcard-line').textContent === 'For Ada Lovelace, with love.', { timeout: 4000 })
+      await page.waitForFunction(() => document.querySelector('[data-api-live] .postcard-line').textContent === 'For Ada Lovelace, with love.', { timeout: WAIT_MS })
       await settle(page)
       for (let k = 0; k < 8; k++) {
         const typed = await page.screenshot()
