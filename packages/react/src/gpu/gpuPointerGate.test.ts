@@ -21,7 +21,7 @@ import {
   syncLiftingSnapshot,
 } from './surfaceDomHold'
 import { createSurfaceHoldState } from './surfaceResources'
-import { canKeepPresentingVideos } from './surfaceVideoSnapshot'
+import { presentedVideosRefusal } from './surfaceVideoSnapshot'
 
 function makeTestSurface(
   overrides: Partial<RegisteredSurface> & { readonly element: () => HTMLElement },
@@ -156,12 +156,12 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     const originalStream = {}
     Object.defineProperty(video, 'srcObject', { value: originalStream, configurable: true })
     const presented = [{ video, source: video.currentSrc, provider: video.srcObject }]
-    expect(canKeepPresentingVideos(root, presented)).toBe(true)
+    expect(presentedVideosRefusal(root, presented)).toBeNull()
 
     const replacementStream = {}
     Object.defineProperty(video, 'srcObject', { value: replacementStream, configurable: true })
     expect(video.currentSrc).toBe('')
-    expect(canKeepPresentingVideos(root, presented)).toBe(false)
+    expect(presentedVideosRefusal(root, presented)).toBe('preparing')
   })
 
   it('does not keep presenting a video after a media key session attaches', () => {
@@ -169,10 +169,10 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     const video = document.createElement('video')
     root.append(video)
     const presented = [{ video, source: video.currentSrc, provider: video.srcObject }]
-    expect(canKeepPresentingVideos(root, presented)).toBe(true)
+    expect(presentedVideosRefusal(root, presented)).toBeNull()
 
     Object.defineProperty(video, 'mediaKeys', { value: {} })
-    expect(canKeepPresentingVideos(root, presented)).toBe(false)
+    expect(presentedVideosRefusal(root, presented)).toBe('video-encrypted')
   })
 
   it('ignores foreign held-button presses in syncHover, keeps canvas pass-through, and clears seeded hover off-surface', () => {

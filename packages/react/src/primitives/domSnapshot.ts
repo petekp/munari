@@ -46,8 +46,16 @@ export function applyCopyScrolls(scrolls: ScrollOffsets): void {
   for (const [element, top, left] of scrolls) restoreScroll(element, top, left)
 }
 
-export function unsupportedFormOwnership(root: Element, element: Element): string | null {
-  if (element.hasAttribute('form')) return 'Explicit form associations remain native.'
+export const formOwnershipMessages = {
+  'form-explicit-association': 'Explicit form associations remain native.',
+  'form-owner-outside': 'Keep the form and its controls inside the same Surface.',
+  'form-unowned-radio': 'Named radio groups without a containing form remain native.',
+}
+
+type FormOwnershipRefusal = keyof typeof formOwnershipMessages
+
+export function unsupportedFormOwnership(root: Element, element: Element): FormOwnershipRefusal | null {
+  if (element.hasAttribute('form')) return 'form-explicit-association'
   const form =
     element instanceof HTMLInputElement ||
     element instanceof HTMLButtonElement ||
@@ -56,25 +64,26 @@ export function unsupportedFormOwnership(root: Element, element: Element): strin
     element instanceof HTMLFieldSetElement
       ? element.form
       : null
-  if (form && !root.contains(form)) return 'Keep the form and its controls inside the same Surface.'
+  if (form && !root.contains(form)) return 'form-owner-outside'
   if (element instanceof HTMLInputElement && element.type === 'radio' && element.name && !form) {
-    return 'Named radio groups without a containing form remain native.'
+    return 'form-unowned-radio'
   }
   return null
 }
 
-export function snapshotSubtreeKind(root: Element): 'plain' | 'video' | 'opaque' {
+export function snapshotSubtreeKind(root: Element): 'plain' | 'video' | 'opaque' | FormOwnershipRefusal {
   let hasVideo = false
   for (const element of [root, ...root.querySelectorAll('*')]) {
     if (
       ['iframe', 'object', 'embed', 'audio'].includes(element.localName) ||
       element.localName.includes('-') ||
       element.hasAttribute('is') ||
-      Boolean(element.shadowRoot) ||
-      unsupportedFormOwnership(root, element) !== null
+      Boolean(element.shadowRoot)
     ) {
       return 'opaque'
     }
+    const formRefusal = unsupportedFormOwnership(root, element)
+    if (formRefusal) return formRefusal
     if (element.localName === 'video') hasVideo = true
   }
   return hasVideo ? 'video' : 'plain'

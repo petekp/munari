@@ -19,8 +19,9 @@ import type { GpuMaterial, GpuMaterialFactory, GpuRenderer } from './webgpu'
 
 export { createManifestDriver } from './manifest'
 export { createProximityTracker } from './proximity'
-export { canCaptureExclusiveContent, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
+export { exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncSurfaceDomHold } from './surfaceDomHold'
+export { clearSurfaceGpuSlots, needsSurfaceWorkClaim, startSurfaceSlots, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
 
 export function syncScrollViewport(params: {
   readonly hostEl: HTMLElement

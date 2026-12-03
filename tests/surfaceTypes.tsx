@@ -13,6 +13,7 @@ import {
   Surface as GpuSurface,
   SurfaceCanvas as GpuSurfaceCanvas,
   createDynamicManifestDriver,
+  formatSurfaceStatusReason,
   importExternalVideoTexture,
   unlitSurfaceManifest,
   type CreateDynamicManifestDriverOptions,
@@ -21,6 +22,7 @@ import {
   type DynamicVideoCopySlot,
   type DynamicTextureSlot,
   type SurfaceLiveFallback,
+  type SurfaceStatus as GpuSurfaceStatus,
   type SurfaceSoftwareRendering,
 } from '@petepetrash/munari/gpu'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
@@ -234,7 +236,9 @@ const softwareRendering: SurfaceSoftwareRendering = 'allow'
 // @ts-expect-error The root Surface takes live; refresh belongs to the /gpu Surface.
 ;<Surface inScene refresh="live" liveFallback="page"><div /></Surface>
 ;<GpuSurfaceCanvas softwareRendering={softwareRendering}>
-  <GpuSurface refresh="live" liveFallback={liveFallback}><div /></GpuSurface>
+  <GpuSurface refresh="live" liveFallback={liveFallback} onStatusChange={({ reason }: GpuSurfaceStatus) => {
+    if (reason) void formatSurfaceStatusReason(reason.code)
+  }}><div /></GpuSurface>
 </GpuSurfaceCanvas>
 // @ts-expect-error SceneSurface has no page presentation for liveFallback.
 ;<SceneSurface.HTML size={[100, 80]} live liveFallback="page"><div /></SceneSurface.HTML>

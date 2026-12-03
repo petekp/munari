@@ -31,7 +31,7 @@ Help me set up Munari (`@petepetrash/munari`) in this project and build my first
    - Give `SurfaceCanvas`'s parent and the captured content root explicit sizes, set `pointerMode="surfaces"` on overlays, and pair `:hover`/`:active` CSS with `[data-hover]`/`[data-active]`. Use `useCaptureSupport()` (SSR-safe) to check capture capability. Start gestures that require the scene after `onPresentationChange` reports `'scene'`.
    - Rely on Munari's built-in fallbacks instead of manual GPU capability probes: `<SurfaceCanvas>` stays on plain DOM on software GPUs by default (`softwareRendering="page"`), and animated or `<video>` cards can pass `live liveFallback="page"` on `<Surface>` (`refresh="live" liveFallback="page"` on the `/gpu` Surface) to stay native when an engine cannot follow live frames (snapDOM) while keeping effects in Chrome HTML-in-canvas.
    - For scrolling pages or grids, wrap the scrolling container with `<SurfaceCanvas>` (or place it `position: absolute; inset: 0` inside that container) rather than `position: fixed; inset: 0` so Munari's windowed canvas moves in Chrome's compositor scroll layer with zero lag, and keep `exclusive={true}` (the default) when replacing cards cleanly.
-   - Skip manual `IntersectionObserver` wrappers around `<Surface>` (Munari manages offscreen residency automatically); if lazy-loading heavy `<video>` media inside cards, use a generous `rootMargin` (`>= 600px`) so media is ready before entering view.
+   - Munari manages which Surfaces keep GPU resources. Load visible videos first. If distant videos delay the renderer, defer their sources and check when each clip first plays as it enters view.
    - Wrap Three.js routes in `React.lazy` unless they are the main landing view.
 6. Verify with the project's typecheck/build (plus `npx munari check --deep` for compiled shaders), then summarize what you installed, which entry point you chose, how to preview it, and one easy visual tweak to try next.
 ```
@@ -262,7 +262,9 @@ import '@petepetrash/munari/style.css'
 ```
 
 `SurfaceCanvas.onReady` reports renderer startup. Use `Surface.onPresentationChange`
-to observe a handoff.
+to observe a handoff. `Surface.onStatusChange` also reports why a requested
+handoff is waiting or staying on the page. Use `status.reason?.code` in app logic
+and `formatSurfaceStatusReason` for display. See the [fallback guide](https://github.com/petekp/munari/blob/main/docs/native-fallback.md).
 
 - `<Surface refresh="auto" | "manual" | "live" liveFallback="freeze" | "page" refreshKey={...} bleed={px} />`
   controls when captured DOM repaints (`'auto'` default repaints on input,

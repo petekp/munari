@@ -18,6 +18,8 @@ On the native capture engine, a ready video without controls or showing text tra
 
 Verified end-to-end in Chrome (`STRICT_CAPABILITY=1`) by `instruments/gpu-runtime/run.mjs` (`npm run gate:gpu`), `instruments/gpu-film/run.mjs` (`gate:gpu-film`, macOS hardware GPU `meanAbsDiff 1.63 / p95 1.67`, Linux SwiftShader CI `meanAbsDiff 4.31 / p95 2.33`; tolerance `meanAbsDiff < 5.5 && p95AbsDiff <= 6`, post-return `< 0.25` / max `<= 2`), `instruments/gpu-flight-handoff/run.mjs` (`gate:gpu-flight-handoff`), and `instruments/gpu-shadow-probe/run.mjs` (`probe:gpu-shadow`: `flightIdleSources: 0`, `flightFirstFrameMs: 90.6 ms`, drag `16.14 ms` mean / `17.3 ms` p95, crumple `16.68 ms` mean / `17.8 ms` p95; measures main-thread rAF cadence and lift-to-hide latency while GPU pass time is measured separately via `gpuTimer`).
 
+`Surface.onStatusChange` reports the requested destination, current presentation, and the reason a requested scene is still waiting or has fallen back. Enabling the callback delivers the current state. An explicit page request and an accepted scene have no pending reason. `onPresentationChange` continues to report only changes of presentation. The [fallback guide](../native-fallback.md) lists the codes and optional formatter.
+
 <a id="85"></a>
 
 ## #85 — Per-draw external video bindings (`importExternalTexture`) in `/gpu`

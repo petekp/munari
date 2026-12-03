@@ -72,18 +72,25 @@ export interface GpuHost {
   getRenderCount(): number
 }
 
+export type GpuRendererFallback = 'adapter-unavailable' | 'renderer-unavailable' | 'software-rendering'
+export type GpuRendererStatus = GpuRendererFallback | 'canvas-missing' | 'preparing' | 'ready'
+
+export function rendererFallback(status: GpuRendererStatus): GpuRendererFallback | null {
+  return status === 'canvas-missing' || status === 'preparing' || status === 'ready' ? null : status
+}
+
 export interface HostInternal {
   readonly surfaces: Map<string, RegisteredSurface>
   readonly readyListeners: Set<() => void>
   engine: GpuEngine | null
   manualStepper: ((dtMs: number) => boolean) | null
   overscan: number
-  degraded: boolean
-  setDegraded(degraded: boolean): void
-  subscribeDegraded(listener: () => void): () => void
+  rendererStatus: GpuRendererStatus
+  setRendererStatus(status: GpuRendererStatus): void
+  subscribeRendererStatus(listener: () => void): () => void
   setOverscan(overscan: number): void
   observeProximity(el: HTMLElement, onChange: (near: boolean) => void): () => void
-  setScheduler(invalidateFn: () => void, claimFn: () => void): () => void
+  setScheduler(schedule: () => void): () => void
   setEngine(engine: GpuEngine | null): void
   setManualStepper(fn: ((dtMs: number) => boolean) | null): void
   beginRenderFrame(): void
@@ -107,7 +114,7 @@ function createIdentityMat4(): Mat4 {
 function createHost(id: string): GpuHost {
   const surfaces = new Map<string, RegisteredSurface>()
   const readyListeners = new Set<() => void>()
-  const degradedListeners = new Set<() => void>()
+  const statusListeners = new Set<() => void>()
   const postRenderQueue: (() => void)[] = []
   const disposeQueue: (() => void)[] = []
   const proximityWatchers = new Map<HTMLElement, (near: boolean) => void>()
@@ -115,7 +122,6 @@ function createHost(id: string): GpuHost {
   let tracker: ProximityTracker | null = null
   let rendering = false
   let claims = 0
-  let onClaimChange: (() => void) | null = null
   let onInvalidate: (() => void) | null = null
 
   const viewport: ViewportState = {
@@ -150,14 +156,12 @@ function createHost(id: string): GpuHost {
     },
     claimWork() {
       claims += 1
-      onClaimChange?.()
       host.invalidate()
       let released = false
       return () => {
         if (released) return
         released = true
         claims = Math.max(0, claims - 1)
-        onClaimChange?.()
         host.invalidate()
       }
     },
@@ -187,15 +191,15 @@ function createHost(id: string): GpuHost {
     engine: null,
     manualStepper: null,
     overscan: DEFAULT_OVERSCAN_PX,
-    degraded: false,
-    setDegraded(next) {
-      if (next === internal.degraded) return
-      internal.degraded = next
-      for (const listener of degradedListeners) listener()
+    rendererStatus: 'canvas-missing',
+    setRendererStatus(next) {
+      if (next === internal.rendererStatus) return
+      internal.rendererStatus = next
+      for (const listener of statusListeners) listener()
     },
-    subscribeDegraded(listener) {
-      degradedListeners.add(listener)
-      return () => degradedListeners.delete(listener)
+    subscribeRendererStatus(listener) {
+      statusListeners.add(listener)
+      return () => statusListeners.delete(listener)
     },
     setOverscan(next) {
       if (next === internal.overscan) return
@@ -216,12 +220,10 @@ function createHost(id: string): GpuHost {
         activeSubs.delete(el)
       }
     },
-    setScheduler(invalidateFn, claimFn) {
-      onInvalidate = invalidateFn
-      onClaimChange = claimFn
+    setScheduler(schedule) {
+      onInvalidate = schedule
       return () => {
-        if (onInvalidate === invalidateFn) onInvalidate = null
-        if (onClaimChange === claimFn) onClaimChange = null
+        if (onInvalidate === schedule) onInvalidate = null
       }
     },
     setEngine(engine) {

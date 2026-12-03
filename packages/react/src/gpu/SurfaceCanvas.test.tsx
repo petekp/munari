@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCaptureEngine } from '@munari/core'
 import { Surface } from './Surface'
+import type { SurfaceStatus } from './surfaceStatus'
 import { SurfaceCanvas } from './SurfaceCanvas'
 import { getOrCreateGpuHost, hostInternals } from './host'
 
@@ -94,13 +95,14 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
     document.body.append(container)
     const root = createRoot(container)
     roots.push(root)
+    const statuses: SurfaceStatus[] = []
 
     flushSync(() => {
       root.render(
         createElement(
           SurfaceCanvas,
           { id: 'sw-skip' },
-          createElement(Surface, { size: [200, 120] }, createElement('input')),
+          createElement(Surface, { size: [200, 120], onStatusChange: status => statuses.push(status) }, createElement('input')),
         ),
       )
     })
@@ -114,6 +116,9 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
       const canvases = container.querySelectorAll('canvas')
       expect(canvases.length).toBe(1)
       expect(canvases[0]?.style.display).toBe('none')
+      expect(statuses.at(-1)).toMatchObject({
+        requestedInScene: true, presentation: 'page', reason: { code: 'software-rendering' },
+      })
     })
 
     expect(requestAdapter).toHaveBeenCalledTimes(1)

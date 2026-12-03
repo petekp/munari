@@ -54,6 +54,8 @@ Set `HELD_INPUT_VIDEO_URL` to a repository clip served by the fixture’s Vite s
 HELD_INPUT_VIDEO_URL=/.scratch/verify/fixture-4k.mp4 node instruments/gpu-flight-handoff/held-input.mjs video-pixels
 ```
 
+Run `node instruments/gpu-flight-handoff/surface-status.mjs` to check per-Surface reasons, recovery, callback replacement, and status delivery when the renderer chunk cannot load.
+
 ## Test result validity
 
 An acceptance result needs the requested scenario, a healthy observer, and
@@ -107,6 +109,10 @@ lists the modes, outputs and limits.
 `/gpu` scroll windowing and residency (decisions.md #86), in CI's `gpu-gates`
 job. `npm run gate:gpu-scroll-sync`. Its [guide](gpu-scroll-sync/README.md) lists
 the checks and says why Linux and macOS record differently.
+
+The [mobile touch probe](gpu-mobile-touch/README.md) measures the first tap
+from a fresh navigation and sustained touch scrolling across live video cards.
+It reports which sampled rows were drawn by the GPU and which stayed on the page.
 
 ## shader-compile
 

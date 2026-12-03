@@ -219,7 +219,7 @@ describe('MaterialManifest runtime', () => {
     const hostId = 'test-request-gpu-frame'
     const host = getOrCreateGpuHost(hostId)
     const invalidateSpy = vi.fn()
-    hostInternals.get(host)?.setScheduler(invalidateSpy, vi.fn())
+    hostInternals.get(host)?.setScheduler(invalidateSpy)
     requestGpuFrame(hostId)
     expect(invalidateSpy).toHaveBeenCalledTimes(1)
   })

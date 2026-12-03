@@ -29,7 +29,7 @@ and `@zumer/snapdom` are optional when using `@petepetrash/munari/gpu`). npm sav
 Prefer `@petepetrash/munari/gpu` when effects do not require a 3D Three.js room:
 
 - `<SurfaceCanvas id? frameloop?: 'demand'|'always'|'manual' (default 'demand') pointerMode?: 'scene'|'surfaces' fov? overscan? softwareRendering?: 'page'|'allow' lighting? onReady? onRendererLost? />`
-- `<Surface canvasId? target? inScene? exclusive? size? refresh?: 'auto'|'manual'|'live' liveFallback?: 'freeze'|'page' refreshKey? pointerRoute?: 'relay'|'auto' bleed? shadow? finish? material? uniforms? onFrame? onPresentationChange? />`
+- `<Surface canvasId? target? inScene? exclusive? size? refresh?: 'auto'|'manual'|'live' liveFallback?: 'freeze'|'page' refreshKey? pointerRoute?: 'relay'|'auto' bleed? shadow? finish? material? uniforms? onFrame? onPresentationChange? onStatusChange? />`
 - Keep the native action available until its renderer or presentation is ready. Use `SurfaceCanvas.onReady` when the action itself requests the scene. Use `Surface.onPresentationChange` when the action requires a Surface already shown in the scene.
 - Pass `target={pageTarget}` (from `createPageTarget` / `usePageTarget`, exported from `/gpu`) to move one retained DOM tree across changing layout slots without duplicating markup or losing input focus; idle surfaces (`inScene={false}`) allocate zero capture/GPU sources and cross via a write-free Stage-1 warm-up (keeping the live DOM node interactive on the page with a synced capture snapshot until Stage-2 `moveRetained` handoff + `:hover`/`:active` seeding) to Stage-2 receipt with no `flushSync`.
 - Pass `pointerRoute="auto"` on planar exclusive `html-in-canvas` surfaces for native browser hit-testing and text selection (falling back automatically to `'relay'` when deformed, edge-on, occluded, or under snapDOM).
@@ -209,6 +209,8 @@ changing React layout parents. Keep its Root at a stable React position; attach
 the target ref to the current page slot. A normal fixed-slot handoff needs none.
 
 ## Read intent, hold and motion separately
+
+On `/gpu`, observe `Surface.onStatusChange` to learn why a requested Surface stays native. Read `reason?.code`, and call `formatSurfaceStatusReason(code)` when you need display text.
 
 On the root Three.js entry, `useSurfaceStatus(handle?)` reports author `requestedInScene`, accepted
 `presentation` (`page`, `scene`, or null), `sceneReady`, `isTransitioning`,

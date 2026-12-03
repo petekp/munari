@@ -17,7 +17,7 @@
 // decides when to borrow the live node.
 
 import { matchMotion, seedActiveFromPage, seedHoverFromPage } from '@munari/core'
-import { copyFieldState, copyPseudoTwins, unsupportedFormOwnership } from '../domSnapshot'
+import { copyFieldState, copyPseudoTwins, formOwnershipMessages, unsupportedFormOwnership } from '../domSnapshot'
 import { moveRetained, type ScrollOffsets } from '../retainedMove'
 
 export interface PageSnapshot {
@@ -40,7 +40,7 @@ export function unsupportedSnapshot(root: HTMLElement): string | null {
       return 'Elements with inline DOM handlers remain native.'
     }
     const formRefusal = unsupportedFormOwnership(root, element)
-    if (formRefusal) return formRefusal
+    if (formRefusal) return formOwnershipMessages[formRefusal]
   }
   return null
 }

@@ -13,6 +13,8 @@ export {
   type SurfaceProps,
   type SurfaceRefreshMode,
 } from './gpu/Surface'
+export type { SurfaceStatus, SurfaceStatusCode, SurfaceStatusReason } from './gpu/surfaceStatus'
+export { formatSurfaceStatusReason } from './gpu/surfaceStatusMessages'
 export { createPageTarget, usePageTarget, type PageTarget } from './primitives/pageTarget'
 export type { SurfaceShadowOptions } from './gpu/surfaceShadow'
 export { SurfaceCanvas, type SurfaceCanvasProps } from './gpu/SurfaceCanvas'

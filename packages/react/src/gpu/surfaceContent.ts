@@ -5,6 +5,13 @@ import { captureEngine, crossingRequest, type CrossingState } from '@munari/core
 import { snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { resolveInitialScale } from './surfaceDom'
 import type { SurfaceHoldState } from './surfaceResources'
+import type { SurfaceStatusCode } from './surfaceStatus'
+
+function videoCaptureRefusal(root: HTMLElement): SurfaceStatusCode | null {
+  if (!captureEngine().native) return 'video-capture-engine'
+  if (!('moveBefore' in root)) return 'video-move-unavailable'
+  return root.querySelector('video[controls]') ? 'video-controls' : null
+}
 
 export function observeExclusiveContent(
   liveNode: HTMLElement,
@@ -15,8 +22,7 @@ export function observeExclusiveContent(
   let cancelled = false
   let loadingVideo = false
   const contentChanged = () => {
-    const canPrepareVideo = captureEngine().native && 'moveBefore' in liveNode &&
-      snapshotSubtreeKind(liveNode) === 'video' && !liveNode.querySelector('video[controls]')
+    const canPrepareVideo = snapshotSubtreeKind(liveNode) === 'video' && videoCaptureRefusal(liveNode) === null
     if (canPrepareVideo && !loadingVideo && !state.video) {
       loadingVideo = true
       queueMicrotask(() => {
@@ -28,7 +34,11 @@ export function observeExclusiveContent(
             state.captureSnapshot = null
           }, refreshSnapshot)
           update()
-        }, () => {})
+        }, () => {
+          if (cancelled) return
+          state.videoLoadFailed = true
+          update()
+        })
       })
     }
     state.video?.observeTracks()
@@ -46,24 +56,31 @@ export function observeExclusiveContent(
     observer.disconnect()
     state.video?.dispose()
     state.video = null
+    state.videoLoadFailed = false
   }
 }
 
-export function canCaptureExclusiveContent(
+export function exclusiveContentRefusal(
   root: HTMLElement | null,
   state: SurfaceHoldState | null,
   pageHeld: boolean,
   props: { readonly exclusive: boolean; readonly resolution: 'auto' | 'max' | number; readonly size: readonly [number, number] },
-): boolean {
-  if (!props.exclusive) return true
-  if (!root || !state) return false
+): SurfaceStatusCode | null {
+  if (!props.exclusive) return null
+  if (!root || !state) return 'preparing'
   const kind = snapshotSubtreeKind(root)
-  if (kind === 'opaque') {
+  if (kind !== 'plain' && kind !== 'video') {
     state.video?.cancel()
-    return false
+    return kind === 'opaque' ? 'unsupported-content' : kind
   }
-  if (state.video) return state.video.allow(pageHeld, pageHeld ? resolveInitialScale(props.resolution, props.size) : 1)
-  return kind === 'plain'
+  const videoRefusal = kind === 'video' ? videoCaptureRefusal(root) : null
+  if (videoRefusal) {
+    state.video?.cancel()
+    return videoRefusal
+  }
+  if (state.video) return state.video.refusal(pageHeld, pageHeld ? resolveInitialScale(props.resolution, props.size) : 1)
+  if (kind === 'plain') return null
+  return state.videoLoadFailed ? 'video-preparation-unavailable' : 'preparing'
 }
 
 export function requestGpuCrossing(

@@ -31,6 +31,7 @@ import type { SurfaceLiveFallback } from '../primitives/surface/surfaceSupport'
 import type { GpuFinishHandle } from './finishLookup'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
 import type { SurfaceShadowOptions } from './surfaceShadow'
+import type { SurfaceStatus, SurfaceStatusCode } from './surfaceStatus'
 import {
   mat4FromPositionEulerScale,
   mat4Invert,
@@ -44,7 +45,7 @@ import type {
   GpuMaterialFactory,
   GpuSurfaceTexture,
 } from './webgpu'
-import { hostInternals, type GpuHost, type ViewportState } from './host'
+import { hostInternals, rendererFallback, type GpuHost, type GpuRendererStatus, type ViewportState } from './host'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 
 // ── lazy finish module loader ─────────────────────────────────────────────
@@ -227,6 +228,7 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   readonly materialFactory?: GpuMaterialFactory
   readonly onFrame?: (ctx: SurfaceFrameContext<NoInfer<TUniforms>>) => boolean | void
   readonly onPresentationChange?: (presentation: SurfacePresentation) => void
+  readonly onStatusChange?: (status: SurfaceStatus) => void
   readonly children?: ReactNode
 }
 
@@ -432,28 +434,34 @@ export function useSurfaceResidency(
   pageEl: HTMLElement | null,
   refresh: SurfaceRefreshMode,
   liveFallback: SurfaceLiveFallback,
+  observeStatus: boolean,
 ) {
   const followsLive = captureEngine().honorsSurfaceLive
   const effectiveLive = refresh === 'live' && followsLive
-  const subscribeDegraded = useCallback(
-    (cb: () => void) => hostInternals.get(host)?.subscribeDegraded(cb) ?? noopSubscribe(),
+  const subscribeRendererStatus = useCallback(
+    (cb: () => void) => hostInternals.get(host)?.subscribeRendererStatus(cb) ?? noopSubscribe(),
     [host],
   )
-  const hostDegraded = useSyncExternalStore(
-    subscribeDegraded,
-    () => hostInternals.get(host)?.degraded ?? false,
-    isServerSnapshot,
+  const rendererStatus = useSyncExternalStore<GpuRendererStatus>(
+    subscribeRendererStatus,
+    () => {
+      const status = hostInternals.get(host)?.rendererStatus ?? 'canvas-missing'
+      return observeStatus ? status : rendererFallback(status) ?? 'preparing'
+    },
+    () => 'preparing',
   )
-  const wantInScene = inScene && !hostDegraded && !(refresh === 'live' && liveFallback === 'page' && !followsLive)
+  const rendererRefusal = rendererFallback(rendererStatus)
+  const keepsLiveOnPage = refresh === 'live' && liveFallback === 'page' && !followsLive
+  const wantInScene = inScene && !rendererRefusal && !keepsLiveOnPage
   const enabled = wantInScene && exclusive && placement === 'match-dom'
-  const [near, setNear] = useState(!enabled)
+  const [near, setNear] = useState<boolean | null>(enabled ? null : true)
   useIsoLayoutEffect(() => {
     if (!enabled) {
       setNear(true)
       return
     }
     if (!pageEl) {
-      setNear(false)
+      setNear(null)
       return
     }
     const internal = hostInternals.get(host)
@@ -463,7 +471,11 @@ export function useSurfaceResidency(
     }
     return internal.observeProximity(pageEl, setNear)
   }, [host, enabled, pageEl])
-  return { effectiveLive, activeInScene: wantInScene && (!enabled || near) }
+  const residencyReason: SurfaceStatusCode = rendererRefusal ?? (
+    keepsLiveOnPage ? 'live-fallback' : enabled && near === false ? 'offscreen' :
+      rendererStatus === 'canvas-missing' ? 'canvas-missing' : 'preparing'
+  )
+  return { effectiveLive, activeInScene: wantInScene && (!enabled || near === true), residencyReason }
 }
 
 export function makeCaptureRoot(): HTMLDivElement {

@@ -1,9 +1,10 @@
 // Video snapshot — the live player remains on the page while a visual copy
 // supplies its decoded frames to the write-free preparation pass.
 
-import { captureEngine, type DomTextureSource } from '@munari/core'
+import type { DomTextureSource } from '@munari/core'
 import { cloneVisualSnapshot } from '../primitives/domSnapshot'
 import { observeSurfaceMutations } from './surfaceDom'
+import type { SurfaceStatusCode } from './surfaceStatus'
 
 export interface SurfaceVideoSource {
   readonly video: HTMLVideoElement
@@ -13,6 +14,7 @@ export interface SurfaceVideoSource {
 
 export interface SurfaceVideoSnapshot extends SurfaceVideoSource {
   readonly picture: HTMLImageElement | null
+  readonly failed: boolean
   readonly width: number
   readonly height: number
   readonly intrinsicWidth: number
@@ -78,12 +80,11 @@ function pictureSize(video: HTMLVideoElement, root: HTMLElement, density: number
   return [width / divisor * units, height / divisor * units]
 }
 
-function canPresentVideo(video: HTMLVideoElement): boolean {
-  return (
-    !video.controls &&
-    !video.mediaKeys &&
-    !Array.from(video.textTracks).some(track => track.mode === 'showing')
-  )
+function videoRefusal(video: HTMLVideoElement): SurfaceStatusCode | null {
+  if (video.controls) return 'video-controls'
+  if (video.mediaKeys) return 'video-encrypted'
+  if (video.error) return 'video-source-unavailable'
+  return Array.from(video.textTracks).some(track => track.mode === 'showing') ? 'video-captions' : null
 }
 
 function hasVideoFrame(video: HTMLVideoElement): boolean {
@@ -94,9 +95,13 @@ function sameSource(video: HTMLVideoElement, snapshot: SurfaceVideoSource): bool
   return snapshot.video === video && snapshot.source === video.currentSrc && snapshot.provider === video.srcObject
 }
 
-export function canKeepPresentingVideos(root: HTMLElement, sources: readonly SurfaceVideoSource[]): boolean {
-  return Array.from(root.querySelectorAll('video')).every(video =>
-    canPresentVideo(video) && sources.some(source => sameSource(video, source)))
+export function presentedVideosRefusal(root: HTMLElement, sources: readonly SurfaceVideoSource[]): SurfaceStatusCode | null {
+  for (const video of root.querySelectorAll('video')) {
+    const refusal = videoRefusal(video)
+    if (refusal) return refusal
+    if (!sources.some(source => sameSource(video, source))) return 'preparing'
+  }
+  return null
 }
 
 function watchVideoTracks(root: HTMLElement, change: () => void): () => void {
@@ -136,25 +141,28 @@ async function decodePicture(video: HTMLVideoElement, canvas: HTMLCanvasElement,
   }
 }
 
-function makeVideoSnapshot(video: HTMLVideoElement, size: readonly [number, number], onPrepared: () => void): SurfaceVideoSnapshot | null {
+type FrameRefusal = 'video-cross-origin' | 'video-frame-unavailable'
+
+function makeVideoSnapshot(video: HTMLVideoElement, size: readonly [number, number], onPrepared: () => void): SurfaceVideoSnapshot | FrameRefusal {
   const probe = video.ownerDocument.createElement('canvas')
   probe.width = 1
   probe.height = 1
   const testContext = probe.getContext('2d', { willReadFrequently: true })
-  if (!testContext) return null
+  if (!testContext) return 'video-frame-unavailable'
   try {
     testContext.drawImage(video, 0, 0, 1, 1)
     testContext.getImageData(0, 0, 1, 1)
-  } catch {
-    return null
+  } catch (error) {
+    return error instanceof DOMException && error.name === 'SecurityError' ? 'video-cross-origin' : 'video-frame-unavailable'
   }
   const canvas = video.ownerDocument.createElement('canvas')
   canvas.width = size[0]
   canvas.height = size[1]
   const context = canvas.getContext('2d')
-  if (!context) return null
+  if (!context) return 'video-frame-unavailable'
   const source = { video, source: video.currentSrc, provider: video.srcObject }
   let picture: HTMLImageElement | null = null
+  let failed = false
   let disposed = false
   let encoding = false
   const needed = () => !disposed && sameSource(video, source)
@@ -163,7 +171,14 @@ function makeVideoSnapshot(video: HTMLVideoElement, size: readonly [number, numb
     if (encoding || disposed) return
     encoding = true
     const next = await decodePicture(video, canvas, context, needed).finally(() => { encoding = false })
-    if (!next) return
+    if (!next) {
+      if (needed() && !picture) {
+        failed = true
+        canvas.width = 0
+        onReady()
+      }
+      return
+    }
     if (!needed()) {
       URL.revokeObjectURL(next.src)
       return
@@ -186,6 +201,7 @@ function makeVideoSnapshot(video: HTMLVideoElement, size: readonly [number, numb
     intrinsicWidth: video.videoWidth,
     intrinsicHeight: video.videoHeight,
     get picture() { return picture },
+    get failed() { return failed },
     syncStyle() { if (picture) syncPictureStyle(video, picture) },
     dispose() {
       disposed = true
@@ -195,7 +211,7 @@ function makeVideoSnapshot(video: HTMLVideoElement, size: readonly [number, numb
       if (!('requestVideoFrameCallback' in video)) return () => {}
       let running = true
       const update = async () => {
-        if (hasVideoFrame(video) && canPresentVideo(video) && sameSource(video, source)) await prepare(repaint)
+        if (hasVideoFrame(video) && !videoRefusal(video) && sameSource(video, source)) await prepare(repaint)
         if (running) waiting = video.requestVideoFrameCallback(update)
       }
       let waiting = video.requestVideoFrameCallback(update)
@@ -209,12 +225,11 @@ function makeVideoSnapshot(video: HTMLVideoElement, size: readonly [number, numb
 
 function readVideoSnapshots(
   root: HTMLElement,
+  videos: readonly HTMLVideoElement[],
   density: number,
   previous: readonly SurfaceVideoSnapshot[],
   onPrepared: () => void,
-): readonly SurfaceVideoSnapshot[] | null {
-  const videos = Array.from(root.querySelectorAll('video'))
-  if (videos.some(video => !canPresentVideo(video) || !hasVideoFrame(video))) return null
+): readonly SurfaceVideoSnapshot[] | FrameRefusal {
   const snapshots: SurfaceVideoSnapshot[] = []
   for (const video of videos) {
     const size = pictureSize(video, root, density)
@@ -223,9 +238,9 @@ function readVideoSnapshots(
       snapshot.intrinsicWidth === video.videoWidth && snapshot.intrinsicHeight === video.videoHeight &&
       snapshot.width === size[0] && snapshot.height === size[1]
     )) ?? makeVideoSnapshot(video, size, onPrepared)
-    if (!prepared) {
+    if (prepared === 'video-cross-origin' || prepared === 'video-frame-unavailable') {
       for (const snapshot of snapshots) if (!previous.includes(snapshot)) snapshot.dispose()
-      return null
+      return prepared
     }
     snapshots.push(prepared)
   }
@@ -233,7 +248,7 @@ function readVideoSnapshots(
 }
 
 export interface VideoPreparation {
-  readonly allow: (pageHeld: boolean, density: number) => boolean
+  readonly refusal: (pageHeld: boolean, density: number) => SurfaceStatusCode | null
   readonly copy: (source: DomTextureSource | null) => ReturnType<typeof cloneVisualSnapshot>
   readonly enterScene: () => void
   readonly enterPage: () => void
@@ -262,24 +277,33 @@ export function createVideoPreparation(
   const updateLayout = () => { update(); refreshSnapshot() }
   const stopReading = observeSurfaceMutations(root, () => snapshots.length > 0, updateLayout, refreshSnapshot)
   let stopTracks = watchVideoTracks(root, update)
-  const mediaEvents = ['loadeddata', 'encrypted', 'emptied', 'resize', 'seeked']
+  const mediaEvents = ['loadeddata', 'encrypted', 'emptied', 'resize', 'seeked', 'error']
   for (const event of mediaEvents) root.addEventListener(event, update, true)
 
   return {
-    allow(pageHeld, density) {
-      if (!pageHeld) return canKeepPresentingVideos(root, presented)
-      if (!root.querySelector('video')) {
+    refusal(pageHeld, density) {
+      if (!pageHeld) return presentedVideosRefusal(root, presented)
+      const videos = Array.from(root.querySelectorAll('video'))
+      if (!videos.length) {
         if (snapshots.length) {
           stopDrawing()
           invalidateSnapshot()
         }
-        return true
+        return null
       }
-      if (!captureEngine().native || !('moveBefore' in root)) return false
-      const next = readVideoSnapshots(root, density, snapshots, update)
-      if (!next) {
+      const refusal = videos.map(videoRefusal).find(Boolean)
+      if (refusal) {
         stopDrawing()
-        return false
+        return refusal
+      }
+      if (videos.some(video => !hasVideoFrame(video))) {
+        stopDrawing()
+        return 'preparing'
+      }
+      const next = readVideoSnapshots(root, videos, density, snapshots, update)
+      if (next === 'video-cross-origin' || next === 'video-frame-unavailable') {
+        stopDrawing()
+        return next
       }
       const unchanged = next.length === snapshots.length && next.every((snapshot, index) => snapshot === snapshots[index])
       if (!unchanged) {
@@ -291,7 +315,8 @@ export function createVideoPreparation(
         for (const snapshot of next) resizeObserver.observe(snapshot.video, { box: 'device-pixel-content-box' })
         invalidateSnapshot()
       }
-      return snapshots.every(snapshot => snapshot.picture !== null)
+      if (snapshots.some(snapshot => snapshot.failed)) return 'video-frame-unavailable'
+      return snapshots.every(snapshot => snapshot.picture !== null) ? null : 'preparing'
     },
     copy(source) {
       const pictures = new Map<Element, Element>()

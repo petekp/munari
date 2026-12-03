@@ -1,0 +1,275 @@
+// Local public /gpu check for per-Surface diagnostics and renderer-independent observation.
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import puppeteer from 'puppeteer-core'
+import { createServer } from 'vite'
+import { requireChrome } from '../findChrome.mjs'
+import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+
+const server = await createServer({
+  root: path.resolve(import.meta.dirname, '../..'),
+  configFile: false,
+  logLevel: 'warn',
+  esbuild: { jsx: 'automatic' },
+  server: { host: '127.0.0.1', port: 0 },
+  plugins: [{
+    name: 'surface-status-fixture',
+    configureServer(vite) {
+      vite.middlewares.use('/surface-status', (_req, res) => {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        res.end('<!doctype html><div id="root"></div><script type="module" src="/instruments/gpu-flight-handoff/surfaceStatusFixture.tsx"></script>')
+      })
+    },
+  }],
+})
+await server.listen()
+const browser = await puppeteer.launch({
+  executablePath: requireChrome(),
+  headless: true,
+  args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--autoplay-policy=no-user-gesture-required'],
+})
+
+async function request(page, intoScene) {
+  await page.evaluate(next => window.surfaceStatusProof.request(next), intoScene)
+  await page.waitForSelector(`[data-requested="${intoScene}"]`)
+}
+
+async function checkSurfaceStatus(page) {
+  const current = () => page.evaluate(() => window.observedSurfaceStatus)
+  await page.waitForFunction(() => window.observedSurfaceStatus.form.length > 0 && window.observedSurfaceStatus.sourceOnly.length > 0)
+  const initial = await current()
+  assert.deepEqual(initial.form, [{ requestedInScene: false, presentation: 'page', reason: null }])
+  assert.deepEqual(initial.sourceOnly, [{ requestedInScene: false, presentation: 'none', reason: null }])
+  await request(page, true)
+  await page.waitForFunction(() => {
+    const status = window.observedSurfaceStatus
+    return status.form.at(-1)?.reason?.code === 'form-explicit-association' && status.video.at(-1)?.reason?.code === 'video-controls' &&
+      status.missing.at(-1)?.reason?.code === 'canvas-missing' && status.offscreen.at(-1)?.reason?.code === 'offscreen'
+  })
+  const refused = await current()
+  for (const name of ['form', 'video', 'missing', 'offscreen']) {
+    assert.equal(refused[name].at(-1).presentation, 'page')
+    const code = refused[name].at(-1).reason.code
+    assert.ok(await page.evaluate(code => window.surfaceStatusProof.format(code).length > 0, code))
+  }
+  assert.deepEqual(refused.legacy, [])
+  assert.ok(await page.evaluate(() => {
+    const { form, video } = window.observedSurfaceStatus
+    return [...form, ...video].every(status => Object.isFrozen(status) && Object.isFrozen(status.reason))
+  }))
+  const sources = await page.evaluate(() => {
+    const proof = window.surfaceStatusProof
+    proof.step()
+    proof.step()
+    return proof.sources()
+  })
+  assert.equal(sources, 0)
+  assert.deepEqual(await current(), refused, 'idle steps must not emit duplicate status')
+
+  await page.$eval('#target', input => {
+    input.removeAttribute('form')
+    input.type = 'radio'
+    input.name = 'status-choice'
+  })
+  await page.waitForFunction(() => window.observedSurfaceStatus.form.at(-1)?.reason?.code === 'form-unowned-radio')
+  assert.equal((await current()).form.at(-1).presentation, 'page')
+  await page.$eval('#target', input => { input.type = 'text' })
+  await page.waitForFunction(() => window.observedSurfaceStatus.form.at(-1)?.reason?.code === 'preparing')
+  const preparing = await current()
+  assert.equal(preparing.form.at(-1).presentation, 'page')
+  assert.deepEqual(preparing.legacy, [])
+  await page.waitForFunction(() => {
+    window.surfaceStatusProof.step()
+    return window.observedSurfaceStatus.form.at(-1)?.presentation === 'scene'
+  })
+  const scene = await current()
+  assert.deepEqual(scene.form.at(-1), { requestedInScene: true, presentation: 'scene', reason: null })
+  assert.deepEqual(scene.legacy, ['scene'])
+  assert.deepEqual(scene.video, refused.video)
+  await page.$eval('#target', input => input.setAttribute('form', 'form-owner'))
+  await page.waitForFunction(() => {
+    window.surfaceStatusProof.step()
+    return window.observedSurfaceStatus.form.at(-1)?.reason?.code === 'form-explicit-association'
+  })
+  const native = await current()
+  assert.equal(native.form.at(-1).presentation, 'page')
+  assert.deepEqual(native.legacy, ['scene', 'page'])
+  assert.equal(await page.evaluate(() => window.surfaceStatusProof.sources()), 0)
+}
+
+async function checkStatusEdges(page, scenario) {
+  const throws = scenario === 'surface-status-throw'
+  if (throws) {
+    await page.waitForFunction(() => window.observedStatusEdges.bad.at(-1)?.reason?.code === 'canvas-missing')
+    await request(page, true)
+  }
+  const refusal = throws ? 'form-explicit-association' : 'material-unavailable'
+  await page.waitForFunction(code => window.observedStatusEdges.bad.at(-1)?.reason?.code === code, {}, refusal)
+  await page.waitForFunction(() => {
+    window.surfaceStatusProof.step()
+    return window.observedStatusEdges.good.at(-1)?.presentation === 'scene'
+  })
+  const before = await page.evaluate(() => window.observedStatusEdges.bad.at(-1))
+  assert.equal(before.presentation, 'page')
+  assert.equal(before.reason.code, refusal)
+  if (throws) return
+
+  await request(page, true)
+  await page.waitForFunction(() => window.observedStatusEdges.bad.at(-1)?.reason?.code === 'preparing')
+  await page.waitForFunction(() => {
+    window.surfaceStatusProof.step()
+    return window.observedStatusEdges.bad.at(-1)?.presentation === 'scene'
+  })
+  const recovered = await page.evaluate(() => window.observedStatusEdges.bad.at(-1))
+  assert.deepEqual(recovered, { requestedInScene: true, presentation: 'scene', reason: null })
+}
+
+async function holdRendererChunk(page) {
+  await page.setRequestInterception(true)
+  const held = Promise.withResolvers()
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('/gpuEngine.ts')) held.resolve(request)
+    else void request.continue()
+  })
+  return held
+}
+
+async function checkStartupStatus(page, held) {
+  const raw = () => page.evaluate(() => window.observedStartup)
+  const rendererRequest = await Promise.race([
+    held.promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('The renderer chunk was never requested')), 8_000).unref()),
+  ])
+  await page.waitForFunction(() => window.observedStartup.inherited.length > 0)
+  const preparing = { requestedInScene: true, presentation: 'page', reason: { code: 'preparing' } }
+  const unobserved = await raw()
+  assert.deepEqual(unobserved, { first: [], replacement: [], inherited: [preparing] },
+    'a Surface that inherits its mounting canvas must report preparation without a missing-canvas status')
+  await request(page, true)
+  await page.waitForFunction(() => window.observedStartup.first.at(-1)?.reason?.code === 'preparing')
+  const initial = await raw()
+  assert.deepEqual(initial.first, [preparing])
+  await page.focus('#target')
+  await page.keyboard.type('Native while waiting')
+  assert.equal(await page.$eval('#target', input => input.value), 'Native while waiting')
+  await page.evaluate(() => window.surfaceStatusProof.replace())
+  await page.waitForSelector('[data-replacement="true"]')
+  assert.deepEqual(await raw(), initial, 'replacing the callback must not replay an unchanged status')
+
+  await rendererRequest.abort('failed')
+  await page.waitForFunction(() => window.observedStartup.replacement.at(-1)?.reason?.code === 'renderer-unavailable' &&
+    window.observedStartup.inherited.at(-1)?.reason?.code === 'renderer-unavailable')
+  const refused = await raw()
+  const unavailable = { requestedInScene: true, presentation: 'page', reason: { code: 'renderer-unavailable' } }
+  assert.deepEqual(refused.first, initial.first)
+  assert.deepEqual(refused.replacement, [unavailable])
+  assert.deepEqual(refused.inherited, [preparing, unavailable])
+  assert.equal(await page.$eval('#target', input => input.value), 'Native while waiting')
+  assert.equal(await page.evaluate(() => window.surfaceStatusProof.sources()), 0)
+}
+
+async function checkSuspendedStatus(page, held) {
+  const rendererRequest = held ? await Promise.race([
+    held.promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('The renderer chunk was never requested')), 8_000).unref()),
+  ]) : null
+  if (!rendererRequest) await page.waitForFunction(() => window.surfaceStatusProof.sources() === 1)
+  await page.waitForFunction(() => window.observedSuspendedStatus.committed.at(-1)?.reason?.code === 'preparing')
+  await page.focus('#target')
+  await page.keyboard.type('Committed input')
+  await page.evaluate(() => window.surfaceStatusProof.request(true))
+  await page.waitForFunction(() => window.observedSuspendedStatus.draftRendered)
+  assert.ok(await page.$('[data-status-draft="false"]'), 'the draft did not commit')
+  assert.equal(await page.$eval('#target', input => input.value), 'Committed input')
+
+  if (rendererRequest) await rendererRequest.abort('failed')
+  else await page.evaluate(() => window.surfaceStatusProof.rejectMaterial())
+  await page.waitForFunction(() => {
+    const { committed, draft } = window.observedSuspendedStatus
+    return committed.length > 1 || draft.length > 0
+  })
+  const observed = await page.evaluate(() => window.observedSuspendedStatus)
+  assert.deepEqual(observed.draft, [], 'the suspended callback must not receive status')
+  assert.deepEqual(observed.committed, [
+    { requestedInScene: true, presentation: 'page', reason: { code: 'preparing' } },
+    { requestedInScene: true, presentation: 'page', reason: { code: rendererRequest ? 'renderer-unavailable' : 'material-unavailable' } },
+  ])
+  assert.ok(await page.$('[data-status-draft="false"]'), 'the committed Surface still owns the page')
+}
+
+const fallbacks = new Map([
+  ['status-video-cors', 'video-cross-origin'],
+  ['status-video-controls', 'video-controls'],
+  ['status-snapdom', 'live-fallback'],
+  ['status-adapter', 'adapter-unavailable'],
+])
+const known = ['surface-status', 'surface-status-throw', 'surface-status-material', 'status-startup', 'status-suspended', 'status-suspended-material', ...fallbacks.keys()]
+const scenarios = process.argv.length > 2 ? process.argv.slice(2) : known
+
+try {
+  const { port } = server.httpServer.address()
+  for (const scenario of scenarios) {
+    assert.ok(known.includes(scenario), `Unknown Surface status scenario: ${scenario}`)
+    const page = await browser.newPage()
+    const errors = []
+    const videoRequests = []
+    page.on('pageerror', error => errors.push(String(error)))
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.endsWith('/surfaceVideoSnapshot.ts')) videoRequests.push(request.url())
+    })
+    await page.setViewport({ width: 640, height: 420, deviceScaleFactor: 1 })
+    try {
+      if (scenario === 'status-adapter') {
+        await page.evaluateOnNewDocument(() => Object.defineProperty(navigator, 'gpu', { value: undefined }))
+      }
+      const held = scenario === 'status-startup' || scenario === 'status-suspended' ? await holdRendererChunk(page) : null
+      if (held) await page.setCacheEnabled(false)
+      await page.goto(`http://127.0.0.1:${port}/surface-status?kind=${scenario}`, { waitUntil: 'domcontentloaded' })
+      await page.waitForSelector('#target')
+      assert.equal(await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype), true)
+      if (!held && scenario !== 'surface-status-throw' && scenario !== 'status-adapter') {
+        await page.waitForFunction(() => window.surfaceStatusProof.ready)
+      }
+
+      const fallback = fallbacks.get(scenario)
+      if (fallback) {
+        await request(page, true)
+        await page.waitForFunction(code => window.observedFallback.at(-1)?.reason?.code === code, {}, fallback)
+        const actual = await page.evaluate(() => ({
+          sources: window.surfaceStatusProof.sources(),
+          status: window.observedFallback.at(-1),
+        }))
+        assert.equal(actual.sources, 0)
+        assert.deepEqual(actual.status, { requestedInScene: true, presentation: 'page', reason: { code: fallback } })
+        assert.equal(videoRequests.length, Number(scenario === 'status-video-cors'))
+        if (scenario === 'status-snapdom') {
+          await request(page, false)
+          await page.waitForFunction(() => window.observedFallback.at(-1)?.requestedInScene === false)
+          assert.deepEqual(await page.evaluate(() => window.observedFallback.at(-1)), {
+            requestedInScene: false, presentation: 'page', reason: null,
+          })
+        }
+      } else if (scenario === 'status-suspended' || scenario === 'status-suspended-material') {
+        await checkSuspendedStatus(page, held)
+      } else if (held) {
+        await checkStartupStatus(page, held)
+      } else if (scenario === 'surface-status') {
+        await checkSurfaceStatus(page)
+        assert.deepEqual(videoRequests, [], 'reporting a native video must not load preparation code')
+      } else {
+        await checkStatusEdges(page, scenario)
+      }
+
+      if (scenario === 'surface-status-throw') {
+        assert.equal(errors.length, 1)
+        assert.match(errors[0], /Held-input status callback failure/)
+      } else assert.deepEqual(errors, [])
+      console.log(`${scenario} passed`)
+    } finally {
+      await page.close()
+    }
+  }
+} finally {
+  await browser.close()
+  await server.close()
+}

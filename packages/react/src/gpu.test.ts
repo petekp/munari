@@ -11,6 +11,7 @@ const GPU_ENTRY = [
   'createGpuDataTexture',
   'createManifestDriver',
   'createPageTarget',
+  'formatSurfaceStatusReason',
   'importExternalVideoTexture',
   'loadLtcTable',
   'unlitSurfaceManifest',
