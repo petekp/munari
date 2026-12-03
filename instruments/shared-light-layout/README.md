@@ -60,3 +60,24 @@ It records the actual element that received each relayed event. Pass
 The diagnostic saves all cases before exiting nonzero if any click misses.
 The interactive fixture uses light ink for the glass button over the dark
 waveform. Both ink choices remain measurable in the contrast diagnostic.
+
+## Section titles during scroll
+
+The scrolling element wraps the canvas host and the workspace. This lets the
+browser translate the native section headings and the rendered material layer
+together. Open `?canvas=stationary` to replay the earlier arrangement where
+only the HTML list is inside the scroller.
+
+```sh
+node instruments/shared-light-layout/scrollAlignment.mjs "$ORIGIN" "$RESULT_DIRECTORY" snapdom
+```
+
+The runner compares native HTML with both canvas arrangements at a phone-sized
+viewport on Chrome. Pass `html-in-canvas` for the other capture engine. Three
+heading markers, three captured card markers and a native scroll ruler share
+each compositor image. The runner records scripted jumps and forward/backward
+touch gestures. It checks the shared-scroller samples against the native
+reference and must detect a deliberately displaced card marker. Each phase
+reports missing markers and skipped page-clock IDs. The measured offsets
+describe the recorded images. A desktop replay does not measure iPhone
+display timing.

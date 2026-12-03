@@ -102,141 +102,136 @@ function Workspace({ session }: { session: Session }) {
     setMarked((value) => !value)
   }
   return (
-    <main id="studio-scroll">
-      <div className="studio">
-        <header className="studio-header">
-          {part(
-            'title',
-            'aluminum-blue',
-            'title',
-            <>
-              <small>SESSION 04</small>
-              <h1>Field recordings</h1>
-            </>,
-          )}
-          {(['Edit', 'Review'] as const).map((label) =>
-            part(
-              label.toLowerCase(),
-              label === 'Edit' ? 'lacquer-crimson' : 'ceramic-celadon',
-              'tool',
-              <button
-                type="button"
-                className="mc-button"
-                aria-pressed={view === label}
-                onClick={() => setView(label)}
-              >
-                {label}
-              </button>,
-            ),
-          )}
-        </header>
-        <div className="studio-body">
-          <section className="column">
-            <h2>Takes</h2>
-            <div className="clips">
-              {takes.map((label, i) =>
-                part(
-                  'take-' + (i + 1),
-                  listFinishes[i] ?? 'paper-office',
-                  'row',
-                  <button
-                    type="button"
-                    className="mc-button"
-                    aria-pressed={take === i}
-                    onClick={() => setTake(i)}
-                  >
-                    <span>{label}</span>
-                    <small>{clipDuration[i]}</small>
-                  </button>,
-                ),
-              )}
-            </div>
-          </section>
-          <section className="column">
-            <h2>{view === 'Edit' ? 'Take editor' : 'Take review'}</h2>
-            <div className="mc-wave-box">
-              {part(
-                'waveform',
-                'polymer-charcoal',
-                'wave',
-                <>
-                  <small>TAKE {String(take + 1).padStart(2, '0')}</small>
-                  <h3>{takes[take]}</h3>
-                  <div className="mc-bars" aria-hidden="true">
-                    {Array.from({ length: 74 }, (_, i) => (
-                      <i
-                        key={i}
-                        style={{
-                          height: 10 + Math.abs(Math.sin((i + take) * 0.37) * Math.cos(i * 0.14)) * 66 + 'px',
-                        }}
-                      />
-                    ))}
-                  </div>
-                </>,
-              )}
-              <div className="mc-float">
-                {part(
-                  'mark',
-                  session.mode === 'glass' ? 'glass-frosted' : 'ceramic-celadon',
-                  'mark',
-                  <button type="button" className="mc-button" aria-pressed={marked} onClick={mark}>
-                    <span className={'mc-dot' + (marked ? ' on' : '')} aria-hidden="true" />
-                    {marked ? 'Marked' : 'Mark take'}
-                  </button>,
-                )}
-              </div>
-            </div>
-            <div className="metrics">
-              {readouts.map(([name, label, value, preset]) =>
-                part(
-                  name,
-                  preset,
-                  'metric',
-                  <>
-                    <small>{label}</small>
-                    <strong>{name === 'duration' ? clipDuration[take] : value}</strong>
-                  </>,
-                ),
-              )}
-            </div>
+    <div className="studio">
+      <header className="studio-header">
+        {part(
+          'title',
+          'aluminum-blue',
+          'title',
+          <>
+            <small>SESSION 04</small>
+            <h1>Field recordings</h1>
+          </>,
+        )}
+        {(['Edit', 'Review'] as const).map((label) =>
+          part(
+            label.toLowerCase(),
+            label === 'Edit' ? 'lacquer-crimson' : 'ceramic-celadon',
+            'tool',
+            <button
+              type="button"
+              className="mc-button"
+              aria-pressed={view === label}
+              onClick={() => setView(label)}
+            >
+              {label}
+            </button>,
+          ),
+        )}
+      </header>
+      <div className="studio-body">
+        <section className="column">
+          <h2>Takes</h2>
+          <div className="clips">
+            {takes.map((label, i) =>
+              part(
+                'take-' + (i + 1),
+                listFinishes[i] ?? 'paper-office',
+                'row',
+                <button type="button" className="mc-button" aria-pressed={take === i} onClick={() => setTake(i)}>
+                  <span>{label}</span>
+                  <small>{clipDuration[i]}</small>
+                </button>,
+              ),
+            )}
+          </div>
+        </section>
+        <section className="column">
+          <h2>{view === 'Edit' ? 'Take editor' : 'Take review'}</h2>
+          <div className="mc-wave-box">
             {part(
-              'notes',
-              'paper-kraft',
-              'note',
+              'waveform',
+              'polymer-charcoal',
+              'wave',
               <>
-                <strong>Session notes</strong>
-                <span>Room tone before the first train.</span>
+                <small>TAKE {String(take + 1).padStart(2, '0')}</small>
+                <h3>{takes[take]}</h3>
+                <div className="mc-bars" aria-hidden="true">
+                  {Array.from({ length: 74 }, (_, i) => (
+                    <i
+                      key={i}
+                      style={{
+                        height: 10 + Math.abs(Math.sin((i + take) * 0.37) * Math.cos(i * 0.14)) * 66 + 'px',
+                      }}
+                    />
+                  ))}
+                </div>
               </>,
             )}
-          </section>
-          <section className="column inspector">
-            <h2>Inspector</h2>
-            {part('settings', 'paper-office', 'form', session.inspector.settings)}
-            {part('recorder', 'velvet-midnight', 'product', session.inspector.recorder)}
-          </section>
-        </div>
+            <div className="mc-float">
+              {part(
+                'mark',
+                session.mode === 'glass' ? 'glass-frosted' : 'ceramic-celadon',
+                'mark',
+                <button type="button" className="mc-button" aria-pressed={marked} onClick={mark}>
+                  <span className={'mc-dot' + (marked ? ' on' : '')} aria-hidden="true" />
+                  {marked ? 'Marked' : 'Mark take'}
+                </button>,
+              )}
+            </div>
+          </div>
+          <div className="metrics">
+            {readouts.map(([name, label, value, preset]) =>
+              part(
+                name,
+                preset,
+                'metric',
+                <>
+                  <small>{label}</small>
+                  <strong>{name === 'duration' ? clipDuration[take] : value}</strong>
+                </>,
+              ),
+            )}
+          </div>
+          {part(
+            'notes',
+            'paper-kraft',
+            'note',
+            <>
+              <strong>Session notes</strong>
+              <span>Room tone before the first train.</span>
+            </>,
+          )}
+        </section>
+        <section className="column inspector">
+          <h2>Inspector</h2>
+          {part('settings', 'paper-office', 'form', session.inspector.settings)}
+          {part('recorder', 'velvet-midnight', 'product', session.inspector.recorder)}
+        </section>
       </div>
-    </main>
+    </div>
   )
 }
 
 export function Studio({ session }: { session: Session }) {
   const contents = <Workspace session={session} />
-  if (session.mode === 'native') return <div className="mc-host">{contents}</div>
-  return (
+  if (session.mode === 'native') return <main id="studio-scroll">{contents}</main>
+  const stationary = new URLSearchParams(location.search).get('canvas') === 'stationary'
+  const canvas = (
     <SurfaceCanvas
       id={session.id}
       frameloop="demand"
       lighting={{ key: session.key, rim: false, environmentIntensity: 0.6 }}
-      style={{ height: '100%' }}
-      onReady={(r) => {
-        session.renderer = r
+      style={stationary ? { height: '100%' } : { minHeight: '100%' }}
+      onReady={(renderer) => {
+        session.renderer = renderer
       }}
       onRendererLost={(reason) => session.lost.push(reason)}
     >
-      {contents}
+      {stationary ? <main id="studio-scroll">{contents}</main> : contents}
     </SurfaceCanvas>
   )
+  return stationary ? canvas : <main id="studio-scroll">{canvas}</main>
 }
 
 export function createWorkspace(container: HTMLElement, inspector: Session['inspector']) {

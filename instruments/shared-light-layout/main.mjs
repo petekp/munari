@@ -31,6 +31,7 @@ const result = {
     height: innerHeight,
     dpr: devicePixelRatio,
     secure: isSecureContext,
+    canvasScrollHost: params.get('canvas') === 'stationary' ? 'outside' : 'inside',
     gpu: Boolean(navigator.gpu),
   },
   timings: [],

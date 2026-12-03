@@ -33,7 +33,8 @@ export function visibleParts(list) {
 
 export function readLayout(session, requestDraw) {
   const list = document.getElementById('studio-scroll')
-  const canvas = list.parentElement.querySelector(':scope > canvas')
+  const canvas =
+    list.querySelector(':scope > div > canvas') ?? list.parentElement.querySelector(':scope > canvas')
   if (!canvas || !session.renderer) throw Error('Missing material canvas')
   const image = document.createElement('canvas')
   const ctx = image.getContext('2d', { willReadFrequently: true })
