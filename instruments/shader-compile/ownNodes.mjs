@@ -74,10 +74,16 @@ const record = (builder) => {
 // Nodes created while three builds come from three, or from the body of a
 // \`Fn\` whose call node already carries the scene's frame. A scene node
 // created during an async build's pause loses its frame, which can fail a
-// step but never pass one.
+// step but never pass one. Builds overlap, so capture comes back on only
+// when the last one running has finished.
+let building = 0
 const uncaptured = (run) => {
+  building++
   Node.captureStackTrace = false
-  const restore = () => { Node.captureStackTrace = true }
+  const restore = () => {
+    building--
+    if (building === 0) Node.captureStackTrace = true
+  }
   try {
     const result = run()
     if (result instanceof Promise) return result.finally(restore)

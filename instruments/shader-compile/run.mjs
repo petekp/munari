@@ -342,6 +342,7 @@ try {
   // A navigation starts a new document and its counts from zero.
   let earlier = { compiled: 0, linked: 0 }
   let current = { compiled: 0, linked: 0 }
+  let currentDocument = null
   for (const [what, act, reached, done = () => false] of steps) {
     if (done()) {
       console.log(`  ${what.padEnd(22)} proven earlier  ${proven.get(what).join(', ')}`)
@@ -381,8 +382,10 @@ try {
       for (const { what: state, f } of seen) console.error(`[${state}]\n${render(f)}`)
       throw new Error(`${what}: the shader walk did not reach its state: ${JSON.stringify(observed)}`)
     }
-    if (observed.compiled < current.compiled) {
+    const documentOrigin = await page.evaluate(() => performance.timeOrigin)
+    if (documentOrigin !== currentDocument) {
       earlier = { compiled: earlier.compiled + current.compiled, linked: earlier.linked + current.linked }
+      currentDocument = documentOrigin
     }
     current = observed
     compiled = earlier.compiled + observed.compiled
