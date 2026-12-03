@@ -259,7 +259,8 @@ async function handoff(browser, scene, engine, fault) {
       verifyIncoming()
       await page.evaluate(() => { window.handoff.blocked = null })
     }
-    await page.waitForFunction(() => window.handoff.copies.includes('before'), { timeout: 4000 })
+    try { await page.waitForFunction(() => window.handoff.copies.includes('before'), { timeout: 4000 }) } catch (e) {
+      console.error('DIAG2', JSON.stringify(await page.evaluate(() => ({ h: { failure: window.handoff.failure, last: window.handoff.last, requested: window.handoff.requested, copies: window.handoff.copies, draws: window.handoff.draws, canvasDraws: window.handoff.canvasDraws, lastDrawComplete: window.handoff.lastDrawComplete }, dei: 'drawElementImage' in CanvasRenderingContext2D.prototype, layoutsubtree: 'layoutSubtree' in HTMLCanvasElement.prototype, engine: window.__munari.engine() }))), 'ALLMSG', JSON.stringify(allMessages.slice(-30))); throw e }
     await settle(page)
     if (!staleGpu) {
       const blocked = await page.screenshot()
