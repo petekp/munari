@@ -32,9 +32,10 @@ motion to a user, and a probe may need the raw frame delta to measure timing.
   to a helper: a cap inside the helper is invisible here. The cap is a number,
   an arithmetic expression of numbers, or a `const` declared in the same file;
   an imported or `let` cap is rejected, because the rule cannot read its value.
-  The rule follows `useFrame` imported by name, under an alias, or through a
-  namespace import, and checks a callback written inline or declared in the
-  same file as a function, a `const` function, or a `useCallback`. A
+  The rule follows `useFrame` imported by name, under an alias, through a
+  namespace import, or destructured from one. It checks a callback written
+  inline or declared in the same file as a function, a `const` function, or
+  a `useCallback` of either, and skips a TypeScript `this` parameter. A
   callback it cannot see, such as one imported from another module, one whose
   delta is a rest or destructured parameter, or a `function` that reads
   `arguments`, is rejected. A `useFrame` re-exported through a local module is
