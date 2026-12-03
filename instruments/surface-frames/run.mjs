@@ -152,12 +152,16 @@ async function glass(browser, base, early, snapdom) {
       return
     }
     assert.equal(blocked.heard, 0)
-    await page.evaluate(() => {
-      window.frameProbe.glass.fault = 'colorless'
-      window.frameProbe.glass.requestDraws = true
+    // The count is read in the task that sets the fault, so the draws waited
+    // on below are all colorless ones.
+    const colorlessFrom = await page.evaluate(() => {
+      const check = window.frameProbe.glass
+      check.fault = 'colorless'
+      check.requestDraws = true
       window.__r3f.invalidate()
+      return check.completeDraws
     })
-    await page.waitForFunction(draws => window.frameProbe.glass.completeDraws > draws + 2, {}, blocked.completeDraws)
+    await page.waitForFunction(draws => window.frameProbe.glass.completeDraws > draws + 2, {}, colorlessFrom)
     const colorless = await page.evaluate(() => window.frameProbe.glass)
     assert.equal(colorless.heard, 0)
     await page.evaluate(() => {
