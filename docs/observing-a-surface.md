@@ -58,3 +58,24 @@ target. It may run several times per animation frame. Advance physics in the fra
 step; update shadows or other companions here. `canvasMayDraw` permits the upcoming
 draw and is separate from an accepted presentation receipt.
 [Postcard](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/postcard/PostcardMesh.tsx) demonstrates this boundary.
+
+## Reveal a section when its materials are ready
+
+On `/gpu`, wrap the controls that should first appear together in `SurfaceReveal`. Sibling sections share one canvas and light. Each section waits for its own visible Surfaces. Its HTML stays mounted and keeps its place while the materials prepare.
+
+```tsx
+import { Surface, SurfaceCanvas, SurfaceReveal } from '@petepetrash/munari/gpu'
+import '@petepetrash/munari/style.css'
+
+<SurfaceCanvas>
+  <SurfaceReveal>
+    <Surface finish={toolbarFinish}><Toolbar /></Surface>
+    <Surface finish={meterFinish}><LevelMeter /></Surface>
+  </SurfaceReveal>
+  <SurfaceReveal>
+    <Surface finish={inspectorFinish}><Inspector /></Surface>
+  </SurfaceReveal>
+</SurfaceCanvas>
+```
+
+Focus reveals the section immediately. A control that needs to stay native can appear as HTML alongside its finished neighbors. If preparation stalls, the section shows available content after `maxWaitMs` (default 1500). Without JavaScript the server-rendered HTML is available. Before hydration, a focused section stays visible while it has focus. After hydration, revealing a section is permanent for that mount. Later controls and finishes load normally. Keep the controls inside their section; a Surface whose page target is mounted elsewhere releases the wait.

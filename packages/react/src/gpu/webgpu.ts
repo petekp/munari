@@ -8,6 +8,7 @@
 // Ownership: `./gpuGeometry` owns geometry & surface texture primitives; this
 // module owns device creation & command submission and re-exports geometry types.
 
+import type { RevealSection } from './surfaceRevealContext'
 import { submittedDepth } from './surfacePipelineDepth'
 import type { BackdropBlurEngine } from './backdropBlur'
 import type { GpuTimestampTimer } from './gpuTiming'
@@ -74,24 +75,80 @@ fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
 }
 `
 
-function encodeDrawItem(
-  pass: GPURenderPassEncoder,
-  item: GpuDrawItem,
-  dynamicOffset: number,
-  backdropBindGroup: GPUBindGroup | null,
-): GpuPassReceipt | null {
+function drawBindings(item: GpuDrawItem) {
   if (!item.view || item.geometry.indexCount < 3) return null
   const pipe = item.material.pipelineFor(item.colorWrite)
   if (!pipe) return null
   const bg = item.material.ensureBindGroup(item.view, item.sampler)
   if (!bg) return null
+  return { pipe, bg, extras: item.material.extraBindGroups?.() }
+}
+
+type DrawBindings = NonNullable<ReturnType<typeof drawBindings>>
+type DrawList = readonly GpuDrawItem[] & { readonly sections?: ReadonlySet<RevealSection> }
+
+function prepareSections(items: DrawList, sections: ReadonlySet<RevealSection>, hasBackdrop: boolean) {
+  const bindings = new Map<GpuDrawItem, DrawBindings>()
+  const withheld = new Set<GpuDrawItem>()
+  const admitted: RevealSection[] = []
+  const prepare = (item: GpuDrawItem) => {
+    if (item.material.needsBackdrop && !hasBackdrop) return false
+    const draw = drawBindings(item)
+    if (draw) bindings.set(item, draw)
+    return Boolean(draw)
+  }
+  for (const section of sections) {
+    if (section.admit(items, prepare, withheld)) admitted.push(section)
+  }
+  return {
+    bindings, withheld,
+    submitted() { for (const section of admitted) section.open() },
+  }
+}
+
+function orderDraws(items: DrawList, withheld?: ReadonlySet<GpuDrawItem>) {
+  const baseIndices: number[] = []
+  const backdropIndices: number[] = []
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (!item || withheld?.has(item)) continue
+    if (item.material.needsBackdrop) backdropIndices.push(i)
+    else baseIndices.push(i)
+  }
+  const sortOrder = (a: number, b: number) => {
+    const left = items[a]
+    const right = items[b]
+    if (!left || !right) throw new Error('Missing draw item in render order')
+    return (left.drawOrder ?? 0) - (right.drawOrder ?? 0) ||
+      (left.modelWorld[14] ?? 0) - (right.modelWorld[14] ?? 0) || a - b
+  }
+  baseIndices.sort(sortOrder)
+  backdropIndices.sort(sortOrder)
+  return { baseIndices, backdropIndices }
+}
+
+function encodePrePasses(encoder: GPUCommandEncoder, items: DrawList, withheld?: ReadonlySet<GpuDrawItem>) {
+  for (const item of items) {
+    if (!withheld?.has(item)) item.prePass?.(encoder)
+  }
+}
+
+function encodeDrawItem(
+  pass: GPURenderPassEncoder,
+  item: GpuDrawItem,
+  dynamicOffset: number,
+  backdropBindGroup: GPUBindGroup | null,
+  prepared?: DrawBindings,
+): GpuPassReceipt | null {
+  const bindings = prepared ?? drawBindings(item)
+  if (!bindings) return null
+  const { pipe, bg, extras } = bindings
   pass.setPipeline(pipe)
   if (item.material.usesDynamicFrameOffset) {
     pass.setBindGroup(0, bg, [dynamicOffset])
   } else {
     pass.setBindGroup(0, bg)
   }
-  const extras = item.material.extraBindGroups?.()
   if (extras) {
     for (let i = 0; i < extras.length; i++) {
       pass.setBindGroup(i + 1, extras[i]!)
@@ -411,11 +468,9 @@ export async function createGpuRenderer(
       device.queue.submit([encoder.finish()])
       popDevScope(device, pushValidationError)
     },
-    render(items, frameCtx) {
+    render(items: DrawList, frameCtx) {
       pushDevScope(device)
       frameRing.ensureCapacity(items.length)
-      const baseIndices: number[] = []
-      const backdropIndices: number[] = []
       for (let i = 0; i < items.length; i++) {
         const item = items[i]!
         if (item.material.usesDynamicFrameOffset) {
@@ -426,21 +481,15 @@ export async function createGpuRenderer(
         } else {
           item.material.updateFrameUniforms(item.mvp, item.modelWorld, item.size, item.radii)
         }
-        if (item.material.needsBackdrop) backdropIndices.push(i)
-        else baseIndices.push(i)
       }
-      const sortOrder = (a: number, b: number) =>
-        (items[a]!.drawOrder ?? 0) - (items[b]!.drawOrder ?? 0) ||
-        items[a]!.modelWorld[14]! - items[b]!.modelWorld[14]! ||
-        a - b
-      baseIndices.sort(sortOrder)
-      backdropIndices.sort(sortOrder)
+      const reveal = items.sections ? prepareSections(items, items.sections, Boolean(blurEngine)) : null
+      const { baseIndices, backdropIndices } = orderDraws(items, reveal?.withheld)
 
       const colorTex = context.getCurrentTexture()
       const colorView = colorTex.createView()
       const depthView = ensureDepth(colorTex.width, colorTex.height)
       const encoder = device.createCommandEncoder()
-      for (let i = 0; i < items.length; i++) items[i]!.prePass?.(encoder)
+      encodePrePasses(encoder, items, reveal?.withheld)
       const runPass2 = backdropIndices.length > 0 && Boolean(blurEngine)
       const pass = encoder.beginRenderPass({
         colorAttachments: [
@@ -464,7 +513,7 @@ export async function createGpuRenderer(
       const receipts: { readonly item: GpuDrawItem; readonly receipt: GpuPassReceipt }[] = []
       for (const idx of baseIndices) {
         const item = items[idx]!
-        const receipt = encodeDrawItem(pass, item, idx * frameRing.stride, null)
+        const receipt = encodeDrawItem(pass, item, idx * frameRing.stride, null, reveal?.bindings.get(item))
         if (receipt) {
           draws++
           receipts.push({ item, receipt })
@@ -495,7 +544,7 @@ export async function createGpuRenderer(
         })
         for (const idx of backdropIndices) {
           const item = items[idx]!
-          const receipt = encodeDrawItem(pass2, item, idx * frameRing.stride, backdropBg)
+          const receipt = encodeDrawItem(pass2, item, idx * frameRing.stride, backdropBg, reveal?.bindings.get(item))
           if (receipt) {
             draws++
             receipts.push({ item, receipt })
@@ -512,6 +561,7 @@ export async function createGpuRenderer(
       for (const r of receipts) {
         r.item.onPassComplete?.(r.receipt)
       }
+      reveal?.submitted()
       return draws
     },
     simulateDeviceLoss() {

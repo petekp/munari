@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {
   Surface,
   SurfaceCanvas,
+  SurfaceReveal,
   createSurfaceLight,
   type GpuRenderer,
   type SurfaceFinish,
@@ -22,6 +23,7 @@ export interface Session {
   lost: string[]
   marks: number
   previews: number
+  revealSections: boolean
   checkOverlap: boolean
   registerGlassFirst: boolean
   raisedAction: boolean
@@ -95,6 +97,7 @@ const readouts = [
 ] as const
 
 function Workspace({ session }: { session: Session }) {
+  const Group = session.revealSections ? SurfaceReveal : 'div'
   const [take, setTake] = useState(0)
   const [view, setView] = useState('Edit')
   const [marked, setMarked] = useState(false)
@@ -151,7 +154,7 @@ function Workspace({ session }: { session: Session }) {
       <div className="studio-body">
         <section className="column">
           <h2>Takes</h2>
-          <div className="clips">
+          <Group className="clips">
             {takes.map((label, i) =>
               part(
                 'take-' + (i + 1),
@@ -163,11 +166,11 @@ function Workspace({ session }: { session: Session }) {
                 </button>,
               ),
             )}
-          </div>
+          </Group>
         </section>
         <section className="column">
           <h2>{view === 'Edit' ? 'Take editor' : 'Take review'}</h2>
-          <div className="mc-wave-box" data-check-overlap={session.checkOverlap || undefined}>
+          <Group className="mc-wave-box" data-check-overlap={session.checkOverlap || undefined}>
             {session.registerGlassFirst && markAction}
             {part(
               'waveform',
@@ -197,7 +200,7 @@ function Workspace({ session }: { session: Session }) {
               </>,
             )}
             {!session.registerGlassFirst && markAction}
-          </div>
+          </Group>
           <div className="metrics">
             {readouts.map(([name, label, value, preset]) =>
               part(
@@ -274,6 +277,7 @@ export function createWorkspace(container: HTMLElement, inspector: Session['insp
       lost: [],
       marks: 0,
       previews: 0,
+      revealSections: params.get('reveal') === 'sections',
       checkOverlap: params.get('check') === 'overlap',
       registerGlassFirst: params.get('check') === 'overlap' && params.get('register') === 'glass-first',
       raisedAction: params.get('overlap') === 'raised',

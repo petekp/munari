@@ -145,3 +145,12 @@ node instruments/shared-light-layout/lighting-requests/run.mjs packages/react/di
 ```
 
 The check holds the opaque shader request open until Chrome requests all three lighting assets. It then releases the shader and waits for the material to reach the scene. It also opens a native page, an unlit Surface, an inactive finish and a page with WebGPU disabled. Each must request zero lighting assets.
+
+## Independent section reveals
+
+Open `?mode=glass&reveal=sections` to reveal the Takes list and the waveform controls independently on the same canvas. The browser check withholds the glass shader for the Mark button. It clicks an already revealed take, samples the waiting waveform against the empty background, releases the shader, and checks the editor’s material. The same check must see the early waveform without grouping.
+
+```sh
+node instruments/shared-light-layout/sectionReveal.mjs "$ORIGIN" snapdom
+node instruments/shared-light-layout/sectionReveal.mjs "$ORIGIN" html-in-canvas
+```

@@ -235,7 +235,7 @@ entries, and `<LoadingPending label="…" />` holds it while mounted, for a
 Suspense fallback. A `Surface` with `loading="lazy"` prepares its scene
 presentation only when its page copy comes within half a viewport of the
 viewport, and does not hold the boundary until then. `<Loading>` is on the
-root entry only.
+root entry only. On `/gpu`, wrap each section in `<SurfaceReveal>` inside its canvas.
 
 ### If "Show in scene" stays disabled
 
@@ -305,7 +305,7 @@ and `formatSurfaceStatusReason` for display. See the [fallback guide](https://gi
 - [HTML that belongs in a scene](https://github.com/petekp/munari/blob/v0.7.1/docs/scene-surface.md) covers `SceneSurface`.
 - [Element capture](https://github.com/petekp/munari/blob/v0.7.1/docs/element-capture.md) covers `useElementCapture`, `CaptureContent` and `useCaptureTransition`, which capture an element that stays native, detached React children, and the state an update replaces.
 - [Sharpness](https://github.com/petekp/munari/blob/v0.7.1/docs/sharpness.md) covers pixel ratio, capture density and `quality`, which draws fewer pixels for a faster frame.
-- [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.7.1/docs/observing-a-surface.md) covers status, progress, drivers and `useSurfaceBeforeRender`.
+- [Observe and animate a Surface](https://github.com/petekp/munari/blob/main/docs/observing-a-surface.md) covers section reveals, status, progress and drivers.
 - [Page layouts and canvases](https://github.com/petekp/munari/blob/main/docs/page-layouts-and-canvases.md) covers scrolling panels, `usePageTarget()`, multiple canvases, and pointer routing around meshes.
 - [When enhanced rendering is unavailable](https://github.com/petekp/munari/blob/v0.7.1/docs/native-fallback.md) covers the native fallback.
 - [Next.js and server rendering](https://github.com/petekp/munari/blob/v0.7.1/docs/nextjs.md) covers client entries and `useCaptureSupport()` on the server.

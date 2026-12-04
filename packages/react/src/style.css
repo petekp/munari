@@ -66,3 +66,25 @@
     pointer-events: none;
   }
 }
+
+@media (scripting: enabled) {
+  @layer munari {
+    [data-munari-reveal] {
+      animation: munari-reveal-wait var(--munari-reveal-wait, 1500ms) step-end;
+    }
+
+    [data-munari-reveal]:focus-within {
+      opacity: 1 !important;
+    }
+
+    [data-munari-reveal]:not(:focus-within),
+    [data-munari-reveal]:not(:focus-within) * {
+      pointer-events: var(--munari-reveal-pointer, revert-layer) !important;
+    }
+  }
+}
+
+@keyframes munari-reveal-wait {
+  from { opacity: 0; --munari-reveal-pointer: none; }
+  to { opacity: 1; --munari-reveal-pointer: auto; }
+}

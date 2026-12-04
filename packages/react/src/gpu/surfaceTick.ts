@@ -28,6 +28,7 @@ import {
   type SurfacePose,
   type SurfacePresentation,
 } from './surfaceDom'
+import type { RevealMember } from './surfaceRevealContext'
 import type { SurfaceGpuState } from './surfaceResources'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { Mat4 } from './math'
@@ -47,6 +48,7 @@ export const CURRENT_CAPTURE_WAIT_MS = 500
 
 type DrawProps<T> = Pick<SurfaceProps<T>, 'onFrame' | 'shadow'> &
   Required<Pick<SurfaceProps<T>, 'resolution' | 'placement' | 'pixelSnap'>> & {
+    readonly member?: RevealMember
     readonly liveRoot: HTMLElement | null
     readonly pageEl: HTMLElement | null
     readonly size: readonly [number, number]
@@ -194,6 +196,7 @@ function appendSurfaceDraw<T>(
     },
   }
 
+  const firstItem = frame.items.length
   if (shadow && crossing.phase !== 'lifting' && !crossingDraws(crossing.phase).page) {
     const light = tick.engine.resolveShadowLight(viewport, tick.lighting)
     const shadowItems = shadow.updateDrawItem({
@@ -215,6 +218,7 @@ function appendSurfaceDraw<T>(
     if (shadowItems) frame.items.push(...shadowItems)
   }
   frame.items.push(cardItem)
+  tick.props.member?.collect(frame.items, firstItem, cardItem)
 }
 
 function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial, tex: GpuSurfaceTexture): CrossingState {

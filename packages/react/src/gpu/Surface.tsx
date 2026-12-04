@@ -4,6 +4,7 @@
 // and the host delivers presentation callbacks after the draw (decisions #27 and #29).
 
 import { use, useCallback, useMemo, useRef, useState } from 'react'
+import { useRevealMember } from './surfaceRevealContext'
 import { renderSurfacePortal } from './surfacePortal'
 import {
   captureAvailable, createDomTextureSource, crossingAtRest, crossingDraws,
@@ -55,7 +56,8 @@ export function Surface<TUniforms = Record<string, never>>({
   const [bleedX, bleedY] = resolveBleed(bleed)
   const [measured, setMeasured] = useState<readonly [number, number]>(() => size ?? [320, 180])
   const effectiveSize: readonly [number, number] = size ?? measured
-  const observesStatus = Boolean(onStatusChange)
+  const [member, notifyStatus] = useRevealMember(host, pageEl, onStatusChange)
+  const observesStatus = Boolean(notifyStatus)
   const { effectiveLive, activeInScene, residencyReason } = useSurfaceResidency(
     host, inScene, exclusive, placement, pageEl, refresh, liveFallback, observesStatus,
   )
@@ -65,7 +67,7 @@ export function Surface<TUniforms = Record<string, never>>({
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
     shadow, shadowMod, resolution, pageEl, dockEl, liveRoot, materialFactory, materialProp,
-    effectiveLive, segments,
+    effectiveLive, segments, member,
   }
   const propsRef = useRef(renderProps)
   propsRef.current = renderProps
@@ -106,7 +108,7 @@ export function Surface<TUniforms = Record<string, never>>({
       materialFailed: (finishUnavailable || slot?.rejected === true) && !slot?.material.isReady(),
     }
   }, [exclusive, host, inScene, residencyReason, finishUnavailable])
-  const publishStatus = useSurfaceStatusReporter(readStatus, onStatusChange)
+  const publishStatus = useSurfaceStatusReporter(readStatus, notifyStatus)
 
   const setFrameClaim = useCallback((active: boolean) => {
     if (active && !frameClaimRef.current) frameClaimRef.current = host.claimWork()

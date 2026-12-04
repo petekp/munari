@@ -13,6 +13,7 @@ export {
   type SurfaceProps,
   type SurfaceRefreshMode,
 } from './gpu/Surface'
+export { SurfaceReveal, type SurfaceRevealProps } from './gpu/SurfaceReveal'
 export type { SurfaceStatus, SurfaceStatusCode, SurfaceStatusReason } from './gpu/surfaceStatus'
 export { formatSurfaceStatusReason } from './gpu/surfaceStatusMessages'
 export { createPageTarget, usePageTarget, type PageTarget } from './primitives/pageTarget'
