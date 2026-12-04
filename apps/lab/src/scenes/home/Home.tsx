@@ -57,7 +57,7 @@ export function HomeApp({ onReady }: HomeProps) {
       <main>
         <section className="home-intro" aria-labelledby="home-title">
           <h1 id="home-title">HTML, 3D, and Shaders, Unified.</h1>
-          <p>Native-grade lighting, optics, and physical motion on real DOM components—without turning your website into a full-canvas app. Buttons still click, fields still take typing, and text still selects.</p>
+          <p>Native-grade lighting, optics, and physical motion on real DOM components—without turning your website into a full-canvas app. Munari is additive. You build each component once in HTML and CSS, and wherever effects can't run, it stays plain HTML that still clicks, takes typing and selects.</p>
         </section>
 
         <a className="home-skip" href="#home-index">Skip to all demos</a>

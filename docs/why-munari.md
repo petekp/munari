@@ -4,6 +4,14 @@ Native-grade lighting, optics, and physical motion on real DOM components, witho
 
 Your document stays ordinary HTML. Munari promotes only the components or transitions that cross CSS's limits. Run `npm run lab` (`?scene=why`) for the interactive walkthrough, or see the [Root README](../README.md) for installation.
 
+## Additive by design
+
+Munari is additive. You build each component once, in ordinary HTML and CSS, and Munari adds lighting, shaders and 3D to that same element. Where effects can't run, the page shows the component as plain HTML, with its state and input intact. That happens in a browser with no capture engine, on a software GPU, and while the renderer starts. There is no second version to build or keep in sync.
+
+With Three.js alone, UI in a scene usually carries one of two costs. Text drawn in WebGL loses selection, forms and screen readers. An HTML version built beside the WebGL one has to be kept in sync by hand.
+
+A component whose meaning depends on an effect still needs a design that reads without it. [When enhanced rendering is unavailable](native-fallback.md) lists each case where content stays on the page.
+
 ## Selective DOM promotion
 
 Web interfaces usually force a choice between document quality and rendering power:

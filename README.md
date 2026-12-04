@@ -5,7 +5,7 @@
 Munari lets React content render in WebGPU or Three.js while keeping its original
 DOM and interactive state. It captures the HTML, keeps its texture current as the
 user works with it, routes input, and coordinates the handoff between page and
-scene. The project is named for the Italian designer and artist Bruno Munari.
+scene. Munari is additive. You build each component once in HTML and CSS, and wherever effects can't run, the page shows that same HTML. The project is named for the Italian designer and artist Bruno Munari.
 
 ## Start with an AI agent
 
@@ -66,8 +66,7 @@ Without a capture engine, or on a software GPU with `softwareRendering="page"`
 (the default), content stays on the page. Use `softwareRendering="allow"` to
 exercise software rendering in CI. With snapDOM, `liveFallback="page"` keeps
 live content native. Pair it with `refresh="live"` on `/gpu` or `live` on the
-Three.js entry. `useCaptureSupport()` reports capture capability.
-`onPresentationChange` reports which renderer holds the content.
+Three.js entry.
 
 ## Install
 

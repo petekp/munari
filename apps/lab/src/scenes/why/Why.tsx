@@ -294,7 +294,7 @@ export function WhyApp({ onReady }: WhyProps) {
           <p className="m-lead">
             Native-grade lighting, optics, and physical motion on real DOM components—without turning your website
             into a full-canvas app. Your page stays ordinary HTML; Munari promotes only the components or transitions
-            that cross CSS&rsquo;s limits.
+            that cross CSS&rsquo;s limits. It is additive. You build each component once in HTML and CSS, and it stays plain HTML wherever effects can&rsquo;t run.
           </p>
           <BrowserEnvironmentBar />
           <nav aria-label="Contents" className="why-contents m-ui">
