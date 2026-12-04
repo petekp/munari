@@ -11,7 +11,7 @@ interface Stop {
   images: { rows: Body[] }[]
 }
 
-function patchError(a: number[][], b: number[][]) {
+export function patchError(a: number[][], b: number[][]) {
   if (a.length !== b.length || !a.length) return null
   let total = 0
   for (let i = 0; i < a.length; i++) {

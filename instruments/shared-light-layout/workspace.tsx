@@ -17,6 +17,7 @@ export interface Session {
   mode: Mode
   key: SurfaceLight
   accepted: Set<string>
+  firstSceneAt: number | null
   renderer: GpuRenderer | null
   lost: string[]
   marks: number
@@ -61,8 +62,10 @@ function Part({ session, name, preset, kind, children }: PartProps) {
           finish={finish}
           onFrame={name === 'mark' && session.raisedAction ? raiseAction : undefined}
           onPresentationChange={(presentation) => {
-            if (presentation === 'scene') session.accepted.add(name)
-            else session.accepted.delete(name)
+            if (presentation === 'scene') {
+              session.accepted.add(name)
+              session.firstSceneAt ??= performance.now()
+            } else session.accepted.delete(name)
           }}
         >
           {face}
@@ -250,6 +253,7 @@ export function createWorkspace(container: HTMLElement, inspector: Session['insp
       mode,
       key,
       accepted: new Set(),
+      firstSceneAt: null,
       renderer: null,
       lost: [],
       marks: 0,

@@ -82,6 +82,7 @@ export function rendererFallback(status: GpuRendererStatus): GpuRendererFallback
 export interface HostInternal {
   readonly surfaces: Map<string, RegisteredSurface>
   readonly readyListeners: Set<() => void>
+  scrollDependency: 'none' | 'key' | 'viewport'
   engine: GpuEngine | null
   manualStepper: ((dtMs: number) => boolean) | null
   overscan: number
@@ -188,6 +189,7 @@ function createHost(id: string): GpuHost {
   const internal: HostInternal = {
     surfaces,
     readyListeners,
+    scrollDependency: 'none',
     engine: null,
     manualStepper: null,
     overscan: DEFAULT_OVERSCAN_PX,
@@ -235,6 +237,7 @@ function createHost(id: string): GpuHost {
     },
     beginRenderFrame() {
       rendering = true
+      internal.scrollDependency = 'none'
     },
     endRenderFrame() {
       rendering = false

@@ -38,6 +38,7 @@ export const GPU_SHADER_STAGE = {
 } as const
 
 export const FRAME_UNIFORM_BYTES = 256
+export const FRAME_KEY_BRIGHTNESS = 7
 
 export interface GpuFrameContext {
   readonly viewportW: number
@@ -142,7 +143,7 @@ export function resolveFrameContext(
   tail[4] = rig.keyX - viewport.left - vw / 2
   tail[5] = vh / 2 - (rig.keyY - viewport.top)
   tail[6] = rig.keyZ
-  tail[7] = rig.keyBrightness
+  tail[FRAME_KEY_BRIGHTNESS] = rig.keyBrightness
   tail[8] = rig.keyW
   tail[9] = rig.keyH
   tail[10] = rig.envIntensity

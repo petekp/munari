@@ -12,11 +12,12 @@ import { cameraDistance } from '@munari/core'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import { createManifestMaterial, unlitSurfaceManifest } from './manifest'
 import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZeroToOne } from './math'
-import { computeScrollWindow, type ScrollWindowState } from './scrollWindow'
+import { computeScrollWindow, type ScrollWindowBox } from './scrollWindow'
 import { observeMaterialReadiness } from './surfaceSlots'
 import { isFinishMaterial, isManifestMaterial, type FinishModule } from './surfaceDom'
-import type { ViewportState } from './host'
-import type { GpuMaterial, GpuMaterialFactory, GpuRenderer } from './webgpu'
+import { hostInternals, type GpuHost } from './host'
+import { FRAME_KEY_BRIGHTNESS, resolveFrameContext } from './gpuGeometry'
+import type { GpuDrawItem, GpuMaterial, GpuMaterialFactory, GpuRenderer } from './webgpu'
 
 export { createManifestDriver } from './manifest'
 export { createProximityTracker } from './proximity'
@@ -27,15 +28,19 @@ export { clearSurfaceGpuSlots, needsSurfaceWorkClaim, startSurfaceSlots, updateS
 export function syncScrollViewport(params: {
   readonly hostEl: HTMLElement
   readonly canvasEl: HTMLCanvasElement
-  readonly viewport: ViewportState
+  readonly host: GpuHost
   readonly renderer: GpuRenderer | null
   readonly overscan: number
   readonly fov: number
-  readonly stateBox: { current: ScrollWindowState | null }
+  readonly stateBox: ScrollWindowBox
   readonly applyStyle: boolean
 }): boolean {
-  const { hostEl, canvasEl, viewport, renderer, overscan, fov, stateBox, applyStyle } = params
+  const { hostEl, canvasEl, host, renderer, overscan, fov, stateBox, applyStyle } = params
+  const { viewport } = host
   const wrapperRect = hostEl.getBoundingClientRect()
+  const previousBounds = stateBox.lastObservedBounds ?? wrapperRect
+  // A draw can see a scroll offset before the browser delivers its scroll event.
+  if (!applyStyle || !stateBox.lastObservedBounds) stateBox.lastObservedBounds = wrapperRect
   const next = computeScrollWindow(wrapperRect, window.innerWidth, window.innerHeight, overscan, stateBox.current)
   const win = applyStyle || !stateBox.current ? next.state : stateBox.current
   if (applyStyle && next.changed) {
@@ -68,7 +73,33 @@ export function syncScrollViewport(params: {
   mat4Multiply(proj, view, viewport.viewProj)
   mat4Invert(viewport.viewProj, viewport.invViewProj)
   renderer?.resize(width * dpr, height * dpr)
-  return next.changed
+  if (applyStyle || next.changed) return next.changed
+  const internal = hostInternals.get(host)
+  if (!internal?.surfaces.size) return false
+  if (!win.active) return true
+  const moved = wrapperRect.left !== previousBounds.left || wrapperRect.top !== previousBounds.top
+  return moved && internal.scrollDependency !== 'none'
+}
+
+export function drawSurfaceFrame(
+  host: GpuHost, renderer: GpuRenderer, dtMs: number, frameTail: Float32Array<ArrayBuffer>,
+): void {
+  const internal = hostInternals.get(host)
+  const elapsedMs = host.elapsedMs
+  const items: GpuDrawItem[] = []
+  if (internal) {
+    const surfaces = [...internal.surfaces.values()]
+    const rects = surfaces.map(surface => surface.pageEl()?.getBoundingClientRect() ?? null)
+    surfaces.forEach((surface, index) => {
+      const item = surface.tick(dtMs, elapsedMs, host.viewport, rects[index])
+      if (!item) return
+      if ('length' in item) items.push(...item)
+      else items.push(item)
+    })
+  }
+  const frame = resolveFrameContext(host.viewport, host.lighting, elapsedMs, dtMs, frameTail)
+  renderer.render(items, frame)
+  if (internal?.scrollDependency === 'key' && frame.tail[FRAME_KEY_BRIGHTNESS] === 0) internal.scrollDependency = 'none'
 }
 export { clearCaptureHover, enterCaptureHover, installPointerGate, leaveCaptureToPage } from './gpuPointerGate'
 export {

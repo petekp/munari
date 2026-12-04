@@ -21,6 +21,7 @@ export interface ScrollWindowState {
 
 export interface ScrollWindowBox {
   current: ScrollWindowState | null
+  lastObservedBounds?: Pick<DOMRectReadOnly, 'left' | 'top'>
 }
 
 export interface ScrollWindowResult {

@@ -81,3 +81,27 @@ reference and must detect a deliberately displaced card marker. Each phase
 reports missing markers and skipped page-clock IDs. The measured offsets
 describe the recorded images. A desktop replay does not measure iPhone
 display timing.
+
+## Lighting during scroll
+
+Open `/?check=scroll-light&engine=snapdom` in Safari on the phone. Leave the list
+still while it scrolls down and back. At each stop the page samples the blue
+aluminum Courtyard row on the next draw, then requests a fresh draw with the
+same light. It saves the result before inviting you to swipe.
+
+```sh
+node instruments/shared-light-layout/scrollLighting.mjs "$ORIGIN" /path/to/result.json snapdom
+```
+
+The desktop probe captures compositor screenshots at four scroll stops inside a
+single canvas window. The key stays still. It compares every fully visible
+material's interior strip with a fresh draw and a repeat at the same position.
+The Courtyard row must change with scrolling. The unlit control must keep its
+colors without redrawing. Pass `html-in-canvas` for the native Chrome capture
+engine.
+
+A separate scroll without screenshots records completed GPU timestamps, draws,
+source paints and uploads. It compares the offsets from scroll events with the
+offsets at draws, including the turn and return. The first scheduled draw can
+see the second offset. Startup time ends at the first accepted Surface
+presentation callback. The pixel comparisons cover the sampled stops.

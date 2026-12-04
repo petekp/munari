@@ -127,6 +127,12 @@ export const unlitSurfaceManifest: MaterialManifest = {
   animated: false,
 }
 
+const materialPrograms = new WeakMap<GpuMaterial, string>()
+
+export function usesUnlitSurfaceShader(material: GpuMaterial): boolean {
+  return materialPrograms.get(material) === DEFAULT_UNLIT_SURFACE_WGSL
+}
+
 export function createManifestMaterial<TValues>(
   renderer: GpuRenderer,
   manifest: MaterialManifest<TValues>,
@@ -301,7 +307,7 @@ export function createManifestMaterial<TValues>(
     return null
   }
 
-  return {
+  const material: ManifestMaterial<TValues> = {
     ready,
     isReady: () => built,
     usesDynamicFrameOffset: true,
@@ -352,6 +358,8 @@ export function createManifestMaterial<TValues>(
       cachedBindGroup = null
     },
   }
+  materialPrograms.set(material, manifest.wgsl)
+  return material
 }
 
 export type ManifestMetaSource = Pick<MaterialManifest<never>, 'sampleViewFormat' | 'needsBackdrop' | 'attributes'>

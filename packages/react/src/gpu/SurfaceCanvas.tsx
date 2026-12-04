@@ -24,7 +24,7 @@ import {
   type SurfaceSoftwareRendering,
 } from '../primitives/surface/surfaceSupport'
 import type { GpuEngine } from './gpuEngine'
-import type { GpuDrawItem, GpuRenderer } from './webgpu'
+import type { GpuRenderer } from './webgpu'
 import type { ScrollWindowBox } from './scrollWindow'
 import { DEFAULT_OVERSCAN_PX } from './overscan'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals, type GpuRendererFallback } from './host'
@@ -118,6 +118,7 @@ export function SurfaceCanvas({
     let loadedEngine: GpuEngine | null = null
     let renderer: GpuRenderer | null = null
     let gate: { readonly dispose: () => void; readonly syncHover: () => void } | null = null
+    const internal = hostInternals.get(host)
     const scrollWinBox: ScrollWindowBox = { current: null }
 
     const syncViewport = (applyStyle = true): boolean => {
@@ -125,7 +126,7 @@ export function SurfaceCanvas({
       return loadedEngine.syncScrollViewport({
         hostEl: wrapperRef.current ?? canvasEl,
         canvasEl,
-        viewport: host.viewport,
+        host,
         renderer,
         overscan: overscanRef.current,
         fov: fovRef.current,
@@ -145,25 +146,11 @@ export function SurfaceCanvas({
             : 0
           : Math.max(0, Math.min(now - prevTime, 1000 / 30))
       if (explicitDtMs === undefined) prevTime = now
-      const elapsedMs = host.elapsedMs + dtMs
-      host.elapsedMs = elapsedMs
+      host.elapsedMs += dtMs
       syncViewport(true)
-
-      const internal = hostInternals.get(host)
-      const items: GpuDrawItem[] = []
       internal?.beginRenderFrame()
       try {
-        if (internal) {
-          const surfaces = [...internal.surfaces.values()]
-          const rects = surfaces.map((s) => s.pageEl()?.getBoundingClientRect() ?? null)
-          for (let i = 0; i < surfaces.length; i++) {
-            const item = surfaces[i]!.tick(dtMs, elapsedMs, host.viewport, rects[i])
-            if (!item) continue
-            if ('length' in item) items.push(...item)
-            else items.push(item)
-          }
-        }
-        renderer.render(items, loadedEngine.resolveFrameContext(host.viewport, host.lighting, elapsedMs, dtMs, frameTail))
+        loadedEngine.drawSurfaceFrame(host, renderer, dtMs, frameTail)
         host.renderCount += 1
         gate?.syncHover()
       } finally {
@@ -182,7 +169,6 @@ export function SurfaceCanvas({
       rafId = requestAnimationFrame(() => renderFrame())
     }
 
-    const internal = hostInternals.get(host)
     const releaseScheduler = internal?.setScheduler(schedule)
     internal?.setManualStepper((dtMs) => (frameloopRef.current === 'manual' ? renderFrame(dtMs) : false))
     cancelPendingRef.current = () => {
@@ -198,8 +184,7 @@ export function SurfaceCanvas({
     const ro = new ResizeObserver(onResize)
     ro.observe(hostEl)
     const onScroll = () => {
-      const reanchor = syncViewport(false)
-      if (reanchor || (!scrollWinBox.current?.active && Boolean(internal?.surfaces.size))) schedule()
+      if (syncViewport(false)) schedule()
     }
     window.addEventListener('resize', onResize, { passive: true })
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })

@@ -36,7 +36,7 @@ import type { SurfaceGpuState } from './surfaceResources'
 import { observeMaterialReadiness } from './surfaceSlots'
 import type { Mat4 } from './math'
 import type { HostInternal, RegisteredSurface, ViewportState } from './host'
-import type { ManifestDriver, MaterialManifest } from './manifest'
+import { usesUnlitSurfaceShader, type ManifestDriver, type MaterialManifest } from './manifest'
 import type { GpuEngine } from './gpuEngine'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type { GpuSurfaceShadowHandle, SurfaceShadowOptions } from './surfaceShadow'
@@ -484,7 +484,7 @@ export function advanceAndTickSurface<TUniforms>(params: {
     }
     return null
   }
-  return runSurfaceTick({
+  const items = runSurfaceTick({
     dtMs: params.dtMs,
     elapsedMs: params.elapsedMs,
     viewport: params.viewport,
@@ -534,4 +534,12 @@ export function advanceAndTickSurface<TUniforms>(params: {
       if (params.mountedRef.current) params.reconcileWorkClaim()
     },
   })
+  if (params.onFrame) params.internal.scrollDependency = 'viewport'
+  else if (items && params.internal.scrollDependency !== 'viewport') {
+    const stockFinish = g.activeMat?.isFinish
+    const customShader = !stockFinish && !usesUnlitSurfaceShader(mat)
+    if (customShader) params.internal.scrollDependency = 'viewport'
+    else if (stockFinish || g.shadow) params.internal.scrollDependency = 'key'
+  }
+  return items
 }

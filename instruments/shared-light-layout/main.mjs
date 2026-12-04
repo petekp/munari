@@ -6,6 +6,7 @@ import '@petepetrash/munari/style.css'
 import { createWorkspace } from './workspace.tsx'
 import { observeWork, workDelta } from './observe.mjs'
 import { readLayout, visibleParts } from './pixels.mjs'
+import { afterEachRender } from '../canvasPixels'
 
 const params = new URLSearchParams(location.search)
 enableSnapdomCapture({ always: params.get('engine') === 'snapdom' })
@@ -215,6 +216,49 @@ function diagnostics(session) {
     errors: session.renderer?.validationErrors ?? [],
   }
 }
+
+async function measureScroll() {
+  const session = current
+  const scroll = list()
+  if (scroll.scrollTop !== 0 || !await settle(session)) throw Error('Start the scroll measurement at rest at the top')
+  const before = meter.state(session)
+  const canvas = scroll.querySelector(':scope > div > canvas') ?? scroll.parentElement.querySelector(':scope > canvas')
+  const anchor = canvas.style.transform
+  const scrollTops = []
+  const drawTops = []
+  let reanchored = false
+  const onScroll = () => scrollTops.push(scroll.scrollTop)
+  scroll.addEventListener('scroll', onScroll, { passive: true })
+  const stopDraw = afterEachRender(session.renderer, () => {
+    drawTops.push(scroll.scrollTop)
+    if (canvas.style.transform !== anchor) reanchored = true
+  })
+  const gpu = meter.start()
+  const intervals = []
+  try {
+    let last = await frame()
+    for (let i = 1; i <= 64; i++) {
+      scroll.scrollTop = 4 * Math.min(i, 64 - i)
+      const now = await frame()
+      intervals.push(now - last)
+      last = now
+    }
+    await frame()
+    await frame()
+  } finally {
+    meter.stop()
+    stopDraw()
+    scroll.removeEventListener('scroll', onScroll)
+  }
+  await session.renderer.device.queue.onSubmittedWorkDone()
+  if (!await settle(session)) throw Error('Scroll measurement never settled')
+  const after = meter.state(session)
+  await pause(350)
+  return {
+    firstSceneAt: session.firstSceneAt, intervals, gpuMs: gpu.values, scrollTops, drawTops, reanchored,
+    work: workDelta(before, after), idle: workDelta(after, meter.state(session)),
+  }
+}
 function traceActivation(pointerId) {
   const route = []
   const listen = (event) => {
@@ -363,6 +407,8 @@ window.layoutTest = {
   result,
   markerBox,
   diagnostics: () => diagnostics(current),
+  measureScroll,
+  visibleParts: () => visibleParts(list()),
   snapshot: () => snapshot(current, 0.18, 0.22),
   settle: () => settle(current),
   original: (part, selector) => current.live.get(part)?.querySelector(selector),
@@ -385,7 +431,20 @@ window.layoutTest = {
   },
   setLight: point,
 }
-if (params.has('run')) void run().catch(fail)
+async function runScrollLightCheck() {
+  say('checking-scroll', 'Checking the light during a short scroll. Leave the list still for a moment.')
+  const session = await mount('glass')
+  const { checkPhoneScrollLight } = await import('./scrollLightCheck.mjs')
+  const stops = await checkPhoneScrollLight(session)
+  result.scrollLighting = stops
+  if (stops.some(s => s.response - s.noise < 1)) throw Error('The reference highlight did not change while scrolling')
+  if (stops.some(s => s.error - s.noise > 1)) throw Error('The highlight stayed behind as the card scrolled')
+  await save('scroll-light', true)
+  say('explore', 'Swipe up under Takes, let the list coast, then swipe back down.')
+}
+
+if (params.get('check') === 'scroll-light') void runScrollLightCheck().catch(fail)
+else if (params.has('run')) void run().catch(fail)
 else {
   say('explore', 'Field recordings · move the light, select a take, or mark it.')
   const mode = params.get('mode') ?? 'glass'
