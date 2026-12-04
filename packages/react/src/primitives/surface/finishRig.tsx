@@ -140,16 +140,13 @@ let ltcLoad: Promise<void> | null = null
 let ltcLoaded = false
 let ltcFailed = false
 function loadLtc(): Promise<void> {
-  ltcLoad ??= import('./softboxTables').then(
-    ({ softboxTables }) => {
-      RectAreaLightNode.setLTC(softboxTables())
-      ltcLoaded = true
-    },
-    (error) => {
-      ltcFailed = true
-      console.error('[munari] the softbox key could not load its LTC tables, so it lights as a point key.', error)
-    },
-  )
+  ltcLoad ??= import('./softboxTables').then(({ softboxTables }) => {
+    RectAreaLightNode.setLTC(softboxTables())
+    ltcLoaded = true
+  }).catch((error) => {
+    ltcFailed = true
+    console.error('[munari] the softbox key could not load its LTC tables, so it lights as a point key.', error)
+  })
   return ltcLoad
 }
 

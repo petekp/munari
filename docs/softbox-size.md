@@ -1,7 +1,9 @@
 # Softbox download size
 
 Measured 2026-11-26 on branch `softbox-size`, which keeps the probes and the
-prototype of every option. Main ships the 64 × 64 half-float tables, written by
+prototype of every option. The measurements below use the original byte-plane encoding.
+The current lossless packing preserves its half-float values ([decision #79](decisions/renderer.md#79)).
+Both encodings use the 64 × 64 tables, written by
 `packages/react/scripts/ltc-tables.mjs`. In this record, "today" means three's
 own tables, which main loaded before that change.
 
