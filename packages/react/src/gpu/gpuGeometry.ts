@@ -89,19 +89,6 @@ function readLightingValues(
 
 export type ShadowLight = readonly [number, number, number]
 
-/** Resolves the viewport-centered light key `(x, y, z)` in CSS px for grounded shadow projection. */
-export function resolveKeyPos(
-  viewport: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
-  lighting: SurfaceLighting,
-): readonly [number, number, number] {
-  const rig = readLightingValues(lighting, viewport.width, viewport.height, viewport.left, viewport.top)
-  return [
-    rig.keyX - viewport.left - viewport.width / 2,
-    viewport.height / 2 - (rig.keyY - viewport.top),
-    rig.keyZ,
-  ]
-}
-
 /** Resolves uniform point-key projection coords matching `resolveFrameContext`, or `null` when key is off. */
 export function resolveShadowLight(
   viewport: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },

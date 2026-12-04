@@ -4,7 +4,7 @@ import puppeteer from 'puppeteer-core'
 import { requireChrome } from '../findChrome.mjs'
 import { decodePng } from '../quality/png.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { patchError } from './lightResponse.ts'
+import { compareScrollPatches, sampleBodyPatch } from './lightResponse.ts'
 
 const [origin, output, engine = 'snapdom'] = process.argv.slice(2)
 assert.ok(origin && output && ['snapdom', 'html-in-canvas'].includes(engine), 'Pass the origin, result file and capture engine')
@@ -19,15 +19,14 @@ async function settled(page) {
 }
 
 async function capture(page) {
-  const geometry = await page.evaluate(() => window.layoutTest.visibleParts())
-  const state = await page.evaluate(() => {
+  const { geometry, ...state } = await page.evaluate(() => {
     const view = document.getElementById('studio-scroll')
     const canvas = view.querySelector(':scope > div > canvas') ?? view.parentElement.querySelector(':scope > canvas')
     const { host, sources, accepted, lost, errors } = window.layoutTest.diagnostics()
     return {
       engine: window.layoutTest.result.engine, top: view.scrollTop, anchor: canvas.style.transform,
       draws: host.renderCount, paints: sources.reduce((n, s) => n + s.paints, 0),
-      accepted, errors: [...errors, ...lost],
+      accepted, errors: [...errors, ...lost], geometry: window.layoutTest.visibleParts(),
     }
   })
   assert.equal(state.engine, engine)
@@ -35,18 +34,11 @@ async function capture(page) {
   assert.ok(geometry.length > 0 && geometry.every(row => state.accepted.includes(row.id)), 'Missing presented material')
   const image = decodePng(Buffer.from(await page.screenshot({ type: 'png', captureBeyondViewport: false })))
   assert.deepEqual([image.width, image.height], [402, 654])
-  const rows = geometry.map(row => {
-    const patch = []
-    for (const offset of [4, 6, 8]) {
-      for (let i = 1; i <= 12; i++) {
-        const x = Math.round(row.x + row.w * i / 14)
-        const y = Math.round(row.y + offset)
-        const index = 4 * (y * image.width + x)
-        patch.push(Array.from(image.data.subarray(index, index + 4)))
-      }
-    }
-    return { ...row, patch }
-  })
+  const pixel = (x, y) => {
+    const index = 4 * (Math.round(y) * image.width + Math.round(x))
+    return Array.from(image.data.subarray(index, index + 4))
+  }
+  const rows = geometry.map(row => ({ ...row, patch: sampleBodyPatch(row, pixel) }))
   return { ...state, rows }
 }
 
@@ -56,22 +48,15 @@ async function freshDraw(page) {
 }
 
 function differences(previous, natural, fresh, repeat) {
-  const geometry = image => image.rows.map(({ id, x, y, w, h }) => [id, x, y, w, h])
-  assert.deepEqual(geometry(natural), geometry(fresh), 'Geometry changed during the reference draw')
-  assert.deepEqual(geometry(repeat), geometry(fresh))
+  assert.equal(natural.rows.length, fresh.rows.length)
+  assert.equal(repeat.rows.length, fresh.rows.length)
   assert.equal(natural.top, fresh.top)
   assert.equal(repeat.top, fresh.top)
   assert.equal(natural.anchor, previous.anchor, 'Scroll crossed a reanchor boundary')
   assert.equal(fresh.anchor, natural.anchor)
   assert.ok(fresh.draws > natural.draws, 'Reference was not redrawn')
-  return fresh.rows.map((row, i) => {
-    const old = previous.rows.find(item => item.id === row.id)
-    const error = patchError(natural.rows[i].patch, row.patch)
-    const noise = patchError(repeat.rows[i].patch, row.patch)
-    assert.notEqual(error, null)
-    assert.notEqual(noise, null)
-    return { id: row.id, error, noise, referenceChange: old ? patchError(old.patch, row.patch) : null }
-  })
+  const old = new Map(previous.rows.map(row => [row.id, row]))
+  return fresh.rows.map((row, i) => compareScrollPatches(old.get(row.id), natural.rows[i], row, repeat.rows[i]))
 }
 
 function distinctPositions(positions) {

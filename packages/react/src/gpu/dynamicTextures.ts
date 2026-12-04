@@ -33,11 +33,11 @@ import {
   type DynamicVideoSlot,
   type ExternalVideoSource,
 } from './externalTexture'
+import { retainGpuMaterial } from './materialLifetime'
 import { buildGroup1Entries, importExternalVideoTexture } from './slotBinding'
 import type { VideoDrawCoordinator } from './videoDrawCoordinator'
 import {
   FRAME_UNIFORM_BYTES,
-  GPU_BUFFER_USAGE,
   GPU_TEXTURE_USAGE,
   createGpuSurfaceTexture,
   type GpuMaterial,
@@ -46,6 +46,8 @@ import {
   type GpuSurfaceTexture,
 } from './gpuGeometry'
 import {
+  withManifestUniforms,
+  type ManifestUniformBuffer,
   manifestDriverMeta,
   registerManifestDriverMeta,
   type ManifestDriver,
@@ -94,38 +96,17 @@ export function createDynamicManifestDriver<TValues>(
   const fallbackDriver = resolveFallbackDriver(manifest, hasVideoSlots, options?.fallback)
   const primaryMeta = manifestDriverMeta(manifest)
 
-  const factory: GpuMaterialFactory = {
-    sampleViewFormat: manifest.sampleViewFormat,
-    create(renderer) {
-      const { device, format } = renderer
-      const dynCache = getDynamicCache(renderer)
-      const fallbackMat = fallbackDriver ? fallbackDriver.factory.create(renderer) : null
-      const extraLocations = manifest.attributes.filter((attr) => attr.location >= 2).map((attr) => attr.location)
+  function buildMaterial(renderer: GpuRenderer, uniforms: ManifestUniformBuffer<TValues> | null): GpuMaterial {
+    const { device, format } = renderer
+    const dynCache = getDynamicCache(renderer)
+    const extraLocations = manifest.attributes.filter(attr => attr.location >= 2).map(attr => attr.location)
+    const fallbackMat = fallbackDriver?.factory.create(renderer) ?? null
+    const releaseFallback = fallbackMat && retainGpuMaterial(fallbackMat)
+    try {
       if (fallbackMat && fallbackDriver) {
-        try {
-          assertCompatibleFallbackMaterial(manifest.name, primaryMeta, fallbackDriver, fallbackMat, extraLocations)
-        } catch (err) {
-          fallbackMat.dispose()
-          throw err
-        }
+        assertCompatibleFallbackMaterial(manifest.name, primaryMeta, fallbackDriver, fallbackMat, extraLocations)
       }
-      const customSpec = manifest.customUniforms
-      const bufSize = customSpec ? Math.max(16, Math.ceil(customSpec.byteSize / 16) * 16) : 0
-      const staging = bufSize > 0 ? new ArrayBuffer(bufSize) : null
-      const stagingView = staging ? new DataView(staging) : null
-      const customBuffer =
-        bufSize > 0
-          ? device.createBuffer({
-              size: bufSize,
-              usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST,
-            })
-          : null
-
-      if (customSpec && staging && stagingView && customBuffer) {
-        customSpec.pack(customSpec.initial, stagingView, 0)
-        device.queue.writeBuffer(customBuffer, 0, staging)
-      }
-
+      const customBuffer = uniforms?.buffer ?? null
       const group1Layout = getOrCreateGroup1Layout(renderer, dynCache, Boolean(customBuffer), slots)
       const samplers = slots.map((s) =>
         s.samplerBinding !== undefined ? getOrCreateSampler(renderer, dynCache, s) : null,
@@ -230,10 +211,8 @@ export function createDynamicManifestDriver<TValues>(
       }
 
       const writeUniformValues = (values: TValues) => {
-        if (customSpec && staging && stagingView && customBuffer) {
-          customSpec.pack(values, stagingView, 0)
-          device.queue.writeBuffer(customBuffer, 0, staging)
-        }
+        if (disposed) return
+        uniforms?.write(values)
         if (fallbackMat && fallbackDriver) fallbackDriver.writeUniforms(fallbackMat, values)
       }
 
@@ -270,6 +249,7 @@ export function createDynamicManifestDriver<TValues>(
         },
         extraBindGroups: () => (slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.consumeExtraBindGroups() ?? [])),
         pipelineFor(colorWrite) {
+          if (disposed) return null
           if (!videoCoordinator) return hasVideoSlots ? null : colorWrite ? colorPipe : warmPipe
           const state = videoCoordinator.beginPipelineDraw()
           if (state.mode === 'fallback') return fallbackMat?.pipelineFor(colorWrite) ?? null
@@ -277,9 +257,13 @@ export function createDynamicManifestDriver<TValues>(
           return colorWrite ? colorPipe : warmPipe
         },
         dispose() {
+          if (disposed) return
           disposed = true
+          built = false
+          colorPipe = null
+          warmPipe = null
           customBuffer?.destroy()
-          fallbackMat?.dispose()
+          releaseFallback?.()
           cachedBindGroup = null
           cachedGroup1 = null
           videoCoordinator?.clear()
@@ -287,9 +271,17 @@ export function createDynamicManifestDriver<TValues>(
       }
       writers.set(mat, writeUniformValues)
       return mat
-    },
+    } catch (error) {
+      void fallbackMat?.ready.catch(() => {})
+      releaseFallback?.()
+      throw error
+    }
   }
 
+  const factory: GpuMaterialFactory = {
+    sampleViewFormat: manifest.sampleViewFormat,
+    create: renderer => withManifestUniforms(renderer.device, manifest.customUniforms, uniforms => buildMaterial(renderer, uniforms)),
+  }
   return registerManifestDriverMeta(
     {
       factory,

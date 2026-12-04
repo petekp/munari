@@ -324,7 +324,7 @@ describe('MaterialManifest runtime', () => {
 
     const { renderer, writes } = makeFakeRenderer()
     let variantSwaps = 0
-    let resolveSwap!: () => void
+    let resolveSwap: () => void = () => { throw new Error('Missing finish build') }
     const swapDone = new Promise<void>((r) => {
       resolveSwap = r
     })
@@ -362,7 +362,7 @@ describe('MaterialManifest runtime', () => {
     await swapDone
     expect(handle.isPending?.()).toBe(false)
     expect(handle.needsBackdrop).toBe(true)
-    expect(renderer.prepareBackdropBlur).toHaveBeenCalledTimes(2)
+    expect(handle.pipelineFor(true)).not.toBe(prevPipe)
     handle.dispose()
     expect(handle.isReady()).toBe(false)
     renderer.dispose()

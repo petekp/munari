@@ -1,9 +1,21 @@
 import { expect, it } from 'vitest'
-import { scoreStops } from './lightResponse'
+import { compareScrollPatches, scoreStops } from './lightResponse'
 
 function body(id: string, value: number, x = 20, alpha = 255) {
   return { id, scene: true, x, y: 0, w: 80, h: 40, patch: [[value, value, value, alpha]] }
 }
+
+it('distinguishes stale scroll lighting from reference noise and rejects a moved material', () => {
+  const previous = body('metal', 10, 0)
+  const natural = body('metal', 10)
+  const fresh = body('metal', 35)
+  const repeat = body('metal', 34)
+  expect(compareScrollPatches(previous, natural, fresh, repeat)).toEqual({
+    id: 'metal', error: 25, noise: 1, referenceChange: 25,
+  })
+  expect(() => compareScrollPatches(previous, body('metal', 10, 21), fresh, repeat)).toThrow(/moved/)
+  expect(() => compareScrollPatches(previous, natural, fresh, body('metal', 34, 20, 0))).toThrow(/patch/)
+})
 
 it('finds the one material disconnected from a shared light while its sibling responds', () => {
   const images = [20, 45, 35, 20].map((value) => ({ rows: [body('toolbar', value), body('button', 40)] }))

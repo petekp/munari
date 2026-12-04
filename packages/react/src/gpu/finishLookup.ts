@@ -35,7 +35,13 @@ export interface FinishManifestUniforms {
 
 export type FinishManifestKind = 'opaque' | 'layered' | 'transmissive'
 
+interface FinishVariant {
+  readonly key: string
+  material: ManifestMaterial<FinishManifestUniforms> | null
+}
+
 export interface GpuFinishHandle extends GpuMaterial {
+  readonly bodyColor: string | null
   readonly updateFinish: (finish: SurfaceFinish) => void
 }
 
@@ -148,63 +154,71 @@ function loadFinishManifest(kind: FinishManifestKind): Promise<MaterialManifest<
 export function createGpuFinishMaterial(
   renderer: GpuRenderer,
   initialFinish: SurfaceFinish,
-  onVariantReady?: () => void,
+  onVariantChange?: () => void,
 ): GpuFinishHandle {
   let disposed = false
   let active: ManifestMaterial<FinishManifestUniforms> | null = null
-  let pending: ManifestMaterial<FinishManifestUniforms> | null = null
+  let pending: FinishVariant | null = null
   let activeKey = ''
-  let targetKey = ''
-  let latestUniforms = packFinishUniforms(resolveFinish(initialFinish))
+  const initial = resolveFinish(initialFinish)
+  let requestedColor = initial.color
+  let bodyColor = requestedColor
+  let latestUniforms = packFinishUniforms(initial)
   let uploadedUniforms: FinishManifestUniforms | null = null
 
-  const startVariant = (kind: FinishManifestKind, doubleSided: boolean, key: string): Promise<void> => {
-    targetKey = key
-    let nextMat: ManifestMaterial<FinishManifestUniforms> | null = null
-    return loadFinishManifest(kind)
-      .then(async (baseManifest) => {
-        if (disposed || targetKey !== key) return
-        const manifest: MaterialManifest<FinishManifestUniforms> = {
-          ...baseManifest,
-          cullMode: doubleSided ? 'none' : 'back',
-        }
-        nextMat = createManifestMaterial(renderer, manifest)
-        nextMat.setUniforms(latestUniforms)
-        pending = nextMat
-        await nextMat.ready
-        if (disposed || targetKey !== key) {
-          nextMat.dispose()
-          if (pending === nextMat) pending = null
-          return
-        }
-        const prev = active
-        active = nextMat
-        activeKey = key
-        if (pending === nextMat) pending = null
-        nextMat.setUniforms(latestUniforms)
-        uploadedUniforms = latestUniforms
-        prev?.dispose()
-        onVariantReady?.()
-      })
-      .catch((err) => {
-        if (nextMat) nextMat.dispose()
-        if (pending === nextMat) pending = null
-        if (!disposed && targetKey === key) {
-          targetKey = activeKey
-          throw err
-        }
-      })
+  let firstReady: (() => void) | undefined
+  let firstFailed: ((reason: Error) => void) | undefined
+  const ready = new Promise<void>((resolve, reject) => {
+    firstReady = resolve
+    firstFailed = reject
+  })
+
+  const cancelPending = () => {
+    const obsolete = pending
+    pending = null
+    obsolete?.material?.dispose()
   }
 
-  const initResolved = resolveFinish(initialFinish)
-  const initKind = selectFinishManifestKind(initResolved)
-  const initDouble = initResolved.side === 'double'
-  const ready = startVariant(initKind, initDouble, `${initKind}|${String(initDouble)}`)
+  const startVariant = async (kind: FinishManifestKind, doubleSided: boolean, key: string): Promise<void> => {
+    cancelPending()
+    const request: FinishVariant = { key, material: null }
+    pending = request
+    let next: ManifestMaterial<FinishManifestUniforms>
+    try {
+      const base = await loadFinishManifest(kind)
+      if (pending !== request) return
+      next = createManifestMaterial(renderer, { ...base, cullMode: doubleSided ? 'none' : 'back' })
+      request.material = next
+      await next.ready
+      if (pending !== request) return
+      next.setUniforms(latestUniforms)
+    } catch (error) {
+      if (pending !== request) return
+      cancelPending()
+      if (!active) firstFailed?.(error instanceof Error ? error : new Error(String(error)))
+      else onVariantChange?.()
+      return
+    }
+    const previous = active
+    active = next
+    activeKey = key
+    pending = null
+    uploadedUniforms = latestUniforms
+    bodyColor = requestedColor
+    previous?.dispose()
+    firstReady?.()
+    onVariantChange?.()
+  }
+
+  const initKind = selectFinishManifestKind(initial)
+  const initDouble = initial.side === 'double'
+  void startVariant(initKind, initDouble, `${initKind}|${String(initDouble)}`)
 
   return {
     ready,
+    get bodyColor() { return bodyColor },
     isReady: () => Boolean(active?.isReady()),
-    isPending: () => !disposed && targetKey !== activeKey,
+    isPending: () => pending !== null,
     usesDynamicFrameOffset: true,
     get needsBackdrop() {
       return Boolean(active?.needsBackdrop)
@@ -222,17 +236,17 @@ export function createGpuFinishMaterial(
       const nextKey = `${nextKind}|${String(nextDouble)}`
       const nextUniforms = packFinishUniforms(nextResolved)
       latestUniforms = nextUniforms
-      if (nextKey === activeKey) {
-        // Cancel any in-flight switch back to activeKey before syncing uniforms.
-        targetKey = nextKey
-      } else if (nextKey !== targetKey) {
-        void startVariant(nextKind, nextDouble, nextKey).catch(() => {})
+      requestedColor = nextResolved.color
+      if (nextKey !== activeKey) {
+        if (nextKey !== pending?.key) void startVariant(nextKind, nextDouble, nextKey)
         return
       }
-      if (active && nextKey === activeKey && !uniformsEqual(uploadedUniforms, nextUniforms)) {
+      cancelPending()
+      if (active && !uniformsEqual(uploadedUniforms, nextUniforms)) {
         active.setUniforms(nextUniforms)
         uploadedUniforms = nextUniforms
       }
+      bodyColor = requestedColor
     },
     ensureBindGroup: (view, sampler) => active?.ensureBindGroup(view, sampler) ?? null,
     extraBindGroups: () => active?.extraBindGroups?.() ?? [],
@@ -240,10 +254,10 @@ export function createGpuFinishMaterial(
     getShadowMaskPipeline: (onReady) => active?.getShadowMaskPipeline?.(onReady) ?? null,
     dispose() {
       disposed = true
+      cancelPending()
       active?.dispose()
-      pending?.dispose()
       active = null
-      pending = null
+      firstReady?.()
     },
   }
 }

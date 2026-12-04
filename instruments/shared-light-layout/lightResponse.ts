@@ -1,17 +1,29 @@
-interface Body {
+interface MaterialPatch {
   id: string
-  scene: boolean
   x: number
   y: number
   w: number
   h: number
   patch: number[][]
 }
+interface Body extends MaterialPatch {
+  scene: boolean
+}
 interface Stop {
   images: { rows: Body[] }[]
 }
 
-export function patchError(a: number[][], b: number[][]) {
+const coordinates = ['x', 'y', 'w', 'h'] as const
+
+export function sampleBodyPatch(box: Pick<Body, 'x' | 'y' | 'w'>, pixel: (x: number, y: number) => number[]) {
+  const patch: number[][] = []
+  for (const offset of [4, 6, 8]) {
+    for (let i = 1; i <= 12; i++) patch.push(pixel(box.x + box.w * i / 14, box.y + offset))
+  }
+  return patch
+}
+
+function patchError(a: number[][], b: number[][]) {
   if (a.length !== b.length || !a.length) return null
   let total = 0
   for (let i = 0; i < a.length; i++) {
@@ -30,10 +42,21 @@ export function patchError(a: number[][], b: number[][]) {
   }
   return total / (a.length * 3)
 }
+
+export function compareScrollPatches(previous: MaterialPatch | undefined, natural: MaterialPatch, fresh: MaterialPatch, repeat: MaterialPatch) {
+  if (previous && previous.id !== fresh.id) throw Error(`The ${fresh.id} reference received a previous sample for ${previous.id}`)
+  const matches = (row: MaterialPatch) => row.id === fresh.id && coordinates.every(key => row[key] === fresh[key])
+  if (!matches(natural) || !matches(repeat)) throw Error(`Material ${fresh.id} moved during the reference draw`)
+  const error = patchError(natural.patch, fresh.patch)
+  const noise = patchError(repeat.patch, fresh.patch)
+  if (error === null || noise === null) throw Error(`Cannot compare the material patch for ${fresh.id}`)
+  const referenceChange = previous ? patchError(previous.patch, fresh.patch) : null
+  return { id: fresh.id, error, noise, referenceChange }
+}
+
 function responseToLight(rows: (Body | undefined)[]) {
   const [a, b, c, repeat] = rows
   if (!a?.scene || !b?.scene || !c?.scene || !repeat?.scene) return null
-  const coordinates = ['x', 'y', 'w', 'h'] as const
   const aligned = [b, c, repeat].every((row) => coordinates.every((key) => Math.abs(row[key] - a[key]) < 1))
   if (!aligned) return null
   const ab = patchError(a.patch, b.patch)

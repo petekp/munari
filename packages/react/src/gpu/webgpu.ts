@@ -31,7 +31,6 @@ export {
   createPlaneGeometry,
   deformGpuGeometry,
   resolveFrameContext,
-  resolveKeyPos,
   resolveShadowLight,
   type CachedPipelines,
   type DeformedPoint,

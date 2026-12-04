@@ -1,5 +1,5 @@
 import { requestGpuFrame } from '@petepetrash/munari/gpu'
-import { patchError } from './lightResponse.ts'
+import { compareScrollPatches } from './lightResponse.ts'
 import { readLayout } from './pixels.mjs'
 
 export async function checkPhoneScrollLight(session) {
@@ -23,12 +23,8 @@ export async function checkPhoneScrollLight(session) {
     const images = [natural, reference, repeat]
     if (images.some(image => image.top !== top) || canvas.style.transform !== anchor) throw Error('The list moved during a lighting sample')
     const [observed, fresh, held] = images.map(sample)
-    const geometry = ['x', 'y', 'w', 'h']
-    if (geometry.some(k => observed[k] !== fresh[k] || held[k] !== fresh[k])) throw Error('The Courtyard row moved during a lighting sample')
-    const error = patchError(observed.patch, fresh.patch)
-    const response = patchError(previous.patch, fresh.patch)
-    const noise = patchError(held.patch, fresh.patch)
-    if (error === null || response === null || noise === null) throw Error('The Courtyard material could not be sampled')
+    const { error, noise, referenceChange: response } = compareScrollPatches(previous, observed, fresh, held)
+    if (response === null) throw Error('The previous Courtyard sample could not be compared')
     stops.push({ top, error, response, noise })
     previous = fresh
   }

@@ -5,7 +5,7 @@ import { crossingDraws, holdMotion, matchMotion, releaseMotion, type CrossingPha
 import { applyCopyScrolls, cloneVisualSnapshot, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
 import { updatePageVisibility, writeCaptureBodyColor } from './surfaceDom'
-import type { SurfaceHoldState } from './surfaceResources'
+import type { SurfaceGpuState, SurfaceHoldState } from './surfaceResources'
 
 export interface PointerLifecycleBridge {
   readonly onEnterCapture: (liveNode: HTMLElement) => void
@@ -128,7 +128,20 @@ export function reparentLiveDom(
   enterCaptureDom(liveNode, captureRoot, pageHeld, state, source)
 }
 
-/** Coordinates slot pinning, page/capture reparenting, visibility, and finish backdrop color in safe order. */
+export function syncMaterialBody<T>(
+  state: SurfaceGpuState<T> | null, source: DomTextureSource | null, pageColor: string | null, onPage: boolean,
+): void {
+  if (!state || !source) return
+  const shown = state.materialSlot?.shown
+  const sceneColor = shown?.kind === 'finish' ? shown.material.bodyColor : null
+  const color = onPage || !shown ? pageColor : sceneColor
+  const read = !onPage && state.uploadedMaterial ? source.nextRead() : null
+  if (writeCaptureBodyColor(source.element, color, onPage, source)) {
+    state.bodyCapture = read === null ? null : { read }
+  }
+}
+
+/** Keeps the page slot sized while its live content moves into the capture root. */
 export function syncSurfaceDomHold(params: {
   readonly phase: CrossingPhase
   readonly pageHeld: boolean
@@ -137,7 +150,6 @@ export function syncSurfaceDomHold(params: {
   readonly pageNode: HTMLElement | null
   readonly liveNode: HTMLElement | null
   readonly captureRoot: HTMLElement
-  readonly finishColor: string | null
   readonly state: SurfaceHoldState
   readonly source: DomTextureSource | null
 }): void {
@@ -145,7 +157,6 @@ export function syncSurfaceDomHold(params: {
   const hidePage = Boolean(params.exclusive && !params.pageHeld)
   const autoSizedSlot = params.explicitSize ? null : params.pageNode
   if (hidePage && autoSizedSlot) pinPageSlot(autoSizedSlot, params.liveNode)
-  writeCaptureBodyColor(params.captureRoot, params.finishColor, params.exclusive && params.pageHeld, params.source)
   if (!hidePage) updatePageVisibility(params.pageNode, false)
   reparentLiveDom(
     params.liveNode, params.pageNode, params.captureRoot, params.exclusive,

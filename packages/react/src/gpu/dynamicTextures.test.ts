@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDynamicManifestDriver, createGpuDataTexture, importExternalVideoTexture } from './dynamicTextures'
-import { unlitSurfaceManifest, type MaterialManifest } from './manifest'
+import { createManifestMaterial, unlitSurfaceManifest, type MaterialManifest } from './manifest'
 import { asGpu, makeTestManifest, makeVideoDouble, stubRenderer } from './gpuTestDoubles'
 import { isManifestMaterial } from './surfaceDom'
 
@@ -320,4 +320,25 @@ describe('dynamicTextures', () => {
     skipMat.dispose()
     noImportStub.renderer.dispose()
   })
+})
+
+it('keeps a shared video fallback usable until its last dynamic material is released', async () => {
+  const { renderer } = stubRenderer()
+  const manifest = makeTestManifest('preview')
+  const shared = createManifestMaterial(renderer, manifest)
+  const fallback = { factory: { sampleViewFormat: manifest.sampleViewFormat, create: () => shared }, writeUniforms() {} }
+  const driver = createDynamicManifestDriver(makeTestManifest('movie'), [
+    { kind: 'external-texture', textureBinding: 3, getSource: () => null },
+  ], { fallback })
+  const first = driver.factory.create(renderer)
+  const second = driver.factory.create(renderer)
+  await Promise.all([first.ready, second.ready])
+  const preview = shared.pipelineFor(true)
+  expect(preview).not.toBeNull()
+  first.dispose()
+  expect(second.pipelineFor(true)).toBe(preview)
+  second.dispose()
+  expect(shared.isReady()).toBe(false)
+  expect(shared.pipelineFor(true)).toBeNull()
+  renderer.dispose()
 })

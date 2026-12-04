@@ -8,84 +8,30 @@ import { StrictMode, createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setCaptureEngine, type CaptureEngine, type DomTextureSource } from '@munari/core'
+import { setCaptureEngine } from '@munari/core'
 import { createPageTarget } from '../primitives/pageTarget'
-import { getOrCreateGpuHost, hostInternals } from './host'
+import { getOrCreateGpuHost, hostInternals, type RegisteredSurface, type SurfaceFrame, type ViewportState } from './host'
 import { stubRenderer } from './gpuTestDoubles'
+import { createManifestMaterial, unlitSurfaceManifest } from './manifest'
 import { Surface } from './Surface'
-import { makeCrossingTestEngine } from './surfaceCrossingTestEngine'
+import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
+
+function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
+  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, viewport, items: [], usesViewport: false, usesKeyLight: false }
+  surface.tick(frame)
+  return frame.items
+}
 
 describe('WebGPU Surface crossing & lazy lifecycle', () => {
   const roots: Root[] = []
   let repaint: ReturnType<typeof vi.fn<(options?: { immediate?: boolean }) => void>>
-  let mockDrawTrailsPaint = false
-  let mockPainted = false
-  let mockPaintCount = 0
-  let sourceCreateCount = 0
-  let sourceDisposeCount = 0
+  let capture: ReturnType<typeof makeCrossingTestCapture>['capture']
 
   beforeEach(() => {
     repaint = vi.fn<(options?: { immediate?: boolean }) => void>()
-    mockDrawTrailsPaint = false
-    mockPainted = false
-    mockPaintCount = 0
-    sourceCreateCount = 0
-    sourceDisposeCount = 0
-    const engine: CaptureEngine = {
-      name: 'snapdom',
-      native: true,
-      honorsSurfaceLive: true,
-      available: () => true,
-      refusal: 'unused',
-      createSource(content, w, h) {
-        sourceCreateCount += 1
-        const host = document.createElement('div')
-        const element = content instanceof HTMLElement ? content : document.createElement('div')
-        host.append(element)
-        const source: DomTextureSource = {
-          sourceId: 1,
-          canvas: document.createElement('canvas'),
-          host,
-          element,
-          get drawTrailsPaint() {
-            return mockDrawTrailsPaint
-          },
-          setHostPainted() {},
-          repaint,
-          setLive() {},
-          hearInput: () => () => {},
-          scale: () => 1,
-          rasterScale: () => [1, 1] as const,
-          size: () => [w, h] as const,
-          paintedSize: () => [w, h] as const,
-          currentPaint: () =>
-            mockPainted
-              ? {
-                  frame: { sourceId: 1, generation: mockPaintCount, at: 0 },
-                  paintedSize: [w, h] as const,
-                  storeSize: [w, h] as const,
-                  changesDuringPaint: 0,
-                  read: mockPaintCount,
-                }
-              : null,
-          nextRead: () => mockPaintCount,
-          subscribePaint: () => () => {},
-          setScale() {},
-          setRasterScale() {},
-          setSize: () => false,
-          resettle() {},
-          painted: () => mockPainted,
-          paintCount: () => mockPaintCount,
-          dispose() {
-            sourceDisposeCount += 1
-            element.remove()
-            host.remove()
-          },
-        }
-        return source
-      },
-    }
-    setCaptureEngine(engine)
+    const fixture = makeCrossingTestCapture(repaint)
+    capture = fixture.capture
+    setCaptureEngine(fixture.engine)
   })
 
   afterEach(() => {
@@ -113,9 +59,9 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     })
     internal.setEngine(engine)
 
-    mockDrawTrailsPaint = true
-    mockPainted = true
-    mockPaintCount = 1
+    capture.drawTrailsPaint = true
+    capture.painted = true
+    capture.paintCount = 1
 
     try {
       const container = document.createElement('div')
@@ -132,8 +78,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
 
       // Advance lifting -> gl (ramp=1) and drain initial extraUploads -> 0.
       for (let i = 0; i < 3; i++) {
-        const drawn = surface.tick(16, (i + 1) * 16, host.viewport)
-        const item = drawn && 'onPassComplete' in drawn ? drawn : null
+        const [item] = drawItemsAt(surface, host.viewport, (i + 1) * 16)
         item?.onPassComplete?.({ colorWritten: true, triangles: 2 })
       }
       expect(host.workClaims()).toBe(0)
@@ -144,12 +89,73 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
           createElement(Surface, { canvasId, inScene: false, size: [200, 120] }, createElement('div', null, 'Sheet')),
         )
       })
-      mockPaintCount = 2
-      expect(surface.tick(16, 64, host.viewport)).toBeNull()
+      capture.paintCount = 2
+      expect(drawItemsAt(surface, host.viewport, 64)).toHaveLength(0)
 
       // Even if one extra tick runs in page phase, workClaims must be 0 and never stay stuck at 1.
-      expect(surface.tick(16, 80, host.viewport)).toBeNull()
+      expect(drawItemsAt(surface, host.viewport, 80)).toHaveLength(0)
       expect(host.workClaims()).toBe(0)
+    } finally {
+      host.renderer = null
+      internal.setEngine(null)
+    }
+  })
+
+  it.each([false, true])('keeps a finish and its texture paired until the HTML body uploads (draw trails paint: %s)', async trailsPaint => {
+    const canvasId = 'material-body-' + String(trailsPaint)
+    const host = getOrCreateGpuHost(canvasId)
+    const internal = hostInternals.get(host)
+    if (!internal) throw new Error('Missing test canvas')
+    const { renderer } = stubRenderer()
+    host.renderer = renderer
+    let uploadedRead = -1
+    internal.setEngine(makeCrossingTestEngine({
+      onUpload(_gen, read) { uploadedRead = read }, uploaded: () => uploadedRead >= 0,
+      uploadedGen: () => uploadedRead, uploadedRead: () => uploadedRead,
+    }))
+    capture.drawTrailsPaint = trailsPaint
+    capture.painted = true
+    capture.paintCount = 1
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    const unlit = createManifestMaterial(renderer, unlitSurfaceManifest)
+    await unlit.ready
+    const body = createElement('div', { style: { background: 'var(--munari-body, green)' } }, 'Card')
+    const surfaceProps = { canvasId, size: [120, 80] as const }
+    try {
+      flushSync(() => root.render(createElement(Surface, { ...surfaceProps, finish: { color: '#882211' } }, body)))
+      const registered = [...internal.surfaces.values()][0]
+      if (!registered || !capture.source) throw new Error('Missing registered Surface or its capture')
+      let elapsed = 0
+      const draw = () => {
+        elapsed += 16
+        const [item] = drawItemsAt(registered, host.viewport, elapsed)
+        item?.onPassComplete?.({ colorWritten: item.colorWrite, triangles: 2 })
+        return item
+      }
+      const finishPipeline = await vi.waitFor(() => {
+        const item = draw()
+        const pipeline = item?.material.pipelineFor(true)
+        if (!item?.colorWrite || !pipeline) throw new Error('Waiting for the colored finish to draw')
+        return pipeline
+      })
+      draw()
+      vi.spyOn(capture.source, 'nextRead').mockReturnValue(2)
+      flushSync(() => root.render(createElement(Surface, { ...surfaceProps, materialFactory: { create: () => unlit } }, body)))
+      expect(capture.source.element.style.getPropertyValue('--munari-body')).toBe('')
+      expect(draw()?.material.pipelineFor(true)).toBe(finishPipeline)
+      expect(uploadedRead).toBe(1)
+      capture.paintCount = 2
+      if (trailsPaint) {
+        expect(draw()?.material.pipelineFor(true)).toBe(finishPipeline)
+        expect(draw()?.material.pipelineFor(true)).toBe(finishPipeline)
+        expect(uploadedRead).toBe(1)
+        await new Promise(requestAnimationFrame)
+      }
+      expect(draw()?.material.pipelineFor(true)).toBe(unlit.pipelineFor(true))
+      expect(uploadedRead).toBe(2)
     } finally {
       host.renderer = null
       internal.setEngine(null)
@@ -171,8 +177,8 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
       matDispose,
     )
     internal.setEngine(engine)
-    mockPainted = true
-    mockPaintCount = 1
+    capture.painted = true
+    capture.paintCount = 1
 
     try {
       const container = document.createElement('div')
@@ -183,25 +189,23 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
       flushSync(() => {
         root.render(createElement(Surface, { canvasId, inScene: false, size: [200, 120] }, createElement('div', null, 'Idle')))
       })
-      expect(sourceCreateCount).toBe(0)
+      expect(capture.created).toBe(0)
       expect(internal.surfaces.size).toBe(0)
 
       flushSync(() => {
         root.render(createElement(Surface, { canvasId, inScene: true, size: [200, 120] }, createElement('div', null, 'Lifted')))
       })
-      expect(sourceCreateCount).toBe(1)
+      expect(capture.created).toBe(1)
       expect(internal.surfaces.size).toBe(1)
 
       const surface = [...internal.surfaces.values()][0]!
       // Stage-1 warm-up tick in 'lifting' must stay write-free.
-      const warmup = surface.tick(16, 16, host.viewport)
-      const warmItem = warmup && 'colorWrite' in warmup ? warmup : null
+      const [warmItem] = drawItemsAt(surface, host.viewport, 16)
       expect(warmItem?.colorWrite).toBe(false)
       warmItem?.onPassComplete?.({ colorWritten: false, triangles: 2 })
 
       // Frame-start promotion into 'gl' emits colorWrite: true and hides page slot only on Stage-2 receipt.
-      const draw = surface.tick(16, 32, host.viewport)
-      const drawItem = draw && 'colorWrite' in draw ? draw : null
+      const [drawItem] = drawItemsAt(surface, host.viewport, 32)
       expect(drawItem?.colorWrite).toBe(true)
       const slot = container.querySelector<HTMLElement>('[data-gpu-page-slot]')!
       expect(slot.style.visibility).toBe('')
@@ -213,10 +217,10 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
         root.render(createElement(Surface, { canvasId, inScene: false, size: [200, 120] }, createElement('div', null, 'Landed')))
       })
       internal.beginRenderFrame()
-      surface.tick(16, 48, host.viewport)
+      drawItemsAt(surface, host.viewport, 48)
       internal.endRenderFrame()
       expect(slot.style.visibility).toBe('')
-      expect(sourceDisposeCount).toBe(1)
+      expect(capture.disposed).toBe(1)
       expect(texDispose).toHaveBeenCalledTimes(1)
       expect(geoDispose).toHaveBeenCalledTimes(1)
       expect(matDispose).toHaveBeenCalledTimes(1)
@@ -298,14 +302,14 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     if (!slot || !input) throw new Error('The Surface did not mount its page input')
     input.focus()
     input.value = 'Retained before the renderer arrived'
-    expect(sourceCreateCount).toBe(0)
+    expect(capture.created).toBe(0)
     expect(intA.surfaces.size).toBe(0)
 
     show(hostA.id, false)
-    expect(sourceDisposeCount).toBe(0)
+    expect(capture.disposed).toBe(0)
     show(hostA.id, true)
     show(hostB.id, true)
-    expect(sourceCreateCount).toBe(0)
+    expect(capture.created).toBe(0)
     expect(intB.surfaces.size).toBe(0)
     expect(slot.querySelector('input')).toBe(input)
     expect(document.activeElement).toBe(input)
@@ -316,7 +320,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
       flushSync(() => {
         for (const listener of intA.readyListeners) listener()
       })
-      expect(sourceCreateCount).toBe(0)
+      expect(capture.created).toBe(0)
       expect(intA.surfaces.size).toBe(0)
 
       intB.setEngine(engine)
@@ -324,7 +328,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
       flushSync(() => {
         for (const listener of intB.readyListeners) listener()
       })
-      expect(sourceCreateCount).toBe(1)
+      expect(capture.created).toBe(1)
       expect(intA.surfaces.size).toBe(0)
       expect(intB.surfaces.size).toBe(1)
       expect(slot.inert).toBe(false)
@@ -334,7 +338,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
       expect(input.value).toBe('Retained before the renderer arrived')
 
       show(hostB.id, false)
-      expect(sourceDisposeCount).toBe(1)
+      expect(capture.disposed).toBe(1)
       expect(intB.surfaces.size).toBe(0)
       expect(hostB.workClaims()).toBe(0)
     } finally {
@@ -393,8 +397,8 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     host.renderer = {} as NonNullable<typeof host.renderer>
     const engine = makeCrossingTestEngine()
     internal.setEngine(engine)
-    mockPainted = true
-    mockPaintCount = 1
+    capture.painted = true
+    capture.paintCount = 1
 
     try {
       const container = document.createElement('div')
@@ -405,13 +409,13 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
       flushSync(() => {
         root.render(createElement(Surface, { canvasId, inScene: true, size: [180, 100] }, createElement('div', null, 'Unmount')))
       })
-      expect(sourceCreateCount).toBe(1)
+      expect(capture.created).toBe(1)
       expect(internal.surfaces.size).toBe(1)
 
       flushSync(() => {
         root.unmount()
       })
-      expect(sourceDisposeCount).toBe(1)
+      expect(capture.disposed).toBe(1)
       expect(internal.surfaces.size).toBe(0)
     } finally {
       host.renderer = null
@@ -450,8 +454,8 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
     host.renderer = {} as NonNullable<typeof host.renderer>
     const engine = makeCrossingTestEngine()
     internal.setEngine(engine)
-    mockPainted = true
-    mockPaintCount = 1
+    capture.painted = true
+    capture.paintCount = 1
 
     try {
       const target = createPageTarget()
@@ -490,7 +494,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
         root.unmount()
       })
       expect(internal.surfaces.size).toBe(0)
-      expect(sourceDisposeCount).toBe(sourceCreateCount)
+      expect(capture.disposed).toBe(capture.created)
     } finally {
       host.renderer = null
       internal.setEngine(null)

@@ -25,7 +25,7 @@ import {
 } from '../primitives/surface/surfaceSupport'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuRenderer } from './webgpu'
-import type { ScrollWindowBox } from './scrollWindow'
+import type { CanvasScrollState } from './scrollWindow'
 import { DEFAULT_OVERSCAN_PX } from './overscan'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals, type GpuRendererFallback } from './host'
 
@@ -119,7 +119,7 @@ export function SurfaceCanvas({
     let renderer: GpuRenderer | null = null
     let gate: { readonly dispose: () => void; readonly syncHover: () => void } | null = null
     const internal = hostInternals.get(host)
-    const scrollWinBox: ScrollWindowBox = { current: null }
+    const scroll: CanvasScrollState = { appliedWindow: null, redrawOnMove: false }
 
     const syncViewport = (applyStyle = true): boolean => {
       if (!loadedEngine) return false
@@ -130,7 +130,7 @@ export function SurfaceCanvas({
         renderer,
         overscan: overscanRef.current,
         fov: fovRef.current,
-        stateBox: scrollWinBox,
+        scroll,
         applyStyle,
       })
     }
@@ -150,7 +150,7 @@ export function SurfaceCanvas({
       syncViewport(true)
       internal?.beginRenderFrame()
       try {
-        loadedEngine.drawSurfaceFrame(host, renderer, dtMs, frameTail)
+        scroll.redrawOnMove = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, frameTail)
         host.renderCount += 1
         gate?.syncHover()
       } finally {

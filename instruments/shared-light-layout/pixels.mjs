@@ -1,4 +1,5 @@
 import { afterEachRender } from '../canvasPixels'
+import { sampleBodyPatch } from './lightResponse.ts'
 
 export function visibleParts(list) {
   const bounds = list.getBoundingClientRect()
@@ -59,12 +60,9 @@ export function readLayout(session, requestDraw) {
           const line = Math.max(0, Math.min(image.height - 1, Math.round(y - rect.top)))
           return Array.from(buffer.subarray(4 * (line * image.width + col), 4 * (line * image.width + col) + 4))
         }
-        const rows = visibleParts(list).map((box) => {
-          const patch = []
-          for (const offset of [4, 6, 8])
-            for (let i = 1; i <= 12; i++) patch.push(pixel(box.x + box.w * (i / 14), box.y + offset))
-          return { ...box, scene: session.accepted.has(box.id), patch }
-        })
+        const rows = visibleParts(list).map(box => ({
+          ...box, scene: session.accepted.has(box.id), patch: sampleBodyPatch(box, pixel),
+        }))
         const mark = rows.find((r) => r.id === 'mark')
         let indicator = null
         if (mark) {

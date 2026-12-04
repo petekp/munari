@@ -1,0 +1,163 @@
+// Surface material ownership — the displayed pipeline stays usable until its replacement is ready.
+// Different factories and Surfaces may own the same handle. Acquire it before retiring the old selection.
+
+import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
+import type { GpuFinishHandle } from './finishLookup'
+import { retainGpuMaterial } from './materialLifetime'
+import { createManifestMaterial, unlitSurfaceManifest, usesUnlitSurfaceShader } from './manifest'
+import { isManifestMaterial, type FinishModule } from './surfaceDom'
+import type { SurfaceGpuState } from './surfaceResources'
+import type { GpuMaterial, GpuMaterialFactory, GpuRenderer } from './webgpu'
+
+type MaterialView = { readonly format: 'rgba8unorm' | 'rgba8unorm-srgb' } & (
+  | { readonly kind: 'finish'; readonly material: GpuFinishHandle }
+  | { readonly kind: 'unlit' | 'custom'; readonly material: GpuMaterial }
+)
+
+export interface SurfaceMaterialPresentation {
+  readonly material: GpuMaterial
+  readonly shown: MaterialView
+  readonly release: () => void
+}
+
+export interface SurfaceMaterialSlot extends SurfaceMaterialPresentation {
+  readonly source: GpuMaterialFactory | 'finish' | 'loading-finish' | undefined
+  readonly finish?: GpuFinishHandle
+  rejected?: true
+}
+
+interface MaterialSelection<T> {
+  readonly owner: Pick<SurfaceGpuState<T>, 'materialSlot' | 'uploadedMaterial'>
+  readonly renderer: GpuRenderer
+  readonly finish: SurfaceFinish | undefined
+  readonly finishMod: FinishModule | null
+  readonly factory: GpuMaterialFactory | undefined
+  readonly manifestFormat?: MaterialView['format']
+  readonly uniforms: T | undefined
+  readonly invalidate: () => void
+}
+
+const presentations = new WeakMap<GpuMaterial, () => MaterialView>()
+
+export function retainSurfaceView(view: MaterialView, source?: SurfaceMaterialSlot['source']): SurfaceMaterialSlot {
+  if (source === 'finish') presentations.set(view.material, () => view)
+  const presentation = presentations.get(view.material)
+  return {
+    material: view.material, source,
+    finish: source === 'finish' && view.kind === 'finish' ? view.material : undefined,
+    get shown() { return presentation?.() ?? view },
+    release: retainGpuMaterial(view.material),
+  }
+}
+
+function setUniforms<T>(material: GpuMaterial, values: T | undefined): void {
+  if (values !== undefined && isManifestMaterial<T>(material)) material.setUniforms(values)
+}
+
+function createSelection<T>({ renderer, finish, finishMod, factory, manifestFormat, invalidate }: MaterialSelection<T>): SurfaceMaterialSlot | null {
+  if (finish) {
+    if (!finishMod) return null
+    const material = finishMod.createGpuFinishMaterial(renderer, finish, invalidate)
+    return retainSurfaceView({ material, kind: 'finish', format: 'rgba8unorm' }, 'finish')
+  }
+  const material = factory ? factory.create(renderer) : createManifestMaterial(renderer, unlitSurfaceManifest)
+  const kind = usesUnlitSurfaceShader(material) ? 'unlit' : 'custom'
+  return retainSurfaceView({ material, kind, format: factory?.sampleViewFormat ?? manifestFormat ?? 'rgba8unorm' }, factory)
+}
+
+function waitForReplacement<T>(displayed: MaterialView, next: SurfaceMaterialSlot): SurfaceMaterialSlot {
+  let active = retainSurfaceView(displayed)
+  let pending: SurfaceMaterialSlot | null = next
+  let queuedUniforms: T | undefined
+  const dropPending = () => {
+    const retired = pending
+    pending = null
+    queuedUniforms = undefined
+    retired?.release()
+  }
+  const ready = next.material.ready.then(() => {
+    if (!pending) return
+    setUniforms(next.material, queuedUniforms)
+    if (!pending) return
+    const retired = active
+    active = next
+    pending = null
+    queuedUniforms = undefined
+    retired.release()
+  }).catch(dropPending)
+
+  const presenter: GpuMaterial & { setUniforms(values: T): void } = {
+    ready,
+    isReady: () => active.material.isReady(),
+    isPending: () => pending !== null || Boolean(active.material.isPending?.()),
+    get usesDynamicFrameOffset() { return active.material.usesDynamicFrameOffset },
+    get needsBackdrop() { return active.material.needsBackdrop },
+    get deformsVertices() { return active.material.deformsVertices },
+    get extraLocations() { return active.material.extraLocations },
+    setUniforms(values) {
+      if (pending) queuedUniforms = values
+      setUniforms(active.material, values)
+    },
+    writeCustomUniforms: data => active.material.writeCustomUniforms(data),
+    ensureBindGroup: (view, sampler) => active.material.ensureBindGroup(view, sampler),
+    extraBindGroups: () => active.material.extraBindGroups?.() ?? [],
+    pipelineFor: colorWrite => active.material.pipelineFor(colorWrite),
+    getShadowMaskPipeline: onReady => active.material.getShadowMaskPipeline?.(onReady) ?? null,
+    updateFrameUniforms: (mvp, modelWorld, size, radii) => active.material.updateFrameUniforms(mvp, modelWorld, size, radii),
+    dispose() {
+      try { dropPending() } finally { active.release() }
+    },
+  }
+  presentations.set(presenter, () => active.shown)
+  return {
+    get material() { return pending ? presenter : active.material },
+    get shown() { return active.shown },
+    get finish() { return pending || active === next ? next.finish : undefined },
+    source: next.source,
+    release: retainGpuMaterial(presenter),
+  }
+}
+
+function prepareSelection<T>(params: MaterialSelection<T>, current: SurfaceMaterialSlot | null): SurfaceMaterialSlot | null {
+  const shown = params.owner.uploadedMaterial?.shown ?? current?.shown
+  const next = createSelection(params)
+  if (!next) return shown ? retainSurfaceView(shown, 'loading-finish') : null
+  let selected = next
+  try {
+    setUniforms(next.material, params.uniforms)
+    if (shown && shown.material !== next.material && shown.material.isReady() && !next.material.isReady()) {
+      selected = waitForReplacement<T>(shown, next)
+    }
+  } catch (error) {
+    void next.material.ready.catch(() => {})
+    next.release()
+    throw error
+  }
+  void selected.material.ready.then(() => {
+    if (params.owner.materialSlot === selected) params.invalidate()
+  }, () => {
+    if (params.owner.materialSlot !== selected) return
+    selected.rejected = true
+    params.invalidate()
+  })
+  return selected
+}
+
+export function selectSurfaceMaterial<T>(params: MaterialSelection<T>): void {
+  const { owner, finish, factory, uniforms } = params
+  const current = owner.materialSlot
+  if (finish && current?.finish && !current.rejected) {
+    const keepsBodyOwner = (current.finish.bodyColor !== null) === (finish.color != null)
+    if (keepsBodyOwner) {
+      current.finish.updateFinish(finish)
+      return
+    }
+  }
+  if (!finish && current && current.source === factory) {
+    setUniforms(current.material, uniforms)
+    return
+  }
+  if (finish && !params.finishMod && current?.source === 'loading-finish') return
+  owner.materialSlot = prepareSelection(params, current)
+  current?.release()
+}

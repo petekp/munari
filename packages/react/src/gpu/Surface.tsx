@@ -18,8 +18,8 @@ import { mat4Identity, type Mat4 } from './math'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals, type RegisteredSurface } from './host'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
-  observeElementSize, observeSurfaceMutations, resolveBleed, resolveInitialScale, resolveSurfaceViewFormat,
-  useCaptureRoot, useFinishModule, useIsoLayoutEffect as useIsoEffect, useShadowModule, useSurfaceResidency, writeCaptureBodyColor,
+  observeElementSize, observeSurfaceMutations, resolveBleed, resolveInitialScale,
+  useCaptureRoot, useFinishModule, useIsoLayoutEffect as useIsoEffect, useShadowModule, useSurfaceResidency,
   type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'
 import {
@@ -48,12 +48,13 @@ export function Surface<TUniforms = Record<string, never>>({
 
   usePageTargetAttachment(exclusive ? target : undefined, boundaryEl, pageEl, false)
 
-  const finishMod = useFinishModule(Boolean(finish))
+  const finishModule = useFinishModule(Boolean(finish))
+  const finishUnavailable = finishModule === 'unavailable'
+  const finishMod = finishUnavailable ? null : finishModule
   const shadowMod = useShadowModule(Boolean(shadow))
   const [bleedX, bleedY] = resolveBleed(bleed)
   const [measured, setMeasured] = useState<readonly [number, number]>(() => size ?? [320, 180])
   const effectiveSize: readonly [number, number] = size ?? measured
-  const viewFmt = resolveSurfaceViewFormat(finish, materialFactory, materialProp)
   const observesStatus = Boolean(onStatusChange)
   const { effectiveLive, activeInScene, residencyReason } = useSurfaceResidency(
     host, inScene, exclusive, placement, pageEl, refresh, liveFallback, observesStatus,
@@ -61,9 +62,9 @@ export function Surface<TUniforms = Record<string, never>>({
   const inSceneRef = useRef(false)
   const requestPresentationRef = useRef<(() => void) | null>(null)
   const renderProps = {
-    size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, uniforms, onFrame,
+    size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
-    shadow, shadowMod, viewFmt, resolution, pageEl, dockEl, liveRoot, materialFactory, materialProp,
+    shadow, shadowMod, resolution, pageEl, dockEl, liveRoot, materialFactory, materialProp,
     effectiveLive, segments,
   }
   const propsRef = useRef(renderProps)
@@ -95,16 +96,17 @@ export function Surface<TUniforms = Record<string, never>>({
   const bodyColor = finish?.color ?? null
 
   const readStatus = useCallback((): SurfaceStatusObservation => {
+    const slot = gpuRef.current?.materialSlot
     return {
       requested: inScene,
       presentation: exclusive || presentedRef.current === 'scene' ? presentedRef.current : 'none',
       refusal: refusalRef.current,
       residency: residencyReason,
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',
-      materialFailed: gpuRef.current?.activeMat?.rejectedMaterial?.isReady() === false,
+      materialFailed: (finishUnavailable || slot?.rejected === true) && !slot?.material.isReady(),
     }
-  }, [exclusive, host, inScene, residencyReason])
-  const publishStatus = useSurfaceStatusReporter(observesStatus, readStatus, onStatusChange)
+  }, [exclusive, host, inScene, residencyReason, finishUnavailable])
+  const publishStatus = useSurfaceStatusReporter(readStatus, onStatusChange)
 
   const setFrameClaim = useCallback((active: boolean) => {
     if (active && !frameClaimRef.current) frameClaimRef.current = host.claimWork()
@@ -114,10 +116,23 @@ export function Surface<TUniforms = Record<string, never>>({
   const reconcileWorkClaim = useCallback(() => {
     const state = gpuRef.current
     const engine = captureEngineRef.current
-    const needsWork = sourceRef.current && state && engine?.needsSurfaceWorkClaim(crossingRef.current, state, Boolean(propsRef.current.shadow))
+    const needsWork = sourceRef.current && state && engine?.needsSurfaceWorkClaim(crossingRef.current, state, Boolean(propsRef.current.shadow), propsRef.current.finishUnavailable)
     if (needsWork && !workClaimRef.current) workClaimRef.current = host.claimWork()
     else if (!needsWork && workClaimRef.current) { workClaimRef.current(); workClaimRef.current = null }
   }, [host])
+
+  const syncCaptureBody = useCallback(() => {
+    const props = propsRef.current
+    captureEngineRef.current?.syncMaterialBody(
+      gpuRef.current, sourceRef.current, props.finish?.color ?? null, props.exclusive && pageHeldRef.current,
+    )
+  }, [])
+
+  const materialChanged = useCallback(() => {
+    syncCaptureBody()
+    reconcileWorkClaim()
+    publishStatus()
+  }, [syncCaptureBody, reconcileWorkClaim, publishStatus])
 
   const syncDomHold = useCallback(() => {
     const engine = captureEngineRef.current
@@ -126,6 +141,7 @@ export function Surface<TUniforms = Record<string, never>>({
     const heldByPage = pageHeldRef.current
     const nextPres: SurfacePresentation = heldByPage ? 'page' : 'scene'
     const p = propsRef.current
+    syncCaptureBody()
     engine.syncSurfaceDomHold({
       phase: crossingRef.current.phase,
       pageHeld: heldByPage,
@@ -134,7 +150,6 @@ export function Surface<TUniforms = Record<string, never>>({
       pageNode: p.pageEl,
       liveNode: p.liveRoot,
       captureRoot,
-      finishColor: p.finish?.color ?? null,
       state: hold,
       source: sourceRef.current,
     })
@@ -151,15 +166,15 @@ export function Surface<TUniforms = Record<string, never>>({
       if (internal) internal.deferPostRender(notify)
       else notify()
     }
-  }, [captureRoot, exclusive, host, publishStatus])
+  }, [captureRoot, exclusive, host, publishStatus, syncCaptureBody])
   const syncDomHoldRef = useRef(syncDomHold)
   syncDomHoldRef.current = syncDomHold
 
   const teardownResources = useCallback(() => {
     holdStateRef.current?.video?.enterPage()
-    if (!cleanupRef.current) return
-    cleanupRef.current()
+    const cleanup = cleanupRef.current
     cleanupRef.current = null
+    cleanup?.()
   }, [])
 
   const releasePageResources = useCallback(() => {
@@ -173,23 +188,27 @@ export function Surface<TUniforms = Record<string, never>>({
 
   const ensureResources = useCallback(() => {
     const cr = captureRoot
-    if (!cr || cleanupRef.current || !captureAvailable()) return
+    const g = gpuRef.current
+    if (!cr || !g || cleanupRef.current || !captureAvailable()) return
     const internal = hostInternals.get(host)
 
     const setupGpu = () => {
       const renderer = host.renderer
       const engine = internal?.engine
-      const g = gpuRef.current!
       if (!renderer || !engine || g.tex) return
       captureEngineRef.current = engine
-      engine.startSurfaceSlots({
-        engine, host, state: g, props: propsRef.current, inScene: inSceneRef.current, source: sourceRef.current,
-        crossing: crossingRef, captureRead: askReadRef, syncDomHold: syncDomHoldRef.current, reconcileWork: reconcileWorkClaim, publishStatus,
-      })
+      try {
+        engine.startSurfaceSlots({
+          engine, host, state: g, props: propsRef.current, inScene: inSceneRef.current, source: sourceRef.current,
+          crossing: crossingRef, captureRead: askReadRef, syncDomHold: syncDomHoldRef.current, reconcileWork: reconcileWorkClaim, materialChanged,
+        })
+      } catch (error) {
+        teardownResources()
+        throw error
+      }
       publishStatus()
     }
 
-    const g = gpuRef.current!
     const p0 = propsRef.current
     const source = createDomTextureSource(cr, p0.size[0], p0.size[1], {
       scale: resolveInitialScale(p0.resolution, p0.size),
@@ -203,7 +222,6 @@ export function Surface<TUniforms = Record<string, never>>({
       queueMicrotask(wake)
     })
 
-    setupGpu()
     const unsubReady = host.onReady(setupGpu)
 
     const token = tokenSeq++
@@ -216,7 +234,7 @@ export function Surface<TUniforms = Record<string, never>>({
       pointerEvents: () => propsRef.current.pointerEvents,
       pointerRoute: () => propsRef.current.pointerRoute,
       exclusive: () => propsRef.current.exclusive,
-      deformed: () => deformedRef.current || Boolean(g.mat?.deformsVertices),
+      deformed: () => deformedRef.current || Boolean(g.materialSlot?.material.deformsVertices),
       hears: () => crossingDraws(crossingRef.current.phase).gl && !pageHeldRef.current,
       element: () => propsRef.current.liveRoot ?? cr,
       sourceHost: () => sourceRef.current?.host ?? null,
@@ -238,22 +256,18 @@ export function Surface<TUniforms = Record<string, never>>({
         syncDomHoldRef.current()
         releasePageResources()
       },
-      tick(dtMs, elapsedMs, viewport, preReadRect) {
+      tick(frame, preReadRect) {
         const src = sourceRef.current
         const engine = internal?.engine
         if (!src || !host.renderer || !engine || !internal) {
           setFrameClaim(false)
-          return null
+          return
         }
-        const p = propsRef.current
-        return engine.advanceAndTickSurface({
-          dtMs, elapsedMs, viewport, preReadRect, src, g, resolution: p.resolution, liveRoot: p.liveRoot,
-          pageEl: p.pageEl, size: p.size, bleed: p.bleed,
-          placement: p.placement, pixelSnap: p.pixelSnap, lighting: host.lighting,
-          viewFmt: p.viewFmt, hasShadow: Boolean(p.shadow), askRead: askReadRef.current,
+        engine.advanceAndTickSurface({
+          frame, preReadRect, source: src, state: g, props: propsRef.current, lighting: host.lighting, askRead: askReadRef.current,
           acquiredEpoch, surfaceId, inSceneRef, mountedRef, crossingRef, pageHeldRef, identityRef,
           readinessRef, presentedRef, poseRef, worldMat: worldMatRef.current, invWorldMat: invWorldMatRef.current,
-          deformedRef, engine, internal, onFrame: p.onFrame, syncDomHold: syncDomHoldRef.current,
+          deformedRef, engine, internal, syncDomHold: syncDomHoldRef.current,
           reconcileWorkClaim, setFrameClaim, teardownResources,
         })
       },
@@ -274,7 +288,8 @@ export function Surface<TUniforms = Record<string, never>>({
       source.dispose()
       if (sourceRef.current === source) sourceRef.current = null
     }
-  }, [host, captureRoot, surfaceId, reconcileWorkClaim, setFrameClaim, teardownResources, releasePageResources, publishStatus])
+    setupGpu()
+  }, [host, captureRoot, surfaceId, reconcileWorkClaim, setFrameClaim, teardownResources, releasePageResources, publishStatus, materialChanged])
 
   useIsoEffect(() => {
     mountedRef.current = true
@@ -284,11 +299,6 @@ export function Surface<TUniforms = Record<string, never>>({
     }
   }, [host, teardownResources])
 
-  useIsoEffect(() => {
-    if (!captureRoot) return
-    const shownAsPage = exclusive && pageHeldRef.current
-    writeCaptureBodyColor(captureRoot, finish?.color ?? null, shownAsPage, sourceRef.current)
-  }, [captureRoot, finish, exclusive])
 
   useIsoEffect(() => {
     if (Object.is(prevRefreshKeyRef.current, refreshKey)) return
@@ -327,16 +337,16 @@ export function Surface<TUniforms = Record<string, never>>({
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
     const state = gpuRef.current
-    if (!engine || !state || !sourceRef.current) return
-    engine.updateSurfaceMaterial({ engine, host, state }, propsRef.current, reconcileWorkClaim, publishStatus)
-    publishStatus()
-  }, [host, finish, finishMod, materialFactory, materialProp, uniforms, reconcileWorkClaim, publishStatus])
+    if (engine && state && sourceRef.current) {
+      engine.updateSurfaceMaterial({ engine, host, state }, propsRef.current, materialChanged)
+    } else syncCaptureBody()
+  }, [host, exclusive, finish, finishModule, materialFactory, materialProp, uniforms, materialChanged, syncCaptureBody])
 
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
     const state = gpuRef.current
     if (!engine || !state || !sourceRef.current) return
-    engine.updateSurfaceShadow({ engine, host, state }, shadow, shadowMod, reconcileWorkClaim)
+    engine.updateSurfaceShadow({ host, state }, shadow, shadowMod, reconcileWorkClaim)
   }, [host, shadow, shadowMod, reconcileWorkClaim])
 
   const [sizeW, sizeH] = effectiveSize
@@ -345,7 +355,7 @@ export function Surface<TUniforms = Record<string, never>>({
     const engine = hostInternals.get(host)?.engine
     const state = gpuRef.current
     if (!engine || !state) return
-    engine.updateSurfaceGeometry({ engine, host, state }, { w: sizeW, h: sizeH, sx: segX, sy: segY, bx: bleedX, by: bleedY })
+    engine.updateSurfaceGeometry({ engine, host, state }, [sizeW, sizeH, segX, segY, bleedX, bleedY])
   }, [host, sizeW, sizeH, segX, segY, bleedX, bleedY])
 
   useIsoEffect(() => {

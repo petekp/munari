@@ -28,7 +28,6 @@ import type { PageTarget } from '../primitives/pageTarget'
 import { insertRetained } from '../primitives/retainedMove'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import type { SurfaceLiveFallback } from '../primitives/surface/surfaceSupport'
-import type { GpuFinishHandle } from './finishLookup'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
 import type { SurfaceShadowOptions } from './surfaceShadow'
 import type { SurfaceStatus, SurfaceStatusCode } from './surfaceStatus'
@@ -52,18 +51,25 @@ import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 
 export type FinishModule = typeof import('./finishLookup')
 
-let finishModule: FinishModule | null = null
+type FinishModuleState = FinishModule | 'unavailable' | null
+let finishModule: FinishModuleState = null
 let finishLoadPromise: Promise<void> | null = null
 const finishListeners = new Set<() => void>()
 
+function publishFinishModule(state: FinishModuleState): void {
+  finishModule = state
+  for (const listener of [...finishListeners]) listener()
+}
+
 function loadFinishModule(): void {
+  if (finishModule === 'unavailable') publishFinishModule(null)
   finishLoadPromise ??= import('./finishLookup').then(
     (mod) => {
-      finishModule = mod
-      for (const listener of [...finishListeners]) listener()
+      publishFinishModule(mod)
     },
     (error) => {
       finishLoadPromise = null
+      publishFinishModule('unavailable')
       if (process.env.NODE_ENV !== 'production') {
         console.error('[munari/gpu] failed to load finish shader module.', error)
       }
@@ -76,9 +82,9 @@ function subscribeFinishModule(listener: () => void): () => void {
   return () => finishListeners.delete(listener)
 }
 
-export function useFinishModule(needed: boolean): FinishModule | null {
+export function useFinishModule(needed: boolean): FinishModuleState {
   useEffect(() => {
-    if (needed && !finishModule) loadFinishModule()
+    if (needed && (!finishModule || finishModule === 'unavailable')) loadFinishModule()
   }, [needed])
   const mod = useSyncExternalStore(subscribeFinishModule, () => finishModule, () => null)
   return needed ? mod : null
@@ -253,13 +259,14 @@ export function writeCaptureBodyColor(
   captureRoot: HTMLElement,
   color: string | null,
   shownAsPage: boolean,
-  source: { repaint(): void } | null,
-): void {
+  source: Pick<DomTextureSource, 'repaint'> | null,
+): boolean {
   const next = color === null ? '' : shownAsPage ? color : 'transparent'
-  if (captureRoot.style.getPropertyValue('--munari-body') === next) return
+  if (captureRoot.style.getPropertyValue('--munari-body') === next) return false
   if (next === '') captureRoot.style.removeProperty('--munari-body')
   else captureRoot.style.setProperty('--munari-body', next)
-  source?.repaint()
+  source?.repaint({ immediate: true })
+  return true
 }
 
 export const IDENTITY_POSE: SurfacePose = {
@@ -386,10 +393,6 @@ export function syncUploadIfNeeded(
   }
 }
 
-export function isFinishMaterial(mat: GpuMaterial | null): mat is GpuFinishHandle {
-  return Boolean(mat && 'updateFinish' in mat)
-}
-
 export function isManifestMaterial<T>(mat: GpuMaterial | null): mat is ManifestMaterial<T> {
   return Boolean(mat && 'setUniforms' in mat)
 }
@@ -508,15 +511,6 @@ export function buildSurfaceSlotStyle(
 
 export function liveRootStyle(size: readonly [number, number] | undefined) {
   return { width: size ? size[0] : undefined, height: size ? size[1] : undefined }
-}
-
-export function resolveSurfaceViewFormat<TUniforms>(
-  finish: SurfaceFinish | undefined,
-  factory: GpuMaterialFactory | undefined,
-  material?: MaterialManifest<TUniforms>,
-): 'rgba8unorm' | 'rgba8unorm-srgb' {
-  if (finish) return 'rgba8unorm'
-  return factory?.sampleViewFormat ?? material?.sampleViewFormat ?? 'rgba8unorm'
 }
 
 /** Watch React/DOM mutations and live control/hover events inside `target`. */

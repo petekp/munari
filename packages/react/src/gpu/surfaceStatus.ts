@@ -62,11 +62,11 @@ function publishStatus(subscription: StatusSubscription): void {
 }
 
 export function useSurfaceStatusReporter(
-  observe: boolean,
   read: () => SurfaceStatusObservation,
   onStatusChange: StatusCallback | undefined,
 ): () => void {
   const active = useRef<StatusSubscription | null>(null)
+  const observe = Boolean(onStatusChange)
   const schedule = useCallback(() => {
     const subscription = active.current
     if (!subscription || subscription.scheduled) return

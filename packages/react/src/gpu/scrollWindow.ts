@@ -19,9 +19,10 @@ export interface ScrollWindowState {
   readonly height: number
 }
 
-export interface ScrollWindowBox {
-  current: ScrollWindowState | null
+export interface CanvasScrollState {
+  appliedWindow: ScrollWindowState | null
   lastObservedBounds?: Pick<DOMRectReadOnly, 'left' | 'top'>
+  redrawOnMove: boolean
 }
 
 export interface ScrollWindowResult {

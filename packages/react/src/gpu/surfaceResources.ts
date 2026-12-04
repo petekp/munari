@@ -4,20 +4,25 @@ import {
   EMPTY_CHROME,
   type SurfaceChrome,
 } from '@munari/core'
-import type { ActiveMaterialSlot } from './gpuEngine'
+import type { MaterialManifest } from './manifest'
 import type { GpuSurfaceShadowHandle } from './surfaceShadow'
-import type { GeoMeta, ManifestDriverCache } from './surfaceTick'
-import type { GpuGeometry, GpuMaterial, GpuSurfaceTexture } from './webgpu'
+import type { GpuGeometry, GpuMaterialFactory, GpuSurfaceTexture } from './webgpu'
+import type { SurfaceMaterialPresentation, SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { VideoPreparation } from './surfaceVideoSnapshot'
+
+export type PlaneGeometryParameters = readonly [
+  width: number, height: number, segmentsX: number, segmentsY: number, bleedX: number, bleedY: number,
+]
 
 export interface SurfaceGpuState<TUniforms> {
   tex: GpuSurfaceTexture | null
   geo: GpuGeometry | null
-  geoMeta: GeoMeta | null
-  mat: GpuMaterial | null
-  activeMat: ActiveMaterialSlot | null
+  geometryParameters: PlaneGeometryParameters | null
+  materialSlot: SurfaceMaterialSlot | null
+  uploadedMaterial: SurfaceMaterialPresentation | null
+  bodyCapture: { read: number; nativeFrame?: 'scheduled' | 'ready' } | null
   shadow: GpuSurfaceShadowHandle | null
-  manifestCache: ManifestDriverCache<TUniforms> | null
+  manifestCache: { material: MaterialManifest<TUniforms>; factory: GpuMaterialFactory } | null
   readonly upload: { lastPaint: number; extraUploads: number; chrome: SurfaceChrome }
 }
 
@@ -36,9 +41,10 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
   return {
     tex: null,
     geo: null,
-    geoMeta: null,
-    mat: null,
-    activeMat: null,
+    geometryParameters: null,
+    materialSlot: null,
+    uploadedMaterial: null,
+    bodyCapture: null,
     shadow: null,
     manifestCache: null,
     upload: { lastPaint: -1, extraUploads: 0, chrome: EMPTY_CHROME },

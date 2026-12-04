@@ -1,6 +1,7 @@
-import type { DomTextureSource } from '@munari/core'
+import type { CaptureEngine, DomTextureSource } from '@munari/core'
 import * as realGpuEngine from './gpuEngine'
 import { asGpu } from './gpuTestDoubles'
+import type { GpuMaterial } from './webgpu'
 
 export function makeCrossingTestEngine(
   texSpy?: {
@@ -14,7 +15,7 @@ export function makeCrossingTestEngine(
   matDispose?: () => void,
 ) {
   const stubBuffer = asGpu<GPUBuffer>({})
-  const stubMat: ReturnType<typeof realGpuEngine.buildSurfaceMaterial> = {
+  const stubMat: GpuMaterial = {
     ready: Promise.resolve(),
     isReady: () => true,
     isPending: () => false,
@@ -25,6 +26,9 @@ export function makeCrossingTestEngine(
     updateFrameUniforms() {},
     dispose: matDispose ?? (() => {}),
   }
+  const factory = { create: () => stubMat }
+  const selectSurfaceMaterial: typeof realGpuEngine.selectSurfaceMaterial = params =>
+    realGpuEngine.selectSurfaceMaterial({ ...params, factory: params.factory ?? factory })
   return {
     ...realGpuEngine,
     createGpuSurfaceTexture: () => ({
@@ -53,9 +57,76 @@ export function makeCrossingTestEngine(
       setExtraAttribute() {},
       dispose: geoDispose ?? (() => {}),
     }),
-    buildSurfaceMaterial: () => stubMat,
-    syncSurfaceMaterialSlot: () => ({ mat: stubMat, active: { isFinish: false, factory: undefined } }),
+    selectSurfaceMaterial,
     deformGpuGeometry() {},
-    resolveKeyPos: () => [0, 0, 100] as const,
   }
+}
+
+interface CrossingCapture {
+  drawTrailsPaint: boolean
+  painted: boolean
+  paintCount: number
+  created: number
+  disposed: number
+  source?: DomTextureSource
+}
+
+export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
+  const capture: CrossingCapture = { drawTrailsPaint: false, painted: false, paintCount: 0, created: 0, disposed: 0 }
+  const engine: CaptureEngine = {
+    name: 'snapdom',
+    native: true,
+    honorsSurfaceLive: true,
+    available: () => true,
+    refusal: 'unused',
+    createSource(content, w, h) {
+      capture.created += 1
+      const host = document.createElement('div')
+      const element = content instanceof HTMLElement ? content : document.createElement('div')
+      host.append(element)
+      const source: DomTextureSource = {
+        sourceId: 1,
+        canvas: document.createElement('canvas'),
+        host,
+        element,
+        get drawTrailsPaint() {
+          return capture.drawTrailsPaint
+        },
+        setHostPainted() {},
+        repaint,
+        setLive() {},
+        hearInput: () => () => {},
+        scale: () => 1,
+        rasterScale: () => [1, 1] as const,
+        size: () => [w, h] as const,
+        paintedSize: () => [w, h] as const,
+        currentPaint: () =>
+          capture.painted
+            ? {
+                frame: { sourceId: 1, generation: capture.paintCount, at: 0 },
+                paintedSize: [w, h] as const,
+                storeSize: [w, h] as const,
+                changesDuringPaint: 0,
+                read: capture.paintCount,
+              }
+            : null,
+        nextRead: () => capture.paintCount,
+        subscribePaint: () => () => {},
+        setScale() {},
+        setRasterScale() {},
+        setSize: () => false,
+        resettle() {},
+        painted: () => capture.painted,
+        paintCount: () => capture.paintCount,
+        dispose() {
+          capture.disposed += 1
+          element.remove()
+          host.remove()
+        },
+      }
+      capture.source = source
+      return source
+    },
+  }
+  return { capture, engine }
 }

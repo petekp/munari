@@ -133,28 +133,43 @@ export function usesUnlitSurfaceShader(material: GpuMaterial): boolean {
   return materialPrograms.get(material) === DEFAULT_UNLIT_SURFACE_WGSL
 }
 
+export interface ManifestUniformBuffer<T> {
+  readonly buffer: GPUBuffer
+  write(values: T): void
+}
+
+export function withManifestUniforms<T, R>(
+  device: GPUDevice, spec: ManifestUniformSpec<T> | null, build: (uniforms: ManifestUniformBuffer<T> | null) => R,
+): R {
+  if (!spec) return build(null)
+  const bytes = new ArrayBuffer(Math.max(16, Math.ceil(spec.byteSize / 16) * 16))
+  const view = new DataView(bytes)
+  spec.pack(spec.initial, view, 0)
+  const buffer = device.createBuffer({ size: bytes.byteLength, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
+  try {
+    device.queue.writeBuffer(buffer, 0, bytes)
+    return build({ buffer, write(values) {
+      spec.pack(values, view, 0)
+      device.queue.writeBuffer(buffer, 0, bytes)
+    } })
+  } catch (error) {
+    buffer.destroy()
+    throw error
+  }
+}
+
 export function createManifestMaterial<TValues>(
   renderer: GpuRenderer,
   manifest: MaterialManifest<TValues>,
 ): ManifestMaterial<TValues> {
+  return withManifestUniforms(renderer.device, manifest.customUniforms, uniforms => buildManifestMaterial(renderer, manifest, uniforms))
+}
+
+function buildManifestMaterial<TValues>(
+  renderer: GpuRenderer, manifest: MaterialManifest<TValues>, uniforms: ManifestUniformBuffer<TValues> | null,
+): ManifestMaterial<TValues> {
   const { device, format } = renderer
-  const customSpec = manifest.customUniforms
-  const bufSize = customSpec ? Math.max(16, Math.ceil(customSpec.byteSize / 16) * 16) : 0
-  const staging = bufSize > 0 ? new ArrayBuffer(bufSize) : null
-  const stagingView = staging ? new DataView(staging) : null
-  const customBuffer =
-    bufSize > 0
-      ? device.createBuffer({
-          size: bufSize,
-          usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST,
-        })
-      : null
-
-  if (customSpec && staging && stagingView && customBuffer) {
-    customSpec.pack(customSpec.initial, stagingView, 0)
-    device.queue.writeBuffer(customBuffer, 0, staging)
-  }
-
+  const customBuffer = uniforms?.buffer ?? null
   const vertexBuffers: GPUVertexBufferLayout[] = manifest.attributes.map((attr) => ({
     arrayStride: attr.stride,
     attributes: [{ shaderLocation: attr.location, offset: 0, format: attr.format }],
@@ -315,9 +330,7 @@ export function createManifestMaterial<TValues>(
     deformsVertices,
     extraLocations,
     setUniforms(values: TValues) {
-      if (!customSpec || !staging || !stagingView || !customBuffer) return
-      customSpec.pack(values, stagingView, 0)
-      device.queue.writeBuffer(customBuffer, 0, staging)
+      if (!disposed) uniforms?.write(values)
     },
     writeCustomUniforms() {
       // Manifest materials write typed structs via setUniforms / driver.writeUniforms.
@@ -353,7 +366,12 @@ export function createManifestMaterial<TValues>(
     pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
     getShadowMaskPipeline: ensureShadowMaskPipeline,
     dispose() {
+      if (disposed) return
       disposed = true
+      built = false
+      colorPipe = null
+      warmPipe = null
+      shadowMaskPipe = null
       customBuffer?.destroy()
       cachedBindGroup = null
     },

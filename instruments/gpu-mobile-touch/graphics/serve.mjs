@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { build, preview } from 'vite'
+import { phoneReportReceiver } from '../../phoneReports.mjs'
 import { writeCodedMovie } from '../codedMovie.mjs'
 
 const root = import.meta.dirname
@@ -17,72 +17,25 @@ const alias = ['gpu', 'snapdom', 'style.css'].map((entry) => ({
   find: '@petepetrash/munari/' + entry,
   replacement: path.join(dist, entry === 'style.css' ? entry : entry + '.js'),
 }))
-const trialSequence = new Map()
-
-async function record(req, res) {
-  try {
-    let size = 0
-    const chunks = []
-    for await (const chunk of req) {
-      size += chunk.length
-      if (size > 2_000_000) {
-        res.writeHead(413).end()
-        return
-      }
-      chunks.push(chunk)
-    }
-    const body = Buffer.concat(chunks)
-    const data = JSON.parse(body.toString('utf8'))
-    if (req.url === '/startup') {
-      console.log(
-        JSON.stringify({
-          page: data.event,
-          detail: String(data.detail ?? '').slice(0, 240),
-          secure: data.secure,
-          gpu: data.gpu,
-          nativeCapture: data.nativeCapture,
-          agent: req.headers['user-agent'],
-        }),
-      )
-      res.writeHead(204).end()
-      return
-    }
-    assert.match(data.trip, /^[0-9a-f-]{36}$/i)
-    assert.ok(Number.isSafeInteger(data.seq) && data.seq > 0)
-    const last = trialSequence.get(data.trip) ?? 0
-    if (data.seq > last) {
-      const file = path.join(reports, data.trip + '.json')
-      writeFileSync(file + '.pending', body, { mode: 0o600 })
-      renameSync(file + '.pending', file)
-      trialSequence.set(data.trip, data.seq)
-      console.log(
-        JSON.stringify({
-          trip: data.trip,
-          name: data.name,
-          frames: data.frames?.length,
-          images: data.images?.length,
-          agent: req.headers['user-agent'],
-          saved: file,
-        }),
-      )
-    }
-    res.writeHead(data.seq >= last ? 204 : 409).end()
-  } catch {
-    res.writeHead(400).end()
-  }
-}
+const record = phoneReportReceiver({
+  directory: reports,
+  maxBytes: 2_000_000,
+  startupLog: (data, agent) => ({
+    page: data.event, detail: String(data.detail ?? '').slice(0, 240), secure: data.secure,
+    gpu: data.gpu, nativeCapture: data.nativeCapture, agent,
+  }),
+  savedLog: (data, agent, file) => ({
+    trip: data.trip, name: data.name, frames: data.frames?.length, images: data.images?.length, agent, saved: file,
+  }),
+})
 
 const endpoint = {
   name: 'private-phone-results',
   configurePreviewServer(server) {
     server.middlewares.use((req, res, next) => {
-      if (req.method === 'POST' && ['/result', '/startup'].includes(req.url)) {
-        void record(req, res)
-        return
-      }
       if (req.method === 'GET' && /^\/(?:\?|$)/.test(req.url))
         console.log(JSON.stringify({ page: 'request', agent: req.headers['user-agent'] }))
-      next()
+      return record(req, res, next)
     })
   },
 }

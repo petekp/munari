@@ -31,6 +31,15 @@ export interface ViewportState {
   invViewProj: Mat4
 }
 
+export interface SurfaceFrame {
+  readonly dtMs: number
+  readonly elapsedMs: number
+  readonly viewport: ViewportState
+  readonly items: GpuDrawItem[]
+  usesViewport: boolean
+  usesKeyLight: boolean
+}
+
 export interface RegisteredSurface {
   readonly id: string
   readonly pointerEvents: () => 'geometry' | 'content' | 'none'
@@ -48,12 +57,7 @@ export interface RegisteredSurface {
   readonly worldMat: () => Mat4
   readonly invWorldMat: () => Mat4
   readonly onRendererLost: () => void
-  readonly tick: (
-    dtMs: number,
-    elapsedMs: number,
-    viewport: ViewportState,
-    pageRect?: DOMRect | null,
-  ) => GpuDrawItem | readonly GpuDrawItem[] | null
+  readonly tick: (frame: SurfaceFrame, pageRect?: DOMRect | null) => void
 }
 
 export interface GpuHost {
@@ -82,7 +86,6 @@ export function rendererFallback(status: GpuRendererStatus): GpuRendererFallback
 export interface HostInternal {
   readonly surfaces: Map<string, RegisteredSurface>
   readonly readyListeners: Set<() => void>
-  scrollDependency: 'none' | 'key' | 'viewport'
   engine: GpuEngine | null
   manualStepper: ((dtMs: number) => boolean) | null
   overscan: number
@@ -189,7 +192,6 @@ function createHost(id: string): GpuHost {
   const internal: HostInternal = {
     surfaces,
     readyListeners,
-    scrollDependency: 'none',
     engine: null,
     manualStepper: null,
     overscan: DEFAULT_OVERSCAN_PX,
@@ -237,7 +239,6 @@ function createHost(id: string): GpuHost {
     },
     beginRenderFrame() {
       rendering = true
-      internal.scrollDependency = 'none'
     },
     endRenderFrame() {
       rendering = false
