@@ -127,6 +127,10 @@ export function prebuildPipelines(renderer: WebGPURenderer, draw: () => void): P
   return prebuildPipelinesKeyed(renderer, draw, bakeObjectKey)
 }
 
+interface RehearsalOutput {
+  screen: OutputSettings | null
+}
+
 /**
  * `prebuildPipelines` with the object key handed in, for the finish rig:
  * finishLoader.tsx imports the key and hands it over, which keeps the key in
@@ -137,14 +141,16 @@ export async function prebuildPipelinesKeyed(renderer: WebGPURenderer, draw: () 
   if (!('device' in renderer.backend)) return
   const builds: Promise<void>[] = []
   const { render, clear } = renderer
-  let screen: OutputSettings | null = null
+  const rehearsal: RehearsalOutput = { screen: null }
   // three caches a node build only once its build finishes, so renders
   // with equal keys compiled together each build in full: a PMREM bake's 40
   // renders of one material cost 85 ms of main thread against three's own
   // 15 ms (m2, 2026-11-27). One compile per key builds what all of them draw.
   const compiled = new Set<string>()
   renderer.render = (scene, camera) => {
-    if (!renderer.getRenderTarget()) screen = { toneMapping: renderer.toneMapping, outputColorSpace: renderer.outputColorSpace }
+    if (renderer.isOutputTarget) {
+      rehearsal.screen = { toneMapping: renderer.toneMapping, outputColorSpace: renderer.outputColorSpace }
+    }
     const key = bakeRenderKey(renderer, scene, objectKey)
     if (compiled.has(key)) return
     compiled.add(key)
@@ -157,10 +163,16 @@ export async function prebuildPipelinesKeyed(renderer: WebGPURenderer, draw: () 
     renderer.render = render
     renderer.clear = clear
   }
+  const { screen } = rehearsal
+  // Three's offscreen pipeline keys use the render target. Restoring screen
+  // settings here can put back values borrowed by a canvas build that ended meanwhile.
+  if (screen === null) {
+    await Promise.allSettled(builds)
+    return
+  }
   const own: OutputSettings = { toneMapping: renderer.toneMapping, outputColorSpace: renderer.outputColorSpace }
-  const settings: OutputSettings = screen ?? own
-  renderer.toneMapping = settings.toneMapping
-  renderer.outputColorSpace = settings.outputColorSpace
+  renderer.toneMapping = screen.toneMapping
+  renderer.outputColorSpace = screen.outputColorSpace
   try {
     await Promise.allSettled(builds)
   } finally {
