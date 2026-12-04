@@ -121,3 +121,17 @@ node instruments/shared-light-layout/compareMaterials.mjs "$REFERENCE" "$CANDIDA
 The arguments after the output directory select the rendered layout (`unlit`, `opaque`, or `glass`), viewport (`desktop` or `phone`), light (`softbox` or `point`), number of pairs, and capture engine. Use a separate output directory per comparison. Serve the builds on different origins with the same fixture settings. The runner alternates build order, checks the actual backing dimensions and timestamp coverage, and saves each sweep’s raw GPU times, frame intervals, paint counts, uploads and idle draws. The first scene callback is timed from navigation. Each timed sweep follows the light for the same duration. Frame counts can vary with scheduling. Once per build, the runner separately captures the visible workspace at two fixed light positions and a repeat, with the crop and scroll offset recorded. The material image check fails if repeated or corresponding pixels differ.
 
 On a phone, open `/?check=material-cost&mode=opaque&rig=softbox&engine=snapdom` over the fixture’s private HTTPS origin. Leave the page in the foreground until it says **Saved**. It submits the sweep and sampled material pixels to that server’s results directory automatically. Use `mode=native` for an ordinary HTML timing control with no renderer. Compare saved device records separately. GPU durations require timestamp support, and the sampled strips describe only those material regions.
+
+## First opaque material in Safari
+
+Build the package and run the fixture server with `MUNARI_STARTUP_PROFILE=1`. Open `/?check=material-cost&mode=opaque&rig=softbox&engine=snapdom&startup=trace&runId=first` over private HTTPS on the handset. Leave Safari in front until it says **Saved**. Repeat with `startup=control` and a distinct run ID to use the same instrumented bundle without enabling its recording hooks.
+
+The receipt contains Safari navigation and resource timing, adapter/device and pipeline API spans, capture reads, usable paints, uploads, and submitted draws up to the first accepted Surface. The reporter matches the Surface, source generation and selected pipeline before summarizing. To inspect the milestones or export a trace-event timeline:
+
+```sh
+node instruments/shared-light-layout/startupReport.mjs /path/to/receipt.json /tmp/material-startup.trace.json
+```
+
+The trace describes page-clock events. Pipeline promise durations include browser scheduling. A submitted draw precedes physical display. Capture and material preparation may overlap; adding their durations overstates the wait. Fresh navigations can reuse cached assets and driver state.
+
+For a loading-order comparison, also set `MUNARI_STARTUP_PRELOAD_TRIAL=1` on the server. Alternate traced navigations with and without `startupPreload=1`. The hinted arm requests the static-texture loader and two softbox table chunks in the document head. Both arms use the same modules. If the build no longer emits those three chunks, the experiment stops with the missing asset name.

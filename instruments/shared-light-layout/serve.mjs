@@ -26,7 +26,10 @@ const record = phoneReportReceiver({
     trip: data.trip, name: data.name, browser: data.browser, engine: data.engine, failures: data.failures?.map(f => f.detail),
   }),
 })
+const profile = process.env.MUNARI_STARTUP_PROFILE === '1'
+  ? [(await import('./startupProfile.mjs')).startupProfile(dist, process.env.MUNARI_STARTUP_PRELOAD_TRIAL === '1')] : []
 const options = {
+  plugins: profile,
   root,
   configFile: false,
   logLevel: 'warn',
