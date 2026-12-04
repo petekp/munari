@@ -65,13 +65,8 @@ import {
   vec2,
   vec3,
   vec4,
-  viewportTexture,
 } from 'three/tsl'
-
-// One copy for every glass material. Its texture is cached per render
-// target and per canvas, so each canvas copies its own drawing buffer once
-// per render, however many glass materials sample it.
-const backdrop = viewportTexture()
+import { finishBackdrop as backdrop } from './finishBackdrop'
 
 // Taps for frost and dispersion. registry/glass tuned 8 for the same loop.
 const TAPS = 8

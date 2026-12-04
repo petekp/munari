@@ -5,7 +5,8 @@ import WebGPUUtils from 'three/src/renderers/webgpu/utils/WebGPUUtils.js'
 import ClippingContext from 'three/src/renderers/common/ClippingContext.js'
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { ClippingGroup, LineBasicNodeMaterial, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SpriteNodeMaterial, WebGPUBackend, WebGPURenderer } from 'three/webgpu'
+import { ClippingGroup, LineBasicNodeMaterial, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, NodeFrame, SpriteNodeMaterial, WebGPUBackend, WebGPURenderer } from 'three/webgpu'
+import { finishBackdrop } from './finishBackdrop'
 import { sharedKey } from './surfacePipelineKey'
 import { drawableOf, startBuild } from './surfaceCompileBuild'
 
@@ -230,6 +231,29 @@ function standInFor(object: THREE.Mesh | THREE.Sprite, material: THREE.Material)
 }
 
 describe('startBuild', () => {
+  it('defers the glass backdrop copy until the real object draws in the same render', () => {
+    const material = new MeshBasicNodeMaterial()
+    const object = mesh(material)
+    const compileObject = standInFor(object, material)
+    const frame = new NodeFrame()
+    let copies = 0
+    frame.renderer = Object.assign(Object.create(WebGPURenderer.prototype), {
+      getRenderTarget: () => null,
+      getCanvasTarget: () => null,
+      getDrawingBufferSize: (size: THREE.Vector2) => size.set(64, 64),
+      copyFramebufferToTexture: () => { copies += 1 },
+    })
+    frame.renderId = 1
+    frame.object = compileObject
+    frame.updateBeforeNode(finishBackdrop)
+    expect(copies).toBe(0)
+
+    frame.object = object
+    frame.updateBeforeNode(finishBackdrop)
+    frame.updateBeforeNode(finishBackdrop)
+    expect(copies).toBe(1)
+  })
+
   it('compiles a stand-in three keys as the object it stands in for, for every object the canvas holds', () => {
     const material = new MeshBasicNodeMaterial()
     const mirrored = mesh(material)

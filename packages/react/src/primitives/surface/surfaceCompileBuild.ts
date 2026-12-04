@@ -11,6 +11,7 @@
 import * as THREE from 'three'
 import { ClippingGroup, type WebGPURenderer } from 'three/webgpu'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
+import { markPipelineStandIn } from './surfaceCompileStandIn'
 
 interface WriteFlags {
   readonly colorWrite: boolean
@@ -86,6 +87,7 @@ export function drawableOf(object: THREE.Object3D): Drawable | null {
  */
 export function startBuild(renderer: WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, object: THREE.Object3D, material: THREE.Material): Promise<void> {
   const standIn = object.clone(false)
+  markPipelineStandIn(standIn)
   // three keys the build of an instanced mesh, or of any object drawn more
   // than once, by its uuid; Mesh.copy does not copy `count`.
   standIn.uuid = object.uuid
