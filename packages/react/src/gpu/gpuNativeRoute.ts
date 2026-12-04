@@ -35,11 +35,15 @@ export interface GpuNativeRouteDuties {
   readonly closeRelay: (surface: RegisteredSurface) => void
   readonly rearmRelay: (surface: RegisteredSurface) => void
   readonly bridgePage: (surface: RegisteredSurface) => void
+}
+
+interface NativeRouteStep {
   readonly isUnobstructed: (surface: RegisteredSurface) => boolean
+  readonly invalidateHit: () => void
 }
 
 export interface GpuNativeRouteManager {
-  readonly stepAll: () => void
+  readonly stepAll: (step: NativeRouteStep) => void
   readonly relays: (surface: RegisteredSurface) => boolean
   readonly relayCoveredPress: (target: EventTarget | null, surface: RegisteredSurface) => boolean
   readonly dispose: () => void
@@ -105,7 +109,7 @@ export function createGpuNativeRouteManager(
     return slot.rig
   }
 
-  const stepSurface = (surface: RegisteredSurface) => {
+  const stepSurface = (surface: RegisteredSurface, step: NativeRouteStep) => {
     let slot = slots.get(surface.id)
     if (!slot) {
       slot = {
@@ -128,7 +132,7 @@ export function createGpuNativeRouteManager(
     const { planar, facing, onScreen } = canInspectPose
       ? measurePose(surface, slot, gpuHost.viewport, canvas.ownerDocument.defaultView)
       : unmeasuredPose
-    const unobstructed = planar && facing && onScreen && duties.isUnobstructed(surface)
+    const unobstructed = planar && facing && onScreen && step.isUnobstructed(surface)
 
     const next = routeFor({
       request,
@@ -153,10 +157,11 @@ export function createGpuNativeRouteManager(
     if (handoff.rearmRelay) duties.rearmRelay(surface)
     if (handoff.bridgePage) duties.bridgePage(surface)
     slot.route = next
+    if (handoff.moved) step.invalidateHit()
   }
 
   return {
-    stepAll() {
+    stepAll(step) {
       const internal = hostInternals.get(gpuHost)
       if (!internal) return
       for (const [id, slot] of slots) {
@@ -165,7 +170,7 @@ export function createGpuNativeRouteManager(
           slots.delete(id)
         }
       }
-      for (const surface of internal.surfaces.values()) stepSurface(surface)
+      for (const surface of internal.surfaces.values()) stepSurface(surface, step)
     },
     relays(surface) {
       const slot = slots.get(surface.id)

@@ -30,6 +30,8 @@ A Surface has two pointer routes. The relay synthesizes the interaction and serv
 
 `routeFor` in `packages/core/src/pointer/pointerRoute.ts` is pure and picks one owner from one request and seven observed booleans. The seventh, `unobstructed`, is #78. Both the `matrix3d` string and the relay's hit point come from `surfacePose`, so they cannot drift. `surfacePose` agrees with Chrome's hit region within 1.25 px at device pixel ratios 1 and 2.
 
+On `/gpu`, the native routes can share one geometry hit while checking the same pointer position in a single hover update. A route handoff can dispatch events that change the scene, so the next check reads the hit again. A Surface using the content hit policy keeps its live DOM check on every query. Trusted events and the final relay hover each run their own hit test.
+
 The binding takes the native route only for a plane the library built, that nothing deformed (#35) and no scene raycast reshaped, with one interactive pose per capture source. Otherwise it relays. The native rig hides the canvas with `visibility`, never `opacity`, because a static `opacity: 0` root captures as blank. Its z-index is one above the tallest explicit z-index between the renderer canvas and the document. While the native rig is in place, the library writes no cursor. Whether Chrome applies the `cursor` of an unpainted canvas child is unmeasured, which is one reason the route stays opt-in. Scenes keep writing `[data-hover]` and `[data-active]` attributes, the twins that stand in for `:hover` and `:active` in a capture (docs/authoring.md).
 
 <a id="78"></a>

@@ -27,6 +27,7 @@ import {
   trackPointerPlace,
   trackWheel,
   type ForwardPointerSample,
+  type PointerPlace,
 } from '@munari/core'
 import { rayFromNdc, raycastIndexedMesh, transformPoint, type Mat4, type Ray, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
@@ -215,6 +216,15 @@ function raycastSurfaces(host: GpuHost, clientX: number, clientY: number): Surfa
   return best
 }
 
+function hasContentHitMask(host: GpuHost): boolean {
+  const internal = hostInternals.get(host)
+  if (!internal) return false
+  for (const surface of internal.surfaces.values()) {
+    if (surface.pointerEvents() === 'content') return true
+  }
+  return false
+}
+
 function updateCanvasCursor(
   canvas: HTMLCanvasElement,
   hitResult: { readonly surface: RegisteredSurface; readonly hit: RayHit } | null,
@@ -324,13 +334,6 @@ export function installPointerGate(
       const place = lastPointerPlace()
       if (pageNode && place && place.sample.buttons === 0) bridgeHover(pageNode, place.x, place.y)
     },
-    isUnobstructed(surface) {
-      for (const claimed of claims.values()) if (claimed === surface) return false
-      const place = lastPointerPlace()
-      if (!place) return true
-      const best = raycastSurfaces(host, place.x, place.y)
-      return !best || best.surface === surface
-    },
   })
   const relayHit = (x: number, y: number) => {
     const result = raycastSurfaces(host, x, y)
@@ -395,7 +398,28 @@ export function installPointerGate(
   }
 
   const syncHover = () => {
-    nativeRoutes.stepAll()
+    let sampledPlace: PointerPlace | null = null
+    let sampledHit: SurfaceHitResult | null = null
+    let canShareHit: boolean | undefined
+    nativeRoutes.stepAll({
+      isUnobstructed(surface) {
+        for (const claimed of claims.values()) if (claimed === surface) return false
+        const place = lastPointerPlace()
+        if (!place) return true
+        if (sampledPlace === place) return !sampledHit || sampledHit.surface === surface
+        const hit = raycastSurfaces(host, place.x, place.y)
+        canShareHit ??= !hasContentHitMask(host)
+        if (canShareHit) {
+          sampledPlace = place
+          sampledHit = hit
+        }
+        return !hit || hit.surface === surface
+      },
+      invalidateHit() {
+        sampledPlace = null
+        canShareHit = undefined
+      },
+    })
     if (claims.size > 0) return
     const place = lastPointerPlace()
     if (!place) return
