@@ -7,11 +7,15 @@ const HALF_ONE = 0x3c00
 
 let decodedPair: Promise<readonly [ManifestStaticTextureData, ManifestStaticTextureData]> | null = null
 
-async function decodeLtcPair(): Promise<readonly [ManifestStaticTextureData, ManifestStaticTextureData]> {
-  const [{ decodeSoftboxTableData, SOFTBOX_TABLE_SIZE: size }, { default: encoded }] = await Promise.all([
+export function loadLtcModules() {
+  return Promise.all([
     import('../primitives/surface/softboxTableData'),
     import('../primitives/surface/ltc/ltc64Half'),
   ])
+}
+
+async function decodeLtcPair(): Promise<readonly [ManifestStaticTextureData, ManifestStaticTextureData]> {
+  const [{ decodeSoftboxTableData, SOFTBOX_TABLE_SIZE: size }, { default: encoded }] = await loadLtcModules()
   const { matrix, fresnel } = decodeSoftboxTableData(encoded)
   const texels = size * size
   const table2 = new Uint16Array(texels * 4)

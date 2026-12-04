@@ -14,6 +14,7 @@ import {
   type SurfaceDetailKind,
   type SurfaceFinish,
 } from '../primitives/surface/surfaceFinish'
+import { loadLtcModules } from './ltc'
 import { createManifestMaterial, type ManifestMaterial, type MaterialManifest } from './manifest'
 import type { Mat4 } from './math'
 import type { GpuMaterial, GpuRenderer } from './webgpu'
@@ -140,6 +141,17 @@ function uniformsEqual(a: FinishManifestUniforms | null, b: FinishManifestUnifor
   return true
 }
 
+let lightingRequested = false
+
+function preloadFinishLighting(): void {
+  if (lightingRequested) return
+  lightingRequested = true
+  // The normal texture load owns decoding, device allocation and errors.
+  void Promise.all([import('./staticTextures'), loadLtcModules()]).catch(() => {
+    lightingRequested = false
+  })
+}
+
 function loadFinishManifest(kind: FinishManifestKind): Promise<MaterialManifest<FinishManifestUniforms>> {
   if (kind === 'transmissive') {
     return import('./finishes/finishTransmissive.gen').then((m) => m.finishTransmissiveManifest)
@@ -210,6 +222,7 @@ export function createGpuFinishMaterial(
     onVariantChange?.()
   }
 
+  preloadFinishLighting()
   const initKind = selectFinishManifestKind(initial)
   const initDouble = initial.side === 'double'
   void startVariant(initKind, initDouble, `${initKind}|${String(initDouble)}`)

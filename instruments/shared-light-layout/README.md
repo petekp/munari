@@ -135,3 +135,13 @@ node instruments/shared-light-layout/startupReport.mjs /path/to/receipt.json /tm
 The trace describes page-clock events. Pipeline promise durations include browser scheduling. A submitted draw precedes physical display. Capture and material preparation may overlap; adding their durations overstates the wait. Fresh navigations can reuse cached assets and driver state.
 
 For a loading-order comparison, also set `MUNARI_STARTUP_PRELOAD_TRIAL=1` on the server. Alternate traced navigations with and without `startupPreload=1`. The hinted arm requests the static-texture loader and two softbox table chunks in the document head. Both arms use the same modules. If the build no longer emits those three chunks, the experiment stops with the missing asset name.
+
+## Checking when a page requests finish lighting
+
+Build the package, then run the browser check against its staged output.
+
+```sh
+node instruments/shared-light-layout/lighting-requests/run.mjs packages/react/dist
+```
+
+The check holds the opaque shader request open until Chrome requests all three lighting assets. It then releases the shader and waits for the material to reach the scene. It also opens a native page, an unlit Surface, an inactive finish and a page with WebGPU disabled. Each must request zero lighting assets.
