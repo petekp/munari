@@ -11,8 +11,8 @@
 // this module owns deformed silhouette render targets & blur passes.
 
 import { mat4Identity, mat4Multiply, type Mat4 } from './math'
+import { BLUR_WGSL, COMPOSITE_WGSL } from './surfaceSilhouetteShaders'
 import {
-  FRAME_UNIFORMS_WGSL,
   GPU_BUFFER_USAGE,
   GPU_COLOR_WRITE_ALL,
   GPU_TEXTURE_USAGE,
@@ -22,6 +22,7 @@ import {
 } from './surfaceShadowConstants'
 import {
   createPlaneGeometry,
+  FRAME_UNIFORM_BYTES,
   type GpuDrawItem,
   type GpuGeometry,
   type GpuMaterial,
@@ -35,81 +36,6 @@ const MASK_SIZE = 128
 const MAX_SHADER_XY_PAD_PX = 48
 const MAX_SHADER_Z_PAD_PX = 96
 const BLUR_CROP_SIGMAS = 3.2
-
-const BLUR_WGSL = /* wgsl */ `
-struct BlurParams {
-  stepAndRadius: vec4f, // [dirX, dirY, radiusUv, 0]
-};
-@group(0) @binding(0) var<uniform> params: BlurParams;
-@group(0) @binding(1) var samp: sampler;
-@group(0) @binding(2) var srcTex: texture_2d<f32>;
-
-struct VsOut {
-  @builtin(position) pos: vec4f,
-  @location(0) uv: vec2f,
-};
-
-@vertex
-fn vsBlur(@builtin(vertex_index) vid: u32) -> VsOut {
-  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
-  var u = array<vec2f, 3>(vec2f(0.0, 1.0), vec2f(2.0, 1.0), vec2f(0.0, -1.0));
-  var out: VsOut;
-  out.pos = vec4f(p[vid], 0.0, 1.0);
-  out.uv = u[vid];
-  return out;
-}
-
-@fragment
-fn fsBlur(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let stepDir = params.stepAndRadius.xy;
-  let radiusUv = params.stepAndRadius.z;
-  var acc = 0.0;
-  var wsum = 0.0;
-  for (var i = 0; i < 29; i = i + 1) {
-    let t = (f32(i) - 14.0) / 14.0;
-    let s = t * 3.0;
-    let w = exp(-0.5 * s * s);
-    let suv = clamp(uv + stepDir * (t * radiusUv), vec2f(0.0), vec2f(1.0));
-    acc = acc + textureSampleLevel(srcTex, samp, suv, 0.0).r * w;
-    wsum = wsum + w;
-  }
-  let v = acc / max(wsum, 1e-5);
-  return vec4f(v, v, v, v);
-}
-`
-
-const COMPOSITE_WGSL = /* wgsl */ `${FRAME_UNIFORMS_WGSL}
-struct SilhouetteUniforms {
-  colorAlpha: vec4f,
-};
-@group(0) @binding(0) var<uniform> frame: FrameUniforms;
-@group(0) @binding(1) var samp: sampler;
-@group(0) @binding(2) var maskTex: texture_2d<f32>;
-@group(1) @binding(0) var<uniform> u: SilhouetteUniforms;
-
-struct VsOut {
-  @builtin(position) pos: vec4f,
-  @location(0) uv: vec2f,
-};
-
-@vertex
-fn vsComp(@location(0) position: vec3f, @location(1) uv: vec2f) -> VsOut {
-  var out: VsOut;
-  out.pos = frame.mvp * vec4f(position, 1.0);
-  out.uv = vec2f(uv.x, 1.0 - uv.y);
-  return out;
-}
-
-@fragment
-fn fsComp(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let m = textureSample(maskTex, samp, uv).r;
-  let a = clamp(m * u.colorAlpha.a, 0.0, 1.0);
-  if (a < 0.002) {
-    discard;
-  }
-  return vec4f(u.colorAlpha.rgb * a, a);
-}
-`
 
 export interface SilhouetteShadowHandle {
   readonly isReady: () => boolean
@@ -255,14 +181,16 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
     layout: renderer.customBindGroupLayout,
     entries: [{ binding: 0, resource: { buffer: compUniformBuf } }],
   })
-  const compSurfaceGroup = device.createBindGroup({
+  const createCompositeSurfaceGroup = (frameBuffer: GPUBuffer) => device.createBindGroup({
     layout: renderer.surfaceBindGroupLayout,
     entries: [
-      { binding: 0, resource: { buffer: renderer.frameUniformBuffer, size: 256 } },
+      { binding: 0, resource: { buffer: frameBuffer, size: FRAME_UNIFORM_BYTES } },
       { binding: 1, resource: linearSamp },
       { binding: 2, resource: viewA },
     ],
   })
+  let compFrameBuffer = renderer.frameUniformBuffer
+  let compSurfaceGroup = createCompositeSurfaceGroup(compFrameBuffer)
   const compExtras = [compCustomGroup] as const
 
   let cachedMaskBg: GPUBindGroup | null = null
@@ -396,7 +324,14 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
     needsBackdrop: false,
     writeCustomUniforms() {},
     updateFrameUniforms() {},
-    ensureBindGroup: () => compSurfaceGroup,
+    ensureBindGroup() {
+      const frameBuffer = renderer.frameUniformBuffer
+      if (compFrameBuffer !== frameBuffer) {
+        compSurfaceGroup = createCompositeSurfaceGroup(frameBuffer)
+        compFrameBuffer = frameBuffer
+      }
+      return compSurfaceGroup
+    },
     extraBindGroups: () => compExtras,
     pipelineFor: (cw) => (cw ? compPipe : null),
     dispose() {},

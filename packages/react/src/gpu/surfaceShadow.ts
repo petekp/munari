@@ -24,6 +24,7 @@ import { mat4FromPositionEulerScale, mat4Identity, type Mat4 } from './math'
 import type { ShadowLight } from './webgpu'
 import {
   createPlaneGeometry,
+  FRAME_UNIFORM_BYTES,
   type GpuDrawItem,
   type GpuGeometry,
   type GpuMaterial,
@@ -337,6 +338,7 @@ export function createGpuSurfaceShadow(
 
   let lastView: GPUTextureView | null = null
   let lastSampler: GPUSampler | null = null
+  let lastFrameBuffer: GPUBuffer | null = null
   let cachedBg: GPUBindGroup | null = null
 
   const shadowMat: GpuMaterial = {
@@ -347,13 +349,16 @@ export function createGpuSurfaceShadow(
     writeCustomUniforms() {},
     updateFrameUniforms() {},
     ensureBindGroup(view, sampler) {
-      if (!cachedBg || view !== lastView || sampler !== lastSampler) {
+      const frameBuffer = renderer.frameUniformBuffer
+      const bindingsChanged = view !== lastView || sampler !== lastSampler || frameBuffer !== lastFrameBuffer
+      if (!cachedBg || bindingsChanged) {
         lastView = view
         lastSampler = sampler
+        lastFrameBuffer = frameBuffer
         cachedBg = renderer.device.createBindGroup({
           layout: renderer.surfaceBindGroupLayout,
           entries: [
-            { binding: 0, resource: { buffer: renderer.frameUniformBuffer, size: 256 } },
+            { binding: 0, resource: { buffer: frameBuffer, size: FRAME_UNIFORM_BYTES } },
             { binding: 1, resource: sampler },
             { binding: 2, resource: view },
           ],

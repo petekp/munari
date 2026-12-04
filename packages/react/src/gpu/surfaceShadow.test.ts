@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { resolveShadowLight } from './webgpu'
-import { computeShadowProjection } from './surfaceShadow'
+import { describe, expect, it, vi } from 'vitest'
+import { asGpu, stubRenderer } from './gpuTestDoubles'
+import { mat4Identity } from './math'
+import { createPlaneGeometry, deformGpuGeometry, resolveShadowLight, type GpuMaterial } from './webgpu'
+import { computeShadowProjection, createGpuSurfaceShadow } from './surfaceShadow'
 
 describe('computeShadowProjection & lighting rig', () => {
   it('sizes the shadow quad strictly by active margin and projects smoothly onto z = 0', () => {
@@ -39,4 +41,57 @@ describe('computeShadowProjection & lighting rig', () => {
     expect(resolveShadowLight(vp, { key: { brightness: 0 } })).toBeNull()
     expect(resolveShadowLight(vp, { key: { x: 640, y: 200, z: 500 } })).toEqual([0, 200, 500])
   })
+})
+
+it.each(['flat', 'deformed'] as const)('binds a %s shadow to the current frame buffer', async (shape) => {
+  const { renderer, bindGroups } = stubRenderer()
+  const initialBuffer = renderer.frameUniformBuffer
+  let frameBuffer = initialBuffer
+  Object.defineProperty(renderer, 'frameUniformBuffer', { get: () => frameBuffer })
+  const shadow = createGpuSurfaceShadow(renderer, true)
+  const size = [116, 64] as const
+  const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
+  const cardMaterial = asGpu<GpuMaterial>({})
+  const deformed = shape === 'deformed'
+  if (deformed) deformGpuGeometry(cardGeo, size, (x, y) => ({ x, y, z: 14 * Math.sin(x / 20) }))
+  shadow.prewarmDeformed(cardMaterial, cardGeo)
+
+  const state = {
+    size,
+    viewportSize: [800, 600],
+    camera: [600, 1, 0, 0],
+    radii: [4, 4, 4, 4],
+    pose: { x: 0, y: 0, z: 72 },
+    light: [-180, 108, 400],
+    viewProj: mat4Identity(),
+    view: asGpu<GPUTextureView>({}),
+    sampler: asGpu<GPUSampler>({}),
+    colorWrite: true,
+    cardMaterial,
+    cardGeo,
+    worldMat: mat4Identity(),
+  } as const
+
+  try {
+    const draw = await vi.waitFor(() => {
+      const item = shadow.updateDrawItem(state)?.find((part) => Boolean(part.prePass) === deformed)
+      if (!item?.view) throw new Error(`The ${shape} shadow is not ready to draw`)
+      return { ...item, view: item.view }
+    })
+    const binding = () => draw.material.ensureBindGroup(draw.view, draw.sampler)
+    const original = binding()
+    expect(original).not.toBeNull()
+    expect(binding()).toBe(original)
+
+    frameBuffer = asGpu<GPUBuffer>({ size: 16384 })
+    const resized = binding()
+    expect(resized).not.toBe(original)
+    const frameBinding = bindGroups.at(-1)?.find(({ binding }) => binding === 0)?.resource
+    if (!frameBinding || !('buffer' in frameBinding)) throw new Error('The shadow has no frame buffer binding')
+    expect(frameBinding.buffer).toBe(frameBuffer)
+    expect(binding()).toBe(resized)
+  } finally {
+    shadow.dispose()
+    cardGeo.dispose()
+  }
 })
