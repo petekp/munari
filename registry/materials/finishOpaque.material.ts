@@ -21,6 +21,7 @@ import {
   evalFinishStudioLighting,
   finishBaseReliefSlope,
   finishFilteredRoughness,
+  finishSurfaceFrame,
   finishNeutralToneMap,
   ltcMatrixFromSample,
   ltcUv,
@@ -56,9 +57,9 @@ const fragment = tgpu.fragmentFn({
   const relief = finishBaseReliefSlope(content, u.detail.x, u.detail.y, u.detail.z)
   const slopeFaded = relief.div(1.0 + std.dot(edgeSlope, edgeSlope))
 
-  const mw = frame.modelWorld
-  const worldOut = std.normalize(mw.mul(d.vec4f(0.0, 0.0, 1.0, 0.0)).xyz)
-  const worldRight = std.normalize(mw.mul(d.vec4f(1.0, 0.0, 0.0, 0.0)).xyz)
+  const basis = finishSurfaceFrame(input.worldPos, input.uv, frame.modelWorld, frame._r1.x > 0.0)
+  const worldRight = basis.right
+  const worldOut = basis.out
   const worldUp = std.normalize(std.cross(worldOut, worldRight))
 
   const nEdgeLocal = std.normalize(d.vec3f(edgeSlope.x, -edgeSlope.y, d.f32(1.0)))

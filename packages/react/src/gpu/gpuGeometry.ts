@@ -339,6 +339,7 @@ export function createPlaneGeometry(
     updatePositions() {
       device.queue.writeBuffer(posBuffer, 0, positions)
       geo.bounds = computeAabb(positions)
+      geo.deformed = true
     },
     setExtraAttribute(slot, data) {
       let buf = extraBuffers.get(slot)
@@ -383,7 +384,6 @@ export function deformGpuGeometry(
     geo.positions[i * 3 + 1] = next.y
     geo.positions[i * 3 + 2] = next.z ?? 0
   }
-  geo.deformed = true
   geo.updatePositions()
 }
 
