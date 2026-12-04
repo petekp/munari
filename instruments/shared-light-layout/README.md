@@ -109,3 +109,15 @@ source paints and uploads. It compares the offsets from scroll events with the
 offsets at draws, including the turn and return. The first scheduled draw can
 see the second offset. Startup time ends at the first accepted Surface
 presentation callback. The pixel comparisons cover the sampled stops.
+
+## Comparing material builds
+
+Start one server per staged package using `MUNARI_DIST`, then compare the same workspace in both builds. This example measures frosted glass on desktop Chrome at a phone-sized viewport and an emulated pixel ratio of 3.
+
+```sh
+node instruments/shared-light-layout/compareMaterials.mjs "$REFERENCE" "$CANDIDATE" "$RESULTS" glass phone softbox 4 snapdom
+```
+
+The arguments after the output directory select the rendered layout (`unlit`, `opaque`, or `glass`), viewport (`desktop` or `phone`), light (`softbox` or `point`), number of pairs, and capture engine. Use a separate output directory per comparison. Serve the builds on different origins with the same fixture settings. The runner alternates build order, checks the actual backing dimensions and timestamp coverage, and saves each sweep’s raw GPU times, frame intervals, paint counts, uploads and idle draws. The first scene callback is timed from navigation. Each timed sweep follows the light for the same duration. Frame counts can vary with scheduling. Once per build, the runner separately captures the visible workspace at two fixed light positions and a repeat, with the crop and scroll offset recorded. The material image check fails if repeated or corresponding pixels differ.
+
+On a phone, open `/?check=material-cost&mode=opaque&rig=softbox&engine=snapdom` over the fixture’s private HTTPS origin. Leave the page in the foreground until it says **Saved**. It submits the sweep and sampled material pixels to that server’s results directory automatically. Use `mode=native` for an ordinary HTML timing control with no renderer. Compare saved device records separately. GPU durations require timestamp support, and the sampled strips describe only those material regions.

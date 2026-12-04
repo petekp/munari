@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { SettingsForm, ProductCard } from '../../apps/lab/src/scenes/finish-demo/FinishDemoContexts'
 import '@petepetrash/munari/style.css'
 import { createWorkspace } from './workspace.tsx'
+import { checkMaterialSweep, sampleLightPositions } from './materialSweep.ts'
 import { observeWork, workDelta } from './observe.mjs'
 import { readLayout, visibleParts } from './pixels.mjs'
 import { afterEachRender } from '../canvasPixels'
@@ -14,6 +15,9 @@ const studio = createWorkspace(document.getElementById('root'), {
   settings: createElement(SettingsForm),
   recorder: createElement(ProductCard),
 })
+const rig = params.get('rig') ?? 'softbox'
+if (rig !== 'softbox' && rig !== 'point') throw Error('Unknown material light')
+if (rig === 'point') studio.key.set({ size: undefined })
 const meter = observeWork()
 const message = document.getElementById('message')
 const lamp = document.getElementById('lamp')
@@ -76,6 +80,10 @@ async function until(test, why, limit = 26000) {
 function list() {
   return document.getElementById('studio-scroll')
 }
+function workspaceCanvas() {
+  const scroll = list()
+  return scroll?.querySelector(':scope > div > canvas') ?? scroll?.parentElement?.querySelector(':scope > canvas')
+}
 function ready(session) {
   const scroll = list()
   if (!scroll || session.live.size !== 17) return false
@@ -115,7 +123,7 @@ async function mount(mode) {
   list().scrollTop = 0
   await frame()
   point(0.18, 0.22)
-  await settle(current)
+  if (!await settle(current)) throw Error('Workspace did not reach idle before measurement')
   return current
 }
 
@@ -206,8 +214,12 @@ function focusMark() {
   scroll.scrollTop += r.top - scroll.getBoundingClientRect().top - scroll.clientHeight * 0.48
 }
 function diagnostics(session) {
+  const canvas = workspaceCanvas()
   return {
+    canvas: canvas ? [canvas.width, canvas.height] : null,
     host: getGpuHostStats(session.id),
+    firstSceneAt: session.firstSceneAt,
+    keySize: session.key.get().size,
     sources: paintStats(),
     marks: session.marks,
     previews: session.previews,
@@ -222,7 +234,7 @@ async function measureScroll() {
   const scroll = list()
   if (scroll.scrollTop !== 0 || !await settle(session)) throw Error('Start the scroll measurement at rest at the top')
   const before = meter.state(session)
-  const canvas = scroll.querySelector(':scope > div > canvas') ?? scroll.parentElement.querySelector(':scope > canvas')
+  const canvas = workspaceCanvas()
   const anchor = canvas.style.transform
   const scrollTops = []
   const drawTops = []
@@ -408,6 +420,7 @@ window.layoutTest = {
   markerBox,
   diagnostics: () => diagnostics(current),
   measureScroll,
+  measureLight: timeSweep,
   visibleParts: () => visibleParts(list()),
   snapshot: () => snapshot(current, 0.18, 0.22),
   settle: () => settle(current),
@@ -432,6 +445,21 @@ window.layoutTest = {
   setLight: point,
   requestFrame: () => requestGpuFrame(current.id),
 }
+async function runMaterialCostCheck() {
+  const mode = params.get('mode') ?? 'opaque'
+  if (!['native', 'unlit', 'opaque', 'glass'].includes(mode)) throw Error('Unknown material cost mode')
+  const sweep = await timeSweep(mode, 1)
+  result.timings.push(sweep)
+  checkMaterialSweep(sweep)
+  const samples = []
+  if (mode !== 'native') {
+    for (const [x, y] of sampleLightPositions) samples.push(await snapshot(current, x, y))
+  }
+  const canvas = workspaceCanvas()
+  result.materialCost = { mode, rig, firstSceneAt: current.firstSceneAt, canvas: canvas && [canvas.width, canvas.height], samples }
+  await save('material-cost', true)
+  say('done', 'Saved. You can close this page.')
+}
 async function runScrollLightCheck() {
   say('checking-scroll', 'Checking the light during a short scroll. Leave the list still for a moment.')
   const session = await mount('glass')
@@ -444,7 +472,8 @@ async function runScrollLightCheck() {
   say('explore', 'Swipe up under Takes, let the list coast, then swipe back down.')
 }
 
-if (params.get('check') === 'scroll-light') void runScrollLightCheck().catch(fail)
+if (params.get('check') === 'material-cost') void runMaterialCostCheck().catch(fail)
+else if (params.get('check') === 'scroll-light') void runScrollLightCheck().catch(fail)
 else if (params.has('run')) void run().catch(fail)
 else {
   say('explore', 'Field recordings · move the light, select a take, or mark it.')
