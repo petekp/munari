@@ -29,10 +29,13 @@ import {
   type ForwardPointerSample,
   type PointerPlace,
 } from '@munari/core'
+import type { SurfaceDepth } from './surfacePipelineDepth'
 import { rayFromNdc, raycastIndexedMesh, transformPoint, type Mat4, type Ray, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
 import type { GpuGeometry, GpuRenderer } from './gpuGeometry'
+
+type SubmittedDraws = Map<string, SurfaceDepth | undefined>
 
 interface SurfaceHitResult {
   readonly surface: RegisteredSurface
@@ -45,8 +48,8 @@ export interface GpuPointerGateHandle {
 }
 
 interface SurfaceDrawOrder {
-  readonly submitted: ReadonlyMap<string, number> | null
-  begin(): Map<string, number>
+  readonly submitted: ReadonlyMap<string, SurfaceDepth | undefined> | null
+  begin(): SubmittedDraws
   commit(): void
 }
 
@@ -55,8 +58,8 @@ const rendererDrawOrders = new WeakMap<GpuRenderer, SurfaceDrawOrder>()
 export function surfaceDrawOrderFor(renderer: GpuRenderer): SurfaceDrawOrder {
   const existing = rendererDrawOrders.get(renderer)
   if (existing) return existing
-  let submitted: Map<string, number> | null = null
-  let pending = new Map<string, number>()
+  let submitted: SubmittedDraws | null = null
+  let pending = new Map<string, SurfaceDepth | undefined>()
   const order: SurfaceDrawOrder = {
     get submitted() { return submitted },
     begin() {
@@ -168,26 +171,28 @@ function projectedDepth(viewProj: Mat4, ray: Ray, distance: number): number {
 
 const MAX_DEPTH_24 = 0xffffff
 
-function sameRenderedDepth(viewProj: Mat4, ray: Ray, a: number, b: number): boolean {
-  const first = projectedDepth(viewProj, ray, a)
-  const second = projectedDepth(viewProj, ray, b)
+function sameRenderedDepth(first: number, second: number): boolean {
   // depth24plus allows either normalized 24-bit or 32-bit float storage.
   return Math.fround(first) === Math.fround(second)
     && Math.round(first * MAX_DEPTH_24) === Math.round(second * MAX_DEPTH_24)
+}
+
+function passesDepthTest(depth: number, storedDepth: number, test: boolean): boolean {
+  const inClipVolume = depth >= 0 && depth <= 1
+  return inClipVolume && (!test || depth <= storedDepth || sameRenderedDepth(depth, storedDepth))
 }
 
 function raycastSurfaces(host: GpuHost, clientX: number, clientY: number): SurfaceHitResult | null {
   const internal = hostInternals.get(host)
   const ray = scenePointerRay(host, clientX, clientY)
   if (!internal || !ray) return null
-  const drawOrder = submittedSurfaceDrawOrder(host.renderer)
-  let best: SurfaceHitResult | null = null
-  let bestDistance = Infinity
-  let bestDrawIndex = -1
-  for (const surface of internal.surfaces.values()) {
-    if (!surface.hears() || surface.pointerEvents() === 'none') continue
-    const drawIndex = drawOrder?.get(surface.id) ?? -1
-    if (drawOrder && drawIndex < 0) continue
+  const draws = submittedSurfaceDrawOrder(host.renderer)
+  let painted: SurfaceHitResult | null = null
+  let storedDepth = 1
+  let nearestDistance = Infinity
+  for (const id of draws?.keys() ?? internal.surfaces.keys()) {
+    const surface = internal.surfaces.get(id)
+    if (!surface?.hears() || surface.pointerEvents() === 'none') continue
     const geo = surface.geometry()
     if (!geo) continue
     const worldMat = surface.worldMat()
@@ -202,18 +207,21 @@ function raycastSurfaces(host: GpuHost, clientX: number, clientY: number): Surfa
       geo.bounds,
     )
     if (!hit || !hitPassesSurfaceMask(surface, hit)) continue
-    const distance = drawOrder ? surfaceRayDistance(ray, surface, geo, worldMat, hit) : hit.distance
-    const sameDepth = distance === bestDistance || (
-      bestDrawIndex >= 0 && sameRenderedDepth(host.viewport.viewProj, ray, distance, bestDistance)
-    )
-    const wins = sameDepth ? drawIndex > bestDrawIndex : distance < bestDistance
-    if (wins) {
-      best = { surface, hit }
-      bestDistance = distance
-      bestDrawIndex = drawIndex
+    if (!draws) {
+      if (hit.distance < nearestDistance) {
+        nearestDistance = hit.distance
+        painted = { surface, hit }
+      }
+      continue
     }
+    const distance = surfaceRayDistance(ray, surface, geo, worldMat, hit)
+    const depth = projectedDepth(host.viewport.viewProj, ray, distance)
+    const state = draws.get(id)
+    if (!passesDepthTest(depth, storedDepth, state?.depthTest ?? true)) continue
+    if (state?.depthWrite !== false) storedDepth = depth
+    painted = { surface, hit }
   }
-  return best
+  return painted
 }
 
 function hasContentHitMask(host: GpuHost): boolean {

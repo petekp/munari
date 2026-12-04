@@ -9,6 +9,7 @@
 // host; `Surface.tsx` registers/unregisters surfaces; `gpuPointerGate.ts`
 // handles lazy raycasting and DOM pointer routing.
 
+import type { SurfaceDepth } from './surfacePipelineDepth'
 import { createContext } from 'react'
 import type { Mat4 } from './math'
 import type { GpuEngine } from './gpuEngine'
@@ -36,7 +37,7 @@ export interface SurfaceFrame {
   readonly elapsedMs: number
   readonly viewport: ViewportState
   readonly items: GpuDrawItem[]
-  readonly surfaceDrawOrder: Map<string, number>
+  readonly surfaceDrawOrder: Map<string, SurfaceDepth | undefined>
   usesViewport: boolean
   usesKeyLight: boolean
 }

@@ -11,6 +11,7 @@
 // Ownership: `packages/cli` generates `MaterialManifest` objects; this module
 // executes them on `GpuRenderer` and supplies `unlitSurfaceManifest` as default.
 
+import { createSurfacePipeline } from './surfacePipelineDepth'
 import { SHADOW_MASK_FRAG_WGSL } from './surfaceShadowConstants'
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
@@ -242,17 +243,12 @@ function buildManifestMaterial<TValues>(
           ? { module, entryPoint: manifest.fragmentEntry, targets }
           : { module, targets }
 
-        return device.createRenderPipelineAsync({
+        return createSurfacePipeline(device, manifest, colorWrite, {
           label: `${manifest.name}-${colorWrite ? 'color' : 'warm'}`,
           layout: pipelineLayout,
           vertex: vertexDesc,
           fragment: fragmentDesc,
           primitive: { topology: 'triangle-list', cullMode: manifest.cullMode },
-          depthStencil: {
-            format: 'depth24plus',
-            depthWriteEnabled: colorWrite && manifest.depthWrite,
-            depthCompare: manifest.depthTest ? 'less-equal' : 'always',
-          },
         })
       }
 

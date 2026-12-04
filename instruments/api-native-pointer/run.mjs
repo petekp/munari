@@ -8,6 +8,7 @@ import puppeteer from 'puppeteer-core'
 import {createServer} from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { requireChrome } from '../findChrome.mjs'
+import { checkPaintedFields } from './paintedFields.mjs'
 import { checkCanvasOverlay } from './canvasPointer.mjs'
 const repo=process.env.API_SOURCE_ROOT??path.resolve(import.meta.dirname,'../..')
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/native-pointer')
@@ -186,6 +187,7 @@ try {
 
  await checkCanvasOverlay({ page, url: `http://127.0.0.1:${server.httpServer.address().port}/`, rows })
 
+ await checkPaintedFields(browser, `http://127.0.0.1:${server.httpServer.address().port}/`, rows)
  assert.deepEqual(errors,[])
  await writeFile(path.join(output,'results.json'),JSON.stringify({rows,errors,browser:await browser.version()},null,2))
  console.log(JSON.stringify({checks:rows.length,rows,errors}))

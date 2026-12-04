@@ -295,7 +295,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     const gate = installPointerGate(host, canvas, 'surfaces')
     const prepareDraw = (...ids: string[]) => {
       const pendingOrder = drawOrder.begin()
-      for (const id of ids) pendingOrder.set(id, pendingOrder.size)
+      for (const id of ids) pendingOrder.set(id, { depthTest: true, depthWrite: true })
     }
     const draw = (...ids: string[]) => {
       prepareDraw(...ids)
@@ -375,8 +375,8 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     const covered = registerButton('covered')
     const drawOrder = surfaceDrawOrderFor(renderer)
     const pending = drawOrder.begin()
-    pending.set('covered', 0)
-    pending.set('top', 1)
+    pending.set('covered', { depthTest: true, depthWrite: false })
+    pending.set('top', { depthTest: true, depthWrite: false })
     drawOrder.commit()
     const gate = installPointerGate(host, canvas, 'surfaces')
     const event = (type: string, buttons: number) => {

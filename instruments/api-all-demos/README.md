@@ -118,7 +118,7 @@ low-resolution window is not mistaken for the product's default rendering.
   with neither WebGPU nor WebGL 2, and a separate no-flag profile.
 - `npm run probe:api-native-pointer`: two different scene poses share one retained
   HTML source; checks clicked targets and source coordinates, native restoration,
-  source swap, disabled/inert input, and ref-replaced geometry. `API_SOURCE_ROOT`
+  source swap, disabled/inert input, and ref-replaced geometry. Its crossing WebGPU fields compare compositor color with the focused field and typed text for relay and automatic routes, including depth-writing draws, depth-test overrides, and texture fallbacks. `API_SOURCE_ROOT`
   allows a saved revision with the same public API to serve as a negative
   control. To reproduce an older prototype API, use its matching instrument
   from Git rather than adapting old names into this fixture.

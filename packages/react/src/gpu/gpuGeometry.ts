@@ -9,6 +9,7 @@
 // Ownership: `@munari/core` owns density/realloc predicates; this module owns
 // GPU geometry & surface texture wrappers; `webgpu.ts` owns the device & pass loop.
 
+import type { SurfaceDepth } from './surfacePipelineDepth'
 import { uploadNeedsRealloc, type DomTextureSource } from '@munari/core'
 import {
   KEY_HEIGHT_PX,
@@ -499,6 +500,7 @@ export interface GpuMaterialFactory {
 }
 
 export interface GpuPassReceipt {
+  readonly depth?: SurfaceDepth
   readonly colorWritten: boolean
   readonly triangles: number
 }

@@ -6,6 +6,7 @@ import { SphereGeometry, type Mesh } from 'three'
 import { Surface, SceneSurface, SurfaceCanvas, useSurfaceHandle, useSurfaceStatus } from '@petepetrash/munari'
 import { Surface as GpuSurface, SurfaceCanvas as GpuSurfaceCanvas, type SurfacePresentation } from '@petepetrash/munari/gpu'
 import '@petepetrash/munari/style.css'
+import { PaintedFields } from './PaintedFieldsFixture'
 import { CanvasPointerFixture } from './CanvasPointerFixture'
 
 const events: { target: string; trusted: boolean; x: number; y: number }[] = []
@@ -95,5 +96,5 @@ const params = new URLSearchParams(location.search)
 const gpu = params.has('gpu')
 const overlay = params.get('overlay')
 if (gpu) Object.assign(window, { __gpuPointerEvents: events })
-const app = gpu ? <GpuApp /> : <App />
+const app = params.has('painted') ? <PaintedFields params={params} /> : gpu ? <GpuApp /> : <App />
 createRoot(mount).render(overlay === null ? app : <CanvasPointerFixture variant={overlay} />)

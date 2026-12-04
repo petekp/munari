@@ -13,6 +13,7 @@
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
+import { createSurfacePipeline } from './surfacePipelineDepth'
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { captureAvailable, createDomTextureSource, type DomTextureSource } from '@munari/core'
@@ -153,7 +154,7 @@ export function createDynamicManifestDriver<TValues>(
             ],
           }
           if (manifest.fragmentEntry) fragmentDesc.entryPoint = manifest.fragmentEntry
-          return device.createRenderPipelineAsync({
+          return createSurfacePipeline(device, manifest, colorWrite, {
             label: `${manifest.name}-dyn-${colorWrite ? 'color' : 'warm'}`,
             layout,
             vertex: manifest.vertexEntry
@@ -161,11 +162,6 @@ export function createDynamicManifestDriver<TValues>(
               : { module, buffers: vertexBuffers },
             fragment: fragmentDesc,
             primitive: { topology: 'triangle-list', cullMode: manifest.cullMode },
-            depthStencil: {
-              format: 'depth24plus',
-              depthWriteEnabled: colorWrite && manifest.depthWrite,
-              depthCompare: manifest.depthTest ? 'less-equal' : 'always',
-            },
           })
         }
         const [color, warm] = await Promise.all([makePipeline(true), makePipeline(false)])

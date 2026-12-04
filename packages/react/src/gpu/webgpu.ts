@@ -8,6 +8,7 @@
 // Ownership: `./gpuGeometry` owns geometry & surface texture primitives; this
 // module owns device creation & command submission and re-exports geometry types.
 
+import { submittedDepth } from './surfacePipelineDepth'
 import type { BackdropBlurEngine } from './backdropBlur'
 import type { GpuTimestampTimer } from './gpuTiming'
 import { isFallbackGpuAdapter } from '../primitives/surface/surfaceSupport'
@@ -19,6 +20,7 @@ import {
   GPU_TEXTURE_USAGE,
   type CachedPipelines,
   type GpuDrawItem,
+  type GpuPassReceipt,
   type GpuFrameContext,
   type GpuRenderer,
 } from './gpuGeometry'
@@ -77,12 +79,12 @@ function encodeDrawItem(
   item: GpuDrawItem,
   dynamicOffset: number,
   backdropBindGroup: GPUBindGroup | null,
-): number {
-  if (!item.view || item.geometry.indexCount <= 0) return 0
+): GpuPassReceipt | null {
+  if (!item.view || item.geometry.indexCount < 3) return null
   const pipe = item.material.pipelineFor(item.colorWrite)
-  if (!pipe) return 0
+  if (!pipe) return null
   const bg = item.material.ensureBindGroup(item.view, item.sampler)
-  if (!bg) return 0
+  if (!bg) return null
   pass.setPipeline(pipe)
   if (item.material.usesDynamicFrameOffset) {
     pass.setBindGroup(0, bg, [dynamicOffset])
@@ -114,7 +116,7 @@ function encodeDrawItem(
   }
   pass.setIndexBuffer(item.geometry.indexBuffer, 'uint32')
   pass.drawIndexed(item.geometry.indexCount)
-  return Math.floor(item.geometry.indexCount / 3)
+  return { colorWritten: item.colorWrite, triangles: Math.floor(item.geometry.indexCount / 3), depth: submittedDepth(pipe) }
 }
 
 function createFrameRing(device: GPUDevice) {
@@ -453,13 +455,13 @@ export async function createGpuRenderer(
       })
 
       let draws = 0
-      const receipts: { readonly item: GpuDrawItem; readonly triangles: number }[] = []
+      const receipts: { readonly item: GpuDrawItem; readonly receipt: GpuPassReceipt }[] = []
       for (const idx of baseIndices) {
         const item = items[idx]!
-        const triangles = encodeDrawItem(pass, item, idx * frameRing.stride, null)
-        if (triangles > 0) {
+        const receipt = encodeDrawItem(pass, item, idx * frameRing.stride, null)
+        if (receipt) {
           draws++
-          receipts.push({ item, triangles })
+          receipts.push({ item, receipt })
         }
       }
       pass.end()
@@ -487,10 +489,10 @@ export async function createGpuRenderer(
         })
         for (const idx of backdropIndices) {
           const item = items[idx]!
-          const triangles = encodeDrawItem(pass2, item, idx * frameRing.stride, backdropBg)
-          if (triangles > 0) {
+          const receipt = encodeDrawItem(pass2, item, idx * frameRing.stride, backdropBg)
+          if (receipt) {
             draws++
-            receipts.push({ item, triangles })
+            receipts.push({ item, receipt })
           }
         }
         pass2.end()
@@ -502,7 +504,7 @@ export async function createGpuRenderer(
       popDevScope(device, pushValidationError)
 
       for (const r of receipts) {
-        r.item.onPassComplete?.({ colorWritten: r.item.colorWrite, triangles: r.triangles })
+        r.item.onPassComplete?.(r.receipt)
       }
       return draws
     },
