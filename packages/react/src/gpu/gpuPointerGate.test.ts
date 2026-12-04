@@ -14,7 +14,9 @@ import {
   type CaptureEngine,
 } from '@munari/core'
 import { getOrCreateGpuHost, hostInternals, type RegisteredSurface } from './host'
-import { installPointerGate } from './gpuPointerGate'
+import { installPointerGate, surfaceDrawOrderFor } from './gpuPointerGate'
+import { stubRenderer } from './gpuTestDoubles'
+import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZeroToOne } from './math'
 import {
   registerPointerLifecycleBridge,
   reparentLiveDom,
@@ -63,6 +65,15 @@ function makeTestSurface(
     tick: () => null,
     ...overrides,
   }
+}
+
+const nativeCapture: CaptureEngine = {
+  name: 'html-in-canvas',
+  native: true,
+  honorsSurfaceLive: true,
+  available: () => true,
+  refusal: 'unused',
+  createSource: () => { throw new Error('unused') },
 }
 
 describe('WebGPU pointer gate & reparent handoff', () => {
@@ -230,18 +241,173 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     }
   })
 
-  it('rides the native rig for planar pointerRoute="auto" surfaces and falls back to relay when deformed', () => {
-    const engine: CaptureEngine = {
-      name: 'snapdom',
-      native: true,
-      honorsSurfaceLive: true,
-      available: () => true,
-      refusal: 'unused',
-      createSource: () => {
-        throw new Error('unused')
-      },
+  it('relays hover to the last drawn surface on a shared tilted plane and respects real depth and pass-through', () => {
+    const host = getOrCreateGpuHost('gpu-pointer-gate-stacked-planes')
+    const { renderer } = stubRenderer()
+    const drawOrder = surfaceDrawOrderFor(renderer)
+    host.renderer = renderer
+    const canvas = document.createElement('canvas')
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300)
+    host.canvas = canvas
+    const { viewport } = host
+    const cameraZ = viewport.cameraZ
+    mat4PerspectiveZeroToOne(42, 4 / 3, 1, cameraZ * 3, viewport.proj)
+    mat4FromPositionEulerScale(0, 0, -cameraZ, 0, 0, 0, 1, 1, 1, viewport.view)
+    mat4Multiply(viewport.proj, viewport.view, viewport.viewProj)
+    mat4Invert(viewport.viewProj, viewport.invViewProj)
+    document.body.append(canvas)
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(canvas)
+
+    const createSurface = (id: string, x: number) => {
+      const root = document.createElement('div')
+      const button = document.createElement('button')
+      root.append(button)
+      document.body.append(root)
+      root.getBoundingClientRect = button.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+      const world = new Float32Array(16)
+      const inverse = new Float32Array(16)
+      const tilt = 0.35
+      const pose = (z: number, alongPlaneY = 0) => {
+        mat4FromPositionEulerScale(
+          x, alongPlaneY * Math.cos(tilt), z + alongPlaneY * Math.sin(tilt), tilt, 0, 0, 1, 1, 1, world,
+        )
+        mat4Invert(world, inverse)
+      }
+      pose(0)
+      type PointerEvents = ReturnType<RegisteredSurface['pointerEvents']>
+      let pointerEvents: PointerEvents = 'geometry'
+      const unregister = host.registerSurface(makeTestSurface({
+        id,
+        element: () => root,
+        pointerEvents: () => pointerEvents,
+        worldMat: () => world,
+        invWorldMat: () => inverse,
+      }))
+      return {
+        root, button, pose, unregister,
+        setPointerEvents: (value: PointerEvents) => { pointerEvents = value },
+      }
     }
-    setCaptureEngine(engine)
+
+    const front = createSurface('front', 16)
+    const rear = createSurface('rear', -8)
+    const gate = installPointerGate(host, canvas, 'surfaces')
+    const prepareDraw = (...ids: string[]) => {
+      const pendingOrder = drawOrder.begin()
+      for (const id of ids) pendingOrder.set(id, pendingOrder.size)
+    }
+    const draw = (...ids: string[]) => {
+      prepareDraw(...ids)
+      drawOrder.commit()
+    }
+    const hover = () => {
+      const move = new PointerEvent('pointermove', { clientX: 200, clientY: 150, pointerId: 1, pointerType: 'mouse' })
+      Object.defineProperty(move, 'isTrusted', { value: true })
+      document.dispatchEvent(move)
+      return [front.button, rear.button].map((button) => button.hasAttribute(HOVER_ATTR))
+    }
+    try {
+      draw('front', 'rear')
+      expect(hover()).toEqual([false, true])
+      draw('rear', 'front')
+      expect(hover()).toEqual([true, false])
+      prepareDraw('front', 'rear')
+      expect(hover()).toEqual([true, false])
+      rear.pose(0, 43.3)
+      draw('rear', 'front')
+      expect(hover()).toEqual([true, false])
+      rear.pose(0.125, 43.3)
+      draw('rear', 'front')
+      expect(hover()).toEqual([false, true])
+      rear.pose(0)
+      front.setPointerEvents('content')
+      front.root.style.pointerEvents = 'none'
+      front.button.style.pointerEvents = 'none'
+      draw('rear', 'front')
+      expect(hover()).toEqual([false, true])
+      front.setPointerEvents('none')
+      expect(hover()).toEqual([false, true])
+      front.setPointerEvents('geometry')
+      front.root.style.pointerEvents = ''
+      front.button.style.pointerEvents = ''
+      draw('rear')
+      expect(hover()).toEqual([false, true])
+    } finally {
+      front.unregister()
+      rear.unregister()
+      gate.dispose()
+      host.canvas = null
+      host.renderer = null
+    }
+  })
+
+  it('relays the first press aimed at a covered native host and keeps it through release', () => {
+    setCaptureEngine(nativeCapture)
+    const host = getOrCreateGpuHost('gpu-pointer-gate-native-first-press')
+    const { renderer } = stubRenderer()
+    host.renderer = renderer
+    host.viewport.width = 800
+    host.viewport.height = 600
+    host.viewport.proj.set([1 / 400, 0, 0, 0, 0, 1 / 300, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1])
+    const canvas = document.createElement('canvas')
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+    host.canvas = canvas
+    document.body.append(canvas)
+
+    const clicks: string[] = []
+    const registerButton = (id: string) => {
+      const sourceHost = document.createElement('div')
+      const root = document.createElement('div')
+      const button = document.createElement('button')
+      button.getBoundingClientRect = root.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+      root.append(button)
+      sourceHost.append(root)
+      document.body.append(sourceHost)
+      button.addEventListener('click', () => clicks.push(id))
+      const unregister = host.registerSurface(makeTestSurface({
+        id, sourceHost: () => sourceHost, element: () => root, pointerRoute: () => 'auto',
+      }))
+      return { button, sourceHost, unregister }
+    }
+
+    const top = registerButton('top')
+    const covered = registerButton('covered')
+    const drawOrder = surfaceDrawOrderFor(renderer)
+    const pending = drawOrder.begin()
+    pending.set('covered', 0)
+    pending.set('top', 1)
+    drawOrder.commit()
+    const gate = installPointerGate(host, canvas, 'surfaces')
+    const event = (type: string, buttons: number) => {
+      const sample = new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerType: 'touch', clientX: 400, clientY: 300, button: 0, buttons,
+        pointerId: 1, isPrimary: true,
+      })
+      Object.defineProperty(sample, 'isTrusted', { value: true })
+      return sample
+    }
+
+    try {
+      gate.syncHover()
+      expect(top.sourceHost.style.transform).toContain('matrix3d(')
+      expect(covered.sourceHost.style.transform).toContain('matrix3d(')
+      expect(covered.button.dispatchEvent(event('pointerdown', 1))).toBe(false)
+      gate.syncHover()
+      expect(top.sourceHost.style.transform).toBe('')
+      expect(covered.button.dispatchEvent(event('pointerup', 0))).toBe(false)
+      expect(covered.button.dispatchEvent(event('click', 0))).toBe(false)
+      expect(clicks).toEqual(['top'])
+    } finally {
+      top.unregister()
+      covered.unregister()
+      gate.dispose()
+      host.canvas = null
+      host.renderer = null
+    }
+  })
+
+  it('rides the native rig for planar pointerRoute="auto" surfaces and falls back to relay when deformed', () => {
+    setCaptureEngine(nativeCapture)
 
     const host = getOrCreateGpuHost('gpu-native-route-test')
     host.viewport.width = 800

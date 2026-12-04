@@ -53,11 +53,13 @@ under the same high-coverage glyph pixels using a transparent label and a
 black/white glyph mask. An unstable repeated background invalidates the sample.
 
 The overlapping button and waveform normally occupy the same scene depth.
-The overlap diagnostic clicks three points at four widths on the native
-page, in the coplanar scene, and with the button raised by two scene units.
-It records the actual element that received each relayed event. Pass
-`--raised` to the desktop driver to exercise that separate depth control.
-The diagnostic saves all cases before exiting nonzero if any click misses.
+The overlap diagnostic makes both regions actionable. At each of four widths,
+it clicks three points inside the overlapping button and one point on the
+exposed waveform. Each click must activate only its intended control. It
+checks the native page, both registration orders for coplanar glass, and glass
+raised by two scene units. It verifies the capture engine and saves the event
+traces before exiting nonzero if either control receives the wrong click.
+Pass `--raised` to the desktop driver to exercise the raised layout there.
 The interactive fixture uses light ink for the glass button over the dark
 waveform. Both ink choices remain measurable in the contrast diagnostic.
 

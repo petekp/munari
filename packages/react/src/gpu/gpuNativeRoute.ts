@@ -41,6 +41,7 @@ export interface GpuNativeRouteDuties {
 export interface GpuNativeRouteManager {
   readonly stepAll: () => void
   readonly relays: (surface: RegisteredSurface) => boolean
+  readonly relayCoveredPress: (target: EventTarget | null, surface: RegisteredSurface) => boolean
   readonly dispose: () => void
 }
 
@@ -87,6 +88,12 @@ export function createGpuNativeRouteManager(
     slot.hostEl = null
     slot.rootEl = null
     slot.route = 'page'
+  }
+
+  const parkForRelay = (slot: NativeRouteSlot | undefined) => {
+    if (slot?.route !== 'native') return
+    slot.rig?.park()
+    slot.route = 'relay'
   }
 
   const ensureRig = (slot: NativeRouteSlot, hostEl: HTMLElement, rootEl: HTMLElement): NativePointerRig => {
@@ -163,6 +170,18 @@ export function createGpuNativeRouteManager(
     relays(surface) {
       const slot = slots.get(surface.id)
       return slot ? pointerRouteDuties(slot.route).relays : true
+    },
+    relayCoveredPress(target, surface) {
+      if (!(target instanceof Node)) return false
+      const winner = slots.get(surface.id)
+      for (const slot of slots.values()) {
+        if (slot.route !== 'native' || !slot.hostEl?.contains(target)) continue
+        if (slot === winner) return false
+        parkForRelay(slot)
+        parkForRelay(winner)
+        return true
+      }
+      return false
     },
     dispose() {
       for (const slot of slots.values()) teardownSlot(slot)

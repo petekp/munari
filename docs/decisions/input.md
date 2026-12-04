@@ -10,6 +10,10 @@ Rules for routing pointer input to the presenter the user sees, and for keeping 
 
 Each flip sends edge events. The side that loses cancels its relayed press and clears its hover twins. The side that gains forwards one buttonless move at the last trusted pointer position, and `bridgeHover` keeps hover on the page copy until a trusted contact resumes it. A press that straddles a flip ends at the edge. On any frame where the position attribute's version changes while the canvas hears, the presenter replays the last pointer position, so routing follows moving geometry. `gate:lifting-pointer` and `gate:fisheye-pointer` check this in Chrome.
 
+On `/gpu`, the nearest eligible Surface takes the pointer. The pointer gate derives depth from the world-space plane where available. Distances also tie if their projected depth rounds to the same value in both representations allowed by [WebGPU's `depth24plus`](https://www.w3.org/TR/webgpu/#dom-gputextureformat-depth24plus). This covers a shared tilt whose model matrices round differently. On a tie, the last color draw in the submitted frame wins. Hit masks and pointer policies apply before comparing depth.
+
+Native route eligibility uses the same winner. Chrome can aim the first press at a lifted native host before the pointer is sampled there. If that host belongs to a covered Surface, Munari parks it and relays the gesture to the winner through release or cancellation. The relay can focus a text input. Native caret placement and actions that require trusted input depend on Chrome aiming the press at the winner's lifted host. The [shared-light overlap diagnostic](../../instruments/shared-light-layout/README.md) checks two actionable surfaces in both registration orders and both capture engines.
+
 <a id="35"></a>
 
 ## #35 — Bend a Surface by moving vertices, never in the vertex shader

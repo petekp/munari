@@ -13,6 +13,7 @@ import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZe
 import { computeScrollWindow, type CanvasScrollState } from './scrollWindow'
 import { hostInternals, type GpuHost, type SurfaceFrame } from './host'
 import { FRAME_KEY_BRIGHTNESS, resolveFrameContext } from './gpuGeometry'
+import { surfaceDrawOrderFor } from './gpuPointerGate'
 import type { GpuRenderer } from './webgpu'
 
 export { selectSurfaceMaterial } from './surfaceMaterialSlot'
@@ -81,8 +82,9 @@ export function drawSurfaceFrame(
   host: GpuHost, renderer: GpuRenderer, dtMs: number, frameTail: Float32Array<ArrayBuffer>,
 ): boolean {
   const internal = hostInternals.get(host)
+  const drawOrder = surfaceDrawOrderFor(renderer)
   const frame: SurfaceFrame = {
-    dtMs, elapsedMs: host.elapsedMs, viewport: host.viewport, items: [], usesViewport: false, usesKeyLight: false,
+    dtMs, elapsedMs: host.elapsedMs, viewport: host.viewport, items: [], surfaceDrawOrder: drawOrder.begin(), usesViewport: false, usesKeyLight: false,
   }
   if (internal) {
     const surfaces = [...internal.surfaces.values()]
@@ -91,6 +93,7 @@ export function drawSurfaceFrame(
   }
   const uniforms = resolveFrameContext(frame.viewport, host.lighting, frame.elapsedMs, dtMs, frameTail)
   renderer.render(frame.items, uniforms)
+  drawOrder.commit()
   return frame.usesViewport || (frame.usesKeyLight && uniforms.tail[FRAME_KEY_BRIGHTNESS] !== 0)
 }
 export { clearCaptureHover, enterCaptureHover, installPointerGate, leaveCaptureToPage } from './gpuPointerGate'

@@ -36,6 +36,7 @@ export interface SurfaceFrame {
   readonly elapsedMs: number
   readonly viewport: ViewportState
   readonly items: GpuDrawItem[]
+  readonly surfaceDrawOrder: Map<string, number>
   usesViewport: boolean
   usesKeyLight: boolean
 }

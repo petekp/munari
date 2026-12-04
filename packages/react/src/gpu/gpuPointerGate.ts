@@ -28,9 +28,10 @@ import {
   trackWheel,
   type ForwardPointerSample,
 } from '@munari/core'
-import { rayFromNdc, raycastIndexedMesh, type RayHit } from './math'
+import { rayFromNdc, raycastIndexedMesh, transformPoint, type Mat4, type Ray, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
+import type { GpuGeometry, GpuRenderer } from './gpuGeometry'
 
 interface SurfaceHitResult {
   readonly surface: RegisteredSurface
@@ -40,6 +41,39 @@ interface SurfaceHitResult {
 export interface GpuPointerGateHandle {
   readonly dispose: () => void
   readonly syncHover: () => void
+}
+
+interface SurfaceDrawOrder {
+  readonly submitted: ReadonlyMap<string, number> | null
+  begin(): Map<string, number>
+  commit(): void
+}
+
+const rendererDrawOrders = new WeakMap<GpuRenderer, SurfaceDrawOrder>()
+
+export function surfaceDrawOrderFor(renderer: GpuRenderer): SurfaceDrawOrder {
+  const existing = rendererDrawOrders.get(renderer)
+  if (existing) return existing
+  let submitted: Map<string, number> | null = null
+  let pending = new Map<string, number>()
+  const order: SurfaceDrawOrder = {
+    get submitted() { return submitted },
+    begin() {
+      pending.clear()
+      return pending
+    },
+    commit() {
+      const previous = submitted
+      submitted = pending
+      pending = previous ?? new Map()
+    },
+  }
+  rendererDrawOrders.set(renderer, order)
+  return order
+}
+
+function submittedSurfaceDrawOrder(renderer: GpuRenderer | null) {
+  return renderer ? rendererDrawOrders.get(renderer)?.submitted : null
 }
 
 export function enterCaptureHover(liveNode: HTMLElement): void {
@@ -82,39 +116,84 @@ export function hitPassesSurfaceMask(surface: RegisteredSurface, hit: RayHit): b
   return true
 }
 
-function raycastSurfaces(
-  host: GpuHost,
-  clientX: number,
-  clientY: number,
-  shouldInclude?: (surface: RegisteredSurface) => boolean,
-): SurfaceHitResult | null {
-  const canvas = host.canvas
-  const internal = hostInternals.get(host)
-  if (!canvas || !internal) return null
-  const rect = canvas.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0) return null
+function scenePointerRay(host: GpuHost, clientX: number, clientY: number) {
+  const rect = host.canvas?.getBoundingClientRect()
+  if (!rect || rect.width <= 0 || rect.height <= 0) return null
   if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
     return null
   }
   const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1
   const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1)
-  const ray = rayFromNdc({
+  return rayFromNdc({
     ndcX,
     ndcY,
     camPos: [0, 0, host.viewport.cameraZ],
     invViewProj: host.viewport.invViewProj,
   })
+}
 
+function rayDistanceToPlane(ray: Ray, model: Mat4, localZ: number): number | null {
+  const xx = model[0] ?? 0, xy = model[1] ?? 0, xz = model[2] ?? 0
+  const yx = model[4] ?? 0, yy = model[5] ?? 0, yz = model[6] ?? 0
+  const normalX = xy * yz - xz * yy
+  const normalY = xz * yx - xx * yz
+  const normalZ = xx * yy - xy * yx
+  const scale = Math.max(Math.abs(normalX), Math.abs(normalY), Math.abs(normalZ))
+  if (scale === 0) return null
+  const nx = normalX / scale, ny = normalY / scale, nz = normalZ / scale
+  const alongRay = nx * ray.dir[0] + ny * ray.dir[1] + nz * ray.dir[2]
+  if (alongRay === 0) return null
+  const [x, y, z] = transformPoint(model, 0, 0, localZ)
+  const planeOffset = nx * x + ny * y + nz * z
+  const eyeOffset = nx * ray.origin[0] + ny * ray.origin[1] + nz * ray.origin[2]
+  const distance = (planeOffset - eyeOffset) / alongRay
+  return distance > 0 ? distance : null
+}
+
+function surfaceRayDistance(
+  ray: Ray, surface: RegisteredSurface, geometry: GpuGeometry, model: Mat4, hit: RayHit,
+): number {
+  if (geometry.bounds.minZ !== geometry.bounds.maxZ || surface.deformed()) return hit.distance
+  // Coplanar triangles can reconstruct different distances through separate inverse matrices.
+  return rayDistanceToPlane(ray, model, geometry.bounds.minZ) ?? hit.distance
+}
+
+function projectedDepth(viewProj: Mat4, ray: Ray, distance: number): number {
+  const z = ray.origin[2] + ray.dir[2] * distance
+  const clipZ = (viewProj[10] ?? 0) * z + (viewProj[14] ?? 0)
+  const clipW = (viewProj[11] ?? 0) * z + (viewProj[15] ?? 1)
+  return clipZ / clipW
+}
+
+const MAX_DEPTH_24 = 0xffffff
+
+function sameRenderedDepth(viewProj: Mat4, ray: Ray, a: number, b: number): boolean {
+  const first = projectedDepth(viewProj, ray, a)
+  const second = projectedDepth(viewProj, ray, b)
+  // depth24plus allows either normalized 24-bit or 32-bit float storage.
+  return Math.fround(first) === Math.fround(second)
+    && Math.round(first * MAX_DEPTH_24) === Math.round(second * MAX_DEPTH_24)
+}
+
+function raycastSurfaces(host: GpuHost, clientX: number, clientY: number): SurfaceHitResult | null {
+  const internal = hostInternals.get(host)
+  const ray = scenePointerRay(host, clientX, clientY)
+  if (!internal || !ray) return null
+  const drawOrder = submittedSurfaceDrawOrder(host.renderer)
   let best: SurfaceHitResult | null = null
+  let bestDistance = Infinity
+  let bestDrawIndex = -1
   for (const surface of internal.surfaces.values()) {
     if (!surface.hears() || surface.pointerEvents() === 'none') continue
-    if (shouldInclude && !shouldInclude(surface)) continue
+    const drawIndex = drawOrder?.get(surface.id) ?? -1
+    if (drawOrder && drawIndex < 0) continue
     const geo = surface.geometry()
     if (!geo) continue
+    const worldMat = surface.worldMat()
     const hit = raycastIndexedMesh(
       ray.origin,
       ray.dir,
-      surface.worldMat(),
+      worldMat,
       surface.invWorldMat(),
       geo.positions,
       geo.uvs,
@@ -122,8 +201,15 @@ function raycastSurfaces(
       geo.bounds,
     )
     if (!hit || !hitPassesSurfaceMask(surface, hit)) continue
-    if (!best || hit.distance < best.hit.distance) {
+    const distance = drawOrder ? surfaceRayDistance(ray, surface, geo, worldMat, hit) : hit.distance
+    const sameDepth = distance === bestDistance || (
+      bestDrawIndex >= 0 && sameRenderedDepth(host.viewport.viewProj, ray, distance, bestDistance)
+    )
+    const wins = sameDepth ? drawIndex > bestDrawIndex : distance < bestDistance
+    if (wins) {
       best = { surface, hit }
+      bestDistance = distance
+      bestDrawIndex = drawIndex
     }
   }
   return best
@@ -225,8 +311,8 @@ export function installPointerGate(
       const place = lastPointerPlace()
       const el = surface.element()
       if (!place || place.sample.buttons !== 0 || !el) return
-      const hitResult = raycastSurfaces(host, place.x, place.y, (s) => s === surface)
-      if (!hitResult || !canvasIsTopmostAt(canvas, place.x, place.y)) return
+      const hitResult = raycastSurfaces(host, place.x, place.y)
+      if (hitResult?.surface !== surface || !canvasIsTopmostAt(canvas, place.x, place.y)) return
       setSolid(true)
       hovered = surface
       lastHover = { surface, u: hitResult.hit.u, v: hitResult.hit.v }
@@ -239,13 +325,17 @@ export function installPointerGate(
       if (pageNode && place && place.sample.buttons === 0) bridgeHover(pageNode, place.x, place.y)
     },
     isUnobstructed(surface) {
+      for (const claimed of claims.values()) if (claimed === surface) return false
       const place = lastPointerPlace()
       if (!place) return true
       const best = raycastSurfaces(host, place.x, place.y)
       return !best || best.surface === surface
     },
   })
-  const canRelay = (surface: RegisteredSurface) => nativeRoutes.relays(surface)
+  const relayHit = (x: number, y: number) => {
+    const result = raycastSurfaces(host, x, y)
+    return result && nativeRoutes.relays(result.surface) ? result : null
+  }
 
   const isSameHoverHit = (topmostHit: SurfaceHitResult | null): boolean =>
     Boolean(
@@ -289,7 +379,7 @@ export function installPointerGate(
   const onMove = (e: PointerEvent) => {
     if (!e.isTrusted) return
     const claimed = claims.get(e.pointerId)
-    const hitResult = raycastSurfaces(host, e.clientX, e.clientY, canRelay)
+    const hitResult = relayHit(e.clientX, e.clientY)
     if (claimed) {
       setSolid(true)
       if (hitResult && hitResult.surface === claimed) {
@@ -314,15 +404,23 @@ export function installPointerGate(
       applyHoverHit(null, place.sample, false)
       return
     }
-    const hitResult = raycastSurfaces(host, place.x, place.y, canRelay)
+    const hitResult = relayHit(place.x, place.y)
     const topmostHit = hitResult && canvasIsTopmostAt(canvas, place.x, place.y) ? hitResult : null
     applyHoverHit(topmostHit, place.sample, false)
   }
 
   const onDown = (e: PointerEvent) => {
     if (!e.isTrusted) return
-    const hitResult = raycastSurfaces(host, e.clientX, e.clientY, canRelay)
-    if (!hitResult || !canvasIsTopmostAt(canvas, e.clientX, e.clientY)) return
+    const hitResult = raycastSurfaces(host, e.clientX, e.clientY)
+    if (!hitResult) return
+    const coveredNativeTarget = nativeRoutes.relayCoveredPress(e.target, hitResult.surface)
+    const hearsRelay = coveredNativeTarget || (
+      nativeRoutes.relays(hitResult.surface) && canvasIsTopmostAt(canvas, e.clientX, e.clientY)
+    )
+    if (!hearsRelay) return
+    if (coveredNativeTarget && e.target instanceof Element && e.target.hasPointerCapture(e.pointerId)) {
+      e.target.releasePointerCapture(e.pointerId)
+    }
     claims.set(e.pointerId, hitResult.surface)
     setSolid(true)
     suppressedClick = { x: e.clientX, y: e.clientY, until: performance.now() + 1000 }
@@ -339,7 +437,7 @@ export function installPointerGate(
     if (!claimed) return
     claims.delete(e.pointerId)
     const kind = e.type === 'pointercancel' ? 'cancel' : 'up'
-    const hitResult = raycastSurfaces(host, e.clientX, e.clientY, canRelay)
+    const hitResult = relayHit(e.clientX, e.clientY)
     const el = claimed.element()
     if (el && hitResult && hitResult.surface === claimed) {
       forwardPointer(el, hitResult.hit.u, hitResult.hit.v, kind, pointerSampleOf(e))
@@ -372,7 +470,7 @@ export function installPointerGate(
 
   const onWheel = (e: WheelEvent) => {
     if (!e.isTrusted) return
-    const hitResult = raycastSurfaces(host, e.clientX, e.clientY, canRelay)
+    const hitResult = relayHit(e.clientX, e.clientY)
     const el = hitResult?.surface.element()
     if (!hitResult || !el || !canvasIsTopmostAt(canvas, e.clientX, e.clientY)) return
     const r = el.getBoundingClientRect()

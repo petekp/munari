@@ -21,6 +21,9 @@ export interface Session {
   renderer: GpuRenderer | null
   lost: string[]
   marks: number
+  previews: number
+  checkOverlap: boolean
+  registerGlassFirst: boolean
   raisedAction: boolean
   live: Map<string, HTMLDivElement>
   inspector: { settings: ReactNode; recorder: ReactNode }
@@ -104,6 +107,19 @@ function Workspace({ session }: { session: Session }) {
     session.marks++
     setMarked((value) => !value)
   }
+  const markAction = (
+    <div className="mc-float">
+      {part(
+        'mark',
+        session.mode === 'glass' ? 'glass-frosted' : 'ceramic-celadon',
+        'mark',
+        <button type="button" className="mc-button" aria-pressed={marked} onClick={mark}>
+          <span className={'mc-dot' + (marked ? ' on' : '')} aria-hidden="true" />
+          {marked ? 'Marked' : 'Mark take'}
+        </button>,
+      )}
+    </div>
+  )
   return (
     <div className="studio">
       <header className="studio-header">
@@ -151,7 +167,8 @@ function Workspace({ session }: { session: Session }) {
         </section>
         <section className="column">
           <h2>{view === 'Edit' ? 'Take editor' : 'Take review'}</h2>
-          <div className="mc-wave-box">
+          <div className="mc-wave-box" data-check-overlap={session.checkOverlap || undefined}>
+            {session.registerGlassFirst && markAction}
             {part(
               'waveform',
               'polymer-charcoal',
@@ -169,19 +186,17 @@ function Workspace({ session }: { session: Session }) {
                     />
                   ))}
                 </div>
+                {session.checkOverlap && (
+                  <button
+                    type="button"
+                    className="mc-preview"
+                    aria-label="Preview waveform"
+                    onClick={() => { session.previews++ }}
+                  />
+                )}
               </>,
             )}
-            <div className="mc-float">
-              {part(
-                'mark',
-                session.mode === 'glass' ? 'glass-frosted' : 'ceramic-celadon',
-                'mark',
-                <button type="button" className="mc-button" aria-pressed={marked} onClick={mark}>
-                  <span className={'mc-dot' + (marked ? ' on' : '')} aria-hidden="true" />
-                  {marked ? 'Marked' : 'Mark take'}
-                </button>,
-              )}
-            </div>
+            {!session.registerGlassFirst && markAction}
           </div>
           <div className="metrics">
             {readouts.map(([name, label, value, preset]) =>
@@ -248,6 +263,7 @@ export function createWorkspace(container: HTMLElement, inspector: Session['insp
   })
   let mount = 0
   function show(mode: Mode) {
+    const params = new URLSearchParams(location.search)
     const session: Session = {
       id: 'field-studio-' + ++mount,
       mode,
@@ -257,7 +273,10 @@ export function createWorkspace(container: HTMLElement, inspector: Session['insp
       renderer: null,
       lost: [],
       marks: 0,
-      raisedAction: new URLSearchParams(location.search).get('overlap') === 'raised',
+      previews: 0,
+      checkOverlap: params.get('check') === 'overlap',
+      registerGlassFirst: params.get('check') === 'overlap' && params.get('register') === 'glass-first',
+      raisedAction: params.get('overlap') === 'raised',
       live: new Map(),
       inspector,
     }

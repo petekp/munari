@@ -211,6 +211,7 @@ function diagnostics(session) {
     host: getGpuHostStats(session.id),
     sources: paintStats(),
     marks: session.marks,
+    previews: session.previews,
     accepted: [...session.accepted],
     lost: session.lost,
     errors: session.renderer?.validationErrors ?? [],

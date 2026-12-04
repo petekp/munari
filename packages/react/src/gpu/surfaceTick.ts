@@ -234,6 +234,8 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial, tex
 
 function recordPassEvidence<T>(tick: SurfaceTick<T>, tex: GpuSurfaceTexture, receipt: GpuPassReceipt): void {
   if (!tex.uploaded() || !surfaceEpochCurrent(tick.identityRef.current, tick.acquiredEpoch)) return
+  const drawOrder = tick.frame.surfaceDrawOrder
+  if (receipt.colorWritten && receipt.triangles > 0) drawOrder.set(tick.surfaceId, drawOrder.size)
   const route = presentationRoute(
     { defaultFramebuffer: true, colorWrite: receipt.colorWritten, depthWrite: false, stencilWrite: false, drawable: receipt.triangles > 0 },
     true,
