@@ -85,13 +85,10 @@ export function SurfaceCanvas({
   onLostRef.current = onRendererLost
 
   useEffect(() => {
-    if (lighting === 'studio' || lighting === 'none' || !lighting.key || !isSurfaceLight(lighting.key)) {
-      host.invalidate()
-      return
-    }
-    const detach = attachSurfaceLight(lighting.key, () => host.invalidate())
     host.invalidate()
-    return detach
+    if (lighting === 'studio' || lighting === 'none' || !lighting.key || !isSurfaceLight(lighting.key)) return
+    const internal = hostInternals.get(host)
+    return attachSurfaceLight(lighting.key, () => internal?.engine?.invalidateForKeyLight(host))
   }, [host, lighting])
 
   useIsoLayoutEffect(() => {

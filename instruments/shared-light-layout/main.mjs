@@ -131,6 +131,7 @@ async function timeSweep(mode, block) {
   while (last - first < 1600) {
     const u = (last - first) / 1600
     point(0.5 - 0.37 * Math.cos(u * 2 * Math.PI), 0.52 - 0.33 * Math.sin(u * 2 * Math.PI))
+    if (mode === 'unlit') requestGpuFrame(session.id)
     const now = await frame()
     intervals.push(now - last)
     last = now
@@ -167,10 +168,8 @@ async function timeSweep(mode, block) {
 }
 async function snapshot(session, x, y) {
   return readLayout(session, () => {
-    const before = studio.key.get()
     point(x, y)
-    const after = studio.key.get()
-    if (before.x === after.x && before.y === after.y) requestGpuFrame(session.id)
+    requestGpuFrame(session.id)
   })
 }
 async function positions(session) {
@@ -431,6 +430,7 @@ window.layoutTest = {
     }
   },
   setLight: point,
+  requestFrame: () => requestGpuFrame(current.id),
 }
 async function runScrollLightCheck() {
   say('checking-scroll', 'Checking the light during a short scroll. Leave the list still for a moment.')

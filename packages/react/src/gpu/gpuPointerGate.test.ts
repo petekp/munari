@@ -53,6 +53,7 @@ function makeTestSurface(
     exclusive: () => true,
     deformed: () => false,
     hears: () => true,
+    observesKeyLight: () => false,
     sourceHost: () => null,
     captureRoot: overrides.element,
     pageEl: () => null,

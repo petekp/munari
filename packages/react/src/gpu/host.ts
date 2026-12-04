@@ -48,6 +48,7 @@ export interface RegisteredSurface {
   readonly exclusive: () => boolean
   readonly deformed: () => boolean
   readonly hears: () => boolean
+  readonly observesKeyLight: () => boolean
   readonly element: () => HTMLElement | null
   readonly sourceHost: () => HTMLElement | null
   readonly captureRoot: () => HTMLElement

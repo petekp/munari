@@ -236,6 +236,7 @@ export function Surface<TUniforms = Record<string, never>>({
       exclusive: () => propsRef.current.exclusive,
       deformed: () => deformedRef.current || Boolean(g.materialSlot?.material.deformsVertices),
       hears: () => crossingDraws(crossingRef.current.phase).gl && !pageHeldRef.current,
+      observesKeyLight: () => captureEngineRef.current?.observesKeyLight(g, propsRef.current) ?? true,
       element: () => propsRef.current.liveRoot ?? cr,
       sourceHost: () => sourceRef.current?.host ?? null,
       captureRoot: () => cr,

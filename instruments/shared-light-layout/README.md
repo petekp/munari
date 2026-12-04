@@ -28,7 +28,9 @@ confirms the server received the record.
 The timing run rotates three orders of captured unlit HTML, mixed opaque
 finishes, and the same layout with the overlapping ceramic button replaced
 by frosted glass. Each warm sweep uses the same light path and performs no
-pixel reads. The probe records page callback intervals, actual draws, source
+pixel reads. The unlit reference explicitly requests its draws so it measures
+rendering the same captures while the other arms measure rendering finishes.
+The probe records page callback intervals, actual draws, source
 paint counters and WebGPU copies with an HTML canvas source. It reads the
 renderer’s existing timestamp query results where supported. The GPU interval
 includes intervening backdrop work for glass. It excludes CPU work, texture

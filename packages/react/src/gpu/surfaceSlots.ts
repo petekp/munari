@@ -26,6 +26,15 @@ type SlotInputs<TUniforms> = MaterialInputs<TUniforms> & Pick<SurfaceProps<TUnif
   readonly shadowMod: ShadowModule | null
 }
 
+export function observesKeyLight<T>(
+  state: SurfaceGpuState<T>,
+  props: MaterialInputs<T> & Pick<SurfaceProps<T>, 'shadow' | 'onFrame'>,
+): boolean {
+  if (props.onFrame || props.finish || props.shadow || props.materialFactory || props.materialProp || state.shadow) return true
+  const presented = state.uploadedMaterial?.shown.kind ?? 'unlit'
+  return presented !== 'unlit' || state.materialSlot?.shown.kind !== 'unlit'
+}
+
 interface SurfaceSlotStart<TUniforms> extends SlotEnvironment<TUniforms> {
   readonly props: SlotInputs<TUniforms>
   readonly inScene: boolean

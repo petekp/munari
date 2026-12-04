@@ -20,7 +20,18 @@ export { selectSurfaceMaterial } from './surfaceMaterialSlot'
 export { createProximityTracker } from './proximity'
 export { exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
-export { clearSurfaceGpuSlots, needsSurfaceWorkClaim, startSurfaceSlots, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
+export { clearSurfaceGpuSlots, needsSurfaceWorkClaim, observesKeyLight, startSurfaceSlots, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
+
+export function invalidateForKeyLight(host: GpuHost): void {
+  const internal = hostInternals.get(host)
+  if (!internal) return
+  for (const surface of internal.surfaces.values()) {
+    if (surface.observesKeyLight()) {
+      host.invalidate()
+      return
+    }
+  }
+}
 
 export function syncScrollViewport(params: {
   readonly hostEl: HTMLElement

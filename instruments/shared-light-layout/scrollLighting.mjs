@@ -43,7 +43,10 @@ async function capture(page) {
 }
 
 async function freshDraw(page) {
-  await page.evaluate(() => window.layoutTest.setLight(0.18, 0.22))
+  await page.evaluate(() => {
+    window.layoutTest.setLight(0.18, 0.22)
+    window.layoutTest.requestFrame()
+  })
   await settled(page)
 }
 
