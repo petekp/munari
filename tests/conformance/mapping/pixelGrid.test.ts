@@ -14,7 +14,7 @@
 // strength; blending is the caller's.
 import { describe, expect, it } from 'vitest'
 
-import { cameraDistance, pixelGridSnap, planeScale } from '@munari/core'
+import { cameraDistance, pagePixelPhase, pixelGridSnap, planeScale } from '@munari/core'
 
 const VH = 720
 const VW = 1280
@@ -211,4 +211,12 @@ describe('the pixel-grid snap', () => {
     }
   })
 
+})
+
+describe('the page pixel phase', () => {
+  it('measures a box corner from the device pixel the page snaps it to', () => {
+    expect(pagePixelPhase(20.25, 20.75, 1)).toEqual([0.25, -0.25])
+    expect(pagePixelPhase(20.25, 20.3125, 2)).toEqual([-0.25, -0.1875])
+    expect(pagePixelPhase(10.5, 7, 1)).toEqual([-0.5, 0])
+  })
 })

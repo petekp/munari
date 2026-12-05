@@ -30,6 +30,7 @@ import {
   captureContext,
   captureMemoryChosen,
   createCaptureCanvas,
+  createPhaseFrame,
   listenForRepaintSignals,
   parkHost,
   type CaptureCanvas,
@@ -146,9 +147,12 @@ function createHtmlInCanvasSource(
   canvas.setAttribute('content', 'drawable')
   canvas.layoutSubtree = true
   // Current Chrome requires drawable on the capture root. Marked descendants
-  // paint independently and would be excluded from this capture (platform.md #32).
-  const addedDrawable = !element.hasAttribute('drawable')
-  if (addedDrawable) element.setAttribute('drawable', '')
+  // paint independently and would be excluded from this capture (platform.md #32),
+  // so the content gives up its own mark while the frame is drawn.
+  const framed = createPhaseFrame(element)
+  framed.frame.setAttribute('drawable', '')
+  const ownDrawable = element.getAttribute('drawable')
+  element.removeAttribute('drawable')
   // Must stay in-document AND on-screen to get paint records — off-screen
   // (left:-10000px) canvases are skipped by the compositor and never paint.
   // Parking it behind the page (z-index:-1) keeps it painted but unseen, and
@@ -156,7 +160,7 @@ function createHtmlInCanvasSource(
   // capture stays fully alive (platform.md #20).
   // CSS size is pinned to the layout size so backing-store changes
   // (setScale) never relayout the subtree — focus/caret/selection survive.
-  parkHost(canvas, element, width, height, 'visibility:hidden')
+  parkHost(canvas, framed.frame, width, height, 'visibility:hidden')
 
   // Taken at the first paint, once capture storage is chosen, because a
   // context's storage is fixed when it is created (domTextureSource.ts).
@@ -202,10 +206,10 @@ function createHtmlInCanvasSource(
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       completedRead = body.beginRead()
-      ctx.drawElementImage(element, 0, 0)
+      ctx.drawElementImage(framed.frame, 0, 0)
       // Chrome 154–156 hit-test a canvas child only after this call, so
       // without it the parked copy hears no clicks (platform.md #33).
-      canvas.updateElementGeometry?.(element)
+      canvas.updateElementGeometry?.(framed.frame)
     } catch (cause) {
       // Keep failed demand without overwriting a request raised during the draw.
       owed ||= requested
@@ -218,7 +222,7 @@ function createHtmlInCanvasSource(
   }
 
   const setSizeStyle = () => {
-    const [w, h] = body.size()
+    const [w, h] = body.hostSize()
     canvas.style.width = `${w}px`
     canvas.style.height = `${h}px`
   }
@@ -263,6 +267,12 @@ function createHtmlInCanvasSource(
     setSize: (w, h) => {
       if (body.setSize(w, h)) setSizeStyle()
     },
+    setPhase: (x, y) => {
+      if (!body.setPhase(x, y)) return
+      framed.place(x, y)
+      setSizeStyle()
+    },
+    hostSize: body.hostSize,
     resettle: body.resettle,
     painted: body.painted,
     paintCount: body.paintCount,
@@ -283,7 +293,8 @@ function createHtmlInCanvasSource(
       // would hold its dead canvas through the parent pointer, leaking one
       // parked canvas per disposed source.
       element.remove()
-      if (addedDrawable) element.removeAttribute('drawable')
+      framed.release()
+      if (ownDrawable !== null) element.setAttribute('drawable', ownDrawable)
       body.dispose()
     },
   }

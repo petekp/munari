@@ -101,11 +101,11 @@ describe.each(HARNESSES)('every capture engine — %s', (_name, make) => {
     const source = createDomTextureSource(node, 40, 20)
     await harness.deliver(source)
     expect(source.element).toBe(node)
-    expect(node.parentElement).toBe(source.host)
+    expect(source.host.contains(node)).toBe(true)
     expect(source.element.firstElementChild).toBe(field)
     expect(field.value).toBe('retained input')
     expect(() => createDomTextureSource(node, 40, 20)).toThrow(/unparented/)
-    expect(node.parentElement).toBe(source.host)
+    expect(source.host.contains(node)).toBe(true)
 
     source.dispose()
     expect(node.parentElement).toBeNull()
@@ -138,8 +138,8 @@ describe.each(HARNESSES)('every capture engine — %s', (_name, make) => {
     // Left alone, the inherited `none` makes every element read as clear
     // glass and nothing in any Surface is ever hittable.
     expect(style.pointerEvents).toBe('none')
-    expect(source.element.style.pointerEvents).toBe('auto')
-    expect(source.element.style.visibility).toBe('visible')
+    expect(source.element.parentElement?.style.pointerEvents).toBe('auto')
+    expect(source.element.parentElement?.style.visibility).toBe('visible')
     // A page-wide `useElementCapture` excludes parked hosts by this marker.
     // Without it the capture copies a Surface's own live content back into
     // itself — the panel appearing a second time at the corner of the page.

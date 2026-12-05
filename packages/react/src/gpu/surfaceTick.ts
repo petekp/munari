@@ -24,6 +24,7 @@ import {
   computeBleedUvRect,
   isManifestMaterial,
   snapSurfacePose,
+  syncPagePhase,
   syncUploadIfNeeded,
   type SurfaceProps,
   type SurfacePose,
@@ -113,6 +114,7 @@ function updateSurfacePose<TUniforms>(
   const pageRect = preReadRect === undefined ? pageEl?.getBoundingClientRect() ?? null : preReadRect
   const basePose = computeBasePose(placement, pageRect, viewport, size)
   const matchesDom = placement === 'match-dom'
+  syncPagePhase(source, placement, pageRect, viewport.dpr || 1)
   const initial = matchesDom ? basePose : tick.poseRef.current
   if (matchesDom) tick.poseRef.current = basePose
   let authored: SurfacePose | undefined

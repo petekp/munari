@@ -55,6 +55,7 @@ import {
   captureContext,
   captureMemoryChosen,
   createCaptureCanvas,
+  createPhaseFrame,
   listenForRepaintSignals,
   parkHost,
   type CaptureCanvas,
@@ -243,8 +244,11 @@ export function createRasterizedSource(
   let cancelHoverWait: (() => void) | null = null
 
   const host = document.createElement('div')
+  // The rasterizer reads the frame, so the content's offset in it (`setPhase`)
+  // is laid out inside the raster rather than resampled onto it.
+  const framed = createPhaseFrame(element)
   // The relay needs the source at the viewport origin and at its CSS size.
-  parkHost(host, element, width, height, 'opacity:0')
+  parkHost(host, framed.frame, width, height, 'opacity:0')
 
   const body: CaptureCanvas = createCaptureCanvas(element, width, height, {
     ...options,
@@ -252,6 +256,15 @@ export function createRasterizedSource(
     requestPaint: onPaintRequested,
   })
   const canvas = body.canvas
+
+  // After the ledger, not before: the ledger owns the store, and the capture
+  // it just asked for is batched to a microtask, so this write lands before
+  // anything reads the subtree's layout.
+  const sizeHost = () => {
+    const [w, h] = body.hostSize()
+    host.style.width = `${w}px`
+    host.style.height = `${h}px`
+  }
 
   /**
    * Put a finished raster into the store.
@@ -333,18 +346,19 @@ export function createRasterizedSource(
     // a capture stretched over the box it no longer matches reads as doubled
     // content rather than as a soft mismatch.
     const box = body.size()
+    const framedBox = body.hostSize()
     rasteredHover = hoverChain()
     // The store's own pitch, per axis, read off the canvas: the density ASKED
     // for and the density the store carries differ whenever the band holds a
     // store forward, and the pixels have to follow the store.
     const askedFor: readonly [number, number] = [canvas.width, canvas.height]
     const [densityX, densityY] = body.rasterScale()
-    const scaleX = storePitch(askedFor[0], box[0], densityX)
-    const scaleY = storePitch(askedFor[1], box[1], densityY)
+    const scaleX = storePitch(askedFor[0], framedBox[0], densityX)
+    const scaleY = storePitch(askedFor[1], framedBox[1], densityY)
     let pixelsRetained = true
     let drawn = false
     try {
-      const image = await rasterize(element, scaleX, scaleY)
+      const image = await rasterize(framed.frame, scaleX, scaleY)
       // The store's storage is fixed by its first draw (domTextureSource.ts).
       await captureMemoryChosen()
       if (disposed) return
@@ -518,14 +532,14 @@ export function createRasterizedSource(
     setScale: body.setScale,
     setRasterScale: body.setRasterScale,
     setSize: (w, h) => {
-      if (!body.setSize(w, h)) return
-      // After the ledger, not before: the ledger owns the rounding, and the
-      // capture it just asked for is batched to a microtask, so this write
-      // lands before anything reads the subtree's layout.
-      const [nw, nh] = body.size()
-      host.style.width = `${nw}px`
-      host.style.height = `${nh}px`
+      if (body.setSize(w, h)) sizeHost()
     },
+    setPhase: (x, y) => {
+      if (!body.setPhase(x, y)) return
+      framed.place(x, y)
+      sizeHost()
+    },
+    hostSize: body.hostSize,
     resettle: body.resettle,
     painted: body.painted,
     paintCount: body.paintCount,
@@ -543,6 +557,7 @@ export function createRasterizedSource(
       // Release the subtree unparented, exactly as it arrived — the same
       // adopt/dispose invertibility the native engine keeps (decisions.md #13).
       element.remove()
+      framed.release()
       body.dispose()
     },
   }

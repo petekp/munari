@@ -17,6 +17,7 @@ import {
   clampTiers,
   maxTier,
   measureSurfaceChrome,
+  pagePixelPhase,
   pixelGridSnap,
   seedTier,
   type CrossingPhase,
@@ -356,6 +357,17 @@ export function observeElementSize(
   const ro = new ResizeObserver(measure)
   ro.observe(el)
   return () => ro.disconnect()
+}
+
+/**
+ * Lay a `match-dom` Surface's capture out at its page slot's pixel phase
+ * (`pagePixelPhase`), so its text lands on the device pixels the page's does.
+ * A source placed anywhere else has no page pixels to match.
+ */
+export function syncPagePhase(source: DomTextureSource | null, placement: SurfaceProps['placement'], page: DOMRect | null, dpr: number): void {
+  const pageIsMeasured = page !== null && page.width > 0 && page.height > 0
+  if (!source || placement !== 'match-dom' || !pageIsMeasured) return
+  source.setPhase(...pagePixelPhase(page.left, page.top, dpr))
 }
 
 export function snapSurfacePose(

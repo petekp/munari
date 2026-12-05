@@ -96,6 +96,7 @@ import {
   surfaceTierLadder,
   type SurfaceResolution,
   pageBoxOf,
+  syncPartPagePhase,
   type SurfacePartPublication,
   type SurfaceSourceRuntime,
 } from './surfaceSourceRuntime'
@@ -572,6 +573,7 @@ export function SurfacePresenter({
     if (pageRoot) reportUnmatchableChain(pageRoot, store.reportError)
     const canvasRect = gl.domElement.getBoundingClientRect()
     if (rect && rectIsMeasurable(rect) && rectIsMeasurable(canvasRect)) {
+      syncPartPagePhase(part)
       const match = matchDomTransform(
         camera,
         rect,

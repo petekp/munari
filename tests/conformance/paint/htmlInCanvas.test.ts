@@ -228,11 +228,18 @@ describe('createDomTextureSource sizing', () => {
     s.dispose()
   })
 
-  it('rounds to whole pixels and never collapses to zero', () => {
+  it('keeps a fractional box, cuts whole texels over the box and its phase, and never collapses to zero', () => {
     const s = make(360, 460)
-    // A measured content box is often fractional; a canvas dimension is not.
     s.setSize(287.6, 121.2)
-    expect(s.size()).toEqual([288, 121])
+    expect(s.size()).toEqual([287.6, 121.2])
+    expect([s.canvas.width, s.canvas.height]).toEqual([288, 121])
+    s.setPhase(0.25, -0.25)
+    expect([s.canvas.width, s.canvas.height]).toEqual([288, 121])
+    expect(cssSize(s.canvas)).toEqual([288, 121])
+    s.setScale(2)
+    expect([s.canvas.width, s.canvas.height]).toEqual([576, 242])
+    s.setScale(1)
+    s.setPhase(0, 0)
     s.setSize(0, 0)
     expect(s.size()).toEqual([1, 1])
     expect([s.canvas.width, s.canvas.height]).toEqual([1, 1])
@@ -373,19 +380,20 @@ describe('paintedSize — the box the last COMPLETED paint actually holds', () =
 })
 
 describe('the native adopted source', () => {
-  it.each([null, 'authored'])('restores the root drawable attribute (%s) through disposal and reuse', (original) => {
+  it.each([null, 'authored'])('restores the content drawable attribute (%s) through disposal and reuse', (original) => {
     const node = document.createElement('div')
     if (original !== null) node.setAttribute('drawable', original)
     const first = createDomTextureSource(node, 100, 100)
     let second: DomTextureSource | null = null
     try {
-      expect(node.hasAttribute('drawable')).toBe(true)
+      expect(node.hasAttribute('drawable')).toBe(false)
+      expect(node.parentElement?.hasAttribute('drawable')).toBe(true)
       first.dispose()
       expect(node.getAttribute('drawable')).toBe(original)
       second = createDomTextureSource(node, 100, 100)
       first.dispose()
-      expect(node.parentNode).toBe(second.canvas)
-      expect(node.hasAttribute('drawable')).toBe(true)
+      expect(node.parentElement?.parentNode).toBe(second.canvas)
+      expect(node.hasAttribute('drawable')).toBe(false)
       second.dispose()
       expect(node.parentNode).toBeNull()
       expect(node.getAttribute('drawable')).toBe(original)
@@ -395,7 +403,7 @@ describe('the native adopted source', () => {
     }
   })
 
-  it('the ADOPTED NODE is the element drawn, through the ordinary paint path', () => {
+  it('the ADOPTED NODE is what is drawn, through the ordinary paint path', () => {
     const drawn: unknown[] = []
     const restore = stubGetContext({
       setTransform: () => {},
@@ -412,7 +420,8 @@ describe('the native adopted source', () => {
       expect(s.paintCount()).toBe(0)
       firePaint(s)
       expect(s.paintCount()).toBe(1)
-      expect(drawn).toEqual([node])
+      expect(drawn).toHaveLength(1)
+      expect(drawn[0] instanceof HTMLElement && drawn[0].firstElementChild === node).toBe(true)
       s.dispose()
     } finally {
       restore()

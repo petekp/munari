@@ -169,6 +169,30 @@ export interface DomTextureSource {
    */
   setSize: (w: number, h: number) => void
   /**
+   * Lay the content out `x`, `y` CSS px from the store's corner, and cut
+   * the store to cover the box from there.
+   *
+   * The page snaps a box's painted edges to device pixels and lays its
+   * content out from the unsnapped position, so text inside a box at a
+   * fractional offset sits on a different sub-pixel than text in a capture
+   * laid out from a whole pixel. A consumer that places the store on the
+   * page's snapped corner passes the signed distance from that corner to the
+   * box (`pagePixelPhase`), and the capture's text then lands on the page's
+   * device pixels. Measured 2026-12-05, headless Chrome 159 at real device
+   * scales 1 and 2: a form at a top of N.5 or N.75 px differed from its page
+   * pixels in 1,302 to 2,543 px laid out from a whole pixel, and in the 8
+   * (scale 1) or 36 (scale 2) single-level pixels a whole-pixel form shows
+   * with the phase.
+   */
+  setPhase: (x: number, y: number) => void
+  /**
+   * The CSS box `host` is laid out at: the store the box and phase cut
+   * exactly, over the density. It is wider than `size()` by the phase and
+   * by the store's rounding, so a consumer that scales the host onto the
+   * page divides by this box, never by `size()`.
+   */
+  hostSize: () => readonly [number, number]
+  /**
    * Re-cut the backing store to EXACTLY the current box and density now,
    * ignoring the band `setSize` drifts inside. The source does this itself
    * once its box and density have been still for `SETTLE_MS`.
@@ -334,6 +358,41 @@ export function adoptContent(content: string | HTMLElement): HTMLElement {
 
 // ── parking and change signals ───────────────────────────────────────────
 
+/** The element an engine draws, and the offset of the content inside it. */
+export interface PhaseFrame {
+  readonly frame: HTMLElement
+  /** Lay the content out `x`, `y` CSS px from the frame's corner. */
+  place: (x: number, y: number) => void
+  /** Put the content's own margins back. */
+  release: () => void
+}
+
+/**
+ * Wrap `element` in the frame an engine draws, so `setPhase` can move the
+ * content inside the capture. A drawn element's own margin does not move it
+ * in its capture: on 2026-12-05 a margin on the element passed to
+ * `drawElementImage` changed no pixel, and the same margin on its child moved
+ * the text onto the page's device pixels. `flow-root` keeps a negative
+ * margin from collapsing through the frame.
+ */
+export function createPhaseFrame(element: HTMLElement): PhaseFrame {
+  const frame = document.createElement('div')
+  frame.style.display = 'flow-root'
+  frame.appendChild(element)
+  const { marginLeft, marginTop } = element.style
+  return {
+    frame,
+    place: (x, y) => {
+      element.style.marginLeft = x === 0 ? marginLeft : `${x}px`
+      element.style.marginTop = y === 0 ? marginTop : `${y}px`
+    },
+    release: () => {
+      element.style.marginLeft = marginLeft
+      element.style.marginTop = marginTop
+    },
+  }
+}
+
 /**
  * Park `element` inside `host`, and `host` in the body: fixed at the viewport
  * origin, behind the page, at the CSS box `width`×`height`. `hidden` is the
@@ -482,6 +541,14 @@ export interface CaptureCanvas {
   paintCount: () => number
   /** Move the CSS box. Returns false when the size did not actually change. */
   setSize: (w: number, h: number) => boolean
+  /** Move the content's offset in the store. Returns false when it did not change. */
+  setPhase: (x: number, y: number) => boolean
+  /**
+   * The CSS box the host is laid out at: the store this box and phase cut
+   * exactly, over the density, so a host of this size replays at the density
+   * the store was cut for.
+   */
+  hostSize: () => readonly [number, number]
   /** Move the requested density. Returns false when it did not change. */
   setRasterScale: (x: number, y: number) => boolean
   /**
@@ -580,9 +647,13 @@ export function createCaptureCanvas(
   let [scaleX, scaleY] = granted()
   let scale = Math.max(scaleX, scaleY)
 
+  // Where the content sits in the store, CSS px (`setPhase`).
+  let phaseX = 0
+  let phaseY = 0
+
   // Rounding a granted edge can land one texel past the limit.
   const cut = (current: { width: number; height: number } | null) => {
-    const store = storeForBox(width * scaleX, height * scaleY, 1, current)
+    const store = storeForBox((width + phaseX) * scaleX, (height + phaseY) * scaleY, 1, current)
     if (store === current) return store
     return {
       width: Math.min(MAX_TEXTURE_EDGE, store.width),
@@ -672,6 +743,10 @@ export function createCaptureCanvas(
     canvas,
     element,
     size: () => [width, height] as const,
+    hostSize: () => {
+      const exact = cut(null)
+      return [exact.width / scaleX, exact.height / scaleY] as const
+    },
     scale: () => scale,
     rasterScale: () => [scaleX, scaleY] as const,
     paintedSize: () => currentPaint?.paintedSize ?? ([0, 0] as const),
@@ -699,13 +774,22 @@ export function createCaptureCanvas(
     // — the canvas snapped back to its birth size while its CSS box stayed
     // put, and the two stayed diverged for good).
     setSize: (w, h) => {
-      const nw = Math.max(1, Math.round(w))
-      const nh = Math.max(1, Math.round(h))
+      const nw = Math.max(1, w)
+      const nh = Math.max(1, h)
       if (nw === width && nh === height) return false
       width = nw
       height = nh
       grant()
       recut(false, 'box')
+      return true
+    },
+    // Exact, not the band: a phase moves only when the box moved on the page,
+    // and a store held from the old phase would put the content a texel off.
+    setPhase: (x, y) => {
+      if (x === phaseX && y === phaseY) return false
+      phaseX = x
+      phaseY = y
+      recut(true, 'box')
       return true
     },
     setRasterScale: (x, y) => setDensity(x, y, false, 'lod'),

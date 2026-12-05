@@ -117,6 +117,8 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
         setScale() {},
         setRasterScale() {},
         setSize: () => false,
+        setPhase() {},
+        hostSize: () => [w, h] as const,
         resettle() {},
         painted: () => capture.painted,
         paintCount: () => capture.paintCount,

@@ -72,7 +72,7 @@ describe('a source runtime', () => {
     })
     const texture = runtime.texture()
     expect(texture).not.toBeNull()
-    expect(adopted.parentElement?.tagName).toBe('CANVAS')
+    expect(adopted.closest('canvas')).not.toBeNull()
     runtime.setSize([420, 210])
     runtime.frame()
     expect(runtime.texture()).toBe(texture)

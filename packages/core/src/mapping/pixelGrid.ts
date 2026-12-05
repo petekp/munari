@@ -157,3 +157,27 @@ export function pixelGridSnap(input: PixelGridInput): PixelGridSnap {
     sy,
   }
 }
+
+/**
+ * Chrome lays boxes out in 1/64 CSS px (`LayoutUnit`), so a phase finer than
+ * that is float noise, and a phase that differs only by noise would re-cut
+ * the store and repaint for nothing.
+ */
+const LAYOUT_UNIT = 64
+
+/**
+ * The signed offset, CSS px per axis, from the device pixel the page snaps a
+ * box's corner to, to the box's own corner: `edge - round(edge)` in device
+ * pixels, over `dpr`, in [-0.5, 0.5) device px.
+ *
+ * The page paints a box from its snapped corner and lays its content out from
+ * the unsnapped one. `pixelGridSnap` puts a store's corner on the snapped
+ * pixel, so a capture laid out from a whole pixel shows its text up to half
+ * a device pixel away from the page's. Handing this offset to the source's
+ * `setPhase` lays the capture's content out where the page's is.
+ */
+export function pagePixelPhase(left: number, top: number, dpr: number): readonly [number, number] {
+  const d = Math.max(1e-6, dpr)
+  const phase = (edge: number) => Math.round(((edge * d - Math.round(edge * d)) / d) * LAYOUT_UNIT) / LAYOUT_UNIT
+  return [phase(left), phase(top)]
+}

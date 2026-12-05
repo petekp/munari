@@ -12,6 +12,7 @@ export {
 } from './mapping/camera'
 export {
   pixelGridSnap,
+  pagePixelPhase,
   type PixelGridInput,
   type PixelGridSnap,
 } from './mapping/pixelGrid'

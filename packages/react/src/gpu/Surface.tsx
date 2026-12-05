@@ -21,7 +21,7 @@ import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
   observeElementSize, observeSurfaceMutations, resolveBleed, resolveInitialScale,
   useCaptureRoot, useFinishModule, useIsoLayoutEffect as useIsoEffect, useShadowModule, useSurfaceResidency,
-  type SurfacePose, type SurfacePresentation, type SurfaceProps,
+  syncPagePhase, type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'
 import {
   createSurfaceGpuState, createSurfaceHoldState,
@@ -200,6 +200,8 @@ export function Surface<TUniforms = Record<string, never>>({
       if (!renderer || !engine || g.tex) return
       captureEngineRef.current = engine
       try {
+        // Before the read a starting crossing waits on, so that capture holds the page's pixel phase.
+        syncPagePhase(sourceRef.current, propsRef.current.placement, propsRef.current.pageEl?.getBoundingClientRect() ?? null, window.devicePixelRatio || 1)
         engine.startSurfaceSlots({
           engine, host, state: g, props: propsRef.current, inScene: inSceneRef.current, source: sourceRef.current,
           crossing: crossingRef, captureRead: askReadRef, syncDomHold: syncDomHoldRef.current, reconcileWork: reconcileWorkClaim, materialChanged,
@@ -409,6 +411,8 @@ export function Surface<TUniforms = Record<string, never>>({
     if (next !== crossingRef.current) {
       crossingRef.current = next
       if (next.phase === 'lifting' || next.phase === 'gl') {
+        // Before the read the crossing waits on, so that capture holds the page's pixel phase.
+        syncPagePhase(src, propsRef.current.placement, propsRef.current.pageEl?.getBoundingClientRect() ?? null, window.devicePixelRatio || 1)
         askReadRef.current = src.nextRead()
         src.repaint({ immediate: true })
       }

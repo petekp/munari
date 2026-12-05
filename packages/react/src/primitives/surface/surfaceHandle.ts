@@ -58,7 +58,7 @@ import { listenerSet } from './listenerSet'
 import { surfaceViewPresentation, type SurfaceStatus } from './surfaceStatus'
 import { CAPTURE_UNAVAILABLE_REASON } from './surfaceSupport'
 import { SurfaceHandleContext } from './surfaceContext'
-import type { SurfacePartPublication } from './surfaceSourceRuntime'
+import { syncPartPagePhase, type SurfacePartPublication } from './surfaceSourceRuntime'
 import { createPartMotionHold, rewindLiveParts } from './surfaceMotionHold'
 import type {
   SurfaceCallbacks,
@@ -235,6 +235,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     for (const [id, publication] of partMap) {
       const runtime = publication.runtime
       if (!runtime) continue
+      // Before the floor, so the capture it waits for holds the page's pixel phase.
+      syncPartPagePhase(publication)
       contentFloor.set(id, runtime.nextRead())
       // Immediate: the content is frozen, so a capture's pacing gap buys no
       // correctness here and every millisecond of it is the lift waiting.

@@ -37,6 +37,8 @@ import {
   createDomTextureSource,
   maxTier,
   measureSurfaceChrome,
+  pagePixelPhase,
+  rectIsMeasurable,
   seedTier,
   tiersInRange,
   uploadNeedsRealloc,
@@ -45,6 +47,7 @@ import {
   type SurfaceChrome,
 } from '@munari/core'
 import type { SurfaceFinish } from './surfaceFinish'
+import { readSurfaceDevicePixelRatio } from './surfaceDevicePixelRatio'
 import { adoptPicture, leavePicture, type TextureAllocation } from './surfaceLeftPicture'
 
 /** Texture density policy, shaped like r3f's `dpr`. */
@@ -84,6 +87,16 @@ export interface SurfacePartPublication {
 /** The page element this part's mesh is matched to: authored content when the page supplies it, else the page root. */
 export function pageBoxOf(part: SurfacePartPublication | null | undefined): HTMLElement | null | undefined {
   return part?.pageContent?.() ?? part?.pageRoot
+}
+
+/**
+ * Lay the part's capture out at its page box's pixel phase (`pagePixelPhase`),
+ * so its text lands on the device pixels the page's does.
+ */
+export function syncPartPagePhase(part: SurfacePartPublication | null | undefined): void {
+  const box = pageBoxOf(part)?.getBoundingClientRect()
+  if (!part?.runtime || !box || !rectIsMeasurable(box)) return
+  part.runtime.source.setPhase(...pagePixelPhase(box.left, box.top, readSurfaceDevicePixelRatio()))
 }
 
 export interface SurfaceSourceOptions {

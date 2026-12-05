@@ -55,6 +55,8 @@ describe('WebGPU Surface refresh modes', () => {
           setScale() {},
           setRasterScale() {},
           setSize: () => false,
+          setPhase() {},
+          hostSize: () => [w, h] as const,
           resettle() {},
           painted: () => false,
           paintCount: () => 0,

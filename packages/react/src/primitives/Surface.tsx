@@ -1,7 +1,7 @@
 // Surface — one retained HTML instance handed between page and scene.
 // Renderer holds and before-render reads own synchronization; React supplies intent.
 import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { createNativePointerRig, matchMotion, nativeRideStyle, clampScale, zIndexAbove, type NativePointerRig, type SurfacePartId } from '@munari/core'
+import { createNativePointerRig, matchMotion, nativeRideStyle, clampScale, pagePixelPhase, zIndexAbove, type NativePointerRig, type SurfacePartId } from '@munari/core'
 import { SurfaceRoot as SurfaceController, type SurfaceIdentityProps } from './surface/SurfaceRoot'
 import { SurfaceMesh } from './surface/SurfaceMeshDeclaration'
 import { SurfacePart } from './surface/SurfacePart'
@@ -143,7 +143,8 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
         warmClip.current = createSurfacePageClip(sourceHost, holder)
       }
       const space=hostSpace(sourceHost)
-      const slot=space&&boxInHostSpace(pageContent() ?? holder, space)
+      const pageBox=pageContent() ?? holder
+      const slot=space&&boxInHostSpace(pageBox, space)
       if(!space||!slot){parkWarmRig();return}
       const [w, h] = runtime.size()
       // The block's own px magnified onto the screen. A turned block changes
@@ -153,9 +154,12 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       const [spaceX,spaceY]=hostSpaceScale(space)
       const mx=slot.width*spaceX/w,my=slot.height*spaceY/h,dpr=readSurfaceDevicePixelRatio()
       if(resolution===undefined||resolution==='auto')runtime.proposeRaster(pageDensityKey,[clampScale(dpr*mx,w,1),clampScale(dpr*my,1,h)])
+      const pageCorner=pageBox.getBoundingClientRect()
+      runtime.source.setPhase(...pagePixelPhase(pageCorner.left,pageCorner.top,dpr))
+      const [hostW,hostH]=runtime.source.hostSize()
       const ride=rideBox({space,slot,size:[w,h],density:runtime.source.rasterScale(),texels:[runtime.source.canvas.width,runtime.source.canvas.height],dpr,view:[innerWidth,innerHeight]})
       claimSourcePointer(sourceHost, warmOwner, parkWarmRig)
-      warmRig.current?.ride(nativeRideStyle(`matrix(${ride.width / w},0,0,${ride.height / h},${ride.left},${ride.top})`, zIndexAbove(holder)))
+      warmRig.current?.ride(nativeRideStyle(`matrix(${ride.width / hostW},0,0,${ride.height / hostH},${ride.left},${ride.top})`, zIndexAbove(holder)))
       // The host shows its own pixels only while it rides: the captured
       // bitmap carries native selection and caret, which an inert DOM clone
       // cannot. Which property hides a host without killing its capture is
