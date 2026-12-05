@@ -9,8 +9,8 @@ import { applySourcePatches, patchesForFile } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
-const LOADS = Number(process.env.DIAG_LOADS ?? 8)
-const LIMIT_MS = Number(process.env.DIAG_LIMIT_MS ?? 180_000)
+const LOADS = Number(process.env.DIAG_LOADS ?? 6)
+const LIMIT_MS = Number(process.env.DIAG_LIMIT_MS ?? 100_000)
 console.log('cpus', os.cpus().length, os.cpus()[0]?.model)
 const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 } })
 await server.listen()
@@ -20,7 +20,7 @@ const reliefMarker = 'state.shadow.layoutCurrent = () =>'
 const reliefProbe = 'window.__reliefDebug = () => ({ applied: appliedPlan, previous: previousPlan, last: lastLayout, now: JSON.stringify(measureRelief(inner, inner)), worker: !!worker, requestId, pending: !!pendingPlan });'
 const lampProbe = 'window.__lampTerms = () => ({ fonts: document.fonts.status, layout: pass.layoutCurrent(), headline: headlineReady, bulb: !!state.bulb.renderer, backdrop: !!state.bulb.backdrop?.ready(), building: wait.building(), bulbBuilding: state.bulb.wait?.building() ?? null, complete });'
 
-async function load(browser, engine, index) {
+async function load(browser, engine, index, intercept) {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(String(error).slice(0, 200)))
@@ -35,9 +35,17 @@ async function load(browser, engine, index) {
     requestAnimationFrame(tick)
   })
   if (process.env.DIAG_CPU) await (await page.createCDPSession()).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.DIAG_CPU) })
-  await page.setRequestInterception(true)
+  const workers = []
+  page.on('workercreated', w => workers.push(['created', Math.round((Date.now() - t0) / 100) / 10, w.url().replace(base, '/')]))
+  page.on('workerdestroyed', w => workers.push(['destroyed', Math.round((Date.now() - t0) / 100) / 10, w.url().replace(base, '/')]))
+  const open = new Map()
+  page.on('request', r => open.set(r, r.url().replace(base, '/')))
+  page.on('requestfinished', r => open.delete(r))
+  page.on('requestfailed', r => open.delete(r))
+  let t0 = Date.now()
+  if (intercept) await page.setRequestInterception(true)
   let lampPatched = null
-  page.on('request', async request => {
+  if (intercept) page.on('request', async request => {
     const pathname = new URL(request.url()).pathname
     const servedFile = pathname.startsWith('/@fs/') ? pathname.slice('/@fs'.length) : path.join(ROOT, 'apps', 'lab', pathname)
     const isLamp = servedFile.endsWith('/scenes/light/LightLamp.tsx')
@@ -53,7 +61,7 @@ async function load(browser, engine, index) {
   const url = new URL(base)
   url.search = new URLSearchParams({ scene: 'postcard', framed: '' })
   if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
-  const t0 = Date.now()
+  t0 = Date.now()
   await page.goto(url.href, { waitUntil: 'networkidle0', timeout: LIMIT_MS })
   const tGoto = Date.now() - t0
   const samples = []
@@ -75,8 +83,8 @@ async function load(browser, engine, index) {
     await new Promise(resolve => setTimeout(resolve, 2000))
   }
   const last = samples.at(-1)
-  console.log(JSON.stringify({ engine, index, outcome, tGoto, tReady: last.t, frames: last.frames, lampPatched, errors: errors.slice(0, 6) }))
-  for (const s of samples) console.log('  ', JSON.stringify(s))
+  console.log(JSON.stringify({ engine, index, intercept, outcome, workers, open: outcome === 'enhanced' ? undefined : [...open.values()], tGoto, tReady: last.t, frames: last.frames, lampPatched, errors: errors.slice(0, 6) }))
+  if (outcome !== 'enhanced') for (const s of samples.slice(0, 3)) console.log('  ', JSON.stringify(s))
   await page.close()
 }
 
@@ -85,7 +93,7 @@ for (const engine of ['native', 'snapdom']) {
     executablePath: requireChrome(), headless: true,
     args: [...WEBGPU_CHROME_ARGS, ...(process.env.DIAG_ARGS ? process.env.DIAG_ARGS.split(' ') : []), ...(engine === 'native' ? ['--enable-features=CanvasDrawElement'] : [])],
   })
-  try { for (let i = 0; i < LOADS; i++) await load(browser, engine, i) }
+  try { for (let i = 0; i < LOADS; i++) for (const intercept of i % 2 ? [false, true] : [true, false]) await load(browser, engine, i, intercept) }
   finally { await browser.close() }
 }
 await server.close()
