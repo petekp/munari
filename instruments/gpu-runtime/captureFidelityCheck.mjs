@@ -68,9 +68,17 @@ const HANDOFFS = 4
 // the screenshot. Under a real 2x scale both bindings matched the page ring
 // at canvas offsets of 0.25, 0.5 and 0.75 px (headless Chrome, 2026-12-05).
 const CANVAS_BETWEEN_PIXELS = '&top=0.25&canvasTop=0.5'
+const GPU_FIXTURE = '/__capture-fidelity.html'
 const ROOT_FIXTURE = '/__capture-fidelity-root.html'
+// A box half a pixel off the grid, on a canvas that starts on a pixel and on
+// one that starts between pixels. The page snaps the box's top and bottom
+// edges separately, so it paints a row fewer than the capture, which lays
+// the box out from a whole pixel. That is the same sub-pixel phase that moves
+// text runs, so these cases check where the copy lies, not every pixel.
+const BOX_HALF_DOWN = '&top=0.5'
+const BOX_AND_CANVAS_HALF_DOWN = '&top=0.5&canvasTop=0.5'
 
-async function openFixture(browser, baseUrl, dpr, query, route = '/__capture-fidelity.html') {
+async function openFixture(browser, baseUrl, dpr, query, route = GPU_FIXTURE) {
   const page = await browser.newPage()
   await page.bringToFront()
   await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
@@ -125,6 +133,21 @@ async function score(helper, pngs, geometry, clip, dpr, reference) {
       }
       return dark
     }
+    // The whole-device-pixel shift, within one pixel each way, that best
+    // lays the image over the reference. Text phase and a resampled edge
+    // differ in place; a misplaced copy matches best one row or column off.
+    const offsetOf = (img, ref) => {
+      let best = null
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        let sum = 0
+        for (let y = 2; y < img.height - 2; y++) for (let x = 2; x < img.width - 2; x++) {
+          const i = (y * img.width + x) * 4, j = ((y + dy) * img.width + x + dx) * 4
+          sum += Math.abs(img.data[j] - ref.data[i]) + Math.abs(img.data[j + 1] - ref.data[i + 1]) + Math.abs(img.data[j + 2] - ref.data[i + 2])
+        }
+        if (!best || sum < best.sum) best = { dx, dy, sum }
+      }
+      return [best.dx, best.dy]
+    }
     const base = reference === null ? null : await load(reference)
     const rows = []
     for (const png of pngs) {
@@ -134,7 +157,7 @@ async function score(helper, pngs, geometry, clip, dpr, reference) {
         const d = Math.max(Math.abs(img.data[i] - base.data[i]), Math.abs(img.data[i + 1] - base.data[i + 1]), Math.abs(img.data[i + 2] - base.data[i + 2]))
         if (d > delta) differing++
       }
-      rows.push({ ring: ring(img), differing, pixels: img.width * img.height })
+      rows.push({ ring: ring(img), differing, pixels: img.width * img.height, offset: base ? offsetOf(img, base) : null })
     }
     return rows
   }, { pngs, geometry, clip, dpr, reference, delta: CHANNEL_DELTA })
@@ -146,7 +169,7 @@ const clipOf = (geometry) => ({ x: Math.floor(geometry.slot.x) - 6, y: Math.floo
  * The scene's copy of a fractional-height form, at rest, covers the page's
  * pixels: every pixel at scale 1, the ring at emulated scale 2.
  */
-async function checkPlacement(browser, helper, baseUrl, engine, dpr, offsets = '', name = `${engine} @${dpr}x`, route = undefined) {
+async function checkPlacement(browser, helper, baseUrl, { engine, dpr, offsets = '', name = `${engine} @${dpr}x`, route = undefined, everyPixel = dpr === 1 }) {
   const { page, errors, geometry } = await openFixture(browser, baseUrl, dpr, `engine=${engine}&note=${FRACTIONAL_NOTE[dpr]}${offsets}`, route)
   try {
     assert.notEqual(geometry.formHeight * dpr % 1, 0, `${name}: the form is ${geometry.formHeight} px, a whole number of device rows, so it tests nothing`)
@@ -157,9 +180,10 @@ async function checkPlacement(browser, helper, baseUrl, engine, dpr, offsets = '
     const [onPage, inScene] = await score(helper, [pagePng, scenePng], geometry, clip, dpr, pagePng)
     assert.ok(onPage.ring > 0, `${name}: the page drew no focus ring`)
     assert.ok(Math.abs(inScene.ring - onPage.ring) <= RING_SHARE * onPage.ring, `${name}: the scene's ring has ${inScene.ring} dark pixels against ${onPage.ring} on the page`)
-    if (dpr === 1) assert.equal(inScene.differing, 0, `${name}: ${inScene.differing} of ${inScene.pixels} pixels differ between the page and the scene's copy`)
+    assert.deepEqual(inScene.offset, [0, 0], `${name}: the scene's copy lies closest to the page shifted by ${inScene.offset} device pixels`)
+    if (everyPixel) assert.equal(inScene.differing, 0, `${name}: ${inScene.differing} of ${inScene.pixels} pixels differ between the page and the scene's copy`)
     assert.deepEqual(errors, [], `${name} capture fidelity errors: ${errors.join('; ')}`)
-    return { formHeight: geometry.formHeight, pageRing: onPage.ring, sceneRing: inScene.ring, differing: inScene.differing }
+    return { formHeight: geometry.formHeight, pageRing: onPage.ring, sceneRing: inScene.ring, differing: inScene.differing, offset: inScene.offset }
   } finally {
     await page.close()
   }
@@ -270,11 +294,14 @@ export async function checkCaptureFidelity(browser, baseUrl) {
   try {
     const placement = {}
     for (const engine of ['native', 'snapdom']) {
-      for (const dpr of [1, 2]) placement[`${engine}@${dpr}x`] = await checkPlacement(browser, helper, baseUrl, engine, dpr)
-      placement[`${engine}@1x, canvas half a pixel down`] = await checkPlacement(browser, helper, baseUrl, engine, 1, CANVAS_BETWEEN_PIXELS, `${engine} @1x, canvas half a pixel down`)
+      for (const [binding, route] of [['', GPU_FIXTURE], ['root ', ROOT_FIXTURE]]) {
+        const at = (dpr, offsets, label, everyPixel) => checkPlacement(browser, helper, baseUrl, { engine, dpr, offsets, route, everyPixel, name: `${binding}${engine} @${dpr}x${label}` })
+        for (const dpr of [1, 2]) placement[`${binding}${engine}@${dpr}x`] = await at(dpr, '', '')
+        placement[`${binding}${engine}@1x, canvas half a pixel down`] = await at(1, CANVAS_BETWEEN_PIXELS, ', canvas half a pixel down')
+        placement[`${binding}${engine}@1x, box half a pixel down`] = await at(1, BOX_HALF_DOWN, ', box half a pixel down', false)
+        placement[`${binding}${engine}@1x, box and canvas half a pixel down`] = await at(1, BOX_AND_CANVAS_HALF_DOWN, ', box and canvas half a pixel down', false)
+      }
       placement[`${engine}@1x, resized in the scene`] = await checkResizeInScene(browser, helper, baseUrl, engine)
-      for (const dpr of [1, 2]) placement[`root ${engine}@${dpr}x`] = await checkPlacement(browser, helper, baseUrl, engine, dpr, '', `root ${engine} @${dpr}x`, ROOT_FIXTURE)
-      placement[`root ${engine}@1x, canvas half a pixel down`] = await checkPlacement(browser, helper, baseUrl, engine, 1, CANVAS_BETWEEN_PIXELS, `root ${engine} @1x, canvas half a pixel down`, ROOT_FIXTURE)
     }
     const handoff = await recordHandoffs(browser, helper, baseUrl, 'note=18.5px')
     assert.ok(handoff.frames >= 2 * HANDOFFS, `the handoff recorded only ${handoff.frames} frames`)

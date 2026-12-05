@@ -106,6 +106,20 @@ export interface PixelGridSnap {
   sy: number
 }
 
+// Chrome places boxes in layout units of 1/64 CSS px (LayoutUnit's six
+// fractional bits), so at a whole device scale a page position is a multiple
+// of 1/64 device px. A corner computed through a camera projection arrives
+// with float error instead, and a corner exactly half a pixel off the grid
+// then rounds either way. Measured 2026-12-05 in headless Chrome 159 at 1x:
+// a root Surface half a pixel below a canvas half a pixel down drew one row
+// above the page.
+const LAYOUT_UNITS_PER_PX = 64
+
+/** Rounds a page position after putting it back on the layout-unit grid. */
+function roundLayout(v: number): number {
+  return Math.round(Math.round(v * LAYOUT_UNITS_PER_PX) / LAYOUT_UNITS_PER_PX)
+}
+
 /** `-0` is a delta a caller would otherwise have to handle. */
 function noNegZero(v: number): number {
   return v === 0 ? 0 : v
@@ -148,7 +162,7 @@ export function pixelGridSnap(input: PixelGridInput): PixelGridSnap {
   // The page rounds the box's corner on its own grid, and the browser draws
   // the canvas from the device pixel nearest the canvas's corner, so the
   // corner is rounded on the page and the canvas's rounding taken back off.
-  const onPage = (at: number, origin = 0) => Math.round(origin * dpr + at) - Math.round(origin * dpr)
+  const onPage = (at: number, origin = 0) => roundLayout(origin * dpr + at) - roundLayout(origin * dpr)
 
   return {
     dx: noNegZero((onPage(left, input.viewLeft) - left + (tw - tw / sx) / 2) / (dpr * mag)),
