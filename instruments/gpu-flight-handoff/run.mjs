@@ -166,7 +166,8 @@ async function runMode(browser, baseUrl, mode, query) {
     window.__liftHoverStats = { sawPlaceholder: false, maxDelOpAfterDrag: 0, stop: false }
     function watch() {
       if (window.__liftHoverStats.stop) return
-      if (slot.querySelector('[inert] .l14-card')) window.__liftHoverStats.sawPlaceholder = true
+      // The lifting copy in the capture root (`.ui-root`) is inert by design (decisions.md #63).
+      if ([...slot.querySelectorAll('[inert] .l14-card')].some(card => !card.closest('.ui-root'))) window.__liftHoverStats.sawPlaceholder = true
       const del = liveCard.querySelector('.l14-del')
       if (liveCard.hasAttribute('data-dragging') && del) {
         const op = parseFloat(getComputedStyle(del).opacity)
