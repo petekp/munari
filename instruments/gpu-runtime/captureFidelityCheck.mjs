@@ -275,6 +275,7 @@ export async function checkCaptureFidelity(browser, baseUrl) {
       placement[`${engine}@1x, resized in the scene`] = await checkResizeInScene(browser, helper, baseUrl, engine)
       for (const dpr of [1, 2]) placement[`root ${engine}@${dpr}x`] = await checkPlacement(browser, helper, baseUrl, engine, dpr, '', `root ${engine} @${dpr}x`, ROOT_FIXTURE)
       placement[`root ${engine}@1x, canvas half a pixel down`] = await checkPlacement(browser, helper, baseUrl, engine, 1, CANVAS_BETWEEN_PIXELS, `root ${engine} @1x, canvas half a pixel down`, ROOT_FIXTURE)
+      placement[`root ${engine}@1x, inline slot`] = await checkPlacement(browser, helper, baseUrl, engine, 1, '&as=span', `root ${engine} @1x, inline slot`, ROOT_FIXTURE)
     }
     const handoff = await recordHandoffs(browser, helper, baseUrl, 'note=18.5px')
     assert.ok(handoff.frames >= 2 * HANDOFFS, `the handoff recorded only ${handoff.frames} frames`)
