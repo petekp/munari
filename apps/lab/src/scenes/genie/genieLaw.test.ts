@@ -336,7 +336,7 @@ describe('settle wobble', () => {
     }
   })
 
-  it('is done — sub-half-pixel — within 350ms no matter how hard the landing', () => {
+  it('is done within 350ms no matter how hard the landing, and rests exactly from then on', () => {
     // The perceptual budget: by the time a hand could look for the
     // window's edge, the wobble is beneath a device pixel. The clamp is
     // what makes this hold for ANY arrival speed.
@@ -345,7 +345,7 @@ describe('settle wobble', () => {
       let tau = 0
       while (!genieSettleDone(tau, v, SETTLE_DEFAULTS)) tau += 0.01
       for (let after = tau; after <= 0.6; after += 0.01) {
-        expect(Math.abs(genieSettle(after, v, SETTLE_DEFAULTS))).toBeLessThan(0.5)
+        expect(genieSettle(after, v, SETTLE_DEFAULTS)).toBe(0)
       }
     }
   })
