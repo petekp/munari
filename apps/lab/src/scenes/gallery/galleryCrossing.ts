@@ -4,6 +4,7 @@ import { useCaptureSupport, useSurfaceTextureOf, type SurfaceHandle } from '@pet
 import type { WebGPURenderer } from 'three/webgpu'
 import type { Texture } from 'three'
 import { readSurfaceFrame, uploadSurfaceFrame, waitForSurfaceFrame, type LabSurfaceFrame } from '../../lib/surfaceFrames'
+import { useSceneClockRuns } from '../../lib/sceneClock'
 import { springEase } from '../refraction/refractionLaw'
 import { galleryTuning as tune } from './galleryTuning'
 
@@ -25,6 +26,7 @@ export function useGalleryCrossing(surface: SurfaceHandle, itemCount: number, re
   const [slots, setSlots] = useState<[CardSlot, CardSlot]>([{ item: 0, revision: 0 }, { item: 1, revision: 0 }])
   const [p, setP] = useState(0)
   const [running, setRunning] = useState(false)
+  const clockRuns = useSceneClockRuns(surface)
 
   /**
    * Which part the current crossing started from — the one the mesh is
@@ -131,7 +133,7 @@ export function useGalleryCrossing(surface: SurfaceHandle, itemCount: number, re
   // the renderer's frame because it also moves the scrub input, which is
   // page DOM — the material reads `drive.current` and never waits on React.
   useEffect(() => {
-    if (!running) return
+    if (!running || !clockRuns) return
     const from = p
     const to = from < 0.5 ? 1 : 0
     const span = tune.crossingMs * Math.abs(to - from)
@@ -152,7 +154,7 @@ export function useGalleryCrossing(surface: SurfaceHandle, itemCount: number, re
     // once and owns `p` until it finishes. Re-running on every write would
     // restart the crossing from wherever it had got to, forever.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running])
+  }, [running, clockRuns])
 
   // A hand dragging the scrub away from an end starts a crossing too, and
   // it starts from the end it left.

@@ -130,9 +130,16 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
   const handleFrame = useMemo(
     () => (ctx: SurfaceFrameContext<typeof initialFlightUniforms>) => {
       if (!ctx.pageRect) return false
-      const liftActive = liftBehavior.behavior(ctx)
-      const aeroActive = aeroSpring.step(ctx.dtMs)
-      const glossActive = glossSpring.step(ctx.dtMs)
+      // The lift starts from the page's pixels: the springs hold at rest until
+      // the scene presents, so the first scene frame is the flat card. Stepped
+      // through the lift's preparation, the card was already raised, bent and
+      // glossed on that frame: 24,000 to 134,000 pixels off the page
+      // (gate:handoff-fidelity, 2026-12-05).
+      const clockRuns = ctx.presentation === 'scene'
+      const lifting = ctx.phase !== 'page'
+      const liftActive = clockRuns ? liftBehavior.behavior(ctx) : lifting
+      const aeroActive = clockRuns ? aeroSpring.step(ctx.dtMs) : lifting
+      const glossActive = clockRuns ? glossSpring.step(ctx.dtMs) : lifting
       ctx.setUniforms({
         aeroDir: [0.6, -0.8],
         aeroAmt: aeroSpring.get().value,

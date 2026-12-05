@@ -30,6 +30,7 @@ import {
   createRippleShadowMaterial,
   type RippleField,
 } from './candidateNodes'
+import { useSceneClockRuns } from '../../lib/sceneClock'
 import { useNodeMaterial, type WorldBox } from './candidateStage'
 import { rippleTuning } from './candidateTuning'
 
@@ -118,8 +119,10 @@ function WaveDrive({
   onDone: () => void
 }) {
   const done = useRef(false)
+  const clockRuns = useRef(false)
+  clockRuns.current = useSceneClockRuns()
   useFrame((_, delta) => {
-    if (done.current) return
+    if (done.current || !clockRuns.current) return
     const list = waves.current
     if (list.length === 0) return
     // Clamped: a tab that was backgrounded hands back a delta of seconds,

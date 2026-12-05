@@ -11,6 +11,7 @@ import {
   requestGpuFrame,
   useGpuDomTexture,
   type SurfaceFrameContext,
+  type SurfaceStatus,
 } from '@petepetrash/munari/gpu'
 import { showChrome } from '../../bareMode'
 import { RefractionTweaks } from './RefractionTweaks'
@@ -135,6 +136,13 @@ export function RefractionApp() {
   // the press showed the leaving page for the frames before the scene took
   // over: 17,658 pixels of the wrong document (gate:handoff-fidelity, 2026-12-05).
   const [presentation, setPresentation] = useState<'page' | 'scene' | 'none'>('page')
+  const [sceneRefused, setSceneRefused] = useState(false)
+  const onStatusChange = useCallback((status: SurfaceStatus) => {
+    setSceneRefused(status.reason !== null && status.reason.code !== 'preparing')
+  }, [])
+  // The crossing starts from the page's pixels: its clock waits until the
+  // scene presents, or until the scene is refused.
+  const clockRuns = presentation === 'scene' || sceneRefused
   const [pageSide, setPageSide] = useState<'leaving' | 'arriving'>('leaving')
   if (landed !== null && landed !== pageSide) setPageSide(landed)
   const arrivingOnPage = pageSide === 'arriving' && (landed !== null || presentation !== 'scene')
@@ -219,6 +227,10 @@ export function RefractionApp() {
 
   useEffect(() => {
     if (!running) return
+    if (!clockRuns) {
+      requestGpuFrame(CANVAS_ID)
+      return
+    }
     const from = tRef.current
     const to = from < 0.5 ? 1 : 0
     const span = tune.crossingMs * Math.abs(to - from)
@@ -235,7 +247,7 @@ export function RefractionApp() {
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [running])
+  }, [running, clockRuns])
 
   const onScrub = useCallback((nextT: number) => {
     tRef.current = nextT
@@ -380,6 +392,7 @@ export function RefractionApp() {
               materialFactory={driver.factory}
               onFrame={onFrame}
               onPresentationChange={setPresentation}
+              onStatusChange={onStatusChange}
             >
               {leaving}
             </Surface>
