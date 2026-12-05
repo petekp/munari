@@ -318,13 +318,14 @@ function report(row) {
     console.log(`FAIL ${row.name}: ${row.error}`)
     return
   }
-  for (const handoff of row.handoffs) {
+  for (const [index, handoff] of row.handoffs.entries()) {
     const worst = handoff.results.reduce((best, result, i) => (result.pixels > (best?.pixels ?? -1) ? { ...result, frame: i + 1 } : best), null)
     handoff.worst = worst
     const verdict = worst.pixels === 0 ? 'pass' : 'FAIL'
     console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})`)
     if (handoff.evidence) {
-      const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${handoff.label.replaceAll(' ', '-')}.png`)
+      // Numbered, because a case can repeat a step and its label.
+      const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)
       writeFileSync(file, Buffer.from(handoff.evidence, 'base64'))
       handoff.evidence = path.relative(outDir, file)
     }
