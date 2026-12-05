@@ -255,7 +255,7 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
     munariTitle: 'What Munari does',
     munariPoints: [
       'pointerMode="surfaces" keeps the overlay canvas transparent to pointers everywhere no Surface mesh stands.',
-      'pointerRoute="auto" uses native browser matrix3d hit-testing (isTrusted: true) while flat and switches to UV relay when bent.',
+      'The default pointerRoute="auto" uses native browser matrix3d hit-testing (isTrusted: true) while flat and switches to UV relay when bent.',
       'deformSurfaceGeometry moves CPU vertices in DOM pixel space, mirrors [data-hover] / [data-active], and chains WheelEvent scroll.',
     ],
     diagram: 'curve',

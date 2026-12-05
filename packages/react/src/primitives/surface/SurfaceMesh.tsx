@@ -170,10 +170,10 @@ interface SurfaceMeshBaseProps
   alpha?: 'opaque' | 'source'
   pointerEvents?: SurfacePointerEvents
   /**
-   * `'relay'` keeps every pointer event synthetic. `'auto'` lets the browser
-   * deliver the pointer to the drawn element itself whenever the presented
-   * pose is a flat quad the browser can hit-test (decisions.md #39): real
-   * caret placement, real drag-selection, clicks that pass `isTrusted`.
+   * `'auto'` (default) lets the browser deliver the pointer to the drawn
+   * element itself while the presented pose is a flat quad it can hit-test
+   * (decisions.md #39): real caret placement, real drag-selection, clicks
+   * that pass `isTrusted`. `'relay'` keeps every pointer event synthetic.
    * While the browser owns the pointer this mesh is not a pointer target, so
    * the scene-level `onPointer*` props below do not fire — a Surface that
    * needs them keeps `'relay'`.
@@ -275,7 +275,7 @@ export function SurfacePresenter({
   alpha = 'opaque',
   presentation = 'auto',
   pointerEvents = 'geometry',
-  pointerRoute = 'relay',
+  pointerRoute = 'auto',
   ref,
   onPointerDown,
   onPointerUp,

@@ -15,9 +15,8 @@
 // message and a same-cursor move sends none. Before each target move, the probe
 // also checks that the native route is in place and the real element has :hover.
 //
-// Two pages run. The three.js page is the native-pointer gate's
-// (../native-pointer), which asks for pointerRoute="auto". The /gpu page
-// (gpuMain.tsx) sets no route, so it also shows the /gpu default lifts.
+// Two pages run, one per binding: threeMain.tsx and gpuMain.tsx. Neither sets
+// a pointer route, so each also shows its binding's default lifts the content.
 //
 // FAULT=1 sets the button's own cursor to `default` after the route lifts, so
 // the applied cursor no longer matches the expected `pointer` and the probe
@@ -201,20 +200,17 @@ try {
     await page.close()
   }
 
-  await runStage('three', '/native-pointer/index.html', '__nativePointer', async (page) => {
-    await page.evaluate(() => window.__nativePointer.setRenderIn('scene'))
-    await page.waitForFunction(
-      () => window.__nativePointer.state.presentation === 'scene' && !window.__nativePointer.state.isTransitioning,
-      { timeout: 15_000 },
-    )
-    await page.evaluate(() => window.__nativePointer.setRoute('auto'))
-    await page.waitForFunction(() => window.__nativePointer.riding(), { timeout: 10_000 })
+  await runStage('three', '/native-cursor/three.html', '__nativeCursorThree', async (page) => {
+    await page.evaluate(() => window.__nativeCursorThree.lift())
+    await page.waitForFunction(() => window.__nativeCursorThree.presentation === 'scene', { timeout: 15_000 })
+    await page.waitForFunction(() => window.__nativeCursorThree.riding(), { timeout: 10_000 })
+      .catch(() => failures.push('three: the default pointer route never lifted the content'))
   }, async (page, measure) => {
     await measure('three, button, flat', 'btn', 'pointer')
     await measure('three, input, flat', 'field', 'text')
-    await page.evaluate(() => window.__nativePointer.setTilt(true))
+    await page.evaluate(() => window.__nativeCursorThree.setTilt(true))
     await sleep(300)
-    await page.waitForFunction(() => window.__nativePointer.riding(), { timeout: 10_000 })
+    await page.waitForFunction(() => window.__nativeCursorThree.riding(), { timeout: 10_000 })
     await measure('three, button, tilted', 'btn', 'pointer')
   })
 

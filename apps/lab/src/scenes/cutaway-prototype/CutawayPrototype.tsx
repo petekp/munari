@@ -65,7 +65,6 @@ function SheetPresenter({ uniforms, sheetZ }: { readonly uniforms: CutawayUnifor
     <group ref={pose} position={[(SHEET.minX + SHEET.maxX) / 2, (SHEET.minY + SHEET.maxY) / 2, sheetZ.current]}>
       <Surface.Mesh
         placement="manual"
-        pointerRoute="auto"
         scale={[SHEET_WIDTH, SHEET_HEIGHT, 1]}
         receiveShadow
         material={<SheetMaterialSlot uniforms={uniforms} />}

@@ -8,7 +8,7 @@ its own meshes or logic:
 <Surface.Root inScene={selected} canvasId="controls">
   <Surface.HTML><ControlBoard /></Surface.HTML>
   <Surface.Scene>
-    <Surface.Mesh alpha="source" pointerRoute="auto">
+    <Surface.Mesh alpha="source">
       <ControlsHardware />
     </Surface.Mesh>
   </Surface.Scene>

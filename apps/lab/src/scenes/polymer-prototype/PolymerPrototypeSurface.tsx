@@ -275,6 +275,9 @@ function PolymerMeshController({
     <Surface.Mesh
       ref={meshRef}
       placement="match-dom"
+      // The press and hover shading reads the scene handlers below, which do
+      // not fire while the native route owns the pointer (decisions.md #39).
+      pointerRoute="relay"
       renderOrder={1}
       material={<PolymerMaterialSlot uniforms={bodyUniforms} />}
       onPointerEnter={() => {

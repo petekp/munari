@@ -576,7 +576,7 @@ function ModeControl({
 }
 
 function Controls3D() {
-  return <Surface.Mesh name="controls-board-surface" alpha="source" pointerEvents="geometry" pointerRoute="auto" frustumCulled={false}>
+  return <Surface.Mesh name="controls-board-surface" alpha="source" pointerEvents="geometry" frustumCulled={false}>
     <ControlsHardware />
   </Surface.Mesh>
 }

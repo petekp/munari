@@ -8,7 +8,7 @@ The gate's discriminator is `isTrusted`: the relay's synthetic dispatch
 can never set it, so a source-copy click record with `trusted: true` is
 proof the browser itself delivered the pointer through the rig.
 
-The judged clauses: a rest click and a default-route gl click are the
+The judged clauses: a rest click and a relay-route gl click are the
 liveness baselines (native page hit, then the synthetic relay); asking
 for `'auto'` on a flat pose dresses the parked canvas exactly as
 `nativeRoute.ts` says (matrix3d from `transform-origin: 0 0`,

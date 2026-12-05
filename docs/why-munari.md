@@ -109,7 +109,7 @@ Chrome's native `<canvas content="drawable">` hit-testing maps one flat `4x4` ma
 
 ### What Munari does
 
-`pointerMode="surfaces"` keeps `SurfaceCanvas` transparent to pointer events everywhere no Surface mesh stands. On each mesh, `pointerRoute="auto"` selects the input path per frame:
+`pointerMode="surfaces"` keeps `SurfaceCanvas` transparent to pointer events everywhere no Surface mesh stands. On each mesh, the default `pointerRoute="auto"` selects the input path per frame:
 
 - **Flat poses in Chrome 157+:** Native browser `matrix3d` hit-testing (`isTrusted: true`), native `:hover` and `:active`, drag text selection, and `<select>` menus.
 - **Bent meshes or fallback browsers:** `deformSurfaceGeometry` displaces CPU vertices in DOM pixel space, mirrors `[data-hover]` and `[data-active]`, stamps `[data-pointer-focus]`, and scrolls nested overflow containers before letting the 3D camera consume `wheel` events.
@@ -141,7 +141,6 @@ export function CurvedSheet({ width, height }: { width: number; height: number }
     <group scale={1 / 120}>
       <Surface.Mesh
         placement="manual"
-        pointerRoute="auto"
         geometry={<planeGeometry ref={geoRef} args={[width, height, 48, 24]} />}
       />
     </group>

@@ -2,7 +2,7 @@
 // on the same retained content (decisions.md #39).
 //
 // The contract, per clause: the relay stays the working baseline (a gl-phase
-// click with the default route reaches the source, synthetic); asking for
+// click with the relay route reaches the source, synthetic); asking for
 // 'auto' on a flat presented pose dresses the parked canvas (matrix3d from
 // origin 0 0, visibility hidden, z lifted, drawn root visible); a trusted
 // click at the projected content lands on the real element with
@@ -158,7 +158,7 @@ try {
   // ── rest baseline: the page copy hears a direct native click ──────────
   results.push(await clickAt('rest (page phase)', await rectOf('btn')))
 
-  // ── gl + default route: the relay hears, synthetically ────────────────
+  // ── gl + relay route: the relay hears, synthetically ────────────────
   await evalProbe(() => window.__nativePointer.setRenderIn('scene'))
   await waitForView('scene')
   results.push(await clickAt('gl, relay route', await rectOf('btn')))

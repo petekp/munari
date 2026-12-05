@@ -63,7 +63,6 @@ function CurvedSheet({ width, height }: { width: number; height: number }) {
     <group scale={1 / 120}>
       <Surface.Mesh
         placement="manual"
-        pointerRoute="auto"
         geometry={<planeGeometry ref={geoRef} args={[width, height, 48, 24]} />}
       />
     </group>
