@@ -36,7 +36,7 @@ import { surfaceChromeElement } from './surface/surfaceChromeElement'
 import { validateSurfaceSize } from './surface/surfaceSize'
 import { watchSurfacePlacement } from './surface/surfacePlacement'
 import { claimSourcePointer, releaseSourcePointer } from './surface/surfacePointerOwnership'
-import { registerHostSpace, hostSpace, boxInHostSpace, hostSpaceScale } from './surface/surfaceHostSpace'
+import { registerHostSpace, hostSpace, boxInHostSpace, hostSpaceScale, HOST_SPACE_MARKER_STYLE } from './surface/surfaceHostSpace'
 import { createSurfacePageClip } from './surface/surfacePageClip'
 import { rideBox } from './surface/surfaceRideBox'
 import { moveRetained } from './retainedMove'
@@ -300,9 +300,9 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   useLayoutEffect(() => releaseContent, [releaseContent])
 
   const content = <>
-    <Tag ref={setPage} hidden={hidden} className={pageClassName} style={body.style}><Tag ref={setLiveRoot} data-api-live="">{children}</Tag></Tag>
+    <Tag ref={setPage} data-munari-page="" hidden={hidden} className={pageClassName} style={body.style}><Tag ref={setLiveRoot} data-api-live="">{children}</Tag></Tag>
     <Tag ref={setDock} style={{display:'contents',pointerEvents:'none'}}>
-      <Tag ref={setMarker} style={{all:'initial',position:'fixed',left:0,top:0,width:100,height:100,visibility:'hidden',pointerEvents:'none'}}/>
+      <Tag ref={setMarker} style={HOST_SPACE_MARKER_STYLE}/>
     </Tag>
     {!blocked && controllerActive && page && liveRoot && captureRoot && marker && <SurfacePart name={partId} adopt={captureRoot} size={size} resolution={resolution} live={live} onChrome={onChrome} pageContent={pageContent} refreshContent={refreshContent} releaseContent={releaseContent} chromeElement={() => surfaceChromeElement(liveRoot, false)}>
       <PageBinding page={page} marker={marker} pageContent={pageContent} layout={layout} inScene={root.canEnter}/>

@@ -108,6 +108,8 @@ With no effect connected, under reduced motion, or for a target outside the docu
 
 A Surface's page slot carries `will-change: transform` in both bindings: `buildSurfaceSlotStyle` for `/gpu`, and `useBodyColor` for the root binding's `Surface.HTML` page element. The layer makes Chrome paint the slot's text with grayscale antialiasing, the only kind a canvas copy can hold (platform.md #41). Without it, Chrome on Linux paints page text with LCD subpixel antialiasing, and every handoff changed every glyph's edges. `pageStyle` cannot set `will-change`.
 
-The layer also makes the slot a stacking context and the containing block for `position: fixed` descendants. Its memory and frame cost per Surface were not measured. macOS Chrome paints no LCD text, so only Linux can show the fault. `gate:gpu` fails on it under CI's Linux runner: without the layer, 409 of 94,984 px differ on its capture fidelity form (Chrome 158, 2026-12-05).
+The layer also makes the slot a stacking context and the containing block for `position: fixed` descendants. Its memory and frame cost per Surface were not measured.
+
+An inline slot (`as="span"`) is an inline-block. Chrome gives a `display: inline` box no layer for the hint, and on macOS the inline slot's page text then drew 1,137 of 41,168 pixels off its scene copy in `gate:gpu`. The page slot carries `data-munari-page`, and the library stylesheet sets `display: inline-block` on a span slot that is not `hidden`. A reflowed slot's inline `display: none` still wins.
 
 On Linux the layer's text and the ride's canvas copy can round a channel one step apart where the content is scaled. On the scaled postcard, `gate:paired-capture` measured 2 pixels one step apart between the page and the held frame (CI and a matching container, Chrome 158, 2026-12-05); m2 measured none. Its pixel distance ignores a channel difference of one step. An early commit still changes 754 pixels by more than one step, up to 155.

@@ -79,6 +79,19 @@
   pointer-events: auto;
 }
 
+/* A Surface page slot carries `will-change: transform`, so Chrome paints its
+ * text the way the canvas copy does (decisions.md #89). Chrome gives an inline
+ * box no layer for that hint (LayerTree, Chrome 159, 2026-12-05), and an
+ * inline slot's page text drew 1,137 of 41,168 pixels off its scene copy in
+ * gate:gpu on macOS. So an inline slot is an inline-block. `:not([hidden])`
+ * leaves the `hidden` attribute its `display: none`, and a reflowed slot's
+ * inline `display: none` beats this rule. */
+@layer munari {
+  :where(span[data-munari-page]:not([hidden])) {
+    display: inline-block;
+  }
+}
+
 /* A renderer-only overlay can pass hits through its wrapper. */
 @layer munari {
   :where([data-munari-gpu-pass-through]) {
