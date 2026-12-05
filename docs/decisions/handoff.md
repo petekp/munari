@@ -108,7 +108,7 @@ With no effect connected, under reduced motion, or for a target outside the docu
 
 A Surface's page slot carries `will-change: transform` in both bindings: `buildSurfaceSlotStyle` for `/gpu`, and `useBodyColor` for the root binding's `Surface.HTML` page element. The layer makes Chrome paint the slot's text with grayscale antialiasing, the only kind a canvas copy can hold (platform.md #41). Without it, Chrome on Linux paints page text with LCD subpixel antialiasing, and every handoff changed every glyph's edges. `pageStyle` cannot set `will-change`.
 
-The layer also makes the slot a stacking context and the containing block for `position: fixed` descendants. Its memory and frame cost per Surface were not measured.
+The layer also makes the slot a stacking context and the containing block for `position: fixed` descendants (authoring.md, "The page slot is a layer"). `probe:page-layer-cost` prices it on m2 (Chrome 159, scale 2, 6 paired blocks, 2026-12-05). Each layer adds its slot's area in tiles, about 0.54 MiB for a 236 × 150 px card. With 50 Surfaces, a scrolled frame took 0.70 ms more thread time, 0.58 ms of it on the renderer's main and compositor threads, and the 95th-percentile frame interval stayed at 16.8 ms. With 1 or 10 Surfaces no difference rose above the noise.
 
 An inline slot (`as="span"`) is an inline-block. Chrome gives a `display: inline` box no layer for the hint, and on macOS the inline slot's page text then drew 1,137 of 41,168 pixels off its scene copy in `gate:gpu`. The page slot carries `data-munari-page`, and the library stylesheet sets `display: inline-block` on a span slot that is not `hidden`. A reflowed slot's inline `display: none` still wins.
 

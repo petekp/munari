@@ -25,6 +25,7 @@ proposed addition to these probes, not a format they all produce today.
 - [capture-copy](capture-copy/run.mjs). Run `npm run probe:capture-copy` to compare each warm capture canvas with the page pixels of the same box, which separates a capture difference from one the scene adds.
 - [idle-zero](idle-zero/README.md)
 - [idle-render](idle-render/README.md)
+- [page-layer-cost](page-layer-cost/README.md)
 - [frame-surface](frame-surface/README.md)
 - [genie-film](genie-drain/README.md)
 - [genie duplicate drag](genie-drain/README.md)
