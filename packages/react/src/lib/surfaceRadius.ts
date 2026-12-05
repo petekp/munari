@@ -5,7 +5,7 @@
 // a fragment agree about where a corner ends.
 
 import type { Node } from 'three/webgpu'
-import { float, smoothstep, vec2 } from 'three/tsl'
+import { float, vec2 } from 'three/tsl'
 
 /**
  * Signed distance in source CSS px from `coordinates` to the rounded
@@ -31,6 +31,12 @@ function surfaceRadiusDistance(
  * antialiased edge. Analytic, so a corner stays crisp at every capture
  * density; the capture's own corner texels hold page background.
  *
+ * A fragment whose centre is half a pixel inside the edge is fully covered,
+ * as the page paints it. A ramp over two fragments, smoothstep(-edge, edge),
+ * left that fragment at 0.84 and lightened every Surface's outermost device
+ * pixel at a handoff: a #d4d4d4 border read 212 on the page and 219 in the
+ * scene (gate:handoff-fidelity, 2026-12-05).
+ *
  * Read it with the unmirrored mesh UV. Multiply only alpha for straight-alpha
  * output, and the whole vec4 for premultiplied output.
  */
@@ -41,5 +47,5 @@ export function surfaceRadiusMask(
 ): Node<'float'> {
   const distance = surfaceRadiusDistance(coordinates, size, radii)
   const edge = distance.fwidth().max(1e-4)
-  return float(1).sub(smoothstep(edge.negate(), edge, distance))
+  return float(0.5).sub(distance.div(edge)).clamp(0, 1)
 }

@@ -48,7 +48,7 @@ fn fsShadowMask(@location(0) uv: vec2f) -> @location(0) vec4f {
   let dBox = abs(pt) - frame.size * 0.5 + vec2f(r);
   let dist = min(max(dBox.x, dBox.y), 0.0) + length(max(dBox, vec2f(0.0))) - r;
   let edge = max(fwidth(dist), 1e-4);
-  let m = 1.0 - smoothstep(-edge, edge, dist);
+  let m = clamp(0.5 - dist / edge, 0.0, 1.0);
   return vec4f(m, m, m, m);
 }
 `

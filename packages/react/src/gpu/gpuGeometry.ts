@@ -175,7 +175,8 @@ fn surfaceRadiusMask(uv: vec2f, size: vec2f, radii: vec4f) -> f32 {
   let d = abs(point) - size * 0.5 + vec2f(radius);
   let dist = min(max(d.x, d.y), 0.0) + length(max(d, vec2f(0.0))) - radius;
   let edge = max(fwidth(dist), 1e-4);
-  return 1.0 - smoothstep(-edge, edge, dist);
+  // Coverage of one pixel: 1 at a centre half a pixel inside the edge, as the page paints it.
+  return clamp(0.5 - dist / edge, 0.0, 1.0);
 }
 `
 

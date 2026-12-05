@@ -135,7 +135,8 @@ export const surfaceRadiusMask = tgpu.fn([d.vec2f, d.vec2f, d.vec4f], d.f32)((uv
   const dBox = std.abs(point).sub(size.mul(0.5)).add(d.vec2f(radius))
   const dist = std.min(std.max(dBox.x, dBox.y), 0.0) + std.length(std.max(dBox, d.vec2f(0.0))) - radius
   const edge = std.max(std.fwidth(dist), 1e-4)
-  return 1.0 - std.smoothstep(-edge, edge, dist)
+  // Coverage of one pixel: 1 at a centre half a pixel inside the edge, as the page paints it.
+  return std.clamp(0.5 - dist / edge, 0.0, 1.0)
 })
 
 /** Rounded-corner mask, linear-to-sRGB OETF, premultiply, and alpha discard. */
