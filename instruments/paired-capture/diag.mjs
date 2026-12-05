@@ -1,0 +1,86 @@
+// Diagnostic only: times the lamp page's readiness on the hosted runner.
+import assert from 'node:assert/strict'
+import os from 'node:os'
+import path from 'node:path'
+import puppeteer from 'puppeteer-core'
+import { createServer } from 'vite'
+import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { requireChrome } from '../findChrome.mjs'
+import { applySourcePatches, patchesForFile } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
+
+const ROOT = path.resolve(import.meta.dirname, '..', '..')
+const LOADS = Number(process.env.DIAG_LOADS ?? 4)
+const LIMIT_MS = Number(process.env.DIAG_LIMIT_MS ?? 180_000)
+console.log('cpus', os.cpus().length, os.cpus()[0]?.model)
+const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 } })
+await server.listen()
+const base = `http://localhost:${server.httpServer.address().port}/`
+const lampMarker = 'const checkOpening = () => {'
+const lampProbe = 'window.__lampTerms = () => ({ fonts: document.fonts.status, layout: pass.layoutCurrent(), headline: headlineReady, bulb: !!state.bulb.renderer, backdrop: !!state.bulb.backdrop?.ready(), building: wait.building(), bulbBuilding: state.bulb.wait?.building() ?? null, complete });'
+
+async function load(browser, engine, index) {
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', error => errors.push(String(error).slice(0, 200)))
+  page.on('console', message => { if (['error', 'warning'].includes(message.type())) errors.push(message.type() + ': ' + message.text().slice(0, 200)) })
+  await page.setViewport({ width: 390, height: 850, deviceScaleFactor: 1 })
+  await page.evaluateOnNewDocument(() => {
+    window.handoff = { draw: false, copies: [], draws: 0, blocked: null, uploads: 0 }
+    window.__frames = 0
+    window.__longest = 0
+    let last = 0
+    const tick = now => { if (last) window.__longest = Math.max(window.__longest, now - last); last = now; window.__frames++; requestAnimationFrame(tick) }
+    requestAnimationFrame(tick)
+  })
+  await page.setRequestInterception(true)
+  let lampPatched = null
+  page.on('request', async request => {
+    const pathname = new URL(request.url()).pathname
+    const servedFile = pathname.startsWith('/@fs/') ? pathname.slice('/@fs'.length) : path.join(ROOT, 'apps', 'lab', pathname)
+    const isLamp = servedFile.endsWith('/scenes/light/LightLamp.tsx')
+    if (!isLamp && patchesForFile(sourcePatches, servedFile).length === 0) { await request.continue(); return }
+    try {
+      const response = await fetch(request.url())
+      let body = await response.text()
+      if (isLamp) { lampPatched = body.includes(lampMarker); body = body.replace(lampMarker, lampProbe + lampMarker) }
+      else body = applySourcePatches(sourcePatches, servedFile, body, { staleGpu: false, fault: false })
+      await request.respond({ contentType: 'text/javascript', body })
+    } catch (error) { errors.push(String(error)); await request.abort() }
+  })
+  const url = new URL(base)
+  url.search = new URLSearchParams({ scene: 'postcard', framed: '' })
+  if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
+  const t0 = Date.now()
+  await page.goto(url.href, { waitUntil: 'networkidle0', timeout: LIMIT_MS })
+  const tGoto = Date.now() - t0
+  const samples = []
+  let outcome = 'timeout'
+  while (Date.now() - t0 < LIMIT_MS) {
+    const s = await page.evaluate(() => ({
+      ready: document.querySelector('.light-page')?.dataset.pageReady ?? null,
+      live: !!document.querySelector('[data-api-live] .postcard-addr input'),
+      degraded: !!document.querySelector('.light-host[data-degraded]'),
+      frames: window.__frames, longest: Math.round(window.__longest),
+      terms: window.__lampTerms?.() ?? null,
+    }))
+    await page.evaluate(() => { window.__longest = 0 })
+    samples.push({ t: Math.round((Date.now() - t0) / 100) / 10, ...s })
+    if (s.ready) { outcome = s.live ? 'enhanced' : 'native'; break }
+    await new Promise(resolve => setTimeout(resolve, 2000))
+  }
+  const last = samples.at(-1)
+  console.log(JSON.stringify({ engine, index, outcome, tGoto, tReady: last.t, frames: last.frames, lampPatched, errors: errors.slice(0, 6) }))
+  for (const s of samples) console.log('  ', JSON.stringify(s))
+  await page.close()
+}
+
+for (const engine of ['native', 'snapdom']) {
+  const browser = await puppeteer.launch({
+    executablePath: requireChrome(), headless: true,
+    args: [...WEBGPU_CHROME_ARGS, ...(engine === 'native' ? ['--enable-features=CanvasDrawElement'] : [])],
+  })
+  try { for (let i = 0; i < LOADS; i++) await load(browser, engine, i) }
+  finally { await browser.close() }
+}
+await server.close()
