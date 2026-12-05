@@ -128,7 +128,7 @@ export const ARCHITECTURE_LAYERS = [
     summary: 'Pointer and keyboard input on the drawn pixels goes back to the real element.',
     detail: [
       'SurfaceCanvas takes the pointer over the whole canvas by default (pointerMode="scene"). pointerMode="surfaces" takes it only over Surfaces, so the page around them stays directly clickable.',
-      'By default, a pointer on a drawn Surface is raycast against the presented shape and relayed to the DOM element under that point. With pointerRoute="auto", a flat Surface gets the browser’s own pointer events. Typing and focus stay native.',
+      'By default, a pointer on a drawn Surface.Mesh is raycast against the presented shape and relayed to the DOM element under that point. With pointerRoute="auto", a flat Surface gets the browser’s own pointer events. A /gpu Surface uses "auto" by default. Typing and focus stay native.',
       'A visible scene mesh nearer the camera than a Surface takes the pointer where it covers it, unless that mesh has a no-op raycast.',
     ],
     api: ['SurfacePointerEvents', 'PointerRouteRequest', 'relay'],

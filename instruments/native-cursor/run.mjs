@@ -15,9 +15,13 @@
 // message and a same-cursor move sends none. Before each target move, the probe
 // also checks that the native route is in place and the real element has :hover.
 //
+// Two pages run. The three.js page is the native-pointer gate's
+// (../native-pointer), which asks for pointerRoute="auto". The /gpu page
+// (gpuMain.tsx) sets no route, so it also shows the /gpu default lifts.
+//
 // FAULT=1 sets the button's own cursor to `default` after the route lifts, so
 // the applied cursor no longer matches the expected `pointer` and the probe
-// must fail. The page fixture is the native-pointer gate's (../native-pointer).
+// must fail.
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -28,7 +32,7 @@ import { findChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
-const fixtureRoot = path.join(here, '..', 'native-pointer')
+const instrumentsRoot = path.join(here, '..')
 
 const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
@@ -88,124 +92,146 @@ try {
 
   server = await createServer({
     configFile: false,
-    root: fixtureRoot,
+    root: instrumentsRoot,
     logLevel: 'warn',
     resolve: {
       alias: {
         '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
         '@petepetrash/munari/advanced': path.join(repoRoot, 'packages', 'react', 'src', 'advanced.ts'),
+        '@petepetrash/munari/gpu': path.join(repoRoot, 'packages', 'react', 'src', 'gpu.ts'),
         '@petepetrash/munari': path.join(repoRoot, 'packages', 'react', 'src', 'index.ts'),
       },
     },
-    server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot, fixtureRoot] } },
+    server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } },
   })
   await server.listen()
   const port = server.config.server.port ?? server.httpServer.address().port
 
-  const page = await browser.newPage()
   const pageProblems = []
-  page.on('pageerror', (err) => pageProblems.push(String(err)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) pageProblems.push(m.text())
-  })
-  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load' })
-  await page.waitForFunction(() => window.__nativePointer?.ready === true, { timeout: 15_000 })
-
-  await page.evaluate((refs) => {
-    refs.forEach(({ id, cursor }, i) => {
-      const el = document.createElement('div')
-      el.id = id
-      Object.assign(el.style, {
-        position: 'fixed', top: '12px', right: `${12 + i * 72}px`, width: '60px', height: '40px',
-        zIndex: '2147483647', background: '#30363d', cursor,
-      })
-      document.body.append(el)
-    })
-  }, REFERENCES)
-
-  const centerOf = (id) => page.evaluate((i) => {
-    const r = document.getElementById(i)?.getBoundingClientRect()
-    return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
-  }, id)
-  const targetPoint = (id) => page.evaluate((i) => window.__nativePointer.rectOf(i), id)
-
-  /** WidgetHost messages the browser received while the pointer moved to `point`, by method hash. */
-  const messagesDuringMove = async (point) => {
-    await page.tracing.start({ categories: ['mojom', 'disabled-by-default-mojom'] })
-    await page.mouse.move(point.x, point.y)
-    await sleep(SETTLE_MS)
-    const trace = JSON.parse(Buffer.from(await page.tracing.stop()).toString()).traceEvents
-    const byHash = new Map()
-    for (const e of trace) {
-      const info = e.args?.chrome_mojo_event_info
-      if (e.name !== 'Receive mojo message' || info?.mojo_interface_tag !== WIDGET_HOST) continue
-      byHash.set(info.ipc_hash, (byHash.get(info.ipc_hash) ?? 0) + 1)
-    }
-    return byHash
-  }
-  const restAt = async (id) => {
-    const at = await centerOf(id)
-    if (!at) throw new Error(`reference ${id} is missing`)
-    await page.mouse.move(at.x, at.y)
-    await sleep(SETTLE_MS)
-  }
-
   const failures = []
   const expect = (cond, message) => {
     if (!cond) failures.push(message)
   }
-
-  // ── calibration on page elements ────────────────────────────────────────
-  await restAt('ref-pointer')
-  const change = await messagesDuringMove(await centerOf('ref-crosshair'))
-  if (change.size !== 1 || [...change.values()][0] !== 1)
-    throw new Error(`APPARATUS: a cursor change on the page sent ${JSON.stringify([...change])} WidgetHost messages, expected one`)
-  const [setCursorHash] = change.keys()
-  const setCursorCount = (byHash) => byHash.get(setCursorHash) ?? 0
-  await restAt('ref-pointer')
-  const same = setCursorCount(await messagesDuringMove(await centerOf('ref-pointer-b')))
-  if (same !== 0) throw new Error(`APPARATUS: a move between two pointer-cursor elements sent ${same} SetCursor messages`)
-
-  // ── lift the content on the native route ────────────────────────────────
-  await page.evaluate(() => window.__nativePointer.setRenderIn('scene'))
-  await page.waitForFunction(
-    () => window.__nativePointer.state.presentation === 'scene' && !window.__nativePointer.state.isTransitioning,
-    { timeout: 15_000 },
-  )
-  await page.evaluate(() => window.__nativePointer.setRoute('auto'))
-  await page.waitForFunction(() => window.__nativePointer.riding(), { timeout: 10_000 })
-  if (fault) await page.evaluate(() => { document.getElementById('btn').style.cursor = 'default' })
-
   const results = []
-  const measure = async (label, id, expectedCursor) => {
-    const point = await targetPoint(id)
-    if (!point || !Number.isFinite(point.x)) throw new Error(`${label}: ${id} has no screen point`)
-    await restAt(`ref-${expectedCursor}`)
-    const fromSame = setCursorCount(await messagesDuringMove(point))
-    const seen = await page.evaluate((i) => ({
-      riding: window.__nativePointer.riding(),
-      hover: window.__nativePointer.hoverOf(i)?.realHover ?? false,
-    }), id)
-    await restAt('ref-crosshair')
-    const fromOther = setCursorCount(await messagesDuringMove(point))
-    results.push({ label, expectedCursor, fromSame, fromOther, ...seen })
-    expect(seen.riding, `${label}: the native route was not in place`)
-    expect(seen.hover, `${label}: the real element never had :hover, so the pointer was not on it`)
-    expect(fromOther === 1, `${label}: a move from a crosshair element sent ${fromOther} SetCursor messages, expected one`)
-    expect(fromSame === 0, `${label}: a move from a ${expectedCursor} element sent ${fromSame} SetCursor messages, so Chrome applied another cursor`)
+  let setCursorHash = null
+
+  /** Open one fixture page, lift its content with `lift`, and measure each target. */
+  const runStage = async (stage, url, api, lift, targets) => {
+    const page = await browser.newPage()
+    page.on('pageerror', (err) => pageProblems.push(`${stage}: ${err}`))
+    page.on('console', (m) => {
+      if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) pageProblems.push(`${stage}: ${m.text()}`)
+    })
+    await page.goto(`http://127.0.0.1:${port}${url}`, { waitUntil: 'load' })
+    await page.waitForFunction((name) => window[name]?.ready === true, { timeout: 15_000 }, api)
+
+    await page.evaluate((refs) => {
+      refs.forEach(({ id, cursor }, i) => {
+        const el = document.createElement('div')
+        el.id = id
+        Object.assign(el.style, {
+          position: 'fixed', top: '12px', right: `${12 + i * 72}px`, width: '60px', height: '40px',
+          zIndex: '2147483647', background: '#30363d', cursor,
+        })
+        document.body.append(el)
+      })
+    }, REFERENCES)
+
+    const centerOf = (id) => page.evaluate((i) => {
+      const r = document.getElementById(i)?.getBoundingClientRect()
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+    }, id)
+
+    /** WidgetHost messages the browser received while the pointer moved to `point`, by method hash. */
+    const messagesDuringMove = async (point) => {
+      await page.tracing.start({ categories: ['mojom', 'disabled-by-default-mojom'] })
+      await page.mouse.move(point.x, point.y)
+      await sleep(SETTLE_MS)
+      const trace = JSON.parse(Buffer.from(await page.tracing.stop()).toString()).traceEvents
+      const byHash = new Map()
+      for (const e of trace) {
+        const info = e.args?.chrome_mojo_event_info
+        if (e.name !== 'Receive mojo message' || info?.mojo_interface_tag !== WIDGET_HOST) continue
+        byHash.set(info.ipc_hash, (byHash.get(info.ipc_hash) ?? 0) + 1)
+      }
+      return byHash
+    }
+    const restAt = async (id) => {
+      const at = await centerOf(id)
+      if (!at) throw new Error(`${stage}: reference ${id} is missing`)
+      await page.mouse.move(at.x, at.y)
+      await sleep(SETTLE_MS)
+    }
+
+    // ── calibration on page elements ──────────────────────────────────────
+    await restAt('ref-pointer')
+    const change = await messagesDuringMove(await centerOf('ref-crosshair'))
+    if (change.size !== 1 || [...change.values()][0] !== 1)
+      throw new Error(`APPARATUS (${stage}): a cursor change on the page sent ${JSON.stringify([...change])} WidgetHost messages, expected one`)
+    const [hash] = change.keys()
+    if (setCursorHash !== null && hash !== setCursorHash)
+      throw new Error(`APPARATUS (${stage}): the SetCursor hash changed from ${setCursorHash} to ${hash}`)
+    setCursorHash = hash
+    const setCursorCount = (byHash) => byHash.get(hash) ?? 0
+    await restAt('ref-pointer')
+    const same = setCursorCount(await messagesDuringMove(await centerOf('ref-pointer-b')))
+    if (same !== 0) throw new Error(`APPARATUS (${stage}): a move between two pointer-cursor elements sent ${same} SetCursor messages`)
+
+    await lift(page)
+    if (fault) await page.evaluate(() => { document.getElementById('btn').style.cursor = 'default' })
+
+    const measure = async (label, id, expectedCursor) => {
+      const point = await page.evaluate((name, i) => window[name].rectOf(i), api, id)
+      if (!point || !Number.isFinite(point.x)) throw new Error(`${label}: ${id} has no screen point`)
+      await restAt(`ref-${expectedCursor}`)
+      const fromSame = setCursorCount(await messagesDuringMove(point))
+      const seen = await page.evaluate((name, i) => ({
+        riding: window[name].riding(),
+        hover: window[name].hoverOf(i)?.realHover ?? false,
+      }), api, id)
+      await restAt('ref-crosshair')
+      const fromOther = setCursorCount(await messagesDuringMove(point))
+      results.push({ label, expectedCursor, fromSame, fromOther, ...seen })
+      expect(seen.riding, `${label}: the native route was not in place`)
+      expect(seen.hover, `${label}: the real element never had :hover, so the pointer was not on it`)
+      expect(fromOther === 1, `${label}: a move from a crosshair element sent ${fromOther} SetCursor messages, expected one`)
+      expect(fromSame === 0, `${label}: a move from a ${expectedCursor} element sent ${fromSame} SetCursor messages, so Chrome applied another cursor`)
+    }
+    await targets(page, measure)
+    await page.close()
   }
 
-  await measure('button, flat', 'btn', 'pointer')
-  await measure('input, flat', 'field', 'text')
-  await page.evaluate(() => window.__nativePointer.setTilt(true))
-  await sleep(300)
-  await page.waitForFunction(() => window.__nativePointer.riding(), { timeout: 10_000 })
-  await measure('button, tilted', 'btn', 'pointer')
+  await runStage('three', '/native-pointer/index.html', '__nativePointer', async (page) => {
+    await page.evaluate(() => window.__nativePointer.setRenderIn('scene'))
+    await page.waitForFunction(
+      () => window.__nativePointer.state.presentation === 'scene' && !window.__nativePointer.state.isTransitioning,
+      { timeout: 15_000 },
+    )
+    await page.evaluate(() => window.__nativePointer.setRoute('auto'))
+    await page.waitForFunction(() => window.__nativePointer.riding(), { timeout: 10_000 })
+  }, async (page, measure) => {
+    await measure('three, button, flat', 'btn', 'pointer')
+    await measure('three, input, flat', 'field', 'text')
+    await page.evaluate(() => window.__nativePointer.setTilt(true))
+    await sleep(300)
+    await page.waitForFunction(() => window.__nativePointer.riding(), { timeout: 10_000 })
+    await measure('three, button, tilted', 'btn', 'pointer')
+  })
+
+  await runStage('gpu', '/native-cursor/index.html', '__nativeCursorGpu', async (page) => {
+    await page.evaluate(() => window.__nativeCursorGpu.lift())
+    await page.waitForFunction(() => window.__nativeCursorGpu.presentation === 'scene', { timeout: 15_000 })
+    await page.waitForFunction(() => window.__nativeCursorGpu.riding(), { timeout: 10_000 })
+      .catch(() => failures.push('gpu: the default pointer route never lifted the content'))
+  }, async (_page, measure) => {
+    await measure('/gpu, button', 'btn', 'pointer')
+    await measure('/gpu, input', 'field', 'text')
+  })
 
   console.log(`\nnative-cursor probe${fault ? ' (FAULT=1: button cursor forced to default)' : ''} — ${await browser.version()}`)
-  console.log(`SetCursor method hash ${setCursorHash}; page change 1 message, page same-cursor move ${same}`)
+  console.log(`SetCursor method hash ${setCursorHash}; each page calibrated: a change sends 1 message, a same-cursor move 0`)
   for (const r of results)
-    console.log(`  ${r.label.padEnd(16)} expects ${r.expectedCursor.padEnd(8)} from same: ${r.fromSame}  from crosshair: ${r.fromOther}  riding=${r.riding} hover=${r.hover}`)
+    console.log(`  ${r.label.padEnd(22)} expects ${r.expectedCursor.padEnd(8)} from same: ${r.fromSame}  from crosshair: ${r.fromOther}  riding=${r.riding} hover=${r.hover}`)
 
   if (pageProblems.length) {
     console.error('\npage errors during the run:')

@@ -35,7 +35,7 @@ let tokenSeq = 1
 
 export function Surface<TUniforms = Record<string, never>>({
   canvasId = '', inScene = true, exclusive = true, target, size, resolution = 'auto', refresh = 'auto', liveFallback = 'freeze',
-  refreshKey, pointerEvents = 'geometry', pointerRoute = 'relay', placement = 'match-dom', segments = [1, 1], pixelSnap = false,
+  refreshKey, pointerEvents = 'geometry', pointerRoute = 'auto', placement = 'match-dom', segments = [1, 1], pixelSnap = false,
   bleed, shadow, finish, material: materialProp, uniforms, materialFactory, onFrame, onPresentationChange, onStatusChange, children,
 }: SurfaceProps<TUniforms>) {
   const inheritedHost = use(GpuHostContext)

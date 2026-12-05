@@ -222,6 +222,11 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   /** Triggers an immediate capture repaint for DOM-invisible changes or `'manual'` Surfaces. */
   readonly refreshKey?: unknown
   readonly pointerEvents?: 'geometry' | 'content' | 'none'
+  /**
+   * How pointer input reaches the content. `'auto'`, the default, lets the browser
+   * hit-test the real element while the Surface is flat, undeformed and
+   * unobstructed, and relays otherwise. `'relay'` always relays (decisions.md #39).
+   */
   readonly pointerRoute?: 'relay' | 'auto'
   readonly placement?: 'match-dom' | 'manual'
   readonly segments?: readonly [number, number]

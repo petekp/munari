@@ -110,9 +110,8 @@ export function zIndexAbove(el: Element): number {
  * beside whatever the browser shows — and then leaves the cursor to the
  * browser: while the rig rides, the hit target is the real child, and the
  * cursor the user sees comes from the browser's own hit chain, not from
- * anything written on a canvas underneath it. Whether Chrome applies an
- * unpainted canvas child's `cursor` is not yet measured (decisions.md #39
- * carries the open question); if it does not, the fix is a probe first.
+ * anything written on a canvas underneath it. Chrome applies an unpainted
+ * canvas child's `cursor`; `probe:native-cursor` measures it (decisions.md #39).
  */
 export function createNativePointerRig(
   host: HTMLElement,

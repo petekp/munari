@@ -21,7 +21,7 @@ state or invoking `onError`. Declared but unrequested scenes remain quiet.
 Unsupported media, custom elements, and external form associations remain native
 with a reason until their retained-content behavior is supported.
 
-Native pointer routing is opt-in on `Surface.Mesh` with `pointerRoute="auto"`.
+Native pointer routing is the default for a `/gpu` `<Surface>`. On `Surface.Mesh` it is opt-in with `pointerRoute="auto"`.
 It requires a known planar geometry and an interactive source. Multiple scene
 poses sharing one source all use relay. `pointerEvents="none"` disables scene input
 while page-owned preparation remains interactive.
