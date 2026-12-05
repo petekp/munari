@@ -173,6 +173,14 @@ describe('the pixel-grid snap', () => {
     expect(corner(box).top).not.toBeCloseTo(Math.round(unsnappedTop), 9)
   })
 
+  it('rounds a half-pixel corner the same when its position carries float error', () => {
+    const exact = { ...RESTING, y: 50.25, height: 111.5, texelsY: 223, dpr: 1, viewTop: 0.5 }
+    const unsnappedTop = (VH / 2 - exact.y) - exact.height / 2
+    expect((exact.viewTop + unsnappedTop) % 1).toBeCloseTo(0.5, 9)
+    const projected = { ...exact, y: exact.y + 1e-9 }
+    expect(corner(projected).top).toBeCloseTo(corner(exact).top, 9)
+  })
+
   it('scales the correction into world units at altitude', () => {
     // A world unit is `mag` × dpr device pixels up there, so the same
     // sub-pixel error is a SMALLER world move than it is on the page.
