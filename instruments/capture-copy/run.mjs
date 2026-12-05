@@ -28,9 +28,9 @@
 // page on both engines (0 px at device scale 1), so the scene adds the gate's
 // level-one differences there; the gallery's snapDOM capture already holds
 // its difference at scale 1 (93,292 px, max delta 57). Genie's quadrato and
-// cerchio captures equal the page at scale 2 (258 and 224 px, max delta 7
-// and 1), while the gate's landing on the desk differs by 19,546 px Δ131
-// there, so the scene adds that difference.
+// cerchio captures equal the page at scale 2 (257 and 224 px, max delta 1),
+// while the gate's landing on the desk differs by 19,546 px Δ131 there, so
+// the scene adds that difference.
 //
 // Environment:
 //   CAPTURE_COPY_ONLY=<re>   run only the rows whose name matches

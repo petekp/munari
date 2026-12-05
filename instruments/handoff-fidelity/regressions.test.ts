@@ -29,6 +29,10 @@ describe('findRegressions', () => {
     expect(findRegressions(report([row('a', [0, 5])]), report([row('a', [], 'timeout')])).regressions).toEqual([{ where: 'a recording', pixels: null, maxDelta: null }])
   })
 
+  it('lists a handoff that passed before and is missing now', () => {
+    expect(findRegressions(report([row('a', [0, 0])]), report([row('a', [0])])).regressions).toEqual([{ where: 'a #2 step scene-to-page', pixels: null, maxDelta: null }])
+  })
+
   it('names recordings the earlier report lacks', () => {
     expect(findRegressions(report([row('a', [0])]), report([row('b', [9])])).unmatched).toEqual(['b'])
   })
@@ -39,10 +43,15 @@ describe('findRegressions', () => {
 })
 
 describe('mergeBaseline', () => {
-  it('keeps a regressed recording at its passing state, so the next run lists it again', () => {
-    const baseline = report([row('a', [0, 0]), row('b', [7, 0])])
+  it('keeps a regressed handoff at its passing entry and records the others', () => {
+    const baseline = report([row('a', [5, 0]), row('b', [7, 0])])
     const merged = mergeBaseline(baseline, report([row('a', [0, 680]), row('b', [0, 0]), row('c', [3])]))
     expect(findRegressions(merged, report([row('a', [0, 680])])).regressions).toHaveLength(1)
     expect(merged.rows.map((each) => [each.name, each.handoffs?.map((handoff) => handoff.worst.pixels)])).toEqual([['a', [0, 0]], ['b', [0, 0]], ['c', [3]]])
+  })
+
+  it('keeps the earlier recording whole when the run could not record it', () => {
+    const merged = mergeBaseline(report([row('a', [0, 0])]), report([row('a', [], 'timeout')]))
+    expect(merged.rows[0]?.handoffs?.map((handoff) => handoff.worst.pixels)).toEqual([0, 0])
   })
 })

@@ -59,10 +59,10 @@ only during a drag, are not covered.
 - `HANDOFF_FIDELITY_PREVIOUS=<report.json>` sets the earlier report that the
   regression list compares with. Without it, a run compares with this
   checkout's baseline, kept in the system temp folder. The run prints every
-  handoff that passed there and fails now, and fails if there is one, so a
-  regression in a row the change did not target still shows. Each run
-  without a fault updates the baseline, except that a regressed recording
-  keeps its passing version, so the next run lists it again. A recording
+  handoff that passed there and fails now or is missing, and fails if there
+  is one, so a regression in a row the change did not target still shows. Each run
+  without a fault updates the baseline, except that a regressed handoff
+  keeps its passing entry, so the next run lists it again. A recording
   the earlier report lacks is named and not compared. Delete the baseline
   file to start over. Fault runs neither read nor update it
   (`regressionReport.mjs`, `regressions.ts`).

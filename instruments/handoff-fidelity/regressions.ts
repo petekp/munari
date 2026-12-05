@@ -2,8 +2,8 @@
 // gate and fails now.
 //
 // The law: a handoff passed before and fails now is listed, whichever rows
-// the change was meant to touch, and a recording that passed before and now
-// cannot be recorded is listed too. A handoff is matched by its recording's
+// the change was meant to touch. A handoff that passed before and is missing
+// now is listed too, and so is a recording that now cannot be recorded. A handoff is matched by its recording's
 // name, its position in the recording and its label.
 //
 // The fault it exists for: fa0a85cf drew an empty texel row of the root
@@ -18,7 +18,7 @@ import type { Report, ReportRow } from './report.ts'
 
 export interface Regression {
   readonly where: string
-  /** The worst differing pixel count now, or null when the recording failed. */
+  /** The worst differing pixel count now, or null when nothing was recorded for it. */
   readonly pixels: number | null
   readonly maxDelta: number | null
 }
@@ -55,11 +55,16 @@ export function findRegressions(previous: Report, current: Report): RegressionLi
       if ([...passed.values()].some(Boolean)) regressions.push({ where: `${row.name} recording`, pixels: null, maxDelta: null })
       continue
     }
+    const seen = new Set<string>()
     for (const [index, handoff] of (row.handoffs ?? []).entries()) {
       const where = handoffKey(row, index, handoff.label)
+      seen.add(where)
       if (!passed.has(where)) continue
       compared++
       if (passed.get(where) && handoff.worst.pixels > 0) regressions.push({ where, pixels: handoff.worst.pixels, maxDelta: handoff.worst.maxDelta ?? null })
+    }
+    for (const [where, pass] of passed) {
+      if (pass && !seen.has(where)) regressions.push({ where, pixels: null, maxDelta: null })
     }
   }
   return { regressions, compared, unmatched }
@@ -67,15 +72,27 @@ export function findRegressions(previous: Report, current: Report): RegressionLi
 
 /**
  * The baseline after this run: each recording this run made replaces the
- * baseline's, except one that regressed against the baseline, which keeps
- * its passing recording so the next run lists the regression again.
+ * baseline's, except that a handoff that regressed keeps its passing entry,
+ * so the next run lists it again. A recording with a regression the run
+ * could not record handoff by handoff (it failed, or a passing handoff is
+ * missing) keeps the baseline's recording whole.
  */
 export function mergeBaseline(baseline: Report | null, current: Report): Report {
   const rows = new Map((baseline?.rows ?? []).map((row) => [row.name, row]))
   for (const row of current.rows) {
     const earlier = rows.get(row.name)
-    const regressed = earlier && findRegressions({ ...current, fault: null, rows: [earlier] }, { ...current, rows: [row] }).regressions.length > 0
-    if (!regressed) rows.set(row.name, row)
+    if (!earlier) {
+      rows.set(row.name, row)
+      continue
+    }
+    const { regressions } = findRegressions({ ...current, fault: null, rows: [earlier] }, { ...current, rows: [row] })
+    if (regressions.some((regression) => regression.pixels === null)) continue
+    const regressed = new Set(regressions.map((regression) => regression.where))
+    const kept = earlier.handoffs ?? []
+    rows.set(row.name, {
+      ...row,
+      handoffs: (row.handoffs ?? []).map((handoff, index) => (regressed.has(handoffKey(row, index, handoff.label)) ? kept[index] ?? handoff : handoff)),
+    })
   }
   return { ...current, rows: [...rows.values()] }
 }
