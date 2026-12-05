@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type * as THREE from 'three'
 import { MeshBasicNodeMaterial, type UniformNode } from 'three/webgpu'
-import { Discard, Fn, diffuseColor, uv, vec4 } from 'three/tsl'
+import { Discard, Fn, diffuseColor, float, uv } from 'three/tsl'
 import { premultipliedOutput } from '../../lib/surfaceOutput'
 import { applyCornerMask, surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { useSurfaceCompiled } from './surfaceCompile'
@@ -30,6 +30,11 @@ export interface SurfaceRadiusUniforms {
  * place. The discard keeps clear corner fragments out of the depth buffer.
  * It is not `alphaTest`, which makes a node material reshape alpha under
  * the alpha-to-coverage this mesh turns on for rounded opaque corners.
+ * The discard sits in `opacityNode`, which still reads the capture's
+ * alpha; an opaque material without alpha-to-coverage reads alpha 1 by
+ * `outputNode`. Discarding there drew the empty texel row under a 184.5 px
+ * slot at device scale 2 as opaque black (gate:handoff-fidelity
+ * fixture/root/offset-half, 680 px at Δ255, 2026-12-05).
  * The capture is already premultiplied, so the output applies the mask
  * to it as coverage and returns it through `premultipliedOutput`: Three's
  * own premultiply would multiply it by alpha a second time, and a half-transparent white pixel would land at 64 where the
@@ -44,11 +49,11 @@ export function useDefaultSurfaceMaterial({ size, radii }: SurfaceRadiusUniforms
       size,
       radii,
     )
-    created.outputNode = Fn(() => {
-      const covered = applyCornerMask(vec4(diffuseColor.rgb, diffuseColor.a), mask)
-      Discard(covered.a.lessThan(0.004))
-      return premultipliedOutput(covered)
+    created.opacityNode = Fn(() => {
+      Discard(applyCornerMask(diffuseColor, mask).a.lessThan(0.004))
+      return float(1)
     })()
+    created.outputNode = premultipliedOutput(applyCornerMask(diffuseColor, mask))
     return created
   }, [size, radii])
   useEffect(() => () => material.dispose(), [material])
