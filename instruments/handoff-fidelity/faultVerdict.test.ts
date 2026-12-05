@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { judgeFault, type Report, type ReportRow } from './faultVerdict.ts'
+import { judgeFault } from './faultVerdict.ts'
+import type { Report, ReportRow } from './report.ts'
 
 const definition = { entries: ['root'], engines: ['native'], trips: [['selection', 'page-to-scene']] as const }
 const row = (name: string, pixels: readonly number[]): ReportRow => ({

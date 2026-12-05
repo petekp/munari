@@ -11,24 +11,7 @@
 //
 // run.mjs records and writes the reports; this module only reads them.
 
-export interface ReportHandoff {
-  readonly label: string
-  readonly worst: { readonly pixels: number }
-}
-
-export interface ReportRow {
-  readonly name: string
-  readonly entry: string
-  readonly engine: string
-  readonly error?: string
-  readonly handoffs?: readonly ReportHandoff[]
-}
-
-export interface Report {
-  readonly fault: string | null
-  readonly window: number
-  readonly rows: readonly ReportRow[]
-}
+import type { Report, ReportRow } from './report.ts'
 
 export interface FaultDefinition {
   readonly entries: readonly string[]

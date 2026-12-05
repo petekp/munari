@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+import { findRegressions, mergeBaseline } from './regressions.ts'
+import type { Report, ReportRow } from './report.ts'
+
+const row = (name: string, pixels: readonly number[], error?: string): ReportRow => ({
+  name,
+  entry: 'root',
+  engine: 'native',
+  ...(error ? { error } : { handoffs: pixels.map((value, index) => ({ label: `step ${index % 2 ? 'scene-to-page' : 'page-to-scene'}`, worst: { pixels: value, maxDelta: value ? 255 : 0 } })) }),
+})
+const report = (rows: readonly ReportRow[], fault: string | null = null): Report => ({ fault, window: 6, rows })
+
+describe('findRegressions', () => {
+  it('lists a handoff that passed before and fails now, in a row the change did not target', () => {
+    const before = report([row('fixture/root/whole', [0, 0]), row('fixture/root/offset-half', [0, 0])])
+    const now = report([row('fixture/root/whole', [0, 0]), row('fixture/root/offset-half', [0, 680])])
+    expect(findRegressions(before, now)).toEqual({
+      regressions: [{ where: 'fixture/root/offset-half #2 step scene-to-page', pixels: 680, maxDelta: 255 }],
+      compared: 4,
+      unmatched: [],
+    })
+  })
+
+  it('does not list a handoff that already failed', () => {
+    expect(findRegressions(report([row('a', [12, 0])]), report([row('a', [30, 0])])).regressions).toEqual([])
+  })
+
+  it('lists a recording that now fails to record', () => {
+    expect(findRegressions(report([row('a', [0, 5])]), report([row('a', [], 'timeout')])).regressions).toEqual([{ where: 'a recording', pixels: null, maxDelta: null }])
+  })
+
+  it('names recordings the earlier report lacks', () => {
+    expect(findRegressions(report([row('a', [0])]), report([row('b', [9])])).unmatched).toEqual(['b'])
+  })
+
+  it('refuses an earlier report recorded under a fault', () => {
+    expect(() => findRegressions(report([row('a', [0])], 'half-pixel'), report([row('a', [0])]))).toThrow(/under fault half-pixel/)
+  })
+})
+
+describe('mergeBaseline', () => {
+  it('keeps a regressed recording at its passing state, so the next run lists it again', () => {
+    const baseline = report([row('a', [0, 0]), row('b', [7, 0])])
+    const merged = mergeBaseline(baseline, report([row('a', [0, 680]), row('b', [0, 0]), row('c', [3])]))
+    expect(findRegressions(merged, report([row('a', [0, 680])])).regressions).toHaveLength(1)
+    expect(merged.rows.map((each) => [each.name, each.handoffs?.map((handoff) => handoff.worst.pixels)])).toEqual([['a', [0, 0]], ['b', [0, 0]], ['c', [3]]])
+  })
+})

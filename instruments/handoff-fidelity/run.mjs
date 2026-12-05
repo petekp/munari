@@ -30,6 +30,10 @@
 //   HANDOFF_FIDELITY_CLEAN=<file> the report.json of a run without the fault;
 //                                required with HANDOFF_FIDELITY_FAULT
 //   HANDOFF_FIDELITY_OUT=<dir>   where the report and the failing frames go
+//   HANDOFF_FIDELITY_PREVIOUS=<file> the report.json to list regressions
+//                                against; by default this checkout's baseline,
+//                                which each run without a fault updates
+//                                (regressions.ts)
 
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -45,6 +49,7 @@ import { planHandoffs } from './handoffPlan.ts'
 import { installHoldMarker } from './holdMarker.ts'
 import { platformRecorder } from './recorders.mjs'
 import { judgeFault } from './faultVerdict.ts'
+import { listRegressions } from './regressionReport.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -339,7 +344,8 @@ function report(row) {
   }
 }
 
-writeFileSync(path.join(outDir, 'report.json'), JSON.stringify({ fault, window: WINDOW, motionWindow: 1, recorder: recorder.name, rows }, null, 2))
+const written = { fault, window: WINDOW, motionWindow: 1, recorder: recorder.name, rows }
+writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(written, null, 2))
 const failing = rows.flatMap((row) => row.error ? [{ row, label: 'recording' }] : row.handoffs.filter((handoff) => handoff.worst.pixels > 0).map((handoff) => ({ row, label: handoff.label })))
 console.log(`\n[handoff-fidelity] ${rows.length} recordings, ${rows.reduce((sum, row) => sum + (row.handoffs?.length ?? 0), 0)} handoffs, ${failing.length} failing; report and frames in ${outDir}`)
 if (rows.length === 0) throw new Error('No case matched; nothing was verified')
@@ -356,4 +362,7 @@ if (fault) {
   process.exitCode = caught ? 0 : 1
 } else {
   process.exitCode = failing.length === 0 ? 0 : 1
+  // Printed last, so a run that fails rows nobody meant to touch says so
+  // where its output ends.
+  if (listRegressions(written, { root: ROOT, previousPath: process.env.HANDOFF_FIDELITY_PREVIOUS || null }) > 0) process.exitCode = 1
 }
