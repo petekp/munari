@@ -128,6 +128,8 @@ export function fixtureCases() {
 // such as a crossing's own button turning enabled.
 
 const QUIET_FRAMES = 150
+// Enough for the hover to paint and a capture of it to land.
+const HOVER_FRAMES = 10
 
 const holdChanges = (page) => page.evaluate(() => window.__handoffHoldMarker.changes.length)
 
@@ -158,6 +160,13 @@ async function press(page, selector, text) {
   {}, selector, text ?? null)
   const element = handle.asElement()
   if (!element) throw new Error(`No ${selector}${text ? ` reading /${text}/` : ''}`)
+  // A user's pointer reaches a control frames before it presses it, so the
+  // page has painted the hover by the press. element.click() alone moves,
+  // presses and releases inside one frame, and the hover first painted in
+  // the frame the handoff started: the candidates ripple lift differed by
+  // the button's hover fill alone (7,366 px at DPR 1, 2026-12-05).
+  await element.hover()
+  await settleFrames(page, HOVER_FRAMES)
   await element.click()
   await handle.dispose()
 }
