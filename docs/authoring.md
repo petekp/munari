@@ -68,6 +68,31 @@ This rule holds until the library draws outer chrome itself
 ([decision #90](decisions/chrome.md#90)). The
 [outer chrome proposal](outer-chrome-proposal.md) plans that work.
 
+## The page slot is a layer
+
+The element a Surface keeps on the page, its page slot, carries
+`will-change: transform` in both bindings
+([decision #89](decisions/handoff.md#89)). The layer makes Chrome paint the
+slot's text the way the canvas copy paints it. It also changes two layout
+rules for everything inside the slot:
+
+- The slot is a stacking context. A descendant's `z-index` orders it only
+  among the slot's other content; it cannot lift the descendant above page
+  elements outside the slot.
+- The slot is the containing block for `position: fixed` descendants. A
+  fixed element inside a Surface is placed against the slot's box and moves
+  with it, not with the viewport. Render a modal, toast or tooltip meant for
+  the viewport through a portal outside the Surface.
+
+An inline slot (`Surface.HTML as="span"`) is an `inline-block`, because
+Chrome gives an inline box no layer. The rule is in
+`@petepetrash/munari/style.css`. Its content sits in the line as one box
+and never wraps across lines.
+
+The layer costs little on a page with a few Surfaces and grows with their
+count. `npm run probe:page-layer-cost` measures it;
+[its guide](../instruments/page-layer-cost/README.md) has the numbers.
+
 ## Motion in the content is frozen for you
 
 If page content moves on its own — a float, a shimmer, anything

@@ -46,6 +46,7 @@
     "gate:capture-engines": "node instruments/capture-engines/run.mjs",
     "gate:idle-zero": "node instruments/idle-zero/run.mjs",
     "probe:idle-render": "node instruments/idle-render/run.mjs",
+    "probe:page-layer-cost": "node instruments/page-layer-cost/run.mjs",
     "probe:capture-copy": "node instruments/capture-copy/run.mjs",
     "gate:shaders": "node instruments/shader-compile/run.mjs",
     "gate:dom-surface-demand": "node instruments/dom-surface-demand/run.mjs",
