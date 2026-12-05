@@ -5,6 +5,13 @@
 // decisions.md #81): the postcard stamp mounts hidden and joins the draw once its
 // pipelines are built, so a screenshot two frames after a settle can show a cover
 // that lacks it. The helper must be served from this checkout, as '/@fs' + path.
+//
+// The probe's Vite server applies the source patches; the browser fetches with no
+// request interception. Puppeteer's interception left the lamp's relief worker
+// waiting on its own module imports in 7 of 36 page loads on GitHub's ubuntu-latest
+// (2026-12-05, Puppeteer 25.4), and 0 of 12 loads without it. That worker's mask
+// is part of the lamp's readiness, so a stalled import held page-ready past the
+// 60 s wait, or until the lamp's fallback showed the page without its live form.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
@@ -12,7 +19,7 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { requireChrome } from '../findChrome.mjs'
-import { applySourcePatches, patchesForFile } from '../sourcePatches.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches, WAIT_MS } from './sourcePatches.mjs'
 
 const scenes = {
@@ -87,13 +94,15 @@ function distance(page, actual, expected, region) {
 
 const staleGpu = process.env.STALE_GPU === '1'
 
-let server
-const lab = { url: process.env.HANDOFF_URL }
-if (!lab.url) {
-  server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 } })
-  await server.listen()
-  lab.url = `http://localhost:${server.config.server.port ?? server.httpServer.address().port}/`
-}
+const server = await createServer({
+  root: path.join(ROOT, 'apps', 'lab'),
+  logLevel: 'warn',
+  server: { port: 0 },
+  plugins: [sourcePatchPlugin('paired-capture', sourcePatches, () => ({ staleGpu }))],
+})
+await server.listen()
+const labUrl = server.resolvedUrls?.local[0]
+assert(labUrl, 'Vite did not start')
 
 async function handoff(browser, scene, engine, fault) {
   const target = scenes[scene]
@@ -107,8 +116,8 @@ async function handoff(browser, scene, engine, fault) {
     // At this width the postcard is scaled below its native layout size.
     await page.setViewport({ width: 390, height: 850, deviceScaleFactor: 1 })
     page.setDefaultTimeout(WAIT_MS)
-    await page.evaluateOnNewDocument(stale => {
-      window.handoff = { draw: stale, copies: [], draws: 0, blocked: null, uploads: 0 }
+    await page.evaluateOnNewDocument((stale, fault) => {
+      window.handoff = { draw: stale, fault, copies: [], draws: 0, blocked: null, uploads: 0 }
       if (!stale) return
       const blocked = new WeakMap()
       const renderers = new WeakSet()
@@ -136,26 +145,8 @@ async function handoff(browser, scene, engine, fault) {
         })
       }
       window.handoff.blocked = 'capture-before'
-    }, staleGpu)
-    await page.setRequestInterception(true)
-    page.on('request', async request => {
-      const pathname = new URL(request.url()).pathname
-      const servedFile = pathname.startsWith('/@fs/') ? pathname.slice('/@fs'.length) : path.join(ROOT, 'apps', 'lab', pathname)
-      if (patchesForFile(sourcePatches, servedFile).length === 0) {
-        await request.continue()
-        return
-      }
-      try {
-        const response = await fetch(request.url())
-        assert(response.ok)
-        const body = applySourcePatches(sourcePatches, servedFile, await response.text(), { staleGpu, fault })
-        await request.respond({ contentType: 'text/javascript', body })
-      } catch (error) {
-        errors.push(String(error))
-        await request.abort()
-      }
-    })
-    const url = new URL(lab.url)
+    }, staleGpu, fault)
+    const url = new URL(labUrl)
     url.search = new URLSearchParams({ scene, framed: '' })
     if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
     await page.goto(url.href, { waitUntil: 'networkidle0' })
@@ -166,6 +157,7 @@ async function handoff(browser, scene, engine, fault) {
     assert.equal(await page.evaluate(() => window.__munari.engine()), engine === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
     if (scene === 'postcard') {
       await page.waitForSelector('.light-page[data-page-ready]')
+      assert(await page.$('[data-api-live] .postcard-addr input'), 'The postcard page opened without its live form: the lamp fell back to page content')
       await page.$eval('.light-host', host => { host.style.visibility = 'hidden' })
       await page.type('[data-api-live] .postcard-addr input', 'Ada')
     }
@@ -315,7 +307,9 @@ async function handoff(browser, scene, engine, fault) {
     return 'both captures, held and settled pixels, no early commit'
   } catch (error) {
     console.error(scene, engine, fault, errors, await page.evaluate(() => ({
-      status: window.handoff,
+      status: (({ draw, fault, copies, draws, blocked, uploads, requested, failure, last, lastBlocked, canvasDraws, lastDrawComplete }) =>
+        ({ draw, fault, copies, draws, blocked, uploads, requested, failure, last, lastBlocked, canvasDraws, lastDrawComplete }))(window.handoff),
+      pageReady: document.querySelector('.light-page')?.dataset.pageReady ?? null,
       parked: document.querySelectorAll('[data-munari-parked]').length,
       postcardMarks: Array.from(document.querySelectorAll('.postcard-hero-holder'), holder => holder.querySelectorAll('.postcard-postmark').length),
       postcardName: document.querySelector('[data-api-live] .postcard-addr input')?.value,
@@ -348,4 +342,4 @@ for (const engine of engines.length ? engines : ['native', 'snapdom']) {
     await browser.close()
   }
 }
-await server?.close()
+await server.close()

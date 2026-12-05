@@ -1,7 +1,9 @@
 // Paired-capture source patches — the markers the probe replaces in the served capture-transition code
 // and in the postcard stamp. Markers match Vite's served JavaScript, so
 // sourcePatches.test.ts transforms each file before it counts them.
-// A fault is the phase whose upload the stale-GPU variant reports early.
+// The page's window.handoff.fault names the run's fault, so one transform serves every run:
+// true moves the DOM update to the outgoing copy, and with STALE_GPU=1 a phase name
+// reports that phase's upload early.
 // A hosted Linux runner renders in software: a capture took 5-10 s after the click and the
 // overlay drew about once a second (measured 2026-12-03 on GitHub's ubuntu-latest). Every
 // probe wait, and the transition's own 1 s request bound (decisions.md #77), scales to it.
@@ -21,8 +23,8 @@ export const sourcePatches = [
       },
       {
         marker: 'return uploaded;',
-        replacementFor: context => `return uploaded || window.handoff.requested === ${JSON.stringify(context.fault)};`,
-        when: context => context.staleGpu === true && Boolean(context.fault),
+        replacement: 'return uploaded || (!!window.handoff.fault && window.handoff.requested === window.handoff.fault);',
+        when: context => context.staleGpu === true,
       },
       { marker: 'CAPTURE_REQUEST_LIMIT_MS = 1e3;', replacement: `CAPTURE_REQUEST_LIMIT_MS = ${WAIT_MS};` },
       {
@@ -44,7 +46,8 @@ export const sourcePatches = [
       },
       {
         marker: 'current.phase = "present-before";',
-        replacementFor: context => `current.phase = "present-before"; ${context.fault && !context.staleGpu ? 'presented();' : ''}`,
+        replacement: 'current.phase = "present-before"; if (window.handoff.fault) presented();',
+        when: context => context.staleGpu !== true,
       },
       {
         marker: 'const presented = () => {',

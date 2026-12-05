@@ -53,12 +53,17 @@ export function applySourcePatches(patches, id, source, context = {}) {
   return text
 }
 
+// Vite runs a plugin without `enforce` after its own TypeScript and JSX transform,
+// so served patches see the JavaScript their markers were written against.
 export function sourcePatchPlugin(name, patches, context = () => ({})) {
-  return {
+  const served = patches.filter(patch => patch.served).length
+  assert(served === 0 || served === patches.length, `${name}: a plugin serves either source or served patches, not both`)
+  const plugin = {
     name,
-    enforce: 'pre',
     transform(source, id) {
       return applySourcePatches(patches, id, source, context())
     },
   }
+  if (served === 0) plugin.enforce = 'pre'
+  return plugin
 }
