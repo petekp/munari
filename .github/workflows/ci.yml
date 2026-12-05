@@ -78,6 +78,21 @@ jobs:
       # Last because it walks five scenes.
       - run: npm run gate:degraded
 
+  # The hosted runner renders in software, so this gate takes about 9 minutes.
+  # It gets its own runner and does not wait for another job, so it reports alone.
+  paired-capture:
+    runs-on: ubuntu-latest
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run gate:paired-capture
+
   # The resize sweep gets a fresh runner after the focused gates.
   knobs-resize:
     needs: browser-gates
