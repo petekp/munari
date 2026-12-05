@@ -15,6 +15,7 @@ import {
   poseOnScreen,
   routeFor,
   surfacePose,
+  rendererCoversHost,
   zIndexAbove,
   type NativePointerRig,
   type PointerRoute,
@@ -29,6 +30,9 @@ interface NativeRouteSlot {
   hostEl: HTMLElement | null
   rootEl: HTMLElement | null
   marker: HTMLElement | null
+  // Set when a lift finds the renderer canvas over the content; cleared when
+  // the Surface returns to the page, which is when the stacking can change.
+  covered: boolean
   readonly pose: SurfacePose
   readonly unitModel: Float32Array<ArrayBuffer>
 }
@@ -100,10 +104,16 @@ function placeMarker(slot: NativeRouteSlot, hostEl: HTMLElement): DOMMatrix | nu
   return markerSpace(marker)
 }
 
+/**
+ * `canvasGated`: the pointer gate keeps the canvas clear (`pointerMode="surfaces"`).
+ * It never arms over a Surface on the native route, so lifted content takes
+ * the pointer wherever it stacks.
+ */
 export function createGpuNativeRouteManager(
   gpuHost: GpuHost,
   canvas: HTMLCanvasElement,
   duties: GpuNativeRouteDuties,
+  canvasGated: boolean,
 ): GpuNativeRouteManager {
   const slots = new Map<string, NativeRouteSlot>()
 
@@ -141,6 +151,7 @@ export function createGpuNativeRouteManager(
       hostEl: null,
       rootEl: null,
       marker: null,
+      covered: false,
       pose: createSurfacePose(),
       unitModel: new Float32Array(16),
     }
@@ -148,11 +159,14 @@ export function createGpuNativeRouteManager(
     return slot
   }
 
-  const ride = (slot: NativeRouteSlot, surface: RegisteredSurface, hostEl: HTMLElement, rootEl: HTMLElement, space: DOMMatrix) => {
+  /** Ride the frame's pose; true when this lift left the renderer canvas over the content. */
+  const ride = (slot: NativeRouteSlot, surface: RegisteredSurface, hostEl: HTMLElement, rootEl: HTMLElement, space: DOMMatrix, lifting: boolean) => {
     const rig = ensureRig(slot, hostEl, rootEl)
     const pageEl = surface.pageEl()
     const z = Math.max(zIndexAbove(canvas), pageEl ? zIndexAbove(pageEl) : 1)
     rig.ride(nativeRideStyle(inHostSpace(space, slot.pose.matrix), z))
+    if (lifting) slot.covered = !canvasGated && rendererCoversHost(hostEl, space, z, canvas)
+    return lifting && slot.covered
   }
 
   /** The block the host is fixed to, measured only for a pose that could ride: the probe reads force layout. */
@@ -179,17 +193,19 @@ export function createGpuNativeRouteManager(
       planar: rideable,
       facing: rideable,
       onScreen: rideable,
-      unobstructed: rideable && step.isUnobstructed(surface),
+      unobstructed: rideable && !slot.covered && step.isUnobstructed(surface),
     })
 
     const handoff = pointerRouteHandoff(slot.route, next)
     if (handoff.closeRelay) duties.closeRelay(surface)
     if (handoff.park) slot.rig?.park()
-    if (next === 'native' && hostEl && rootEl && space) ride(slot, surface, hostEl, rootEl, space)
+    const covered = next === 'native' && hostEl && rootEl && space ? ride(slot, surface, hostEl, rootEl, space, handoff.lift) : false
     if (handoff.rearmRelay) duties.rearmRelay(surface)
     if (handoff.bridgePage) duties.bridgePage(surface)
     slot.route = next
+    if (next === 'page') slot.covered = false
     if (handoff.moved) step.invalidateHit()
+    if (covered) stepSurface(surface, step)
   }
 
   return {

@@ -17,6 +17,11 @@
 //
 // Two pages run, one per binding: threeMain.tsx and gpuMain.tsx. Neither sets
 // a pointer route, so each also shows its binding's default lifts the content.
+// Each page then loads with `?covered`, which puts the content in a stacking
+// context below a canvas that takes pointer events. There the route must not
+// ride, and a click on the button must still reach it through the relay.
+// The three.js page also loads with `?content`: pointerEvents="content" with
+// nothing that takes the pointer at the centre. There the route must ride.
 //
 // FAULT=1 sets the button's own cursor to `default` after the route lifts, so
 // the applied cursor no longer matches the expected `pointer` and the probe
@@ -224,10 +229,50 @@ try {
     await measure('/gpu, input', 'field', 'text')
   })
 
+  /** Lift a page's covered layout; the route must relay, and the button must hear one click. */
+  const coveredStage = async (stage, url, api) => {
+    const page = await browser.newPage()
+    page.on('pageerror', (err) => pageProblems.push(`${stage}: ${err}`))
+    await page.goto(`http://127.0.0.1:${port}${url}`, { waitUntil: 'load' })
+    await page.waitForFunction((name) => window[name]?.ready === true, { timeout: 15_000 }, api)
+    // Read in the page phase: the flat pose presents the button where the page
+    // laid it out, while the relayed host's own box sits parked elsewhere.
+    const point = await page.evaluate((name) => window[name].rectOf('btn'), api)
+    await page.evaluate((name) => window[name].lift(), api)
+    await page.waitForFunction((name) => window[name].presentation === 'scene', { timeout: 15_000 }, api)
+    await sleep(500)
+    await page.mouse.move(point.x, point.y)
+    await sleep(SETTLE_MS)
+    await page.mouse.click(point.x, point.y)
+    await sleep(SETTLE_MS)
+    const seen = await page.evaluate((name) => ({ riding: window[name].riding(), clicks: window[name].clicks }), api)
+    coveredResults.push({ stage, ...seen })
+    expect(!seen.riding, `${stage}: the route lifted content the renderer canvas covers`)
+    expect(seen.clicks === 1, `${stage}: the covered button heard ${seen.clicks} clicks, expected 1`)
+    await page.close()
+  }
+  const coveredResults = []
+  await coveredStage('three, covered', '/native-cursor/three.html?covered', '__nativeCursorThree')
+  await coveredStage('/gpu, covered', '/native-cursor/index.html?covered', '__nativeCursorGpu')
+
+  {
+    const page = await browser.newPage()
+    page.on('pageerror', (err) => pageProblems.push(`three, content: ${err}`))
+    await page.goto(`http://127.0.0.1:${port}/native-cursor/three.html?content`, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__nativeCursorThree?.ready === true, { timeout: 15_000 })
+    await page.evaluate(() => window.__nativeCursorThree.lift())
+    await page.waitForFunction(() => window.__nativeCursorThree.presentation === 'scene', { timeout: 15_000 })
+    const rides = await page.waitForFunction(() => window.__nativeCursorThree.riding(), { timeout: 10_000 }).then(() => true, () => false)
+    coveredResults.push({ stage: 'three, content', riding: rides, clicks: '-' })
+    expect(rides, 'three, content: the route did not lift content with nothing that takes the pointer at its centre')
+    await page.close()
+  }
+
   console.log(`\nnative-cursor probe${fault ? ' (FAULT=1: button cursor forced to default)' : ''} — ${await browser.version()}`)
   console.log(`SetCursor method hash ${setCursorHash}; each page calibrated: a change sends 1 message, a same-cursor move 0`)
   for (const r of results)
     console.log(`  ${r.label.padEnd(22)} expects ${r.expectedCursor.padEnd(8)} from same: ${r.fromSame}  from crosshair: ${r.fromOther}  riding=${r.riding} hover=${r.hover}`)
+  for (const r of coveredResults) console.log(`  ${r.stage.padEnd(22)} riding=${r.riding} clicks=${r.clicks}`)
 
   if (pageProblems.length) {
     console.error('\npage errors during the run:')

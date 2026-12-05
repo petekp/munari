@@ -102,6 +102,47 @@ export function zIndexAbove(el: Element): number {
   return highest + 1
 }
 
+// Block px on each side of the hit probe's centre; it outlasts a block that scales it down.
+const COVER_PROBE_HALF = 4
+
+/**
+ * Whether the renderer canvas, not the lifted host, takes the browser's hit
+ * at the centre of the presented quad. Read once per lift, after the ride is
+ * written; `space` maps the block the host is fixed to onto the client.
+ *
+ * `zIndexAbove` cannot lift the host out of a stacking context that an
+ * ancestor of its dock makes, such as a `position: fixed` slot wrapper. When
+ * that context paints below a renderer canvas that takes pointer events, the
+ * canvas wins every hit inside the quad and the content hears nothing.
+ * Measured 5 Dec 2026 on m2, Chrome 159: a three.js Surface in a fixed slot
+ * under a `pointerMode="scene"` canvas rode, and trusted clicks reached
+ * neither the button nor the relay.
+ *
+ * The read hit-tests a transparent probe docked beside the host at its
+ * z-index, so it stands in the same stacking context. The content's own
+ * `pointer-events` cannot change the answer, and the probe sits outside the
+ * subtree the capture observes. Page chrome over the point reads as not
+ * covered, the limit `zIndexAbove` already has.
+ */
+export function rendererCoversHost(host: HTMLElement, space: DOMMatrix, zIndex: number, renderer: Element): boolean {
+  const doc = host.ownerDocument
+  const view = doc.defaultView
+  const dock = host.parentElement
+  if (!view || !dock) return false
+  const quad = host.getBoundingClientRect()
+  const x = (Math.max(quad.left, 0) + Math.min(quad.right, view.innerWidth)) / 2
+  const y = (Math.max(quad.top, 0) + Math.min(quad.bottom, view.innerHeight)) / 2
+  const at = space.inverse().transformPoint({ x, y })
+  const probe = doc.createElement('div')
+  probe.style.cssText =
+    `all:initial;position:fixed;display:block;left:${at.x - COVER_PROBE_HALF}px;top:${at.y - COVER_PROBE_HALF}px;` +
+    `width:${COVER_PROBE_HALF * 2}px;height:${COVER_PROBE_HALF * 2}px;z-index:${zIndex};opacity:0;pointer-events:auto;`
+  dock.insertBefore(probe, host)
+  const hit = doc.elementFromPoint(x, y)
+  probe.remove()
+  return hit === renderer
+}
+
 /**
  * Build the rig for one source's parked host and drawn root.
  *

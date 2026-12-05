@@ -7,6 +7,17 @@ export interface CanvasPointerGateProps {
   isTarget: (object: THREE.Object3D) => boolean
 }
 
+const gatedCanvases = new WeakSet<HTMLCanvasElement>()
+
+/**
+ * True while a gate keeps `canvas` clear. A riding Surface's hit region
+ * declines every ray, so the gate never arms the canvas over lifted content,
+ * wherever that content stacks.
+ */
+export function canvasIsGated(canvas: HTMLCanvasElement): boolean {
+  return gatedCanvases.has(canvas)
+}
+
 /**
  * Keep a full-page R3F canvas clear except over selected scene meshes.
  * It also gives a cold touch or pen contact one route into R3F before the
@@ -41,6 +52,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
   useEffect(() => {
     const canvas = gl.domElement
     const priorPointerEvents = canvas.style.pointerEvents
+    gatedCanvases.add(canvas)
     const raycaster = new THREE.Raycaster()
     const ndc = new THREE.Vector2()
     const claims = new Map<number, PointerEvent>()
@@ -303,6 +315,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       if (clearTargetCacheFrame) cancelAnimationFrame(clearTargetCacheFrame)
       cancelClaims()
       canvas.style.pointerEvents = priorPointerEvents
+      gatedCanvases.delete(canvas)
     }
   }, [camera, events, gl, scene])
 

@@ -342,7 +342,7 @@ export function installPointerGate(
       const place = lastPointerPlace()
       if (pageNode && place && place.sample.buttons === 0) bridgeHover(pageNode, place.x, place.y)
     },
-  })
+  }, pointerMode === 'surfaces')
   const relayHit = (x: number, y: number) => {
     const result = raycastSurfaces(host, x, y)
     return result && nativeRoutes.relays(result.surface) ? result : null

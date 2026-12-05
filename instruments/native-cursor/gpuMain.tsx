@@ -3,6 +3,10 @@
 // lifts it and reads which cursor Chrome applies over the lifted content.
 // The probe needs the default to lift the content, so this page sets no
 // pointerRoute (decisions.md #39).
+//
+// `?covered` puts the Surface in a stacking context painting below the
+// canvas and lets the canvas take pointer events, so the route must relay
+// instead of lifting the content there.
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
@@ -10,8 +14,11 @@ import { Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
 const W = 320
 const H = 200
 
+const covered = new URLSearchParams(location.search).has('covered')
+
 const probe = {
   ready: false,
+  clicks: 0,
   presentation: 'page',
   lift: () => {},
   riding() {
@@ -43,13 +50,15 @@ function App() {
   }, [])
   return (
     <div style={{ position: 'fixed', left: `calc(50% - ${W / 2}px)`, top: `calc(50% - ${H / 2}px)`, width: W, height: H }}>
-      <SurfaceCanvas lighting="none" softwareRendering="allow" style={{ position: 'fixed', inset: 0 }}>
-        <Surface size={[W, H]} inScene={inScene} onPresentationChange={(p) => { probe.presentation = p }}>
-          <div style={{ width: W, height: H, boxSizing: 'border-box', padding: 20, background: '#e8e8f0', display: 'grid', alignContent: 'center', gap: 14 }}>
-            <button id="btn" type="button" style={{ height: 56, fontSize: 17, cursor: 'pointer' }}>target</button>
-            <input id="field" placeholder="type here" style={{ height: 36, fontSize: 15, padding: '0 10px' }} />
-          </div>
-        </Surface>
+      <SurfaceCanvas lighting="none" softwareRendering="allow" pointerMode={covered ? 'scene' : 'surfaces'} style={{ position: 'fixed', inset: 0 }}>
+        <div style={{ position: 'relative', zIndex: covered ? 0 : 'auto' }}>
+          <Surface size={[W, H]} inScene={inScene} onPresentationChange={(p) => { probe.presentation = p }}>
+            <div style={{ width: W, height: H, boxSizing: 'border-box', padding: 20, background: '#e8e8f0', display: 'grid', alignContent: 'center', gap: 14 }}>
+              <button id="btn" type="button" style={{ height: 56, fontSize: 17, cursor: 'pointer' }} onClick={() => { probe.clicks += 1 }}>target</button>
+              <input id="field" placeholder="type here" style={{ height: 36, fontSize: 15, padding: '0 10px' }} />
+            </div>
+          </Surface>
+        </div>
       </SurfaceCanvas>
     </div>
   )

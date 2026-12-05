@@ -26,12 +26,14 @@
 // because only the presenter knows what press is open.
 
 import * as THREE from 'three'
+import { canvasIsGated } from '../CanvasPointerGate'
 import {
   createNativePointerRig,
   createSurfacePose,
   nativeRideStyle,
   pointerRouteHandoff,
   poseOnScreen,
+  rendererCoversHost,
   routeFor,
   surfacePose,
   zIndexAbove,
@@ -227,6 +229,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
   const pose = createSurfacePose()
   const raycaster = new THREE.Raycaster()
   let obstructed = false
+  let covered = false
   let listening = false
   const pressesForScene = new Set<number>()
   // The pointer whose covered tap went to the scene, until the click it makes.
@@ -281,6 +284,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
       rig?.park()
       releaseClaim()
       route = 'page'
+      covered = false
       latest = null
     },
     step: (input, duties) => apply(input, duties, input.pointer),
@@ -316,31 +320,16 @@ export function createSurfaceRoute(): SurfaceRouteController {
       planar,
       facing: measured.facing,
       onScreen: measured.onScreen,
-      unobstructed: !obstructed,
+      unobstructed: !obstructed && !covered,
     })
     const handoff = pointerRouteHandoff(route, next)
     route = next
-    if (handoff.moved) {
-      // The law's field order IS the call order: the outgoing route
-      // finishes before the incoming one begins, because the relay reads
-      // the parked subtree's untransformed layout box and the rig is what
-      // transforms it.
-      if (handoff.closeRelay) duties.closeRelay()
-      if (handoff.park) {
-        rig?.park()
-        releaseClaim()
-      }
-      if (handoff.lift) {
-        zIndex = zIndexAbove(input.glCanvas)
-
-      }
-      if (handoff.rearmRelay) duties.rearmRelay()
-      if (handoff.bridgePage) duties.bridgePage()
-    }
+    if (next === 'page') covered = false
+    moveRoute(handoff, input.glCanvas, duties)
     // Riding IS the lift — the first ride captures what it replaces and
     // installs the twin listeners, and every later one is the frame's pose.
-    // The pose is client-space and the host is fixed to whatever block it
-    // was docked in, so it is written in that block's coordinates.
+    // The pose is client-space, so it is written in the coordinates of the
+    // block the host is fixed to.
     if (next === 'native' && live && space && rigHost) {
       // One rider per parked host. A source with more than one registered
       // presenter keeps every one of them off the native route
@@ -350,8 +339,25 @@ export function createSurfaceRoute(): SurfaceRouteController {
       // Source replacement can preserve the route verdict while changing the rig.
       claimSourcePointer(rigHost, token, () => live.park())
       live.ride(nativeRideStyle(inHostSpace(space, pose.matrix), zIndex))
+      if (handoff.lift) covered = !canvasIsGated(input.glCanvas) && rendererCoversHost(rigHost, space, zIndex, input.glCanvas)
+      if (handoff.lift && covered) return apply(input, duties, pointer)
     }
     return handoff
+  }
+
+  // The law's field order IS the call order: the outgoing route finishes
+  // before the incoming one begins, because the relay reads the parked
+  // subtree's untransformed layout box, which the rig transforms.
+  function moveRoute(handoff: PointerRouteHandoff, canvas: HTMLCanvasElement, duties: SurfaceRouteRelayDuties) {
+    if (!handoff.moved) return
+    if (handoff.closeRelay) duties.closeRelay()
+    if (handoff.park) {
+      rig?.park()
+      releaseClaim()
+    }
+    if (handoff.lift) zIndex = zIndexAbove(canvas)
+    if (handoff.rearmRelay) duties.rearmRelay()
+    if (handoff.bridgePage) duties.bridgePage()
   }
 
   // A pointer that crosses onto a mesh in front of the lifted canvas must

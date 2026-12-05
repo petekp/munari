@@ -149,6 +149,7 @@ export {
 export {
   createNativePointerRig,
   nativeRideStyle,
+  rendererCoversHost,
   zIndexAbove,
   type NativePointerRig,
   type SurfaceRideStyle,
