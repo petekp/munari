@@ -33,6 +33,23 @@ export function invalidateForKeyLight(host: GpuHost): void {
   }
 }
 
+// The canvas covers whole device pixels, so the compositor shows its store
+// one texel per device pixel. A canvas as tall as a 461.7 px host held a
+// 462-row store squeezed into 461.7 rows, which resampled every Surface in
+// the scene: 16,874 pixels differed from the page at a handoff at device
+// scale 2 (gate:handoff-fidelity, 2026-12-05). Rounding down keeps the
+// canvas inside its host, which does not clip it.
+function wholeDevicePixels(length: number, dpr: number): number {
+  return Math.max(1, Math.floor(length * dpr)) / dpr
+}
+
+function setCanvasCssSize(canvasEl: HTMLCanvasElement, width: number, height: number): void {
+  const cssWidth = `${width}px`
+  const cssHeight = `${height}px`
+  if (canvasEl.style.width !== cssWidth) canvasEl.style.width = cssWidth
+  if (canvasEl.style.height !== cssHeight) canvasEl.style.height = cssHeight
+}
+
 export function syncScrollViewport(params: {
   readonly hostEl: HTMLElement
   readonly canvasEl: HTMLCanvasElement
@@ -53,21 +70,13 @@ export function syncScrollViewport(params: {
   const win = applyStyle ? next.state : scroll.appliedWindow ?? next.state
   if (applyStyle && next.changed) {
     scroll.appliedWindow = next.state
-    if (next.state.active) {
-      canvasEl.style.width = `${next.state.width}px`
-      canvasEl.style.height = `${next.state.height}px`
-      canvasEl.style.transform = `translate3d(${next.state.x}px, ${next.state.y}px, 0)`
-      canvasEl.style.willChange = 'transform'
-    } else {
-      canvasEl.style.width = '100%'
-      canvasEl.style.height = '100%'
-      canvasEl.style.transform = ''
-      canvasEl.style.willChange = ''
-    }
+    canvasEl.style.transform = next.state.active ? `translate3d(${next.state.x}px, ${next.state.y}px, 0)` : ''
+    canvasEl.style.willChange = next.state.active ? 'transform' : ''
   }
-  const width = Math.max(1, win.width)
-  const height = Math.max(1, win.height)
   const dpr = window.devicePixelRatio || 1
+  const width = wholeDevicePixels(win.width, dpr)
+  const height = wholeDevicePixels(win.height, dpr)
+  if (applyStyle) setCanvasCssSize(canvasEl, width, height)
   const camZ = cameraDistance(height, fov)
   viewport.left = wrapperRect.left + hostEl.clientLeft + win.x
   viewport.top = wrapperRect.top + hostEl.clientTop + win.y
