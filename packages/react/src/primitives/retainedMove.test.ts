@@ -27,6 +27,21 @@ function rig() {
   return { home, away, content }
 }
 
+function textRig() {
+  const parts = rig()
+  const paragraph = document.createElement('p')
+  paragraph.textContent = 'The quick brown fox jumps over the lazy dog'
+  parts.content.append(paragraph)
+  const text = paragraph.firstChild
+  if (!text) throw new Error('The paragraph has no text node')
+  return { ...parts, text }
+}
+
+function selectionEnds() {
+  const selection = getSelection()
+  return [selection?.anchorNode, selection?.anchorOffset, selection?.focusNode, selection?.focusOffset]
+}
+
 describe('a retained move', () => {
   it('carries focus, selection and scroll where the node cannot move in place', () => {
     Reflect.deleteProperty(Element.prototype, 'moveBefore')
@@ -69,6 +84,58 @@ describe('a retained move', () => {
 
     // Restoring focus unconditionally would steal it from the page.
     expect(document.activeElement).toBe(outside)
+  })
+
+  it('keeps a backward text selection inside the content where the node cannot move in place', () => {
+    Reflect.deleteProperty(Element.prototype, 'moveBefore')
+    const { away, content, text } = textRig()
+    getSelection()?.setBaseAndExtent(text, 20, text, 4)
+    Object.defineProperty(away, 'insertBefore', { value(this: Element, node: Node, before: Node | null) {
+      const moved = Node.prototype.insertBefore.call(this, node, before)
+      getSelection()?.collapse(content, 0)
+      return moved
+    } })
+
+    moveRetained(content, away)
+
+    expect(selectionEnds()).toEqual([text, 20, text, 4])
+  })
+
+  it('keeps a backward text selection inside the content when the node moves in place', () => {
+    Object.defineProperty(Element.prototype, 'moveBefore', {
+      configurable: true,
+      value(this: Element, node: Node, before: Node | null) {
+        this.insertBefore(node, before)
+        getSelection()?.collapse(node, 0)
+      },
+    })
+    const { away, content, text } = textRig()
+    getSelection()?.setBaseAndExtent(text, 20, text, 4)
+
+    moveRetained(content, away)
+
+    expect(content.parentElement).toBe(away)
+    expect(selectionEnds()).toEqual([text, 20, text, 4])
+  })
+
+  it('leaves a selection that reaches outside the moved content alone', () => {
+    Reflect.deleteProperty(Element.prototype, 'moveBefore')
+    const { away, content, text } = textRig()
+    const outside = document.createElement('p')
+    outside.textContent = 'Outside the Surface'
+    document.body.append(outside)
+    const outsideText = outside.firstChild
+    if (!outsideText) throw new Error('The outside paragraph has no text')
+    getSelection()?.setBaseAndExtent(outsideText, 3, text, 4)
+    Object.defineProperty(away, 'insertBefore', { value(this: Element, node: Node, before: Node | null) {
+      const moved = Node.prototype.insertBefore.call(this, node, before)
+      getSelection()?.collapse(outsideText, 3)
+      return moved
+    } })
+
+    moveRetained(content, away)
+
+    expect(selectionEnds()).toEqual([outsideText, 3, outsideText, 3])
   })
 
   it('moves the node in place when the browser can', () => {

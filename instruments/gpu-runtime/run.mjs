@@ -2,8 +2,9 @@
 // verifies Flight retained input, rounded-corner click rejection, chrome occlusion,
 // offset/scrolled canvas alignment, airborne click & idle-zero; Fisheye warped clicks
 // & filter typing; Materials `--munari-body`, exact `#e85d04`, & `@group(2)` backdrop;
-// single-retry `device.lost` recovery; a Surface back on the page in the frame
-// its sibling canvas unmounts; and serial no-WebGPU HTML fallback.
+// single-retry `device.lost` recovery; a text selection kept across land and lift;
+// a Surface back on the page in the frame its sibling canvas unmounts; and
+// serial no-WebGPU HTML fallback.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -16,7 +17,7 @@ import {
   checkNoNativeCaptureWithSnapdom,
   checkNoWebGpuFallback,
 } from './fallbackChecks.mjs'
-import { waitForStudioIdle } from './helpers.mjs'
+import { checkFlightSelectionRetained, waitForStudioIdle } from './helpers.mjs'
 import { canvasUnmountFixturePlugin, checkCanvasUnmount } from './canvasUnmountCheck.mjs'
 import { findChrome } from '../findChrome.mjs'
 
@@ -100,6 +101,7 @@ async function checkFlight(browser, baseUrl) {
   const { page, errors } = await openStudioPage(browser, baseUrl, 'flight')
   try {
     await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
+    const selection = await checkFlightSelectionRetained(page)
 
     // Land card to test DOM -> GPU handoff with edited input text.
     await page.click('[data-testid="flight-toggle"]')
@@ -222,6 +224,7 @@ async function checkFlight(browser, baseUrl) {
     assert.equal(s1.renderCount, s0.renderCount, `Flight rendered while idle: ${s0.renderCount} -> ${s1.renderCount}`)
     assert.deepEqual(errors, [], `Flight errors: ${errors.join('; ')}`)
     return {
+      selection,
       airborneNote,
       countText: offsetCountText,
       shadowLumaDrop: Number((bgLuma - shadowLuma).toFixed(1)),

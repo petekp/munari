@@ -10,10 +10,18 @@
 // animation. Input values, canvas pixels, `<details>` state and listeners all
 // survive either way.
 //
-// Three of those four are put back here. The fourth never arrives: content
-// holding an iframe, video or audio is refused before a Surface will hand it
-// off at all (`unsupportedSnapshot`), which leaves a running CSS animation as
-// the one thing a browser without `moveBefore` cannot keep — and a
+// A move also collapses the document selection whenever an end of it sits in
+// the moved subtree, and `moveBefore` is no exception. Measured 2026-12-04 in
+// Chrome, in both entries, both handoff directions and both capture engines:
+// a backward selection of 43 characters inside a Surface arrived as a caret
+// at offset 0 of the Surface's root. The selection is held and put back on
+// both paths, direction included, when both of its ends sit inside the
+// moved node.
+//
+// Three of the four insert losses are put back here. The fourth never
+// arrives: content holding an iframe, video or audio is refused before a
+// Surface will hand it off at all (`unsupportedSnapshot`), which leaves a
+// running CSS animation as the one thing a browser without `moveBefore` cannot keep — and a
 // compositor-only animation is already a still frame under snapDOM
 // (platform.md #22), so what loses motion here had already lost it.
 //
@@ -58,7 +66,31 @@ export function applyScrollOffsets(scrolls: ScrollOffsets): void {
 interface HeldState {
   readonly active: HTMLElement | null
   readonly selection: { start: number; end: number; direction: 'forward' | 'backward' | 'none' } | null
+  readonly documentSelection: HeldDocumentSelection | null
   readonly scrolls: ScrollOffsets
+}
+
+/** The document selection's ends, anchor first, so the tuple keeps its direction. */
+type HeldDocumentSelection = readonly [anchor: Node, anchorOffset: number, focus: Node, focusOffset: number]
+
+/**
+ * Held only when both ends sit inside `root`, because a selection reaching
+ * outside it cannot be put back as it was. A focused text control keeps its
+ * own selection, which `setSelectionRange` restores.
+ */
+function holdDocumentSelection(root: HTMLElement): HeldDocumentSelection | null {
+  const document = root.ownerDocument
+  const selection = document.getSelection()
+  const anchor = selection?.anchorNode
+  const focus = selection?.focusNode
+  const textControl = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
+  return selection && anchor && focus && !textControl && root.contains(anchor) && root.contains(focus)
+    ? [anchor, selection.anchorOffset, focus, selection.focusOffset]
+    : null
+}
+
+function restoreDocumentSelection(held: HeldDocumentSelection | null): void {
+  if (held) held[0].ownerDocument?.getSelection()?.setBaseAndExtent(...held)
 }
 
 function hold(root: HTMLElement): HeldState {
@@ -74,18 +106,20 @@ function hold(root: HTMLElement): HeldState {
     if (start !== null && end !== null)
       selection = { start, end, direction: active.selectionDirection ?? 'none' }
   }
-  return { active, selection, scrolls: readScrollOffsets(root) }
+  return { active, selection, documentSelection: holdDocumentSelection(root), scrolls: readScrollOffsets(root) }
 }
 
 function restore(held: HeldState): void {
   applyScrollOffsets(held.scrolls)
   const { active, selection } = held
-  if (!active) return
   // `preventScroll`, or focusing scrolls every new ancestor to bring the
-  // element into view and undoes the offsets just put back.
-  active.focus({ preventScroll: true })
+  // element into view and undoes the offsets just put back. Focus goes back
+  // before the document selection, because focusing an editable element
+  // places its caret.
+  active?.focus({ preventScroll: true })
   if (selection && (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement))
     active.setSelectionRange(selection.start, selection.end, selection.direction)
+  restoreDocumentSelection(held.documentSelection)
 }
 
 function destinationScrollOffsets(parent: Element): ScrollOffsets {
@@ -115,7 +149,9 @@ export function moveRetained(
   if (movesInPlace() && node.isConnected && parent.isConnected) {
     // Chromium can scroll the destination to reveal an already-focused control (decision #86).
     const offsets = node.matches(':focus-within') ? destinationScrollOffsets(parent) : []
+    const documentSelection = holdDocumentSelection(node)
     parent.moveBefore(node, before)
+    restoreDocumentSelection(documentSelection)
     for (const [element, top, left] of offsets) {
       const scrolledDuringMove = element.scrollTop !== top || element.scrollLeft !== left
       if (scrolledDuringMove) element.scrollTo({ top, left, behavior: 'instant' })

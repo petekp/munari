@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { checkFlightSelectionRetained } from './helpers.mjs'
 
 async function withFallbackPage(chromePath, chromeArgs, url, dpr, run) {
   const browser = await puppeteer.launch({
@@ -76,6 +77,7 @@ export async function checkNoNativeCaptureWithSnapdom(ctx) {
       const cap = await page.evaluate(() => window.__gpuStudio?.capability())
       assert.equal(cap?.drawElementImage, false, `Expected CanvasDrawElement disabled: ${JSON.stringify(cap)}`)
       await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
+      const selection = await checkFlightSelectionRetained(page)
       await page.click('[data-testid="flight-toggle"]')
       await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'page', { timeout: 10_000 })
       await page.click('[data-testid="flight-note"]')
@@ -104,6 +106,7 @@ export async function checkNoNativeCaptureWithSnapdom(ctx) {
       assert.deepEqual(errors, [], `No-native snapDOM fallback errors: ${errors.join('; ')}`)
       return {
         drawElementImage: cap?.drawElementImage,
+        selection,
         pres: 'scene',
         note,
         count,

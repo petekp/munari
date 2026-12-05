@@ -1,10 +1,56 @@
-// Shared idle-settlement helper for `instruments/gpu-runtime/` WebGPU gate.
+// Shared idle-settlement and selection helpers for `instruments/gpu-runtime/` WebGPU gate.
 //
 // Ownership: `instruments/gpu-runtime/` Linux SwiftShader + hardware WebGPU checks.
 
 import assert from 'node:assert/strict'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+const FLIGHT_HEADER_TEXT = '.gpu-flight-header span'
+const BACKWARD_SELECTION = { kept: true, anchorOffset: 10, focusOffset: 2 }
+
+async function selectFlightHeaderBackward(page) {
+  await page.evaluate((selector, { anchorOffset, focusOffset }) => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    const text = document.querySelector(selector)?.firstChild
+    if (!text) throw new Error('The flight card header has no text to select')
+    getSelection().setBaseAndExtent(text, anchorOffset, text, focusOffset)
+  }, FLIGHT_HEADER_TEXT, BACKWARD_SELECTION)
+}
+
+async function readFlightHeaderSelection(page) {
+  return page.evaluate((selector) => {
+    const selection = getSelection()
+    const text = document.querySelector(selector)?.firstChild
+    const kept = Boolean(text) && selection.anchorNode === text && selection.focusNode === text
+    return { kept, anchorOffset: selection.anchorOffset, focusOffset: selection.focusOffset }
+  }, FLIGHT_HEADER_TEXT)
+}
+
+async function toggleFlight(page, presentation) {
+  // A scripted click: a pointer press would move the selection itself.
+  await page.$eval('[data-testid="flight-toggle"]', (button) => button.click())
+  await page.waitForFunction((next) => window.__gpuStudio?.presentation() === next, { timeout: 10_000 }, presentation)
+}
+
+/**
+ * A backward selection inside the flight card keeps both ends across a land
+ * and a lift. A move collapses the selection unless `moveRetained` holds it.
+ * Starts and ends with the card in the scene.
+ */
+export async function checkFlightSelectionRetained(page) {
+  await selectFlightHeaderBackward(page)
+  await toggleFlight(page, 'page')
+  const afterLand = await readFlightHeaderSelection(page)
+  assert.deepEqual(afterLand, BACKWARD_SELECTION, 'The flight card lost its text selection when it landed')
+  await selectFlightHeaderBackward(page)
+  await toggleFlight(page, 'scene')
+  await page.waitForFunction(() => (window.__gpuStudio?.stats().workClaims ?? 1) === 0, { timeout: 10_000 })
+  const afterLift = await readFlightHeaderSelection(page)
+  assert.deepEqual(afterLift, BACKWARD_SELECTION, 'The flight card lost its text selection when it lifted')
+  await page.evaluate(() => getSelection().removeAllRanges())
+  return { afterLand, afterLift }
+}
 
 export async function waitForStudioIdle(page) {
   await page.waitForFunction(() => {
