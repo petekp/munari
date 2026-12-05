@@ -65,7 +65,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu'
 import { uniform } from 'three/tsl'
 import { FocusGroupContext } from '../focusContext'
 import { SurfaceAnchorContext, useSurfaceAnchorScope } from './surfaceAnchorScope'
-import { createSurfaceRasterAlignment } from './surfaceRasterAlignment'
+import { createSurfaceRasterAlignment, drawViewport } from './surfaceRasterAlignment'
 import { matchedSurfaceDensity } from './surfacePixelDensity'
 import { watchSurfacePlacement } from './surfacePlacement'
 import { registerSurfacePlane, createSurfaceRoute, type SurfaceRouteRelayDuties } from './surfaceNativeRoute'
@@ -228,7 +228,6 @@ const _camPos = new THREE.Vector3()
 const _surfPos = new THREE.Vector3()
 const _surfScale = new THREE.Vector3()
 const _drawingSize = new THREE.Vector2()
-const _viewport = new THREE.Vector4()
 
 /** A pointer arrival in a Surface's own texture coordinates. */
 interface ArrivalUv {
@@ -846,15 +845,12 @@ export function SurfacePresenter({
       if(drawCamera===camera)stepRouteRef.current()
       return null
     }
-    // What WebGLRenderer's getCurrentViewport returned; WebGPURenderer has no
-    // such method. Device pixels, floored, as the draw will rasterize them.
-    const viewport=target?target.viewport:gl.getViewport(_viewport).multiplyScalar(gl.getPixelRatio()).floor()
     const paint=runtime.currentPaint()
     const material=mesh.material,texture=runtime.texture()
     const directMap=texture&&!Array.isArray(material)&&'map' in material&&material.map===texture&&additionalParts.length===0
     if(!paint||!directMap){rasterAlignment.rememberPose(mesh);if(drawCamera===camera)stepRouteRef.current();return null}
     lodRef.current.aligned=false
-    const release=rasterAlignment.prepare({mesh,camera:drawCamera,target,viewportWidth:viewport.z,viewportHeight:viewport.w,
+    const release=rasterAlignment.prepare({mesh,camera:drawCamera,target,...drawViewport(gl,target),
       sourceWidth:width,sourceHeight:height,textureWidth:paint.storeSize[0],textureHeight:paint.storeSize[1],
       requestDensity(x,y){
         if(resolution!=='auto')return

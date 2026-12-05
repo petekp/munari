@@ -3,7 +3,7 @@
 // edge energy was 0.755 of native HTML, and a grid-aligned draw restored 1.000.
 // Only rendered matrices change. Scene transforms and physics remain the caller's.
 import { pixelGridSnap } from '@munari/core'
-import { Camera, Matrix4, Mesh, PlaneGeometry, Vector3, type BufferAttribute, type InterleavedBufferAttribute, type RenderTarget } from 'three'
+import { Camera, Matrix4, Mesh, PlaneGeometry, Vector3, Vector4, type BufferAttribute, type InterleavedBufferAttribute, type RenderTarget } from 'three'
 
 interface Rectangle { left:number; top:number; width:number; height:number }
 interface PassHistory { screen:Rectangle|null; targets:WeakMap<RenderTarget,Rectangle> }
@@ -39,9 +39,24 @@ function projectedRectangle(tl:Vector3,tr:Vector3,bl:Vector3,br:Vector3):Rectang
 export interface SurfaceRasterInput {
  mesh:Mesh; camera:Camera; target:RenderTarget|null
  viewportWidth:number; viewportHeight:number
+ /** Where the canvas's corner sits on the page, in the viewport's pixels. */
+ viewportLeft:number; viewportTop:number
  sourceWidth:number; sourceHeight:number
  textureWidth:number; textureHeight:number
  requestDensity:(x:number,y:number)=>void
+}
+/** The part of a renderer that says where its draw lands on the page. */
+export interface DrawingRenderer { domElement:HTMLCanvasElement; getPixelRatio():number; getViewport(target:Vector4):Vector4 }
+const _viewport=new Vector4()
+/** The rectangle a draw rasterizes into, in device pixels, with its canvas's corner on the page. */
+export function drawViewport(gl:DrawingRenderer,target:RenderTarget|null):Pick<SurfaceRasterInput,'viewportWidth'|'viewportHeight'|'viewportLeft'|'viewportTop'> {
+ const ratio=gl.getPixelRatio(),corner=gl.domElement.getBoundingClientRect()
+ // What WebGLRenderer's getCurrentViewport returned; WebGPURenderer has no
+ // such method. Device pixels, floored, as the draw will rasterize them.
+ const viewport=target?target.viewport:gl.getViewport(_viewport).multiplyScalar(ratio).floor()
+ // An equally sized target is composited onto the canvas, so either way the
+ // image lands at the canvas's corner on the page.
+ return {viewportWidth:viewport.z,viewportHeight:viewport.w,viewportLeft:corner.left*ratio,viewportTop:corner.top*ratio}
 }
 export function createSurfaceRasterAlignment() {
  const history=new WeakMap<Camera,PassHistory>()
@@ -76,8 +91,8 @@ export function createSurfaceRasterAlignment() {
    // `textureWidth`/`textureHeight` ARE the store's texel count, and the
    // pitch is theirs to set — the guard above only decides whether this
    // texture is close enough to 1:1 to be snapped at all.
-   const horizontal=pixelGridSnap({x,y:0,width:sw,height:sh,mag:mx,viewW:vw,viewH:vh,dpr:1,texelsX:input.textureWidth,texelsY:input.textureHeight})
-   const vertical=pixelGridSnap({x:0,y,width:sw,height:sh,mag:my,viewW:vw,viewH:vh,dpr:1,texelsX:input.textureWidth,texelsY:input.textureHeight})
+   const horizontal=pixelGridSnap({x,y:0,width:sw,height:sh,mag:mx,viewW:vw,viewH:vh,viewLeft:input.viewportLeft,dpr:1,texelsX:input.textureWidth,texelsY:input.textureHeight})
+   const vertical=pixelGridSnap({x:0,y,width:sw,height:sh,mag:my,viewW:vw,viewH:vh,viewTop:input.viewportTop,dpr:1,texelsX:input.textureWidth,texelsY:input.textureHeight})
    bounds.getCenter(centre)
    destination.copy(centre).applyMatrix4(mesh.matrixWorld)
    const worldCentre=destination.clone()

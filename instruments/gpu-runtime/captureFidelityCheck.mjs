@@ -26,15 +26,17 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 
 const here = import.meta.dirname
-const FIXTURE_HTML = `<!doctype html><link rel="icon" href="data:,"><body style="margin:0;background:#fff"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'captureFidelityFixture.tsx')}"></script></body>`
+const fixtureHtml = (file) => `<!doctype html><link rel="icon" href="data:,"><body style="margin:0;background:#fff"><div id="root"></div><script type="module" src="/@fs/${path.join(here, file)}"></script></body>`
+// Each page holds the same form; the root page holds it in the root binding.
+const FIXTURES = { '/__capture-fidelity.html': 'captureFidelityFixture.tsx', '/__capture-fidelity-root.html': 'captureFidelityRootFixture.tsx' }
 
 /** Serves the fixture page from the lab's Vite server. */
 export const captureFidelityFixturePlugin = {
   name: 'gpu-runtime-capture-fidelity',
   configureServer(srv) {
-    srv.middlewares.use('/__capture-fidelity.html', async (req, res, next) => {
+    for (const [route, file] of Object.entries(FIXTURES)) srv.middlewares.use(route, async (req, res, next) => {
       try {
-        const html = await srv.transformIndexHtml(req.originalUrl || '/__capture-fidelity.html', FIXTURE_HTML)
+        const html = await srv.transformIndexHtml(req.originalUrl || route, fixtureHtml(file))
         res.setHeader('Content-Type', 'text/html')
         res.end(html)
       } catch (err) {
@@ -60,10 +62,15 @@ const CHANNEL_DELTA = 40
 const RING_SHARE = 0.03
 const HANDOFFS = 4
 // The canvas half a device pixel down and the box a quarter: the box's corner
-// rounds one way on the page and the other inside the canvas.
+// rounds one way on the page and the other inside the canvas. At scale 1
+// only: Puppeteer's emulated device scale composites a canvas on whole CSS
+// pixels, so at 2x a canvas a quarter pixel down lands a device row off in
+// the screenshot. Under a real 2x scale both bindings matched the page ring
+// at canvas offsets of 0.25, 0.5 and 0.75 px (headless Chrome, 2026-12-05).
 const CANVAS_BETWEEN_PIXELS = '&top=0.25&canvasTop=0.5'
+const ROOT_FIXTURE = '/__capture-fidelity-root.html'
 
-async function openFixture(browser, baseUrl, dpr, query) {
+async function openFixture(browser, baseUrl, dpr, query, route = '/__capture-fidelity.html') {
   const page = await browser.newPage()
   await page.bringToFront()
   await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
@@ -72,7 +79,7 @@ async function openFixture(browser, baseUrl, dpr, query) {
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
   })
-  await page.goto(`${baseUrl}/__capture-fidelity.html?${query}`, { waitUntil: 'load' })
+  await page.goto(`${baseUrl}${route}?${query}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.captureFidelityProof?.ready, { timeout: 20_000 })
   await page.keyboard.press('Tab')
   await page.waitForFunction(() => document.activeElement?.id === 'email', { timeout: 5_000 })
@@ -81,7 +88,7 @@ async function openFixture(browser, baseUrl, dpr, query) {
 
 function measure(page) {
   return page.evaluate(() => {
-    const slot = document.querySelector('[data-gpu-page-slot]').getBoundingClientRect()
+    const slot = window.captureFidelityProof.slot().getBoundingClientRect()
     const input = document.getElementById('email').getBoundingClientRect()
     const form = document.getElementById('form').getBoundingClientRect()
     return { slot: { x: slot.x, y: slot.y, w: slot.width, h: slot.height }, input: { x: input.x, y: input.y, w: input.width, h: input.height }, formHeight: form.height }
@@ -91,7 +98,7 @@ function measure(page) {
 async function enterScene(page, inScene) {
   await page.evaluate((next) => window.captureFidelityProof.request(next), inScene)
   await page.waitForFunction((want) => window.captureFidelityProof.presentations.at(-1) === want, { timeout: 15_000 }, inScene ? 'scene' : 'page')
-  await page.waitForFunction(() => window.captureFidelityProof.stats().workClaims === 0, { timeout: 10_000 })
+  await page.waitForFunction(() => window.captureFidelityProof.settled(), { timeout: 10_000 })
 }
 
 /** Ring dark pixels, and pixels that differ from `reference`, in each PNG. */
@@ -139,8 +146,8 @@ const clipOf = (geometry) => ({ x: Math.floor(geometry.slot.x) - 6, y: Math.floo
  * The scene's copy of a fractional-height form, at rest, covers the page's
  * pixels: every pixel at scale 1, the ring at emulated scale 2.
  */
-async function checkPlacement(browser, helper, baseUrl, engine, dpr, offsets = '', name = `${engine} @${dpr}x`) {
-  const { page, errors, geometry } = await openFixture(browser, baseUrl, dpr, `engine=${engine}&note=${FRACTIONAL_NOTE[dpr]}${offsets}`)
+async function checkPlacement(browser, helper, baseUrl, engine, dpr, offsets = '', name = `${engine} @${dpr}x`, route = undefined) {
+  const { page, errors, geometry } = await openFixture(browser, baseUrl, dpr, `engine=${engine}&note=${FRACTIONAL_NOTE[dpr]}${offsets}`, route)
   try {
     assert.notEqual(geometry.formHeight * dpr % 1, 0, `${name}: the form is ${geometry.formHeight} px, a whole number of device rows, so it tests nothing`)
     const clip = clipOf(geometry)
@@ -172,7 +179,7 @@ async function checkResizeInScene(browser, helper, baseUrl, engine) {
     await page.evaluate((note) => window.captureFidelityProof.setNote(note), FRACTIONAL_NOTE[1])
     await page.waitForFunction(() => document.getElementById('form').getBoundingClientRect().height % 1 !== 0, { timeout: 5_000 })
     await new Promise((resolve) => setTimeout(resolve, SETTLE_WAIT_MS))
-    await page.waitForFunction(() => window.captureFidelityProof.stats().workClaims === 0, { timeout: 10_000 })
+    await page.waitForFunction(() => window.captureFidelityProof.settled(), { timeout: 10_000 })
     // In the scene the live form is parked off screen, so its field is
     // located from the page. It sits above the note and does not move.
     const geometry = { ...(await measure(page)), input: before.input }
@@ -266,6 +273,8 @@ export async function checkCaptureFidelity(browser, baseUrl) {
       for (const dpr of [1, 2]) placement[`${engine}@${dpr}x`] = await checkPlacement(browser, helper, baseUrl, engine, dpr)
       placement[`${engine}@1x, canvas half a pixel down`] = await checkPlacement(browser, helper, baseUrl, engine, 1, CANVAS_BETWEEN_PIXELS, `${engine} @1x, canvas half a pixel down`)
       placement[`${engine}@1x, resized in the scene`] = await checkResizeInScene(browser, helper, baseUrl, engine)
+      for (const dpr of [1, 2]) placement[`root ${engine}@${dpr}x`] = await checkPlacement(browser, helper, baseUrl, engine, dpr, '', `root ${engine} @${dpr}x`, ROOT_FIXTURE)
+      placement[`root ${engine}@1x, canvas half a pixel down`] = await checkPlacement(browser, helper, baseUrl, engine, 1, CANVAS_BETWEEN_PIXELS, `root ${engine} @1x, canvas half a pixel down`, ROOT_FIXTURE)
     }
     const handoff = await recordHandoffs(browser, helper, baseUrl, 'note=18.5px')
     assert.ok(handoff.frames >= 2 * HANDOFFS, `the handoff recorded only ${handoff.frames} frames`)

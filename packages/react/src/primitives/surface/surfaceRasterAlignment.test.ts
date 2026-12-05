@@ -6,7 +6,7 @@ function fixture(){
  const scene=new Scene(),mesh=new Mesh(new PlaneGeometry(100,50)),child=new Group()
  child.position.x=10;mesh.add(child);mesh.position.set(200.25,300.25,0);scene.add(mesh);scene.updateMatrixWorld()
  const camera=new OrthographicCamera(0,1000,1000,0,0.1,100);camera.position.z=10;camera.updateMatrixWorld()
- const input={mesh,camera,target:null,viewportWidth:1000,viewportHeight:1000,sourceWidth:100,sourceHeight:50,textureWidth:100,textureHeight:50,requestDensity:()=>{}}
+ const input={mesh,camera,target:null,viewportWidth:1000,viewportHeight:1000,viewportLeft:0,viewportTop:0,sourceWidth:100,sourceHeight:50,textureWidth:100,textureHeight:50,requestDensity:()=>{}}
  return {scene,mesh,child,input}
 }
 it('corrects only the drawn matrix, keeps children aligned, and restores normal updates',()=>{
