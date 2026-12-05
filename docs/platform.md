@@ -4,7 +4,7 @@ These are dated measurements of the platform under each capture engine.
 Items 1–21, 32, 33, 36 and 37 measure Chrome's HTML-in-canvas capability: the
 library's default capture path uses `drawElementImage`; items 14–16 measure
 `texElementImage2D`, an alternative that Chrome 158 removed. Items 22–31 measure
-snapDOM, the optional second engine. Items 34 and 40 measure both engines. Recheck
+snapDOM, the optional second engine. Items 34, 40 and 41 measure both engines. Recheck
 the relevant measurements when changing browser versions or the mechanism that
 depends on them.
 
@@ -71,3 +71,4 @@ topic's file with the next free number, and add it to the list.
 - [38](platform/chrome-faults.md#item-38). A clipped DevTools screenshot that captures beyond the viewport fires `loadingdone` for loaded fonts
 - [39](platform/chrome-faults.md#item-39). Emulated device scale places boxes on whole CSS pixels; a real one places them on device pixels
 - [40](platform/capture.md#item-40). A CSS-scaled image can come out one level apart in a capture and on the page
+- [41](platform/capture.md#item-41). Chrome on Linux paints page text with LCD antialiasing, and a canvas copy cannot

@@ -24,7 +24,13 @@ import { SurfaceFinishContext, type FinishValues } from './surfaceFinish'
 import type { SurfaceSourceRuntime } from './surfaceSourceRuntime'
 
 export type CustomProperties = { [property: `--${string}`]: string | number | undefined }
-type PageStyle = Omit<CSSProperties, 'visibility' | 'pointerEvents' | 'display'> & CustomProperties
+type PageStyle = Omit<CSSProperties, 'visibility' | 'pointerEvents' | 'display' | 'willChange'> & CustomProperties
+
+// The page paints the slot's text with grayscale antialiasing, as the canvas
+// copy does; without a layer, Chrome on Linux paints it with LCD
+// subpixel antialiasing, and every handoff switched the text's antialiasing
+// (decisions.md #89).
+const PAGE_TEXT_LAYER = { willChange: 'transform' } as const
 
 interface BodyProperties {
   readonly '--munari-body': string
@@ -56,8 +62,8 @@ function writeCaptureBody(captureRoot: HTMLElement, body: Body, shownAsPage: boo
 }
 
 export interface BodyColor {
-  /** The page element's style, with the finish's color. It renders on the server. */
-  readonly style: PageStyle | undefined
+  /** The page element's style, with the finish's color and its text layer. It renders on the server. */
+  readonly style: PageStyle & { readonly willChange: 'transform' }
   /** Say whether the capture root stands in the page copy's place. */
   readonly asPage: (shown: boolean) => void
 }
@@ -83,9 +89,8 @@ export function useBodyColor(pageStyle: PageStyle | undefined, captureRoot: HTML
     [captureRoot, body, runtime],
   )
   const style = useMemo(() => {
-    if (body.color === null) return pageStyle
-    const onPage = Object.fromEntries(Object.entries(bodyProperties(body, true)).filter(([, value]) => value !== ''))
-    return { ...pageStyle, ...onPage }
+    const onPage = body.color === null ? {} : Object.fromEntries(Object.entries(bodyProperties(body, true)).filter(([, value]) => value !== ''))
+    return { ...pageStyle, ...onPage, ...PAGE_TEXT_LAYER }
   }, [pageStyle, body])
   return { style, asPage }
 }

@@ -99,3 +99,11 @@ Motion outside the captured content rides a carrier that the page and the mesh b
 Every wait has a bound. Each capture request waits at most 1 s for a frame whose upload carried its paint, and the outgoing request's bound also covers the wait for the cover draw. The first request waiting in the queue waits at most 1 s for its effect to accept it. When that bound expires, the queue calls `finish()`: every running effect ends and every waiting update applies in order. A queued request otherwise waits as long as its effect holds it, and a Distortion Wave page wave runs 3.6 s. Both bounds are 1 s, about three times a 320 ms Postcard wipe. They stay separate from the 500 ms lift bound of #65.
 
 With no effect connected, under reduced motion, or for a target outside the document, the update runs at once. An update that throws is reported asynchronously and ends only its own run. `captureTransition.test.ts` pins the queue, and `instruments/paired-capture` checks the cover draw and upload order on both engines.
+
+<a id="89"></a>
+
+## #89 — The page paints a held Surface's text the way its copy does
+
+A Surface's page slot carries `will-change: transform` in both bindings: `buildSurfaceSlotStyle` for `/gpu`, and `useBodyColor` for the root binding's `Surface.HTML` page element. The layer makes Chrome paint the slot's text with grayscale antialiasing, the only kind a canvas copy can hold (platform.md #41). Without it, Chrome on Linux paints page text with LCD subpixel antialiasing, and every handoff changed every glyph's edges. `pageStyle` cannot set `will-change`.
+
+The layer also makes the slot a stacking context and the containing block for `position: fixed` descendants. Its memory and frame cost per Surface were not measured. macOS Chrome paints no LCD text, so only Linux can show the fault. `gate:gpu` fails on it under CI's Linux runner: without the layer, 409 of 94,984 px differ on its capture fidelity form (Chrome 158, 2026-12-05).

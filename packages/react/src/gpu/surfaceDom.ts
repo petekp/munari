@@ -513,6 +513,11 @@ export function buildSurfaceSlotStyle(
     width: size ? size[0] : undefined,
     height: size ? size[1] : undefined,
     position: 'relative',
+    // The page paints the slot's text with grayscale antialiasing, as the
+    // canvas copy does; without a layer, Chrome on Linux paints it with LCD
+    // subpixel antialiasing, and every handoff switched the text's
+    // antialiasing (decisions.md #89).
+    willChange: 'transform',
   }
   if (bodyColor !== null) base['--munari-body'] = bodyColor
   return base
