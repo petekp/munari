@@ -10,8 +10,8 @@
 // A `live` part is held from the lift until the canvas first presents it,
 // and when the page takes it back its animations rewind to the read of the
 // capture the scene last uploaded. Measured 2026-12-05 by
-// gate:handoff-fidelity in Genie at DPR 2, with the scene presenting three
-// frames after the capture: unheld, the lift differed by 11,846 px against
+// gate:handoff-fidelity in Genie at DPR 2, with a fault that ignored three of
+// every four calls to present a held Surface: unheld, the lift differed by 11,846 px against
 // 9,680 held; unrewound, the landing differed by 12,288 px against 8,591
 // (decisions.md #66).
 //
