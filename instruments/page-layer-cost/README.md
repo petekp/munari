@@ -23,14 +23,13 @@ in its header. In short:
 - Thread time is the union of each thread's top-level trace events, grouped
   as the renderer's main thread, its compositor thread, its raster workers,
   and the GPU process.
-- Memory is the area of the layers that draw content (CDP LayerTree, device
-  px), and a memory-infra dump: the renderer's `cc/tile_memory` and the GPU
-  process's `gpu` total.
+- Layers are counted, with the area of those that draw content (CDP
+  LayerTree, device px). Memory comes from a memory-infra dump: the
+  renderer's `cc/tile_memory` and the GPU process's `gpu` total.
 
 ## What it leaves out
 
-- One machine. Headless Chrome draws to no display, and the scroll is
-  driven from the main thread.
+- One machine. Headless Chrome draws to no display.
 - The cards never enter the scene, so capture and scene rendering are
   absent from both arms.
 - Busy time is wall time inside tasks, not CPU time. GPU execution is not
@@ -38,34 +37,50 @@ in its header. In short:
 - macOS rasters in the GPU process, so the raster group reads zero there.
 - Linux's software rasterizer is not measured; CI's runner has no probe
   slot.
-- Tile memory is too noisy to resolve the layer: at 50 Surfaces its paired
-  differences ranged from −37.5 to +37.5 MiB, median 0. The layer area
-  bounds the layer's tiles instead.
+- The scroll is `window.scrollTo` each frame, so every frame commits from
+  the main thread. A user's scroll runs on the compositor and may skip that
+  commit, so the frame cost likely reads higher than a user pays
+  (unverified).
+- The first-frame latency stops at the second animation-frame callback
+  after the mount, before that frame's paint and raster. Busy time in the
+  500 ms after the mount is recorded but not reported: at 50 Surfaces its
+  paired differences ranged from −130 to +126 ms over two runs.
+- The 95th-percentile frame interval only shows dropped frames. At 60 Hz
+  with about 5 ms of work per frame, m2 has room a slower machine lacks.
+- Memory does not resolve the layer. The first block of each pair reads
+  lower whichever arm runs there: at 50 Surfaces, tile memory differs by
+  −37.5 MiB in every pair that runs the layer first and +30 to +37.5 MiB in
+  every pair that runs it second. The position-adjusted difference cancels that
+  and reads 0 MiB of tiles, and GPU-process memory moves by up to 90 MiB
+  between pairs. Layer area is area, not memory: tile rounding can make
+  memory larger, and tiles freed on the page layer beneath the cards can
+  make it smaller.
 
 ## Measured on m2, 2026-12-05
 
 Chrome 159.0.8154.33, `--force-device-scale-factor=2`, 1280 × 800 window,
-6 pairs per count, `STRICT_CAPABILITY=1`, at cb655b5f. Each value is the
-median of the paired differences (layer minus no layer), with the range over
-pairs and the number of pairs where the layer arm was higher.
+6 pairs per count, `STRICT_CAPABILITY=1`, two runs at 06d22128. Each value
+is the median of the paired differences (layer minus no layer), with the
+number of pairs where the layer arm was higher. Each cell gives run 1, then
+run 2.
 
-| Surfaces | Layers | Layer area, device px | Compositor ms per scrolled frame | All threads ms per scrolled frame | p95 frame interval, layer vs none |
+| Surfaces | Layers | Layer area, device px | Compositor ms per scrolled frame | Main thread ms per scrolled frame | First-frame latency, ms |
 |---|---|---|---|---|---|
-| 1 | +1 | +141,600 | −0.01 (−0.05 to +0.03, 2 of 6) | +0.04 (−0.63 to +0.77, 3 of 6) | 16.8 vs 16.7 ms |
-| 10 | +10 | +1,416,000 | +0.07 (−0.06 to +0.13, 5 of 6) | −0.03 (−1.08 to +0.16, 3 of 6) | 16.7 vs 16.7 ms |
-| 50 | +50 | +7,080,000 | +0.37 (+0.31 to +0.38, 6 of 6) | −0.11 (−1.27 to +0.67, 3 of 6) | 16.8 vs 16.7 ms |
+| 1 | +1 | +141,600 | −0.02 (2 of 6), −0.05 (1 of 6) | −0.01 (1 of 6), −0.09 (1 of 6) | −0.5 (3 of 6), +3.8 (4 of 6) |
+| 10 | +10 | +1,416,000 | +0.15 (6 of 6), +0.05 (6 of 6) | +0.10 (5 of 6), +0.03 (4 of 6) | +1.4 (3 of 6), −1.1 (2 of 6) |
+| 50 | +50 | +7,080,000 | +0.36 (6 of 6), +0.39 (6 of 6) | +0.12 (6 of 6), +0.16 (6 of 6) | +2.5 (4 of 6), +4.5 (6 of 6) |
 
-The compositor thread's cost is the one difference that held. An earlier run
-of the same layer, at 45067d0c, measured +0.39 ms (6 of 6) at 50 Surfaces
-and +0.05 ms (5 of 6) at 10. That run also had the main thread +0.20 ms at
-50 (6 of 6), but this run measured −0.05 ms (1 of 6), so the main-thread
-cost is unresolved. The GPU process's busy time moved by up to 1.5 ms per
-frame between pairs, in both directions, which hides any cost there.
-
-At 4 bytes per pixel, the layer area is 0.54 MiB per 236 × 150 px card and
-27 MiB for 50. The first frame after mounting showed no difference above the
-noise: latency +0.8, +4.4 and −1.4 ms at 1, 10 and 50, with each count's
-range spanning zero.
+The compositor thread pays about 7 µs per Surface on each scrolled frame.
+A third run with the same library and measurement code, at cb655b5f, matched
+it (+0.37 ms at 50, 6 of 6). The main thread's cost at 50 differs between
+page loads more than within one: −0.05, +0.12 and +0.16 ms in the three
+runs, so no main-thread cost is established. The first-frame latency at 50 Surfaces
+differed by +2.5 and +4.5 ms in these runs and −1.4 ms in the third, out of
+about 90 ms, so no first-frame cost is established. The GPU
+process's busy time moved by up to 2 ms per frame between pairs, in both
+directions, which hides any cost there, so total thread time is not
+reported. The 95th-percentile frame interval stayed at 16.7–16.8 ms in both
+arms at every count.
 
 Without the slot layer, each Surface already has one layer that draws: its
 capture root, a fixed-position drawable child of the canvas, at the card's
