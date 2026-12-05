@@ -300,6 +300,13 @@ export function matchDomPose(rect: DOMRect, viewport: ViewportState, size: reado
   }
 }
 
+const POSE_AXES = ['x', 'y', 'z', 'rx', 'ry', 'rz', 'sx', 'sy', 'sz'] as const
+
+/** Whether `pose` sits exactly at `page`: the same position, rotation and scale. */
+export function coincidesWith(pose: SurfacePose, page: SurfacePose): boolean {
+  return POSE_AXES.every((axis) => (pose[axis] ?? IDENTITY_POSE[axis]) === (page[axis] ?? IDENTITY_POSE[axis]))
+}
+
 export function computeBasePose(
   placement: 'match-dom' | 'manual',
   pageRect: DOMRect | null,

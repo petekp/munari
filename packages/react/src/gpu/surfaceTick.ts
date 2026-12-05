@@ -19,6 +19,7 @@ import {
 import {
   applyPixelSnap,
   buildWorldAndMvp,
+  coincidesWith,
   computeBasePose,
   computeBleedUvRect,
   isManifestMaterial,
@@ -149,11 +150,16 @@ function updateSurfacePose<TUniforms>(
     setCustomUniforms: (data) => mat.writeCustomUniforms(data),
   })
   tick.setFrameClaim(keepGoing === true)
-  // An unauthored match-dom pose is where the page painted the element, and
-  // the page paints on the device grid, so that pose always lands there.
-  // pixelSnap decides only for a pose the author set.
-  const showsPagePlacement = !authored && matchesDom
-  return applyPixelSnap(authored ?? initial, pixelSnap || showsPagePlacement, size, viewport, source)
+  // A match-dom pose at the page placement is where the page painted the
+  // element, and the page paints on the device grid, so that pose lands
+  // there whether or not the author set it. An authored pose that returned
+  // to the placement and went unsnapped drew gpu-studio's card half a pixel
+  // off at a y = 199.5 slot: 23,592 px against the page at DPR 1
+  // (gate:handoff-fidelity, 2026-12-05). pixelSnap decides for every other
+  // flat pose.
+  const pose = authored ?? initial
+  const showsPagePlacement = matchesDom && coincidesWith(pose, basePose)
+  return applyPixelSnap(pose, pixelSnap || showsPagePlacement, size, viewport, source)
 }
 
 function appendSurfaceDraw<T>(
