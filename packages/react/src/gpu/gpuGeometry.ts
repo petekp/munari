@@ -174,9 +174,15 @@ fn surfaceRadiusMask(uv: vec2f, size: vec2f, radii: vec4f) -> f32 {
   let radius = select(right, left, point.x < 0.0);
   let d = abs(point) - size * 0.5 + vec2f(radius);
   let dist = min(max(d.x, d.y), 0.0) + length(max(d, vec2f(0.0))) - radius;
-  let edge = max(fwidth(dist), 1e-4);
+  let edge = max(length(vec2f(dpdx(dist), dpdy(dist))), 1e-4);
   // Coverage of one pixel: 1 at a centre half a pixel inside the edge, as the page paints it.
   return clamp(0.5 - dist / edge, 0.0, 1.0);
+}
+
+// The mask as coverage of premultiplied color: alpha becomes min(color.a, mask),
+// so a corner the capture already carries is not covered twice.
+fn applyCornerMask(color: vec4f, mask: f32) -> vec4f {
+  return color * min(1.0, mask / max(color.a, 1e-4));
 }
 `
 
@@ -218,7 +224,7 @@ fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VsOut {
 fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
   let c = sampleSurface(tex, samp, uv);
   let mask = surfaceRadiusMask(uv, frame.size, frame.radii);
-  let outCol = vec4f(c.rgb * mask, c.a * mask);
+  let outCol = applyCornerMask(c, mask);
   if (outCol.a < 0.004) {
     discard;
   }

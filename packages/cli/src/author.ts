@@ -13,8 +13,8 @@
 //   optional custom uniforms + static LUT textures (`ltc1`, `ltc2`).
 // - `@group(2)` (`backdropLayout`): bound when `needsBackdrop: true` for transmissive passes.
 // - `defineGpuMaterial`: linear-color builder — author `shade` takes/returns straight linear
-//   RGB + alpha while Munari owns `sampleSurfaceLinear`, `surfaceRadiusMask`, `srgbOetf`,
-//   premultiplication, and discard.
+//   RGB + alpha while Munari owns `sampleSurfaceLinear`, `surfaceRadiusMask`,
+//   `applyCornerMask`, `srgbOetf`, premultiplication, and discard.
 
 import tgpu, {
   type TgpuBindGroupLayout,
@@ -134,9 +134,19 @@ export const surfaceRadiusMask = tgpu.fn([d.vec2f, d.vec2f, d.vec4f], d.f32)((uv
   const radius = std.select(right, left, point.x < 0.0)
   const dBox = std.abs(point).sub(size.mul(0.5)).add(d.vec2f(radius))
   const dist = std.min(std.max(dBox.x, dBox.y), 0.0) + std.length(std.max(dBox, d.vec2f(0.0))) - radius
-  const edge = std.max(std.fwidth(dist), 1e-4)
+  const edge = std.max(std.length(d.vec2f(std.dpdx(dist), std.dpdy(dist))), 1e-4)
   // Coverage of one pixel: 1 at a centre half a pixel inside the edge, as the page paints it.
   return std.clamp(0.5 - dist / edge, 0.0, 1.0)
+})
+
+/**
+ * Premultiplied `color` with the corner mask applied as coverage: alpha becomes
+ * min(color.a, mask). A capture of an element that rounds its own background
+ * already carries the arc in alpha, so a product would cover it twice.
+ */
+export const applyCornerMask = tgpu.fn([d.vec4f, d.f32], d.vec4f)((color, mask) => {
+  'use gpu'
+  return color.mul(std.min(d.f32(1.0), mask / std.max(color.w, d.f32(1e-4))))
 })
 
 /** Rounded-corner mask, linear-to-sRGB OETF, premultiply, and alpha discard. */
@@ -144,10 +154,10 @@ export const encodeSurfaceOutput = tgpu.fn([d.vec3f, d.f32, d.vec2f], d.vec4f)((
   'use gpu'
   const frame = surfaceLayout.$.frame
   const mask = surfaceRadiusMask(uv, frame.size, frame.radii)
-  const finalAlpha = alpha * mask
-  if (finalAlpha < 0.004) std.discard()
   const encoded = srgbOetf(std.clamp(linearRgb, d.vec3f(0.0), d.vec3f(1.0)))
-  return d.vec4f(encoded.mul(finalAlpha), finalAlpha)
+  const covered = applyCornerMask(d.vec4f(encoded.mul(alpha), alpha), mask)
+  if (covered.w < 0.004) std.discard()
+  return covered
 })
 
 export const SurfaceVertexIn = d.struct({

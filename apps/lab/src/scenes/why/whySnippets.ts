@@ -89,7 +89,7 @@ function CoolTintMaterial() {
   const surface = useSurfaceNodes()
   const material = useMemo(() => {
     const m = new MeshBasicNodeMaterial({ transparent: true })
-    const sample = surface.map.sample(uv()).mul(surface.radiusMask())
+    const sample = applyCornerMask(surface.map.sample(uv()), surface.radiusMask())
     m.outputNode = premultipliedOutput(vec4(sample.rgb.mul(vec3(0.85, 0.95, 1)), sample.a))
     return m
   }, [surface])

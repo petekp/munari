@@ -12,6 +12,7 @@ import {
   srgbOetf,
   surfaceLayout,
   surfaceRadiusMask,
+  applyCornerMask,
 } from '@petepetrash/munari-cli/author'
 
 export const BleedGlowUniforms = d.struct({
@@ -60,8 +61,9 @@ const fragment = tgpu.fragmentFn({
     hasBleed && outDist < spread * 3.0,
   )
   const auraEnc = srgbOetf(std.clamp(u.glowColor, d.vec3f(0.0), d.vec3f(1.0)))
-  const outRgb = cap.rgb.mul(mask).add(auraEnc.mul(auraAlpha))
-  const outAlpha = std.clamp(cap.a * mask + auraAlpha, d.f32(0.0), d.f32(1.0))
+  const covered = applyCornerMask(cap, mask)
+  const outRgb = covered.xyz.add(auraEnc.mul(auraAlpha))
+  const outAlpha = std.clamp(covered.w + auraAlpha, d.f32(0.0), d.f32(1.0))
   if (outAlpha < 0.004) std.discard()
   return d.vec4f(outRgb, outAlpha)
 })

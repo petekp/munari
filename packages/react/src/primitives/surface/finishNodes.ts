@@ -87,6 +87,7 @@ import {
 } from 'three/tsl'
 
 import { encodedOutput, premultipliedOutput } from '../../lib/surfaceOutput'
+import { applyCornerMask } from '../../lib/surfaceRadius'
 import { chunkCode, type FinishLayerCode } from './finishLayerCode'
 import { FinishPhysicalMaterial } from './finishLightingModel'
 import type { CardAxes, Transmitted } from './finishTransmission'
@@ -300,7 +301,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     // adds only the corner coverage.
     material.outputNode = Fn(() => {
       // Glass fills the capture's empty area with its own coverage.
-      const covered = withGlass(output.rgb, glass ? output.a.add(uncovered) : output.a, glass, uncovered).mul(cornerMask)
+      const covered = applyCornerMask(withGlass(output.rgb, glass ? output.a.add(uncovered) : output.a, glass, uncovered), cornerMask)
       Discard(covered.a.lessThan(DISCARD_ALPHA))
       return covered
     })()
@@ -318,7 +319,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     material.colorNode = vec4(albedo, 1)
     material.emissiveNode = keyEmission.add(albedo.mul(uniforms.emission))
     material.outputNode = Fn(() => {
-      const covered = withGlass(rollOff(output.rgb), output.a, glass, uncovered).mul(cornerMask)
+      const covered = applyCornerMask(withGlass(rollOff(output.rgb), output.a, glass, uncovered), cornerMask)
       Discard(covered.a.lessThan(DISCARD_ALPHA))
       return premultipliedOutput(covered)
     })()
@@ -331,7 +332,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     // The canvas stores 0..1, so what the roll-off leaves above 1 clips
     // before the composite rather than bleeding into the text's antialiased
     // edge.
-    const covered = underPage(page, rollOff(output.rgb), glass, uncovered).mul(cornerMask)
+    const covered = applyCornerMask(underPage(page, rollOff(output.rgb), glass, uncovered), cornerMask)
     Discard(covered.a.lessThan(DISCARD_ALPHA))
     return encodedOutput(covered)
   })()

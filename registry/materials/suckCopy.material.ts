@@ -12,6 +12,7 @@ import {
   srgbOetf,
   surfaceLayout,
   surfaceRadiusMask,
+  applyCornerMask,
 } from '@petepetrash/munari-cli/author'
 
 const CopyUniformsSchema = d.struct({
@@ -103,12 +104,11 @@ const fragment = tgpu.fragmentFn({
   const straight = c.rgb.add(d.vec3f(lit + std.clamp(spec, d.f32(0.0), d.f32(1.0)) * specGain))
 
   const mask = surfaceRadiusMask(input.uv, frame.size, frame.radii)
-  const baseAlpha = c.a * mask
-  const exit = d.f32(1.0) - std.smoothstep(d.f32(0.72), d.f32(1.0), u.paramsA.x)
-  const finalAlpha = baseAlpha * exit
-  if (finalAlpha < 0.004) std.discard()
   const encoded = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
-  return d.vec4f(encoded.mul(baseAlpha).mul(exit), finalAlpha)
+  const covered = applyCornerMask(d.vec4f(encoded.mul(c.a), c.a), mask)
+  const exit = d.f32(1.0) - std.smoothstep(d.f32(0.72), d.f32(1.0), u.paramsA.x)
+  if (covered.w * exit < 0.004) std.discard()
+  return covered.mul(exit)
 })
 
 export default defineManifestMaterial({

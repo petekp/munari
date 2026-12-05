@@ -42,7 +42,7 @@
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node, type TextureNode, type UniformNode } from 'three/webgpu'
 import { Discard, Fn, attribute, float, mix, smoothstep, step, texture, uniform, uv, varying, vec2, vec4 } from 'three/tsl'
-import { premultipliedOutput, surfaceRadiusMask, type SurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, premultipliedOutput, surfaceRadiusMask, type SurfaceNodes } from '@petepetrash/munari'
 
 /** The values both sheets read, written in place each render. */
 export interface GenieShade {
@@ -129,7 +129,7 @@ function withoutSqueezedBottomBorder(
 // together, as premultiplied color requires.
 function finish(color: Node<'vec4'>, mask: Node<'float'>): Node<'vec4'> {
   return Fn(() => {
-    const covered = color.mul(mask)
+    const covered = applyCornerMask(color, mask)
     Discard(covered.a.lessThan(0.004))
     return premultipliedOutput(covered)
   })()

@@ -13,6 +13,7 @@ import {
   srgbOetf,
   surfaceLayout,
   surfaceRadiusMask,
+  applyCornerMask,
 } from '@petepetrash/munari-cli/author'
 import {
   FINISH_UNIFORMS_DEFAULT,
@@ -155,21 +156,23 @@ const fragment = tgpu.fragmentFn({
   ).add(effectiveCol.mul(u.crackleLight.y))
 
   if (!hasBody) {
-    const outAlpha = cap.a * mask
-    if (outAlpha < 0.004) std.discard()
     const enc = srgbOetf(std.clamp(lit, d.vec3f(0.0), d.vec3f(1.0)))
-    return d.vec4f(enc.mul(outAlpha), outAlpha)
+    const covered = applyCornerMask(d.vec4f(enc.mul(cap.a), cap.a), mask)
+    if (covered.w < 0.004) std.discard()
+    return covered
   }
 
   const rolled = std.clamp(finishNeutralToneMap(lit), d.vec3f(0.0), d.vec3f(1.0))
   const encodedBody = srgbOetf(rolled)
   if (isLitText) {
-    if (mask < 0.004) std.discard()
-    return d.vec4f(encodedBody.mul(mask), mask)
+    const covered = applyCornerMask(d.vec4f(encodedBody, 1.0), mask)
+    if (covered.w < 0.004) std.discard()
+    return covered
   }
   const composited = cap.rgb.add(encodedBody.mul(uncovered))
-  if (mask < 0.004) std.discard()
-  return d.vec4f(composited.mul(mask), mask)
+  const covered = applyCornerMask(d.vec4f(composited, 1.0), mask)
+  if (covered.w < 0.004) std.discard()
+  return covered
 })
 
 export default defineManifestMaterial({

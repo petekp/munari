@@ -84,7 +84,7 @@ export interface SurfaceNodes {
  *   const surface = useSurfaceNodes()
  *   const material = useMemo(() => {
  *     const m = new MeshBasicNodeMaterial({ transparent: true })
- *     const sample = surface.map.sample(uv()).mul(surface.radiusMask())
+ *     const sample = applyCornerMask(surface.map.sample(uv()), surface.radiusMask())
  *     m.outputNode = premultipliedOutput(sample)
  *     return m
  *   }, [surface])

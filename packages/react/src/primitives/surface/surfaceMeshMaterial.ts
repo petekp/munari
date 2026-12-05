@@ -2,8 +2,8 @@
 // capture with, and the compile a slotted material can hold.
 //
 // The law: the corner mask is uniform-driven, so a radius change is a value
-// write and never a rebuild; the output scales the premultiplied capture by
-// the mask only (decisions.md #5). A held compile keeps the mesh out of the
+// write and never a rebuild; the output applies the mask to the premultiplied
+// capture as coverage (decisions.md #5). A held compile keeps the mesh out of the
 // render path until its material is ready, and only before the first draw.
 //
 // Ownership: SurfaceMesh owns the radius uniforms and writes them in place;
@@ -14,7 +14,7 @@ import type * as THREE from 'three'
 import { MeshBasicNodeMaterial, type UniformNode } from 'three/webgpu'
 import { Discard, Fn, diffuseColor, uv, vec4 } from 'three/tsl'
 import { premultipliedOutput } from '../../lib/surfaceOutput'
-import { surfaceRadiusMask } from '../../lib/surfaceRadius'
+import { applyCornerMask, surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { useSurfaceCompiled } from './surfaceCompile'
 
 /** The corner radii and the mesh size, in CSS px, that the corner mask reads. */
@@ -30,9 +30,9 @@ export interface SurfaceRadiusUniforms {
  * place. The discard keeps clear corner fragments out of the depth buffer.
  * It is not `alphaTest`, which makes a node material reshape alpha under
  * the alpha-to-coverage this mesh turns on for rounded opaque corners.
- * The capture is already premultiplied, so the output scales it by the
- * mask only: Three's own premultiply would multiply it by alpha a second
- * time, and a half-transparent white pixel would land at 64 where the
+ * The capture is already premultiplied, so the output applies the mask
+ * to it as coverage and returns it through `premultipliedOutput`: Three's
+ * own premultiply would multiply it by alpha a second time, and a half-transparent white pixel would land at 64 where the
  * page shows 128 (measured 2026-10-08, on main's WebGLRenderer too).
  * `premultipliedAlpha` stays on for the premultiplied blend.
  */
@@ -44,11 +44,11 @@ export function useDefaultSurfaceMaterial({ size, radii }: SurfaceRadiusUniforms
       size,
       radii,
     )
-    created.opacityNode = Fn(() => {
-      Discard(diffuseColor.a.mul(mask).lessThan(0.004))
-      return mask
+    created.outputNode = Fn(() => {
+      const covered = applyCornerMask(vec4(diffuseColor.rgb, diffuseColor.a), mask)
+      Discard(covered.a.lessThan(0.004))
+      return premultipliedOutput(covered)
     })()
-    created.outputNode = premultipliedOutput(vec4(diffuseColor.rgb.mul(mask), diffuseColor.a))
     return created
   }, [size, radii])
   useEffect(() => () => material.dispose(), [material])

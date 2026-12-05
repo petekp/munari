@@ -16,7 +16,7 @@ Renderer tone mapping stays `NoToneMapping`, because the final pass ignores `ton
 
 `WebGPURenderer` runs no GLSL on either backend, so `Surface` draws with Three Shading Language (TSL) node materials. A `ShaderMaterial` or an `onBeforeCompile` splice draws nothing, and a GLSL material on a `Surface.Mesh` reports once in development.
 
-`useSurfaceNodes()` returns the capture as a texture node, plus the presenter's radii and size as uniform nodes and `radiusMask()`. The nodes keep their identity across a resize. The default material is a `MeshBasicNodeMaterial` with the capture as `map` and the corner mask as opacity. It discards below 0.004 in the opacity node, because `alphaTest` reshapes alpha under `alphaToCoverage`. A finish material divides alpha out before lighting (#48, #79).
+`useSurfaceNodes()` returns the capture as a texture node, plus the presenter's radii and size as uniform nodes and `radiusMask()`. The nodes keep their identity across a resize. The default material is a `MeshBasicNodeMaterial` with the capture as `map`. Its output applies the corner mask with `applyCornerMask`, which makes alpha the lesser of the capture's alpha and the mask, so a corner the capture already carries is not covered twice. Every material that applies the mask uses that function: the finish, the /gpu default, `encodeSurfaceOutput` and the lab materials. The output discards below 0.004, because `alphaTest` reshapes alpha under `alphaToCoverage`. A finish material divides alpha out before lighting (#48, #79).
 
 `@petepetrash/munari` requires `three` 0.186.1 or later, where disposing a replaced geometry no longer deletes the new geometry's buffers.
 

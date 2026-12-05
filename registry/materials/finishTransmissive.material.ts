@@ -15,6 +15,7 @@ import {
   srgbOetf,
   surfaceLayout,
   surfaceRadiusMask,
+  applyCornerMask,
 } from '@petepetrash/munari-cli/author'
 import {
   FinishLightParams,
@@ -232,30 +233,30 @@ const fragment = tgpu.fragmentFn({
 
   if (!hasBody) {
     const alphaNoMask = cap.a + uncovered - seeThrough * uncovered
-    const outAlpha = alphaNoMask * mask
-    if (outAlpha < 0.004) std.discard()
     const straight = lit.add(glassLight.mul(uncovered)).div(std.max(alphaNoMask, d.f32(1e-4)))
     const enc = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
-    return d.vec4f(enc.mul(outAlpha), outAlpha)
+    const covered = applyCornerMask(d.vec4f(enc.mul(alphaNoMask), alphaNoMask), mask)
+    if (covered.w < 0.004) std.discard()
+    return covered
   }
 
   const rolled = finishNeutralToneMap(lit)
   if (isLitText) {
     const alphaNoMask = 1.0 - seeThrough * uncovered
-    const outAlpha = alphaNoMask * mask
-    if (outAlpha < 0.004) std.discard()
     const straight = rolled.add(glassLight.mul(uncovered)).div(std.max(alphaNoMask, d.f32(1e-4)))
     const enc = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
-    return d.vec4f(enc.mul(outAlpha), outAlpha)
+    const covered = applyCornerMask(d.vec4f(enc.mul(alphaNoMask), alphaNoMask), mask)
+    if (covered.w < 0.004) std.discard()
+    return covered
   }
 
   const coverage = 1.0 - seeThrough
   const glassLin = rolled.add(glassLight).div(std.max(coverage, d.f32(1e-4)))
   const glassEnc = srgbOetf(std.clamp(glassLin, d.vec3f(0.0), d.vec3f(1.0)))
   const outRgb = cap.rgb.add(glassEnc.mul(coverage * uncovered))
-  const outAlpha = (cap.a + coverage * uncovered) * mask
-  if (outAlpha < 0.004) std.discard()
-  return d.vec4f(outRgb.mul(mask), outAlpha)
+  const covered = applyCornerMask(d.vec4f(outRgb, cap.a + coverage * uncovered), mask)
+  if (covered.w < 0.004) std.discard()
+  return covered
 })
 
 export default defineManifestMaterial({

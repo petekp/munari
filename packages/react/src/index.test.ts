@@ -42,6 +42,7 @@ const ROOT_ENTRY = [
   'premultipliedOutput',
   'supportsCapture',
   'surfaceRadiusMask',
+  'applyCornerMask',
   'useFocusNavPolicy',
   'useFocusReframe',
   'useFocusScene',

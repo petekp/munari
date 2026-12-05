@@ -25,7 +25,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 export const PEEL_SHADOW_PAD = 44
 
@@ -63,7 +63,8 @@ export function createPeelCardMaterial(
 
     const cornerMask = surface.radiusMask()
     const sample = surface.map.sample(st)
-    const frontAlpha = sample.a.mul(cornerMask)
+    const front = applyCornerMask(sample, cornerMask)
+    const frontAlpha = front.a
     const chosenAlpha = frontFacing.select(frontAlpha, cornerMask)
     Discard(chosenAlpha.lessThan(0.004))
 
@@ -75,10 +76,8 @@ export function createPeelCardMaterial(
       .mul(float(1).sub(smoothstep(float(10), float(46), d)))
       .mul(u.peelAmount.greaterThan(0.01).select(float(0.13), float(0)))
 
-    // Multiply frontRgb by cornerMask so rounded corners never produce HDR white halos
     const frontRgb = clamp(
-      sample.rgb
-        .mul(cornerMask)
+      front.rgb
         .mul(float(1).sub(creaseAo))
         .add(vec3(1, 0.99, 0.96).mul(specCrest).mul(frontAlpha)),
       vec3(0),
