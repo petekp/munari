@@ -111,8 +111,9 @@ function updateSurfacePose<TUniforms>(
   const { placement, pageEl, size, pixelSnap, onFrame } = props
   const pageRect = preReadRect === undefined ? pageEl?.getBoundingClientRect() ?? null : preReadRect
   const basePose = computeBasePose(placement, pageRect, viewport, size)
-  const initial = placement === 'match-dom' ? basePose : tick.poseRef.current
-  if (placement === 'match-dom') tick.poseRef.current = basePose
+  const matchesDom = placement === 'match-dom'
+  const initial = matchesDom ? basePose : tick.poseRef.current
+  if (matchesDom) tick.poseRef.current = basePose
   let authored: SurfacePose | undefined
 
   const progress = crossing.ramp
@@ -148,7 +149,11 @@ function updateSurfacePose<TUniforms>(
     setCustomUniforms: (data) => mat.writeCustomUniforms(data),
   })
   tick.setFrameClaim(keepGoing === true)
-  return applyPixelSnap(authored ?? initial, pixelSnap, size, viewport, source)
+  // An unauthored match-dom pose is where the page painted the element, and
+  // the page paints on the device grid, so that pose always lands there.
+  // pixelSnap decides only for a pose the author set.
+  const showsPagePlacement = !authored && matchesDom
+  return applyPixelSnap(authored ?? initial, pixelSnap || showsPagePlacement, size, viewport, source)
 }
 
 function appendSurfaceDraw<T>(

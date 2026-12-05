@@ -49,6 +49,7 @@
 import { createInputWindow } from './inputWindow'
 import { hasRunningMotion } from './motionHold'
 import { HOVER_ATTR } from '../pointer/twins'
+import { storePitch } from './storePitch'
 import {
   adoptContent,
   captureContext,
@@ -333,14 +334,13 @@ export function createRasterizedSource(
     // content rather than as a soft mismatch.
     const box = body.size()
     rasteredHover = hoverChain()
-    // The store's own ratio to the box, per axis. Reading it off the canvas
-    // rather than from `rasterScale()` is the point: the density that was
-    // ASKED for and the density the store actually carries are different
-    // numbers whenever the band is holding a store forward, and the pixels
-    // have to follow the store.
+    // The store's own pitch, per axis, read off the canvas: the density ASKED
+    // for and the density the store carries differ whenever the band holds a
+    // store forward, and the pixels have to follow the store.
     const askedFor: readonly [number, number] = [canvas.width, canvas.height]
-    const scaleX = askedFor[0] / Math.max(1, box[0])
-    const scaleY = askedFor[1] / Math.max(1, box[1])
+    const [densityX, densityY] = body.rasterScale()
+    const scaleX = storePitch(askedFor[0], box[0], densityX)
+    const scaleY = storePitch(askedFor[1], box[1], densityY)
     let pixelsRetained = true
     let drawn = false
     try {

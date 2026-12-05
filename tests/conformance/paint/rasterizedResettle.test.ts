@@ -122,4 +122,25 @@ describe('createRasterizedSource resettle sharpness', () => {
     await drain()
     source.dispose()
   })
+
+  it('rasters a fractional box at its density rather than stretched across the store', async () => {
+    const time = handCranked()
+    const calls: Array<readonly [number, number]> = []
+    const source = createRasterizedSource(
+      async (_el, sx, sy): Promise<RasterImage> => {
+        calls.push([sx, sy])
+        return new Image(Math.round(100 * sx), Math.round(111.75 * sy))
+      },
+      'test',
+      '<div></div>',
+      100,
+      111.75,
+      { scale: 2 },
+      time.clock,
+    )
+    await drain()
+    expect(source.canvas.height).toBe(224)
+    expect(calls).toEqual([[2, 2]])
+    source.dispose()
+  })
 })

@@ -48,7 +48,7 @@ Scenes compute texel demand with the kernel's `texelDemand` instead of copying i
 
 ## #22 — The kernel owns the pixel-grid phase law
 
-A Surface texture is a capture of its own box, so its texel grid is the Surface's pixel grid. A Surface origin off the display's pixel grid blurs all of its text: an offset of 0.16 px cut edge energy to 0.841 of the native HTML. `pixelGridSnap` in `packages/core/src/mapping/pixelGrid.ts` pins the top-left corner to a whole device pixel and the projected footprint to the texture's exact texel count.
+A Surface texture is a capture of its own box, so its texel grid is the Surface's pixel grid. A Surface origin off the display's pixel grid blurs all of its text: an offset of 0.16 px cut edge energy to 0.841 of the native HTML. `pixelGridSnap` in `packages/core/src/mapping/pixelGrid.ts` pins the top-left corner to a whole device pixel and the projected footprint to the texture's exact texel count. The corner is the box's own top-left rounded to the nearest device pixel, which is where the page paints the box and where a capture puts its content. A footprint anchored at its centre lands a device row off whenever the box covers a fractional number of device rows: measured 2026-12-04 in headless Chrome 159 at device scale 2, a form 111.75 CSS px tall differed from its page pixels in 8,110 pixels anchored at the centre and in none anchored at the corner.
 
 Consumers apply the snap where they use the pose, never to the source trajectory. The consumer decides when the Surface is at rest, and tilt stays with the consumer. `npm run probe:sharpness` checks sharpness against native HTML.
 
@@ -64,7 +64,7 @@ Consumers apply the snap where they use the pose, never to the source trajectory
 
 The renderer follows the native device pixel ratio unless the caller sets a limit or a lower `quality` level (#83). Captures start at native density and follow display and browser-zoom changes. Each source tracks density per axis: `scale()` reports the larger axis and `rasterScale()` reports both. Presenter demands combine by the maximum on each axis. The source runtime allocates mipmaps only for a pinned resolution or a capture at half scale or less. A density change cuts the requested backing size exactly; the band in #15 applies only to layout changes.
 
-Flat, stationary, directly mapped Surfaces get the pixel-grid correction (#22) in their render matrix only. Physics poses stay exact, and moving or warped geometry stays unsnapped. Stationary text keeps 0.95 to 1.05 of native edge energy over the same content and crop (`probe:sharpness`, `probe:postcard-sharpness`, `probe:scene-sharpness`).
+Flat, stationary, directly mapped Surfaces get the pixel-grid correction (#22) in their render matrix only. A `/gpu` Surface placed by `match-dom` with no authored pose always gets it, because that pose is where the page painted the element; `pixelSnap` decides only for a pose the author set. A snapDOM raster lands at the density the store was cut at, as the native replay does, not at store ÷ box, which stretched a fractional box's content into the store's extra half row. `gate:gpu` compares the scene copy of a fractional-height form with its page pixels on both engines. Physics poses stay exact, and moving or warped geometry stays unsnapped. Stationary text keeps 0.95 to 1.05 of native edge energy over the same content and crop (`probe:sharpness`, `probe:postcard-sharpness`, `probe:scene-sharpness`).
 
 <a id="83"></a>
 

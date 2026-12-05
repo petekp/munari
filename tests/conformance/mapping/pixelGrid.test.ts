@@ -160,6 +160,13 @@ describe('the pixel-grid snap', () => {
     expect(s.dy).toBeCloseTo(-0.25, 9)
   })
 
+  it('lands the corner where the box top-left rounds to, whatever the footprint', () => {
+    const box = { ...RESTING, y: 50.375, height: 111.75, texelsY: 224 }
+    const unsnappedTop = (VH / 2 - box.y) * box.dpr - (box.height * box.dpr) / 2
+    expect(unsnappedTop % 1).toBeCloseTo(0.5, 9)
+    expect(corner(box).top).toBeCloseTo(Math.round(unsnappedTop), 9)
+  })
+
   it('scales the correction into world units at altitude', () => {
     // A world unit is `mag` × dpr device pixels up there, so the same
     // sub-pixel error is a SMALLER world move than it is on the page.

@@ -1,0 +1,223 @@
+// Capture fidelity check — the scene's copy of a /gpu Surface must cover the
+// pixels the page painted, and a focused field must keep its ring on every
+// frame of the handoff into the scene.
+//
+// The faults, measured 2026-12-04 in headless Chrome 159:
+// - A form 111.5 CSS px tall at device scale 1 drew its scene copy over 111.5
+//   device rows from a 112-row store, and its ring's top edge smeared across
+//   two rows. pixelSnap anchored the corrected footprint at its centre and
+//   landed a row off. snapDOM rastered at store / box and stretched the
+//   content into the extra half row (decisions.md #22, #44).
+// - The copy drawn during the lifting phase matched a ring only through its
+//   [data-focus-visible] twin, so a ring written without the twin vanished
+//   for one frame of every handoff (decisions.md #63).
+//
+// `captureFidelityFixture.tsx` holds the page; `run.mjs` owns the browser.
+// Emulated device scale snaps page content to CSS pixels while the capture
+// keeps device pixels, so at scale 2 only the ring is compared. True device
+// scale 2 was compared pixel for pixel with --force-device-scale-factor=2.
+
+import assert from 'node:assert/strict'
+import path from 'node:path'
+
+const here = import.meta.dirname
+const FIXTURE_HTML = `<!doctype html><link rel="icon" href="data:,"><body style="margin:0;background:#fff"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'captureFidelityFixture.tsx')}"></script></body>`
+
+/** Serves the fixture page from the lab's Vite server. */
+export const captureFidelityFixturePlugin = {
+  name: 'gpu-runtime-capture-fidelity',
+  configureServer(srv) {
+    srv.middlewares.use('/__capture-fidelity.html', async (req, res, next) => {
+      try {
+        const html = await srv.transformIndexHtml(req.originalUrl || '/__capture-fidelity.html', FIXTURE_HTML)
+        res.setHeader('Content-Type', 'text/html')
+        res.end(html)
+      } catch (err) {
+        next(err)
+      }
+    })
+  },
+}
+
+// A note line height that leaves the form a fractional height in device
+// pixels: 111.5 px at scale 1 and 111.75 px (223.5 device rows) at scale 2.
+const FRACTIONAL_NOTE = { 1: '18.5px', 2: '18.75px' }
+// A pixel counts as different past this channel delta: well above encoder
+// noise, well below a ring edge moving a row (measured deltas 140-255).
+const CHANNEL_DELTA = 40
+// The ring may differ by this share of its dark pixels. The measured faults
+// cost 21% (a smeared edge) and 100% (a vanished ring) for a frame.
+const RING_SHARE = 0.03
+const HANDOFFS = 4
+
+async function openFixture(browser, baseUrl, dpr, query) {
+  const page = await browser.newPage()
+  await page.bringToFront()
+  await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
+  const errors = []
+  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
+  })
+  await page.goto(`${baseUrl}/__capture-fidelity.html?${query}`, { waitUntil: 'load' })
+  await page.waitForFunction(() => window.captureFidelityProof?.ready, { timeout: 20_000 })
+  await page.keyboard.press('Tab')
+  await page.waitForFunction(() => document.activeElement?.id === 'email', { timeout: 5_000 })
+  const geometry = await page.evaluate(() => {
+    const slot = document.querySelector('[data-gpu-page-slot]').getBoundingClientRect()
+    const input = document.getElementById('email').getBoundingClientRect()
+    const form = document.getElementById('form').getBoundingClientRect()
+    return { slot: { x: slot.x, y: slot.y, w: slot.width, h: slot.height }, input: { x: input.x, y: input.y, w: input.width, h: input.height }, formHeight: form.height }
+  })
+  return { page, errors, geometry }
+}
+
+async function enterScene(page, inScene) {
+  await page.evaluate((next) => window.captureFidelityProof.request(next), inScene)
+  await page.waitForFunction((want) => window.captureFidelityProof.presentations.at(-1) === want, { timeout: 15_000 }, inScene ? 'scene' : 'page')
+  await page.waitForFunction(() => window.captureFidelityProof.stats().workClaims === 0, { timeout: 10_000 })
+}
+
+/** Ring dark pixels, and pixels that differ from `reference`, in each PNG. */
+async function score(helper, pngs, geometry, clip, dpr, reference) {
+  return helper.evaluate(async ({ pngs, geometry, clip, dpr, reference, delta }) => {
+    const load = async (data) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = new OffscreenCanvas(image.width, image.height)
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return ctx.getImageData(0, 0, image.width, image.height)
+    }
+    const { input } = geometry
+    const ring = (img) => {
+      let dark = 0
+      for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+        const cx = clip.x + (x + 0.5) / dpr, cy = clip.y + (y + 0.5) / dpr
+        const out = Math.max(Math.max(input.x - cx, 0, cx - (input.x + input.w)), Math.max(input.y - cy, 0, cy - (input.y + input.h)))
+        if (out < 1 || out > 3) continue
+        const i = (y * img.width + x) * 4
+        if (Math.max(img.data[i], img.data[i + 1], img.data[i + 2]) < 110) dark++
+      }
+      return dark
+    }
+    const base = reference === null ? null : await load(reference)
+    const rows = []
+    for (const png of pngs) {
+      const img = await load(png)
+      let differing = 0
+      if (base) for (let i = 0; i < img.data.length; i += 4) {
+        const d = Math.max(Math.abs(img.data[i] - base.data[i]), Math.abs(img.data[i + 1] - base.data[i + 1]), Math.abs(img.data[i + 2] - base.data[i + 2]))
+        if (d > delta) differing++
+      }
+      rows.push({ ring: ring(img), differing, pixels: img.width * img.height })
+    }
+    return rows
+  }, { pngs, geometry, clip, dpr, reference, delta: CHANNEL_DELTA })
+}
+
+const clipOf = (geometry) => ({ x: Math.floor(geometry.slot.x) - 6, y: Math.floor(geometry.slot.y) - 6, width: Math.ceil(geometry.slot.w) + 12, height: Math.ceil(geometry.slot.h) + 12 })
+
+/**
+ * The scene's copy of a fractional-height form, at rest, covers the page's
+ * pixels: every pixel at scale 1, the ring at emulated scale 2.
+ */
+async function checkPlacement(browser, helper, baseUrl, engine, dpr) {
+  const { page, errors, geometry } = await openFixture(browser, baseUrl, dpr, `engine=${engine}&note=${FRACTIONAL_NOTE[dpr]}`)
+  try {
+    assert.notEqual(geometry.formHeight * dpr % 1, 0, `${engine} @${dpr}x: the form is ${geometry.formHeight} px, a whole number of device rows, so it tests nothing`)
+    const clip = clipOf(geometry)
+    const pagePng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
+    await enterScene(page, true)
+    const scenePng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
+    const [onPage, inScene] = await score(helper, [pagePng, scenePng], geometry, clip, dpr, pagePng)
+    assert.ok(onPage.ring > 0, `${engine} @${dpr}x: the page drew no focus ring`)
+    assert.ok(Math.abs(inScene.ring - onPage.ring) <= RING_SHARE * onPage.ring, `${engine} @${dpr}x: the scene's ring has ${inScene.ring} dark pixels against ${onPage.ring} on the page`)
+    if (dpr === 1) assert.equal(inScene.differing, 0, `${engine} @1x: ${inScene.differing} of ${inScene.pixels} pixels differ between the page and the scene's copy`)
+    assert.deepEqual(errors, [], `${engine} @${dpr}x capture fidelity errors: ${errors.join('; ')}`)
+    return { formHeight: geometry.formHeight, pageRing: onPage.ring, sceneRing: inScene.ring, differing: inScene.differing }
+  } finally {
+    await page.close()
+  }
+}
+
+/** Ring dark pixels on every compositor frame across four page-to-scene round trips. */
+async function recordHandoffs(browser, helper, baseUrl, query) {
+  const dpr = 1
+  const { page, errors, geometry } = await openFixture(browser, baseUrl, dpr, query)
+  try {
+    const clip = clipOf(geometry)
+    const reference = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
+    const cdp = await page.createCDPSession()
+    const frames = []
+    cdp.on('Page.screencastFrame', async ({ data, sessionId }) => {
+      frames.push(data)
+      try { await cdp.send('Page.screencastFrameAck', { sessionId }) } catch {}
+    })
+    await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 })
+    // The first frames replay whatever the compositor last held, and once came
+    // back shifted by about 25 px. Only frames after the page has been still
+    // for a moment are scored.
+    await page.waitForFunction(() => new Promise((resolve) => setTimeout(() => resolve(true), 250)))
+    const firstScored = frames.length
+    for (let i = 0; i < HANDOFFS; i++) {
+      await enterScene(page, true)
+      await enterScene(page, false)
+    }
+    await cdp.send('Page.stopScreencast')
+    frames.splice(0, firstScored)
+    // A screencast frame is the whole viewport; crop each to the clip. A frame
+    // of another size would shift the crop, so it is skipped and counted.
+    const crops = await helper.evaluate(async ({ frames, clip, viewport }) => {
+      const out = []
+      for (const data of frames) {
+        const image = new Image()
+        image.src = `data:image/png;base64,${data}`
+        await image.decode()
+        if (image.width !== viewport.width || image.height !== viewport.height) {
+          out.push(null)
+          continue
+        }
+        const canvas = new OffscreenCanvas(clip.width, clip.height)
+        canvas.getContext('2d').drawImage(image, -clip.x, -clip.y)
+        const blob = await canvas.convertToBlob({ type: 'image/png' })
+        const bytes = new Uint8Array(await blob.arrayBuffer())
+        let text = ''
+        for (const b of bytes) text += String.fromCharCode(b)
+        out.push(btoa(text))
+      }
+      return out
+    }, { frames, clip, viewport: { width: 800 * dpr, height: 600 * dpr } })
+    const [base] = await score(helper, [reference], geometry, clip, dpr, null)
+    const rings = (await score(helper, crops.filter((crop) => crop !== null), geometry, clip, dpr, null)).map((row) => row.ring)
+    const worst = rings.reduce((most, ring) => Math.max(most, Math.abs(ring - base.ring)), 0)
+    assert.deepEqual(errors, [], `capture fidelity handoff errors: ${errors.join('; ')}`)
+    return { frames: rings.length, skipped: crops.length - rings.length, reference: base.ring, worst, min: Math.min(...rings) }
+  } finally {
+    await page.close()
+  }
+}
+
+/**
+ * Placement on both engines at scale 1 and 2, then the handoff ring. The
+ * handoff detector must fire on a ring written without its twin, or a pass
+ * would only mean the screencast missed the frame.
+ */
+export async function checkCaptureFidelity(browser, baseUrl) {
+  const helper = await browser.newPage()
+  try {
+    const placement = {}
+    for (const engine of ['native', 'snapdom']) {
+      for (const dpr of [1, 2]) placement[`${engine}@${dpr}x`] = await checkPlacement(browser, helper, baseUrl, engine, dpr)
+    }
+    const handoff = await recordHandoffs(browser, helper, baseUrl, 'note=18.5px')
+    assert.ok(handoff.frames >= 2 * HANDOFFS, `the handoff recorded only ${handoff.frames} frames`)
+    assert.ok(handoff.worst <= RING_SHARE * handoff.reference, `a handoff frame's ring differs by ${handoff.worst} of ${handoff.reference} dark pixels (min ${handoff.min})`)
+    const fault = await recordHandoffs(browser, helper, baseUrl, `note=18.5px&ring=${encodeURIComponent('input:focus-visible')}`)
+    assert.ok(fault.worst > RING_SHARE * fault.reference, `the handoff detector missed a ring with no twin: ${JSON.stringify(fault)}`)
+    return { placement, handoff, fault }
+  } finally {
+    await helper.close()
+  }
+}

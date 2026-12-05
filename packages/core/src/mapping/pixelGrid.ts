@@ -24,8 +24,18 @@
 // 1.114 does not cover an integer number of device pixels and the phase
 // drifts across its own width even with the corner nailed down.
 //
-// This is presentation, not physics. It moves a Surface by up to half a
-// pixel from where its own trajectory says it is, and lies about its
+// The corner is the box's own top-left, rounded half up, because that is
+// where a capture puts its content and where the page paints a box: Chrome
+// snaps a box's paint offset to the nearest device pixel and lays its
+// content out from there. Anchoring the corrected footprint at its centre
+// instead lands one device row off whenever the box covers a fractional
+// number of device pixels. Measured 2026-12-04 in headless Chrome 159 at
+// device scale 2: a form 111.75 CSS px tall, 0.25 px below a whole pixel,
+// differed from its page pixels in 8,110 pixels with the centre anchor and
+// in none with the top-left anchor.
+//
+// This is presentation, not physics. It moves a Surface's corner by up to
+// half a pixel from where its own trajectory says it is, and lies about its
 // size by at most half a texel in each direction — the trade is not a
 // close one, because half a pixel of displacement is invisible and half
 // a pixel of blur is what gets reported. Consumers apply it where the
@@ -127,15 +137,18 @@ export function pixelGridSnap(input: PixelGridInput): PixelGridSnap {
   const sx = width > 0 && tw > 0 ? tw / (width * mag * dpr) : 1
   const sy = height > 0 && th > 0 ? th / (height * mag * dpr) : 1
 
-  // Start: the top-left of that footprint, in device px, onto the integer
-  // grid. World y runs up and screen y runs down, so the two corrections
-  // are written out with opposite signs rather than one being negated.
-  const left = (viewW / 2 + x * mag) * dpr - tw / 2
-  const top = (viewH / 2 - y * mag) * dpr - th / 2
+  // Start: the box's own top-left, in device px, onto the integer grid. The
+  // box covers `tw / sx` device px, and the corrected footprint then starts
+  // at the rounded corner, so its centre moves by the corner's rounding plus
+  // half the footprint's change. World y runs up and screen y runs down, so
+  // the two corrections are written out with opposite signs rather than one
+  // being negated.
+  const left = (viewW / 2 + x * mag) * dpr - tw / sx / 2
+  const top = (viewH / 2 - y * mag) * dpr - th / sy / 2
 
   return {
-    dx: noNegZero((Math.round(left) - left) / (dpr * mag)),
-    dy: noNegZero((top - Math.round(top)) / (dpr * mag)),
+    dx: noNegZero((Math.round(left) - left + (tw - tw / sx) / 2) / (dpr * mag)),
+    dy: noNegZero((top - Math.round(top) - (th - th / sy) / 2) / (dpr * mag)),
     sx,
     sy,
   }
