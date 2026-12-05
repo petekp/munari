@@ -33,10 +33,9 @@
 // remounts the Canvas with a new one, unless the replacement is lost too
 // soon after it was created (decisions.md #73).
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree, type CanvasProps } from '@react-three/fiber'
-import { NoToneMapping, PCFShadowMap, type Object3D } from 'three'
+import { NoToneMapping, PCFShadowMap } from 'three'
 import { DirectRenderPipeline, WebGPURenderer, type WebGPURendererParameters } from 'three/webgpu'
 import {
   createSurfaceHost,
@@ -50,13 +49,14 @@ import {
   surfaceCanvasPixelRatio,
   surfaceCanvasDisplayScale,
   counterSurfaceCanvasScale,
+  snapSurfaceCanvasBox,
   surfaceQualityRenderScale,
   type SurfaceQuality,
 } from './surfacePixelDensity'
 import { useLatest } from '../useLatest'
 import { settleFrameloop } from './settleFrameloop'
 import { SurfaceHostScope } from './surfaceHostScope'
-import { CanvasPointerGate } from '../CanvasPointerGate'
+import { SurfaceInwardPresenters, SurfaceOutwardSources, SurfacePointerBridge } from './surfaceHostChildren'
 import { GLSL_SCAN_INTERVAL_MS, reportGlslInScene } from './glslMaterial'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { createSurfaceCompiler, installSurfaceCompiler } from './surfaceCompile'
@@ -174,6 +174,7 @@ function SurfaceHostBridge({
   onRendererLost,
   onDisplayScale,
   displaySized,
+  devicePixelRatio,
   drawReport,
 }: {
   host: SurfaceHost
@@ -181,6 +182,7 @@ function SurfaceHostBridge({
   onRendererLost: () => void
   onDisplayScale: (scale: number) => void
   displaySized:boolean
+  devicePixelRatio: number
   drawReport: CanvasDrawReport
 }) {
   const gl = useThree((s) => s.gl)
@@ -195,6 +197,11 @@ function SurfaceHostBridge({
     const stop=watchSurfacePlacement([() => gl.domElement.parentElement], update)
     return()=>{stop();counter.dispose()}
   }, [gl, onDisplayScale, displaySized])
+
+  useEffect(() => {
+    const box = gl.domElement.parentElement
+    return box ? snapSurfaceCanvasBox(box, devicePixelRatio) : undefined
+  }, [gl, devicePixelRatio])
 
 
   useEffect(() => {
@@ -372,47 +379,6 @@ function SurfaceHostBridge({
   return null
 }
 
-/** The R3F-side rendering of every page-declared scene presentation. */
-function SurfaceInwardPresenters({ host }: { host: SurfaceHost }) {
-  const entries = useSyncExternalStore(host.subscribePresenters, host.presenters, host.presenters)
-  return (
-    <>
-      {entries.map((entry) => (
-        <group key={entry.key}>{entry.element}</group>
-      ))}
-    </>
-  )
-}
-
-/** Keep the shared Canvas transparent to input except over a Surface mesh. */
-function SurfacePointerBridge({ host }: { host: SurfaceHost }) {
-  const isTarget = useMemo(
-    () => (object: Object3D) => host.objects().includes(object),
-    [host],
-  )
-  return <CanvasPointerGate isTarget={isTarget} />
-}
-
-/**
- * The react-dom-side rendering of every Canvas-declared source.
- *
- * The portals are rendered HERE — in the page tree, above the Canvas —
- * rather than from a React root created inside the parked element, and that
- * placement is the whole reason this component exists: a portal keeps the
- * source content in one reconciler, so a provider mounted above
- * `SurfaceCanvas` reaches a `<SceneSurface.HTML>` declared deep in the scene.
- * A second root would not, and every scene would have to re-plumb its
- * theme, store, and router by hand.
- */
-function SurfaceOutwardSources({ host }: { host: SurfaceHost }) {
-  const entries = useSyncExternalStore(host.subscribeSources, host.sources, host.sources)
-  return (
-    <>
-      {entries.map((entry) => createPortal(entry.content, entry.container, entry.key))}
-    </>
-  )
-}
-
 export function SurfaceCanvas({
   id,
   children,
@@ -568,6 +534,7 @@ export function SurfaceCanvas({
               onRendererLost={handleRendererLost}
               onDisplayScale={setDisplayScale}
               displaySized={resize?.offsetSize!==true}
+              devicePixelRatio={nativeDpr}
               drawReport={drawReport}
             />
             <FinishRigProvider lighting={lighting}>
