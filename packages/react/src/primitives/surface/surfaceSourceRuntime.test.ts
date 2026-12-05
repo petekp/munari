@@ -235,28 +235,4 @@ describe('storage changes after an upload has been armed', () => {
       runtime.dispose()
     },
   )
-
-  // A density change re-arms the settle exactly as a resize does, and for the
-  // same reason: an engine is allowed to decline to rasterize while the
-  // density moves (`PaintReason`), so the settle is the only thing that ever
-  // asks it for a sharp one. A Surface that moves only in depth never changes
-  // size, so watching the box alone would settle once and never again.
-  it('asks for a paint again once a density change goes quiet', () => {
-    const runtime = createSurfaceSourceRuntime({content:document.createElement('div'),size:[200,100],resolution:'auto',pixelRatio:1,onError:error=>{throw error}})
-    completePaint(runtime.source.canvas)
-    for (let i=0;i<12;i++) runtime.frame()
-    expect(runtime.frame()).toBe(false)
-
-    runtime.proposeTier(1, 2)
-    completePaint(runtime.source.canvas)
-    const asked = requests
-    // Quiet for longer than the settle, with the density held where it
-    // landed: the settle fires once and asks for one more paint.
-    for (let i=0;i<12;i++) runtime.frame()
-    expect(requests).toBeGreaterThan(asked)
-    const settled = requests
-    for (let i=0;i<12;i++) runtime.frame()
-    expect(requests).toBe(settled)
-    runtime.dispose()
-  })
 })

@@ -141,10 +141,8 @@ export interface DomTextureSource {
   hearInput: (root: HTMLElement) => () => void
   /**
    * The texture scale that was ASKED for, in backing-store px per CSS px.
-   * The density actually delivered is `canvas.width / size()[0]`, which is
-   * allowed to drift inside a band while the box is moving (`storeForBox`)
-   * and is cut back to this on `resettle`. The ladder reasons about the
-   * request; the canvas carries the drift.
+   * The density delivered is `canvas.width / size()[0]`, which drifts inside
+   * a band while the box moves (`storeForBox`) and is cut back at rest.
    */
   scale: () => number
   /** Requested raster density on each axis; scale() is their maximum. */
@@ -198,14 +196,9 @@ export interface DomTextureSource {
    */
   setSize: (w: number, h: number) => void
   /**
-   * Re-cut the backing store to EXACTLY the current box and density,
-   * ignoring the band `setSize` is allowed to drift inside.
-   *
-   * The band exists to keep a moving Surface's pixels alive across a resize;
-   * it has no business surviving into rest, where a Surface can be left up to
-   * 40% under-supplied with nothing to knock it back out of tolerance.
-   * Callers settle a Surface once its box stops moving — motion is
-   * approximate, rest is exact.
+   * Re-cut the backing store to EXACTLY the current box and density now,
+   * ignoring the band `setSize` drifts inside. The source does this itself
+   * once its box and density have been still for `SETTLE_MS`.
    */
   resettle: () => void
   /** True while the canvas holds a complete successful raster. */
@@ -579,6 +572,11 @@ export interface CaptureCanvasOptions extends DomTextureSourceOptions {
   requestPaint: (reason: PaintReason) => void
 }
 
+// The old binding settle counted 8 still frames: 67 ms at 120 Hz, 133 ms at
+// 60 Hz. A timer needs no frame clock, so a demand canvas draws no frames
+// just to wait.
+const SETTLE_MS = 100
+
 export function createCaptureCanvas(
   element: HTMLElement,
   width: number,
@@ -631,28 +629,29 @@ export function createCaptureCanvas(
   const stats: PaintStats = { label, paints: 0, errors: 0, scale, engine }
   registry.add(stats)
 
+  let settle: ReturnType<typeof setTimeout> | undefined
+
   // The only place the backing store is allowed to move. Everything else —
   // a layout resize or density change — asks for a paint here. Layout resizes
   // use the density band; a new requested density supplies an exact store (#44).
+  // Motion is approximate and rest is exact: SETTLE_MS after the last move the
+  // store is cut exact and a 'rest' paint asked for, so an engine that skipped
+  // a paint while moving delivers one (#15).
   //
-  // Writing `canvas.width` CLEARS the store, and the paint that refills it is
-  // the engine's to deliver: it lands after the frame that asked. So a
-  // re-cut always hands the old raster forward, stretched from the old store
-  // to the new one. Both hold the same element box, so the stretch is exactly
-  // the density change and nothing else — one frame of slightly-wrong
-  // sharpness instead of one frame of nothing. (Copying through a scratch
-  // canvas because a canvas cannot be drawn into itself across a resize: the
-  // resize is what destroys the pixels being copied.)
+  // Writing `canvas.width` CLEARS the store, and the engine's refill lands
+  // after the frame that asked. So a re-cut hands the old raster forward,
+  // stretched onto the new store: one frame of slightly wrong sharpness
+  // instead of one frame of nothing. The copy goes through a scratch canvas
+  // because the resize destroys the pixels being copied.
   const recut = (exact: boolean, reason: PaintReason) => {
+    clearTimeout(settle)
+    if (reason !== 'rest') settle = setTimeout(recut, SETTLE_MS, true, 'rest')
     const next = cut(exact ? null : { width: canvas.width, height: canvas.height })
     if (next.width !== canvas.width || next.height !== canvas.height) {
       let keep: HTMLCanvasElement | null = null
-      // Carrying the raster forward is a picture, not a contract: under a DOM
-      // stub with no rasterizer (happy-dom, where the conformance suite runs)
-      // there are no pixels to save and no blitter to save them with. Skip it
-      // there rather than make every caller carry a mock.
       // Only a painted canvas has a raster to carry; asking an unpainted one
-      // for its context would fix its storage before the first draw.
+      // for its context would fix its storage before the first draw. A DOM
+      // stub with no rasterizer (happy-dom) has nothing to carry.
       const ctx = hasPixels ? captureContext(canvas) : null
       if (ctx && 'drawImage' in ctx) {
         const scratch = document.createElement('canvas')
@@ -774,6 +773,7 @@ export function createCaptureCanvas(
       }
     },
     dispose: () => {
+      clearTimeout(settle)
       paintSubscribers.clear()
       registry.delete(stats)
     },

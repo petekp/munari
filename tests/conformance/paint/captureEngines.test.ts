@@ -233,6 +233,7 @@ describe.each(HARNESSES)('every capture engine — %s', (_name, make) => {
     setCaptureEngine(harness.engine)
   })
   afterEach(() => {
+    vi.useRealTimers()
     setCaptureEngine(null)
     harness.uninstall()
     document.body.replaceChildren()
@@ -485,29 +486,28 @@ describe.each(HARNESSES)('every capture engine — %s', (_name, make) => {
     source.dispose()
   })
 
-  // Law 6. The band exists so a moving Surface keeps its pixels across every
-  // resize; rest is where the store is cut exact. Motion is approximate,
+  // Law 6. The band keeps a moving Surface's pixels across every resize; the
+  // source cuts the store exact once still for 100 ms. Motion is approximate,
   // rest is exact (`storeForBox`, decisions.md #15).
-  it('holds the store through a resize the band absorbs, and cuts it exact on resettle', async () => {
+  it('holds the store through a resize the band absorbs, and cuts it exact once still', async () => {
     const source = await born('<div></div>', 200, 100)
-    expect([source.canvas.width, source.canvas.height]).toEqual([200, 100])
-
+    vi.useFakeTimers()
     source.setSize(220, 110)
+    await vi.advanceTimersByTimeAsync(60)
+    source.setSize(230, 115)
+    await vi.advanceTimersByTimeAsync(60)
     await harness.deliver(source)
     // Inside ±40%: the same store rasters the new layout at a slightly
     // different density rather than being cleared for one frame.
     expect([source.canvas.width, source.canvas.height]).toEqual([200, 100])
-
-    source.resettle()
+    await vi.advanceTimersByTimeAsync(40)
     await harness.deliver(source)
-    expect([source.canvas.width, source.canvas.height]).toEqual([220, 110])
+    expect(source.currentPaint()?.storeSize).toEqual([230, 115])
 
-    // A density request is always exact — the band guards a moving box, not
-    // a caller who just named the number of texels they want.
-    source.setScale(2)
+    source.setRasterScale(2, 2)
+    await vi.advanceTimersByTimeAsync(100)
     await harness.deliver(source)
-    expect([source.canvas.width, source.canvas.height]).toEqual([440, 220])
-    expect(source.scale()).toBe(2)
+    expect(source.currentPaint()?.storeSize).toEqual([460, 230])
     source.dispose()
   })
 

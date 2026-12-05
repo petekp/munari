@@ -172,11 +172,6 @@ export function createDomSurfaceTexture(
   return texture
 }
 
-// Frames of an unmoving box before the backing store is cut exact. ~67ms at
-// 120Hz — over before a landed card is read, long enough that a spring's
-// last sub-pixel twitches don't each buy a re-cut.
-const QUIET_FRAMES = 8
-
 export function createSurfaceSourceRuntime(
   options: SurfaceSourceOptions,
 ): SurfaceSourceRuntime {
@@ -247,7 +242,6 @@ export function createSurfaceSourceRuntime(
   let pendingUploadRead = -1
   let uploadedRead = -1
   let anyUpload = false
-  const settle = { w: -1, h: -1, sx: -1, sy: -1, quiet: 0, settled: false }
   const proposals = new Map<number, SurfaceSize>()
   let disposed = false
 
@@ -370,35 +364,6 @@ export function createSurfaceSourceRuntime(
     frame() {
       if (disposed || !texture) return false
       let work = false
-      // The settle. While the box or the density moves, the store is allowed
-      // to drift inside the density band so the canvas keeps its pixels
-      // across every resize; the moment both stop, that tolerance has served
-      // its purpose and the store is cut exact. Motion is approximate, rest
-      // is exact.
-      //
-      // The DENSITY belongs in the key, not just the box. A Surface that
-      // only moves in depth never changes size, so watching the box alone
-      // settles once at birth and never again — and an engine that declines
-      // to rasterize on a density change (`PaintReason`) would then hold its
-      // birth density for the life of the Surface, however close it came.
-      const [rx, ry] = source.rasterScale()
-      if (settle.w !== size[0] || settle.h !== size[1] || settle.sx !== rx || settle.sy !== ry) {
-        settle.w = size[0]
-        settle.h = size[1]
-        settle.sx = rx
-        settle.sy = ry
-        settle.quiet = 0
-        settle.settled = false
-        work = true
-      } else if (!settle.settled && ++settle.quiet >= QUIET_FRAMES) {
-        settle.settled = true
-        source.resettle()
-        syncStorage()
-        work = true
-      } else if (!settle.settled) {
-        work = true
-      }
-
       // Upload-on-paint: the engine already reports exactly when the
       // subtree's pixels changed, so idle sources cost nothing. One extra
       // upload after the counter stops covers a draw whose deferred resolve

@@ -34,7 +34,7 @@ A Surface decides at upload time whether its GPU texture needs new storage. `upl
 
 A capture canvas is not re-cut on every resize. `storeForBox` keeps the current store while its density (store size over box size, per axis) stays within a factor of 1.4 of the requested density. It cuts a new store only when an axis leaves that band. The CSS box always follows the layout exactly.
 
-Writing `canvas.width` clears the canvas, and the refill lands after the frame that asked (platform.md #12). A store cut every frame would upload a blank canvas every frame. After eight quiet frames, `resettle()` cuts the store exact so a resting Surface stays crisp. A re-cut copies the old raster into the new store before the repaint, so no blank frame shows.
+Writing `canvas.width` clears the canvas, and the refill lands after the frame that asked (platform.md #12). A store cut every frame would upload a blank canvas every frame. The source settles itself, so every binding gets it. 100 ms after its box and density last moved, it cuts the store exact and asks for a `rest` paint; `resettle()` does the same at once. Without it, a /gpu form grown to 111.5 px in the scene kept a 111-row store, and its focus ring drew 1,012 dark pixels against 1,304 on the page (2026-12-05, `gate:gpu`). A re-cut copies the old raster into the new store before the repaint, so no blank frame shows.
 
 <a id="21"></a>
 

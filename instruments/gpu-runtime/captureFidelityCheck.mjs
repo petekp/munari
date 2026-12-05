@@ -14,6 +14,8 @@
 // - The copy drawn during the lifting phase matched a ring only through its
 //   [data-focus-visible] twin, so a ring written without the twin vanished
 //   for one frame of every handoff (decisions.md #63).
+// - A form grown to 140.5 px in the scene kept its 140-row store, and the
+//   seam prototype's ring read 1,006 dark pixels against 1,280 (#15).
 //
 // `captureFidelityFixture.tsx` holds the page; `run.mjs` owns the browser.
 // Emulated device scale snaps page content to CSS pixels while the capture
@@ -45,6 +47,11 @@ export const captureFidelityFixturePlugin = {
 // A note line height that leaves the form a fractional height in device
 // pixels: 111.5 px at scale 1 and 111.75 px (223.5 device rows) at scale 2.
 const FRACTIONAL_NOTE = { 1: '18.5px', 2: '18.75px' }
+// The same form at a whole 111 px at scale 1.
+const WHOLE_NOTE = '18px'
+// The source cuts its store exact 100 ms after the box last moved
+// (decisions.md #15). This leaves the paint and upload after it 400 ms.
+const SETTLE_WAIT_MS = 500
 // A pixel counts as different past this channel delta: well above encoder
 // noise, well below a ring edge moving a row (measured deltas 140-255).
 const CHANNEL_DELTA = 40
@@ -69,13 +76,16 @@ async function openFixture(browser, baseUrl, dpr, query) {
   await page.waitForFunction(() => window.captureFidelityProof?.ready, { timeout: 20_000 })
   await page.keyboard.press('Tab')
   await page.waitForFunction(() => document.activeElement?.id === 'email', { timeout: 5_000 })
-  const geometry = await page.evaluate(() => {
+  return { page, errors, geometry: await measure(page) }
+}
+
+function measure(page) {
+  return page.evaluate(() => {
     const slot = document.querySelector('[data-gpu-page-slot]').getBoundingClientRect()
     const input = document.getElementById('email').getBoundingClientRect()
     const form = document.getElementById('form').getBoundingClientRect()
     return { slot: { x: slot.x, y: slot.y, w: slot.width, h: slot.height }, input: { x: input.x, y: input.y, w: input.width, h: input.height }, formHeight: form.height }
   })
-  return { page, errors, geometry }
 }
 
 async function enterScene(page, inScene) {
@@ -141,6 +151,44 @@ async function checkPlacement(browser, helper, baseUrl, engine, dpr, offsets = '
     assert.ok(onPage.ring > 0, `${name}: the page drew no focus ring`)
     assert.ok(Math.abs(inScene.ring - onPage.ring) <= RING_SHARE * onPage.ring, `${name}: the scene's ring has ${inScene.ring} dark pixels against ${onPage.ring} on the page`)
     if (dpr === 1) assert.equal(inScene.differing, 0, `${name}: ${inScene.differing} of ${inScene.pixels} pixels differ between the page and the scene's copy`)
+    assert.deepEqual(errors, [], `${name} capture fidelity errors: ${errors.join('; ')}`)
+    return { formHeight: geometry.formHeight, pageRing: onPage.ring, sceneRing: inScene.ring, differing: inScene.differing }
+  } finally {
+    await page.close()
+  }
+}
+
+/**
+ * A form that grows to a fractional height while in the scene keeps its old
+ * store inside the density band until the source settles. Once still, its
+ * copy covers the page's pixels.
+ */
+async function checkResizeInScene(browser, helper, baseUrl, engine) {
+  const name = `${engine} @1x, resized in the scene`
+  const { page, errors, geometry: before } = await openFixture(browser, baseUrl, 1, `engine=${engine}&note=${WHOLE_NOTE}`)
+  try {
+    assert.equal(before.formHeight % 1, 0, `${name}: the form starts at ${before.formHeight} px, not a whole height`)
+    await enterScene(page, true)
+    await page.evaluate((note) => window.captureFidelityProof.setNote(note), FRACTIONAL_NOTE[1])
+    await page.waitForFunction(() => document.getElementById('form').getBoundingClientRect().height % 1 !== 0, { timeout: 5_000 })
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_WAIT_MS))
+    await page.waitForFunction(() => window.captureFidelityProof.stats().workClaims === 0, { timeout: 10_000 })
+    // In the scene the live form is parked off screen, so its field is
+    // located from the page. It sits above the note and does not move.
+    const geometry = { ...(await measure(page)), input: before.input }
+    const clip = clipOf(geometry)
+    const scenePng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
+    await enterScene(page, false)
+    const landed = await measure(page)
+    // The slot keeps its height from the lift while the form is in the
+    // scene (surfaceDomHold), so only its corner and the field must hold.
+    const corner = ({ slot, input }) => [slot.x, slot.y, input]
+    assert.deepEqual(corner(landed), corner(geometry), `${name}: the form moved between the scene and the page`)
+    const pagePng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
+    const [onPage, inScene] = await score(helper, [pagePng, scenePng], geometry, clip, 1, pagePng)
+    assert.ok(onPage.ring > 0, `${name}: the page drew no focus ring`)
+    assert.ok(Math.abs(inScene.ring - onPage.ring) <= RING_SHARE * onPage.ring, `${name}: the scene's ring has ${inScene.ring} dark pixels against ${onPage.ring} on the page`)
+    assert.equal(inScene.differing, 0, `${name}: ${inScene.differing} of ${inScene.pixels} pixels differ between the page and the scene's copy`)
     assert.deepEqual(errors, [], `${name} capture fidelity errors: ${errors.join('; ')}`)
     return { formHeight: geometry.formHeight, pageRing: onPage.ring, sceneRing: inScene.ring, differing: inScene.differing }
   } finally {
@@ -217,6 +265,7 @@ export async function checkCaptureFidelity(browser, baseUrl) {
     for (const engine of ['native', 'snapdom']) {
       for (const dpr of [1, 2]) placement[`${engine}@${dpr}x`] = await checkPlacement(browser, helper, baseUrl, engine, dpr)
       placement[`${engine}@1x, canvas half a pixel down`] = await checkPlacement(browser, helper, baseUrl, engine, 1, CANVAS_BETWEEN_PIXELS, `${engine} @1x, canvas half a pixel down`)
+      placement[`${engine}@1x, resized in the scene`] = await checkResizeInScene(browser, helper, baseUrl, engine)
     }
     const handoff = await recordHandoffs(browser, helper, baseUrl, 'note=18.5px')
     assert.ok(handoff.frames >= 2 * HANDOFFS, `the handoff recorded only ${handoff.frames} frames`)
