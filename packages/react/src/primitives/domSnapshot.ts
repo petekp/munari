@@ -89,7 +89,11 @@ export function snapshotSubtreeKind(root: Element): 'plain' | 'video' | 'opaque'
   return hasVideo ? 'video' : 'plain'
 }
 
-/** Clone `liveRoot` with live field values, pseudo-state twins, scroll offsets, and 2D canvas bitmaps. */
+/**
+ * Clone `liveRoot` with live field values, pseudo-state twins, scroll offsets, and 2D canvas bitmaps.
+ * The clone is inert: the live content beside it is the one that takes focus,
+ * input and the accessibility tree (decisions.md #63).
+ */
 export function cloneVisualSnapshot(
   liveRoot: HTMLElement,
   replacements?: ReadonlyMap<Element, Element>,
@@ -97,7 +101,9 @@ export function cloneVisualSnapshot(
   const scrolls: ScrollOffsets = []
   if (replacements?.size) {
     const node = cloneWithReplacements(liveRoot, replacements, scrolls)
-    return node instanceof HTMLElement ? { node, scrolls } : null
+    if (!(node instanceof HTMLElement)) return null
+    node.inert = true
+    return { node, scrolls }
   }
   const copy = liveRoot.cloneNode(true)
   if (!(copy instanceof HTMLElement)) return null
@@ -109,6 +115,7 @@ export function cloneVisualSnapshot(
     if (!original || !target) break
     copyVisualState(original, target, scrolls)
   }
+  copy.inert = true
   return { node: copy, scrolls }
 }
 

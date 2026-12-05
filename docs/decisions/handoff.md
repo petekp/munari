@@ -56,6 +56,8 @@ Preparation runs before a handoff, while the page still presents. It moves the l
 
 A `/gpu` exclusive handoff does not borrow. The scene draws the lifting copy for the one frame in which the live node moves into the capture, so a focus ring on that frame shows only through the `[data-focus-visible]` twin, which `style.css` documents. A ring with no twin lost every dark pixel on that frame (1,304 to 0, `gate:gpu` capture fidelity, 2026-12-04). Borrowing the node at the lift does not remove that frame on the native engine. A prototype borrowed it on the lift and stood its host over the page slot. The first frame of that host showed its previous bitmap, and the ring still dropped from 1,304 dark pixels to 0 on every handoff (headless Chrome 159, 2026-12-05). An HTML-in-canvas draw can trail its paint (`drawTrailsPaint`, [#60](capture.md#60)), which fits that frame. The frame-level cause was not traced further.
 
+The lifting copy is inert, as the root binding's clone is, so only the live node beside it takes focus, input and the accessibility tree (`cloneVisualSnapshot`). Flight on CI's Linux runner showed the fault (2026-12-05). The scene's renderer was slow to start, and a Move control on the copy, first in document order, took keyboard focus. Space then toggled the copy, which has no handler, so the card never landed and `gate:lab-interactions` timed out.
+
 Preparation also requires the page copy to be visible by computed style (`checkVisibility` with visibility and opacity), so a scene that hides its own copy never sees the node flash. The crossing itself takes the live node unconditionally. Owners are `Surface.tsx`, `gate:genie-restore-flash` and `probe:api-preparation`.
 
 <a id="65"></a>
