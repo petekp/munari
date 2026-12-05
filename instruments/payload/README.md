@@ -27,6 +27,12 @@ measures 83,746 and 83,750 B, and the check fails on both entries (run 2026-12-0
 Their margin is 600 B, below that fault's 809 B excess, and
 `tests/boundary.test.ts` fails on the same import without a build.
 
+The gate refuses to run on a Node major other than the one the `payload-budget` job
+of `ci.yml` sets up (Node 24). gzip output depends on the zlib in Node: at one commit
+Node 25 read 172 B lower on the two dynamic driver entries and 1,441 B lower on `surface`
+than CI does, and a budget that passed there failed in CI. Where the default Node is
+another major, run `npx -y -p node@24 npm run gate:payload`; `.nvmrc` names the version.
+
 Each entry passes while it stays at or under its recorded size plus its margin
 in `budgets.json`. A failure names the entry. The margins are 1 kB for the two
 small entries (`advancedKernel`, `snapdomDefault`), 600 B for the two dynamic driver

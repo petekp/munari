@@ -18,9 +18,17 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { judgeEntry } from './budget.ts'
+import { ciPayloadNodeMajor, nodeParityProblem } from './nodeParity.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const dist = join(here, '..', '..', 'packages', 'react', 'dist')
+
+const workflow = readFileSync(join(here, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8')
+const parityProblem = nodeParityProblem(process.versions.node, process.versions.zlib, ciPayloadNodeMajor(workflow))
+if (parityProblem) {
+  console.error(parityProblem)
+  process.exit(1)
+}
 
 if (!existsSync(join(dist, 'package.json'))) {
   console.error('payload: packages/react/dist is not staged. Run npm run build first.')
@@ -96,6 +104,7 @@ for (const name of entryNames) {
 }
 
 const pad = (text, width) => String(text).padEnd(width)
+console.log(`node ${process.versions.node}, zlib ${process.versions.zlib}`)
 console.log(`${pad('entry', 18)}${pad('loaded', 9)}${pad('recorded', 10)}${pad('limit', 9)}${pad('deferred', 10)}result  (gzip bytes)`)
 for (const result of results) {
   console.log(
