@@ -69,6 +69,12 @@ function makeTestSurface(
   }
 }
 
+function layOutAtStyleOffsets() {
+  return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(Number.parseFloat(this.style.left) || 0, Number.parseFloat(this.style.top) || 0, 0, 0)
+  })
+}
+
 const nativeCapture: CaptureEngine = {
   name: 'html-in-canvas',
   native: true,
@@ -345,6 +351,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
 
   it('relays the first press aimed at a covered native host and keeps it through release', () => {
     setCaptureEngine(nativeCapture)
+    const layout = layOutAtStyleOffsets()
     const host = getOrCreateGpuHost('gpu-pointer-gate-native-first-press')
     const { renderer } = stubRenderer()
     host.renderer = renderer
@@ -405,11 +412,13 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       gate.dispose()
       host.canvas = null
       host.renderer = null
+      layout.mockRestore()
     }
   })
 
   it('rides the native rig for planar pointerRoute="auto" surfaces and falls back to relay when deformed', () => {
     setCaptureEngine(nativeCapture)
+    const layout = layOutAtStyleOffsets()
 
     const host = getOrCreateGpuHost('gpu-native-route-test')
     host.viewport.width = 800
@@ -448,6 +457,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     } finally {
       unreg()
       gate.dispose()
+      layout.mockRestore()
     }
   })
 })

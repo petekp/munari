@@ -20,6 +20,7 @@ import {
   type PointerRoute,
   type SurfacePose,
 } from '@munari/core'
+import { inHostSpace, markerSpace } from '../primitives/surface/surfaceHostSpace'
 import { hostInternals, type GpuHost, type RegisteredSurface, type ViewportState } from './host'
 
 interface NativeRouteSlot {
@@ -27,6 +28,7 @@ interface NativeRouteSlot {
   rig: NativePointerRig | null
   hostEl: HTMLElement | null
   rootEl: HTMLElement | null
+  marker: HTMLElement | null
   readonly pose: SurfacePose
   readonly unitModel: Float32Array<ArrayBuffer>
 }
@@ -77,7 +79,26 @@ function measurePose(surface: RegisteredSurface, slot: NativeRouteSlot, viewport
   }
 }
 
-const unmeasuredPose = { planar: false, facing: false, onScreen: false }
+// The host is `position: fixed` inside whatever element docks it, and a
+// transform or filter above the dock makes that element's block the one the
+// host is fixed to. A marker fixed beside the host measures that block
+// (surfaceHostSpace.ts), so the pose is written in its coordinates. The route
+// docks the marker itself, so only pages that load this chunk pay for it.
+const MARKER_STYLE = 'all:initial;position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;'
+
+/** The block `hostEl` is fixed to, or null when it has collapsed and cannot place the host. */
+function placeMarker(slot: NativeRouteSlot, hostEl: HTMLElement): DOMMatrix | null {
+  const dock = hostEl.parentElement
+  if (!dock) return null
+  let marker = slot.marker
+  if (!marker) {
+    marker = hostEl.ownerDocument.createElement('div')
+    marker.style.cssText = MARKER_STYLE
+    slot.marker = marker
+  }
+  if (marker.parentElement !== dock) dock.insertBefore(marker, hostEl)
+  return markerSpace(marker)
+}
 
 export function createGpuNativeRouteManager(
   gpuHost: GpuHost,
@@ -91,6 +112,8 @@ export function createGpuNativeRouteManager(
     slot.rig = null
     slot.hostEl = null
     slot.rootEl = null
+    slot.marker?.remove()
+    slot.marker = null
     slot.route = 'page'
   }
 
@@ -109,51 +132,60 @@ export function createGpuNativeRouteManager(
     return slot.rig
   }
 
-  const stepSurface = (surface: RegisteredSurface, step: NativeRouteStep) => {
-    let slot = slots.get(surface.id)
-    if (!slot) {
-      slot = {
-        route: 'page',
-        rig: null,
-        hostEl: null,
-        rootEl: null,
-        pose: createSurfacePose(),
-        unitModel: new Float32Array(16),
-      }
-      slots.set(surface.id, slot)
+  const slotFor = (surface: RegisteredSurface): NativeRouteSlot => {
+    const standing = slots.get(surface.id)
+    if (standing) return standing
+    const slot: NativeRouteSlot = {
+      route: 'page',
+      rig: null,
+      hostEl: null,
+      rootEl: null,
+      marker: null,
+      pose: createSurfacePose(),
+      unitModel: new Float32Array(16),
     }
+    slots.set(surface.id, slot)
+    return slot
+  }
+
+  const ride = (slot: NativeRouteSlot, surface: RegisteredSurface, hostEl: HTMLElement, rootEl: HTMLElement, space: DOMMatrix) => {
+    const rig = ensureRig(slot, hostEl, rootEl)
+    const pageEl = surface.pageEl()
+    const z = Math.max(zIndexAbove(canvas), pageEl ? zIndexAbove(pageEl) : 1)
+    rig.ride(nativeRideStyle(inHostSpace(space, slot.pose.matrix), z))
+  }
+
+  /** The block the host is fixed to, measured only for a pose that could ride: the probe reads force layout. */
+  const rideableSpace = (surface: RegisteredSurface, slot: NativeRouteSlot, hostEl: HTMLElement): DOMMatrix | null => {
+    const pose = measurePose(surface, slot, gpuHost.viewport, canvas.ownerDocument.defaultView)
+    return pose.planar && pose.facing && pose.onScreen ? placeMarker(slot, hostEl) : null
+  }
+
+  const stepSurface = (surface: RegisteredSurface, step: NativeRouteStep) => {
+    const slot = slotFor(surface)
 
     const request = surface.pointerRoute()
     const hearing = surface.hears()
     const hostEl = surface.sourceHost()
     const rootEl = surface.element()
-    const canInspectPose = Boolean(hearing && hostEl && rootEl && request === 'auto')
-
-    const { planar, facing, onScreen } = canInspectPose
-      ? measurePose(surface, slot, gpuHost.viewport, canvas.ownerDocument.defaultView)
-      : unmeasuredPose
-    const unobstructed = planar && facing && onScreen && step.isUnobstructed(surface)
+    const space = hearing && hostEl && rootEl && request === 'auto' ? rideableSpace(surface, slot, hostEl) : null
+    const rideable = space !== null
 
     const next = routeFor({
       request,
       capable: captureEngine().native,
       hearing,
       exclusiveSource: surface.exclusive() && surface.pointerEvents() !== 'none',
-      planar,
-      facing,
-      onScreen,
-      unobstructed,
+      planar: rideable,
+      facing: rideable,
+      onScreen: rideable,
+      unobstructed: rideable && step.isUnobstructed(surface),
     })
 
     const handoff = pointerRouteHandoff(slot.route, next)
     if (handoff.closeRelay) duties.closeRelay(surface)
     if (handoff.park) slot.rig?.park()
-    if (next === 'native' && hostEl && rootEl) {
-      const rig = ensureRig(slot, hostEl, rootEl)
-      const pageEl = surface.pageEl()
-      const z = Math.max(zIndexAbove(canvas), pageEl ? zIndexAbove(pageEl) : 1)
-      rig.ride(nativeRideStyle(`matrix3d(${slot.pose.matrix.join(',')})`, z))
-    }
+    if (next === 'native' && hostEl && rootEl && space) ride(slot, surface, hostEl, rootEl, space)
     if (handoff.rearmRelay) duties.rearmRelay(surface)
     if (handoff.bridgePage) duties.bridgePage(surface)
     slot.route = next

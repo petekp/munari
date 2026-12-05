@@ -81,10 +81,11 @@ export function nativeRideStyle(matrix3d: string, zIndex: number): SurfaceRideSt
 /**
  * One stacking step above everything between `el` and the document.
  *
- * The parked host is a `position: fixed` child of `document.body`, so it
- * competes in the root stacking context; the renderer canvas competes inside
- * whatever ancestor established one for it. Taking the tallest explicit
- * z-index on the chain is what makes the two comparable. The limit is real
+ * The parked host is a `position: fixed` element docked beside its page slot.
+ * Unless an ancestor of the dock makes a stacking context, it competes in the
+ * root stacking context; the renderer canvas competes inside whatever
+ * ancestor established one for it. Taking the tallest explicit z-index on the
+ * chain is what makes the two comparable. The limit is real
  * and worth knowing: page chrome that sits above the renderer canvas with a
  * TALLER z-index than anything on that chain keeps its hits inside the
  * projected quad, and the pointer never reaches the content there.
