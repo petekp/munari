@@ -79,6 +79,13 @@ export const INPUT_EVENTS = [
  * will now hold. The middle of an animation is deliberately absent — that is
  * the change nobody asked for, and it is what `live` buys.
  *
+ * `selectionchange` is a field's caret or selection moving, which changes no
+ * DOM. Chrome fires it at the field and it bubbles (Chrome 159, 2026-12-05:
+ * one per arrow key), so a listener on the subtree hears it. Without it, a
+ * caret moved with the arrow keys stayed where the last capture drew it.
+ * A selection of the document's own text fires at the document, outside
+ * the subtree, and the rasterizer does not paint `::selection` anyway.
+ *
  * Here rather than in either engine for the same reason `INPUT_EVENTS` is:
  * two engines judging by one list cannot drift apart, and an engine that
  * captured on a different set would be a different product on that browser.
@@ -91,6 +98,7 @@ export const PAINT_EVENTS = [
   'pointerdown',
   'pointerup',
   'scroll',
+  'selectionchange',
   'transitionrun',
   'transitionend',
   'animationstart',
