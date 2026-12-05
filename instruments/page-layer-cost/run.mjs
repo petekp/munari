@@ -13,11 +13,12 @@
 // !important `will-change: auto` override, alternating which arm goes first
 // (ABBA). Each block records its own trace:
 // - first frame: unmount, set the arm, mount the cards; the latency from the
-//   commit to the second animation frame after it (the frame that shows
-//   them), and each thread group's busy time in the MOUNT_WINDOW_MS after it;
+//   commit to the second animation-frame callback after it, which stops
+//   before that frame's paint and raster, and each thread group's busy time
+//   in the MOUNT_WINDOW_MS after it;
 // - layers: CDP LayerTree's layer count after a settle, which must exceed the
 //   other arm's by at least the count, or the arms did not differ, and the
-//   area in CSS px of the layers that draw content;
+//   area in device px of the layers that draw content;
 // - memory: a detailed memory-infra dump, the page renderer's
 //   `cc/tile_memory` and the GPU process's `gpu` total;
 // - frame cost: while the page scrolls 600 px down and back, each thread
@@ -26,11 +27,17 @@
 // Busy time is the union of a thread's top-level trace events. Thread groups:
 // the page renderer's main thread, its compositor thread, its raster workers,
 // and every thread of the GPU process. Results are paired differences (layer
-// minus no layer) per count.
+// minus no layer) per count. Memory reads lower in the first block of each
+// pair whichever arm runs there (2026-12-05: −37.5 and +37.5 MiB of tiles at
+// 50 Surfaces), so each metric also gets a position-adjusted difference: the
+// mean of the median difference over layer-first pairs and over layer-second
+// pairs.
 //
 // Limits: one machine and its GPU; headless Chrome draws to no display; the
-// scroll is driven from the main thread; the cards rest on the page and never
-// enter the scene, so capture and scene rendering are absent from both arms;
+// scroll is `window.scrollTo` each frame, so every frame commits from the main
+// thread, which a compositor-driven user scroll may skip, and the frame cost
+// likely reads higher than a user's scroll pays (unverified); the cards rest
+// on the page and never enter the scene, so capture and scene rendering are absent from both arms;
 // busy time is wall time inside tasks, not CPU time, and GPU execution time
 // is not timed; macOS rasters in the GPU process, so the raster group reads
 // zero there; Linux's software rasterizer, where the layer changes text
@@ -40,6 +47,7 @@
 //   PLC_COUNTS=1,10,50 PLC_PAIRS=6 PLC_OUT=<file.json>
 
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
@@ -263,13 +271,15 @@ try {
         medianDifference: round(median(differences)),
         differenceRange: [round(Math.min(...differences)), round(Math.max(...differences))],
         pairsHigherWithLayer: differences.filter((d) => d > 0).length,
+        positionAdjustedDifference: round((median(differences.filter((_, pair) => pair % 2 === 0)) + median(differences.filter((_, pair) => pair % 2 === 1))) / 2),
       }]
     }))
   }
   assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`)
-  const result = { chrome: await browser.version(), capability, counts: COUNTS, pairs: PAIRS, summary, blocks }
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+  const result = { commit: git('rev-parse', 'HEAD'), dirty: git('status', '--porcelain') !== '', chrome: await browser.version(), capability, counts: COUNTS, pairs: PAIRS, summary, blocks }
   if (process.env.PLC_OUT) writeFileSync(process.env.PLC_OUT, JSON.stringify(result, null, 2))
-  console.log(JSON.stringify({ chrome: result.chrome, capability, summary }, null, 2))
+  console.log(JSON.stringify({ commit: result.commit, dirty: result.dirty, chrome: result.chrome, capability, summary }, null, 2))
 } finally {
   await browser.close()
   await server.close()
