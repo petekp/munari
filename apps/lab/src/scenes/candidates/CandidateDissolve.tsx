@@ -32,7 +32,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Surface, useCaptureSupport, useSurfaceHandle, useSurfaceNodes } from '@petepetrash/munari'
 import { buildCloud, grainSize, type CloudSpec } from './candidateCloud'
-import { createCloudMaterial } from './candidateNodes'
+import { createCloudMaterial } from './candidateCloudNodes'
 import {
   PhaseDrive,
   easeInOutCubic,

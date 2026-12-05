@@ -53,20 +53,18 @@
 //
 // Both captures are SRGBColorSpace, so samples return linear values and the
 // sheet hands its premultiplied linear composite to `premultipliedOutput`,
-// which encodes it as the canvas expects. The passes that fill the ink fields
-// draw into targets with no color space, so they write raw values.
+// which encodes it as the canvas expects.
 //
-// Ownership: this module owns the pixels. refractionField.tsx owns the
-// targets the field passes draw into, refractionMaterial.tsx owns the
-// per-frame uniform writes, and refractionLaw.ts owns the shape.
+// Ownership: this module owns the pixels. refractionFieldNodes.ts owns the
+// passes that fill the ink fields, refractionValueNodes.ts owns the uniform
+// nodes, refractionField.tsx owns the targets the field passes draw into,
+// refractionMaterial.tsx owns the per-frame uniform writes, and
+// refractionLaw.ts owns the shape.
 
-import * as THREE from 'three'
-import { MeshBasicNodeMaterial, type Node, type TextureNode, type UniformNode } from 'three/webgpu'
+import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 import {
   Fn,
-  Loop,
   clamp,
-  dot,
   exp,
   float,
   length,
@@ -79,135 +77,13 @@ import {
   refract,
   smoothstep,
   sqrt,
-  texture,
-  uniform,
   uv,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
-import { passMaterial } from '@petepetrash/munari/advanced'
-
-type Float = UniformNode<'float', number>
-type Vec2 = UniformNode<'vec2', THREE.Vector2>
-
-/**
- * Everything the sheet reads that is not the Surface's own: the second
- * capture, the field targets, and every tuned number. The frame loop writes
- * `.value` on these; the built material keeps sampling the same nodes.
- */
-export interface RefractionValues {
-  /** The resident Surface, presented nowhere. */
-  readonly incoming: TextureNode
-  /** The leaving page's ink mass, box-filtered. */
-  readonly ink: TextureNode
-  /** That same mass, grown outward into blobs. */
-  readonly spread: TextureNode
-  /** And the paper grown inward, for their insides. */
-  readonly hollow: TextureNode
-  /** 0 until its source has published. */
-  readonly hasIncoming: Float
-  /** One CSS pixel in uv, so px constants are px. */
-  readonly texel: Vec2
-  /** 1 / spread size, the step the normal measures over. */
-  readonly spreadTexel: Vec2
-  /** 0..1, the pulse. */
-  readonly relief: Float
-  /** 0..1, how far the aperture front has swept. */
-  readonly transmission: Float
-  /** The incoming view's own scale. */
-  readonly zoom: Float
-  /** 0 straight bilinear, 1 eased at texel boundaries. */
-  readonly rounding: Float
-  /** Fraction of the bend red and blue differ by. */
-  readonly dispersion: Float
-  /** Measured ink density of bare paper. */
-  readonly apertureFloor: Float
-  /** Measured ink density of a dense text block. */
-  readonly apertureCeil: Float
-  /** How far the ink steers the front. */
-  readonly apertureInk: Float
-  /** Spreads the front's travel over the page. */
-  readonly apertureGamma: Float
-  /** How far the front sweeps past both ends. */
-  readonly apertureOvershoot: Float
-  /** Seam width, in screen pixels. */
-  readonly apertureEdge: Float
-  /** CSS px over which the bend dies at the rim. */
-  readonly bendTaper: Float
-  /** How wide the drop's meniscus is. */
-  readonly rimPx: Float
-  /** How tall the drop stands. */
-  readonly heightPx: Float
-  /** Refractive index of the glass. */
-  readonly ior: Float
-  /** CSS px the arriving page moves per unit deviation. */
-  readonly refractPx: Float
-  /** How much of the room the glass mirrors. */
-  readonly reflect: Float
-  /** Where the window streak sits, in reflected y. */
-  readonly roomBand: Float
-  /** How broad that streak is. */
-  readonly roomWidth: Float
-  /** Weight of the grazing-incidence rim. */
-  readonly rim: Float
-  /** How tightly the rim hugs the steepest slope. */
-  readonly rimPow: Float
-  /** How fast the mirror falls off away from grazing. */
-  readonly fresPow: Float
-}
-
-/**
- * The uniform and texture nodes for one sheet. Every number is rewritten by
- * the frame loop before the sheet draws, so the zeros are placeholders —
- * `zoom` starts at 1 only because it is a divisor.
- */
-export function createRefractionValues(
-  textures: {
-    incoming: THREE.Texture
-    ink: THREE.Texture
-    spread: THREE.Texture
-    hollow: THREE.Texture
-  },
-  texel: THREE.Vector2,
-  spreadTexel: THREE.Vector2,
-): RefractionValues {
-  return {
-    incoming: texture(textures.incoming),
-    ink: texture(textures.ink),
-    spread: texture(textures.spread),
-    hollow: texture(textures.hollow),
-    hasIncoming: uniform(0),
-    texel: uniform(texel),
-    spreadTexel: uniform(spreadTexel),
-    relief: uniform(0),
-    transmission: uniform(0),
-    zoom: uniform(1),
-    rounding: uniform(0),
-    dispersion: uniform(0),
-    apertureFloor: uniform(0),
-    apertureCeil: uniform(1),
-    apertureInk: uniform(0),
-    apertureGamma: uniform(1),
-    apertureOvershoot: uniform(0),
-    apertureEdge: uniform(0),
-    bendTaper: uniform(1),
-    rimPx: uniform(0),
-    heightPx: uniform(0),
-    ior: uniform(1),
-    refractPx: uniform(0),
-    reflect: uniform(0),
-    roomBand: uniform(0),
-    roomWidth: uniform(1),
-    rim: uniform(0),
-    rimPow: uniform(1),
-    fresPow: uniform(1),
-  }
-}
-
-// SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-const sample = (map: TextureNode, at: Node<'vec2'>) => map.sample(at) as Node<'vec4'>
+import { applyCornerMask, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { sample, type RefractionValues } from './refractionValueNodes'
 
 /** The sheet: the leaving capture, the arriving one through the drop, and the room the drop mirrors. */
 export function createRefractionMaterial(surface: SurfaceNodes, v: RefractionValues): MeshBasicNodeMaterial {
@@ -424,7 +300,7 @@ export function createRefractionMaterial(surface: SurfaceNodes, v: RefractionVal
     const wRim = clamp(pow(clamp(float(1).sub(n.z), 1e-4, 1), v.rimPow).mul(v.rim), 0, 1)
     const rimmed = mix(mirrored, vec3(c.a), wRim)
 
-    return premultipliedOutput(vec4(rimmed, c.a).mul(surface.radiusMask(vUv)))
+    return premultipliedOutput(applyCornerMask(vec4(rimmed, c.a), surface.radiusMask(vUv)))
   })()
 
   // Browser probes read the live uniform values and the leaving capture here.
@@ -432,140 +308,4 @@ export function createRefractionMaterial(surface: SurfaceNodes, v: RefractionVal
   material.userData.refractionLeaving = surface.map
 
   return material
-}
-
-// ── the ink field ───────────────────────────────────────────────────────
-
-
-/** A field pass: the material, and the values the field hook writes into it. */
-export interface FieldPass {
-  readonly material: MeshBasicNodeMaterial
-  readonly source: TextureNode
-  /** An eighth of a field texel, in uv. */
-  readonly step: Vec2
-  /** 0 how dark the patch is, 1 how busy it is. */
-  readonly detail: Float
-}
-
-// One box filter, run into a target a sixteenth of the page's size. Sixty-
-// four bilinear taps span two field texels, so every source texel under the
-// box contributes and the result carries no trace of the line pitch.
-//
-// A ring or a cross of taps cannot do this job however wide it is spread.
-// Measured 2026-08-22: five taps at 16px spacing over 13px lines is point
-// sampling a periodic signal, and the "smooth" gradient it returned jumped
-// between neighbouring pixels — the arriving page came out as colour noise
-// at every bend tried, worse than the sharp gradient it replaced.
-export function createFieldPass(placeholder: THREE.Texture): FieldPass {
-  const material = passMaterial()
-  const source = texture(placeholder)
-  const step = uniform(new THREE.Vector2(1, 1))
-  const detail = uniform(0)
-
-  const lum = (c: Node<'vec3'>) => dot(c, vec3(0.2126, 0.7152, 0.0722))
-
-  material.outputNode = Fn(() => {
-    const at = uv()
-    const sum = float(0).toVar()
-    const vs = float(0).toVar()
-    const vss = float(0).toVar()
-    Loop({ type: 'int', start: 0, end: 8 }, { type: 'int', start: 0, end: 8 }, ({ i, j }) => {
-      const o = vec2(float(j), float(i)).sub(3.5).mul(2).mul(step)
-      const c = sample(source, at.add(o))
-      const l = lum(c.rgb).toVar()
-      sum.addAssign(float(1).sub(l).mul(c.a))
-      // Composited over white, which is what an eye integrates. The source
-      // is premultiplied, so its colour is already scaled by alpha and the
-      // paper is whatever alpha did not cover (decisions.md #5).
-      const v = l.add(float(1).sub(c.a)).toVar()
-      vs.addAssign(v)
-      vss.addAssign(v.mul(v))
-    })
-    // Standard deviation across the 64 taps: how much the patch varies rather
-    // than how dark it is. Doubled because the busiest a patch can be is half
-    // black and half white, which deviates by 0.5.
-    const mean = vs.div(64)
-    const busy = clamp(sqrt(max(vss.div(64).sub(mean.mul(mean)), 0)).mul(2), 0, 1)
-    return vec4(mix(sum.div(64), busy, detail), 0, 0, 1)
-  })()
-
-  return { material, source, step, detail }
-}
-
-/** A spread pass: the material, and the values the field hook writes into it. */
-export interface SpreadPass {
-  readonly material: MeshBasicNodeMaterial
-  readonly source: TextureNode
-  /** Half a texel of THIS pass, in uv. */
-  readonly step: Vec2
-  /** Subtracted before scaling; 0 after pass 0. */
-  readonly floor: Float
-  /** 1 / (ceil - floor); 1 after pass 0. */
-  readonly scale: Float
-  /** Height lost per texel travelled, 1 / passes. */
-  readonly decay: Float
-  /** 1 on pass 0 of the hollow chain, else 0. */
-  readonly invert: Float
-}
-
-// One step of the aperture's spread — the ink field, normalised, grown
-// outward by one texel and charged for the distance.
-//
-// A grassfire. Each tap pays `decay` times how far it reaches, and the pass
-// keeps the largest survivor, so a point N texels from the nearest ink
-// carries that ink's height less N drops: a distance field wearing the ink's
-// own values. Charging by the tap's actual length rather than a flat rate is
-// what makes the blobs round — a flat rate spreads by the box's own shape
-// and grows squares.
-//
-// The tap at the centre costs nothing, so a blob keeps the full height of
-// the mark that made it. That is the property the first two versions of this
-// pass both lost. A plain dilation had no distance in it at all and
-// saturated the page. Mixing a blur back in to soften the square dragged the
-// peaks down instead: measured 2026-08-22 at four passes, the spread topped
-// out at 0.40 against a field that should have reached 1, so the aperture
-// front spent its whole first half above every pixel on the sheet and then
-// opened 42% of it in one step.
-//
-// The normalisation happens HERE and not in the material, which is what lets
-// one decay work for every mark on the page. The figure's border is seven
-// times the height of a paragraph; grown raw, a drop that killed a
-// paragraph's blob in four passes left the figure's at 0.86 and it flooded
-// the sheet. Normalised first, every blob starts at 1 and a decay of
-// 1/passes lands every one of them on bare paper at exactly the tuned reach.
-// It also buys back the resolution: an 8-bit target held 33 usable levels
-// across a raw range of 0.129 and holds 255 across 0..1.
-//
-// Pass 0 does the normalising and the rest run idempotent, with floor 0 and
-// scale 1 — one pair of uniform writes rather than a second program. The
-// same switch runs the chain twice: once on the ink and once on its inverse,
-// which is what gives a solid mark an inside. `invert` is pass 0's only,
-// because after it the field is already whichever of the two it is.
-//
-// Twenty-five taps at half a texel, so the box is contiguous over the source
-// rather than sampling it at intervals — the mistake refractionField.tsx's
-// preamble records paying a day for.
-export function createSpreadPass(placeholder: THREE.Texture): SpreadPass {
-  const material = passMaterial()
-  const source = texture(placeholder)
-  const step = uniform(new THREE.Vector2(1, 1))
-  const floor = uniform(0)
-  const scale = uniform(1)
-  const decay = uniform(0)
-  const invert = uniform(0)
-
-  material.outputNode = Fn(() => {
-    const at = uv()
-    const best = float(0).toVar()
-    Loop({ type: 'int', start: 0, end: 5 }, { type: 'int', start: 0, end: 5 }, ({ i, j }) => {
-      const tap = vec2(float(j), float(i)).sub(2).mul(0.5)
-      const raw = sample(source, at.add(tap.mul(step).mul(2)).clamp(0, 1)).r
-      const height = raw.sub(floor).mul(scale).clamp(0, 1).toVar()
-      const v = mix(height, float(1).sub(height), invert)
-      best.assign(max(best, v.sub(decay.mul(length(tap)))))
-    })
-    return vec4(best, 0, 0, 1)
-  })()
-
-  return { material, source, step, floor, scale, decay, invert }
 }

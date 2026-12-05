@@ -39,7 +39,7 @@ the 1px points WebGPURenderer draws.
 
 - Use premultiplied alpha (decision #5): scale added light by source alpha
   and fade the whole premultiplied color. Materials are node materials in
-  `candidateNodes.ts`; they return through `premultipliedOutput` or, for a
+  the `candidate*Nodes.ts` modules; they return through `premultipliedOutput` or, for a
   fade applied after the encode, `encodedOutput`.
 - Preserve the source's corner mask with `useSurfaceNodes().radiusMask()`.
 - Uniforms are nodes created with the material. `useNodeMaterial` in

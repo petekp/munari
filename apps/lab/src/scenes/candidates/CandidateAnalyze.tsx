@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Surface, useSurfaceChrome, useSurfaceHandle, useSurfaceNodes } from '@petepetrash/munari'
-import { createPrismMaterial } from './candidateNodes'
+import { createPrismMaterial } from './candidatePrismNodes'
 import { useNodeMaterial, worldBoxOf, type WorldBox } from './candidateStage'
 import { analyzeTuning } from './candidateTuning'
 

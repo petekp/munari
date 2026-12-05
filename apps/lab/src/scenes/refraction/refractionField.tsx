@@ -35,7 +35,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { apertureField, roundedCoord, signedSpread, spreadDecay, spreadPasses } from './refractionLaw'
-import { createFieldPass, createSpreadPass } from './refractionNodes'
+import { createFieldPass, createSpreadPass } from './refractionFieldNodes'
 import { readTargetRows } from '../../lib/passTargets'
 
 /**
@@ -207,7 +207,7 @@ export function useInkField(
   // ── the CPU mirror ───────────────────────────────────────────────────
   //
   // One law in two languages. Every line below has a counterpart in
-  // the field passes in refractionNodes.ts or in the material's `apertureAt`, and `refractionRouting.test.ts` pins the
+  // the field passes in refractionFieldNodes.ts or in the material's `apertureAt`, and `refractionRouting.test.ts` pins the
   // pair to the same numbers on the same inputs. A change to either without
   // the other is the exact bug this repo is worst at noticing: the picture
   // stays right and only the pointer goes to the wrong document.

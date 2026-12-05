@@ -63,7 +63,7 @@ A scene that never built its materials (gallery, before it had an input)
 failed with "did not reach its state". The Crystal material, which failed to
 compile on `main` until 2026-12-01, is the fault this coverage exists for:
 three built it twice at load, and the second build reused WGSL the first
-had cached with other uniform names (`crystalNodes.ts` has the mechanism).
+had cached with other uniform names (`crystalSolidNodes.ts` has the mechanism).
 
 ## Texture slots that change filterability
 

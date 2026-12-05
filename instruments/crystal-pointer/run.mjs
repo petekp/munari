@@ -9,7 +9,7 @@
 // delivered at the hand's own coordinates lands on whatever the glass slid
 // out of the way. The scene closes that gap by handing Munari's pointer
 // relay the same trace the fragment shader drew with — `traceCrystal` in
-// crystalLaw.ts, mirrored into crystalNodes.ts.
+// crystalLaw.ts, mirrored into crystalSolidNodes.ts.
 //
 // Two copies of one function is the exact shape of bug this repo is worst
 // at noticing. The PICTURE comes from the shader, so it stays perfect while

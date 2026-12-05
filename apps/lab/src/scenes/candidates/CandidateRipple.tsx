@@ -29,7 +29,7 @@ import {
   createRippleMaterial,
   createRippleShadowMaterial,
   type RippleField,
-} from './candidateNodes'
+} from './candidateRippleNodes'
 import { useSceneClockRuns } from '../../lib/sceneClock'
 import { useNodeMaterial, type WorldBox } from './candidateStage'
 import { rippleTuning } from './candidateTuning'

@@ -39,7 +39,8 @@ import {
 } from '@petepetrash/munari'
 import { useInkField } from './refractionField'
 import { refractionStage, type RefractionShape } from './refractionLaw'
-import { createRefractionMaterial, createRefractionValues } from './refractionNodes'
+import { createRefractionMaterial } from './refractionNodes'
+import { createRefractionValues } from './refractionValueNodes'
 
 /**
  * Every number the sheet reads, as a shape rather than a specific bag.

@@ -38,7 +38,9 @@ import { Surface, useSurfaceChrome, useCaptureSupport, useSurfaceHandle, useSurf
 import { plainAttribute } from '../../lib/geometry'
 import { buildShards } from './candidateShards'
 import { curlSample, unrolledLength } from './candidateCurlLaw'
-import { createMeltMaterial, createSheetMaterial, createShatterMaterial } from './candidateNodes'
+import { createMeltMaterial } from './candidateMeltNodes'
+import { createSheetMaterial } from './candidateSheetNodes'
+import { createShatterMaterial } from './candidateShatterNodes'
 import {
   PhaseDrive,
   useNodeMaterial,

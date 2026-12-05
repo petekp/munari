@@ -30,7 +30,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useSurfaceNodes } from '@petepetrash/munari'
-import { createCrystalMaterial, createCrystalValues, writeTuned } from './crystalNodes'
+import { createCrystalMaterial } from './crystalNodes'
+import { createCrystalValues, writeTuned } from './crystalValues'
 import {
   frameOf,
   lightDirOf,

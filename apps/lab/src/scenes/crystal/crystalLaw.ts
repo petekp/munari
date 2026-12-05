@@ -52,7 +52,7 @@ export type Vec3 = readonly [number, number, number]
  * notch, a tail kicked out to the right, a shoulder back to the tip. Sixteen
  * units wide and 26.5 tall.
  *
- * Transcribed vertex for vertex into `ARROW` in `crystalNodes.ts`. The two
+ * Transcribed vertex for vertex into `ARROW` in `crystalSolidNodes.ts`. The two
  * are one shape. No unit test compares them. `gate:crystal-pointer` compares
  * them only through the key drawn under the tip.
  */
@@ -389,8 +389,8 @@ export function sphereEntry(o: Vec3, d: Vec3, c: Vec3, r: number): number {
 }
 
 /**
- * `refract` as GLSL and TSL define it, spelled out so this and `refractAt`
- * in `crystalNodes.ts` are the same arithmetic and not the same intention.
+ * `refract` as GLSL and TSL define it, spelled out so this and the TSL
+ * `refractAt` are the same arithmetic and not the same intention.
  * `n` must oppose `i`. Returns null past the critical angle, which is total
  * internal reflection and is the right answer rather than a case to guard.
  */
