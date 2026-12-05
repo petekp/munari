@@ -103,9 +103,6 @@ jobs:
     continue-on-error: true
     env:
       STRICT_CAPABILITY: '1'
-      HANDOFF_FIDELITY_OUT: ${{ runner.temp }}/handoff-fidelity
-      # The gate keeps its baseline under the OS temp folder.
-      TMPDIR: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -126,6 +123,10 @@ jobs:
           key: handoff-fidelity-baseline-${{ github.run_id }}
           restore-keys: handoff-fidelity-baseline-
       - run: npm run gate:handoff-fidelity
+        env:
+          HANDOFF_FIDELITY_OUT: ${{ runner.temp }}/handoff-fidelity
+          # The gate keeps its baseline under the OS temp folder.
+          TMPDIR: ${{ runner.temp }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
