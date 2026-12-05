@@ -35,8 +35,8 @@ import { glassTuning } from './glassTuning'
 // a rounded rect as a distance field there. See glassSdf.tsx /
 // glassSdfNodes.ts. The DOM is the panel's Surface; the compositor samples
 // it at true UV, so the world bends THROUGH the glass and the ink sits ON
-// it. `.ui-root:has(> [data-glass-root])` (app CSS) clears the opaque
-// bg-background so the texture rasterizes with real alpha.
+// it. The panel content paints no background, so the texture rasterizes
+// with real alpha.
 //
 // Depth ladder, back to front: wall (DOM refraction target) → glass sign-in
 // form → glass CTA surfacing out of the form's face. The CTA's refraction
@@ -343,7 +343,7 @@ function SignInForm() {
   return (
     <div
       data-glass-root
-      className="flex flex-col gap-5 text-white"
+      className="flex flex-col gap-5 font-sans text-white"
       // The bottom padding is not styling — it is clearance. The CTA is a
       // separate panel floating over this card's lower third, so the form has
       // to stop above where that panel lands or the two would print on top of
@@ -434,7 +434,7 @@ function CtaChip({
   return (
     <div
       data-glass-root
-      className="flex h-full w-full items-center justify-center"
+      className="flex h-full w-full items-center justify-center font-sans"
       style={{ width: PILL_W, height: PILL_H }}
     >
       <button

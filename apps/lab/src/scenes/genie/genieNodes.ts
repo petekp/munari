@@ -120,12 +120,10 @@ function withoutSqueezedBottomBorder(
   return mix(color, windowFill, inBottomBorder.mul(squeezed))
 }
 
-// The element's corners, enforced analytically. The flight card needs this
-// because its .ui-root paints them opaque and the texture cannot say where
-// the card ends; the genie sheet turns that background off (genie.css) so
-// its shadow can carry real alpha, which leaves the mask doing nothing at
-// this scene's zero radius — kept because the radius is the window's to
-// choose, not this material's to assume. Coverage scales RGB and alpha
+// The element's corners, enforced analytically. The genie sheet's capture
+// is clear outside the window, so its shadow carries real alpha and the
+// mask does nothing at this scene's zero radius — kept because the radius
+// is the window's to choose, not this material's to assume. Coverage scales RGB and alpha
 // together, as premultiplied color requires.
 function finish(color: Node<'vec4'>, mask: Node<'float'>): Node<'vec4'> {
   return Fn(() => {

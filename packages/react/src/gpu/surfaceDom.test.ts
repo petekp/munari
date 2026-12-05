@@ -5,12 +5,6 @@ import { ACTIVE_ATTR, HOVER_ATTR } from '@munari/core'
 import { makeCaptureRoot, observeSurfaceMutations, writeCaptureBodyColor } from './surfaceDom'
 
 describe('surfaceDom capture container helpers', () => {
-  it('creates transparent .ui-root capture containers so host backgrounds never bleed behind surfaces', () => {
-    const captureRoot = makeCaptureRoot()
-    expect(captureRoot.className).toBe('ui-root')
-    expect(captureRoot.style.backgroundColor).toBe('transparent')
-  })
-
   it('mirrors --munari-body across scene and page transitions without clobbering backgroundColor', () => {
     const captureRoot = makeCaptureRoot()
     const repaint = vi.fn()
@@ -18,7 +12,7 @@ describe('surfaceDom capture container helpers', () => {
 
     writeCaptureBodyColor(captureRoot, '#6a0a16', false, source)
     expect(captureRoot.style.getPropertyValue('--munari-body')).toBe('transparent')
-    expect(captureRoot.style.backgroundColor).toBe('transparent')
+    expect(captureRoot.style.backgroundColor).toBe('')
     expect(repaint).toHaveBeenCalledTimes(1)
 
     writeCaptureBodyColor(captureRoot, '#6a0a16', false, source)
@@ -26,7 +20,7 @@ describe('surfaceDom capture container helpers', () => {
 
     writeCaptureBodyColor(captureRoot, '#6a0a16', true, source)
     expect(captureRoot.style.getPropertyValue('--munari-body')).toBe('#6a0a16')
-    expect(captureRoot.style.backgroundColor).toBe('transparent')
+    expect(captureRoot.style.backgroundColor).toBe('')
     expect(repaint).toHaveBeenCalledTimes(2)
 
     writeCaptureBodyColor(captureRoot, null, false, source)

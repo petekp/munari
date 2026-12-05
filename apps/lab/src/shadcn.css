@@ -10,8 +10,11 @@
  * deviations:
  *
  *  1. shadcn's `body { bg-background text-foreground }` base rule is
- *     scoped to `.ui-root` instead: the host page owns <body>; every
- *     Surface-mounted React tree gets a .ui-root container.
+ *     dropped: the lab's pages own <body>. A Surface's drawn copy inherits
+ *     from the page slot's parent, as the page copy does, so the library's
+ *     `.ui-root` container is never styled. A `SceneSurface.HTML` panel
+ *     that wants shadcn's plate puts `bg-background font-sans text-foreground
+ *     antialiased` on its own content root.
  *  2. `hover`/`active` variants also match `[data-hover]`/`[data-active]`:
  *     real hit-testing never reaches a parked subtree, so Surface's
  *     forwardEvents mirrors pointer state as data attributes. This one
@@ -106,16 +109,6 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
-  }
-  .ui-root {
-    @apply bg-background font-sans text-foreground antialiased;
-  }
-  /* Glass panels (the glass scene): the DOM rides a transparent overlay above a
-   * refracting mesh, so the drawn root must rasterize with real alpha —
-   * bg-background would paint the whole slab opaque. The content root
-   * declares itself glass; this is an app choice, not a library rule. */
-  .ui-root:has(> [data-glass-root]) {
-    background: transparent;
   }
 }
 

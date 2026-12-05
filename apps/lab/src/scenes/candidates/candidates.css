@@ -170,32 +170,6 @@
   align-self: flex-start;
 }
 
-/* The parked copy of a ripple control renders inside the library's capture
- * container, not under .cand-app — so it inherits `.ui-root`'s Tailwind
- * cascade instead: system font at 16px/24px, block layout, opaque white
- * background. Measured 2026-08-20: the checkbox row wrapped to two lines
- * (39px of content in a 19.5px capture, "only" cropped away, the box
- * centered 12px down against the two-line text) and the segmented control
- * sat on the host's text baseline, 2px below its own box, wearing a white
- * strip where the host showed through. Flex removes the baseline strut,
- * the font matches .cand-app's, and transparent lets `alpha="source"`
- * keep the capture's silhouette. Unlayered, so it beats @layer base's
- * `.ui-root` in shadcn.css. */
-.ui-root:has(> .cand-btn),
-.ui-root:has(> .cand-input),
-.ui-root:has(> .cand-check),
-.ui-root:has(> .cand-segment) {
-  display: flex;
-  /* flex-start, not the default stretch: the container is the control's
-   * box ceiled to whole px, and stretching a 19.5px row into a 20px
-   * container draws its contents 0.25px off the page copy's. The ceil
-   * slack stays an empty transparent sliver at the bottom instead. */
-  align-items: flex-start;
-  background: transparent;
-  font: 14px/1.5 var(--body);
-  color: var(--ink);
-}
-
 /* `pointerEvents="content"` clears the capture root itself, and computed
  * pointer-events inherits — content inside a content-mode Surface must
  * re-declare its own touchability, or the relay's hit test reads the whole

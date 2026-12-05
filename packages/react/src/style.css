@@ -9,14 +9,20 @@
  * What the library asks of YOUR stylesheet, in return
  * ─────────────────────────────────────────────────────────────────────────
  *
- *  `.ui-root`  — the container of a Surface's captured React tree. It stands in
- *                for `<body>`, which the host page owns. Put your global
- *                background, colour and typography base rules here.
+ *  Nothing on `.ui-root`. That class names the container a Surface's
+ *                content is drawn from, and the library parks it beside
+ *                the page slot, so it inherits what the page copy
+ *                inherits from the slot's parent. A rule on `.ui-root`
+ *                changes the drawn copy and not the page copy, and a
+ *                handoff shows the difference. Style the content root
+ *                instead, or an ancestor of the Surface. `pageClassName`
+ *                styles the slot itself, so inherited properties set there
+ *                reach only the page copy. A `SceneSurface.HTML` has no
+ *                page slot; its content inherits from `<body>`.
  *
- *  `.ui-layer` — its transparent twin: the portal container of any floating
- *                Surface. Same typography, no background — whatever the
- *                content does not cover has to stay clear glass, because
- *                that is what the panel behind it is seen through.
+ *  `.ui-layer` — mark the portal container of a floating Surface with it:
+ *                the container passes the pointer through, and its
+ *                children take it (the rule below).
  *
  *  `[data-hover]` / `[data-active]` — real hit-testing never reaches a parked
  *                subtree, so `Surface` mirrors pointer state onto elements as

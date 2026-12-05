@@ -3,8 +3,8 @@
 // The law: the source never exists without its content. The capture
 // container is created and FILLED in the same commit that arms the capture
 // pipeline, because Chrome will happily paint a bare container in the gap
-// between the two — and that paint is a blank card wearing `.ui-root`'s
-// opaque background which fires the readiness receipts, since a receipt
+// between the two — and that paint is a blank card (it wore the lab's opaque
+// `.ui-root` background then) which fires the readiness receipts, since a receipt
 // certifies pixels and not the RIGHT pixels. On a warm remount the gap is
 // several composited frames wide: the crossing-flash gate photographed six
 // white cards over the logo, 2026-08-13.

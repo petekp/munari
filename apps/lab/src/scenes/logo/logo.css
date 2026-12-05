@@ -104,14 +104,6 @@
   background: transparent;
 }
 
-/* A letter's capture must reach the compositor with real alpha: the
- * glyph is ink floating on nothing, and @layer base's `.ui-root` (in
- * shadcn.css) would flatten it against an opaque page white — six
- * candy letters arriving as six white cards. Unlayered, so it wins. */
-.ui-root:has(> .logo-twin) {
-  background: transparent;
-}
-
 .logo-twin-glyph {
   line-height: 1;
   transition: color 480ms ease;

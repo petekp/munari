@@ -488,8 +488,6 @@ export function useSurfaceResidency(
 export function makeCaptureRoot(): HTMLDivElement {
   const el = document.createElement('div')
   el.className = 'ui-root'
-  el.style.display = 'block'
-  el.style.backgroundColor = 'transparent'
   el.addEventListener(
     'gotpointercapture',
     (e) => {

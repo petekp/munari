@@ -23,17 +23,19 @@ export function renderSurfacePortal(p: {
       </>
     )
   }
-  const pageNode = <div ref={p.setPageEl} data-gpu-page-slot="" style={p.pageSlotStyle}>{p.liveNode}</div>
-  return (
+  // The dock moves with the slot, so the capture root inherits what the page
+  // copy inherits when a target places the slot elsewhere.
+  const pageNode = (
     <>
       {dockNode}
-      {p.target ? (
-        <div style={{ display: 'contents' }}>
-          <div ref={p.setBoundaryEl} style={{ display: 'contents' }}>{pageNode}</div>
-        </div>
-      ) : (
-        pageNode
-      )}
+      <div ref={p.setPageEl} data-gpu-page-slot="" style={p.pageSlotStyle}>{p.liveNode}</div>
     </>
+  )
+  return p.target ? (
+    <div style={{ display: 'contents' }}>
+      <div ref={p.setBoundaryEl} style={{ display: 'contents' }}>{pageNode}</div>
+    </div>
+  ) : (
+    pageNode
   )
 }

@@ -107,7 +107,7 @@ async function checkFinishDemo(browser, baseUrl) {
     assert.ok(bodyColors.every((c) => c.length > 0), `Expected finish --munari-body on all slots, got ${JSON.stringify(bodyColors)}`)
 
     // Sample empty padding inside the 3rd card (Dashboard tile · Lacquer) to prove
-    // the finish shader draws its crimson body rather than `.ui-root` white.
+    // the finish shader draws its crimson body there.
     const lacquerPt = await page.evaluate(() => {
       const slot = document.querySelectorAll('[data-gpu-page-slot]')[2]
       if (!slot) return null

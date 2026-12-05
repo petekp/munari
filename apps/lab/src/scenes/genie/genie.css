@@ -337,17 +337,6 @@
   padding: 0 var(--drop) var(--drop) 0;
 }
 
-/* The library's root stands in for <body> and the lab paints it opaque,
- * which is right for a Surface that is a solid plate and wrong for this
- * one: a sheet whose shadow is translucent ink and whose two offset
- * corners are empty needs its alpha to reach the compositor intact.
- * Flattened against white first, the shadow arrives opaque and four
- * shades too pale, and the corners arrive as small white squares.
- * Unlayered, so it beats @layer base's `.ui-root` in shadcn.css. */
-.ui-root:has(> .gen-sheet) {
-  background: transparent;
-}
-
 /* Inset against the PADDING box — which is the window's box plus one
  * drop in each direction — so the shade is the window's own rectangle
  * shifted down-right, stated once and never restated in numbers. */

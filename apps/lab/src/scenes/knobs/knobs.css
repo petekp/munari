@@ -65,16 +65,6 @@
 
 /* ── the captured panel — black anodized aluminum, vertically brushed ── */
 
-/* The host the panel is captured from paints an opaque page background
- * (shadcn.css). Anywhere the panel does not cover the host, that
- * background is what the camera photographs — so a single frame where
- * the two disagree shows as a white band. They are kept in step
- * imperatively (Knobs.tsx), and this rule means even a missed frame
- * costs nothing. Same move as the glass rule beside it. */
-.ui-root:has(> .knb-panel) {
-  background: transparent;
-}
-
 .knb-panel {
   position: relative;
   box-sizing: border-box;

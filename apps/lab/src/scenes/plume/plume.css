@@ -76,11 +76,6 @@
   color: var(--plume-ink);
 }
 
-/* The capture host must stay clear, or each airborne sprite carries paper. */
-.ui-root:has(> .plume-capture) {
-  background: transparent;
-}
-
 .plume-copy__flow {
   transform-origin: top left;
 }

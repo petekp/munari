@@ -146,9 +146,6 @@ html, body, #root {
   text-transform: uppercase;
 }
 
-.ui-root {
-  background: transparent;
-}
 `
 
 export function cardMarkupCopy(preset: FinishPreset) {
