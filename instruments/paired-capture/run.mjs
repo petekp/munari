@@ -76,8 +76,15 @@ const settle = async page => {
   }, WAIT_MS)
 }
 
+// A channel step of one is rounding between two raster paths, not a change a
+// person can see. Under Linux's software rasterizer the slot's text layer and
+// the ride's canvas copy round 2 pixels of the scaled postcard one step apart;
+// an early commit changes 754 pixels by up to 155 (decisions.md #89).
+const ROUNDING_STEP = 1
+
+// Mean squared channel difference, counting only differences above one rounding step.
 function distance(page, actual, expected, region) {
-  return page.evaluate(async (left, right, region) => {
+  return page.evaluate(async (left, right, region, roundingStep) => {
     async function pixels(encoded) {
       const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${encoded}`)).blob())
       const canvas = new OffscreenCanvas(image.width, image.height)
@@ -87,9 +94,12 @@ function distance(page, actual, expected, region) {
     }
     const [a, b] = await Promise.all([pixels(left), pixels(right)])
     let sum = 0
-    for (let i = 0; i < a.length; i++) sum += (a[i] - b[i]) ** 2
+    for (let i = 0; i < a.length; i++) {
+      const delta = Math.abs(a[i] - b[i])
+      if (delta > roundingStep) sum += delta ** 2
+    }
     return sum / a.length
-  }, Buffer.from(actual).toString('base64'), Buffer.from(expected).toString('base64'), region)
+  }, Buffer.from(actual).toString('base64'), Buffer.from(expected).toString('base64'), region, ROUNDING_STEP)
 }
 
 const staleGpu = process.env.STALE_GPU === '1'
