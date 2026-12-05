@@ -114,10 +114,17 @@ export function usePhase(): React.RefObject<Phase> {
 }
 
 /**
- * Advance a phase inside the render loop, once.
+ * Advance a phase inside the render loop, once, and hand back after the
+ * scene has drawn the phase at rest.
  *
  * Mounted with the mesh and keyed with it, so a second trigger gets a
  * second clock rather than a finished one that never fires again.
+ *
+ * `onDone` runs on the frame after t reaches 1. Run on the same frame, a
+ * material whose frame callback had already read t drew 0.98 as the scene's
+ * last frame, and the page took over from that pose: the dissolve's landed
+ * figure differed from its page copy on 2,123 px (gate:handoff-fidelity,
+ * 2026-12-05).
  */
 export function PhaseDrive({
   phase,
@@ -134,15 +141,16 @@ export function PhaseDrive({
   useFrame((_, delta) => {
     const p = phase.current
     if (!p.running || fired.current || !clockRuns.current) return
-    // Clamped: a tab that was backgrounded hands back a delta of seconds,
-    // and an effect that "already finished" while nobody was looking is a
-    // piece of the page that vanishes on return.
-    p.t = Math.min(1, p.t + (Math.min(delta, 1 / 30) * 1000) / durationMs)
     if (p.t >= 1) {
       fired.current = true
       p.running = false
       onDone()
+      return
     }
+    // Clamped: a tab that was backgrounded hands back a delta of seconds,
+    // and an effect that "already finished" while nobody was looking is a
+    // piece of the page that vanishes on return.
+    p.t = Math.min(1, p.t + (Math.min(delta, 1 / 30) * 1000) / durationMs)
   })
   return null
 }

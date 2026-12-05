@@ -88,9 +88,12 @@ export function buildCloud({ width, height, cols, rows }: CloudSpec): THREE.Buff
   geometry.setAttribute('aUv', new THREE.BufferAttribute(uv, 2))
   geometry.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3))
   geometry.setIndex(new THREE.BufferAttribute(index, 1))
-  // The grains leave the element's box by design, so a bounding sphere
-  // fitted to the box would cull the cloud exactly when it is interesting.
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4000)
+  // The bounding sphere stays the one three fits to the grains' home
+  // positions. The grains leave that box in flight, so the mesh turns
+  // culling off instead (frustumCulled={false}). Surface.Mesh reads the
+  // sphere as the content's on-screen size to pick a raster density, and a
+  // 4,000 px sphere picked the top tier: a 1,080 px store for a 180 px
+  // figure at DPR 1, which the landed figure was drawn from (2026-12-05).
   return geometry
 }
 

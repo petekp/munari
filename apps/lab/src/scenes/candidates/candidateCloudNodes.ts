@@ -33,7 +33,7 @@ import {
 } from 'three/tsl'
 import { type SurfaceNodes } from '@petepetrash/munari'
 import { dissolveTuning } from './candidateTuning'
-import { PI, candidateMaterial, sampleAt, fadedAfterEncode } from './candidateShadingNodes'
+import { PI, candidateMaterial, sampleAt, texelCount, fadedAfterEncode } from './candidateShadingNodes'
 
 // ── 4. the pixel cloud ───────────────────────────────────────────────────
 //
@@ -151,7 +151,14 @@ export function createCloudMaterial(surface: SurfaceNodes, grain: number, pitchU
     const mosaic = floor(fullUv.div(cell)).add(0.5).mul(cell)
     const clamped = clamp(mosaic, pitch.mul(0.5), vec2(1).sub(pitch.mul(0.5)))
     const sharp = float(1).sub(smoothstep(0, 0.03, reach))
-    const c = sampleAt(surface.map, mix(clamped, fullUv, sharp)).toVar()
+    // At rest the store matches the device grid, so the texel under this
+    // fragment is the one to show. The interpolated uv lands a hair off the
+    // texel centre, and the filter mixed in a neighbour: the landed stroke
+    // differed from its page copy by one level on 2 px (gate:handoff-fidelity,
+    // 2026-12-05).
+    const texels = texelCount(surface.map)
+    const texelUv = floor(fullUv.mul(texels)).add(0.5).div(texels)
+    const c = sampleAt(surface.map, mix(clamped, texelUv, sharp)).toVar()
     Discard(c.a.lessThan(0.02))
 
     // Each cloud carries its colour toward the OTHER tile's as it crosses,

@@ -48,7 +48,7 @@
 
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node, type TextureNode } from 'three/webgpu'
-import { sRGBTransferOETF, vec3, vec4 } from 'three/tsl'
+import { int, sRGBTransferOETF, vec2, vec3, vec4 } from 'three/tsl'
 import { encodedOutput } from '@petepetrash/munari'
 
 /** Light direction shared by every candidate, so one hand lit them all. */
@@ -69,6 +69,10 @@ export function candidateMaterial(options: { depthWrite?: boolean; side?: THREE.
 
 // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
 export const sampleAt = (map: TextureNode, at: Node<'vec2'>) => map.sample(at) as Node<'vec4'>
+
+// SAFETY: a 2D texture's level size is a uvec2 (WGSL textureDimensions);
+// Three's types return a bare Node.
+export const texelCount = (map: TextureNode) => vec2(map.size(int(0)) as Node<'uvec2'>)
 
 // A fade applied after the sRGB encode, so it scales the canvas-space vec4
 // rather than the linear one.

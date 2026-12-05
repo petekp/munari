@@ -403,13 +403,21 @@
   gap: 128px;
 }
 
+/* Both frames paint inside the slot's 180px box. The figure's capture is
+ * that box, so a frame outside it stayed on the page when the figure lifted
+ * (a 724 px ring at the dissolve's lift, 2026-12-05); the empty slot's frame
+ * belongs to the empty state, which shares the figure's grid cell and comes
+ * first in it, so the figure on the page and the cloud in the scene both
+ * paint over it. It is not positioned: positioned page content paints over
+ * the scene canvas. */
 .cand-slot {
+  display: grid;
   width: 180px;
   height: 180px;
 }
 
-.cand-slot[data-empty] {
-  outline: 1px dashed var(--rule);
+.cand-slot > * {
+  grid-area: 1 / 1;
 }
 
 .cand-slot__hit {
@@ -417,10 +425,10 @@
 }
 
 .cand-slot__empty {
+  outline: 1px dashed var(--rule);
+  outline-offset: -1px;
   display: grid;
   place-items: center;
-  width: 100%;
-  height: 100%;
   color: var(--ink-faint);
   font: 600 11px/1 var(--label);
   letter-spacing: 0.14em;
@@ -436,6 +444,7 @@
   gap: 12px;
   background: var(--bench-hi);
   outline: 1px solid var(--bench-lo);
+  outline-offset: -1px;
   padding: 18px;
 }
 

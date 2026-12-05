@@ -125,14 +125,19 @@ function rippleField(p: Node<'vec2'>, field: RippleField): Node<'vec3'> {
     for (let i = 0; i < RIPPLE_MAX_WAVES; i++) {
       If(field.count.greaterThan(i), () => {
         const origin = field.originNode.element(i)
-        const t = clamp(field.timeNode.element(i), 1e-4, 1).toVar()
+        const time = field.timeNode.element(i)
+        const t = clamp(time, 1e-4, 1).toVar()
         const d = distance(p, origin).toVar()
         const far = clamp(d.div(span), 0, 1).toVar()
 
         // Up fast — the 0.7 power puts the peak around a third of the run,
         // where a finger's own press peaks — then out through the settle
-        // window, value and velocity both zero at t = 1.
-        const env = sin(pow(t, 0.7).mul(PI)).mul(float(1).sub(smoothstep(field.settle, 1, t))).toVar()
+        // window, value and velocity both zero at t = 1. Zero at t = 0 too:
+        // the clamped t left the sheet lifted by a fraction of a pixel in the
+        // scene's first frame, 1,118 px off the page at DPR 1
+        // (gate:handoff-fidelity, 2026-12-05).
+        const rising = sin(pow(t, 0.7).mul(PI)).mul(float(1).sub(smoothstep(field.settle, 1, t)))
+        const env = time.greaterThan(0).select(rising, float(0)).toVar()
 
         // Pinned at the finger: both terms carry the far-field weight, so
         // the pressed point never moves and the free corners do the flapping.

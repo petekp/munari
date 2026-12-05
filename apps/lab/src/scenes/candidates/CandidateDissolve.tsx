@@ -196,6 +196,10 @@ export function CandidateDissolve() {
       <div className="cand-slots">
         {(['left', 'right'] as const).map((side) => {
           const holds = slot === side
+          // Empty from the moment the figure leaves until it lands. The empty
+          // state paints under the figure and the cloud, which cover it at
+          // both ends of the flight, so it never shows at a handoff.
+          const showsFigure = holds && !flying
           const isOrigin = transitionFrom.current === side
           const box = boxes[side]
           const card = cards[side]
@@ -208,16 +212,16 @@ export function CandidateDissolve() {
                 holders.current[side] = el
               }}
               className="cand-slot"
-              data-empty={(!holds && !flying) || undefined}
             >
+              {!showsFigure && <div className="cand-slot__empty">drop</div>}
               <Surface.HTML part={side} hidden={!holds} size={[CARD_W, CARD_H]}>
                     <div
                       className="cand-slot__hit"
-                      onClick={holds && !flying ? send : undefined}
-                      role={holds && !flying ? 'button' : undefined}
-                      tabIndex={holds && !flying ? 0 : undefined}
+                      onClick={showsFigure ? send : undefined}
+                      role={showsFigure ? 'button' : undefined}
+                      tabIndex={showsFigure ? 0 : undefined}
                       onKeyDown={(e) => {
-                        if (holds && !flying && (e.key === 'Enter' || e.key === ' ')) send()
+                        if (showsFigure && (e.key === 'Enter' || e.key === ' ')) send()
                       }}
                     >
                       {card}
@@ -248,7 +252,6 @@ export function CandidateDissolve() {
                       )}
                     </Surface.Mesh>
                   )}
-              {!holds && !flying && <div className="cand-slot__empty">drop</div>}
             </div>
           )
         })}

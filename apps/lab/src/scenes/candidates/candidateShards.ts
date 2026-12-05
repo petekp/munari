@@ -86,8 +86,9 @@ export function buildShards({ width, height, cols, rows }: ShardSpec): THREE.Buf
   geometry.setAttribute('aCenter', new THREE.BufferAttribute(center, 3))
   geometry.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4))
   geometry.setIndex(new THREE.BufferAttribute(index, 1))
-  // Shards leave the row's box immediately, so a fitted sphere would cull
-  // the break exactly when it starts.
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3000)
+  // The bounding sphere stays the one three fits to the row. Shards leave
+  // that box at once, so the mesh turns culling off (frustumCulled={false});
+  // a larger sphere would only tell Surface.Mesh the row is bigger on screen
+  // than it is, and raster it at the top density (candidateCloud.ts).
   return geometry
 }
