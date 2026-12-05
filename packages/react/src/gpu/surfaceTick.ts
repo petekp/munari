@@ -75,7 +75,6 @@ interface SurfaceTick<T> {
   readonly poseRef: { current: SurfacePose }
   readonly worldMat: Mat4
   readonly invWorldMat: Mat4
-  readonly deformedRef: { current: boolean }
   readonly engine: GpuEngine
   readonly internal: HostInternal
   readonly syncDomHold: () => void
@@ -115,7 +114,6 @@ function updateSurfacePose<TUniforms>(
   const initial = placement === 'match-dom' ? basePose : tick.poseRef.current
   if (placement === 'match-dom') tick.poseRef.current = basePose
   let authored: SurfacePose | undefined
-  let deformedThisFrame = false
 
   const progress = crossing.ramp
   const easedProgress = crossingProgress(progress)
@@ -142,17 +140,13 @@ function updateSurfacePose<TUniforms>(
       tick.poseRef.current = p
     },
     snapPose: (x, y, mag) => snapSurfacePose(x, y, size, viewport, source, mag),
-    deform: (place) => {
-      deformedThisFrame = true
-      tick.engine.deformGpuGeometry(geo, size, place)
-    },
+    deform: (place) => tick.engine.deformGpuGeometry(geo, size, place),
     setExtraAttribute: (slot, data) => geo.setExtraAttribute(slot, data),
     setUniforms: (values) => {
       if (isManifestMaterial<TUniforms>(mat)) mat.setUniforms(values)
     },
     setCustomUniforms: (data) => mat.writeCustomUniforms(data),
   })
-  tick.deformedRef.current = deformedThisFrame || Boolean(mat.deformsVertices)
   tick.setFrameClaim(keepGoing === true)
   return applyPixelSnap(authored ?? initial, pixelSnap, size, viewport, source)
 }

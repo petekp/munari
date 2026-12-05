@@ -42,6 +42,7 @@ function makeTestSurface(
     indexBuffer: stubBuf,
     extraBuffers: new Map(),
     bounds: { minX: -50, minY: -50, minZ: 0, maxX: 50, maxY: 50, maxZ: 0 },
+    deformed: false,
     updatePositions() {},
     setExtraAttribute() {},
     dispose() {},

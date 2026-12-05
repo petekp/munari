@@ -236,11 +236,17 @@ export interface GpuGeometry {
   readonly indexBuffer: GPUBuffer
   readonly extraBuffers: Map<number, GPUBuffer>
   bounds: Aabb
-  deformed?: boolean
+  /** True while the positions differ from the flat plane the geometry was built as. */
+  deformed: boolean
   updatePositions(): void
   setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>): void
   dispose(): void
 }
+
+// A thousandth of a CSS pixel: far below a visible offset or a pointer hit
+// error, and above the float32 rounding between a built plane and a deform()
+// that places every vertex back at rest (under 3e-4 px on a 4000 px Surface).
+const FLAT_TOLERANCE_PX = 1e-3
 
 function buildPlaneArrays(
   width: number,
@@ -325,6 +331,7 @@ export function createPlaneGeometry(
   device.queue.writeBuffer(indexBuffer, 0, indices)
 
   const extraBuffers = new Map<number, GPUBuffer>()
+  const flat = positions.slice()
   const geo: GpuGeometry = {
     positions,
     uvs,
@@ -336,10 +343,11 @@ export function createPlaneGeometry(
     indexBuffer,
     extraBuffers,
     bounds: computeAabb(positions),
+    deformed: false,
     updatePositions() {
       device.queue.writeBuffer(posBuffer, 0, positions)
       geo.bounds = computeAabb(positions)
-      geo.deformed = true
+      geo.deformed = positions.some((p, i) => Math.abs(p - (flat[i] ?? 0)) > FLAT_TOLERANCE_PX)
     },
     setExtraAttribute(slot, data) {
       let buf = extraBuffers.get(slot)

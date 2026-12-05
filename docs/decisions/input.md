@@ -20,7 +20,7 @@ Native route eligibility uses the same winner. Chrome can aim the first press at
 
 ## #35 — Bend a Surface by moving vertices, never in the vertex shader
 
-The supported way to bend a presented Surface is `deformSurfaceGeometry(geometry, [w, h], place)`, called from the consumer's frame loop. `place` maps content pixels (origin top-left, y down) to positions. The helper moves vertices and owns the uv-to-content flip, the upload flag and the bounding-sphere reset. An identity `place` restores the flat plane. Extra per-vertex outputs write through the callback's index argument.
+The supported way to bend a presented Surface is `deformSurfaceGeometry(geometry, [w, h], place)`, called from the consumer's frame loop. `place` maps content pixels (origin top-left, y down) to positions. The helper moves vertices and owns the uv-to-content flip, the upload flag and the bounding-sphere reset. An identity `place` restores the flat plane. Extra per-vertex outputs write through the callback's index argument. On `/gpu`, `ctx.deform(place)` moves the vertices the same way. Each upload records whether any position differs from the flat plane by more than a thousandth of a pixel. The native route, the drawn normals and the shadows read that record, so a bend held without new `deform()` calls stays deformed.
 
 Deforming in a vertex shader is unsupported. Three still raycasts the flat plane, so every relayed event lands off by the displacement: 60 px against 44 px rows at the fisheye scene's lens rim.
 

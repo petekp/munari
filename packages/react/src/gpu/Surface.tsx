@@ -91,7 +91,6 @@ export function Surface<TUniforms = Record<string, never>>({
   const worldMatRef = useRef<Mat4>(mat4Identity())
   const invWorldMatRef = useRef<Mat4>(mat4Identity())
   const poseRef = useRef<SurfacePose>({ x: 0, y: 0, z: 0 })
-  const deformedRef = useRef(false)
   const holdStateRef = useRef<SurfaceHoldState | null>(null)
   holdStateRef.current ??= createSurfaceHoldState()
   const cleanupRef = useRef<(() => void) | null>(null)
@@ -236,7 +235,7 @@ export function Surface<TUniforms = Record<string, never>>({
       pointerEvents: () => propsRef.current.pointerEvents,
       pointerRoute: () => propsRef.current.pointerRoute,
       exclusive: () => propsRef.current.exclusive,
-      deformed: () => deformedRef.current || Boolean(g.materialSlot?.material.deformsVertices),
+      deformed: () => Boolean(g.geo?.deformed || g.materialSlot?.material.deformsVertices),
       hears: () => crossingDraws(crossingRef.current.phase).gl && !pageHeldRef.current,
       observesKeyLight: () => captureEngineRef.current?.observesKeyLight(g, propsRef.current) ?? true,
       element: () => propsRef.current.liveRoot ?? cr,
@@ -270,7 +269,7 @@ export function Surface<TUniforms = Record<string, never>>({
           frame, preReadRect, source: src, state: g, props: propsRef.current, lighting: host.lighting, askRead: askReadRef.current,
           acquiredEpoch, surfaceId, inSceneRef, mountedRef, crossingRef, pageHeldRef, identityRef,
           readinessRef, presentedRef, poseRef, worldMat: worldMatRef.current, invWorldMat: invWorldMatRef.current,
-          deformedRef, engine, internal, syncDomHold: syncDomHoldRef.current,
+          engine, internal, syncDomHold: syncDomHoldRef.current,
           reconcileWorkClaim, setFrameClaim, teardownResources,
         })
       },

@@ -476,7 +476,7 @@ export async function createGpuRenderer(
         if (item.material.usesDynamicFrameOffset) {
           frameRing.write(
             i, item.mvp, item.modelWorld, item.size, item.radii, frameCtx,
-            item.uvRect ?? DEFAULT_UV_RECT, item.geometry.deformed === true,
+            item.uvRect ?? DEFAULT_UV_RECT, item.geometry.deformed,
           )
         } else {
           item.material.updateFrameUniforms(item.mvp, item.modelWorld, item.size, item.radii)
