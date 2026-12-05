@@ -12,116 +12,10 @@ what to do about them.
 
 ## Which engine, and what it adds
 
-Munari has two capture engines. Most of this page applies to both — a
-content root still sizes itself, twins still carry hover and active state,
-the mutation economy is still the mutation economy, and the rules below on
-the content root's own opacity and transform hold either way. What differs:
-
-| | HTML-in-canvas | snapDOM |
-|---|---|---|
-| Content that changes on its own — an animation loop, a ticker, a clock, video frames, async prop updates | requires `live` ([decisions #64](decisions.md)); with `live`, captured every compositor paint | not followed, `live` or not ([decisions #64](decisions.md)); call `useSurfaceRefresh()` when a change must show |
-| Decorative motion inside the subtree | paused in the scene unless `live` ([decisions #66](decisions.md)) | **frozen**: paused in the scene, `live` or not, and captured at its first frame unless it is a transition ([platform #22](platform.md)) |
-| Caret and text selection | painted by the browser | not painted — the texture shows neither |
-| `pointerRoute="auto"` | native: the browser hit-tests the real element through the pose | relay: pointer state arrives as twins |
-| `mask-image` in the subtree ([below](#no-mask-image-anywhere-in-a-drawn-subtree)) | blacks out the capture | not measured — write as if the same rule applies |
-| Block placement | exact | within ~2px on a rare subtree ([platform #26](platform.md)) |
-| Pixel match with the same DOM | byte-identical | close, not exact: laid-out lengths snap to whole CSS pixels, so a fractional border loses weight and a rule on a half pixel lands one off ([platform #28](platform.md)) |
-| Sharpness while a Surface moves | re-captured every frame | the last capture, resampled, until the box settles ([platform #27](platform.md)) |
-| Handing off where `Element.moveBefore` is missing (Safari) | n/a — Chrome has it | works; a running CSS animation restarts at the crossing ([platform #29](platform.md)) |
-
-Everything else matches. A form field's `::after` and `::placeholder` are
-absent from a snapDOM clone upstream ([platform #24](platform.md)) and Munari
-puts them back, so an `appearance: none` checkbox keeps its tick and a
-placeholder keeps its `text-transform` and tracking. The one rule that shim
-cannot follow: **a field's `::before`/`::after` has to be absolutely
-positioned.** A pseudo-element cannot be measured, so its box is only
-recoverable from `left`/`top` against the field's padding box; a statically
-positioned one is skipped and the library says so once in the console.
-
-The first row is the one to decide per Surface. snapDOM pays tens of
-milliseconds of main thread for every capture, so it follows only what it can
-afford by default: the user's own input on the content and the DOM changes that
-answer it within 150 ms (a field re-rendering as it is typed in, a menu opening
-on a click, a thumb following a drag), a layout resize, a webfont or image
-landing, a transition or animation reaching its ends, and an explicit
-`repaint()`. A change the content makes on its own — a bouncing element, a
-clock, a feed, a canvas redrawn from a video — is not followed, and the texture
-shows it as it was at the last capture. So is a change the app makes from
-outside the Surface, which the source cannot tell from an animation: new props,
-a store update, data that arrives after mount, a tweak panel or keyboard
-shortcut elsewhere on the page writing into the content. Declare `live` on the `Surface`,
-`Surface.HTML`, `SceneSurface` or `SceneSurface.HTML` whose content does that
-and the scene must show it moving ([decisions #64](decisions.md)). HTML-in-canvas
-then accepts every compositor paint. snapDOM ignores `live`, because each of its
-captures is a full raster. A live Surface there holds still in the scene like any
-other, and `useFreezeSurface()` turns true so your own clocks can stop with it.
-Write once for both engines: add `live` where motion inside a Surface is the
-point, and call `useSurfaceRefresh()` where an outside update must reach the
-scene on snapDOM too.
-
-The frozen-motion row is the one that will surprise you. An infinite keyframe
-animation inside a snapDOM Surface signals `animationstart` once and nothing
-after, so the capture holds one frame of it forever, `live` or not. A CSS
-*transition* signals at both ends and lands its end state, which is why a
-transition lands its end state on both engines. Anything else that has to keep
-moving needs `live` on HTML-in-canvas. On snapDOM only `repaint()` on your own
-schedule moves it, and each capture costs a full raster.
-
-The pixel-match row is the one to weigh before choosing snapDOM for content
-that sits beside its own DOM, and it is the one row you can author around.
-
-snapDOM gets your DOM into a canvas by serializing it to an SVG and loading
-that SVG as an image — the only route a library has. Chrome lays out an SVG
-image in an isolated document pinned to dpr 1, so at dpr 2 every half pixel
-the page resolves is quantized away before anything is drawn. Raising the
-output resolution does not help: the snap has already happened. Glyph runs
-still land on the same texels and text is the right size and shape; what
-moves is anything whose own box falls on a half pixel. **A `1.5px` border
-draws at `1px`** — a third of its weight gone. Beside the same DOM that reads
-as a stroke thinning as a Surface crosses.
-
-Only **laid-out** lengths are affected, and the split is worth knowing,
-because most fractional CSS is fine. Measured at dpr 2 through the image path:
-
-| you wrote | Chromium | Firefox | WebKit |
-|---|---|---|---|
-| `font-size`, `letter-spacing`, `line-height` — any fraction | exact | exact | exact |
-| SVG `stroke-width` — any fraction | exact | exact | exact |
-| `opacity`, and colors with alpha | exact | exact | exact |
-| `border-width: 1.5px` | **1px** | **1px** | **1px** |
-| `padding`, `height`, `top` at `.5` | **rounds up** | exact | **rounds up** |
-| `height: 0.25px` | **1px** | 0.5px | **drawn as nothing** |
-
-Type keeps its fractions everywhere, so a `12.5px` font size or a `0.16em`
-tracking needs no thought. What rounds is geometry: a border, a padding, a
-box's own size or offset.
-
-So the rule is not "avoid half pixels" — it is:
-
-- **Express sub-pixel WEIGHT as alpha on a whole-pixel box, never as a
-  fractional length.** `height: 1px; opacity: 0.25` deposits exactly the ink
-  `height: 0.25px` does and every engine agrees, where the fractional height
-  rounds up in two engines and vanishes in the third. The same trick covers
-  borders: `2px` at 75% alpha is the ink of `1.5px`, portably.
-- **Draw a fractional stroke in SVG if you want it as geometry.** `stroke-width`
-  is resolution-independent and survives untouched.
-- Otherwise **give laid-out lengths whole pixels.**
-
-A fractional POSITION that falls out of layout on its own — a row that lands on
-a half pixel because of what is above it — has no lever, and does not need one:
-it moves a hairline by a single device pixel and is not visible beside the page.
-
-None of this constrains HTML-in-canvas, which never goes through an image and
-reproduces fractional lengths exactly. Content that crosses in motion, or is
-never shown beside the original, will not show any of this either.
-
-The sharpness row needs no special markup. A moving Surface's texture drifts
-within the density band `storeForBox` allows, and the settled frame is captured
-at target density; re-capturing every intermediate step on snapDOM would drop frames.
-
-`useSurfaceStatus().engine` names the engine a Surface is using, so a
-component that must adapt can ask rather than guess. It is `null` when no
-engine can run, and `reason` then says what to enable.
+The two capture engines differ in what changes they follow, what they paint
+and how exactly they match the page.
+[Capture engines](capture-engines.md#which-engine-and-what-it-adds) lists each
+difference and what it asks of your content.
 
 ## The content root declares its own pixel size
 
@@ -152,6 +46,27 @@ below), so for whole-panel motion prefer moving the mesh.
 
 `platform.md` items 4 and 20 distinguish compositor animation from static
 opacity and transform restyles.
+
+## The content root paints only inside its border box
+
+A capture holds the drawn root's border box and nothing outside it
+([platform #9](platform.md)). No material draws ink outside the box either.
+Surface.Mesh draws no outer box-shadow, and `/gpu` draws one only as the cast
+shadow its `shadow` prop asks for. So an outline or an outer shadow on the
+root shows on the page and is missing in the scene, and every handoff shows
+the difference.
+
+- Inset a root outline: `outline: 1px solid …; outline-offset: -1px`. In
+  development the library warns once for each root whose outline paints
+  outside its box.
+- Give a Surface.Mesh root no outer `box-shadow`. On `/gpu`, ask for a cast
+  shadow with the `shadow` prop.
+- Descendants may carry either, as long as the ink stays inside the root's
+  box.
+
+This rule holds until the library draws outer chrome itself
+([decision #90](decisions/chrome.md#90)). The
+[outer chrome proposal](outer-chrome-proposal.md) plans that work.
 
 ## Motion in the content is frozen for you
 

@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #90, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #91, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -11,6 +11,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Project, packaging and tests | [decisions/project.md](decisions/project.md) |
 | Capture and paint | [decisions/capture.md](decisions/capture.md) |
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
+| Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
@@ -109,3 +110,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="87"></a>[#87](decisions/surface.md#87) | A SurfaceCanvas draws only when something asks for a frame |
 | <a id="88"></a>[#88](decisions/surface.md#88) | Ambient motion rests after a pause without input |
 | <a id="89"></a>[#89](decisions/handoff.md#89) | The page paints a held Surface's text the way its copy does |
+| <a id="90"></a>[#90](decisions/chrome.md#90) | A Surface root paints only inside its border box |

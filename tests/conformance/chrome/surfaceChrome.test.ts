@@ -9,7 +9,7 @@
 // through the pure `resolveRadii` (happy-dom has no layout engine); the walk
 // is tested for chain-following and branch-stopping, with the shadow read
 // from inline styles.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   chromeEquals,
   measureSurfaceChrome,
@@ -143,6 +143,29 @@ describe('measureSurfaceChrome', () => {
     const chrome = measureSurfaceChrome(root)
     expect(chrome.shadow).toEqual([])
     root.remove()
+  })
+
+  it('warns once when the root outline paints outside its box, and not for an inset one', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const outlined = (offset: string) => {
+      const element = document.createElement('div')
+      element.style.outlineStyle = 'solid'
+      element.style.outlineWidth = '1px'
+      element.style.outlineOffset = offset
+      return element
+    }
+    const outset = outlined('0px')
+    const inset = outlined('-1px')
+    document.body.append(outset, inset)
+    measureSurfaceChrome(inset)
+    expect(warn).not.toHaveBeenCalled()
+    measureSurfaceChrome(outset)
+    measureSurfaceChrome(outset)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[1]).toBe(outset)
+    warn.mockRestore()
+    outset.remove()
+    inset.remove()
   })
 })
 

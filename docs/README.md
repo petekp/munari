@@ -12,6 +12,7 @@ output. Preserve both distinctions when resolving a conflict.
 | Choose what `quality` levels trade | [Quality levels](quality/README.md) | Measured costs, the accepted proposal, and the build's measurements; built as [decision #83](decisions/capture.md#83) |
 | Set up and use the package | [Root README](../README.md), public entry types | Current usage |
 | Choose a capture engine or enable snapDOM | [Capture engines](capture-engines.md) | Current usage |
+| Draw a Surface root's outline and outer box-shadow in the scene | [Outer chrome proposal](outer-chrome-proposal.md) | Proposed, unbuilt; [decision #90](decisions/chrome.md#90) is the interim rule |
 | Add custom scene content, materials and prewarming | [Custom scene content](scene-content.md) | Current usage |
 | Draw Surfaces through a custom compositor | [Custom compositor output](compositor-output.md) | Current usage |
 | Put HTML in a scene with no page slot | [HTML that belongs in a scene](scene-surface.md) | Current usage |

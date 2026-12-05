@@ -14,7 +14,8 @@
 //
 //   - `measureSurfaceChrome` reads computed border-radius and box-shadow off
 //     the drawn subtree (walking a single-child chain, because a mounted
-//     component's own root sits some containers deep).
+//     component's own root sits some containers deep). In development it
+//     also warns once when the root's outline paints outside its box.
 //   - A consumer re-measures on the compositor's own paint signal, so a style
 //     change reaches the mask on the frame its pixels change, and an idle
 //     surface never measures at all (`chromeEquals` is what lets it drop a
@@ -231,12 +232,13 @@ function readRadii(el: HTMLElement): [number, number, number, number] {
  * the house pattern, where the content root declares the surface's own size.
  */
 export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
+  if (process.env.NODE_ENV !== 'production') warnOutlineOutside(root)
   let radii: [number, number, number, number] | null = null
   let shadow: SurfaceShadowLayer[] | null = null
   let el: HTMLElement | null = root
   for (let depth = 0; el && depth < 5; depth++) {
     const r = readRadii(el)
-    if (!radii && (r[0] || r[1] || r[2] || r[3])) radii = r
+    if (!radii && r.some(Boolean)) radii = r
     if (!shadow) {
       const bs = getComputedStyle(el).boxShadow
       if (bs && bs !== 'none') {
@@ -250,6 +252,27 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
   }
   if (!radii && !shadow) return EMPTY_CHROME
   return { radii: radii ?? [0, 0, 0, 0], shadow: shadow ?? [] }
+}
+
+// A root's outline outside its border box is cut from the capture (platform.md
+// #9) and drawn by no material, so the page shows a ring the scene does not
+// (decisions.md #90). The candidates figure's 1px outline failed the dissolve
+// landing in gate:handoff-fidelity until it was inset (2026-12-05). Only the
+// literal `process.env.NODE_ENV` guard above lets a production bundle drop
+// this check, so it adds no bytes there.
+const outlineWarned = new WeakSet<HTMLElement>()
+
+function warnOutlineOutside(root: HTMLElement): void {
+  if (outlineWarned.has(root)) return
+  const style = getComputedStyle(root)
+  if (style.outlineStyle === 'none') return
+  const outside = (Number.parseFloat(style.outlineWidth) || 0) + (Number.parseFloat(style.outlineOffset) || 0)
+  if (!(outside > 0)) return
+  outlineWarned.add(root)
+  console.warn(
+    `[munari] A Surface root's outline paints ${outside}px outside its border box, where neither capture engine nor any material draws it. Inset it with outline-offset: -${style.outlineWidth}. See docs/authoring.md and decisions.md #90.`,
+    root,
+  )
 }
 
 /** Value equality on radii + shadow layers — the "did anything change" gate a paintCount-keyed re-measure needs to drop a no-op update. */

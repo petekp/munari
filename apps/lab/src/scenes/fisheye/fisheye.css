@@ -52,6 +52,7 @@
   flex-direction: column;
   background: var(--bench-hi);
   outline: 1px solid var(--bench-lo);
+  outline-offset: -1px;
   border-radius: 10px;
   overflow: hidden;
 }

@@ -263,9 +263,8 @@ const rasterize = async (
     clip: options.clip,
     invalidate: options.invalidate,
     // The capture is the element's own box. Root shadows and outlines are
-    // stripped by default, which is what keeps the raster the same size as
-    // the box the texture is stretched over; a Surface's chrome is measured
-    // separately and drawn by the material (`measureSurfaceChrome`).
+    // stripped by default, which keeps the raster the size of the box the
+    // texture is stretched over. No material draws them (decisions.md #90).
     outerShadows: false,
     // Mount the clone once and pin every box that disagrees with the live
     // DOM. Without it snapDOM warns `reconcile-risk` on any subtree holding
