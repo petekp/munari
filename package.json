@@ -51,6 +51,7 @@
     "gate:lab-interactions": "node instruments/lab-interactions/run.mjs",
     "gate:lifting-pointer": "node instruments/lifting-pointer/run.mjs",
     "gate:native-pointer": "node instruments/native-pointer/run.mjs",
+    "probe:native-cursor": "node instruments/native-cursor/run.mjs",
     "gate:chrome-over-canvas": "node instruments/chrome-over-canvas/run.mjs",
     "gate:knobs-resize": "node instruments/knobs-resize/run.mjs",
     "probe:knobs-hz": "node instruments/knobs-hz/run.mjs",

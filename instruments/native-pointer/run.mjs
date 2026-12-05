@@ -17,7 +17,7 @@
 // reaches the button once, through the relay, and the rig rides again
 // (decisions.md #78).
 //
-// OS cursor appearance is not measured here. Use HEADED=1 to inspect it.
+// OS cursor appearance is measured by probe:native-cursor, not here.
 // Click receipts establish which control received input.
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -312,8 +312,7 @@ try {
   console.log(`typed:     ${JSON.stringify(typed)}`)
   console.log(`round trip: ${JSON.stringify({ returnedValue, reenteredValue })}`)
   console.log(
-    `\nThe OS cursor is unmeasured (decisions.md #39). ` +
-      `Run HEADED=1 and hover the target to inspect it.`,
+    '\nThe OS cursor is not measured here; run probe:native-cursor.',
   )
 
   if (pageProblems.length) {

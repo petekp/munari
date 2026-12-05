@@ -38,9 +38,7 @@ The input is controlled above the Surface. After typing through the native
 canvas route, the gate returns to the page, verifies the value, edits it there,
 and re-enters the canvas. The same retained element must contain the edited value.
 
-What it deliberately does not judge: the OS cursor. Whether Chrome
-applies an unpainted canvas child's `cursor` is #39's open question and
-no API reads the pointer's actual glyph, so the gate prints where the
-hit-test landed and the answer needs `HEADED=1` and an eye on the
-target. The pose-hold paint economy (0 paints/frame, platform.md #21)
+What it deliberately does not judge: the OS cursor. `probe:native-cursor`
+measures that on this page.
+The pose-hold paint economy (0 paints/frame, platform.md #21)
 is pinned by the cover-clip spike and not re-measured here.

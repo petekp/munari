@@ -126,6 +126,15 @@ Local gate: the native pointer route and the scene meshes that park it
 (decisions.md #39, #78). `npm run gate:native-pointer`. Its
 [guide](native-pointer/README.md) lists the clauses and what it does not judge.
 
+## native-cursor
+
+Local probe: whether Chrome applies the CSS `cursor` of content the native
+pointer route lifted (decisions.md #39). `npm run probe:native-cursor`;
+`FAULT=1` forces the button's cursor to `default` and must fail. It counts
+Chrome's `SetCursor` messages in a trace, so it reads the applied cursor
+without a headed window. The opening comment in
+[run.mjs](native-cursor/run.mjs) explains the method.
+
 ## review-notes-occlusion
 
 Local probe: a teapot's spout keeps real clicks off the note behind it, on both
