@@ -5,6 +5,7 @@ import { crossingDraws, holdMotion, matchMotion, releaseMotion, type CrossingPha
 import { applyCopyScrolls, cloneVisualSnapshot, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
 import { updatePageVisibility, writeCaptureBodyColor } from './surfaceDom'
+import { mirrorSelectionOnCopy } from './surfaceSelectionCopy'
 import type { SurfaceGpuState, SurfaceHoldState } from './surfaceResources'
 
 export interface PointerLifecycleBridge {
@@ -99,6 +100,7 @@ function installLiftingSnapshot(
   captureRoot.replaceChildren(snap.node)
   applyCopyScrolls(snap.scrolls)
   matchMotion(liveNode, snap.node)
+  if (!state.video) mirrorSelectionOnCopy(liveNode, snap.node)
   state.captureSnapshot = snap.node
   source?.repaint({ immediate: true })
 }
