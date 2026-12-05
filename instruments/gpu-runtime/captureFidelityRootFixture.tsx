@@ -9,11 +9,15 @@ import { createRoot } from 'react-dom/client'
 import { useFrame } from '@react-three/fiber'
 import { Surface, SurfaceCanvas, useSurfaceHandle, useSurfaceStatus } from '@petepetrash/munari'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
+import '@petepetrash/munari/style.css'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
 
 const params = new URLSearchParams(location.search)
 if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const offsetTop = Number(params.get('top') ?? '0')
+// An inline slot holds the form as a sized box in a line of text.
+const inline = params.get('as') === 'span'
+const inlineCss = '.fidelity-line { font: 15px sans-serif; color: #111; } .fidelity-line .fidelity-form { display: inline-block; vertical-align: top; }'
 const canvasTop = Number(params.get('canvasTop') ?? '0')
 // The root SurfaceCanvas owns its pointer-events style.
 const canvasStyle = canvasTop === 0
@@ -30,7 +34,7 @@ const proof = {
   ready: false,
   presentations,
   request(_inScene: boolean) {},
-  slot: () => document.querySelector('.fidelity-slot'),
+  slot: () => inline ? document.getElementById('form') : document.querySelector('.fidelity-slot'),
   settled: () => !transitioning && performance.now() - lastDrawAt > QUIET_MS,
 }
 Object.assign(window, { captureFidelityProof: proof })
@@ -49,12 +53,13 @@ function CaptureFidelityRootFixture() {
     transitioning = isTransitioning
     if (!isTransitioning && presentation && proof.presentations.at(-1) !== presentation) proof.presentations.push(presentation)
   }, [presentation, isTransitioning])
+  const html = <Surface.HTML as={inline ? 'span' : 'div'} pageClassName="fidelity-slot"><FidelityForm /></Surface.HTML>
   return (
     <>
-      <style>{fidelityCss}</style>
+      <style>{fidelityCss + inlineCss}</style>
       <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>
         <Surface.Root surface={surface} inScene={inScene}>
-          <Surface.HTML pageClassName="fidelity-slot"><FidelityForm /></Surface.HTML>
+          {inline ? <div className="fidelity-line">Text before the form {html} and after it.</div> : html}
         </Surface.Root>
       </div>
       <SurfaceCanvas frameloop="demand" pointerMode="surfaces" softwareRendering="allow" gl={{ alpha: true }}

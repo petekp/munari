@@ -27,6 +27,11 @@
 // Ownership: this module measures and converts. Which box a host is stood
 // on, and when, belongs to the rig's caller.
 
+import type { CSSProperties } from 'react'
+
+/** The marker docked beside the page slot: fixed, so its block is the one a parked host is fixed to. */
+export const HOST_SPACE_MARKER_STYLE: CSSProperties = { all: 'initial', position: 'fixed', left: 0, top: 0, width: 100, height: 100, visibility: 'hidden', pointerEvents: 'none' }
+
 /** The three probes standing in one marker: origin, one x axis, one y axis. */
 type SpaceProbes = readonly [HTMLElement, HTMLElement, HTMLElement]
 const probesByMarker = new WeakMap<HTMLElement, SpaceProbes>()
