@@ -4,7 +4,7 @@ These are dated measurements of the platform under each capture engine.
 Items 1–21, 32, 33, 36 and 37 measure Chrome's HTML-in-canvas capability: the
 library's default capture path uses `drawElementImage`; items 14–16 measure
 `texElementImage2D`, an alternative that Chrome 158 removed. Items 22–31 measure
-snapDOM, the optional second engine. Item 34 measures both engines. Recheck
+snapDOM, the optional second engine. Items 34 and 40 measure both engines. Recheck
 the relevant measurements when changing browser versions or the mechanism that
 depends on them.
 
@@ -22,7 +22,7 @@ topic's file with the next free number, and add it to the list.
 
 ## Files
 
-- [HTML-in-canvas capture](platform/capture.md): items 1–12, 17, 32 and 37, and the baseline conditions of items 1–12.
+- [HTML-in-canvas capture](platform/capture.md): items 1–12, 17, 32, 37 and 40, and the baseline conditions of items 1–12.
 - [`texElementImage2D`](platform/texture-upload.md): items 14–16.
 - [Hit-testing and geometry of canvas children](platform/hit-testing.md): items 18–21, 33 and 36.
 - [snapDOM](platform/snapdom.md): items 22–28 and 34.
@@ -70,3 +70,4 @@ topic's file with the next free number, and add it to the list.
 - [37](platform/capture.md#item-37). Chrome 157 exposes `drawElementImage` with no flag
 - [38](platform/chrome-faults.md#item-38). A clipped DevTools screenshot that captures beyond the viewport fires `loadingdone` for loaded fonts
 - [39](platform/chrome-faults.md#item-39). Emulated device scale places boxes on whole CSS pixels; a real one places them on device pixels
+- [40](platform/capture.md#item-40). A CSS-scaled image can come out one level apart in a capture and on the page

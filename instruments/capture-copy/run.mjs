@@ -26,8 +26,10 @@
 //
 // Measured 2026-12-05 (m2, Chrome 159): the postcard's capture equals the
 // page on both engines (0 px at device scale 1), so the scene adds the gate's
-// level-one differences there; the gallery's snapDOM capture already holds
-// its difference at scale 1 (93,292 px, max delta 57). Genie's quadrato and
+// level-one differences there. The gallery's genie card, natively captured,
+// already holds the gate's residual: 127 px, max delta 1, at scale 1, on the
+// lattice of its CSS-scaled photo's resampling filter (platform.md #40).
+// Genie's quadrato and
 // cerchio captures equal the page at scale 2 (257 and 224 px, max delta 1),
 // while the gate's landing on the desk differs by 19,546 px Δ131 there, so
 // the scene adds that difference.
