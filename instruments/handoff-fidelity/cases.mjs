@@ -49,6 +49,9 @@ const fixtureSteps = [
   },
   {
     name: 'selection',
+    // A snapDOM copy draws no selection highlight (decisions.md #91). The page
+    // frame before the plain step's lift shows the form without one.
+    highlightExcepted: { engines: ['snapdom'], without: 'plain' },
     async prepare(page) {
       await page.evaluate(() => {
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur()

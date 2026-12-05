@@ -21,6 +21,11 @@
 // only (cases.mjs), and a scene that changes its look on purpose at a handoff
 // fails here by design.
 //
+// The gate's Vite server applies a fault's patches; the browser loads with no
+// request interception. Interception stalled the lamp's relief worker on its
+// module imports in 7 of 36 hosted-runner loads, 0 of 12 without it
+// (paired-capture, 2026-12-05).
+//
 // Environment:
 //   STRICT_CAPABILITY=1          html-in-canvas must be available
 //   HANDOFF_FIDELITY_ONLY=<re>   run only the cases whose name matches
@@ -40,7 +45,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'vite'
-import { applySourcePatches, patchesForFile } from '../sourcePatches.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { IncompleteScreencastError } from '../screencastCoverage.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { fixtureCases, sceneCases, settleFrames } from './cases.mjs'
@@ -48,6 +53,7 @@ import { handoffFixturePlugin } from './fixturePlugin.mjs'
 import { planHandoffs } from './handoffPlan.ts'
 import { installHoldMarker } from './holdMarker.ts'
 import { platformRecorder } from './recorders.mjs'
+import { compareFrames } from './compareFrames.mjs'
 import { judgeFault } from './faultVerdict.ts'
 import { listRegressions } from './regressionReport.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
@@ -100,86 +106,6 @@ async function readStrips(page, frames) {
   return readings
 }
 
-async function compareFrames(page, reference, compared, region, excluded) {
-  return page.evaluate(async (reference, compared, region, excluded) => {
-    const decode = async (data) => {
-      const image = new Image()
-      image.src = `data:image/png;base64,${data}`
-      await image.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = image.width
-      canvas.height = image.height
-      const context = canvas.getContext('2d', { willReadFrequently: true })
-      if (!context) throw new Error('No 2D context to read a recorded image')
-      context.drawImage(image, 0, 0)
-      return { canvas, context, width: image.width, height: image.height }
-    }
-    const before = await decode(reference)
-    const scaleX = before.width / innerWidth
-    const scaleY = before.height / innerHeight
-    const box = (rect) => ({
-      left: Math.max(0, Math.floor(rect.left * scaleX)),
-      top: Math.max(0, Math.floor(rect.top * scaleY)),
-      right: Math.min(before.width, Math.ceil(rect.right * scaleX)),
-      bottom: Math.min(before.height, Math.ceil(rect.bottom * scaleY)),
-    })
-    const area = box(region)
-    const width = area.right - area.left
-    const height = area.bottom - area.top
-    if (width <= 0 || height <= 0) throw new Error(`The handoff region ${JSON.stringify(region)} is outside the viewport`)
-    const skip = new Uint8Array(width * height)
-    for (const rect of excluded.map(box)) {
-      for (let y = Math.max(rect.top, area.top); y < Math.min(rect.bottom, area.bottom); y++)
-        for (let x = Math.max(rect.left, area.left); x < Math.min(rect.right, area.right); x++) skip[(y - area.top) * width + (x - area.left)] = 1
-    }
-    const base = before.context.getImageData(area.left, area.top, width, height).data
-    const differs = (pixels, i) => {
-      const o = i * 4
-      return Math.max(Math.abs(base[o] - pixels[o]), Math.abs(base[o + 1] - pixels[o + 1]), Math.abs(base[o + 2] - pixels[o + 2]))
-    }
-    // Reference, compared frame, and the differing pixels in red, side by side.
-    const evidenceSheet = (worst) => {
-      const sheet = document.createElement('canvas')
-      sheet.width = width * 3
-      sheet.height = height
-      const ink = sheet.getContext('2d')
-      if (!ink) throw new Error('No 2D context for the evidence image')
-      ink.drawImage(before.canvas, area.left, area.top, width, height, 0, 0, width, height)
-      ink.drawImage(worst.after.canvas, area.left, area.top, width, height, width, 0, width, height)
-      const mask = ink.createImageData(width, height)
-      for (let i = 0; i < width * height; i++) {
-        const o = i * 4
-        const red = !skip[i] && differs(worst.pixels, i) > 0
-        mask.data[o] = 255
-        mask.data[o + 1] = red ? 0 : 255
-        mask.data[o + 2] = red ? 0 : 255
-        mask.data[o + 3] = 255
-      }
-      ink.putImageData(mask, width * 2, 0)
-      return sheet.toDataURL('image/png').slice('data:image/png;base64,'.length)
-    }
-    const results = []
-    let worst = null
-    for (const data of compared) {
-      const after = await decode(data)
-      const pixels = after.context.getImageData(area.left, area.top, width, height).data
-      let count = 0
-      let maxDelta = 0
-      for (let i = 0; i < width * height; i++) {
-        if (skip[i]) continue
-        const delta = differs(pixels, i)
-        if (delta === 0) continue
-        count++
-        if (delta > maxDelta) maxDelta = delta
-      }
-      results.push({ pixels: count, maxDelta })
-      if (count > 0 && (!worst || count > worst.count)) worst = { count, after, pixels }
-    }
-    const evidence = worst ? evidenceSheet(worst) : null
-    return { results, evidence, area: { ...area, width, height } }
-  }, reference, compared, region, excluded)
-}
-
 // ── one recording ──────────────────────────────────────────────────────────
 
 async function openCase(browser, recorder, kase, engine, base) {
@@ -188,24 +114,6 @@ async function openCase(browser, recorder, kase, engine, base) {
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   page.setDefaultTimeout(WAIT_MS)
-  await page.setRequestInterception(true)
-  page.on('request', async (request) => {
-    const pathname = new URL(request.url()).pathname
-    const servedFile = pathname.startsWith('/@fs/') ? pathname.slice('/@fs'.length) : path.join(ROOT, 'apps', 'lab', pathname)
-    if (!fault || patchesForFile(sourcePatches, servedFile).length === 0) {
-      await request.continue()
-      return
-    }
-    try {
-      const response = await fetch(request.url())
-      assert(response.ok, `${request.url()} answered ${response.status}`)
-      const body = applySourcePatches(sourcePatches, servedFile, await response.text(), { fault })
-      await request.respond({ contentType: 'text/javascript', body })
-    } catch (error) {
-      errors.push(String(error))
-      await request.abort()
-    }
-  })
   await page.goto(kase.url(base, engine), { waitUntil: 'load' })
   if (engine === 'native' && strict) {
     const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
@@ -261,15 +169,33 @@ async function recordCase(browser, recorder, kase, engine, base) {
         const changes = await page.evaluate(() => window.__handoffHoldMarker.changes)
         const readings = await readStrips(page, capture.frames)
         const planned = planHandoffs(readings, changes.length, kase.window ?? WINDOW)
-        const handoffs = []
-        for (const handoff of planned) {
+        const labeled = planned.map((handoff) => {
           const landed = changes.slice(handoff.firstChange - 1, handoff.change)
+          const label = [...new Set(landed.map((_, i) => labels[handoff.firstChange - 1 + i] ?? `change ${handoff.firstChange + i}`))].join(' + ')
+          return { ...handoff, landed, label }
+        })
+        const stepOf = (label) => {
+          const steps = new Set(label.split(' + ').map((part) => part.split(' ')[0]))
+          return steps.size === 1 ? [...steps][0] : null
+        }
+        // The last page frame before the step's first lift.
+        const pageFrameBefore = (stepName) => {
+          const handoff = labeled.find((other) => stepOf(other.label) === stepName && other.direction === 'page-to-scene')
+          if (!handoff) throw new Error(`No ${stepName} lift to take the page frame from; recorded: ${labeled.map((other) => other.label).join('; ')}`)
+          return capture.frames[handoff.reference].data
+        }
+        const handoffs = []
+        for (const { landed, label, ...handoff } of labeled) {
           const regions = landed.map((change) => change.region).filter(Boolean)
           if (regions.length === 0) throw new Error(`Hold change ${handoff.change} has no region`)
           const region = regions.reduce((a, b) => ({ left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) }))
+          const step = kase.steps.find((candidate) => candidate.name === stepOf(label))
+          const exceptsHighlight = step?.highlightExcepted?.engines.includes(engine) ?? false
+          const highlight = exceptsHighlight
+            ? { selected: pageFrameBefore(step.name), unselected: pageFrameBefore(step.highlightExcepted.without) }
+            : null
           const compared = await compareFrames(page, capture.frames[handoff.reference].data,
-            handoff.compared.map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded))
-          const label = [...new Set(landed.map((_, i) => labels[handoff.firstChange - 1 + i] ?? `change ${handoff.firstChange + i}`))].join(' + ')
+            handoff.compared.map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight)
           handoffs.push({ label, direction: handoff.direction, held: landed.at(-1).held, ...compared })
         }
         return handoffs
@@ -286,7 +212,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
 
 // ── the run ────────────────────────────────────────────────────────────────
 
-const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 }, plugins: [handoffFixturePlugin] })
+const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 }, plugins: [handoffFixturePlugin, sourcePatchPlugin('handoff-fidelity', sourcePatches, () => ({ fault }))] })
 await server.listen()
 const base = server.resolvedUrls?.local[0]
 assert(base, 'Vite did not start')
@@ -334,7 +260,8 @@ function report(row) {
     const worst = handoff.results.reduce((best, result, i) => (result.pixels > (best?.pixels ?? -1) ? { ...result, frame: i + 1 } : best), null)
     handoff.worst = worst
     const verdict = worst.pixels === 0 ? 'pass' : 'FAIL'
-    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})`)
+    const excepted = worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''
+    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}`)
     if (handoff.evidence) {
       // Numbered, because a case can repeat a step and its label.
       const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)

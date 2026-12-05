@@ -30,6 +30,12 @@ The layouts put the form at whole pixels, at a top of 0.25 px, at 0.5 px with
 an 18.5 px note, with the canvas starting at 0.5 px, and with a canvas
 461.7 px tall.
 
+On snapDOM, the selection step excepts the highlight a snapDOM copy does not
+draw (decisions.md #91). A differing pixel is excepted only when one frame
+shows the page with the selection and the other the page without it, both
+exactly, so text that moves in the copy still fails. The report counts the
+excepted pixels.
+
 The lab scenes in `cases.mjs` are driven through the control a user presses.
 A scene whose own motion starts at the handoff is judged on its first frame
 only. Scenes that hand off only when the page loads, and scenes that hand off

@@ -111,3 +111,17 @@ A Surface's page slot carries `will-change: transform` in both bindings: `buildS
 The layer also makes the slot a stacking context and the containing block for `position: fixed` descendants. Its memory and frame cost per Surface were not measured. macOS Chrome paints no LCD text, so only Linux can show the fault. `gate:gpu` fails on it under CI's Linux runner: without the layer, 409 of 94,984 px differ on its capture fidelity form (Chrome 158, 2026-12-05).
 
 On Linux the layer's text and the ride's canvas copy can round a channel one step apart where the content is scaled. On the scaled postcard, `gate:paired-capture` measured 2 pixels one step apart between the page and the held frame (CI and a matching container, Chrome 158, 2026-12-05); m2 measured none. Its pixel distance ignores a channel difference of one step. An early commit still changes 754 pixels by more than one step, up to 155.
+
+<a id="91"></a>
+
+## #91 — A snapDOM copy draws no selection highlight
+
+A copy that snapDOM rasterizes shows the selected text without Chrome's selection highlight, on both entries and in both directions of a handoff. snapDOM does not paint `::selection`, and no DOM stand-in matches Chrome's selection paint. Measured 2026-12-05 on an Apple M2 in Chrome 159, with the note paragraph of gate:handoff-fidelity's fixture selected:
+
+- The handoff without the highlight differed by 2,115 px at DPR 1 and 7,972 px at DPR 2, at most 76 levels per channel.
+- A CSS Custom Highlight over the same range paints only the text's content area. Chrome's selection covers the line box, so the stand-in was 199 to 1,496 px off at DPR 1 and 397 to 5,236 px off at DPR 2.
+- A span with `background: Highlight` matched only for Helvetica at `line-height: normal`. For system-ui, Georgia and -apple-system it moved the glyphs, by up to 203 levels.
+
+An approximate highlight would still be a wrong frame, and it would rewrite the DOM on every capture, so the copy draws none. HTML-in-canvas draws the live node and keeps the highlight.
+
+gate:handoff-fidelity excepts exactly this difference. On snapDOM rows of the fixture's selection step, a differing pixel is excepted only when one frame shows the page with the selection and the other the page without it, both exactly. The page frame before the selection step's lift is the first. The page frame before the plain step's lift is the second. Any other change to the copy still fails, such as text that moved.
