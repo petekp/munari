@@ -1,0 +1,91 @@
+// Handoff fixture — one Surface holding a small form, on either entry, at the
+// offsets and sizes the URL sets, so gate:handoff-fidelity can compare each
+// handoff's page and scene frames pixel for pixel.
+//
+// The form holds the content that broke at a handoff before: a field value,
+// a placeholder, a button label, a focus ring, and a paragraph a selection can
+// cover. URL parameters:
+//   entry       gpu | root      which published entry renders the Surface
+//   engine      snapdom         forces snapDOM capture; omitted: html-in-canvas
+//   top         CSS px          the form's vertical offset past 40 px
+//   note        CSS length      the note's line height, so the form's height can be fractional
+//   canvasTop   CSS px          where the fixed canvas starts
+//   canvasHeight CSS px         the canvas's height; omitted: a whole number of px
+
+import { useState, type FunctionComponent, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
+
+type Presentation = 'page' | 'scene' | 'none' | null
+interface EntryParts {
+  Surface: FunctionComponent<{ canvasId: string; inScene: boolean; onPresentationChange: (presentation: Presentation) => void; children: ReactNode }>
+  SurfaceCanvas: FunctionComponent<{ id: string; softwareRendering: 'allow'; frameloop?: 'demand'; pointerMode?: 'surfaces'; style?: object }>
+}
+
+const params = new URLSearchParams(location.search)
+const entry = params.get('entry') ?? 'gpu'
+if (entry !== 'gpu' && entry !== 'root') throw new Error(`Unknown entry ${entry}`)
+if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
+const offsetTop = Number(params.get('top') ?? '0')
+const noteLineHeight = params.get('note') ?? 'normal'
+const canvasTop = Number(params.get('canvasTop') ?? '0')
+const canvasHeight = Number(params.get('canvasHeight') ?? String(Math.floor(innerHeight - canvasTop - 1)))
+const canvasId = 'handoff-fidelity'
+
+const presentations: Presentation[] = []
+const fixture = { presentations, request(_inScene: boolean) {} }
+Object.assign(window, { handoffFixture: fixture })
+
+const css = `
+  body { margin: 0; background: #fff; }
+  .hf-form { width: 340px; padding: 14px 16px; box-sizing: border-box; background: #fff; color: #111; border: 1px solid #d4d4d4; font: 15px sans-serif; }
+  .hf-form label { display: block; margin-bottom: 6px; }
+  .hf-form input { display: block; width: 100%; box-sizing: border-box; height: 32px; margin-bottom: 8px; padding: 0 8px; border: 1px solid #8a8a8a; border-radius: 0; font: inherit; background: #fff; color: #111; caret-color: transparent; outline: none; }
+  .hf-form input::placeholder { color: #767676; }
+  .hf-form input:is(:focus-visible, [data-focus-visible]) { outline: 2px solid #000; outline-offset: 1px; }
+  .hf-form button { font: inherit; padding: 4px 12px; border: 1px solid #8a8a8a; background: #f2f2f2; color: #111; border-radius: 4px; }
+  .hf-form p { margin: 8px 0 0; font-size: 13px; line-height: ${noteLineHeight}; color: #444; }
+  .hf-below { width: 340px; margin: 8px 0 0; font: 13px sans-serif; color: #444; }
+`
+
+function Fixture({ parts }: { parts: EntryParts }) {
+  const [inScene, request] = useState(false)
+  fixture.request = request
+  const { Surface, SurfaceCanvas } = parts
+  return (
+    <>
+      <style>{css}</style>
+      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>
+        <Surface canvasId={canvasId} inScene={inScene} onPresentationChange={presentation => presentations.push(presentation)}>
+          <div className="hf-form" id="form">
+            <label htmlFor="email">Email address</label>
+            <input id="email" type="email" autoComplete="off" defaultValue="ada@example.com" />
+            <input id="name" type="text" autoComplete="off" placeholder="Your name" />
+            <button type="button" id="save">Save changes</button>
+            <p id="note">We send one letter a month, and nothing else.</p>
+          </div>
+        </Surface>
+        <p className="hf-below" id="below">This line sits below the Surface, so a page slot of the wrong height moves it.</p>
+      </div>
+      <div style={{ position: 'fixed', left: 0, top: canvasTop, width: '100vw', height: canvasHeight, pointerEvents: 'none' }}>
+        <SurfaceCanvas id={canvasId} softwareRendering="allow" style={{ position: 'absolute', inset: 0 }} />
+      </div>
+    </>
+  )
+}
+
+type SurfaceProps = Parameters<EntryParts['Surface']>[0]
+type SurfaceCanvasProps = Parameters<EntryParts['SurfaceCanvas']>[0]
+
+async function load(): Promise<EntryParts> {
+  if (entry === 'gpu') {
+    const gpu = await import('@petepetrash/munari/gpu')
+    return { Surface: (props: SurfaceProps) => <gpu.Surface {...props} />, SurfaceCanvas: (props: SurfaceCanvasProps) => <gpu.SurfaceCanvas {...props} /> }
+  }
+  const root = await import('@petepetrash/munari')
+  return { Surface: (props: SurfaceProps) => <root.Surface {...props} />, SurfaceCanvas: (props: SurfaceCanvasProps) => <root.SurfaceCanvas {...props} /> }
+}
+
+const container = document.getElementById('root')
+if (!container) throw new Error('The handoff fixture needs a #root element')
+createRoot(container).render(<Fixture parts={await load()} />)

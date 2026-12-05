@@ -17,6 +17,7 @@ proposed addition to these probes, not a format they all produce today.
 - [Glass effects](glass-effects/README.md)
 - [Shared light across a composed material layout](shared-light-layout/README.md)
 - [Paired capture handoff](paired-capture/README.md)
+- [Handoff fidelity](handoff-fidelity/README.md)
 - [Light and Postcard demos](light/README.md)
 - [Detail issue regressions](surface-textures/README.md)
 - [capture-origin](capture-origin/README.md)

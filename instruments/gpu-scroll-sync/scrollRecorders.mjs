@@ -134,7 +134,7 @@ const beginFrameRecorder = {
 // Puppeteer's newPage cannot ask for BeginFrame control, so the target is
 // created over the protocol and found again by a URL no other target has.
 let beginFrameTargets = 0
-async function openBeginFrameTarget(browser) {
+export async function openBeginFrameTarget(browser) {
   const url = `about:blank#begin-frame-target-${++beginFrameTargets}`
   const session = await browser.target().createCDPSession()
   try {
@@ -153,7 +153,7 @@ async function openBeginFrameTarget(browser) {
 // The page draws no frame, runs no requestAnimationFrame and acknowledges no
 // input until it gets a BeginFrame. Outside a recording the pump sends one each
 // frame interval. A failed BeginFrame ends the pump, and stop() throws it.
-function createFramePump(client) {
+export function createFramePump(client) {
   let loop = null
   let running = false
   const idleFrame = () => client.send('HeadlessExperimental.beginFrame', { interval: FRAME_MS })

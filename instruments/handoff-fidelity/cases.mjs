@@ -1,0 +1,216 @@
+// Handoff-fidelity cases — what the gate drives, and where.
+//
+// A case loads one page and runs steps. Each step may set up page state, then
+// hands the Surface to the scene and back, so it makes exactly two hold
+// changes. run.mjs records them and judges both handoffs.
+
+const settleFrames = (page, count) => page.evaluate((frames) => new Promise((resolve) => {
+  let left = frames
+  const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step))
+  requestAnimationFrame(step)
+}), count)
+
+const fixturePresentation = (page, presentation, timeout) =>
+  page.waitForFunction((want) => window.handoffFixture?.presentations.at(-1) === want, { timeout }, presentation)
+
+const fixtureHandoff = {
+  async toScene(page, timeout) {
+    await page.evaluate(() => window.handoffFixture.request(true))
+    await fixturePresentation(page, 'scene', timeout)
+  },
+  async toPage(page, timeout) {
+    await page.evaluate(() => window.handoffFixture.request(false))
+    await fixturePresentation(page, 'page', timeout)
+  },
+}
+
+// Longer than the scene copy's settle after a resize (capture-fidelity, 2026-12).
+const RESIZE_SETTLE_FRAMES = 90
+
+const fixtureSteps = [
+  { name: 'plain', ...fixtureHandoff },
+  {
+    name: 'focus',
+    async prepare(page) {
+      await page.evaluate(() => {
+        const field = document.getElementById('email')
+        if (!field) throw new Error('The fixture has no #email field')
+        field.blur()
+      })
+      // A keyboard focus, so :focus-visible matches and the page draws the ring.
+      // Tab also selects the field's value; the selection step covers that, so
+      // the caret goes to the end and this step judges the ring alone.
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('End')
+      const focused = await page.evaluate(() => document.activeElement?.id === 'email' && document.activeElement.matches(':focus-visible'))
+      if (!focused) throw new Error('Tab did not give #email a visible focus')
+    },
+    ...fixtureHandoff,
+  },
+  {
+    name: 'selection',
+    async prepare(page) {
+      await page.evaluate(() => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        const text = document.getElementById('note')?.firstChild
+        if (!text) throw new Error('The fixture has no #note text')
+        getSelection()?.setBaseAndExtent(text, 30, text, 4)
+      })
+    },
+    ...fixtureHandoff,
+  },
+  {
+    // The form grows half a pixel while the scene holds it. At landing the
+    // page slot must already have the new height, or the line below moves.
+    name: 'resize',
+    async prepare(page) {
+      await page.evaluate(() => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        getSelection()?.removeAllRanges()
+      })
+    },
+    async toScene(page, timeout) {
+      await fixtureHandoff.toScene(page, timeout)
+      // Past the handoff's window, so the growth is judged only at landing.
+      await settleFrames(page, 10)
+      await page.evaluate(() => {
+        const form = document.getElementById('form')
+        if (!form) throw new Error('The fixture has no #form')
+        form.style.paddingBottom = '14.5px'
+      })
+      await settleFrames(page, RESIZE_SETTLE_FRAMES)
+    },
+    toPage: fixtureHandoff.toPage,
+  },
+]
+
+// Layouts that put the form, its height or the canvas off the device-pixel grid.
+const fixtureLayouts = [
+  { name: 'whole', query: {} },
+  { name: 'offset-quarter', query: { top: '0.25' } },
+  { name: 'offset-half', query: { top: '0.5', note: '18.5px' } },
+  { name: 'canvas-between-pixels', query: { canvasTop: '0.5' } },
+  { name: 'canvas-fractional-height', query: { canvasHeight: '461.7' } },
+]
+
+export function fixtureCases() {
+  return ['gpu', 'root'].flatMap(entry => fixtureLayouts.map(layout => ({
+    name: `fixture/${entry}/${layout.name}`,
+    entry,
+    url(base, engine) {
+      const url = new URL('/__handoff-fidelity.html', base)
+      url.search = new URLSearchParams({ entry, ...layout.query }).toString()
+      if (engine === 'snapdom') url.searchParams.set('engine', engine)
+      return url.href
+    },
+    async ready(page, timeout) {
+      await page.waitForFunction(() => Array.isArray(window.handoffFixture?.presentations), { timeout })
+      await settleFrames(page, 10)
+    },
+    exclude: [],
+    include: ['#below'],
+    steps: fixtureSteps,
+  })))
+}
+
+// ── lab scenes ─────────────────────────────────────────────────────────────
+//
+// Each scene step presses the control a user presses, then waits until the
+// hold has been still for QUIET_FRAMES: long enough for the longest lab
+// animation between two hold changes (a 1.9 s crossing in refraction and
+// gallery), so every change an action causes is credited to that action.
+//
+// A scene whose own motion starts at the handoff (a lift, a warp, a crossing)
+// is judged on the first frame the other presenter shows: that frame must
+// equal the last frame of the one before, and the frames after it are the
+// motion the scene intends. `motion: true` marks those scenes. `exclude`
+// names page controls over the Surface that a handoff changes on purpose,
+// such as a crossing's own button turning enabled.
+
+const QUIET_FRAMES = 150
+
+const holdChanges = (page) => page.evaluate(() => window.__handoffHoldMarker.changes.length)
+
+function waitQuiet(page, before, timeout) {
+  return page.evaluate((before, quiet, timeout) => new Promise((resolve, reject) => {
+    const marker = window.__handoffHoldMarker
+    const started = Date.now()
+    let seen = marker.changes.length
+    let still = 0
+    const step = () => {
+      const count = marker.changes.length
+      if (count === seen) still++
+      else {
+        seen = count
+        still = 0
+      }
+      if (count > before && still >= quiet) return resolve(count)
+      if (Date.now() - started > timeout) return reject(new Error(`No hold change settled within ${timeout} ms (${count - before} so far)`))
+      requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
+  }), before, QUIET_FRAMES, timeout)
+}
+
+async function press(page, selector, text) {
+  const handle = await page.waitForFunction((selector, text) =>
+    [...document.querySelectorAll(selector)].find((element) => !text || new RegExp(text).test(element.textContent ?? '')) ?? null,
+  {}, selector, text ?? null)
+  const element = handle.asElement()
+  if (!element) throw new Error(`No ${selector}${text ? ` reading /${text}/` : ''}`)
+  await element.click()
+  await handle.dispose()
+}
+
+const pressing = (selector, text) => async (page, timeout) => {
+  const before = await holdChanges(page)
+  await press(page, selector, text)
+  await waitQuiet(page, before, timeout)
+}
+
+const toggle = (name, selector, toScene, toPage, more = {}) => ({
+  name,
+  toScene: pressing(selector, toScene),
+  toPage: pressing(selector, toPage),
+  ...more,
+})
+
+const labScenes = [
+  { scene: 'gpu-studio', entry: 'gpu', inScene: true, motion: true, steps: [toggle('flight', '[data-testid=flight-toggle]', 'Lift card', 'Land card', { startsInScene: true })] },
+  { scene: 'controls', entry: 'root', motion: true, ready: '.controls-mode button', steps: [toggle('toggle', '.controls-mode button', 'Show in 3D', 'Return to page')] },
+  { scene: 'postcard', entry: 'root', motion: true, ready: '.postcard-btn', steps: [toggle('lift', '.postcard-btn', 'Lift the postcard', 'Return to page')] },
+  { scene: 'logo', entry: 'root', query: { probe: 'still' }, exclude: ['[data-ground="ink"]'], ready: '[data-ground] button', steps: [{ name: 'renderer', prepare: (page) => press(page, '[data-ground] button', '^Tweaks$'), toScene: pressing('.logo-panel-row button', '^3D$'), toPage: pressing('.logo-panel-row button', '^HTML$') }] },
+  { scene: 'genie', entry: 'root', motion: true, ready: '.gen-lamp[data-role="minimize"]', steps: [{ name: 'minimize', toScene: pressing('.gen-lamp[data-role="minimize"]'), toPage: pressing('.gen-tile[data-win][data-filled]') }] },
+  { scene: 'refraction', entry: 'gpu', motion: true, exclude: ['.refraction-scrub', 'button.refraction-cross', '.refraction-readout'], ready: 'button.refraction-cross', steps: [toggle('cross', 'button.refraction-cross', 'cross', 'return')] },
+  { scene: 'gallery', entry: 'root', motion: true, exclude: ['.gallery-hud'], ready: 'button.gallery-cross', steps: [toggle('cross', 'button.gallery-cross', 'cross', 'cross')] },
+  // These hand back by themselves when their motion ends, inside the press's quiet wait.
+  { scene: 'candidates', entry: 'root', motion: true, ready: '.cand-btn', steps: [{ name: 'ripple', toScene: pressing('.cand-btn', 'Save changes'), toPage: null }] },
+  { scene: 'candidates', query: { candidate: 'dissolve' }, entry: 'root', motion: true, ready: '.cand-slot__hit', steps: [{ name: 'dissolve', toScene: pressing('.cand-slot__hit'), toPage: null }] },
+]
+
+export function sceneCases() {
+  return labScenes.map((spec) => ({
+    name: `scene/${spec.scene}${spec.query ? `-${Object.values(spec.query).join('-')}` : ''}`,
+    entry: spec.entry,
+    url(base, engine) {
+      const url = new URL('/', base)
+      url.search = new URLSearchParams({ scene: spec.scene, ...spec.query }).toString()
+      if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
+      url.search += '&bare'
+      return url.href
+    },
+    async ready(page, timeout) {
+      if (spec.ready) await page.waitForSelector(spec.ready, { timeout })
+      if (spec.inScene) {
+        await page.waitForFunction(() => document.querySelector('[data-gpu-page-slot]')?.style.visibility === 'hidden' ||
+          document.querySelector('[inert][aria-hidden="true"]') != null, { timeout })
+      }
+      await settleFrames(page, 60)
+    },
+    window: spec.motion ? 1 : undefined,
+    exclude: spec.exclude ?? [],
+    steps: spec.steps,
+  }))
+}
+
+export { settleFrames }
