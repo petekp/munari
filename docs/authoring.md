@@ -220,11 +220,12 @@ pointer state onto elements as `[data-hover]` and `[data-active]`. Any
 match them too. `:focus-visible` needs the opposite adjustment: the
 browser's ring verdict is fed only by trusted events, so focus
 following a forwarded click reads as keyboard unless your rules exclude
-`[data-pointer-focus]`.
+`[data-pointer-focus]`. A `/gpu` Surface shows an unfocused copy for one
+frame as it lifts, so a ring must also match `[data-focus-visible]`.
 
-`packages/react/src/style.css` states these as the things the library
-asks of your CSS in return, with the two-line Tailwind form for each.
-Read it once; it is short, and it is the authority.
+`packages/react/src/style.css` states what the library asks of your
+CSS, with the two-line Tailwind form for each. It is short, and it is
+the authority.
 
 ## `cursor` belongs on the content, not on the canvas
 

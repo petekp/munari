@@ -54,6 +54,8 @@ A source that is disposed while it holds the live node, as when a Surface switch
 
 Preparation runs before a handoff, while the page still presents. It moves the live node over the page copy only when focus is inside the node or a selection intersects it. The capture then shows the real caret and selection. The borrowed node shows its capture through the native input rig, and an inert clone holds its layout. A host that receives hits always paints on both engines, so preparation substitutes the node fully or not at all. Otherwise the node stays where the author put it, and the capture reads a copy that `snapshot` keeps equal in markup, field values, checked state, scroll and hover, active and focus-visible twins.
 
+A `/gpu` exclusive handoff does not borrow. The scene draws the lifting copy for the one frame in which the live node moves into the capture, so a focus ring on that frame shows only through the `[data-focus-visible]` twin, which `style.css` documents. A ring with no twin lost every dark pixel on that frame (1,304 to 0, `gate:gpu` capture fidelity, 2026-12-04).
+
 Preparation also requires the page copy to be visible by computed style (`checkVisibility` with visibility and opacity), so a scene that hides its own copy never sees the node flash. The crossing itself takes the live node unconditionally. Owners are `Surface.tsx`, `gate:genie-restore-flash` and `probe:api-preparation`.
 
 <a id="65"></a>

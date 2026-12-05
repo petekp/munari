@@ -40,6 +40,19 @@
  *
  *                  @custom-variant focus-visible (&:focus-visible:not([data-pointer-focus]));
  *
+ *  `[data-focus-visible]` — the focus mirror. A copy is never the focused
+ *                element, and a `/gpu` Surface draws a copy of its content
+ *                for one frame as it moves into the scene. The copy carries
+ *                this attribute wherever the live element matches
+ *                `:focus-visible`, so a ring that should hold through that
+ *                frame must match it too. With the rule above, that is:
+ *
+ *                  @custom-variant focus-visible (&:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]));
+ *
+ *                Nothing mirrors `:focus` or `:focus-within`, so write a
+ *                ring as `:focus-visible`. A focused text field matches it
+ *                whether the focus came from a key or a click.
+ *
  *  `[data-focus='unit' | 'interior']` — `FocusScene` stamps these on a focus
  *                unit's root element. Style them with PAINT properties only
  *                (outline, colour, shadow); layout changes cost a relayout of
