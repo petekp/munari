@@ -283,7 +283,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
         captureRoot.replaceChildren(held.node)
         applyCopyScrolls(held.scrolls)
         matchMotion(liveRoot, held.node)
-      } else if (store.holdsPage() && placeholder.current) {
+      } else if (placeholder.current) {
         const copy = placeholderCopy(liveRoot, unsupported)
         placeholder.current.replaceWith(copy); matchMotion(liveRoot, copy); placeholder.current = copy
       }
@@ -304,7 +304,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       observer.disconnect()
       subscriptions.abort()
     }
-  }, [page, liveRoot, captureRoot, store])
+  }, [page, liveRoot, captureRoot])
   const releaseContent = useCallback(() => {
     const holder = pageRef.current
     if (holder) returnToHolder(holder)

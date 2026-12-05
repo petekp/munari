@@ -89,6 +89,13 @@ export function snapshotPageContent(
   return { node: copy, key: `${copy.outerHTML}\u0000${state.join('\u0000')}`, scrolls }
 }
 
+/**
+ * The hidden copy that holds the page slot's layout while the live node is in
+ * the capture root. It is rebuilt on every change to the live content,
+ * whichever side holds it: rebuilt only while the page held, a form that grew
+ * in the scene landed taller than its slot and moved the line below it
+ * (2026-12-05, handoff-fidelity fixture/root resize, 3,160 px at DPR 1).
+ */
 export function placeholderCopy(liveRoot: HTMLElement, unsupported?: string | null): HTMLElement {
   const { node: copy } = snapshotPageContent(liveRoot, unsupported)
   copy.inert = true
