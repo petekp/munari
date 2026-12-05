@@ -2,7 +2,8 @@
 // verifies Flight retained input, rounded-corner click rejection, chrome occlusion,
 // offset/scrolled canvas alignment, airborne click & idle-zero; Fisheye warped clicks
 // & filter typing; Materials `--munari-body`, exact `#e85d04`, & `@group(2)` backdrop;
-// single-retry `device.lost` recovery; and serial no-WebGPU HTML fallback.
+// single-retry `device.lost` recovery; a Surface back on the page in the frame
+// its sibling canvas unmounts; and serial no-WebGPU HTML fallback.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -16,6 +17,7 @@ import {
   checkNoWebGpuFallback,
 } from './fallbackChecks.mjs'
 import { waitForStudioIdle } from './helpers.mjs'
+import { canvasUnmountFixturePlugin, checkCanvasUnmount } from './canvasUnmountCheck.mjs'
 import { findChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
@@ -401,6 +403,7 @@ const server = await createServer({
   root: labRoot,
   logLevel: 'silent',
   server: { host: '127.0.0.1', port: 0, strictPort: false },
+  plugins: [canvasUnmountFixturePlugin],
 })
 await server.listen()
 const address = server.httpServer.address()
@@ -413,6 +416,7 @@ try {
   const fisheye = await checkFisheye(browser, baseUrl)
   const materials = await checkMaterialsAndBackdrop(browser, baseUrl)
   const deviceLost = await checkDeviceLostRecovery(browser, baseUrl)
+  const canvasUnmount = await checkCanvasUnmount(browser, baseUrl, DPR)
   await browser.close()
   browser = null
   const fallbackCtx = { chromePath, baseUrl, dpr: DPR, sleep }
@@ -426,6 +430,7 @@ try {
     fisheye,
     materials,
     deviceLost,
+    canvasUnmount,
     noWebGpuFallback,
     noNativeSnapdomFallback,
     noNativeNoCaptureFallback,

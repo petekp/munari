@@ -58,6 +58,14 @@ export function TakeList({ takes }: { takes: readonly Take[] }) {
 }
 ```
 
+## Stacking the `/gpu` canvas
+
+`SurfaceCanvas` renders a `position: relative` wrapper and draws its canvas over
+the wrapper's children at `z-index: 10`. The wrapper sets no z-index of its own,
+so the canvas stacks at 10 among its ancestors' positioned elements. Give page
+chrome that must stay above the scene a higher z-index. To keep the canvas's
+z-index inside the wrapper, pass `style={{ isolation: 'isolate' }}`.
+
 ## Meshes in front of a Surface
 
 A visible scene mesh that is nearer the camera than a Surface takes the

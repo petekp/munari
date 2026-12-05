@@ -34,6 +34,8 @@ A custom material returns color through `premultipliedOutput` (premultiplied lin
 
 A `WebGPURenderer` that loses its GPU never draws again, on WebGPU or the WebGL 2 fallback. After a loss, `SurfaceCanvas` returns every Surface to the page, hides the dead canvas, shows `fallback`, calls `onRendererLost`, and remounts its Canvas with a new renderer. The page HTML is untouched. A replacement lost within 10 s (`REPEATED_LOSS_MS`) is not replaced, so a GPU that fails every frame stops after one retry. `onRendererLost` is the scene's signal, because `SurfaceCanvas` owns `onDeviceLost`.
 
+Ending a renderer on purpose is handled like a loss. When `SurfaceCanvas` unmounts, or rebuilds its renderer for a changed prop, it first returns every Surface to the page. Its layout cleanup runs before React removes the canvas, so a Surface declared beside the canvas is back on the page in the frame the canvas leaves. `gate:gpu` records 30 frames after such an unmount, on HTML-in-canvas and on snapDOM, and fails if any frame shows the card off the page.
+
 A lab scene that runs its own `WebGPURenderer` outside `SurfaceCanvas` shows its fallback and restarts through `useRendererReplacement` (`apps/lab/src/lib/rendererReplacement.ts`). Renderers that one scene restarts together share one counter. `probe:api-lifecycle` and `gate:genie-film` check recovery.
 
 ## #79 — A finish is data on the Surface, and the canvas lights it

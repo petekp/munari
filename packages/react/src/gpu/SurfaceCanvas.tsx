@@ -27,7 +27,7 @@ import type { GpuEngine } from './gpuEngine'
 import type { GpuRenderer } from './webgpu'
 import type { CanvasScrollState } from './scrollWindow'
 import { DEFAULT_OVERSCAN_PX } from './overscan'
-import { GpuHostContext, getOrCreateGpuHost, hostInternals, type GpuRendererFallback } from './host'
+import { GpuHostContext, getOrCreateGpuHost, hostInternals, type GpuRendererFallback, type GpuRendererStatus } from './host'
 
 // Same 10s guard window as Three SurfaceCanvas (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
@@ -186,8 +186,12 @@ export function SurfaceCanvas({
     window.addEventListener('resize', onResize, { passive: true })
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
 
-    const handleLoss = (reason: string) => {
-      if (disposed) return
+    // Losing the renderer and ending it on purpose are one event: each Surface
+    // returns to the page before the renderer goes. React runs this effect's
+    // cleanup before it removes the canvas, so a Surface declared beside an
+    // unmounted canvas is back on the page in the frame the canvas leaves.
+    const endRenderer = (status?: GpuRendererStatus) => {
+      const ended = renderer
       disposed = true
       cancelAnimationFrame(rafId)
       internal?.setManualStepper(null)
@@ -198,12 +202,18 @@ export function SurfaceCanvas({
       host.renderer = null
       host.canvas = null
       renderer = null
-      const now = performance.now()
-      const repeated = lastLossMsRef.current !== null && now - lastLossMsRef.current < REPEATED_LOSS_MS
-      internal?.setRendererStatus(repeated ? 'renderer-unavailable' : 'preparing')
-      if (internal) {
+      if (status) internal?.setRendererStatus(status)
+      if (ended && internal) {
         for (const surface of internal.surfaces.values()) surface.onRendererLost()
       }
+      return ended
+    }
+
+    const handleLoss = (reason: string) => {
+      if (disposed) return
+      const now = performance.now()
+      const repeated = lastLossMsRef.current !== null && now - lastLossMsRef.current < REPEATED_LOSS_MS
+      endRenderer(repeated ? 'renderer-unavailable' : 'preparing')
       onLostRef.current?.(reason)
       lastLossMsRef.current = now
       if (repeated) setFailure('renderer-unavailable')
@@ -264,21 +274,12 @@ export function SurfaceCanvas({
       })
 
     return () => {
-      disposed = true
       cancelPendingRef.current = null
-      cancelAnimationFrame(rafId)
       releaseScheduler?.()
-      internal?.setManualStepper(null)
-      internal?.setEngine(null)
-      loadedEngine = null
       ro.disconnect()
       window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', onScroll, true)
-      gate?.dispose()
-      gate = null
-      host.renderer = null
-      host.canvas = null
-      renderer?.dispose()
+      endRenderer()?.dispose()
     }
   }, [canvasEl, degraded, host, mountEpoch, pointerMode, softwareRendering])
 
