@@ -1,7 +1,7 @@
 // Surface — one retained HTML instance handed between page and scene.
 // Renderer holds and before-render reads own synchronization; React supplies intent.
 import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { createNativePointerRig, matchMotion, nativeRideStyle, pixelGridSnap, clampScale, zIndexAbove, type NativePointerRig, type SurfacePartId } from '@munari/core'
+import { createNativePointerRig, matchMotion, nativeRideStyle, clampScale, zIndexAbove, type NativePointerRig, type SurfacePartId } from '@munari/core'
 import { SurfaceRoot as SurfaceController, type SurfaceIdentityProps } from './surface/SurfaceRoot'
 import { SurfaceMesh } from './surface/SurfaceMeshDeclaration'
 import { SurfacePart } from './surface/SurfacePart'
@@ -36,8 +36,9 @@ import { surfaceChromeElement } from './surface/surfaceChromeElement'
 import { validateSurfaceSize } from './surface/surfaceSize'
 import { watchSurfacePlacement } from './surface/surfacePlacement'
 import { claimSourcePointer, releaseSourcePointer } from './surface/surfacePointerOwnership'
-import { registerHostSpace, hostSpace, boxInHostSpace, hostSpaceScale, hostSpaceUpright } from './surface/surfaceHostSpace'
+import { registerHostSpace, hostSpace, boxInHostSpace, hostSpaceScale } from './surface/surfaceHostSpace'
 import { createSurfacePageClip } from './surface/surfacePageClip'
+import { rideBox } from './surface/surfaceRideBox'
 import { moveRetained } from './retainedMove'
 import { applyCopyScrolls } from './elementCapture'
 import { placeholderCopy, prepareLiveCapture, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
@@ -152,23 +153,9 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       const [spaceX,spaceY]=hostSpaceScale(space)
       const mx=slot.width*spaceX/w,my=slot.height*spaceY/h,dpr=readSurfaceDevicePixelRatio()
       if(resolution===undefined||resolution==='auto')runtime.proposeRaster(pageDensityKey,[clampScale(dpr*mx,w,1),clampScale(dpr*my,1,h)])
-      let left=slot.x,top=slot.y,drawW=slot.width,drawH=slot.height
-      const [density,densityY]=runtime.source.rasterScale()
-      // The store's own count, never `w * density`: the two differ by a
-      // whole texel whenever the box carries a fraction (`PixelGridInput`).
-      const texelsX=runtime.source.canvas.width,texelsY=runtime.source.canvas.height
-      // The grid belongs to the screen, so only a block square to it has
-      // texels to land on; content a block turns crosses them at an angle.
-      if(hostSpaceUpright(space)&&Math.abs(w*density-drawW*spaceX*dpr)<=1&&Math.abs(h*densityY-drawH*spaceY*dpr)<=1){
-        const cx=space.e+space.a*(left+drawW/2),cy=space.f+space.d*(top+drawH/2)
-        const a=pixelGridSnap({x:(cx-innerWidth/2)/mx,y:0,width:w,height:h,mag:mx,viewW:innerWidth,viewH:innerHeight,dpr,texelsX,texelsY})
-        const b=pixelGridSnap({x:0,y:(innerHeight/2-cy)/my,width:w,height:h,mag:my,viewW:innerWidth,viewH:innerHeight,dpr,texelsX,texelsY})
-        const snappedW=drawW*a.sx,snappedH=drawH*b.sy
-        left+=drawW/2+a.dx*mx/spaceX-snappedW/2;top+=drawH/2-b.dy*my/spaceY-snappedH/2
-        drawW=snappedW;drawH=snappedH
-      }
+      const ride=rideBox({space,slot,size:[w,h],density:runtime.source.rasterScale(),texels:[runtime.source.canvas.width,runtime.source.canvas.height],dpr,view:[innerWidth,innerHeight]})
       claimSourcePointer(sourceHost, warmOwner, parkWarmRig)
-      warmRig.current?.ride(nativeRideStyle(`matrix(${drawW / w},0,0,${drawH / h},${left},${top})`, zIndexAbove(holder)))
+      warmRig.current?.ride(nativeRideStyle(`matrix(${ride.width / w},0,0,${ride.height / h},${ride.left},${ride.top})`, zIndexAbove(holder)))
       // The host shows its own pixels only while it rides: the captured
       // bitmap carries native selection and caret, which an inert DOM clone
       // cannot. Which property hides a host without killing its capture is
