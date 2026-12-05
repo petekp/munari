@@ -270,7 +270,7 @@ try {
         withoutLayer: round(median(pairs.map(({ off }) => off[metric]))),
         medianDifference: round(median(differences)),
         differenceRange: [round(Math.min(...differences)), round(Math.max(...differences))],
-        pairsHigherWithLayer: differences.filter((d) => d > 0).length,
+        pairsHigherWithLayer: differences.filter((d) => round(d) > 0).length,
         positionAdjustedDifference: round((median(differences.filter((_, pair) => pair % 2 === 0)) + median(differences.filter((_, pair) => pair % 2 === 1))) / 2),
       }]
     }))
