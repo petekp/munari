@@ -148,6 +148,7 @@ export function Surface<TUniforms = Record<string, never>>({
       pageHeld: heldByPage,
       exclusive,
       explicitSize: p.explicitSize,
+      contentSize: p.size,
       pageNode: p.pageEl,
       liveNode: p.liveRoot,
       captureRoot,
@@ -384,6 +385,7 @@ export function Surface<TUniforms = Record<string, never>>({
     captureRoot.style.width = `${w}px`
     captureRoot.style.height = `${h}px`
     sourceRef.current?.setSize(w, h)
+    syncDomHoldRef.current()
   }, [captureRoot, effectiveSize])
 
   const requestPresentation = useCallback(() => {
