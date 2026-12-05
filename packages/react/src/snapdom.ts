@@ -34,7 +34,7 @@
 
 import type { createInputRegionRasterizer } from './snapdomInputRegions'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
-import { snapdom, type CaptureMeta, type SnapdomOptions, type SnapdomPlugin } from '@zumer/snapdom'
+import { snapdom, type CaptureMeta, type SnapdomPlugin } from '@zumer/snapdom'
 import { retainNormalizedSvg } from './snapdomInputSvg'
 import { fieldPseudoElementPlugin } from './snapdomFieldPseudoElements'
 import { fontEmbedPlugin, warmCaptureFonts } from './snapdomFonts'
@@ -118,6 +118,17 @@ const fontPlugin = fontEmbedPlugin((href) => {
   )
 })
 const capturePlugins = [fontPlugin, frameSplitPlugin, fieldPlugin]
+
+// Keep each image's own bytes. By default snapDOM redraws an image at its
+// displayed size and re-encodes it: the gallery's 1280×720 JPEG came back as a
+// 912×513 JPEG, and the photo differed from the page on 93,292 px, Δ57, at
+// dpr 1. With the original bytes, 4 px (2026-12-05, snapDOM 3.8.2).
+// SAFETY: `compress` is outside `SnapdomOptions`, so it is spread in, which
+// skips the excess-property check. 3.8.2 still reads it, and its README calls
+// it internal and unsupported. The gallery's snapDOM dpr 1 case in
+// gate:handoff-fidelity fails when it stops being honoured.
+const keepImageBytes = { compress: false }
+
 const parseRegionSvg = (url: string) => {
   const comma = url.indexOf(',')
   const header = url.slice(0, comma)
@@ -240,7 +251,7 @@ const rasterize = async (
   // along the far edge (measured 2026-09-11).
   const layout = options.clip && options.retainRootLayout ? { width: element.offsetWidth, height: element.offsetHeight } : null
   const box = { width: options.clip?.width ?? element.offsetWidth, height: options.clip?.height ?? element.offsetHeight }
-  const captureOptions: SnapdomOptions & { compress: false } = {
+  const capture = await snapdom(element, {
     // `snapdomFonts` supplies the faces instead. snapDOM's own pass re-derives
     // and re-embeds them on every capture, and on WebKit it also waits out a
     // font probe of four animation frames per capture — 137 ms of wall time
@@ -265,16 +276,8 @@ const rasterize = async (
     // Flight's nine cards: 8-21 ms per capture either way, no separable cost.
     reconcile: true,
     plugins: capturePlugins,
-    // Keep each image's own bytes. By default snapDOM redraws an image at its
-    // displayed size and re-encodes it: the gallery's 1280×720 JPEG came back
-    // as a 912×513 JPEG, and the photo differed from the page on 93,292 px,
-    // Δ57, at dpr 1. With the original bytes, 4 px (2026-12-05, snapDOM 3.8.2).
-    // SAFETY: `compress` is outside `SnapdomOptions`. 3.8.2 still reads it,
-    // and its README calls it internal and unsupported. The gallery's snapDOM
-    // dpr 1 case in gate:handoff-fidelity fails when it stops being honoured.
-    compress: false,
-  }
-  const capture = await snapdom(element, captureOptions)
+    ...keepImageBytes,
+  })
   for (const warning of capture.warnings ?? []) announce(warning.code, warning.message)
 
   // Draw the capture's own SVG at the target size instead of asking
