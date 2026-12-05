@@ -130,6 +130,14 @@ export function RefractionApp() {
   const landed: 'leaving' | 'arriving' | null =
     running ? null : t === 0 ? 'leaving' : t === 1 ? 'arriving' : null
   const lifted = landed === null
+  // The page keeps the document it last landed on until the scene presents.
+  // A return from t = 1 lifts the leaving Surface; hiding the arriving page at
+  // the press showed the leaving page for the frames before the scene took
+  // over: 17,658 pixels of the wrong document (gate:handoff-fidelity, 2026-12-05).
+  const [presentation, setPresentation] = useState<'page' | 'scene' | 'none'>('page')
+  const [pageSide, setPageSide] = useState<'leaving' | 'arriving'>('leaving')
+  if (landed !== null && landed !== pageSide) setPageSide(landed)
+  const arrivingOnPage = pageSide === 'arriving' && (landed !== null || presentation !== 'scene')
   const liftedRef = useRef(lifted)
   liftedRef.current = lifted
 
@@ -360,8 +368,8 @@ export function RefractionApp() {
             style={{
               position: 'absolute',
               inset: 0,
-              visibility: landed === 'arriving' ? 'hidden' : 'visible',
-              pointerEvents: landed === 'arriving' ? 'none' : 'auto',
+              visibility: arrivingOnPage ? 'hidden' : 'visible',
+              pointerEvents: arrivingOnPage ? 'none' : 'auto',
             }}
           >
             <Surface
@@ -371,11 +379,12 @@ export function RefractionApp() {
               refresh={lifted ? 'live' : 'manual'}
               materialFactory={driver.factory}
               onFrame={onFrame}
+              onPresentationChange={setPresentation}
             >
               {leaving}
             </Surface>
           </div>
-          {landed === 'arriving' && (
+          {arrivingOnPage && (
             <div className="refraction-arriving-host" style={{ position: 'relative', zIndex: 1 }}>
               {arriving}
             </div>
