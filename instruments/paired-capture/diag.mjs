@@ -1,5 +1,4 @@
 // Diagnostic only: times the lamp page's readiness on the hosted runner.
-import assert from 'node:assert/strict'
 import os from 'node:os'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
@@ -10,13 +9,15 @@ import { applySourcePatches, patchesForFile } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
-const LOADS = Number(process.env.DIAG_LOADS ?? 4)
+const LOADS = Number(process.env.DIAG_LOADS ?? 8)
 const LIMIT_MS = Number(process.env.DIAG_LIMIT_MS ?? 180_000)
 console.log('cpus', os.cpus().length, os.cpus()[0]?.model)
 const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 } })
 await server.listen()
 const base = `http://localhost:${server.httpServer.address().port}/`
 const lampMarker = 'const checkOpening = () => {'
+const reliefMarker = 'state.shadow.layoutCurrent = () =>'
+const reliefProbe = 'window.__reliefDebug = () => ({ applied: appliedPlan, previous: previousPlan, last: lastLayout, now: JSON.stringify(measureRelief(inner, inner)), worker: !!worker, requestId, pending: !!pendingPlan });'
 const lampProbe = 'window.__lampTerms = () => ({ fonts: document.fonts.status, layout: pass.layoutCurrent(), headline: headlineReady, bulb: !!state.bulb.renderer, backdrop: !!state.bulb.backdrop?.ready(), building: wait.building(), bulbBuilding: state.bulb.wait?.building() ?? null, complete });'
 
 async function load(browser, engine, index) {
@@ -33,6 +34,7 @@ async function load(browser, engine, index) {
     const tick = now => { if (last) window.__longest = Math.max(window.__longest, now - last); last = now; window.__frames++; requestAnimationFrame(tick) }
     requestAnimationFrame(tick)
   })
+  if (process.env.DIAG_CPU) await (await page.createCDPSession()).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.DIAG_CPU) })
   await page.setRequestInterception(true)
   let lampPatched = null
   page.on('request', async request => {
@@ -43,7 +45,7 @@ async function load(browser, engine, index) {
     try {
       const response = await fetch(request.url())
       let body = await response.text()
-      if (isLamp) { lampPatched = body.includes(lampMarker); body = body.replace(lampMarker, lampProbe + lampMarker) }
+      if (isLamp) { lampPatched = body.includes(lampMarker) && body.includes(reliefMarker); body = body.replace(lampMarker, lampProbe + lampMarker).replace(reliefMarker, reliefProbe + reliefMarker) }
       else body = applySourcePatches(sourcePatches, servedFile, body, { staleGpu: false, fault: false })
       await request.respond({ contentType: 'text/javascript', body })
     } catch (error) { errors.push(String(error)); await request.abort() }
@@ -63,6 +65,9 @@ async function load(browser, engine, index) {
       degraded: !!document.querySelector('.light-host[data-degraded]'),
       frames: window.__frames, longest: Math.round(window.__longest),
       terms: window.__lampTerms?.() ?? null,
+      relief: window.__lampTerms?.().layout === false ? window.__reliefDebug?.() : undefined,
+      card: (() => { const c = document.querySelector('[data-api-live] .postcard-card'); if (!c) return null; const r = c.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), c.offsetWidth, getComputedStyle(c).transform] })(),
+      hiddenRelief: Array.from(document.querySelectorAll('[data-relief]'), e => !!e.closest('[hidden], [aria-hidden="true"]')),
     }))
     await page.evaluate(() => { window.__longest = 0 })
     samples.push({ t: Math.round((Date.now() - t0) / 100) / 10, ...s })
@@ -78,7 +83,7 @@ async function load(browser, engine, index) {
 for (const engine of ['native', 'snapdom']) {
   const browser = await puppeteer.launch({
     executablePath: requireChrome(), headless: true,
-    args: [...WEBGPU_CHROME_ARGS, ...(engine === 'native' ? ['--enable-features=CanvasDrawElement'] : [])],
+    args: [...WEBGPU_CHROME_ARGS, ...(process.env.DIAG_ARGS ? process.env.DIAG_ARGS.split(' ') : []), ...(engine === 'native' ? ['--enable-features=CanvasDrawElement'] : [])],
   })
   try { for (let i = 0; i < LOADS; i++) await load(browser, engine, i) }
   finally { await browser.close() }
