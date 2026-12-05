@@ -168,7 +168,8 @@ async function checkPlacement(browser, helper, baseUrl, engine, dpr, offsets = '
 /**
  * A form that grows to a fractional height while in the scene keeps its old
  * store inside the density band until the source settles. Once still, its
- * copy covers the page's pixels.
+ * copy covers the page's pixels, and the page slot has the form's new size,
+ * so content below the slot does not move at landing.
  */
 async function checkResizeInScene(browser, helper, baseUrl, engine) {
   const name = `${engine} @1x, resized in the scene`
@@ -187,10 +188,8 @@ async function checkResizeInScene(browser, helper, baseUrl, engine) {
     const scenePng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
     await enterScene(page, false)
     const landed = await measure(page)
-    // The slot keeps its height from the lift while the form is in the
-    // scene (surfaceDomHold), so only its corner and the field must hold.
-    const corner = ({ slot, input }) => [slot.x, slot.y, input]
-    assert.deepEqual(corner(landed), corner(geometry), `${name}: the form moved between the scene and the page`)
+    const held = ({ slot, input }) => ({ slot, input })
+    assert.deepEqual(held(landed), held(geometry), `${name}: the slot or the form moved between the scene and the page`)
     const pagePng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
     const [onPage, inScene] = await score(helper, [pagePng, scenePng], geometry, clip, 1, pagePng)
     assert.ok(onPage.ring > 0, `${name}: the page drew no focus ring`)

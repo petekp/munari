@@ -35,11 +35,13 @@ export function syncLiftingSnapshot(
   installLiftingSnapshot(liveNode, captureRoot, state, source)
 }
 
-function pinPageSlot(slot: HTMLElement, liveRoot: HTMLElement | null): void {
-  const rect = (liveRoot ?? slot).getBoundingClientRect()
-  if (rect.width > 0 && rect.height > 0) {
-    slot.style.width = `${rect.width}px`
-    slot.style.height = `${rect.height}px`
+// The slot takes the content's measured size on every sync, not once at the
+// lift: a form that grew from 111 to 111.5 px in the scene left a slot pinned
+// at 111 px, and content below it moved half a pixel at landing (2026-12-05).
+function pinPageSlot(slot: HTMLElement, [width, height]: readonly [number, number]): void {
+  if (width > 0 && height > 0) {
+    slot.style.width = `${width}px`
+    slot.style.height = `${height}px`
   }
 }
 
@@ -143,12 +145,13 @@ export function syncMaterialBody<T>(
   }
 }
 
-/** Keeps the page slot sized while its live content moves into the capture root. */
+/** Keeps the page slot at the content's size while the content is in the capture root. */
 export function syncSurfaceDomHold(params: {
   readonly phase: CrossingPhase
   readonly pageHeld: boolean
   readonly exclusive: boolean
   readonly explicitSize: readonly [number, number] | undefined
+  readonly contentSize: readonly [number, number]
   readonly pageNode: HTMLElement | null
   readonly liveNode: HTMLElement | null
   readonly captureRoot: HTMLElement
@@ -158,7 +161,7 @@ export function syncSurfaceDomHold(params: {
   const draws = crossingDraws(params.phase)
   const hidePage = Boolean(params.exclusive && !params.pageHeld)
   const autoSizedSlot = params.explicitSize ? null : params.pageNode
-  if (hidePage && autoSizedSlot) pinPageSlot(autoSizedSlot, params.liveNode)
+  if (hidePage && autoSizedSlot) pinPageSlot(autoSizedSlot, params.contentSize)
   if (!hidePage) updatePageVisibility(params.pageNode, false)
   reparentLiveDom(
     params.liveNode, params.pageNode, params.captureRoot, params.exclusive,
