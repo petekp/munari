@@ -22,13 +22,17 @@
 // and the bounds reset (three caches boundingSphere on the first
 // raycast and never invalidates it when positions change; a stale
 // sphere rejects rays at a deformation's grown edges before uv routing
-// even runs). It also stamps `DEFORMED_MARKER`: a scene reaches its
+// even runs). It also records a receipt per geometry: a scene reaches its
 // geometry by a mesh ref, not always by a custom `geometry` prop
-// (Slider.tsx deforms the default plane this way), so "was this
-// geometry ever deformed" cannot be read off the prop — only off the
-// geometry instance itself, which is what the pointer route law
-// (`pointerRoute.ts`'s `planar` condition) needs to know a matrix3d can
-// no longer express this Surface's pose.
+// (Slider.tsx deforms the default plane this way), so "is this geometry
+// bent" cannot be read off the prop — only off the geometry instance
+// itself, which is what the pointer route law (`pointerRoute.ts`'s
+// `planar` condition) needs to know a matrix3d can no longer express this
+// Surface's pose. The receipt says whether the last call left the plane
+// flat, by the /gpu binding's measure (decisions.md #35): no content point
+// moved more than a thousandth of a pixel. Until 5 Dec 2026 the record was a
+// flag never cleared, so a Surface laid flat again relayed on three.js and
+// took the native route on /gpu.
 
 import * as THREE from 'three'
 
@@ -39,9 +43,20 @@ export interface SurfaceDeformPoint {
   z?: number
 }
 
-/** `geometry.userData` key stamped `true` by every `deformSurfaceGeometry`
- *  call, regardless of how the caller reached the geometry. */
-export const DEFORMED_MARKER = 'munariDeformed'
+/** What the last `deformSurfaceGeometry` call left: the position version it
+ *  wrote, and whether every content point stands where the flat plane puts it. */
+export interface DeformReceipt {
+  readonly version: number
+  readonly flat: boolean
+}
+
+// decisions.md #35: the same tolerance /gpu's upload applies, so both
+// bindings call the same bend flat.
+const FLAT_TOLERANCE_PX = 1e-3
+
+// Keyed by the geometry instance, however the caller reached it, so a bend
+// survives a presenter swap.
+const receipts = new WeakMap<THREE.BufferGeometry, DeformReceipt>()
 
 /**
  * Move a Surface geometry's vertices to `place`'s answer, per frame.
@@ -67,11 +82,22 @@ export function deformSurfaceGeometry(
     )
   }
   const [w, h] = size
+  let flat = true
   for (let i = 0; i < position.count; i++) {
-    const p = place(uv.getX(i) * w, (1 - uv.getY(i)) * h, i)
-    position.setXYZ(i, p.x - w / 2, h / 2 - p.y, p.z ?? 0)
+    const x = uv.getX(i) * w
+    const y = (1 - uv.getY(i)) * h
+    const p = place(x, y, i)
+    const z = p.z ?? 0
+    position.setXYZ(i, p.x - w / 2, h / 2 - p.y, z)
+    if (flat) flat = Math.abs(p.x - x) <= FLAT_TOLERANCE_PX && Math.abs(p.y - y) <= FLAT_TOLERANCE_PX &&
+      Math.abs(z) <= FLAT_TOLERANCE_PX
   }
   position.needsUpdate = true
   geometry.boundingSphere = null
-  geometry.userData[DEFORMED_MARKER] = true
+  receipts.set(geometry, { version: position.version, flat })
+}
+
+/** The receipt the last `deformSurfaceGeometry` call left on `geometry`, if any. */
+export function deformReceipt(geometry: THREE.BufferGeometry): DeformReceipt | null {
+  return receipts.get(geometry) ?? null
 }

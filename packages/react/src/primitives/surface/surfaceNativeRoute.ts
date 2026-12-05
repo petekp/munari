@@ -41,7 +41,7 @@ import {
   type PointerRouteRequest,
   type SurfacePose,
 } from '@munari/core'
-import { DEFORMED_MARKER } from './surfaceDeform'
+import { deformReceipt } from './surfaceDeform'
 import { sceneMeshCovers } from './surfaceOcclusion'
 import { hostSpace, inHostSpace } from './surfaceHostSpace'
 import { claimSourcePointer, releaseSourcePointer, registerSourcePointerPresenter, sourceHasOnePointerPose } from './surfacePointerOwnership'
@@ -123,9 +123,11 @@ export function registerSurfacePlane(geometry: THREE.BufferGeometry): void {
  * Is the presented shape one this library can vouch is the flat quad the
  * pose describes?
  *
- * `DEFORMED_MARKER` is `deformSurfaceGeometry`'s own receipt, stamped on the
- * geometry instance — so it survives a presenter swap and catches a scene
- * that deforms the default plane through a mesh ref (Slider does). An
+ * `deformReceipt` is `deformSurfaceGeometry`'s own record, stamped on the
+ * geometry instance — so a bend survives a presenter swap and is caught when
+ * a scene deforms the default plane through a mesh ref (Slider does). A
+ * receipt that the helper laid the plane flat vouches for the version it
+ * wrote; any later write is a writer this library cannot vouch for. An
  * authored geometry is one this library cannot vouch for however flat it
  * happens to be, and an authored raycast is a scene's own hit policy, which
  * the browser cannot be told to honor. Every answer is conservative: the
@@ -142,11 +144,14 @@ export function presentsUnitPlane(
   const owned = planes.get(geometry)
   const position = geometry.getAttribute('position')
   const uv = geometry.getAttribute('uv')
-  return owned?.position === position && owned.positionVersion === positionVersion(position) &&
+  const receipt = deformReceipt(geometry)
+  const version = positionVersion(position)
+  const bent = receipt !== null && !receipt.flat
+  const positionsVouched = owned?.positionVersion === version || (receipt?.flat === true && receipt.version === version)
+  return owned !== undefined && !bent && positionsVouched && owned.position === position &&
     owned.uv === uv && owned.uvVersion === positionVersion(uv) &&
     owned.index === geometry.index && owned.indexVersion === geometry.index?.version &&
-    owned.start === geometry.drawRange.start && owned.count === geometry.drawRange.count &&
-    geometry.userData[DEFORMED_MARKER] !== true
+    owned.start === geometry.drawRange.start && owned.count === geometry.drawRange.count
 }
 
 /** Does the material take hits from both faces? */

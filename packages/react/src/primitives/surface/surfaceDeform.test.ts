@@ -111,8 +111,21 @@ describe('the mechanism owns the raycast footguns', () => {
     const mesh = new THREE.Mesh(geometry)
     registerSurfacePlane(geometry)
     expect(presentsUnitPlane(mesh, false, false)).toBe(true)
-    deformSurfaceGeometry(geometry, [W, H], (x, y) => ({ x, y }))
+    deformSurfaceGeometry(geometry, [W, H], (x, y) => ({ x, y, z: 5 }))
     registerSurfacePlane(geometry)
+    expect(presentsUnitPlane(mesh, false, false)).toBe(false)
+    geometry.dispose()
+  })
+
+  it('returns to native eligibility once the helper lays the plane flat, and only for that write', () => {
+    const geometry = new THREE.PlaneGeometry(W, H, 2, 2)
+    const mesh = new THREE.Mesh(geometry)
+    registerSurfacePlane(geometry)
+    deformSurfaceGeometry(geometry, [W, H], (x, y) => ({ x, y, z: 0.01 }))
+    expect(presentsUnitPlane(mesh, false, false)).toBe(false)
+    deformSurfaceGeometry(geometry, [W, H], (x, y) => ({ x: x + 0.0005, y }))
+    expect(presentsUnitPlane(mesh, false, false)).toBe(true)
+    geometry.getAttribute('position').needsUpdate = true
     expect(presentsUnitPlane(mesh, false, false)).toBe(false)
     geometry.dispose()
   })
