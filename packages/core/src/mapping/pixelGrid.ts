@@ -62,15 +62,15 @@ export interface PixelGridInput {
   /** The viewport, CSS px. */
   viewW: number
   viewH: number
+  /**
+   * Where the viewport's top-left sits on the page, CSS px: a canvas's
+   * client rect. 0, the default, for a viewport that starts on a whole
+   * device pixel, such as the window.
+   */
+  viewLeft?: number
+  viewTop?: number
   /** The display's device pixel ratio. */
   dpr: number
-  /**
-   * Backing texels per CSS px the texture was actually cut at — normally
-   * `texelDemand` at this Surface's altitude. It is the texture's own
-   * dimensions that the footprint has to match, so this must be the
-   * density the capture happened at, not the one it ideally wants.
-   */
-  density: number
   /**
    * The texture's real texel count, both axes — the backing store's own
    * `width`/`height`, not a number computed from `width * density`.
@@ -145,10 +145,14 @@ export function pixelGridSnap(input: PixelGridInput): PixelGridSnap {
   // being negated.
   const left = (viewW / 2 + x * mag) * dpr - tw / sx / 2
   const top = (viewH / 2 - y * mag) * dpr - th / sy / 2
+  // The page rounds the box's corner on its own grid, and the browser draws
+  // the canvas from the device pixel nearest the canvas's corner, so the
+  // corner is rounded on the page and the canvas's rounding taken back off.
+  const onPage = (at: number, origin = 0) => Math.round(origin * dpr + at) - Math.round(origin * dpr)
 
   return {
-    dx: noNegZero((Math.round(left) - left + (tw - tw / sx) / 2) / (dpr * mag)),
-    dy: noNegZero((top - Math.round(top) - (th - th / sy) / 2) / (dpr * mag)),
+    dx: noNegZero((onPage(left, input.viewLeft) - left + (tw - tw / sx) / 2) / (dpr * mag)),
+    dy: noNegZero((top - onPage(top, input.viewTop) - (th - th / sy) / 2) / (dpr * mag)),
     sx,
     sy,
   }

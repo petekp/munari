@@ -6,7 +6,7 @@ function fixture(){
  const scene=new Scene(),mesh=new Mesh(new PlaneGeometry(100,50)),child=new Group()
  child.position.x=10;mesh.add(child);mesh.position.set(200.25,300.25,0);scene.add(mesh);scene.updateMatrixWorld()
  const camera=new OrthographicCamera(0,1000,1000,0,0.1,100);camera.position.z=10;camera.updateMatrixWorld()
- const input={mesh,camera,target:null,viewportWidth:1000,viewportHeight:1000,sourceWidth:100,sourceHeight:50,density:1,densityY:1,textureWidth:100,textureHeight:50,requestDensity:()=>{}}
+ const input={mesh,camera,target:null,viewportWidth:1000,viewportHeight:1000,sourceWidth:100,sourceHeight:50,textureWidth:100,textureHeight:50,requestDensity:()=>{}}
  return {scene,mesh,child,input}
 }
 it('corrects only the drawn matrix, keeps children aligned, and restores normal updates',()=>{
@@ -27,7 +27,7 @@ it('does not quantize a moving pose or stretch an oversupplied image to fake 1:1
  mesh.position.x+=0.1;scene.updateMatrixWorld()
  expect(raster.prepare(input)).toBeNull()
  expect(mesh.matrixWorld.elements[12]).toBeCloseTo(200.35)
- expect(raster.prepare({...input,textureWidth:200,textureHeight:100,density:2})).toBeNull()
+ expect(raster.prepare({...input,textureWidth:200,textureHeight:100})).toBeNull()
 })
 it('declines a planar geometry whose UV mapping was warped',()=>{
  const {mesh,input}=fixture(),uv=mesh.geometry.getAttribute('uv')
@@ -46,7 +46,7 @@ it('rechecks replaced attributes whose version restarts at zero',()=>{
 it('matches both axes when a source is stretched non-uniformly',()=>{
  const {scene,mesh,input}=fixture()
  mesh.scale.set(1.2,.85,1);scene.updateMatrixWorld()
- const restore=createSurfaceRasterAlignment().prepare({...input,density:1.2,densityY:.85,textureWidth:120,textureHeight:43})
+ const restore=createSurfaceRasterAlignment().prepare({...input,textureWidth:120,textureHeight:43})
  expect(restore).not.toBeNull()
  expect(mesh.scale.toArray()).toEqual([1.2,.85,1])
  const corners=[[-50,-25],[50,25]].map(([x,y])=>new Vector3(x,y,0).applyMatrix4(mesh.matrixWorld).project(input.camera))

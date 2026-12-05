@@ -855,7 +855,7 @@ export function SurfacePresenter({
     if(!paint||!directMap){rasterAlignment.rememberPose(mesh);if(drawCamera===camera)stepRouteRef.current();return null}
     lodRef.current.aligned=false
     const release=rasterAlignment.prepare({mesh,camera:drawCamera,target,viewportWidth:viewport.z,viewportHeight:viewport.w,
-      sourceWidth:width,sourceHeight:height,density:runtime.source.rasterScale()[0],densityY:runtime.source.rasterScale()[1],textureWidth:paint.storeSize[0],textureHeight:paint.storeSize[1],
+      sourceWidth:width,sourceHeight:height,textureWidth:paint.storeSize[0],textureHeight:paint.storeSize[1],
       requestDensity(x,y){
         if(resolution!=='auto')return
         lodRef.current.aligned=true

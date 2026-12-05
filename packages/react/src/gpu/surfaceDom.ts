@@ -354,8 +354,6 @@ export function snapSurfacePose(
   source: DomTextureSource,
   mag = 1,
 ): PixelGridSnap {
-  const texelsX = source.canvas.width > 0 ? source.canvas.width : Math.round(Math.round(size[0]) * source.scale())
-  const texelsY = source.canvas.height > 0 ? source.canvas.height : Math.round(Math.round(size[1]) * source.scale())
   return pixelGridSnap({
     x,
     y,
@@ -364,10 +362,11 @@ export function snapSurfacePose(
     mag,
     viewW: viewport.width,
     viewH: viewport.height,
+    viewLeft: viewport.left,
+    viewTop: viewport.top,
     dpr: viewport.dpr || 1,
-    density: source.scale(),
-    texelsX,
-    texelsY,
+    texelsX: source.canvas.width,
+    texelsY: source.canvas.height,
   })
 }
 

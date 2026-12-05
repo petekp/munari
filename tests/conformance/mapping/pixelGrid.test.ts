@@ -35,7 +35,6 @@ const RESTING = {
   viewW: VW,
   viewH: VH,
   dpr: 2,
-  density: 2,
   texelsX: 616,
   texelsY: 648,
 }
@@ -96,7 +95,6 @@ describe('the pixel-grid snap', () => {
       width: 514,
       height: 157.484375,
       mag,
-      density: 2 * mag,
       // What the capture cut for that box: `setSize` rounds the box, THEN
       // the store rounds the product. See the law below.
       texelsX: Math.round(Math.round(514) * 2 * mag),
@@ -135,7 +133,7 @@ describe('the pixel-grid snap', () => {
       const store = Math.round(Math.round(box) * 2)
       expect(store - guess).toBe(1)
 
-      const s = pixelGridSnap({ ...RESTING, height: box, density: 2, mag: 1, texelsY: store })
+      const s = pixelGridSnap({ ...RESTING, height: box, mag: 1, texelsY: store })
       expect(box * s.sy * 2).toBeCloseTo(store, 9)
       // And the guess would have been a whole texel short over the card.
       expect(box * s.sy * 2 - guess).toBeCloseTo(1, 9)
@@ -167,12 +165,20 @@ describe('the pixel-grid snap', () => {
     expect(corner(box).top).toBeCloseTo(Math.round(unsnappedTop), 9)
   })
 
+  it('rounds the corner on the page grid when the viewport starts between device pixels', () => {
+    const box = { ...RESTING, y: 50.375, height: 111.75, texelsY: 224, viewTop: 0.25 }
+    const unsnappedTop = (VH / 2 - box.y) * box.dpr - (box.height * box.dpr) / 2
+    const pageTop = box.viewTop * box.dpr + unsnappedTop
+    expect(corner(box).top).toBeCloseTo(Math.round(pageTop) - Math.round(box.viewTop * box.dpr), 9)
+    expect(corner(box).top).not.toBeCloseTo(Math.round(unsnappedTop), 9)
+  })
+
   it('scales the correction into world units at altitude', () => {
     // A world unit is `mag` × dpr device pixels up there, so the same
     // sub-pixel error is a SMALLER world move than it is on the page.
     // Applying a page-sized correction at altitude overshoots.
     const mag = planeScale(CAM, 96)
-    const { left, top } = corner({ ...RESTING, mag, density: 2 * mag })
+    const { left, top } = corner({ ...RESTING, mag })
     expect(left).toBeCloseTo(Math.round(left), 9)
     expect(top).toBeCloseTo(Math.round(top), 9)
   })

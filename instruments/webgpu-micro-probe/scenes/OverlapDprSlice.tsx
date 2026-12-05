@@ -154,7 +154,6 @@ export function Dpr2SnapSlice() {
         viewW: ctx.viewport.width,
         viewH: ctx.viewport.height,
         dpr,
-        density: dpr,
         texelsX,
         texelsY,
       })

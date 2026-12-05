@@ -39,7 +39,7 @@ function projectedRectangle(tl:Vector3,tr:Vector3,bl:Vector3,br:Vector3):Rectang
 export interface SurfaceRasterInput {
  mesh:Mesh; camera:Camera; target:RenderTarget|null
  viewportWidth:number; viewportHeight:number
- sourceWidth:number; sourceHeight:number; density:number; densityY:number
+ sourceWidth:number; sourceHeight:number
  textureWidth:number; textureHeight:number
  requestDensity:(x:number,y:number)=>void
 }
@@ -76,8 +76,8 @@ export function createSurfaceRasterAlignment() {
    // `textureWidth`/`textureHeight` ARE the store's texel count, and the
    // pitch is theirs to set — the guard above only decides whether this
    // texture is close enough to 1:1 to be snapped at all.
-   const horizontal=pixelGridSnap({x,y:0,width:sw,height:sh,mag:mx,viewW:vw,viewH:vh,dpr:1,density:input.density,texelsX:input.textureWidth,texelsY:input.textureHeight})
-   const vertical=pixelGridSnap({x:0,y,width:sw,height:sh,mag:my,viewW:vw,viewH:vh,dpr:1,density:input.densityY,texelsX:input.textureWidth,texelsY:input.textureHeight})
+   const horizontal=pixelGridSnap({x,y:0,width:sw,height:sh,mag:mx,viewW:vw,viewH:vh,dpr:1,texelsX:input.textureWidth,texelsY:input.textureHeight})
+   const vertical=pixelGridSnap({x:0,y,width:sw,height:sh,mag:my,viewW:vw,viewH:vh,dpr:1,texelsX:input.textureWidth,texelsY:input.textureHeight})
    bounds.getCenter(centre)
    destination.copy(centre).applyMatrix4(mesh.matrixWorld)
    const worldCentre=destination.clone()

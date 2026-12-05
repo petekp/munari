@@ -161,8 +161,8 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       // texels to land on; content a block turns crosses them at an angle.
       if(hostSpaceUpright(space)&&Math.abs(w*density-drawW*spaceX*dpr)<=1&&Math.abs(h*densityY-drawH*spaceY*dpr)<=1){
         const cx=space.e+space.a*(left+drawW/2),cy=space.f+space.d*(top+drawH/2)
-        const a=pixelGridSnap({x:(cx-innerWidth/2)/mx,y:0,width:w,height:h,mag:mx,viewW:innerWidth,viewH:innerHeight,dpr,density,texelsX,texelsY})
-        const b=pixelGridSnap({x:0,y:(innerHeight/2-cy)/my,width:w,height:h,mag:my,viewW:innerWidth,viewH:innerHeight,dpr,density:densityY,texelsX,texelsY})
+        const a=pixelGridSnap({x:(cx-innerWidth/2)/mx,y:0,width:w,height:h,mag:mx,viewW:innerWidth,viewH:innerHeight,dpr,texelsX,texelsY})
+        const b=pixelGridSnap({x:0,y:(innerHeight/2-cy)/my,width:w,height:h,mag:my,viewW:innerWidth,viewH:innerHeight,dpr,texelsX,texelsY})
         const snappedW=drawW*a.sx,snappedH=drawH*b.sy
         left+=drawW/2+a.dx*mx/spaceX-snappedW/2;top+=drawH/2-b.dy*my/spaceY-snappedH/2
         drawW=snappedW;drawH=snappedH

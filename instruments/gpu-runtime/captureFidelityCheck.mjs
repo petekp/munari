@@ -8,6 +8,9 @@
 //   two rows. pixelSnap anchored the corrected footprint at its centre and
 //   landed a row off. snapDOM rastered at store / box and stretched the
 //   content into the extra half row (decisions.md #22, #44).
+// - With the canvas half a pixel down the page, the snap rounded the corner
+//   inside the canvas, a row off the page's rounding: a ring of 1,280 dark
+//   pixels drew 1,006 in the lab's seam prototype.
 // - The copy drawn during the lifting phase matched a ring only through its
 //   [data-focus-visible] twin, so a ring written without the twin vanished
 //   for one frame of every handoff (decisions.md #63).
@@ -49,6 +52,9 @@ const CHANNEL_DELTA = 40
 // cost 21% (a smeared edge) and 100% (a vanished ring) for a frame.
 const RING_SHARE = 0.03
 const HANDOFFS = 4
+// The canvas half a device pixel down and the box a quarter: the box's corner
+// rounds one way on the page and the other inside the canvas.
+const CANVAS_BETWEEN_PIXELS = '&top=0.25&canvasTop=0.5'
 
 async function openFixture(browser, baseUrl, dpr, query) {
   const page = await browser.newPage()
@@ -123,19 +129,19 @@ const clipOf = (geometry) => ({ x: Math.floor(geometry.slot.x) - 6, y: Math.floo
  * The scene's copy of a fractional-height form, at rest, covers the page's
  * pixels: every pixel at scale 1, the ring at emulated scale 2.
  */
-async function checkPlacement(browser, helper, baseUrl, engine, dpr) {
-  const { page, errors, geometry } = await openFixture(browser, baseUrl, dpr, `engine=${engine}&note=${FRACTIONAL_NOTE[dpr]}`)
+async function checkPlacement(browser, helper, baseUrl, engine, dpr, offsets = '', name = `${engine} @${dpr}x`) {
+  const { page, errors, geometry } = await openFixture(browser, baseUrl, dpr, `engine=${engine}&note=${FRACTIONAL_NOTE[dpr]}${offsets}`)
   try {
-    assert.notEqual(geometry.formHeight * dpr % 1, 0, `${engine} @${dpr}x: the form is ${geometry.formHeight} px, a whole number of device rows, so it tests nothing`)
+    assert.notEqual(geometry.formHeight * dpr % 1, 0, `${name}: the form is ${geometry.formHeight} px, a whole number of device rows, so it tests nothing`)
     const clip = clipOf(geometry)
     const pagePng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
     await enterScene(page, true)
     const scenePng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
     const [onPage, inScene] = await score(helper, [pagePng, scenePng], geometry, clip, dpr, pagePng)
-    assert.ok(onPage.ring > 0, `${engine} @${dpr}x: the page drew no focus ring`)
-    assert.ok(Math.abs(inScene.ring - onPage.ring) <= RING_SHARE * onPage.ring, `${engine} @${dpr}x: the scene's ring has ${inScene.ring} dark pixels against ${onPage.ring} on the page`)
-    if (dpr === 1) assert.equal(inScene.differing, 0, `${engine} @1x: ${inScene.differing} of ${inScene.pixels} pixels differ between the page and the scene's copy`)
-    assert.deepEqual(errors, [], `${engine} @${dpr}x capture fidelity errors: ${errors.join('; ')}`)
+    assert.ok(onPage.ring > 0, `${name}: the page drew no focus ring`)
+    assert.ok(Math.abs(inScene.ring - onPage.ring) <= RING_SHARE * onPage.ring, `${name}: the scene's ring has ${inScene.ring} dark pixels against ${onPage.ring} on the page`)
+    if (dpr === 1) assert.equal(inScene.differing, 0, `${name}: ${inScene.differing} of ${inScene.pixels} pixels differ between the page and the scene's copy`)
+    assert.deepEqual(errors, [], `${name} capture fidelity errors: ${errors.join('; ')}`)
     return { formHeight: geometry.formHeight, pageRing: onPage.ring, sceneRing: inScene.ring, differing: inScene.differing }
   } finally {
     await page.close()
@@ -210,6 +216,7 @@ export async function checkCaptureFidelity(browser, baseUrl) {
     const placement = {}
     for (const engine of ['native', 'snapdom']) {
       for (const dpr of [1, 2]) placement[`${engine}@${dpr}x`] = await checkPlacement(browser, helper, baseUrl, engine, dpr)
+      placement[`${engine}@1x, canvas half a pixel down`] = await checkPlacement(browser, helper, baseUrl, engine, 1, CANVAS_BETWEEN_PIXELS, `${engine} @1x, canvas half a pixel down`)
     }
     const handoff = await recordHandoffs(browser, helper, baseUrl, 'note=18.5px')
     assert.ok(handoff.frames >= 2 * HANDOFFS, `the handoff recorded only ${handoff.frames} frames`)

@@ -17,6 +17,11 @@ const offsetTop = Number(params.get('top') ?? '0')
 const offsetLeft = Number(params.get('left') ?? '0')
 const ringSelector = params.get('ring') ?? 'input:is(:focus-visible, [data-focus-visible])'
 const pixelSnap = params.get('snap') === '1'
+const canvasTop = Number(params.get('canvasTop') ?? '0')
+// A whole-pixel height, so only the canvas's offset is fractional.
+const canvasStyle = canvasTop === 0
+  ? { position: 'fixed', inset: 0, pointerEvents: 'none' } as const
+  : { position: 'fixed', left: 0, top: canvasTop, width: '100vw', height: '90vh', pointerEvents: 'none' } as const
 
 const presentations: SurfacePresentation[] = []
 const proof = {
@@ -51,7 +56,7 @@ function CaptureFidelityFixture() {
         </Surface>
       </div>
       <SurfaceCanvas id={id} frameloop="demand" pointerMode="surfaces" softwareRendering="allow"
-        style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }} onReady={() => { proof.ready = true }} />
+        style={canvasStyle} onReady={() => { proof.ready = true }} />
     </>
   )
 }
