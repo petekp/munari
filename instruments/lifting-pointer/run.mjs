@@ -246,7 +246,7 @@ try {
     failures.push('lifting hover sample missed the lifting window — timing apparatus problem')
   }
   if (hoverGl.dataHover !== true) {
-    failures.push('gl hover: the relay did not stamp data-hover on the source copy')
+    failures.push('gl hover: the source copy shows real :hover but no data-hover twin')
   }
   if (failures.length) {
     console.error('\nlifting-pointer gate FAILED:')

@@ -183,6 +183,24 @@ export function createNativePointerRig(
     hovered = target
   }
 
+  // Chrome moves `:hover` after a layout change without dispatching
+  // pointerover or pointerout, as when a lift slides content under a resting
+  // pointer. Each ride reconciles the twin with the browser's hover chain.
+  const syncHover = () => {
+    const rootHovered = root.matches(':hover')
+    const agrees = rootHovered === (hovered !== null) && (hovered === null || hovered.matches(':hover'))
+    if (agrees) return
+    let deepest: Element | null = rootHovered ? root : null
+    for (let child = deepest?.firstElementChild ?? null; child; ) {
+      if (child.matches(':hover')) {
+        deepest = child
+        child = child.firstElementChild
+      } else child = child.nextElementSibling
+    }
+    swapChainAttr(root, hovered, deepest, HOVER_ATTR)
+    hovered = deepest
+  }
+
   const onOut = (e: Event) => {
     if (isRelayed(e)) return
     // A move between descendants fires out-then-over. Clearing on the out
@@ -257,6 +275,7 @@ export function createNativePointerRig(
       if (!last || last.rootVisibility !== style.rootVisibility)
         root.style.visibility = style.rootVisibility
       written = style
+      syncHover()
     },
     park: () => {
       if (!restore) return
