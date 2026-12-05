@@ -199,6 +199,15 @@ against a copy, and the copy's color and orientation against the external path
 (decisions.md #85), local only. Its [guide](gpu-video-import-cadence/README.md)
 lists the measurements and the faults it runs.
 
+## device-scale
+
+Where Chrome paints a box and a canvas that start between device pixels, at a
+real device scale (`--force-device-scale-factor`) and at Puppeteer's emulated
+one (`page.setViewport({ deviceScaleFactor })`). Run
+`npm run probe:device-scale`. It prints rows and asserts nothing.
+platform.md #39 records the result. A gate that checks device-row placement at
+scale 2 needs a real device scale.
+
 ## House rules
 
 - Scenes hang their live state on a `window.__<scene>` hook so a probe

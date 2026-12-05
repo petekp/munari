@@ -27,7 +27,7 @@ topic's file with the next free number, and add it to the list.
 - [Hit-testing and geometry of canvas children](platform/hit-testing.md): items 18–21, 33 and 36.
 - [snapDOM](platform/snapdom.md): items 22–28 and 34.
 - [Safari and WebKit](platform/webkit.md): items 29–31.
-- [Chrome faults](platform/chrome-faults.md): items 13, 35 and 38.
+- [Chrome faults](platform/chrome-faults.md): items 13, 35, 38 and 39.
 
 ## Items
 
@@ -69,3 +69,4 @@ topic's file with the next free number, and add it to the list.
 - [36](platform/hit-testing.md#item-36). On Chrome 157 and 158, a drawn child's `getBoundingClientRect` can be one float32 step off
 - [37](platform/capture.md#item-37). Chrome 157 exposes `drawElementImage` with no flag
 - [38](platform/chrome-faults.md#item-38). A clipped DevTools screenshot that captures beyond the viewport fires `loadingdone` for loaded fonts
+- [39](platform/chrome-faults.md#item-39). Emulated device scale places boxes on whole CSS pixels; a real one places them on device pixels
