@@ -278,8 +278,15 @@ export const SETTLE_DEFAULTS: SettleParams = {
  * motion is continuous through the moment of contact — the sheet does
  * not stop and then wobble, the wobble IS how it stops. Returns a px
  * offset for the scene to apply to the edge that carried that momentum.
+ *
+ * Zero once `genieSettleDone` holds, because the frame that lands hands the
+ * window back to the page and has to draw the rest pose. With the remainder
+ * still applied, quadrato's landing frame was 0.24 CSS px taller than the
+ * page: 19,538 pixels differed (gate:handoff-fidelity, genie native dpr2,
+ * 2026-12-05).
  */
 export function genieSettle(tau: number, vArrivalPx: number, s: SettleParams): number {
+  if (genieSettleDone(tau, vArrivalPx, s)) return 0
   const omega = 2 * Math.PI * s.hz
   const a = Math.sign(vArrivalPx) * Math.min(s.maxA, Math.abs(vArrivalPx) / omega)
   return a * Math.exp(-tau / s.decay) * Math.sin(omega * tau)

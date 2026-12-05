@@ -300,7 +300,7 @@ describe('settle wobble', () => {
   const V = 220 // px/s, a real flick's arrival
 
   it('inherits the bottom edge velocity that the warp has at rest', () => {
-    const tVelocity = -1.4
+    const tVelocity = -40
     const expected = genieRestBottomVelocity(tVelocity, P)
     const h = 1e-5
     const y0 = genieWarp(0.5, 1, 0, P).y
@@ -308,7 +308,8 @@ describe('settle wobble', () => {
     const measured = ((y1 - y0) / h) * tVelocity
 
     expect(expected).toBeGreaterThan(0)
-    expect(expected).toBeCloseTo(measured, 2)
+    expect(Math.abs(expected - measured) / expected).toBeLessThan(1e-3)
+    expect(genieSettleDone(h, expected, SETTLE_DEFAULTS)).toBe(false)
     const settleSlope = (genieSettle(h, expected, SETTLE_DEFAULTS) - genieSettle(0, expected, SETTLE_DEFAULTS)) / h
     expect(settleSlope).toBeCloseTo(expected, 0)
   })
