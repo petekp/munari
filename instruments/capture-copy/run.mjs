@@ -15,8 +15,10 @@
 // paints text at a different phase on the page than at the canvas origin, so
 // a difference there is placement and not precision.
 //
-// What it leaves out: live content (a ticking clock) differs whenever it
-// changed after the last capture. A source whose element the page does not
+// CSS animations, transitions and videos are stopped where they stand before
+// the comparison, so a live capture (genie's sheets) repaints once at that
+// pose. What it leaves out: content a script changes (a ticking clock)
+// differs whenever it changed after the last capture. A source whose element the page does not
 // show, or whose text no longer matches the page's, gets no row. Pixels the capture leaves
 // translucent are not compared either: there the page shows what is behind
 // the element. Read the evidence PNG (page, capture, differing pixels) before
@@ -25,7 +27,10 @@
 // Measured 2026-12-05 (m2, Chrome 159): the postcard's capture equals the
 // page on both engines (0 px at device scale 1), so the scene adds the gate's
 // level-one differences there; the gallery's snapDOM capture already holds
-// its difference at scale 1 (93,292 px, max delta 57).
+// its difference at scale 1 (93,292 px, max delta 57). Genie's quadrato and
+// cerchio captures equal the page at scale 2 (258 and 224 px, max delta 7
+// and 1), while the gate's landing on the desk differs by 19,546 px Δ131
+// there, so the scene adds that difference.
 //
 // Environment:
 //   CAPTURE_COPY_ONLY=<re>   run only the rows whose name matches
@@ -57,6 +62,15 @@ mkdirSync(outDir, { recursive: true })
 // overlaps it) is not in its capture, so each source gets its own screenshot
 // that shows only its element: everything else turns invisible for it.
 const isolate = (index) => `body [data-capture-copy="${index}"] ~ *, body *:not([data-capture-copy="${index}"], [data-capture-copy="${index}"] *, :has([data-capture-copy="${index}"])) { visibility: hidden !important }`
+
+async function freezeMotion(page) {
+  await page.evaluate(() => {
+    const style = document.createElement('style')
+    style.textContent = '*, *::before, *::after { animation-play-state: paused !important; transition: none !important }'
+    document.head.append(style)
+    for (const video of document.querySelectorAll('video')) video.pause()
+  })
+}
 
 async function compareCopies(page) {
   const count = await page.evaluate(() => {
@@ -115,8 +129,12 @@ async function compareOne(shot, index) {
   const top = rect.top * dpr
   const x = Math.round(left)
   const y = Math.round(top)
-  const width = Math.min(canvas.width, screen.width - x)
-  const height = Math.min(canvas.height, screen.height - y)
+  // Rows of the box outside the screenshot (a window dragged above the top
+  // edge) have no page pixels to compare.
+  const skipX = Math.max(0, -x)
+  const skipY = Math.max(0, -y)
+  const width = Math.min(canvas.width, screen.width - x) - skipX
+  const height = Math.min(canvas.height, screen.height - y) - skipY
   const row = {
     label: String(element.className),
     store: [canvas.width, canvas.height],
@@ -125,14 +143,15 @@ async function compareOne(shot, index) {
     offGrid: [left - x, top - y],
   }
   // A store drawn at another density (genie captures at 2 on a scale-1
-  // page) holds different pixels by construction.
+  // page) holds different pixels by construction; the run at the store's
+  // density compares it.
   const [scaleX, scaleY] = row.rasterScale
   if (scaleX !== dpr || scaleY !== dpr) return { ...row, otherDensity: true }
   if (width <= 0 || height <= 0) return row
   const context = canvas.getContext('2d')
   if (!context) throw new Error('A capture canvas has no 2D context')
-  const copy = context.getImageData(0, 0, width, height).data
-  const seen = screenContext.getImageData(x, y, width, height).data
+  const copy = context.getImageData(skipX, skipY, width, height).data
+  const seen = screenContext.getImageData(x + skipX, y + skipY, width, height).data
   let pixels = 0
   let maxDelta = 0
   let translucent = 0
@@ -156,8 +175,8 @@ async function compareOne(shot, index) {
   sheet.height = height
   const ink = sheet.getContext('2d')
   if (!ink) throw new Error('No 2D context for the evidence image')
-  ink.drawImage(screen, x, y, width, height, 0, 0, width, height)
-  ink.drawImage(canvas, 0, 0, width, height, width, 0, width, height)
+  ink.drawImage(screen, x + skipX, y + skipY, width, height, 0, 0, width, height)
+  ink.drawImage(canvas, skipX, skipY, width, height, width, 0, width, height)
   ink.putImageData(mask, width * 2, 0)
   return { ...row, compared: [width, height], pixels, maxDelta, translucent, evidence: sheet.toDataURL('image/png').slice('data:image/png;base64,'.length) }
 }
@@ -193,6 +212,7 @@ try {
             await kase.ready(page, WAIT_MS)
             const toggle = kase.window?.ready && await page.$(kase.window.ready)
             if (toggle) await toggle.hover()
+            await freezeMotion(page)
             await settleFrames(page, SETTLE_FRAMES)
             const rows = await compareCopies(page)
             for (const [index, row] of rows.entries()) {
