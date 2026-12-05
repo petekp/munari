@@ -16,9 +16,9 @@
 // `follow: 'pointer'`, so the light moves with the mouse and no React render
 // runs; under reduced motion it rests where the dragged light stood.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { SurfaceCanvas, supportsCapture, type SurfaceFinish } from '@petepetrash/munari/gpu'
-import { Button, Status, Tag } from '../../components/system'
+import { Button, Select, Status, Tag } from '../../components/system'
 import { showChrome } from '../../bareMode'
 import { sceneUrl } from '../../captureMode'
 import { MaterialFinishesCompare } from './MaterialFinishesCompare'
@@ -76,6 +76,7 @@ type KeyFollow = 'drag' | 'pointer'
 
 type PillOptions<T extends string> = readonly (readonly [T, string])[]
 
+const FINISH_OPTIONS = FINISH_ORDER.map(item => [item.id, item.label] as const)
 const TEXT_PILLS: PillOptions<TextLighting> = [['unlit', 'Unlit text'], ['lit', 'Lit text']]
 const RIG_PILLS: PillOptions<LightRig> = LIGHT_RIGS.map((item) => [item.id, item.label] as const)
 const TILT_PILLS: PillOptions<CardTilt> = [['none', 'Flat'], ['pointer', 'Tilt to pointer']]
@@ -97,6 +98,50 @@ function Pills<T extends string>({ label, value, options, onSelect }: PillsProps
         </Button>
       ))}
     </div>
+  )
+}
+
+interface FinishHeaderProps {
+  readonly compact: boolean
+  readonly finish: FinishId
+  readonly selectFinish: (id: FinishId) => void
+  readonly choices: ReactNode
+  readonly actions: ReactNode
+}
+
+function FinishHeader({ compact, finish, selectFinish, choices, actions }: FinishHeaderProps) {
+  return (
+    <header className="mf-header">
+      <a href={sceneUrl('home')} className="mf-wordmark">
+        munari <span className="mf-wordmark-note">· material finishes</span>
+      </a>
+      {compact ? (
+        <>
+          <label className="mf-finish-field">
+            Finish
+            <Select value={finish} options={FINISH_OPTIONS} onChange={event => {
+              const next = event.currentTarget.value
+              if (isFinishId(next)) selectFinish(next)
+            }} />
+          </label>
+          <details className="mf-view-options">
+            <summary>Light &amp; view</summary>
+            <div className="mf-view-choices">{choices}{actions}</div>
+          </details>
+        </>
+      ) : (
+        <>
+          <nav className="mf-pills" aria-label="Finish">
+            {FINISH_ORDER.map((item) => (
+              <Button key={item.id} compact variant={finish === item.id ? 'solid' : 'outline'} aria-pressed={finish === item.id} onClick={() => selectFinish(item.id)}>
+                {item.label}
+              </Button>
+            ))}
+          </nav>
+          {choices}
+        </>
+      )}
+    </header>
   )
 }
 
@@ -206,8 +251,20 @@ export function MaterialFinishesApp({ onReady }: { readonly onReady?: () => void
 }
 
 const CANVAS_ID = 'material-finishes'
+const COMPACT_WIDTH = '(width < 48rem)'
+
+function isCompact() {
+  return showChrome && window.matchMedia(COMPACT_WIDTH).matches
+}
+
+function subscribeWidth(onChange: () => void) {
+  const query = window.matchMedia(COMPACT_WIDTH)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
 
 function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
+  const compact = useSyncExternalStore(subscribeWidth, isCompact)
   const [supported] = useState(() => supportsCapture())
   const canvasId = CANVAS_ID
   const initial = useState(() => {
@@ -329,52 +386,48 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
   )
   usePointerTracker(canvasId, supported && tilt === 'pointer')
 
-  return (
-    <div className="mf-page" data-finish={finish} data-text={text}>
-      {supported && (
-        <SurfaceCanvas
-          softwareRendering="allow"
-          id={canvasId}
-          pointerMode="surfaces"
-          frameloop="demand"
-          style={{ position: 'fixed', inset: 0, zIndex: 10 }}
-          lighting={lighting}
-        />
-      )}
-
-      {showChrome && (
-      <header className="mf-header">
-        <a href={sceneUrl('home')} className="mf-wordmark">
-          munari <span className="mf-wordmark-note">· material finishes</span>
+  const choices = (
+    <>
+      <Pills label="Text lighting" value={text} options={TEXT_PILLS} onSelect={selectText} />
+      <Pills label="Light" value={rig} options={RIG_PILLS} onSelect={selectRig} />
+      <Pills label="Tilt" value={tilt} options={TILT_PILLS} onSelect={selectTilt} />
+      <Pills label="Key light" value={follow} options={FOLLOW_PILLS} onSelect={selectFollow} />
+    </>
+  )
+  const actions = (
+    <>
+      {family && (
+        <a className="mf-compare-link" href={compareUrl(family.id, text, rig)}>
+          Compare {family.label.toLowerCase()} presets
         </a>
-        <nav className="mf-pills" aria-label="Finish">
-          {FINISH_ORDER.map((item) => (
-            <Button
-              key={item.id}
-              compact
-              variant={finish === item.id ? 'solid' : 'outline'}
-              aria-pressed={finish === item.id}
-              onClick={() => selectFinish(item.id)}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </nav>
-        <Pills label="Text lighting" value={text} options={TEXT_PILLS} onSelect={selectText} />
-        <Pills label="Light" value={rig} options={RIG_PILLS} onSelect={selectRig} />
-        <Pills label="Tilt" value={tilt} options={TILT_PILLS} onSelect={selectTilt} />
-        <Pills label="Key light" value={follow} options={FOLLOW_PILLS} onSelect={selectFollow} />
-      </header>
+      )}
+      <Button compact variant={sweeping ? 'solid' : 'outline'} aria-pressed={sweeping} disabled={!showsScene || followsPointer} onClick={() => setSweeping((on) => !on)}>
+        {sweeping ? 'Stop sweep' : 'Sweep light'}
+      </Button>
+      <Button compact variant="outline" disabled={!supported} onClick={() => setInScene((on) => !on)}>
+        {inScene ? 'Show page HTML' : 'Show finish'}
+      </Button>
+      <Status status={showsScene ? 'live' : 'fallback'}>{showsScene ? 'Finish on Surfaces' : 'Page HTML'}</Status>
+      <Tag>{followsPointer ? 'Move the pointer' : 'Drag the light'}</Tag>
+    </>
+  )
+  const cards = (
+    <Cards canvasId={canvasId} inScene={showsScene} finish={worn} finishId={finish} tilt={tilt} style={cardThemeStyle} />
+  )
+
+  return (
+    <div className="mf-page" data-compact={compact || undefined} data-bare={!showChrome || undefined} data-finish={finish} data-text={text}>
+      {showChrome && (
+        <FinishHeader compact={compact} finish={finish} selectFinish={selectFinish} choices={choices} actions={actions} />
       )}
 
-      <Cards
-        canvasId={canvasId}
-        inScene={showsScene}
-        finish={worn}
-        finishId={finish}
-        tilt={tilt}
-        style={cardThemeStyle}
-      />
+      <div className="mf-stage">
+        {supported ? (
+          <SurfaceCanvas softwareRendering="allow" id={canvasId} pointerMode="surfaces" frameloop="demand" style={{ minHeight: '100%', display: 'grid' }} lighting={lighting}>
+            {cards}
+          </SurfaceCanvas>
+        ) : cards}
+      </div>
 
       {supported && !followsPointer && (
         <button
@@ -391,23 +444,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
         </button>
       )}
 
-      {showChrome && (
-      <footer className="mf-hud">
-        {family && (
-          <a className="mf-compare-link" href={compareUrl(family.id, text, rig)}>
-            Compare {family.label.toLowerCase()} presets
-          </a>
-        )}
-        <Button compact variant={sweeping ? 'solid' : 'outline'} aria-pressed={sweeping} disabled={!showsScene || followsPointer} onClick={() => setSweeping((on) => !on)}>
-          {sweeping ? 'Stop sweep' : 'Sweep light'}
-        </Button>
-        <Button compact variant="outline" disabled={!supported} onClick={() => setInScene((on) => !on)}>
-          {inScene ? 'Show page HTML' : 'Show finish'}
-        </Button>
-        <Status status={showsScene ? 'live' : 'fallback'}>{showsScene ? 'Finish on Surfaces' : 'Page HTML'}</Status>
-        <Tag>{followsPointer ? 'Move the pointer' : 'Drag the light'}</Tag>
-      </footer>
-      )}
+      {showChrome && !compact && <footer className="mf-hud">{actions}</footer>}
 
       {showChrome && <MaterialFinishesTweaks finish={finish} rig={rig} />}
     </div>
