@@ -108,6 +108,7 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
                 paintedSize: [w, h] as const,
                 storeSize: [w, h] as const,
                 changesDuringPaint: 0,
+                readAt: null,
                 read: capture.paintCount,
               }
             : null,

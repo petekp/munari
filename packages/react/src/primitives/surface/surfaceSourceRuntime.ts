@@ -113,6 +113,8 @@ export interface SurfaceSourceRuntime {
   uploadedGeneration(): number
   /** The DOM read the uploaded pixels hold, or -1. See `DomPaintReceipt.read`. */
   uploadedRead(): number
+  /** When that read began, or null. See `DomPaintReceipt.readAt`. */
+  uploadedReadAt(): number | null
   /** The read of the first capture that has not started. See `DomTextureSource.nextRead`. */
   nextRead(): number
   /** Every completed paint, for anchor transactions. */
@@ -241,6 +243,8 @@ export function createSurfaceSourceRuntime(
   let uploadedGeneration = -1
   let pendingUploadRead = -1
   let uploadedRead = -1
+  let pendingUploadReadAt: number | null = null
+  let uploadedReadAt: number | null = null
   let anyUpload = false
   const proposals = new Map<number, SurfaceSize>()
   let disposed = false
@@ -248,6 +252,7 @@ export function createSurfaceSourceRuntime(
   texture.onUpdate = () => {
     uploadedGeneration = pendingUploadGeneration
     uploadedRead = pendingUploadRead
+    uploadedReadAt = pendingUploadReadAt
   }
 
   const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))
@@ -278,6 +283,7 @@ export function createSurfaceSourceRuntime(
       // Upload that carried image even if auto paint was otherwise idle.
       pendingUploadGeneration = source.currentPaint()?.frame.generation ?? -1
       pendingUploadRead = source.currentPaint()?.read ?? -1
+      pendingUploadReadAt = source.currentPaint()?.readAt ?? null
       if (source.painted()) texture.source.dataReady = true
       texture.needsUpdate = true
     }
@@ -288,6 +294,7 @@ export function createSurfaceSourceRuntime(
     syncStorage()
     pendingUploadGeneration = source.currentPaint()?.frame.generation ?? -1
     pendingUploadRead = source.currentPaint()?.read ?? -1
+    pendingUploadReadAt = source.currentPaint()?.readAt ?? null
     texture.source.dataReady = true
     texture.needsUpdate = true
     anyUpload = true
@@ -320,6 +327,7 @@ export function createSurfaceSourceRuntime(
     paintedSize: () => source.paintedSize(),
     uploadedGeneration: () => uploadedGeneration,
     uploadedRead: () => uploadedRead,
+    uploadedReadAt: () => uploadedReadAt,
     nextRead: () => source.nextRead(),
     currentPaint: () => source.currentPaint(),
     repaint: (options) => source.repaint(options),

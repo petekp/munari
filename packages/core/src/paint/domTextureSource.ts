@@ -24,38 +24,11 @@ import { MAX_TEXTURE_EDGE } from './lodTier'
 import { storeForBox } from './textureStorage'
 import { allocateSourceId } from './sourceIdentity'
 import { isRestoredScroll, PAINT_EVENTS } from './inputWindow'
-import type { FrameId } from './frameSource'
+import type { DomPaintReceipt } from './domPaintReceipt'
 
 // ── the contract ─────────────────────────────────────────────────────────
 
-export interface DomPaintReceipt {
-  readonly frame: FrameId
-  readonly paintedSize: readonly [number, number]
-  readonly storeSize: readonly [number, number]
-  /**
-   * Change signals that landed while this raster was being made.
-   *
-   * Zero on a synchronous engine, where the browser rasterizes inside the
-   * frame that asked. An asynchronous engine takes milliseconds to answer,
-   * and anything the subtree did in that window is not in these pixels —
-   * so a consumer blending a capture against live DOM can see how stale
-   * the capture already was when it landed, rather than inferring it from
-   * wall-clock time that says nothing about whether anything moved.
-   */
-  readonly changesDuringPaint: number
-  /**
-   * Which read of the DOM these pixels hold, counted per source from 1.
-   *
-   * Not the generation. A generation is assigned when a paint COMPLETES, and
-   * a re-report of carried pixels at a new store size is a generation too, so
-   * a higher generation does not mean newer content. On an asynchronous
-   * engine a capture reads the DOM when it starts and publishes tens of
-   * milliseconds later: measured 2026-09-13, a capture started 23-46 ms
-   * before a Surface froze its content published after the freeze, with the
-   * generation the lift was waiting for (decisions.md #65).
-   */
-  readonly read: number
-}
+export type { DomPaintReceipt } from './domPaintReceipt'
 
 /**
  * One live DOM subtree, its pixels, and the node the engine parks it in.
@@ -625,6 +598,7 @@ export function createCaptureCanvas(
   let hasPixels = false
   let currentPaint: DomPaintReceipt | null = null
   let reads = 0
+  let readAt: number | null = null
   const paintSubscribers = new Set<(receipt: DomPaintReceipt) => void>()
   const stats: PaintStats = { label, paints: 0, errors: 0, scale, engine }
   registry.add(stats)
@@ -702,7 +676,11 @@ export function createCaptureCanvas(
     rasterScale: () => [scaleX, scaleY] as const,
     paintedSize: () => currentPaint?.paintedSize ?? ([0, 0] as const),
     currentPaint: () => currentPaint,
-    beginRead: () => ++reads,
+    beginRead: () => {
+      const time = globalThis.document?.timeline?.currentTime ?? null
+      readAt = time === null ? null : Number(time)
+      return ++reads
+    },
     nextRead: () => reads + 1,
     painted: () => hasPixels,
     paintCount: () => stats.paints,
@@ -745,6 +723,7 @@ export function createCaptureCanvas(
         storeSize: Object.freeze([canvas.width, canvas.height] as const),
         changesDuringPaint,
         read: read ?? currentPaint?.read ?? 0,
+        readAt: read === undefined ? currentPaint?.readAt ?? null : read === reads ? readAt : null,
       })
       currentPaint = receipt
       for (const listener of [...paintSubscribers]) {

@@ -8,7 +8,7 @@
 | `isTransitioning` | The handoff is progressing or awaiting preparation |
 | `supported`, `reason` | Capability/content support and an unavailable reason |
 | `engine` | `'html-in-canvas'` or `'snapdom'`; `null` when no engine can run |
-| `useFreezeSurface()` | Content is frozen for the scene (any part without `live`, and every part on snapDOM); stop your own clocks |
+| `useFreezeSurface()` | Content is frozen for the scene (any part without `live`, every part on snapDOM, and a `live` part until the scene's first frame); stop your own clocks |
 | `useSurfaceProgress().get()` | Raw 0..1 motion, identical to driver input |
 | `useSurfaceProgress().eased()` | The explicitly eased version of that motion |
 

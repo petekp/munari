@@ -19,7 +19,7 @@
 // stopping either is not a capture engine's business.
 //
 // Core owns the primitive; the binding owns which roots a crossing covers
-// and when (`live` content is never held — it asked for the motion).
+// and when, `live` content included (decisions.md #66).
 
 export function hasRunningMotion(root: HTMLElement): boolean {
   return root.getAnimations?.({ subtree: true }).some(animation => animation.playState === 'running') ?? false
@@ -36,7 +36,14 @@ export function holdMotion(root: HTMLElement): Animation[] {
   if (!('getAnimations' in root)) return []
   const held = root.getAnimations({ subtree: true }).filter((a) => a.playState === 'running')
   for (const animation of held) {
+    // pause() is pending until the next frame, and the time runs on until it
+    // lands; setting the time back makes the pause exact. Without it the
+    // snapDOM desk lift in Genie at DPR 2 differed by 10,804-10,818 px
+    // against 8,609-8,613, three runs each (gate:handoff-fidelity,
+    // 2026-12-05). A scroll-driven time is not a number and is left alone.
+    const at = animation.currentTime
     animation.pause()
+    if (Number.isFinite(at)) animation.currentTime = at
     copiesOf.set(animation, [])
   }
   return held
@@ -104,8 +111,15 @@ export function matchMotion(from: HTMLElement, to: HTMLElement): void {
       const key = motionKey(source)
       const target = key === undefined ? undefined : targets.get(key)?.shift()
       if (!target) continue
-      // Scroll-driven CSS timelines expose non-numeric percentage progress and throw on assignment.
-      if (source.currentTime === null || Number.isFinite(source.currentTime)) {
+      // A running original is matched by its start time, which keeps the two
+      // in step for good. A current time set on a copy whose play is still
+      // pending is applied a frame late: measured 2026-12-05 by
+      // gate:handoff-fidelity, Genie's capture copy ran 1,783 ms against the
+      // page's 1,800 ms when a lift held them.
+      if (source.playState === 'running' && source.startTime !== null && source.timeline === target.timeline) {
+        target.startTime = source.startTime
+      } else if (source.currentTime === null || Number.isFinite(source.currentTime)) {
+        // Scroll-driven CSS timelines expose non-numeric percentage progress and throw on assignment.
         target.currentTime = source.currentTime
       }
       if (source.playState !== 'paused') continue
@@ -116,6 +130,25 @@ export function matchMotion(from: HTMLElement, to: HTMLElement): void {
         copiesOf.set(target, [])
       }
     }
+  }
+}
+
+/**
+ * Put every running animation in `root`'s subtree back to the pose it had
+ * at document-timeline time `at`, and let it run on from there.
+ *
+ * For content that kept moving after the capture another presenter shows:
+ * the page takes it back at that capture's pose rather than ahead of it
+ * (decisions.md #66).
+ */
+export function rewindMotion(root: HTMLElement, at: number): void {
+  const timeline = root.ownerDocument.timeline
+  const now = timeline?.currentTime ?? null
+  if (now === null || !('getAnimations' in root)) return
+  const ms = Number(now) - at
+  if (!(ms > 0)) return
+  for (const animation of root.getAnimations({ subtree: true })) {
+    if (animation.playState === 'running' && animation.startTime !== null && animation.timeline === timeline) animation.startTime = Number(animation.startTime) + ms
   }
 }
 

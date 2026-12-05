@@ -70,15 +70,17 @@ On the page-to-lifting edge, the store asks each part's source for an immediate 
 
 ## #66 — Declarative motion stands still while a canvas holds the content
 
-While a canvas holds a Surface's content, the content's CSS animations, CSS transitions and Web Animations pause, and they resume where they stopped. A `live` source is exempt. The store pauses motion on the page-to-lifting edge, before it requests the capture, and resumes it only when the page holds the content again.
+While a canvas holds a Surface's content, the content's CSS animations, CSS transitions and Web Animations pause, and they resume where they stopped. The store pauses motion on the page-to-lifting edge, before it requests the capture, and resumes it only when the page holds the content again.
 
-`holdMotion` and `releaseMotion` in core pause and resume every animation under both the live root and the capture root. `matchMotion` puts each copy at its original's pose after insertion. Each part owns its own pause. A consumer's own `requestAnimationFrame` loop or `<video>` is outside it (#67).
+A `live` part pauses on the same edge and resumes on the frame the canvas first presents it. When the page takes a `live` part back, the store rewinds the part's running animations to the moment the scene's last uploaded capture read the DOM. So `live` promises two things: the scene's first frame shows the page's last pose, and the page resumes from the scene's last pose. Between those frames the scene follows the content, at most one capture behind (#64). Measured 2026-12-05 by gate:handoff-fidelity in Genie at DPR 2, with the other windows still. With the scene presenting three frames after the capture, the lift differed by 9,680 px with the pause and 11,846 px without it. The landing differed by 8,591 px with the rewind and 12,288 px without it. The remainder is the edge band of #5.
+
+`holdMotion` and `releaseMotion` in core pause and resume every animation under both the live root and the capture root. `holdMotion` sets each animation's time back after pausing, because a pause lands a frame late; without it the snapDOM lift differed by 10,816 px against 8,609. `matchMotion` puts each copy at its original's pose after insertion. It copies a running original's start time, because a current time set on a copy whose play is pending lands a frame late; with the current time, the same lift differed by 10,758 px against 8,600. `rewindMotion` moves running animations back by a duration. Each part owns its own pause. A consumer's own `requestAnimationFrame` loop or `<video>` is outside it (#67).
 
 <a id="67"></a>
 
 ## #67 — Consumer clocks stop on `onFreezeChange`, before the capture
 
-`onFreezeChange(frozen)` and `useFreezeSurface()` report the motion pause of #66. They turn on at the lift's first frame, before the requested capture, and off when the page holds the content again, including after an abandoned lift. A Surface whose every part is `live` never freezes. A consumer with its own clock, such as an animation-frame loop, a timer or a `<video>`, stops it on this signal. `onPresentationChange` fires after the capture, which is too late. The name is "freeze" because "hold" already means the renderer hold.
+`onFreezeChange(frozen)` and `useFreezeSurface()` report the motion pause of #66. They turn on at the lift's first frame, before the requested capture, and off when the page holds the content again, including after an abandoned lift. A Surface whose every part is `live` freezes from the lift to the canvas's first presentation, matching #66. A consumer with its own clock, such as an animation-frame loop, a timer or a `<video>`, stops it on this signal. `onPresentationChange` fires after the capture, which is too late. The name is "freeze" because "hold" already means the renderer hold.
 
 <a id="68"></a>
 

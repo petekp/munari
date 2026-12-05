@@ -29,7 +29,6 @@ import {
   crossingProgress,
   crossingRange,
   crossingRequest,
-  holdMotion,
   captureAvailable,
   captureEngine,
   partSetEmpty,
@@ -37,7 +36,6 @@ import {
   partSetMissing,
   partSetRegister,
   readinessAtBirth,
-  releaseMotion,
   readinessProve,
   readinessPending,
   readinessReborn,
@@ -61,6 +59,7 @@ import { surfaceViewPresentation, type SurfaceStatus } from './surfaceStatus'
 import { CAPTURE_UNAVAILABLE_REASON } from './surfaceSupport'
 import { SurfaceHandleContext } from './surfaceContext'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
+import { createPartMotionHold, rewindLiveParts } from './surfaceMotionHold'
 import type {
   SurfaceCallbacks,
   SurfaceControls,
@@ -243,35 +242,11 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     }
   }
 
-  // The animations a crossing stopped, per part. Present exactly while the
-  // content is held, which is what lets a part published mid-flight join a
-  // hold already in force.
-  const motionHolds = new Map<SurfacePartId, {
-    captureRoot: HTMLElement | null
-    pageRoot: HTMLElement | null
-    animations: Animation[]
-  }>()
+  const partMotion = createPartMotionHold()
   let motionHeld = false
-
-  // BOTH incarnations of the content, because they animate independently of
-  // each other: the capture root is what the texture is taken from, the page
-  // root is what the viewer is looking at until the page lets go. Holding
-  // only the capture root freezes the picture and leaves the viewer watching
-  // the content walk away from it, which is the fault this exists for.
-  const holdPart = (publication: SurfacePartPublication) => {
-    const previous = motionHolds.get(publication.id)
-    if (previous && !publication.live && previous.captureRoot === publication.captureRoot && previous.pageRoot === publication.pageRoot) return
-    if (previous) {
-      releaseMotion(previous.animations)
-      motionHolds.delete(publication.id)
-    }
-    if (publication.live) return
-    const held: Animation[] = []
-    for (const root of [publication.captureRoot, publication.pageRoot]) {
-      if (root) held.push(...holdMotion(root))
-    }
-    motionHolds.set(publication.id, { captureRoot: publication.captureRoot, pageRoot: publication.pageRoot, animations: held })
-  }
+  // A `live` part holds only until the canvas first presents it (decisions.md #66).
+  const holdPart = (publication: SurfacePartPublication) =>
+    partMotion.set(publication, motionHeld && (!publication.live || !canvasHeld))
 
   // The content stands still for exactly as long as a canvas has it: from the
   // lift's first frame to the frame the page takes it back, abandoned
@@ -286,10 +261,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     if (next === motionHeld) return
     motionHeld = next
     if (next) for (const publication of partMap.values()) holdPart(publication)
-    else {
-      for (const held of motionHolds.values()) releaseMotion(held.animations)
-      motionHolds.clear()
-    }
+    else partMotion.releaseAll()
     announceFreeze()
   }
 
@@ -297,12 +269,12 @@ export function createSurfaceStore(name?: string): SurfaceStore {
   // a rAF loop or a <video> the hold cannot pause. Stopping one on the
   // presentation edge instead lets it run through the capture, which is the
   // backwards step the hold removed for CSS (decisions.md #67). A Surface
-  // whose every part is `live` never freezes; on snapDOM no part is
-  // published live (decisions.md #64).
+  // whose every part is `live` thaws at its first scene frame; on snapDOM no
+  // part is published live (decisions.md #64).
   let frozen = false
   const freezeListeners = listenerSet()
   const announceFreeze = () => {
-    const next = motionHeld && [...partMap.values()].some((publication) => !publication.live)
+    const next = partMotion.holding()
     if (next === frozen) return
     frozen = next
     freezeListeners.emit()
@@ -403,6 +375,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     }
     if (canvasHasAuthority) return
     presenting.clear()
+    if (canvasHeld) rewindLiveParts(partMap.values())
     const changed = !pageHeld || canvasHeld
     pageHeld = true
     canvasHeld = false
@@ -591,6 +564,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       for (const registered of readiness.registered) if (!presenting.has(registered)) return
       canvasHeld = true
       pageHeld = false
+      for (const publication of partMap.values()) if (publication.live) holdPart(publication)
+      announceFreeze()
       holdListeners.emit()
       publish()
     },
@@ -758,9 +733,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
           if (motionHeld) holdPart(remaining)
         } else {
           partMap.delete(id)
-          const held = motionHolds.get(id)
-          if (held) releaseMotion(held.animations)
-          motionHolds.delete(id)
+          partMotion.release(id)
         }
         announceParts()
       }

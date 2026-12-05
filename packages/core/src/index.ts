@@ -88,7 +88,7 @@ export {
   type RasterImage,
 } from './paint/rasterizedSource'
 export { createInputWindow, INPUT_EVENTS, INPUT_WINDOW_MS, restoreScroll, type HearOptions, type InputWindow } from './paint/inputWindow'
-export { hasRunningMotion, holdMotion, matchMotion, releaseMotion } from './paint/motionHold'
+export { hasRunningMotion, holdMotion, matchMotion, releaseMotion, rewindMotion } from './paint/motionHold'
 export {
   DENSITY_BAND,
   storeForBox,

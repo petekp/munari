@@ -164,8 +164,8 @@ canvas has the content, every CSS animation, CSS transition and Web Animation
 in the subtree is paused, and on the return it resumes where it stopped, not
 where it would have got to. So a self-animating subtree neither steps
 backwards at the lift nor jumps forward at the return, and you do not have to
-think about it. A source declared `live` is exempt: it asked for the motion,
-and the canvas follows it.
+think about it. A `live` source pauses until the scene's first frame and
+returns at the scene's last pose.
 
 **What the library cannot hold is a clock it does not own** — a
 `requestAnimationFrame` loop writing styles, or a playing `<video>`. Neither
