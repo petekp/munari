@@ -50,8 +50,12 @@ only during a drag, are not covered.
   failing handoff. The faults are `focus-twin` (no `[data-focus-visible]`
   twin; the /gpu lifting copy under snapDOM), `half-pixel` (the scene copy drawn half a pixel low; both
   engines) and `selection-hold` (the selection dropped at the handoff;
-  html-in-canvas, page to scene). Run a fault on cases that pass without it,
-  or its failures prove nothing.
+  html-in-canvas, page to scene).
+- `HANDOFF_FIDELITY_CLEAN=<report.json>` is required with a fault: the report
+  of a run of the same cases without it. A fault run fails when a handoff it
+  names did not pass in that report, because a handoff that already fails
+  proves nothing about the fault. Narrow `HANDOFF_FIDELITY_ONLY` to cases
+  that pass clean.
 
 ## Limits
 

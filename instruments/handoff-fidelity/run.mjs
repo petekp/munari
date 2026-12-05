@@ -26,10 +26,13 @@
 //   HANDOFF_FIDELITY_ONLY=<re>   run only the cases whose name matches
 //   HANDOFF_FIDELITY_FAULT=<f>   serve a deliberate fault (sourcePatches.mjs);
 //                                passes only if every handoff the fault names fails
+//                                here and passed in the clean report
+//   HANDOFF_FIDELITY_CLEAN=<file> the report.json of a run without the fault;
+//                                required with HANDOFF_FIDELITY_FAULT
 //   HANDOFF_FIDELITY_OUT=<dir>   where the report and the failing frames go
 
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'vite'
@@ -41,6 +44,7 @@ import { handoffFixturePlugin } from './fixturePlugin.mjs'
 import { planHandoffs } from './handoffPlan.ts'
 import { installHoldMarker } from './holdMarker.ts'
 import { platformRecorder } from './recorders.mjs'
+import { judgeFault } from './faultVerdict.ts'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -59,6 +63,9 @@ const DENSITIES = [1, 2]
 const strict = process.env.STRICT_CAPABILITY === '1'
 const fault = process.env.HANDOFF_FIDELITY_FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
+const cleanPath = process.env.HANDOFF_FIDELITY_CLEAN || null
+if (fault && !cleanPath) throw new Error('A fault run needs HANDOFF_FIDELITY_CLEAN, the report.json of a run without the fault')
+const clean = fault ? JSON.parse(readFileSync(cleanPath, 'utf8')) : null
 const only = process.env.HANDOFF_FIDELITY_ONLY ? new RegExp(process.env.HANDOFF_FIDELITY_ONLY) : null
 const outDir = process.env.HANDOFF_FIDELITY_OUT || path.join(os.tmpdir(), `handoff-fidelity-${Date.now()}`)
 mkdirSync(outDir, { recursive: true })
@@ -338,16 +345,15 @@ console.log(`\n[handoff-fidelity] ${rows.length} recordings, ${rows.reduce((sum,
 if (rows.length === 0) throw new Error('No case matched; nothing was verified')
 
 if (fault) {
-  const { entries, engines, trips } = faults[fault]
-  const reached = rows.filter((row) => entries.includes(row.entry) && engines.includes(row.engine))
-  const missed = reached.flatMap((row) => trips.filter(([step, direction]) => {
-    const named = (row.handoffs ?? []).filter((handoff) => handoff.label.startsWith(`${step} ${direction}`))
-    return !named.some((handoff) => handoff.worst.pixels > 0)
-  }).map(([step, direction]) => `${row.name} ${step} ${direction}`))
-  const unrecorded = reached.filter((row) => row.error).map((row) => row.name)
-  if (reached.length === 0) throw new Error(`No recording used an entry and engine fault ${fault} reaches (${entries.join(', ')}; ${engines.join(', ')})`)
-  console.log(`[handoff-fidelity] fault ${fault} (${faults[fault].about}): ${missed.length === 0 && unrecorded.length === 0 ? 'every named handoff failed' : `not caught on ${[...missed, ...unrecorded].join('; ')}`}`)
-  process.exitCode = missed.length === 0 && unrecorded.length === 0 ? 0 : 1
+  const { entries, engines } = faults[fault]
+  const { reached, missed, unrecorded, notClean } = judgeFault(faults[fault], { fault, window: WINDOW, rows }, clean)
+  if (reached === 0) throw new Error(`No recording used an entry and engine fault ${fault} reaches (${entries.join(', ')}; ${engines.join(', ')})`)
+  const caught = missed.length === 0 && unrecorded.length === 0 && notClean.length === 0
+  console.log(`[handoff-fidelity] fault ${fault} (${faults[fault].about}): ${caught ? 'every named handoff passed clean and failed here' : 'not shown caught'}`)
+  if (missed.length > 0) console.log(`  no failing handoff: ${missed.join('; ')}`)
+  if (unrecorded.length > 0) console.log(`  not recorded: ${unrecorded.join('; ')}`)
+  if (notClean.length > 0) console.log(`  not passing in the clean report, so the fault cannot be judged there: ${notClean.join('; ')}`)
+  process.exitCode = caught ? 0 : 1
 } else {
   process.exitCode = failing.length === 0 ? 0 : 1
 }
