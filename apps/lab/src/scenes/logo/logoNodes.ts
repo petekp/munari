@@ -73,7 +73,7 @@
 // shaded result multiplies by alpha before the mix. Albedo comes from
 // the FINE FIELD un-premultiplied (blurred rgb over blurred alpha — a
 // weighted neighborhood, so no divide-by-tiny-alpha at lone edge
-// texels). And the encode rule: the sampler hands back linear and the
+// texels). And the encode rule: decodeSurfaceColor hands back linear and the
 // canvas is sRGB, so the output must reach the canvas encoded or every
 // AA midtone sinks (the texel-vs-screen bisect, 2026-08-02). The letter
 // returns its premultiplied linear color through premultipliedOutput,
@@ -107,7 +107,6 @@ import {
   sin,
   smoothstep,
   step,
-  uniform,
   uniformArray,
   uv,
   varying,
@@ -115,8 +114,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput } from '@petepetrash/munari'
-import { passMaterial } from '@petepetrash/munari/advanced'
+import { decodeSurfaceColor, premultipliedOutput } from '@petepetrash/munari'
 import { RIPPLE } from './logoLaw'
 
 
@@ -221,45 +219,8 @@ export const MATERIAL_PARAMS: LogoMaterialSpec[] = [
 // ── the blur pyramid's blit pass (logoFields runs it) ───────────────────
 
 // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-const sample = (map: TextureNode, at: Node<'vec2'>) => map.sample(at) as Node<'vec4'>
+export const sample = (map: TextureNode, at: Node<'vec2'>) => map.sample(at) as Node<'vec4'>
 
-/** The blit pass's material and the values each hop writes. */
-export interface DownPass {
-  readonly material: MeshBasicNodeMaterial
-  readonly src: TextureNode
-  readonly srcTexel: UniformNode<'vec2', THREE.Vector2>
-  readonly spread: UniformNode<'float', number>
-}
-
-/** One 3×3 tent-filtered downsample hop. Two hops (texture → 1/4 →
- *  1/16) give the two height fields; `spread` widens the taps so a 4×
- *  stride leaves no source texel uncovered. Values stay premultiplied
- *  and linear: the renderer applies no output transform to a render
- *  target, and these targets are storage, not screen. */
-export function createDownPass(src: TextureNode): DownPass {
-  const srcTexel = uniform(new THREE.Vector2(1e-3, 1e-3))
-  const spread = uniform(2)
-  const material = passMaterial({ blending: THREE.NoBlending })
-  const at = uv()
-  const o = srcTexel.mul(spread)
-  material.outputNode = sample(src, at)
-    .mul(0.25)
-    .add(
-      sample(src, at.add(vec2(o.x, 0)))
-        .add(sample(src, at.sub(vec2(o.x, 0))))
-        .add(sample(src, at.add(vec2(0, o.y))))
-        .add(sample(src, at.sub(vec2(0, o.y))))
-        .mul(0.125),
-    )
-    .add(
-      sample(src, at.add(o))
-        .add(sample(src, at.sub(o)))
-        .add(sample(src, at.add(vec2(o.x, o.y.negate()))))
-        .add(sample(src, at.add(vec2(o.x.negate(), o.y))))
-        .mul(0.0625),
-    )
-  return { material, src, srcTexel, spread }
-}
 
 // ── the letter ──────────────────────────────────────────────────────────
 
@@ -789,9 +750,9 @@ export function createLetterMaterial(t: LetterTextures, u: LetterUniforms): Mesh
     // At prism 0 all three taps coincide and c is the plain texel —
     // identity by construction, not by branch.
     const o = u.velDir.mul(u.prism).mul(u.texel)
-    const cr = sample(t.map, at.add(o))
-    const cg = sample(t.map, at)
-    const cb = sample(t.map, at.sub(o))
+    const cr = decodeSurfaceColor(sample(t.map, at.add(o)))
+    const cg = decodeSurfaceColor(sample(t.map, at))
+    const cb = decodeSurfaceColor(sample(t.map, at.sub(o)))
     const c = vec4(cr.r, cg.g, cb.b, cr.a.add(cg.a).add(cb.a).div(3)).toVar()
 
     // ── the silhouette, once the slab is open ──
@@ -864,7 +825,7 @@ export function createLetterMaterial(t: LetterTextures, u: LetterUniforms): Mesh
         // from. The sharp texel a hair inside is what the wall is a cut
         // through, so face and wall now meet in the same color.
         const inUv = at.sub(nrm.xy.mul(vec2(WALL_INSET).div(u.plane)))
-        const cIn = sample(t.map, inUv)
+        const cIn = decodeSurfaceColor(sample(t.map, inUv))
         const albIn = clamp(cIn.rgb.div(max(cIn.a, 1e-3)), 0, 1).toVar()
         alb.assign(mix(alb, albIn, wall))
         // Transmission wants the same honesty: at the outline the coarse
@@ -1086,7 +1047,7 @@ export function createLetterMaterial(t: LetterTextures, u: LetterUniforms): Mesh
     )
 
     Discard(outC.a.lessThan(0.004))
-    // Linear in from the sampler, sRGB out to the canvas (flightNodes'
+    // Linear in from decodeSurfaceColor, sRGB out to the canvas (flightNodes'
     // rule for any material sampling a Surface capture).
     return premultipliedOutput(outC)
   })()

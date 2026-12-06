@@ -37,7 +37,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { applyCornerMask, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, encodeSurfaceColor, encodedOutput, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 import { rippleTuning } from './candidateTuning'
 import { LIGHT_DIR, PI, candidateMaterial, sampleAt } from './candidateShadingNodes'
 
@@ -213,7 +213,7 @@ export function createRippleMaterial(surface: SurfaceNodes) {
     const lit = facing.sub(LIGHT_DIR.z).mul(values.shadeGain)
     const spec = pow(max(facing, 1e-4), 34).sub(pow(max(LIGHT_DIR.z, 1e-4), 34))
     const rgb = c.rgb.add(clamp(lit.add(spec.mul(0.5)), -0.35, 0.6).mul(c.a))
-    return premultipliedOutput(applyCornerMask(vec4(rgb, c.a), surface.radiusMask()))
+    return encodedOutput(applyCornerMask(encodeSurfaceColor(vec4(rgb, c.a)), surface.radiusMask()))
   })()
   return { material, values }
 }

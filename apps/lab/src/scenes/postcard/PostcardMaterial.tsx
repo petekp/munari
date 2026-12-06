@@ -6,7 +6,7 @@ import { useLayoutEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 import { frontFacing, output, vec4 } from 'three/tsl'
-import { useSurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, useSurfaceNodes } from '@petepetrash/munari'
 
 export function PostcardMaterial() {
   const surface = useSurfaceNodes()
@@ -19,7 +19,7 @@ export function PostcardMaterial() {
       side: THREE.DoubleSide,
       forceSinglePass: true,
     })
-    created.colorNode = surface.map
+    created.colorNode = decodeSurfaceColor(surface.map)
     // The front keeps Three's output, which multiplies the sample by alpha
     // before the canvas conversion, as MeshBasicMaterial did on WebGL.
     created.outputNode = frontFacing.select(output, vec4(0.784, 0.815, 0.847, 1))

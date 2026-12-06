@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SceneSurface, useRestClock, useSurfaceTexture } from '@petepetrash/munari'
+import { SceneSurface, useRestClock } from '@petepetrash/munari'
 import { GlassOutput } from './GlassOutput'
+import { WallInk } from './GlassWallInk'
 import { usePressSpring } from './glassPress'
 import { pokeKnob, type GlassKnobs, type NumericParams } from './glassConsole'
 import { glassRestClock } from './glassRest'
@@ -533,29 +534,6 @@ function WallArt() {
   )
 }
 
-// An unlit wall: a basic-material quad reads the Surface texture, because
-// the moment a
-// DOM-sourced colour goes through a lit material it stops being the colour
-// the CSS asked for. The neon is a token (`--signal`), and a token that
-// arrives on screen multiplied by whatever the scene's lights happen to sum
-// to is not a token any more. The material does no tone mapping of its own:
-// the composite is graded exactly once, at the blit (createBlitMaterial).
-function WallInk() {
-  const texture = useSurfaceTexture()
-  useEffect(() => {
-    if (!texture) return
-    texture.premultiplyAlpha = true
-    texture.needsUpdate = true
-  }, [texture])
-  if (!texture) return null
-  return (
-    <mesh>
-      <planeGeometry args={[WALL_W / PX, WALL_H / PX]} />
-      <meshBasicMaterial map={texture} />
-    </mesh>
-  )
-}
-
 // ---- the framing --------------------------------------------------------
 
 function WebAppFraming() {
@@ -766,7 +744,7 @@ export function Glass() {
           geometry={<planeGeometry args={[WALL_W / PX, WALL_H / PX]} />}
           material={<meshBasicMaterial transparent opacity={0} depthWrite={false} />}
         >
-          <WallInk />
+          <WallInk size={[WALL_W / PX, WALL_H / PX]} />
         </SceneSurface.Mesh>
       </SceneSurface.Root>
 

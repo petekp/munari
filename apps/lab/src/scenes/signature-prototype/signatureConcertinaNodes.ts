@@ -28,7 +28,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 import { CONCERTINA_COLS } from './signatureConcertinaLaw'
 
 export function createConcertinaUniforms() {
@@ -52,7 +52,7 @@ export function createConcertinaMaterial(
 
   mat.outputNode = Fn(() => {
     const st = uv()
-    const base = surface.map.sample(st)
+    const base = decodeSurfaceColor(surface.map.sample(st))
     const nLocal = normalize(normalLocal)
     const nWorld = normalize(normalWorld)
     const stripIdx = attribute('aStripIndex', 'float')

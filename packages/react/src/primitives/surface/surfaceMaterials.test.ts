@@ -22,13 +22,13 @@ import {
 import type { SurfaceSourceRuntime } from './surfaceSourceRuntime'
 
 describe('a DOM Surface texture', () => {
-  it('is born sRGB and premultiplied', () => {
+  it('is born encoded and premultiplied', () => {
     const canvas = document.createElement('canvas')
     canvas.width = 200
     canvas.height = 100
     const texture = createDomSurfaceTexture(canvas, 1, false)
     expect(texture.image).toBe(canvas)
-    expect(texture.colorSpace).toBe(THREE.SRGBColorSpace)
+    expect(texture.colorSpace).toBe(THREE.NoColorSpace)
     expect(texture.premultiplyAlpha).toBe(true)
     texture.dispose()
   })

@@ -119,15 +119,11 @@ export const sourcePatches = [
     served: true,
     edits: [{
       marker: 'import { Discard, Fn, diffuseColor, float, uv } from "three/tsl";',
-      replacement: 'import { Discard, Fn, diffuseColor, float, uv, sRGBTransferOETF, vec4 } from "three/tsl";',
+      replacement: 'import { Discard, Fn, diffuseColor, float, uv, vec4 } from "three/tsl";',
       when: context => context.fault in shadeOf,
     }, {
-      marker: 'import { premultipliedOutput } from "../../lib/surfaceOutput";',
-      replacement: 'import { premultipliedOutput, encodedOutput } from "../../lib/surfaceOutput";',
-      when: context => context.fault in shadeOf,
-    }, {
-      marker: 'created.outputNode = premultipliedOutput(covered);',
-      replacementFor: context => `created.outputNode = encodedOutput(vec4(sRGBTransferOETF(covered.rgb).sub(${context.fault === 'corner-shade' ? 'covered.a.greaterThan(0).and(covered.a.lessThan(1))' : 'covered.a.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0))), covered.a));`,
+      marker: 'created.outputNode = encodedOutput(covered);',
+      replacementFor: context => `created.outputNode = encodedOutput(vec4(covered.rgb.sub(${context.fault === 'corner-shade' ? 'covered.a.greaterThan(0).and(covered.a.lessThan(1))' : 'covered.a.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0))), covered.a));`,
       when: context => context.fault in shadeOf,
     }],
   },

@@ -1,7 +1,7 @@
 // The copy candidate's node material — the code block drawn into the cursor.
 //
 // Shading obeys the rules in candidateShadingNodes.ts, and a fade is applied
-// after the sRGB encode (fadedAfterEncode).
+// after the sRGB encode (encodedOutput).
 //
 // Ownership: this module owns the shading and the uniform nodes it reads.
 // CandidateCopy.tsx owns the geometry, the clocks and every write to those
@@ -29,9 +29,9 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { applyCornerMask, type SurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, encodeSurfaceColor, encodedOutput, type SurfaceNodes } from '@petepetrash/munari'
 import { copyTuning } from './candidateTuning'
-import { LIGHT_DIR, PI, candidateMaterial, sampleAt, fadedAfterEncode } from './candidateShadingNodes'
+import { LIGHT_DIR, PI, candidateMaterial, sampleAt } from './candidateShadingNodes'
 
 // ── 6. the copy, drawn into the cursor ───────────────────────────────────
 //
@@ -138,7 +138,7 @@ export function createSuckMaterial(surface: SurfaceNodes) {
     const exit = float(1).sub(smoothstep(0.72, 1, values.t))
     // The exit fade scales AFTER the encode, or the whole block whitens on
     // its way into the cursor (2026-08-20).
-    return fadedAfterEncode(applyCornerMask(vec4(rgb, c.a), surface.radiusMask()), exit)
+    return encodedOutput(applyCornerMask(encodeSurfaceColor(vec4(rgb, c.a)), surface.radiusMask()).mul(exit))
   })()
   // Browser probes read the live uniform values from the mesh.
   material.userData.suck = values

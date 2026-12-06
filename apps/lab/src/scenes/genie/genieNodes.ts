@@ -10,7 +10,7 @@
 // So these two materials only rasterize: keep the deformed position, mask
 // the element's corners, and fade the shadow where the funnel has squeezed
 // it past legibility. Both return the premultiplied composite through
-// premultipliedOutput, so a translucent shade texel lands on the canvas at
+// encodedOutput, so a translucent shade texel lands on the canvas at
 // its page value (decisions.md #72).
 //
 // ── why the shadow needs a shader at all ────────────────────────────────
@@ -42,7 +42,14 @@
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node, type TextureNode, type UniformNode } from 'three/webgpu'
 import { Discard, Fn, attribute, float, mix, smoothstep, step, texture, uniform, uv, varying, vec2, vec4 } from 'three/tsl'
-import { applyCornerMask, premultipliedOutput, surfaceRadiusMask, type SurfaceNodes } from '@petepetrash/munari'
+import {
+  applyCornerMask,
+  decodeSurfaceColor,
+  encodedOutput,
+  encodeSurfaceColor,
+  surfaceRadiusMask,
+  type SurfaceNodes,
+} from '@petepetrash/munari'
 
 /** The values both sheets read, written in place each render. */
 export interface GenieShade {
@@ -116,7 +123,7 @@ function withoutSqueezedBottomBorder(
   const inBottomBorder = step(windowBottom, at.y).mul(float(1).sub(step(windowBottom.add(pixel.mul(1.25)), at.y)))
   const squeezed = float(1).sub(smoothstep(0.72, 0.96, squeeze))
   // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-  const windowFill = map.sample(vec2(at.x, windowBottom.add(pixel.mul(2.25)).min(1))) as Node<'vec4'>
+  const windowFill = decodeSurfaceColor(map.sample(vec2(at.x, windowBottom.add(pixel.mul(2.25)).min(1))) as Node<'vec4'>)
   return mix(color, windowFill, inBottomBorder.mul(squeezed))
 }
 
@@ -127,9 +134,9 @@ function withoutSqueezedBottomBorder(
 // together, as premultiplied color requires.
 function finish(color: Node<'vec4'>, mask: Node<'float'>): Node<'vec4'> {
   return Fn(() => {
-    const covered = applyCornerMask(color, mask)
+    const covered = applyCornerMask(encodeSurfaceColor(color), mask)
     Discard(covered.a.lessThan(0.004))
-    return premultipliedOutput(covered)
+    return encodedOutput(covered)
   })()
 }
 
@@ -137,7 +144,7 @@ function finish(color: Node<'vec4'>, mask: Node<'float'>): Node<'vec4'> {
 export function createGenieMaterial(surface: SurfaceNodes, shade: GenieShade): MeshBasicNodeMaterial {
   const material = sheetMaterial()
   // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-  const sample = surface.map.sample(uv()) as Node<'vec4'>
+  const sample = decodeSurfaceColor(surface.map.sample(uv()) as Node<'vec4'>)
   const color = withoutSqueezedBottomBorder(fadeShade(sample, shade), surface.map, surface.size, shade)
   material.outputNode = finish(color, surface.radiusMask())
   return material
@@ -172,8 +179,8 @@ const NO_RADII = uniform(new THREE.Vector4(0, 0, 0, 0))
 /**
  * The film window's sheet. Its DOM capture supplies the premultiplied
  * chrome, while one persistent, opaque canvas supplies the moving picture.
- * Both textures use SRGBColorSpace, so samples return linear values and the
- * renderer performs the output transform once, after the composite.
+ * The film texture uses SRGBColorSpace and the chrome capture is decoded at
+ * its sample, so the composite is linear and is encoded once, at the output.
  */
 export function createGenieFilmMaterial(
   chrome: THREE.Texture,
@@ -185,7 +192,7 @@ export function createGenieFilmMaterial(
   const at = uv()
   const chromeMap = texture(chrome)
   // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-  const chromeSample = chromeMap.sample(at) as Node<'vec4'>
+  const chromeSample = decodeSurfaceColor(chromeMap.sample(at) as Node<'vec4'>)
   const rectSize = placement.rect.zw.max(vec2(1e-6))
   const domUv = vec2(at.x, float(1).sub(at.y))
   const filmUv = domUv.sub(placement.rect.xy).div(rectSize)

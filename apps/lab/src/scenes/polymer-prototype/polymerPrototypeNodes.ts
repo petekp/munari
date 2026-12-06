@@ -37,7 +37,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 export const SHADOW_PAD_PX = 96
 
@@ -171,7 +171,7 @@ function compositeCaptureOverBody(
   shape: PolymerBodyShape,
   bodyPremultiplied: Node<'vec4'>,
 ): Node<'vec4'> {
-  const domSample = surface.map.sample(shape.texCoord)
+  const domSample = decodeSurfaceColor(surface.map.sample(shape.texCoord))
   const domA = domSample.a.mul(shape.silhouette)
   const outA = domA.add(bodyPremultiplied.a.mul(float(1).sub(domA)))
   const outPremulRgb = domSample.rgb.mul(shape.silhouette).add(bodyPremultiplied.rgb.mul(float(1).sub(domA)))

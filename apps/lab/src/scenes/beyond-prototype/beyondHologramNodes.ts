@@ -32,7 +32,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 export const HOLO_W = 468
 export const HOLO_H = 304
@@ -162,7 +162,7 @@ export function createHologramMaterial(
       clamp(localCss.x.sub(lx0).div(lw), float(0.005), float(0.995)),
       clamp(float(1).sub(localCss.y.sub(ly0).div(lh)), float(0.005), float(0.995)),
     )
-    const twinSample = twinMap.sample(twinUv)
+    const twinSample = decodeSurfaceColor(twinMap.sample(twinUv))
 
     // Wide cylindrical ridge swing (`0.19`) across a sharp optical slice (`±0.022`) so
     // 0 deg slices pure per-ridge columns with a bright lenticule specular flash instead of 50% text soup
@@ -177,7 +177,7 @@ export function createHologramMaterial(
       .add(ridge.mul(0.022))
       .mul(inLenticular)
 
-    const fgMain = surface.map.sample(st)
+    const fgMain = decodeSurfaceColor(surface.map.sample(st))
     const fgBlended = mix(fgMain, twinSample, stereoMix.mul(inLenticular))
 
     const compositeRgb = clamp(

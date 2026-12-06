@@ -7,7 +7,7 @@ import {useThree} from '@react-three/fiber'
 import {MeshBasicNodeMaterial} from 'three/webgpu'
 import {Discard,Fn,diffuseColor,vec4} from 'three/tsl'
 import {gpuErrors,snapshotCanvas} from '../canvasPixels'
-import {SceneSurface,SurfaceCanvas,premultipliedOutput,useSurfaceHandle,useSurfaceNodes,useSurfaceStatus} from '@petepetrash/munari'
+import {SceneSurface,SurfaceCanvas,encodedOutput,useSurfaceHandle,useSurfaceNodes,useSurfaceStatus} from '@petepetrash/munari'
 import '@petepetrash/munari/style.css'
 
 const statuses:Record<string,string|null>={}
@@ -33,7 +33,7 @@ function Unlit() {
     const mask=radiusMask()
     created.colorNode=map
     created.opacityNode=Fn(()=>{Discard(diffuseColor.a.mul(mask).lessThan(0.004));return mask})()
-    created.outputNode=premultipliedOutput(vec4(diffuseColor.rgb.mul(mask),diffuseColor.a))
+    created.outputNode=encodedOutput(vec4(diffuseColor.rgb.mul(mask),diffuseColor.a))
     return created
   },[map,radiusMask])
   useEffect(()=>()=>material.dispose(),[material])

@@ -30,7 +30,7 @@ import type { FinishPhysicalMaterial } from './finishLightingModel'
 import type { SurfaceMaterialValue } from './surfaceContext'
 import { resolveFinish, type SurfaceFinish } from './surfaceFinish'
 import type { createSurfaceFrameChannel } from './surfaceFrame'
-import type { SurfaceLitTexture } from './surfaceLitTexture'
+import type * as THREE from 'three'
 
 export interface SurfaceFinishMaterialInputs extends FinishShadingInputs {
   /** The finish to wear. Omitted: the Surface's `finish`. */
@@ -40,8 +40,8 @@ export interface SurfaceFinishMaterialInputs extends FinishShadingInputs {
 /** What a finish reads from the canvas and the mesh it draws for. */
 export interface FinishSources {
   readonly slot: SurfaceMaterialValue
-  /** The capture's lit view, acquired and synced before each draw. */
-  readonly litTexture: SurfaceLitTexture
+  /** The capture: encoded and premultiplied. */
+  readonly capture: THREE.Texture
   readonly frames: ReturnType<typeof createSurfaceFrameChannel> | null
   /** Null outside a SurfaceCanvas, under `lighting="none"`, and without WebGPU. */
   readonly rig: FinishRig | null
@@ -57,12 +57,12 @@ interface ShownLayers {
 
 /** The finish material for `sources`' mesh, as useSurfaceFinishMaterial describes. */
 export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishMaterialInputs): FinishPhysicalMaterial | null {
-  const { slot, litTexture, frames, rig, loading, invalidate } = sources
+  const { slot, capture, frames, rig, loading, invalidate } = sources
   const finish = inputs.finish ?? slot.finish
-  // One node for the material's life: a resize replaces the raw view, and a
+  // One node for the material's life: a resize replaces the texture, and a
   // value write keeps the built shader.
-  const [captureNode] = useState(() => textureNode(litTexture.texture))
-  captureNode.value = litTexture.texture
+  const [captureNode] = useState(() => textureNode(capture))
+  captureNode.value = capture
   const [uniforms] = useState(createFinishUniforms)
 
   const values = finish ? resolveFinish(finish) : null

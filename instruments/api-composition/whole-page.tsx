@@ -1,11 +1,13 @@
 import { inspectCapture } from '@petepetrash/munari/advanced'
 // Whole-document capture uses an explicit source and excludes its own preview.
 import { createRoot } from 'react-dom/client'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
+import { texture, uv } from 'three/tsl'
 import {
-  SurfaceCanvas, useElementCapture, useCaptureFrame, useCaptureStatus,
+  SurfaceCanvas, encodedOutput, useElementCapture, useCaptureFrame, useCaptureStatus,
    type CaptureHandle, type CaptureFrame,
 } from '@petepetrash/munari'
 import { afterEachRender, snapshotCanvas } from '../canvasPixels'
@@ -16,21 +18,28 @@ interface WholeRecord {
   sample: {width:number;height:number;sourceId:number;top:number[];bottom:number[]} | null
 }
 const record: WholeRecord = {kind:'html',count:0,capture:null,sample:null}
+function captureMaterial(first: THREE.Texture) {
+  const node = texture(first), material = new MeshBasicNodeMaterial({premultipliedAlpha: true})
+  // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
+  material.outputNode = encodedOutput(node.sample(uv()) as Node<'vec4'>)
+  return {node, material}
+}
 function Preview({ capture }: { capture: CaptureHandle }) {
   const frames = useCaptureFrame(capture)
   const mesh = useRef<THREE.Mesh>(null)
-  const material = useRef<THREE.MeshBasicMaterial>(null)
+  const kit = useRef<{node: ReturnType<typeof texture>; material: MeshBasicNodeMaterial} | null>(null)
   const current = useRef<CaptureFrame | null>(null)
   const gl = useThree(state => state.gl)
   const viewport = useThree(state => state.viewport)
   useFrame(() => {
     current.current = frames.get()
     if (mesh.current) mesh.current.visible = Boolean(current.current)
-    if (material.current && material.current.map !== (current.current?.texture ?? null)) {
-      material.current.map = current.current?.texture ?? null
-      material.current.needsUpdate = true
+    if (mesh.current && current.current) {
+      if (!kit.current) { kit.current = captureMaterial(current.current.texture); mesh.current.material = kit.current.material }
+      else if (kit.current.node.value !== current.current.texture) kit.current.node.value = current.current.texture
     }
   })
+  useEffect(() => () => { kit.current?.material.dispose(); kit.current = null }, [])
   // Read once render() returns: WebGPU cannot read the canvas mid-draw.
   useLayoutEffect(() => afterEachRender(gl, () => {
     const frame = current.current
@@ -39,7 +48,7 @@ function Preview({ capture }: { capture: CaptureHandle }) {
     const read = snapshotCanvas(gl.domElement)
     record.sample = {width:frame.width,height:frame.height,sourceId:frame.sourceId,top:read(Math.floor(size.x * 0.9), Math.floor(size.y * 0.9)),bottom:read(Math.floor(size.x * 0.9), Math.floor(size.y * 0.1))}
   }), [gl])
-  return <mesh ref={mesh} visible={false} scale={[viewport.width / 2, viewport.height / 2, 1]}><planeGeometry args={[2,2]}/><meshBasicMaterial ref={material} premultipliedAlpha/></mesh>
+  return <mesh ref={mesh} visible={false} scale={[viewport.width / 2, viewport.height / 2, 1]}><planeGeometry args={[2,2]}/></mesh>
 }
 function App() {
   const [kind, setKind] = useState<'html' | 'body'>('html')

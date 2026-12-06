@@ -38,6 +38,8 @@ const ROOT_ENTRY = [
   'createRestClock',
   'createSurfaceLight',
   'deformSurfaceGeometry',
+  'decodeSurfaceColor',
+  'encodeSurfaceColor',
   'encodedOutput',
   'premultipliedOutput',
   'supportsCapture',

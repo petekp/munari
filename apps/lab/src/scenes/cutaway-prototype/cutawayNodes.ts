@@ -45,7 +45,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 import {
   FILTER,
   OPTICAL_AXIS,
@@ -216,9 +216,9 @@ export function createGlassMaterial(u: CutawayUniforms, options: GlassOptions): 
     const sheetAt = seenAt(u.sectionZ, 0)
     const st = sheetUv(sheetAt)
     const onSheet = step(0, st.x).mul(step(st.x, 1)).mul(step(0, st.y)).mul(step(st.y, 1))
-    const red = u.sheetCapture.sample(sheetUv(seenAt(u.sectionZ, -LATERAL_COLOR))).r
-    const green = u.sheetCapture.sample(st).g
-    const blue = u.sheetCapture.sample(sheetUv(seenAt(u.sectionZ, LATERAL_COLOR))).b
+    const red = decodeSurfaceColor(u.sheetCapture.sample(sheetUv(seenAt(u.sectionZ, -LATERAL_COLOR)))).r
+    const green = decodeSurfaceColor(u.sheetCapture.sample(st)).g
+    const blue = decodeSurfaceColor(u.sheetCapture.sample(sheetUv(seenAt(u.sectionZ, LATERAL_COLOR)))).b
     const paper = vec3(red, green, blue).mul(u.captureReady).mul(PAPER_ALBEDO)
     const sheetLit = paper.mul(projectedLight(u, sheetAt).add(0.95))
     let beyond = mix(vec3(0.01, 0.01, 0.012), sheetLit, onSheet)
@@ -287,7 +287,7 @@ function projectedLight(u: CutawayUniforms, point: Node<'vec2'>): Node<'vec3'> {
 /** The sheet: live capture lit by the scene, plus the light the lens throws onto it. */
 export function createSheetMaterial(surface: SurfaceNodes, u: CutawayUniforms): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 })
-  const paper = surface.map.sample(uv())
+  const paper = decodeSurfaceColor(surface.map.sample(uv()))
   m.colorNode = vec4(paper.rgb.mul(PAPER_ALBEDO), 1)
   m.emissiveNode = paper.rgb.mul(projectedLight(u, positionWorld.xy))
   return m

@@ -31,7 +31,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { applyCornerMask, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, encodeSurfaceColor, encodedOutput, type SurfaceNodes } from '@petepetrash/munari'
 import { analyzeTuning } from './candidateTuning'
 import { LIGHT_DIR, candidateMaterial, sampleAt } from './candidateShadingNodes'
 
@@ -158,7 +158,9 @@ export function createPrismMaterial(surface: SurfaceNodes) {
     const spec = pow(max(dot(n, LIGHT_DIR), 1e-4), 30)
     const sheen = spec.mul(0.22).mul(values.on).mul(c.a)
 
-    return premultipliedOutput(applyCornerMask(vec4(split.add(prism).add(backlight).add(sheen), c.a), surface.radiusMask()))
+    return encodedOutput(
+      applyCornerMask(encodeSurfaceColor(vec4(split.add(prism).add(backlight).add(sheen), c.a)), surface.radiusMask()),
+    )
   })()
   return { material, values }
 }

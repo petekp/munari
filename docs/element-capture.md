@@ -35,29 +35,33 @@ with `element` instead. For children, create the handle in a page component,
 render `CaptureContent` there, and pass the handle to the scene component:
 
 ```tsx
-import { useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import type { Mesh, MeshBasicMaterial } from 'three'
-import { CaptureContent, SurfaceCanvas, useCaptureFrame, useCaptureHandle, type CaptureHandle } from '@petepetrash/munari'
+import type { Mesh } from 'three'
+import { MeshBasicNodeMaterial } from 'three/webgpu'
+import { texture, uv } from 'three/tsl'
+import { CaptureContent, SurfaceCanvas, encodedOutput, useCaptureFrame, useCaptureHandle, type CaptureHandle } from '@petepetrash/munari'
 
 function CapturedPlane({ capture }: { capture: CaptureHandle }) {
   const frame = useCaptureFrame(capture)
   const mesh = useRef<Mesh>(null)
-  const material = useRef<MeshBasicMaterial>(null)
+  const map = useMemo(() => texture(), [])
+  const material = useMemo(() => {
+    const m = new MeshBasicNodeMaterial({ transparent: true, premultipliedAlpha: true })
+    m.outputNode = encodedOutput(map.sample(uv()))
+    return m
+  }, [map])
+  useEffect(() => () => material.dispose(), [material])
   useFrame(() => {
     const current = frame.get()
-    if (!current || !mesh.current || !material.current) return
-    if (material.current.map !== current.texture) {
-      material.current.map = current.texture
-      material.current.needsUpdate = true
-    }
+    if (!current || !mesh.current) return
+    map.value = current.texture
     mesh.current.scale.x = current.width / current.height
     mesh.current.visible = true
   })
   return (
-    <mesh ref={mesh} visible={false}>
+    <mesh ref={mesh} visible={false} material={material}>
       <planeGeometry />
-      <meshBasicMaterial ref={material} />
     </mesh>
   )
 }
@@ -76,8 +80,9 @@ export function Page() {
 ```
 
 The plane is one unit high, and `width / height` gives its aspect. The texture
-is premultiplied, so this stock material draws opaque content correctly and
-translucent pixels too dark. See [Materials on a SurfaceCanvas](scene-content.md#materials-on-a-surfacecanvas).
+holds premultiplied color in the page's sRGB encoding. `encodedOutput` draws
+it as stored, and `premultipliedAlpha` blends it without multiplying by alpha again. A stock material's `map` reads it as linear and draws it
+too bright. See [Materials on a SurfaceCanvas](scene-content.md#materials-on-a-surfacecanvas).
 
 ## Run an update behind a capture
 

@@ -68,8 +68,12 @@ export function surfaceRadiusMask(
 }
 
 /**
- * Premultiplied `color` with the corner mask applied as coverage: its alpha
- * becomes the lesser of `color.a` and `mask`, and its color scales with it.
+ * Premultiplied `color` in the sRGB encoding with the corner mask applied as
+ * coverage: its alpha becomes the lesser of `color.a` and `mask`, and its
+ * color scales with it. Coverage blends where the canvas blends, on encoded
+ * color: applied to linear color, a round card's arcs differed from the page
+ * by Δ10 at device scale 1, against Δ2 encoded (m2, 2026-12-06). Pass a
+ * capture sample as sampled, and linear color through `encodeSurfaceColor`.
  *
  * The capture and the mask can both carry the same corner. An element that
  * rounds its own background is captured with its arc already antialiased in

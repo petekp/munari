@@ -26,7 +26,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="2"></a>[#2](decisions/project.md#2) | The conformance suite defines kernel laws |
 | <a id="3"></a>#3 | Retired: merged into [#75](decisions/lab.md#75) |
 | <a id="4"></a>[#4](decisions/project.md#4) | Core speaks in structural shapes that three satisfies |
-| <a id="5"></a>[#5](decisions/capture.md#5) | Every DOM-sourced texture is premultiplied |
+| <a id="5"></a>[#5](decisions/capture.md#5) | Every DOM-sourced texture is premultiplied and sampled encoded |
 | <a id="6"></a>[#6](decisions/project.md#6) | The root entry is curated, and `/advanced` re-exports the kernel whole |
 | <a id="7"></a>[#7](decisions/project.md#7) | The kernel grows only when a consumer needs it, and sets no globals |
 | <a id="8"></a>#8 | Retired: the gesture types moved into Flight (#32) and no longer take a vector type |

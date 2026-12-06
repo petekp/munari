@@ -1,10 +1,12 @@
 import { inspectCapture } from '@petepetrash/munari/advanced'
 // Capture lifetime probe: real Controls plus two hosts sharing one capture.
 import { createRoot } from 'react-dom/client'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SurfaceCanvas, CaptureContent, useCaptureHandle, useCaptureFrame,  type CaptureHandle, type CaptureFrame } from '@petepetrash/munari'
+import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
+import { texture, uv } from 'three/tsl'
+import { SurfaceCanvas, CaptureContent, encodedOutput, useCaptureHandle, useCaptureFrame,  type CaptureHandle, type CaptureFrame } from '@petepetrash/munari'
 import { ControlsApp } from '../../apps/lab/src/scenes/controls/Controls'
 import { afterEachRender, snapshotCanvas } from '../canvasPixels'
 import '../../apps/lab/src/app.css'
@@ -28,23 +30,31 @@ function makeSource() {
   return node
 }
 
+function captureMaterial(first: THREE.Texture) {
+  const node = texture(first), material = new MeshBasicNodeMaterial({premultipliedAlpha: true})
+  // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
+  material.outputNode = encodedOutput(node.sample(uv()) as Node<'vec4'>)
+  return {node, material}
+}
 function Reader({name,capture}:{name:'a'|'b';capture:CaptureHandle}) {
   records.renders[name]++
   const reader=useCaptureFrame(capture)
   const mesh=useRef<THREE.Mesh>(null)
-  const material=useRef<THREE.MeshBasicMaterial>(null)
+  const kit = useRef<{node: ReturnType<typeof texture>; material: MeshBasicNodeMaterial} | null>(null)
   const current=useRef<CaptureFrame|null>(null)
   const renderer=useThree(state=>state.gl)
   useFrame(()=>{
     const frame=reader.get();current.current=frame
     if(mesh.current)mesh.current.visible=frame!==null
-    if(material.current&&material.current.map!==(frame?.texture??null)){
-      material.current.map=frame?.texture??null;material.current.needsUpdate=true
+    if (mesh.current && frame) {
+      if (!kit.current) { kit.current = captureMaterial(frame.texture); mesh.current.material = kit.current.material }
+      else if (kit.current.node.value !== frame.texture) kit.current.node.value = frame.texture
     }
     if(!frame)records.latest[name]={empty:true}
     if(frame&&observedTexture!==frame.texture){observedTexture=frame.texture;frame.texture.addEventListener('dispose',()=>records.disposal++)}
   })
   // Read once render() returns: WebGPU cannot read the canvas mid-draw.
+  useEffect(() => () => { kit.current?.material.dispose(); kit.current = null }, [])
   useLayoutEffect(()=>afterEachRender(renderer,()=>{
     const frame=current.current;if(!frame)return
     const size=renderer.getDrawingBufferSize(new THREE.Vector2())
@@ -53,7 +63,7 @@ function Reader({name,capture}:{name:'a'|'b';capture:CaptureHandle}) {
     const entry={sourceId:frame.sourceId,generation:frame.generation,revision:frame.revision,width:frame.width,height:frame.height,uuid:frame.texture.uuid,pixel,anchor:frame.anchors?.label}
     records.latest[name]=entry;records.samples.push({name,...entry});if(records.samples.length>1000)records.samples.shift()
   }),[renderer,name])
-  return <mesh ref={mesh} visible={false}><planeGeometry args={[2,2]}/><meshBasicMaterial ref={material} premultipliedAlpha/></mesh>
+  return <mesh ref={mesh} visible={false}><planeGeometry args={[2,2]}/></mesh>
 }
 
 function App() {

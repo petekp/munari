@@ -4,7 +4,7 @@ These are dated measurements of the platform under each capture engine.
 Items 1–21, 32, 33, 36 and 37 measure Chrome's HTML-in-canvas capability: the
 library's default capture path uses `drawElementImage`; items 14–16 measure
 `texElementImage2D`, an alternative that Chrome 158 removed. Items 22–31 and 43 measure
-snapDOM, the optional second engine. Items 34, 40, 41 and 42 measure both engines. Recheck
+snapDOM, the optional second engine. Items 34, 40, 41, 42 and 44 measure both engines. Recheck
 the relevant measurements when changing browser versions or the mechanism that
 depends on them.
 
@@ -22,7 +22,7 @@ topic's file with the next free number, and add it to the list.
 
 ## Files
 
-- [HTML-in-canvas capture](platform/capture.md): items 1–12, 17, 32, 37, 40, 41 and 42, and the baseline conditions of items 1–12.
+- [HTML-in-canvas capture](platform/capture.md): items 1–12, 17, 32, 37, 40–42 and 44, and the baseline conditions of items 1–12.
 - [`texElementImage2D`](platform/texture-upload.md): items 14–16.
 - [Hit-testing and geometry of canvas children](platform/hit-testing.md): items 18–21, 33 and 36.
 - [snapDOM](platform/snapdom.md): items 22–28, 34 and 43.
@@ -74,3 +74,4 @@ topic's file with the next free number, and add it to the list.
 - [41](platform/capture.md#item-41). Chrome on Linux paints page text with LCD antialiasing, and a canvas copy cannot
 - [42](platform/capture.md#item-42). A focused field's caret is a compositor layer, and content painted after it moves into an overlap layer
 - [43](platform/snapdom.md#item-43). A parked host anywhere on screen moves the page content it overlaps into an overlap layer
+- [44](platform/capture.md#item-44). A capture sampled without sRGB decoding resamples like Chrome's CSS transform

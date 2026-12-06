@@ -24,7 +24,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CubeRenderTarget, PMREMGenerator, WebGPURenderer } from 'three/webgpu'
+import { CubeRenderTarget, MeshBasicNodeMaterial, PMREMGenerator, WebGPURenderer, type TextureNode } from 'three/webgpu'
+import { texture as textureNode } from 'three/tsl'
+import { decodeSurfaceColor } from '@petepetrash/munari'
 import {
   marbleEnvironmentRays,
   nextMarbleReflectionTime,
@@ -77,7 +79,8 @@ interface EnvironmentState {
   reflectionScene: THREE.Scene
   cube: CubeRenderTarget
   camera: THREE.CubeCamera
-  pageMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
+  pageMesh: THREE.Mesh<THREE.PlaneGeometry, MeshBasicNodeMaterial>
+  pageMap: TextureNode
   roomMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>
   backgroundMesh: THREE.Mesh<THREE.PlaneGeometry, MarbleBackgroundMaterial>
   backgroundMaterials: Map<MarbleHandThemeId, MarbleBackgroundMaterial>
@@ -128,9 +131,10 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
       magFilter: THREE.LinearFilter,
     })
     const camera = new THREE.CubeCamera(1, ROOM_RADIUS * 2, cube)
-    const pageMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
-      premultipliedAlpha: true,
-    }))
+    const pageMap = textureNode()
+    const pageMaterial = new MeshBasicNodeMaterial({ premultipliedAlpha: true })
+    pageMaterial.colorNode = decodeSurfaceColor(pageMap)
+    const pageMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pageMaterial)
     pageMesh.name = 'marble-hand-reflection-page'
     pageMesh.visible = false
     // The capture is transparent where the page's canvas stood, so the page
@@ -165,7 +169,7 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
       texture: null, pmrem: null, target: null,
       weights: MARBLE_HAND_THEMES.map(() => 0), revision: 0, signature: 0, bakes: 0,
       modelKey: '', bakeKey: '', lastBake: -Infinity, nextBake: -Infinity, bakeFps: 0,
-      reflectionScene, cube, camera, pageMesh, roomMesh, backgroundMesh,
+      reflectionScene, cube, camera, pageMesh, pageMap, roomMesh, backgroundMesh,
       backgroundMaterials: new Map([['waves', backgroundMaterial]]),
       backgroundTime: 0,
     }
@@ -358,9 +362,8 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
     state.texture.needsUpdate = true
     const fullPage = capture.ready && capture.texture !== null
     state.pageMesh.visible = fullPage
-    if (state.pageMesh.material.map !== capture.texture) {
-      state.pageMesh.material.map = capture.texture
-      state.pageMesh.material.needsUpdate = true
+    if (capture.texture !== null && state.pageMap.value !== capture.texture) {
+      state.pageMap.value = capture.texture
     }
     state.pageMesh.scale.set(capture.width || 1, capture.height || 1, 1)
     // Without HTML-in-canvas there is no capture to size against, and the

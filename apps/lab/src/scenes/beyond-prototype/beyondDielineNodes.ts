@@ -31,7 +31,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 export function createDielineUniforms() {
   return {
@@ -82,7 +82,7 @@ export function createDielineMaterial(
     const creaseAo = float(1).sub(crease.mul(fold).mul(0.12))
 
     // Printed outer HTML cardstock
-    const fg = surface.map.sample(st)
+    const fg = decodeSurfaceColor(surface.map.sample(st))
     const baseSheet = fg.rgb.add(u.paperBase.mul(float(1).sub(fg.a)))
     const outerRgb = baseSheet
       .mul(studioShade)

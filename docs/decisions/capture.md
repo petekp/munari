@@ -4,13 +4,13 @@ Rules for turning DOM content into textures: capture engines, alpha, density, st
 
 <a id="5"></a>
 
-## #5 — Every DOM-sourced texture is premultiplied
+## #5 — Every DOM-sourced texture is premultiplied and sampled encoded
 
-Every texture made from a DOM source uploads with `premultiplyAlpha = true`, and every material that samples one blends premultiplied. Built-in materials use their premultiplied output flag. Custom node materials treat sampled rgb as already multiplied by alpha and blend `One / OneMinusSrcAlpha`. The binding sets the flag, and the kernel's contract requires it.
+A DOM-sourced texture uploads with `premultiplyAlpha = true` and `NoColorSpace`, so a sample returns the page's premultiplied sRGB values. Its materials blend `One / OneMinusSrcAlpha`. A node material masks the encoded sample with `applyCornerMask` and returns it through `encodedOutput`, or decodes it with `decodeSurfaceColor` and returns through `premultipliedOutput`. A stock material cannot decode, so cannot wear one.
 
-A 2D canvas backing store is already premultiplied, so this path needs no conversion and filters linearly. A straight-alpha upload bleeds white into edges. Lit standard materials on partly transparent Surfaces are unsupported. Opaque Surfaces are unaffected, because both alpha forms are identical at alpha 1.
+Sampled encoded, it resamples like Chrome's CSS transform (platform.md #44). A moving card differed from the page on up to 10,759 px through an sRGB view, and on up to 1,822 sampled encoded. Coverage on linear color left round corners 10 levels off, and 2 on encoded color.
 
-<a id="12"></a>
+A 2D canvas store is already premultiplied. A straight-alpha upload bleeds white into edges.
 
 ## #12 — The capability check runs before a source is built
 
@@ -88,7 +88,7 @@ Measured with `instruments/quality/levels.mjs` on m2, Chrome headless, device sc
 
 A capture resize invalidates immutable GPU storage when the size changes, never at the next frame. The source keeps its texture identity and the last complete raster.
 
-Lit materials filter premultiplied sRGB channels before they remove alpha and decode for lighting. A lit-only texture view reads the capture canvas in encoded form, with its own GPU storage.
+Lit materials filter the encoded capture (#5) before they remove alpha and decode for lighting.
 
 Pointer release velocity applies the 0.35 sampling filter once per missing sample, using the preceding event interval as the period. A pause drains momentum, and an immediate flick keeps it.
 

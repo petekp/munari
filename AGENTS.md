@@ -187,8 +187,8 @@ and decision entry. The ledger states the current constraints, and Git history
 keeps how they changed. It does not replace the public types.
 
 - **Premultiplied alpha, library-wide** (decisions.md #5): every
-  DOM-sourced texture uploads premultiplied and every material
-  consuming one blends premultiplied.
+  DOM-sourced texture uploads premultiplied and samples in the page's
+  sRGB encoding, and every material consuming one blends premultiplied.
 - **Perceptual floors are named peers of the theorems:** a mechanism
   isn't shipped until a budget pinned to real hand speeds says a human
   can see and feel it.

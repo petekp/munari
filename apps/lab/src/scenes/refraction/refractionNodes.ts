@@ -51,9 +51,9 @@
 // and composited by REPLACING colour rather than adding it, which is what
 // keeps a bright streak bounded at paper-white instead of clipping.
 //
-// Both captures are SRGBColorSpace, so samples return linear values and the
-// sheet hands its premultiplied linear composite to `premultipliedOutput`,
-// which encodes it as the canvas expects.
+// Both captures sample as encoded values, which decodeSurfaceColor turns
+// linear at the sample. The sheet encodes its premultiplied linear composite,
+// masks the corners on that encoded colour, and hands it to `encodedOutput`.
 //
 // Ownership: this module owns the pixels. refractionFieldNodes.ts owns the
 // passes that fill the ink fields, refractionValueNodes.ts owns the uniform
@@ -82,7 +82,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { applyCornerMask, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, decodeSurfaceColor, encodeSurfaceColor, encodedOutput, type SurfaceNodes } from '@petepetrash/munari'
 import { sample, type RefractionValues } from './refractionValueNodes'
 
 /** The sheet: the leaving capture, the arriving one through the drop, and the room the drop mirrors. */
@@ -156,7 +156,7 @@ export function createRefractionMaterial(surface: SurfaceNodes, v: RefractionVal
 
   material.outputNode = Fn(() => {
     const vUv = uv()
-    const outgoing = sample(surface.map, vUv).toVar()
+    const outgoing = decodeSurfaceColor(sample(surface.map, vUv)).toVar()
 
     // ── the front ──────────────────────────────────────────────────────
     const field = apertureAt(vUv).toVar()
@@ -252,9 +252,9 @@ export function createRefractionMaterial(surface: SurfaceNodes, v: RefractionVal
     // Glass splits the spectrum. Red takes the long way round the bend and
     // blue the short one; alpha comes from the middle tap, so the outer two
     // channels fringe against the rounded corner by a fraction of a pixel.
-    const mid = sample(v.incoming, clamp(base.add(bend), 0, 1))
-    const red = sample(v.incoming, clamp(base.add(bend.mul(float(1).add(v.dispersion))), 0, 1)).r
-    const blue = sample(v.incoming, clamp(base.add(bend.mul(float(1).sub(v.dispersion))), 0, 1)).b
+    const mid = decodeSurfaceColor(sample(v.incoming, clamp(base.add(bend), 0, 1)))
+    const red = decodeSurfaceColor(sample(v.incoming, clamp(base.add(bend.mul(float(1).add(v.dispersion))), 0, 1))).r
+    const blue = decodeSurfaceColor(sample(v.incoming, clamp(base.add(bend.mul(float(1).sub(v.dispersion))), 0, 1))).b
     const arriving = vec4(red, mid.g, blue, mid.a)
 
     // Before the resident source has published there is nothing to transmit;
@@ -300,7 +300,7 @@ export function createRefractionMaterial(surface: SurfaceNodes, v: RefractionVal
     const wRim = clamp(pow(clamp(float(1).sub(n.z), 1e-4, 1), v.rimPow).mul(v.rim), 0, 1)
     const rimmed = mix(mirrored, vec3(c.a), wRim)
 
-    return premultipliedOutput(applyCornerMask(vec4(rimmed, c.a), surface.radiusMask(vUv)))
+    return encodedOutput(applyCornerMask(encodeSurfaceColor(vec4(rimmed, c.a)), surface.radiusMask(vUv)))
   })()
 
   // Browser probes read the live uniform values and the leaving capture here.

@@ -1,8 +1,10 @@
 // Texture resize and alpha proof — read actual canvas pixels after source updates.
 import * as THREE from 'three'
-import {WebGPURenderer} from 'three/webgpu'
+import {MeshBasicNodeMaterial,WebGPURenderer} from 'three/webgpu'
+import {texture as textureNode,uv} from 'three/tsl'
 import {gpuErrors,snapshotCanvas} from '../canvasPixels'
 import {createSurfaceSourceRuntime} from '../../packages/react/src/primitives/surface/surfaceSourceRuntime'
+import {encodedOutput} from '../../packages/react/src/lib/surfaceOutput'
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 const content = document.createElement('div')
@@ -17,7 +19,8 @@ const scene = new THREE.Scene()
 const camera = new THREE.OrthographicCamera(-1,1,.5,-.5,.1,10)
 camera.position.z = 2
 const texture = runtime.texture()!
-const material = new THREE.MeshBasicMaterial({map:texture,premultipliedAlpha:true})
+const material = new MeshBasicNodeMaterial({premultipliedAlpha:true})
+material.outputNode = encodedOutput(textureNode(texture).sample(uv()))
 scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,1),material))
 const errors = gpuErrors(renderer)
 const rows:unknown[] = []

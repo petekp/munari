@@ -40,7 +40,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 export const CMDK_SHADOW_PAD = 84
 
@@ -262,7 +262,7 @@ export function createCmdkMaterial(
         vec2(0.998, 0.998),
       )
       const w = spectralWeight(f)
-      rimAcc = rimAcc.add(bgMap.sample(rimUv).level(rimMip).rgb.mul(w))
+      rimAcc = rimAcc.add(decodeSurfaceColor(bgMap.sample(rimUv).level(rimMip)).rgb.mul(w))
       rimW = rimW.add(w)
     }
     const sharpRimRgb = rimAcc.div(max(rimW, vec3(0.0001)))
@@ -281,7 +281,7 @@ export function createCmdkMaterial(
         vec2(0.002, 0.002),
         vec2(0.998, 0.998),
       )
-      frostAcc = frostAcc.add(bgMap.sample(sampleUv).level(u.frostMip).rgb.mul(gw))
+      frostAcc = frostAcc.add(decodeSurfaceColor(bgMap.sample(sampleUv).level(u.frostMip)).rgb.mul(gw))
     }
 
     // High-pass neutral-ink lift + vibrancy boost inside the frosted reading well:
@@ -316,7 +316,7 @@ export function createCmdkMaterial(
       vec2(0.002, 0.002),
       vec2(0.998, 0.998),
     )
-    const envRefl = mix(fallbackTint, bgMap.sample(reflUv).level(float(1.6)).rgb, u.bgReady)
+    const envRefl = mix(fallbackTint, decodeSurfaceColor(bgMap.sample(reflUv).level(float(1.6))).rgb, u.bgReady)
     const withFresnel = mix(tintedGlass, envRefl, clamp(fres.mul(u.edgeReflect), float(0), float(0.55)))
 
     // Dual-lobe Leica optical specular: razor-thin `pow(210)` diamond rim arc + subtle counter-glint
@@ -339,10 +339,10 @@ export function createCmdkMaterial(
       .mul(float(1).add(pipedBand.mul(u.edgeLight).mul(float(0.35).add(fres))))
       .add(vec3(1.0, 0.995, 0.98).mul(specPrimary.add(specCounter).add(topRimGleam)))
 
-    // `surface.map` stores browser-premultiplied sRGB (`srgb = C_srgb * a`), so hardware sRGB
-    // texture sampling yields `EOTF(C_srgb * a)` instead of `EOTF(C_srgb) * a` (`surfaceOutput.ts`).
+    // `surface.map` stores browser-premultiplied sRGB (`srgb = C_srgb * a`), so decoding the sample
+    // yields `EOTF(C_srgb * a)` instead of `EOTF(C_srgb) * a` (`surfaceOutput.ts`).
     // Unpremultiply in sRGB before `EOTF` so translucent white capsules stay radiant white!
-    const fg = surface.map.sample(st)
+    const fg = decodeSurfaceColor(surface.map.sample(st))
     // SAFETY: Three declares `sRGBTransferOETF` layout as vec3 -> vec3; published types leave return untyped.
     const fgSrgbPremul = sRGBTransferOETF(fg.rgb) as Node<'vec3'>
     // SAFETY: Three declares `sRGBTransferEOTF` layout as vec3 -> vec3; published types leave return untyped.

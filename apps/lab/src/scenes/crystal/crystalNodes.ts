@@ -31,7 +31,7 @@
 // glass writes alpha 1 over it, so `glassAt` works in straight colour and the
 // output node composites with the over operator written out. That node
 // replaces Three's output, so Three applies no second premultiplication, and
-// `premultipliedOutput` makes the premultiplied linear result land with the
+// `encodedOutput` makes the encoded, corner-masked result land with the
 // value the page would composite (decisions.md #72).
 //
 // Ownership: this module owns the shading. crystalSolidNodes.ts owns the
@@ -62,7 +62,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { applyCornerMask, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, decodeSurfaceColor, encodeSurfaceColor, encodedOutput, type SurfaceNodes } from '@petepetrash/munari'
 import { solidOf, type Vec2, type Vec3, type Vec4 } from './crystalSolidNodes'
 import type { CrystalValues } from './crystalValues'
 
@@ -79,7 +79,7 @@ export function createCrystalMaterial(surface: SurfaceNodes, v: CrystalValues): 
 
   // The page, the Surface's own capture, at a sheet-space uv.
   // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-  const page = (at: Vec2): Vec4 => surface.map.sample(at) as Vec4
+  const page = (at: Vec2): Vec4 => decodeSurfaceColor(surface.map.sample(at) as Vec4) as Vec4
 
   // What a ray leaving the glass sees, given where it left and where it is
   // going. Sheet space, where +z is out of the page toward the eye.
@@ -364,7 +364,7 @@ export function createCrystalMaterial(surface: SurfaceNodes, v: CrystalValues): 
     // alpha. This is the over operator, spelled out.
     c.assign(vec4(acc.mul(0.25), cov.mul(0.25)).add(c.mul(float(1).sub(cov.mul(0.25)))))
 
-    return premultipliedOutput(applyCornerMask(c, surface.radiusMask(vUv)))
+    return encodedOutput(applyCornerMask(encodeSurfaceColor(c), surface.radiusMask(vUv)))
   })()
   return material
 }

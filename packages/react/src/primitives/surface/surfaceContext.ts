@@ -169,10 +169,11 @@ export function useSurfacePart(component: string): SurfacePartValue {
  * already samples real pixels rather than binding null and waiting for a
  * re-render that a memoized material may never take.
  *
- * The texture is premultiplied (decisions.md #5). A stock Three material
- * multiplies it by alpha again, so a half-transparent page pixel lands at
- * half its value. Sample it in a node material that returns its color
- * through `premultipliedOutput`.
+ * The texture holds premultiplied color in the page's sRGB encoding
+ * (decisions.md #5). A stock Three material reads it as linear and draws it
+ * too bright. Sample it in a node material and return the sample through
+ * `encodedOutput`, or pass it through `decodeSurfaceColor` for linear
+ * maths and return that through `premultipliedOutput`.
  */
 export function useSurfaceTexture(): THREE.Texture {
   return useSurfaceTextureFor('useSurfaceTexture()')

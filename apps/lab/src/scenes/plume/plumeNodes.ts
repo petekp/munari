@@ -49,7 +49,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { encodedOutput } from '@petepetrash/munari'
+import { decodeSurfaceColor, encodedOutput } from '@petepetrash/munari'
 import type { PlumeGrid } from './plumeCloud'
 import { plumeTuning } from './plumeTuning'
 
@@ -280,7 +280,7 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
     // becomes one puff. Reduced motion keeps the full glyph footprint.
     const point = smoothstep(0.025, 0.12, vAge).mul(float(1).sub(v.reduced))
     // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-    const c = mapNode.sample(mix(fullUv, vUv, point)) as Node<'vec4'>
+    const c = decodeSurfaceColor(mapNode.sample(mix(fullUv, vUv, point)) as Node<'vec4'>)
     Discard(c.a.lessThan(0.012))
 
     // Everything below works in straight colour and re-associates once, at

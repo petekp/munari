@@ -28,8 +28,8 @@
 //   #72). SurfaceCanvas converts each fragment's output to the canvas's sRGB
 //   by unpremultiplying, encoding and premultiplying; these helpers make
 //   that conversion land as WebGL's direct encode did (surfaceOutput.ts has
-//   the measurement). The Surface texture is SRGBColorSpace, so a sample is
-//   linear and needs the encode (without it the candidates' #f2f0e4 panel
+//   the measurement). The Surface texture is NoColorSpace and sampleAt decodes
+//   each sample to linear, so the output needs the encode (without it the candidates' #f2f0e4 panel
 //   measured 226,222,198 in Chrome on 2026-08-20). A material that does not
 //   fade after the encode returns `premultipliedOutput(c)`. The ones that
 //   scale a fade AFTER the encode (premultiplied rgb pushed through the
@@ -49,7 +49,7 @@
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node, type TextureNode } from 'three/webgpu'
 import { int, sRGBTransferOETF, vec2, vec3, vec4 } from 'three/tsl'
-import { encodedOutput } from '@petepetrash/munari'
+import { decodeSurfaceColor, encodedOutput } from '@petepetrash/munari'
 
 /** Light direction shared by every candidate, so one hand lit them all. */
 const LIGHT: readonly [number, number, number] = [-0.34, 0.52, 0.78]
@@ -68,7 +68,7 @@ export function candidateMaterial(options: { depthWrite?: boolean; side?: THREE.
 }
 
 // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-export const sampleAt = (map: TextureNode, at: Node<'vec2'>) => map.sample(at) as Node<'vec4'>
+export const sampleAt = (map: TextureNode, at: Node<'vec2'>) => decodeSurfaceColor(map.sample(at) as Node<'vec4'>)
 
 // SAFETY: a 2D texture's level size is a uvec2 (WGSL textureDimensions);
 // Three's types return a bare Node.

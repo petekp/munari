@@ -25,7 +25,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { applyCornerMask, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 export const PEEL_SHADOW_PAD = 44
 
@@ -63,7 +63,7 @@ export function createPeelCardMaterial(
 
     const cornerMask = surface.radiusMask()
     const sample = surface.map.sample(st)
-    const front = applyCornerMask(sample, cornerMask)
+    const front = decodeSurfaceColor(applyCornerMask(sample, cornerMask))
     const frontAlpha = front.a
     const chosenAlpha = frontFacing.select(frontAlpha, cornerMask)
     Discard(chosenAlpha.lessThan(0.004))
@@ -102,7 +102,7 @@ export function createPeelCardMaterial(
       float(0.68).add(rollCrest.mul(0.38)),
       float(0.86),
     )
-    const printBleed = mix(vec3(1), sample.rgb, float(0.06))
+    const printBleed = mix(vec3(1), decodeSurfaceColor(sample).rgb, float(0.06))
     const backRgb = clamp(
       stockBase.mul(printBleed).mul(cylShade).add(vec3(1, 0.98, 0.94).mul(specCrest.mul(0.65))),
       vec3(0),

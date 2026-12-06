@@ -54,13 +54,13 @@ export interface SurfacePrewarmProps {
   finishes?: readonly SurfaceFinish[]
 }
 
-function standInTexture(): THREE.CanvasTexture {
+function standInTexture(colorSpace: THREE.ColorSpace): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
   canvas.width = 1
   canvas.height = 1
   canvas.getContext('2d')
   const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
+  texture.colorSpace = colorSpace
   texture.premultiplyAlpha = true
   return texture
 }
@@ -78,8 +78,10 @@ function PrewarmFinish({ finish }: { readonly finish: SurfaceFinish }) {
 
 export function SurfacePrewarm({ children, alpha = 'opaque', onReady, finishes }: SurfacePrewarmProps) {
   const gl = useThree((state) => state.gl)
-  const [texture] = useState(standInTexture)
-  const [frameTexture] = useState(standInTexture)
+  // Each in its presenter's format, which is part of the pipeline: a DOM
+  // capture is encoded (decisions.md #5), a frame decodes as sRGB.
+  const [texture] = useState(() => standInTexture(THREE.NoColorSpace))
+  const [frameTexture] = useState(() => standInTexture(THREE.SRGBColorSpace))
   useEffect(
     () => () => {
       texture.dispose()

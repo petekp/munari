@@ -55,6 +55,7 @@ import {
 } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { KnobsArt } from './KnobsArt'
+import { useSharedCaptureMaterial } from './knobsCaptureMaterial'
 import { knobsRestClock } from './knobsRest'
 import { roundedRectOutline, roundedRectPath } from './knobsRoundedRect'
 import { KnobsPanelPlaceholder } from './KnobsPanelPlaceholder'
@@ -1308,26 +1309,6 @@ function FaceShade({ rect }: { rect: RailRect }) {
 
   if (!anchors) return null
   return <mesh geometry={geometry} material={mat} position={[0, 0, 0.06]} raycast={noRaycast} />
-}
-
-/**
- * The one material a family of capture-sampling emitters shares.
- *
- * A `MeshBasicMaterial` with a map and one without are DIFFERENT shader
- * programs, so the arrival of the texture is the one moment this has to
- * recompile. Swapping one texture for another is not: the program is
- * identical, and flagging `needsUpdate` for it would rebuild every
- * program the material touches for nothing.
- */
-function useSharedCaptureMaterial(texture: THREE.Texture | null | undefined) {
-  const material = useMemo(() => new THREE.MeshBasicMaterial(), [])
-  useEffect(() => () => material.dispose(), [material])
-  useLayoutEffect(() => {
-    const had = material.map !== null
-    material.map = texture ?? null
-    if (had !== (material.map !== null)) material.needsUpdate = true
-  }, [material, texture])
-  return material
 }
 
 /**

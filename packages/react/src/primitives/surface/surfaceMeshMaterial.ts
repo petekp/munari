@@ -2,8 +2,8 @@
 // capture with, and the compile a slotted material can hold.
 //
 // The law: the corner mask is uniform-driven, so a radius change is a value
-// write and never a rebuild; the output applies the mask to the premultiplied
-// capture as coverage (decisions.md #5). A held compile keeps the mesh out of the
+// write and never a rebuild; the output applies the mask as coverage to the
+// capture's encoded, premultiplied colour (decisions.md #5). A held compile keeps the mesh out of the
 // render path until its material is ready, and only before the first draw.
 //
 // Ownership: SurfaceMesh owns the radius uniforms and writes them in place;
@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type * as THREE from 'three'
 import { MeshBasicNodeMaterial, type UniformNode } from 'three/webgpu'
 import { Discard, Fn, diffuseColor, float, uv } from 'three/tsl'
-import { premultipliedOutput } from '../../lib/surfaceOutput'
+import { encodedOutput } from '../../lib/surfaceOutput'
 import { applyCornerMask, surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { useSurfaceCompiled } from './surfaceCompile'
 
@@ -34,10 +34,11 @@ export interface SurfaceRadiusUniforms {
  * empty texel row under a 184.5 px slot at device scale 2 draw opaque
  * black (gate:handoff-fidelity fixture/root/offset-half, 680 px at Δ255,
  * 2026-12-05).
- * The capture is already premultiplied, so the output applies the mask
- * to it as coverage and returns it through `premultipliedOutput`: Three's
- * own premultiply would multiply it by alpha a second time, and a half-transparent white pixel would land at 64 where the
- * page shows 128 (measured 2026-10-08, on main's WebGLRenderer too).
+ * The capture is already premultiplied and encoded, so the output applies
+ * the mask to it as coverage and returns it through `encodedOutput`:
+ * Three's own premultiply would multiply it by alpha a second time, and a
+ * half-transparent white pixel would land at 64 where the page shows 128
+ * (measured 2026-10-08, on main's WebGLRenderer too).
  * `premultipliedAlpha` stays on for the premultiplied blend.
  */
 export function useDefaultSurfaceMaterial({ size, radii }: SurfaceRadiusUniforms): MeshBasicNodeMaterial {
@@ -53,7 +54,7 @@ export function useDefaultSurfaceMaterial({ size, radii }: SurfaceRadiusUniforms
       Discard(covered.a.lessThan(0.004))
       return float(1)
     })()
-    created.outputNode = premultipliedOutput(covered)
+    created.outputNode = encodedOutput(covered)
     return created
   }, [size, radii])
   useEffect(() => () => material.dispose(), [material])

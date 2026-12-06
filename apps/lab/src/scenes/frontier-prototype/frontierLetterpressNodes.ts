@@ -28,7 +28,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput } from '@petepetrash/munari'
 
 export type PressFinishId = 'gold-foil' | 'cotton-letterpress' | 'holo-diffraction' | 'titanium-etch'
 
@@ -65,7 +65,7 @@ export function createLetterpressMaterial(
     const size = max(u.sheetSize, vec2(1, 1))
     const px = vec2(st.x.mul(size.x), float(1).sub(st.y).mul(size.y))
 
-    const cCenter = glyphMap.sample(st)
+    const cCenter = decodeSurfaceColor(glyphMap.sample(st))
     const ink = cCenter.a
     // Warm crimson source color marks headline/rules/seal as the foil-stamped zone;
     // neutral dark body copy stays dense carbon letterpress ink for high legibility.

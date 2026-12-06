@@ -3,8 +3,10 @@
 import {createRoot} from 'react-dom/client'
 import {memo,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {useFrame,useThree} from '@react-three/fiber'
-import {Vector2,type MeshBasicMaterial} from 'three'
-import {Surface,SceneSurface,SurfaceCanvas,CaptureContent,createPageTarget,useCaptureHandle,useCaptureFrame,useSurfaceHandle,useSurfaceStatus,useSurfaceAnchorRects,useSurfacePaintedSize,type CaptureHandle,type PageTarget,type SourceUvRect,type SurfaceStatus} from '@petepetrash/munari'
+import {Vector2,type Mesh,type Texture} from 'three'
+import {MeshBasicNodeMaterial,type Node} from 'three/webgpu'
+import {texture,uv} from 'three/tsl'
+import {Surface,SceneSurface,encodedOutput,SurfaceCanvas,CaptureContent,createPageTarget,useCaptureHandle,useCaptureFrame,useSurfaceHandle,useSurfaceStatus,useSurfaceAnchorRects,useSurfacePaintedSize,type CaptureHandle,type PageTarget,type SourceUvRect,type SurfaceStatus} from '@petepetrash/munari'
 import {inspectCapture} from '@petepetrash/munari/advanced'
 import {afterEachRender,snapshotCanvas} from '../canvasPixels'
 import '@petepetrash/munari/style.css'
@@ -53,9 +55,15 @@ function Targets({reordered=false}:{reordered?:boolean}){
   return <main><section id="target-a" ref={targets.a.ref}/><section id="target-b" ref={targets.b.ref}/><div id="target-homes">{items.map(id=><TargetRow key={id} id={id} target={targets[id]}/>)}</div></main>
 }
 
+function captureMaterial(first:Texture){
+  const node=texture(first),material=new MeshBasicNodeMaterial({premultipliedAlpha:true})
+  // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
+  material.outputNode=encodedOutput(node.sample(uv()) as Node<'vec4'>)
+  return {node,material}
+}
 function CaptureReader({capture,id}:{capture:CaptureHandle;id:RowId}){
   const read=useCaptureFrame(capture),renderer=useThree(state=>state.gl),invalidate=useThree(state=>state.invalidate)
-  const material=useRef<MeshBasicMaterial>(null),[size]=useState(()=>new Vector2())
+  const mesh=useRef<Mesh>(null),kit=useRef<{node:ReturnType<typeof texture>;material:MeshBasicNodeMaterial}|null>(null),[size]=useState(()=>new Vector2())
   probe.wake=invalidate
   // Read once render() returns: WebGPU cannot read the canvas mid-draw.
   useLayoutEffect(()=>afterEachRender(renderer,()=>{
@@ -65,9 +73,13 @@ function CaptureReader({capture,id}:{capture:CaptureHandle;id:RowId}){
   }),[renderer,size,id])
   useFrame(()=>{
     probe.frames[id]++;const frame=read.get();probe.revisions[id]=frame?.revision??null
-    if(material.current&&material.current.map!==(frame?.texture??null)){material.current.map=frame?.texture??null;material.current.needsUpdate=true}
+    if(frame&&mesh.current){
+      if(!kit.current){kit.current=captureMaterial(frame.texture);mesh.current.material=kit.current.material;mesh.current.visible=true}
+      else if(kit.current.node.value!==frame.texture)kit.current.node.value=frame.texture
+    }
   })
-  return <mesh position={[id==='a'?-110:110,0,0]}><planeGeometry args={[200,100]}/><meshBasicMaterial ref={material} premultipliedAlpha/></mesh>
+  useEffect(()=>()=>{kit.current?.material.dispose();kit.current=null},[])
+  return <mesh ref={mesh} visible={false} position={[id==='a'?-110:110,0,0]}><planeGeometry args={[200,100]}/></mesh>
 }
 function Capture(){
   const capture=useCaptureHandle(),[first,setFirst]=useState(true)

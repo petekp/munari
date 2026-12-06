@@ -28,7 +28,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 export const KEYWELL_W = 620
 export const KEYWELL_H = 408
@@ -204,7 +204,9 @@ export function createKeywellMaterial(
 
     // Single DOM texture sample, UV-shifted when key is physically depressed
     const uvShiftY = selfTravel.mul(inCap).mul(2.6 / KEYWELL_H)
-    const domSample = surface.map.sample(vec2(st.x, clamp(st.y.sub(uvShiftY), float(0.001), float(0.999))))
+    const domSample = decodeSurfaceColor(
+      surface.map.sample(vec2(st.x, clamp(st.y.sub(uvShiftY), float(0.001), float(0.999)))),
+    )
 
     // 1. True linear-space dark anodized 6061-T6 obsidian chassis (`0.018 -> 0.010` linear ≈ `#22252d -> #191b22` sRGB)
     const studioLight = normalize(vec3(-0.35, 0.58, 0.73))

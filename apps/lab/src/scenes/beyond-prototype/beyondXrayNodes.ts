@@ -26,7 +26,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 export function createXrayUniforms() {
   return {
@@ -87,9 +87,9 @@ export function createXrayMaterial(
     const uvB = clamp(st.sub(bendUv.mul(1.26)), vec2(0.002), vec2(0.998))
 
     const pcbRgb = vec3(
-      surface.map.sample(uvR).r,
-      surface.map.sample(uvG).g,
-      surface.map.sample(uvB).b,
+      decodeSurfaceColor(surface.map.sample(uvR)).r,
+      decodeSurfaceColor(surface.map.sample(uvG)).g,
+      decodeSurfaceColor(surface.map.sample(uvB)).b,
     )
 
     // Recessed 8 mm milled-chassis inner wall shadow (`light from top-left`)

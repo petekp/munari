@@ -35,7 +35,6 @@ import { useSurfaceTextureFor } from './surfaceContext'
 import type { SurfaceFinish } from './surfaceFinish'
 import { SurfaceFrameContext } from './surfaceFrame'
 import { isSurfaceLight, type SurfaceLighting } from './surfaceLight'
-import { getSurfaceLitTexture } from './surfaceLitTexture'
 import { useMaterialSlot } from './surfaceMaterials'
 import { bakeObjectKey } from './surfacePipelineKey'
 
@@ -87,11 +86,7 @@ export function useFinishSources(caller: string): FinishSources {
   // Imported straight from /advanced, the finish material still waits for
   // the canvas's rig, which is built once the finish code has loaded.
   useEffect(loadFinishCode, [])
-  const litTexture = useMemo(() => getSurfaceLitTexture(capture), [capture])
-  useLayoutEffect(() => litTexture.acquire(), [litTexture])
-  // Before each draw, after raster sizing: the raw view follows the capture.
-  useLayoutEffect(() => slot.beforeDraw(litTexture.sync), [slot, litTexture])
-  return { slot, litTexture, frames, rig, loading, invalidate }
+  return { slot, capture, frames, rig, loading, invalidate }
 }
 
 interface FinishMaterialProps {

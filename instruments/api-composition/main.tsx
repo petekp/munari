@@ -4,11 +4,13 @@ import { PageTargets } from './PageTargets'
 import { FrameCompanion } from './FrameCompanion'
 import { SampledParts } from './SampledParts'
 import { createRoot } from 'react-dom/client'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
+import { texture, uniform, uv } from 'three/tsl'
 import {
-  Surface, SurfaceCanvas, useSurfaceHandle, useSurfaceStatus,
+  Surface, SurfaceCanvas, encodedOutput, useSurfaceHandle, useSurfaceStatus,
   useSurfaceMotion, useSurfaceTexture, useElementCapture,
   useCaptureFrame, useCaptureStatus,
   type CaptureHandle, type CaptureFrame, type SurfaceHandle,
@@ -91,10 +93,17 @@ function Grouped() {
 }
 
 function FadeMaterial({ weight }: { weight: React.RefObject<number> }) {
-  const texture = useSurfaceTexture()
-  const material = useRef<THREE.MeshBasicMaterial>(null)
-  useFrame(() => { if (material.current) material.current.opacity = weight.current })
-  return <meshBasicMaterial ref={material} map={texture} transparent depthWrite={false} premultipliedAlpha/>
+  const map = useSurfaceTexture()
+  const [fade] = useState(() => uniform(weight.current))
+  const material = useMemo(() => {
+    const created = new MeshBasicNodeMaterial({transparent: true, depthWrite: false, premultipliedAlpha: true})
+    // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
+    created.outputNode = encodedOutput(texture(map).sample(uv()).mul(fade) as Node<'vec4'>)
+    return created
+  }, [map, fade])
+  useEffect(() => () => material.dispose(), [material])
+  useFrame(() => { fade.value = weight.current })
+  return <primitive object={material} attach="material"/>
 }
 function Crossfade({ from, to, bounds, finish, cancelled }: {
   from: 'a' | 'b'; to: 'a' | 'b'; bounds: React.RefObject<HTMLDivElement | null>; finish(): void; cancelled: boolean
@@ -162,22 +171,29 @@ function DifferentContent() {
   </section>
 }
 
+function captureMaterial(first: THREE.Texture) {
+  const node = texture(first), material = new MeshBasicNodeMaterial({premultipliedAlpha: true})
+  // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
+  material.outputNode = encodedOutput(node.sample(uv()) as Node<'vec4'>)
+  return {node, material}
+}
 function CaptureReader({capture, name}:{capture:CaptureHandle;name:string}) {
   const frames = useCaptureFrame(capture)
   const mesh = useRef<THREE.Mesh>(null)
-  const material = useRef<THREE.MeshBasicMaterial>(null)
+  const kit = useRef<{node: ReturnType<typeof texture>; material: MeshBasicNodeMaterial} | null>(null)
   const frame = useRef<CaptureFrame | null>(null)
   const gl = useThree(state => state.gl)
   useFrame(() => {
     frame.current = frames.get()
     if (mesh.current) mesh.current.visible = Boolean(frame.current)
-    if (material.current && material.current.map !== (frame.current?.texture ?? null)) {
-      material.current.map = frame.current?.texture ?? null
-      material.current.needsUpdate = true
+    if (mesh.current && frame.current) {
+      if (!kit.current) { kit.current = captureMaterial(frame.current.texture); mesh.current.material = kit.current.material }
+      else if (kit.current.node.value !== frame.current.texture) kit.current.node.value = frame.current.texture
     }
     if (!frame.current) records.samples[name] = null
   })
   // Read once render() returns: WebGPU cannot read the canvas mid-draw.
+  useEffect(() => () => { kit.current?.material.dispose(); kit.current = null }, [])
   useLayoutEffect(() => afterEachRender(gl, () => {
     const value = frame.current
     if (!value) return
@@ -185,7 +201,7 @@ function CaptureReader({capture, name}:{capture:CaptureHandle;name:string}) {
     const pixel = snapshotCanvas(gl.domElement)(Math.floor(size.x * 0.85), Math.floor(size.y * 0.15))
     records.samples[name] = {sourceId:value.sourceId,generation:value.generation,width:value.width,height:value.height,pixel}
   }), [gl, name])
-  return <mesh ref={mesh} visible={false}><planeGeometry args={[2,2]}/><meshBasicMaterial ref={material} premultipliedAlpha/></mesh>
+  return <mesh ref={mesh} visible={false}><planeGeometry args={[2,2]}/></mesh>
 }
 function ElementCapture() {
   const capture = useElementCapture()

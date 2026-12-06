@@ -1,12 +1,12 @@
 // Surface materials — the nodes a custom material builds from, and the rule
 // every custom one is held to.
 //
-// The law: a DOM-sourced texture is PREMULTIPLIED (decisions.md #5), so
-// every material that samples one blends premultiplied. Lighting is a
-// multiply against straight color, so a premultiplied sample fed to it
-// darkens exactly where it is translucent. The fix is to divide alpha out
-// in the source's sRGB space before lighting, which `litMap` makes possible
-// (decisions.md #48).
+// The law: a DOM-sourced texture is PREMULTIPLIED and sampled ENCODED
+// (decisions.md #5), so every material that samples one blends
+// premultiplied. Lighting is a multiply against straight color, so a
+// premultiplied sample fed to it darkens exactly where it is translucent.
+// The fix is to divide alpha out in the source's sRGB encoding before
+// decoding for light (decisions.md #48), which an encoded sample allows.
 //
 // The fault behind the automatic configuration, 2026-08-15: a scene's own
 // material sampled `useSurfaceTexture()` and left `premultipliedAlpha`
@@ -23,13 +23,12 @@
 // Ownership: this module owns material configuration and the node graphs.
 // It owns no texture, no mesh, and no protocol.
 
-import { use, useLayoutEffect, useRef } from 'react'
+import { use, useRef } from 'react'
 import * as THREE from 'three'
 import { type Node, type TextureNode, type UniformNode } from 'three/webgpu'
 import { texture as textureNode, uv } from 'three/tsl'
 import { surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { SurfaceMaterialContext, useSurfaceTextureFor, type SurfaceMaterialValue } from './surfaceContext'
-import { getSurfaceLitTexture, type SurfaceLitTexture } from './surfaceLitTexture'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { reportedGlslMaterials, usesGlsl } from './glslMaterial'
 
@@ -49,19 +48,13 @@ export function useMaterialSlot(caller: string): SurfaceMaterialValue {
 /** What a custom `<Surface.Mesh material={…}>` node material builds from. */
 export interface SurfaceNodes {
   /**
-   * The live capture, premultiplied (decisions.md #5). The node keeps its
-   * identity when a resize replaces the texture, so a material built once
+   * The live capture: premultiplied, in the page's sRGB encoding
+   * (decisions.md #5). Return it through `encodedOutput`, or decode it with
+   * `decodeSurfaceColor` before mixing it with linear light. The node keeps
+   * its identity when a resize replaces the texture, so a material built once
    * keeps sampling the current capture.
    */
   readonly map: TextureNode
-  /**
-   * The same capture as a raw (NoColorSpace) view: encoded and premultiplied,
-   * for a lit material. Divide the sample's rgb by its alpha, then decode with
-   * `sRGBTransferEOTF`: decoding before the divide cannot be undone at a
-   * transparent edge (decisions.md #48). Read it while building the material,
-   * during render: the view is allocated only for a material that reads it.
-   */
-  readonly litMap: TextureNode
   /** The presenter's corner radii in source CSS px: tl, tr, br, bl. */
   readonly radii: UniformNode<'vec4', THREE.Vector4>
   /** The source's CSS size. */
@@ -85,30 +78,24 @@ export interface SurfaceNodes {
  *   const material = useMemo(() => {
  *     const m = new MeshBasicNodeMaterial({ transparent: true })
  *     const sample = applyCornerMask(surface.map.sample(uv()), surface.radiusMask())
- *     m.outputNode = premultipliedOutput(sample)
+ *     m.outputNode = encodedOutput(sample)
  *     return m
  *   }, [surface])
  *
- * Return the color through `premultipliedOutput`. A material that sets
- * `colorNode` instead multiplies the premultiplied capture by alpha again,
- * so translucent pixels land darker than the page (decisions.md #72).
+ * Return the color through `encodedOutput`, or through `premultipliedOutput`
+ * after `decodeSurfaceColor`. A material that sets `colorNode` instead
+ * multiplies the premultiplied capture by alpha again, so translucent pixels
+ * land darker than the page (decisions.md #72).
  */
 export function useSurfaceNodes(): SurfaceNodes {
   const capture = useSurfaceTextureFor('useSurfaceNodes()')
   const slot = useMaterialSlot('useSurfaceNodes()')
   const nodes = useRef<SurfaceNodes | null>(null)
-  const lit = useRef<{ readonly view: SurfaceLitTexture; readonly node: TextureNode } | null>(null)
   let current = nodes.current
   if (!current || current.radii !== slot.radii) {
     const { radii, size } = slot
-    const map = textureNode(capture)
     current = {
-      map,
-      get litMap() {
-        const view = getSurfaceLitTexture(map.value)
-        lit.current ??= { view, node: textureNode(view.texture) }
-        return lit.current.node
-      },
+      map: textureNode(capture),
       radii,
       size,
       radiusMask: (coordinates = uv()) => surfaceRadiusMask(coordinates, size, radii),
@@ -116,28 +103,6 @@ export function useSurfaceNodes(): SurfaceNodes {
     nodes.current = current
   }
   current.map.value = capture
-  if (lit.current) {
-    const view = getSurfaceLitTexture(capture)
-    if (lit.current.view !== view) lit.current = { view, node: lit.current.node }
-    lit.current.node.value = view.texture
-  }
-  // Before each draw, after raster sizing: the raw view follows the capture.
-  // The material read `litMap` while it was built in this render, so the
-  // record exists by this commit when it is wanted.
-  useLayoutEffect(() => {
-    const record = lit.current
-    if (!record) return
-    const { view, node } = record
-    const release = view.acquire()
-    const stop = slot.beforeDraw(() => {
-      view.sync()
-      node.value = view.texture
-    })
-    return () => {
-      stop()
-      release()
-    }
-  }, [capture, slot])
   return current
 }
 

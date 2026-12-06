@@ -32,7 +32,7 @@ import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 import { Discard, Fn, texture as textureNode, uv } from 'three/tsl'
 import {
-  premultipliedOutput,
+  encodedOutput,
   SurfaceCanvas,
   useCaptureSupport,
   useSurfaceAnchorBox,
@@ -349,7 +349,7 @@ function useHardwareMaterials(): HardwareMaterials {
 }
 
 // The capture is premultiplied, so the cap returns it through
-// premultipliedOutput. A stock material with `premultipliedAlpha` multiplies
+// encodedOutput. A stock material with `premultipliedAlpha` multiplies
 // it by alpha again: half-transparent white lands at 64, not the page's 128
 // (decisions.md #72).
 function useCaptureCapMaterial(texture: THREE.Texture) {
@@ -363,7 +363,7 @@ function useCaptureCapMaterial(texture: THREE.Texture) {
       // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
       const sample = map.sample(uv()) as Node<'vec4'>
       Discard(sample.a.lessThan(0.003))
-      return premultipliedOutput(sample)
+      return encodedOutput(sample)
     })()
     return created
   }, [map])

@@ -30,7 +30,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 const VOGEL_9: readonly (readonly [number, number])[] = Array.from({ length: 9 }, (_, i) => {
   const r = Math.sqrt((i + 0.5) / 9)
@@ -100,7 +100,7 @@ export function createSundialCardMaterial(
     const glassBase = vec3(0.99, 0.99, 0.985).mul(sunVec.mul(0.22).add(0.78))
     const glassAlpha = mix(float(0.14), float(0.32), rimT)
 
-    const fg = surface.map.sample(st)
+    const fg = decodeSurfaceColor(surface.map.sample(st))
     const outAlpha = clamp(fg.a.add(glassAlpha.mul(float(1).sub(fg.a))), float(0), float(1)).mul(mask)
     const outRgb = clamp(
       fg.rgb
@@ -168,7 +168,7 @@ export function createSundialProjectionMaterial(
 
       const iu = clamp(inkSampleCss.x.sub(cardMin.x).div(cardSize.x), float(0.002), float(0.998))
       const iv = clamp(float(1).sub(localInkY.div(cardSize.y)), float(0.002), float(0.998))
-      const inkTex = cardMap.sample(vec2(iu, iv))
+      const inkTex = decodeSurfaceColor(cardMap.sample(vec2(iu, iv)))
       const inkStraight = inkTex.rgb.div(max(inkTex.a, float(0.02)))
       const inkLuma = dot(inkStraight, vec3(0.2126, 0.7152, 0.0722))
 
@@ -193,7 +193,7 @@ export function createSundialProjectionMaterial(
       const rawCu = clamp(causticCss.x.sub(cardMin.x).div(cardSize.x), float(0.004), float(0.996))
       const ribbonCu = mix(rawCu, float(0.64), float(0.88))
       const cv = clamp(float(1).sub(localCausY.div(cardSize.y)), float(0.004), float(0.996))
-      const cTex = cardMap.sample(vec2(ribbonCu, cv))
+      const cTex = decodeSurfaceColor(cardMap.sample(vec2(ribbonCu, cv)))
 
       // Compensate premultiplied sRGB EOTF (`linear * a^2.2`) by normalizing against peak channel
       const peakChan = max(cTex.r, max(cTex.g, max(cTex.b, float(0.004))))

@@ -17,7 +17,7 @@
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 import { sRGBTransferOETF, texture, uv, vec4 } from 'three/tsl'
-import { encodedOutput, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { decodeSurfaceColor, encodedOutput, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 function wordMaterial(): MeshBasicNodeMaterial {
   return new MeshBasicNodeMaterial({
@@ -47,7 +47,7 @@ export function createNativeWordMaterial(map: THREE.Texture): MeshBasicNodeMater
 export function createSurfaceWordMaterial(surface: SurfaceNodes): MeshBasicNodeMaterial {
   const material = wordMaterial()
   // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-  const sample = surface.map.sample(uv()) as Node<'vec4'>
+  const sample = decodeSurfaceColor(surface.map.sample(uv()) as Node<'vec4'>)
   material.outputNode = premultipliedOutput(sample)
   return material
 }

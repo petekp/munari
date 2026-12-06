@@ -10,6 +10,7 @@
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node, type TextureNode } from 'three/webgpu'
 import { Fn, Loop, clamp, dot, float, length, max, mix, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { decodeSurfaceColor } from '@petepetrash/munari'
 import { passMaterial } from '@petepetrash/munari/advanced'
 import { sample, type Float, type Vec2 } from './refractionValueNodes'
 
@@ -50,7 +51,7 @@ export function createFieldPass(placeholder: THREE.Texture): FieldPass {
     const vss = float(0).toVar()
     Loop({ type: 'int', start: 0, end: 8 }, { type: 'int', start: 0, end: 8 }, ({ i, j }) => {
       const o = vec2(float(j), float(i)).sub(3.5).mul(2).mul(step)
-      const c = sample(source, at.add(o))
+      const c = decodeSurfaceColor(sample(source, at.add(o)))
       const l = lum(c.rgb).toVar()
       sum.addAssign(float(1).sub(l).mul(c.a))
       // Composited over white, which is what an eye integrates. The source

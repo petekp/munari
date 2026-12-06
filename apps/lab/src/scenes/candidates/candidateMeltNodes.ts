@@ -2,7 +2,7 @@
 // the bottom of the page.
 //
 // Shading obeys the rules in candidateShadingNodes.ts, and a fade is applied
-// after the sRGB encode (fadedAfterEncode).
+// after the sRGB encode (encodedOutput).
 //
 // Ownership: this module owns the shading and the uniform nodes it reads.
 // CandidateDelete.tsx owns the geometry, the clocks and every write to those
@@ -27,9 +27,9 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { applyCornerMask, type SurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, encodeSurfaceColor, encodedOutput, type SurfaceNodes } from '@petepetrash/munari'
 import { deleteTuning } from './candidateTuning'
-import { candidateMaterial, sampleAt, fadedAfterEncode } from './candidateShadingNodes'
+import { candidateMaterial, sampleAt } from './candidateShadingNodes'
 
 function hash11(x: Node<'float'>): Node<'float'> {
   const p = fract(x.mul(0.1031))
@@ -155,9 +155,10 @@ export function createMeltMaterial(surface: SurfaceNodes) {
     const rgb = c.rgb.mul(mix(1, 0.82, clamp(run01.mul(1.4), 0, 1)))
     // Both tapers scale AFTER the encode, or the drip tips whiten as they
     // taper (2026-08-20).
-    return fadedAfterEncode(
-      applyCornerMask(vec4(rgb, c.a), surface.radiusMask()),
-      mix(1, tip, smoothstep(0.15, 0.6, run01)).mul(float(1).sub(gap.mul(necking))),
+    return encodedOutput(
+      applyCornerMask(encodeSurfaceColor(vec4(rgb, c.a)), surface.radiusMask()).mul(
+        mix(1, tip, smoothstep(0.15, 0.6, run01)).mul(float(1).sub(gap.mul(necking))),
+      ),
     )
   })()
   return { material, values }

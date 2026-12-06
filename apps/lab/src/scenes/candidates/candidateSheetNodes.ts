@@ -2,7 +2,7 @@
 // winding hands it.
 //
 // Shading obeys the rules in candidateShadingNodes.ts, and a fade is applied
-// after the sRGB encode (fadedAfterEncode).
+// after the sRGB encode (encodedOutput).
 //
 // Ownership: this module owns the shading and the uniform nodes it reads.
 // CandidateUnroll.tsx and CandidateDelete.tsx own the winding, the geometry,
@@ -11,8 +11,8 @@
 import * as THREE from 'three'
 import { type UniformNode } from 'three/webgpu'
 import { Fn, dot, float, frontFacing, max, mix, normalViewGeometry, normalize, pow, uniform, uv, vec4 } from 'three/tsl'
-import { applyCornerMask, type SurfaceNodes } from '@petepetrash/munari'
-import { LIGHT_DIR, candidateMaterial, sampleAt, fadedAfterEncode } from './candidateShadingNodes'
+import { applyCornerMask, encodeSurfaceColor, encodedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { LIGHT_DIR, candidateMaterial, sampleAt } from './candidateShadingNodes'
 
 /** The lab's paper stock, for the back of a rolled sheet. */
 const PAPER = uniform(new THREE.Color('#e6e3d4'))
@@ -57,15 +57,18 @@ export function createSheetMaterial(
     // A specular streak along the roll: the only cue that separates a
     // cylinder from a gradient.
     const spec = pow(max(dot(n, LIGHT_DIR), 1e-4), 24)
-    const front = applyCornerMask(vec4(c.rgb.mul(shade).add(spec.mul(0.3).mul(c.a)), c.a), surface.radiusMask())
+    const front = applyCornerMask(
+      encodeSurfaceColor(vec4(c.rgb.mul(shade).add(spec.mul(0.3).mul(c.a)), c.a)),
+      surface.radiusMask(),
+    )
     // The far side of a roll is the back of the sheet. Showing the
     // capture there would mirror the menu's own text onto the underside,
     // which is the single loudest way to say "this is a texture on a
     // cylinder" instead of "this is paper".
-    const back = vec4(PAPER.mul(shade), 1)
+    const back = encodeSurfaceColor(vec4(PAPER.mul(shade), 1))
     // The tuck fade scales AFTER the encode, so the closing coil fades
     // behind the trigger instead of flashing white.
-    return fadedAfterEncode(frontFacing.select(front, back), values.opacity)
+    return encodedOutput(frontFacing.select(front, back).mul(values.opacity))
   })()
   // Browser probes read the live uniform values and the capture from the mesh.
   material.userData.sheet = values

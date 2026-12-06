@@ -68,7 +68,7 @@ const CLEARANCES: readonly ClearanceSpec[] = [
 function createTwinPlaceholder(): THREE.DataTexture {
   const data = new Uint8Array([16, 22, 30, 255])
   const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat)
-  tex.colorSpace = THREE.SRGBColorSpace
+  tex.colorSpace = THREE.NoColorSpace
   tex.needsUpdate = true
   return tex
 }

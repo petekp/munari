@@ -16,9 +16,8 @@
 // main thread, with every frame frozen behind it. An asynchronous compile
 // queued behind that build waited for it too.
 //
-// Two formats: `rgba8unorm-srgb` for SRGBColorSpace (DOM Surfaces and
-// FrameSurface) and `rgba8unorm` for NoColorSpace (the lit material's raw
-// view, surfaceLitTexture.ts). The descriptor is read by letting three ask for
+// Two formats: `rgba8unorm-srgb` for SRGBColorSpace (FrameSurface) and
+// `rgba8unorm` for NoColorSpace (DOM Surfaces, decisions.md #5). The descriptor is read by letting three ask for
 // the pipeline once and refusing the call: three caches a pass only after
 // the call returns, so a refused upload leaves nothing behind but a texture
 // this module disposes. The fault before this, 2026-11-26 on m2 (Chrome 159):

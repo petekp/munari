@@ -19,9 +19,8 @@ import { sRGBTransferEOTF, sRGBTransferOETF, vec4 } from 'three/tsl'
 
 /**
  * The `outputNode` for premultiplied color already in the canvas's sRGB
- * encoding, such as a color passed through `sRGBTransferOETF` and then faded
- * or premultiplied, or a texture sample that should reach the canvas
- * unconverted.
+ * encoding, such as a Surface capture sample (decisions.md #5) with the
+ * corner mask applied, or a color passed through `encodeSurfaceColor`.
  */
 export function encodedOutput(encoded: Node<'vec4'>): Node<'vec4'> {
   const alpha = encoded.a
@@ -32,12 +31,28 @@ export function encodedOutput(encoded: Node<'vec4'>): Node<'vec4'> {
 }
 
 /**
- * The `outputNode` for premultiplied linear color, such as a sample of a
- * Surface capture: it lands with the value the page would composite.
+ * The `outputNode` for premultiplied linear color: it lands with the value
+ * the page would composite.
  */
 export function premultipliedOutput(color: Node<'vec4'>): Node<'vec4'> {
-  // SAFETY: Three declares this TSL function's layout as vec3 to vec3; its
-  // published types leave the result untyped.
-  const encoded = sRGBTransferOETF(color.rgb) as Node<'vec3'>
-  return encodedOutput(vec4(encoded, color.a))
+  return encodedOutput(encodeSurfaceColor(color))
+}
+
+/**
+ * Linear color from encoded color, channel by channel, as an sRGB texture
+ * view decodes a premultiplied texel. A Surface capture sample decoded here
+ * returns through `premultipliedOutput` unchanged.
+ */
+export function decodeSurfaceColor(encoded: Node<'vec4'>): Node<'vec4'> {
+  // SAFETY: as in encodedOutput.
+  return vec4(sRGBTransferEOTF(encoded.rgb) as Node<'vec3'>, encoded.a)
+}
+
+/**
+ * Encoded color from the linear color `premultipliedOutput` takes, so the
+ * corner mask can apply where the blend happens (`applyCornerMask`).
+ */
+export function encodeSurfaceColor(color: Node<'vec4'>): Node<'vec4'> {
+  // SAFETY: as in encodedOutput.
+  return vec4(sRGBTransferOETF(color.rgb) as Node<'vec3'>, color.a)
 }

@@ -57,10 +57,12 @@ color:
 - A custom `outputNode` returns its color through `premultipliedOutput`, for
   premultiplied linear color, or `encodedOutput`, for premultiplied color
   already in sRGB. Both come from `@petepetrash/munari`.
-- A material that samples a Surface capture returns it through
-  `premultipliedOutput`. The capture is already premultiplied, so a `colorNode`
-  or a stock `map` multiplies it by alpha again, and translucent pixels draw
-  darker than the page. `premultipliedAlpha: true` does not fix that.
+- A Surface capture samples as premultiplied color in the page's sRGB
+  encoding. A material returns a sample through `encodedOutput`, or decodes it
+  with `decodeSurfaceColor`, works in linear light, and returns the result
+  through `premultipliedOutput`. A `colorNode` or a stock `map` multiplies it
+  by alpha again, and translucent pixels draw darker than the page.
+  `premultipliedAlpha: true` does not fix that.
 - A material that samples the canvas, such as Three's transmission or a
   viewport-texture node, reads premultiplied sRGB. Divide out each sample's
   alpha and decode it from sRGB before using it, or it draws too bright. A
@@ -80,13 +82,13 @@ itself. Build it in a component that calls `useSurfaceNodes()`, return it with
 import { useEffect, useMemo } from 'react'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 import { uv, vec3, vec4 } from 'three/tsl'
-import { Surface, applyCornerMask, premultipliedOutput, useSurfaceNodes } from '@petepetrash/munari'
+import { Surface, applyCornerMask, decodeSurfaceColor, premultipliedOutput, useSurfaceNodes } from '@petepetrash/munari'
 
 function TintMaterial() {
   const surface = useSurfaceNodes()
   const material = useMemo(() => {
     const m = new MeshBasicNodeMaterial({ transparent: true })
-    const sample = applyCornerMask(surface.map.sample(uv()), surface.radiusMask())
+    const sample = decodeSurfaceColor(applyCornerMask(surface.map.sample(uv()), surface.radiusMask()))
     m.outputNode = premultipliedOutput(vec4(sample.rgb.mul(vec3(0.5, 1, 1)), sample.a))
     return m
   }, [surface])
@@ -104,7 +106,8 @@ function TintMaterial() {
 
 `surface.map` is the capture, and `applyCornerMask` applies the Surface's
 rounded corners as coverage: the lesser of the capture's alpha and
-`surface.radiusMask()`. The tint halves red in linear light. `useSurfaceNodes()`
+`surface.radiusMask()`. It takes the sample before decoding, because coverage
+blends on encoded color. The tint halves red in linear light. `useSurfaceNodes()`
 and `useSurfaceTexture()` work only inside the component passed as `material`.
 
 `material` also takes a material instance you own and dispose, such as

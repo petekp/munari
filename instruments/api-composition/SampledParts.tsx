@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 import { texture, uv, vec4 } from 'three/tsl'
 import {
-  Surface, premultipliedOutput, useSurfaceHandle, useSurfaceNodes, useSurfaceStatus,
+  Surface, encodedOutput, useSurfaceHandle, useSurfaceNodes, useSurfaceStatus,
   useSurfaceTextureOf, type SurfaceHandle,
 } from '@petepetrash/munari'
 
@@ -18,7 +18,7 @@ function SplitMaterial({ surface }: { surface: SurfaceHandle }) {
     const left = first.map.sample(uv()) as Node<'vec4'>
     // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
     const right = second ? texture(second).sample(uv()) as Node<'vec4'> : vec4(0, 0, 0, 0)
-    created.outputNode = premultipliedOutput(uv().x.lessThan(0.5).select(left, right))
+    created.outputNode = encodedOutput(uv().x.lessThan(0.5).select(left, right))
     return created
   }, [first, second])
   useEffect(() => () => material.dispose(), [material])

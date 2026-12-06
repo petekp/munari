@@ -22,9 +22,11 @@
 // keeps the idle-zero stance intact.
 
 import * as THREE from 'three'
-import type { WebGPURenderer } from 'three/webgpu'
-import { texture } from 'three/tsl'
-import { createDownPass, type DownPass } from './logoNodes'
+import type { MeshBasicNodeMaterial, Node, TextureNode, UniformNode, WebGPURenderer } from 'three/webgpu'
+import { texture, uniform, mix, uv, vec2 } from 'three/tsl'
+import { decodeSurfaceColor } from '@petepetrash/munari'
+import { passMaterial } from '@petepetrash/munari/advanced'
+import { sample } from './logoNodes'
 import { readTargetRows } from '../../lib/passTargets'
 
 /** Downsample factors of the fields, relative to the CSS box. Fine
@@ -35,6 +37,50 @@ import { readTargetRows } from '../../lib/passTargets'
  *  only the emissive halo does, because a glow that ends at the coarse
  *  field's ~32px support edge ends visibly — light has no edges. */
 export const FIELD_DS = { fine: 4, coarse: 16, halo: 32 }
+
+/** The blit pass's material and the values each hop writes. */
+export interface DownPass {
+  readonly material: MeshBasicNodeMaterial
+  readonly src: TextureNode
+  readonly srcTexel: UniformNode<'vec2', THREE.Vector2>
+  readonly spread: UniformNode<'float', number>
+  readonly srcEncoded: UniformNode<'float', number>
+}
+
+/** One 3×3 tent-filtered downsample hop. Two hops (texture → 1/4 →
+ *  1/16) give the two height fields; `spread` widens the taps so a 4×
+ *  stride leaves no source texel uncovered. Values stay premultiplied
+ *  and linear: the renderer applies no output transform to a render
+ *  target, and these targets are storage, not screen. */
+export function createDownPass(src: TextureNode): DownPass {
+  const srcTexel = uniform(new THREE.Vector2(1e-3, 1e-3))
+  const spread = uniform(2)
+  const srcEncoded = uniform(0)
+  const material = passMaterial({ blending: THREE.NoBlending })
+  const at = uv()
+  const o = srcTexel.mul(spread)
+  const tap = (p: Node<'vec2'>) => {
+    const s = sample(src, p)
+    return mix(s, decodeSurfaceColor(s), srcEncoded)
+  }
+  material.outputNode = tap(at)
+    .mul(0.25)
+    .add(
+      tap(at.add(vec2(o.x, 0)))
+        .add(tap(at.sub(vec2(o.x, 0))))
+        .add(tap(at.add(vec2(0, o.y))))
+        .add(tap(at.sub(vec2(0, o.y))))
+        .mul(0.125),
+    )
+    .add(
+      tap(at.add(o))
+        .add(tap(at.sub(o)))
+        .add(tap(at.add(vec2(o.x, o.y.negate()))))
+        .add(tap(at.add(vec2(o.x.negate(), o.y))))
+        .mul(0.0625),
+    )
+  return { material, src, srcTexel, spread, srcEncoded }
+}
 
 // One shared blit rig per module (one canvas on this page): a
 // matrix-free fullscreen quad and the tent-filter material. The pass's
@@ -124,11 +170,13 @@ export class LetterFields {
     const { scene, camera, pass } = ensureRig(src)
     const prev = renderer.getRenderTarget()
     pass.src.value = src
+    pass.srcEncoded.value = 1
     pass.spread.value = 2
     pass.srcTexel.value.set(1 / img.width, 1 / img.height)
     renderer.setRenderTarget(this.fine)
     renderer.render(scene, camera)
     pass.src.value = this.fine.texture
+    pass.srcEncoded.value = 0
     pass.srcTexel.value.set(1 / this.fine.width, 1 / this.fine.height)
     renderer.setRenderTarget(this.coarse)
     renderer.render(scene, camera)
@@ -183,6 +231,7 @@ export async function readAlphaField(
     const { scene, camera, pass } = ensureRig(src)
     const prev = renderer.getRenderTarget()
     pass.src.value = src
+    pass.srcEncoded.value = 1
     pass.srcTexel.value.set(1 / img.width, 1 / img.height)
     pass.spread.value = Math.max(1, img.width / w / 2)
     renderer.setRenderTarget(target)

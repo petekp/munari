@@ -158,7 +158,11 @@ export function createDomSurfaceTexture(
   pinned: boolean,
 ): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
+  // Sampled encoded (decisions.md #5, platform.md #44). An sRGB view
+  // decodes before it filters, and a moving card then differed from the
+  // same card under a CSS transform on up to 10,759 px above Δ8, against
+  // 1,822 sampled encoded.
+  texture.colorSpace = THREE.NoColorSpace
   // Premultiplied from birth (decisions.md #5). Setting this after renderer
   // exposure can let the first upload use a different alpha interpretation
   // from every later one.

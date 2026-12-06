@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 import { uv } from 'three/tsl'
-import { premultipliedOutput, SceneSurface, useSurfaceNodes } from '@petepetrash/munari'
+import { encodedOutput, SceneSurface, useSurfaceNodes } from '@petepetrash/munari'
 import { explodePaint, measureBleed, type Plate } from './explodePlates'
 
 // The exploded-paint inspector — a live element taken apart into its OWN
@@ -166,7 +166,7 @@ export function ExplodeHud() {
  * painted, and a light rig editorializes. It is also the only correct
  * option — decisions.md #5 puts lit standard materials on
  * partially-transparent Surfaces explicitly out of contract, and a plate is
- * mostly transparent by construction. `premultipliedOutput` is the other
+ * mostly transparent by construction. `encodedOutput` is the other
  * half of that contract: the capture arrives premultiplied, and a stock
  * material's own premultiply would land a half-transparent pixel at half its
  * page value (decisions.md #72).
@@ -181,7 +181,7 @@ function PlateMaterial() {
       side: THREE.DoubleSide,
     })
     // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-    created.outputNode = premultipliedOutput(surface.map.sample(uv()) as Node<'vec4'>)
+    created.outputNode = encodedOutput(surface.map.sample(uv()) as Node<'vec4'>)
     // Browser probes find a plate's mesh by the capture it samples.
     created.userData.plateMap = surface.map
     return created

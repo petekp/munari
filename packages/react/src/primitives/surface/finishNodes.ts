@@ -185,7 +185,7 @@ export interface FinishShadingInputs {
 }
 
 export interface FinishMaterialInputs extends FinishShadingInputs {
-  /** A raw (NoColorSpace) view of the capture: encoded, premultiplied. */
+  /** The capture: encoded, premultiplied (decisions.md #5). */
   readonly capture: TextureNode
   readonly size: Node<'vec2'>
   readonly radii: Node<'vec4'>

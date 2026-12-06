@@ -78,7 +78,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { premultipliedOutput } from '@petepetrash/munari'
+import { decodeSurfaceColor, premultipliedOutput } from '@petepetrash/munari'
 import { passMaterial } from '@petepetrash/munari/advanced'
 
 type Float = UniformNode<'float', number>
@@ -122,7 +122,7 @@ export interface GlassSdfValues {
   readonly src: TextureNode
   /** Scene depth, for occlusion. */
   readonly depth: TextureNode
-  /** The panel's live DOM (premultiplied, sRGB tex). */
+  /** The panel's live DOM capture. */
   readonly ink: TextureNode
   /** 1 when `ink` holds this panel's DOM, 0 when it has none yet. */
   readonly hasInk: Float
@@ -771,7 +771,7 @@ export function createGlassMaterial(v: GlassSdfValues): MeshBasicNodeMaterial {
             // — the gaps between a column of message bubbles — the final mix() is
             // weighted by cov, which is zero there. So one DOM can span many separate
             // pieces of glass and simply not be drawn in between them. The layout is
-            // the union; the texture is along for the ride.
+            // the union.
             If(v.hasInk.greaterThan(0), () => {
               const iq = q.sub(v.inkRect.xy).toVar()
               const outside = max(abs(iq.x).sub(v.inkRect.z), abs(iq.y).sub(v.inkRect.w))
@@ -783,7 +783,7 @@ export function createGlassMaterial(v: GlassSdfValues): MeshBasicNodeMaterial {
                 // default (GLASS_DEFAULTS.rippleInk) only lets the ink shift with its
                 // surface; __glass.set('rippleInk', 0.4) shows the other reading.
                 const iuv = iq.add(rippleTilt.mul(v.rippleInk)).div(v.inkRect.zw.mul(2)).add(0.5)
-                const ink = sample(v.ink, iuv).mul(v.inkOpacity.mul(m)).toVar() // premultiplied
+                const ink = decodeSurfaceColor(sample(v.ink, iuv)).mul(v.inkOpacity.mul(m)).toVar()
                 glass.assign(glass.mul(float(1).sub(ink.a)).add(ink.rgb))
               })
             })
