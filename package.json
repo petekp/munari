@@ -63,7 +63,7 @@
     "gate:gallery-pointer": "node instruments/gallery-pointer/run.mjs",
     "gate:crystal-pointer": "node instruments/crystal-pointer/run.mjs",
     "gate:marble-hand": "node instruments/marble-hand/run.mjs",
-    "gate:paired-capture": "node instruments/paired-capture/run.mjs",
+    "gate:paired-capture": "node instruments/paired-capture/diag.mjs",
     "gate:handoff-fidelity": "node instruments/handoff-fidelity/run.mjs",
     "probe:arc-reach": "node instruments/handoff-fidelity/arcReach.mjs",
     "gate:plume": "node instruments/plume/run.mjs",
