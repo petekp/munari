@@ -6,9 +6,9 @@
 // effect has run, no entry waits or has failed, and the check one frame
 // earlier saw the same with no entry joining, leaving or changing between.
 // That recheck catches a wait added by a commit's passive effects
-// (decision #57). Time never finishes a load: past `late.afterMs` of frame
-// time the boundary sends one notice and keeps waiting (docs/loading/
-// decisions.md D3).
+// (decision #57). Time never finishes a load: once `late.afterMs` has passed
+// in frame time or in visible real time, the boundary sends one notice and
+// keeps waiting (docs/loading/decisions.md D3).
 //
 // The fault it answers, measured 2026-11-26 on m2 (instruments/loading-
 // matrix): the lab revealed each demo at its iframe's load event, 0.4-0.6 s
@@ -16,7 +16,12 @@
 // Nothing in the library said when a scene was complete.
 //
 // Frame time adds page frame deltas clamped to 1/30 s, so a hidden tab or a
-// stalled frame adds little. The per-frame check stops at the later of
+// stalled frame adds little. That clamp also stretches a stated deadline on a
+// slow device: at 2 frames per second the postcard lamp's 4 s fallback came
+// after 70-94 s on the hosted CI runner (2026-12-05). Visible real time adds the
+// unclamped gap between frames, except a gap that contained a hidden interval,
+// so `late` also fires at its stated time and a tab that was hidden never
+// falls back on return. The per-frame check stops at the later of
 // `late.afterMs` and 10 s of frame time; after that the boundary checks only on
 // the frame after a change, and a stalled boundary costs nothing.
 //
@@ -64,7 +69,7 @@ export type LoadingStatus =
 
 export interface LoadingReport {
   readonly entries: readonly LoadingEntry[]
-  /** Frame time counted from the boundary's first layout effect, up to this report. */
+  /** The longer of frame time and visible real time since the boundary's first check, up to this report. */
   readonly visibleMs: number
 }
 
@@ -72,7 +77,7 @@ export interface LoadingProps {
   readonly children?: ReactNode
   /** Once per mount, from a page animation frame, never inside a canvas draw. */
   readonly onLoaded?: (report: LoadingReport) => void
-  /** One notice after `afterMs` of frame time while still loading. Never an error. */
+  /** One notice after `afterMs` of frame time or visible real time, whichever comes first, while still loading. Never an error. */
   readonly late?: { readonly afterMs: number; readonly onLate: (report: LoadingReport) => void }
   /** True: an enclosing boundary does not wait for this one. Default false. */
   readonly independent?: boolean
@@ -120,6 +125,9 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
   let loaded = false
   let frameTime = 0
   let lastFrame: number | null = null
+  let visibleRealMs = 0
+  let lastVisibleFrame: number | null = null
+  let hiddenSinceLastFrame = false
   let passedLastCheck = false
   let changedSinceCheck = true
   let lateSent = false
@@ -136,9 +144,17 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
     if (frame || !mounted || loaded) return
     frame = requestAnimationFrame(check)
   }
+  const noteHidden = () => {
+    if (document.visibilityState === 'hidden') hiddenSinceLastFrame = true
+  }
   const check = (now: number) => {
     frame = 0
     if (!mounted || loaded) return
+    if (document.visibilityState === 'hidden') hiddenSinceLastFrame = true
+    if (lastVisibleFrame !== null && !hiddenSinceLastFrame) visibleRealMs += Math.max(now - lastVisibleFrame, 0)
+    hiddenSinceLastFrame = false
+    lastVisibleFrame = now
+    const elapsedMs = () => Math.max(frameTime, visibleRealMs)
     const looping = perFrame()
     if (looping && lastFrame !== null) frameTime += Math.min(Math.max(now - lastFrame, 0), FRAME_CLAMP_MS)
     lastFrame = looping ? now : null
@@ -150,9 +166,9 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       publish({ status: 'waiting', entries })
     }
     const late = callbacks.lateAfterMs()
-    if (!lateSent && late !== null && frameTime >= late) {
+    if (!lateSent && late !== null && elapsedMs() >= late) {
       lateSent = true
-      callbacks.onLate({ entries, visibleMs: frameTime })
+      callbacks.onLate({ entries, visibleMs: elapsedMs() })
     }
     if (!warned && frameTime >= WARN_AFTER_MS && isDevelopmentRuntime()) {
       warned = true
@@ -164,7 +180,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       loaded = true
       status = { status: 'loaded', entries }
       for (const listener of [...listeners]) listener()
-      callbacks.onLoaded({ entries, visibleMs: frameTime })
+      callbacks.onLoaded({ entries, visibleMs: elapsedMs() })
       return
     }
     passedLastCheck = passes
@@ -199,9 +215,12 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
     start() {
       mounted = true
       changedSinceCheck = true
+      document.addEventListener('visibilitychange', noteHidden)
       schedule()
       return () => {
+        document.removeEventListener('visibilitychange', noteHidden)
         mounted = false
+        lastVisibleFrame = null
         if (frame) cancelAnimationFrame(frame)
         frame = 0
         lastFrame = null

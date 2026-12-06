@@ -48,8 +48,7 @@ is how `DegradedKnobs`, which mounts no Surface, is covered. A boundary with
 nothing to wait for loads after its first commit and one recheck frame.
 
 Time never turns waiting into an error. `late` is a notice. It counts only
-frame time the page actually ran, so a demo loaded in a background tab does
-not downgrade itself. The lab's four-second graphics deadline pauses while the
+visible time, so a demo loaded in a background tab does not downgrade itself. The lab's four-second graphics deadline pauses while the
 page is hidden (`apps/lab/src/scenes/light/lightOpening.ts`, decision #57).
 
 | Situation | Required behavior |
@@ -104,7 +103,7 @@ export interface LoadingProps {
   readonly children?: ReactNode
   /** Once per mount, from a page animation frame, never inside gl.render. */
   readonly onLoaded?: (report: LoadingReport) => void
-  /** A notice after `afterMs` of page frame time before loading finishes. Never an error. */
+  /** A notice after `afterMs` of visible time before loading finishes. Never an error. */
   readonly late?: {
     readonly afterMs: number
     readonly onLate: (report: LoadingReport) => void
@@ -423,7 +422,7 @@ return to the page ([Decision #69](decisions.md#69)).
 **Frame time.** The boundary adds page frame deltas, each clamped to 1/30 s,
 the clamp the crossing clock uses (`SurfaceCanvas.tsx:380`). A hidden tab runs
 no frames, and a throttled or covered frame adds little. The hidden-tab gate
-below checks whether this clamp is right.
+below checks this clamp. `late` also counts visible real time.
 
 **A development warning** names every waiting entry after 10 s of frame time.
 
