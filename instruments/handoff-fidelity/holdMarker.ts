@@ -15,7 +15,12 @@
 //
 // The region of a change is the union of every holder's ink box: each element
 // in the holder, widened by its outline and its outer box-shadows, so a focus
-// ring or a shadow the page paints is compared too. Each change also records
+// ring or a shadow the page paints is compared too. A change's region also
+// keeps the ink each holder had when last measured, because a lift moves the
+// holder's content into the scene before the change is recorded, while the
+// page frame it is compared against still shows that ink. Measured at the lift
+// alone, gpu-studio's region was the empty slot and left out the card's
+// 40 px shadow (gate:handoff-fidelity, 2026-12-06). Each change also records
 // every rounded edge the page paints inside each holder, so the gate can find
 // the corner ramps (cornerRamp.ts): border boxes, the inner edges of borders,
 // outline edges, and unblurred shadow edges. They are measured from the
@@ -95,7 +100,12 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
   // Edges are otherwise measured only at a hold change, so a Surface resized
   // on the page would be held with the edges of its old size.
   const resized = new ResizeObserver((entries) => {
-    for (const { target } of entries) if (target instanceof HTMLElement) holderEdges(target)
+    for (const { target } of entries) {
+      if (!(target instanceof HTMLElement)) continue
+      holderEdges(target)
+      const measured = isHeld(target) ? null : inkBox(target)
+      if (measured) lastRegion.set(target, measured)
+    }
   })
   const isHeld = (element: HTMLElement) => element.style.visibility === 'hidden' &&
     (element.hasAttribute('data-gpu-page-slot') || (element.inert && element.getAttribute('aria-hidden') === 'true'))
@@ -133,8 +143,9 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     let box: HoldRect | null = null
     for (const holder of holders()) {
       const measured = inkBox(holder)
+      const before = lastRegion.get(holder)
       if (measured) lastRegion.set(holder, measured)
-      const known = measured ?? lastRegion.get(holder)
+      const known = measured && before ? union(before, measured) : measured ?? before
       if (known) box = union(box, known)
     }
     for (const element of include.flatMap(selector => [...document.querySelectorAll(selector)])) {
