@@ -46,11 +46,31 @@ const instrument = () => {
       return promise
     }
   }
+  log.copies = []
+  if (typeof GPUQueue !== 'undefined') {
+    const copy = GPUQueue.prototype.copyExternalImageToTexture
+    GPUQueue.prototype.copyExternalImageToTexture = function (source, destination, size) {
+      const start = now()
+      const t = performance.now()
+      try { return copy.call(this, source, destination, size) } finally {
+        const s = source.source
+        log.copies.push([start, Math.round(performance.now() - t), s?.constructor?.name, s?.width ?? s?.videoWidth, s?.height ?? s?.videoHeight, destination.texture?.label || destination.texture?.format, destination.texture?.width + 'x' + destination.texture?.height])
+      }
+    }
+    const submit = GPUQueue.prototype.submit
+    GPUQueue.prototype.submit = function (...args) {
+      const start = now()
+      const result = submit.apply(this, args)
+      if (log.done.length < 400 && start % 2 === 0) this.onSubmittedWorkDone().then(() => log.done.push([start, now() - start]))
+      return result
+    }
+  }
+  log.done = []
   if (typeof GPUDevice !== 'undefined') {
     for (const name of ['createShaderModule', 'createRenderPipeline', 'createComputePipeline', 'createTexture', 'createBindGroup']) wrapSync(GPUDevice.prototype, name)
     for (const name of ['createRenderPipelineAsync', 'createComputePipelineAsync']) wrapAsync(GPUDevice.prototype, name)
     wrapAsync(GPUAdapter.prototype, 'requestDevice')
-    for (const name of ['writeTexture', 'copyExternalImageToTexture', 'submit', 'writeBuffer']) wrapSync(GPUQueue.prototype, name)
+    for (const name of ['writeTexture', 'writeBuffer']) wrapSync(GPUQueue.prototype, name)
   }
   wrapAsync(GPU.prototype, 'requestAdapter')
   new PerformanceObserver(list => { for (const e of list.getEntries()) log.long.push([Math.round(e.startTime), Math.round(e.duration)]) }).observe({ entryTypes: ['longtask'] })
@@ -121,6 +141,8 @@ async function load(index, profile) {
     console.log('=== load', index, profile ? '(profiled)' : '', JSON.stringify({ outcome, readyAtMs: readyAt, tGoto, frames: frames.length, fpsBySecond: perSecond, errors: errors.slice(0, 5) }))
     console.log('gpu sync calls', JSON.stringify(gpu, null, 1))
     console.log('async', JSON.stringify(log.async))
+    console.log('copies [start,ms,source,w,h,dest,destSize]', JSON.stringify(log.copies))
+    console.log('submit->done latency [start,ms] (sampled)', JSON.stringify(log.done.filter((_, i) => i % 3 === 0)))
     console.log('workers', JSON.stringify(log.workers))
     console.log('long tasks (start,dur)', JSON.stringify(log.long))
     console.log('terms', JSON.stringify(log.terms))
