@@ -21,7 +21,7 @@ export const observerCapturePatches = [
     edits: [
       ...gated(stagesOn, [
         {
-          marker: 'const capturePlugins = [fontPlugin, frameSplitPlugin, fieldPlugin]',
+          marker: 'const capturePlugins = [fontPlugin, rootInkPlugin, frameSplitPlugin, fieldPlugin]',
           replacement: `
 const perfCaptures=new WeakMap<Element,{id:number;sourceId:number|null;read:number|null;started:number;firstCloneAt?:number;lastCloneAt?:number;beforeRenderAt?:number}>();
 const perfFirstPlugin: SnapdomPlugin={name:'munari-perf-first',pure:true,
@@ -32,7 +32,7 @@ const perfLastPlugin: SnapdomPlugin={name:'munari-perf-last',pure:true,
   afterClone(context){const capture=perfCaptures.get(context.element);if(!capture)return;capture.lastCloneAt=performance.now();window.__munariPerf.stage(capture,'afterCloneHooksWall',capture.lastCloneAt-(capture.firstCloneAt??capture.started))},
   afterRender(context){const capture=perfCaptures.get(context.element);if(capture)window.__munariPerf.stage(capture,'renderWall',performance.now()-(capture.beforeRenderAt??capture.started))},
 };
-const capturePlugins=[perfFirstPlugin,fontPlugin,frameSplitPlugin,fieldPlugin,perfLastPlugin]`,
+const capturePlugins=[perfFirstPlugin,fontPlugin,rootInkPlugin,frameSplitPlugin,fieldPlugin,perfLastPlugin]`,
         },
         {
           marker: '  const capture = await snapdom(element, {',
