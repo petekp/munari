@@ -154,7 +154,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       canvas.style.pointerEvents = 'auto'
       const top = document.elementFromPoint(event.clientX, event.clientY)
       canvas.style.pointerEvents = held
-      return top === canvas || (top instanceof Node && canvas.contains(top))
+      return top instanceof Node && canvas.contains(top)
     }
 
     const clone = (event: PointerEvent, type = event.type) => {
@@ -207,8 +207,10 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       // background until the hand moved (measured 2026-08-20). A release
       // still over a target mesh keeps the canvas solid and replays one buttonless
       // move so hover is re-derived at the release point.
+      // A touch has no hover to keep the canvas armed for: armed, it took the
+      // next tap's pointerdown from a control beneath it (2026-12-05).
       if (sample && hitsTarget(sample)) {
-        setSolid(true)
+        setSolid(sample.pointerType !== 'touch')
         routeThroughR3f(sample, 'pointermove')
         return
       }
@@ -235,8 +237,14 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     }
 
     const onDown = (event: PointerEvent) => {
-      if (isRelayed(event) || routed.has(event) || !hitsTarget(event)) return
-      if (!canvasIsTopmost(event)) return
+      if (isRelayed(event) || routed.has(event)) return
+      const claimable = hitsTarget(event) && canvasIsTopmost(event)
+      if (!claimable) {
+        // The page keeps a tapped element's :hover until the next press lands
+        // elsewhere; a Surface's hover moves on the same press.
+        if (claims.size === 0) clearR3fHover(event)
+        return
+      }
       claims.set(event.pointerId, event)
       setSolid(true)
       suppressedClick = {
@@ -244,7 +252,6 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
         y: event.clientY,
         until: performance.now() + 1000,
       }
-      if (event.target === canvas) return
       if (event.target instanceof Node && canvas.contains(event.target)) return
 
       // The page received the cold contact because the canvas was clear.
@@ -295,10 +302,10 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
 
     document.addEventListener('pointerover', arm, true)
     document.addEventListener('pointermove', arm, true)
-    document.addEventListener('pointerdown', onDown, { capture: true, passive: false })
-    document.addEventListener('pointermove', onClaimed, { capture: true, passive: false })
-    document.addEventListener('pointerup', onClaimed, { capture: true, passive: false })
-    document.addEventListener('pointercancel', onClaimed, { capture: true, passive: false })
+    document.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('pointermove', onClaimed, true)
+    document.addEventListener('pointerup', onClaimed, true)
+    document.addEventListener('pointercancel', onClaimed, true)
     document.addEventListener('click', onClick, true)
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('blur', cancelClaims)
