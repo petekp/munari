@@ -9,6 +9,8 @@ import { snapdom } from '@zumer/snapdom'
 
 const CASES: Record<string, { css: string; extent: number }> = {
   inset: { css: 'outline: 1px solid #333; outline-offset: -1px;', extent: 0 },
+  'round-plain': { css: 'border-radius: 12px;', extent: 0 },
+  'round-plain-padded': { css: 'border-radius: 12px;', extent: 8 },
   'outline-solid': { css: 'outline: 1px solid #333;', extent: 1 },
   'outline-offset-round': { css: 'outline: 2px solid #0a64ff; outline-offset: 3px; border-radius: 12px;', extent: 5 },
   'outline-dashed': { css: 'outline: 2px dashed #333; outline-offset: 1px;', extent: 3 },
@@ -32,8 +34,11 @@ card.innerHTML = '<h2>Quarterly report</h2><p>Revenue rose four percent while co
 document.body.append(card)
 
 const dpr = devicePixelRatio
-// Whole device pixels, so the box inside the padded raster starts on a texel.
-const pad = Math.ceil(spec.extent * dpr) / dpr
+// Whole CSS pixels that are also whole device pixels: snapDOM rounds a
+// fractional laid-out length (platform.md #28), and the box inside the
+// padded raster must start on a texel.
+let pad = Math.ceil(spec.extent)
+while (spec.extent > 0 && !Number.isInteger(pad * dpr)) pad++
 
 function placeCanvas(canvas: HTMLCanvasElement): void {
   canvas.style.cssText = `position:absolute;left:${left - pad}px;top:${top - pad}px;width:${320 + 2 * pad}px;height:${200 + 2 * pad}px;`
