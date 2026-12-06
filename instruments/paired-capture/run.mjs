@@ -19,6 +19,7 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { requireChrome } from '../findChrome.mjs'
+import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches, WAIT_MS } from './sourcePatches.mjs'
 
@@ -157,7 +158,7 @@ async function handoff(browser, scene, engine, fault) {
       window.handoff.blocked = 'capture-before'
     }, staleGpu, fault)
     const url = new URL(labUrl)
-    url.search = new URLSearchParams({ scene, framed: '' })
+    url.search = new URLSearchParams({ scene, framed: '', lampDeadlineMs: String(LAMP_DEADLINE_MS) })
     if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
     await page.goto(url.href, { waitUntil: 'networkidle0' })
     await page.waitForSelector(target.canvas)

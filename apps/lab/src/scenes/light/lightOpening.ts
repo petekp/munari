@@ -6,6 +6,12 @@ import {useCallback, useEffect, useState} from 'react'
 // Decision #57: a failure limit; a valid frame releases immediately. Counted
 // in the enclosing <Loading>'s frame time, so a hidden page adds none.
 const GRAPHICS_DEADLINE_MS = 4000
+// The checks pass `?lampDeadlineMs=` because a software renderer cannot meet
+// the product deadline (decisions/lab.md #57). A visitor's page never sets it.
+const deadlineMs = () => {
+  const requested = Number(new URLSearchParams(window.location.search).get('lampDeadlineMs'))
+  return Number.isFinite(requested) && requested > 0 ? requested : GRAPHICS_DEADLINE_MS
+}
 type Phase = 'fonts' | 'graphics' | 'enhanced' | 'native'
 
 /**
@@ -32,6 +38,6 @@ export function useLightOpening() {
   const reportReady = useCallback((mode: 'enhanced' | 'native') => {
     setPhase(current => current === 'graphics' ? mode : current)
   }, [])
-  const [late] = useState(() => ({afterMs: GRAPHICS_DEADLINE_MS, onLate: () => setPhase(current => current === 'enhanced' ? current : 'native')}))
+  const [late] = useState(() => ({afterMs: deadlineMs(), onLate: () => setPhase(current => current === 'enhanced' ? current : 'native')}))
   return {effectsEnabled: phase === 'graphics' || phase === 'enhanced', native: phase === 'native', ready: phase === 'native' || phase === 'enhanced', settled, onReady: reportReady, late}
 }

@@ -46,7 +46,7 @@ Native text stays until the enhanced frame is ready and returns on context loss.
 
 The Light demo appears only when fonts have settled and the shadow, headline and lamp have each drawn for the current layout. The lamp draw must have no backdrop capture pending. A recheck on the next frame rejects a layout change in between. There is no minimum wait. The page appears through one 120 ms fade, which reduced motion removes.
 
-If graphics are not ready after 4 s of visible time (`GRAPHICS_DEADLINE_MS` in `lightOpening.ts`), the page shows native content for the visit and disposes the effects. The deadline pauses while the document is hidden.
+If graphics are not ready after 4 s of visible time (`GRAPHICS_DEADLINE_MS` in `lightOpening.ts`), the page shows native content for the visit and disposes the effects. The deadline pauses while the document is hidden. The lab reads a longer deadline from `?lampDeadlineMs=`, which only checks pass: the hosted runner renders in software and the lamp was ready 10.7–22 s after navigation there (measured 2026-12-06, 4 CPUs, SwiftShader), so no build change reaches 4 s. The default stays 4 s.
 
 Headline masks are reused when their native alpha bytes, size, density and rectangle are equal. The distance transform crops to painted bounds plus one raster pixel for antialiasing and the 256 CSS px saturation distance and matches the full-size reference byte for byte (`instruments/light-opening/mask-fidelity.mjs`). `probe:light-opening` checks the reveal.
 

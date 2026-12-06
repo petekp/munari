@@ -38,6 +38,7 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { nodeMaterialScenes } from './labScenes.mjs'
 import { ownNodes } from './ownNodes.mjs'
@@ -306,7 +307,7 @@ try {
     ...nodeScenes.map((scene) => [
       scene,
       async () => {
-        await page.goto(`http://localhost:${port}/?scene=${scene}&framed`, { waitUntil: 'load' })
+        await page.goto(`http://localhost:${port}/?scene=${scene}&framed&lampDeadlineMs=${LAMP_DEADLINE_MS}`, { waitUntil: 'load' })
         await SCENE_INPUT[scene]?.(page)
       },
       (state) => state.nodeFiles.some((file) => ownersByName.get(file)?.includes(scene)),
