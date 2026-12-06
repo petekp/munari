@@ -11,7 +11,16 @@
 // reads the live node's computed style, so both keep the ring without the
 // twin. selection-hold reaches html-in-canvas only, since snapDOM moves no
 // node. It fails page to scene; back on the page, both frames lack the
-// selection.
+// selection. selection-clear is its snapDOM peer. The copy never draws the
+// highlight (decisions.md #91), so the gate requires the page to show the
+// selection before the lift and after the landing.
+//
+// corner-shade and interior-shade bound the one shade the gate accepts on a
+// rounded edge's antialiasing (decisions.md #92). corner-shade darkens the
+// scene's partly covered corner pixels by two levels, interior-shade its fully
+// covered pixels by one; both shift the encoded color the canvas receives.
+// They reach every recording, but on the fixture only the rounded layout has
+// a corner ramp, so run them with HANDOFF_FIDELITY_ONLY on that layout.
 
 export const faults = {
   'focus-twin': {
@@ -32,7 +41,28 @@ export const faults = {
     trips: [['selection', 'page-to-scene']],
     about: 'a move no longer puts the document selection back',
   },
+  'corner-shade': {
+    entries: ['gpu', 'root'],
+    engines: ['native', 'snapdom'],
+    trips: ['plain', 'focus', 'selection'].flatMap(step => [[step, 'page-to-scene'], [step, 'scene-to-page']]),
+    about: 'the scene copy draws its rounded corners two levels darker',
+  },
+  'interior-shade': {
+    entries: ['gpu', 'root'],
+    engines: ['native', 'snapdom'],
+    trips: ['plain', 'focus', 'selection'].flatMap(step => [[step, 'page-to-scene'], [step, 'scene-to-page']]),
+    about: 'the scene copy draws its fully covered pixels one level darker',
+  },
+  'selection-clear': {
+    entries: ['gpu', 'root'],
+    engines: ['snapdom'],
+    trips: [['selection', 'page-to-scene'], ['selection', 'scene-to-page']],
+    about: 'a snapDOM capture clears the document selection, so the page shows none',
+  },
 }
+
+// The levels each shade fault takes off the scene's encoded color.
+const shadeOf = { 'corner-shade': 2, 'interior-shade': 1 }
 
 export const sourcePatches = [
   {
@@ -53,6 +83,28 @@ export const sourcePatches = [
       marker: 'out.pos = frame.mvp * vec4f(position, 1.0);',
       replacement: 'out.pos = frame.mvp * vec4f(position, 1.0); out.pos.y -= out.pos.w / frame.viewport.y;',
       when: context => context.fault === 'half-pixel',
+    }, {
+      marker: 'let outCol = applyCornerMask(c, mask);',
+      replacementFor: context => `let outCol = applyCornerMask(c, mask) - select(vec4f(0.0), vec4f(vec3f(${shadeOf[context.fault]}.0 / 255.0), 0.0), ${context.fault === 'corner-shade' ? 'mask > 0.0 && mask < 1.0' : 'mask >= 1.0'});`,
+      when: context => context.fault in shadeOf,
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/primitives/surface/surfaceMeshMaterial.ts',
+    served: true,
+    edits: [{
+      marker: 'import { Discard, Fn, diffuseColor, float, uv } from "three/tsl";',
+      replacement: 'import { Discard, Fn, diffuseColor, float, uv, sRGBTransferOETF, vec4 } from "three/tsl";',
+      when: context => context.fault in shadeOf,
+    }, {
+      marker: 'import { premultipliedOutput } from "../../lib/surfaceOutput";',
+      replacement: 'import { premultipliedOutput, encodedOutput } from "../../lib/surfaceOutput";',
+      when: context => context.fault in shadeOf,
+    }, {
+      marker: 'created.outputNode = premultipliedOutput(applyCornerMask(diffuseColor, mask));',
+      replacementFor: context => `created.outputNode = encodedOutput(vec4(sRGBTransferOETF(applyCornerMask(diffuseColor, mask).rgb).sub(${context.fault === 'corner-shade' ? 'mask.greaterThan(0).and(mask.lessThan(1))' : 'mask.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0))), applyCornerMask(diffuseColor, mask).a));`,
+      when: context => context.fault in shadeOf,
     }],
   },
   {
@@ -73,6 +125,16 @@ export const sourcePatches = [
       marker: 'if (held) held[0].ownerDocument?.getSelection()?.setBaseAndExtent(...held);',
       replacement: 'void held;',
       when: context => context.fault === 'selection-hold',
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/snapdom.ts',
+    served: true,
+    edits: [{
+      marker: 'const capture = await snapdom(element, {',
+      replacement: 'element.ownerDocument.getSelection()?.removeAllRanges(); const capture = await snapdom(element, {',
+      when: context => context.fault === 'selection-clear',
     }],
   },
 ]

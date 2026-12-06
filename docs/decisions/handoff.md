@@ -101,29 +101,3 @@ Motion outside the captured content rides a carrier that the page and the mesh b
 Every wait has a bound. Each capture request waits at most 1 s for a frame whose upload carried its paint, and the outgoing request's bound also covers the wait for the cover draw. The first request waiting in the queue waits at most 1 s for its effect to accept it. When that bound expires, the queue calls `finish()`: every running effect ends and every waiting update applies in order. A queued request otherwise waits as long as its effect holds it, and a Distortion Wave page wave runs 3.6 s. Both bounds are 1 s, about three times a 320 ms Postcard wipe. They stay separate from the 500 ms lift bound of #65.
 
 With no effect connected, under reduced motion, or for a target outside the document, the update runs at once. An update that throws is reported asynchronously and ends only its own run. `captureTransition.test.ts` pins the queue, and `instruments/paired-capture` checks the cover draw and upload order on both engines.
-
-<a id="89"></a>
-
-## #89 — The page paints a held Surface's text the way its copy does
-
-A Surface's page slot carries `will-change: transform` in both bindings: `buildSurfaceSlotStyle` for `/gpu`, and `useBodyColor` for the root binding's `Surface.HTML` page element. The layer makes Chrome paint the slot's text with grayscale antialiasing, the only kind a canvas copy can hold (platform.md #41). Without it, Chrome on Linux paints page text with LCD subpixel antialiasing, and every handoff changed every glyph's edges. `pageStyle` cannot set `will-change`.
-
-The layer also makes the slot a stacking context and the containing block for `position: fixed` descendants (authoring.md, "The page slot is a layer"). `probe:page-layer-cost` prices it on m2 (Chrome 159, scale 2, 6 paired blocks, 2026-12-05). Each layer adds its slot's area, 141,600 device px for a 236 × 150 px card; memory dumps did not resolve a change in tile or GPU memory. The renderer's compositor thread spends about 7 µs more per Surface on each scrolled frame: 0.36 to 0.39 ms with 50 Surfaces, in all 6 pairs of each of three runs. The main thread's cost at 50 measured −0.05 to +0.16 ms across those runs. The 95th-percentile frame interval stayed at 16.7–16.8 ms.
-
-An inline slot (`as="span"`) is an inline-block. Chrome gives a `display: inline` box no layer for the hint, and on macOS the inline slot's page text then drew 1,137 of 41,168 pixels off its scene copy in `gate:gpu`. The page slot carries `data-munari-page`, and the library stylesheet sets `display: inline-block` on a span slot that is not `hidden`. A reflowed slot's inline `display: none` still wins.
-
-On Linux the layer's text and the ride's canvas copy can round a channel one step apart where the content is scaled. On the scaled postcard, `gate:paired-capture` measured 2 pixels one step apart between the page and the held frame (CI and a matching container, Chrome 158, 2026-12-05); m2 measured none. Its pixel distance ignores a channel difference of one step. An early commit still changes 754 pixels by more than one step, up to 155.
-
-<a id="91"></a>
-
-## #91 — A snapDOM copy draws no selection highlight
-
-A copy that snapDOM rasterizes shows the selected text without Chrome's selection highlight, on both entries and in both directions of a handoff. snapDOM does not paint `::selection`, and no DOM stand-in matches Chrome's selection paint. Measured 2026-12-05 on an Apple M2 in Chrome 159, with the note paragraph of gate:handoff-fidelity's fixture selected:
-
-- The handoff without the highlight differed by 2,115 px at DPR 1 and 7,972 px at DPR 2, at most 76 levels per channel.
-- A CSS Custom Highlight over the same range paints only the text's content area. Chrome's selection covers the line box, so the stand-in was 199 to 1,496 px off at DPR 1 and 397 to 5,236 px off at DPR 2.
-- A span with `background: Highlight` matched only for Helvetica at `line-height: normal`. For system-ui, Georgia and -apple-system it moved the glyphs, by up to 203 levels.
-
-An approximate highlight would still be a wrong frame, and it would rewrite the DOM on every capture, so the copy draws none. HTML-in-canvas draws the live node and keeps the highlight.
-
-gate:handoff-fidelity excepts exactly this difference. On snapDOM rows of the fixture's selection step, a differing pixel is excepted only when one frame shows the page with the selection and the other the page without it, both exactly. The page frame before the selection step's lift is the first. The page frame before the plain step's lift is the second. Any other change to the copy still fails, such as text that moved.

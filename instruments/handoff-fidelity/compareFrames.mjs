@@ -3,16 +3,23 @@
 // page, so the recorded images decode exactly as the browser drew them.
 //
 // The law: any differing pixel counts, at any channel delta. The excluded
-// rectangles and the snapDOM selection highlight are the only pixels it skips.
-// Each skipped pixel is named by the case or a decision entry, never by a
-// tolerance.
+// rectangles and the snapDOM selection highlight are the only pixels it skips,
+// and a delta of one on a pixel of a rounded Surface edge's antialiasing ramp
+// the only delta it accepts (decisions.md #92). Each skipped pixel is named by
+// the case or a decision entry, and the ramp comes from the Surface's measured
+// geometry (cornerRamp.ts), never from where the frames differ.
 
-// With highlight, a differing pixel is excepted when one frame shows the page
-// with the selection and the other the page without it, both exactly: the
-// highlight a snapDOM copy lacks (decisions.md #91). A pixel the copy changes
-// any other way still counts.
-export async function compareFrames(page, reference, compared, region, excluded, highlight) {
-  return page.evaluate(async (reference, compared, region, excluded, highlight) => {
+// With highlight, the highlight's pixels are those where the page with the
+// selection differs from the page without it (decisions.md #91). There a lift
+// may show the page without the selection over a reference that shows it, the
+// highlight a snapDOM copy lacks, and a landing must show the page with it.
+// Anything else on those pixels counts, so a page that lost its selection at
+// the handoff fails.
+//
+// rampMask is a page handle to cornerRampMask, so the page runs the same
+// classifier cornerRamp.test.ts checks.
+export async function compareFrames(page, reference, compared, region, excluded, highlight, rounded, rampMask) {
+  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask) => {
     const decode = async (data) => {
       const image = new Image()
       image.src = `data:image/png;base64,${data}`
@@ -44,16 +51,39 @@ export async function compareFrames(page, reference, compared, region, excluded,
         for (let x = Math.max(rect.left, area.left); x < Math.min(rect.right, area.right); x++) skip[(y - area.top) * width + (x - area.left)] = 1
     }
     const base = before.context.getImageData(area.left, area.top, width, height).data
-    const differs = (pixels, i) => {
+    const deltaOf = (from, pixels, i) => {
       const o = i * 4
-      return Math.max(Math.abs(base[o] - pixels[o]), Math.abs(base[o + 1] - pixels[o + 1]), Math.abs(base[o + 2] - pixels[o + 2]))
+      return Math.max(Math.abs(from[o] - pixels[o]), Math.abs(from[o + 1] - pixels[o + 1]), Math.abs(from[o + 2] - pixels[o + 2]))
     }
     const pixelsOf = async (data) => (await decode(data)).context.getImageData(area.left, area.top, width, height).data
     const selected = highlight ? await pixelsOf(highlight.selected) : null
     const unselected = highlight ? await pixelsOf(highlight.unselected) : null
     const same = (a, b, i) => a[i * 4] === b[i * 4] && a[i * 4 + 1] === b[i * 4 + 1] && a[i * 4 + 2] === b[i * 4 + 2]
-    const highlightOnly = (pixels, i) => selected !== null && unselected !== null &&
-      ((same(base, selected, i) && same(pixels, unselected, i)) || (same(base, unselected, i) && same(pixels, selected, i)))
+    const ramp = rampMask(rounded, { left: area.left, top: area.top, width, height }, scaleX, scaleY)
+    const countWhere = (test) => {
+      let found = 0
+      for (let i = 0; i < width * height; i++) if (!skip[i] && test(i)) found++
+      return found
+    }
+    const rampPixels = countWhere((i) => ramp[i] === 1)
+    const RAMP_DELTA = 1
+    const EXCEPTED = -1
+    const RAMP_EXCEPTED = -2
+    // The pixel's channel delta to count, 0 when it matches, EXCEPTED on the
+    // selection highlight, or RAMP_EXCEPTED for one shade on a corner ramp.
+    const judge = (pixels, i) => {
+      const delta = judgeHighlight(pixels, i)
+      return delta === RAMP_DELTA && ramp[i] ? RAMP_EXCEPTED : delta
+    }
+    const judgeHighlight = (pixels, i) => {
+      const inHighlight = selected !== null && unselected !== null && !same(selected, unselected, i)
+      if (inHighlight && highlight.landing) {
+        if (!same(pixels, selected, i)) return deltaOf(selected, pixels, i)
+        return deltaOf(base, pixels, i) > 0 ? EXCEPTED : 0
+      }
+      if (inHighlight && same(base, selected, i) && same(pixels, unselected, i)) return EXCEPTED
+      return deltaOf(base, pixels, i)
+    }
     // Reference, compared frame, and the differing pixels in red, side by side.
     const evidenceSheet = (worst) => {
       const sheet = document.createElement('canvas')
@@ -66,7 +96,7 @@ export async function compareFrames(page, reference, compared, region, excluded,
       const mask = ink.createImageData(width, height)
       for (let i = 0; i < width * height; i++) {
         const o = i * 4
-        const red = !skip[i] && differs(worst.pixels, i) > 0 && !highlightOnly(worst.pixels, i)
+        const red = !skip[i] && judge(worst.pixels, i) > 0
         mask.data[o] = 255
         mask.data[o + 1] = red ? 0 : 255
         mask.data[o + 2] = red ? 0 : 255
@@ -75,29 +105,38 @@ export async function compareFrames(page, reference, compared, region, excluded,
       ink.putImageData(mask, width * 2, 0)
       return sheet.toDataURL('image/png').slice('data:image/png;base64,'.length)
     }
+    const highlightPixels = selected !== null && unselected !== null ? countWhere((i) => !same(selected, unselected, i)) : 0
+    // One compared frame's differing pixels, worst delta and excepted pixels.
+    const tally = (pixels) => {
+      const result = { pixels: 0, maxDelta: 0 }
+      let excepted = 0
+      let rampExcepted = 0
+      for (let i = 0; i < width * height; i++) {
+        const delta = skip[i] ? 0 : judge(pixels, i)
+        if (delta === EXCEPTED) excepted++
+        else if (delta === RAMP_EXCEPTED) rampExcepted++
+        else if (delta > 0) {
+          result.pixels++
+          result.maxDelta = Math.max(result.maxDelta, delta)
+        }
+      }
+      if (highlight) result.excepted = excepted
+      if (rampPixels > 0) result.rampExcepted = rampExcepted
+      return result
+    }
     const results = []
     let worst = null
     for (const data of compared) {
       const after = await decode(data)
       const pixels = after.context.getImageData(area.left, area.top, width, height).data
-      let count = 0
-      let maxDelta = 0
-      let excepted = 0
-      for (let i = 0; i < width * height; i++) {
-        if (skip[i]) continue
-        const delta = differs(pixels, i)
-        if (delta === 0) continue
-        if (highlightOnly(pixels, i)) {
-          excepted++
-          continue
-        }
-        count++
-        if (delta > maxDelta) maxDelta = delta
-      }
-      results.push(highlight ? { pixels: count, maxDelta, excepted } : { pixels: count, maxDelta })
-      if (count > 0 && (!worst || count > worst.count)) worst = { count, after, pixels }
+      const result = tally(pixels)
+      results.push(result)
+      if (result.pixels > 0 && (!worst || result.pixels > worst.count)) worst = { count: result.pixels, after, pixels }
     }
     const evidence = worst ? evidenceSheet(worst) : null
-    return { results, evidence, area: { ...area, width, height } }
-  }, reference, compared, region, excluded, highlight)
+    const comparison = { results, evidence, area: { ...area, width, height } }
+    if (highlight) comparison.highlightPixels = highlightPixels
+    if (rampPixels > 0) comparison.rampPixels = rampPixels
+    return comparison
+  }, reference, compared, region, excluded, highlight, rounded, rampMask)
 }

@@ -15,12 +15,20 @@
 //
 // The region of a change is the union of every holder's ink box: each element
 // in the holder, widened by its outline and its outer box-shadows, so a focus
-// ring or a shadow the page paints is compared too. A holder the library
-// removes from layout keeps the region it last had. Page content a case names
+// ring or a shadow the page paints is compared too. Each change also records
+// the rounded border box the page paints for each Surface, so the gate can
+// find its corner ramp (cornerRamp.ts): the first element with a radius on
+// the holder's only-child chain, at the depth measureSurfaceChrome reaches.
+// It is measured from the page's own CSS, independently of the library, so a
+// library that masks other corners still fails. A transformed box is not
+// measured, so its corners get no exception. A holder the library removes
+// from layout keeps the region and box it last had. Page content a case names
 // in `include` joins the region, so a holder whose height is wrong at a
 // handoff shows as the content below it moving.
 //
 // installHoldMarker runs in the page: it is serialized and reads no module scope.
+
+import type { RoundedBox } from './cornerRamp.ts'
 
 export interface HoldRect { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
 
@@ -29,6 +37,7 @@ export interface HoldChange {
   readonly sequence: number
   readonly region: HoldRect | null
   readonly excluded: readonly HoldRect[]
+  readonly rounded: readonly RoundedBox[]
 }
 
 export interface HoldMarkerScope {
@@ -58,6 +67,9 @@ export interface HoldMarkerOptions {
 
 export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarkerOptions): HoldMarkerScope {
   if (Object.hasOwn(window, '__handoffHoldMarker')) throw new Error('A hold marker already owns this page')
+  // The holder, the content root the library moves into it, the root entry's
+  // chrome element below that, and the five levels measureSurfaceChrome walks.
+  const ROUNDED_DEPTH = 7
   const cell = 4
   const left = 2
   const top = 18
@@ -126,6 +138,50 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     }
     return box
   }
+  const lastRounded = new WeakMap<HTMLElement, RoundedBox | null>()
+  // A transform moves getBoundingClientRect off the box the computed radii
+  // describe. A translation keeps the shape, so only that is measured.
+  const untransformed = (element: Element) => {
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node)
+      if (style.scale !== 'none' || style.rotate !== 'none') return false
+      if (style.transform === 'none') continue
+      const matrix = new DOMMatrix(style.transform)
+      const translationOnly = matrix.is2D && matrix.a === 1 && matrix.b === 0 && matrix.c === 0 && matrix.d === 1
+      if (!translationOnly) return false
+    }
+    return true
+  }
+  const roundedBox = (holder: HTMLElement): RoundedBox | null => {
+    let element: Element | null = holder
+    for (let depth = 0; element instanceof HTMLElement && depth < ROUNDED_DEPTH; depth++) {
+      const rect = element.getBoundingClientRect()
+      const style = getComputedStyle(element)
+      const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius]
+        .map((value) => {
+          const [x = '0', y = x] = value.split(' ')
+          const length = (part: string, basis: number) => (part.endsWith('%') ? (px(part) / 100) * basis : px(part))
+          return [length(x, rect.width), length(y, rect.height)] as const
+        })
+      if (corners.some(([x, y]) => x > 0 && y > 0)) {
+        if (!untransformed(element)) return null
+        const [tl, tr, br, bl] = corners
+        if (!tl || !tr || !br || !bl) throw new Error('A border box has four corners')
+        // CSS shrinks every radius by one factor when adjacent radii overlap.
+        const factor = Math.min(1, rect.width / (tl[0] + tr[0]), rect.width / (bl[0] + br[0]), rect.height / (tl[1] + bl[1]), rect.height / (tr[1] + br[1]))
+        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, radii: corners.map(([x, y]) => [x * factor, y * factor] as const) }
+      }
+      element = element.childElementCount === 1 ? element.firstElementChild : null
+    }
+    return null
+  }
+  const rounded = () => holders().flatMap((holder) => {
+    const rect = holder.getBoundingClientRect()
+    const laidOut = rect.width > 0 || rect.height > 0
+    if (laidOut || !lastRounded.has(holder)) lastRounded.set(holder, roundedBox(holder))
+    return lastRounded.get(holder) ?? []
+  })
+
   // The gate's own strips change at every handoff by design.
   const ownStrips = ['[data-screencast-clock]', '[data-handoff-hold-marker]']
   const excluded = () => [...exclude, ...ownStrips].flatMap(selector => [...document.querySelectorAll(selector)].map(element => {
@@ -161,9 +217,10 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     if (held === shown) return
     if (shown !== -1) {
       if (freezeFrames > 0) freeze()
-      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded() })
+      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded() })
     } else {
       region()
+      rounded()
     }
     shown = held
     const sequence = changes.length % 16

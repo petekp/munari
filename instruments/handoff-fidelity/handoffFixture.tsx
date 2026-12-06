@@ -11,6 +11,7 @@
 //   note        CSS length      the note's line height, so the form's height can be fractional
 //   canvasTop   CSS px          where the fixed canvas starts
 //   canvasHeight CSS px         the canvas's height; omitted: a whole number of px
+//   radius      CSS px          the form's corner radius; omitted: square corners
 
 import { useState, type FunctionComponent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -30,6 +31,7 @@ const offsetTop = Number(params.get('top') ?? '0')
 const noteLineHeight = params.get('note') ?? 'normal'
 const canvasTop = Number(params.get('canvasTop') ?? '0')
 const canvasHeight = Number(params.get('canvasHeight') ?? String(Math.floor(innerHeight - canvasTop - 1)))
+const formRadius = Number(params.get('radius') ?? '0')
 const canvasId = 'handoff-fidelity'
 
 const presentations: Presentation[] = []
@@ -38,7 +40,7 @@ Object.assign(window, { handoffFixture: fixture })
 
 const css = `
   body { margin: 0; background: #fff; }
-  .hf-form { width: 340px; padding: 14px 16px; box-sizing: border-box; background: #fff; color: #111; border: 1px solid #d4d4d4; font: 15px sans-serif; }
+  .hf-form { width: 340px; padding: 14px 16px; box-sizing: border-box; background: #fff; color: #111; border: 1px solid #d4d4d4; border-radius: ${formRadius}px; font: 15px sans-serif; }
   .hf-form label { display: block; margin-bottom: 6px; }
   .hf-form input { display: block; width: 100%; box-sizing: border-box; height: 32px; margin-bottom: 8px; padding: 0 8px; border: 1px solid #8a8a8a; border-radius: 0; font: inherit; background: #fff; color: #111; caret-color: transparent; outline: none; }
   .hf-form input::placeholder { color: #767676; }

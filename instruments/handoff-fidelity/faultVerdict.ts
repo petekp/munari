@@ -4,14 +4,11 @@
 // it names, some handoff fails under the fault, and every handoff it names
 // passed in a clean report of the same recording. A handoff that already fails
 // without the fault fails with it too, so its failure under the fault proves
-// nothing. half-pixel names selection on both engines, and the snapDOM
-// selection rows already differed by 7,974 px Δ76 at DPR 2 with no fault
-// served (2026-12-05), so they counted as caught whether or not the gate saw
-// the shift.
+// nothing.
 //
 // run.mjs records and writes the reports; this module only reads them.
 
-import type { Report, ReportRow } from './report.ts'
+import { handoffPassed, type Report, type ReportRow } from './report.ts'
 
 export interface FaultDefinition {
   readonly entries: readonly string[]
@@ -45,9 +42,9 @@ export function judgeFault(definition: FaultDefinition, faulted: Report, clean: 
     const cleanRow = cleanRows.get(row.name)
     for (const [step, direction] of definition.trips) {
       const where = `${row.name} ${step} ${direction}`
-      if (!named(row, step, direction).some((handoff) => handoff.worst.pixels > 0)) missed.push(where)
+      if (!named(row, step, direction).some((handoff) => !handoffPassed(handoff))) missed.push(where)
       const before = named(cleanRow, step, direction)
-      const cleanPassed = !cleanRow?.error && before.length > 0 && before.every((handoff) => handoff.worst.pixels === 0)
+      const cleanPassed = !cleanRow?.error && before.length > 0 && before.every(handoffPassed)
       if (!cleanPassed) notClean.push(where)
     }
   }

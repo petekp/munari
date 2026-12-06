@@ -1,7 +1,7 @@
 # page-layer-cost
 
 Local probe, not a CI gate. It measures what the layer on each Surface page
-slot costs ([decision #89](../../docs/decisions/handoff.md#89)): thread time
+slot costs ([decision #89](../../docs/decisions/fidelity.md#89)): thread time
 per frame while the page scrolls, the first frame after the Surfaces mount,
 and memory, with 1, 10 and 50 Surfaces on one page.
 

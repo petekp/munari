@@ -54,8 +54,10 @@ import { planHandoffs } from './handoffPlan.ts'
 import { installHoldMarker } from './holdMarker.ts'
 import { platformRecorder } from './recorders.mjs'
 import { compareFrames } from './compareFrames.mjs'
+import { cornerRampMask } from './cornerRamp.ts'
 import { judgeFault } from './faultVerdict.ts'
 import { listRegressions } from './regressionReport.mjs'
+import { handoffPassed } from './report.ts'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -151,6 +153,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
       })
     }
     const marker = await page.evaluateHandle(installHoldMarker, { freezeFrames: FREEZE_FRAMES, exclude: kase.exclude, include: kase.include ?? [] })
+    const rampMask = await page.evaluateHandle(`(${cornerRampMask})`)
     try {
       const drive = async () => {
         for (const step of kase.steps) {
@@ -192,11 +195,13 @@ async function recordCase(browser, recorder, kase, engine, base) {
           const step = kase.steps.find((candidate) => candidate.name === stepOf(label))
           const exceptsHighlight = step?.highlightExcepted?.engines.includes(engine) ?? false
           const highlight = exceptsHighlight
-            ? { selected: pageFrameBefore(step.name), unselected: pageFrameBefore(step.highlightExcepted.without) }
+            ? { selected: pageFrameBefore(step.name), unselected: pageFrameBefore(step.highlightExcepted.without), landing: handoff.direction === 'scene-to-page' }
             : null
+          const rounded = landed.flatMap((change) => change.rounded)
           const compared = await compareFrames(page, capture.frames[handoff.reference].data,
-            handoff.compared.map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight)
-          handoffs.push({ label, direction: handoff.direction, held: landed.at(-1).held, ...compared })
+            handoff.compared.map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight,
+            rounded, rampMask)
+          handoffs.push({ label, direction: handoff.direction, held: landed.at(-1).held, rounded, ...compared })
         }
         return handoffs
       })
@@ -259,9 +264,11 @@ function report(row) {
   for (const [index, handoff] of row.handoffs.entries()) {
     const worst = handoff.results.reduce((best, result, i) => (result.pixels > (best?.pixels ?? -1) ? { ...result, frame: i + 1 } : best), null)
     handoff.worst = worst
-    const verdict = worst.pixels === 0 ? 'pass' : 'FAIL'
-    const excepted = worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''
-    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}`)
+    const verdict = handoffPassed(handoff) ? 'pass' : 'FAIL'
+    const excepted = handoff.highlightPixels === 0 ? '; the page showed no selection before the lift'
+      : worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''
+    const ramp = handoff.rampPixels ? `; ${worst.rampExcepted} of ${handoff.rampPixels} corner ramp px excepted at delta 1` : ''
+    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${ramp}`)
     if (handoff.evidence) {
       // Numbered, because a case can repeat a step and its label.
       const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)
@@ -273,7 +280,7 @@ function report(row) {
 
 const written = { fault, window: WINDOW, motionWindow: 1, recorder: recorder.name, rows }
 writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(written, null, 2))
-const failing = rows.flatMap((row) => row.error ? [{ row, label: 'recording' }] : row.handoffs.filter((handoff) => handoff.worst.pixels > 0).map((handoff) => ({ row, label: handoff.label })))
+const failing = rows.flatMap((row) => row.error ? [{ row, label: 'recording' }] : row.handoffs.filter((handoff) => !handoffPassed(handoff)).map((handoff) => ({ row, label: handoff.label })))
 console.log(`\n[handoff-fidelity] ${rows.length} recordings, ${rows.reduce((sum, row) => sum + (row.handoffs?.length ?? 0), 0)} handoffs, ${failing.length} failing; report and frames in ${outDir}`)
 if (rows.length === 0) throw new Error('No case matched; nothing was verified')
 

@@ -1,0 +1,41 @@
+# Decisions: what a handoff keeps identical on screen
+
+<a id="89"></a>
+
+## #89 — The page paints a held Surface's text the way its copy does
+
+A Surface's page slot carries `will-change: transform` in both bindings: `buildSurfaceSlotStyle` for `/gpu`, and `useBodyColor` for the root binding's `Surface.HTML` page element. The layer makes Chrome paint the slot's text with grayscale antialiasing, the only kind a canvas copy can hold (platform.md #41). Without it, Chrome on Linux paints page text with LCD subpixel antialiasing, and every handoff changed every glyph's edges. `pageStyle` cannot set `will-change`.
+
+The layer also makes the slot a stacking context and the containing block for `position: fixed` descendants (authoring.md, "The page slot is a layer"). `probe:page-layer-cost` prices it on m2 (Chrome 159, scale 2, 6 paired blocks, 2026-12-05). Each layer adds its slot's area, 141,600 device px for a 236 × 150 px card; memory dumps did not resolve a change in tile or GPU memory. The renderer's compositor thread spends about 7 µs more per Surface on each scrolled frame: 0.36 to 0.39 ms with 50 Surfaces, in all 6 pairs of each of three runs. The main thread's cost at 50 measured −0.05 to +0.16 ms across those runs. The 95th-percentile frame interval stayed at 16.7–16.8 ms.
+
+An inline slot (`as="span"`) is an inline-block. Chrome gives a `display: inline` box no layer for the hint, and on macOS the inline slot's page text then drew 1,137 of 41,168 pixels off its scene copy in `gate:gpu`. The page slot carries `data-munari-page`, and the library stylesheet sets `display: inline-block` on a span slot that is not `hidden`. A reflowed slot's inline `display: none` still wins.
+
+On Linux the layer's text and the ride's canvas copy can round a channel one step apart where the content is scaled. On the scaled postcard, `gate:paired-capture` measured 2 pixels one step apart between the page and the held frame (CI and a matching container, Chrome 158, 2026-12-05); m2 measured none. Its pixel distance ignores a channel difference of one step. An early commit still changes 754 pixels by more than one step, up to 155.
+
+<a id="91"></a>
+
+## #91 — A snapDOM copy draws no selection highlight
+
+A copy that snapDOM rasterizes shows the selected text without Chrome's selection highlight, on both entries and in both directions of a handoff. snapDOM does not paint `::selection`, and no DOM stand-in matches Chrome's selection paint. Measured 2026-12-05 on an Apple M2 in Chrome 159, with the note paragraph of gate:handoff-fidelity's fixture selected:
+
+- The handoff without the highlight differed by 2,115 px at DPR 1 and 7,972 px at DPR 2, at most 76 levels per channel.
+- A CSS Custom Highlight over the same range paints only the text's content area. Chrome's selection covers the line box, so the stand-in was 199 to 1,496 px off at DPR 1 and 397 to 5,236 px off at DPR 2.
+- A span with `background: Highlight` matched only for Helvetica at `line-height: normal`. For system-ui, Georgia and -apple-system it moved the glyphs, by up to 203 levels.
+
+An approximate highlight would still be a wrong frame, and it would rewrite the DOM on every capture, so the copy draws none. HTML-in-canvas draws the live node and keeps the highlight.
+
+gate:handoff-fidelity excepts exactly this difference, on snapDOM rows of the fixture's selection step. The page frame before the selection step's lift shows the page with the selection, and the page frame before the plain step's lift shows it without. The highlight's pixels are those where the two differ. On them, a lift may show the page without the selection where its reference shows the page with it, and a landing must show the page with it. Any other difference still fails, such as text that moved in the copy or a landed page that lost its selection. A selection step whose page shows no selection before the lift fails too, since it leaves nothing to except.
+
+
+<a id="92"></a>
+
+## #92 — gate:handoff-fidelity accepts one shade on a rounded edge's antialiasing
+
+A handoff may change a pixel by one level per channel where the arc of a Surface's rounded corner passes through that pixel. Everywhere else the gate keeps zero tolerance, and on those pixels a change of two levels or more still fails.
+
+The page and the scene antialias a rounded edge differently, and no capture path closes the last level. Measured 2026-12-05 on an Apple M2 in Chrome 159:
+
+- A rounded card with no outline or shadow, drawn by the default material's code in a standalone page, differed from the page by one level on 56 antialiased edge pixels at DPR 1 and 40 at DPR 2. With an outline or shadow drawn too, rounded antialiased pixels still differed by one level, on 0 to 296 px per case. So chrome does not cause it: the page and the scene antialias the arc one level apart (handoff-residuals report, round 7; probe in `instruments/outer-chrome-spike/` on branch `outer-chrome-spike`).
+- In gate:handoff-fidelity, `scene/controls` differed by one level on 21 px at DPR 1 and 9 px at DPR 2, on both engines, at fa0a85cf.
+
+The gate finds these pixels from geometry, never from where the frames differ. At each hold change it reads, from the page's own CSS, the border box and radii of the first rounded element on each Surface holder's only-child chain, as deep as `measureSurfaceChrome` reaches. It does not ask the library, so a library that masks other corners still fails. A transformed box gets no exception. A device pixel is on the ramp when a corner's arc, inside that corner's quadrant, crosses the pixel's square. That is the ideal edge's antialiasing band, which can be wider than the band a renderer draws. Corners of elements inside the Surface, such as a button or a focus ring, are not covered, and neither are a Surface's straight edges. The report counts the excepted pixels. Two deliberate faults guard the scope: `corner-shade` darkens the scene's corner ramp by two levels and `interior-shade` darkens its fully covered pixels by one, and the gate must fail both.

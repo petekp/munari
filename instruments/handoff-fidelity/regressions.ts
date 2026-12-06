@@ -14,7 +14,7 @@
 // run.mjs reads and writes the reports; this module only compares them and
 // merges the baseline the next run compares against.
 
-import type { Report, ReportRow } from './report.ts'
+import { handoffPassed, type Report, type ReportRow } from './report.ts'
 
 export interface Regression {
   readonly where: string
@@ -34,7 +34,7 @@ export interface RegressionList {
 const handoffKey = (row: ReportRow, index: number, label: string) => `${row.name} #${index + 1} ${label}`
 
 function passedBefore(row: ReportRow): Map<string, boolean> {
-  return new Map((row.handoffs ?? []).map((handoff, index) => [handoffKey(row, index, handoff.label), handoff.worst.pixels === 0]))
+  return new Map((row.handoffs ?? []).map((handoff, index) => [handoffKey(row, index, handoff.label), handoffPassed(handoff)]))
 }
 
 export function findRegressions(previous: Report, current: Report): RegressionList {
@@ -61,7 +61,7 @@ export function findRegressions(previous: Report, current: Report): RegressionLi
       seen.add(where)
       if (!passed.has(where)) continue
       compared++
-      if (passed.get(where) && handoff.worst.pixels > 0) regressions.push({ where, pixels: handoff.worst.pixels, maxDelta: handoff.worst.maxDelta ?? null })
+      if (passed.get(where) && !handoffPassed(handoff)) regressions.push({ where, pixels: handoff.worst.pixels, maxDelta: handoff.worst.maxDelta ?? null })
     }
     for (const [where, pass] of passed) {
       if (pass && !seen.has(where)) regressions.push({ where, pixels: null, maxDelta: null })

@@ -27,14 +27,23 @@ scene and back three times:
   kept its old height shows as that line moving.
 
 The layouts put the form at whole pixels, at a top of 0.25 px, at 0.5 px with
-an 18.5 px note, with the canvas starting at 0.5 px, and with a canvas
-461.7 px tall.
+an 18.5 px note, with the canvas starting at 0.5 px, with a canvas 461.7 px
+tall, and with 12 px rounded corners.
+
+A pixel that the arc of the Surface's rounded corner passes through may differ
+by one level per channel (decisions.md #92). The gate finds those pixels from
+the Surface's measured border box and radii (`holdMarker.ts`,
+`cornerRamp.ts`), not from the frames. A delta of two there fails, and so
+does a delta of one anywhere else. Corners of elements inside the Surface are
+not covered. The report counts the excepted pixels.
 
 On snapDOM, the selection step excepts the highlight a snapDOM copy does not
-draw (decisions.md #91). A differing pixel is excepted only when one frame
-shows the page with the selection and the other the page without it, both
-exactly, so text that moves in the copy still fails. The report counts the
-excepted pixels.
+draw (decisions.md #91). On the highlight's pixels, a lift may show the page
+without the selection, and a landing must show the page with it. Text that
+moves in the copy still fails, and so does a landed page that lost its
+selection. A selection step whose page shows no selection before the lift
+fails, since there is then nothing to except. The report counts the excepted
+pixels.
 
 The lab scenes in `cases.mjs` are driven through the control a user presses.
 A scene whose own motion starts at the handoff is judged on its first frame
@@ -55,8 +64,14 @@ only during a drag, are not covered.
   engine the fault reaches, each step and direction the fault names has a
   failing handoff. The faults are `focus-twin` (no `[data-focus-visible]`
   twin; the /gpu lifting copy under snapDOM), `half-pixel` (the scene copy drawn half a pixel low; both
-  engines) and `selection-hold` (the selection dropped at the handoff;
-  html-in-canvas, page to scene).
+  engines), `selection-hold` (the selection dropped at the handoff;
+  html-in-canvas, page to scene), `selection-clear` (a snapDOM capture
+  clears the selection; snapDOM, both directions), `corner-shade` (the
+  scene's corner ramp two levels darker) and `interior-shade` (the scene's
+  fully covered pixels one level darker). Run the last two on the `rounded`
+  layout. While no rounded recording passes clean on every step, the run
+  cannot report them caught; read report.json instead, where each handoff
+  that passed clean must fail under the fault.
 - `HANDOFF_FIDELITY_CLEAN=<report.json>` is required with a fault: the report
   of a run of the same cases without it. A fault run fails when a handoff it
   names did not pass in that report, because a handoff that already fails

@@ -72,7 +72,7 @@ This rule holds until the library draws outer chrome itself
 
 The element a Surface keeps on the page, its page slot, carries
 `will-change: transform` in both bindings
-([decision #89](decisions/handoff.md#89)). The layer makes Chrome paint the
+([decision #89](decisions/fidelity.md#89)). The layer makes Chrome paint the
 slot's text the way the canvas copy paints it. It also changes two layout
 rules for everything inside the slot:
 

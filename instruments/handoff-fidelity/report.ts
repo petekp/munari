@@ -4,6 +4,8 @@
 export interface ReportHandoff {
   readonly label: string
   readonly worst: { readonly pixels: number; readonly maxDelta?: number }
+  /** On a step whose selection highlight is excepted, the pixels the page's selection covers. */
+  readonly highlightPixels?: number
 }
 
 export interface ReportRow {
@@ -13,6 +15,13 @@ export interface ReportRow {
   readonly error?: string
   readonly handoffs?: readonly ReportHandoff[]
 }
+
+/**
+ * A handoff passes when no pixel differs. On a step whose highlight is
+ * excepted, the page must also have shown its selection: with none shown,
+ * nothing was left to except, and a selection lost before the lift would pass.
+ */
+export const handoffPassed = (handoff: ReportHandoff): boolean => handoff.worst.pixels === 0 && handoff.highlightPixels !== 0
 
 export interface Report {
   readonly fault: string | null

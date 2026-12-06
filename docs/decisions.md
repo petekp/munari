@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #92, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #93, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -13,6 +13,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
+| What a handoff keeps identical on screen | [decisions/fidelity.md](decisions/fidelity.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
@@ -109,6 +110,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="86"></a>[#86](decisions/surface.md#86) | The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident |
 | <a id="87"></a>[#87](decisions/surface.md#87) | A SurfaceCanvas draws only when something asks for a frame |
 | <a id="88"></a>[#88](decisions/surface.md#88) | Ambient motion rests after a pause without input |
-| <a id="89"></a>[#89](decisions/handoff.md#89) | The page paints a held Surface's text the way its copy does |
+| <a id="89"></a>[#89](decisions/fidelity.md#89) | The page paints a held Surface's text the way its copy does |
 | <a id="90"></a>[#90](decisions/chrome.md#90) | A Surface root paints only inside its border box |
-| <a id="91"></a>[#91](decisions/handoff.md#91) | A snapDOM copy draws no selection highlight |
+| <a id="91"></a>[#91](decisions/fidelity.md#91) | A snapDOM copy draws no selection highlight |
+| <a id="92"></a>[#92](decisions/fidelity.md#92) | gate:handoff-fidelity accepts one shade on a rounded edge's antialiasing |
