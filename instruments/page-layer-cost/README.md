@@ -59,7 +59,7 @@ in its header. In short:
 ## Measured on m2, 2026-12-05
 
 Chrome 159.0.8154.33, `--force-device-scale-factor=2`, 1280 × 800 window,
-6 pairs per count, `STRICT_CAPABILITY=1`, two runs at 06d22128. Each value
+6 pairs per count, `STRICT_CAPABILITY=1`, two runs at 06d22128, a commit later rebased as 7064bcd5. Each value
 is the median of the paired differences (layer minus no layer), with the
 number of pairs where the layer arm was higher. Each cell gives run 1, then
 run 2.
@@ -71,7 +71,8 @@ run 2.
 | 50 | +50 | +7,080,000 | +0.36 (6 of 6), +0.39 (6 of 6) | +0.12 (6 of 6), +0.16 (6 of 6) | +2.5 (4 of 6), +4.5 (6 of 6) |
 
 The compositor thread pays about 7 µs per Surface on each scrolled frame.
-A third run with the same library and measurement code, at cb655b5f, matched
+A third run with the same library and measurement code, at cb655b5f (rebased
+as cc7659d2), matched
 it (+0.37 ms at 50, 6 of 6). The main thread's cost at 50 differs between
 page loads more than within one: −0.05, +0.12 and +0.16 ms in the three
 runs, so no main-thread cost is established. The first-frame latency at 50 Surfaces
