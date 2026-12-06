@@ -312,6 +312,8 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
         if (!ready()) return
         complete = true
         reportReady('enhanced')
+        // The covered page needs no drift frames before this.
+        if (!reducedMotionRef.current) start()
       })
     }
     const draw = () => {
@@ -344,7 +346,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       if (flyer.read()?.kind !== 'scene') redraw()
     }
     const start = () => {
-      if (raf) return
+      if (raf || !complete) return
       frame()
     }
     const stop = () => {
@@ -413,8 +415,6 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
         // A reduced-motion page needs that completion to wake its readiness check.
         document.fonts.addEventListener('loadingdone', redraw)
         document.fonts.addEventListener('loadingerror', redraw)
-        // The drift effect already ran at mount, while nothing could draw.
-        if (!reducedMotionRef.current) state.start()
       },
       () => {
         if (cancelled) return
