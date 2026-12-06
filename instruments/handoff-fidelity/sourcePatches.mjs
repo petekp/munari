@@ -115,8 +115,8 @@ export const sourcePatches = [
       replacement: 'import { premultipliedOutput, encodedOutput } from "../../lib/surfaceOutput";',
       when: context => context.fault in shadeOf,
     }, {
-      marker: 'created.outputNode = premultipliedOutput(applyCornerMask(diffuseColor, mask));',
-      replacementFor: context => `created.outputNode = encodedOutput(vec4(sRGBTransferOETF(applyCornerMask(diffuseColor, mask).rgb).sub(${context.fault === 'corner-shade' ? 'applyCornerMask(diffuseColor, mask).a.greaterThan(0).and(applyCornerMask(diffuseColor, mask).a.lessThan(1))' : 'applyCornerMask(diffuseColor, mask).a.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0))), applyCornerMask(diffuseColor, mask).a));`,
+      marker: 'created.outputNode = premultipliedOutput(covered);',
+      replacementFor: context => `created.outputNode = encodedOutput(vec4(sRGBTransferOETF(covered.rgb).sub(${context.fault === 'corner-shade' ? 'covered.a.greaterThan(0).and(covered.a.lessThan(1))' : 'covered.a.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0))), covered.a));`,
       when: context => context.fault in shadeOf,
     }],
   },

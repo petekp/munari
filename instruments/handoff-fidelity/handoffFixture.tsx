@@ -7,6 +7,7 @@
 // cover. URL parameters:
 //   entry       gpu | root      which published entry renders the Surface
 //   engine      snapdom         forces snapDOM capture; omitted: html-in-canvas
+//   left        CSS px          the form's horizontal offset past 40 px
 //   top         CSS px          the form's vertical offset past 40 px
 //   note        CSS length      the note's line height, so the form's height can be fractional
 //   canvasTop   CSS px          where the fixed canvas starts
@@ -27,6 +28,7 @@ const params = new URLSearchParams(location.search)
 const entry = params.get('entry') ?? 'gpu'
 if (entry !== 'gpu' && entry !== 'root') throw new Error(`Unknown entry ${entry}`)
 if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
+const offsetLeft = Number(params.get('left') ?? '0')
 const offsetTop = Number(params.get('top') ?? '0')
 const noteLineHeight = params.get('note') ?? 'normal'
 const canvasTop = Number(params.get('canvasTop') ?? '0')
@@ -57,7 +59,7 @@ function Fixture({ parts }: { parts: EntryParts }) {
   return (
     <>
       <style>{css}</style>
-      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>
+      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft }}>
         <Surface canvasId={canvasId} inScene={inScene} onPresentationChange={presentation => presentations.push(presentation)}>
           <div className="hf-form" id="form">
             <label htmlFor="email">Email address</label>

@@ -89,9 +89,12 @@ const fixtureSteps = [
 
 // Layouts that put the form, its height or the canvas off the device-pixel grid,
 // and one that rounds the form's corners, the only edge where a delta of one
-// is accepted (decisions.md #92).
+// is accepted (decisions.md #92). The whole-pixel layout starts the form on an
+// odd device pixel at DPR 1, where a square corner's neighbours in a 2×2
+// fragment quad lie outside the form; the corner mask once drew that corner
+// 23 levels off the page there.
 const fixtureLayouts = [
-  { name: 'whole', query: {} },
+  { name: 'whole', query: { left: '1', top: '1' } },
   { name: 'offset-quarter', query: { top: '0.25' } },
   { name: 'offset-half', query: { top: '0.5', note: '18.5px' } },
   { name: 'canvas-between-pixels', query: { canvasTop: '0.5' } },

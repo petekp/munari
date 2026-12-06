@@ -133,8 +133,14 @@ export const surfaceRadiusMask = tgpu.fn([d.vec2f, d.vec2f, d.vec4f], d.f32)((uv
   const right = std.select(radii.z, radii.y, point.y > 0.0)
   const radius = std.select(right, left, point.x < 0.0)
   const dBox = std.abs(point).sub(size.mul(0.5)).add(d.vec2f(radius))
-  const dist = std.min(std.max(dBox.x, dBox.y), 0.0) + std.length(std.max(dBox, d.vec2f(0.0))) - radius
-  const edge = std.max(std.length(d.vec2f(std.dpdx(dist), std.dpdy(dist))), 1e-4)
+  const outside = std.max(dBox, d.vec2f(0.0))
+  const dist = std.min(std.max(dBox.x, dBox.y), 0.0) + std.length(outside) - radius
+  // The edge width comes from the gradient's direction, because dpdx(dist)
+  // reads √2 at a square corner whose quad neighbours lie outside the box
+  // (packages/react/src/lib/surfaceRadius.ts).
+  const gradient = std.normalize(outside.add(std.step(dBox.yx, dBox).mul(1e-6)))
+  const folded = std.abs(point)
+  const edge = std.max(std.length(d.vec2f(std.dot(gradient, std.dpdx(folded)), std.dot(gradient, std.dpdy(folded)))), 1e-4)
   // Coverage of one pixel: 1 at a centre half a pixel inside the edge, as the page paints it.
   return std.clamp(0.5 - dist / edge, 0.0, 1.0)
 })

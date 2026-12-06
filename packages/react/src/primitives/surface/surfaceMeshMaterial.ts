@@ -48,11 +48,12 @@ export function useDefaultSurfaceMaterial({ size, radii }: SurfaceRadiusUniforms
       size,
       radii,
     )
+    const covered = applyCornerMask(diffuseColor, mask)
     created.opacityNode = Fn(() => {
-      Discard(applyCornerMask(diffuseColor, mask).a.lessThan(0.004))
+      Discard(covered.a.lessThan(0.004))
       return float(1)
     })()
-    created.outputNode = premultipliedOutput(applyCornerMask(diffuseColor, mask))
+    created.outputNode = premultipliedOutput(covered)
     return created
   }, [size, radii])
   useEffect(() => () => material.dispose(), [material])

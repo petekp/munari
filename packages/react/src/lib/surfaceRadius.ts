@@ -5,25 +5,27 @@
 // a fragment agree about where a corner ends.
 
 import type { Node } from 'three/webgpu'
-import { dFdx, dFdy, float, vec2 } from 'three/tsl'
+import { dFdx, dFdy, dot, float, normalize, step, vec2 } from 'three/tsl'
 
 /**
- * Signed distance in source CSS px from `coordinates` to the rounded
- * rectangle's edge, negative inside. `radii` is (top-left, top-right,
- * bottom-right, bottom-left) in CSS px; `size` is the source's CSS size.
+ * Signed distance in source CSS px from `point`, measured from the centre, to
+ * the rounded rectangle's edge, negative inside, and the distance's gradient
+ * in the corner's quadrant, where both coordinates are positive.
+ * `radii` is (top-left, top-right, bottom-right, bottom-left) in CSS px;
+ * `size` is the source's CSS size.
  */
-function surfaceRadiusDistance(
-  coordinates: Node<'vec2'>,
-  size: Node<'vec2'>,
-  radii: Node<'vec4'>,
-): Node<'float'> {
+function surfaceRadiusDistance(point: Node<'vec2'>, size: Node<'vec2'>, radii: Node<'vec4'>) {
   // +y is the content's top, because the capture uploads with flipY.
-  const point = coordinates.sub(0.5).mul(size)
   const left = point.y.greaterThan(0).select(radii.x, radii.w)
   const right = point.y.greaterThan(0).select(radii.y, radii.z)
   const radius = point.x.lessThan(0).select(left, right)
-  const distance = point.abs().sub(size.mul(0.5)).add(vec2(radius))
-  return distance.x.max(distance.y).min(0).add(distance.max(0).length()).sub(radius)
+  const box = point.abs().sub(size.mul(0.5)).add(vec2(radius))
+  const outside = box.max(0)
+  const distance = box.x.max(box.y).min(0).add(outside.length()).sub(radius)
+  // Inside, the nearer side; the nudge leaves an outside direction unchanged.
+  const nearerSide = step(box.yx, box)
+  const gradient = normalize(outside.add(nearerSide.mul(1e-6)))
+  return { distance, gradient }
 }
 
 /**
@@ -42,6 +44,15 @@ function surfaceRadiusDistance(
  * and widened the ramp by up to √2 along an arc, which left a control's arc
  * up to 18 levels lighter than the page (same gate, same day).
  *
+ * The gradient's length in device px comes from the gradient's direction and
+ * the derivatives of the position, not from `dFdx(distance)`. A derivative
+ * differences the distance across a 2×2 quad of fragments. At a square
+ * corner pixel whose quad neighbours lie outside the box, the distance turns
+ * a corner between them, so both derivatives read one pixel and the ramp
+ * widened by √2. The corner pixel then drew 23 levels off the page
+ * (gate:handoff-fidelity fixture/root, form corners on odd device pixels,
+ * DPR 1 and 2, 2026-12-06).
+ *
  * Read it with the unmirrored mesh UV.
  */
 export function surfaceRadiusMask(
@@ -49,8 +60,10 @@ export function surfaceRadiusMask(
   size: Node<'vec2'>,
   radii: Node<'vec4'>,
 ): Node<'float'> {
-  const distance = surfaceRadiusDistance(coordinates, size, radii)
-  const edge = vec2(dFdx(distance), dFdy(distance)).length().max(1e-4)
+  const point = coordinates.sub(0.5).mul(size)
+  const { distance, gradient } = surfaceRadiusDistance(point, size, radii)
+  const folded = point.abs()
+  const edge = vec2(dot(gradient, dFdx(folded)), dot(gradient, dFdy(folded))).length().max(1e-4)
   return float(0.5).sub(distance.div(edge)).clamp(0, 1)
 }
 
