@@ -110,6 +110,29 @@ const blocks = (entry: LoadingEntryState) => entry.status === 'waiting' || entry
 const signatureOf = (entries: readonly LoadingEntry[]) =>
   entries.map((entry) => entry.kind + ':' + entry.label + ':' + entry.status + ('waitingFor' in entry ? entry.waitingFor : '') + ('presentation' in entry ? entry.presentation : '')).join('|')
 
+/** Real time between checks, minus any gap during which the page was hidden. */
+function createVisibleClock() {
+  let ms = 0
+  let last: number | null = null
+  let hiddenSinceLast = false
+  const noteHidden = () => {
+    if (document.visibilityState === 'hidden') hiddenSinceLast = true
+  }
+  return {
+    noteHidden,
+    tick(now: number): number {
+      noteHidden()
+      if (last !== null && !hiddenSinceLast) ms += Math.max(now - last, 0)
+      hiddenSinceLast = false
+      last = now
+      return ms
+    },
+    stop() {
+      last = null
+    },
+  }
+}
+
 interface BoundaryCallbacks {
   onLoaded(report: LoadingReport): void
   onLate(report: LoadingReport): void
@@ -125,9 +148,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
   let loaded = false
   let frameTime = 0
   let lastFrame: number | null = null
-  let visibleRealMs = 0
-  let lastVisibleFrame: number | null = null
-  let hiddenSinceLastFrame = false
+  const visibleClock = createVisibleClock()
   let passedLastCheck = false
   let changedSinceCheck = true
   let lateSent = false
@@ -144,20 +165,13 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
     if (frame || !mounted || loaded) return
     frame = requestAnimationFrame(check)
   }
-  const noteHidden = () => {
-    if (document.visibilityState === 'hidden') hiddenSinceLastFrame = true
-  }
   const check = (now: number) => {
     frame = 0
     if (!mounted || loaded) return
-    if (document.visibilityState === 'hidden') hiddenSinceLastFrame = true
-    if (lastVisibleFrame !== null && !hiddenSinceLastFrame) visibleRealMs += Math.max(now - lastVisibleFrame, 0)
-    hiddenSinceLastFrame = false
-    lastVisibleFrame = now
-    const elapsedMs = () => Math.max(frameTime, visibleRealMs)
     const looping = perFrame()
     if (looping && lastFrame !== null) frameTime += Math.min(Math.max(now - lastFrame, 0), FRAME_CLAMP_MS)
     lastFrame = looping ? now : null
+    const elapsed = Math.max(frameTime, visibleClock.tick(now))
     const entries = read()
     const next = signatureOf(entries)
     if (next !== signature) {
@@ -166,9 +180,9 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       publish({ status: 'waiting', entries })
     }
     const late = callbacks.lateAfterMs()
-    if (!lateSent && late !== null && elapsedMs() >= late) {
+    if (!lateSent && late !== null && elapsed >= late) {
       lateSent = true
-      callbacks.onLate({ entries, visibleMs: elapsedMs() })
+      callbacks.onLate({ entries, visibleMs: elapsed })
     }
     if (!warned && frameTime >= WARN_AFTER_MS && isDevelopmentRuntime()) {
       warned = true
@@ -180,7 +194,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       loaded = true
       status = { status: 'loaded', entries }
       for (const listener of [...listeners]) listener()
-      callbacks.onLoaded({ entries, visibleMs: elapsedMs() })
+      callbacks.onLoaded({ entries, visibleMs: elapsed })
       return
     }
     passedLastCheck = passes
@@ -215,12 +229,12 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
     start() {
       mounted = true
       changedSinceCheck = true
-      document.addEventListener('visibilitychange', noteHidden)
+      document.addEventListener('visibilitychange', visibleClock.noteHidden)
       schedule()
       return () => {
-        document.removeEventListener('visibilitychange', noteHidden)
+        document.removeEventListener('visibilitychange', visibleClock.noteHidden)
         mounted = false
-        lastVisibleFrame = null
+        visibleClock.stop()
         if (frame) cancelAnimationFrame(frame)
         frame = 0
         lastFrame = null
