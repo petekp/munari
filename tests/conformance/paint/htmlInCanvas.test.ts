@@ -192,6 +192,18 @@ describe('createDomTextureSource sizing', () => {
     s.dispose()
   })
 
+  it('asks for a paint when the box moves within one whole pixel', () => {
+    const s = make(400, 400, 2)
+    s.setSize(400, 187.5)
+    const before = paintRequests
+    s.setSize(400, 188)
+    expect(s.size()).toEqual([400, 188])
+    expect(paintRequests).toBe(before + 1)
+    s.setSize(400, 188)
+    expect(paintRequests).toBe(before + 1)
+    s.dispose()
+  })
+
   it('resettle cuts the store exact — motion is approximate, rest is exact', () => {
     const s = make(400, 400, 2)
     s.setSize(480, 470)

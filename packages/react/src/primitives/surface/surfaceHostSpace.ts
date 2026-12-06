@@ -28,6 +28,7 @@
 // on, and when, belongs to the rig's caller.
 
 import type { CSSProperties } from 'react'
+import { untransformedBox } from './untransformedBox'
 
 /** The marker docked beside the page slot: fixed, so its block is the one a parked host is fixed to. */
 export const HOST_SPACE_MARKER_STYLE: CSSProperties = { all: 'initial', position: 'fixed', left: 0, top: 0, width: 100, height: 100, visibility: 'hidden', pointerEvents: 'none' }
@@ -152,29 +153,6 @@ export function hostSpaceUpright(space: DOMMatrix): boolean {
     Math.abs(space.c) <= 1e-6 * Math.hypot(space.c, space.d)
 }
 
-/**
- * The border box of `element`, untransformed, in CSS px.
- *
- * Both engines resolve `width` to the box `box-sizing` names, measured
- * 2026-09-13 on Chrome 151 and Safari 18.6 against a block whose specified
- * border-box width was 80.5px: both answered `80.5px`. An inline element has
- * no box of its own to resolve and answers `auto`; `offsetWidth` reports its
- * border box instead, rounded to whole px.
- */
-function untransformedBox(element: HTMLElement): [number, number] {
-  const view = element.ownerDocument.defaultView
-  const style = view?.getComputedStyle(element)
-  if (!style) return [element.offsetWidth, element.offsetHeight]
-  const px = (value: string) => Number.parseFloat(value) || 0
-  const edges = style.boxSizing === 'border-box' ? 0 : 1
-  const width = style.width.endsWith('px')
-    ? px(style.width) + edges * (px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth))
-    : element.offsetWidth
-  const height = style.height.endsWith('px')
-    ? px(style.height) + edges * (px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth))
-    : element.offsetHeight
-  return [width, height]
-}
 
 /**
  * Where `element` stands, in the coordinates of the block the parked host is

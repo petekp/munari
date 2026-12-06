@@ -11,6 +11,12 @@ export const sourcePatches = [
         replacement: "const kctx = scratch.getContext('2d')",
         when: context => context.gpuCarry === true,
       },
+    ],
+  },
+  {
+    probe: 'input-regions',
+    file: 'packages/core/src/paint/captureMemory.ts',
+    edits: [
       {
         marker: "captureMemory = adapter?.info?.isFallbackAdapter ? 'cpu' : 'gpu'",
         replacementFor: context => `captureMemory = ${JSON.stringify(context.storage)}`,

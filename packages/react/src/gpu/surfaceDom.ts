@@ -344,20 +344,6 @@ export function dockSourceHost(source: DomTextureSource | null, dock: HTMLElemen
   }
 }
 
-export function observeElementSize(
-  el: HTMLElement,
-  onResize: (w: number, h: number) => void,
-): () => void {
-  const measure = () => {
-    const r = el.getBoundingClientRect()
-    if (r.width > 0 && r.height > 0) onResize(r.width, r.height)
-  }
-  measure()
-  const ro = new ResizeObserver(measure)
-  ro.observe(el)
-  return () => ro.disconnect()
-}
-
 export function snapSurfacePose(
   x: number,
   y: number,

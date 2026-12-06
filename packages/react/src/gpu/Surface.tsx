@@ -13,13 +13,14 @@ import {
   type CrossingState, type DomTextureSource, type SurfaceIdentity, type SurfaceReadiness,
 } from '@munari/core'
 import { usePageTargetAttachment } from '../primitives/pageTarget'
+import { observeElementSize } from '../primitives/surface/untransformedBox'
 import type { GpuEngine } from './gpuEngine'
 import { useSurfaceStatusReporter, type SurfaceStatusCode, type SurfaceStatusObservation } from './surfaceStatus'
 import { mat4Identity, type Mat4 } from './math'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals, type RegisteredSurface } from './host'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
-  observeElementSize, observeSurfaceMutations, resolveBleed, resolveInitialScale,
+  observeSurfaceMutations, resolveBleed, resolveInitialScale,
   useCaptureRoot, useFinishModule, useIsoLayoutEffect as useIsoEffect, useShadowModule, useSurfaceResidency,
   type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'

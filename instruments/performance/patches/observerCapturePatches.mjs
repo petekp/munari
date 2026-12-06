@@ -6,7 +6,7 @@ import { probe, captureIdentity, stagesOn, captureStorageOn, gated, fullCacheDra
 export const observerCapturePatches = [
   {
     probe,
-    file: 'packages/core/src/paint/domTextureSource.ts',
+    file: 'packages/core/src/paint/captureMemory.ts',
     edits: [
       {
         marker: "captureMemory = adapter?.info?.isFallbackAdapter ? 'cpu' : 'gpu'",
