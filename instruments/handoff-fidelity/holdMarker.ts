@@ -16,13 +16,12 @@
 // The region of a change is the union of every holder's ink box: each element
 // in the holder, widened by its outline and its outer box-shadows, so a focus
 // ring or a shadow the page paints is compared too. Each change also records
-// the rounded border box the page paints for each Surface, so the gate can
-// find its corner ramp (cornerRamp.ts): the first element with a radius on
-// the holder's only-child chain, at the depth measureSurfaceChrome reaches.
-// It is measured from the page's own CSS, independently of the library, so a
-// library that masks other corners still fails. A transformed box is not
+// every rounded edge the page paints inside each holder, so the gate can find
+// the corner ramps (cornerRamp.ts): border boxes, the inner edges of borders,
+// outline edges, and unblurred shadow edges. They are measured from the
+// page's own CSS, independently of the library. A transformed element is not
 // measured, so its corners get no exception. A holder the library removes
-// from layout keeps the region and box it last had. Page content a case names
+// from layout keeps the region and edges it last had. Page content a case names
 // in `include` joins the region, so a holder whose height is wrong at a
 // handoff shows as the content below it moving.
 //
@@ -67,9 +66,6 @@ export interface HoldMarkerOptions {
 
 export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarkerOptions): HoldMarkerScope {
   if (Object.hasOwn(window, '__handoffHoldMarker')) throw new Error('A hold marker already owns this page')
-  // The holder, the content root the library moves into it, the root entry's
-  // chrome element below that, and the five levels measureSurfaceChrome walks.
-  const ROUNDED_DEPTH = 7
   const cell = 4
   const left = 2
   const top = 18
@@ -138,7 +134,6 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     }
     return box
   }
-  const lastRounded = new WeakMap<HTMLElement, RoundedBox | null>()
   // A transform moves getBoundingClientRect off the box the computed radii
   // describe. A translation keeps the shape, so only that is measured.
   const untransformed = (element: Element) => {
@@ -152,33 +147,70 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     }
     return true
   }
-  const roundedBox = (holder: HTMLElement): RoundedBox | null => {
-    let element: Element | null = holder
-    for (let depth = 0; element instanceof HTMLElement && depth < ROUNDED_DEPTH; depth++) {
-      const rect = element.getBoundingClientRect()
-      const style = getComputedStyle(element)
-      const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius]
-        .map((value) => {
-          const [x = '0', y = x] = value.split(' ')
-          const length = (part: string, basis: number) => (part.endsWith('%') ? (px(part) / 100) * basis : px(part))
-          return [length(x, rect.width), length(y, rect.height)] as const
-        })
-      if (corners.some(([x, y]) => x > 0 && y > 0)) {
-        if (!untransformed(element)) return null
-        const [tl, tr, br, bl] = corners
-        if (!tl || !tr || !br || !bl) throw new Error('A border box has four corners')
-        // CSS shrinks every radius by one factor when adjacent radii overlap.
-        const factor = Math.min(1, rect.width / (tl[0] + tr[0]), rect.width / (bl[0] + br[0]), rect.height / (tl[1] + bl[1]), rect.height / (tr[1] + br[1]))
-        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, radii: corners.map(([x, y]) => [x * factor, y * factor] as const) }
-      }
-      element = element.childElementCount === 1 ? element.firstElementChild : null
-    }
-    return null
+  // Every rounded edge CSS paints inside a holder: each element's border box,
+  // the inner edge of its border, both edges of its outline, and the edge of
+  // each unblurred outer shadow. A corner's radius grows or shrinks with its
+  // edge's offset from the border box, as CSS draws it, except that the
+  // spread rule's correction for radii smaller than the spread is left out.
+  const lastRounded = new WeakMap<HTMLElement, RoundedBox[]>()
+  const cornerRadii = (style: CSSStyleDeclaration, width: number, height: number) => {
+    const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius]
+      .map((value) => {
+        const [x = '0', y = x] = value.split(' ')
+        const length = (part: string, basis: number) => (part.endsWith('%') ? (px(part) / 100) * basis : px(part))
+        return [length(x, width), length(y, height)] as const
+      })
+    // CSS shrinks every radius by one factor when adjacent radii overlap.
+    const [tl = [0, 0], tr = [0, 0], br = [0, 0], bl = [0, 0]] = corners
+    const factor = Math.min(1, width / (tl[0] + tr[0]), width / (bl[0] + br[0]), height / (tl[1] + bl[1]), height / (tr[1] + br[1]))
+    return corners.map(([x, y]) => [x * factor, y * factor] as const)
   }
+  const grown = (box: HoldRect, radii: readonly (readonly [number, number])[], by: number): RoundedBox => ({
+    left: box.left - by, top: box.top - by, right: box.right + by, bottom: box.bottom + by,
+    radii: radii.map(([x, y]) => (x > 0 && y > 0 ? [Math.max(x + by, 0), Math.max(y + by, 0)] as const : [0, 0] as const)),
+  })
+  type Radii = readonly (readonly [number, number])[]
+  const innerBorderEdge = (style: CSSStyleDeclaration, box: HoldRect, radii: Radii): RoundedBox[] => {
+    const top = px(style.borderTopWidth)
+    const right = px(style.borderRightWidth)
+    const bottom = px(style.borderBottomWidth)
+    const left = px(style.borderLeftWidth)
+    if (!(top || right || bottom || left)) return []
+    const inset = [[left, top], [right, top], [right, bottom], [left, bottom]] as const
+    return [{ left: box.left + left, top: box.top + top, right: box.right - right, bottom: box.bottom - bottom,
+      radii: radii.map(([x, y], corner) => [Math.max(x - (inset[corner]?.[0] ?? 0), 0), Math.max(y - (inset[corner]?.[1] ?? 0), 0)] as const) }]
+  }
+  const outlineEdges = (style: CSSStyleDeclaration, box: HoldRect, radii: Radii): RoundedBox[] => {
+    const width = style.outlineStyle === 'none' ? 0 : px(style.outlineWidth)
+    if (width <= 0) return []
+    const offset = px(style.outlineOffset)
+    return [grown(box, radii, offset), grown(box, radii, offset + width)]
+  }
+  const shadowEdges = (style: CSSStyleDeclaration, box: HoldRect, radii: Radii): RoundedBox[] =>
+    (style.boxShadow === 'none' ? [] : style.boxShadow.split(/,(?![^(]*\))/)).flatMap((layer) => {
+      if (/\binset\b/.test(layer)) return []
+      const [x = 0, y = 0, blur = 0, spread = 0] = layer.replace(/rgba?\([^)]*\)|#[0-9a-f]+|[a-z-]+\([^)]*\)/gi, '').match(/-?[\d.]+px/g)?.map(px) ?? []
+      if (blur > 0) return []
+      return [grown({ left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y }, radii, spread)]
+    })
+  const elementEdges = (element: Element): RoundedBox[] => {
+    const rect = element.getBoundingClientRect()
+    if (rect.width === 0 && rect.height === 0) return []
+    const style = getComputedStyle(element)
+    const radii = cornerRadii(style, rect.width, rect.height)
+    if (!radii.some(([x, y]) => x > 0 && y > 0) || !untransformed(element)) return []
+    const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
+    return [grown(box, radii, 0), ...innerBorderEdge(style, box, radii), ...outlineEdges(style, box, radii), ...shadowEdges(style, box, radii)]
+  }
+  // A holder whose content the library moved out, or removed from layout,
+  // keeps the edges it last painted.
   const rounded = () => holders().flatMap((holder) => {
-    const rect = holder.getBoundingClientRect()
-    const laidOut = rect.width > 0 || rect.height > 0
-    if (laidOut || !lastRounded.has(holder)) lastRounded.set(holder, roundedBox(holder))
+    const content = [...holder.querySelectorAll('*')]
+    const painting = content.some((element) => {
+      const rect = element.getBoundingClientRect()
+      return rect.width > 0 || rect.height > 0
+    })
+    if (painting || !lastRounded.has(holder)) lastRounded.set(holder, [holder, ...content].flatMap(elementEdges))
     return lastRounded.get(holder) ?? []
   })
 

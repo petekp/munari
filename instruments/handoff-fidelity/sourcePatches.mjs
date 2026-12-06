@@ -20,8 +20,10 @@
 //
 // corner-shade and interior-shade bound the one shade the gate accepts on a
 // rounded edge's antialiasing (decisions.md #92). corner-shade darkens the
-// scene's partly covered corner pixels by two levels, interior-shade its fully
-// covered pixels by one; both shift the encoded color the canvas receives.
+// scene's partly covered pixels by two levels, interior-shade its fully
+// covered pixels by one, judged by the alpha the scene draws, so a corner the
+// capture carries is covered as well as one the corner mask cuts. Both shift
+// the encoded color the canvas receives.
 // They reach every recording, but on the fixture only the rounded layout has
 // a corner ramp, so run them with HANDOFF_FIDELITY_ONLY on that layout.
 
@@ -94,7 +96,7 @@ export const sourcePatches = [
       when: context => context.fault === 'half-pixel',
     }, {
       marker: 'let outCol = applyCornerMask(c, mask);',
-      replacementFor: context => `let outCol = applyCornerMask(c, mask) - select(vec4f(0.0), vec4f(vec3f(${shadeOf[context.fault]}.0 / 255.0), 0.0), ${context.fault === 'corner-shade' ? 'mask > 0.0 && mask < 1.0' : 'mask >= 1.0'});`,
+      replacementFor: context => `let masked = applyCornerMask(c, mask); let outCol = masked - select(vec4f(0.0), vec4f(vec3f(${shadeOf[context.fault]}.0 / 255.0), 0.0), ${context.fault === 'corner-shade' ? 'masked.a > 0.0 && masked.a < 1.0' : 'masked.a >= 1.0'});`,
       when: context => context.fault in shadeOf,
     }],
   },
@@ -112,7 +114,7 @@ export const sourcePatches = [
       when: context => context.fault in shadeOf,
     }, {
       marker: 'created.outputNode = premultipliedOutput(applyCornerMask(diffuseColor, mask));',
-      replacementFor: context => `created.outputNode = encodedOutput(vec4(sRGBTransferOETF(applyCornerMask(diffuseColor, mask).rgb).sub(${context.fault === 'corner-shade' ? 'mask.greaterThan(0).and(mask.lessThan(1))' : 'mask.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0))), applyCornerMask(diffuseColor, mask).a));`,
+      replacementFor: context => `created.outputNode = encodedOutput(vec4(sRGBTransferOETF(applyCornerMask(diffuseColor, mask).rgb).sub(${context.fault === 'corner-shade' ? 'applyCornerMask(diffuseColor, mask).a.greaterThan(0).and(applyCornerMask(diffuseColor, mask).a.lessThan(1))' : 'applyCornerMask(diffuseColor, mask).a.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0))), applyCornerMask(diffuseColor, mask).a));`,
       when: context => context.fault in shadeOf,
     }],
   },

@@ -29,6 +29,8 @@
 // Environment:
 //   STRICT_CAPABILITY=1          html-in-canvas must be available
 //   HANDOFF_FIDELITY_ONLY=<re>   run only the cases whose name matches
+//   HANDOFF_FIDELITY_SHARD=<k>/<n> run the kth of n shares of the recordings,
+//                                dealt in turn, so n runs cover each once
 //   HANDOFF_FIDELITY_FAULT=<f>   serve a deliberate fault (sourcePatches.mjs);
 //                                passes only if every handoff the fault names fails
 //                                here and passed in the clean report
@@ -80,6 +82,11 @@ const cleanPath = process.env.HANDOFF_FIDELITY_CLEAN || null
 if (fault && !cleanPath) throw new Error('A fault run needs HANDOFF_FIDELITY_CLEAN, the report.json of a run without the fault')
 const clean = fault ? JSON.parse(readFileSync(cleanPath, 'utf8')) : null
 const only = process.env.HANDOFF_FIDELITY_ONLY ? new RegExp(process.env.HANDOFF_FIDELITY_ONLY) : null
+const shardSpec = process.env.HANDOFF_FIDELITY_SHARD || null
+const shardMatch = shardSpec ? /^(\d+)\/(\d+)$/.exec(shardSpec) : null
+const shard = shardMatch ? { index: Number(shardMatch[1]) - 1, count: Number(shardMatch[2]) } : null
+if (shardSpec && !(shard && shard.index >= 0 && shard.index < shard.count)) throw new Error(`HANDOFF_FIDELITY_SHARD must be k/n with 1 <= k <= n; got ${shardSpec}`)
+let dealt = 0
 const outDir = process.env.HANDOFF_FIDELITY_OUT || path.join(os.tmpdir(), `handoff-fidelity-${Date.now()}`)
 mkdirSync(outDir, { recursive: true })
 
@@ -234,7 +241,9 @@ try {
         for (const engine of ENGINES) {
           const name = `${kase.name} ${engine} dpr${density}`
           if (only && !only.test(name)) continue
+          if (shard && dealt++ % shard.count !== shard.index) continue
           let outcome = null
+          const started = performance.now()
           for (let attempt = 1; attempt <= ATTEMPTS && !outcome; attempt++) {
             try {
               outcome = { handoffs: await recordCase(browser, recorder, kase, engine, base) }
@@ -244,7 +253,7 @@ try {
               if (!retry) outcome = { error: String(error.message ?? error) }
             }
           }
-          rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, ...outcome })
+          rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, seconds: Math.round((performance.now() - started) / 100) / 10, ...outcome })
           report(rows.at(-1))
         }
       }

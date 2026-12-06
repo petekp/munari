@@ -30,12 +30,14 @@ The layouts put the form at whole pixels, at a top of 0.25 px, at 0.5 px with
 an 18.5 px note, with the canvas starting at 0.5 px, with a canvas 461.7 px
 tall, and with 12 px rounded corners.
 
-A pixel that the arc of the Surface's rounded corner passes through may differ
-by one level per channel (decisions.md #92). The gate finds those pixels from
-the Surface's measured border box and radii (`holdMarker.ts`,
-`cornerRamp.ts`), not from the frames. A delta of two there fails, and so
-does a delta of one anywhere else. Corners of elements inside the Surface are
-not covered. The report counts the excepted pixels.
+A pixel near the arc of a rounded edge inside the Surface may differ by one
+level per channel (decisions.md #92). That covers the Surface's own corners
+and those of its buttons, inputs, outlines and unblurred shadows. The gate
+finds those pixels from the page's CSS (`holdMarker.ts`, `cornerRamp.ts`),
+not from the frames, widened by Chrome's measured antialiasing reach.
+`npm run probe:arc-reach` (`arcReach.mjs`) measures that reach. A delta of
+two there fails, and so does a delta of one anywhere else. The report counts
+the excepted pixels.
 
 On snapDOM, the selection step excepts the highlight a snapDOM copy does not
 draw (decisions.md #91). On the highlight's pixels, a lift may show the page
@@ -56,6 +58,8 @@ only during a drag, are not covered.
   skipping the native engine.
 - `HANDOFF_FIDELITY_ONLY=<regular expression>` runs the cases whose name
   matches, such as `'^fixture/root/whole native dpr1'`.
+- `HANDOFF_FIDELITY_SHARD=<k>/<n>` runs every nth recording, starting at the
+  kth, so n parallel jobs run each recording once.
 - `HANDOFF_FIDELITY_OUT=<folder>` sets where `report.json` and the frames go.
   Each failing handoff saves one image: the reference frame, the worst
   frame, and the differing pixels in red.
@@ -69,7 +73,7 @@ only during a drag, are not covered.
   through the lift and dropped when the content moves back to the page;
   html-in-canvas, scene to page), `selection-clear` (a snapDOM capture
   clears the selection; snapDOM, both directions), `corner-shade` (the
-  scene's corner ramp two levels darker) and `interior-shade` (the scene's
+  scene's partly covered pixels two levels darker) and `interior-shade` (the scene's
   fully covered pixels one level darker). Run the last two on the `rounded`
   layout. While no rounded recording passes clean on every step, the run
   cannot report them caught; read report.json instead, where each handoff

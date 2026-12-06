@@ -89,12 +89,7 @@ function parseColor(token: string): [number, number, number, number] | null {
     const r = num(parts[0]!, 255)
     const g = num(parts[1]!, 255)
     const b = num(parts[2]!, 255)
-    const a =
-      parts[3] === undefined
-        ? 1
-        : parts[3].endsWith('%')
-          ? parseFloat(parts[3]) / 100
-          : parseFloat(parts[3])
+    const a = parts[3] === undefined ? 1 : num(parts[3], 1)
     if ([r, g, b, a].some((v) => Number.isNaN(v))) return null
     return [r, g, b, a]
   }
@@ -179,10 +174,10 @@ export function resolveRadii(
 ): [number, number, number, number] {
   if (w <= 0 || h <= 0) return [0, 0, 0, 0]
   const basis = Math.min(w, h)
-  let tl = radiusPx(values[0], basis)
-  let tr = radiusPx(values[1], basis)
-  let br = radiusPx(values[2], basis)
-  let bl = radiusPx(values[3], basis)
+  const tl = radiusPx(values[0], basis)
+  const tr = radiusPx(values[1], basis)
+  const br = radiusPx(values[2], basis)
+  const bl = radiusPx(values[3], basis)
   const f = Math.min(
     1,
     w / Math.max(tl + tr, 1e-6),
@@ -190,13 +185,7 @@ export function resolveRadii(
     w / Math.max(br + bl, 1e-6),
     h / Math.max(bl + tl, 1e-6),
   )
-  if (f < 1) {
-    tl *= f
-    tr *= f
-    br *= f
-    bl *= f
-  }
-  return [tl, tr, br, bl]
+  return [tl * f, tr * f, br * f, bl * f]
 }
 
 /**
@@ -228,8 +217,12 @@ function readRadii(el: HTMLElement): [number, number, number, number] {
  *
  * The walk stops where the chain branches: a root holding several children
  * side by side is a composite, not a single rounded thing, and gets no
- * chrome. Auto-measure assumes the chrome-owning element fills the surface —
- * the house pattern, where the content root declares the surface's own size.
+ * chrome. It also stops at a descendant whose layout box differs from the
+ * root's: the mask and cast shadow are drawn at the root's box, so a smaller
+ * element's radius would round corners that element does not have. A 340 px
+ * form with 12 px corners in a 760 px /gpu Surface had its left corners cut
+ * up to 3 levels below the page's antialiasing, and a mask at the empty right
+ * edge (gate:handoff-fidelity, 2026-12-06).
  */
 export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
   if (process.env.NODE_ENV !== 'production') warnOutlineOutside(root)
@@ -237,6 +230,7 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
   let shadow: SurfaceShadowLayer[] | null = null
   let el: HTMLElement | null = root
   for (let depth = 0; el && depth < 5; depth++) {
+    if (el.offsetWidth !== root.offsetWidth || el.offsetHeight !== root.offsetHeight) break
     const r = readRadii(el)
     if (!radii && r.some(Boolean)) radii = r
     if (!shadow) {

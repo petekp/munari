@@ -132,6 +132,23 @@ describe('measureSurfaceChrome', () => {
     root.remove()
   })
 
+  it('takes no chrome from a descendant smaller than the root', () => {
+    const root = document.createElement('div')
+    const form = document.createElement('div')
+    form.style.borderRadius = '12px'
+    form.style.boxShadow = 'rgba(0, 0, 0, 0.5) 0px 2px 4px 0px'
+    root.appendChild(form)
+    document.body.appendChild(root)
+    Object.defineProperty(root, 'offsetWidth', { value: 760 })
+    Object.defineProperty(root, 'offsetHeight', { value: 183 })
+    Object.defineProperty(form, 'offsetWidth', { value: 340, configurable: true })
+    Object.defineProperty(form, 'offsetHeight', { value: 183 })
+    expect(measureSurfaceChrome(root)).toEqual({ radii: [0, 0, 0, 0], shadow: [] })
+    Object.defineProperty(form, 'offsetWidth', { value: 760 })
+    expect(measureSurfaceChrome(root).radii).toEqual([12, 12, 12, 12])
+    root.remove()
+  })
+
   it('stops at a branching level — a composite root has no single chrome', () => {
     const root = document.createElement('div')
     for (let i = 0; i < 2; i++) {

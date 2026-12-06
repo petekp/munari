@@ -4,10 +4,10 @@
 //
 // The law: any differing pixel counts, at any channel delta. The excluded
 // rectangles and the snapDOM selection highlight are the only pixels it skips,
-// and a delta of one on a pixel of a rounded Surface edge's antialiasing ramp
-// the only delta it accepts (decisions.md #92). Each skipped pixel is named by
-// the case or a decision entry, and the ramp comes from the Surface's measured
-// geometry (cornerRamp.ts), never from where the frames differ.
+// and a delta of one on a pixel of a rounded edge's antialiasing ramp the only
+// delta it accepts (decisions.md #92). Each skipped pixel is named by the case
+// or a decision entry, and the ramp comes from the page's measured geometry
+// (cornerRamp.ts), never from where the frames differ.
 
 // With highlight, the highlight's pixels are those where the page with the
 // selection differs from the page without it (decisions.md #91). There a lift
@@ -16,10 +16,15 @@
 // Anything else on those pixels counts, so a page that lost its selection at
 // the handoff fails.
 //
+// Chrome paints a rounded edge's antialiasing up to 0.485 device px past the
+// ideal arc and leaves ink missing up to 0.485 px inside it (probe:arc-reach,
+// Chrome 159 on an Apple M2, 2026-12-06), so the ramp reaches that far.
+const ARC_REACH = 0.485
+
 // rampMask is a page handle to cornerRampMask, so the page runs the same
 // classifier cornerRamp.test.ts checks.
 export async function compareFrames(page, reference, compared, region, excluded, highlight, rounded, rampMask) {
-  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask) => {
+  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask, arcReach) => {
     const decode = async (data) => {
       const image = new Image()
       image.src = `data:image/png;base64,${data}`
@@ -59,7 +64,7 @@ export async function compareFrames(page, reference, compared, region, excluded,
     const selected = highlight ? await pixelsOf(highlight.selected) : null
     const unselected = highlight ? await pixelsOf(highlight.unselected) : null
     const same = (a, b, i) => a[i * 4] === b[i * 4] && a[i * 4 + 1] === b[i * 4 + 1] && a[i * 4 + 2] === b[i * 4 + 2]
-    const ramp = rampMask(rounded, { left: area.left, top: area.top, width, height }, scaleX, scaleY)
+    const ramp = rampMask(rounded, { left: area.left, top: area.top, width, height }, scaleX, scaleY, arcReach)
     const countWhere = (test) => {
       let found = 0
       for (let i = 0; i < width * height; i++) if (!skip[i] && test(i)) found++
@@ -138,5 +143,5 @@ export async function compareFrames(page, reference, compared, region, excluded,
     if (highlight) comparison.highlightPixels = highlightPixels
     if (rampPixels > 0) comparison.rampPixels = rampPixels
     return comparison
-  }, reference, compared, region, excluded, highlight, rounded, rampMask)
+  }, reference, compared, region, excluded, highlight, rounded, rampMask, ARC_REACH)
 }
