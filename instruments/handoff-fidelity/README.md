@@ -65,7 +65,9 @@ only during a drag, are not covered.
   failing handoff. The faults are `focus-twin` (no `[data-focus-visible]`
   twin; the /gpu lifting copy under snapDOM), `half-pixel` (the scene copy drawn half a pixel low; both
   engines), `selection-hold` (the selection dropped at the handoff;
-  html-in-canvas, page to scene), `selection-clear` (a snapDOM capture
+  html-in-canvas, page to scene), `selection-landing` (the selection kept
+  through the lift and dropped when the content moves back to the page;
+  html-in-canvas, scene to page), `selection-clear` (a snapDOM capture
   clears the selection; snapDOM, both directions), `corner-shade` (the
   scene's corner ramp two levels darker) and `interior-shade` (the scene's
   fully covered pixels one level darker). Run the last two on the `rounded`

@@ -11,7 +11,10 @@
 // reads the live node's computed style, so both keep the ring without the
 // twin. selection-hold reaches html-in-canvas only, since snapDOM moves no
 // node. It fails page to scene; back on the page, both frames lack the
-// selection. selection-clear is its snapDOM peer. The copy never draws the
+// selection. selection-landing keeps the selection through the lift and drops
+// it only when the content moves back to the page, so it fails scene to page
+// alone: the scene frame draws the live node's highlight and the landed page
+// shows none. selection-clear is its snapDOM peer. The copy never draws the
 // highlight (decisions.md #91), so the gate requires the page to show the
 // selection before the lift and after the landing.
 //
@@ -40,6 +43,12 @@ export const faults = {
     engines: ['native'],
     trips: [['selection', 'page-to-scene']],
     about: 'a move no longer puts the document selection back',
+  },
+  'selection-landing': {
+    entries: ['gpu', 'root'],
+    engines: ['native'],
+    trips: [['selection', 'scene-to-page']],
+    about: 'the move back to the page no longer keeps the document selection',
   },
   'corner-shade': {
     entries: ['gpu', 'root'],
@@ -125,6 +134,26 @@ export const sourcePatches = [
       marker: 'if (held) held[0].ownerDocument?.getSelection()?.setBaseAndExtent(...held);',
       replacement: 'void held;',
       when: context => context.fault === 'selection-hold',
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/gpu/surfaceDomHold.ts',
+    served: true,
+    edits: [{
+      marker: 'releaseMotion(state.heldMotion);',
+      replacement: 'liveNode.ownerDocument.getSelection()?.removeAllRanges(); releaseMotion(state.heldMotion);',
+      when: context => context.fault === 'selection-landing',
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/primitives/Surface.tsx',
+    served: true,
+    edits: [{
+      marker: 'if (liveRoot && liveRoot.parentElement !== holder && (holder.isConnected || liveRoot.isConnected)) moveRetained(liveRoot, holder);',
+      replacement: 'if (liveRoot && liveRoot.parentElement !== holder && (holder.isConnected || liveRoot.isConnected)) { moveRetained(liveRoot, holder); liveRoot.ownerDocument.getSelection()?.removeAllRanges(); }',
+      when: context => context.fault === 'selection-landing',
     }],
   },
   {
