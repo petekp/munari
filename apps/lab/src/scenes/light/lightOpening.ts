@@ -4,7 +4,8 @@
 import {useCallback, useEffect, useState} from 'react'
 
 // Decision #57: a failure limit; a valid frame releases immediately. Counted
-// in the enclosing <Loading>'s frame time, so a hidden page adds none.
+// in the enclosing <Loading>'s frame time or visible real time, so a hidden
+// page adds none.
 const GRAPHICS_DEADLINE_MS = 4000
 type Phase = 'fonts' | 'graphics' | 'enhanced' | 'native'
 

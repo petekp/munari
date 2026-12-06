@@ -228,7 +228,7 @@ function Model({ ready }: { ready: boolean }) {
 </Loading>
 ```
 
-Time never finishes a load. Past `late.afterMs` the boundary calls `onLate`
+Time never finishes a load. Past `late.afterMs` of visible time the boundary calls `onLate`
 once and keeps waiting. `useLoadingStatus()` reads the nearest boundary's
 entries, and `<LoadingPending label="…" />` holds it while mounted, for a
 Suspense fallback. A `Surface` with `loading="lazy"` prepares its scene

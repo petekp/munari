@@ -23,6 +23,7 @@ afterEach(() => {
   root = null
   frames.clear()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 function runFrames(count: number, step = 16) {
@@ -64,13 +65,20 @@ it('loads after a wait clears and two checks agree, and reports it once', () => 
   expect(loaded.mock.calls[0]?.[0].entries).toEqual([{ kind: 'wait', label: 'data', status: 'done' }])
 })
 
+function setVisibility(state: 'visible' | 'hidden') {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
 it('sends one late notice from frame time and keeps waiting', () => {
   const loaded = vi.fn()
   const late = vi.fn()
   render(h(Loading, { onLoaded: loaded, late: { afterMs: 100, onLate: late } }, h(Wait, { label: 'data', state: false })))
   runFrames(4, 16)
   expect(late).not.toHaveBeenCalled()
+  setVisibility('hidden')
   runFrames(1, 5000)
+  setVisibility('visible')
   runFrames(1, 16)
   expect(late).not.toHaveBeenCalled()
   runFrames(1, 16)
@@ -81,6 +89,30 @@ it('sends one late notice from frame time and keeps waiting', () => {
   render(h(Loading, { onLoaded: loaded, late: { afterMs: 100, onLate: late } }, h(Wait, { label: 'data', state: true })))
   runFrames(3)
   expect(loaded).toHaveBeenCalledTimes(1)
+})
+
+it('sends the late notice at its stated time in real time when frames run slowly', () => {
+  const late = vi.fn<(report: LoadingReport) => void>()
+  render(h(Loading, { late: { afterMs: 4000, onLate: late } }, h(Wait, { label: 'data', state: false })))
+  runFrames(7, 500)
+  expect(late).not.toHaveBeenCalled()
+  runFrames(2, 500)
+  expect(late).toHaveBeenCalledTimes(1)
+  expect(late.mock.calls[0]?.[0].visibleMs).toBeGreaterThanOrEqual(4000)
+  expect(late.mock.calls[0]?.[0].visibleMs).toBeLessThan(5000)
+})
+
+it('does not count a hidden interval toward the late notice', () => {
+  const late = vi.fn()
+  render(h(Loading, { late: { afterMs: 4000, onLate: late } }, h(Wait, { label: 'data', state: false })))
+  runFrames(3, 500)
+  setVisibility('hidden')
+  runFrames(1, 60_000)
+  setVisibility('visible')
+  runFrames(2, 500)
+  expect(late).not.toHaveBeenCalled()
+  runFrames(4, 500)
+  expect(late).toHaveBeenCalledTimes(1)
 })
 
 it('holds on an error until the wait changes', () => {
