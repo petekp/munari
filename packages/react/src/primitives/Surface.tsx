@@ -38,7 +38,7 @@ import { watchSurfacePlacement } from './surface/surfacePlacement'
 import { claimSourcePointer, releaseSourcePointer } from './surface/surfacePointerOwnership'
 import { registerHostSpace, hostSpace, boxInHostSpace, hostSpaceScale, HOST_SPACE_MARKER_STYLE } from './surface/surfaceHostSpace'
 import { createSurfacePageClip } from './surface/surfacePageClip'
-import { rideBox } from './surface/surfaceRideBox'
+import { rideTransform } from './surface/surfaceRideBox'
 import { moveRetained } from './retainedMove'
 import { applyCopyScrolls } from './elementCapture'
 import { placeholderCopy, prepareLiveCapture, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
@@ -145,7 +145,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       const space=hostSpace(sourceHost)
       const slot=space&&boxInHostSpace(pageContent() ?? holder, space)
       if(!space||!slot){parkWarmRig();return}
-      const [w, h] = runtime.size()
+      const [w, h] = runtime.source.size()
       // The block's own px magnified onto the screen. A turned block changes
       // where its content is drawn, never how big — so the texture is asked
       // for a size along the block's axes, and the host is stood on a box
@@ -153,9 +153,9 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       const [spaceX,spaceY]=hostSpaceScale(space)
       const mx=slot.width*spaceX/w,my=slot.height*spaceY/h,dpr=readSurfaceDevicePixelRatio()
       if(resolution===undefined||resolution==='auto')runtime.proposeRaster(pageDensityKey,[clampScale(dpr*mx,w,1),clampScale(dpr*my,1,h)])
-      const ride=rideBox({space,slot,size:[w,h],density:runtime.source.rasterScale(),texels:[runtime.source.canvas.width,runtime.source.canvas.height],dpr,view:[innerWidth,innerHeight]})
+      const ride=rideTransform({space,slot,size:[w,h],density:runtime.source.rasterScale(),texels:[runtime.source.canvas.width,runtime.source.canvas.height],dpr,view:[innerWidth,innerHeight]})
       claimSourcePointer(sourceHost, warmOwner, parkWarmRig)
-      warmRig.current?.ride(nativeRideStyle(`matrix(${ride.width / w},0,0,${ride.height / h},${ride.left},${ride.top})`, zIndexAbove(holder)))
+      warmRig.current?.ride(nativeRideStyle(ride, zIndexAbove(holder)))
       // The host shows its own pixels only while it rides: the captured
       // bitmap carries native selection and caret, which an inert DOM clone
       // cannot. Which property hides a host without killing its capture is
