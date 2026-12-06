@@ -54,9 +54,7 @@ the page presentation.
 | C. The app decides | The library lifts whenever ready. The app uses loading-spec's `late` notice to choose another path, as Light does | App code where it matters |
 
 Recommendation A with C. It keeps loading-spec's rule that time is only a
-notice. The notice counts visible real time as well as clamped frame time: at
-2 frames per second the clamp stretched the postcard lamp's 4 s deadline to
-70-94 s (hosted CI runner, 2026-12-05). The fixes in the [README](README.md#what-munari-does-by-default)
+notice. The fixes in the [README](README.md#what-munari-does-by-default)
 should shorten the wait. By how much is unmeasured, and one machine
 cannot show how often a scene is late for real visitors.
 
