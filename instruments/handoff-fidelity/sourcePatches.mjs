@@ -26,6 +26,10 @@
 // the encoded color the canvas receives.
 // They reach every recording, but on the fixture only the rounded layout has
 // a corner ramp, so run them with HANDOFF_FIDELITY_ONLY on that layout.
+// caret-shade bounds the one shade accepted on content painted after a
+// focused field (decisions.md #93): it darkens the fully covered pixels by
+// two levels, and must fail there. interior-shade, at one level, must fail
+// the focus step outside that content.
 
 export const faults = {
   'focus-twin': {
@@ -66,6 +70,13 @@ export const faults = {
     acts: 'interior',
     about: 'the scene copy draws its fully covered pixels one level darker',
   },
+  'caret-shade': {
+    entries: ['gpu', 'root'],
+    engines: ['native', 'snapdom'],
+    trips: [['focus', 'page-to-scene'], ['focus', 'scene-to-page']],
+    acts: 'caret',
+    about: 'the scene copy draws its fully covered pixels two levels darker, past the shade accepted after a focused field',
+  },
   'selection-clear': {
     entries: ['gpu', 'root'],
     engines: ['snapdom'],
@@ -75,7 +86,7 @@ export const faults = {
 }
 
 // The levels each shade fault takes off the scene's encoded color.
-const shadeOf = { 'corner-shade': 2, 'interior-shade': 1 }
+const shadeOf = { 'corner-shade': 2, 'interior-shade': 1, 'caret-shade': 2 }
 
 export const sourcePatches = [
   {

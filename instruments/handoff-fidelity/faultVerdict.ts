@@ -5,9 +5,11 @@
 // passed in a clean report of the same recording. A handoff that already fails
 // without the fault fails with it too, so its failure under the fault proves
 // nothing. A fault that acts on the corner ramp (`acts`) is caught only by
-// failing pixels on the ramp, in the worst frame. One that acts off the ramp
-// is caught by failing pixels anywhere else, including outside the Surface,
-// so only the clean pass of the same handoff rules out an unrelated cause.
+// failing pixels on the ramp, in the worst frame, and one that acts after a
+// focused field only by failing pixels on the content painted after it. One
+// that acts off the ramp is caught by failing pixels off the ramp and off the
+// content after a focused field, including outside the Surface, so only the
+// clean pass of the same handoff rules out an unrelated cause.
 //
 // run.mjs records and writes the reports; this module only reads them.
 
@@ -17,8 +19,8 @@ export interface FaultDefinition {
   readonly entries: readonly string[]
   readonly engines: readonly string[]
   readonly trips: readonly (readonly [step: string, direction: string])[]
-  /** Where the fault changes pixels: on the corner ramp, or off it. */
-  readonly acts?: 'ramp' | 'interior'
+  /** Where the fault changes pixels: on the corner ramp, off it, or on content painted after a focused field. */
+  readonly acts?: 'ramp' | 'interior' | 'caret'
 }
 
 export interface FaultVerdict {
@@ -39,7 +41,8 @@ function failsWhereFaultActs(handoff: ReportHandoff, acts: FaultDefinition['acts
   if (handoffPassed(handoff)) return false
   const onRamp = handoff.worst.onRamp ?? 0
   if (acts === 'ramp') return onRamp > 0
-  if (acts === 'interior') return handoff.worst.pixels - onRamp > 0
+  if (acts === 'interior') return handoff.worst.pixels - onRamp - (handoff.worst.afterField ?? 0) > 0
+  if (acts === 'caret') return (handoff.worst.afterField ?? 0) > 0
   return true
 }
 

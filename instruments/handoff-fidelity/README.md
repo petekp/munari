@@ -39,6 +39,15 @@ not from the frames, widened by Chrome's measured antialiasing reach.
 two there fails, and so does a delta of one anywhere else. The report counts
 the excepted pixels.
 
+While a text field has focus, a pixel of content painted after it may also
+differ by one level (decisions.md #93). Chrome moves that content into the
+caret's overlap layer, which the copy does not have (platform.md #42). The
+gate takes it from the page at each hold change (`pageInk.ts`): the
+field's focus ring and the ink box of every element after the field in tree
+order inside its nearest stacking context. The field's own interior keeps zero
+tolerance. A delta of two there fails, and so does a delta of one anywhere
+else. The report counts the excepted pixels.
+
 On snapDOM, the selection step excepts the highlight a snapDOM copy does not
 draw (decisions.md #91). On the highlight's pixels, a lift may show the page
 without the selection, and a landing must show the page with it. Text that
@@ -75,7 +84,8 @@ only during a drag, are not covered.
   clears the selection; snapDOM, both directions), `corner-shade` (the
   scene's partly covered pixels two levels darker) and `interior-shade` (the scene's
   fully covered pixels one level darker). Run the last two on the `rounded`
-  layout. While no rounded recording passes clean on every step, the run
+  layout. `caret-shade` (the scene's fully covered pixels two levels darker)
+  must fail the focus step on content painted after the field. While no rounded recording passes clean on every step, the run
   cannot report them caught; read report.json instead, where each handoff
   that passed clean must fail under the fault.
 - `HANDOFF_FIDELITY_CLEAN=<report.json>` is required with a fault: the report

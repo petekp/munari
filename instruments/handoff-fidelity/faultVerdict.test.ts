@@ -44,6 +44,17 @@ describe('judgeFault', () => {
     expect(judgeFault({ ...definition, acts: 'interior' }, report('interior-shade', [onRamp('a', 2, 2)]), report(null, [onRamp('a', 0, 0)])).missed).toEqual(['a selection page-to-scene'])
   })
 
+  it('counts a caret fault caught only by failing pixels after the focused field', () => {
+    const afterField = (name: string, pixels: number, after: number): ReportRow => ({
+      ...row(name, [pixels]),
+      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, afterField: after } }],
+    })
+    const clean = report(null, [afterField('a', 0, 0), afterField('b', 0, 0)])
+    const faulted = report('caret-shade', [afterField('a', 4, 0), afterField('b', 4, 3)])
+    expect(judgeFault({ ...definition, acts: 'caret' }, faulted, clean).missed).toEqual(['a selection page-to-scene'])
+    expect(judgeFault({ ...definition, acts: 'interior' }, report('interior-shade', [afterField('a', 3, 3)]), report(null, [afterField('a', 0, 0)])).missed).toEqual(['a selection page-to-scene'])
+  })
+
   it('refuses a clean report recorded under a fault', () => {
     expect(() => judgeFault(definition, report('selection-hold', [row('a', [5])]), report('half-pixel', [row('a', [0])]))).toThrow(/under fault half-pixel/)
   })

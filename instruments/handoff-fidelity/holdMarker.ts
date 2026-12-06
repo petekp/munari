@@ -26,7 +26,12 @@
 // in `include` joins the region, so a holder whose height is wrong at a
 // handoff shows as the content below it moving.
 //
-// installHoldMarker runs in the page: it is serialized and reads no module scope.
+// While a text field has focus, each change also records the boxes Chrome's
+// caret overlap layer can cover (pageInk.ts, decisions.md #93).
+//
+// installHoldMarker runs in the page: it is serialized and reads no module
+// scope. The ink measurements it shares with the caret boxes come from the
+// page global installPageInk sets, which must run first.
 
 import type { RoundedBox } from './cornerRamp.ts'
 
@@ -38,6 +43,7 @@ export interface HoldChange {
   readonly region: HoldRect | null
   readonly excluded: readonly HoldRect[]
   readonly rounded: readonly RoundedBox[]
+  readonly afterCaret: readonly HoldRect[]
 }
 
 export interface HoldMarkerScope {
@@ -67,6 +73,9 @@ export interface HoldMarkerOptions {
 
 export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarkerOptions): HoldMarkerScope {
   if (Object.hasOwn(window, '__handoffHoldMarker')) throw new Error('A hold marker already owns this page')
+  const pageInk = window.__handoffPageInk
+  if (!pageInk) throw new Error('installPageInk must run in the page before the hold marker')
+  const { px, inkReach } = pageInk
   const cell = 4
   const left = 2
   const top = 18
@@ -107,18 +116,6 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
   const count = () => holders().filter(isHeld).length
 
   const lastRegion = new WeakMap<HTMLElement, HoldRect>()
-  const px = (value: string) => Number.parseFloat(value) || 0
-  const shadowReach = (shadow: string) => {
-    if (shadow === 'none') return 0
-    let reach = 0
-    for (const layer of shadow.split(/,(?![^(]*\))/)) {
-      if (/\binset\b/.test(layer)) continue
-      const lengths = layer.replace(/rgba?\([^)]*\)|#[0-9a-f]+|[a-z-]+\([^)]*\)/gi, '').match(/-?[\d.]+px/g)?.map(px) ?? []
-      const [x = 0, y = 0, blur = 0, spread = 0] = lengths
-      reach = Math.max(reach, Math.max(Math.abs(x), Math.abs(y)) + blur + Math.max(spread, 0))
-    }
-    return reach
-  }
   const union = (a: HoldRect | null, b: HoldRect) => a
     ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) }
     : b
@@ -127,9 +124,7 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     for (const element of [holder, ...holder.querySelectorAll('*')]) {
       const rect = element.getBoundingClientRect()
       if (rect.width === 0 && rect.height === 0) continue
-      const style = getComputedStyle(element)
-      const outline = style.outlineStyle === 'none' ? 0 : Math.max(px(style.outlineWidth) + px(style.outlineOffset), 0)
-      const reach = Math.max(outline, shadowReach(style.boxShadow))
+      const reach = inkReach(element)
       box = union(box, { left: rect.left - reach, top: rect.top - reach, right: rect.right + reach, bottom: rect.bottom + reach })
     }
     return box
@@ -248,6 +243,10 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
   }
   const rounded = () => holders().flatMap(holderEdges)
 
+  const isInHolder = (field: Element) => holders().some((holder) => holder.contains(field))
+  const afterCaret = () => pageInk.afterCaret(isInHolder)
+  const onFocus = () => void afterCaret()
+
   // The gate's own strips change at every handoff by design.
   const ownStrips = ['[data-screencast-clock]', '[data-handoff-hold-marker]']
   const excluded = () => [...exclude, ...ownStrips].flatMap(selector => [...document.querySelectorAll(selector)].map(element => {
@@ -283,10 +282,11 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     if (held === shown) return
     if (shown !== -1) {
       if (freezeFrames > 0) freeze()
-      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded() })
+      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded(), afterCaret: afterCaret() })
     } else {
       region()
       rounded()
+      afterCaret()
     }
     shown = held
     const sequence = changes.length % 16
@@ -323,6 +323,7 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     dispose() {
       observer.disconnect()
       resized.disconnect()
+      document.removeEventListener('focusin', onFocus)
       thaw++
       frozenAt = null
       Reflect.deleteProperty(performance, 'now')
@@ -332,6 +333,7 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     },
   }
   document.body.append(strip)
+  document.addEventListener('focusin', onFocus)
   paint()
   observer.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['style', 'inert', 'aria-hidden'], childList: true })
   Object.defineProperty(window, '__handoffHoldMarker', { value: scope, configurable: true })

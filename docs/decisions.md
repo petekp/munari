@@ -114,3 +114,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="90"></a>[#90](decisions/chrome.md#90) | A Surface root paints only inside its border box |
 | <a id="91"></a>[#91](decisions/fidelity.md#91) | A snapDOM copy draws no selection highlight |
 | <a id="92"></a>[#92](decisions/fidelity.md#92) | gate:handoff-fidelity accepts one shade on a rounded edge's antialiasing |
+| <a id="93"></a>[#93](decisions/fidelity.md#93) | gate:handoff-fidelity accepts one shade on content Chrome moves into a focused field's caret layer |

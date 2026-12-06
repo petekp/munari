@@ -4,10 +4,12 @@
 //
 // The law: any differing pixel counts, at any channel delta. The excluded
 // rectangles and the snapDOM selection highlight are the only pixels it skips,
-// and a delta of one on a pixel of a rounded edge's antialiasing ramp the only
-// delta it accepts (decisions.md #92). Each skipped pixel is named by the case
-// or a decision entry, and the ramp comes from the page's measured geometry
-// (cornerRamp.ts), never from where the frames differ.
+// and a delta of one is accepted only on a pixel of a rounded edge's
+// antialiasing ramp (decisions.md #92) or of content painted after a focused
+// text field (decisions.md #93). Each skipped pixel is named by the case or a
+// decision entry, and the ramp and the content after the field come from the
+// page's measured geometry (cornerRamp.ts, pageInk.ts), never from where
+// the frames differ.
 
 // With highlight, the highlight's pixels are those where the page with the
 // selection differs from the page without it (decisions.md #91). There a lift
@@ -23,8 +25,8 @@ const ARC_REACH = 0.485
 
 // rampMask is a page handle to cornerRampMask, so the page runs the same
 // classifier cornerRamp.test.ts checks.
-export async function compareFrames(page, reference, compared, region, excluded, highlight, rounded, rampMask) {
-  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask, arcReach) => {
+export async function compareFrames(page, reference, compared, region, excluded, highlight, rounded, rampMask, afterCaret) {
+  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask, arcReach, afterCaret) => {
     const decode = async (data) => {
       const image = new Image()
       image.src = `data:image/png;base64,${data}`
@@ -50,11 +52,16 @@ export async function compareFrames(page, reference, compared, region, excluded,
     const width = area.right - area.left
     const height = area.bottom - area.top
     if (width <= 0 || height <= 0) throw new Error(`The handoff region ${JSON.stringify(region)} is outside the viewport`)
-    const skip = new Uint8Array(width * height)
-    for (const rect of excluded.map(box)) {
-      for (let y = Math.max(rect.top, area.top); y < Math.min(rect.bottom, area.bottom); y++)
-        for (let x = Math.max(rect.left, area.left); x < Math.min(rect.right, area.right); x++) skip[(y - area.top) * width + (x - area.left)] = 1
+    const covering = (rects) => {
+      const mask = new Uint8Array(width * height)
+      for (const rect of rects.map(box)) {
+        for (let y = Math.max(rect.top, area.top); y < Math.min(rect.bottom, area.bottom); y++)
+          for (let x = Math.max(rect.left, area.left); x < Math.min(rect.right, area.right); x++) mask[(y - area.top) * width + (x - area.left)] = 1
+      }
+      return mask
     }
+    const skip = covering(excluded)
+    const caret = covering(afterCaret)
     const base = before.context.getImageData(area.left, area.top, width, height).data
     const deltaOf = (from, pixels, i) => {
       const o = i * 4
@@ -71,14 +78,18 @@ export async function compareFrames(page, reference, compared, region, excluded,
       return found
     }
     const rampPixels = countWhere((i) => ramp[i] === 1)
-    const RAMP_DELTA = 1
+    const caretPixels = countWhere((i) => caret[i] === 1)
+    const SHADE = 1
     const EXCEPTED = -1
     const RAMP_EXCEPTED = -2
+    const CARET_EXCEPTED = -3
     // The pixel's channel delta to count, 0 when it matches, EXCEPTED on the
-    // selection highlight, or RAMP_EXCEPTED for one shade on a corner ramp.
+    // selection highlight, or RAMP_EXCEPTED or CARET_EXCEPTED for one shade
+    // on a corner ramp or after a focused field.
     const judge = (pixels, i) => {
       const delta = judgeHighlight(pixels, i)
-      return delta === RAMP_DELTA && ramp[i] ? RAMP_EXCEPTED : delta
+      if (delta !== SHADE) return delta
+      return ramp[i] ? RAMP_EXCEPTED : caret[i] ? CARET_EXCEPTED : delta
     }
     const judgeHighlight = (pixels, i) => {
       const inHighlight = selected !== null && unselected !== null && !same(selected, unselected, i)
@@ -117,15 +128,23 @@ export async function compareFrames(page, reference, compared, region, excluded,
       let excepted = 0
       let rampExcepted = 0
       let onRamp = 0
+      let caretExcepted = 0
+      let afterField = 0
       for (let i = 0; i < width * height; i++) {
         const delta = skip[i] ? 0 : judge(pixels, i)
         if (delta === EXCEPTED) excepted++
         else if (delta === RAMP_EXCEPTED) rampExcepted++
+        else if (delta === CARET_EXCEPTED) caretExcepted++
         else if (delta > 0) {
           result.pixels++
           result.maxDelta = Math.max(result.maxDelta, delta)
           if (ramp[i]) onRamp++
+          if (caret[i]) afterField++
         }
+      }
+      if (caretPixels > 0) {
+        result.caretExcepted = caretExcepted
+        result.afterField = afterField
       }
       if (highlight) result.excepted = excepted
       if (rampPixels > 0) {
@@ -147,6 +166,7 @@ export async function compareFrames(page, reference, compared, region, excluded,
     const comparison = { results, evidence, area: { ...area, width, height } }
     if (highlight) comparison.highlightPixels = highlightPixels
     if (rampPixels > 0) comparison.rampPixels = rampPixels
+    if (caretPixels > 0) comparison.caretPixels = caretPixels
     return comparison
-  }, reference, compared, region, excluded, highlight, rounded, rampMask, ARC_REACH)
+  }, reference, compared, region, excluded, highlight, rounded, rampMask, ARC_REACH, afterCaret)
 }
