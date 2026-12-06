@@ -28,6 +28,9 @@ if (entry !== 'gpu' && entry !== 'root') throw new Error(`Unknown entry ${entry}
 if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const offsetTop = Number(params.get('top') ?? '0')
 const noteLineHeight = params.get('note') ?? 'normal'
+const offsetLeft = Number(params.get('left') ?? '0')
+const formRadius = params.get('radius')
+const surfaceAlpha = params.get('alpha')
 const canvasTop = Number(params.get('canvasTop') ?? '0')
 const canvasHeight = Number(params.get('canvasHeight') ?? String(Math.floor(innerHeight - canvasTop - 1)))
 const canvasId = 'handoff-fidelity'
@@ -45,6 +48,7 @@ const css = `
   .hf-form input:is(:focus-visible, [data-focus-visible]) { outline: 2px solid #000; outline-offset: 1px; }
   .hf-form button { font: inherit; padding: 4px 12px; border: 1px solid #8a8a8a; background: #f2f2f2; color: #111; border-radius: 4px; }
   .hf-form p { margin: 8px 0 0; font-size: 13px; line-height: ${noteLineHeight}; color: #444; }
+  ${formRadius ? `.hf-form { border-radius: ${formRadius}; }` : ''}
   .hf-below { width: 340px; margin: 8px 0 0; font: 13px sans-serif; color: #444; }
 `
 
@@ -55,8 +59,8 @@ function Fixture({ parts }: { parts: EntryParts }) {
   return (
     <>
       <style>{css}</style>
-      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>
-        <Surface canvasId={canvasId} inScene={inScene} onPresentationChange={presentation => presentations.push(presentation)}>
+      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft }}>
+        <Surface {...(surfaceAlpha ? { alpha: surfaceAlpha } : {})} canvasId={canvasId} inScene={inScene} onPresentationChange={presentation => presentations.push(presentation)}>
           <div className="hf-form" id="form">
             <label htmlFor="email">Email address</label>
             <input id="email" type="email" autoComplete="off" defaultValue="ada@example.com" />

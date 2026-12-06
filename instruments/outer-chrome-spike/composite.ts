@@ -167,6 +167,15 @@ function chromeExact(map: THREE.Texture, content: 'lin' | 'enc') {
   return m
 }
 
+// The at-rest plane: the padded raster as one premultiplied blend, no mask.
+function planeMaterial(map: THREE.Texture) {
+  const m = new THREE.MeshBasicNodeMaterial({ color: '#ffffff', premultipliedAlpha: true, map, transparent: true })
+  m.outputNode = premultipliedOutput(diffuseColor)
+  m.depthTest = false; m.depthWrite = false
+  return m
+}
+
+let planeMat: THREE.MeshBasicNodeMaterial
 let encMat: THREE.MeshBasicNodeMaterial, exactLin: THREE.MeshBasicNodeMaterial, exactEnc: THREE.MeshBasicNodeMaterial, linChrome: THREE.MeshBasicNodeMaterial
 let contentMesh: THREE.Mesh
 
@@ -216,17 +225,22 @@ async function setup() {
   linChrome = chromeMaterial(padTex)
   exactLin = chromeExact(padTex, 'lin')
   exactEnc = chromeExact(padTex, 'enc')
+  planeMat = planeMaterial(padTex)
   contentMesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H), contentMat)
   contentScene.add(contentMesh)
-  chromeMesh = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), linChrome)
+  chromeMesh = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), planeMat)
   chromeScene.add(chromeMesh)
+  const p0 = performance.now()
+  await renderer.compileAsync(chromeScene, camera)
+  const planeCompile = performance.now() - p0
+  chromeMesh.material = linChrome
   const c0 = performance.now()
   await renderer.compileAsync(contentScene, camera)
   const contentCompile = performance.now() - c0
   const c1 = performance.now()
   await renderer.compileAsync(chromeScene, camera)
   const chromeCompile = performance.now() - c1
-  return { pad, identity, contentCompile, chromeCompile, backend: (renderer.backend as any).isWebGPUBackend ? 'webgpu' : 'webgl' }
+  return { pad, identity, planeCompile, contentCompile, chromeCompile, backend: (renderer.backend as any).isWebGPUBackend ? 'webgpu' : 'webgl' }
 }
 
 let contentMat: THREE.MeshBasicNodeMaterial
@@ -238,6 +252,12 @@ const VARIANTS: Record<string, [string, boolean, string | null, 'after' | 'befor
   exactBlend: ['enc', false, 'exactEnc', 'after'], exactLibBlend: ['lin', false, 'exactLin', 'after'], libBlend: ['lin', false, null, 'after'],
 }
 function draw(variant: string) {
+  if (variant === 'plane') {
+    chromeMesh.material = planeMat
+    renderer.clear()
+    renderer.render(chromeScene, camera)
+    return
+  }
   const raw = variant.startsWith('raw')
   radii.value.setScalar(raw ? 0 : spec.radius)
   if (raw) variant = variant === 'rawEnc' ? 'encNone' : 'noA2C'
@@ -289,8 +309,12 @@ async function timing() {
     origin: () => { copy(paddedCanvas, tBox, px(W), px(H), [px(pad), px(pad)]); copy(paddedCanvas, tPad, px(PW), px(PH)) },
     blit: () => { sctx.clearRect(0, 0, scratch.width, scratch.height); sctx.drawImage(paddedCanvas, px(pad), px(pad), px(W), px(H), 0, 0, px(W), px(H)); copy(scratch, tBox, px(W), px(H)); copy(paddedCanvas, tPad, px(PW), px(PH)) },
   })
-  const frame = await paired({ none: () => draw('none'), after: () => draw('after') })
-  return { split, frame }
+  const frame = await paired({ none: () => draw('none'), plane: () => draw('plane'), exactLib: () => draw('exactLib') })
+  const upload = await paired({
+    today: () => copy(unpaddedCanvas, tBox, px(W), px(H)),
+    padOnly: () => copy(paddedCanvas, tPad, px(PW), px(PH)),
+  })
+  return { split, frame, upload }
 }
 
 // Paired capture cost, padded against unpadded, on two twin cards.

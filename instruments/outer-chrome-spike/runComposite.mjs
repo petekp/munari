@@ -71,16 +71,22 @@ try {
         const shot = (n) => page.screenshot({ encoding: 'base64' }).then((b) => { writeFileSync(path.join(out, `${dpr}-${engine}-${name}-${n}.png`), Buffer.from(b, 'base64')); return b })
         const before = await shot('page')
         const setup = await page.evaluate(() => window.spike.setup())
-        const row = { dpr, engine, name, pad: setup.pad, backend: setup.backend, identity: setup.identity, compileMs: { content: +setup.contentCompile.toFixed(1), chrome: +setup.chromeCompile.toFixed(1) } }
+        const row = { dpr, engine, name, pad: setup.pad, backend: setup.backend, identity: setup.identity, compileMs: { plane: +setup.planeCompile.toFixed(1), content: +setup.contentCompile.toFixed(1), chrome: +setup.chromeCompile.toFixed(1) } }
+        const shots = {}
         for (const variant of (process.env.SPIKE_VARIANTS ?? 'none,noA2C,after,before,encNone,exact,exactA2C,exactLib,exactLibNoA2C').split(',')) {
           await page.evaluate((v) => window.spike.draw(v), variant)
           await sleep(250)
-          row[variant] = await compare(before, await shot(variant), { dpr, box, pad, outer })
+          shots[variant] = await shot(variant)
+          row[variant] = await compare(before, shots[variant], { dpr, box, pad, outer })
+        }
+        if (shots.plane) {
+          row.switch = {}
+          for (const moving of Object.keys(shots).filter((k) => k !== 'plane')) row.switch[moving] = await compare(shots.plane, shots[moving], { dpr, box, pad, outer })
         }
         row.errors = errors
         rows.push(row)
         const f = (r) => `box ${r.box}/Δ${r.boxMax} apron ${r.apron}/Δ${r.apronMax} beyond ${r.beyond}`
-        console.log(`dpr ${dpr} ${engine.padEnd(7)} ${name.padEnd(21)} pad ${setup.pad} id[int ${setup.identity.interior} edge ${setup.identity.edge} Δ${setup.identity.maxDelta}] ${Object.keys(row).filter((k) => row[k] && row[k].box !== undefined).map((k) => `${k}[${f(row[k])}]`).join(' ')} compile c${row.compileMs.content}/ch${row.compileMs.chrome}${errors.length ? ' ERR ' + errors.join(' | ').slice(0, 300) : ''}`)
+        console.log(`dpr ${dpr} ${engine.padEnd(7)} ${name.padEnd(21)} pad ${setup.pad} id[int ${setup.identity.interior} edge ${setup.identity.edge} Δ${setup.identity.maxDelta}] ${Object.keys(row).filter((k) => row[k] && row[k].box !== undefined).map((k) => `${k}[${f(row[k])}]`).join(' ')} ${row.switch ? 'SWITCH ' + Object.entries(row.switch).map(([k, r]) => `${k}[${f(r)}]`).join(' ') + ' ' : ''}compile p${row.compileMs.plane}/c${row.compileMs.content}/ch${row.compileMs.chrome}${errors.length ? ' ERR ' + errors.join(' | ').slice(0, 300) : ''}`)
       } catch (error) {
         console.log(`dpr ${dpr} ${engine} ${name} FAILED ${error.message}`)
         rows.push({ dpr, engine, name, error: String(error), errors })
@@ -97,7 +103,7 @@ try {
         const t = await page.evaluate(() => window.spike.timing())
         const c = await page.evaluate(() => window.spike.captureCost())
         rows.push({ dpr, engine, timing: t, capture: c })
-        console.log(`TIMING dpr ${dpr} ${engine} 800x513 shadow-24: split ${JSON.stringify(t.split)} frame ${JSON.stringify(t.frame)} capture ${JSON.stringify(c)}`)
+        console.log(`TIMING dpr ${dpr} ${engine} 800x513 shadow-24: split ${JSON.stringify(t.split)} upload ${JSON.stringify(t.upload)} frame ${JSON.stringify(t.frame)} capture ${JSON.stringify(c)}`)
       } catch (error) {
         console.log(`TIMING dpr ${dpr} ${engine} FAILED ${error.message}`)
       } finally {

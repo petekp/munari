@@ -94,6 +94,10 @@ const fixtureLayouts = [
   { name: 'offset-half', query: { top: '0.5', note: '18.5px' } },
   { name: 'canvas-between-pixels', query: { canvasTop: '0.5' } },
   { name: 'canvas-fractional-height', query: { canvasHeight: '461.7' } },
+  { name: 'odd-corners', query: { left: '1', top: '1' } },
+  { name: 'odd-corners-half', query: { left: '0.5', top: '0.5' } },
+  { name: 'round', query: { radius: '12px' } },
+  { name: 'round-source', query: { radius: '12px', alpha: 'source' } },
 ]
 
 export function fixtureCases() {
