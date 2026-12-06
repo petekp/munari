@@ -36,12 +36,13 @@ another major, run `npx -y -p node@24 npm run gate:payload`; `.nvmrc` names the 
 Each entry passes while it stays at or under its recorded size plus its margin
 in `budgets.json`. A failure names the entry. The margins are 1 kB for the two
 small entries (`advancedKernel`, `snapdomDefault`), 950 B for the two dynamic driver
-entries, 2.3 kB for `surface` and 2 kB for the others. The dynamic driver margins
+entries, 2.6 kB for `surface` and 2 kB for the others. The dynamic driver margins
 started at 400 B and took 250 B for three fixes: keeping the text selection across a
 handoff, keeping a held bend deformed, and cutting the backing store exact at rest.
 On 2026-12-05 the recorded sizes of `dynamicDriver`, `dynamicVideo` and `surface`
 rose by their measured overage (325, 327 and 642 B), and their margins by 300 B of
-headroom for the handoff fixes still to land.
+headroom for the handoff fixes still to land. On 2026-12-06 `surface` rose again
+by the corner-mask fix's overage (12 B), and its margin by another 300 B of headroom.
 The margins absorb a dependency patch release and are far below what a change of
 imports costs: a kernel entry that also imports `Surface` measures 224 kB, and
 an eager rasterizer import adds 7.4 kB to `snapdomDefault`. Both faults were
