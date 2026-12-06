@@ -286,7 +286,6 @@ export function CrystalApp() {
           <SceneSurface.Mesh
             surface={page}
             placement="manual"
-            alpha="source"
             frustumCulled={false}
             raycast={raycast}
             geometry={<planeGeometry args={[box.w, box.h]} />}

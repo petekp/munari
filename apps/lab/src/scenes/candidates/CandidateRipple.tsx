@@ -275,7 +275,6 @@ export function RippleTarget({ name, content }: { name: string; content: React.R
             <Surface.Mesh
               key={runId.current}
               placement="manual"
-              alpha="source"
               frustumCulled={false}
               position={[box.x, box.y, 0]}
               pointerEvents="content"

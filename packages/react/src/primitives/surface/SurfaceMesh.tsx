@@ -50,7 +50,6 @@ import {
   type PointerRouteRequest,
   rectIsMeasurable,
   releasedSample,
-  resolveRadii,
   selectLodTier,
   silenceHoverMove,
   surfaceCursorAt,
@@ -62,7 +61,6 @@ import {
   type SurfacePartId,
 } from '@munari/core'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
-import { uniform } from 'three/tsl'
 import { FocusGroupContext } from '../focusContext'
 import { SurfaceAnchorContext, useSurfaceAnchorScope } from './surfaceAnchorScope'
 import { createSurfaceRasterAlignment, drawViewport } from './surfaceRasterAlignment'
@@ -83,7 +81,7 @@ import {
 } from './surfaceContext'
 import { configureSurfaceMaterial } from './surfaceMaterials'
 import { beginSurfacePass, drawnByOverride, type SurfaceObservedPass } from './surfacePass'
-import { useDefaultSurfaceMaterial, useHeldCompile } from './surfaceMeshMaterial'
+import { useDefaultSurfaceMaterial, useHeldCompile, useSurfaceMeshRadius } from './surfaceMeshMaterial'
 import { meshOutOfView } from './surfaceCulling'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import {
@@ -166,7 +164,10 @@ interface SurfaceMeshBaseProps
   children?: React.ReactNode
   resolution?: SurfaceResolution
   radius?: SurfaceRadius
-  /** `'opaque'` is a solid slab; `'source'` honors the capture's alpha. */
+  /**
+   * `'source'` (default) blends the capture's own alpha. `'opaque'` draws a
+   * solid slab that writes depth.
+   */
   alpha?: 'opaque' | 'source'
   pointerEvents?: SurfacePointerEvents
   /**
@@ -271,7 +272,7 @@ export function SurfacePresenter({
   children,
   resolution = 'auto',
   radius = 'auto',
-  alpha = 'opaque',
+  alpha = 'source',
   presentation = 'auto',
   pointerEvents = 'geometry',
   pointerRoute = 'auto',
@@ -394,11 +395,6 @@ export function SurfacePresenter({
   const widthRef = useLatest(width)
   const heightRef = useLatest(height)
   const authoredRaycastRef = useLatest(authoredRaycast)
-  const radiiRef = useRef<[number, number, number, number]>([0, 0, 0, 0])
-  const radiusUniforms = useRef({
-    radii: uniform(new THREE.Vector4(0, 0, 0, 0)),
-    size: uniform(new THREE.Vector2(width, height)),
-  })
   // Callbacks a slotted material runs before each draw (`beforeDraw`).
   const beforeDraws = useRef(new Set<() => void>())
 
@@ -484,34 +480,7 @@ export function SurfacePresenter({
   // Surface's last pixels in the buffer, to be exposed later as a duplicate.
   useEffect(() => () => invalidate(), [invalidate])
 
-  // Authored radii apply immediately; `'auto'` wears whatever the element's
-  // own computed `border-radius` measured. The radius cannot come from
-  // texture alpha: the authoring contract puts the app background on the
-  // content root, so the region outside a rounded corner is opaquely
-  // PAINTED — measured at 255,255,255,255 under a 14px-radius card.
-  useEffect(() => {
-    radiusUniforms.current.size.value.set(width, height)
-    const corners = Array.isArray(radius) ? radius : [radius, radius, radius, radius]
-    // SAFETY: four corners either way — the authored tuple, or one number
-    // written to all four — so the map yields exactly four strings. `map`
-    // is what cannot carry that length across.
-    const lengths = corners.map((r) => `${r}px`) as [string, string, string, string]
-    const next: [number, number, number, number] =
-      radius === 'auto' ? (chromeRadii ?? [0, 0, 0, 0]) : resolveRadii(lengths, width, height)
-    radiiRef.current = next
-    radiusUniforms.current.radii.value.set(next[0], next[1], next[2], next[3])
-    const mat = materialRef.current
-    if (mat) {
-      // MSAA dithers the analytic edge smooth where plain discard would
-      // alias it. Transparent surfaces get the same mask through ordinary
-      // alpha blending instead.
-      const wantA2C = !mat.transparent && next.some((r) => r > 0)
-      if (mat.alphaToCoverage !== wantA2C) {
-        mat.alphaToCoverage = wantA2C
-        mat.needsUpdate = true
-      }
-    }
-  }, [radius, width, height, chromeRadii])
+  const { radii: radiiRef, uniforms: radiusUniforms } = useSurfaceMeshRadius(radius, width, height, chromeRadii, materialRef)
 
   // Installed unconditionally and reading refs, never swapped for
   // `undefined`: r3f assigns props onto the instance, and handing back
@@ -529,7 +498,7 @@ export function SurfacePresenter({
         size: () => [widthRef.current, heightRef.current],
       }),
     // Stable identities — this memo never re-runs.
-    [storeRef, pointerEventsRef, widthRef, heightRef, authoredRaycastRef, routeCtl],
+    [storeRef, pointerEventsRef, widthRef, heightRef, authoredRaycastRef, routeCtl, radiiRef],
   )
 
   const elementRef = useRef<HTMLElement | null>(null)
@@ -978,7 +947,7 @@ export function SurfacePresenter({
     }
   }, [runtime, store, presenterKey, presenterHost, anchors, presentation, additionalParts, partId])
 
-  const defaultMaterial = useDefaultSurfaceMaterial(radiusUniforms.current)
+  const defaultMaterial = useDefaultSurfaceMaterial(radiusUniforms, texture, alpha)
 
   const uvOf = (e: ThreeEvent<PointerEvent>) => {
     if (!e.uv) return null
@@ -1148,14 +1117,6 @@ export function SurfacePresenter({
   useEffect(() => {
     if (texture && materialRef.current) materialRef.current.needsUpdate = true
   }, [texture])
-  useLayoutEffect(() => {
-    if (texture) defaultMaterial.map = texture
-    if (defaultMaterial.transparent !== (alpha === 'source')) {
-      defaultMaterial.transparent = alpha === 'source'
-      defaultMaterial.needsUpdate = true
-    }
-  }, [defaultMaterial, texture, alpha])
-
   const transparent = alpha === 'source'
 
   // The caller's material is handed the presenter's own uniform objects, so
@@ -1165,8 +1126,8 @@ export function SurfacePresenter({
   const finish = finishOf(part)
   const materialSlot = useMemo<SurfaceMaterialValue>(
     () => ({
-      radii: radiusUniforms.current.radii,
-      size: radiusUniforms.current.size,
+      radii: radiusUniforms.radii,
+      size: radiusUniforms.size,
       transparent,
       beforeDraw(callback) {
         beforeDraws.current.add(callback)
@@ -1176,7 +1137,7 @@ export function SurfacePresenter({
       facesCamera: effectivePlacement === 'match-dom',
       finish,
     }),
-    [transparent, effectivePlacement, holdCompile, finish],
+    [transparent, effectivePlacement, holdCompile, finish, radiusUniforms],
   )
   const slotMaterial = slotMaterialOf(material, finish)
 

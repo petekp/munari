@@ -140,7 +140,6 @@ function ConcertinaScenePresenter({
       <group rotation={[pitchRad, yawRad, 0]}>
         <Surface.Mesh
           placement="manual"
-          alpha="source"
           frustumCulled={false}
           geometry={<primitive object={geometry} attach="geometry" />}
           material={<ConcertinaMaterialSlot uniforms={uniforms} />}

@@ -235,6 +235,7 @@ function CmdkScenePresenter({
 
   return (
     <Surface.Mesh
+      alpha="opaque"
       placement="match-dom"
       renderOrder={2}
       material={<CmdkOpticalSlot bgCapture={bgCapture} uniforms={uniforms} />}

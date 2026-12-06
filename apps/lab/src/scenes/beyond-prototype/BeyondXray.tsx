@@ -152,6 +152,7 @@ function XrayScenePresenter({
 
   return (
     <Surface.Mesh
+      alpha="opaque"
       placement="match-dom"
       pointerRoute="relay"
       renderOrder={2}

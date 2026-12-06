@@ -629,7 +629,7 @@ function GeniePrewarm({ onReady }: { onReady: () => void }) {
   })
   useEffect(() => () => sheet.dispose(), [sheet])
   return (
-    <Surface.Prewarm alpha="source" onReady={onReady}>
+    <Surface.Prewarm onReady={onReady}>
       <mesh geometry={sheet}>
         <GenieMaterial shade={[1, 1]} />
       </mesh>
@@ -1056,7 +1056,6 @@ function Flight({
         // The page declares this window's source in its own slot; the
         // sheet is placed by the warp, not by the box the page copy is in.
         placement="manual"
-        alpha="source"
         // A sheet in flight must NOT re-raster. Two reasons, and the
         // second is the one that bites: (1) dynamic LOD reads the
         // geometry's bounding sphere, which three computes once and

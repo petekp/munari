@@ -2074,10 +2074,8 @@ function PanelStage({
             </SceneSurface.HTML>
 
             <SceneSurface.Mesh
-              name="knobs-panel-surface"
-              placement="manual"
-              position={[0, 0, FACE_Z]}
-              frustumCulled={false}
+              name="knobs-panel-surface" placement="manual" alpha="opaque"
+              position={[0, 0, FACE_Z]} frustumCulled={false}
               geometry={<planeGeometry args={[rect.w, rect.h]} />}
             >
             <PanelSourceRoot onHost={onHost} />

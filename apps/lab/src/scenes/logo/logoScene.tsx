@@ -804,7 +804,6 @@ function SceneLetter({
         part={`letter-${i}`}
         ref={meshRef}
         placement="manual"
-        alpha="source"
         pointerEvents="none"
         frustumCulled={false}
         geometry={<primitive object={geometry} attach="geometry" />}

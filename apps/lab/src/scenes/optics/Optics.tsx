@@ -277,10 +277,8 @@ function SpecimenSurface({
     <SceneSurface.Root name={block.id} finish={SPECIMEN_FINISH}>
 <SceneSurface.HTML size={[block.w, block.h]} resolution={resolution} live={block.live}>{CONTENT.get(block.id)}</SceneSurface.HTML>
       <SceneSurface.Mesh
-        placement="manual"
-        position={[cx, cy, 0]}
-        raycast={raycast}
-        geometry={<planeGeometry args={[block.w, block.h]} />}
+        placement="manual" alpha="opaque"
+        position={[cx, cy, 0]} raycast={raycast} geometry={<planeGeometry args={[block.w, block.h]} />}
       />
     </SceneSurface.Root>
   )

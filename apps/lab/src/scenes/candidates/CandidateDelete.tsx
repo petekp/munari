@@ -303,7 +303,6 @@ function DeleteRow({
           {box && (
             <Surface.Mesh
               placement="manual"
-              alpha="source"
               frustumCulled={false}
               pointerEvents="none"
               position={[box.x, box.y, 0]}

@@ -76,7 +76,7 @@ function PrewarmFinish({ finish }: { readonly finish: SurfaceFinish }) {
   )
 }
 
-export function SurfacePrewarm({ children, alpha = 'opaque', onReady, finishes }: SurfacePrewarmProps) {
+export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }: SurfacePrewarmProps) {
   const gl = useThree((state) => state.gl)
   // Each in its presenter's format, which is part of the pipeline: a DOM
   // capture is encoded (decisions.md #5), a frame decodes as sRGB.

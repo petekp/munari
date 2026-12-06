@@ -231,7 +231,6 @@ export function CandidateDissolve() {
                     <Surface.Mesh part={side}
                       key={runId.current}
                       placement="manual"
-                      alpha="source"
                       frustumCulled={false}
                       pointerEvents="none"
                       position={[box.x, box.y, 0]}

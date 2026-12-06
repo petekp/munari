@@ -169,7 +169,6 @@ function HologramScenePresenter({
       <group rotation={[rx, ry, 0]}>
         <Surface.Mesh
           placement="manual"
-          alpha="source"
           frustumCulled={false}
           geometry={<planeGeometry args={[HOLO_W, HOLO_H, 1, 1]} />}
           material={<HologramMaterialSlot twinCapture={twinCapture} uniforms={uniforms} />}

@@ -64,7 +64,6 @@ function FallingWord({ flight }: { flight: WordFlight }) {
     <Surface.Mesh
       placement="manual"
       scale={[1, -1, 1]}
-      alpha="source"
       pointerEvents="none"
       geometry={<planeGeometry args={[flight.width, flight.height]} />}
       material={<WordMaterial />}

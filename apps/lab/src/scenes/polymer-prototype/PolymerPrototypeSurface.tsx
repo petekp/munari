@@ -273,6 +273,7 @@ function PolymerMeshController({
 
   return (
     <Surface.Mesh
+      alpha="opaque"
       ref={meshRef}
       placement="match-dom"
       // The press and hover shading reads the scene handlers below, which do

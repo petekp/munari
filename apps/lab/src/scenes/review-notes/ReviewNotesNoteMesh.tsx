@@ -188,7 +188,6 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
       ref={mesh}
       surface={surface}
       placement="manual"
-      alpha="source"
       frustumCulled={false}
       pointerEvents={interactive ? 'geometry' : 'none'}
       geometry={<planeGeometry args={[NOTE_W, NOTE_H, COLUMNS, ROWS]} />}

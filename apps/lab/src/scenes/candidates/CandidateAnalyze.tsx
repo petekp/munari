@@ -152,7 +152,6 @@ function AnalyzedBlock({
           {box && (
             <Surface.Mesh
               placement="manual"
-              alpha="source"
               frustumCulled={false}
               position={[box.x, box.y, 0]}
               pointerEvents="content"

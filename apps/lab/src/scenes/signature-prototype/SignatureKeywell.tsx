@@ -143,7 +143,6 @@ function KeywellScenePresenter({
       </mesh>
       <Surface.Mesh
         placement="manual"
-        alpha="source"
         geometry={<planeGeometry args={[KEYWELL_W, KEYWELL_H]} />}
         material={<KeywellMaterialSlot uniforms={uniforms} />}
       />

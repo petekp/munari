@@ -47,10 +47,10 @@ function Swatch({id,x,y,alpha,rgb,emissive=0,edge=false,changed=false}:{id:strin
   const finish=useMemo(()=>({color:null,emissiveIntensity:emissive}),[emissive])
   return <SceneSurface.Root surface={surface} finish={finish}>
     <SceneSurface.HTML size={[width,64]} resolution={edge?0.5:undefined}><div style={{width,height:64,borderRadius:16,background:edge?`linear-gradient(to right,rgba(${rgb},${alpha}) 50%,transparent 50%)`:`rgba(${rgb},${alpha})`}}/></SceneSurface.HTML>
-    <SceneSurface.Mesh name={id} placement="manual" position={[x,y,0]} alpha="source" geometry={<planeGeometry args={[128,64]}/>}/>
+    <SceneSurface.Mesh name={id} placement="manual" position={[x,y,0]} geometry={<planeGeometry args={[128,64]}/>}/>
     {shared&&<>
-      <SceneSurface.Mesh placement="manual" position={[-150,170,0]} renderOrder={changed?4:-4} alpha="source" geometry={<planeGeometry args={[128,64]}/>} material={<Unlit/>}/>
-      <SceneSurface.Mesh placement="manual" position={[150,170,0]} alpha="source" geometry={<planeGeometry args={[128,64]}/>}/>
+      <SceneSurface.Mesh placement="manual" position={[-150,170,0]} renderOrder={changed?4:-4} geometry={<planeGeometry args={[128,64]}/>} material={<Unlit/>}/>
+      <SceneSurface.Mesh placement="manual" position={[150,170,0]} geometry={<planeGeometry args={[128,64]}/>}/>
     </>}
   </SceneSurface.Root>
 }
@@ -64,7 +64,7 @@ function UnlitHalf({id,rgb,x,z}:{id:string;rgb:string;x:number;z:number}) {
   statuses[id]=useSurfaceStatus(surface).presentation
   return <SceneSurface.Root surface={surface}>
     <SceneSurface.HTML size={[128,64]}><div style={{width:128,height:64,background:`rgba(${rgb},0.5)`}}/></SceneSurface.HTML>
-    <SceneSurface.Mesh placement="manual" position={[x,170,z]} alpha="source" geometry={<planeGeometry args={[128,64]}/>}/>
+    <SceneSurface.Mesh placement="manual" position={[x,170,z]} geometry={<planeGeometry args={[128,64]}/>}/>
   </SceneSurface.Root>
 }
 function Observe({update}:{update:()=>void}) {

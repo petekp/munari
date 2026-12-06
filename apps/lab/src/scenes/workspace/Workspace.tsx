@@ -232,6 +232,7 @@ function WorkPanel({
               setProbeWidth={setProbeWidth}
             />}</SceneSurface.HTML>
           <SceneSurface.Mesh
+            alpha="opaque"
             name={`workspace-${spec.id}`}
             placement="manual"
             geometry={<planeGeometry args={[demandProbe ? probeWidth / 200 : W3, H3]} />}

@@ -444,7 +444,6 @@ export function GalleryApp() {
               ref={setDrawMesh}
               sampledParts={[`item-${1 - origin}`]}
               placement="manual"
-              alpha="source"
               frustumCulled={false}
               raycast={leavingRay}
               geometry={<planeGeometry args={[stage.w, stage.h]} />}

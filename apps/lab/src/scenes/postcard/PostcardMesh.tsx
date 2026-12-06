@@ -345,7 +345,6 @@ export function PostcardMesh({
         ref={meshRef}
         surface={surface}
         placement="manual"
-        alpha="source"
         frustumCulled={false}
         geometry={<planeGeometry args={[HERO_W, HERO_H, PAPER_COLUMNS, PAPER_ROWS]} />}
         material={<PostcardMaterial />}

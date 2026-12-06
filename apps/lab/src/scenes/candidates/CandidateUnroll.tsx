@@ -215,7 +215,6 @@ export function CandidateUnroll() {
           {box && (
             <SceneSurface.Mesh
               placement="manual"
-              alpha="source"
               frustumCulled={false}
               position={[box.x, box.y, 0]}
               pointerEvents="geometry"

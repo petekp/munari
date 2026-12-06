@@ -8,7 +8,7 @@ its own meshes or logic:
 <Surface.Root inScene={selected} canvasId="controls">
   <Surface.HTML><ControlBoard /></Surface.HTML>
   <Surface.Scene>
-    <Surface.Mesh alpha="source">
+    <Surface.Mesh>
       <ControlsHardware />
     </Surface.Mesh>
   </Surface.Scene>
@@ -134,7 +134,7 @@ meshes that wear your presenters' materials:
 
 ```tsx
 <SurfaceCanvas>
-  <Surface.Prewarm alpha="source" onReady={() => setPrewarmed(true)}>
+  <Surface.Prewarm onReady={() => setPrewarmed(true)}>
     <mesh>
       <planeGeometry />
       <TintMaterial />
@@ -154,7 +154,7 @@ A pipeline is reused only when everything three keys it by matches:
 - the geometry's attributes
 - `alpha`, which takes the same value as the presenters' `Surface.Mesh`
 
-An opaque `Surface.Mesh` with rounded corners turns on `alphaToCoverage`,
+A `Surface.Mesh` with `alpha="opaque"` and rounded corners turns on `alphaToCoverage`,
 so its stand-in material sets that too. `onReady` fires once every build has
 finished. Keep `Surface.Prewarm` mounted while a presenter may need its
 pipelines, because three deletes a pipeline that nothing uses.

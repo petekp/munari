@@ -197,6 +197,7 @@ function PeelSceneRig({
       </mesh>
 
       <Surface.Mesh
+        alpha="opaque"
         placement="manual"
         pointerRoute="relay"
         renderOrder={2}

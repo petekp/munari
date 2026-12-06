@@ -353,6 +353,7 @@ function PatchbayMeshWithSync({
 
   return (
     <Surface.Mesh
+      alpha="opaque"
       placement="manual"
       pointerRoute="relay"
       renderOrder={1}

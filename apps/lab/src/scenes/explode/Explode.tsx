@@ -221,7 +221,6 @@ function PlateSheet({ plate, index, count }: { plate: Plate; index: number; coun
           placement="manual"
           geometry={<planeGeometry args={[w, h]} />}
           material={<PlateMaterial />}
-          alpha="source"
           pointerEvents="content"
         />
       </SceneSurface.Root>
@@ -237,7 +236,6 @@ function PlateSheet({ plate, index, count }: { plate: Plate; index: number; coun
           placement="manual"
           geometry={<planeGeometry args={[LABEL_W / PX, LABEL_H / PX]} />}
           material={<PlateMaterial />}
-          alpha="source"
           pointerEvents="content"
           position={[
             w / 2 + LABEL_W / PX / 2 + 0.14,

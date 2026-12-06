@@ -306,7 +306,6 @@ function SundialScenePresenter({
       </mesh>
       <Surface.Mesh
         placement="match-dom"
-        alpha="source"
         renderOrder={3}
         material={<SundialCardMaterialSlot uniforms={uniforms} />}
       />

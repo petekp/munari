@@ -147,7 +147,6 @@ function DielineScenePresenter({
       <group position={[0, fold * 8, 0]} rotation={[pitchRad, yawRad, 0]}>
         <Surface.Mesh
           placement="manual"
-          alpha="source"
           frustumCulled={false}
           geometry={<primitive object={geometry} attach="geometry" />}
           material={<DielineMaterialSlot uniforms={uniforms} />}
