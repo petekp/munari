@@ -577,7 +577,7 @@ try {
           if (lum(x, y) > groundAt(x, y) + 8) bright++
         }
         if (bright < 4) continue
-        rows.push({ y, w, right: inkFrom(r, y, -1), left: inkFrom(l + 1, y, +1) })
+        rows.push({ y, w, right: inkFrom(r, y, -1), left: inkFrom(l, y, +1) })
       }
       const widest = rows.reduce((a, b) => (b.w > a.w ? b : a), { w: 0 })
       return { ground: Math.round(ground), rows, widest, drop }
