@@ -48,6 +48,7 @@
 
 import { createInputWindow } from './inputWindow'
 import { hasRunningMotion } from './motionHold'
+import { parkAway } from './parkAway'
 import { HOVER_ATTR } from '../pointer/twins'
 import { storePitch } from './storePitch'
 import {
@@ -189,7 +190,7 @@ const HOVER_SETTLE_MS = 100
 /**
  * Build a source that rasterizes its parked subtree through `rasterize`.
  *
- * The host is a plain container at the viewport origin, sized to the CSS
+ * The host is a plain container parked off the viewport, sized to the CSS
  * box, holding the live DOM. It is `opacity: 0` rather than
  * `visibility: hidden` because the subtree is the thing being parked: a
  * hidden container hides its children, and hidden children are neither
@@ -243,8 +244,8 @@ export function createRasterizedSource(
   let cancelHoverWait: (() => void) | null = null
 
   const host = document.createElement('div')
-  // The relay needs the source at the viewport origin and at its CSS size.
   parkHost(host, element, width, height, 'opacity:0')
+  parkAway(host)
 
   const body: CaptureCanvas = createCaptureCanvas(element, width, height, {
     ...options,

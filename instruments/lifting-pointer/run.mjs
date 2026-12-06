@@ -19,6 +19,9 @@ const repoRoot = path.resolve(here, '..', '..')
 const chromePath = findChrome()
 
 const strict = process.env.STRICT_CAPABILITY === '1'
+// `--snapdom-scrolled` runs the same laws on the snapDOM engine in a
+// scrolled page, where its parked host rests off the viewport.
+const query = process.argv.includes('--snapdom-scrolled') ? 'engine=snapdom&scroll=240' : ''
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function skip(reason) {
@@ -65,6 +68,7 @@ try {
     resolve: {
       alias: {
         '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
+        '@petepetrash/munari/snapdom': path.join(repoRoot, 'packages', 'react', 'src', 'snapdom.ts'),
         '@petepetrash/munari/advanced': path.join(repoRoot, 'packages', 'react', 'src', 'advanced.ts'),
         '@petepetrash/munari': path.join(repoRoot, 'packages', 'react', 'src', 'index.ts'),
       },
@@ -84,12 +88,12 @@ try {
 
   // An initially selected Surface must tolerate the separate R3F root's
   // first commit; it cannot require the user to mount the canvas earlier.
-  await page.goto(`http://127.0.0.1:${port}/?initial=scene`, { waitUntil: 'load' })
+  await page.goto(`http://127.0.0.1:${port}/?initial=scene&${query}`, { waitUntil: 'load' })
   await page.waitForFunction(
     () => window.__probe?.state.presentation === 'scene' && !window.__probe.state.isTransitioning,
     { timeout: 15_000 },
   )
-  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load' })
+  await page.goto(`http://127.0.0.1:${port}/?${query}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.__probe?.ready === true, { timeout: 15_000 })
   if (!(await page.evaluate(() => window.__probe.capable)))
     throw new Error('page reports drawElementImage absent after probe said present')
@@ -193,7 +197,7 @@ try {
   const framesAfterRelease = await page.evaluate(() => window.__probe.scene.frames)
 
   // ── report ────────────────────────────────────────────────────────────
-  console.log('\nlifting-pointer gate — who heard the click:')
+  console.log(`\nlifting-pointer gate${query ? ` (${query})` : ''} — who heard the click:`)
   for (const r of results) {
     const extra = r.record
       ? ` (presentation=${r.record.state.presentation}, isTransitioning=${r.record.state.isTransitioning},` +

@@ -182,7 +182,7 @@ interface EngineReport {
   hiddenAtBirth: boolean
   paintedWhenAsked: boolean
   hiddenWhenUnasked: boolean
-  /** The parking law: fixed at the origin, its own box, no pointer events. */
+  /** The parking law: fixed, at the origin or wholly left of the viewport, its own box, no pointer events. */
   parking: { position: string; left: string; top: string; pointerEvents: string; box: number[] }
   /** After setSize, the receipt names the new box. */
   resizedBox: number[]

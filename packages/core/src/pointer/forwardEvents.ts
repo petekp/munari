@@ -22,6 +22,7 @@ import {
   refCounted,
   releasedSample,
 } from './pointerMirror'
+import { paintStackAt } from './paintStack'
 import { relay } from './relay'
 import { ACTIVE_ATTR, HOVER_ATTR, chainOf, swapChainAttr } from './twins'
 
@@ -58,26 +59,17 @@ export function deepestElementAt(root: Element, x: number, y: number): Element |
   // contradict: measured — a sonner toast (z 999999999, FIRST
   // child of the chrome layer) painted above the dialog overlay (z 50, later
   // sibling), and the walk handed the pointer to the overlay underneath the
-  // visible toast. Every parked source shares the viewport origin, so the
-  // stack holds elements of every overlapping source — filtering to `root`
-  // keeps our own subtree's order intact.
+  // visible toast. Every parked source is hit-tested at the viewport origin,
+  // so the stack holds elements of every overlapping source — filtering to
+  // `root` keeps our own subtree's order intact.
   //
   // The browser can only answer inside the visual viewport (elementsFromPoint
   // clamps), and a layoutless environment answers with nothing useful — both
   // fall through to the walk. When the stack is real but holds nothing of
   // this root, the walk agrees by construction (nothing hittable paints
   // there), so falling through is also the null verdict, just derived twice.
-  const doc = root.ownerDocument
-  const view = doc.defaultView
-  if (
-    'elementsFromPoint' in doc &&
-    view &&
-    x >= 0 &&
-    y >= 0 &&
-    x < view.innerWidth &&
-    y < view.innerHeight
-  ) {
-    const stack = doc.elementsFromPoint(x, y)
+  if ('elementsFromPoint' in root.ownerDocument) {
+    const stack = paintStackAt(root, x, y)
     if (stack.length > 0) {
       for (const el of stack) if (root.contains(el)) return el
       return null
@@ -360,9 +352,9 @@ const AWAY_FRAMES = 3
  * pointer may cross from one to the other, and a tooltip you reach for
  * dismisses itself if we report that crossing as an exit to nowhere.
  *
- * The coordinates need no conversion. Every parked source is fixed at
- * page (0,0), so a point forwarded to any surface is already a page
- * point in the same document Radix measured its hull in.
+ * The coordinates need no conversion. Every parked source of one engine
+ * rests at the same place, so a point forwarded to any surface is already a
+ * page point in the same document Radix measured its hull in.
  *
  * One record is enough, and staleness cannot arise: a surface only announces a
  * departure when the pointer was on it, so if the newest forward anywhere went

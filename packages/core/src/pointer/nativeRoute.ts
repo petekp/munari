@@ -1,8 +1,9 @@
 // The native route — the parked host lifted over the renderer canvas,
 // wearing the presented pose, so the browser hit-tests the real child itself.
 //
-// The rig, in full: the host takes a z-index above the renderer canvas and
-// wears the pose as a `matrix3d` from `transform-origin: 0 0`; the drawn
+// The rig, in full: the host stands at its block's origin (an engine may
+// rest it elsewhere), takes a z-index above the renderer canvas and wears
+// the pose as a `matrix3d` from `transform-origin: 0 0`; the drawn
 // child goes `visibility: visible` and is otherwise untouched — identity
 // transform, its own layout box. The host keeps `pointer-events: none`
 // while the child keeps `auto`. What comes back is a trusted click, a real
@@ -53,6 +54,7 @@ export interface SurfaceRideStyle {
 
 /** What the rig found before it rode, so park puts back exactly that. */
 interface RideRestore {
+  hostLeft: string
   hostZIndex: string
   hostTransform: string
   hostTransformOrigin: string
@@ -253,6 +255,7 @@ export function createNativePointerRig(
     ride: (style) => {
       if (!restore) {
         restore = {
+          hostLeft: host.style.left,
           hostZIndex: host.style.zIndex,
           hostTransform: host.style.transform,
           hostTransformOrigin: host.style.transformOrigin,
@@ -260,6 +263,7 @@ export function createNativePointerRig(
         }
         listen(true)
         cursorTarget.style.cursor = ''
+        host.style.left = '0px'
       }
       // Written only where the value actually moved. A Surface at rest holds
       // one pose for as long as nobody touches it, and a style write that
@@ -286,6 +290,7 @@ export function createNativePointerRig(
       // at rest still wearing its hover.
       clearTwins()
       listen(false)
+      host.style.left = restore.hostLeft
       host.style.zIndex = restore.hostZIndex
       host.style.transform = restore.hostTransform
       host.style.transformOrigin = restore.hostTransformOrigin

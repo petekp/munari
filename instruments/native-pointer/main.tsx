@@ -25,6 +25,10 @@ import * as THREE from 'three'
 const W = 320
 const H = 200
 
+// `scroll` stands the Surface in a tall page scrolled by that many px, at
+// the same place on screen as the unscrolled case.
+const scroll = Number(new URLSearchParams(window.location.search).get('scroll') ?? '0')
+
 interface ClickRecord {
   presentationAtClick: string
   id: string
@@ -188,17 +192,19 @@ function App() {
   probe.setPointerMode = setPointerMode
   probe.state = { presentation: st.presentation, isTransitioning: st.isTransitioning, sceneReady: st.sceneReady }
   useEffect(() => {
+    window.scrollTo(0, scroll)
     probe.ready = true
   }, [])
 
   const content = <Card surface={surface} value={value} onChange={setValue} />
   return (
     <>
+      {scroll > 0 && <div style={{ height: 2400 }} />}
       <div
         style={{
-          position: 'fixed',
+          position: scroll > 0 ? 'absolute' : 'fixed',
           left: `calc(50% - ${W / 2}px)`,
-          top: `calc(50% - ${H / 2}px)`,
+          top: `calc(50% - ${H / 2}px + ${scroll}px)`,
           width: W,
           height: H,
         }}

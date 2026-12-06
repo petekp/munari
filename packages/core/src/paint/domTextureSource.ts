@@ -218,7 +218,7 @@ export interface DomTextureSourceOptions {
 /**
  * Marks every engine's parked host, so a page-wide capture can leave it out.
  *
- * The parked node sits in `document.body` at the viewport origin holding a
+ * The parked node sits fixed in `document.body`, holding a
  * live copy of a Surface's DOM. A `useElementCapture` of `document.body`
  * would otherwise copy it into its own snapshot — the Surface's content
  * appearing a second time, stacked at the corner of the page. The native
