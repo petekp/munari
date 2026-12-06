@@ -79,6 +79,7 @@ async function runMode(browser, baseUrl, mode, query) {
       errors.push(`console: ${msg.text()}`)
     }
   })
+  // An emulated device scale, not a real one: decisions.md #94.
   await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 2 })
   await page.goto(`${baseUrl}/?scene=flight&bare=1${query}`, { waitUntil: 'load' })
   await page.evaluate(() => document.fonts.ready)

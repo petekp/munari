@@ -101,3 +101,17 @@ Motion outside the captured content rides a carrier that the page and the mesh b
 Every wait has a bound. Each capture request waits at most 1 s for a frame whose upload carried its paint, and the outgoing request's bound also covers the wait for the cover draw. The first request waiting in the queue waits at most 1 s for its effect to accept it. When that bound expires, the queue calls `finish()`: every running effect ends and every waiting update applies in order. A queued request otherwise waits as long as its effect holds it, and a Distortion Wave page wave runs 3.6 s. Both bounds are 1 s, about three times a 320 ms Postcard wipe. They stay separate from the 500 ms lift bound of #65.
 
 With no effect connected, under reduced motion, or for a target outside the document, the update runs at once. An update that throws is reported asynchronously and ends only its own run. `captureTransition.test.ts` pins the queue, and `instruments/paired-capture` checks the cover draw and upload order on both engines.
+
+<a id="94"></a>
+
+## #94 — gate:gpu-flight-handoff measures at an emulated device scale until its recorder keeps every frame
+
+`gate:gpu-flight-handoff` holds a flight card to #27 at device scale 2, which it sets with `setViewport`. An emulated scale rounds a box's edges in CSS px, while a real scale-2 display rounds them in device px. A card edge at 78.25 CSS px paints at device row 156 under emulation and at row 157 on a real display. So the gate can pass a page that a real display draws one device row differently.
+
+The gate stays emulated because, at a real scale, its screencast drops frames. Measured 2026-12-06 on an Apple M2 in headless Chrome 159, with `--force-device-scale-factor=2` and `STRICT_CAPABILITY=1`, on a loaded machine (load average 9 to 20):
+
+- The emulated gate passed 5 of 5 runs, both on main (cfe2749d) and with the layout-grid corner fix (c249a143).
+- At a real scale it passed 2 of 5 on main and 3 of 5 with the fix. Every failure was a coverage refusal: the screencast skipped 1 to 3 page frames during the native liftoff, so the gate could not judge the swap. JPEG frames at quality 100 did not help (1 of 5).
+- Complete real-scale runs showed no pixel fault, and they matched the page more closely than emulated runs. With the fix, the largest swap step was 0.59 luma at liftoff and 1.17 at landing, against 3.58 and 2.27 under emulation. The largest shadow change from rest after the landing swap was 3.01, against 0.11. All are under the limits of 6 (#27) and 4.
+
+Moving the gate to a real scale needs a recorder that keeps every page frame, such as the BeginFrame recorder `gate:handoff-fidelity` uses on Linux. Retrying a recording that skips a frame would still fail about one run in eight per engine at the skip rate above.
