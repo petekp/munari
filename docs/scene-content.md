@@ -80,13 +80,13 @@ itself. Build it in a component that calls `useSurfaceNodes()`, return it with
 import { useEffect, useMemo } from 'react'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 import { uv, vec3, vec4 } from 'three/tsl'
-import { Surface, premultipliedOutput, useSurfaceNodes } from '@petepetrash/munari'
+import { Surface, applyCornerMask, premultipliedOutput, useSurfaceNodes } from '@petepetrash/munari'
 
 function TintMaterial() {
   const surface = useSurfaceNodes()
   const material = useMemo(() => {
     const m = new MeshBasicNodeMaterial({ transparent: true })
-    const sample = surface.map.sample(uv()).mul(surface.radiusMask())
+    const sample = applyCornerMask(surface.map.sample(uv()), surface.radiusMask())
     m.outputNode = premultipliedOutput(vec4(sample.rgb.mul(vec3(0.5, 1, 1)), sample.a))
     return m
   }, [surface])
@@ -102,8 +102,9 @@ function TintMaterial() {
 </Surface.Root>
 ```
 
-`surface.map` is the capture, `surface.radiusMask()` applies the Surface's
-rounded corners, and the tint halves red in linear light. `useSurfaceNodes()`
+`surface.map` is the capture, and `applyCornerMask` applies the Surface's
+rounded corners as coverage: the lesser of the capture's alpha and
+`surface.radiusMask()`. The tint halves red in linear light. `useSurfaceNodes()`
 and `useSurfaceTexture()` work only inside the component passed as `material`.
 
 `material` also takes a material instance you own and dispose, such as

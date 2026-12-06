@@ -165,7 +165,7 @@ Tag any HTML descendant with `data-munari-anchor="name"` and place 3D objects in
 import { useEffect, useMemo } from 'react'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 import { uv, vec3, vec4 } from 'three/tsl'
-import { premultipliedOutput, useSurfaceAnchorBox, useSurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, premultipliedOutput, useSurfaceAnchorBox, useSurfaceNodes } from '@petepetrash/munari'
 
 const ignoreRaycast = () => {}
 
@@ -187,7 +187,7 @@ export function CoolTintMaterial() {
   const surface = useSurfaceNodes()
   const material = useMemo(() => {
     const m = new MeshBasicNodeMaterial({ transparent: true })
-    const sample = surface.map.sample(uv()).mul(surface.radiusMask())
+    const sample = applyCornerMask(surface.map.sample(uv()), surface.radiusMask())
     m.outputNode = premultipliedOutput(vec4(sample.rgb.mul(vec3(0.85, 0.95, 1)), sample.a))
     return m
   }, [surface])
