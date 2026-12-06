@@ -33,6 +33,8 @@ const repoRoot = path.resolve(here, '..', '..')
 const chromePath = findChrome()
 
 const strict = process.env.STRICT_CAPABILITY === '1'
+// `--scrolled` runs the same laws with the Surface in a scrolled page.
+const query = process.argv.includes('--scrolled') ? 'scroll=240' : ''
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function skip(reason) {
@@ -100,7 +102,7 @@ try {
       pageProblems.push(m.text())
   })
 
-  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load' })
+  await page.goto(`http://127.0.0.1:${port}/?${query}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.__nativePointer?.ready === true, { timeout: 15_000 })
   if (!(await page.evaluate(() => window.__nativePointer.capable)))
     throw new Error('page reports drawElementImage absent after probe said present')

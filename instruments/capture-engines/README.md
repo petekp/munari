@@ -16,8 +16,9 @@ This gate runs them once per engine in a browser and judges:
 - a still subtree paints 0 times in a 2s window,
 - eight mutations in one task produce one paint, not eight,
 - the host is born painting nothing and `setHostPainted` round-trips,
-- the parked host is `position: fixed` at the viewport origin, at the
-  asked-for box, taking no pointer events,
+- the parked host is `position: fixed`, at the asked-for box, taking no
+  pointer events: the native engine's at the viewport origin, the snapDOM
+  engine's wholly left of the viewport,
 - the receipt after a resize names the new box, and `resettle()` cuts
   the backing store to exactly that box,
 - the shared motion matcher preserves a named CSS keyframe's clock when its

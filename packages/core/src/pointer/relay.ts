@@ -5,9 +5,10 @@
 // it listen there. So `window` carries two voices: the user's hand
 // (`isTrusted: true`, coordinates in screen space) and the library's
 // relays (`isTrusted: false`, coordinates in parked-source page space —
-// which, every source being fixed at page (0,0), means "near the top-left
-// corner"). A page-level listener that reads coordinates without asking who
-// is speaking flies whatever it controls into that corner.
+// which, every source being parked at page (0,0) or far left of it, means
+// "near the top-left corner" or "off the left edge"). A page-level listener
+// that reads coordinates without asking who is speaking flies whatever it
+// controls there.
 //
 // `isTrusted` is the platform's own answer and the right default guard: no
 // dispatch path can set it, so nothing we or anyone else constructs can

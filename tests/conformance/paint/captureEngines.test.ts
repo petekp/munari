@@ -124,13 +124,12 @@ describe.each(HARNESSES)('every capture engine — %s', (_name, make) => {
 
   // These host styles support the relay's supplied layout coordinates.
   // Browser capture and pointer checks verify the resulting rendered geometry.
-  it('parks at the viewport origin, at the exact CSS size, in the document', async () => {
+  it('parks fixed at the top, at the exact CSS size, in the document', async () => {
     const source = await born('<div></div>', 320, 180)
     const style = source.host.style
 
     expect(source.host.isConnected).toBe(true)
     expect(style.position).toBe('fixed')
-    expect(style.left).toBe('0px')
     expect(style.top).toBe('0px')
     expect(style.width).toBe('320px')
     expect(style.height).toBe('180px')

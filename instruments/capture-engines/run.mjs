@@ -229,9 +229,14 @@ function judge(name, r) {
   expect(r.paintedWhenAsked, at('setHostPainted(true) did not show the host'))
   expect(r.hiddenWhenUnasked, at('setHostPainted(false) did not hide the host'))
   expect(r.parking.position === 'fixed', at(`parked host is ${r.parking.position}, not fixed`))
+  // The native engine's host must stay on screen to be painted at all
+  // (platform.md #20). A container holding live DOM rests wholly left of the
+  // viewport, where no page content overlaps it and Chrome makes no overlap
+  // layer of the page (gate:handoff-fidelity, 2026-12-06).
+  const restsAway = Number.parseFloat(r.parking.left) + r.parking.box[0] <= 0
   expect(
-    r.parking.left === '0px' && r.parking.top === '0px',
-    at(`parked host sits at ${r.parking.left},${r.parking.top}, not the viewport origin`),
+    r.parking.top === '0px' && (name === 'html-in-canvas' ? r.parking.left === '0px' : restsAway),
+    at(`parked host sits at ${r.parking.left},${r.parking.top}, not where ${name} parks`),
   )
   expect(
     r.parking.pointerEvents === 'none',

@@ -19,10 +19,17 @@ import {
   type SurfaceDestination,
   type SurfaceHandle,
 } from '@petepetrash/munari'
+import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { detectHtmlInCanvas } from '@munari/core'
 
 const W = 320
 const H = 160
+
+// `scroll` stands the Surface in a tall page scrolled by that many px, at
+// the same place on screen as the unscrolled case.
+const params = new URLSearchParams(window.location.search)
+if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
+const scroll = Number(params.get('scroll') ?? '0')
 
 interface ClickRecord {
   presentationAtClick: string
@@ -140,13 +147,15 @@ function App() {
   probe.setRenderIn = setRenderIn
   probe.state = { presentation: st.presentation, isTransitioning: st.isTransitioning, sceneReady: st.sceneReady }
   useEffect(() => {
+    window.scrollTo(0, scroll)
     probe.ready = true
   }, [])
 
   const content = <TargetButton surface={surface} />
   return (
     <>
-      <div style={{ position: 'fixed', left: 60, top: 60, width: W, height: H }}>
+      {scroll > 0 && <div style={{ height: 2400 }} />}
+      <div style={{ position: scroll > 0 ? 'absolute' : 'fixed', left: 60, top: 60 + scroll, width: W, height: H }}>
         <Surface.Root surface={surface} inScene={view === 'scene'}>
           <Surface.HTML pageClassName="page-slot" size={[W,H]}>{content}</Surface.HTML>
           {/* The lifting window: a declared part with no presenter holds the
