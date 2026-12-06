@@ -73,14 +73,6 @@ only during a drag, are not covered.
   file to start over. Fault runs neither read nor update it
   (`regressionReport.mjs`, `regressions.ts`).
 
-## In CI
-
-The `handoff-fidelity` job in `.github/workflows/ci.yml` runs the whole gate
-with `continue-on-error`, so a failure does not fail the workflow. It uploads
-the report and the failing frames as the `handoff-fidelity` artifact. Each push
-to main saves its baseline to the Actions cache, and the next run restores the
-newest one, so the regression list compares with the last run on main.
-
 ## Limits
 
 The clock freeze stops `performance.now` and animation-frame timestamps.
