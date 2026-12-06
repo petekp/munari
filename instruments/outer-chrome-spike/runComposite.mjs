@@ -45,13 +45,13 @@ try {
       const s = region.dpr
       const R = (v) => Math.round(v * s)
       const inside = (r, x, y) => x >= R(r.x) && x < R(r.x + r.width) && y >= R(r.y) && y < R(r.y + r.height)
-      const r = { box: 0, apron: 0, beyond: 0, maxDelta: 0, boxMax: 0, apronMax: 0, apronMaxAt: null }
+      const r = { box: 0, apron: 0, beyond: 0, maxDelta: 0, boxMax: 0, apronMax: 0, apronMaxAt: null, boxMaxAt: null }
       for (let y = R(region.outer.y); y < R(region.outer.y + region.outer.height); y++) for (let x = R(region.outer.x); x < R(region.outer.x + region.outer.width); x++) {
         const o = (y * A.width + x) * 4
         const d = Math.max(Math.abs(A.data[o] - B.data[o]), Math.abs(A.data[o + 1] - B.data[o + 1]), Math.abs(A.data[o + 2] - B.data[o + 2]))
         if (!d) continue
         r.maxDelta = Math.max(r.maxDelta, d)
-        if (inside(region.box, x, y)) { r.box++; r.boxMax = Math.max(r.boxMax, d) } else if (inside(region.pad, x, y)) { r.apron++; if (d > r.apronMax) { r.apronMax = d; r.apronMaxAt = [x / s - region.box.x, y / s - region.box.y, [...A.data.slice(o, o + 3)], [...B.data.slice(o, o + 3)]] } } else r.beyond++
+        if (inside(region.box, x, y)) { r.box++; if (d > r.boxMax) { r.boxMax = d; r.boxMaxAt = [x / s - region.box.x, y / s - region.box.y, [...A.data.slice(o, o + 3)], [...B.data.slice(o, o + 3)]] } } else if (inside(region.pad, x, y)) { r.apron++; if (d > r.apronMax) { r.apronMax = d; r.apronMaxAt = [x / s - region.box.x, y / s - region.box.y, [...A.data.slice(o, o + 3)], [...B.data.slice(o, o + 3)]] } } else r.beyond++
       }
       return r
     }, a, b, region)

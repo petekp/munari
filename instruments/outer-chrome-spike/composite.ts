@@ -2,10 +2,9 @@
 // unchanged content mesh, compared with the page, plus its costs.
 // Throwaway: this directory lives only on the outer-chrome-spike branch.
 import * as THREE from 'three/webgpu'
-import { Discard, Fn, diffuseColor, float, sRGBTransferOETF, uniform, uv, vec2, vec4 } from 'three/tsl'
+import { uniform } from 'three/tsl'
 import { snapdom } from '@zumer/snapdom'
-import { applyCornerMask, surfaceRadiusMask } from '../../packages/react/src/lib/surfaceRadius'
-import { encodedOutput, premultipliedOutput } from '../../packages/react/src/lib/surfaceOutput'
+import { compositeMaterials } from './compositeMaterials'
 
 const CASES: Record<string, { css: string; extent: number; radius: number }> = {
   inset: { css: 'outline: 1px solid #333; outline-offset: -1px;', extent: 0, radius: 0 },
@@ -15,6 +14,10 @@ const CASES: Record<string, { css: string; extent: number; radius: number }> = {
   'outline-dashed': { css: 'outline: 2px dashed #333; outline-offset: 1px;', extent: 3, radius: 0 },
   'outline-auto': { css: 'outline: auto 1px #0a64ff; outline-offset: 1px; border-radius: 6px;', extent: 6, radius: 6 },
   'shadow-two': { css: 'border-radius: 12px; box-shadow: 0 6px 18px -12px rgba(0,0,0,.45), 0 1px 2px rgba(0,0,0,.2);', extent: 24, radius: 12 },
+  'shadow-wide': { css: 'border-radius: 12px; box-shadow: 0 6px 18px -12px rgba(0,0,0,.45);', extent: 24, radius: 12 },
+  'shadow-tight': { css: 'border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.2);', extent: 24, radius: 12 },
+  'shadow-wide-square': { css: 'box-shadow: 0 6px 18px -12px rgba(0,0,0,.45);', extent: 24, radius: 0 },
+  'shadow-wide-nospread': { css: 'border-radius: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.45);', extent: 24, radius: 12 },
   'shadow-24': { css: 'border-radius: 16px; box-shadow: 0 0 24px rgba(0,0,0,.35);', extent: 36, radius: 16 },
   both: { css: 'border-radius: 12px; outline: 1px solid #333; box-shadow: 0 8px 20px rgba(0,0,0,.3);', extent: 40, radius: 12 },
 }
@@ -30,6 +33,12 @@ const dpr = devicePixelRatio
 let pad = Math.ceil(spec.extent)
 while (spec.extent > 0 && !Number.isInteger(pad * dpr)) pad++
 const PW = W + 2 * pad, PH = H + 2 * pad
+// Motion mode: a margin around the GL canvas and a perspective camera whose
+// z = 0 plane maps 1:1 to CSS px, matching CSS perspective(PERSPECTIVE).
+const motion = params.get('motion') === '1'
+const MG = motion ? 48 : 0
+const GW = PW + 2 * MG, GH = PH + 2 * MG
+const PERSPECTIVE = 800
 
 function makeCard(): HTMLDivElement {
   const card = document.createElement('div')
@@ -109,73 +118,21 @@ function sdDevice(x: number, y: number) {
   return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r
 }
 
-function texOf(c: HTMLCanvasElement) {
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.premultiplyAlpha = true
-  t.generateMipmaps = false
-  t.minFilter = THREE.LinearFilter
-  t.anisotropy = 8
-  return t
-}
 
-let renderer: THREE.WebGPURenderer, camera: THREE.OrthographicCamera
+let renderer: THREE.WebGPURenderer, camera: THREE.Camera, glCanvas: HTMLCanvasElement, r2d: HTMLCanvasElement, refCard: HTMLDivElement
 let chromeScene: THREE.Scene, contentScene: THREE.Scene, chromeMesh: THREE.Mesh
 let paddedCanvas: HTMLCanvasElement, boxCanvas: HTMLCanvasElement, unpaddedCanvas: HTMLCanvasElement
 const radii = uniform(new THREE.Vector4(spec.radius, spec.radius, spec.radius, spec.radius))
 const size = uniform(new THREE.Vector2(W, H))
+const { texOf, contentMaterial, chromeMaterial, chromeExact, planeMaterial, planeEncMaterial } = compositeMaterials({ size, radii, PW, PH, pad, spec })
 
-// Coverage k = min(1, mask / alpha): applyCornerMask's factor. 'lin' scales the
-// linear premultiplied colour by it (the library today); 'enc' scales the
-// encoded colour, as the page composites.
-function contentMaterial(map: THREE.Texture, space: 'lin' | 'enc' = 'lin') {
-  const m = new THREE.MeshBasicNodeMaterial({ color: '#ffffff', premultipliedAlpha: true, map })
-  const mask = surfaceRadiusMask(uv(), size, radii)
-  m.opacityNode = Fn(() => { Discard(applyCornerMask(diffuseColor, mask).a.lessThan(0.004)); return float(1) })()
-  const k = mask.div(diffuseColor.a.max(1e-4)).min(1)
-  m.outputNode = space === 'lin' ? premultipliedOutput(applyCornerMask(diffuseColor, mask)) : encodedOutput(vec4((sRGBTransferOETF(diffuseColor.rgb) as any).mul(k), diffuseColor.a.mul(k)))
-  m.alphaToCoverage = spec.radius > 0
-  m.depthTest = false; m.depthWrite = false
-  return m
-}
 
-// The chrome pass: the padded raster weighted by one minus the content's
-// coverage, so the box keeps the content mesh's pixels.
-function chromeMaterial(map: THREE.Texture) {
-  const m = new THREE.MeshBasicNodeMaterial({ color: '#ffffff', premultipliedAlpha: true, map, transparent: true })
-  const contentUv = uv().mul(uniform(new THREE.Vector2(PW, PH))).sub(uniform(pad)).div(size)
-  const mask = surfaceRadiusMask(contentUv, size, radii)
-  m.outputNode = premultipliedOutput(diffuseColor.mul(float(1).sub(mask)))
-  m.depthTest = false; m.depthWrite = false
-  return m
-}
 
-// The exact chrome pass, drawn after the content: whatever the content drew
-// at a pixel (Xc with alpha Pa·k), the pass adds X so that X over (Xc over B)
-// equals the padded raster P over B for every background B.
-function chromeExact(map: THREE.Texture, content: 'lin' | 'enc') {
-  const m = new THREE.MeshBasicNodeMaterial({ color: '#ffffff', premultipliedAlpha: true, map, transparent: true })
-  const contentUv = uv().mul(uniform(new THREE.Vector2(PW, PH))).sub(uniform(pad)).div(size)
-  const mask = surfaceRadiusMask(contentUv, size, radii)
-  const pa = diffuseColor.a
-  const k = mask.div(pa.max(1e-4)).min(1)
-  const raw = sRGBTransferOETF(diffuseColor.rgb) as any
-  const xc = content === 'enc' ? raw.mul(k) : (sRGBTransferOETF(diffuseColor.rgb.mul(k)) as any)
-  const xa = pa.mul(float(1).sub(k)).div(float(1).sub(pa.mul(k)).max(1e-4))
-  m.outputNode = encodedOutput(vec4(raw.sub(xc.mul(float(1).sub(xa))).max(0), xa))
-  m.depthTest = false; m.depthWrite = false
-  return m
-}
 
-// The at-rest plane: the padded raster as one premultiplied blend, no mask.
-function planeMaterial(map: THREE.Texture) {
-  const m = new THREE.MeshBasicNodeMaterial({ color: '#ffffff', premultipliedAlpha: true, map, transparent: true })
-  m.outputNode = premultipliedOutput(diffuseColor)
-  m.depthTest = false; m.depthWrite = false
-  return m
-}
 
-let planeMat: THREE.MeshBasicNodeMaterial
+let planeMat: THREE.MeshBasicNodeMaterial, planeEncMat: THREE.MeshBasicNodeMaterial
+
+let encSMat: THREE.MeshBasicNodeMaterial, exactEncS: THREE.MeshBasicNodeMaterial
 let encMat: THREE.MeshBasicNodeMaterial, exactLin: THREE.MeshBasicNodeMaterial, exactEnc: THREE.MeshBasicNodeMaterial, linChrome: THREE.MeshBasicNodeMaterial
 let contentMesh: THREE.Mesh
 
@@ -197,6 +154,12 @@ async function setup() {
     unpaddedCanvas = unpadded.canvas
   }
   boxCanvas = boxBlit(paddedCanvas)
+  r2d = document.createElement('canvas'); r2d.width = paddedCanvas.width; r2d.height = paddedCanvas.height
+  r2d.style.cssText = `position:absolute;left:${left - pad}px;top:${top - pad}px;width:${PW}px;height:${PH}px;visibility:hidden;`
+  r2d.getContext('2d')!.drawImage(paddedCanvas, 0, 0)
+  document.body.append(r2d)
+  refCard = makeCard(); refCard.style.visibility = 'hidden'; refCard.style.transformOrigin = '50% 50%'
+  document.body.append(refCard)
   // Identity: the box cut from the padded raster against an unpadded capture.
   const a = pixels(boxCanvas), b = pixels(unpaddedCanvas)
   const identity = { interior: 0, edge: 0, maxDelta: 0, width: boxCanvas.width, height: boxCanvas.height }
@@ -209,15 +172,20 @@ async function setup() {
   }
 
   const gl = document.createElement('canvas')
-  gl.style.cssText = `position:absolute;left:${left - pad}px;top:${top - pad}px;`
+  glCanvas = gl
+  gl.style.cssText = `position:absolute;left:${left - pad - MG}px;top:${top - pad - MG}px;`
   document.body.append(gl)
   renderer = new THREE.WebGPURenderer({ canvas: gl, antialias: true, alpha: true })
   await renderer.init()
   renderer.setPixelRatio(dpr)
-  renderer.setSize(PW, PH)
+  renderer.setSize(GW, GH)
   renderer.setClearColor(0x000000, 0)
   renderer.autoClear = false
-  camera = new THREE.OrthographicCamera(-PW / 2, PW / 2, PH / 2, -PH / 2, -10, 10)
+  if (motion) {
+    const perspective = new THREE.PerspectiveCamera((2 * Math.atan(GH / 2 / PERSPECTIVE) * 180) / Math.PI, GW / GH, 1, 5000)
+    perspective.position.set(0, 0, PERSPECTIVE); perspective.lookAt(0, 0, 0)
+    camera = perspective
+  } else camera = new THREE.OrthographicCamera(-GW / 2, GW / 2, GH / 2, -GH / 2, -10, 10)
   contentScene = new THREE.Scene(); chromeScene = new THREE.Scene()
   const boxTex = texOf(boxCanvas), padTex = texOf(paddedCanvas)
   contentMat = contentMaterial(boxTex)
@@ -226,6 +194,11 @@ async function setup() {
   exactLin = chromeExact(padTex, 'lin')
   exactEnc = chromeExact(padTex, 'enc')
   planeMat = planeMaterial(padTex)
+  const padTexEnc = texOf(paddedCanvas); padTexEnc.colorSpace = THREE.NoColorSpace
+  planeEncMat = planeEncMaterial(padTexEnc)
+  const boxTexEnc = texOf(boxCanvas); boxTexEnc.colorSpace = THREE.NoColorSpace
+  encSMat = contentMaterial(boxTexEnc, 'encS')
+  exactEncS = chromeExact(padTexEnc, 'encS')
   contentMesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H), contentMat)
   contentScene.add(contentMesh)
   chromeMesh = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), planeMat)
@@ -249,11 +222,40 @@ const VARIANTS: Record<string, [string, boolean, string | null, 'after' | 'befor
   none: ['lin', true, null, 'after'], noA2C: ['lin', false, null, 'after'], after: ['lin', true, 'lin', 'after'], before: ['lin', true, 'lin', 'before'],
   encNone: ['enc', false, null, 'after'], exact: ['enc', false, 'exactEnc', 'after'], exactA2C: ['enc', true, 'exactEnc', 'after'],
   exactLib: ['lin', true, 'exactLin', 'after'], exactLibNoA2C: ['lin', false, 'exactLin', 'after'],
-  exactBlend: ['enc', false, 'exactEnc', 'after'], exactLibBlend: ['lin', false, 'exactLin', 'after'], libBlend: ['lin', false, null, 'after'],
+  exactBlend: ['enc', false, 'exactEnc', 'after'], exactBlendEnc: ['encS', false, 'exactEncS', 'after'], exactLibBlend: ['lin', false, 'exactLin', 'after'], libBlend: ['lin', false, null, 'after'],
 }
+function show(which: 'gl' | 'r2d' | 'css') {
+  glCanvas.style.visibility = which === 'gl' ? 'visible' : 'hidden'
+  r2d.style.visibility = which === 'r2d' ? 'visible' : 'hidden'
+  refCard.style.visibility = which === 'css' ? 'visible' : 'hidden'
+}
+
+// The same rigid pose on both meshes and, as CSS, on the reference card.
+// Three's YXZ order applies rotateX first, as the CSS list does; CSS y points
+// down, so its rotateX is three's negative x rotation.
+function pose(p: { tx?: number; ty?: number; rx?: number; ry?: number; s?: number }) {
+  const { tx = 0, ty = 0, rx = 0, ry = 0, s = 1 } = p
+  for (const m of [contentMesh, chromeMesh]) {
+    m.position.set(tx, -ty, 0)
+    m.rotation.set((-rx * Math.PI) / 180, (ry * Math.PI) / 180, 0, 'YXZ')
+    m.scale.setScalar(s)
+  }
+  refCard.style.transform = `perspective(${PERSPECTIVE}px) translate(${tx}px, ${ty}px) rotateY(${ry}deg) rotateX(${rx}deg) scale(${s})`
+}
+
+async function timingMotion() {
+  pose({ tx: 0.5, ry: 8 })
+  const frame = await paired({ plane: () => draw('plane'), planeEnc: () => draw('planeEnc'), exactBlend: () => draw('exactBlend'), exactBlendEnc: () => draw('exactBlendEnc'), none: () => draw('none') })
+  pose({})
+  return frame
+}
+
 function draw(variant: string) {
-  if (variant === 'plane') {
-    chromeMesh.material = planeMat
+  if (variant === 'raster2d') { show('r2d'); return }
+  if (variant === 'css') { show('css'); return }
+  show('gl')
+  if (variant === 'plane' || variant === 'planeEnc') {
+    chromeMesh.material = variant === 'plane' ? planeMat : planeEncMat
     renderer.clear()
     renderer.render(chromeScene, camera)
     return
@@ -262,13 +264,13 @@ function draw(variant: string) {
   radii.value.setScalar(raw ? 0 : spec.radius)
   if (raw) variant = variant === 'rawEnc' ? 'encNone' : 'noA2C'
   const [content, a2cWanted, chrome, order] = VARIANTS[variant]!
-  const mat = content === 'enc' ? encMat : contentMat
+  const mat = content === 'enc' ? encMat : content === 'encS' ? encSMat : contentMat
   const a2c = a2cWanted && spec.radius > 0
   if (mat.alphaToCoverage !== a2c) { mat.alphaToCoverage = a2c; mat.needsUpdate = true }
-  const blend = variant.endsWith('Blend')
+  const blend = variant.includes('Blend')
   if (mat.transparent !== blend) { mat.transparent = blend; mat.needsUpdate = true }
   contentMesh.material = mat
-  if (chrome) chromeMesh.material = chrome === 'lin' ? linChrome : chrome === 'exactLin' ? exactLin : exactEnc
+  if (chrome) chromeMesh.material = chrome === 'lin' ? linChrome : chrome === 'exactLin' ? exactLin : chrome === 'exactEncS' ? exactEncS : exactEnc
   renderer.clear()
   if (!chrome) { renderer.render(contentScene, camera); return }
   if (order === 'before') { renderer.render(chromeScene, camera); renderer.render(contentScene, camera) } else { renderer.render(contentScene, camera); renderer.render(chromeScene, camera) }
@@ -335,4 +337,4 @@ async function captureCost() {
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, { median: +median(v.slice(2)).toFixed(3), n: v.length - 2 }]))
 }
 
-Object.assign(window, { spike: { pad, setup, draw, timing, captureCost, inkBox: () => ({ x: left - pad, y: top - pad, width: PW, height: PH }), box: { x: left, y: top, width: W, height: H } } })
+Object.assign(window, { spike: { pad, setup, draw, pose, timing, timingMotion, captureCost, glBox: () => ({ x: left - pad - MG, y: top - pad - MG, width: GW, height: GH }), inkBox: () => ({ x: left - pad, y: top - pad, width: PW, height: PH }), box: { x: left, y: top, width: W, height: H } } })
