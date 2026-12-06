@@ -346,8 +346,8 @@ try {
           result.over === 0,
           `${engine}: the rest fixture does not match ${reference.engine} — ${result.over} of ` +
             `${result.pixels} ${PARITY_BLOCK}x${PARITY_BLOCK} blocks differ by more than ` +
-            `${PARITY_SLACK} (worst ${result.worst}). The cause is one of the four things a ` +
-            `structural clone cannot inherit: a form field's ::after or ::placeholder, the ` +
+            `${PARITY_SLACK} (worst ${result.worst}). The cause is one of the five things a ` +
+            `structural clone cannot inherit: the root's inset outline or shadow, a form field's ::after or ::placeholder, the ` +
             `guest face its stylesheet declares on another origin, or the image it has to ` +
             `inline. The written PNGs say which.`,
         )

@@ -30,6 +30,9 @@ This gate runs them once per engine in a browser and judges:
     `:checked::after` tick, the two things snapDOM drops upstream
     ([platform #24](../../docs/platform.md)),
   - a headline set in a face declared by a stylesheet on **another origin**,
+  - a 3px inset outline and a 7px inset shadow on the fixture's root, which
+    snapDOM strips with the root's outer shadows unless `snapdom.ts` puts
+    them back,
   - an image whose bytes have to be inlined (`mark.png`, 48×48, four flat
     quadrants behind a disc — any stable image would do; flat color keeps
     the resampled stage from turning every tolerance into a judgment call).
@@ -57,7 +60,8 @@ This gate runs them once per engine in a browser and judges:
     ([decisions #62](../../docs/decisions/capture.md#62)).
   - `carried` — 2.4× across and 0.957× down after a resize the density band
     absorbs, so every glyph edge falls between samples and the law is on
-    the block mean: 0.19 today.
+    the block mean: 0.27 today, up from 0.19 when the root's inset outline and
+    shadow joined the fixture (2026-12-06).
 
   Two provocations measured on the smaller fixture this replaced: 7 blocks
   (worst 156) at rest with the field shim removed, and a carried mean of

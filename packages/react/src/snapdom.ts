@@ -38,6 +38,7 @@ import { snapdom, type CaptureMeta, type SnapdomPlugin } from '@zumer/snapdom'
 import { retainNormalizedSvg } from './snapdomInputSvg'
 import { fieldPseudoElementPlugin } from './snapdomFieldPseudoElements'
 import { fontEmbedPlugin, warmCaptureFonts } from './snapdomFonts'
+import { rootInkPlugin } from './snapdomRootInk'
 import {
   createRasterizedSource,
   htmlInCanvasEngine,
@@ -117,7 +118,7 @@ const fontPlugin = fontEmbedPlugin((href) => {
       'Serve it with an Access-Control-Allow-Origin header to have them drawn.',
   )
 })
-const capturePlugins = [fontPlugin, frameSplitPlugin, fieldPlugin]
+const capturePlugins = [fontPlugin, rootInkPlugin, frameSplitPlugin, fieldPlugin]
 
 // Keep each image's own bytes. By default snapDOM redraws an image at its
 // displayed size and re-encodes it: the gallery's 1280×720 JPEG came back as
@@ -262,9 +263,10 @@ const rasterize = async (
     embedFonts: false,
     clip: options.clip,
     invalidate: options.invalidate,
-    // The capture is the element's own box. Root shadows and outlines are
-    // stripped by default, which keeps the raster the size of the box the
-    // texture is stretched over. No material draws them (decisions.md #90).
+    // The capture is the element's own box. Stripping the root's shadows and
+    // outline keeps the raster the size of the box the texture is stretched
+    // over; `rootInkPlugin` restores the part of them that paints inside it.
+    // No material draws the rest (decisions.md #90).
     outerShadows: false,
     // Mount the clone once and pin every box that disagrees with the live
     // DOM. Without it snapDOM warns `reconcile-risk` on any subtree holding

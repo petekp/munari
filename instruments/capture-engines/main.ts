@@ -90,16 +90,18 @@ function cardMarkup(): string {
  *
  * The browser paints two things the clone does not own — a form field's
  * `::after` and its `::placeholder` — and two more it cannot reach at all:
- * a face declared on another origin, and an image's bytes. HTML-in-canvas
- * draws the live DOM and inherits all four. snapDOM rasterizes a detached
- * clone through an SVG image, which reaches none of them, so each one is
- * its own code and its own way to drift. All four are drawn at sizes a
- * glyph-level difference cannot hide in.
+ * a face declared on another origin, and an image's bytes. The fifth is the
+ * root's own inset outline and inset shadow, which snapDOM strips with the
+ * root's outer shadows. HTML-in-canvas draws the live DOM and inherits all five. snapDOM
+ * rasterizes a detached clone through an SVG image, which reaches none of
+ * them, so each one is its own code and its own way to drift. All five are
+ * drawn at sizes a glyph-level difference cannot hide in.
  */
 const FIELD_BOX: readonly [number, number] = [240, 200]
 function fieldMarkup(): string {
   return `<div style="box-sizing:border-box;width:${FIELD_BOX[0]}px;height:${FIELD_BOX[1]}px;
-    background:#101014;padding:12px;font:14px/1.4 monospace;color:#e8e8e8">
+    background:#101014;padding:12px;font:14px/1.4 monospace;color:#e8e8e8;
+    outline:3px solid #e0452a;outline-offset:-3px;box-shadow:inset 0 0 0 7px #2a6fe0">
     <style>
       .gate-guest{margin:0 0 10px;font:900 34px/1.05 '${GUEST_FAMILY}',monospace;color:#f2e8d5}
       .gate-box{appearance:none;margin:0;width:22px;height:22px;border:2px solid #888;
