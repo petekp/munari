@@ -310,11 +310,9 @@ function windowStyle(zIndex: number, at: { x: number; y: number } | undefined): 
 
 
 
-/** Where the overlay sits in the desk's stack. The windows take 1..n from
- *  their paint order, so this only has to clear n — but a sheet in the air
- *  is the window, and there is no arrangement of the desk it should ever
- *  end up underneath, so it is stated as a ceiling rather than as n + 1. */
-const OVERLAY_Z = 100
+/** A window's z-index from its rung in the paint order. Windows take the even
+ *  numbers so the overlay can take the odd one just above any rung. */
+const windowZ = (rung: number) => 2 * (rung + 1)
 
 // ── the window ───────────────────────────────────────────────────────────
 
@@ -1315,6 +1313,7 @@ export function GenieApp() {
 
   const airborne = WIN_IDS.filter((w) => air[w])
   const anyAir = airborne.length > 0
+  const overlayRung = Math.max(...airborne.map((w) => order.indexOf(w)), anyAir ? 0 : order.length - 1)
   const dockedSet = useMemo(() => new Set(docked), [docked])
   // The desk's OWN hide, which is not the same fact as the handoff's.
   //
@@ -1853,7 +1852,7 @@ export function GenieApp() {
             // Programmatic focus only — never in the tab ring, because
             // the window's own controls are what a tab should land on.
             tabIndex={-1}
-            style={windowStyle(order.indexOf(s.id) + 1, pos[s.id])}
+            style={windowStyle(windowZ(order.indexOf(s.id)), pos[s.id])}
             onPointerDown={(e) => {
               // Everything on a window raises it except its own lamps.
               // Same reason the Dock button doesn't: the lamps act on a
@@ -1923,21 +1922,22 @@ export function GenieApp() {
         // Inline, not a class: r3f writes position/pointer-events onto its
         // wrapper as inline styles and wins against any stylesheet.
         //
-        // The z-index is not decoration and it is not "high enough to be
-        // safe" — it is the one number that keeps the sheet in the stack
-        // it left. CSS paints positioned boxes with `z-index: auto` in a
-        // layer strictly BELOW every positive z-index (2.1 Appendix E,
-        // steps 6 and 7), so the moment the desk gave its windows a
-        // stacking order this overlay fell underneath all four of them,
-        // and every sheet flew home behind the windows it took off from.
-        // Nothing in the scene's own state was wrong; the sheet was
-        // simply in a lower layer than the desk. The desk's windows are
-        // 1..n, so anything above n restores the hold — and the number is
-        // stated here rather than in a stylesheet because r3f writes this
-        // wrapper's inline styles and would win against one.
+        // The overlay sits in the desk's stack just above the frontmost
+        // window in the air, so a sheet keeps the rung its window had: the
+        // windows over a minimizing one still cover its sheet, as they
+        // covered the page copy in the frame before. The page paints
+        // `z-index: auto` boxes below every positive z-index (CSS 2.1
+        // Appendix E, steps 6 and 7), so it needs a number, and r3f writes
+        // this wrapper's inline styles, so it is set here. With two windows
+        // in the air, the one further back draws over the windows between.
+        //
+        // gate:handoff-fidelity, scene/genie, 2026-12-06: an overlay above
+        // every window drew quadrato's first lift over scheda, 14,490 px at
+        // DPR 2. Just above quadrato's rung, 0 px differ there.
+        //
         // Pointer events are the host's: pointerMode="surfaces" keeps the
         // overlay clear except over an airborne sheet's Surface mesh.
-        style={{ position: 'fixed', inset: 0, zIndex: OVERLAY_Z }}
+        style={{ position: 'fixed', inset: 0, zIndex: windowZ(overlayRung) + 1 }}
         gl={{ alpha: true, antialias: true, depth: false }}
         // A ring outlives the landing that kicked it, so "something is
         // moving" is wider than "something is in the air" — and both are
