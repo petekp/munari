@@ -116,6 +116,7 @@ export async function compareFrames(page, reference, compared, region, excluded,
       const result = { pixels: 0, maxDelta: 0 }
       let excepted = 0
       let rampExcepted = 0
+      let onRamp = 0
       for (let i = 0; i < width * height; i++) {
         const delta = skip[i] ? 0 : judge(pixels, i)
         if (delta === EXCEPTED) excepted++
@@ -123,10 +124,14 @@ export async function compareFrames(page, reference, compared, region, excluded,
         else if (delta > 0) {
           result.pixels++
           result.maxDelta = Math.max(result.maxDelta, delta)
+          if (ramp[i]) onRamp++
         }
       }
       if (highlight) result.excepted = excepted
-      if (rampPixels > 0) result.rampExcepted = rampExcepted
+      if (rampPixels > 0) {
+        result.rampExcepted = rampExcepted
+        result.onRamp = onRamp
+      }
       return result
     }
     const results = []

@@ -276,7 +276,7 @@ function report(row) {
     const verdict = handoffPassed(handoff) ? 'pass' : 'FAIL'
     const excepted = handoff.highlightPixels === 0 ? '; the page showed no selection before the lift'
       : worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''
-    const ramp = handoff.rampPixels ? `; ${worst.rampExcepted} of ${handoff.rampPixels} corner ramp px excepted at delta 1` : ''
+    const ramp = handoff.rampPixels ? `; ${worst.rampExcepted} of ${handoff.rampPixels} corner ramp px excepted at delta 1, ${worst.onRamp} differing px on the ramp` : ''
     console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${ramp}`)
     if (handoff.evidence) {
       // Numbered, because a case can repeat a step and its label.

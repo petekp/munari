@@ -32,6 +32,18 @@ describe('judgeFault', () => {
     expect(verdict.missed).toEqual(['a selection page-to-scene'])
   })
 
+  it('counts a ramp fault caught only by failing pixels on the corner ramp', () => {
+    const onRamp = (name: string, pixels: number, ramp: number): ReportRow => ({
+      ...row(name, [pixels]),
+      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, onRamp: ramp } }],
+    })
+    const clean = report(null, [onRamp('a', 0, 0), onRamp('b', 0, 0)])
+    const faulted = report('corner-shade', [onRamp('a', 3, 0), onRamp('b', 3, 2)])
+    expect(judgeFault({ ...definition, acts: 'ramp' }, faulted, clean).missed).toEqual(['a selection page-to-scene'])
+    expect(judgeFault({ ...definition, acts: 'interior' }, faulted, clean).missed).toEqual([])
+    expect(judgeFault({ ...definition, acts: 'interior' }, report('interior-shade', [onRamp('a', 2, 2)]), report(null, [onRamp('a', 0, 0)])).missed).toEqual(['a selection page-to-scene'])
+  })
+
   it('refuses a clean report recorded under a fault', () => {
     expect(() => judgeFault(definition, report('selection-hold', [row('a', [5])]), report('half-pixel', [row('a', [0])]))).toThrow(/under fault half-pixel/)
   })

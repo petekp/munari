@@ -19,9 +19,10 @@
 // every rounded edge the page paints inside each holder, so the gate can find
 // the corner ramps (cornerRamp.ts): border boxes, the inner edges of borders,
 // outline edges, and unblurred shadow edges. They are measured from the
-// page's own CSS, independently of the library. A transformed element is not
-// measured, so its corners get no exception. A holder the library removes
-// from layout keeps the region and edges it last had. Page content a case names
+// page's own CSS, independently of the library, at each change and whenever
+// a holder changes size. A transformed element is not measured, so its
+// corners get no exception. A holder the library removes from layout keeps
+// the region and edges it last had. Page content a case names
 // in `include` joins the region, so a holder whose height is wrong at a
 // handoff shows as the content below it moving.
 //
@@ -82,12 +83,25 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
   // A root page root carries no mark of its own while the page shows it, so
   // each holder found hidden stays known while it is connected.
   const known = new Set<HTMLElement>()
+  // Edges are otherwise measured only at a hold change, so a Surface resized
+  // on the page would be held with the edges of its old size.
+  const resized = new ResizeObserver((entries) => {
+    for (const { target } of entries) if (target instanceof HTMLElement) holderEdges(target)
+  })
   const isHeld = (element: HTMLElement) => element.style.visibility === 'hidden' &&
     (element.hasAttribute('data-gpu-page-slot') || (element.inert && element.getAttribute('aria-hidden') === 'true'))
   const holders = () => {
-    for (const element of document.querySelectorAll('[data-gpu-page-slot], [inert][aria-hidden="true"]'))
-      if (element instanceof HTMLElement && (element.hasAttribute('data-gpu-page-slot') || isHeld(element))) known.add(element)
-    for (const element of known) if (!element.isConnected) known.delete(element)
+    for (const element of document.querySelectorAll('[data-gpu-page-slot], [inert][aria-hidden="true"]')) {
+      if (!(element instanceof HTMLElement) || known.has(element)) continue
+      if (!element.hasAttribute('data-gpu-page-slot') && !isHeld(element)) continue
+      known.add(element)
+      resized.observe(element)
+    }
+    for (const element of known) {
+      if (element.isConnected) continue
+      known.delete(element)
+      resized.unobserve(element)
+    }
     return [...known]
   }
   const count = () => holders().filter(isHeld).length
@@ -204,15 +218,35 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
   }
   // A holder whose content the library moved out, or removed from layout,
   // keeps the edges it last painted.
-  const rounded = () => holders().flatMap((holder) => {
+  // Content the scene took is the same retained nodes, standing elsewhere;
+  // it is measured there and moved back by where it stood in its holder.
+  const lastContent = new WeakMap<HTMLElement, { children: Element[]; dx: number; dy: number }>()
+  const holderEdges = (holder: HTMLElement) => {
     const content = [...holder.querySelectorAll('*')]
     const painting = content.some((element) => {
       const rect = element.getBoundingClientRect()
       return rect.width > 0 || rect.height > 0
     })
-    if (painting || !lastRounded.has(holder)) lastRounded.set(holder, [holder, ...content].flatMap(elementEdges))
+    const at = holder.getBoundingClientRect()
+    const first = holder.firstElementChild
+    if (painting && first) {
+      const stood = first.getBoundingClientRect()
+      lastContent.set(holder, { children: [...holder.children], dx: stood.left - at.left, dy: stood.top - at.top })
+    }
+    const away = painting ? undefined : lastContent.get(holder)
+    const awayFirst = away?.children[0]
+    const laidOut = at.width > 0 || at.height > 0
+    if (away && awayFirst?.isConnected && !holder.contains(awayFirst) && laidOut && untransformed(holder) && untransformed(awayFirst)) {
+      const stands = awayFirst.getBoundingClientRect()
+      const x = at.left + away.dx - stands.left
+      const y = at.top + away.dy - stands.top
+      const moved = away.children.flatMap((child) => [child, ...child.querySelectorAll('*')]).flatMap(elementEdges)
+        .map((edge) => ({ ...edge, left: edge.left + x, top: edge.top + y, right: edge.right + x, bottom: edge.bottom + y }))
+      lastRounded.set(holder, [...elementEdges(holder), ...moved])
+    } else if (painting || !lastRounded.has(holder)) lastRounded.set(holder, [holder, ...content].flatMap(elementEdges))
     return lastRounded.get(holder) ?? []
-  })
+  }
+  const rounded = () => holders().flatMap(holderEdges)
 
   // The gate's own strips change at every handoff by design.
   const ownStrips = ['[data-screencast-clock]', '[data-handoff-hold-marker]']
@@ -288,6 +322,7 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     read,
     dispose() {
       observer.disconnect()
+      resized.disconnect()
       thaw++
       frozenAt = null
       Reflect.deleteProperty(performance, 'now')

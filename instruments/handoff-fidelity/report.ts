@@ -3,7 +3,8 @@
 
 export interface ReportHandoff {
   readonly label: string
-  readonly worst: { readonly pixels: number; readonly maxDelta?: number }
+  /** The frame with the most differing pixels; `onRamp` counts those on a corner ramp, where the page has one. */
+  readonly worst: { readonly pixels: number; readonly maxDelta?: number; readonly onRamp?: number }
   /** On a step whose selection highlight is excepted, the pixels the page's selection covers. */
   readonly highlightPixels?: number
 }

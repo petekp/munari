@@ -56,12 +56,14 @@ export const faults = {
     entries: ['gpu', 'root'],
     engines: ['native', 'snapdom'],
     trips: ['plain', 'focus', 'selection'].flatMap(step => [[step, 'page-to-scene'], [step, 'scene-to-page']]),
+    acts: 'ramp',
     about: 'the scene copy draws its rounded corners two levels darker',
   },
   'interior-shade': {
     entries: ['gpu', 'root'],
     engines: ['native', 'snapdom'],
     trips: ['plain', 'focus', 'selection'].flatMap(step => [[step, 'page-to-scene'], [step, 'scene-to-page']]),
+    acts: 'interior',
     about: 'the scene copy draws its fully covered pixels one level darker',
   },
   'selection-clear': {

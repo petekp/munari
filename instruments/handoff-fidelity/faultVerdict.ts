@@ -4,16 +4,21 @@
 // it names, some handoff fails under the fault, and every handoff it names
 // passed in a clean report of the same recording. A handoff that already fails
 // without the fault fails with it too, so its failure under the fault proves
-// nothing.
+// nothing. A fault that acts on the corner ramp (`acts`) is caught only by
+// failing pixels on the ramp, in the worst frame. One that acts off the ramp
+// is caught by failing pixels anywhere else, including outside the Surface,
+// so only the clean pass of the same handoff rules out an unrelated cause.
 //
 // run.mjs records and writes the reports; this module only reads them.
 
-import { handoffPassed, type Report, type ReportRow } from './report.ts'
+import { handoffPassed, type Report, type ReportHandoff, type ReportRow } from './report.ts'
 
 export interface FaultDefinition {
   readonly entries: readonly string[]
   readonly engines: readonly string[]
   readonly trips: readonly (readonly [step: string, direction: string])[]
+  /** Where the fault changes pixels: on the corner ramp, or off it. */
+  readonly acts?: 'ramp' | 'interior'
 }
 
 export interface FaultVerdict {
@@ -30,6 +35,14 @@ export interface FaultVerdict {
 const named = (row: ReportRow | undefined, step: string, direction: string) =>
   (row?.handoffs ?? []).filter((handoff) => handoff.label.startsWith(`${step} ${direction}`))
 
+function failsWhereFaultActs(handoff: ReportHandoff, acts: FaultDefinition['acts']): boolean {
+  if (handoffPassed(handoff)) return false
+  const onRamp = handoff.worst.onRamp ?? 0
+  if (acts === 'ramp') return onRamp > 0
+  if (acts === 'interior') return handoff.worst.pixels - onRamp > 0
+  return true
+}
+
 export function judgeFault(definition: FaultDefinition, faulted: Report, clean: Report): FaultVerdict {
   if (clean.fault !== null) throw new Error(`The clean report was recorded under fault ${clean.fault}`)
   if (clean.window !== faulted.window) throw new Error(`The clean report judged ${clean.window} frames per handoff and this run ${faulted.window}`)
@@ -42,7 +55,7 @@ export function judgeFault(definition: FaultDefinition, faulted: Report, clean: 
     const cleanRow = cleanRows.get(row.name)
     for (const [step, direction] of definition.trips) {
       const where = `${row.name} ${step} ${direction}`
-      if (!named(row, step, direction).some((handoff) => !handoffPassed(handoff))) missed.push(where)
+      if (!named(row, step, direction).some((handoff) => failsWhereFaultActs(handoff, definition.acts))) missed.push(where)
       const before = named(cleanRow, step, direction)
       const cleanPassed = !cleanRow?.error && before.length > 0 && before.every(handoffPassed)
       if (!cleanPassed) notClean.push(where)
