@@ -163,20 +163,20 @@ describe('createDomTextureSource sizing', () => {
     s.dispose()
   })
 
-  // THE CONTINUOUS-RESIZE LAW. Writing `canvas.width` clears the
-  // backing store, and the paint that refills it is the compositor's to
-  // schedule — it lands after the frame that asked. A store cut to the box
-  // exactly, on a Surface resized every frame, is therefore BLANK at every
-  // upload (measured: coverage 0/576 on 38 of 40 frames; platform.md #12).
-  // So the
-  // store holds while the density it supplies is close enough, and the
-  // element simply rasters at a slightly different density in the meantime.
-  it('HOLDS the store through a resize the band can absorb — pixels survive', () => {
+  // THE CONTINUOUS-RESIZE LAW. Writing `canvas.width` clears the backing
+  // store, and the compositor's refill lands after the frame that asked. A
+  // store cut to the box exactly, on a Surface resized every frame, is BLANK
+  // at every upload (coverage 0/576 on 38 of 40 frames; platform.md #12).
+  // So only a resize from rest cuts exact; a moving box keeps a store whose
+  // density is close enough.
+  it('cuts exact from rest, then HOLDS the store through a resize the band absorbs', () => {
     const s = make(400, 400, 2)
+    expect([s.canvas.width, s.canvas.height]).toEqual([800, 800])
+    s.setSize(410, 405)
     const store = [s.canvas.width, s.canvas.height]
-    expect(store).toEqual([800, 800])
+    expect(store).toEqual([820, 810])
     s.setSize(480, 470)
-    // 800/480 = 1.67 px/px against a target of 2 — inside ±40%.
+    // 820/480 = 1.71 px/px against a target of 2 — inside ±40%.
     expect(cssSize(s.canvas)).toEqual([480, 470])
     expect(s.size()).toEqual([480, 470])
     expect([s.canvas.width, s.canvas.height]).toEqual(store)
@@ -185,9 +185,10 @@ describe('createDomTextureSource sizing', () => {
 
   it('still asks for a paint when the store holds — the box moved, so the layout did', () => {
     const s = make(400, 400, 2)
+    s.setSize(410, 405)
     const before = paintRequests
     s.setSize(480, 470)
-    expect([s.canvas.width, s.canvas.height]).toEqual([800, 800])
+    expect([s.canvas.width, s.canvas.height]).toEqual([820, 810])
     expect(paintRequests).toBe(before + 1)
     s.dispose()
   })
@@ -206,8 +207,9 @@ describe('createDomTextureSource sizing', () => {
 
   it('resettle cuts the store exact — motion is approximate, rest is exact', () => {
     const s = make(400, 400, 2)
+    s.setSize(410, 405)
     s.setSize(480, 470)
-    expect([s.canvas.width, s.canvas.height]).toEqual([800, 800])
+    expect([s.canvas.width, s.canvas.height]).toEqual([820, 810])
     s.resettle()
     expect([s.canvas.width, s.canvas.height]).toEqual([960, 940])
     expect(cssSize(s.canvas)).toEqual([480, 470])

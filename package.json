@@ -113,6 +113,7 @@
     "probe:finish-corners": "node instruments/finish-corners/run.mjs",
     "probe:shadow-mask": "node instruments/shadow-mask/run.mjs",
     "probe:selection-copy": "node instruments/selection-copy/run.mjs",
+    "probe:resize-sharpness": "node instruments/resize-sharpness/run.mjs",
     "probe:quality-levels": "node instruments/quality/levels.mjs",
     "probe:api-gestures": "node instruments/api-all-demos/gestures.mjs",
     "probe:api-composition-check": "node instruments/api-composition/lifecycle.mjs",

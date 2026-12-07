@@ -510,17 +510,16 @@ export function createCaptureCanvas(
 
   // The only place the backing store moves. A layout resize asks here and
   // uses the density band; a new requested density cuts an exact store (#44).
-  // Motion is approximate and rest is exact: SETTLE_MS after the last move the
-  // store is cut exact and a 'rest' paint asked for, so an engine that skipped
-  // a paint while moving delivers one (#15).
+  // Motion is approximate and rest is exact: a resize from rest cuts exact at
+  // once, and SETTLE_MS after the last move the store is cut exact and a
+  // 'rest' paint asked for, so an engine that skipped one delivers it (#15).
   //
   // Writing `canvas.width` CLEARS the store, and the engine's refill lands
-  // after the frame that asked. So a re-cut draws the old box onto the new
-  // one: a frame of wrong sharpness, not a blank frame. It copies through a
-  // scratch canvas, since the resize destroys the pixels.
+  // after the frame that asked. So a re-cut copies the old raster onto the new
+  // store through a scratch canvas: a frame of wrong sharpness, never blank.
   const recut = (exact: boolean, reason: PaintReason) => {
     clearTimeout(settle)
-    if (reason !== 'rest') settle = setTimeout(recut, SETTLE_MS, true, 'rest')
+    settle = reason === 'rest' ? undefined : setTimeout(recut, SETTLE_MS, true, 'rest')
     const was = box, [ix, iy] = inset
     const [w, h] = fit(cut(exact ? null : box))
     if (w !== canvas.width || h !== canvas.height || ix !== inset[0] || iy !== inset[1]) {
@@ -627,7 +626,7 @@ export function createCaptureCanvas(
       width = nw
       height = nh
       grant()
-      recut(false, 'box')
+      recut(settle === undefined, 'box')
       return true
     },
     setPad: (next) => {

@@ -48,18 +48,18 @@ export const captureFidelityFixturePlugin = {
 
 // A note line height that leaves the form a fractional height in device
 // pixels: 111.5 px at scale 1 and 111.75 px (223.5 device rows) at scale 2.
-const FRACTIONAL_NOTE = { 1: '18.5px', 2: '18.75px' }
+export const FRACTIONAL_NOTE = { 1: '18.5px', 2: '18.75px' }
 // The same form at a whole 111 px at scale 1.
-const WHOLE_NOTE = '18px'
+export const WHOLE_NOTE = '18px'
 // The source cuts its store exact 100 ms after the box last moved
 // (decisions.md #15). This leaves the paint and upload after it 400 ms.
 const SETTLE_WAIT_MS = 500
 // A pixel counts as different past this channel delta: well above encoder
 // noise, well below a ring edge moving a row (measured deltas 140-255).
-const CHANNEL_DELTA = 40
+export const CHANNEL_DELTA = 40
 // The ring may differ by this share of its dark pixels. The measured faults
 // cost 21% (a smeared edge) and 100% (a vanished ring) for a frame.
-const RING_SHARE = 0.03
+export const RING_SHARE = 0.03
 const HANDOFFS = 4
 // The canvas half a device pixel down and the box a quarter: the box's corner
 // rounds one way on the page and the other inside the canvas. At scale 1
@@ -68,8 +68,8 @@ const HANDOFFS = 4
 // the screenshot. Under a real 2x scale both bindings matched the page ring
 // at canvas offsets of 0.25, 0.5 and 0.75 px (headless Chrome, 2026-12-05).
 const CANVAS_BETWEEN_PIXELS = '&top=0.25&canvasTop=0.5'
-const GPU_FIXTURE = '/__capture-fidelity.html'
-const ROOT_FIXTURE = '/__capture-fidelity-root.html'
+export const GPU_FIXTURE = '/__capture-fidelity.html'
+export const ROOT_FIXTURE = '/__capture-fidelity-root.html'
 // A box half a pixel off the grid, on a canvas that starts on a pixel and on
 // one that starts between pixels. The page snaps the box's top and bottom
 // edges separately, so it paints a row fewer than the capture, which lays
@@ -78,7 +78,7 @@ const ROOT_FIXTURE = '/__capture-fidelity-root.html'
 const BOX_HALF_DOWN = '&top=0.5'
 const BOX_AND_CANVAS_HALF_DOWN = '&top=0.5&canvasTop=0.5'
 
-async function openFixture(browser, baseUrl, dpr, query, route = GPU_FIXTURE) {
+export async function openFixture(browser, baseUrl, dpr, query, route = GPU_FIXTURE) {
   const page = await browser.newPage()
   await page.bringToFront()
   await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
@@ -94,7 +94,7 @@ async function openFixture(browser, baseUrl, dpr, query, route = GPU_FIXTURE) {
   return { page, errors, geometry: await measure(page) }
 }
 
-function measure(page) {
+export function measure(page) {
   return page.evaluate(() => {
     const slot = window.captureFidelityProof.slot().getBoundingClientRect()
     const input = document.getElementById('email').getBoundingClientRect()
@@ -103,14 +103,14 @@ function measure(page) {
   })
 }
 
-async function enterScene(page, inScene) {
+export async function enterScene(page, inScene) {
   await page.evaluate((next) => window.captureFidelityProof.request(next), inScene)
   await page.waitForFunction((want) => window.captureFidelityProof.presentations.at(-1) === want, { timeout: 15_000 }, inScene ? 'scene' : 'page')
   await page.waitForFunction(() => window.captureFidelityProof.settled(), { timeout: 10_000 })
 }
 
 /** Ring dark pixels, and pixels that differ from `reference`, in each PNG. */
-async function score(helper, pngs, geometry, clip, dpr, reference) {
+export async function score(helper, pngs, geometry, clip, dpr, reference) {
   return helper.evaluate(async ({ pngs, geometry, clip, dpr, reference, delta }) => {
     const load = async (data) => {
       const image = new Image()
@@ -163,7 +163,7 @@ async function score(helper, pngs, geometry, clip, dpr, reference) {
   }, { pngs, geometry, clip, dpr, reference, delta: CHANNEL_DELTA })
 }
 
-const clipOf = (geometry) => ({ x: Math.floor(geometry.slot.x) - 6, y: Math.floor(geometry.slot.y) - 6, width: Math.ceil(geometry.slot.w) + 12, height: Math.ceil(geometry.slot.h) + 12 })
+export const clipOf = (geometry) => ({ x: Math.floor(geometry.slot.x) - 6, y: Math.floor(geometry.slot.y) - 6, width: Math.ceil(geometry.slot.w) + 12, height: Math.ceil(geometry.slot.h) + 12 })
 
 /**
  * The scene's copy of a fractional-height form, at rest, covers the page's
@@ -190,10 +190,9 @@ async function checkPlacement(browser, helper, baseUrl, { engine, dpr, offsets =
 }
 
 /**
- * A form that grows to a fractional height while in the scene keeps its old
- * store inside the density band until the source settles. Once still, its
- * copy covers the page's pixels, and the page slot has the form's new size,
- * so content below the slot does not move at landing.
+ * A form that grows to a fractional height in the scene covers the page's
+ * pixels once still, and the page slot has the form's new size, so content
+ * below the slot does not move at landing.
  */
 async function checkResizeInScene(browser, helper, baseUrl, engine) {
   const name = `${engine} @1x, resized in the scene`
@@ -226,6 +225,33 @@ async function checkResizeInScene(browser, helper, baseUrl, engine) {
   }
 }
 
+/**
+ * Each screencast frame cropped to `clip`, as base64 PNG. A frame is the whole
+ * viewport; a frame of another size would shift the crop, so it is null.
+ */
+export function cropFrames(helper, frames, clip, viewport) {
+  return helper.evaluate(async ({ frames, clip, viewport }) => {
+    const out = []
+    for (const data of frames) {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      if (image.width !== viewport.width || image.height !== viewport.height) {
+        out.push(null)
+        continue
+      }
+      const canvas = new OffscreenCanvas(clip.width, clip.height)
+      canvas.getContext('2d').drawImage(image, -clip.x, -clip.y)
+      const blob = await canvas.convertToBlob({ type: 'image/png' })
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      let text = ''
+      for (const b of bytes) text += String.fromCharCode(b)
+      out.push(btoa(text))
+    }
+    return out
+  }, { frames, clip, viewport })
+}
+
 /** Ring dark pixels on every compositor frame across four page-to-scene round trips. */
 async function recordHandoffs(browser, helper, baseUrl, query) {
   const dpr = 1
@@ -251,28 +277,7 @@ async function recordHandoffs(browser, helper, baseUrl, query) {
     }
     await cdp.send('Page.stopScreencast')
     frames.splice(0, firstScored)
-    // A screencast frame is the whole viewport; crop each to the clip. A frame
-    // of another size would shift the crop, so it is skipped and counted.
-    const crops = await helper.evaluate(async ({ frames, clip, viewport }) => {
-      const out = []
-      for (const data of frames) {
-        const image = new Image()
-        image.src = `data:image/png;base64,${data}`
-        await image.decode()
-        if (image.width !== viewport.width || image.height !== viewport.height) {
-          out.push(null)
-          continue
-        }
-        const canvas = new OffscreenCanvas(clip.width, clip.height)
-        canvas.getContext('2d').drawImage(image, -clip.x, -clip.y)
-        const blob = await canvas.convertToBlob({ type: 'image/png' })
-        const bytes = new Uint8Array(await blob.arrayBuffer())
-        let text = ''
-        for (const b of bytes) text += String.fromCharCode(b)
-        out.push(btoa(text))
-      }
-      return out
-    }, { frames, clip, viewport: { width: 800 * dpr, height: 600 * dpr } })
+    const crops = await cropFrames(helper, frames, clip, { width: 800 * dpr, height: 600 * dpr })
     const [base] = await score(helper, [reference], geometry, clip, dpr, null)
     const rings = (await score(helper, crops.filter((crop) => crop !== null), geometry, clip, dpr, null)).map((row) => row.ring)
     const worst = rings.reduce((most, ring) => Math.max(most, Math.abs(ring - base.ring)), 0)

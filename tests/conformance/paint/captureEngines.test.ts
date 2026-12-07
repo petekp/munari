@@ -296,20 +296,20 @@ describe.each(HARNESSES)('every capture engine — %s', (_name, make) => {
     source.dispose()
   })
 
-  // Law 6. The band keeps a moving Surface's pixels across every resize; the
-  // source cuts the store exact once still for 100 ms. Motion is approximate,
-  // rest is exact (`storeForBox`, decisions.md #15).
-  it('holds the store through a resize the band absorbs, and cuts it exact once still', async () => {
+  // Law 6. A resize from rest cuts the store exact; the band holds it through
+  // later resizes, and the source cuts it exact once still for 100 ms (#15).
+  it('cuts the store exact from rest, holds it in the band, and cuts it exact once still', async () => {
     const source = await born('<div></div>', 200, 100)
     vi.useFakeTimers()
+    await vi.advanceTimersByTimeAsync(100)
     source.setSize(220, 110)
+    expect([source.canvas.width, source.canvas.height]).toEqual([220, 110])
     await vi.advanceTimersByTimeAsync(60)
     source.setSize(230, 115)
     await vi.advanceTimersByTimeAsync(60)
     await harness.deliver(source)
-    // Inside ±40%: the same store rasters the new layout at a slightly
-    // different density rather than being cleared for one frame.
-    expect([source.canvas.width, source.canvas.height]).toEqual([200, 100])
+    // Inside ±40%: the store holds and rasters at a nearby density.
+    expect([source.canvas.width, source.canvas.height]).toEqual([220, 110])
     await vi.advanceTimersByTimeAsync(40)
     await harness.deliver(source)
     expect(source.currentPaint()?.storeSize).toEqual([230, 115])

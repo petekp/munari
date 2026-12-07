@@ -34,6 +34,7 @@ const proof = {
   ready: false,
   presentations,
   request(_inScene: boolean) {},
+  setNote(lineHeight: string) { document.documentElement.style.setProperty('--note', lineHeight) },
   slot: () => inline ? document.getElementById('form') : document.querySelector('.fidelity-slot'),
   settled: () => !transitioning && performance.now() - lastDrawAt > QUIET_MS,
 }

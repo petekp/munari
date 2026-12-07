@@ -37,7 +37,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="12"></a>[#12](decisions/capture.md#12) | The capability check runs before a source is built |
 | <a id="13"></a>[#13](decisions/capture.md#13) | A source adopts an unparented element and returns it on dispose |
 | <a id="14"></a>[#14](decisions/capture.md#14) | GPU storage is reallocated by comparing sizes at upload |
-| <a id="15"></a>[#15](decisions/density.md#15) | The backing store floats inside a density band and is cut exact at rest |
+| <a id="15"></a>[#15](decisions/density.md#15) | The backing store is cut exact at rest and floats inside a density band while its box keeps moving |
 | <a id="16"></a>#16 | Retired: removed; the passage scene was retired |
 | <a id="17"></a>#17 | Retired: removed; the passage scene was retired |
 | <a id="18"></a>#18 | Retired: removed; the passage scene was retired, and its library lessons live in #5 and #14 |

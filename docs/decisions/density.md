@@ -4,11 +4,17 @@ Rules for how densely a capture rasters its box and where its texels land on the
 
 <a id="15"></a>
 
-## #15 — The backing store floats inside a density band and is cut exact at rest
+## #15 — The backing store is cut exact at rest and floats inside a density band while its box keeps moving
 
-A capture canvas is not re-cut on every resize. `storeForBox` keeps the current store while its density (store size over box size, per axis) stays within a factor of 1.4 of the requested density. It cuts a new store only when an axis leaves that band. The CSS box always follows the layout exactly.
+A capture canvas is not re-cut on every resize. A resize that starts from rest cuts the store exact at once. While the box keeps moving, `storeForBox` keeps the current store as long as its density (store size over box size, per axis) stays within a factor of 1.4 of the requested density, and cuts a new store only when an axis leaves that band. The CSS box always follows the layout exactly.
 
-Writing `canvas.width` clears the canvas, and the refill lands after the frame that asked (platform.md #12). A store cut every frame would upload a blank canvas every frame. The source settles itself, so every binding gets it. 100 ms after its box and density last moved, it cuts the store exact and asks for a `rest` paint; `resettle()` does the same at once. Without it, a /gpu form grown to 111.5 px in the scene kept a 111-row store, and its focus ring drew 1,012 dark pixels against 1,304 on the page (2026-12-05, `gate:gpu`). A re-cut copies the old raster into the new store before the repaint, so no blank frame shows.
+Writing `canvas.width` clears the canvas, and the refill lands after the frame that asked (platform.md #12). A store cut every frame would upload a blank canvas every frame. The source settles itself, so every binding gets it. 100 ms after its box and density last moved, it cuts the store exact and asks for a `rest` paint; `resettle()` does the same at once. A re-cut copies the old raster into the new store before the repaint, so no blank frame shows. That one frame shows the old raster stretched over the new box.
+
+Measured 2026-12-07 on an Apple M2 in Chrome 159 with `probe:resize-sharpness`, for a form grown from 111 to 111.5 px in the scene, on both bindings and both engines:
+
+- When the band also held the store through a resize from rest, the copy kept a 111-row store until the settle cut at about 110 ms. Every frame from the new paint to that cut drew 3,597 px off the landed page, with the focus ring at 1,012 of 1,304 dark pixels.
+- Cut exact at once, the first changed frame holds the carried raster, 2,682 to 2,920 px off. Every frame after it matches the landed page.
+- The resize still cuts the store once, about 100 ms earlier, and the recorded frames stayed 16.7 ms apart through it. A continuous resize cuts once more than before, at its start; no probe counts that cut.
 
 <a id="21"></a>
 
