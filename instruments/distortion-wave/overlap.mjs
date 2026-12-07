@@ -8,6 +8,7 @@ import { createScreencastRecorder, scoreScreencast } from '../screencastRecordin
 import { requirePageFrameCoverage } from '../screencastCoverage.ts'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { requireChrome } from '../findChrome.mjs'
+import { waitForWaveCanvas } from './waveCanvas.mjs'
 
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
 await mkdir(output, { recursive: true })
@@ -26,7 +27,7 @@ try {
   url.search = new URLSearchParams({ scene: 'distortion-wave', framed: '' })
   if (mode === 'snapdom') url.searchParams.set('capture', 'snapdom')
   await page.goto(url.href, { waitUntil: 'networkidle0' })
-  await page.waitForSelector('.wave-overlay canvas[data-api-capture-consumer]')
+  await waitForWaveCanvas(page)
   assert.equal(await page.evaluate(() => window.__munari.engine()), mode === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
   await page.$eval('.wave-color-player', element => element.scrollIntoView({ block: 'center' }))
   await page.hover('[aria-label="Orchid"]')

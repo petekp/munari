@@ -9,6 +9,7 @@ import { createScreencastRecorder, scoreScreencast } from '../screencastRecordin
 import { requirePageFrameCoverage } from '../screencastCoverage.ts'
 import { HTML_IN_CANVAS_ENGINE } from '../captureEngineNames.ts'
 import { requireChrome } from '../findChrome.mjs'
+import { waitForWaveCanvas } from './waveCanvas.mjs'
 
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
 await mkdir(output, { recursive: true })
@@ -36,7 +37,7 @@ try {
       const url = new URL(process.env.WAVE_URL ?? 'http://127.0.0.1:5188/')
       url.search = new URLSearchParams({ scene: 'distortion-wave', framed: '' })
       await page.goto(url.href, { waitUntil: 'networkidle0' })
-      await page.waitForSelector('.wave-overlay canvas[data-api-capture-consumer]')
+      await waitForWaveCanvas(page)
       assert.equal(await page.evaluate(() => window.__munari.engine()), HTML_IN_CANVAS_ENGINE)
       await page.select('select', '3600')
       if (hidden) await page.$eval('.wave-overlay', element => { element.style.visibility = 'hidden' })

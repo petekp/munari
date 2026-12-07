@@ -8,6 +8,7 @@ import { compareWaveImages as compare } from './images.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { findChrome } from '../findChrome.mjs'
+import { waitForWaveCanvas } from './waveCanvas.mjs'
 
 const base = process.env.WAVE_URL ?? 'http://127.0.0.1:5188/'
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
@@ -32,7 +33,7 @@ async function openPage(browser, mode) {
   await page.goto(url.href, { waitUntil: 'networkidle0' })
   await page.waitForSelector('.wave-like')
   if (mode !== 'disabled') {
-    await page.waitForSelector('.wave-overlay canvas[data-api-capture-consumer]')
+    await waitForWaveCanvas(page)
     assert.equal(await page.evaluate(() => window.__munari.engine()), mode === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
   }
   await page.mouse.move(5, 5)

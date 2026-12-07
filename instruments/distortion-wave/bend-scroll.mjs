@@ -4,6 +4,7 @@ import { compareWaveImages } from './images.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { requireChrome } from '../findChrome.mjs'
+import { waitForWaveCanvas } from './waveCanvas.mjs'
 
 const settle = page => page.evaluate(() => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(resolve)),
@@ -17,7 +18,7 @@ async function prepare(browser, mode) {
   url.search = new URLSearchParams({ scene: 'distortion-wave', framed: '' })
   if (mode === 'snapdom') url.searchParams.set('capture', 'snapdom')
   await page.goto(url.href, { waitUntil: 'networkidle0' })
-  await page.waitForSelector('.wave-overlay canvas[data-api-capture-consumer]')
+  await waitForWaveCanvas(page)
   assert.equal(await page.evaluate(() => window.__munari.engine()), mode === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
   await page.evaluate(() => {
     const start = performance.now()
