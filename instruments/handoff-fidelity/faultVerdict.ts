@@ -1,8 +1,10 @@
 // Fault verdict — whether a gate run under a deliberate fault caught it.
 //
 // The law: a fault is caught on a recording when, for each step and direction
-// it names, some handoff fails under the fault, and every handoff it names
-// passed in a clean report of the same recording. A handoff that already fails
+// it names that the recording's case runs, some handoff fails under the fault,
+// and every handoff it names passed in a clean report of the same recording.
+// A case that does not run a step is not asked for it, but each step a fault
+// names must be run by at least one recording it reaches. A handoff that already fails
 // without the fault fails with it too, so its failure under the fault proves
 // nothing. A fault that acts on the corner ramp (`acts`) is caught only by
 // failing pixels on the ramp, in the worst frame, and one that acts after a
@@ -26,7 +28,7 @@ export interface FaultDefinition {
 export interface FaultVerdict {
   /** Recordings on an entry and engine the fault reaches. */
   readonly reached: number
-  /** Recordings and steps where no named handoff failed under the fault. */
+  /** Recordings and steps where no named handoff failed under the fault, and steps no reached recording runs. */
   readonly missed: readonly string[]
   /** Recordings that failed to record under the fault. */
   readonly unrecorded: readonly string[]
@@ -53,10 +55,14 @@ export function judgeFault(definition: FaultDefinition, faulted: Report, clean: 
   const reached = faulted.rows.filter((row) => definition.entries.includes(row.entry) && definition.engines.includes(row.engine))
   const missed: string[] = []
   const notClean: string[] = []
+  for (const [step, direction] of definition.trips) {
+    if (!reached.some((row) => row.steps.includes(step))) missed.push(`${step} ${direction}: no recording runs the step`)
+  }
   for (const row of reached) {
     if (row.error) continue
     const cleanRow = cleanRows.get(row.name)
     for (const [step, direction] of definition.trips) {
+      if (!row.steps.includes(step)) continue
       const where = `${row.name} ${step} ${direction}`
       if (!named(row, step, direction).some((handoff) => failsWhereFaultActs(handoff, definition.acts))) missed.push(where)
       const before = named(cleanRow, step, direction)

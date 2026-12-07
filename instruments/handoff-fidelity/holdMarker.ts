@@ -10,8 +10,13 @@
 //
 // A Surface counts as held by the scene while the library hides its page
 // holder: the /gpu page slot ([data-gpu-page-slot], surfaceDom.ts) or the root
-// entry's page root, which SurfacePageBinding.tsx makes hidden, inert and
-// aria-hidden together.
+// entry's page root ([data-munari-page]), which SurfacePageBinding.tsx makes
+// hidden, inert and aria-hidden together. The placeholder copy the root entry
+// leaves on the page (surfacePageSnapshot.ts) is hidden, inert and
+// aria-hidden too, and is rebuilt whenever the held content changes. Counted
+// as a holder, each rebuild read as a hold change: a gallery card's clock
+// recorded one every 100 ms of a crossing, and a resize while held recorded
+// one mid-resize (gate:handoff-fidelity, 2026-12-07).
 //
 // The region of a change is the union of every holder's ink box: each element
 // in the holder, widened by its outline and its outer box-shadows, so a focus
@@ -120,7 +125,7 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
   const isHeld = (element: HTMLElement) => element.style.visibility === 'hidden' &&
     (element.hasAttribute('data-gpu-page-slot') || (element.inert && element.getAttribute('aria-hidden') === 'true'))
   const holders = () => {
-    for (const element of document.querySelectorAll('[data-gpu-page-slot], [inert][aria-hidden="true"]')) {
+    for (const element of document.querySelectorAll('[data-gpu-page-slot], [data-munari-page][inert][aria-hidden="true"]')) {
       if (!(element instanceof HTMLElement) || known.has(element)) continue
       if (!element.hasAttribute('data-gpu-page-slot') && !isHeld(element)) continue
       known.add(element)

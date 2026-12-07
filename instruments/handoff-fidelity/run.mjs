@@ -262,7 +262,7 @@ try {
               if (!retry) outcome = { error: String(error.message ?? error) }
             }
           }
-          rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, seconds: Math.round((performance.now() - started) / 100) / 10, ...outcome })
+          rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, steps: kase.steps.map((step) => step.name), seconds: Math.round((performance.now() - started) / 100) / 10, ...outcome })
           report(rows.at(-1))
         }
       }

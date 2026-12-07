@@ -16,6 +16,8 @@ export interface ReportRow {
   readonly name: string
   readonly entry: string
   readonly engine: string
+  /** The steps the row's case runs, by name, as the case declares them. */
+  readonly steps: readonly string[]
   readonly error?: string
   readonly handoffs?: readonly ReportHandoff[]
 }

@@ -13,6 +13,16 @@ function slot(held: boolean): HTMLElement {
   return holder
 }
 
+function heldPageCopy(attribute: 'data-munari-page' | 'data-munari-snapshot'): HTMLElement {
+  const element = document.createElement('div')
+  element.setAttribute(attribute, '')
+  element.setAttribute('inert', '')
+  element.setAttribute('aria-hidden', 'true')
+  element.style.visibility = 'hidden'
+  document.body.append(element)
+  return element
+}
+
 describe('installHoldMarker', () => {
   let scope: HoldMarkerScope | null = null
   const drawing = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'getContext')
@@ -45,6 +55,15 @@ describe('installHoldMarker', () => {
     held.style.visibility = 'hidden'
     held.dataset.touched = ''
     await settle()
+    expect(scope.changes).toEqual([])
+  })
+
+  it('counts a held page root and not the placeholder copy left on the page', async () => {
+    heldPageCopy('data-munari-page')
+    scope = installHoldMarker({ freezeFrames: 0, exclude: [], include: [] })
+    heldPageCopy('data-munari-snapshot')
+    await settle()
+    expect(scope.held()).toBe(1)
     expect(scope.changes).toEqual([])
   })
 

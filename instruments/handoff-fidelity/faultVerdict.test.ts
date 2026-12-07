@@ -7,6 +7,7 @@ const row = (name: string, pixels: readonly number[]): ReportRow => ({
   name,
   entry: 'root',
   engine: 'native',
+  steps: ['plain', 'selection'],
   handoffs: pixels.map((value, index) => ({ label: `selection page-to-scene (${index + 1} of ${pixels.length})`, worst: { pixels: value, interior: value } })),
 })
 const report = (fault: string | null, rows: readonly ReportRow[]): Report => ({ fault, window: 6, rows })
@@ -63,6 +64,18 @@ describe('judgeFault', () => {
     const clean = report(null, [overlapping('a', 0, 0), overlapping('b', 0, 0)])
     const faulted = report('interior-shade', [overlapping('a', 5, 1), overlapping('b', 4, 0)])
     expect(judgeFault({ ...definition, acts: 'interior' }, faulted, clean).missed).toEqual(['b selection page-to-scene'])
+  })
+
+  it('asks a step only of recordings whose case runs it', () => {
+    const plainOnly: ReportRow = { ...row('motion', []), steps: ['plain'] }
+    const verdict = judgeFault(definition, report('selection-hold', [row('a', [0, 120]), plainOnly]), report(null, [row('a', [0, 0]), plainOnly]))
+    expect(verdict).toEqual({ reached: 2, missed: [], unrecorded: [], notClean: [] })
+  })
+
+  it('misses a step that no reached recording runs', () => {
+    const plainOnly: ReportRow = { ...row('motion', []), steps: ['plain'] }
+    const verdict = judgeFault(definition, report('selection-hold', [plainOnly]), report(null, [plainOnly]))
+    expect(verdict.missed).toEqual(['selection page-to-scene: no recording runs the step'])
   })
 
   it('refuses a clean report recorded under a fault', () => {

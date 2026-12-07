@@ -6,6 +6,7 @@ const row = (name: string, pixels: readonly number[], error?: string): ReportRow
   name,
   entry: 'root',
   engine: 'native',
+  steps: ['step'],
   ...(error ? { error } : { handoffs: pixels.map((value, index) => ({ label: `step ${index % 2 ? 'scene-to-page' : 'page-to-scene'}`, worst: { pixels: value, maxDelta: value ? 255 : 0, interior: value } })) }),
 })
 const report = (rows: readonly ReportRow[], fault: string | null = null): Report => ({ fault, window: 6, rows })
@@ -34,7 +35,7 @@ describe('findRegressions', () => {
   })
 
   it('lists a selection step that passed before and now shows no selection to except, saying so', () => {
-    const selection = (highlightPixels: number) => report([{ name: 'a', entry: 'root', engine: 'snapdom', handoffs: [{ label: 'selection page-to-scene', worst: { pixels: 0, maxDelta: 0, interior: 0 }, highlightPixels }] }])
+    const selection = (highlightPixels: number) => report([{ name: 'a', entry: 'root', engine: 'snapdom', steps: ['selection'], handoffs: [{ label: 'selection page-to-scene', worst: { pixels: 0, maxDelta: 0, interior: 0 }, highlightPixels }] }])
     const [regression] = findRegressions(selection(2115), selection(0)).regressions
     expect(regression?.failure).toBe('no-selection')
     expect(regression && describeRegression(regression)).toMatch(/showed no selection/)
