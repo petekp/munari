@@ -7,7 +7,7 @@
 import { StrictMode, createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCaptureEngine } from '@munari/core'
 import { createPageTarget } from '../primitives/pageTarget'
 import { getOrCreateGpuHost, hostInternals, type RegisteredSurface, type SurfaceFrame, type ViewportState } from './host'
@@ -26,6 +26,10 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
   const roots: Root[] = []
   let repaint: ReturnType<typeof vi.fn<(options?: { immediate?: boolean }) => void>>
   let capture: ReturnType<typeof makeCrossingTestCapture>['capture']
+
+  beforeAll(async () => {
+    await import('./finishLookup')
+  })
 
   beforeEach(() => {
     repaint = vi.fn<(options?: { immediate?: boolean }) => void>()
