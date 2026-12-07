@@ -29,7 +29,7 @@
 // every rounded edge the page paints inside each holder, so the gate can find
 // the corner ramps (cornerRamp.ts): border boxes, the inner edges of borders,
 // outline edges, and unblurred shadow edges. They are measured from the
-// page's own CSS, independently of the library, at each change and whenever
+// page's own CSS (pageInk.ts), independently of the library, at each change and whenever
 // a holder changes size. A transformed element is not measured, so its
 // corners get no exception. A holder the library removes from layout keeps
 // the region and edges it last had. Page content a case names
@@ -38,13 +38,14 @@
 //
 // While a text field has focus, each change also records the boxes Chrome's
 // caret overlap layer can cover, and always the boxes of scaled images a case
-// names (pageInk.ts, #93, #100).
+// names and of content a linear translation moves (pageInk.ts, #93, #100, #101).
 //
 // installHoldMarker runs in the page: it is serialized and reads no module
 // scope. The ink measurements it shares with the caret boxes come from the
 // page global installPageInk sets, which must run first.
 
 import type { RoundedBox } from './cornerRamp.ts'
+import type { MovingBox } from './pageInk.ts'
 
 export interface HoldRect { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
 
@@ -57,6 +58,7 @@ export interface HoldChange {
   readonly afterCaret: readonly HoldRect[]
   readonly selected: readonly HoldRect[]
   readonly scaled: readonly HoldRect[]
+  readonly moving: readonly MovingBox[]
 }
 
 export interface HoldMarkerScope {
@@ -100,7 +102,7 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] 
   if (Object.hasOwn(window, '__handoffHoldMarker')) throw new Error('A hold marker already owns this page')
   const pageInk = window.__handoffPageInk
   if (!pageInk) throw new Error('installPageInk must run in the page before the hold marker')
-  const { px, inkReach, shadowLayers } = pageInk
+  const { inkReach, untransformed, elementEdges } = pageInk
   const cell = 4
   const left = 2
   const top = 18
@@ -174,70 +176,7 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] 
     }
     return box
   }
-  // A transform moves getBoundingClientRect off the box the computed radii
-  // describe. A translation keeps the shape, so only that is measured.
-  const untransformed = (element: Element) => {
-    for (let node: Element | null = element; node; node = node.parentElement) {
-      const style = getComputedStyle(node)
-      if (style.scale !== 'none' || style.rotate !== 'none') return false
-      if (style.transform === 'none') continue
-      const matrix = new DOMMatrix(style.transform)
-      const translationOnly = matrix.is2D && matrix.a === 1 && matrix.b === 0 && matrix.c === 0 && matrix.d === 1
-      if (!translationOnly) return false
-    }
-    return true
-  }
-  // Every rounded edge CSS paints inside a holder: each element's border box,
-  // the inner edge of its border, both edges of its outline, and the edge of
-  // each unblurred outer shadow. A corner's radius grows or shrinks with its
-  // edge's offset from the border box, as CSS draws it, except that the
-  // spread rule's correction for radii smaller than the spread is left out.
   const lastRounded = new WeakMap<HTMLElement, RoundedBox[]>()
-  const cornerRadii = (style: CSSStyleDeclaration, width: number, height: number) => {
-    const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius]
-      .map((value) => {
-        const [x = '0', y = x] = value.split(' ')
-        const length = (part: string, basis: number) => (part.endsWith('%') ? (px(part) / 100) * basis : px(part))
-        return [length(x, width), length(y, height)] as const
-      })
-    // CSS shrinks every radius by one factor when adjacent radii overlap.
-    const [tl = [0, 0], tr = [0, 0], br = [0, 0], bl = [0, 0]] = corners
-    const factor = Math.min(1, width / (tl[0] + tr[0]), width / (bl[0] + br[0]), height / (tl[1] + bl[1]), height / (tr[1] + br[1]))
-    return corners.map(([x, y]) => [x * factor, y * factor] as const)
-  }
-  const grown = (box: HoldRect, radii: readonly (readonly [number, number])[], by: number): RoundedBox => ({
-    left: box.left - by, top: box.top - by, right: box.right + by, bottom: box.bottom + by,
-    radii: radii.map(([x, y]) => (x > 0 && y > 0 ? [Math.max(x + by, 0), Math.max(y + by, 0)] as const : [0, 0] as const)),
-  })
-  type Radii = readonly (readonly [number, number])[]
-  const innerBorderEdge = (style: CSSStyleDeclaration, box: HoldRect, radii: Radii): RoundedBox[] => {
-    const top = px(style.borderTopWidth)
-    const right = px(style.borderRightWidth)
-    const bottom = px(style.borderBottomWidth)
-    const left = px(style.borderLeftWidth)
-    if (!(top || right || bottom || left)) return []
-    const inset = [[left, top], [right, top], [right, bottom], [left, bottom]] as const
-    return [{ left: box.left + left, top: box.top + top, right: box.right - right, bottom: box.bottom - bottom,
-      radii: radii.map(([x, y], corner) => [Math.max(x - (inset[corner]?.[0] ?? 0), 0), Math.max(y - (inset[corner]?.[1] ?? 0), 0)] as const) }]
-  }
-  const outlineEdges = (style: CSSStyleDeclaration, box: HoldRect, radii: Radii): RoundedBox[] => {
-    const width = style.outlineStyle === 'none' ? 0 : px(style.outlineWidth)
-    if (width <= 0) return []
-    const offset = px(style.outlineOffset)
-    return [grown(box, radii, offset), grown(box, radii, offset + width)]
-  }
-  const shadowEdges = (style: CSSStyleDeclaration, box: HoldRect, radii: Radii): RoundedBox[] =>
-    shadowLayers(style.boxShadow).flatMap(([x, y, blur, spread]) =>
-      blur > 0 ? [] : [grown({ left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y }, radii, spread)])
-  const elementEdges = (element: Element): RoundedBox[] => {
-    const rect = element.getBoundingClientRect()
-    if (rect.width === 0 && rect.height === 0) return []
-    const style = getComputedStyle(element)
-    const radii = cornerRadii(style, rect.width, rect.height)
-    if (!radii.some(([x, y]) => x > 0 && y > 0) || !untransformed(element)) return []
-    const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
-    return [grown(box, radii, 0), ...innerBorderEdge(style, box, radii), ...outlineEdges(style, box, radii), ...shadowEdges(style, box, radii)]
-  }
   // Content the scene took is the same retained nodes, standing elsewhere;
   // it is measured there and moved back by where it stood in its holder.
   const lastContent = new WeakMap<HTMLElement, { children: Element[]; dx: number; dy: number }>()
@@ -296,6 +235,7 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] 
   const afterCaret = () => pageInk.afterCaret(isInHolder)
   const onFocus = () => void afterCaret()
   const scaledBoxes = () => pageInk.scaled(scaled, isInHolder)
+  const moving = () => pageInk.moving(isInHolder)
 
   // The gate's own strips change at every handoff by design.
   const ownStrips = ['[data-screencast-clock]', '[data-handoff-hold-marker]']
@@ -335,13 +275,14 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] 
     const held = Math.min(heldNow.length, 15)
     if (shown) {
       if (freezeFrames > 0) freeze()
-      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded(), afterCaret: afterCaret(), selected: selected(), scaled: scaledBoxes() })
+      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded(), afterCaret: afterCaret(), selected: selected(), scaled: scaledBoxes(), moving: moving() })
     } else {
       region()
       rounded()
       afterCaret()
       selected()
       scaledBoxes()
+      moving()
     }
     shown = new Set(heldNow)
     const sequence = changes.length % 16

@@ -66,6 +66,18 @@ is `cover` or `fill` and the scale in device pixels is not 1. Only the
 gallery names its photographs. A delta of two there fails, and so does a
 delta of one anywhere else. The report counts the excepted pixels.
 
+On content that a running animation translates at a constant speed, a pixel
+may differ by as many levels as the clock's rounding can move an edge
+(decisions.md #101). The library pauses and rewinds motion by
+`document.timeline` readings, which Chrome coarsens to 0.1 ms, so the content
+can land up to its speed times 0.1 ms off. The gate allows that offset in
+device px times 255 levels, 6 at DPR 1 and 11 at DPR 2 for the fixture's bar.
+It takes the content's ink box from the page at each hold change
+(`pageInk.ts`), swept one 60 Hz frame of travel each way along the motion.
+Eased, rotating, scaling or percent-based motion gets no exception. A pose a
+frame ahead or behind moves an edge by hundreds of levels and fails. The
+report counts the excepted pixels.
+
 On snapDOM, the selection step excepts the highlight a snapDOM copy does not
 draw (decisions.md #91). On the highlight's pixels, a lift may show the page
 without the selection, and a landing must show the page with it. Text that
@@ -118,7 +130,9 @@ pointer drag, are not covered.
   and `rounded-dark` layouts, or on a scene with rounded corners. `caret-shade` (the scene's fully covered pixels two levels off)
   must fail the focus step on content painted after the field. `image-shade`
   (the same two levels) must fail the gallery's crossings on its scaled
-  photographs. The shades enter where a root-binding material lands its
+  photographs. `motion-frame` (live content landing rewound one 60 Hz frame
+  too far; html-in-canvas, scene to page) must fail the `motion-live`
+  landings on the moving bar. The shades enter where a root-binding material lands its
   color (`encodedOutput`), so they reach the gallery's own material.
   `selection-edge`
   (the /gpu lifting copy's selection line boxes one device pixel right;

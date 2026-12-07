@@ -31,12 +31,37 @@
 // image drawn at its natural size gets no exception. The box
 // is the content box's bounding rectangle, so a rotated image's is too wide.
 //
+// Every rounded edge CSS paints inside an element is measured here for the
+// corner ramps (cornerRamp.ts, #92): its border box, the inner edge of its
+// border, both edges of its outline, and the edge of each unblurred outer
+// shadow. A transform moves getBoundingClientRect off the box the computed
+// radii describe; a translation keeps the shape, so only that is measured.
+//
+// Content that a running animation translates at a constant speed, linear in
+// its timing and in each keyframe, can land a little off the pose the page
+// showed. The library pauses and rewinds motion by document.timeline
+// readings, which Chrome coarsens to 0.1 ms, so the pose can be off by the
+// speed times 0.1 ms. gate:handoff-fidelity accepts the levels that offset can
+// make on the content's ink box (decisions.md #101), swept one 60 Hz frame of
+// travel each way along the motion, because the page frame compared can show
+// the pose one frame from the one read at the change. On fixture/*/motion, a
+// bar sliding at 205 CSS px/s, 8 of 32 handoffs failed by one or two levels on
+// its two edge columns (2026-12-07, m2, Chrome 159). Content with any other
+// animation, an eased one, a rotation or scale, or a translation in percent,
+// gets no exception.
+//
 // Ownership: this module measures. holdMarker.ts records the boxes at each
 // hold change and decides whether the field is in a holder; compareFrames.mjs
-// applies the exception. installPageInk runs in the page: it is serialized
+// applies the exceptions. installPageInk runs in the page: it is serialized
 // and reads no module scope.
 
+import type { RoundedBox } from './cornerRamp.ts'
 import type { HoldRect } from './holdMarker.ts'
+
+/** Content a linear translation moves: its ink box swept by one frame's travel, and its speed in CSS px per ms. */
+export interface MovingBox extends HoldRect {
+  readonly speed: number
+}
 
 export interface PageInk {
   readonly px: (value: string) => number
@@ -48,6 +73,12 @@ export interface PageInk {
   readonly shadowLayers: (shadow: string) => (readonly [number, number, number, number])[]
   /** The content boxes of the images the selectors match that draw at a size other than their natural size; an image moved out of its holder keeps the box it had there. */
   readonly scaled: (selectors: readonly string[], inHolderOf: (image: Element) => boolean) => HoldRect[]
+  /** Whether the element and its ancestors are at most translated. */
+  readonly untransformed: (element: Element) => boolean
+  /** Every rounded edge CSS paints for the element; none when it is transformed beyond a translation. */
+  readonly elementEdges: (element: Element) => RoundedBox[]
+  /** Content a running linear translation moves; content moved out of its holder keeps the box it had there. */
+  readonly moving: (inHolderOf: (element: Element) => boolean) => MovingBox[]
 }
 
 declare global {
@@ -145,6 +176,135 @@ export function installPageInk(): void {
       const box = lastScaled.get(image)
       return box ? [box] : []
     })
-  const ink: PageInk = { px, inkReach, afterCaret, shadowLayers, scaled }
+  const untransformed = (element: Element) => {
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node)
+      if (style.scale !== 'none' || style.rotate !== 'none') return false
+      if (style.transform === 'none') continue
+      const matrix = new DOMMatrix(style.transform)
+      const translationOnly = matrix.is2D && matrix.a === 1 && matrix.b === 0 && matrix.c === 0 && matrix.d === 1
+      if (!translationOnly) return false
+    }
+    return true
+  }
+  // A corner's radius grows or shrinks with its
+  // edge's offset from the border box, as CSS draws it, except that the
+  // spread rule's correction for radii smaller than the spread is left out.
+  const cornerRadii = (style: CSSStyleDeclaration, width: number, height: number) => {
+    const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius]
+      .map((value) => {
+        const [x = '0', y = x] = value.split(' ')
+        const length = (part: string, basis: number) => (part.endsWith('%') ? (px(part) / 100) * basis : px(part))
+        return [length(x, width), length(y, height)] as const
+      })
+    // CSS shrinks every radius by one factor when adjacent radii overlap.
+    const [tl = [0, 0], tr = [0, 0], br = [0, 0], bl = [0, 0]] = corners
+    const factor = Math.min(1, width / (tl[0] + tr[0]), width / (bl[0] + br[0]), height / (tl[1] + bl[1]), height / (tr[1] + br[1]))
+    return corners.map(([x, y]) => [x * factor, y * factor] as const)
+  }
+  const grown = (box: HoldRect, radii: readonly (readonly [number, number])[], by: number): RoundedBox => ({
+    left: box.left - by, top: box.top - by, right: box.right + by, bottom: box.bottom + by,
+    radii: radii.map(([x, y]) => (x > 0 && y > 0 ? [Math.max(x + by, 0), Math.max(y + by, 0)] as const : [0, 0] as const)),
+  })
+  type Radii = readonly (readonly [number, number])[]
+  const innerBorderEdge = (style: CSSStyleDeclaration, box: HoldRect, radii: Radii): RoundedBox[] => {
+    const top = px(style.borderTopWidth)
+    const right = px(style.borderRightWidth)
+    const bottom = px(style.borderBottomWidth)
+    const left = px(style.borderLeftWidth)
+    if (!(top || right || bottom || left)) return []
+    const inset = [[left, top], [right, top], [right, bottom], [left, bottom]] as const
+    return [{ left: box.left + left, top: box.top + top, right: box.right - right, bottom: box.bottom - bottom,
+      radii: radii.map(([x, y], corner) => [Math.max(x - (inset[corner]?.[0] ?? 0), 0), Math.max(y - (inset[corner]?.[1] ?? 0), 0)] as const) }]
+  }
+  const outlineEdges = (style: CSSStyleDeclaration, box: HoldRect, radii: Radii): RoundedBox[] => {
+    const width = style.outlineStyle === 'none' ? 0 : px(style.outlineWidth)
+    if (width <= 0) return []
+    const offset = px(style.outlineOffset)
+    return [grown(box, radii, offset), grown(box, radii, offset + width)]
+  }
+  const shadowEdges = (style: CSSStyleDeclaration, box: HoldRect, radii: Radii): RoundedBox[] =>
+    shadowLayers(style.boxShadow).flatMap(([x, y, blur, spread]) =>
+      blur > 0 ? [] : [grown({ left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y }, radii, spread)])
+  const elementEdges = (element: Element): RoundedBox[] => {
+    const rect = element.getBoundingClientRect()
+    if (rect.width === 0 && rect.height === 0) return []
+    const style = getComputedStyle(element)
+    const radii = cornerRadii(style, rect.width, rect.height)
+    if (!radii.some(([x, y]) => x > 0 && y > 0) || !untransformed(element)) return []
+    const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
+    return [grown(box, radii, 0), ...innerBorderEdge(style, box, radii), ...outlineEdges(style, box, radii), ...shadowEdges(style, box, radii)]
+  }
+  // One frame at 60 Hz, the rate the recorders capture at.
+  const FRAME_MS = 1000 / 60
+  const translationOf = (keyframe: ComputedKeyframe): readonly [number, number] | null => {
+    const text = (value: ComputedKeyframe[string]) => (value === undefined || value === null ? null : String(value))
+    const [transform, translate] = [text(keyframe.transform), text(keyframe.translate)]
+    const css = transform ?? (translate === null || translate === 'none' ? translate : `translate(${translate.trim().split(/\s+/).slice(0, 2).join(',')})`)
+    if (css === null) return null
+    try {
+      const matrix = new DOMMatrix(css)
+      return matrix.is2D && matrix.a === 1 && matrix.b === 0 && matrix.c === 0 && matrix.d === 1 ? [matrix.e, matrix.f] : null
+    } catch {
+      return null
+    }
+  }
+  // The fastest the animation moves its target along x and y, in CSS px per ms.
+  const velocityOf = (animation: Animation): readonly [number, number] | null => {
+    const effect = animation.effect
+    if (!(effect instanceof KeyframeEffect) || effect.getTiming().easing !== 'linear') return null
+    const duration = Number(effect.getComputedTiming().duration)
+    const keyframes = effect.getKeyframes()
+    if (!(duration > 0) || keyframes.length < 2) return null
+    let vx = 0
+    let vy = 0
+    for (const [index, to] of keyframes.entries()) {
+      const from = keyframes[index - 1]
+      if (!from) continue
+      const [a, b] = [translationOf(from), translationOf(to)]
+      if (!a || !b || from.easing !== 'linear') return null
+      const span = (to.computedOffset - from.computedOffset) * duration
+      const [dx, dy] = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])]
+      if (span <= 0 && (dx > 0 || dy > 0)) return null
+      if (span > 0) [vx, vy] = [Math.max(vx, dx / span), Math.max(vy, dy / span)]
+    }
+    const rate = Math.abs(animation.playbackRate)
+    return [vx * rate, vy * rate]
+  }
+  const movingBox = (target: Element, animations: readonly Animation[]): MovingBox | null => {
+    let [vx, vy] = [0, 0]
+    for (const animation of animations) {
+      const velocity = velocityOf(animation)
+      if (!velocity) return null
+      ;[vx, vy] = [vx + velocity[0], vy + velocity[1]]
+    }
+    const rect = target.getBoundingClientRect()
+    let box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
+    for (const element of [target, ...target.querySelectorAll('*')]) {
+      const own = element.getBoundingClientRect()
+      const reach = inkReach(element)
+      box = { left: Math.min(box.left, own.left - reach), top: Math.min(box.top, own.top - reach),
+        right: Math.max(box.right, own.right + reach), bottom: Math.max(box.bottom, own.bottom + reach) }
+    }
+    const [sweepX, sweepY] = [vx * FRAME_MS, vy * FRAME_MS]
+    const speed = Math.hypot(vx, vy)
+    return speed > 0 ? { left: box.left - sweepX, top: box.top - sweepY, right: box.right + sweepX, bottom: box.bottom + sweepY, speed } : null
+  }
+  const lastMoving = new WeakMap<Element, MovingBox | null>()
+  const moving = (inHolderOf: (element: Element) => boolean): MovingBox[] => {
+    const byTarget = new Map<Element, Animation[]>()
+    // Absent under happy-dom, where holdMarker.test.ts runs.
+    if (!('getAnimations' in document)) return []
+    for (const animation of document.getAnimations()) {
+      const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null
+      if (target && /running|paused/.test(animation.playState)) byTarget.set(target, [...(byTarget.get(target) ?? []), animation])
+    }
+    return [...byTarget].flatMap(([target, animations]) => {
+      if (inHolderOf(target)) lastMoving.set(target, movingBox(target, animations))
+      const box = lastMoving.get(target)
+      return box ? [box] : []
+    })
+  }
+  const ink: PageInk = { px, inkReach, afterCaret, shadowLayers, scaled, untransformed, elementEdges, moving }
   Object.defineProperty(window, '__handoffPageInk', { value: ink, configurable: true })
 }

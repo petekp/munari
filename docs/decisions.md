@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #101, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #102, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -15,6 +15,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
 | What a handoff keeps identical on screen | [decisions/fidelity.md](decisions/fidelity.md) |
+| Differences gate:handoff-fidelity accepts | [decisions/fidelity-tolerances.md](decisions/fidelity-tolerances.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
@@ -114,12 +115,13 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="89"></a>[#89](decisions/fidelity.md#89) | The page paints a held Surface's text the way its copy does |
 | <a id="90"></a>[#90](decisions/chrome.md#90) | A Surface root paints only inside its border box where no material draws the pad |
 | <a id="91"></a>[#91](decisions/fidelity.md#91) | A snapDOM copy draws no selection highlight |
-| <a id="92"></a>[#92](decisions/fidelity.md#92) | gate:handoff-fidelity accepts one shade on a rounded edge's antialiasing |
-| <a id="93"></a>[#93](decisions/fidelity.md#93) | gate:handoff-fidelity accepts one shade on content Chrome moves into a focused field's caret layer |
+| <a id="92"></a>[#92](decisions/fidelity-tolerances.md#92) | gate:handoff-fidelity accepts one shade on a rounded edge's antialiasing |
+| <a id="93"></a>[#93](decisions/fidelity-tolerances.md#93) | gate:handoff-fidelity accepts one shade on content Chrome moves into a focused field's caret layer |
 | <a id="94"></a>[#94](decisions/handoff.md#94) | gate:gpu-flight-handoff measures at an emulated device scale until its recorder keeps every frame |
 | <a id="95"></a>[#95](decisions/sampled-surfaces.md#95) | A Surface lends its capture through `textureRef` and can draw nothing in the scene |
 | <a id="96"></a>[#96](decisions/fidelity.md#96) | A lifting copy that HTML-in-canvas draws shows the selection as Chrome paints it |
 | <a id="97"></a>[#97](decisions/chrome.md#97) | A capture pads for the root's outer chrome only where a presenter draws the pad |
-| <a id="98"></a>[#98](decisions/fidelity.md#98) | gate:handoff-fidelity accepts up to four levels on a selected line's first and last device column |
+| <a id="98"></a>[#98](decisions/fidelity-tolerances.md#98) | gate:handoff-fidelity accepts up to four levels on a selected line's first and last device column |
 | <a id="99"></a>[#99](decisions/renderer.md#99) | A material reads a capture through its texture node's transform |
-| <a id="100"></a>[#100](decisions/fidelity.md#100) | gate:handoff-fidelity accepts one shade on a scaled image a case names |
+| <a id="100"></a>[#100](decisions/fidelity-tolerances.md#100) | gate:handoff-fidelity accepts one shade on a scaled image a case names |
+| <a id="101"></a>[#101](decisions/fidelity-tolerances.md#101) | gate:handoff-fidelity accepts the clock's rounding on content a linear translation moves |

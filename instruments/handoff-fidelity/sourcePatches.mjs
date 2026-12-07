@@ -35,6 +35,13 @@
 // #100): it moves the fully covered pixels two levels, and must fail the
 // gallery's crossings on the photograph. interior-shade, at one level, must
 // fail them off it.
+// motion-frame bounds the levels accepted on content a linear translation
+// moves (decisions.md #101): `live` content lands rewound one 60 Hz frame
+// past the read of the capture the scene last showed, so the page shows it a
+// frame behind, and the gate must fail the landing on that content. Run it
+// with HANDOFF_FIDELITY_ONLY on the motion-live layouts, the only ones that
+// rewind. snapDOM's live landings passed under it (2026-12-07), so their pose
+// does not come from this rewind; why is not traced.
 // selection-edge stands beside the levels accepted on a selected line's
 // first and last device column (decisions.md #98): the /gpu lifting copy
 // draws its selection's line boxes one device pixel right of native, and the
@@ -102,6 +109,14 @@ export const faults = {
     acts: 'scaled',
     about: 'the scene copy draws its fully covered pixels two levels off, past the shade accepted on a scaled image',
   },
+  'motion-frame': {
+    entries: ['gpu', 'root'],
+    engines: ['native'],
+    steps: 'every',
+    directions: ['scene-to-page'],
+    acts: 'motion',
+    about: 'live content lands rewound one 60 Hz frame behind the capture the scene last showed',
+  },
   'selection-edge': {
     entries: ['gpu'],
     engines: ['native'],
@@ -133,6 +148,16 @@ const compiledCornerMask = 'return (color * min(1f, (mask / max(color.w, 9.99999
 const shadedCompiledWgsl = fault => `code: manifest.wgsl.replace(${JSON.stringify(compiledCornerMask)}, ${JSON.stringify(`let masked = (color * min(1f, (mask / max(color.w, 9.999999747378752e-5f)))); return ${shadedWgsl(fault, 'masked')};`)})\n`
 
 export const sourcePatches = [
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/core/src/paint/motionHold.ts',
+    served: true,
+    edits: [{
+      marker: 'const ms = Number(now) - at',
+      replacement: 'const ms = Number(now) - at + 1000 / 60',
+      when: context => context.fault === 'motion-frame',
+    }],
+  },
   {
     probe: 'handoff-fidelity',
     file: 'packages/react/src/primitives/domSnapshot.ts',
