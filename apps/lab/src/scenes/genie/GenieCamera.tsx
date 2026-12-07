@@ -1,5 +1,7 @@
 // Genie's camera — z = 0 is the viewport and one world unit is one CSS px,
-// so a flat sheet covers exactly the page box it replaces.
+// so a flat sheet covers exactly the page box it replaces. The window
+// captures are cut at the canvas's own device scale, so a sheet at rest
+// draws one texel per device pixel.
 
 import { useEffect } from 'react'
 import { useThree } from '@react-three/fiber'
@@ -7,6 +9,13 @@ import type * as THREE from 'three'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 
 export const FOV = 42
+
+export const CANVAS_DPR: [number, number] = [1, 2]
+
+/** The device scale the canvas draws at, for this display. */
+export function canvasScale(): number {
+  return Math.min(CANVAS_DPR[1], Math.max(CANVAS_DPR[0], window.devicePixelRatio))
+}
 
 export function PixelPerfect() {
   // SAFETY: r3f types the store's camera as the base class and hands back a

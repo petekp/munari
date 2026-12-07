@@ -138,19 +138,18 @@
   width: 100%;
 }
 
-/* Two offsets, kept separate on purpose. `--x`/`--y` are the LAYOUT —
- * written here, restated at each breakpoint, and the arrangement the
- * desk is designed around. `--dx`/`--dy` are where the HAND has since
- * put this window, written by the drag (Genie.tsx) and by nothing else.
- * Because they compose rather than overwrite, a window that has been
- * dragged still answers a breakpoint: the desk rearranges under it and
- * the hand's displacement rides along, instead of the layout silently
- * losing to a number a pointer left behind. */
+/* `--x`/`--y` are the LAYOUT, restated at each breakpoint. `--dx`/`--dy`
+ * are where the HAND has put this window, written only by the drag
+ * (Genie.tsx). They compose, so a dragged window still answers a
+ * breakpoint. Each offset rounds to a whole CSS px: Chrome does not snap
+ * a transform, so a window on half a pixel paints its borders across two
+ * device pixels, which no capture can match (scene/genie, DPR 1,
+ * 2026-12-07: 6,208 px). */
 .gen-slot {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  translate: calc(-50% + var(--x) + var(--dx, 0px)) calc(-50% + var(--y) + var(--dy, 0px));
+  left: round(50%, 1px);
+  top: round(50%, 1px);
+  translate: round(-50% + var(--x) + var(--dx, 0px), 1px) round(-50% + var(--y) + var(--dy, 0px), 1px);
   /* It only ever receives focus programmatically, from a restore that
    * needs somewhere to put the keyboard while the window's own controls
    * are hidden. A ring around the whole window for that would be an

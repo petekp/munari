@@ -102,7 +102,7 @@ import {
 } from './genieTuning'
 import { GenieTweakPanel } from './GenieTweaks'
 import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
-import { FOV, PixelPerfect } from './GenieCamera'
+import { CANVAS_DPR, FOV, PixelPerfect, canvasScale } from './GenieCamera'
 import { showChrome } from '../../bareMode'
 import { createGenieMaterial, createGenieShade } from './genieNodes'
 import { FilmCompositeMaterial, SHADE_FADE } from './GenieFilmMaterial'
@@ -1068,8 +1068,7 @@ function Flight({
         // the landing a texture too coarse for full size — measured at
         // 0.25x, a 460x340 window drawn from a 115x85 raster. The
         // excursion's content is frozen; its resolution has to be too.
-        // 2 = one texel per device pixel at this canvas's dpr ceiling.
-        resolution={2}
+        resolution={canvasScale()}
         frustumCulled={false}
         // Last of this window's meshes, and that order is the protocol.
         // This presenter's color-writing draw is what releases the page,
@@ -1866,7 +1865,7 @@ export function GenieApp() {
               inScene={Boolean(air[s.id]) && air[s.id]?.requestedPresentation !== 'page'}
               onPresentationChange={view => onPresentedView(s.id, view)}
             >
-              <Surface.HTML pageClassName="gen-page-presentation" resolution={2} live={s.live && !restingInDock(s.id)}>
+              <Surface.HTML pageClassName="gen-page-presentation" resolution={canvasScale()} live={s.live && !restingInDock(s.id)}>
                 {bodyFor(s)}
               </Surface.HTML>
             </Surface.Root>
@@ -1942,7 +1941,7 @@ export function GenieApp() {
         // moving" is wider than "something is in the air" — and both are
         // now sets rather than single facts.
         frameloop={anyAir || ringing.length > 0 ? 'always' : 'demand'}
-        dpr={[1, 2]}
+        dpr={CANVAS_DPR}
         camera={{ fov: FOV, position: [0, 0, 1000] }}
         onCreated={(state) => {
           state.gl.setClearAlpha(0)
