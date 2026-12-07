@@ -187,6 +187,13 @@ CI membership or portable speed threshold.
 consumer of the published package. Its [guide](payload/README.md) lists the
 entries, the budget rule and the faults it was run against.
 
+## pad-mesh
+
+`npm run probe:pad-mesh` prices the pad mesh that draws a padded capture's
+pad beside a custom material or a finish (decisions.md #97), and checks its
+pixels against the page. Its [guide](pad-mesh/README.md) has the method,
+results and limits. Local only.
+
 ## gpu-external-video
 
 `/gpu` external video bindings (decisions.md #85), local only. Its
