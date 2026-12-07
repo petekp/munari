@@ -50,6 +50,8 @@ export function createWaveSnapshot(target: HTMLElement): WaveSnapshot | null {
   const root = document.createElement('div')
   root.style.cssText = `position:relative;width:${width}px;height:${height}px;overflow:hidden;background:${background};`
   root.dataset.waveSnapshot = ''
+  // The copy clones live controls into the aria-hidden overlay, where none may take focus.
+  root.inert = true
   // SAFETY: cloning an HTMLElement preserves its element type.
   const copy = target.cloneNode(true) as HTMLElement
   const originals = [target, ...target.querySelectorAll('*')]
