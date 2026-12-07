@@ -13,8 +13,8 @@ import {
   sampleSurface,
   srgbEotf,
   srgbOetf,
+  surfaceCornerMask,
   surfaceLayout,
-  surfaceRadiusMask,
   applyCornerMask,
 } from '@petepetrash/munari-cli/author'
 import {
@@ -60,7 +60,7 @@ const fragment = tgpu.fragmentFn({
   const frame = surfaceLayout.$.frame
   const u = customLayout.$.u
   const cap = sampleSurface(input.uv)
-  const mask = surfaceRadiusMask(input.uv, frame.size, frame.radii)
+  const mask = surfaceCornerMask(input.uv)
 
   const content = d.vec2f(input.uv.x - 0.5, 0.5 - input.uv.y).mul(frame.size)
   const bgDims = d.vec2f(std.textureDimensions(backdropLayout.$.tex))

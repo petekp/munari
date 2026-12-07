@@ -108,6 +108,7 @@ function createFrameRing(device: GPUDevice) {
       frameCtx: GpuFrameContext,
       uvRect: readonly [number, number, number, number],
       deformed: boolean,
+      cornersCarried: boolean,
     ) {
       scratch.set(mvp, 0)
       scratch.set(modelWorld, 16)
@@ -118,8 +119,9 @@ function createFrameRing(device: GPUDevice) {
       scratch.set(radii, 36)
       scratch.set(frameCtx.tail, 40)
       scratch.set(uvRect, 56)
-      // _r1.x in the shared 256-byte draw uniform. Undeformed draws reuse these slots too.
+      // _r1.x and _r1.y in the shared 256-byte draw uniform. Undeformed draws reuse these slots too.
       scratch[60] = deformed ? 1 : 0
+      scratch[61] = cornersCarried ? 1 : 0
       device.queue.writeBuffer(buffer, slot * stride, scratch)
     },
     dispose() {
@@ -400,7 +402,7 @@ export async function createGpuRenderer(
         if (item.material.usesDynamicFrameOffset) {
           frameRing.write(
             i, item.mvp, item.modelWorld, item.size, item.radii, frameCtx,
-            item.uvRect ?? DEFAULT_UV_RECT, item.geometry.deformed,
+            item.uvRect ?? DEFAULT_UV_RECT, item.geometry.deformed, item.cornersCarried === true,
           )
         } else {
           item.material.updateFrameUniforms(item.mvp, item.modelWorld, item.size, item.radii)

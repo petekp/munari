@@ -163,6 +163,7 @@ function appendSurfaceDraw<T>(
     mvp,
     size,
     radii: chrome.radii,
+    cornersCarried: chrome.cornersCarried,
     uvRect: computeBleedUvRect(size, bleed),
     colorWrite,
     onPassComplete(receipt) {

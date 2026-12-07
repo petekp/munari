@@ -64,6 +64,7 @@ describe('useSurfaceNodes', () => {
     const slot: SurfaceMaterialValue = {
       radii: uniform(new THREE.Vector4(4, 4, 4, 4)),
       size: uniform(new THREE.Vector2(200, 100)),
+      carried: uniform(0),
       transparent: true,
       beforeDraw: () => () => {},
       hold: () => () => {},

@@ -10,8 +10,8 @@ import {
   defineManifestMaterial,
   sampleSurface,
   srgbOetf,
+  surfaceCornerMask,
   surfaceLayout,
-  surfaceRadiusMask,
   applyCornerMask,
 } from '@petepetrash/munari-cli/author'
 
@@ -40,7 +40,7 @@ const fragment = tgpu.fragmentFn({
   const frame = surfaceLayout.$.frame
   const u = customLayout.$.u
   const cap = sampleSurface(input.uv)
-  const mask = surfaceRadiusMask(input.uv, frame.size, frame.radii)
+  const mask = surfaceCornerMask(input.uv)
 
   const point = input.uv.sub(0.5).mul(frame.size)
   const left = std.select(frame.radii.w, frame.radii.x, point.y > 0.0)

@@ -61,7 +61,8 @@ export interface SurfaceNodes {
   readonly size: UniformNode<'vec2', THREE.Vector2>
   /**
    * Corner coverage, 1 inside and 0 outside, at `coordinates`: the mesh UV by
-   * default. Multiply the whole premultiplied vec4 by it.
+   * default. Where the capture carries its rounded corners, its own alpha
+   * there counts as covered too. Apply it with `applyCornerMask`.
    */
   radiusMask(coordinates?: Node<'vec2'>): Node<'float'>
 }
@@ -93,12 +94,13 @@ export function useSurfaceNodes(): SurfaceNodes {
   const nodes = useRef<SurfaceNodes | null>(null)
   let current = nodes.current
   if (!current || current.radii !== slot.radii) {
-    const { radii, size } = slot
+    const { radii, size, carried } = slot
+    const map = textureNode(capture)
     current = {
-      map: textureNode(capture),
+      map,
       radii,
       size,
-      radiusMask: (coordinates = uv()) => surfaceRadiusMask(coordinates, size, radii),
+      radiusMask: (coordinates = uv()) => surfaceRadiusMask(coordinates, size, radii).max(carried.mul(map.sample(coordinates).a)),
     }
     nodes.current = current
   }

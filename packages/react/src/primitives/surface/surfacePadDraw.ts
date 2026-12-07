@@ -30,11 +30,11 @@ export interface SurfacePadDrawer {
 
 /**
  * Does the default material cut the corners inside the box? A blended
- * capture of a root that rounds itself carries its corners and the ink
- * around them, so the material cuts none.
+ * capture whose rounded element nothing above it paints around carries its
+ * corners and the ink around them, so the material cuts none.
  */
 export function cutsCorners(radius: SurfaceRadius, radii: readonly number[], chrome: SurfaceChrome | null | undefined, alpha: 'opaque' | 'source'): boolean {
-  const carried = alpha === 'source' && radius === 'auto' && chrome?.rootRounds === true
+  const carried = alpha === 'source' && radius === 'auto' && chrome?.cornersCarried === true
   return !carried && radii.some((r) => r > 0)
 }
 

@@ -481,7 +481,7 @@ export function SurfacePresenter({
   // Surface's last pixels in the buffer, to be exposed later as a duplicate.
   useEffect(() => () => invalidate(), [invalidate])
 
-  const { radii: radiiRef, uniforms: radiusUniforms } = useSurfaceMeshRadius(radius, width, height, chrome, alpha, materialRef)
+  const { radii: radiiRef, uniforms: radiusUniforms, cut } = useSurfaceMeshRadius(radius, width, height, chrome, alpha, materialRef)
 
   // Installed unconditionally and reading refs, never swapped for
   // `undefined`: r3f assigns props onto the instance, and handing back
@@ -946,7 +946,7 @@ export function SurfacePresenter({
     }
   }, [runtime, store, presenterKey, presenterHost, anchors, presentation, additionalParts, partId])
 
-  const defaultMaterial = useDefaultSurfaceMaterial(radiusUniforms, texture, alpha, !geometry)
+  const defaultMaterial = useDefaultSurfaceMaterial(radiusUniforms, cut, texture, alpha, !geometry)
 
   const uvOf = (e: ThreeEvent<PointerEvent>) => {
     if (!e.uv) return null
@@ -1125,8 +1125,7 @@ export function SurfacePresenter({
   const finish = finishOf(part)
   const materialSlot = useMemo<SurfaceMaterialValue>(
     () => ({
-      radii: radiusUniforms.radii,
-      size: radiusUniforms.size,
+      ...radiusUniforms,
       transparent,
       beforeDraw(callback) {
         beforeDraws.current.add(callback)

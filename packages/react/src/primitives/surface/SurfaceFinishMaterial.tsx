@@ -85,7 +85,7 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
   const material = useMemo(() => {
     if (!shown || loading) return null
     const built = createFinishMaterial(
-      { capture: captureNode, size: slot.size, radii: slot.radii, cornerMask: surfaceRadiusMask(uv(), slot.size, slot.radii), uniforms, normal, bodyColor },
+      { capture: captureNode, size: slot.size, radii: slot.radii, cornerMask: surfaceRadiusMask(uv(), slot.size, slot.radii).max(slot.carried.mul(captureNode.sample(uv()).a)), uniforms, normal, bodyColor },
       shown.layers,
       shown.code,
     )
@@ -97,7 +97,7 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
     built.transparent = blends
     built.depthWrite = !blends
     return built
-  }, [captureNode, slot.size, slot.radii, slot.transparent, uniforms, shown, normal, bodyColor, rig, keyKind, loading])
+  }, [captureNode, slot.size, slot.radii, slot.carried, slot.transparent, uniforms, shown, normal, bodyColor, rig, keyKind, loading])
   useLayoutEffect(() => () => material?.dispose(), [material])
 
   // Held until the rig has what this finish reflects: a material compiled

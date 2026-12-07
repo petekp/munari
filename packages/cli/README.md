@@ -24,5 +24,5 @@ Under strict non-hoisted package managers (`pnpm`), `munari compile` and `munari
 
 ## Authoring helpers
 
-- `@petepetrash/munari-cli/author` — `defineManifestMaterial`, `defineGpuMaterial`, `composeShades`, `surfaceLayout`, `backdropLayout`, `createMaterialUniformLayout`, `createLtcMaterialLayout`, `sampleSurfaceLinear`, `surfaceRadiusMask`, `srgbEotf`, `srgbOetf`, and LTC softbox helpers.
+- `@petepetrash/munari-cli/author` — `defineManifestMaterial`, `defineGpuMaterial`, `composeShades`, `surfaceLayout`, `backdropLayout`, `createMaterialUniformLayout`, `createLtcMaterialLayout`, `sampleSurfaceLinear`, `surfaceRadiusMask`, `surfaceCornerMask`, `applyCornerMask`, `srgbEotf`, `srgbOetf`, and LTC softbox helpers.
 - `@petepetrash/munari-cli/finish-author` — shared TypeGPU PBR finish lighting (`finishNeutralToneMap`, studio environment, LTC softbox, and DOM composite helpers).

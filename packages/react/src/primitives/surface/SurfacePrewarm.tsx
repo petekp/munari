@@ -97,6 +97,7 @@ export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }
     () => ({
       radii: uniform(new THREE.Vector4()),
       size: uniform(new THREE.Vector2(1, 1)),
+      carried: uniform(0),
       transparent: alpha === 'source',
       beforeDraw: noDrawCallbacks,
       hold() {

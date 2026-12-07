@@ -23,6 +23,11 @@
 //   - The radius becomes an analytic signed distance (`surfaceRadiusSd`):
 //     corners are cut by geometry, resolution-independent, crisp at every LOD
 //     tier — not by texture alpha, which is opaque there.
+//   - `cornersCarried` says when the texture alpha is not opaque there:
+//     nothing above the rounded element paints, so the capture already holds
+//     the page's own antialiased arc, and a material that cut it again drew
+//     a black 1 px border at a 6 px corner 16 levels lighter than the page
+//     at device scale 1 (gate:handoff-fidelity scene/home, 2026-12-07).
 //   - The shadow layers become data (`SurfaceShadowLayer[]`) a consumer can
 //     render at rest-truth and evolve dynamically — height, tilt, or another
 //     consumer value — with identity meaning "exactly the DOM".
@@ -51,15 +56,19 @@ export interface SurfaceChrome {
   shadow: SurfaceShadowLayer[]
   /** How far outlines and outer shadows reach past the box, CSS px. */
   outset: number
-  /** True when the radii are the root's own, so a capture of it carries its corners. */
-  rootRounds: boolean
+  /**
+   * True when the capture carries the rounded corners: no element on the
+   * chain above the one whose radii these are paints inside the box, so the
+   * capture's alpha outside each arc is the page's own antialiasing.
+   */
+  cornersCarried: boolean
 }
 
 export const EMPTY_CHROME: SurfaceChrome = {
   radii: [0, 0, 0, 0],
   shadow: [],
   outset: 0,
-  rootRounds: false,
+  cornersCarried: false,
 }
 
 // ── box-shadow ───────────────────────────────────────────────────────────
@@ -243,14 +252,16 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
   let radii: [number, number, number, number] | null = null
   let shadow: SurfaceShadowLayer[] | null = null
   let outset = 0
-  let rootRounds = false
+  let cornersCarried = false
+  let paintedAbove = false
   for (const el of sameSizeChain(root)) {
     const style = getComputedStyle(el)
     const r = readRadii(el)
     if (!radii && r.some(Boolean)) {
       radii = r
-      rootRounds = el === root
+      cornersCarried = !paintedAbove
     }
+    if (!radii) paintedAbove ||= paintsInsideBox(style)
     const layers = parseBoxShadow(style.boxShadow)
     if (!shadow && layers.length) shadow = layers
     for (const l of layers) outset = Math.max(outset, 1.5 * l.blur + l.spread + Math.max(Math.abs(l.x), Math.abs(l.y)))
@@ -259,7 +270,27 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
     }
   }
   if (!radii && !shadow && !outset) return EMPTY_CHROME
-  return { radii: radii ?? [0, 0, 0, 0], shadow: shadow ?? [], outset, rootRounds }
+  return { radii: radii ?? [0, 0, 0, 0], shadow: shadow ?? [], outset, cornersCarried }
+}
+
+/**
+ * Does a square element paint anything inside its box? A background, a
+ * visible border or an inset shadow there fills the corners a rounded
+ * descendant leaves clear, so the capture is opaque outside its arcs.
+ * A colour this module cannot read counts as painted.
+ */
+function paintsInsideBox(style: CSSStyleDeclaration): boolean {
+  const visible = (value: string) => value !== '' && value !== 'transparent' && (parseColor(value)?.[3] ?? 1) > 0
+  const image = style.backgroundImage
+  if (visible(style.backgroundColor) || (image !== '' && image !== 'none')) return true
+  if (/\binset\b/.test(style.boxShadow)) return true
+  const sides = ['Top', 'Right', 'Bottom', 'Left'] as const
+  return sides.some((side) => {
+    const width = cssPx(style.getPropertyValue(`border-${side.toLowerCase()}-width`))
+    const lineStyle = style.getPropertyValue(`border-${side.toLowerCase()}-style`)
+    const color = style.getPropertyValue(`border-${side.toLowerCase()}-color`)
+    return width > 0 && lineStyle !== 'none' && lineStyle !== 'hidden' && visible(color)
+  })
 }
 
 /** The drawn root and its single element children while each fills the root's box, at most five deep. */
@@ -299,7 +330,7 @@ function warnOutlineOutside(el: HTMLElement): void {
 /** Value equality on radii + shadow layers — the "did anything change" gate a paintCount-keyed re-measure needs to drop a no-op update. */
 export function chromeEquals(a: SurfaceChrome, b: SurfaceChrome): boolean {
   for (let i = 0; i < 4; i++) if (a.radii[i] !== b.radii[i]) return false
-  if (a.outset !== b.outset || a.rootRounds !== b.rootRounds) return false
+  if (a.outset !== b.outset || a.cornersCarried !== b.cornersCarried) return false
   if (a.shadow.length !== b.shadow.length) return false
   for (let i = 0; i < a.shadow.length; i++) {
     const s = a.shadow[i]!

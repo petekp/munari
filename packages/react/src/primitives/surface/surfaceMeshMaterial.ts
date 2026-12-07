@@ -24,8 +24,8 @@ import { cutsCorners } from './surfacePadDraw'
 export interface SurfaceRadiusUniforms {
   readonly radii: UniformNode<'vec4', THREE.Vector4>
   readonly size: UniformNode<'vec2', THREE.Vector2>
-  /** 1 where the default material cuts the corners, 0 where the capture carries them. */
-  readonly cut: UniformNode<'float', number>
+  /** 1 where the capture carries the measured corners in its alpha, 0 elsewhere (`SurfaceChrome.cornersCarried`). */
+  readonly carried: UniformNode<'float', number>
 }
 
 /**
@@ -54,7 +54,9 @@ export interface SurfaceRadiusUniforms {
  * slab, or a plane on authored geometry, draws the box.
  */
 export function useDefaultSurfaceMaterial(
-  { size, radii, cut }: SurfaceRadiusUniforms,
+  { size, radii }: SurfaceRadiusUniforms,
+  /** 1 where the default material cuts the corners, 0 where it draws the capture's own. */
+  cut: UniformNode<'float', number>,
   texture: THREE.Texture | null,
   alpha: 'opaque' | 'source',
   flat: boolean,
@@ -131,8 +133,9 @@ export function useSurfaceMeshRadius(
   const [uniforms] = useState<SurfaceRadiusUniforms>(() => ({
     radii: uniform(new THREE.Vector4(0, 0, 0, 0)),
     size: uniform(new THREE.Vector2(width, height)),
-    cut: uniform(0),
+    carried: uniform(0),
   }))
+  const [cut] = useState(() => uniform(0))
   // Authored radii apply immediately; `'auto'` wears whatever the element's
   // own computed `border-radius` measured. Every material reads these radii.
   useEffect(() => {
@@ -146,7 +149,8 @@ export function useSurfaceMeshRadius(
       radius === 'auto' ? (chrome?.radii ?? [0, 0, 0, 0]) : resolveRadii(lengths, width, height)
     radiiRef.current = next
     uniforms.radii.value.fromArray(next)
-    uniforms.cut.value = cutsCorners(radius, next, chrome, alpha) ? 1 : 0
+    cut.value = cutsCorners(radius, next, chrome, alpha) ? 1 : 0
+    uniforms.carried.value = radius === 'auto' && chrome?.cornersCarried === true ? 1 : 0
     const mat = materialRef.current
     if (mat) {
       // MSAA dithers the analytic edge smooth where plain discard would
@@ -158,6 +162,6 @@ export function useSurfaceMeshRadius(
         mat.needsUpdate = true
       }
     }
-  }, [radius, width, height, chrome, alpha, uniforms, materialRef])
-  return { radii: radiiRef, uniforms }
+  }, [radius, width, height, chrome, alpha, uniforms, cut, materialRef])
+  return { radii: radiiRef, uniforms, cut }
 }

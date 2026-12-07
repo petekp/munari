@@ -8,12 +8,13 @@
 //   is `location - 2`.
 // - `@group(0)` (`surfaceLayout`): `{ frame: SurfaceFrameUniforms, samp, tex }`.
 //   `SurfaceFrameUniforms` (`256 B`) exposes `mvp`, `modelWorld`, `size`, `viewport`,
-//   `radii`, `camera` (`[cameraZ, dpr, timeSec, dtSec]`), `keyPos`, `keySize`, `rimDir`.
+//   `radii`, `camera` (`[cameraZ, dpr, timeSec, dtSec]`), `keyPos`, `keySize`, `rimDir`,
+//   `uvRect`, and `_r1` (x: deformed, y: the capture carries its rounded corners).
 // - `@group(1)` (`createMaterialUniformLayout(schema)` or `createLtcMaterialLayout(schema)`):
 //   optional custom uniforms + static LUT textures (`ltc1`, `ltc2`).
 // - `@group(2)` (`backdropLayout`): bound when `needsBackdrop: true` for transmissive passes.
 // - `defineGpuMaterial`: linear-color builder — author `shade` takes/returns straight linear
-//   RGB + alpha while Munari owns `sampleSurfaceLinear`, `surfaceRadiusMask`,
+//   RGB + alpha while Munari owns `sampleSurfaceLinear`, `surfaceCornerMask`,
 //   `applyCornerMask`, `srgbOetf`, premultiplication, and discard.
 
 import tgpu, {
@@ -44,6 +45,7 @@ export const SurfaceFrameUniforms = d.struct({
   keySize: d.vec4f,
   rimDir: d.vec4f,
   uvRect: d.vec4f,
+  /** x: 1 while the geometry is deformed. y: 1 where the capture carries its rounded corners in alpha. */
   _r1: d.vec4f,
 })
 
@@ -155,11 +157,21 @@ export const applyCornerMask = tgpu.fn([d.vec4f, d.f32], d.vec4f)((color, mask) 
   return color.mul(std.min(d.f32(1.0), mask / std.max(color.w, d.f32(1e-4))))
 })
 
+/**
+ * The surface's corner coverage at `uv`: the analytic mask, or the capture's
+ * own alpha where it is larger and the capture carries its rounded corners
+ * (the frame's `_r1.y`). Apply it with `applyCornerMask`.
+ */
+export const surfaceCornerMask = tgpu.fn([d.vec2f], d.f32)((uv) => {
+  'use gpu'
+  const frame = surfaceLayout.$.frame
+  return std.max(surfaceRadiusMask(uv, frame.size, frame.radii), frame._r1.y * sampleSurface(uv).w)
+})
+
 /** Rounded-corner mask, linear-to-sRGB OETF, premultiply, and alpha discard. */
 export const encodeSurfaceOutput = tgpu.fn([d.vec3f, d.f32, d.vec2f], d.vec4f)((linearRgb, alpha, uv) => {
   'use gpu'
-  const frame = surfaceLayout.$.frame
-  const mask = surfaceRadiusMask(uv, frame.size, frame.radii)
+  const mask = surfaceCornerMask(uv)
   const encoded = srgbOetf(std.clamp(linearRgb, d.vec3f(0.0), d.vec3f(1.0)))
   const covered = applyCornerMask(d.vec4f(encoded.mul(alpha), alpha), mask)
   if (covered.w < 0.004) std.discard()
@@ -345,7 +357,7 @@ export function defineManifestMaterial<TSchema extends d.AnyWgslStruct>(
 
 /**
  * Linear-color material builder: `shade` hooks receive and return straight linear RGB + alpha
- * while Munari owns `sampleSurfaceLinear`, `surfaceRadiusMask`, `srgbOetf`, premultiply, and discard.
+ * while Munari owns `sampleSurfaceLinear`, `surfaceCornerMask`, `srgbOetf`, premultiply, and discard.
  */
 export function defineGpuMaterial<TSchema extends d.AnyWgslStruct>(
   def: GpuMaterialDefinition<TSchema>,

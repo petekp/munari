@@ -5,7 +5,7 @@
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
-import { applyCornerMask, surfaceLayout, surfaceRadiusMask } from '@petepetrash/munari-cli/author'
+import { applyCornerMask, surfaceCornerMask, surfaceLayout } from '@petepetrash/munari-cli/author'
 
 export const RefractionUniformsSchema = d.struct({
   // [relief, transmission, zoom, rounding]
@@ -177,8 +177,7 @@ const fragment = tgpu.fragmentFn({
   const wRim = std.clamp(std.pow(std.clamp(d.f32(1.0) - n.z, d.f32(1e-4), d.f32(1.0)), rimPow) * rimW, d.f32(0.0), d.f32(1.0))
   const rimmed = std.mix(mirrored, d.vec3f(c.w), wRim)
 
-  const frame = surfaceLayout.$.frame
-  const rMask = surfaceRadiusMask(vUv, frame.size, frame.radii)
+  const rMask = surfaceCornerMask(vUv)
 
   const clamped = std.clamp(rimmed, d.vec3f(0.0), d.vec3f(c.w))
   const covered = applyCornerMask(d.vec4f(clamped, c.w), rMask)

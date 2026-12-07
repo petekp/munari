@@ -191,6 +191,7 @@ struct FrameUniforms {
   keySize: vec4f,
   rimDir: vec4f,
   uvRect: vec4f,
+  // x: 1 while deformed. y: 1 where the capture carries its rounded corners in alpha.
   _r1: vec4f,
 };
 
@@ -214,7 +215,7 @@ fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VsOut {
 @fragment
 fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
   let c = sampleSurface(tex, samp, uv);
-  let mask = surfaceRadiusMask(uv, frame.size, frame.radii);
+  let mask = max(surfaceRadiusMask(uv, frame.size, frame.radii), frame._r1.y * c.a);
   let outCol = applyCornerMask(c, mask);
   if (outCol.a < 0.004) {
     discard;
@@ -528,6 +529,8 @@ export interface GpuDrawItem {
   readonly mvp: Mat4
   readonly size: readonly [number, number]
   readonly radii: readonly [number, number, number, number]
+  /** The capture carries the rounded corners in its own alpha (`SurfaceChrome.cornersCarried`). */
+  readonly cornersCarried?: boolean
   readonly uvRect?: readonly [number, number, number, number]
   readonly colorWrite: boolean
   readonly drawOrder?: number

@@ -10,8 +10,8 @@ import {
   defineManifestMaterial,
   sampleSurfaceLinear,
   srgbOetf,
+  surfaceCornerMask,
   surfaceLayout,
-  surfaceRadiusMask,
   applyCornerMask,
 } from '@petepetrash/munari-cli/author'
 
@@ -89,7 +89,6 @@ const fragment = tgpu.fragmentFn({
   out: d.vec4f,
 })((input) => {
   'use gpu'
-  const frame = surfaceLayout.$.frame
   const u = uniformsLayout.$.u
   const c = sampleSurfaceLinear(input.uv)
   const lightDir = std.normalize(d.vec3f(-0.34, 0.52, 0.78))
@@ -103,7 +102,7 @@ const fragment = tgpu.fragmentFn({
     std.pow(std.max(facing, 1e-4), specPow) - std.pow(std.max(lightDir.z, 1e-4), specPow)
   const straight = c.rgb.add(d.vec3f(lit + std.clamp(spec, d.f32(0.0), d.f32(1.0)) * specGain))
 
-  const mask = surfaceRadiusMask(input.uv, frame.size, frame.radii)
+  const mask = surfaceCornerMask(input.uv)
   const encoded = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
   const covered = applyCornerMask(d.vec4f(encoded.mul(c.a), c.a), mask)
   const exit = d.f32(1.0) - std.smoothstep(d.f32(0.72), d.f32(1.0), u.paramsA.x)

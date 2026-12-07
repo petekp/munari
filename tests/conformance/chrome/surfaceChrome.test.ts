@@ -144,11 +144,40 @@ describe('measureSurfaceChrome', () => {
     Object.defineProperty(root, 'offsetHeight', { value: 183 })
     Object.defineProperty(form, 'offsetWidth', { value: 340, configurable: true })
     Object.defineProperty(form, 'offsetHeight', { value: 183 })
-    expect(measureSurfaceChrome(root)).toEqual({ radii: [0, 0, 0, 0], shadow: [], outset: 0, rootRounds: false })
+    expect(measureSurfaceChrome(root)).toEqual({ radii: [0, 0, 0, 0], shadow: [], outset: 0, cornersCarried: false })
     Object.defineProperty(form, 'offsetWidth', { value: 760 })
-    expect(measureSurfaceChrome(root)).toMatchObject({ radii: [12, 12, 12, 12], outset: 1.5 * 4 + 2, rootRounds: false })
-    root.style.borderRadius = '12px'
-    expect(measureSurfaceChrome(root).rootRounds).toBe(true)
+    expect(measureSurfaceChrome(root)).toMatchObject({ radii: [12, 12, 12, 12], outset: 1.5 * 4 + 2 })
+    root.remove()
+  })
+
+  it('carries the corners until an element above the rounded one paints inside the box', () => {
+    const root = document.createElement('div')
+    const form = document.createElement('div')
+    form.style.borderRadius = '6px'
+    form.style.backgroundColor = 'rgb(255, 255, 255)'
+    form.style.border = '1px solid rgb(0, 0, 0)'
+    root.appendChild(form)
+    document.body.appendChild(root)
+    for (const element of [root, form]) {
+      Object.defineProperty(element, 'offsetWidth', { value: 340 })
+      Object.defineProperty(element, 'offsetHeight', { value: 183 })
+    }
+    const carried = () => measureSurfaceChrome(root).cornersCarried
+    expect(carried()).toBe(true)
+    root.style.backgroundColor = 'rgba(255, 255, 255, 0)'
+    expect(carried()).toBe(true)
+    root.style.backgroundColor = 'rgb(255, 255, 255)'
+    expect(carried()).toBe(false)
+    root.style.backgroundColor = ''
+    root.style.border = '1px solid rgb(0, 0, 0)'
+    expect(carried()).toBe(false)
+    root.style.borderColor = 'rgba(0, 0, 0, 0)'
+    expect(carried()).toBe(true)
+    root.style.border = ''
+    root.style.boxShadow = 'rgb(0, 0, 0) 0px 0px 0px 1px inset'
+    expect(carried()).toBe(false)
+    root.style.borderRadius = '6px'
+    expect(carried()).toBe(true)
     root.remove()
   })
 
@@ -227,21 +256,21 @@ describe('chromeEquals', () => {
       radii: FOUR_EQUAL_RADII(),
       shadow: parseBoxShadow('rgba(0, 0, 0, 0.3) 0px 6px 18px -12px'),
       outset: 21,
-      rootRounds: true,
+      cornersCarried: true,
     }
     const b = {
       radii: FOUR_EQUAL_RADII(),
       shadow: parseBoxShadow('rgba(0, 0, 0, 0.3) 0px 6px 18px -12px'),
       outset: 21,
-      rootRounds: true,
+      cornersCarried: true,
     }
     expect(chromeEquals(a, b)).toBe(true)
     b.outset = 22
     expect(chromeEquals(a, b)).toBe(false)
     b.outset = 21
-    b.rootRounds = false
+    b.cornersCarried = false
     expect(chromeEquals(a, b)).toBe(false)
-    b.rootRounds = true
+    b.cornersCarried = true
     b.radii[2] = 12
     expect(chromeEquals(a, b)).toBe(false)
     b.radii[2] = 14
