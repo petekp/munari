@@ -71,10 +71,10 @@ import { markSurfaceMesh, pointerIsWhereR3fHeardIt } from './surfaceOcclusion'
 import { surfaceHitRegion } from './surfaceHitRegion'
 import { suspendCameraControls } from '../cameraControls'
 import { useLatest } from '../useLatest'
-import { DeferredFinishMaterial } from './finishLoader'
+import { SlotMaterial, slotMaterialOf } from './surfaceSlotMaterial'
+import { padDrawnUnder } from './surfacePadDraw'
 import type { SurfaceFinish } from './surfaceFinish'
 import {
-  SurfaceMaterialContext,
   SurfacePartContext,
   type SurfaceMaterialValue,
   type SurfacePartValue,
@@ -863,7 +863,6 @@ export function SurfacePresenter({
   const handleBeforeRender = useCallback<THREE.Object3D['onBeforeRender']>(
     function (this: THREE.Object3D, renderer, scene, _cam, renderedGeometry, renderedMaterial) {
       if (drawnByOverride(scene, renderedMaterial)) return
-      for (const beforeDraw of beforeDraws.current) beforeDraw()
       // Read live from the store, never from a render-time value. The
       // crossing gives the canvas presentation authority at the top of this
       // frame and the page lets go in the post-draw callback below, so the
@@ -875,6 +874,7 @@ export function SurfacePresenter({
       // Borrow color, depth, and stencil together so a warm-up never writes
       // invisible depth holes; handleAfterRender restores authored flags.
       applyPassWrites(authoredRef.current, renderedMaterial, writing)
+      for (const beforeDraw of beforeDraws.current) beforeDraw()
       // Read after borrowing flags so the evidence matches this draw.
       passRef.current?.finish(renderer)
       passRef.current = beginSurfacePass(renderer, scene, this, renderedGeometry, renderedMaterial)
@@ -1178,12 +1178,10 @@ export function SurfacePresenter({
         {/* A custom material mounts only once a configured texture exists, so
             `useSurfaceTexture()` in it never sees null and never has to
             re-bind on a later render a memoized material may not take. */}
-        {slotMaterial instanceof THREE.Material ? (
-          <primitive object={slotMaterial} attach="material" />
-        ) : slotMaterial ? (
-          <SurfaceMaterialContext value={materialSlot}>{slotMaterial}</SurfaceMaterialContext>
-        ) : (
+        {slotMaterial === undefined ? (
           <primitive ref={materialRef} object={defaultMaterial} attach="material" />
+        ) : (
+          <SlotMaterial material={slotMaterial} slot={materialSlot} pad={padDrawnUnder({ alpha, flat: geometry === undefined, radius }, chrome)} />
         )}
         {children}
       </mesh>
@@ -1195,10 +1193,4 @@ export function SurfacePresenter({
 
 function finishOf(part: SurfacePartPublication | null): SurfaceFinish | null {
   return part?.finish ?? null
-}
-
-/** A Surface with a finish wears it wherever the mesh brings no material. */
-function slotMaterialOf(material: SurfaceMeshProps['material'], finish: SurfaceFinish | null): SurfaceMeshProps['material'] {
-  if (material !== undefined || !finish) return material
-  return <DeferredFinishMaterial />
 }

@@ -1,16 +1,16 @@
 // Pad draw — whether any presenter of a Surface part draws its capture's pad.
 //
 // The law: a capture store pads for the root's outer chrome only while some
-// presenter of its part draws the pad (decisions.md #97). The default
-// material draws it when it blends on a flat plane and cuts no corners;
-// every other material, an opaque or corner-cutting plane, a slab and
-// authored geometry draw the box alone. A store padded for them held texels
+// presenter of its part draws the pad (decisions.md #97). A presenter draws
+// it when it blends on the plane Surface.Mesh builds and cuts no corners:
+// the default material by growing over the pad, a custom or finish material
+// through the pad mesh (surfaceSlotMaterial.tsx). An opaque or corner-cutting
+// plane, a slab and authored geometry draw the box alone. A store padded for them held texels
 // no draw read: 792 by 592 where 600 by 400 hold the box (m2, 2026-12-07).
 //
 // Ownership: each Surface.Mesh declaration states its draw here, keyed by
-// its store and part. The source host asks on its runtime's behalf, answers
-// for the finish its part wears, and refreshes the pad when a declaration
-// changes.
+// its store and part. The source host asks on its runtime's behalf and
+// refreshes the pad when a declaration changes.
 
 import { useLayoutEffect } from 'react'
 import type { SurfaceChrome, SurfacePartId } from '@munari/core'
@@ -23,13 +23,11 @@ export interface SurfacePadDrawer {
   readonly alpha: 'opaque' | 'source'
   /** The plane Surface.Mesh builds, not authored geometry. */
   readonly flat: boolean
-  /** A material element or instance in place of the default material. */
-  readonly custom: boolean
   readonly radius: SurfaceRadius
 }
 
 /**
- * Does the default material cut the corners inside the box? A blended
+ * Does the presenter cut the corners inside the box? A blended
  * capture of a root that rounds itself carries its corners and the ink
  * around them, so the material cuts none.
  */
@@ -38,8 +36,8 @@ export function cutsCorners(radius: SurfaceRadius, radii: readonly number[], chr
   return !carried && radii.some((r) => r > 0)
 }
 
-export function drawsPad({ alpha, flat, custom, radius }: SurfacePadDrawer, chrome: SurfaceChrome): boolean {
-  if (custom || !flat || alpha !== 'source') return false
+export function drawsPad({ alpha, flat, radius }: SurfacePadDrawer, chrome: SurfaceChrome): boolean {
+  if (!flat || alpha !== 'source') return false
   return !cutsCorners(radius, radius === 'auto' ? chrome.radii : [radius].flat(), chrome, alpha)
 }
 
@@ -55,21 +53,25 @@ const announce = (store: SurfaceStore) => {
  * its first capture.
  */
 export function useSurfacePadDrawer(store: SurfaceStore, part: SurfacePartId, active: boolean, props: SurfaceMeshProps) {
-  const { alpha = 'source', geometry, material, radius = 'auto' } = props
+  const { alpha = 'source', geometry, radius = 'auto' } = props
   const flat = geometry === undefined
-  const custom = material !== undefined
   const radiusRef = useLatest(radius)
   const corners = String(radius)
   useLayoutEffect(() => {
     if (!active) return
-    const entry = { store, part, drawer: { alpha, flat, custom, radius: radiusRef.current } }
+    const entry = { store, part, drawer: { alpha, flat, radius: radiusRef.current } }
     declared.add(entry)
     announce(store)
     return () => {
       declared.delete(entry)
       announce(store)
     }
-  }, [store, part, active, alpha, flat, custom, corners, radiusRef])
+  }, [store, part, active, alpha, flat, corners, radiusRef])
+}
+
+/** Does a presenter with this draw draw a pad, under `chrome` as measured? */
+export function padDrawnUnder(drawer: SurfacePadDrawer, chrome: SurfaceChrome | null | undefined): boolean {
+  return chrome != null && chrome.outset > 0 && drawsPad(drawer, chrome)
 }
 
 export function partDrawsPad(store: SurfaceStore, part: SurfacePartId, chrome: SurfaceChrome): boolean {

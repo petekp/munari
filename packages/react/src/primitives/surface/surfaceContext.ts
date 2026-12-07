@@ -99,8 +99,10 @@ export interface SurfaceMaterialValue {
   /** True when the presenter was asked to honor the capture's alpha. */
   readonly transparent: boolean
   /**
-   * Run `callback` in the mesh's `onBeforeRender`, before each draw. A
-   * material's own `onBeforeRender` never runs on WebGPURenderer.
+   * Run `callback` in the mesh's `onBeforeRender`, before each draw, after
+   * the presenter has set that pass's color, depth and stencil writes on the
+   * material. A write flag the callback changes is put back after the draw.
+   * A material's own `onBeforeRender` never runs on WebGPURenderer.
    */
   readonly beforeDraw: (callback: () => void) => () => void
   /**
@@ -174,6 +176,11 @@ export function useSurfacePart(component: string): SurfacePartValue {
  * too bright. Sample it in a node material and return the sample through
  * `encodedOutput`, or pass it through `decodeSurfaceColor` for linear
  * maths and return that through `premultipliedOutput`.
+ *
+ * Its `repeat` and `offset` select the Surface's border box inside the
+ * store, which can hold a pad for the root's outer chrome (decisions.md #97).
+ * `texture(tex)` and its `.sample(uv)` apply them, so uv 0..1 is the box.
+ * `texture(tex, uv)` skips them and samples the whole store.
  */
 export function useSurfaceTexture(): THREE.Texture {
   return useSurfaceTextureFor('useSurfaceTexture()')
