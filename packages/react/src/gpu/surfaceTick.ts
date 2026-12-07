@@ -13,8 +13,6 @@ import {
   surfaceEpochCurrent,
   type CrossingState,
   type DomTextureSource,
-  type SurfaceIdentity,
-  type SurfaceReadiness,
 } from '@munari/core'
 import {
   applyPixelSnap,
@@ -25,14 +23,10 @@ import {
   isManifestMaterial,
   snapSurfacePose,
   syncUploadIfNeeded,
-  type SurfaceProps,
   type SurfacePose,
-  type SurfacePresentation,
 } from './surfaceDom'
-import type { RevealMember } from './surfaceRevealContext'
-import type { SurfaceGpuState } from './surfaceResources'
+import type { SurfaceRuntime } from './surfaceRuntime'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
-import type { Mat4 } from './math'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
 import type { GpuEngine } from './gpuEngine'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
@@ -47,41 +41,16 @@ import type {
 // Wait ceiling for fresh capture after a lift request (`decisions.md #65`).
 export const CURRENT_CAPTURE_WAIT_MS = 500
 
-type DrawProps<T> = Pick<SurfaceProps<T>, 'onFrame' | 'shadow'> &
-  Required<Pick<SurfaceProps<T>, 'resolution' | 'placement' | 'pixelSnap'>> & {
-    readonly member?: RevealMember
-    readonly liveRoot: HTMLElement | null
-    readonly pageEl: HTMLElement | null
-    readonly size: readonly [number, number]
-    readonly bleed: readonly [number, number]
-  }
-
 interface SurfaceTick<T> {
   readonly frame: SurfaceFrame
-  readonly props: DrawProps<T>
   readonly preReadRect?: DOMRect | null
   readonly source: DomTextureSource
-  readonly state: SurfaceGpuState<T>
+  readonly surface: SurfaceRuntime<T>
   readonly lighting: SurfaceLighting
-  readonly askRead: number
+  /** The identity epoch of the registration this tick serves; a receipt from an earlier one proves nothing. */
   readonly acquiredEpoch: number
-  readonly surfaceId: string
-  readonly inSceneRef: { readonly current: boolean }
-  readonly mountedRef: { readonly current: boolean }
-  readonly crossingRef: { current: CrossingState }
-  readonly pageHeldRef: { current: boolean }
-  readonly identityRef: { readonly current: SurfaceIdentity }
-  readonly readinessRef: { current: SurfaceReadiness }
-  readonly presentedRef: { readonly current: SurfacePresentation }
-  readonly poseRef: { current: SurfacePose }
-  readonly worldMat: Mat4
-  readonly invWorldMat: Mat4
   readonly engine: GpuEngine
   readonly internal: HostInternal
-  readonly syncDomHold: () => void
-  readonly reconcileWorkClaim: () => void
-  readonly setFrameClaim: (active: boolean) => void
-  readonly teardownResources: () => void
 }
 
 function isOffscreenPose(
@@ -107,14 +76,14 @@ function isOffscreenPose(
 function updateSurfacePose<TUniforms>(
   tick: SurfaceTick<TUniforms>, geo: GpuGeometry, mat: GpuMaterial, crossing: CrossingState,
 ): SurfacePose {
-  const { frame, props, preReadRect, source } = tick
+  const { frame, preReadRect, source, surface } = tick
   const { dtMs, elapsedMs, viewport } = frame
-  const { placement, pageEl, size, pixelSnap, onFrame } = props
+  const { placement, pageEl, size, pixelSnap, onFrame } = surface.props
   const pageRect = preReadRect === undefined ? pageEl?.getBoundingClientRect() ?? null : preReadRect
   const basePose = computeBasePose(placement, pageRect, viewport, size)
   const matchesDom = placement === 'match-dom'
-  const initial = matchesDom ? basePose : tick.poseRef.current
-  if (matchesDom) tick.poseRef.current = basePose
+  const initial = matchesDom ? basePose : surface.pose
+  if (matchesDom) surface.pose = basePose
   let authored: SurfacePose | undefined
 
   const progress = crossing.ramp
@@ -126,9 +95,9 @@ function updateSurfacePose<TUniforms>(
     progress,
     easedProgress,
     phase: crossing.phase,
-    presentation: tick.presentedRef.current,
+    presentation: surface.presented,
     size,
-    chrome: tick.state.upload.chrome,
+    chrome: surface.gpu.upload.chrome,
     geometry: geo,
     material: mat,
     viewport,
@@ -139,7 +108,7 @@ function updateSurfacePose<TUniforms>(
     },
     setPose: (p) => {
       authored = p
-      tick.poseRef.current = p
+      surface.pose = p
     },
     snapPose: (x, y, mag) => snapSurfacePose(x, y, size, viewport, source, mag),
     deform: (place) => tick.engine.deformGpuGeometry(geo, size, place),
@@ -149,7 +118,7 @@ function updateSurfacePose<TUniforms>(
     },
     setCustomUniforms: (data) => mat.writeCustomUniforms(data),
   })
-  tick.setFrameClaim(keepGoing === true)
+  surface.setFrameClaim(keepGoing === true)
   // A match-dom pose at the page placement is where the page painted the
   // element, and the page paints on the device grid, so that pose lands
   // there whether or not the author set it. An authored pose that returned
@@ -165,13 +134,14 @@ function updateSurfacePose<TUniforms>(
 function appendSurfaceDraw<T>(
   tick: SurfaceTick<T>, tex: GpuSurfaceTexture, geo: GpuGeometry, materialSlot: SurfaceMaterialPresentation,
 ): void {
-  const { frame, state, worldMat, invWorldMat } = tick
+  const { frame, surface } = tick
+  const { worldMat, invWorldMat } = surface
   const { dtMs, elapsedMs, viewport } = frame
-  const { size, bleed } = tick.props
-  const { shadow, upload: { chrome } } = state
+  const { size, bleed } = surface.props
+  const { shadow, upload: { chrome } } = surface.gpu
   const mat = materialSlot.material
-  const crossing = tick.crossingRef.current
-  const ready = readinessSettled(tick.readinessRef.current)
+  const crossing = surface.crossing
+  const ready = readinessSettled(surface.readiness)
   const poseToDraw = updateSurfacePose(tick, geo, mat, crossing)
   if (ready && crossing.phase === 'gl' && isOffscreenPose(poseToDraw, size, bleed, Boolean(shadow), viewport)) {
     return
@@ -197,7 +167,7 @@ function appendSurfaceDraw<T>(
     colorWrite,
     onPassComplete(receipt) {
       recordPassEvidence(tick, tex, receipt)
-      if (tick.mountedRef.current) tick.reconcileWorkClaim()
+      if (surface.mounted) surface.reconcileWorkClaim()
     },
   }
 
@@ -223,16 +193,17 @@ function appendSurfaceDraw<T>(
     if (shadowItems) frame.items.push(...shadowItems)
   }
   frame.items.push(cardItem)
-  tick.props.member?.collect(frame.items, firstItem, cardItem)
+  surface.props.member?.collect(frame.items, firstItem, cardItem)
 }
 
 function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial, tex: GpuSurfaceTexture): CrossingState {
-  const crossing = tick.crossingRef.current
+  const { surface } = tick
+  const crossing = surface.crossing
   const { dtMs } = tick.frame
   if (crossing.phase === 'lifting') {
-    const shadowReady = !tick.props.shadow || Boolean(tick.state.shadow?.isReady()) || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
-    const warmed = readinessSettled(tick.readinessRef.current) && mat.isReady() && tex.uploaded() && shadowReady
-    const contentCurrent = crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS || tex.uploadedRead() >= tick.askRead
+    const shadowReady = !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
+    const warmed = readinessSettled(surface.readiness) && mat.isReady() && tex.uploaded() && shadowReady
+    const contentCurrent = crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS || tex.uploadedRead() >= surface.askRead
     return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, dtMs)
   }
   if (crossing.phase === 'gl' || crossing.phase === 'landing') {
@@ -242,26 +213,28 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial, tex
 }
 
 function recordPassEvidence<T>(tick: SurfaceTick<T>, tex: GpuSurfaceTexture, receipt: GpuPassReceipt): void {
-  if (!tex.uploaded() || !surfaceEpochCurrent(tick.identityRef.current, tick.acquiredEpoch)) return
+  const { surface } = tick
+  if (!tex.uploaded() || !surfaceEpochCurrent(surface.identity, tick.acquiredEpoch)) return
   const drawOrder = tick.frame.surfaceDrawOrder
-  if (receipt.colorWritten && receipt.triangles > 0) drawOrder.set(tick.surfaceId, receipt.depth)
+  if (receipt.colorWritten && receipt.triangles > 0) drawOrder.set(surface.id, receipt.depth)
   const route = presentationRoute(
     { defaultFramebuffer: true, colorWrite: receipt.colorWritten, depthWrite: receipt.depth?.depthWrite ?? false, stencilWrite: false, drawable: receipt.triangles > 0 },
     true,
   )
   if (route === 'empty') return
-  const readiness = tick.readinessRef.current
-  tick.readinessRef.current = readinessProve(readiness, tick.surfaceId, readiness.lifetime)
-  if (route === 'now' && tick.crossingRef.current.phase === 'gl' && tick.pageHeldRef.current) {
-    tick.pageHeldRef.current = false
-    tick.syncDomHold()
+  const readiness = surface.readiness
+  surface.readiness = readinessProve(readiness, surface.id, readiness.lifetime)
+  if (route === 'now' && surface.crossing.phase === 'gl' && surface.pageHeld) {
+    surface.pageHeld = false
+    surface.syncDomHold()
   }
 }
 
 function materialForCapture<T>(
   tick: SurfaceTick<T>, tex: GpuSurfaceTexture, slot: SurfaceMaterialSlot,
 ): SurfaceMaterialPresentation {
-  const { state, source, props } = tick
+  const { source, surface } = tick
+  const { gpu: state, props } = surface
   const previous = state.uploadedMaterial
   const capture = state.bodyCapture
   if (previous && capture) {
@@ -274,9 +247,9 @@ function materialForCapture<T>(
         requestAnimationFrame(() => {
           if (state.bodyCapture !== capture) return
           capture.nativeFrame = 'ready'
-          tick.reconcileWorkClaim()
+          surface.reconcileWorkClaim()
         })
-        tick.reconcileWorkClaim()
+        surface.reconcileWorkClaim()
       }
       return previous
     }
@@ -285,7 +258,7 @@ function materialForCapture<T>(
   if (previous && capture && tex.uploadedRead() < capture.read) return previous
   if (capture) {
     state.bodyCapture = null
-    tick.reconcileWorkClaim()
+    surface.reconcileWorkClaim()
   }
   const shown = slot.shown
   if (shown !== previous?.shown && shown.material.isReady()) {
@@ -297,31 +270,28 @@ function materialForCapture<T>(
 
 /** Runs per-Surface crossing step, readiness proof, and GPU draw-item generation inside `Surface.tick`. */
 export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
-  const { state, crossingRef } = tick
-  const { tex, geo, materialSlot } = state
+  const { surface } = tick
+  const { tex, geo, materialSlot } = surface.gpu
   if (!tex || !geo || !materialSlot) {
-    tick.setFrameClaim(false)
+    surface.setFrameClaim(false)
     return
   }
   const presentation = materialForCapture(tick, tex, materialSlot)
   const nextCrossing = stepCrossingAtFrameStart(tick, presentation.material, tex)
-  if (nextCrossing !== crossingRef.current) {
-    const prevPhase = crossingRef.current.phase
-    crossingRef.current = nextCrossing
+  if (nextCrossing !== surface.crossing) {
+    const prevPhase = surface.crossing.phase
+    surface.crossing = nextCrossing
     if (nextCrossing.phase === 'page' && prevPhase === 'landing') {
-      tick.pageHeldRef.current = true
-      tick.syncDomHold()
+      surface.pageHeld = true
+      surface.syncDomHold()
     }
-    tick.reconcileWorkClaim()
+    surface.reconcileWorkClaim()
   }
-  if (!crossingDraws(crossingRef.current.phase).gl) {
-    tick.setFrameClaim(false)
-    tick.reconcileWorkClaim()
-    if (!tick.inSceneRef.current && crossingRef.current.phase === 'page') {
-      tick.internal.deferPostRender(() => {
-        if (!tick.inSceneRef.current && crossingRef.current.phase === 'page') tick.teardownResources()
-      })
-    }
+  if (!crossingDraws(surface.crossing.phase).gl) {
+    surface.setFrameClaim(false)
+    surface.reconcileWorkClaim()
+    const idle = () => !surface.inScene && surface.crossing.phase === 'page'
+    if (idle()) tick.internal.deferPostRender(() => { if (idle()) surface.teardown() })
     return
   }
   appendSurfaceDraw(tick, tex, geo, presentation)

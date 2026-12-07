@@ -1,11 +1,12 @@
 // Ready Surface slots — updates after the lazy renderer has attached.
 
-import { crossingDraws, crossingRequest, type CrossingState, type DomTextureSource } from '@munari/core'
+import { crossingDraws, crossingRequest, type CrossingState } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuHost, HostInternal } from './host'
 import { createManifestDriver } from './manifest'
 import type { FinishModule, ShadowModule, SurfaceProps } from './surfaceDom'
 import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResources'
+import type { SurfaceRuntime } from './surfaceRuntime'
 import type { GpuMaterialFactory, GpuRenderer } from './webgpu'
 
 interface SlotEnvironment<TUniforms> {
@@ -19,13 +20,6 @@ type MaterialInputs<TUniforms> = Pick<SurfaceProps<TUniforms>, 'finish' | 'mater
   readonly finishMod: FinishModule | null
 }
 
-type SlotInputs<TUniforms> = MaterialInputs<TUniforms> & Pick<SurfaceProps<TUniforms>, 'shadow'> & {
-  readonly size: readonly [number, number]
-  readonly segments: readonly [number, number]
-  readonly bleed: readonly [number, number]
-  readonly shadowMod: ShadowModule | null
-}
-
 export function observesKeyLight<T>(
   state: SurfaceGpuState<T>,
   props: MaterialInputs<T> & Pick<SurfaceProps<T>, 'shadow' | 'onFrame'>,
@@ -35,15 +29,10 @@ export function observesKeyLight<T>(
   return presented !== 'unlit' || state.materialSlot?.shown.kind !== 'unlit'
 }
 
-interface SurfaceSlotStart<TUniforms> extends SlotEnvironment<TUniforms> {
-  readonly props: SlotInputs<TUniforms>
-  readonly inScene: boolean
-  readonly source: DomTextureSource | null
-  readonly crossing: { current: CrossingState }
-  readonly captureRead: { current: number }
-  readonly syncDomHold: () => void
-  readonly reconcileWork: () => void
-  readonly materialChanged: () => void
+interface SurfaceSlotStart<TUniforms> {
+  readonly engine: GpuEngine
+  readonly host: GpuHost
+  readonly surface: SurfaceRuntime<TUniforms>
 }
 
 function resolveFactory<T>(state: SurfaceGpuState<T>, { materialFactory, materialProp }: MaterialInputs<T>): GpuMaterialFactory | undefined {
@@ -55,17 +44,18 @@ function resolveFactory<T>(state: SurfaceGpuState<T>, { materialFactory, materia
 }
 
 function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRenderer): void {
-  const { engine, host, state, props, reconcileWork } = start
+  const { engine, host, surface } = start
+  const { gpu: state, props } = surface
   const { size, segments, bleed } = props
   const geometry: PlaneGeometryParameters = [size[0], size[1], segments[0], segments[1], bleed[0], bleed[1]]
   const changed = () => {
     host.invalidate()
-    reconcileWork()
+    surface.reconcileWorkClaim()
   }
   state.tex = engine.createGpuSurfaceTexture(renderer)
   state.geo = engine.createPlaneGeometry(renderer.device, ...geometry)
   state.geometryParameters = geometry
-  if (!state.materialSlot) updateSurfaceMaterial(start, props, start.materialChanged)
+  if (!state.materialSlot) updateSurfaceMaterial({ engine, host, state }, props, surface.materialChanged)
   if (!state.shadow && props.shadow && props.shadowMod) {
     state.shadow = props.shadowMod.createGpuSurfaceShadow(renderer, props.shadow, changed)
     void state.shadow.ready.then(changed, changed)
@@ -75,18 +65,19 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
 }
 
 export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>): void {
-  const { host, state, inScene, source, crossing, captureRead, syncDomHold, reconcileWork } = params
+  const { host, surface } = params
   if (!host.renderer) return
-  if (!state.tex) prepareSurfaceSlots(params, host.renderer)
-  const next = crossingRequest(crossing.current, inScene)
-  if (next !== crossing.current) {
-    crossing.current = next
+  if (!surface.gpu.tex) prepareSurfaceSlots(params, host.renderer)
+  const next = crossingRequest(surface.crossing, surface.inScene)
+  if (next !== surface.crossing) {
+    surface.crossing = next
+    const { source } = surface
     if (next.phase === 'lifting' && source) {
-      captureRead.current = source.nextRead()
+      surface.askRead = source.nextRead()
       source.repaint({ immediate: true })
     }
-    syncDomHold()
-    reconcileWork()
+    surface.syncDomHold()
+    surface.reconcileWorkClaim()
   }
   host.invalidate()
 }

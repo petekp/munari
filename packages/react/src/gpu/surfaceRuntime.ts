@@ -1,0 +1,329 @@
+// Surface runtime — the one owner of a `/gpu` Surface's crossing, hold and
+// GPU resource state across React renders.
+//
+// The law: the crossing phase, whether the page holds the content, the
+// readiness proof, the capture source and the work claims live in one object.
+// The component's effects, the host's frame ticks and the draws' receipts all
+// read and write that object, so none of them acts on state copied at an
+// earlier render. The page keeps input until the incoming draw qualifies, and
+// an idle Surface allocates no capture source (decisions #27 and #29).
+//
+// Ownership: `Surface.tsx` creates one runtime per mounted Surface and hands
+// it each render's inputs; the deferred engine (`surfaceTick.ts`,
+// `surfaceSlots.ts`) advances it on each frame.
+
+import {
+  captureAvailable, createDomTextureSource, crossingAtRest, crossingDraws, crossingRequest,
+  readinessAtBirth, readinessReborn, readinessRegister, readinessUnregister,
+  surfaceAcquire, surfaceRelease, surfaceUnclaimed,
+  type CrossingState, type DomTextureSource, type SurfaceIdentity, type SurfaceReadiness,
+} from '@munari/core'
+import type { GpuEngine } from './gpuEngine'
+import { hostInternals, type GpuHost, type HostInternal, type RegisteredSurface } from './host'
+import { mat4Identity, type Mat4 } from './math'
+import {
+  dockSourceHost, resolveInitialScale,
+  type FinishModule, type ShadowModule, type SurfacePose, type SurfacePresentation, type SurfaceProps,
+} from './surfaceDom'
+import type { RevealMember } from './surfaceRevealContext'
+import { createSurfaceGpuState, createSurfaceHoldState, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
+import type { SurfaceStatusCode } from './surfaceStatus'
+
+type DefaultedProps<T> = Required<Pick<SurfaceProps<T>,
+  'exclusive' | 'resolution' | 'pointerEvents' | 'pointerRoute' | 'placement' | 'segments' | 'pixelSnap'>>
+
+/** The props one render of a Surface resolved, read by its effects and the engine until the next render. */
+export type SurfaceRenderProps<T> = DefaultedProps<T> &
+  Pick<SurfaceProps<T>, 'finish' | 'uniforms' | 'onFrame' | 'onPresentationChange' | 'shadow' | 'materialFactory'> & {
+    readonly size: readonly [number, number]
+    readonly explicitSize: readonly [number, number] | undefined
+    readonly finishMod: FinishModule | null
+    readonly finishUnavailable: boolean
+    readonly bleed: readonly [number, number]
+    readonly shadowMod: ShadowModule | null
+    readonly pageEl: HTMLDivElement | null
+    readonly dockEl: HTMLDivElement | null
+    readonly liveRoot: HTMLDivElement | null
+    readonly materialProp: SurfaceProps<T>['material']
+    readonly effectiveLive: boolean
+    readonly member: RevealMember | undefined
+  }
+
+/** What one render of a Surface hands its runtime. */
+export interface SurfaceRenderInputs<T> {
+  readonly host: GpuHost
+  readonly captureRoot: HTMLDivElement | null
+  readonly activeInScene: boolean
+  readonly observesStatus: boolean
+  readonly props: SurfaceRenderProps<T>
+}
+
+export interface SurfaceRuntime<T> {
+  readonly id: string
+  inputs: SurfaceRenderInputs<T>
+  readonly props: SurfaceRenderProps<T>
+  publishStatus: () => void
+  crossing: CrossingState
+  /** True while the page shows the content and takes its input. */
+  pageHeld: boolean
+  identity: SurfaceIdentity
+  readiness: SurfaceReadiness
+  /** The capture read a lift waits for before its content counts as current. */
+  askRead: number
+  presented: SurfacePresentation
+  refusal: SurfaceStatusCode | null
+  /** Whether the last presentation request asked for the scene. */
+  inScene: boolean
+  mounted: boolean
+  pose: SurfacePose
+  source: DomTextureSource | null
+  engine: GpuEngine | null
+  readonly worldMat: Mat4
+  readonly invWorldMat: Mat4
+  readonly gpu: SurfaceGpuState<T>
+  readonly hold: SurfaceHoldState
+  setFrameClaim(active: boolean): void
+  reconcileWorkClaim(): void
+  syncCaptureBody(): void
+  materialChanged(): void
+  syncDomHold(): void
+  requestPresentation(): void
+  teardown(): void
+}
+
+let tokenSeq = 1
+
+export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<T>): SurfaceRuntime<T> {
+  // The host the capture source is registered with; claims go to it until the source is released.
+  let resourceHost: GpuHost | null = null
+  let workClaim: (() => void) | null = null
+  let frameClaim: (() => void) | null = null
+  let cleanup: (() => void) | null = null
+
+  const releaseWorkClaim = () => {
+    workClaim?.()
+    workClaim = null
+  }
+
+  const releasePageResources = () => {
+    const idle = () => !surface.inScene && surface.crossing.phase === 'page'
+    if (!idle()) return
+    const internal = hostInternals.get(surface.inputs.host)
+    const release = () => { if (idle()) surface.teardown() }
+    if (internal) internal.deferPostRender(release)
+    else release()
+  }
+
+  const registration = (host: GpuHost, captureRoot: HTMLDivElement, internal: HostInternal | undefined, acquiredEpoch: number): RegisteredSurface => {
+    const g = surface.gpu
+    return {
+      id,
+      pointerEvents: () => surface.props.pointerEvents,
+      pointerRoute: () => surface.props.pointerRoute,
+      exclusive: () => surface.props.exclusive,
+      deformed: () => Boolean(g.geo?.deformed || g.materialSlot?.material.deformsVertices),
+      hears: () => crossingDraws(surface.crossing.phase).gl && !surface.pageHeld,
+      observesKeyLight: () => surface.engine?.observesKeyLight(g, surface.props) ?? true,
+      element: () => surface.props.liveRoot ?? captureRoot,
+      sourceHost: () => surface.source?.host ?? null,
+      captureRoot: () => captureRoot,
+      pageEl: () => surface.props.pageEl,
+      size: () => surface.props.size,
+      radii: () => g.upload.chrome.radii,
+      geometry: () => g.geo,
+      worldMat: () => surface.worldMat,
+      invWorldMat: () => surface.invWorldMat,
+      onRendererLost() {
+        releaseWorkClaim()
+        surface.setFrameClaim(false)
+        surface.engine?.clearSurfaceGpuSlots(g, internal)
+        surface.readiness = readinessReborn(surface.readiness)
+        surface.crossing = crossingAtRest()
+        surface.pageHeld = true
+        surface.syncDomHold()
+        releasePageResources()
+      },
+      tick(frame, preReadRect) {
+        const source = surface.source
+        const engine = internal?.engine
+        if (!source || !host.renderer || !engine || !internal) {
+          surface.setFrameClaim(false)
+          return
+        }
+        engine.advanceAndTickSurface({ frame, preReadRect, source, surface, lighting: host.lighting, acquiredEpoch, engine, internal })
+      },
+    }
+  }
+
+  const ensureResources = () => {
+    const { captureRoot, host } = surface.inputs
+    if (!captureRoot || cleanup || !captureAvailable()) return
+    const internal = hostInternals.get(host)
+
+    const setupGpu = () => {
+      const engine = internal?.engine
+      if (!host.renderer || !engine || surface.gpu.tex) return
+      surface.engine = engine
+      try {
+        engine.startSurfaceSlots({ engine, host, surface })
+      } catch (error) {
+        surface.teardown()
+        throw error
+      }
+      surface.publishStatus()
+    }
+
+    const p0 = surface.props
+    const source = createDomTextureSource(captureRoot, p0.size[0], p0.size[1], {
+      scale: resolveInitialScale(p0.resolution, p0.size),
+      live: p0.effectiveLive,
+    })
+    surface.source = source
+    resourceHost = host
+    dockSourceHost(source, p0.dockEl)
+    surface.gpu.upload.lastPaint = -1
+    const unsubPaint = source.subscribePaint(() => {
+      const wake = host.claimWork()
+      queueMicrotask(wake)
+    })
+    const unsubReady = host.onReady(setupGpu)
+
+    const token = tokenSeq++
+    surface.identity = surfaceAcquire(surface.identity, token)
+    surface.readiness = readinessRegister(surface.readiness, id)
+    const unregHost = host.registerSurface(registration(host, captureRoot, internal, surface.identity.epoch))
+    cleanup = () => {
+      unregHost()
+      unsubReady()
+      unsubPaint()
+      releaseWorkClaim()
+      surface.setFrameClaim(false)
+      resourceHost = null
+      surface.readiness = readinessUnregister(surface.readiness, id)
+      surface.identity = surfaceRelease(surface.identity, token)
+      surface.engine?.clearSurfaceGpuSlots(surface.gpu, internal)
+      surface.engine?.clearCapturePointerMirror(surface.props.liveRoot)
+      source.dispose()
+      if (surface.source === source) surface.source = null
+    }
+    setupGpu()
+  }
+
+  const surface: SurfaceRuntime<T> = {
+    id,
+    inputs,
+    get props() { return surface.inputs.props },
+    publishStatus: () => {},
+    crossing: crossingAtRest(),
+    pageHeld: true,
+    identity: surfaceUnclaimed(),
+    readiness: readinessAtBirth(),
+    askRead: 0,
+    presented: 'page',
+    refusal: null,
+    inScene: false,
+    mounted: true,
+    pose: { x: 0, y: 0, z: 0 },
+    source: null,
+    engine: null,
+    worldMat: mat4Identity(),
+    invWorldMat: mat4Identity(),
+    gpu: createSurfaceGpuState<T>(),
+    hold: createSurfaceHoldState(),
+
+    setFrameClaim(active) {
+      if (active && !frameClaim && resourceHost) frameClaim = resourceHost.claimWork()
+      else if (!active && frameClaim) { frameClaim(); frameClaim = null }
+    },
+
+    reconcileWorkClaim() {
+      const { props } = surface.inputs
+      const needsWork = surface.source && surface.engine?.needsSurfaceWorkClaim(surface.crossing, surface.gpu, Boolean(props.shadow), props.finishUnavailable)
+      if (needsWork && !workClaim && resourceHost) workClaim = resourceHost.claimWork()
+      else if (!needsWork && workClaim) releaseWorkClaim()
+    },
+
+    syncCaptureBody() {
+      const { props } = surface.inputs
+      surface.engine?.syncMaterialBody(surface.gpu, surface.source, props.finish?.color ?? null, props.exclusive && surface.pageHeld)
+    },
+
+    materialChanged() {
+      surface.syncCaptureBody()
+      surface.reconcileWorkClaim()
+      surface.publishStatus()
+    },
+
+    syncDomHold() {
+      const { captureRoot, host, props } = surface.inputs
+      const engine = surface.engine
+      if (!captureRoot || !engine) return
+      const nextPres: SurfacePresentation = surface.pageHeld ? 'page' : 'scene'
+      surface.syncCaptureBody()
+      engine.syncSurfaceDomHold({
+        phase: surface.crossing.phase,
+        pageHeld: surface.pageHeld,
+        exclusive: props.exclusive,
+        explicitSize: props.explicitSize,
+        contentSize: props.size,
+        pageNode: props.pageEl,
+        liveNode: props.liveRoot,
+        captureRoot,
+        state: surface.hold,
+        source: surface.source,
+      })
+      if (nextPres === surface.presented) return
+      surface.presented = nextPres
+      const notify = () => {
+        if (!surface.mounted) return
+        surface.props.onPresentationChange?.(nextPres)
+        if (nextPres === 'page' && surface.hold.video) surface.requestPresentation()
+        surface.publishStatus()
+      }
+      const internal = hostInternals.get(host)
+      if (internal) internal.deferPostRender(notify)
+      else notify()
+    },
+
+    requestPresentation() {
+      const { host, activeInScene, observesStatus, props } = surface.inputs
+      const engine = hostInternals.get(host)?.engine
+      const refusal = activeInScene && engine
+        ? engine.exclusiveContentRefusal(props.liveRoot, surface.hold, surface.pageHeld, props)
+        : props.exclusive ? 'preparing' : null
+      const captureRequested = activeInScene && refusal === null
+      if (observesStatus) surface.refusal = refusal
+      surface.inScene = captureRequested
+      if (captureRequested) ensureResources()
+      const source = surface.source
+      if (!source) {
+        surface.publishStatus()
+        return
+      }
+      const wantGl = captureRequested && Boolean(host.renderer)
+      const current = surface.crossing
+      const next = engine?.requestGpuCrossing(current, wantGl, surface.hold) ?? crossingRequest(current, wantGl)
+      if (next !== current) {
+        surface.crossing = next
+        if (next.phase === 'lifting' || next.phase === 'gl') {
+          surface.askRead = source.nextRead()
+          source.repaint({ immediate: true })
+        }
+        if (next.phase === 'page') surface.pageHeld = true
+        surface.syncDomHold()
+        surface.reconcileWorkClaim()
+        host.invalidate()
+      }
+      releasePageResources()
+      surface.publishStatus()
+    },
+
+    teardown() {
+      surface.hold.video?.enterPage()
+      const release = cleanup
+      cleanup = null
+      release?.()
+    },
+  }
+  return surface
+}
