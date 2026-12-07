@@ -127,6 +127,9 @@ export function RefractionApp() {
   tRef.current = t
   const runningRef = useRef(false)
   runningRef.current = running
+  // Where the running crossing is headed, fixed at its first frame, so a
+  // crossing restarted mid-way after the scene clock pauses keeps its way.
+  const crossingTo = useRef<0 | 1 | null>(null)
 
   const landed: 'leaving' | 'arriving' | null =
     running ? null : t === 0 ? 'leaving' : t === 1 ? 'arriving' : null
@@ -212,13 +215,16 @@ export function RefractionApp() {
   )
 
   useEffect(() => {
-    if (!running) return
+    if (!running) {
+      crossingTo.current = null
+      return
+    }
     if (!clockRuns) {
       requestGpuFrame(CANVAS_ID)
       return
     }
     const from = tRef.current
-    const to = from < 0.5 ? 1 : 0
+    const to = (crossingTo.current ??= from < 0.5 ? 1 : 0)
     const span = tune.crossingMs * Math.abs(to - from)
     const start = performance.now()
     let raf = 0

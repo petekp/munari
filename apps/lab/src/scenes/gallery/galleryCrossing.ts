@@ -129,13 +129,23 @@ export function useGalleryCrossing(surface: SurfaceHandle, itemCount: number, re
     })
   }, [])
 
+  // Where the running crossing is headed, fixed at its first frame. The
+  // crossing restarts from wherever it had got to when the scene clock pauses
+  // and resumes, and a direction read again there turned a crossing that had
+  // passed halfway back toward the end it left.
+  const crossingTo = useRef<Slot | null>(null)
+
   // The animated crossing. Driven from `requestAnimationFrame` rather than
   // the renderer's frame because it also moves the scrub input, which is
   // page DOM — the material reads `drive.current` and never waits on React.
   useEffect(() => {
-    if (!running || !clockRuns) return
+    if (!running) {
+      crossingTo.current = null
+      return
+    }
+    if (!clockRuns) return
     const from = p
-    const to = from < 0.5 ? 1 : 0
+    const to = (crossingTo.current ??= from < 0.5 ? 1 : 0)
     const span = tune.crossingMs * Math.abs(to - from)
     const start = performance.now()
     let raf = 0
