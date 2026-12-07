@@ -15,16 +15,15 @@ import {
   type DomTextureSource,
 } from '@munari/core'
 import {
-  applyPixelSnap,
   buildWorldAndMvp,
   coincidesWith,
   computeBasePose,
   computeBleedUvRect,
   isManifestMaterial,
-  snapSurfacePose,
   syncUploadIfNeeded,
   type SurfacePose,
 } from './surfaceDom'
+import { applyPixelSnap, snapSurfacePose } from './surfacePixelSnap'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'

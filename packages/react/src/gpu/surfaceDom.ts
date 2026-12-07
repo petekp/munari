@@ -16,7 +16,6 @@ import {
   clampTiers,
   maxTier,
   measureSurfaceChrome,
-  pixelGridSnap,
   seedTier,
   type CrossingPhase,
   type DomTextureSource,
@@ -290,30 +289,6 @@ export function dockSourceHost(source: DomTextureSource | null, dock: HTMLElemen
   }
 }
 
-export function snapSurfacePose(
-  x: number,
-  y: number,
-  size: readonly [number, number],
-  viewport: ViewportState,
-  source: DomTextureSource,
-  mag = 1,
-): PixelGridSnap {
-  return pixelGridSnap({
-    x,
-    y,
-    width: size[0],
-    height: size[1],
-    mag,
-    viewW: viewport.width,
-    viewH: viewport.height,
-    viewLeft: viewport.left,
-    viewTop: viewport.top,
-    dpr: viewport.dpr || 1,
-    texelsX: source.canvas.width,
-    texelsY: source.canvas.height,
-  })
-}
-
 export interface PaintUploadState {
   lastPaint: number
   extraUploads: number
@@ -360,25 +335,6 @@ export function syncUploadIfNeeded(
 
 export function isManifestMaterial<T>(mat: GpuMaterial | null): mat is ManifestMaterial<T> {
   return Boolean(mat && 'setUniforms' in mat)
-}
-
-export function applyPixelSnap(
-  pose: SurfacePose,
-  enabled: boolean,
-  size: readonly [number, number],
-  viewport: ViewportState,
-  src: DomTextureSource,
-): SurfacePose {
-  const flat = (pose.rx ?? 0) === 0 && (pose.ry ?? 0) === 0 && (pose.rz ?? 0) === 0
-  if (!enabled || !flat) return pose
-  const snap = snapSurfacePose(pose.x, pose.y, size, viewport, src)
-  return {
-    ...pose,
-    x: pose.x + snap.dx,
-    y: pose.y + snap.dy,
-    sx: (pose.sx ?? 1) * snap.sx,
-    sy: (pose.sy ?? 1) * snap.sy,
-  }
 }
 
 export { useIsoLayoutEffect }
