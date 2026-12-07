@@ -1,5 +1,7 @@
 # Decisions: what a handoff keeps identical on screen
 
+Rules for keeping the page and the scene's copy pixel-identical across a handoff, and the differences gate:handoff-fidelity accepts where Chrome's own paint leaves no way to match. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+
 <a id="89"></a>
 
 ## #89 — The page paints a held Surface's text the way its copy does

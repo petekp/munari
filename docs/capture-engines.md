@@ -8,13 +8,18 @@ browser and what they can draw.
 |---|---|---|
 | Needs | HTML-in-canvas support; enabled by default in Chrome 157+ | any browser with a document |
 | Draws | the live element | a rasterized copy of the subtree |
-| What the texture follows | user input, layout/font/image changes, transition ends, and `useSurfaceRefresh()`; ongoing changes need `live` | same, but a Surface ignores `live` (staying quiet with `liveFallback="freeze"`, or native on the page with `liveFallback="page"`); a live `useElementCapture` re-captures at most ~4 times/s |
-| Caret and selection | real, painted by the browser | not painted |
-| Everything else on the page | pixel-exact | close: laid-out lengths snap to whole CSS pixels, and vertical geometry can sit up to two device pixels off |
-| Input to texture, Knobs panel at dpr 2 | 12 ms | 37 ms for a change that lands on a quiet Surface; up to 150 ms more on one that is already re-capturing |
-| Pointer route `"auto"` | native: the browser hit-tests the real element | relay |
-| Page-to-scene handoff | yes | yes, in every browser; a running CSS animation restarts where `Element.moveBefore` is missing (Safari) |
+| What the texture follows | user input, layout/font/image changes, transition ends, and `useSurfaceRefresh()` | same, and a live `useElementCapture` re-captures at most ~4 times/s |
+| Content that changes on its own — an animation loop, a ticker, a clock, video frames, async prop updates | requires `live` ([decisions #64](decisions/capture.md#64)); with `live`, captured every compositor paint | not followed, `live` or not ([decisions #64](decisions/capture.md#64)); a Surface ignores `live`, staying quiet with `liveFallback="freeze"` or native on the page with `liveFallback="page"`; call `useSurfaceRefresh()` when a change must show |
+| Decorative motion inside the subtree | CSS animations, CSS transitions and Web Animations pause while the scene holds the content and resume where they stopped; a `live` part pauses during the lift and rewinds its motion on landing ([decisions #66](decisions/handoff.md#66)) | **frozen**: paused in the scene, `live` or not, and captured at its first frame unless it is a transition ([platform #22](platform.md)) |
+| Caret and text selection | real, painted by the browser | not painted — the texture shows neither |
+| `pointerRoute="auto"` | native: the browser hit-tests the real element through the pose | relay: pointer state arrives as twins |
+| `mask-image` in the subtree ([authoring](authoring.md#no-mask-image-anywhere-in-a-drawn-subtree)) | blacks out the capture | not measured — write as if the same rule applies |
+| Block placement | exact | within ~2px on a rare subtree ([platform #26](platform.md)) |
+| Pixel match with the same DOM | pixel-exact, byte-identical | close, not exact: laid-out lengths snap to whole CSS pixels, so a fractional border loses weight and a rule on a half pixel lands one off ([platform #28](platform.md)); vertical geometry can sit up to two device pixels off |
 | Sub-pixel CSS lengths | exact | a fractional `border-width`, padding or offset rounds to whole pixels; type and SVG strokes keep their fractions |
+| Sharpness while a Surface moves | re-captured every frame | the last capture, resampled, until the box settles ([platform #27](platform.md)) |
+| Input to texture, Knobs panel at dpr 2 | 12 ms | 37 ms for a change that lands on a quiet Surface; up to 150 ms more on one that is already re-capturing |
+| Page-to-scene handoff | yes | yes, in every browser; a running CSS animation restarts where `Element.moveBefore` is missing (Safari) ([platform #29](platform.md)) |
 
 HTML-in-canvas is the default engine. It needs no code, but the browser must
 provide it (see [Requirements](../README.md#requirements)). To add snapDOM, install it and
@@ -106,28 +111,14 @@ Web Animation; keep `live` enabled for its later frames. Page preparation uses
 structural copies, which reproduce CSS animations but do not clone script-created
 Web Animations.
 
-`useSurfaceStatus().engine` names the engine a Surface is using, or is `null`
-when no engine can run.
-[Authoring](https://github.com/petekp/munari/blob/v0.7.1/docs/authoring.md) lists the content rules each engine adds.
+[Authoring](authoring.md) lists the content rules each engine adds.
 
 ## Which engine, and what it adds
 
 Munari has two capture engines. Most of [Authoring](authoring.md) applies to both — a
 content root still sizes itself, twins still carry hover and active state,
 the mutation economy is still the mutation economy, and its rules on
-the content root's own opacity and transform hold either way. What differs:
-
-| | HTML-in-canvas | snapDOM |
-|---|---|---|
-| Content that changes on its own — an animation loop, a ticker, a clock, video frames, async prop updates | requires `live` ([decisions #64](decisions.md)); with `live`, captured every compositor paint | not followed, `live` or not ([decisions #64](decisions.md)); call `useSurfaceRefresh()` when a change must show |
-| Decorative motion inside the subtree | paused in the scene unless `live` ([decisions #66](decisions.md)) | **frozen**: paused in the scene, `live` or not, and captured at its first frame unless it is a transition ([platform #22](platform.md)) |
-| Caret and text selection | painted by the browser | not painted — the texture shows neither |
-| `pointerRoute="auto"` | native: the browser hit-tests the real element through the pose | relay: pointer state arrives as twins |
-| `mask-image` in the subtree ([authoring](authoring.md#no-mask-image-anywhere-in-a-drawn-subtree)) | blacks out the capture | not measured — write as if the same rule applies |
-| Block placement | exact | within ~2px on a rare subtree ([platform #26](platform.md)) |
-| Pixel match with the same DOM | byte-identical | close, not exact: laid-out lengths snap to whole CSS pixels, so a fractional border loses weight and a rule on a half pixel lands one off ([platform #28](platform.md)) |
-| Sharpness while a Surface moves | re-captured every frame | the last capture, resampled, until the box settles ([platform #27](platform.md)) |
-| Handing off where `Element.moveBefore` is missing (Safari) | n/a — Chrome has it | works; a running CSS animation restarts at the crossing ([platform #29](platform.md)) |
+the content root's own opacity and transform hold either way. The table at the top of this page lists what differs.
 
 Everything else matches. A form field's `::after` and `::placeholder` are
 absent from a snapDOM clone upstream ([platform #24](platform.md)) and Munari
@@ -138,7 +129,7 @@ positioned.** A pseudo-element cannot be measured, so its box is only
 recoverable from `left`/`top` against the field's padding box; a statically
 positioned one is skipped and the library says so once in the console.
 
-The first row is the one to decide per Surface. snapDOM pays tens of
+The row on content that changes on its own is the one to decide per Surface. snapDOM pays tens of
 milliseconds of main thread for every capture, so it follows only what it can
 afford by default: the user's own input on the content and the DOM changes that
 answer it within 150 ms (a field re-rendering as it is typed in, a menu opening
@@ -159,7 +150,7 @@ Write once for both engines: add `live` where motion inside a Surface is the
 point, and call `useSurfaceRefresh()` where an outside update must reach the
 scene on snapDOM too.
 
-The frozen-motion row is the one that will surprise you. An infinite keyframe
+The decorative-motion row is the one that will surprise you. An infinite keyframe
 animation inside a snapDOM Surface signals `animationstart` once and nothing
 after, so the capture holds one frame of it forever, `live` or not. A CSS
 *transition* signals at both ends and lands its end state, which is why a

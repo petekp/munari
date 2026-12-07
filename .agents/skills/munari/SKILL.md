@@ -32,7 +32,7 @@ Prefer `@petepetrash/munari/gpu` when effects do not require a 3D Three.js room:
 - `<Surface canvasId? target? inScene? exclusive? size? refresh?: 'auto'|'manual'|'live' liveFallback?: 'freeze'|'page' refreshKey? pointerRoute?: 'relay'|'auto' bleed? shadow? finish? material? uniforms? onFrame? onPresentationChange? onStatusChange? />`
 - Keep the native action available until its renderer or presentation is ready. Use `SurfaceCanvas.onReady` when the action itself requests the scene. Use `Surface.onPresentationChange` when the action requires a Surface already shown in the scene.
 - Pass `target={pageTarget}` (from `createPageTarget` / `usePageTarget`, exported from `/gpu`) to move one retained DOM tree across changing layout slots without duplicating markup or losing input focus; idle surfaces (`inScene={false}`) allocate zero capture/GPU sources and cross via a write-free Stage-1 warm-up (keeping the live DOM node interactive on the page with a synced capture snapshot until Stage-2 `moveRetained` handoff + `:hover`/`:active` seeding) to Stage-2 receipt with no `flushSync`.
-- `pointerRoute` defaults to `"auto"`: planar exclusive `html-in-canvas` surfaces get native browser hit-testing and text selection, falling back automatically to `'relay'` when deformed, edge-on, occluded, or under snapDOM. Pass `pointerRoute="relay"` when the `Surface.Mesh` `onPointer*` props must fire.
+- `pointerRoute` defaults to `"auto"`: planar exclusive `html-in-canvas` surfaces get native browser hit-testing and text selection, falling back automatically to `'relay'` when deformed, edge-on, occluded, or under snapDOM. Pass `pointerRoute="relay"` to forward synthetic pointer events instead.
 - `lighting` uses one uniform point-key rig across surfaces and shadows (`lighting="none"` disables cast shadows); vertex-deforming `*.material.ts` shaders emit `deformsVertices` at compile time and automatically route through the blurred silhouette shadow path.
 - `createDynamicManifestDriver(manifest, slots, options?)` + `useGpuDomTexture` / `createGpuDataTexture` bind runtime DOM, data, or external video textures (`kind: 'external-texture'` importing `HTMLVideoElement | VideoFrame` per draw task via `device.importExternalTexture()`, with `options.fallback` matching `needsBackdrop`/`sampleViewFormat`/attributes when unready; custom offscreen passes on `<SurfaceCanvas onReady={(renderer) => ...}>` call `importExternalVideoTexture(renderer.device, video)` or check `readyState >= 2 && videoWidth > 0 && videoHeight > 0` inside `try/catch` before raw `importExternalTexture` in the task they submit) alongside static manifests. A shader that reads its video more than once per pixel uses `kind: 'video-copy'` instead. That slot copies each new frame once into an `rgba8unorm` texture, bound as `texture_2d<f32>` and read with `textureSampleLevel()`, with the same colors, orientation and fallbacks. Each extra read through `texture_external` costs 11 to 14 times as much as a read from the copy. `stepGpuFrame` / `settleGpuFrames` drive deterministic `frameloop="manual"` frames.
 - Install dev dependency `@petepetrash/munari-cli` (`munari init/list/add/compile/check`) to vendor starter presets or compile `*.material.ts` shaders (`@petepetrash/munari-cli/author`) into zero-dep `*.material.gen.ts` manifests.
@@ -85,9 +85,13 @@ With no usable engine, `useSurfaceStatus()` returns `supported: false`,
 logs the same sentence once with a `[munari] ` prefix. The content stays native.
 `engine` is `'html-in-canvas'` or `'snapdom'` when one can run.
 
-`style.css` ships one rule: children of `.ui-layer`, the transparent portal
+`style.css` ships four rules. Children of `.ui-layer`, the transparent portal
 container of a floating Surface (typography without an opaque background), take
-pointer events. The rest is a contract for your CSS. Put nothing on `.ui-root`: the
+pointer events. A span page slot is `display: inline-block`. A
+`data-munari-gpu-pass-through` wrapper passes hits through. Content marked
+`data-munari-reveal` stays transparent and ignores the pointer for 1.5 s, unless
+focus is inside it.
+The rest is a contract for your CSS. Put nothing on `.ui-root`: the
 library parks that container beside the page slot, so the drawn copy inherits
 what the page copy inherits, and a rule on `.ui-root` would change only the
 drawn copy. Style the content root or an ancestor of the Surface. A hit test
@@ -102,6 +106,11 @@ where the browser has no WebGPU adapter. Neither accepts GLSL, so do not write
 `ShaderMaterial` or `onBeforeCompile`. Write custom materials as TSL node
 materials.
 
+- A DOM texture uploads premultiplied with `NoColorSpace`, so a sample is the
+  page's premultiplied sRGB value (decisions #5). A node material masks it with
+  `applyCornerMask` and returns it through `encodedOutput`, or decodes it with
+  `decodeSurfaceColor` and returns through `premultipliedOutput`. A stock
+  material cannot decode.
 - A translucent material sets `premultipliedAlpha: true`.
 - A custom `outputNode` returns its color through `premultipliedOutput`
   (premultiplied linear color) or `encodedOutput` (premultiplied sRGB color),

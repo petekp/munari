@@ -12,6 +12,8 @@ Sampled encoded, it resamples like Chrome's CSS transform (platform.md #44). A m
 
 A 2D canvas store is already premultiplied. A straight-alpha upload bleeds white into edges.
 
+<a id="12"></a>
+
 ## #12 — The capability check runs before a source is built
 
 `createDomTextureSource` asks the installed capture engine whether it can run before building anything, and throws `UnsupportedPlatformError` when it cannot. A refused source owns no DOM, so no parked canvas is left in `document.body`. An app shows its unsupported-browser message before it mounts a Canvas, because an error thrown inside the React tree unmounts the whole tree. `detectHtmlInCanvas()` reports the two-part support check, and test harnesses stub both the canvas and the context half of the trial.
@@ -74,7 +76,7 @@ Flat, stationary, directly mapped Surfaces get the pixel-grid correction (#22) i
 
 `SurfaceCanvas` takes `quality`: `'high'`, `'medium'`, `'low'`, or `{ renderScale }`. Each level is a fraction of `window.devicePixelRatio`: `high` 1, `medium` 0.75 and `low` 0.5. `high` is the default, so the canvas draws at the native ratio and #44 holds. The object form sets the fraction directly. A field left out takes `high`'s value, and a `renderScale` outside (0, 1] logs a development error and draws at `high`.
 
-The canvas draws at the native ratio times the render scale, never below 1. When the native ratio is already below 1, as at 67% zoom on a DPR-1 screen, it draws at the native ratio. A `dpr` range then clamps that ratio, a numeric `dpr` replaces it, and the display-scale correction multiplies last (`surfaceCanvasPixelRatio`). The level answers "what share of this screen", which an absolute `dpr` cannot say for an unknown screen and zoom. `dpr` stays the absolute limit, such as `[1, 2]` on a 5K display.
+The canvas draws at the native ratio times the render scale, never below 1. When the native ratio is below 1, as at 67% zoom on a DPR-1 screen, it draws at the native ratio. A `dpr` range then clamps that ratio, a numeric `dpr` replaces it, and the display-scale correction multiplies last (`surfaceCanvasPixelRatio`). The level answers "what share of this screen", which an absolute `dpr` cannot say for an unknown screen and zoom. `dpr` stays the absolute limit, such as `[1, 2]` on a 5K display.
 
 A level change passes a new ratio to R3F, which resizes the drawing buffer. The renderer is not replaced, and no Surface returns to the page. An `'auto'` capture that matches the canvas, through raster alignment or `match-dom` placement, rasterizes again at the drawn ratio on the next frame. One placed in perspective picks its density every 10th frame and changes after two agreeing picks, so on a `demand` canvas it follows only once the scene draws about 20 frames. A pinned `resolution` keeps its pin. The capture of a Surface on the page keeps the native ratio, because the page draws it.
 
