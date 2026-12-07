@@ -7,6 +7,7 @@ import puppeteer from 'puppeteer-core'
 import {sourcePatchPlugin} from '../sourcePatches.mjs'
 import {sourcePatches} from './sourcePatches.mjs'
 import {installSourceReader} from './sourceReader.mjs'
+import {installProofHelpers} from './proofHelpers.mjs'
 import { requireChrome } from '../findChrome.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.REGION_OUTPUT??'/tmp/munari-input-regions')
@@ -59,22 +60,6 @@ try{
   const source=createDomTextureSource(form,760,540,{scale:2,onError:error=>window.regionProofErrors.push(String(error))})
   document.getElementById('root').append(source.host);source.setHostPainted(true)
   window.regionProof={source,form,input:form.querySelector('[data-munari-anchor="field:project"]')}
-  window.regionProofTakeBackgroundCounts=()=>{
-   const counts={}
-   for(const name of ['Calls','Hits','Preparations','PreparedPaints','Fallbacks','BudgetFallbacks','ViewportFallbacks']){
-    counts['background'+name]=window['regionProofBackground'+name]??0
-    window['regionProofBackground'+name]=0
-   }
-   counts.frozenBackgrounds=window.regionProofFrozenBackgrounds??0;window.regionProofFrozenBackgrounds=0
-   return counts
-  }
-  window.regionProofReadStylePixels=async()=>{
-   const canvas=source.canvas,image=await window.regionProofFull(form,canvas.width/form.offsetWidth,canvas.height/form.offsetHeight)
-   const ref=document.createElement('canvas');ref.width=canvas.width;ref.height=canvas.height
-   const context=ref.getContext('2d',{willReadFrequently:canvas.getContext('2d').getContextAttributes().willReadFrequently})
-   context.drawImage(image,0,0,image.width,image.height)
-   return {pixels:context.getImageData(0,0,ref.width,ref.height).data,width:ref.width,height:ref.height,value:window.regionProof.input.value}
-  }
   window.regionProofRequiredRead=source.nextRead()
   document.addEventListener('input',event=>{if(form.contains(event.target))window.regionProofRequiredRead=Math.max(window.regionProofRequiredRead,source.nextRead())},true)
   for(const name of ['repaint','setScale','setSize']){
@@ -83,6 +68,7 @@ try{
   }
 
  },'/@fs'+root)
+ await page.evaluate(installProofHelpers)
  const settled=async()=>{await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,650)));await page.waitForFunction(()=>window.regionProof.source.currentPaint()?.read>=window.regionProofRequiredRead)}
  const rememberStylePixels=async()=>page.evaluate(async()=>{window.regionProofBeforeStyle=await window.regionProofReadStylePixels()})
  const compareStylePixels=async(name)=>{
@@ -134,7 +120,7 @@ try{
   await settled()
   const result=await page.evaluate(async(proofKey)=>{
    const {source,form,input}=window[proofKey],canvas=source.canvas
-   const image=await window.regionProofFull(form,canvas.width/form.offsetWidth,canvas.height/form.offsetHeight)
+   const image=await window.regionProofFull(form.parentElement,canvas.width/form.parentElement.offsetWidth,canvas.height/form.parentElement.offsetHeight)
    const storage=canvas.getContext('2d').getContextAttributes().willReadFrequently
    const ref=document.createElement('canvas');ref.width=canvas.width;ref.height=canvas.height;ref.getContext('2d',{willReadFrequently:storage}).drawImage(image,0,0,image.width,image.height)
    const a=window.regionProofSourcePixels(canvas),b=ref.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
@@ -265,7 +251,10 @@ try{
  await page.evaluate(()=>{const {input,source}=window.regionProof;input.value=window.regionProofBeforeVersion;input.setSelectionRange(input.value.length,input.value.length);input.scrollLeft=0;source.repaint({immediate:true})});await compare('input-version-restored')
  await page.evaluate(()=>{window.regionProofForceSvg=true;window.regionProof.source.repaint({immediate:true})});await compare('svg-path-seed')
  await page.keyboard.type(' Alpha');await compare('typing',true)
- await page.keyboard.type('a');const reused=await compare('svg-reuse',true);assert.ok(reused.svgHits>0,'A repeated character must reuse the accepted SVG')
+ await page.keyboard.type('a');const reused=await compare('svg-reuse',true);assert.ok(reused.svgHits>0,'A repeated character must reuse the accepted SVG');assert.ok(reused.calls.every(call=>call.clip),'Typing must not take a full capture')
+ await page.keyboard.press('ArrowLeft');const caret=await compare('caret-move');assert.deepEqual(caret.calls,[],'A caret move must not capture again')
+ await page.keyboard.down('Shift');await page.keyboard.press('ArrowLeft');await page.keyboard.up('Shift');const selected=await compare('selection-move');assert.deepEqual(selected.calls,[],'A selection move must not capture again')
+ await page.keyboard.press('End');await compare('caret-restored')
  await seedShort()
  await page.evaluate(()=>{const {input}=window.regionProof;input.setSelectionRange(0,0);input.scrollLeft=0;window.regionProofSvgFail=true})
  for(let attempt=0;attempt<3;attempt++){
@@ -316,8 +305,8 @@ try{
  await page.emulateMediaFeatures([]);await page.evaluate(()=>{window.regionProofStyleFixture.style.remove();window.regionProof.source.repaint({immediate:true})});await compare('style-media-restored')
  await page.evaluate(()=>{
   const {source,form}=window.regionProof
-  window.regionProofStyleFixture={background:form.style.background,hostBackground:source.host.style.background}
-  form.style.background='inherit';source.host.style.background='rgb(219,239,220)';source.repaint({immediate:true})
+  window.regionProofStyleFixture={background:form.style.background,frameBackground:form.parentElement.style.background,hostBackground:source.host.style.background}
+  form.style.background='inherit';form.parentElement.style.background='inherit';source.host.style.background='rgb(219,239,220)';source.repaint({immediate:true})
  });await compare('style-inherited-seed')
  await seedShort();await compare('style-inherited-warmup',true)
  await rememberStylePixels()
@@ -337,7 +326,7 @@ try{
  await page.waitForFunction(before=>getComputedStyle(window.regionProof.form).backgroundColor!==before,{},pausedBefore.color)
  await compareStylePixels('style-paused-animation-change')
  await page.keyboard.type('a');const pausedPixels=await compare('style-paused-animation-change');assert.ok(pausedPixels.calls.some(call=>!call.clip));assert.equal(pausedPixels.focused,true)
- await page.evaluate(()=>{const {form,source}=window.regionProof,fixture=window.regionProofStyleFixture;window.regionProofStyleAnimation.cancel();form.style.background=fixture.background;source.host.style.background=fixture.hostBackground;source.repaint({immediate:true})});await compare('style-animation-restored')
+ await page.evaluate(()=>{const {form,source}=window.regionProof,fixture=window.regionProofStyleFixture;window.regionProofStyleAnimation.cancel();form.style.background=fixture.background;form.parentElement.style.background=fixture.frameBackground;source.host.style.background=fixture.hostBackground;source.repaint({immediate:true})});await compare('style-animation-restored')
  await page.evaluate(()=>{
   const {input,source}=window.regionProof
   window.regionProofCheckStyles=true
@@ -464,9 +453,9 @@ try{
  await page.evaluate(()=>{window.regionProof.form.style.width='720px';window.regionProof.source.setSize(720,540)});await compare('resize')
  await page.keyboard.type('y');await compare('resized-typing')
  await page.evaluate(()=>{const {form,source}=window.regionProof;form.style.width='760px';source.setSize(760,540);source.resettle()});await compare('restored-size')
- await page.evaluate(()=>{window.regionProof.form.style.position='relative';window.regionProof.form.style.left='.25px';window.regionProof.source.repaint({immediate:true})});await compare('fractional-origin')
+ await page.evaluate(()=>{window.regionProof.source.host.style.left='.25px';window.regionProof.source.repaint({immediate:true})});await compare('fractional-origin')
  await page.keyboard.type('f');const fractional=await compare('fractional-origin-typing');assert.ok(fractional.calls.every(c=>!c.clip))
- await page.evaluate(()=>{window.regionProof.form.style.left='0px';window.regionProof.source.repaint({immediate:true})});await compare('restored-origin')
+ await page.evaluate(()=>{window.regionProof.source.host.style.left='0px';window.regionProof.source.repaint({immediate:true})});await compare('restored-origin')
  await page.keyboard.type('r');await compare('restored-typing',true)
  await page.evaluate(()=>{window.regionProof.input.style.filter='blur(12px)';window.regionProof.source.repaint({immediate:true})});await compare('blur')
  await page.keyboard.type('b');const blurred=await compare('blur-typing');assert.ok(blurred.calls.every(c=>!c.clip))

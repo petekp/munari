@@ -167,11 +167,12 @@ Its [guide](ink-masks/README.md) has the method and the fault it catches.
 
 ## Input regions
 
-`node instruments/input-regions/run.mjs` compares cached Controls captures with
+`npm run gate:input-regions` compares cached Controls captures with
 fresh full captures. It requires exact RGBA equality and exercises clipping,
 full-capture fallbacks, decode failures and disposal. The
 [probe guide](input-regions/README.md) includes its deliberate placement fault.
-This local Chromium check has no CI membership.
+It runs on gpu and on cpu canvas storage. This local Chromium check has no CI
+membership.
 
 ## Controls performance
 

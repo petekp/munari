@@ -1,9 +1,10 @@
 # Input region capture proof
 
 ```sh
-REGION_STORAGE=gpu node instruments/input-regions/run.mjs
-REGION_STORAGE=cpu node instruments/input-regions/run.mjs
+npm run gate:input-regions
 ```
+
+The gate runs the probe twice, with `REGION_STORAGE=gpu` and then `cpu`.
 
 This runs the real Controls form with its lab styles in headless Chrome. It
 uses the public capture engine, keeps the original form nodes, and compares
@@ -25,14 +26,16 @@ fields outside the root. Omitting
 
 The cases cover placeholders, overlapping fields, duplicate IDs with unique
 anchors, outside content changes, CSSOM refresh, stylesheet and media-query
-changes, resize, densities 1/1.5/2/3, transparency, fractional origins, filters
-and transformed ancestors. The normal-flow edit compares every published frame
+changes, resize, densities 1/1.5/2/3, transparency, a parked host off the
+device pixel grid, filters and transformed ancestors. The normal-flow edit compares every published frame
 with a full capture so a later repaint cannot hide a temporary pixel error.
 Held fresh and cached decodes check input changes during capture, refresh and
 disposal without a late paint. Deliberate decode and cache-draw failures check
 recovery without publishing a partial image. Repeated edits must exercise actual
-SVG reuse. CPU direct text cases require actual Canvas draws with no upstream
-capture or SVG value decode. Trusted complete-value edits cover `JY 1Op` and
+SVG reuse, with no full capture. A caret or selection moved with the arrow keys
+must take no capture, because snapDOM draws neither; the pixels must still
+match a fresh full capture. CPU direct text cases require actual Canvas draws
+with no upstream capture or SVG value decode. Trusted complete-value edits cover `JY 1Op` and
 punctuation after a different seed has passed the pixel check. Failed direct
 drawing must leave the published source intact. Refresh and disposal during
 held preparation must abort it, remove its attached canvas and clear its buffers.
