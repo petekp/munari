@@ -280,6 +280,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         captureRoot,
         state: surface.hold,
         source: surface.source,
+        motion: { live: props.effectiveLive, uploadedReadAt: surface.gpu.tex?.uploadedReadAt() ?? null },
       })
       if (nextPres === surface.presented) return
       surface.presented = nextPres

@@ -14,6 +14,8 @@
 //   canvasTop   CSS px          where the fixed canvas starts
 //   canvasHeight CSS px         the canvas's height; omitted: a whole number of px
 //   radius      CSS px          the form's corner radius; omitted: square corners
+//   motion      1               adds a bar that slides across the form forever
+//   live        1               captures the Surface live (`refresh="live"` on gpu, `live` on root)
 
 import { useState, type FunctionComponent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -21,7 +23,7 @@ import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
 type Presentation = 'page' | 'scene' | 'none' | null
 interface EntryParts {
-  Surface: FunctionComponent<{ canvasId: string; inScene: boolean; onPresentationChange: (presentation: Presentation) => void; children: ReactNode }>
+  Surface: FunctionComponent<{ canvasId: string; inScene: boolean; live: boolean; onPresentationChange: (presentation: Presentation) => void; children: ReactNode }>
   SurfaceCanvas: FunctionComponent<{ id: string; softwareRendering: 'allow'; frameloop?: 'demand'; pointerMode?: 'surfaces'; style?: object }>
 }
 
@@ -35,6 +37,8 @@ const noteLineHeight = params.get('note') ?? 'normal'
 const canvasTop = Number(params.get('canvasTop') ?? '0')
 const canvasHeight = Number(params.get('canvasHeight') ?? String(Math.floor(innerHeight - canvasTop - 1)))
 const formRadius = Number(params.get('radius') ?? '0')
+const motion = params.get('motion') === '1'
+const live = params.get('live') === '1'
 const canvasId = 'handoff-fidelity'
 
 const presentations: Presentation[] = []
@@ -50,6 +54,9 @@ const css = `
   .hf-form input:is(:focus-visible, [data-focus-visible]) { outline: 2px solid #000; outline-offset: 1px; }
   .hf-form button { font: inherit; padding: 4px 12px; border: 1px solid #8a8a8a; background: #f2f2f2; color: #111; border-radius: 4px; }
   .hf-form p { margin: 8px 0 0; font-size: 13px; line-height: ${noteLineHeight}; color: #444; }
+  .hf-track { position: relative; height: 24px; margin-top: 8px; overflow: hidden; background: #eee; }
+  .hf-track span { position: absolute; left: 0; top: 0; width: 60px; height: 24px; background: #111; animation: hf-slide 1.2s linear infinite; }
+  @keyframes hf-slide { from { transform: translateX(0); } to { transform: translateX(246px); } }
   .hf-below { width: 340px; margin: 8px 0 0; font: 13px sans-serif; color: #444; }
 `
 
@@ -61,13 +68,14 @@ function Fixture({ parts }: { parts: EntryParts }) {
     <>
       <style>{css}</style>
       <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft }}>
-        <Surface canvasId={canvasId} inScene={inScene} onPresentationChange={presentation => presentations.push(presentation)}>
+        <Surface canvasId={canvasId} inScene={inScene} live={live} onPresentationChange={presentation => presentations.push(presentation)}>
           <div className="hf-form" id="form">
             <label htmlFor="email">Email address</label>
             <input id="email" type="email" autoComplete="off" defaultValue="ada@example.com" />
             <input id="name" type="text" autoComplete="off" placeholder="Your name" />
             <button type="button" id="save">Save changes</button>
             <p id="note">We send one letter a month, and nothing else. Every letter ends with a link that takes your address off the list at once.</p>
+            {motion && <div className="hf-track" id="motion"><span /></div>}
           </div>
         </Surface>
         <p className="hf-below" id="below">This line sits below the Surface, so a page slot of the wrong height moves it.</p>
@@ -85,7 +93,7 @@ type SurfaceCanvasProps = Parameters<EntryParts['SurfaceCanvas']>[0]
 async function load(): Promise<EntryParts> {
   if (entry === 'gpu') {
     const gpu = await import('@petepetrash/munari/gpu')
-    return { Surface: (props: SurfaceProps) => <gpu.Surface {...props} />, SurfaceCanvas: (props: SurfaceCanvasProps) => <gpu.SurfaceCanvas {...props} /> }
+    return { Surface: ({ live: isLive, ...props }: SurfaceProps) => <gpu.Surface {...props} refresh={isLive ? 'live' : 'auto'} />, SurfaceCanvas: (props: SurfaceCanvasProps) => <gpu.SurfaceCanvas {...props} /> }
   }
   const root = await import('@petepetrash/munari')
   return { Surface: (props: SurfaceProps) => <root.Surface {...props} />, SurfaceCanvas: (props: SurfaceCanvasProps) => <root.SurfaceCanvas {...props} /> }

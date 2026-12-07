@@ -412,11 +412,14 @@ export interface GpuSurfaceTexture {
     source: DomTextureSource,
     generation: number,
     read: number,
+    readAt: number | null,
     mips: boolean,
   ) => void
   readonly uploaded: () => boolean
   readonly uploadedGeneration: () => number
   readonly uploadedRead: () => number
+  /** Document-timeline time of the uploaded capture's read; null when the capture engine records none. */
+  readonly uploadedReadAt: () => number | null
   readonly dispose: () => void
 }
 
@@ -434,6 +437,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   let alloc: { width: number; height: number; mips: boolean; mipCount: number } | null = null
   let gen = -1
   let rd = -1
+  let readAt: number | null = null
   let anyUpload = false
 
   const allocate = (width: number, height: number, mips: boolean) => {
@@ -457,7 +461,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   return {
     sampler,
     view: (fmt) => (fmt === 'rgba8unorm' ? rawView : srgbView),
-    syncUpload(source, generation, read, mips) {
+    syncUpload(source, generation, read, shownReadAt, mips) {
       const w = source.canvas.width
       const h = source.canvas.height
       if (w <= 0 || h <= 0) return
@@ -475,11 +479,13 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
       }
       gen = generation
       rd = read
+      readAt = shownReadAt
       anyUpload = true
     },
     uploaded: () => anyUpload,
     uploadedGeneration: () => gen,
     uploadedRead: () => rd,
+    uploadedReadAt: () => readAt,
     dispose() {
       texture?.destroy()
       texture = null

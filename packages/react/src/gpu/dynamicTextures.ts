@@ -54,7 +54,7 @@ import {
   type ManifestDriver,
   type MaterialManifest,
 } from './manifest'
-import { dockSourceHost, useCaptureRoot, useIsoLayoutEffect } from './surfaceDom'
+import { dockSourceHost, uploadNewPaint, useCaptureRoot, useIsoLayoutEffect, type PaintUploadState } from './surfaceDom'
 
 export {
   importExternalVideoTexture,
@@ -324,7 +324,7 @@ export function useGpuDomTexture({
   const sizeH = size[1]
 
   const texMapRef = useRef(
-    new WeakMap<GpuRenderer, { tex: GpuSurfaceTexture; lastPaint: number; extraUploads: number }>(),
+    new WeakMap<GpuRenderer, { tex: GpuSurfaceTexture } & PaintUploadState>(),
   )
 
   useIsoLayoutEffect(() => {
@@ -374,21 +374,11 @@ export function useGpuDomTexture({
       let entry = texMapRef.current.get(renderer)
       if (!entry) {
         const tex = createGpuSurfaceTexture(renderer)
-        entry = { tex, lastPaint: -1, extraUploads: 0 }
+        entry = { tex, lastPaint: -1, extraUploads: 0, paintReadAt: null }
         texMapRef.current.set(renderer, entry)
         renderer.onDispose(() => tex.dispose())
       }
-      const count = src.paintCount()
-      if (src.painted() && count !== entry.lastPaint) {
-        entry.lastPaint = count
-        entry.extraUploads = src.drawTrailsPaint ? 1 : 0
-        const paint = src.currentPaint()
-        if (paint) entry.tex.syncUpload(src, paint.frame.generation, paint.read, mipmaps)
-      } else if (entry.extraUploads > 0) {
-        entry.extraUploads -= 1
-        const paint = src.currentPaint()
-        if (paint) entry.tex.syncUpload(src, paint.frame.generation, paint.read, mipmaps)
-      }
+      uploadNewPaint(src, entry.tex, entry, mipmaps)
       return entry.tex.uploaded() ? entry.tex.view(format) : null
     },
     [mipmaps, format],

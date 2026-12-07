@@ -1,7 +1,22 @@
-// Surface DOM hold — the ready engine warms a copy, moves the retained
-// content only after presentation, and restores it on landing or loss.
+// Surface DOM hold — where a /gpu Surface's retained content lives through
+// a crossing, and when its declarative motion stands still.
+//
+// The law: the ready engine warms a copy, moves the retained content only
+// after presentation, and restores it on landing or loss. Motion pauses on
+// the page-to-lifting edge, before the copy is captured. Content that is not
+// `live` stays paused until the page has it again; `live` content runs from
+// the scene's first frame and lands rewound to the read time of the capture
+// the scene last uploaded (decisions.md #66).
+//
+// Measured 2026-12-06 by gate:handoff-fidelity on fixture/gpu/motion, a bar
+// sliding at 205 px/s: pausing only when the content moved into the capture
+// root let the lift differ from the page by 240 to 2,688 px on both engines at
+// DPR 1 and 2. Pausing at the lift, it differed by 0 px.
+//
+// The runtime decides the phase and supplies `live` and the upload's read
+// time; this module owns where the content is and the animations it paused.
 
-import { crossingDraws, holdMotion, matchMotion, releaseMotion, type CrossingPhase, type DomTextureSource } from '@munari/core'
+import { crossingDraws, holdMotion, matchMotion, releaseMotion, rewindMotion, type CrossingPhase, type DomTextureSource } from '@munari/core'
 import { applyCopyScrolls, cloneVisualSnapshot, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
 import { updatePageVisibility, writeCaptureBodyColor } from './surfaceDom'
@@ -45,21 +60,35 @@ function pinPageSlot(slot: HTMLElement, [width, height]: readonly [number, numbe
   }
 }
 
+/** How the content's motion relates to the captures the scene shows. */
+export interface SurfaceMotionSource {
+  /** The scene shows fresh captures of running content, so its motion runs while the scene holds it. */
+  readonly live: boolean
+  /** Document-timeline time of the read behind the capture the scene last uploaded. */
+  readonly uploadedReadAt: number | null
+}
+
 function releaseToPage(
   liveNode: HTMLElement,
   pageNode: HTMLElement,
   state: SurfaceHoldState,
   source: DomTextureSource | null,
+  motion: SurfaceMotionSource,
 ): void {
   state.video?.enterPage()
   state.captureSnapshot?.remove()
   state.captureSnapshot = null
-  if (liveNode.parentElement === pageNode) return
-  if (pointerBridge) pointerBridge.onLeaveCapture(liveNode, pageNode, () => moveRetained(liveNode, pageNode))
-  else moveRetained(liveNode, pageNode)
+  const returning = liveNode.parentElement !== pageNode
+  if (returning) {
+    if (motion.live && motion.uploadedReadAt !== null) rewindMotion(liveNode, motion.uploadedReadAt)
+    if (pointerBridge) pointerBridge.onLeaveCapture(liveNode, pageNode, () => moveRetained(liveNode, pageNode))
+    else moveRetained(liveNode, pageNode)
+  }
+  // A lift abandoned before the scene presented never moved the content, but
+  // its lifting edge still paused it.
   releaseMotion(state.heldMotion)
   state.heldMotion = []
-  source?.repaint({ immediate: true })
+  if (returning) source?.repaint({ immediate: true })
 }
 
 function enterCaptureDom(
@@ -68,11 +97,15 @@ function enterCaptureDom(
   pageHeld: boolean,
   state: SurfaceHoldState,
   source: DomTextureSource | null,
+  motion: SurfaceMotionSource,
 ): void {
   // Keep `liveNode` on the page with a clone in `captureRoot` during `'lifting'`
   // (`pageHeld === true`) so interactive clicks, caret, and hover stay live until Stage-2.
   if (pageHeld) {
-    if (!state.captureSnapshot) installLiftingSnapshot(liveNode, captureRoot, state, source)
+    if (!state.captureSnapshot) {
+      state.heldMotion.push(...holdMotion(liveNode))
+      installLiftingSnapshot(liveNode, captureRoot, state, source)
+    }
     return
   }
 
@@ -80,12 +113,16 @@ function enterCaptureDom(
   state.video?.enterScene()
   state.captureSnapshot?.remove()
   state.captureSnapshot = null
-  state.heldMotion = holdMotion(liveNode)
+  state.heldMotion.push(...holdMotion(liveNode))
   pointerBridge?.onEnterCapture(liveNode)
   for (const child of [...captureRoot.children]) {
     if (child !== liveNode) child.remove()
   }
   moveRetained(liveNode, captureRoot)
+  if (motion.live) {
+    releaseMotion(state.heldMotion)
+    state.heldMotion = []
+  }
   source?.repaint({ immediate: true })
 }
 
@@ -116,6 +153,7 @@ export function reparentLiveDom(
   pageHeld: boolean,
   state: SurfaceHoldState,
   source: DomTextureSource | null,
+  motion: SurfaceMotionSource,
 ): void {
   if (!liveNode || !pageNode) return
   if (!exclusive) {
@@ -126,10 +164,10 @@ export function reparentLiveDom(
     return
   }
   if (!draws.gl) {
-    releaseToPage(liveNode, pageNode, state, source)
+    releaseToPage(liveNode, pageNode, state, source, motion)
     return
   }
-  enterCaptureDom(liveNode, captureRoot, pageHeld, state, source)
+  enterCaptureDom(liveNode, captureRoot, pageHeld, state, source, motion)
 }
 
 export function syncMaterialBody<T>(
@@ -157,6 +195,7 @@ export function syncSurfaceDomHold(params: {
   readonly captureRoot: HTMLElement
   readonly state: SurfaceHoldState
   readonly source: DomTextureSource | null
+  readonly motion: SurfaceMotionSource
 }): void {
   const draws = crossingDraws(params.phase)
   const hidePage = Boolean(params.exclusive && !params.pageHeld)
@@ -165,7 +204,7 @@ export function syncSurfaceDomHold(params: {
   if (!hidePage) updatePageVisibility(params.pageNode, false)
   reparentLiveDom(
     params.liveNode, params.pageNode, params.captureRoot, params.exclusive,
-    draws, params.pageHeld, params.state, params.source,
+    draws, params.pageHeld, params.state, params.source, params.motion,
   )
   // Hide & inert pageNode AFTER seeding `:hover`/`:active` and moving `liveNode` out.
   if (hidePage) {

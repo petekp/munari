@@ -249,6 +249,7 @@ export function createSurfaceSourceRuntime(
   let uploadedRead = -1
   let pendingUploadReadAt: number | null = null
   let uploadedReadAt: number | null = null
+  let paintReadAt: number | null = null
   let anyUpload = false
   const proposals = new Map<number, SurfaceSize>()
   let disposed = false
@@ -293,12 +294,12 @@ export function createSurfaceSourceRuntime(
     }
   }
 
-  const upload = () => {
+  const upload = (shownReadAt: number | null) => {
     if (!source.painted() || !texture) return
     syncStorage()
     pendingUploadGeneration = source.currentPaint()?.frame.generation ?? -1
     pendingUploadRead = source.currentPaint()?.read ?? -1
-    pendingUploadReadAt = source.currentPaint()?.readAt ?? null
+    pendingUploadReadAt = shownReadAt
     texture.source.dataReady = true
     texture.needsUpdate = true
     anyUpload = true
@@ -394,12 +395,15 @@ export function createSurfaceSourceRuntime(
       if (count !== lastPaintCount) {
         lastPaintCount = count
         extraUploads = source.drawTrailsPaint ? 1 : 0
-        upload()
+        // A trailing draw's first upload still holds the previous paint's pixels (decisions.md #66).
+        const readAt = source.currentPaint()?.readAt ?? null
+        upload(source.drawTrailsPaint ? paintReadAt : readAt)
+        paintReadAt = readAt
         measureChrome()
         work = true
       } else if (extraUploads > 0) {
         extraUploads -= 1
-        upload()
+        upload(source.currentPaint()?.readAt ?? null)
         work = true
       }
       return work

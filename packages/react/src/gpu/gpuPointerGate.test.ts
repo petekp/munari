@@ -25,6 +25,8 @@ import {
 import { createSurfaceHoldState } from './surfaceResources'
 import { presentedVideosRefusal } from './surfaceVideoSnapshot'
 
+const still = { live: false, uploadedReadAt: null }
+
 function makeTestSurface(
   overrides: Partial<RegisteredSurface> & { readonly element: () => HTMLElement },
 ): RegisteredSurface {
@@ -130,7 +132,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
 
     // During Stage-1 ('lifting', pageHeld=true), liveNode stays in pageNode and captureRoot gets a synced snapshot.
     const holdState = createSurfaceHoldState()
-    reparentLiveDom(liveNode, pageNode, captureRoot, true, { page: true, gl: true }, true, holdState, null)
+    reparentLiveDom(liveNode, pageNode, captureRoot, true, { page: true, gl: true }, true, holdState, null, still)
     expect(liveNode.parentElement).toBe(pageNode)
     expect(document.activeElement).toBe(input)
     expect(pageNode.querySelector('[inert]')).toBeNull()
@@ -151,7 +153,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     const moveDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'moveBefore')
     Reflect.deleteProperty(Element.prototype, 'moveBefore')
     try {
-      reparentLiveDom(liveNode, pageNode, captureRoot, true, { page: true, gl: true }, false, holdState, null)
+      reparentLiveDom(liveNode, pageNode, captureRoot, true, { page: true, gl: true }, false, holdState, null, still)
       expect(calls).toEqual(['enterCapture'])
       expect(liveNode.parentElement).toBe(captureRoot)
       expect(holdState.captureSnapshot).toBeNull()
@@ -159,7 +161,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       expect(input.selectionStart).toBe(1)
       expect(input.selectionEnd).toBe(4)
 
-      reparentLiveDom(liveNode, pageNode, captureRoot, true, { page: true, gl: false }, true, holdState, null)
+      reparentLiveDom(liveNode, pageNode, captureRoot, true, { page: true, gl: false }, true, holdState, null, still)
       expect(calls).toEqual(['enterCapture', 'leaveCapture'])
       expect(liveNode.parentElement).toBe(pageNode)
       expect(document.activeElement).toBe(input)

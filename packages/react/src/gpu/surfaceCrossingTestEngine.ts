@@ -5,7 +5,7 @@ import type { GpuMaterial } from './webgpu'
 
 export function makeCrossingTestEngine(
   texSpy?: {
-    readonly onUpload: (gen: number, read: number) => void
+    readonly onUpload: (gen: number, read: number, readAt: number | null) => void
     readonly uploaded: () => boolean
     readonly uploadedGen: () => number
     readonly uploadedRead: () => number
@@ -33,12 +33,13 @@ export function makeCrossingTestEngine(
     ...realGpuEngine,
     createGpuSurfaceTexture: () => ({
       sampler: asGpu<GPUSampler>({}),
-      syncUpload(_src: DomTextureSource, gen: number, read: number) {
-        texSpy?.onUpload(gen, read)
+      syncUpload(_src: DomTextureSource, gen: number, read: number, readAt: number | null) {
+        texSpy?.onUpload(gen, read, readAt)
       },
       uploaded: () => texSpy?.uploaded() ?? true,
       uploadedGeneration: () => texSpy?.uploadedGen() ?? 1,
       uploadedRead: () => texSpy?.uploadedRead() ?? 1,
+      uploadedReadAt: () => null,
       view: () => asGpu<GPUTextureView>({}),
       dispose: texSpy?.dispose ?? (() => {}),
     }),
@@ -67,13 +68,14 @@ interface CrossingCapture {
   drawTrailsPaint: boolean
   painted: boolean
   paintCount: number
+  readAt: number | null
   created: number
   disposed: number
   source?: DomTextureSource
 }
 
 export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
-  const capture: CrossingCapture = { drawTrailsPaint: false, painted: false, paintCount: 0, created: 0, disposed: 0 }
+  const capture: CrossingCapture = { drawTrailsPaint: false, painted: false, paintCount: 0, readAt: null, created: 0, disposed: 0 }
   const engine: CaptureEngine = {
     name: 'snapdom',
     native: true,
@@ -108,7 +110,7 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
                 paintedSize: [w, h] as const,
                 storeSize: [w, h] as const,
                 changesDuringPaint: 0,
-                readAt: null,
+                readAt: capture.readAt,
                 read: capture.paintCount,
               }
             : null,

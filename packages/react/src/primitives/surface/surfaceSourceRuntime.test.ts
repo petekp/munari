@@ -4,7 +4,7 @@
 // A continuous paint loop that survives dispose leaks both work and its DOM
 // tree. A texture replaced during resize gives every material a stale map.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as THREE from 'three'
 import { createRasterizedSource, setCaptureEngine, type CaptureEngine } from '@munari/core'
 import { createSurfaceSourceRuntime } from './surfaceSourceRuntime'
@@ -142,19 +142,27 @@ describe('uploads after one paint', () => {
     for (let i = 0; i < 12; i++) runtime.frame()
   }
 
-  it('uploads again on the next frame when the draw can trail the paint', () => {
+  it('uploads again on the next frame when the draw can trail the paint, dating each upload by the paint it holds', () => {
+    const timeline = { currentTime: 100 }
+    Object.defineProperty(document, 'timeline', { configurable: true, value: timeline })
+    onTestFinished(() => { Reflect.deleteProperty(document, 'timeline') })
     const runtime = createSurfaceSourceRuntime({ ...options, content: document.createElement('div') })
     completePaint(runtime.source.canvas)
     rest(runtime)
     const texture = runtime.texture()!
     const version = texture.version
 
+    timeline.currentTime = 200
     runtime.repaint()
     completePaint(runtime.source.canvas)
     runtime.frame()
+    texture.onUpdate?.(texture)
     expect(texture.version).toBe(version + 1)
+    expect(runtime.uploadedReadAt()).toBe(100)
     runtime.frame()
+    texture.onUpdate?.(texture)
     expect(texture.version).toBe(version + 2)
+    expect(runtime.uploadedReadAt()).toBe(200)
     expect(runtime.frame()).toBe(false)
     expect(texture.version).toBe(version + 2)
     runtime.dispose()

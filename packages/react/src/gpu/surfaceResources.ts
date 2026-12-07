@@ -23,7 +23,7 @@ export interface SurfaceGpuState<TUniforms> {
   bodyCapture: { read: number; nativeFrame?: 'scheduled' | 'ready' } | null
   shadow: GpuSurfaceShadowHandle | null
   manifestCache: { material: MaterialManifest<TUniforms>; factory: GpuMaterialFactory } | null
-  readonly upload: { lastPaint: number; extraUploads: number; chrome: SurfaceChrome }
+  readonly upload: { lastPaint: number; extraUploads: number; paintReadAt: number | null; chrome: SurfaceChrome }
 }
 
 export interface SurfaceHoldState {
@@ -47,6 +47,6 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     bodyCapture: null,
     shadow: null,
     manifestCache: null,
-    upload: { lastPaint: -1, extraUploads: 0, chrome: EMPTY_CHROME },
+    upload: { lastPaint: -1, extraUploads: 0, paintReadAt: null, chrome: EMPTY_CHROME },
   }
 }

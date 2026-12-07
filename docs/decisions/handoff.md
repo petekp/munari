@@ -78,6 +78,10 @@ A `live` part pauses on the same edge and resumes on the frame the canvas first 
 
 `holdMotion` and `releaseMotion` in core pause and resume every animation under both the live root and the capture root. `holdMotion` sets each animation's time back after pausing, because a pause lands a frame late; without it the snapDOM lift differed by 10,816 px against 8,609. `matchMotion` puts each copy at its original's pose after insertion. It copies a running original's start time, because a current time set on a copy whose play is pending lands a frame late; with the current time, the same lift differed by 10,758 px against 8,600. `rewindMotion` moves running animations back by a duration. Each part owns its own pause. A consumer's own `requestAnimationFrame` loop or `<video>` is outside it (#67).
 
+The `/gpu` Surface keeps the same promises in `surfaceDomHold.ts`. Measured 2026-12-06 by gate:handoff-fidelity on `fixture/gpu/motion`, a bar sliding at 205 px/s: when the pause waited until the content moved into the capture root, the lift differed by 240 to 2,688 px on both engines at DPR 1 and 2. Paused on the lifting edge, it differed by 0 px.
+
+An upload from a source whose draw can trail its paint (#60) holds the previous paint's pixels, so it carries the previous paint's read time. Its repeat a frame later carries its own. Dated by its own paint, a native `live` landing showed the bar one frame ahead of the scene on both entries, 192 px off at DPR 1 and 768 px at DPR 2. Dated by the pixels it holds, the landing differed by 0 to 96 px, at a channel delta of at most 6, on the bar's edges, in three runs of both entries at DPR 1 and 2. One root landing at DPR 1 was still a frame ahead, 240 px off.
+
 <a id="67"></a>
 
 ## #67 — Consumer clocks stop on `onFreezeChange`, before the capture

@@ -104,10 +104,19 @@ const fixtureLayouts = [
   { name: 'rounded', query: { radius: '12' } },
 ]
 
+// A bar that slides forever, captured once or live. Its motion runs through
+// the handoff, so only the first frame after each handoff is judged, as in
+// the lab scenes below (decisions.md #66).
+const motionLayouts = [
+  { name: 'motion', query: { motion: '1' }, window: 1, steps: [fixtureSteps[0]] },
+  { name: 'motion-live', query: { motion: '1', live: '1' }, window: 1, steps: [fixtureSteps[0]] },
+]
+
 export function fixtureCases() {
-  return ['gpu', 'root'].flatMap(entry => fixtureLayouts.map(layout => ({
+  return ['gpu', 'root'].flatMap(entry => [...fixtureLayouts, ...motionLayouts].map(layout => ({
     name: `fixture/${entry}/${layout.name}`,
     entry,
+    window: layout.window,
     url(base, engine) {
       const url = new URL('/__handoff-fidelity.html', base)
       url.search = new URLSearchParams({ entry, ...layout.query }).toString()
@@ -120,7 +129,7 @@ export function fixtureCases() {
     },
     exclude: [],
     include: ['#below'],
-    steps: fixtureSteps,
+    steps: layout.steps ?? fixtureSteps,
   })))
 }
 
