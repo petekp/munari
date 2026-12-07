@@ -34,17 +34,18 @@
 //   HANDOFF_FIDELITY_FAULT=<f>   serve a deliberate fault (sourcePatches.mjs);
 //                                passes only if every handoff the fault names fails
 //                                here and passed in the clean report
-//   HANDOFF_FIDELITY_CLEAN=<file> the report.json of a run without the fault;
-//                                required with HANDOFF_FIDELITY_FAULT
+//   HANDOFF_FIDELITY_CLEAN=<file> the report.json (or its directory) of a run
+//                                without the fault; required with HANDOFF_FIDELITY_FAULT
 //   HANDOFF_FIDELITY_CPU_THROTTLE=<rate> slow the page's main thread (macOS only)
 //   HANDOFF_FIDELITY_OUT=<dir>   where the report and the failing frames go
-//   HANDOFF_FIDELITY_PREVIOUS=<file> the report.json to list regressions
-//                                against; by default this checkout's baseline,
+//   HANDOFF_FIDELITY_PREVIOUS=<file> the report.json (or its directory) to list
+//                                regressions against, or an empty file for none;
+//                                by default this checkout's baseline,
 //                                which each run without a fault updates
 //                                (regressions.ts)
 
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'vite'
@@ -60,7 +61,7 @@ import { platformRecorder } from './recorders.mjs'
 import { compareFrames } from './compareFrames.mjs'
 import { cornerRampMask } from './cornerRamp.ts'
 import { judgeFault } from './faultVerdict.ts'
-import { listRegressions } from './regressionReport.mjs'
+import { listRegressions, readReport } from './regressionReport.mjs'
 import { handoffPassed } from './report.ts'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
@@ -82,7 +83,10 @@ const fault = process.env.HANDOFF_FIDELITY_FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
 const cleanPath = process.env.HANDOFF_FIDELITY_CLEAN || null
 if (fault && !cleanPath) throw new Error('A fault run needs HANDOFF_FIDELITY_CLEAN, the report.json of a run without the fault')
-const clean = fault ? JSON.parse(readFileSync(cleanPath, 'utf8')) : null
+const clean = fault ? readReport(cleanPath)?.report : null
+if (fault && !clean) throw new Error(`HANDOFF_FIDELITY_CLEAN (${cleanPath}) is empty`)
+// Read before recording, so a report this run overwrites is compared as it was.
+const previous = !fault && process.env.HANDOFF_FIDELITY_PREVIOUS ? readReport(process.env.HANDOFF_FIDELITY_PREVIOUS) : undefined
 const only = process.env.HANDOFF_FIDELITY_ONLY ? new RegExp(process.env.HANDOFF_FIDELITY_ONLY) : null
 const shardSpec = process.env.HANDOFF_FIDELITY_SHARD || null
 const shardMatch = shardSpec ? /^(\d+)\/(\d+)$/.exec(shardSpec) : null
@@ -311,5 +315,5 @@ if (fault) {
   process.exitCode = failing.length === 0 ? 0 : 1
   // Printed last, so a run that fails rows nobody meant to touch says so
   // where its output ends.
-  if (listRegressions(written, { root: ROOT, previousPath: process.env.HANDOFF_FIDELITY_PREVIOUS || null }) > 0) process.exitCode = 1
+  if (listRegressions(written, { root: ROOT, previous }) > 0) process.exitCode = 1
 }

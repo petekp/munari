@@ -94,12 +94,14 @@ only during a drag, are not covered.
   cannot report them caught; read report.json instead, where each handoff
   that passed clean must fail under the fault.
 - `HANDOFF_FIDELITY_CLEAN=<report.json>` is required with a fault: the report
-  of a run of the same cases without it. A fault run fails when a handoff it
+  of a run of the same cases without it, or the directory that holds it. A fault run fails when a handoff it
   names did not pass in that report, because a handoff that already fails
   proves nothing about the fault. Narrow `HANDOFF_FIDELITY_ONLY` to cases
   that pass clean.
 - `HANDOFF_FIDELITY_PREVIOUS=<report.json>` sets the earlier report that the
-  regression list compares with. Without it, a run compares with this
+  regression list compares with: a report.json, the directory that holds it,
+  or an empty file such as `/dev/null` to compare with none. The run reads it
+  before recording, so it may name the report this run replaces. Without it, a run compares with this
   checkout's baseline, kept in the system temp folder. The run prints every
   handoff that passed there and fails now or is missing, and fails if there
   is one, so a regression in a row the change did not target still shows. Each run
