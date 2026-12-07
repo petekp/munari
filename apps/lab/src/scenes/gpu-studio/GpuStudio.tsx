@@ -110,12 +110,7 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
 
   useEffect(() => {
     if (lifted) {
-      if (!inSceneRef.current) {
-        liftBehavior.snapLifted(false)
-        aeroSpring.snap(0)
-        glossSpring.snap(0)
-        setInScene(true)
-      }
+      if (!inSceneRef.current) setInScene(true)
       liftBehavior.setLifted(true)
       aeroSpring.setTarget(18)
       glossSpring.setTarget(0.5)
@@ -130,13 +125,24 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
   const handleFrame = useMemo(
     () => (ctx: SurfaceFrameContext<typeof initialFlightUniforms>) => {
       if (!ctx.pageRect) return false
-      // The lift starts from the page's pixels: the springs hold at rest until
-      // the scene presents, so the first scene frame is the flat card. Stepped
-      // through the lift's preparation, the card was already raised, bent and
-      // glossed on that frame: 24,000 to 134,000 pixels off the page
-      // (gate:handoff-fidelity, 2026-12-05).
+      // The lift starts from the page's pixels: until the scene presents, the
+      // springs stand at rest, aimed where the panel wants them, so the first
+      // scene frame is the flat card. Stepped through the lift's preparation,
+      // the card was already raised, bent and glossed on that frame: 24,000 to
+      // 134,000 pixels off the page (gate:handoff-fidelity, 2026-12-05).
+      // flightRef reads the same rest pose, so it reports what the scene draws.
       const clockRuns = ctx.presentation === 'scene'
       const lifting = ctx.phase !== 'page'
+      if (!clockRuns) {
+        liftBehavior.snapLifted(false)
+        aeroSpring.snap(0)
+        glossSpring.snap(0)
+        if (liftedRef.current) {
+          liftBehavior.setLifted(true)
+          aeroSpring.setTarget(18)
+          glossSpring.setTarget(0.5)
+        }
+      }
       const liftActive = clockRuns ? liftBehavior.behavior(ctx) : lifting
       const aeroActive = clockRuns ? aeroSpring.step(ctx.dtMs) : lifting
       const glossActive = clockRuns ? glossSpring.step(ctx.dtMs) : lifting
