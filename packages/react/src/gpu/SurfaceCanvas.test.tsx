@@ -6,7 +6,7 @@
 import { createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCaptureEngine } from '@munari/core'
 import { Surface } from './Surface'
 import type { SurfaceStatus } from './surfaceStatus'
@@ -30,6 +30,10 @@ function stubAdapter(isFallbackAdapter: boolean) {
 
 describe('/gpu SurfaceCanvas softwareRendering', () => {
   const roots: Root[] = []
+
+  beforeAll(async () => {
+    await import('./gpuEngine')
+  })
 
   beforeEach(() => {
     vi.stubGlobal(
