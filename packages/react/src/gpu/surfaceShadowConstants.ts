@@ -1,6 +1,8 @@
 // Shared WebGPU buffer/texture usage bits and shadow sorting Z offset so
 // `surfaceSilhouetteShadow.ts` never imports from `surfaceShadow.ts`.
 
+import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
+
 export const GPU_BUFFER_USAGE = {
   INDEX: 0x0010,
   VERTEX: 0x0020,
@@ -36,19 +38,12 @@ struct FrameUniforms {
 };
 `
 
-export const SHADOW_MASK_FRAG_WGSL = /* wgsl */ `${FRAME_UNIFORMS_WGSL}
+export const SHADOW_MASK_FRAG_WGSL = /* wgsl */ `${FRAME_UNIFORMS_WGSL}${SURFACE_RADIUS_MASK_WGSL}
 @group(0) @binding(0) var<uniform> frame: FrameUniforms;
 
 @fragment
 fn fsShadowMask(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let pt = (uv - 0.5) * frame.size;
-  let left = select(frame.radii.w, frame.radii.x, pt.y > 0.0);
-  let right = select(frame.radii.z, frame.radii.y, pt.y > 0.0);
-  let r = max(select(right, left, pt.x < 0.0), 0.0);
-  let dBox = abs(pt) - frame.size * 0.5 + vec2f(r);
-  let dist = min(max(dBox.x, dBox.y), 0.0) + length(max(dBox, vec2f(0.0))) - r;
-  let edge = max(fwidth(dist), 1e-4);
-  let m = clamp(0.5 - dist / edge, 0.0, 1.0);
+  let m = surfaceRadiusMask(uv, frame.size, frame.radii);
   return vec4f(m, m, m, m);
 }
 `

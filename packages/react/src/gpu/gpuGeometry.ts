@@ -18,6 +18,7 @@ import {
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
 import { computeAabb, type Aabb, type Mat4 } from './math'
+import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 
 export const GPU_BUFFER_USAGE = {
   INDEX: 0x0010,
@@ -167,20 +168,7 @@ fn sampleSurface(tex: texture_2d<f32>, samp: sampler, uv: vec2f) -> vec4f {
   return select(vec4f(0.0), c, inside);
 }
 
-fn surfaceRadiusMask(uv: vec2f, size: vec2f, radii: vec4f) -> f32 {
-  let point = (uv - 0.5) * size;
-  let left = select(radii.w, radii.x, point.y > 0.0);
-  let right = select(radii.z, radii.y, point.y > 0.0);
-  let radius = select(right, left, point.x < 0.0);
-  let d = abs(point) - size * 0.5 + vec2f(radius);
-  let outside = max(d, vec2f(0.0));
-  let dist = min(max(d.x, d.y), 0.0) + length(outside) - radius;
-  let gradient = normalize(outside + step(d.yx, d) * 1e-6);
-  let folded = abs(point);
-  let edge = max(length(vec2f(dot(gradient, dpdx(folded)), dot(gradient, dpdy(folded)))), 1e-4);
-  // Coverage of one pixel: 1 at a centre half a pixel inside the edge, as the page paints it.
-  return clamp(0.5 - dist / edge, 0.0, 1.0);
-}
+${SURFACE_RADIUS_MASK_WGSL}
 
 // The mask as coverage of premultiplied color: alpha becomes min(color.a, mask),
 // so a corner the capture already carries is not covered twice.

@@ -24,6 +24,7 @@ proposed addition to these probes, not a format they all produce today.
 - [capture-engines](capture-engines/README.md)
 - [capture-copy](capture-copy/run.mjs). Run `npm run probe:capture-copy` to compare each warm capture canvas with the page pixels of the same box, which separates a capture difference from one the scene adds.
 - [finish-corners](finish-corners/run.mjs). Run `npm run probe:finish-corners` to check that each finish body blends its rounded corners in the page's sRGB encoding: every channel of an arc pixel must give the same coverage.
+- [shadow-mask](shadow-mask/run.mjs). Run `npm run probe:shadow-mask` to check that the silhouette shadow's mask pass covers a rounded corner within 20 levels of coverage supersampled 16x16, at device scale 1 and 2. It does not read the blurred shadow.
 - [selection-copy](selection-copy/run.mjs). Run `npm run probe:selection-copy` to compare the selection that the /gpu lifting copy draws with Chrome's native selection of the same characters, across fonts, colours, sub-pixel phases and DPR 1 and 2. Any differing pixel fails. It compares page paint, not the canvas capture.
 - [lift-recuts](lift-recuts/run.mjs). Run `npm run probe:lift-recuts` to count, per root lift and landing of the handoff fixture, the capture store's size changes and paints. It fails a handoff that re-cuts a store which ends at its starting size.
 - [idle-zero](idle-zero/README.md)
