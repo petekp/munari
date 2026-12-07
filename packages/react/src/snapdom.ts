@@ -37,6 +37,7 @@ import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snap
 import { snapdom, type CaptureMeta, type SnapdomPlugin } from '@zumer/snapdom'
 import { retainNormalizedSvg } from './snapdomInputSvg'
 import { fieldPseudoElementPlugin } from './snapdomFieldPseudoElements'
+import { autoInputHeightPlugin } from './snapdomInputHeight'
 import { fontEmbedPlugin, warmCaptureFonts } from './snapdomFonts'
 import {
   createRasterizedSource,
@@ -79,14 +80,7 @@ function announce(code: string, message: string): void {
   console.warn(`[munari] snapDOM capture degraded (${code}): ${message}`)
 }
 
-const fieldPlugin = fieldPseudoElementPlugin((fields) => {
-  announce(
-    'munari-field-pseudo-unplaced',
-    `${fields.length} form field pseudo-element(s) are not absolutely ` +
-      'positioned, so their boxes cannot be recovered and they are absent ' +
-      'from the capture. Position them absolutely to have them drawn.',
-  )
-})
+const fieldPlugin = fieldPseudoElementPlugin(announce)
 /**
  * Hand the frame loop a turn between the clone and the serialize.
  *
@@ -117,7 +111,8 @@ const fontPlugin = fontEmbedPlugin((href) => {
       'Serve it with an Access-Control-Allow-Origin header to have them drawn.',
   )
 })
-const capturePlugins = [fontPlugin, frameSplitPlugin, fieldPlugin]
+const inputHeightPlugin = autoInputHeightPlugin(announce)
+const capturePlugins = [fontPlugin, frameSplitPlugin, fieldPlugin, inputHeightPlugin]
 
 // Keep each image's own bytes. By default snapDOM redraws an image at its
 // displayed size and re-encodes it: the gallery's 1280×720 JPEG came back as

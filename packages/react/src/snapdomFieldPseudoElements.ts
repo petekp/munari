@@ -273,7 +273,7 @@ export function restoreFieldPseudoElements(
  * carry cannot afford to lose it.
  */
 export function fieldPseudoElementPlugin(
-  onUnplaced?: (fields: Element[]) => void,
+  announce?: (code: string, message: string) => void,
 ): SnapdomPlugin {
   return {
     name: 'munari-field-pseudo-elements',
@@ -283,7 +283,12 @@ export function fieldPseudoElementPlugin(
       if (!(clone instanceof HTMLElement)) return
       const clip = context.clip && context.clip !== 'viewport' ? context.clip : undefined
       const unplaced = restoreFieldPseudoElements(context.element, clone, clip)
-      if (unplaced.length > 0) onUnplaced?.(unplaced)
+      if (unplaced.length > 0) announce?.(
+        'munari-field-pseudo-unplaced',
+        `${unplaced.length} form field pseudo-element(s) are not absolutely ` +
+          'positioned, so their boxes cannot be recovered and they are absent ' +
+          'from the capture. Position them absolutely to have them drawn.',
+      )
     },
   }
 }
