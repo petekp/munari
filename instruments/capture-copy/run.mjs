@@ -47,7 +47,7 @@ import { createServer } from 'vite'
 import { requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { sceneCases, settleFrames } from '../handoff-fidelity/cases.mjs'
+import { hoverControl, sceneCases, settleFrames } from '../handoff-fidelity/cases.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -212,8 +212,10 @@ try {
           try {
             await page.goto(kase.url(base, engine), { waitUntil: 'load' })
             await kase.ready(page, WAIT_MS)
-            const toggle = kase.window?.ready && await page.$(kase.window.ready)
-            if (toggle) await toggle.hover()
+            const [step] = kase.steps
+            if (!step?.control) throw new Error(`${kase.name} names no control for the pointer to rest on`)
+            await step.prepare?.(page)
+            await hoverControl(page, step.control)
             await freezeMotion(page)
             await settleFrames(page, SETTLE_FRAMES)
             const rows = await compareCopies(page)

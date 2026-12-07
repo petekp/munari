@@ -163,12 +163,27 @@ function waitQuiet(page, before, timeout) {
   }), before, QUIET_FRAMES, timeout)
 }
 
-async function press(page, selector, text) {
+async function findControl(page, selector, text) {
   const handle = await page.waitForFunction((selector, text) =>
     [...document.querySelectorAll(selector)].find((element) => !text || new RegExp(text).test(element.textContent ?? '')) ?? null,
   {}, selector, text ?? null)
   const element = handle.asElement()
   if (!element) throw new Error(`No ${selector}${text ? ` reading /${text}/` : ''}`)
+  return element
+}
+
+/** Rests the pointer on a step's first control and waits until the page has painted the hover. */
+export async function hoverControl(page, { selector, text }) {
+  const element = await findControl(page, selector, text)
+  await element.hover()
+  await settleFrames(page, HOVER_FRAMES)
+  const hovered = await element.evaluate((node) => node.matches(':hover'))
+  await element.dispose()
+  if (!hovered) throw new Error(`The pointer does not hover ${selector}${text ? ` reading /${text}/` : ''}`)
+}
+
+async function press(page, selector, text) {
+  const element = await findControl(page, selector, text)
   // A user's pointer reaches a control frames before it presses it, so the
   // page has painted the hover by the press. element.click() alone moves,
   // presses and releases inside one frame, and the hover first painted in
@@ -177,7 +192,7 @@ async function press(page, selector, text) {
   await element.hover()
   await settleFrames(page, HOVER_FRAMES)
   await element.click()
-  await handle.dispose()
+  await element.dispose()
 }
 
 const pressing = (selector, text) => async (page, timeout) => {
@@ -188,6 +203,7 @@ const pressing = (selector, text) => async (page, timeout) => {
 
 const toggle = (name, selector, toScene, toPage, more = {}) => ({
   name,
+  control: { selector, text: more.startsInScene ? toPage : toScene },
   toScene: pressing(selector, toScene),
   toPage: pressing(selector, toPage),
   ...more,
@@ -197,13 +213,13 @@ const labScenes = [
   { scene: 'gpu-studio', entry: 'gpu', inScene: true, motion: true, steps: [toggle('flight', '[data-testid=flight-toggle]', 'Lift card', 'Land card', { startsInScene: true })] },
   { scene: 'controls', entry: 'root', motion: true, ready: '.controls-mode button', steps: [toggle('toggle', '.controls-mode button', 'Show in 3D', 'Return to page')] },
   { scene: 'postcard', entry: 'root', motion: true, ready: '.postcard-btn', steps: [toggle('lift', '.postcard-btn', 'Lift the postcard', 'Return to page')] },
-  { scene: 'logo', entry: 'root', query: { probe: 'still' }, exclude: ['[data-ground="ink"]'], ready: '[data-ground] button', steps: [{ name: 'renderer', prepare: (page) => press(page, '[data-ground] button', '^Tweaks$'), toScene: pressing('.logo-panel-row button', '^3D$'), toPage: pressing('.logo-panel-row button', '^HTML$') }] },
-  { scene: 'genie', entry: 'root', motion: true, ready: '.gen-lamp[data-role="minimize"]', steps: [{ name: 'minimize', toScene: pressing('.gen-lamp[data-role="minimize"]'), toPage: pressing('.gen-tile[data-win][data-filled]') }] },
+  { scene: 'logo', entry: 'root', query: { probe: 'still' }, exclude: ['[data-ground="ink"]'], ready: '[data-ground] button', steps: [{ name: 'renderer', control: { selector: '.logo-panel-row button', text: '^3D$' }, prepare: (page) => press(page, '[data-ground] button', '^Tweaks$'), toScene: pressing('.logo-panel-row button', '^3D$'), toPage: pressing('.logo-panel-row button', '^HTML$') }] },
+  { scene: 'genie', entry: 'root', motion: true, ready: '.gen-lamp[data-role="minimize"]', steps: [{ name: 'minimize', control: { selector: '.gen-lamp[data-role="minimize"]' }, toScene: pressing('.gen-lamp[data-role="minimize"]'), toPage: pressing('.gen-tile[data-win][data-filled]') }] },
   { scene: 'refraction', entry: 'gpu', motion: true, exclude: ['.refraction-scrub', 'button.refraction-cross', '.refraction-readout'], ready: 'button.refraction-cross', steps: [toggle('cross', 'button.refraction-cross', 'cross', 'return')] },
   { scene: 'gallery', entry: 'root', motion: true, exclude: ['.gallery-hud'], ready: 'button.gallery-cross', steps: [toggle('cross', 'button.gallery-cross', 'cross', 'cross')] },
   // These hand back by themselves when their motion ends, inside the press's quiet wait.
-  { scene: 'candidates', entry: 'root', motion: true, ready: '.cand-btn', steps: [{ name: 'ripple', toScene: pressing('.cand-btn', 'Save changes'), toPage: null }] },
-  { scene: 'candidates', query: { candidate: 'dissolve' }, entry: 'root', motion: true, ready: '.cand-slot__hit', steps: [{ name: 'dissolve', toScene: pressing('.cand-slot__hit'), toPage: null }] },
+  { scene: 'candidates', entry: 'root', motion: true, ready: '.cand-btn', steps: [{ name: 'ripple', control: { selector: '.cand-btn', text: 'Save changes' }, toScene: pressing('.cand-btn', 'Save changes'), toPage: null }] },
+  { scene: 'candidates', query: { candidate: 'dissolve' }, entry: 'root', motion: true, ready: '.cand-slot__hit', steps: [{ name: 'dissolve', control: { selector: '.cand-slot__hit' }, toScene: pressing('.cand-slot__hit'), toPage: null }] },
 ]
 
 export function sceneCases() {
