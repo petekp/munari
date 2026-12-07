@@ -11,10 +11,16 @@
 // That code sits behind a dynamic `import()` that the material's `ready` awaits, so
 // a material with a video slot draws only once it has loaded.
 //
+// A texture lives as long as its owner: a DOM texture until its component
+// unmounts, a byte texture until `dispose`. The renderer's dispose hook covers
+// only a renderer that goes first. Measured 2026-12-07 in Chrome: when only
+// the hook freed them, each retired distortion wave kept its incoming texture,
+// 1280x900 for a page-wide wave whose empty capture still painted.
+//
 // Ownership: `@petepetrash/munari/gpu`.
 
 import { createSurfacePipeline } from './surfacePipelineDepth'
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { captureAvailable, createDomTextureSource, type DomTextureSource } from '@munari/core'
 import {
@@ -328,8 +334,19 @@ export function useGpuDomTexture({
   const sizeH = size[1]
 
   const texMapRef = useRef(
-    new WeakMap<GpuRenderer, { tex: GpuSurfaceTexture } & PaintUploadState>(),
+    new Map<GpuRenderer, { tex: GpuSurfaceTexture; release: () => void } & PaintUploadState>(),
   )
+
+  useEffect(() => {
+    const textures = texMapRef.current
+    return () => {
+      for (const entry of textures.values()) {
+        entry.release()
+        entry.tex.dispose()
+      }
+      textures.clear()
+    }
+  }, [])
 
   useIsoLayoutEffect(() => {
     if (!captureRoot || !captureAvailable()) {
@@ -375,12 +392,16 @@ export function useGpuDomTexture({
     (renderer: GpuRenderer): GPUTextureView | null => {
       const src = sourceRef.current
       if (!src) return null
-      let entry = texMapRef.current.get(renderer)
+      const textures = texMapRef.current
+      let entry = textures.get(renderer)
       if (!entry) {
         const tex = createGpuSurfaceTexture(renderer)
-        entry = { tex, lastPaint: -1, extraUploads: 0, paintReadAt: null }
-        texMapRef.current.set(renderer, entry)
-        renderer.onDispose(() => tex.dispose())
+        const release = renderer.onDispose(() => {
+          tex.dispose()
+          textures.delete(renderer)
+        })
+        entry = { tex, release, lastPaint: -1, extraUploads: 0, paintReadAt: null }
+        textures.set(renderer, entry)
       }
       uploadNewPaint(src, entry.tex, entry, mipmaps)
       return entry.tex.uploaded() ? entry.tex.view(format) : null
@@ -416,11 +437,10 @@ export function createGpuDataTexture(format: 'r8unorm' | 'rgba8unorm' = 'rgba8un
   let latest: { readonly width: number; readonly height: number; readonly data: Uint8Array<ArrayBuffer>; readonly version: number } | null =
     null
   let versionSeq = 0
-  const perRenderer = new WeakMap<
+  const perRenderer = new Map<
     GpuRenderer,
-    { texture: GPUTexture; view: GPUTextureView; width: number; height: number; uploadedVersion: number }
+    { texture: GPUTexture; view: GPUTextureView; width: number; height: number; uploadedVersion: number; release: () => void }
   >()
-  const owned: GPUTexture[] = []
 
   const bpp = format === 'r8unorm' ? 1 : 4
 
@@ -440,9 +460,13 @@ export function createGpuDataTexture(format: 'r8unorm' | 'rgba8unorm' = 'rgba8un
           format,
           usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST,
         })
-        owned.push(texture)
-        if (!slot) renderer.onDispose(() => texture.destroy())
-        slot = { texture, view: texture.createView(), width: spec.width, height: spec.height, uploadedVersion: -1 }
+        const release =
+          slot?.release ??
+          renderer.onDispose(() => {
+            perRenderer.get(renderer)?.texture.destroy()
+            perRenderer.delete(renderer)
+          })
+        slot = { texture, view: texture.createView(), width: spec.width, height: spec.height, uploadedVersion: -1, release }
         perRenderer.set(renderer, slot)
       }
       if (slot.uploadedVersion !== spec.version) {
@@ -457,8 +481,11 @@ export function createGpuDataTexture(format: 'r8unorm' | 'rgba8unorm' = 'rgba8un
       return slot.view
     },
     dispose() {
-      for (const tex of owned) tex.destroy()
-      owned.length = 0
+      for (const slot of perRenderer.values()) {
+        slot.release()
+        slot.texture.destroy()
+      }
+      perRenderer.clear()
     },
   }
 }

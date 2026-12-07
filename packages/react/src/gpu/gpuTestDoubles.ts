@@ -128,6 +128,10 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     prepareBackdropBlur: async () => {},
     onDispose(fn: () => void) {
       disposeHandlers.push(fn)
+      return () => {
+        const at = disposeHandlers.indexOf(fn)
+        if (at >= 0) disposeHandlers.splice(at, 1)
+      }
     },
     onSamplingDrawComplete(fn: (receipt: GpuPassReceipt) => void) {
       samplingDraws.push(fn)
@@ -153,6 +157,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     importedExternal,
     copies,
     samplingDraws,
+    disposeHandlers,
     presentNewVideoFrames: () => currentExternal.clear(),
   }
 }

@@ -573,7 +573,8 @@ export interface GpuRenderer {
   getOrCreatePipelines(key: string, build: () => Promise<CachedPipelines>): Promise<CachedPipelines>
   prepareBackdropBlur(): Promise<void>
   lastGpuPassMs?(): number | null
-  onDispose(fn: () => void): void
+  /** Runs `fn` when the renderer is disposed. The returned function cancels it, for an owner that goes first. */
+  onDispose(fn: () => void): () => void
   /**
    * Called while a draw's bindings are built, as a texture's `getView` is:
    * `fn` receives that draw's receipt once the frame is submitted. Outside a

@@ -16,6 +16,7 @@ import {
   requestGpuFrame,
   supportsCapture,
   useGpuDomTexture,
+  type GpuDomTextureHandle,
   type SurfaceFrameContext,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
@@ -328,20 +329,12 @@ function WaveSurface({
   const dpr = window.devicePixelRatio || 1
   const size: readonly [number, number] = [wave.bounds.width, wave.bounds.height]
 
+  const incomingTexRef = useRef<GpuDomTextureHandle | null>(null)
+
   const wakeCanvas = useCallback(() => {
-    if (incomingTexRef.current.ready()) incomingReadyRef.current = true
+    if (incomingTexRef.current?.ready()) incomingReadyRef.current = true
     requestGpuFrame(WAVE_CANVAS_ID)
   }, [])
-
-  const incomingTex = useGpuDomTexture({
-    size,
-    resolution: dpr,
-    live: false,
-    format: 'rgba8unorm-srgb',
-    onPaint: wakeCanvas,
-  })
-  const incomingTexRef = useRef(incomingTex)
-  incomingTexRef.current = incomingTex
 
   const driver = useMemo(
     () =>
@@ -350,7 +343,7 @@ function WaveSurface({
           textureBinding: 2,
           samplerBinding: 1,
           filter: 'linear',
-          getView: (renderer) => incomingTexRef.current.getView(renderer),
+          getView: (renderer) => incomingTexRef.current?.getView(renderer) ?? null,
         },
       ]),
     [],
@@ -378,7 +371,7 @@ function WaveSurface({
           incomingHostRef.current
         ) {
           incomingHostRef.current.replaceChildren(after.element)
-          incomingTexRef.current.refresh()
+          incomingTexRef.current?.refresh()
         }
       }
       if (wave.started === null) wave.started = performance.now()
@@ -421,10 +414,7 @@ function WaveSurface({
   return (
     <>
       {wave.paired && (
-        <>
-          <div ref={incomingTex.dockRef} style={{ display: 'contents', pointerEvents: 'none' }} />
-          {incomingTex.portal(<div ref={incomingHostRef} style={{ width: size[0], height: size[1] }} />)}
-        </>
+        <IncomingCapture size={size} resolution={dpr} onPaint={wakeCanvas} handleRef={incomingTexRef} hostRef={incomingHostRef} />
       )}
       <Surface
         canvasId={WAVE_CANVAS_ID}
@@ -442,6 +432,34 @@ function WaveSurface({
       >
         <div ref={hostRef} style={{ width: size[0], height: size[1] }} />
       </Surface>
+    </>
+  )
+}
+
+function IncomingCapture({
+  size,
+  resolution,
+  onPaint,
+  handleRef,
+  hostRef,
+}: {
+  readonly size: readonly [number, number]
+  readonly resolution: number
+  readonly onPaint: () => void
+  readonly handleRef: { current: GpuDomTextureHandle | null }
+  readonly hostRef: { current: HTMLDivElement | null }
+}) {
+  const handle = useGpuDomTexture({ size, resolution, live: false, format: 'rgba8unorm-srgb', onPaint })
+  useLayoutEffect(() => {
+    handleRef.current = handle
+    return () => {
+      if (handleRef.current === handle) handleRef.current = null
+    }
+  }, [handle, handleRef])
+  return (
+    <>
+      <div ref={handle.dockRef} style={{ display: 'contents', pointerEvents: 'none' }} />
+      {handle.portal(<div ref={hostRef} style={{ width: size[0], height: size[1] }} />)}
     </>
   )
 }

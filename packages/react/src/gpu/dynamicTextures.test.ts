@@ -1,5 +1,18 @@
-import { describe, expect, it } from 'vitest'
-import { createDynamicManifestDriver, createGpuDataTexture, importExternalVideoTexture } from './dynamicTextures'
+// @vitest-environment happy-dom
+
+import { createElement } from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { describe, expect, it, vi } from 'vitest'
+import { setCaptureEngine } from '@munari/core'
+import {
+  createDynamicManifestDriver,
+  createGpuDataTexture,
+  importExternalVideoTexture,
+  useGpuDomTexture,
+  type GpuDomTextureHandle,
+} from './dynamicTextures'
+import { makeCrossingTestCapture } from './surfaceCrossingTestEngine'
 import { createManifestMaterial, unlitSurfaceManifest, type MaterialManifest } from './manifest'
 import { asGpu, makeTestManifest, makeVideoDouble, stubRenderer } from './gpuTestDoubles'
 import { isManifestMaterial } from './surfaceDom'
@@ -17,6 +30,45 @@ describe('dynamicTextures', () => {
 
     dataTex.dispose()
     expect(stub.createdTextures[0]?.destroyed).toBe(true)
+    expect(stub.disposeHandlers).toEqual([])
+  })
+
+  it('destroys the current byte texture when its renderer is disposed after a resize', () => {
+    const stub = stubRenderer()
+    const dataTex = createGpuDataTexture('r8unorm')
+    dataTex.update(4, 3, new Uint8Array(12))
+    dataTex.getView(stub.renderer)
+    dataTex.update(8, 3, new Uint8Array(24))
+    dataTex.getView(stub.renderer)
+    stub.renderer.dispose()
+    expect(stub.createdTextures.map((t) => t.destroyed)).toEqual([true, true])
+  })
+
+  it('destroys a DOM texture and releases its renderer hook when its component unmounts', () => {
+    const fixture = makeCrossingTestCapture(vi.fn())
+    setCaptureEngine(fixture.engine)
+    fixture.capture.painted = true
+    fixture.capture.paintCount = 1
+    const stub = stubRenderer()
+    const handles: GpuDomTextureHandle[] = []
+    function Consumer() {
+      handles.push(useGpuDomTexture({ size: [64, 32] }))
+      return null
+    }
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    try {
+      flushSync(() => root.render(createElement(Consumer)))
+      expect(handles.at(-1)?.getView(stub.renderer)).not.toBeNull()
+      expect(stub.createdTextures.map((t) => t.destroyed)).toEqual([false])
+      flushSync(() => root.unmount())
+      expect(stub.createdTextures.map((t) => t.destroyed)).toEqual([true])
+      expect(stub.disposeHandlers).toEqual([])
+    } finally {
+      setCaptureEngine(null)
+      container.remove()
+    }
   })
 
   it('rebinds @group(1) when a dynamic view changes and uses 1x1 fallback until ready', () => {

@@ -90,6 +90,7 @@ function makeFakeRenderer() {
     lastGpuPassMs: () => null,
     onDispose(fn) {
       disposeHooks.push(fn)
+      return () => {}
     },
     onSamplingDrawComplete: vi.fn(),
     markSamplePending: vi.fn(),

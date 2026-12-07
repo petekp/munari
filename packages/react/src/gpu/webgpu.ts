@@ -348,8 +348,15 @@ export async function createGpuRenderer(
     prepareBackdropBlur,
     lastGpuPassMs: () => gpuTimer.lastMs(),
     onDispose(fn) {
-      if (intentionallyDisposed) fn()
-      else disposeHooks.push(fn)
+      if (intentionallyDisposed) {
+        fn()
+        return () => {}
+      }
+      disposeHooks.push(fn)
+      return () => {
+        const at = disposeHooks.indexOf(fn)
+        if (at >= 0) disposeHooks.splice(at, 1)
+      }
     },
     onSamplingDrawComplete(fn) {
       if (!bindingItem) return
