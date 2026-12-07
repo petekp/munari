@@ -24,8 +24,8 @@
 // covered pixels by one, judged by the alpha the scene draws, so a corner the
 // capture carries is covered as well as one the corner mask cuts. Both shift
 // the encoded color the canvas receives.
-// They reach every recording, but on the fixture only the rounded layout has
-// a corner ramp, so run them with HANDOFF_FIDELITY_ONLY on that layout.
+// They reach every recording, but on the fixture only the rounded layouts
+// have a corner ramp, so run them with HANDOFF_FIDELITY_ONLY on those layouts.
 // caret-shade bounds the one shade accepted on content painted after a
 // focused field (decisions.md #93): it darkens the fully covered pixels by
 // two levels, and must fail there. interior-shade, at one level, must fail

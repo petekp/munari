@@ -14,6 +14,9 @@
 //   canvasTop   CSS px          where the fixed canvas starts
 //   canvasHeight CSS px         the canvas's height; omitted: a whole number of px
 //   radius      CSS px          the form's corner radius; omitted: square corners
+//   border      CSS colour      the form's 1 px border colour; omitted: #d4d4d4
+//   fit         1               makes the Surface as wide as the form, so the chrome walk reaches the form's corners
+//   backdrop    CSS colour      paints a square box of that colour around the form inside the Surface
 //   motion      1               adds a bar that slides across the form forever
 //   live        1               captures the Surface live (`refresh="live"` on gpu, `live` on root)
 
@@ -37,6 +40,9 @@ const noteLineHeight = params.get('note') ?? 'normal'
 const canvasTop = Number(params.get('canvasTop') ?? '0')
 const canvasHeight = Number(params.get('canvasHeight') ?? String(Math.floor(innerHeight - canvasTop - 1)))
 const formRadius = Number(params.get('radius') ?? '0')
+const formBorder = params.get('border') ?? '#d4d4d4'
+const fitsForm = params.get('fit') === '1'
+const backdrop = params.get('backdrop')
 const motion = params.get('motion') === '1'
 const live = params.get('live') === '1'
 const canvasId = 'handoff-fidelity'
@@ -47,7 +53,7 @@ Object.assign(window, { handoffFixture: fixture })
 
 const css = `
   body { margin: 0; background: #fff; }
-  .hf-form { width: 340px; padding: 14px 16px; box-sizing: border-box; background: #fff; color: #111; border: 1px solid #d4d4d4; border-radius: ${formRadius}px; font: 15px sans-serif; }
+  .hf-form { width: 340px; padding: 14px 16px; box-sizing: border-box; background: #fff; color: #111; border: 1px solid ${formBorder}; border-radius: ${formRadius}px; font: 15px sans-serif; }
   .hf-form label { display: block; margin-bottom: 6px; }
   .hf-form input { display: block; width: 100%; box-sizing: border-box; height: 32px; margin-bottom: 8px; padding: 0 8px; border: 1px solid #8a8a8a; border-radius: 0; font: inherit; background: #fff; color: #111; caret-color: transparent; outline: none; }
   .hf-form input::placeholder { color: #767676; }
@@ -60,6 +66,17 @@ const css = `
   .hf-below { width: 340px; margin: 8px 0 0; font: 13px sans-serif; color: #444; }
 `
 
+const form = (
+  <div className="hf-form" id="form">
+    <label htmlFor="email">Email address</label>
+    <input id="email" type="email" autoComplete="off" defaultValue="ada@example.com" />
+    <input id="name" type="text" autoComplete="off" placeholder="Your name" />
+    <button type="button" id="save">Save changes</button>
+    <p id="note">We send one letter a month, and nothing else. Every letter ends with a link that takes your address off the list at once.</p>
+    {motion && <div className="hf-track" id="motion"><span /></div>}
+  </div>
+)
+
 function Fixture({ parts }: { parts: EntryParts }) {
   const [inScene, request] = useState(false)
   fixture.request = request
@@ -67,16 +84,9 @@ function Fixture({ parts }: { parts: EntryParts }) {
   return (
     <>
       <style>{css}</style>
-      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft }}>
+      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft, width: fitsForm ? 340 : undefined }}>
         <Surface canvasId={canvasId} inScene={inScene} live={live} onPresentationChange={presentation => presentations.push(presentation)}>
-          <div className="hf-form" id="form">
-            <label htmlFor="email">Email address</label>
-            <input id="email" type="email" autoComplete="off" defaultValue="ada@example.com" />
-            <input id="name" type="text" autoComplete="off" placeholder="Your name" />
-            <button type="button" id="save">Save changes</button>
-            <p id="note">We send one letter a month, and nothing else. Every letter ends with a link that takes your address off the list at once.</p>
-            {motion && <div className="hf-track" id="motion"><span /></div>}
-          </div>
+          {backdrop === null ? form : <div style={{ background: backdrop }}>{form}</div>}
         </Surface>
         <p className="hf-below" id="below">This line sits below the Surface, so a page slot of the wrong height moves it.</p>
       </div>

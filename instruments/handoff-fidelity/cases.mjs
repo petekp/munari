@@ -90,8 +90,10 @@ const fixtureSteps = [
 ]
 
 // Layouts that put the form, its height or the canvas off the device-pixel grid,
-// and one that rounds the form's corners, the only edge where a delta of one
-// is accepted (decisions.md #92). The whole-pixel layout starts the form on an
+// and two that round the form's corners, the only edge where a delta of one
+// is accepted (decisions.md #92). rounded-dark fits the Surface to the form,
+// so the /gpu chrome walk reaches the form's 6 px corners, and its dark
+// border shows a coverage error of a few percent that #d4d4d4 at 12 px hides. The whole-pixel layout starts the form on an
 // odd device pixel at DPR 1, where a square corner's neighbours in a 2×2
 // fragment quad lie outside the form; the corner mask once drew that corner
 // 23 levels off the page there.
@@ -102,6 +104,7 @@ const fixtureLayouts = [
   { name: 'canvas-between-pixels', query: { canvasTop: '0.5' } },
   { name: 'canvas-fractional-height', query: { canvasHeight: '461.7' } },
   { name: 'rounded', query: { radius: '12' } },
+  { name: 'rounded-dark', query: { radius: '6', border: '#111', fit: '1' } },
 ]
 
 // A bar that slides forever, captured once or live. Its motion runs through

@@ -28,7 +28,8 @@ scene and back three times:
 
 The layouts put the form at whole pixels, at a top of 0.25 px, at 0.5 px with
 an 18.5 px note, with the canvas starting at 0.5 px, with a canvas 461.7 px
-tall, and with 12 px rounded corners.
+tall, with 12 px rounded corners, and with 6 px corners and a dark 1 px
+border on a Surface as wide as the form (`rounded-dark`).
 
 A pixel near the arc of a rounded edge inside the Surface may differ by one
 level per channel (decisions.md #92). That covers the Surface's own corners
@@ -97,7 +98,7 @@ only during a drag, are not covered.
   clears the selection; snapDOM, both directions), `corner-shade` (the
   scene's partly covered pixels two levels darker) and `interior-shade` (the scene's
   fully covered pixels one level darker). Run the last two on the `rounded`
-  layout. `caret-shade` (the scene's fully covered pixels two levels darker)
+  and `rounded-dark` layouts. `caret-shade` (the scene's fully covered pixels two levels darker)
   must fail the focus step on content painted after the field. `selection-edge`
   (the /gpu lifting copy's selection line boxes one device pixel right;
   html-in-canvas, page to scene) must fail the selection lift beside the
