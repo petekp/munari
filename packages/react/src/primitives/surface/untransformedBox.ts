@@ -44,7 +44,7 @@ export function observeElementSize(
   onResize: (w: number, h: number) => void,
 ): () => void {
   const ro = new ResizeObserver(([entry]) => {
-    const box = entry?.borderBoxSize[0]
+    const box = entry?.borderBoxSize?.[0]
     if (box && box.inlineSize > 0 && box.blockSize > 0) onResize(box.inlineSize, box.blockSize)
   })
   ro.observe(el)
