@@ -322,7 +322,7 @@ const WorkspacePanelSource = memo(function WorkspacePanelSource({
         },
         resize: (next: number) => setProbeWidth(Math.max(120, Math.round(next))),
         readSource: () => {
-          const canvas = root.closest('[data-munari-source-host]')?.parentElement
+          const canvas = root.closest('canvas')
           if (!(canvas instanceof HTMLCanvasElement)) return -1
           const context = canvas.getContext('2d')
           if (!context) return -1

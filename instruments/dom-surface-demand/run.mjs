@@ -79,7 +79,7 @@ try {
   const sourcePatch = expected => page.evaluate(expected => {
     const state = window.__r3f.get(), label = `workspace-${window.__workspace.panelIds[16]}`
     const source = document.querySelector(`[data-munari-source-host][data-munari-surface="${CSS.escape(label)}"]`)
-    const canvas = source?.parentElement, mesh = state.scene.getObjectByName(label), texture = mesh?.material?.map
+    const canvas = source?.closest('canvas'), mesh = state.scene.getObjectByName(label), texture = mesh?.material?.map
     if (!(canvas instanceof HTMLCanvasElement) || texture?.image !== canvas) throw new Error('The named mesh must sample the named source canvas')
     if (!expected) {
       const swatch = new OffscreenCanvas(1, 1), context = swatch.getContext('2d')
