@@ -16,8 +16,15 @@
 // 187/186.5 and differed from the page on up to 18,783 px
 // (gate:handoff-fidelity fixture/root/offset-half, 2026-12-06).
 //
+// The page's raster proposal reads magnification with the same tolerance. The
+// fault: a form 187.5 px tall in a 188 px source read as a 187.5/188
+// magnification at DPR 2, so every lift cut a 376-row store to 375 rows and
+// the scene's first LOD proposal cut it back a frame later, two re-cuts for a
+// store that ended where it started (probe:lift-recuts, root/offset-half,
+// 2026-12-06).
+//
 // Ownership: Surface.tsx decides when the rig rides and proposes the raster;
-// this module only places it.
+// this module measures the magnification and places the rig.
 
 import { pixelGridSnap } from '@munari/core'
 import { hostSpaceScale, hostSpaceUpright, type HostSpaceBox } from './surfaceHostSpace'
@@ -37,6 +44,17 @@ export interface RideBoxInput {
   dpr: number
   /** The viewport, CSS px. */
   view: readonly [number, number]
+}
+
+/**
+ * How much the page magnifies the source along each of the block's axes. A
+ * slot within one CSS px of the source's box is the source's whole-px
+ * rounding, not a magnification, and reads as 1.
+ */
+export function slotMagnification(space: DOMMatrix, slot: HostSpaceBox, [w, h]: SurfaceSize): readonly [number, number] {
+  const [spaceX, spaceY] = hostSpaceScale(space)
+  const along = (page: number, source: number) => Math.abs(page - source) <= 1 ? 1 : page / source
+  return [along(slot.width * spaceX, w), along(slot.height * spaceY, h)]
 }
 
 /** The host's transform: its box drawn onto the ride box, in host space. */

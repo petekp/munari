@@ -36,9 +36,9 @@ import { surfaceChromeElement } from './surface/surfaceChromeElement'
 import { validateSurfaceSize } from './surface/surfaceSize'
 import { watchSurfacePlacement } from './surface/surfacePlacement'
 import { claimSourcePointer, releaseSourcePointer } from './surface/surfacePointerOwnership'
-import { registerHostSpace, hostSpace, boxInHostSpace, hostSpaceScale, HOST_SPACE_MARKER_STYLE } from './surface/surfaceHostSpace'
+import { registerHostSpace, hostSpace, boxInHostSpace, HOST_SPACE_MARKER_STYLE } from './surface/surfaceHostSpace'
 import { createSurfacePageClip } from './surface/surfacePageClip'
-import { rideTransform } from './surface/surfaceRideBox'
+import { rideTransform, slotMagnification } from './surface/surfaceRideBox'
 import { moveRetained } from './retainedMove'
 import { applyCopyScrolls } from './elementCapture'
 import { placeholderCopy, prepareLiveCapture, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
@@ -158,8 +158,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       // where its content is drawn, never how big — so the texture is asked
       // for a size along the block's axes, and the host is stood on a box
       // stated in the block's coordinates, which the block then turns.
-      const [spaceX,spaceY]=hostSpaceScale(space)
-      const mx=slot.width*spaceX/w,my=slot.height*spaceY/h,dpr=readSurfaceDevicePixelRatio()
+      const [mx,my]=slotMagnification(space,slot,[w,h]),dpr=readSurfaceDevicePixelRatio()
       const z=zIndexAbove(holder),source=runtime.source
       warmPlace.current=()=>warmRig.current?.ride(nativeRideStyle(rideTransform({space,slot,size:source.size(),density:source.rasterScale(),texels:[source.canvas.width,source.canvas.height],dpr,view:[innerWidth,innerHeight]}),z))
       claimSourcePointer(sourceHost, warmOwner, parkWarmRig)
