@@ -817,8 +817,8 @@ export function SurfacePresenter({
     }
     const paint=runtime.currentPaint()
     const material=mesh.material,texture=runtime.texture()
-    const directMap=texture&&!Array.isArray(material)&&'map' in material&&material.map===texture&&additionalParts.length===0
-    if(!paint||!directMap){rasterAlignment.rememberPose(mesh);if(drawCamera===camera)stepRouteRef.current();return null}
+    const drawnByOneMaterial=texture&&!Array.isArray(material)&&additionalParts.length===0
+    if(!paint||!drawnByOneMaterial){rasterAlignment.rememberPose(mesh);if(drawCamera===camera)stepRouteRef.current();return null}
     lodRef.current.aligned=false
     const release=rasterAlignment.prepare({mesh,camera:drawCamera,target,...drawViewport(gl,target),
       sourceWidth:width,sourceHeight:height,textureWidth:paint.boxStore[0],textureHeight:paint.boxStore[1],
