@@ -5,7 +5,10 @@
 // selection as Chrome paints it (surfaceSelectionCopy.ts). For each font,
 // colour and sub-pixel start phase, this page selects characters natively and
 // screenshots them, then clears the selection, mirrors it onto a clone placed
-// over the hidden original, and screenshots again. Any differing pixel fails.
+// over the hidden original, and screenshots again. Any differing pixel fails,
+// except a delta of up to SELECTION_EDGE_LEVELS on a selected line's first and
+// last device column, taken from the native selection's Range boxes as
+// gate:handoff-fidelity takes them (selectionEdge.ts, decisions.md #98).
 //
 // The faults it catches, measured 2026-12-07 in Chrome on an Apple M2:
 // zero-size inline-blocks used to measure the line box add a line-break
@@ -23,6 +26,7 @@ import { createServer } from 'vite'
 import { requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { handoffFixturePlugin } from '../handoff-fidelity/fixturePlugin.mjs'
+import { SELECTION_EDGE_LEVELS, selectionEdgeMask } from '../handoff-fidelity/selectionEdge.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const MODULE = '/@fs' + path.join(ROOT, 'packages/react/src/gpu/surfaceSelectionCopy.ts')
@@ -62,18 +66,23 @@ async function pixels(page, clip) {
   }, shot)
 }
 
-function compare(a, b) {
+function compare(a, b, edge) {
   let count = 0
   let max = 0
+  let excepted = 0
   const at = []
   for (let i = 0; i < a.data.length; i += 4) {
     const delta = Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2]))
     if (!delta) continue
+    if (delta <= SELECTION_EDGE_LEVELS && edge[i / 4]) {
+      excepted++
+      continue
+    }
     count++
     max = Math.max(max, delta)
     if (at.length < 4) at.push([(i / 4) % a.width, Math.floor(i / 4 / a.width)])
   }
-  return { count, max, at }
+  return { count, max, excepted, at }
 }
 
 const results = []
@@ -87,7 +96,7 @@ try {
         await page.goto(new URL('/__handoff-fidelity.html?entry=gpu&left=1&top=1', base).href, { waitUntil: 'load' })
         await page.waitForFunction(() => document.getElementById('note'), { timeout: 60000 })
         await settle(page, 30)
-        const clip = await page.evaluate((style) => {
+        const measured = await page.evaluate((style) => {
           const note = document.getElementById('note')
           note.style.textIndent = `${style.indent}px`
           if (style.font) note.style.font = style.font
@@ -101,10 +110,14 @@ try {
           const box = note.getBoundingClientRect()
           const text = note.firstChild
           getSelection().setBaseAndExtent(text, text.length - 12, text, 4)
-          return { x: Math.floor(box.left) - 4, y: Math.floor(box.top) - 4, width: Math.ceil(box.width) + 8, height: Math.ceil(box.height) + 8 }
+          const selected = [...getSelection().getRangeAt(0).getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)
+            .map((rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }))
+          return { x: Math.floor(box.left) - 4, y: Math.floor(box.top) - 4, width: Math.ceil(box.width) + 8, height: Math.ceil(box.height) + 8, selected }
         }, spec)
         await settle(page, 5)
+        const { selected, ...clip } = measured
         const native = await pixels(page, clip)
+        const edge = selectionEdgeMask(selected, { left: clip.x * dpr, top: clip.y * dpr, width: native.width, height: native.data.length / 4 / native.width }, dpr, dpr)
         const mirrorMs = await page.evaluate(async (url) => {
           const { mirrorSelectionOnCopy } = await import(url)
           const note = document.getElementById('note')
@@ -128,9 +141,9 @@ try {
         }, MODULE)
         await settle(page, 5)
         const mirrored = await pixels(page, clip)
-        const diff = compare(native, mirrored)
+        const diff = compare(native, mirrored, edge)
         results.push({ name, dpr, ...diff, mirrorMs })
-        console.log(`${diff.count ? 'FAIL' : 'ok  '} ${name} dpr${dpr}: ${diff.count} px differ (max channel delta ${diff.max})${diff.count ? ` at ${JSON.stringify(diff.at)}` : ''}; mirror ${mirrorMs.toFixed(2)} ms`)
+        console.log(`${diff.count ? 'FAIL' : 'ok  '} ${name} dpr${dpr}: ${diff.count} px differ (max channel delta ${diff.max})${diff.count ? ` at ${JSON.stringify(diff.at)}` : ''}; ${diff.excepted} selection edge px excepted; mirror ${mirrorMs.toFixed(2)} ms`)
         await page.close()
       }
     } finally {

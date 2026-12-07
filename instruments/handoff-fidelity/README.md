@@ -48,6 +48,14 @@ order inside its nearest stacking context. The field's own interior keeps zero
 tolerance. A delta of two there fails, and so does a delta of one anywhere
 else. The report counts the excepted pixels.
 
+A pixel in the first or last selected device column of a selected line may
+differ by up to four levels (decisions.md #98). The /gpu lifting copy and
+Chrome's native selection both repaint those pixels and land a few levels
+apart. The gate takes the columns from the document selection's Range boxes
+at each hold change (`holdMarker.ts`, `selectionEdge.ts`), over the rows of
+those boxes. A delta of five there fails. The report counts the excepted
+pixels.
+
 On snapDOM, the selection step excepts the highlight a snapDOM copy does not
 draw (decisions.md #91). On the highlight's pixels, a lift may show the page
 without the selection, and a landing must show the page with it. Text that
@@ -90,7 +98,10 @@ only during a drag, are not covered.
   scene's partly covered pixels two levels darker) and `interior-shade` (the scene's
   fully covered pixels one level darker). Run the last two on the `rounded`
   layout. `caret-shade` (the scene's fully covered pixels two levels darker)
-  must fail the focus step on content painted after the field. While no rounded recording passes clean on every step, the run
+  must fail the focus step on content painted after the field. `selection-edge`
+  (the /gpu lifting copy's selection line boxes one device pixel right;
+  html-in-canvas, page to scene) must fail the selection lift beside the
+  edge exception. While no rounded recording passes clean on every step, the run
   cannot report them caught; read report.json instead, where each handoff
   that passed clean must fail under the fault.
 - `HANDOFF_FIDELITY_CLEAN=<report.json>` is required with a fault: the report

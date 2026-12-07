@@ -44,7 +44,7 @@ Each edge rounds to device pixels from the block's origin. Each layer is a solid
 Measured 2026-12-07 in Chrome on an Apple M2 with probe:selection-copy, over six fonts and colours, four sub-pixel phases, and DPR 1 and 2:
 
 - 38 of 48 cases matched native selection exactly. Seven differed by 1 or 2 px at 3 or 4 levels, in the first or last selected device column. In three monospace cases the copy changed 1 or 2 px of unselected glyph ink left of the line start, by up to 16 levels, where native leaves it as it is.
-- In gate:handoff-fidelity, the `/gpu` selection rows went from 12 failing, by up to 8,612 px at 76 levels, to 6 failing. Each of the 6 is a DPR 1 native row that differs by 2 px at 3 levels in the first selected column. No tolerance covers these pixels.
+- In gate:handoff-fidelity, the `/gpu` selection rows went from 12 failing, by up to 8,612 px at 76 levels, to 6 failing. Each of the 6 is a DPR 1 native row that differs by 2 px at 3 levels in the first selected column. #98 accepts those pixels.
 - Mirroring the selection took a median 2.9 ms and at most 12.5 ms. It runs when a lift starts with a selection and on each content change while lifting. Without a selection it returns before measuring.
 
 A snapDOM copy draws no selection (#91).
@@ -81,3 +81,15 @@ Chrome's own layer tree was compared with the rule (Chrome 159, Apple M2, DPR 2,
 The boxes can be wider than the layer. A block's box spans its full width while its ink may not: on a bare page the layer ended at 213.5 CSS px and the rule reached 780. A later positioned box far from the field stayed in the page's own layer but is recorded. Tree order stands in for paint order, so a positioned field or out-of-order positioned content can make the boxes wider or narrower than the layer; narrower only adds failures.
 
 On the `whole` layout the recorded boxes cover 19,740 device px at DPR 1 and 79,149 at DPR 2, and each focus handoff had 0 or 1 px excepted. The report counts the excepted pixels. Two deliberate faults guard the scope. `caret-shade` darkens the scene's fully covered pixels by two levels, and the gate must fail the focus step on the content after the field. `interior-shade` darkens them by one level, and the gate must fail the focus step on pixels outside that content and off any corner ramp. On the snapDOM focus steps that already fail clean, on an unrelated pixel, neither fault can be judged.
+
+<a id="98"></a>
+
+## #98 — gate:handoff-fidelity accepts up to four levels on a selected line's first and last device column
+
+A handoff may change a pixel by up to four levels per channel where the pixel lies in the first or last selected device column of a selected line. Pete accepted that on 2026-12-07. Everywhere else the gate keeps zero tolerance, and on those columns a change of five levels or more still fails.
+
+The /gpu lifting copy draws the selection as Chrome paints it (#96) except at the selection's edge. In gate:handoff-fidelity at d3c8b80f, every native DPR 1 selection lift on the fixture failed by 2 px at 3 levels. The pixels sat in the column that holds the selection's first edge, inside the font box: column 87 for an edge at 87.375 device px on the `whole` layout (Chrome 159 on an Apple M2, 2026-12-07). probe:selection-copy found the same class at the first or last selected column in 7 of 48 cases, at 3 or 4 levels. In the six it compared with a page that has no selection, native and the copy both changed those pixels by 73 to 177 levels and landed 3 or 4 apart. No DOM change in the copy is known to close the gap.
+
+The gate finds these columns from geometry, never from where the frames differ. At each hold change it records the document selection's Range client rects inside the Surface holders, and selected content the scene took keeps the rects it had on the page. Rects whose vertical centres fall inside each other's height form one line. A line's edge columns are the device column its left edge falls in and the one its right edge falls in, over the rows of its rects. The rects cover the selected characters' font box. So the strips Chrome paints above and below the font box, and the column that ends a line the selection continues past, get no exception. probe:selection-copy applies the same rule to its native selection (`selectionEdge.ts`).
+
+Four levels is the largest gap measured: 3 in the gate and 3 or 4 in the probe. The report counts the excepted pixels. `pixelJudge.test.ts` fails five levels on an edge column and two levels beside it. The deliberate fault `selection-edge` draws the lifting copy's line boxes one device pixel right of native, and the gate must still fail the native /gpu selection lifts.

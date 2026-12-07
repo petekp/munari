@@ -3,21 +3,24 @@
 // page, so the recorded images decode exactly as the browser drew them.
 //
 // The law: pixelJudge.ts decides each pixel. This module builds what it
-// reads. The excluded rectangles come from the case, the ramp and the content
-// after a focused field from the page's measured geometry (cornerRamp.ts,
-// pageInk.ts), never from where the frames differ. With highlight, the
+// reads. The excluded rectangles come from the case; the ramp, the content
+// after a focused field and the selection's edge columns from the page's
+// measured geometry (cornerRamp.ts, pageInk.ts, selectionEdge.ts), never from
+// where the frames differ. With highlight, the
 // highlight's pixels are those where the page with the selection differs from
 // the page without it (decisions.md #91).
 //
+import { SELECTION_EDGE_LEVELS } from './selectionEdge.ts'
+
 // Chrome paints a rounded edge's antialiasing up to 0.485 device px past the
 // ideal arc and leaves ink missing up to 0.485 px inside it (probe:arc-reach,
 // Chrome 159 on an Apple M2, 2026-12-06), so the ramp reaches that far.
 const ARC_REACH = 0.485
 
-// rampMask and frameJudge are page handles to cornerRampMask and judgeFrame,
-// so the page runs the same code cornerRamp.test.ts and pixelJudge.test.ts check.
-export async function compareFrames(page, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, afterCaret) {
-  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, arcReach, afterCaret) => {
+// rampMask, edgeMask and frameJudge are page handles to cornerRampMask,
+// selectionEdgeMask and judgeFrame, so the page runs the same code their tests check.
+export async function compareFrames(page, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, afterCaret, selectedBoxes, edgeMask) {
+  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, arcReach, afterCaret, selectedBoxes, edgeMask, edgeLevels) => {
     const decode = async (data) => {
       const image = new Image()
       image.src = `data:image/png;base64,${data}`
@@ -55,7 +58,7 @@ export async function compareFrames(page, reference, compared, region, excluded,
     const caret = covering(afterCaret)
     const base = before.context.getImageData(area.left, area.top, width, height).data
     const pixelsOf = async (data) => (await decode(data)).context.getImageData(area.left, area.top, width, height).data
-    const selected = highlight ? await pixelsOf(highlight.selected) : null
+    const selectedPixels = highlight ? await pixelsOf(highlight.selected) : null
     const unselected = highlight ? await pixelsOf(highlight.unselected) : null
     const same = (a, b, i) => a[i * 4] === b[i * 4] && a[i * 4 + 1] === b[i * 4 + 1] && a[i * 4 + 2] === b[i * 4 + 2]
     const ramp = rampMask(rounded, { left: area.left, top: area.top, width, height }, scaleX, scaleY, arcReach)
@@ -66,7 +69,9 @@ export async function compareFrames(page, reference, compared, region, excluded,
     }
     const rampPixels = countWhere((i) => ramp[i] === 1)
     const caretPixels = countWhere((i) => caret[i] === 1)
-    const judge = (pixels) => frameJudge({ base, pixels, selected, unselected, landing: Boolean(highlight?.landing), skip, ramp, caret })
+    const edge = edgeMask(selectedBoxes, { left: area.left, top: area.top, width, height }, scaleX, scaleY)
+    const edgePixels = countWhere((i) => edge[i] === 1)
+    const judge = (pixels) => frameJudge({ base, pixels, selected: selectedPixels, unselected, landing: Boolean(highlight?.landing), skip, ramp, caret, edge, edgeLevels })
     // Reference, compared frame, and the differing pixels in red, side by side.
     const evidenceSheet = (worst) => {
       const sheet = document.createElement('canvas')
@@ -88,11 +93,12 @@ export async function compareFrames(page, reference, compared, region, excluded,
       ink.putImageData(mask, width * 2, 0)
       return sheet.toDataURL('image/png').slice('data:image/png;base64,'.length)
     }
-    const highlightPixels = selected !== null && unselected !== null ? countWhere((i) => !same(selected, unselected, i)) : 0
+    const highlightPixels = selectedPixels !== null && unselected !== null ? countWhere((i) => !same(selectedPixels, unselected, i)) : 0
     // One compared frame's differing pixels, worst delta and excepted pixels.
     const tally = (pixels) => {
-      const { failing, excepted, rampExcepted, onRamp, caretExcepted, afterField, ...result } = judge(pixels)
+      const { failing, excepted, rampExcepted, onRamp, caretExcepted, afterField, edgeExcepted, onEdge, ...result } = judge(pixels)
       if (caretPixels > 0) Object.assign(result, { caretExcepted, afterField })
+      if (edgePixels > 0) Object.assign(result, { edgeExcepted, onEdge })
       if (highlight) result.excepted = excepted
       if (rampPixels > 0) Object.assign(result, { rampExcepted, onRamp })
       return { result, failing }
@@ -111,6 +117,7 @@ export async function compareFrames(page, reference, compared, region, excluded,
     if (highlight) comparison.highlightPixels = highlightPixels
     if (rampPixels > 0) comparison.rampPixels = rampPixels
     if (caretPixels > 0) comparison.caretPixels = caretPixels
+    if (edgePixels > 0) comparison.edgePixels = edgePixels
     return comparison
-  }, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, ARC_REACH, afterCaret)
+  }, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, ARC_REACH, afterCaret, selectedBoxes, edgeMask, SELECTION_EDGE_LEVELS)
 }

@@ -7,9 +7,10 @@
 // the selection over a reference copy that matches the page without it. Any
 // other difference there counts, such as text that moved in the copy. A delta
 // of one is excepted only on a rounded edge's antialiasing ramp (#92) or on
-// content painted after a focused field (#93). Interior pixels, the failing
-// pixels on neither, are counted directly, because the ramp and the content
-// after a field can overlap.
+// content painted after a focused field (#93), and a delta up to edgeLevels
+// only on a selected line's first and last device column (#98). Interior
+// pixels, the failing pixels on none of these, are counted directly, because
+// the masks can overlap.
 //
 // compareFrames.mjs decodes the frames and builds the masks; run.mjs reports
 // the tally. judgeFrame runs in the page: it is serialized and reads no module
@@ -26,6 +27,9 @@ export interface FrameInput {
   readonly skip: Uint8Array
   readonly ramp: Uint8Array
   readonly caret: Uint8Array
+  readonly edge: Uint8Array
+  /** The most levels per channel accepted on `edge`. */
+  readonly edgeLevels: number
 }
 
 export interface FrameTally {
@@ -34,18 +38,21 @@ export interface FrameTally {
   readonly excepted: number
   readonly rampExcepted: number
   readonly caretExcepted: number
+  readonly edgeExcepted: number
   /** Failing pixels on a corner ramp. */
   readonly onRamp: number
   /** Failing pixels on content painted after a focused field. */
   readonly afterField: number
-  /** Failing pixels on neither. */
+  /** Failing pixels on a selected line's edge column. */
+  readonly onEdge: number
+  /** Failing pixels on none of these. */
   readonly interior: number
   /** One byte per pixel: 1 where the pixel fails. */
   readonly failing: Uint8Array
 }
 
 export function judgeFrame(input: FrameInput): FrameTally {
-  const { base, pixels, selected, unselected, landing, skip, ramp, caret } = input
+  const { base, pixels, selected, unselected, landing, skip, ramp, caret, edge, edgeLevels } = input
   const same = (a: ArrayLike<number>, b: ArrayLike<number>, i: number) =>
     a[i * 4] === b[i * 4] && a[i * 4 + 1] === b[i * 4 + 1] && a[i * 4 + 2] === b[i * 4 + 2]
   const deltaOf = (a: ArrayLike<number>, b: ArrayLike<number>, i: number) => {
@@ -63,20 +70,22 @@ export function judgeFrame(input: FrameInput): FrameTally {
     }
     return same(base, selected, i) && same(pixels, unselected, i) ? EXCEPTED : deltaOf(base, pixels, i)
   }
-  const tally = { pixels: 0, maxDelta: 0, excepted: 0, rampExcepted: 0, caretExcepted: 0, onRamp: 0, afterField: 0, interior: 0, failing: new Uint8Array(skip.length) }
+  const tally = { pixels: 0, maxDelta: 0, excepted: 0, rampExcepted: 0, caretExcepted: 0, edgeExcepted: 0, onRamp: 0, afterField: 0, onEdge: 0, interior: 0, failing: new Uint8Array(skip.length) }
   for (let i = 0; i < skip.length; i++) {
     if (skip[i]) continue
     const delta = highlightDelta(i)
     if (delta === EXCEPTED) tally.excepted++
     else if (delta === 1 && ramp[i]) tally.rampExcepted++
     else if (delta === 1 && caret[i]) tally.caretExcepted++
+    else if (delta > 0 && delta <= edgeLevels && edge[i]) tally.edgeExcepted++
     else if (delta > 0) {
       tally.pixels++
       tally.maxDelta = Math.max(tally.maxDelta, delta)
       tally.failing[i] = 1
       if (ramp[i]) tally.onRamp++
       if (caret[i]) tally.afterField++
-      if (!ramp[i] && !caret[i]) tally.interior++
+      if (edge[i]) tally.onEdge++
+      if (!ramp[i] && !caret[i] && !edge[i]) tally.interior++
     }
   }
   return tally

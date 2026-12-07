@@ -30,6 +30,11 @@
 // focused field (decisions.md #93): it darkens the fully covered pixels by
 // two levels, and must fail there. interior-shade, at one level, must fail
 // the focus step outside that content.
+// selection-edge stands beside the levels accepted on a selected line's
+// first and last device column (decisions.md #98): the /gpu lifting copy
+// draws its selection's line boxes one device pixel right of native, and the
+// gate must still fail the selection lift. html-in-canvas alone draws the
+// line boxes.
 
 export const faults = {
   'focus-twin': {
@@ -76,6 +81,12 @@ export const faults = {
     trips: [['focus', 'page-to-scene'], ['focus', 'scene-to-page']],
     acts: 'caret',
     about: 'the scene copy draws its fully covered pixels two levels darker, past the shade accepted after a focused field',
+  },
+  'selection-edge': {
+    entries: ['gpu'],
+    engines: ['native'],
+    trips: [['selection', 'page-to-scene']],
+    about: 'the lifting copy draws its selection line boxes one device pixel right of the native selection',
   },
   'selection-clear': {
     entries: ['gpu', 'root'],
@@ -165,6 +176,16 @@ export const sourcePatches = [
       marker: 'if (liveRoot && liveRoot.parentElement !== holder && (holder.isConnected || liveRoot.isConnected)) moveRetained(liveRoot, holder);',
       replacement: 'if (liveRoot && liveRoot.parentElement !== holder && (holder.isConnected || liveRoot.isConnected)) { moveRetained(liveRoot, holder); liveRoot.ownerDocument.getSelection()?.removeAllRanges(); }',
       when: context => context.fault === 'selection-landing',
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/gpu/surfaceSelectionCopy.ts',
+    served: true,
+    edits: [{
+      marker: 'snap(v - frame.left)',
+      replacement: 'snap(v - frame.left) + 1 / dpr',
+      when: context => context.fault === 'selection-edge',
     }],
   },
   {

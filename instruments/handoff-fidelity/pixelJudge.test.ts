@@ -12,7 +12,7 @@ const mask = (...bits: readonly number[]) => Uint8Array.from(bits)
 
 function frame(input: Partial<FrameInput> & Pick<FrameInput, 'base' | 'pixels'>): FrameInput {
   const count = input.base.length / 4
-  return { selected: null, unselected: null, landing: false, skip: none(count), ramp: none(count), caret: none(count), ...input }
+  return { selected: null, unselected: null, landing: false, skip: none(count), ramp: none(count), caret: none(count), edge: none(count), edgeLevels: 4, ...input }
 }
 
 describe('judgeFrame', () => {
@@ -39,6 +39,16 @@ describe('judgeFrame', () => {
       caret: mask(0, 1, 1, 0),
     }))
     expect([tally.pixels, tally.onRamp, tally.afterField, tally.interior]).toEqual([4, 2, 2, 1])
+  })
+
+  it('excepts up to edgeLevels per channel on a selected line\'s edge column and counts a larger delta there or any delta off it', () => {
+    const levels = (color: readonly number[], by: number) => color.map((channel) => channel - by)
+    const tally = judgeFrame(frame({
+      base: rgba(HIGHLIGHT, HIGHLIGHT, HIGHLIGHT),
+      pixels: rgba(levels(HIGHLIGHT, 4), levels(HIGHLIGHT, 5), levels(HIGHLIGHT, 2)),
+      edge: mask(1, 1, 0),
+    }))
+    expect([tally.edgeExcepted, tally.pixels, tally.onEdge, tally.interior, [...tally.failing]]).toEqual([1, 2, 1, 1, [0, 1, 1]])
   })
 
   it('excepts a lift that shows the page without the selection over a reference that shows it', () => {

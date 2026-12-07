@@ -54,6 +54,7 @@ export interface HoldChange {
   readonly excluded: readonly HoldRect[]
   readonly rounded: readonly RoundedBox[]
   readonly afterCaret: readonly HoldRect[]
+  readonly selected: readonly HoldRect[]
 }
 
 export interface HoldMarkerScope {
@@ -269,6 +270,30 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
   }
   const rounded = () => holders().flatMap(holderEdges)
 
+  // The document selection's boxes inside the holders, from the page's own
+  // Range geometry (selectionEdge.ts). Selected content the scene took keeps
+  // the boxes it had on the page; a collapsed selection has none.
+  let lastSelected: HoldRect[] = []
+  const selected = () => {
+    const selection = document.getSelection()
+    if (!selection || selection.isCollapsed) {
+      lastSelected = []
+      return lastSelected
+    }
+    const shown = holders().filter((holder) => !isHeld(holder))
+    const boxes: HoldRect[] = []
+    for (let index = 0; index < selection.rangeCount; index++) {
+      const range = selection.getRangeAt(index)
+      if (!shown.some((holder) => holder.contains(range.startContainer) || holder.contains(range.endContainer))) continue
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0) boxes.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })
+      }
+    }
+    if (boxes.length > 0) lastSelected = boxes
+    return lastSelected
+  }
+  const onSelection = () => void selected()
+
   const isInHolder = (field: Element) => holders().some((holder) => holder.contains(field))
   const afterCaret = () => pageInk.afterCaret(isInHolder)
   const onFocus = () => void afterCaret()
@@ -311,11 +336,12 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     const held = Math.min(heldNow.length, 15)
     if (shown) {
       if (freezeFrames > 0) freeze()
-      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded(), afterCaret: afterCaret() })
+      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded(), afterCaret: afterCaret(), selected: selected() })
     } else {
       region()
       rounded()
       afterCaret()
+      selected()
     }
     shown = new Set(heldNow)
     const sequence = changes.length % 16
@@ -353,6 +379,7 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
       observer.disconnect()
       resized.disconnect()
       document.removeEventListener('focusin', onFocus)
+      document.removeEventListener('selectionchange', onSelection)
       thaw++
       frozenAt = null
       Reflect.deleteProperty(performance, 'now')
@@ -363,6 +390,7 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
   }
   document.body.append(strip)
   document.addEventListener('focusin', onFocus)
+  document.addEventListener('selectionchange', onSelection)
   paint()
   observer.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['style', 'inert', 'aria-hidden'], childList: true })
   Object.defineProperty(window, '__handoffHoldMarker', { value: scope, configurable: true })

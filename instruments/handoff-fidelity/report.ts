@@ -4,10 +4,11 @@
 export interface ReportHandoff {
   readonly label: string
   /**
-   * The frame with the most differing pixels. `onRamp` counts those on a corner ramp and `afterField` those on content
-   * painted after a focused field, where the page has them; `interior` counts those on neither.
+   * The frame with the most differing pixels. `onRamp` counts those on a corner ramp, `afterField` those on content
+   * painted after a focused field and `onEdge` those on a selected line's edge column, where the page has them;
+   * `interior` counts those on none of these.
    */
-  readonly worst: { readonly pixels: number; readonly maxDelta?: number; readonly onRamp?: number; readonly afterField?: number; readonly interior: number }
+  readonly worst: { readonly pixels: number; readonly maxDelta?: number; readonly onRamp?: number; readonly afterField?: number; readonly onEdge?: number; readonly interior: number }
   /** On a step whose selection highlight is excepted, the pixels the page's selection covers. */
   readonly highlightPixels?: number
 }

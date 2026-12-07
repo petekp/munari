@@ -60,6 +60,7 @@ import { installPageInk } from './pageInk.ts'
 import { platformRecorder } from './recorders.mjs'
 import { compareFrames } from './compareFrames.mjs'
 import { cornerRampMask } from './cornerRamp.ts'
+import { SELECTION_EDGE_LEVELS, selectionEdgeMask } from './selectionEdge.ts'
 import { judgeFrame } from './pixelJudge.ts'
 import { judgeFault } from './faultVerdict.ts'
 import { listRegressions, readReport } from './regressionReport.mjs'
@@ -169,6 +170,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
     await page.evaluate(installPageInk)
     const marker = await page.evaluateHandle(installHoldMarker, { freezeFrames: FREEZE_FRAMES, exclude: kase.exclude, include: kase.include ?? [] })
     const rampMask = await page.evaluateHandle(`(${cornerRampMask})`)
+    const edgeMask = await page.evaluateHandle(`(${selectionEdgeMask})`)
     const frameJudge = await page.evaluateHandle(`(${judgeFrame})`)
     try {
       const drive = async () => {
@@ -214,10 +216,11 @@ async function recordCase(browser, recorder, kase, engine, base) {
             ? { selected: pageFrameBefore(step.name), unselected: pageFrameBefore(step.highlightExcepted.without), landing: handoff.direction === 'scene-to-page' }
             : null
           const rounded = landed.flatMap((change) => change.rounded)
+          const selected = landed.flatMap((change) => change.selected)
           const compared = await compareFrames(page, capture.frames[handoff.reference].data,
             handoff.compared.map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight,
-            rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret))
-          handoffs.push({ label, direction: handoff.direction, held: landed.at(-1).held, rounded, ...compared })
+            rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret), selected, edgeMask)
+          handoffs.push({ label, direction: handoff.direction, held: landed.at(-1).held, rounded, selected, ...compared })
         }
         return handoffs
       })
@@ -286,8 +289,9 @@ function report(row) {
     const excepted = handoff.highlightPixels === 0 ? '; the page showed no selection before the lift'
       : worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''
     const ramp = handoff.rampPixels ? `; ${worst.rampExcepted} of ${handoff.rampPixels} corner ramp px excepted at delta 1, ${worst.onRamp} differing px on the ramp` : ''
+    const edge = handoff.edgePixels ? `; ${worst.edgeExcepted} of ${handoff.edgePixels} selection edge px excepted at delta ${SELECTION_EDGE_LEVELS} or less, ${worst.onEdge} differing px there` : ''
     const caret = handoff.caretPixels ? `; ${worst.caretExcepted} of ${handoff.caretPixels} px after the focused field excepted at delta 1, ${worst.afterField} differing px there` : ''
-    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${ramp}${caret}`)
+    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${ramp}${caret}${edge}`)
     if (handoff.evidence) {
       // Numbered, because a case can repeat a step and its label.
       const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)
