@@ -41,7 +41,16 @@ declare global {
 // makes quiet intervals observable without changing the content under test.
 //
 // A second strip writes the page's animation-frame number into pixels, so each
-// recorded image names the page frame it shows. Both run inside the page:
+// recorded image names the page frame it shows.
+//
+// A cell at the viewport's bottom-right corner changes with every frame too.
+// With only the strip changing, the macOS screencast sent no image for 250-267
+// ms after the logo scene's full-viewport canvas went to opacity 0 at a return
+// (platform.md item 13), while Chrome presented and copied a frame every 16 ms:
+// scene/logo-still in gate:handoff-fidelity was refused in 12 of 12 attempts.
+// With the cell, 4 of 4 recordings were complete on the first attempt. The same
+// cell beside the strip did not help (refused in 3 of 3), and why the corner
+// matters is not known (m2, Chrome 159, 2026-12-07). Both run inside the page:
 // this function is serialized, and must not read module scope.
 //
 // Each clock on a page numbers its frames above every number an earlier clock
@@ -68,6 +77,9 @@ export function installScreencastClock(): ScreencastClockScope {
   strip.height = cell
   strip.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${strip.width}px;height:${cell}px;z-index:2147483647;pointer-events:none`
   strip.dataset.screencastClock = 'strip'
+  const corner = document.createElement('div')
+  corner.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;z-index:2147483647;pointer-events:none'
+  corner.dataset.screencastClock = 'corner'
   const ink = strip.getContext('2d')
   if (!ink) throw new Error('The screencast clock needs a 2D context')
   const firstFrame = window.__screencastClockNextFrame ?? 1
@@ -83,6 +95,7 @@ export function installScreencastClock(): ScreencastClockScope {
       ink.fillStyle = bit ? '#fff' : '#000'
       ink.fillRect(i * cell, 0, cell, cell)
     })
+    corner.style.background = frame % 2 ? '#fff' : '#000'
     callback = requestAnimationFrame(tick)
   }
 
@@ -113,6 +126,7 @@ export function installScreencastClock(): ScreencastClockScope {
       try { animation?.cancel() } catch (error) { cleanupErrors.push(error) }
       try { marker.remove() } catch (error) { cleanupErrors.push(error) }
       try { strip.remove() } catch (error) { cleanupErrors.push(error) }
+      try { corner.remove() } catch (error) { cleanupErrors.push(error) }
       try {
         if (window.__screencastClock === scope) delete window.__screencastClock
       } catch (error) { cleanupErrors.push(error) }
@@ -122,7 +136,7 @@ export function installScreencastClock(): ScreencastClockScope {
     },
   }
   try {
-    document.body.append(marker, strip)
+    document.body.append(marker, strip, corner)
     animation = marker.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 80, iterations: Infinity })
     Object.defineProperty(window, '__screencastClock', { value: scope, configurable: true })
     callback = requestAnimationFrame(tick)
