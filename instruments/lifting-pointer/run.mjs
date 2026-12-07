@@ -21,7 +21,9 @@ const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 // `--snapdom-scrolled` runs the same laws on the snapDOM engine in a
 // scrolled page, where its parked host rests off the viewport.
-const query = process.argv.includes('--snapdom-scrolled') ? 'engine=snapdom&scroll=240' : ''
+// snapDOM needs no drawElementImage, so that run does not require it.
+const snapdom = process.argv.includes('--snapdom-scrolled')
+const query = snapdom ? 'engine=snapdom&scroll=240' : ''
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function skip(reason) {
@@ -59,7 +61,7 @@ try {
     () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
   )
   await cap.close()
-  if (!capable) skip(`Chrome at ${chromePath} has no drawElementImage`)
+  if (!capable && !snapdom) skip(`Chrome at ${chromePath} has no drawElementImage`)
 
   server = await createServer({
     configFile: false,
@@ -95,7 +97,7 @@ try {
   )
   await page.goto(`http://127.0.0.1:${port}/?${query}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.__probe?.ready === true, { timeout: 15_000 })
-  if (!(await page.evaluate(() => window.__probe.capable)))
+  if (!snapdom && !(await page.evaluate(() => window.__probe.capable)))
     throw new Error('page reports drawElementImage absent after probe said present')
 
   const center = await page.evaluate(() => window.__probe.buttonCenter())
