@@ -56,7 +56,7 @@ async function reveal(browser, mode, name) {
       window.waveClock = { base, now: base }
       Object.defineProperty(performance, 'now', { configurable: true, value: () => window.waveClock.now })
     })
-    const clip = await page.$eval(name === 'checklist' ? '.wave-checklist:not(.wave-overlay *)' : '.wave-color-player:not(.wave-overlay *)', element => {
+    const clip = await page.$eval(name === 'checklist' || name === 'join' ? '.wave-checklist:not(.wave-overlay *)' : '.wave-color-player:not(.wave-overlay *)', element => {
       const r = element.getBoundingClientRect()
       return { x: r.x, y: r.y, width: r.width, height: r.height }
     })
@@ -85,28 +85,82 @@ async function reveal(browser, mode, name) {
     const initial = await native()
     let expected = initial
     let intermediate = initial
+    const advance = async ms => {
+      await page.evaluate(step => { window.waveClock.now += step }, ms)
+      await settle(page)
+    }
+    const recordCommits = () => page.evaluate(() => {
+      window.waveCommits = []
+      const name = document.querySelector('.wave-color-name:not(.wave-overlay *)')
+      new MutationObserver(() => window.waveCommits.push(name.textContent)).observe(name, {childList:true,subtree:true,characterData:true})
+    })
+    const clickApplied = color => page.evaluate(async label => {
+      document.querySelector(`[aria-label="${label}"]:not(.wave-overlay *)`).click()
+      const channel = new MessageChannel()
+      await new Promise(resolve => { channel.port1.onmessage = resolve; channel.port2.postMessage(0) })
+      return window.waveCommits.at(-1) === label
+    }, color)
+    const snapshotCount = () => page.evaluate(() => document.querySelectorAll('[data-wave-snapshot]').length)
     if (name === 'overflow') {
       const sequence = ['Lagoon','Papaya','Silver','Lagoon','Papaya','Silver','Lagoon','Papaya','Lagoon','Silver']
-      await page.evaluate(colors => {
-        window.waveCommits = []
-        const name = document.querySelector('.wave-color-name:not(.wave-overlay *)')
-        new MutationObserver(() => window.waveCommits.push(name.textContent)).observe(name, {childList:true,subtree:true,characterData:true})
-        for (const color of colors) document.querySelector(`[aria-label="${color}"]:not(.wave-overlay *)`).click()
-      }, sequence)
-      await page.waitForFunction(() => window.waveCommits.length === 8)
-      assert.deepEqual(await page.evaluate(() => window.waveCommits), sequence.slice(0,8))
-      // The clock is frozen, so no wave ends and the last two requests wait. The
-      // queue bound (decisions.md #77) then ends every wave and applies them in order.
-      await page.waitForFunction(() => window.waveCommits.length > 8, { timeout: 5000 })
+      await recordCommits()
+      for (const [index, color] of sequence.slice(0, 8).entries()) {
+        await page.evaluate(label => document.querySelector(`[aria-label="${label}"]:not(.wave-overlay *)`).click(), color)
+        await page.waitForFunction(count => window.waveCommits.length === count, {}, index + 1)
+        await settle(page)
+        // Past the buildup, so the next click starts its own wave instead of joining this one.
+        await advance(300)
+      }
+      await page.evaluate(() => { window.waveHeldSnapshots = [...document.querySelectorAll('[data-wave-snapshot]')] })
+      for (const color of sequence.slice(8)) {
+        assert(await clickApplied(color), `overflow: ${color} must apply at once when every wave slot is taken`)
+      }
       await settle(page)
-      await page.waitForFunction(() => !document.querySelector('[data-munari-parked]'))
+      const unchanged = await page.evaluate(() => {
+        const current = [...document.querySelectorAll('[data-wave-snapshot]')]
+        return current.length === window.waveHeldSnapshots.length && current.every(element => window.waveHeldSnapshots.includes(element))
+      })
+      assert(unchanged, 'overflow: a click at the cap must neither start a wave nor end a running one')
       const commits = await page.evaluate(() => window.waveCommits)
-      assert.deepEqual(commits.slice(0, 8), sequence.slice(0, 8))
-      assert.equal(commits.at(-1), sequence.at(-1), 'overflow: the bound must apply the waiting updates in order')
+      assert.deepEqual(commits, sequence, 'overflow: every update must apply once, in click order')
+      await advance(20000)
+      await page.waitForFunction(() => !document.querySelector('[data-munari-parked]'))
       const finalMismatch = await difference(page, await shot(), await native(), clip)
-      assert.equal(finalMismatch.changed, 0, 'overflow: pixels after the bound must match the latest native state')
+      assert.equal(finalMismatch.changed, 0, 'overflow: settled pixels must match the latest native state')
       assert.deepEqual(errors, [])
       return { mode, name, commits, errors, finalMismatch }
+    } else if (name === 'join') {
+      const row = index => `.wave-check-row:nth-of-type(${index + 1}):not(.wave-overlay *)`
+      const toggle = (index, times) => page.evaluate((selector, count) => {
+        for (let i = 0; i < count; i++) document.querySelector(`${selector} input`).click()
+      }, row(index), times)
+      const until = (index, value) => page.waitForFunction((selector, expected) => document.querySelector(selector).dataset.checked === expected, {}, row(index), value)
+      await toggle(1, 1)
+      await until(1, 'true')
+      await settle(page)
+      const oneWave = await snapshotCount()
+      assert(oneWave > 0, 'join: a checklist row must start a wave')
+      await advance(20000)
+      await page.waitForFunction(() => !document.querySelector('[data-wave-snapshot]'))
+      await toggle(0, 3)
+      await until(0, 'true')
+      await settle(page)
+      assert.equal(await snapshotCount(), oneWave, 'join: clicks before the wave launches must share one wave')
+      const applied = await page.evaluate(async selector => {
+        document.querySelector(`${selector} input`).click()
+        const channel = new MessageChannel()
+        await new Promise(resolve => { channel.port1.onmessage = resolve; channel.port2.postMessage(0) })
+        return document.querySelector(selector).dataset.checked === 'false'
+      }, row(0))
+      assert(applied, 'join: a click after the wave commits must apply at once')
+      await settle(page)
+      assert.equal(await snapshotCount(), oneWave, 'join: a click before launch must not start a second wave')
+      await advance(20000)
+      await page.waitForFunction(() => !document.querySelector('[data-munari-parked]'))
+      const finalMismatch = await difference(page, await shot(), await native(), clip)
+      assert.equal(finalMismatch.changed, 0, 'join: settled pixels must match the latest native state')
+      assert.deepEqual(errors, [])
+      return { mode, name, oneWave, errors, finalMismatch }
     } else if (name === 'checklist') {
       await check(0)
       intermediate = await native()
@@ -117,6 +171,8 @@ async function reveal(browser, mode, name) {
     } else {
       await choose('Lagoon')
       intermediate = await native()
+      // Past the buildup, so the second click starts its own wave instead of joining the first.
+      if (name === 'held') await advance(300)
       if (name === 'spaced') {
         await page.evaluate(() => { window.waveClock.now = window.waveClock.base + 1000 })
         await settle(page)
@@ -154,7 +210,7 @@ async function reveal(browser, mode, name) {
   } finally { await page.close() }
 }
 
-const cases = ['held', 'spaced', 'other-control', 'theme-first', 'theme-second', 'checklist', 'overflow']
+const cases = ['held', 'spaced', 'other-control', 'theme-first', 'theme-second', 'checklist', 'join', 'overflow']
 const selectedCases = process.env.WAVE_CASES?.split(',') ?? cases
 for (const name of selectedCases) assert(cases.includes(name), `Unknown wave reveal case: ${name}`)
 

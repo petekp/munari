@@ -50,17 +50,23 @@ references for successive finishes, and checklist pixels for independent rows.
 The outgoing state must be the closest reference by mean squared RGB error. This permits texture
 antialiasing without accepting the wrong finish or checkmarks.
 The hidden-overlay control must expose a different state, and settled output must match native pixels. The cases
-cover repeated and separate controls, both theme/button orders, and more actions
-than the snapshot capacity. Full-viewport screenshots preserve the page geometry;
+cover repeated and separate controls, both theme/button orders, repeated clicks
+before a wave launches, and more actions than the snapshot capacity. Full-viewport screenshots preserve the page geometry;
 scoring selects the player or checklist region afterward. These checks do not measure cadence.
 
 The `interrupt` image case requires both target regions to remain lit and moving.
-`reveal.mjs` asserts the order the scene had before it moved to `/gpu`: outgoing
-state masks draw in click order, oldest on top, and when every bounded slot is
-occupied, later actions wait in order. Each wave is its own `/gpu` Surface with
-`renderOrder={-wave.id}`, so the oldest mask draws on top. At `MAX_WAVES` the scene
-commits a wave whose target is fully revealed, or else the oldest, so a new action
-never waits, and the overflow case fails. The theme-first case fails on native because a click during a page wave lands on the
+`reveal.mjs` asserts the state order. Every update applies once, in click order.
+Outgoing state masks draw in click order, oldest on top: each wave is its own
+`/gpu` Surface with `renderOrder={-wave.id}`. A click on a target whose wave is
+still in its buildup joins that wave, which keeps its origin and palette. When all
+`MAX_WAVES` slots are taken, or `MAX_PAGE_WAVES` for page targets, a click applies
+at once with no wave, and no running wave ends early. Because updates apply in
+click order, a wave's commit also applies earlier updates of waves that have not
+presented yet, so their targets can change a frame before their waves cover them.
+The overflow case launches eight waves on one target, then requires the next two
+clicks to apply within one task, with the same snapshot elements in the page. The
+join case toggles one checklist row three times before its wave launches. It
+requires one wave and a checked row, then a fourth toggle that applies within one task. The theme-first case fails on native because a click during a page wave lands on the
 wave's parked copy instead of the page.
 Colored pulses draw above those masks. Capture preparation is serialized; motion
 continues independently. Snapshots release only after their entire target has
