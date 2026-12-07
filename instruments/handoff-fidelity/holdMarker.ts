@@ -76,6 +76,16 @@ export interface HoldMarkerOptions {
   readonly include: readonly string[]
 }
 
+/**
+ * The page's real time, as performance.timeOrigin + performance.now() reads it
+ * outside a hold change. The marker freezes performance.now on the page's
+ * performance object only, so its prototype's method still reads the clock.
+ */
+export function pageClockNow(): number {
+  const unfrozen: Performance = Object.getPrototypeOf(performance)
+  return performance.timeOrigin + unfrozen.now.call(performance)
+}
+
 export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarkerOptions): HoldMarkerScope {
   if (Object.hasOwn(window, '__handoffHoldMarker')) throw new Error('A hold marker already owns this page')
   const pageInk = window.__handoffPageInk
@@ -287,11 +297,14 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
   }
 
   const changes: HoldChange[] = []
-  let shown = -1
+  // A change is any change in which holders are held, so one Surface lifting
+  // while another lands in the same task is a change with the same count.
+  let shown: ReadonlySet<HTMLElement> | null = null
   const paint = () => {
-    const held = Math.min(count(), 15)
-    if (held === shown) return
-    if (shown !== -1) {
+    const heldNow = holders().filter(isHeld)
+    if (shown && heldNow.length === shown.size && heldNow.every((holder) => shown?.has(holder))) return
+    const held = Math.min(heldNow.length, 15)
+    if (shown) {
       if (freezeFrames > 0) freeze()
       changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded(), afterCaret: afterCaret() })
     } else {
@@ -299,7 +312,7 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
       rounded()
       afterCaret()
     }
-    shown = held
+    shown = new Set(heldNow)
     const sequence = changes.length % 16
     const payload: number[] = []
     for (let i = 0; i < 4; i++) payload.push((held >>> i) & 1)

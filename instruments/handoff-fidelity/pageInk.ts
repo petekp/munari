@@ -3,6 +3,9 @@
 //
 // The law: an element's ink reaches past its border box by its outline
 // (width plus offset) or its farthest outer box-shadow, whichever is larger.
+// A shadow's blur is a Gaussian whose standard deviation is half the blur
+// radius (CSS Backgrounds 3), so its ink reaches three deviations, 1.5 times
+// the radius, as surfaceChrome.ts sizes a capture's outer chrome.
 // While a text field has focus, Chrome gives the caret its own compositor
 // layer and paints the field's focus ring and the content after it into an
 // overlap layer, whose antialiased edges can land one level apart from the
@@ -10,7 +13,8 @@
 // one level only on those boxes (decisions.md #93): the field's ring, and the
 // ink box of every element after the field in tree order inside its nearest
 // stacking context. Content inside a canvas is left out, since Chrome
-// composites a canvas as its own layer.
+// composites a canvas as its own layer, and so is a parked snapDOM host
+// ([data-munari-parked], domTextureSource.ts), which stands far off screen.
 //
 // The fault: the first rule took every later element in the document, which
 // on the fixture covered 167,960 px of a 168,000 px region at DPR 1, so the
@@ -49,7 +53,7 @@ export function installPageInk(): void {
       if (/\binset\b/.test(layer)) continue
       const lengths = layer.replace(/rgba?\([^)]*\)|#[0-9a-f]+|[a-z-]+\([^)]*\)/gi, '').match(/-?[\d.]+px/g)?.map(px) ?? []
       const [x = 0, y = 0, blur = 0, spread = 0] = lengths
-      reach = Math.max(reach, Math.max(Math.abs(x), Math.abs(y)) + blur + Math.max(spread, 0))
+      reach = Math.max(reach, Math.max(Math.abs(x), Math.abs(y)) + 1.5 * blur + Math.max(spread, 0))
     }
     return reach
   }
@@ -93,13 +97,14 @@ export function installPageInk(): void {
     const inHolder = inHolderOf(field)
     const last = lastAfterCaret.get(field)
     if (last?.inHolder && !inHolder) return last.boxes
-    if (field.closest('canvas')) return []
+    const composited = 'canvas, [data-munari-parked]'
+    if (field.closest(composited)) return []
     let context = field.parentElement ?? document.documentElement
     while (context !== document.documentElement && !opensStackingContext(context)) context = context.parentElement ?? document.documentElement
     const boxes = ringAround(field)
     for (const element of context.querySelectorAll('*')) {
       const follows = field.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING
-      if (!follows || field.contains(element) || element.closest('canvas')) continue
+      if (!follows || field.contains(element) || element.closest(composited)) continue
       const rect = element.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) continue
       const reach = inkReach(element)

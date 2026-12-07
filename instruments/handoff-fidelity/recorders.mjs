@@ -17,6 +17,7 @@ import { installScreencastClock } from '../screencastCoverage.ts'
 import { createScreencastRecorder } from '../screencastRecording.ts'
 import { requireChrome } from '../findChrome.mjs'
 import { createFramePump, openBeginFrameTarget } from '../gpu-scroll-sync/scrollRecorders.mjs'
+import { pageClockNow } from './holdMarker.ts'
 
 const FRAME_MS = 1000 / 60
 // Screencast image timestamps ran 80+ ms ahead of their page frames (2026-12-01).
@@ -48,7 +49,7 @@ const screencastRecorder = {
             const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step))
             requestAnimationFrame(step)
           }), framesAfter)
-          const end = await page.evaluate(() => performance.timeOrigin + performance.now())
+          const end = await page.evaluate(pageClockNow)
           return await score(await recorder.stop({ through: end + END_SLACK_MS, timeoutMs: 5000 }))
         } finally {
           await recorder.dispose()
