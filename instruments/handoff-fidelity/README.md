@@ -57,6 +57,15 @@ at each hold change (`holdMarker.ts`, `selectionEdge.ts`), over the rows of
 those boxes. A delta of five there fails. The report counts the excepted
 pixels.
 
+On an image a case names in `scaled`, a pixel may differ by one level when
+the image draws at a size other than its natural size (decisions.md #100).
+Chrome resamples it once for the page and once for the capture, and the two
+land a level apart on some pixels. The gate takes the image's content box
+from the page at each hold change (`pageInk.ts`), only where `object-fit`
+is `cover` or `fill` and the scale in device pixels is not 1. Only the
+gallery names its photographs. A delta of two there fails, and so does a
+delta of one anywhere else. The report counts the excepted pixels.
+
 On snapDOM, the selection step excepts the highlight a snapDOM copy does not
 draw (decisions.md #91). On the highlight's pixels, a lift may show the page
 without the selection, and a landing must show the page with it. Text that
@@ -104,7 +113,11 @@ only during a drag, are not covered.
   reach compiled materials too, and must fail every step a recording runs,
   so they judge a scene case's own steps. Run the last two on the `rounded`
   and `rounded-dark` layouts, or on a scene with rounded corners. `caret-shade` (the scene's fully covered pixels two levels off)
-  must fail the focus step on content painted after the field. `selection-edge`
+  must fail the focus step on content painted after the field. `image-shade`
+  (the same two levels) must fail the gallery's crossings on its scaled
+  photographs. The shades enter where a root-binding material lands its
+  color (`encodedOutput`), so they reach the gallery's own material.
+  `selection-edge`
   (the /gpu lifting copy's selection line boxes one device pixel right;
   html-in-canvas, page to scene) must fail the selection lift beside the
   edge exception. While no rounded recording passes clean on every step, the run

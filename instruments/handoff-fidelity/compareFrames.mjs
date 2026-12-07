@@ -4,8 +4,8 @@
 //
 // The law: pixelJudge.ts decides each pixel. This module builds what it
 // reads. The excluded rectangles come from the case; the ramp, the content
-// after a focused field and the selection's edge columns from the page's
-// measured geometry (cornerRamp.ts, pageInk.ts, selectionEdge.ts), never from
+// after a focused field, the scaled images and the selection's edge columns
+// from the page's measured geometry (cornerRamp.ts, pageInk.ts, selectionEdge.ts), never from
 // where the frames differ. With highlight, the
 // highlight's pixels are those where the page with the selection differs from
 // the page without it (decisions.md #91).
@@ -19,8 +19,8 @@ const ARC_REACH = 0.485
 
 // rampMask, edgeMask and frameJudge are page handles to cornerRampMask,
 // selectionEdgeMask and judgeFrame, so the page runs the same code their tests check.
-export async function compareFrames(page, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, afterCaret, selectedBoxes, edgeMask) {
-  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, arcReach, afterCaret, selectedBoxes, edgeMask, edgeLevels) => {
+export async function compareFrames(page, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, afterCaret, selectedBoxes, edgeMask, scaledBoxes) {
+  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, arcReach, afterCaret, selectedBoxes, edgeMask, edgeLevels, scaledBoxes) => {
     const decode = async (data) => {
       const image = new Image()
       image.src = `data:image/png;base64,${data}`
@@ -56,6 +56,7 @@ export async function compareFrames(page, reference, compared, region, excluded,
     }
     const skip = covering(excluded)
     const caret = covering(afterCaret)
+    const scaled = covering(scaledBoxes)
     const base = before.context.getImageData(area.left, area.top, width, height).data
     const pixelsOf = async (data) => (await decode(data)).context.getImageData(area.left, area.top, width, height).data
     const selectedPixels = highlight ? await pixelsOf(highlight.selected) : null
@@ -69,9 +70,10 @@ export async function compareFrames(page, reference, compared, region, excluded,
     }
     const rampPixels = countWhere((i) => ramp[i] === 1)
     const caretPixels = countWhere((i) => caret[i] === 1)
+    const scaledPixels = countWhere((i) => scaled[i] === 1)
     const edge = edgeMask(selectedBoxes, { left: area.left, top: area.top, width, height }, scaleX, scaleY)
     const edgePixels = countWhere((i) => edge[i] === 1)
-    const judge = (pixels) => frameJudge({ base, pixels, selected: selectedPixels, unselected, landing: Boolean(highlight?.landing), skip, ramp, caret, edge, edgeLevels })
+    const judge = (pixels) => frameJudge({ base, pixels, selected: selectedPixels, unselected, landing: Boolean(highlight?.landing), skip, ramp, caret, edge, scaled, edgeLevels })
     // Reference, compared frame, and the differing pixels in red, side by side.
     const evidenceSheet = (worst) => {
       const sheet = document.createElement('canvas')
@@ -96,9 +98,10 @@ export async function compareFrames(page, reference, compared, region, excluded,
     const highlightPixels = selectedPixels !== null && unselected !== null ? countWhere((i) => !same(selectedPixels, unselected, i)) : 0
     // One compared frame's differing pixels, worst delta and excepted pixels.
     const tally = (pixels) => {
-      const { failing, excepted, rampExcepted, onRamp, caretExcepted, afterField, edgeExcepted, onEdge, ...result } = judge(pixels)
+      const { failing, excepted, rampExcepted, onRamp, caretExcepted, afterField, edgeExcepted, onEdge, scaledExcepted, onScaled, ...result } = judge(pixels)
       if (caretPixels > 0) Object.assign(result, { caretExcepted, afterField })
       if (edgePixels > 0) Object.assign(result, { edgeExcepted, onEdge })
+      if (scaledPixels > 0) Object.assign(result, { scaledExcepted, onScaled })
       if (highlight) result.excepted = excepted
       if (rampPixels > 0) Object.assign(result, { rampExcepted, onRamp })
       return { result, failing }
@@ -118,6 +121,7 @@ export async function compareFrames(page, reference, compared, region, excluded,
     if (rampPixels > 0) comparison.rampPixels = rampPixels
     if (caretPixels > 0) comparison.caretPixels = caretPixels
     if (edgePixels > 0) comparison.edgePixels = edgePixels
+    if (scaledPixels > 0) comparison.scaledPixels = scaledPixels
     return comparison
-  }, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, ARC_REACH, afterCaret, selectedBoxes, edgeMask, SELECTION_EDGE_LEVELS)
+  }, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, ARC_REACH, afterCaret, selectedBoxes, edgeMask, SELECTION_EDGE_LEVELS, scaledBoxes)
 }

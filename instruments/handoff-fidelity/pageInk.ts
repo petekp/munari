@@ -1,5 +1,6 @@
-// Page ink — how far an element paints past its border box, and the boxes
-// Chrome's caret overlap layer can cover beside a focused text field.
+// Page ink — how far an element paints past its border box, the boxes
+// Chrome's caret overlap layer can cover beside a focused text field, and the
+// boxes of images drawn at a size other than their natural size.
 //
 // The law: an element's ink reaches past its border box by its outline
 // (width plus offset) or its farthest outer box-shadow, whichever is larger.
@@ -22,6 +23,14 @@
 // Chrome's layer tree put the overlap layer inside the fixture form's own
 // stacking context, which the canvas and the line below the Surface are not in.
 //
+// Chrome resamples an image it draws at a size other than its natural size
+// once on the page and again in a capture, and the two results differ by one
+// level on some pixels. gate:handoff-fidelity accepts that one level on the
+// images a case names (decisions.md #100). An image counts only where
+// object-fit is cover or fill and its scale in device pixels is not 1, so an
+// image drawn at its natural size gets no exception. The box
+// is the content box's bounding rectangle, so a rotated image's is too wide.
+//
 // Ownership: this module measures. holdMarker.ts records the boxes at each
 // hold change and decides whether the field is in a holder; compareFrames.mjs
 // applies the exception. installPageInk runs in the page: it is serialized
@@ -35,6 +44,10 @@ export interface PageInk {
   readonly inkReach: (element: Element) => number
   /** The boxes the caret's overlap layer can cover; a field moved out of its holder keeps the boxes it had there. */
   readonly afterCaret: (inHolderOf: (field: Element) => boolean) => HoldRect[]
+  /** Each outer box-shadow layer's x, y, blur and spread, in CSS px. */
+  readonly shadowLayers: (shadow: string) => (readonly [number, number, number, number])[]
+  /** The content boxes of the images the selectors match that draw at a size other than their natural size; an image moved out of its holder keeps the box it had there. */
+  readonly scaled: (selectors: readonly string[], inHolderOf: (image: Element) => boolean) => HoldRect[]
 }
 
 declare global {
@@ -46,17 +59,13 @@ declare global {
 export function installPageInk(): void {
   if (Object.hasOwn(window, '__handoffPageInk')) return
   const px = (value: string) => Number.parseFloat(value) || 0
-  const shadowReach = (shadow: string) => {
-    if (shadow === 'none') return 0
-    let reach = 0
-    for (const layer of shadow.split(/,(?![^(]*\))/)) {
-      if (/\binset\b/.test(layer)) continue
-      const lengths = layer.replace(/rgba?\([^)]*\)|#[0-9a-f]+|[a-z-]+\([^)]*\)/gi, '').match(/-?[\d.]+px/g)?.map(px) ?? []
-      const [x = 0, y = 0, blur = 0, spread = 0] = lengths
-      reach = Math.max(reach, Math.max(Math.abs(x), Math.abs(y)) + 1.5 * blur + Math.max(spread, 0))
-    }
-    return reach
-  }
+  const shadowLayers = (shadow: string) => (shadow === 'none' ? [] : shadow.split(/,(?![^(]*\))/)).flatMap((layer) => {
+    if (/\binset\b/.test(layer)) return []
+    const [x = 0, y = 0, blur = 0, spread = 0] = layer.replace(/rgba?\([^)]*\)|#[0-9a-f]+|[a-z-]+\([^)]*\)/gi, '').match(/-?[\d.]+px/g)?.map(px) ?? []
+    return [[x, y, blur, spread] as const]
+  })
+  const shadowReach = (shadow: string) =>
+    Math.max(0, ...shadowLayers(shadow).map(([x, y, blur, spread]) => Math.max(Math.abs(x), Math.abs(y)) + 1.5 * blur + Math.max(spread, 0)))
   const inkReach = (element: Element) => {
     const style = getComputedStyle(element)
     const outline = style.outlineStyle === 'none' ? 0 : Math.max(px(style.outlineWidth) + px(style.outlineOffset), 0)
@@ -113,6 +122,29 @@ export function installPageInk(): void {
     lastAfterCaret.set(field, { inHolder, boxes })
     return boxes
   }
-  const ink: PageInk = { px, inkReach, afterCaret }
+  // Layout rounding, well under one device pixel across a 1280 px image.
+  const SCALE_PRECISION = 1e-4
+  const lastScaled = new WeakMap<Element, HoldRect | null>()
+  const scaledBox = (image: Element): HoldRect | null => {
+    if (!(image instanceof HTMLImageElement) || image.naturalWidth === 0 || image.naturalHeight === 0) return null
+    const style = getComputedStyle(image)
+    const rect = image.getBoundingClientRect()
+    const box = {
+      left: rect.left + px(style.borderLeftWidth) + px(style.paddingLeft),
+      top: rect.top + px(style.borderTopWidth) + px(style.paddingTop),
+      right: rect.right - px(style.borderRightWidth) - px(style.paddingRight),
+      bottom: rect.bottom - px(style.borderBottomWidth) - px(style.paddingBottom),
+    }
+    const scales = [(box.right - box.left) / image.naturalWidth, (box.bottom - box.top) / image.naturalHeight]
+    const drawn = style.objectFit === 'cover' ? Math.max(...scales) : style.objectFit === 'fill' ? Math.min(...scales) : Number.POSITIVE_INFINITY
+    return Number.isFinite(drawn) && Math.abs(drawn * devicePixelRatio - 1) > SCALE_PRECISION ? box : null
+  }
+  const scaled = (selectors: readonly string[], inHolderOf: (image: Element) => boolean): HoldRect[] =>
+    selectors.flatMap((selector) => [...document.querySelectorAll(selector)]).flatMap((image) => {
+      if (inHolderOf(image)) lastScaled.set(image, scaledBox(image))
+      const box = lastScaled.get(image)
+      return box ? [box] : []
+    })
+  const ink: PageInk = { px, inkReach, afterCaret, shadowLayers, scaled }
   Object.defineProperty(window, '__handoffPageInk', { value: ink, configurable: true })
 }

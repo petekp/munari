@@ -37,7 +37,8 @@
 // handoff shows as the content below it moving.
 //
 // While a text field has focus, each change also records the boxes Chrome's
-// caret overlap layer can cover (pageInk.ts, decisions.md #93).
+// caret overlap layer can cover, and always the boxes of scaled images a case
+// names (pageInk.ts, #93, #100).
 //
 // installHoldMarker runs in the page: it is serialized and reads no module
 // scope. The ink measurements it shares with the caret boxes come from the
@@ -55,6 +56,7 @@ export interface HoldChange {
   readonly rounded: readonly RoundedBox[]
   readonly afterCaret: readonly HoldRect[]
   readonly selected: readonly HoldRect[]
+  readonly scaled: readonly HoldRect[]
 }
 
 export interface HoldMarkerScope {
@@ -80,6 +82,8 @@ export interface HoldMarkerOptions {
   readonly exclude: readonly string[]
   /** Selectors for page content outside the Surface that a handoff must not move. */
   readonly include: readonly string[]
+  /** Selectors for images that may draw one level off where scaled (decisions.md #100). */
+  readonly scaled?: readonly string[]
 }
 
 /**
@@ -92,11 +96,11 @@ export function pageClockNow(): number {
   return performance.timeOrigin + unfrozen.now.call(performance)
 }
 
-export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarkerOptions): HoldMarkerScope {
+export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] }: HoldMarkerOptions): HoldMarkerScope {
   if (Object.hasOwn(window, '__handoffHoldMarker')) throw new Error('A hold marker already owns this page')
   const pageInk = window.__handoffPageInk
   if (!pageInk) throw new Error('installPageInk must run in the page before the hold marker')
-  const { px, inkReach } = pageInk
+  const { px, inkReach, shadowLayers } = pageInk
   const cell = 4
   const left = 2
   const top = 18
@@ -223,12 +227,8 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     return [grown(box, radii, offset), grown(box, radii, offset + width)]
   }
   const shadowEdges = (style: CSSStyleDeclaration, box: HoldRect, radii: Radii): RoundedBox[] =>
-    (style.boxShadow === 'none' ? [] : style.boxShadow.split(/,(?![^(]*\))/)).flatMap((layer) => {
-      if (/\binset\b/.test(layer)) return []
-      const [x = 0, y = 0, blur = 0, spread = 0] = layer.replace(/rgba?\([^)]*\)|#[0-9a-f]+|[a-z-]+\([^)]*\)/gi, '').match(/-?[\d.]+px/g)?.map(px) ?? []
-      if (blur > 0) return []
-      return [grown({ left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y }, radii, spread)]
-    })
+    shadowLayers(style.boxShadow).flatMap(([x, y, blur, spread]) =>
+      blur > 0 ? [] : [grown({ left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y }, radii, spread)])
   const elementEdges = (element: Element): RoundedBox[] => {
     const rect = element.getBoundingClientRect()
     if (rect.width === 0 && rect.height === 0) return []
@@ -238,8 +238,6 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
     return [grown(box, radii, 0), ...innerBorderEdge(style, box, radii), ...outlineEdges(style, box, radii), ...shadowEdges(style, box, radii)]
   }
-  // A holder whose content the library moved out, or removed from layout,
-  // keeps the edges it last painted.
   // Content the scene took is the same retained nodes, standing elsewhere;
   // it is measured there and moved back by where it stood in its holder.
   const lastContent = new WeakMap<HTMLElement, { children: Element[]; dx: number; dy: number }>()
@@ -297,6 +295,7 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
   const isInHolder = (field: Element) => holders().some((holder) => holder.contains(field))
   const afterCaret = () => pageInk.afterCaret(isInHolder)
   const onFocus = () => void afterCaret()
+  const scaledBoxes = () => pageInk.scaled(scaled, isInHolder)
 
   // The gate's own strips change at every handoff by design.
   const ownStrips = ['[data-screencast-clock]', '[data-handoff-hold-marker]']
@@ -336,12 +335,13 @@ export function installHoldMarker({ freezeFrames, exclude, include }: HoldMarker
     const held = Math.min(heldNow.length, 15)
     if (shown) {
       if (freezeFrames > 0) freeze()
-      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded(), afterCaret: afterCaret(), selected: selected() })
+      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded(), afterCaret: afterCaret(), selected: selected(), scaled: scaledBoxes() })
     } else {
       region()
       rounded()
       afterCaret()
       selected()
+      scaledBoxes()
     }
     shown = new Set(heldNow)
     const sequence = changes.length % 16

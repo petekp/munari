@@ -31,6 +31,10 @@
 // focused field (decisions.md #93): it moves the fully covered pixels two
 // levels, and must fail there. interior-shade, at one level, must fail
 // the focus step outside that content.
+// image-shade bounds the one shade accepted on a scaled image (decisions.md
+// #100): it moves the fully covered pixels two levels, and must fail the
+// gallery's crossings on the photograph. interior-shade, at one level, must
+// fail them off it.
 // selection-edge stands beside the levels accepted on a selected line's
 // first and last device column (decisions.md #98): the /gpu lifting copy
 // draws its selection's line boxes one device pixel right of native, and the
@@ -90,6 +94,14 @@ export const faults = {
     acts: 'caret',
     about: 'the scene copy draws its fully covered pixels two levels off, past the shade accepted after a focused field',
   },
+  'image-shade': {
+    entries: ['root'],
+    engines: ['native', 'snapdom'],
+    steps: ['cross'],
+    directions: ['page-to-scene', 'scene-to-page'],
+    acts: 'scaled',
+    about: 'the scene copy draws its fully covered pixels two levels off, past the shade accepted on a scaled image',
+  },
   'selection-edge': {
     entries: ['gpu'],
     engines: ['native'],
@@ -107,7 +119,7 @@ export const faults = {
 }
 
 // The levels each shade fault takes off the scene's encoded color.
-const shadeOf = { 'corner-shade': 2, 'interior-shade': 1, 'caret-shade': 2 }
+const shadeOf = { 'corner-shade': 2, 'interior-shade': 1, 'caret-shade': 2, 'image-shade': 2 }
 
 // WGSL that moves each channel of `masked`, a premultiplied color, a shade
 // fault's levels toward the middle of its range: darker at or above half its
@@ -175,16 +187,19 @@ export const sourcePatches = [
     }],
   },
   {
+    // Every root-binding material that lands its color through encodedOutput,
+    // the default, the finishes and a custom node material such as the
+    // gallery's refraction, takes the shade here.
     probe: 'handoff-fidelity',
-    file: 'packages/react/src/primitives/surface/surfaceMeshMaterial.ts',
+    file: 'packages/react/src/lib/surfaceOutput.ts',
     served: true,
     edits: [{
-      marker: 'import { Discard, Fn, diffuseColor, float, mix, positionLocal, step, texture as textureNode, uniform, uv, vec2, vec3 } from "three/tsl";',
-      replacement: 'import { Discard, Fn, diffuseColor, float, mix, positionLocal, step, texture as textureNode, uniform, uv, vec2, vec3, vec4 } from "three/tsl";',
+      marker: 'import { sRGBTransferEOTF, sRGBTransferOETF, vec4 } from "three/tsl";',
+      replacement: 'import { float, sRGBTransferEOTF, sRGBTransferOETF, step, vec3, vec4 } from "three/tsl";',
       when: context => context.fault in shadeOf,
     }, {
-      marker: 'created.outputNode = encodedOutput(covered);',
-      replacementFor: context => `created.outputNode = encodedOutput(vec4(covered.rgb.sub(step(vec3(covered.a.mul(0.5)), covered.rgb).mul(2).sub(1).mul(${context.fault === 'corner-shade' ? 'covered.a.greaterThan(0).and(covered.a.lessThan(1))' : 'covered.a.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0)))), covered.a));`,
+      marker: 'const alpha = encoded.a;',
+      replacementFor: context => `encoded = vec4(encoded.rgb.sub(step(vec3(encoded.a.mul(0.5)), encoded.rgb).mul(2).sub(1).mul(${context.fault === 'corner-shade' ? 'encoded.a.greaterThan(0).and(encoded.a.lessThan(1))' : 'encoded.a.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0)))), encoded.a); const alpha = encoded.a;`,
       when: context => context.fault in shadeOf,
     }],
   },

@@ -169,7 +169,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
       })
     }
     await page.evaluate(installPageInk)
-    const marker = await page.evaluateHandle(installHoldMarker, { freezeFrames: FREEZE_FRAMES, exclude: kase.exclude, include: kase.include ?? [] })
+    const marker = await page.evaluateHandle(installHoldMarker, { freezeFrames: FREEZE_FRAMES, exclude: kase.exclude, include: kase.include ?? [], scaled: kase.scaled ?? [] })
     const rampMask = await page.evaluateHandle(`(${cornerRampMask})`)
     const edgeMask = await page.evaluateHandle(`(${selectionEdgeMask})`)
     const frameJudge = await page.evaluateHandle(`(${judgeFrame})`)
@@ -220,7 +220,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
           const selected = landed.flatMap((change) => change.selected)
           const compared = await compareFrames(page, capture.frames[handoff.reference].data,
             handoff.compared.map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight,
-            rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret), selected, edgeMask)
+            rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret), selected, edgeMask, landed.flatMap((change) => change.scaled))
           handoffs.push({ label, direction: handoff.direction, held: landed.at(-1).held, rounded, selected, ...compared })
         }
         return handoffs
@@ -292,7 +292,8 @@ function report(row) {
     const ramp = handoff.rampPixels ? `; ${worst.rampExcepted} of ${handoff.rampPixels} corner ramp px excepted at delta 1, ${worst.onRamp} differing px on the ramp` : ''
     const edge = handoff.edgePixels ? `; ${worst.edgeExcepted} of ${handoff.edgePixels} selection edge px excepted at delta ${SELECTION_EDGE_LEVELS} or less, ${worst.onEdge} differing px there` : ''
     const caret = handoff.caretPixels ? `; ${worst.caretExcepted} of ${handoff.caretPixels} px after the focused field excepted at delta 1, ${worst.afterField} differing px there` : ''
-    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${ramp}${caret}${edge}`)
+    const scaled = handoff.scaledPixels ? `; ${worst.scaledExcepted} of ${handoff.scaledPixels} scaled image px excepted at delta 1, ${worst.onScaled} differing px there` : ''
+    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${ramp}${caret}${edge}${scaled}`)
     if (handoff.evidence) {
       // Numbered, because a case can repeat a step and its label.
       const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)

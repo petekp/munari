@@ -12,7 +12,7 @@ const mask = (...bits: readonly number[]) => Uint8Array.from(bits)
 
 function frame(input: Partial<FrameInput> & Pick<FrameInput, 'base' | 'pixels'>): FrameInput {
   const count = input.base.length / 4
-  return { selected: null, unselected: null, landing: false, skip: none(count), ramp: none(count), caret: none(count), edge: none(count), edgeLevels: 4, ...input }
+  return { selected: null, unselected: null, landing: false, skip: none(count), ramp: none(count), caret: none(count), edge: none(count), scaled: none(count), edgeLevels: 4, ...input }
 }
 
 describe('judgeFrame', () => {
@@ -49,6 +49,15 @@ describe('judgeFrame', () => {
       edge: mask(1, 1, 0),
     }))
     expect([tally.edgeExcepted, tally.pixels, tally.onEdge, tally.interior, [...tally.failing]]).toEqual([1, 2, 1, 1, [0, 1, 1]])
+  })
+
+  it('excepts one shade on a scaled image and counts two levels there or one level off it', () => {
+    const tally = judgeFrame(frame({
+      base: rgba(INK, INK, INK),
+      pixels: rgba(shade(INK), shade(shade(INK)), shade(INK)),
+      scaled: mask(1, 1, 0),
+    }))
+    expect([tally.scaledExcepted, tally.pixels, tally.onScaled, tally.interior, [...tally.failing]]).toEqual([1, 2, 1, 1, [0, 1, 1]])
   })
 
   it('excepts a lift that shows the page without the selection over a reference that shows it', () => {

@@ -148,8 +148,10 @@ export function fixtureCases() {
 // equal the last frame of the one before, and the frames after it are the
 // motion the scene intends. `motion: true` marks those scenes. `exclude`
 // names page controls over the Surface that a handoff changes on purpose,
-// such as a crossing's own button turning enabled. `media` emulates CSS
-// media features from before the page loads.
+// such as a crossing's own button turning enabled. `scaled` names images
+// that may draw one level off where they draw at a size other than their
+// natural size.
+// `media` emulates CSS media features from before the page loads.
 
 const QUIET_FRAMES = 150
 // Enough for the hover to paint and a capture of it to land.
@@ -235,7 +237,10 @@ const labScenes = [
   // The scene stills both and keeps its minimize flight under reduced motion.
   { scene: 'genie', entry: 'root', motion: true, media: [{ name: 'prefers-reduced-motion', value: 'reduce' }], ready: '.gen-lamp[data-role="minimize"]', steps: [{ name: 'minimize', control: { selector: '.gen-lamp[data-role="minimize"]' }, toScene: pressing('.gen-lamp[data-role="minimize"]'), toPage: pressing('.gen-tile[data-win][data-filled]') }] },
   { scene: 'refraction', entry: 'gpu', motion: true, exclude: ['.refraction-scrub', 'button.refraction-cross', '.refraction-readout'], ready: 'button.refraction-cross', steps: [toggle('cross', 'button.refraction-cross', 'cross', 'return')] },
-  { scene: 'gallery', entry: 'root', motion: true, exclude: ['.gallery-hud'], ready: 'button.gallery-cross', steps: [toggle('cross', 'button.gallery-cross', 'cross', 'cross')] },
+  // A card's 1280 by 720 photograph covers a 432 by 513 CSS px box, a scale of
+  // 0.71 at DPR 1 and 1.43 at DPR 2. Chrome's page and capture resamplings of
+  // it differ by one level on 6 to 64 px per handoff (decisions.md #100).
+  { scene: 'gallery', entry: 'root', motion: true, exclude: ['.gallery-hud'], scaled: ['.gallery-figure img'], ready: 'button.gallery-cross', steps: [toggle('cross', 'button.gallery-cross', 'cross', 'cross')] },
   // These hand back by themselves when their motion ends, inside the press's quiet wait.
   { scene: 'candidates', entry: 'root', motion: true, ready: '.cand-btn', steps: [{ name: 'ripple', control: { selector: '.cand-btn', text: 'Save changes' }, toScene: pressing('.cand-btn', 'Save changes'), toPage: null }] },
   { scene: 'candidates', query: { candidate: 'dissolve' }, entry: 'root', motion: true, ready: '.cand-slot__hit', steps: [{ name: 'dissolve', control: { selector: '.cand-slot__hit' }, toScene: pressing('.cand-slot__hit'), toPage: null }] },
@@ -263,6 +268,7 @@ export function sceneCases() {
     window: spec.motion ? 1 : undefined,
     exclude: spec.exclude ?? [],
     media: spec.media,
+    scaled: spec.scaled,
     steps: spec.steps,
   }))
 }

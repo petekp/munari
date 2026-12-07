@@ -10,7 +10,8 @@
 // without the fault fails with it too, so its failure under the fault proves
 // nothing. A fault that acts on the corner ramp (`acts`) is caught only by
 // failing pixels on the ramp, in the worst frame, and one that acts after a
-// focused field only by failing pixels on the content painted after it. One
+// focused field only by failing pixels on the content painted after it, and
+// one that acts on a scaled image only by failing pixels on that image. One
 // that acts off the ramp is caught by failing pixels off the ramp and off the
 // content after a focused field, including outside the Surface, so only the
 // clean pass of the same handoff rules out an unrelated cause.
@@ -25,8 +26,8 @@ export interface FaultDefinition {
   /** The steps whose handoffs must fail under the fault, or every step a recording runs. */
   readonly steps: readonly string[] | 'every'
   readonly directions: readonly string[]
-  /** Where the fault changes pixels: on the corner ramp, off it, or on content painted after a focused field. */
-  readonly acts?: 'ramp' | 'interior' | 'caret'
+  /** Where the fault changes pixels: on the corner ramp, off it, on content painted after a focused field, or on a scaled image. */
+  readonly acts?: 'ramp' | 'interior' | 'caret' | 'scaled'
 }
 
 export interface FaultVerdict {
@@ -49,6 +50,7 @@ function failsWhereFaultActs(handoff: ReportHandoff, acts: FaultDefinition['acts
   if (acts === 'ramp') return onRamp > 0
   if (acts === 'interior') return handoff.worst.interior > 0
   if (acts === 'caret') return (handoff.worst.afterField ?? 0) > 0
+  if (acts === 'scaled') return (handoff.worst.onScaled ?? 0) > 0
   return true
 }
 
