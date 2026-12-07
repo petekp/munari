@@ -88,9 +88,18 @@ export const plantBeacon = () => {
   const style = document.createElement('style')
   style.textContent = '@keyframes gate-beacon { from { background: #000 } to { background: #fff } }'
   const beacon = document.createElement('div')
+  style.dataset.gateBeacon = ''
+  beacon.dataset.gateBeacon = ''
   beacon.style.cssText = 'position:absolute;left:0;top:0;width:60px;height:40px;animation:gate-beacon 1s linear infinite'
   doc.style.position = 'relative'
   doc.append(style, beacon)
+}
+
+// The beacon keeps animating in the arriving document, which the later clauses sample.
+export const removeBeacon = () => {
+  const planted = document.querySelectorAll('[data-gate-beacon]')
+  if (planted.length !== 2) throw new Error(`found ${planted.length} beacon elements, not 2`)
+  for (const node of planted) node.remove()
 }
 
 // Counts the paints each capture canvas takes, installed before the page's

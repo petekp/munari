@@ -47,7 +47,7 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
 import { readPageSlots } from '../gpuPage.mjs'
-import { arrivingPaints, carets, clockRegion, documents, holderBox, installPaintLedger, plantBeacon, reduceInPage } from './pageReaders.mjs'
+import { arrivingPaints, carets, clockRegion, documents, holderBox, installPaintLedger, plantBeacon, reduceInPage, removeBeacon } from './pageReaders.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
@@ -300,6 +300,7 @@ try {
     arrivingDelta >= MIN_PAINTS,
     `and the arriving capture source paints on nearly every frame (${arrivingDelta} paints in ${LEDGER_WINDOW_MS} ms, at least ${MIN_PAINTS} needed)`,
   )
+  await page.evaluate(removeBeacon)
 
   // ── the crossing lands back in the compositor's hold ──────────────────
   // The defect this pins, from Pete's report on 2026-08-22: the scene lifted
