@@ -132,7 +132,7 @@ describe('dynamicTextures', () => {
     stub.renderer.dispose()
   })
 
-  it('switches cleanly to an explicit compatible poster fallback, handles spread wrappers, and warns once per failing source', async () => {
+  it('switches cleanly to an explicit compatible poster fallback, reads the primary 2D view only for a primary draw, handles spread wrappers, and warns once per failing source', async () => {
     let shouldFail = false
     const stub = stubRenderer({
       shouldThrowImport: () => {
@@ -150,10 +150,11 @@ describe('dynamicTextures', () => {
     const fallbackDriver = createDynamicManifestDriver(fallbackManifest, [
       { textureBinding: 3, samplerBinding: 4, getView: () => posterView },
     ])
+    let primaryViewReads = 0
     const driver = createDynamicManifestDriver(
       primaryManifest,
       [
-        { textureBinding: 3, samplerBinding: 4, getView: () => posterView },
+        { textureBinding: 3, samplerBinding: 4, getView: () => { primaryViewReads++; return posterView } },
         { kind: 'external-texture', textureBinding: 5, getSource: () => currentVideo },
       ],
       { fallback: fallbackDriver },
@@ -177,6 +178,7 @@ describe('dynamicTextures', () => {
     expect(fallbackPipe?.label).toContain('glass-poster-only')
     expect(wrapped.extraBindGroups?.().length).toBe(1)
     expect(stub.importedExternal.length).toBe(0)
+    expect(primaryViewReads).toBe(0)
 
     // Ready video switches back to primary pipeline synchronously (e.g. settleGpuFrames loop).
     currentVideo = makeVideoDouble(3, 1280, 720)
@@ -184,6 +186,7 @@ describe('dynamicTextures', () => {
     expect(readyPipe?.label).toContain('glass-ext')
     expect(wrapped.extraBindGroups?.().length).toBe(1)
     expect(stub.importedExternal.length).toBe(1)
+    expect(primaryViewReads).toBe(1)
 
     // Throwing import warns once per (source, error.name) in dev and falls back cleanly across repeated draws.
     shouldFail = true
@@ -307,7 +310,9 @@ describe('dynamicTextures', () => {
     // Even with a ready HTMLVideoElement, a device lacking importExternalTexture skips cleanly rather than binding 2D.
     const noImportStub = stubRenderer({ omitImportExternalTexture: true })
     const readyVideo = makeVideoDouble(2, 640, 360)
+    let skippedViewReads = 0
     const skipDriver = createDynamicManifestDriver(makeTestManifest('skip-unavailable'), [
+      { textureBinding: 3, samplerBinding: 4, getView: () => { skippedViewReads++; return null } },
       { kind: 'external-texture', textureBinding: 5, getSource: () => readyVideo },
     ])
     const skipMat = skipDriver.factory.create(noImportStub.renderer)
@@ -315,6 +320,7 @@ describe('dynamicTextures', () => {
     expect(skipMat.pipelineFor(true)).toBeNull()
     expect(skipMat.extraBindGroups?.()).toEqual([])
     expect(noImportStub.bindGroups.length).toBe(0)
+    expect(skippedViewReads).toBe(0)
     expect(importExternalVideoTexture(noImportStub.renderer.device, readyVideo)).toBeNull()
     expect(importExternalVideoTexture(stub.renderer.device, makeVideoDouble(1, 640, 360))).toBeNull()
     skipMat.dispose()

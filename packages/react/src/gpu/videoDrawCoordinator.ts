@@ -91,9 +91,14 @@ export function createVideoDrawCoordinator(params: {
     })
   }
 
+  // Video slots resolve first: a 2D slot's `getView` claims the draw samples
+  // its texture (`decisions.md #95`), so it runs only once the primary draw is chosen.
+  const isVideoSlot = (s: DynamicTextureSlot) => isExternalTextureSlot(s) || s.kind === 'video-copy'
+  const resolveOrder = [...slots.keys()].sort((a, b) => Number(isVideoSlot(slots[b]!)) - Number(isVideoSlot(slots[a]!)))
+
   const resolveVideoDraw = (): VideoDrawState => {
     let changed = false
-    for (let i = 0; i < slots.length; i++) {
+    for (const i of resolveOrder) {
       const s = slots[i]!
       let resource: GPUTextureView | GPUExternalTexture
       if (isExternalTextureSlot(s)) {
