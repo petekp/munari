@@ -36,6 +36,7 @@
 //                                here and passed in the clean report
 //   HANDOFF_FIDELITY_CLEAN=<file> the report.json of a run without the fault;
 //                                required with HANDOFF_FIDELITY_FAULT
+//   HANDOFF_FIDELITY_CPU_THROTTLE=<rate> slow the page's main thread (macOS only)
 //   HANDOFF_FIDELITY_OUT=<dir>   where the report and the failing frames go
 //   HANDOFF_FIDELITY_PREVIOUS=<file> the report.json to list regressions
 //                                against; by default this checkout's baseline,

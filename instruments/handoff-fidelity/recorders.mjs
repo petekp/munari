@@ -33,6 +33,8 @@ const screencastRecorder = {
   },
   async openPage(browser) {
     const page = await browser.newPage()
+    const throttle = Number(process.env.HANDOFF_FIDELITY_CPU_THROTTLE ?? 1)
+    if (throttle > 1) await (await page.createCDPSession()).send('Emulation.setCPUThrottlingRate', { rate: throttle })
     return {
       page,
       async record(drive, framesAfter, score) {

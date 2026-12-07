@@ -69,6 +69,11 @@ only during a drag, are not covered.
   matches, such as `'^fixture/root/whole native dpr1'`.
 - `HANDOFF_FIDELITY_SHARD=<k>/<n>` runs every nth recording, starting at the
   kth, so n parallel jobs run each recording once.
+- `HANDOFF_FIDELITY_CPU_THROTTLE=<rate>` slows the page's main thread by that
+  factor (CDP `Emulation.setCPUThrottlingRate`), on the macOS screencast
+  recorder only. Work that lands a frame late on a loaded machine lands late
+  every time: at 6, a ride left standing for a store it no longer matched
+  failed 10 of 16 root `offset-half` lifts at scale 2 (2026-12-06).
 - `HANDOFF_FIDELITY_OUT=<folder>` sets where `report.json` and the frames go.
   Each failing handoff saves one image: the reference frame, the worst
   frame, and the differing pixels in red.
