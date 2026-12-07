@@ -86,7 +86,7 @@ import {
   vec4,
 } from 'three/tsl'
 
-import { encodedOutput, premultipliedOutput } from '../../lib/surfaceOutput'
+import { encodeSurfaceColor, encodedOutput } from '../../lib/surfaceOutput'
 import { applyCornerMask } from '../../lib/surfaceRadius'
 import { chunkCode, type FinishLayerCode } from './finishLayerCode'
 import { FinishPhysicalMaterial } from './finishLightingModel'
@@ -319,9 +319,9 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     material.colorNode = vec4(albedo, 1)
     material.emissiveNode = keyEmission.add(albedo.mul(uniforms.emission))
     material.outputNode = Fn(() => {
-      const covered = applyCornerMask(withGlass(rollOff(output.rgb), output.a, glass, uncovered), cornerMask)
+      const covered = applyCornerMask(encodeSurfaceColor(withGlass(rollOff(output.rgb), output.a, glass, uncovered)), cornerMask)
       Discard(covered.a.lessThan(DISCARD_ALPHA))
-      return premultipliedOutput(covered)
+      return encodedOutput(covered)
     })()
     return material
   }
