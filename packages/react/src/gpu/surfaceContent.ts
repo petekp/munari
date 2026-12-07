@@ -3,7 +3,8 @@
 
 import { captureEngine, crossingRequest, type CrossingState } from '@munari/core'
 import { snapshotSubtreeKind } from '../primitives/domSnapshot'
-import { resolveInitialScale } from './surfaceDom'
+import { resolveSurfaceScale } from './surfaceDom'
+import { readSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import type { SurfaceHoldState } from './surfaceResources'
 import type { SurfaceStatusCode } from './surfaceStatus'
 
@@ -78,7 +79,7 @@ export function exclusiveContentRefusal(
     state.video?.cancel()
     return videoRefusal
   }
-  if (state.video) return state.video.refusal(pageHeld, pageHeld ? resolveInitialScale(props.resolution, props.size) : 1)
+  if (state.video) return state.video.refusal(pageHeld, pageHeld ? resolveSurfaceScale(props.resolution, props.size, readSurfaceDevicePixelRatio()) : 1)
   if (kind === 'plain') return null
   return state.videoLoadFailed ? 'video-preparation-unavailable' : 'preparing'
 }

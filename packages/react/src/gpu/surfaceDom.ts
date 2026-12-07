@@ -13,10 +13,8 @@ import {
   captureEngine,
   chromeEquals,
   clampScale,
-  clampTiers,
   maxTier,
   measureSurfaceChrome,
-  seedTier,
   type CrossingPhase,
   type DomTextureSource,
   type PixelGridSnap,
@@ -139,6 +137,10 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   /** Moves this Surface's retained DOM node into the layout element holding `target.ref`. */
   readonly target?: PageTarget
   readonly size?: readonly [number, number]
+  /**
+   * Capture density, in texels per CSS px. `'auto'` (default) is the device scale, followed across zoom and display changes;
+   * `'max'` is the highest tier the texture limit allows; a number pins it.
+   */
   readonly resolution?: 'auto' | 'max' | number
   /**
    * Capture update policy:
@@ -190,11 +192,10 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
 
 // ── helpers ───────────────────────────────────────────────────────────────
 
-export function resolveInitialScale(resolution: 'auto' | 'max' | number, size: readonly [number, number]): number {
-  const ladder = clampTiers(DEFAULT_TIERS, size[0], size[1])
+/** The capture density a `resolution` asks for: `'auto'` is the exact device scale, as in the root binding (decisions.md #44). */
+export function resolveSurfaceScale(resolution: 'auto' | 'max' | number, size: readonly [number, number], devicePixelRatio: number): number {
   if (resolution === 'max') return maxTier(DEFAULT_TIERS, size[0], size[1])
-  if (resolution === 'auto') return seedTier(ladder, window.devicePixelRatio || 1)
-  return clampScale(resolution, size[0], size[1])
+  return clampScale(resolution === 'auto' ? devicePixelRatio : resolution, size[0], size[1])
 }
 
 export function updatePageVisibility(pageEl: HTMLElement | null, hidePage: boolean): void {

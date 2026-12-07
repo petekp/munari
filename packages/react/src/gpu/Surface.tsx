@@ -9,12 +9,13 @@ import { useRevealMember } from './surfaceRevealContext'
 import { renderSurfacePortal } from './surfacePortal'
 import { usePageTargetAttachment } from '../primitives/pageTarget'
 import { observeElementSize } from '../primitives/surface/untransformedBox'
+import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals } from './host'
 import { captureAvailable } from '@munari/core'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
-  observeSurfaceMutations, resolveBleed, resolveInitialScale,
+  observeSurfaceMutations, resolveBleed, resolveSurfaceScale,
   useCaptureRoot, useIsoLayoutEffect as useIsoEffect, useSurfaceResidency,
   type SurfaceProps,
 } from './surfaceDom'
@@ -136,6 +137,7 @@ export function Surface<TUniforms = Record<string, never>>({
 
   const [sizeW, sizeH] = effectiveSize
   const [segX, segY] = segments
+  const devicePixelRatio = useSurfaceDevicePixelRatio()
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
     if (!engine) return
@@ -145,12 +147,12 @@ export function Surface<TUniforms = Record<string, never>>({
   useIsoEffect(() => {
     const src = surface.source
     if (!src) return
-    const nextScale = resolveInitialScale(resolution, [sizeW, sizeH])
+    const nextScale = resolveSurfaceScale(resolution, [sizeW, sizeH], devicePixelRatio)
     if (src.scale() !== nextScale) {
       src.setScale(nextScale)
       host.invalidate()
     }
-  }, [surface, host, resolution, sizeW, sizeH])
+  }, [surface, host, resolution, sizeW, sizeH, devicePixelRatio])
 
   useIsoEffect(() => {
     const src = surface.source

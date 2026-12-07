@@ -19,10 +19,11 @@ import {
   type CrossingState, type DomTextureSource, type SurfaceIdentity, type SurfaceReadiness,
 } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
+import { readSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { hostInternals, type GpuHost, type HostInternal, type RegisteredSurface } from './host'
 import { mat4Identity, type Mat4 } from './math'
 import {
-  dockSourceHost, resolveInitialScale,
+  dockSourceHost, resolveSurfaceScale,
   type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
@@ -181,7 +182,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
 
     const p0 = surface.props
     const source = createDomTextureSource(captureRoot, p0.size[0], p0.size[1], {
-      scale: resolveInitialScale(p0.resolution, p0.size),
+      scale: resolveSurfaceScale(p0.resolution, p0.size, readSurfaceDevicePixelRatio()),
       live: p0.effectiveLive,
     })
     surface.source = source
