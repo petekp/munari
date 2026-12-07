@@ -1,0 +1,62 @@
+// @vitest-environment happy-dom
+
+import { Fragment, createElement } from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { setCaptureEngine } from '@munari/core'
+import { getOrCreateGpuHost, hostInternals, type SurfaceFrame } from './host'
+import { asGpu } from './gpuTestDoubles'
+import { Surface } from './Surface'
+import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
+import { orderDraws } from './webgpuDraws'
+
+const roots: Root[] = []
+
+beforeEach(() => {
+  setCaptureEngine(makeCrossingTestCapture(vi.fn()).engine)
+})
+
+afterEach(() => {
+  for (const root of roots.splice(0)) flushSync(() => root.unmount())
+  setCaptureEngine(null)
+  vi.restoreAllMocks()
+  document.body.replaceChildren()
+})
+
+it('draws Surfaces in renderOrder and asks for a frame when it changes', () => {
+  const canvasId = 'render-order-test'
+  const host = getOrCreateGpuHost(canvasId)
+  const internal = hostInternals.get(host)
+  if (!internal) throw new Error('The host has no internals')
+  host.renderer = asGpu<NonNullable<typeof host.renderer>>({})
+  internal.setEngine(makeCrossingTestEngine())
+  const invalidate = vi.spyOn(host, 'invalidate')
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  roots.push(root)
+  const render = (laterOrder: number) => flushSync(() => {
+    root.render(createElement(Fragment, null,
+      createElement(Surface, { key: 'earlier', canvasId, size: [200, 120], renderOrder: 0 }, createElement('div', null, 'Earlier')),
+      createElement(Surface, { key: 'later', canvasId, size: [100, 60], renderOrder: laterOrder }, createElement('div', null, 'Later')),
+    ))
+  })
+  const drawnWidths = () => {
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+    for (const surface of internal.surfaces.values()) surface.tick(frame)
+    return orderDraws(frame.items).baseIndices.map((index) => frame.items[index]?.size[0])
+  }
+
+  try {
+    render(-1)
+    expect(drawnWidths()).toEqual([100, 200])
+    invalidate.mockClear()
+    render(Number.NEGATIVE_INFINITY)
+    expect(invalidate).toHaveBeenCalled()
+    expect(drawnWidths()).toEqual([200, 100])
+  } finally {
+    host.renderer = null
+    internal.setEngine(null)
+  }
+})

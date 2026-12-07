@@ -3,6 +3,7 @@ import { asGpu, stubRenderer } from './gpuTestDoubles'
 import { mat4Identity } from './math'
 import { createPlaneGeometry, deformGpuGeometry, resolveShadowLight, type GpuMaterial } from './webgpu'
 import { computeShadowProjection, createGpuSurfaceShadow } from './surfaceShadow'
+import { orderDraws } from './webgpuDraws'
 
 describe('computeShadowProjection & lighting rig', () => {
   it('sizes the shadow quad strictly by active margin and projects smoothly onto z = 0', () => {
@@ -67,6 +68,7 @@ it.each(['flat', 'deformed'] as const)('binds a %s shadow to the current frame b
     view: asGpu<GPUTextureView>({}),
     sampler: asGpu<GPUSampler>({}),
     colorWrite: true,
+    renderOrder: 0,
     cardMaterial,
     cardGeo,
     worldMat: mat4Identity(),
@@ -90,6 +92,53 @@ it.each(['flat', 'deformed'] as const)('binds a %s shadow to the current frame b
     if (!frameBinding || !('buffer' in frameBinding)) throw new Error('The shadow has no frame buffer binding')
     expect(frameBinding.buffer).toBe(frameBuffer)
     expect(binding()).toBe(resized)
+  } finally {
+    shadow.dispose()
+    cardGeo.dispose()
+  }
+})
+
+it.each(['flat', 'deformed'] as const)('draws a %s shadow just under its own card at a negative renderOrder', async (shape) => {
+  const { renderer } = stubRenderer()
+  const shadow = createGpuSurfaceShadow(renderer, true)
+  const size = [116, 64] as const
+  const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
+  const cardMaterial = asGpu<GpuMaterial>({})
+  const deformed = shape === 'deformed'
+  if (deformed) deformGpuGeometry(cardGeo, size, (x, y) => ({ x, y, z: 14 * Math.sin(x / 20) }))
+  shadow.prewarmDeformed(cardMaterial, cardGeo)
+  const state = {
+    size,
+    viewportSize: [800, 600],
+    camera: [600, 1, 0, 0],
+    radii: [4, 4, 4, 4],
+    pose: { x: 0, y: 0, z: 72 },
+    light: [-180, 108, 400],
+    viewProj: mat4Identity(),
+    view: asGpu<GPUTextureView>({}),
+    sampler: asGpu<GPUSampler>({}),
+    colorWrite: true,
+    renderOrder: -2,
+    cardMaterial,
+    cardGeo,
+    worldMat: mat4Identity(),
+  } as const
+
+  try {
+    const parts = await vi.waitFor(() => {
+      const drawn = shadow.updateDrawItem(state)
+      if (!drawn?.some((part) => Boolean(part.prePass) === deformed)) throw new Error(`The ${shape} shadow is not ready to draw`)
+      return drawn
+    })
+    const [first] = parts
+    if (!first) throw new Error('The shadow drew nothing')
+    const card = { ...first, layer: 0, renderOrder: -2 }
+    const below = { ...first, layer: 0, renderOrder: -3 }
+    const above = { ...first, layer: 0, renderOrder: 0 }
+    const items = [above, card, ...parts, below]
+    const names = new Map([[above, 'above'], [card, 'card'], [below, 'below'], ...parts.map((part) => [part, 'shadow'] as const)])
+    const { baseIndices } = orderDraws(items)
+    expect(baseIndices.map((index) => names.get(items[index] ?? first))).toEqual(['below', ...parts.map(() => 'shadow'), 'card', 'above'])
   } finally {
     shadow.dispose()
     cardGeo.dispose()

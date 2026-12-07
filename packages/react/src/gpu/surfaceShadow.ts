@@ -3,9 +3,10 @@
 // with unified elevation crossfade and real deformed-vertex silhouette masks.
 //
 // The law: corners project onto `z = 0` along the uniform lighting rig's point
-// key (`null` skips cast shadow when key is disabled); `SHADOW_Z = -0.5` sorts
-// the shadow in the depth buffer (`drawOrder: -1`) without leaking 0.5 px into
-// projection geometry. Analytic 2D Gaussian `erf` renders up to 4 CSS layers
+// key (`null` skips cast shadow when key is disabled). The shadow draws at
+// `layer: -1` with its card's `renderOrder`, so it lands before every card that
+// shares that value; `SHADOW_Z = -0.5` keeps it behind them in the depth buffer
+// without leaking 0.5 px into projection geometry. Analytic 2D Gaussian `erf` renders up to 4 CSS layers
 // plus the cast layer, prewarming & delegating deformed cards to `./surfaceSilhouetteShadow`.
 //
 // Ownership: `@petepetrash/munari/gpu`.
@@ -63,6 +64,7 @@ export interface GpuSurfaceShadowHandle {
     readonly view: GPUTextureView | null
     readonly sampler: GPUSampler
     readonly colorWrite: boolean
+    readonly renderOrder: number
     readonly cardMaterial?: GpuMaterial
     readonly cardGeo?: GpuGeometry
     readonly worldMat?: Mat4
@@ -457,7 +459,7 @@ export function createGpuSurfaceShadow(
             cardMaterial, cardGeo, worldMat, size: params.size, viewportSize: params.viewportSize,
             camera: params.camera, radii: params.radii, light, sigma: castSigma, color: opts.color,
             alpha: castAlpha, viewProj: params.viewProj, cardView: params.view,
-            cardSampler: params.sampler, colorWrite: params.colorWrite,
+            cardSampler: params.sampler, colorWrite: params.colorWrite, renderOrder: params.renderOrder,
           })
         }
       }
@@ -472,7 +474,7 @@ export function createGpuSurfaceShadow(
         items.push({
           geometry: geo, material: shadowMat, view: params.view, sampler: params.sampler,
           modelWorld: shadowWorld, mvp: params.viewProj, size: params.size, radii: params.radii,
-          colorWrite: params.colorWrite, drawOrder: -1,
+          colorWrite: params.colorWrite, renderOrder: params.renderOrder, layer: -1,
         })
       }
       if (silhouetteItem) items.push(silhouetteItem)

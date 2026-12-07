@@ -57,12 +57,10 @@ scoring selects the player or checklist region afterward. These checks do not me
 The `interrupt` image case requires both target regions to remain lit and moving.
 `reveal.mjs` asserts the order the scene had before it moved to `/gpu`: outgoing
 state masks draw in click order, oldest on top, and when every bounded slot is
-occupied, later actions wait in order. The scene does neither today. Each wave is
-its own `/gpu` Surface, and `/gpu` draws Surfaces at equal depth in the order they
-registered, so the newest mask draws on top. At `MAX_WAVES` the scene commits a
-wave whose target is fully revealed, or else the oldest, so a new action never
-waits. The held, theme-second and overflow cases fail for these reasons. The
-theme-first case fails on native because a click during a page wave lands on the
+occupied, later actions wait in order. Each wave is its own `/gpu` Surface with
+`renderOrder={-wave.id}`, so the oldest mask draws on top. At `MAX_WAVES` the scene
+commits a wave whose target is fully revealed, or else the oldest, so a new action
+never waits, and the overflow case fails. The theme-first case fails on native because a click during a page wave lands on the
 wave's parked copy instead of the page.
 Colored pulses draw above those masks. Capture preparation is serialized; motion
 continues independently. Snapshots release only after their entire target has

@@ -5,7 +5,7 @@
 // bounds, pass 0 projects the Surface's real displaced vertex stage (or the
 // fallback vertex mask for CPU `ctx.deform()` geometry) onto `z = 0` into an
 // `r8unorm` mask (`128x128`), blurs it in two separable Gaussian passes, and
-// composites one quad at `drawOrder: -1` before its card.
+// composites one quad at `layer: -1`, before its card at the card's `renderOrder`.
 //
 // Ownership: `surfaceShadow.ts` owns analytic CSS layers & elevation crossfade;
 // this module owns deformed silhouette render targets & blur passes.
@@ -56,6 +56,7 @@ export interface SilhouetteShadowHandle {
     readonly cardView: GPUTextureView | null
     readonly cardSampler: GPUSampler
     readonly colorWrite: boolean
+    readonly renderOrder: number
   }): GpuDrawItem | null
   dispose(): void
 }
@@ -471,7 +472,8 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
         size: params.size,
         radii: params.radii,
         colorWrite: params.colorWrite,
-        drawOrder: -1,
+        renderOrder: params.renderOrder,
+        layer: -1,
         prePass,
       }
     },

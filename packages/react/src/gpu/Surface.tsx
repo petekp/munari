@@ -15,7 +15,7 @@ import { GpuHostContext, getOrCreateGpuHost, hostInternals } from './host'
 import { captureAvailable } from '@munari/core'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
-  observeSurfaceMutations, resolveBleed, resolveSurfaceScale,
+  observeSurfaceMutations, resolveBleed, resolveRenderOrder, resolveSurfaceScale,
   useCaptureRoot, useIsoLayoutEffect as useIsoEffect, useSurfaceResidency,
   type SurfaceProps,
 } from './surfaceDom'
@@ -30,7 +30,7 @@ let surfaceSeq = 0
 export function Surface<TUniforms = Record<string, never>>({
   canvasId = '', inScene = true, exclusive = true, target, size, resolution = 'auto', refresh = 'auto', liveFallback = 'freeze',
   refreshKey, pointerEvents = 'geometry', pointerRoute = 'auto', placement = 'match-dom', segments = [1, 1], pixelSnap = false,
-  bleed, shadow: shadowProp, finish, material: materialProp, uniforms, materialFactory, onFrame, textureRef, drawInScene = true,
+  bleed, renderOrder: renderOrderProp, shadow: shadowProp, finish, material: materialProp, uniforms, materialFactory, onFrame, textureRef, drawInScene = true,
   onPresentationChange, onStatusChange, children,
 }: SurfaceProps<TUniforms>) {
   const host = use(GpuHostContext) ?? getOrCreateGpuHost(canvasId)
@@ -47,6 +47,7 @@ export function Surface<TUniforms = Record<string, never>>({
   const finishMod = finishUnavailable ? null : finishModule
   const [shadow, shadowMod] = useSceneShadow(shadowProp, drawInScene)
   const [bleedX, bleedY] = resolveBleed(bleed)
+  const renderOrder = resolveRenderOrder(renderOrderProp)
   const [measured, setMeasured] = useState<readonly [number, number]>(() => size ?? [320, 180])
   const effectiveSize: readonly [number, number] = size ?? measured
   const [member, notifyStatus] = useRevealMember(host, pageEl, onStatusChange, drawInScene)
@@ -58,12 +59,13 @@ export function Surface<TUniforms = Record<string, never>>({
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
     shadow, shadowMod, resolution, pageEl, dockEl, liveRoot, materialFactory, materialProp,
-    effectiveLive, segments, member, drawInScene,
+    effectiveLive, segments, member, drawInScene, renderOrder,
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
   const [surface] = useState(() => createSurfaceRuntime(`gpu-surface-${surfaceSeq++}`, inputs))
   surface.inputs = inputs
   const prevLiveRef = useRef(effectiveLive)
+  const prevRenderOrderRef = useRef(renderOrder)
   const prevRefreshKeyRef = useRef(refreshKey)
   const bodyColor = finish?.color ?? null
 
@@ -188,6 +190,12 @@ export function Surface<TUniforms = Record<string, never>>({
     const stop = host.onReady(start)
     return () => { stop(); unobserve?.() }
   }, [surface, exclusive, activeInScene, liveRoot, captureRoot, host])
+
+  useIsoEffect(() => {
+    if (prevRenderOrderRef.current === renderOrder) return
+    prevRenderOrderRef.current = renderOrder
+    host.invalidate()
+  }, [host, renderOrder])
 
   useIsoEffect(() => {
     dockSourceHost(surface.source, dockEl)

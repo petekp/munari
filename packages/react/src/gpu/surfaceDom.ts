@@ -56,6 +56,10 @@ export function resolveBleed(bleed?: number | readonly [number, number]): readon
   return [clamped, clamped]
 }
 
+export function resolveRenderOrder(renderOrder?: number): number {
+  return renderOrder !== undefined && Number.isFinite(renderOrder) ? renderOrder : 0
+}
+
 export function computeBleedUvRect(
   size: readonly [number, number],
   bleed: readonly [number, number],
@@ -165,6 +169,16 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
    */
   readonly pointerRoute?: 'relay' | 'auto'
   readonly placement?: 'match-dom' | 'manual'
+  /**
+   * Stacks this Surface among the others on its canvas, as three.js `renderOrder` does:
+   * a higher value draws later, on top, and pointer input follows the draw order.
+   * Equal values draw farther `z` first, then in the order the Surfaces
+   * registered. A Surface's shadows draw just under its own card. A Surface
+   * that samples the backdrop, such as a glass finish, draws in a later pass,
+   * so no value lifts another Surface above it. Non-finite values count as 0.
+   * Defaults to `0` (decisions.md #102).
+   */
+  readonly renderOrder?: number
   readonly segments?: readonly [number, number]
   readonly pixelSnap?: boolean
   readonly bleed?: number | readonly [number, number]

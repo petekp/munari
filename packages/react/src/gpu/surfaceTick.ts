@@ -136,7 +136,7 @@ function appendSurfaceDraw<T>(
   const { frame, surface } = tick
   const { worldMat, invWorldMat } = surface
   const { dtMs, elapsedMs, viewport } = frame
-  const { size, bleed } = surface.props
+  const { size, bleed, renderOrder } = surface.props
   const { shadow, upload: { chrome } } = surface.gpu
   const mat = materialSlot.material
   const crossing = surface.crossing
@@ -165,6 +165,7 @@ function appendSurfaceDraw<T>(
     cornersCarried: chrome.cornersCarried,
     uvRect: computeBleedUvRect(size, bleed),
     colorWrite,
+    renderOrder,
     onPassComplete(receipt) {
       surface.gpu.samplesPending = receipt.samplesPending === true
       recordPassEvidence(tick, tex, receipt)
@@ -187,6 +188,7 @@ function appendSurfaceDraw<T>(
       view,
       sampler: tex.sampler,
       colorWrite,
+      renderOrder,
       cardMaterial: mat,
       cardGeo: geo,
       worldMat,

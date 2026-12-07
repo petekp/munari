@@ -58,7 +58,7 @@ export function orderDraws(items: DrawList, withheld?: ReadonlySet<GpuDrawItem>)
     const left = items[a]
     const right = items[b]
     if (!left || !right) throw new Error('Missing draw item in render order')
-    return (left.drawOrder ?? 0) - (right.drawOrder ?? 0) ||
+    return (left.renderOrder ?? 0) - (right.renderOrder ?? 0) || (left.layer ?? 0) - (right.layer ?? 0) ||
       (left.modelWorld[14] ?? 0) - (right.modelWorld[14] ?? 0) || a - b
   }
   baseIndices.sort(sortOrder)

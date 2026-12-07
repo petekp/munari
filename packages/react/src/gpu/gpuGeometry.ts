@@ -533,7 +533,10 @@ export interface GpuDrawItem {
   readonly cornersCarried?: boolean
   readonly uvRect?: readonly [number, number, number, number]
   readonly colorWrite: boolean
-  readonly drawOrder?: number
+  /** The Surface's `renderOrder`: a higher value draws later within its pass. */
+  readonly renderOrder?: number
+  /** Orders draws that share a `renderOrder`: shadows at -1 draw before cards at 0. */
+  readonly layer?: number
   readonly prePass?: (encoder: GPUCommandEncoder) => void
   readonly onPassComplete?: (receipt: GpuPassReceipt) => void
 }

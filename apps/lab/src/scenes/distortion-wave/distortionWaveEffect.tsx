@@ -1,5 +1,9 @@
 // Wave presentation — WebGPU Surfaces on `@petepetrash/munari/gpu` capture
 // outgoing DOM states cleanly, drive synchronized paired updates, and settle to 0 idle.
+//
+// Older waves draw on top (`renderOrder={-wave.id}`). Each shows its outgoing
+// state until its own front passes, so a newer state appears only where every
+// older wave has already peeled away.
 
 import {
   useCallback,
@@ -426,6 +430,7 @@ function WaveSurface({
         bleed={1}
         resolution="auto"
         inScene={true}
+        renderOrder={-wave.id}
         materialFactory={driver.factory}
         onPresentationChange={handlePresentation}
         onFrame={onFrame}

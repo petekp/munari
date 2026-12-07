@@ -33,7 +33,7 @@ import { createSurfaceGpuState, createSurfaceHoldState, type SurfaceGpuState, ty
 import type { SurfaceStatusCode } from './surfaceStatus'
 
 type DefaultedProps<T> = Required<Pick<SurfaceProps<T>,
-  'exclusive' | 'resolution' | 'pointerEvents' | 'pointerRoute' | 'placement' | 'segments' | 'pixelSnap' | 'drawInScene'>>
+  'exclusive' | 'resolution' | 'pointerEvents' | 'pointerRoute' | 'placement' | 'segments' | 'pixelSnap' | 'drawInScene' | 'renderOrder'>>
 
 /** The props one render of a Surface resolved, read by its effects and the engine until the next render. */
 export type SurfaceRenderProps<T> = DefaultedProps<T> &
