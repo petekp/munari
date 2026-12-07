@@ -1,0 +1,84 @@
+// Pad draw — whether any presenter of a Surface part draws its capture's pad.
+//
+// The law: a capture store pads for the root's outer chrome only while some
+// presenter of its part draws the pad (decisions.md #97). The default
+// material draws it when it blends on a flat plane and cuts no corners;
+// every other material, an opaque or corner-cutting plane, a slab and
+// authored geometry draw the box alone. A store padded for them held texels
+// no draw read: 792 by 592 where 600 by 400 hold the box (m2, 2026-12-07).
+//
+// Ownership: each Surface.Mesh declaration states its draw here, keyed by
+// its store and part. The source host asks on its runtime's behalf, answers
+// for the finish its part wears, and refreshes the pad when a declaration
+// changes.
+
+import { useLayoutEffect } from 'react'
+import type { SurfaceChrome, SurfacePartId } from '@munari/core'
+import type { SurfaceMeshProps, SurfaceRadius } from './SurfaceMesh'
+import type { SurfaceStore } from './surfaceHandleTypes'
+import { useLatest } from '../useLatest'
+
+/** What a presenter declares about the material it draws. */
+export interface SurfacePadDrawer {
+  readonly alpha: 'opaque' | 'source'
+  /** The plane Surface.Mesh builds, not authored geometry. */
+  readonly flat: boolean
+  /** A material element or instance in place of the default material. */
+  readonly custom: boolean
+  readonly radius: SurfaceRadius
+}
+
+/**
+ * Does the default material cut the corners inside the box? A blended
+ * capture of a root that rounds itself carries its corners and the ink
+ * around them, so the material cuts none.
+ */
+export function cutsCorners(radius: SurfaceRadius, radii: readonly number[], chrome: SurfaceChrome | null | undefined, alpha: 'opaque' | 'source'): boolean {
+  const carried = alpha === 'source' && radius === 'auto' && chrome?.rootRounds === true
+  return !carried && radii.some((r) => r > 0)
+}
+
+export function drawsPad({ alpha, flat, custom, radius }: SurfacePadDrawer, chrome: SurfaceChrome): boolean {
+  if (custom || !flat || alpha !== 'source') return false
+  return !cutsCorners(radius, radius === 'auto' ? chrome.radii : [radius].flat(), chrome, alpha)
+}
+
+const declared = new Set<{ store: SurfaceStore; part: SurfacePartId; drawer: SurfacePadDrawer }>()
+const listeners = new Set<{ store: SurfaceStore; changed: () => void }>()
+const announce = (store: SurfaceStore) => {
+  for (const listener of listeners) if (listener.store === store) listener.changed()
+}
+
+/**
+ * Declares one Surface.Mesh's draw for its part. In a layout effect, so a
+ * mesh beside its Surface.HTML declares before a rasterizing engine starts
+ * its first capture.
+ */
+export function useSurfacePadDrawer(store: SurfaceStore, part: SurfacePartId, active: boolean, props: SurfaceMeshProps) {
+  const { alpha = 'source', geometry, material, radius = 'auto' } = props
+  const flat = geometry === undefined
+  const custom = material !== undefined
+  const radiusRef = useLatest(radius)
+  const corners = String(radius)
+  useLayoutEffect(() => {
+    if (!active) return
+    const entry = { store, part, drawer: { alpha, flat, custom, radius: radiusRef.current } }
+    declared.add(entry)
+    announce(store)
+    return () => {
+      declared.delete(entry)
+      announce(store)
+    }
+  }, [store, part, active, alpha, flat, custom, corners, radiusRef])
+}
+
+export function partDrawsPad(store: SurfaceStore, part: SurfacePartId, chrome: SurfaceChrome): boolean {
+  for (const entry of declared) if (entry.store === store && entry.part === part && drawsPad(entry.drawer, chrome)) return true
+  return false
+}
+
+export function subscribePadDrawers(store: SurfaceStore, changed: () => void): () => void {
+  const listener = { store, changed }
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}

@@ -101,6 +101,8 @@ export interface SurfaceSourceOptions {
   onChrome?(chrome: SurfaceChrome): void
   /** The authored content root whose radius and shadows describe the surface. */
   chromeElement?(): HTMLElement
+  /** Does a presenter draw the pad for this chrome? The store pads only then. */
+  drawsPad?(chrome: SurfaceChrome): boolean
 }
 
 export interface SurfaceSourceRuntime {
@@ -129,6 +131,8 @@ export interface SurfaceSourceRuntime {
   /** One presenter's LOD demand. The runtime rasterizes for the greediest. */
   proposeTier(key: number, tier: number | null): void
   proposeRaster(key:number,scale:SurfaceSize|null):void
+  /** Ask `drawsPad` again, after a presenter's answer changed. */
+  refreshPad(): void
   /** Advance capture one renderer frame. Returns true if anything changed. */
   frame(): boolean
   /** Has any paint succeeded and been marked for upload? */
@@ -183,7 +187,7 @@ export function createSurfaceSourceRuntime(
 ): SurfaceSourceRuntime {
   let { size, resolution } = options
   let {pixelRatio}=options
-  const { label, content, live = false, onError, onPainted, onChrome, chromeElement } = options
+  const { label, content, live = false, onError, onPainted, onChrome, chromeElement, drawsPad } = options
 
   const ladderFor = (r: SurfaceResolution, w: number, h: number) => {
     const ladder = Array.isArray(r) ? tiersInRange(DEFAULT_TIERS, r[0], r[1]) : DEFAULT_TIERS
@@ -262,11 +266,13 @@ export function createSurfaceSourceRuntime(
 
   const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))
 
+  const readChrome = () => measureSurfaceChrome(chromeElement?.() ?? source.element)
+  const padFor = (measured: SurfaceChrome) => (drawsPad?.(measured) ? measured.outset : 0)
   const measureChrome = () => {
-    const next = measureSurfaceChrome(chromeElement?.() ?? source.element)
+    const next = readChrome()
     if (chromeEquals(chrome, next)) return
     chrome = next
-    source.setPad(next.outset)
+    source.setPad(padFor(next))
     onChrome?.(next)
   }
 
@@ -303,7 +309,7 @@ export function createSurfaceSourceRuntime(
   const unsubscribeRecut = source.subscribeRecut(syncStorage)
   // Padded now, because a rasterizing engine starts its first capture on the
   // next microtask; the first frame() publishes the chrome.
-  source.setPad(measureSurfaceChrome(chromeElement?.() ?? source.element).outset)
+  source.setPad(padFor(readChrome()))
 
   const upload = (shownReadAt: number | null) => {
     if (!source.painted() || !texture) return
@@ -385,6 +391,7 @@ export function createSurfaceSourceRuntime(
       if(scale===null)proposals.delete(key);else proposals.set(key,scale)
       if(pinned===null)applyTier()
     },
+    refreshPad: () => source.setPad(padFor(readChrome())),
     frame() {
       if (disposed || !texture) return false
       let work = false

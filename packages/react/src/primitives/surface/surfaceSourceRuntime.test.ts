@@ -259,12 +259,22 @@ it('selects the box inside the store a pad re-cut leaves, before its paint lands
   runtime.dispose()
 })
 
-it("pads the store for the root's outer chrome before the engine's first capture", () => {
+it("pads the store for the root's outer chrome before the engine's first capture, only while a presenter draws the pad", () => {
   const content = document.createElement('div')
   content.style.outline = '3px solid red'
-  const runtime = createSurfaceSourceRuntime({ content, size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error } })
-  expect([runtime.source.canvas.width, runtime.source.canvas.height]).toEqual([206, 106])
+  let drawn = true
+  const runtime = createSurfaceSourceRuntime({ content, size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error }, drawsPad: () => drawn })
+  const store = () => [runtime.source.canvas.width, runtime.source.canvas.height]
+  expect(store()).toEqual([206, 106])
+  drawn = false
+  runtime.refreshPad()
+  expect(store()).toEqual([200, 100])
   runtime.dispose()
+  const unasked = createSurfaceSourceRuntime({ content: document.createElement('div'), size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error } })
+  unasked.element.style.outline = '3px solid red'
+  unasked.refreshPad()
+  expect([unasked.source.canvas.width, unasked.source.canvas.height]).toEqual([200, 100])
+  unasked.dispose()
 })
 
 it('presents a paint only when it fills the store as cut now, at the density asked for', () => {

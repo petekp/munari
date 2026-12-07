@@ -23,6 +23,7 @@ import {
 import { SurfaceFinishContext } from './surfaceFinish'
 import { surfaceStoreOf } from './surfaceHandle'
 import { useCanvasPresence } from './SurfaceScene'
+import { useSurfacePadDrawer } from './surfacePadDraw'
 import { ScenePresenter } from './surfaceSceneLookup'
 import type { SurfaceMeshProps } from './SurfaceMesh'
 
@@ -62,6 +63,7 @@ export function SurfaceMesh({ surface, part, ...props }: SurfaceMeshProps) {
   useEffect(() => {
     if (controllerActive) return store.declarePresentation('canvas')
   }, [store, controllerActive])
+  useSurfacePadDrawer(store, partId, controllerActive, props)
 
   // A page-declared presentation is registered, not rendered. The element
   // is rebuilt on every render so prop changes reach the scene, and the

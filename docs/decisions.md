@@ -118,5 +118,5 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="94"></a>[#94](decisions/handoff.md#94) | gate:gpu-flight-handoff measures at an emulated device scale until its recorder keeps every frame |
 | <a id="95"></a>[#95](decisions/sampled-surfaces.md#95) | A Surface lends its capture through `textureRef` and can draw nothing in the scene |
 | <a id="96"></a>[#96](decisions/fidelity.md#96) | A lifting copy that HTML-in-canvas draws shows the selection as Chrome paints it |
-| <a id="97"></a>[#97](decisions/chrome.md#97) | Surface.Mesh pads its capture for the root's outer chrome |
+| <a id="97"></a>[#97](decisions/chrome.md#97) | A capture pads for the root's outer chrome only where a presenter draws the pad |
 | <a id="98"></a>[#98](decisions/fidelity.md#98) | gate:handoff-fidelity accepts up to four levels on a selected line's first and last device column |

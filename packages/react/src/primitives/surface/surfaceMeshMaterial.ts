@@ -18,6 +18,7 @@ import type { SurfaceRadius } from './SurfaceMesh'
 import { encodedOutput } from '../../lib/surfaceOutput'
 import { applyCornerMask, surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { useSurfaceCompiled } from './surfaceCompile'
+import { cutsCorners } from './surfacePadDraw'
 
 /** The corner radii and the mesh size, in CSS px, that the corner mask reads. */
 export interface SurfaceRadiusUniforms {
@@ -145,10 +146,7 @@ export function useSurfaceMeshRadius(
       radius === 'auto' ? (chrome?.radii ?? [0, 0, 0, 0]) : resolveRadii(lengths, width, height)
     radiiRef.current = next
     uniforms.radii.value.fromArray(next)
-    // A blended capture of a root that rounds itself carries its corners, and
-    // the outline and shadow around them, so the default material cuts none.
-    const carried = alpha === 'source' && radius === 'auto' && chrome?.rootRounds
-    uniforms.cut.value = !carried && next.some((r) => r > 0) ? 1 : 0
+    uniforms.cut.value = cutsCorners(radius, next, chrome, alpha) ? 1 : 0
     const mat = materialRef.current
     if (mat) {
       // MSAA dithers the analytic edge smooth where plain discard would

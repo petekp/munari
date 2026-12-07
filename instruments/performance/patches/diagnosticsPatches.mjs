@@ -17,9 +17,9 @@ export const diagnosticsPatches = [
     window.__munariPerf.record('uploadArmed', {sourceId:source.sourceId,read:pendingUploadRead,generation:pendingUploadGeneration,version:texture.version,width:source.canvas.width,height:source.canvas.height})`,
       },
       {
-        marker: '    const next = measureSurfaceChrome(chromeElement?.() ?? source.element)',
+        marker: '    const next = readChrome()',
         replacement: `    const perfChromeStarted=performance.now()
-    const next = measureSurfaceChrome(chromeElement?.() ?? source.element)
+    const next = readChrome()
     window.__munariPerf.record('captureStage',{stage:'measureChromeSync',sourceId:source.sourceId,read:source.currentPaint()?.read??null,ms:performance.now()-perfChromeStarted})`,
       },
     ]),
