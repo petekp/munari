@@ -123,6 +123,10 @@ export interface Raster {
 }
 
 /**
+ * The texels that uv 0..1 covers when the texture is sampled through its
+ * `repeat`: the capture's border box, where the store can hold a pad
+ * around it (decisions.md #97).
+ *
  * The one boundary parse behind the fields. three types `Texture.image` as
  * `any` because the source can be a canvas, a bitmap, a video element, or
  * the plain `{ width, height }` a render target carries. Every one of them
@@ -134,7 +138,8 @@ export function raster(src: THREE.Texture | null | undefined): Raster | null {
   // SAFETY: the guard on the next line is the parse. Nothing downstream
   // reads the value until both dimensions come back as real pixels.
   const image = src.image as Raster | undefined
-  return image && image.width > 0 && image.height > 0 ? image : null
+  if (!image || image.width <= 0 || image.height <= 0) return null
+  return { width: image.width * src.repeat.x, height: image.height * src.repeat.y }
 }
 
 /** The blur pyramid of one letter. Owned by SceneLetter (sized off

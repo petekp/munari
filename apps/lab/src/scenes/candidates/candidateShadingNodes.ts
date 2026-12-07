@@ -48,7 +48,7 @@
 
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node, type TextureNode } from 'three/webgpu'
-import { int, sRGBTransferOETF, vec2, vec3, vec4 } from 'three/tsl'
+import { int, sRGBTransferOETF, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { decodeSurfaceColor, encodedOutput } from '@petepetrash/munari'
 
 /** Light direction shared by every candidate, so one hand lit them all. */
@@ -70,9 +70,16 @@ export function candidateMaterial(options: { depthWrite?: boolean; side?: THREE.
 // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
 export const sampleAt = (map: TextureNode, at: Node<'vec2'>) => decodeSurfaceColor(map.sample(at) as Node<'vec4'>)
 
-// SAFETY: a 2D texture's level size is a uvec2 (WGSL textureDimensions);
-// Three's types return a bare Node.
-export const texelCount = (map: TextureNode) => vec2(map.size(int(0)) as Node<'uvec2'>)
+/**
+ * The capture's border box in texels: the store's size times the box's share
+ * of it, `repeat`. The store can hold a pad around the box (decisions.md #97).
+ */
+export function boxTexels(map: TextureNode): Node<'vec2'> {
+  const boxShare = uniform(new THREE.Vector2(1, 1)).onRenderUpdate(() => map.value.repeat)
+  // SAFETY: a 2D texture's level size is a uvec2 (WGSL textureDimensions);
+  // Three's types return a bare Node.
+  return vec2(map.size(int(0)) as Node<'uvec2'>).mul(boxShare)
+}
 
 // A fade applied after the sRGB encode, so it scales the canvas-space vec4
 // rather than the linear one.

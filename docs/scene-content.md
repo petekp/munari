@@ -114,7 +114,9 @@ root paints an outline or an outer box-shadow, the capture also holds that ink
 in a pad around the box, and Munari draws the pad beside your material. The
 texture's `repeat` and `offset` select the box, so keep them: a node built as
 `texture(surface.map.value, uv)` skips them and stretches the whole padded
-store over the mesh.
+store over the mesh. Multiply your output by the material's opacity, for
+example with `materialOpacity` from `three/tsl`, because Munari fades the pad
+by that opacity too.
 
 `useSurfaceNodes()`
 and `useSurfaceTexture()` work only inside the component passed as `material`.

@@ -1,6 +1,7 @@
 import { defineRule } from "@oxlint/plugins";
 
-import { isFiberNamespace, moduleExportName, propertyName } from "../shared/scope.ts";
+import { moduleExportName, propertyName } from "../../shared/scope.ts";
+import { isFiberNamespace } from "../shared/scope.ts";
 
 const FIBER_MODULE = "@react-three/fiber";
 const GLOBAL_INVALIDATE = "invalidate";

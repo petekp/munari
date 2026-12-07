@@ -33,7 +33,7 @@ import {
 } from 'three/tsl'
 import { type SurfaceNodes } from '@petepetrash/munari'
 import { dissolveTuning } from './candidateTuning'
-import { PI, candidateMaterial, sampleAt, texelCount, fadedAfterEncode } from './candidateShadingNodes'
+import { PI, candidateMaterial, sampleAt, boxTexels, fadedAfterEncode } from './candidateShadingNodes'
 
 // ── 4. the pixel cloud ───────────────────────────────────────────────────
 //
@@ -156,7 +156,7 @@ export function createCloudMaterial(surface: SurfaceNodes, grain: number, pitchU
     // texel centre, and the filter mixed in a neighbour: the landed stroke
     // differed from its page copy by one level on 2 px (gate:handoff-fidelity,
     // 2026-12-05).
-    const texels = texelCount(surface.map)
+    const texels = boxTexels(surface.map)
     const texelUv = floor(fullUv.mul(texels)).add(0.5).div(texels)
     const c = sampleAt(surface.map, mix(clamped, texelUv, sharp)).toVar()
     Discard(c.a.lessThan(0.02))

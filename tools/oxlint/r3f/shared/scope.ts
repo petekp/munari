@@ -1,30 +1,8 @@
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
 
-export function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): Variable | null {
-  let scope: Scope | null = sourceCode.getScope(identifier);
-  while (scope !== null) {
-    const variable = scope.set.get(identifier.name);
-    if (variable !== undefined) return variable;
-    scope = scope.upper;
-  }
-  return null;
-}
-
-export function propertyName(property: ESTree.Expression | ESTree.PrivateIdentifier, computed: boolean): string | null {
-  if (property.type === "Literal") return typeof property.value === "string" ? property.value : null;
-  if (computed) return null;
-  return property.type === "Identifier" ? property.name : null;
-}
-
-export function moduleExportName(name: ESTree.ModuleExportName): string {
-  return name.type === "Identifier" ? name.name : String(name.value);
-}
+import { moduleExportName, propertyName, resolveVariable, soleDefinition } from "../../shared/scope.ts";
 
 const FIBER_MODULE = "@react-three/fiber";
-
-function soleDefinition(variable: Variable | null) {
-  return variable?.defs.length === 1 ? variable.defs[0] : undefined;
-}
 
 /** Whether `expression` names a namespace import of @react-three/fiber. */
 export function isFiberNamespace(sourceCode: SourceCode, expression: ESTree.Expression): boolean {

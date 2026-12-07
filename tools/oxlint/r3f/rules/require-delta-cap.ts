@@ -1,7 +1,8 @@
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
 
-import { isFiberExport, isFiberNamespace, propertyName, resolveVariable } from "../shared/scope.ts";
+import { propertyName, resolveVariable } from "../../shared/scope.ts";
+import { isFiberExport, isFiberNamespace } from "../shared/scope.ts";
 
 const USE_FRAME = "useFrame";
 const USE_CALLBACK = "useCallback";

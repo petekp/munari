@@ -5,7 +5,8 @@
     { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
     { "name": "no-tautological-absence", "specifier": "./tools/oxlint/no-tautological-absence/index.mjs" },
     { "name": "instrument-capture", "specifier": "./tools/oxlint/instrument-capture/index.ts" },
-    { "name": "r3f", "specifier": "./tools/oxlint/r3f/index.ts" }
+    { "name": "r3f", "specifier": "./tools/oxlint/r3f/index.ts" },
+    { "name": "surface-texture", "specifier": "./tools/oxlint/surface-texture/index.ts" }
   ],
   "categories": {
     "correctness": "warn"
@@ -33,6 +34,7 @@
     "instrument-capture/no-floating-browser-promise": "error",
     "instrument-capture/no-frame-count-capture": "error",
     "instrument-capture/no-held-browser-promise-across-await": "error",
+    "surface-texture/no-store-read": "error",
     "eslint/no-warning-comments": ["error", { "terms": ["TODO", "FIXME", "HACK"], "location": "anywhere" }],
     "eslint/no-unused-vars": ["error", { "args": "after-used", "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "ignoreRestSiblings": true }],
     "eslint/no-restricted-imports": ["error", { "patterns": [{ "group": ["**/tests/**", "**/__tests__/**/*", "**/*.test.*", "**/*.spec.*"], "message": "Do not import test files in source files" }] }],
@@ -85,6 +87,8 @@
     "tools/oxlint/anti-slop/**",
     "tools/oxlint/instrument-capture/**",
     "tools/oxlint/no-tautological-absence/**",
-    "tools/oxlint/r3f/**"
+    "tools/oxlint/r3f/**",
+    "tools/oxlint/shared/**",
+    "tools/oxlint/surface-texture/**"
   ]
 }
