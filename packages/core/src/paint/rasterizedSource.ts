@@ -51,6 +51,7 @@ import { hasRunningMotion } from './motionHold'
 import { parkAway } from './parkAway'
 import { HOVER_ATTR } from '../pointer/twins'
 import { storePitch } from './storePitch'
+import { systemClock, type CaptureClock } from './captureClock'
 import {
   adoptContent,
   captureContext,
@@ -63,6 +64,8 @@ import {
   type DomTextureSourceOptions,
   type PaintReason,
 } from './domTextureSource'
+
+export type { CaptureClock } from './captureClock'
 
 /**
  * The quiet a source leaves the main thread between captures.
@@ -101,32 +104,6 @@ const CAPTURE_GAP_MS = 150
  * input, not by this.
  */
 const LIVE_PERIOD_MS = 250
-
-/**
- * The wall clock and the delay, injected.
- *
- * The module's other impurity arrives the same way (`ElementRasterizer`), and
- * for the same reason: a suite that drives pacing has to advance time rather
- * than wait for it, and a parameter keeps the pause a value the test sets
- * instead of a race it hopes to win. `wait` answers with its own cancel so
- * `dispose()` leaves no armed timer behind — the callback checks `disposed`
- * before it captures, so a stray firing does no harm, but until it fires it
- * holds this source's element and host alive.
- */
-export interface CaptureClock {
-  now: () => number
-  wait: (run: () => void, ms: number) => () => void
-}
-
-const systemClock: CaptureClock = {
-  now: () => performance.now(),
-  wait: (run, ms) => {
-    const id = setTimeout(run, ms)
-    return () => {
-      clearTimeout(id)
-    }
-  },
-}
 
 /**
  * Render a laid-out element at a given per-axis scale.
@@ -516,6 +493,7 @@ export function createRasterizedSource(
     currentPaint: body.currentPaint,
     nextRead: body.nextRead,
     subscribePaint: body.subscribePaint,
+    subscribeRecut: body.subscribeRecut,
     setScale: body.setScale,
     setRasterScale: body.setRasterScale,
     setSize: (w, h) => {

@@ -52,6 +52,7 @@ describe('WebGPU Surface refresh modes', () => {
           currentPaint: () => null,
           nextRead: () => 0,
           subscribePaint: () => () => {},
+          subscribeRecut: () => () => {},
           setScale() {},
           setRasterScale() {},
           setSize: () => false,

@@ -258,6 +258,7 @@ function createHtmlInCanvasSource(
     currentPaint: body.currentPaint,
     nextRead: body.nextRead,
     subscribePaint: body.subscribePaint,
+    subscribeRecut: body.subscribeRecut,
     setScale: body.setScale,
     setRasterScale: body.setRasterScale,
     setSize: (w, h) => {

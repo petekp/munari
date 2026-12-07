@@ -1,28 +1,28 @@
 // Surface — one retained HTML instance handed between page and scene.
 // Renderer holds and before-render reads own synchronization; React supplies intent.
-import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createNativePointerRig, matchMotion, nativeRideStyle, clampScale, zIndexAbove, type NativePointerRig, type SurfacePartId } from '@munari/core'
-import { SurfaceRoot as SurfaceController, type SurfaceIdentityProps } from './surface/SurfaceRoot'
+import { SurfaceRoot as SurfaceController } from './surface/SurfaceRoot'
 import { SurfaceMesh } from './surface/SurfaceMeshDeclaration'
 import { SurfacePart } from './surface/SurfacePart'
 import { SurfaceScene as SurfaceSceneBoundary } from './surface/SurfaceScene'
 import { SurfaceAnchor } from './surface/SurfaceAnchor'
 import { ScenePrewarm } from './surface/surfaceSceneLookup'
-import { SurfaceFinishContext, type SurfaceFinish } from './surface/surfaceFinish'
+import { SurfaceFinishContext } from './surface/surfaceFinish'
 import { useBodyColor } from './surface/surfaceBodyColor'
 import { PageBinding } from './surface/SurfacePageBinding'
 import { SceneContribution } from './surface/SurfaceSceneContribution'
 import { SurfaceRootContext, DEFAULT_PART } from './surface/surfaceContext'
-import { surfaceStoreOf, useSurfaceHandle, type SurfaceHandle } from './surface/surfaceHandle'
-import type { SurfaceControls, SurfaceRootProps } from './surface/surfaceRootProps'
-export type { SurfaceControls, SurfaceRootProps } from './surface/surfaceRootProps'
-import { type SurfaceSize, type SurfaceSourceRuntime, type SurfaceResolution } from './surface/surfaceSourceRuntime'
+import { surfaceStoreOf, useSurfaceHandle } from './surface/surfaceHandle'
+import type { SceneSurfaceProps, SceneSurfaceRootProps, SurfaceProps, SurfaceRootProps, SurfaceSceneProps } from './surface/surfaceRootProps'
+export type { SceneSurfaceProps, SceneSurfaceRootProps, SurfaceControls, SurfaceProps, SurfaceRootProps, SurfaceSceneProps } from './surface/surfaceRootProps'
+import type { SurfaceSourceRuntime } from './surface/surfaceSourceRuntime'
 import { useLatest } from './useLatest'
 import { useNearViewport, useSceneSurfaceLoading, useSurfaceLoading } from './surface/surfaceLoading'
 import { dockCaptureHost, matchingRuntime } from './surface/surfaceCaptureDock'
 import { useViewCallbacks } from './surface/surfaceViewCallbacks'
 import { usePageTargetAttachment } from './pageTarget'
-import { useCaptureSupport, type SurfaceLiveFallback } from './surface/surfaceSupport'
+import { useCaptureSupport } from './surface/surfaceSupport'
 import {
   SurfaceContentContext,
   useDeclarePagePresentation,
@@ -115,8 +115,16 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   // and the rig, the clip and the pointer claim are all built on that host.
   const warmSource = useRef<SurfaceSourceRuntime['source'] | null>(null)
   const warmClip = useRef<ReturnType<typeof createSurfacePageClip> | null>(null)
+  // A re-cut changes the texels and density the ride was snapped to, so the
+  // ride is placed again inside every re-cut. The fault: the scene's first LOD
+  // proposal re-cut a 375-row store to 376 rows a frame after the ride was
+  // placed for 375, and under 6x CPU throttling the next frame drew 376 rows
+  // squeezed into 375, up to 18,611 px off the page on 10 of 16 lifts
+  // (gate:handoff-fidelity fixture/root/offset-half, 2026-12-06).
+  const warmPlace = useRef<(() => void) | null>(null)
 
   const parkWarmRig = useCallback(() => {
+    warmPlace.current = null
     warmRig.current?.park()
     warmClip.current?.restore()
     // Pair for the `setHostPainted(true)` the ride writes. The rig restores
@@ -152,10 +160,11 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       // stated in the block's coordinates, which the block then turns.
       const [spaceX,spaceY]=hostSpaceScale(space)
       const mx=slot.width*spaceX/w,my=slot.height*spaceY/h,dpr=readSurfaceDevicePixelRatio()
-      if(resolution===undefined||resolution==='auto')runtime.proposeRaster(pageDensityKey,[clampScale(dpr*mx,w,1),clampScale(dpr*my,1,h)])
-      const ride=rideTransform({space,slot,size:[w,h],density:runtime.source.rasterScale(),texels:[runtime.source.canvas.width,runtime.source.canvas.height],dpr,view:[innerWidth,innerHeight]})
+      const z=zIndexAbove(holder),source=runtime.source
+      warmPlace.current=()=>warmRig.current?.ride(nativeRideStyle(rideTransform({space,slot,size:source.size(),density:source.rasterScale(),texels:[source.canvas.width,source.canvas.height],dpr,view:[innerWidth,innerHeight]}),z))
       claimSourcePointer(sourceHost, warmOwner, parkWarmRig)
-      warmRig.current?.ride(nativeRideStyle(ride, zIndexAbove(holder)))
+      if(resolution===undefined||resolution==='auto')runtime.proposeRaster(pageDensityKey,[clampScale(dpr*mx,w,1),clampScale(dpr*my,1,h)])
+      warmPlace.current()
       // The host shows its own pixels only while it rides: the captured
       // bitmap carries native selection and caret, which an inert DOM clone
       // cannot. Which property hides a host without killing its capture is
@@ -209,6 +218,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   // While the page holds, the user acts on the live node and the source
   // sees only the copy. Naming the live node keeps the copy's answer to that
   // input followed on an engine that does not follow changes for free.
+  useLayoutEffect(() => ownRuntime?.source.subscribeRecut(() => warmPlace.current?.()), [ownRuntime])
   useLayoutEffect(() => {
     if (!ownRuntime || !liveRoot) return
     return ownRuntime.source.hearInput(liveRoot)
@@ -315,7 +325,6 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   return target ? <Tag style={{display:'contents'}}><Tag ref={setBoundary} style={{display:'contents'}}>{content}</Tag></Tag> : content
 }
 
-export interface SurfaceSceneProps { children: ReactNode; surface?: SurfaceHandle }
 function SurfaceScene({ children, surface }: SurfaceSceneProps) {
   const root = use(SurfaceRootContext)
   if (root && !root.controllerActive && (!surface || surface === root.handle)) return null
@@ -324,19 +333,6 @@ function SurfaceScene({ children, surface }: SurfaceSceneProps) {
   return root.wiring === 'canvas'
     ? <SurfaceSceneBoundary>{children}</SurfaceSceneBoundary>
     : <SceneContribution scene={children}/>
-}
-
-export type SurfaceProps = SurfaceRootProps & {
-  size?: SurfaceSize
-  resolution?: SurfaceResolution
-  /** See `SurfaceHTMLProps.live`. */
-  live?: boolean
-  /**
-   * What happens when `live` is set on an engine whose `honorsSurfaceLive` is `false` (snapDOM):
-   * - `'freeze'` (default): stay in the scene using quiet mutation captures (decisions.md #64).
-   * - `'page'`: stay on native page DOM so animations/videos keep running natively.
-   */
-  liveFallback?: SurfaceLiveFallback
 }
 
 function BasicSurface({ children, size, resolution, live, liveFallback, ...props }: SurfaceProps) {
@@ -356,12 +352,6 @@ export const Surface = Object.assign(BasicSurface, {
 })
 
 
-export type SceneSurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
-  children: ReactNode
-  canvasId?: string
-  /** The finish the mesh wears; see `SurfaceRootProps.finish`. Scene-only content paints its own body. */
-  finish?: SurfaceFinish
-}
 function SceneSurfaceRoot({ children, name, surface, canvasId, finish, ...controls }: SceneSurfaceRootProps) {
   const own = useSurfaceHandle(name)
   const handle = surface ?? own
@@ -375,7 +365,6 @@ function SceneSurfaceHTML({ children, element, part = DEFAULT_PART, ...props }: 
   validateSurfaceSize(props.size)
   return <SurfacePart name={part} source={children} adopt={element} {...props}/>
 }
-export interface SceneSurfaceProps { children: ReactNode; size: SurfaceSize; name?: string; live?: boolean; finish?: SurfaceFinish }
 function BasicSceneSurface({ children, size, name, live, finish }: SceneSurfaceProps) {
   return <SceneSurfaceRoot name={name} finish={finish}>
     <SceneSurfaceHTML size={size} live={live}>{children}</SceneSurfaceHTML>

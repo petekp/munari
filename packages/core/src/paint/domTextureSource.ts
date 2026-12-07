@@ -26,8 +26,10 @@ import { allocateSourceId } from './sourceIdentity'
 import { isRestoredScroll, PAINT_EVENTS } from './inputWindow'
 import type { DomPaintReceipt } from './domPaintReceipt'
 import { captureContext } from './captureMemory'
+import { trackPaintStats, type PaintStats } from './paintStats'
 
 export { captureContext, captureMemoryChosen } from './captureMemory'
+export { liveSourceCount, paintStats, type PaintStats } from './paintStats'
 
 // ── the contract ─────────────────────────────────────────────────────────
 
@@ -151,6 +153,12 @@ export interface DomTextureSource {
   /** Subscribe to successful paints. Failed paints do not notify. */
   subscribePaint: (listener: (receipt: DomPaintReceipt) => void) => () => void
   /**
+   * Subscribe to store re-cuts. Each runs synchronously, after the store's
+   * size and density have changed and before any frame shows them, so a
+   * consumer placed for the store can follow it in the same task.
+   */
+  subscribeRecut: (listener: () => void) => () => void
+  /**
    * Re-rasterize the subtree at `width×k`/`height×k` backing-store pixels.
    * This is a true re-render at the new density (sharper glyphs), not an
    * upscale. The host's CSS size stays pinned, so the subtree never
@@ -243,52 +251,6 @@ export const PARKED_HOST_ATTRIBUTE = 'data-munari-parked'
  */
 export class UnsupportedPlatformError extends Error {
   override readonly name = 'UnsupportedPlatformError'
-}
-
-// ── the paint-stats registry ─────────────────────────────────────────────
-
-/** One live source's paint ledger, as `paintStats()` reports it. */
-export interface PaintStats {
-  label: string
-  paints: number
-  errors: number
-  /** Current LOD texture scale (backing-store px per CSS px). */
-  scale: number
-  /** The engine that produced these paints. */
-  engine: string
-  lastError?: string
-}
-
-// Every live source registers here; dispose removes it. The registry holds
-// the source's OWN ledger objects (paintCount() reads the same `paints`
-// field), so there is exactly one counter per source and the two views can
-// never disagree.
-//
-// Per-source paint counters are the only way to see multi-Surface paint
-// behavior at all — parked hosts all stack at the same fixed position,
-// occluding each other, and a source whose `paints` stalls while siblings
-// advance is starved. `stats()` is a kernel seam: `[]` after a lifecycle is
-// the canonical nothing-left-painting proof, and `paints` deltas are the
-// idle-zero gate's raw feed. No `window.__threeUI`-style global exists —
-// the kernel stamps nothing on `window`; consumers import `paintStats` and
-// hang it wherever their console story wants it.
-const registry = new Set<PaintStats>()
-let sourceSeq = 0
-
-/**
- * Snapshot of every live source's paint ledger, as copies — mutating a
- * returned entry changes nothing. `[]` means nothing is left painting:
- * after a full lifecycle it is the proof of cleanup, and during idle it is
- * the proof of quiescence (paints deltas at zero are the idle-zero gate's
- * raw feed).
- */
-export function paintStats(): PaintStats[] {
-  return Array.from(registry, (s) => ({ ...s }))
-}
-
-/** How many sources are alive — the dev warning for a late engine swap. */
-export function liveSourceCount(): number {
-  return registry.size
 }
 
 // ── adoption ─────────────────────────────────────────────────────────────
@@ -415,6 +377,7 @@ export interface CaptureCanvas {
   beginRead: () => number
   nextRead: () => number
   subscribePaint: (listener: (receipt: DomPaintReceipt) => void) => () => void
+  subscribeRecut: (listener: () => void) => () => void
   painted: () => boolean
   paintCount: () => number
   /**
@@ -489,6 +452,7 @@ export interface CaptureCanvasOptions extends DomTextureSourceOptions {
 // 60 Hz. A timer needs no frame clock, so a demand canvas draws no frames
 // just to wait.
 const SETTLE_MS = 100
+let sourceSeq = 0
 
 export function createCaptureCanvas(
   element: HTMLElement,
@@ -543,8 +507,9 @@ export function createCaptureCanvas(
   let reads = 0
   let readAt: number | null = null
   const paintSubscribers = new Set<(receipt: DomPaintReceipt) => void>()
+  const recutSubscribers = new Set<() => void>()
   const stats: PaintStats = { label, paints: 0, errors: 0, scale, engine }
-  registry.add(stats)
+  const untrack = trackPaintStats(stats)
 
   let settle: ReturnType<typeof setTimeout> | undefined
 
@@ -587,6 +552,7 @@ export function createCaptureCanvas(
         ctx.drawImage(keep, 0, 0, keep.width, keep.height, 0, 0, next.width, next.height)
       }
     }
+    for (const listener of [...recutSubscribers]) listener()
     requestPaint(reason)
   }
 
@@ -635,6 +601,10 @@ export function createCaptureCanvas(
         subscribed = false
         paintSubscribers.delete(listener)
       }
+    },
+    subscribeRecut: (listener) => {
+      recutSubscribers.add(listener)
+      return () => recutSubscribers.delete(listener)
     },
     // Note `width = w` / `height = h`: the parameters are the closed-over
     // source of truth that setScale multiplies, so a resize that fails to
@@ -707,7 +677,8 @@ export function createCaptureCanvas(
     dispose: () => {
       clearTimeout(settle)
       paintSubscribers.clear()
-      registry.delete(stats)
+      recutSubscribers.clear()
+      untrack()
     },
   }
 }

@@ -114,6 +114,7 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
             : null,
         nextRead: () => capture.paintCount,
         subscribePaint: () => () => {},
+        subscribeRecut: () => () => {},
         setScale() {},
         setRasterScale() {},
         setSize: () => false,
