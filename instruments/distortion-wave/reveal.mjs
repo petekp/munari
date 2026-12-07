@@ -49,14 +49,14 @@ async function reveal(browser, mode, name) {
     await page.goto(url.href, { waitUntil: 'networkidle0' })
     await waitForWaveCanvas(page)
     assert.equal(await page.evaluate(() => window.__munari.engine()), mode === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
-    await page.select('select', '3600')
-    await page.hover('.wave-swatch:first-child')
+    await page.select('select:not(.wave-overlay *)', '3600')
+    await page.hover('.wave-swatch:first-child:not(.wave-overlay *)')
     await page.evaluate(() => {
       const base = performance.now()
       window.waveClock = { base, now: base }
       Object.defineProperty(performance, 'now', { configurable: true, value: () => window.waveClock.now })
     })
-    const clip = await page.$eval(name === 'checklist' ? '.wave-checklist' : '.wave-color-player', element => {
+    const clip = await page.$eval(name === 'checklist' ? '.wave-checklist:not(.wave-overlay *)' : '.wave-color-player:not(.wave-overlay *)', element => {
       const r = element.getBoundingClientRect()
       return { x: r.x, y: r.y, width: r.width, height: r.height }
     })
@@ -68,17 +68,17 @@ async function reveal(browser, mode, name) {
       return image
     }
     const choose = async color => {
-      await page.click(`[aria-label="${color}"]`)
-      await page.waitForFunction(expected => document.querySelector('.wave-color-name').textContent === expected, {}, color)
+      await page.click(`[aria-label="${color}"]:not(.wave-overlay *)`)
+      await page.waitForFunction(expected => document.querySelector('.wave-color-name:not(.wave-overlay *)').textContent === expected, {}, color)
       await settle(page)
     }
     const check = async index => {
-      await page.click(`.wave-check-row:nth-of-type(${index + 1})`)
-      await page.waitForFunction(i => document.querySelectorAll('.wave-check-row')[i].dataset.checked === 'true', {}, index)
+      await page.click(`.wave-check-row:nth-of-type(${index + 1}):not(.wave-overlay *)`)
+      await page.waitForFunction(i => document.querySelectorAll('.wave-check-row:not(.wave-overlay *)')[i].dataset.checked === 'true', {}, index)
       await settle(page)
     }
     const theme = async () => {
-      await page.click('.wave-theme')
+      await page.click('.wave-theme:not(.wave-overlay *)')
       await page.waitForFunction(() => document.querySelector('.wave-page').dataset.theme === 'light')
       await settle(page)
     }
@@ -89,9 +89,9 @@ async function reveal(browser, mode, name) {
       const sequence = ['Lagoon','Papaya','Silver','Lagoon','Papaya','Silver','Lagoon','Papaya','Lagoon','Silver']
       await page.evaluate(colors => {
         window.waveCommits = []
-        const name = document.querySelector('.wave-color-name')
+        const name = document.querySelector('.wave-color-name:not(.wave-overlay *)')
         new MutationObserver(() => window.waveCommits.push(name.textContent)).observe(name, {childList:true,subtree:true,characterData:true})
-        for (const color of colors) document.querySelector(`[aria-label="${color}"]`).click()
+        for (const color of colors) document.querySelector(`[aria-label="${color}"]:not(.wave-overlay *)`).click()
       }, sequence)
       await page.waitForFunction(() => window.waveCommits.length === 8)
       assert.deepEqual(await page.evaluate(() => window.waveCommits), sequence.slice(0,8))
@@ -118,15 +118,14 @@ async function reveal(browser, mode, name) {
       await choose('Lagoon')
       intermediate = await native()
       if (name === 'spaced') {
-        await page.waitForFunction(() => !document.querySelector('[data-munari-parked]'))
         await page.evaluate(() => { window.waveClock.now = window.waveClock.base + 1000 })
         await settle(page)
         expected = await native()
       }
       if (name === 'theme-second') await theme()
       else if (name === 'other-control') {
-        await page.click('.wave-like')
-        await page.waitForFunction(() => document.querySelector('.wave-like').getAttribute('aria-pressed') === 'true')
+        await page.click('.wave-like:not(.wave-overlay *)')
+        await page.waitForFunction(() => document.querySelector('.wave-like:not(.wave-overlay *)').getAttribute('aria-pressed') === 'true')
         await settle(page)
       } else await choose('Papaya')
     }
@@ -145,7 +144,6 @@ async function reveal(browser, mode, name) {
     assert(heldMismatch.meanSquared < latestDistance.meanSquared, `${name}: the outgoing state must stay visible before its wave passes`)
     if (name === 'held' || name === 'checklist') assert(heldMismatch.meanSquared < intermediateDistance.meanSquared, 'The older mask must remain above the next outgoing state')
     assert(hiddenMismatch.changed > 100, `${name}: hiding the masks must expose a different state`)
-    await page.waitForFunction(() => !document.querySelector('[data-munari-parked]'))
     await page.evaluate(() => { window.waveClock.now = window.waveClock.base + 20000 })
     await settle(page)
     const finalMismatch = await difference(page, await shot(), await native(), clip)
