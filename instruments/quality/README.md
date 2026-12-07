@@ -12,6 +12,10 @@ OUT=/tmp/quality-levels MODE=frame npm run probe:quality-levels
 
 - `frame` times each level on the workspace scene and fails when the canvas
   width misses the level's ratio, so a page that ignores `quality` fails it.
+- `box` sets the canvas's parent to 1000.5 × 700.5 CSS px and fails when the
+  canvas's rows do not cover its box exactly at the level's ratio, or when
+  the box leaves its parent. It runs high at device scale 1 and every level
+  at device scale 2.
 
 The workspace is the only lab scene whose canvas takes `quality`. The `/gpu` runtime has no `quality` prop, and
 no lab page changes the level after load, so a level change at runtime is

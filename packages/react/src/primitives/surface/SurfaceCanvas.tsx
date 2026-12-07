@@ -174,7 +174,6 @@ function SurfaceHostBridge({
   onRendererLost,
   onDisplayScale,
   displaySized,
-  devicePixelRatio,
   drawReport,
 }: {
   host: SurfaceHost
@@ -182,7 +181,6 @@ function SurfaceHostBridge({
   onRendererLost: () => void
   onDisplayScale: (scale: number) => void
   displaySized:boolean
-  devicePixelRatio: number
   drawReport: CanvasDrawReport
 }) {
   const gl = useThree((s) => s.gl)
@@ -198,10 +196,11 @@ function SurfaceHostBridge({
     return()=>{stop();counter.dispose()}
   }, [gl, onDisplayScale, displaySized])
 
+  const canvasPixelRatio = useThree((s) => s.viewport.dpr)
   useEffect(() => {
     const box = gl.domElement.parentElement
-    return box ? snapSurfaceCanvasBox(box, devicePixelRatio) : undefined
-  }, [gl, devicePixelRatio])
+    return box ? snapSurfaceCanvasBox(box, canvasPixelRatio) : undefined
+  }, [gl, canvasPixelRatio])
 
 
   useEffect(() => {
@@ -534,7 +533,6 @@ export function SurfaceCanvas({
               onRendererLost={handleRendererLost}
               onDisplayScale={setDisplayScale}
               displaySized={resize?.offsetSize!==true}
-              devicePixelRatio={nativeDpr}
               drawReport={drawReport}
             />
             <FinishRigProvider lighting={lighting}>

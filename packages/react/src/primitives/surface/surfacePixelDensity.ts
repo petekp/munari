@@ -77,21 +77,24 @@ export function counterSurfaceCanvasScale(canvas:HTMLCanvasElement) {
  return {update,dispose(){if(written){canvas.style.transform=transform;canvas.style.transformOrigin=origin}}}
 }
 
-// ── whole device pixels ─────────────────────────────────────────────────
+// ── whole canvas pixels ─────────────────────────────────────────────────
 
 // R3F sizes the canvas to the box it measures, and three gives the canvas
 // floor(size × ratio) rows. A box 461.7 px tall showed 461 rows stretched
 // over 461.7 px, which resampled the scene: 8,138 pixels differed from the
 // page at a handoff at device scale 1 (gate:handoff-fidelity, 2026-12-05).
-// Rounding R3F's box down to whole device pixels makes the size it measures,
-// the camera's aspect and the canvas all cover the same device pixels. The
-// box stays inside its parent, which keeps it from clipping. A browser
+// Rounding R3F's box down to whole canvas pixels makes the size it measures,
+// the camera's aspect and the canvas cover the same pixels. The ratio is the
+// one the canvas draws at, not the screen's: at quality medium on a device
+// scale 2 screen it is 1.5, and a box rounded to half pixels, 700.5 px tall,
+// drew 1,050 rows over 1,050.75 (probe:quality-levels MODE=box, 2026-12-06).
+// The box stays inside its parent, which keeps it from clipping. A browser
 // without CSS round() rejects the value and keeps R3F's 100%.
 
-/** Size R3F's canvas box, the canvas's parent, to whole device pixels. */
-export function snapSurfaceCanvasBox(box: HTMLElement, devicePixelRatio: number): () => void {
+/** Size R3F's canvas box, the canvas's parent, to whole pixels of the canvas. */
+export function snapSurfaceCanvasBox(box: HTMLElement, canvasPixelRatio: number): () => void {
   const { width, height } = box.style
-  const whole = `round(down, 100%, ${1 / devicePixelRatio}px)`
+  const whole = `round(down, 100%, ${1 / canvasPixelRatio}px)`
   box.style.width = whole
   box.style.height = whole
   return () => {

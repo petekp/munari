@@ -15,6 +15,10 @@
 // level. A row whose canvas width misses the level's ratio throws, so a page
 // that ignores `quality` fails the probe.
 //
+// MODE=box sets the canvas's parent to a fractional size and checks that the
+// canvas box covers whole canvas pixels at each level's ratio, without
+// leaving its parent; see boxMode.
+//
 // Limits: one machine, headless Chrome, the lab dev server. Frame time counts CPU
 // encoding and GPU work together; it is not the presented frame rate. The
 // workspace canvas sets dpr={[1, 2]}, which caps high at 2 on a denser screen;
@@ -136,8 +140,67 @@ async function frameMode() {
   }
 }
 
-if (MODE !== 'frame') throw new Error('Set MODE to frame')
-const run = frameMode
+// ── box ────────────────────────────────────────────────────────────────
+
+// The canvas box must cover whole canvas pixels at the ratio the canvas
+// draws at, or three's floor(size × ratio) rows stretch over a fractional
+// height and the scene resamples. The parent is set to a size whose half
+// pixels are not whole canvas pixels at 1.5, so a box rounded to device
+// pixels (0.5 px at device scale 2) fails at medium. Device scale 1 at high
+// is the native 1:1 case. Each row also fails when the box leaves its parent.
+const BOX_PARENT = { width: 1000.5, height: 700.5 }
+async function boxMode() {
+  const cases = [
+    { level: 'high', scale: 1, ratio: 1 },
+    { level: 'high', scale: 2, ratio: 2 },
+    { level: 'medium', scale: 2, ratio: 1.5 },
+    { level: 'low', scale: 2, ratio: 1 },
+  ]
+  const browser = await launch()
+  const rows = []
+  const failures = []
+  try {
+    for (const c of cases) {
+      const context = await browser.createBrowserContext()
+      try {
+        const page = await context.newPage()
+        await page.setViewport({ ...VIEWPORT, deviceScaleFactor: c.scale })
+        await page.goto(workspaceUrl(LAB_URL, c.level), { waitUntil: 'load' })
+        await page.waitForFunction(workspaceReady, { timeout: 60_000 })
+        const read = await page.evaluate(async (source, parentSize) => {
+          const canvas = new Function('return (' + source + ')()')()
+          const box = canvas.parentElement
+          const parent = box.parentElement
+          parent.style.width = parentSize.width + 'px'
+          parent.style.height = parentSize.height + 'px'
+          await new Promise((resolve) => setTimeout(resolve, 1500))
+          const boxRect = box.getBoundingClientRect()
+          const parentRect = parent.getBoundingClientRect()
+          return { box: [boxRect.width, boxRect.height], parent: [parentRect.width, parentRect.height], canvas: [canvas.width, canvas.height] }
+        }, sceneCanvas.toString(), BOX_PARENT)
+        const covered = read.box.map((side) => side * c.ratio)
+        const row = { ...c, ...read, covered }
+        rows.push(row)
+        const name = c.level + ' at device scale ' + c.scale
+        console.log(name + ': box ' + read.box.join('x') + ' in ' + read.parent.join('x') + ', canvas ' + read.canvas.join('x') + ' over ' + covered.map((v) => +v.toFixed(3)).join('x'))
+        if (read.canvas.some((rows, axis) => Math.abs(rows - covered[axis]) > 1e-3)) failures.push(name + ': canvas ' + read.canvas.join('x') + ' stretched over ' + covered.join('x') + ' canvas pixels')
+        if (read.box.some((side, axis) => side > read.parent[axis] + 1e-3)) failures.push(name + ': box ' + read.box.join('x') + ' leaves its parent ' + read.parent.join('x'))
+      } finally {
+        await context.close()
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+  if (failures.length) {
+    console.error('quality box: FAIL\n  ' + failures.join('\n  '))
+    process.exitCode = 1
+  }
+  return { rows, failures }
+}
+
+const run = MODE === 'frame' ? frameMode : MODE === 'box' ? boxMode : null
+if (!run) throw new Error('Set MODE to frame or box')
 const result = await run()
 writeFileSync(join(OUT, MODE + '.json'), JSON.stringify(result, null, 2))
 console.log('wrote ' + join(OUT, MODE + '.json'))
