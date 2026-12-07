@@ -157,7 +157,7 @@ hides the mesh to prove native HTML is not concealing a failed draw. Run
 `probe:postcard` separately to check motion, companion pixels, scrolling, and input.
 Start `probe:api-lab` and set `API_PROOF_URL` to its printed URL first.
 These stationary comparisons do not measure perspective filtering during motion
-or every shader. Decision [#44](../../docs/decisions/capture.md#44) states the default
+or every shader. Decision [#44](../../docs/decisions/density.md#44) states the default
 density and pixel-grid policy and its edge-energy bounds.
 
 `npm run probe:scene-sharpness` compares a `SceneSurface` label with the same native

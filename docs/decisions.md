@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #98, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #99, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -10,6 +10,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 |---|---|
 | Project, packaging and tests | [decisions/project.md](decisions/project.md) |
 | Capture and paint | [decisions/capture.md](decisions/capture.md) |
+| Density and the pixel grid | [decisions/density.md](decisions/density.md) |
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
@@ -36,14 +37,14 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="12"></a>[#12](decisions/capture.md#12) | The capability check runs before a source is built |
 | <a id="13"></a>[#13](decisions/capture.md#13) | A source adopts an unparented element and returns it on dispose |
 | <a id="14"></a>[#14](decisions/capture.md#14) | GPU storage is reallocated by comparing sizes at upload |
-| <a id="15"></a>[#15](decisions/capture.md#15) | The backing store floats inside a density band and is cut exact at rest |
+| <a id="15"></a>[#15](decisions/density.md#15) | The backing store floats inside a density band and is cut exact at rest |
 | <a id="16"></a>#16 | Retired: removed; the passage scene was retired |
 | <a id="17"></a>#17 | Retired: removed; the passage scene was retired |
 | <a id="18"></a>#18 | Retired: removed; the passage scene was retired, and its library lessons live in #5 and #14 |
 | <a id="19"></a>#19 | Retired: removed; the passage scene was retired |
-| <a id="20"></a>#20 | Retired: merged into [#22](decisions/capture.md#22) |
-| <a id="21"></a>[#21](decisions/capture.md#21) | The kernel owns the density laws, and no store exceeds the texture limit |
-| <a id="22"></a>[#22](decisions/capture.md#22) | The kernel owns the pixel-grid phase law |
+| <a id="20"></a>#20 | Retired: merged into [#22](decisions/density.md#22) |
+| <a id="21"></a>[#21](decisions/density.md#21) | The kernel owns the density laws, and no store exceeds the texture limit |
+| <a id="22"></a>[#22](decisions/density.md#22) | The kernel owns the pixel-grid phase law |
 | <a id="23"></a>[#23](decisions/lab.md#23) | Tokens a lifted Surface reads live on `:root` |
 | <a id="24"></a>[#24](decisions/surface.md#24) | A frame counts as presented only when a receipt names it |
 | <a id="25"></a>[#25](decisions/surface.md#25) | A draw releases a presenter only if it reached the screen with color |
@@ -65,7 +66,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="41"></a>#41 | Retired: merged into [#43](decisions/surface.md#43); its postcard budgets live in `instruments/api-all-demos/README.md` |
 | <a id="42"></a>[#42](decisions/surface.md#42) | Placement, renderer loss and routing follow the actual canvas and source |
 | <a id="43"></a>[#43](decisions/surface.md#43) | Surface is one live HTML component with explicit parts |
-| <a id="44"></a>[#44](decisions/capture.md#44) | Native text clarity is the default |
+| <a id="44"></a>[#44](decisions/density.md#44) | Native text clarity is the default |
 | <a id="45"></a>[#45](decisions/surface.md#45) | Retained content keeps React ownership and clips like the page |
 | <a id="46"></a>#46 | Retired: removed; it recorded an open question and decided nothing |
 | <a id="47"></a>#47 | Retired: merged into [#43](decisions/surface.md#43) |
