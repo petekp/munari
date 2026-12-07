@@ -31,10 +31,10 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
-import { waitForDrawPipelines, type DrawPipelineWait } from '@petepetrash/munari/advanced'
+import { waitForDrawPipelines } from '@petepetrash/munari/advanced'
 import type { LightFlyerStore } from './lightFlyer'
 import { DemoOverlay } from '../../components/DemoHost'
-import { createLightShadowMaterial, maskTexture, setLightFlyerUniform, setLightInkMask, setLightFrame, setLightReliefMask, type LightShadowMaterial } from './lightShadowMaterial'
+import { maskTexture, setLightFlyerUniform, setLightInkMask, setLightFrame, setLightReliefMask } from './lightShadowMaterial'
 import { createLightBulb, type LightBulb } from './lightBulb'
 import { LIGHT_HEIGHT, POSTCARD_STANDOFF } from './lightLaw'
 import { buildInkMask, domPainter, measureRelief, paintRelief, type InkMask, type Mask } from './lightRelief'
@@ -50,6 +50,7 @@ import { createHeadlineTreatments } from './lightHeadlineTreatments'
 import { useRendererReplacement } from '../../lib/rendererReplacement'
 import { clampToViewport, ellipseOffset, initialLightPosition, type Point } from './lightLampPosition'
 import { bakeRoom } from './lightRoomEnvironment'
+import { createLightState } from './lightLampState'
 
 // Raising selected type lengthens its shadow on the page (decision #50).
 const SELECTED_TYPE_LIFT = 64
@@ -59,57 +60,6 @@ const RELIEF_SETTLE_MS = 120
 // the viewport has used this fraction of the slack on either side.
 const BAND_FACTOR = 2
 const BAND_SLACK = 0.6
-
-interface ShadowPass {
-  scene: THREE.Scene
-  camera: THREE.OrthographicCamera
-  mesh: THREE.Mesh<THREE.PlaneGeometry, LightShadowMaterial>
-  ink: { mask: InkMask; texture: THREE.DataTexture; scale: number } | null
-  relief: { mask: Mask; texture: THREE.DataTexture } | null
-  paper: ReturnType<typeof createPaperLighting>
-  layoutCurrent: () => boolean
-}
-
-interface BulbPass {
-  renderer: WebGPURenderer | null
-  pipeline: DirectRenderPipeline | null
-  wait: DrawPipelineWait | null
-  /** The bulb's last draw ran, so its pipelines are built. */
-  drew: boolean
-  scene: THREE.Scene
-  camera: THREE.PerspectiveCamera
-  bulb: LightBulb | null
-  lastFrame: number
-  backdrop: LampBackdrop | null
-  queued: boolean
-  updateViewport: (()=>void) | null
-}
-
-interface LightState {
-  width: number
-  height: number
-  shadow: ShadowPass
-  bulb: BulbPass
-  draw: () => void
-  start: () => void
-  stop: () => void
-}
-
-function createLightState(): LightState {
-  const shadowScene = new THREE.Scene()
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), createLightShadowMaterial())
-  mesh.frustumCulled = false
-  shadowScene.add(mesh)
-  return {
-    width: 0,
-    height: 0,
-    shadow: { scene: shadowScene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mesh, ink: null, relief: null, paper: null, layoutCurrent: () => false },
-    bulb: { renderer: null, pipeline: null, wait: null, drew: false, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), bulb: null, lastFrame: 0, backdrop: null, queued: false, updateViewport:null },
-    draw: () => {},
-    start: () => {},
-    stop: () => {},
-  }
-}
 
 const pageFlyerCorners = new Float32Array(12)
 
@@ -304,7 +254,8 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
 
     let raf = 0, openingFrame = 0, complete = false, headlineReady = false
     const ready = () => document.fonts.status === 'loaded' && pass.layoutCurrent() && headlineReady &&
-      !!state.bulb.renderer && !!state.bulb.backdrop?.ready() && wait.building() === 0 && state.bulb.wait?.building() === 0
+      wait.building() === 0 && (state.bulb.failed ||
+        (!!state.bulb.renderer && !!state.bulb.backdrop?.ready() && state.bulb.wait?.building() === 0))
     const checkOpening = () => {
       if (complete || openingFrame || !ready()) return
       openingFrame = requestAnimationFrame(() => {
@@ -330,7 +281,10 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
         queueMicrotask(() => {
           state.bulb.queued = false
           const { pipeline: bulbPipeline, wait: bulbWait } = state.bulb
-          if (!bulbPipeline || !bulbWait) return
+          if (!bulbPipeline || !bulbWait) {
+            checkOpening()
+            return
+          }
           state.bulb.updateViewport?.()
           // A skipped bulb render builds asynchronously, and three uploads
           // the backdrop's canvas textures inside that build, after this
@@ -459,6 +413,18 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     const box = bulbHost.current
     const page = pageRef.current
     if (!box || !page || degraded || !effectsEnabled) return
+    const pass = state.bulb
+    // A bulb that cannot start leaves the opening, and the drift loop, to the
+    // shadows. After a renderer replacement the page is already enhanced and
+    // reportReady('native') changes nothing, so an opening that still waited
+    // for the bulb never started the loop.
+    pass.failed = false
+    const fail = () => {
+      pass.failed = true
+      setBulbless(true)
+      reportReady('native')
+      redraw()
+    }
     const canvas = document.createElement('canvas')
     canvas.className = 'light-canvas'
     box.append(canvas)
@@ -467,11 +433,9 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true, depth: true })
     } catch {
       canvas.remove()
-      setBulbless(true)
-      reportReady('native')
+      fail()
       return
     }
-    const pass = state.bulb
     renderer.setClearColor(0x000000, 0)
     // Renderer tone mapping stays off; the socket and cord apply their own
     // ACES (lightBulb.ts, decisions.md #69).
@@ -500,8 +464,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       () => {
         if (cancelled) return
         canvas.remove()
-        setBulbless(true)
-        reportReady('native')
+        fail()
       },
     ).then((room) => {
       if (cancelled || !room) return
