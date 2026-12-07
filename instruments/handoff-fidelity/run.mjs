@@ -131,6 +131,7 @@ async function openCase(browser, recorder, kase, engine, base) {
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   page.setDefaultTimeout(WAIT_MS)
+  if (kase.media) await page.emulateMediaFeatures(kase.media)
   await page.goto(kase.url(base, engine), { waitUntil: 'load' })
   if (engine === 'native' && strict) {
     const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)

@@ -148,7 +148,8 @@ export function fixtureCases() {
 // equal the last frame of the one before, and the frames after it are the
 // motion the scene intends. `motion: true` marks those scenes. `exclude`
 // names page controls over the Surface that a handoff changes on purpose,
-// such as a crossing's own button turning enabled.
+// such as a crossing's own button turning enabled. `media` emulates CSS
+// media features from before the page loads.
 
 const QUIET_FRAMES = 150
 // Enough for the hover to paint and a capture of it to land.
@@ -228,7 +229,11 @@ const labScenes = [
   { scene: 'controls', entry: 'root', motion: true, ready: '.controls-mode button', steps: [toggle('toggle', '.controls-mode button', 'Show in 3D', 'Return to page')] },
   { scene: 'postcard', entry: 'root', motion: true, ready: '.postcard-btn', steps: [toggle('lift', '.postcard-btn', 'Lift the postcard', 'Return to page')] },
   { scene: 'logo', entry: 'root', query: { probe: 'still' }, exclude: ['[data-ground="ink"]'], ready: '[data-ground] button', steps: [{ name: 'renderer', control: { selector: '.logo-panel-row button', text: '^3D$' }, prepare: (page) => press(page, '[data-ground] button', '^Tweaks$'), toScene: pressing('.logo-panel-row button', '^3D$'), toPage: pressing('.logo-panel-row button', '^HTML$') }] },
-  { scene: 'genie', entry: 'root', motion: true, ready: '.gen-lamp[data-role="minimize"]', steps: [{ name: 'minimize', control: { selector: '.gen-lamp[data-role="minimize"]' }, toScene: pressing('.gen-lamp[data-role="minimize"]'), toPage: pressing('.gen-tile[data-win][data-filled]') }] },
+  // Genie's windows hold figures whose dashes a CSS animation moves and marks a
+  // rAF loop moves, on every frame, so no two page frames match while they
+  // run: 14 of 16 handoffs failed, up to 3,197 px at DPR 2 (m2, 2026-12-07).
+  // The scene stills both and keeps its minimize flight under reduced motion.
+  { scene: 'genie', entry: 'root', motion: true, media: [{ name: 'prefers-reduced-motion', value: 'reduce' }], ready: '.gen-lamp[data-role="minimize"]', steps: [{ name: 'minimize', control: { selector: '.gen-lamp[data-role="minimize"]' }, toScene: pressing('.gen-lamp[data-role="minimize"]'), toPage: pressing('.gen-tile[data-win][data-filled]') }] },
   { scene: 'refraction', entry: 'gpu', motion: true, exclude: ['.refraction-scrub', 'button.refraction-cross', '.refraction-readout'], ready: 'button.refraction-cross', steps: [toggle('cross', 'button.refraction-cross', 'cross', 'return')] },
   { scene: 'gallery', entry: 'root', motion: true, exclude: ['.gallery-hud'], ready: 'button.gallery-cross', steps: [toggle('cross', 'button.gallery-cross', 'cross', 'cross')] },
   // These hand back by themselves when their motion ends, inside the press's quiet wait.
@@ -257,6 +262,7 @@ export function sceneCases() {
     },
     window: spec.motion ? 1 : undefined,
     exclude: spec.exclude ?? [],
+    media: spec.media,
     steps: spec.steps,
   }))
 }

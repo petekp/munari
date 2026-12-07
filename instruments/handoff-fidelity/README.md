@@ -67,7 +67,9 @@ pixels.
 
 The lab scenes in `cases.mjs` are driven through the control a user presses.
 A scene whose own motion starts at the handoff is judged on its first frame
-only. Scenes that hand off only when the page loads, and scenes that hand off
+only. Content that moves on its own, with no handoff, makes no two page frames
+equal, so genie is recorded under `prefers-reduced-motion: reduce`, which
+stills its figures and keeps its minimize flight. Scenes that hand off only when the page loads, and scenes that hand off
 only during a drag, are not covered.
 
 ## Settings
