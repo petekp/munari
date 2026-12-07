@@ -1,0 +1,148 @@
+// Selection-copy probe — the /gpu lifting copy's selection against Chrome's
+// native selection of the same characters.
+//
+// The law: a copy that HTML-in-canvas draws shows the live content's
+// selection as Chrome paints it (surfaceSelectionCopy.ts). For each font,
+// colour and sub-pixel start phase, this page selects characters natively and
+// screenshots them, then clears the selection, mirrors it onto a clone placed
+// over the hidden original, and screenshots again. Any differing pixel fails.
+//
+// The faults it catches, measured 2026-12-07 in Chrome on an Apple M2:
+// zero-size inline-blocks used to measure the line box add a line-break
+// opportunity, which drew Georgia's third-line strips over its second line
+// (1,732 px at DPR 1); and a line-end column one shaped space wide, not the
+// font's space advance, missed every 600-weight system-ui case by 23 to 45 px.
+//
+// Limits: it compares page paint, not the canvas capture, which
+// gate:handoff-fidelity covers on its own fixture. A clone placed by its rect
+// stands in for the lifting copy that surfaceDomHold installs.
+
+import path from 'node:path'
+import puppeteer from 'puppeteer-core'
+import { createServer } from 'vite'
+import { requireChrome } from '../findChrome.mjs'
+import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { handoffFixturePlugin } from '../handoff-fidelity/fixturePlugin.mjs'
+
+const ROOT = path.resolve(import.meta.dirname, '..', '..')
+const MODULE = '/@fs' + path.join(ROOT, 'packages/react/src/gpu/surfaceSelectionCopy.ts')
+const FONTS = {
+  fixture: {},
+  georgia: { font: '15px Georgia', color: '#111' },
+  mono: { font: '13px/1.5 monospace', color: '#222' },
+  system: { font: '600 16px/1.4 system-ui', color: '#333' },
+  inverse: { font: '14px/22px Helvetica', color: '#fff', background: '#1e1e1e' },
+  custom: { selection: 'rgb(255, 213, 74)' },
+}
+const PHASES = [0, 0.25, 0.5, 0.75]
+const CASES = Object.entries(FONTS).flatMap(([font, spec]) => PHASES.map((indent) => ({ name: `${font}-${indent}`, spec: { ...spec, indent } })))
+const ONLY = process.env.SELECTION_COPY_ONLY ? new RegExp(process.env.SELECTION_COPY_ONLY) : null
+
+const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 }, plugins: [handoffFixturePlugin] })
+await server.listen()
+const base = server.resolvedUrls?.local[0]
+if (!base) throw new Error('selection-copy: vite gave no local URL')
+
+const settle = (page, frames) => page.evaluate((count) => new Promise((resolve) => {
+  let left = count
+  const step = () => (--left ? requestAnimationFrame(step) : resolve())
+  requestAnimationFrame(step)
+}), frames)
+
+async function pixels(page, clip) {
+  const shot = await page.screenshot({ clip, captureBeyondViewport: false, encoding: 'base64' })
+  return page.evaluate(async (b64) => {
+    const img = new Image()
+    img.src = 'data:image/png;base64,' + b64
+    await img.decode()
+    const canvas = new OffscreenCanvas(img.width, img.height)
+    const context = canvas.getContext('2d')
+    context.drawImage(img, 0, 0)
+    return { width: img.width, data: [...context.getImageData(0, 0, img.width, img.height).data] }
+  }, shot)
+}
+
+function compare(a, b) {
+  let count = 0
+  let max = 0
+  const at = []
+  for (let i = 0; i < a.data.length; i += 4) {
+    const delta = Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2]))
+    if (!delta) continue
+    count++
+    max = Math.max(max, delta)
+    if (at.length < 4) at.push([(i / 4) % a.width, Math.floor(i / 4 / a.width)])
+  }
+  return { count, max, at }
+}
+
+const results = []
+try {
+  for (const dpr of [1, 2]) {
+    const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${dpr}`, '--window-size=800,600', '--hide-scrollbars'] })
+    try {
+      for (const { name, spec } of CASES) {
+        if (ONLY && !ONLY.test(`${name} dpr${dpr}`)) continue
+        const page = await browser.newPage()
+        await page.goto(new URL('/__handoff-fidelity.html?entry=gpu&left=1&top=1', base).href, { waitUntil: 'load' })
+        await page.waitForFunction(() => document.getElementById('note'), { timeout: 60000 })
+        await settle(page, 30)
+        const clip = await page.evaluate((style) => {
+          const note = document.getElementById('note')
+          note.style.textIndent = `${style.indent}px`
+          if (style.font) note.style.font = style.font
+          if (style.color) note.style.color = style.color
+          if (style.background) note.style.backgroundColor = style.background
+          if (style.selection) {
+            const sheet = new CSSStyleSheet()
+            sheet.replaceSync(`#note::selection { background-color: ${style.selection}; }`)
+            document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+          }
+          const box = note.getBoundingClientRect()
+          const text = note.firstChild
+          getSelection().setBaseAndExtent(text, text.length - 12, text, 4)
+          return { x: Math.floor(box.left) - 4, y: Math.floor(box.top) - 4, width: Math.ceil(box.width) + 8, height: Math.ceil(box.height) + 8 }
+        }, spec)
+        await settle(page, 5)
+        const native = await pixels(page, clip)
+        const mirrorMs = await page.evaluate(async (url) => {
+          const { mirrorSelectionOnCopy } = await import(url)
+          const note = document.getElementById('note')
+          const holder = note.offsetParent ?? document.body
+          const outer = holder.getBoundingClientRect()
+          const box = note.getBoundingClientRect()
+          const copy = note.cloneNode(true)
+          copy.style.position = 'absolute'
+          copy.style.margin = '0'
+          copy.style.left = `${box.left - outer.left - holder.clientLeft}px`
+          copy.style.top = `${box.top - outer.top - holder.clientTop}px`
+          copy.style.width = getComputedStyle(note).width
+          copy.style.boxSizing = getComputedStyle(note).boxSizing
+          note.after(copy)
+          const start = performance.now()
+          mirrorSelectionOnCopy(note, copy, true)
+          const elapsed = performance.now() - start
+          getSelection().removeAllRanges()
+          note.style.visibility = 'hidden'
+          return elapsed
+        }, MODULE)
+        await settle(page, 5)
+        const mirrored = await pixels(page, clip)
+        const diff = compare(native, mirrored)
+        results.push({ name, dpr, ...diff, mirrorMs })
+        console.log(`${diff.count ? 'FAIL' : 'ok  '} ${name} dpr${dpr}: ${diff.count} px differ (max channel delta ${diff.max})${diff.count ? ` at ${JSON.stringify(diff.at)}` : ''}; mirror ${mirrorMs.toFixed(2)} ms`)
+        await page.close()
+      }
+    } finally {
+      await browser.close()
+    }
+  }
+} finally {
+  await server.close()
+}
+
+const failing = results.filter((result) => result.count > 0)
+const times = results.map((result) => result.mirrorMs).sort((a, b) => a - b)
+console.log(`[selection-copy] ${results.length} cases, ${failing.length} failing; mirror median ${times[times.length >> 1]?.toFixed(2)} ms, max ${times.at(-1)?.toFixed(2)} ms`)
+if (results.length === 0) throw new Error('selection-copy: no case ran')
+process.exitCode = failing.length ? 1 : 0

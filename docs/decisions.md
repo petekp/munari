@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #95, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #97, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -117,3 +117,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="93"></a>[#93](decisions/fidelity.md#93) | gate:handoff-fidelity accepts one shade on content Chrome moves into a focused field's caret layer |
 | <a id="94"></a>[#94](decisions/handoff.md#94) | gate:gpu-flight-handoff measures at an emulated device scale until its recorder keeps every frame |
 | <a id="95"></a>[#95](decisions/sampled-surfaces.md#95) | A Surface lends its capture through `textureRef` and can draw nothing in the scene |
+| <a id="96"></a>[#96](decisions/fidelity.md#96) | A lifting copy that HTML-in-canvas draws shows the selection as Chrome paints it |

@@ -1,18 +1,39 @@
 // Lifting selection — the document selection drawn on the /gpu lifting copy.
 //
 // The law: while the lifting copy stands in for the live content, it shows
-// the selection the live content has. A document holds one selection,
-// anchored to the live nodes, and cloneNode copies none of it, so the copy
-// draws the same ranges as a CSS Custom Highlight in the selection colours.
+// the selection the live content has, as Chrome paints it (decisions.md #96).
+// A document holds one selection, anchored to the live nodes, and cloneNode
+// copies none of it, so the copy draws it in three parts:
 //
-// The fault: the lifting frame showed the text unselected. gate:handoff-
-// fidelity's /gpu html-in-canvas selection rows differed by 2,115 px Δ76 at
-// DPR 1 and 7,972 px Δ76 at DPR 2 (2026-12-05).
+// - A CSS Custom Highlight over the same ranges paints the text's font box:
+//   the text, the translucent selection colour over it, the text again.
+// - Chrome's selection covers the line box, not the font box. The strips
+//   above and below each line's font box are background layers of the
+//   line's block, under its text. Two empty inline spans aligned to the
+//   line's top and bottom measure the line box. They must not be atomic: a
+//   zero-size inline-block adds a line-break opportunity, which drew
+//   Georgia's third-line strips over its second line, 1,732 px off native at
+//   DPR 1 (2026-12-07).
+// - A line the selection continues past ends in a column as wide as the
+//   font's space advance, which a `tab-size: 1` tab measures. A shaped space
+//   is 0.33 px narrower in 600-weight system-ui and missed 17 of 148 line
+//   ends by a device pixel. The column's part inside the block is a
+//   background layer too; the part past the block's border box, where a
+//   background is clipped, is a box in an overlay after the copy.
+//
+// Each edge rounds to device pixels from the block's origin, as Chrome
+// rounds its selection, and each layer is a solid SVG, because a
+// linear-gradient dithers 178 against 179. probe:selection-copy compares the
+// result with native selection; decisions.md #96 holds its numbers.
+//
+// The line boxes draw only where the engine draws the browser's own paint:
+// a snapDOM copy draws no selection (decisions.md #91), and it would capture
+// the layers.
 //
 // Ownership: surfaceDomHold installs and removes the copy; this module maps
-// the ranges onto it and owns the registered highlight and its style. A
-// range whose copy has left the document paints nothing, and the next copy
-// prunes it.
+// the ranges onto it, measures and draws the line boxes, and owns each
+// document's registered highlight and its style. A range whose copy has left
+// the document paints nothing, and the next copy prunes it.
 
 const HIGHLIGHT_NAME = 'munari-lifting-selection'
 
@@ -25,16 +46,19 @@ const HIGHLIGHT_STYLE = `::highlight(${HIGHLIGHT_NAME}) {
 
 const TRANSPARENT = 'rgba(0, 0, 0, 0)'
 
-let highlight: Highlight | null = null
+const highlightOf = new WeakMap<Document, Highlight>()
 
 function ensureHighlight(doc: Document): Highlight | null {
-  const highlights = doc.defaultView?.CSS?.highlights
-  if (!highlights) return null
+  const view = doc.defaultView
+  const highlights = view?.CSS?.highlights
+  if (!view || !highlights) return null
+  let highlight = highlightOf.get(doc)
   if (!highlight) {
     highlight = new Highlight()
     const sheet = new CSSStyleSheet()
     sheet.replaceSync(HIGHLIGHT_STYLE)
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet]
+    highlightOf.set(doc, highlight)
   }
   if (highlights.get(HIGHLIGHT_NAME) !== highlight) highlights.set(HIGHLIGHT_NAME, highlight)
   return highlight
@@ -95,26 +119,220 @@ function copySelectionColors(live: HTMLElement, copy: HTMLElement, range: Range)
   }
 }
 
-/** Draws the part of the document selection inside `live` on `copy`, a structural clone of it. */
-export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement): void {
+// ── line boxes ───────────────────────────────────────────────────────────
+
+interface Fragment {
+  readonly text: Text
+  readonly first: number
+  readonly rect: DOMRect
+  readonly block: HTMLElement
+  readonly endsRange: boolean
+}
+
+interface Box {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  readonly color: string
+}
+
+function blockOf(node: Node, view: Window): HTMLElement | null {
+  let el = node.parentElement
+  while (el && /^(inline|contents)$/.test(view.getComputedStyle(el).display)) el = el.parentElement
+  return el
+}
+
+function charTop(text: Text, offset: number): number {
+  const range = text.ownerDocument.createRange()
+  range.setStart(text, offset)
+  range.setEnd(text, offset + 1)
+  return range.getBoundingClientRect().top
+}
+
+/** The first offset in [start, end) whose character sits on the line at `top`. */
+function firstOffsetOn(text: Text, start: number, end: number, top: number): number {
+  let low = start
+  let high = end - 1
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (charTop(text, middle) < top - 0.5) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+function fragmentsOf(range: Range, view: Window): Fragment[] {
+  const root = range.commonAncestorContainer
+  const walker = root.ownerDocument?.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const out: Fragment[] = []
+  for (let node = root instanceof Text ? root : walker?.nextNode(); node; node = walker?.nextNode()) {
+    if (!(node instanceof Text) || !range.intersectsNode(node)) continue
+    const start = node === range.startContainer ? range.startOffset : 0
+    const end = node === range.endContainer ? range.endOffset : node.length
+    const block = start < end ? blockOf(node, view) : null
+    if (!block) continue
+    const part = node.ownerDocument.createRange()
+    part.setStart(node, start)
+    part.setEnd(node, end)
+    for (const rect of part.getClientRects()) {
+      if (rect.width > 0) out.push({ text: node, first: firstOffsetOn(node, start, end, rect.top), rect, block, endsRange: false })
+    }
+  }
+  const last = out.at(-1)
+  if (last) out[out.length - 1] = { ...last, endsRange: true }
+  return out
+}
+
+/** Top-level items of a CSS list value, such as a background-image stack. */
+function splitList(value: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let quote = ''
+  let start = 0
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]
+    if (quote) {
+      if (c === quote) quote = ''
+    } else if (c === '"' || c === "'") quote = c
+    else if (c === '(') depth++
+    else if (c === ')') depth--
+    else if (c === ',' && depth === 0) {
+      out.push(value.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  out.push(value.slice(start).trim())
+  return out
+}
+
+const solid = (color: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" preserveAspectRatio="none" viewBox="0 0 1 1"><rect width="1" height="1" fill="${color}"/></svg>`)}")`
+
+const LAYER_VALUES = {
+  'background-image': (box: Box) => solid(box.color),
+  'background-size': (box: Box) => `${box.w}px ${box.h}px`,
+  'background-position': (box: Box) => `${box.x}px ${box.y}px`,
+  'background-repeat': () => 'no-repeat',
+  'background-origin': () => 'border-box',
+  'background-clip': () => 'border-box',
+  'background-attachment': () => 'scroll',
+  'background-blend-mode': () => 'normal',
+} satisfies Record<string, (box: Box) => string>
+
+/** Puts `boxes` on top of the block's own background layers, each list cycled to its layer count. */
+function prependLayers(block: HTMLElement, boxes: readonly Box[], view: Window): void {
+  const style = view.getComputedStyle(block)
+  const images = style.backgroundImage === 'none' ? [] : splitList(style.backgroundImage)
+  for (const [property, value] of Object.entries(LAYER_VALUES)) {
+    const theirs = splitList(style.getPropertyValue(property))
+    const kept = images.map((_, i) => theirs[i % theirs.length])
+    block.style.setProperty(property, [...boxes.map(value), ...kept].join(', '))
+  }
+}
+
+function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
+  const doc = copy.ownerDocument
+  const view = doc.defaultView
+  if (!view) return
+  const fragments = ranges.flatMap((range) => fragmentsOf(range, view))
+  if (fragments.length === 0) return
+  const marker = (align: string) => {
+    const el = doc.createElement('span')
+    el.style.cssText = `font-size:0;line-height:0;vertical-align:${align}`
+    return el
+  }
+  const undo: (() => void)[] = []
+  const probes = [...fragments].reverse().map((fragment) => {
+    const tail = fragment.text.splitText(fragment.first + 1)
+    const top = marker('top')
+    const bottom = marker('bottom')
+    const space = doc.createElement('span')
+    space.style.cssText = 'position:absolute;white-space:pre;text-indent:0;tab-size:1'
+    space.textContent = '\t'
+    tail.before(top, bottom)
+    ;(fragment.text.parentElement ?? fragment.block).append(space)
+    undo.push(() => {
+      top.remove()
+      bottom.remove()
+      space.remove()
+      fragment.text.appendData(tail.data)
+      tail.remove()
+    })
+    return { top, bottom, space }
+  }).reverse()
+  // A zero-size box at its static position is the overlay's origin, so the
+  // copy's own containing blocks stay as they are.
+  const overlay = doc.createElement('div')
+  overlay.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none;background-color:Highlight'
+  copy.after(overlay)
+  const lines = probes.map(({ top, bottom, space }) => [top.getBoundingClientRect().top, bottom.getBoundingClientRect().bottom, space.getBoundingClientRect().width] as const)
+  const origin = overlay.getBoundingClientRect()
+  const systemColor = view.getComputedStyle(overlay).backgroundColor
+  overlay.style.backgroundColor = ''
+  for (const step of undo.reverse()) step()
+
+  const dpr = view.devicePixelRatio || 1
+  const snap = (v: number) => Math.round(v * dpr) / dpr
+  const under = new Map<HTMLElement, Box[]>()
+  fragments.forEach((fragment, i) => {
+    const [lineTop, lineBottom, space] = lines[i] ?? [0, 0, 0]
+    const next = fragments[i + 1]
+    const continues = !fragment.endsRange && next !== undefined && (next.block !== fragment.block || lines[i + 1]?.[0] !== lineTop)
+    const frame = fragment.block.getBoundingClientRect()
+    const rx = (v: number) => snap(v - frame.left)
+    const ry = (v: number) => snap(v - frame.top)
+    const selected = view.getComputedStyle(fragment.text.parentElement ?? fragment.block, '::selection').backgroundColor
+    const color = selected && selected !== TRANSPARENT ? selected : systemColor
+    const [left, right, top, bottom] = [rx(fragment.rect.left), rx(fragment.rect.right), ry(lineTop), ry(lineBottom)]
+    const fontTop = ry(fragment.rect.top)
+    const fontBottom = ry(fragment.rect.bottom)
+    const boxes = under.get(fragment.block) ?? []
+    boxes.push({ x: left, y: top, w: right - left, h: fontTop - top, color }, { x: left, y: fontBottom, w: right - left, h: bottom - fontBottom, color })
+    if (continues) {
+      const end = rx(fragment.rect.right + space)
+      const edge = snap(frame.width)
+      boxes.push({ x: right, y: top, w: Math.min(end, edge) - right, h: bottom - top, color })
+      if (end > edge) {
+        const box = doc.createElement('div')
+        const x = Math.max(right, edge)
+        box.style.cssText = `position:absolute;left:${frame.left + x - origin.left}px;top:${frame.top + top - origin.top}px;width:${end - x}px;height:${bottom - top}px;background:${solid(color)} 0 0 / 100% 100%`
+        overlay.append(box)
+      }
+    }
+    under.set(fragment.block, boxes)
+  })
+  for (const [block, boxes] of under) prependLayers(block, boxes.filter((box) => box.w > 0 && box.h > 0), view)
+  if (!overlay.firstChild) overlay.remove()
+}
+
+/**
+ * Draws the part of the document selection inside `live` on `copy`, a
+ * structural clone of it. `drawsLineBoxes` is true when the engine draws the
+ * browser's own paint of the copy.
+ */
+export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement, drawsLineBoxes: boolean): void {
   const doc = live.ownerDocument
   const selection = doc.getSelection()
+  const highlight = highlightOf.get(doc)
   if (highlight) {
     for (const range of [...highlight]) {
       if (!range.startContainer.isConnected) highlight.delete(range)
     }
   }
   if (!selection || selection.isCollapsed) return
-  const ranges: Range[] = []
+  const sources: Range[] = []
   for (let index = 0; index < selection.rangeCount; index++) {
     const range = selection.getRangeAt(index)
-    if (!range.intersectsNode(live)) continue
-    const mapped = mapRange(live, copy, range)
-    if (!mapped) continue
-    copySelectionColors(live, copy, range)
-    ranges.push(mapped)
+    if (range.intersectsNode(live)) sources.push(range)
   }
+  const mapAll = () => sources.flatMap((range) => mapRange(live, copy, range) ?? [])
+  // Measuring splits the copy's text nodes, which moves any range over them,
+  // so the highlight maps its ranges after the copy is whole again.
+  if (drawsLineBoxes) drawLineBoxes(copy, mapAll())
+  const ranges = mapAll()
   if (ranges.length === 0) return
+  for (const range of sources) copySelectionColors(live, copy, range)
   const target = ensureHighlight(doc)
   for (const range of ranges) target?.add(range)
 }

@@ -18,15 +18,36 @@ On Linux the layer's text and the ride's canvas copy can round a channel one ste
 
 ## #91 — A snapDOM copy draws no selection highlight
 
-A copy that snapDOM rasterizes shows the selected text without Chrome's selection highlight, on both entries and in both directions of a handoff. snapDOM does not paint `::selection`, and no DOM stand-in matches Chrome's selection paint. Measured 2026-12-05 on an Apple M2 in Chrome 159, with the note paragraph of gate:handoff-fidelity's fixture selected:
+A copy that snapDOM rasterizes shows the selected text without Chrome's selection highlight, on both entries and in both directions of a handoff. snapDOM paints neither `::selection` nor a CSS Custom Highlight, so it would lose the font-box part of the stand-in that an HTML-in-canvas copy draws (#96). Measured 2026-12-05 on an Apple M2 in Chrome 159, with the note paragraph of gate:handoff-fidelity's fixture selected:
 
 - The handoff without the highlight differed by 2,115 px at DPR 1 and 7,972 px at DPR 2, at most 76 levels per channel.
 - A CSS Custom Highlight over the same range paints only the text's content area. Chrome's selection covers the line box, so the stand-in was 199 to 1,496 px off at DPR 1 and 397 to 5,236 px off at DPR 2.
 - A span with `background: Highlight` matched only for Helvetica at `line-height: normal`. For system-ui, Georgia and -apple-system it moved the glyphs, by up to 203 levels.
 
-An approximate highlight would still be a wrong frame, and it would rewrite the DOM on every capture, so the copy draws none. HTML-in-canvas draws the live node and keeps the highlight.
+An approximate highlight would still be a wrong frame, and it would rewrite the DOM on every capture, so the copy draws none.
 
 gate:handoff-fidelity excepts exactly this difference, on snapDOM rows of the fixture's selection step. The page frame before the selection step's lift shows the page with the selection, and the page frame before the plain step's lift shows it without. The highlight's pixels are those where the two differ. On them, a lift may show the page without the selection where its reference shows the page with it, and a landing must show the page with it. Any other difference still fails, such as text that moved in the copy or a landed page that lost its selection. A selection step whose page shows no selection before the lift fails too, since it leaves nothing to except.
+
+
+<a id="96"></a>
+
+## #96 — A lifting copy that HTML-in-canvas draws shows the selection as Chrome paints it
+
+While the `/gpu` lifting copy stands in for the live content, it shows the live content's selection. A document holds one selection, anchored to the live nodes, and `cloneNode` copies none of it. `surfaceSelectionCopy.ts` draws it on the copy in three parts:
+
+- A CSS Custom Highlight over the same ranges paints the font box: the text, the translucent selection colour over it, then the text again.
+- Chrome's selection covers the line box. Background layers of each line's block paint the strips above and below the font box. Two empty inline spans with `font-size: 0`, `line-height: 0` and `vertical-align: top` or `bottom` measure the line box. Zero-size inline-blocks add a line-break opportunity: in Georgia they drew the third line's strips over the second line, 1,732 px off native at DPR 1.
+- A line the selection continues past ends in a column as wide as the font's space advance. A tab with `tab-size: 1` measures that advance. A shaped space is 0.33 px narrower in 600-weight 16 px system-ui. It missed 17 of 148 line ends by a device pixel, and every system-ui case of the probe by 23 to 45 px. The column's part inside the block is a background layer. The part past the block's border box, where a background is clipped, is a box in an overlay after the copy.
+
+Each edge rounds to device pixels from the block's origin. Each layer is a solid SVG, because a `linear-gradient` dithers.
+
+Measured 2026-12-07 in Chrome on an Apple M2 with probe:selection-copy, over six fonts and colours, four sub-pixel phases, and DPR 1 and 2:
+
+- 38 of 48 cases matched native selection exactly. Seven differed by 1 or 2 px at 3 or 4 levels, in the first or last selected device column. In three monospace cases the copy changed 1 or 2 px of unselected glyph ink left of the line start, by up to 16 levels, where native leaves it as it is.
+- In gate:handoff-fidelity, the `/gpu` selection rows went from 12 failing, by up to 8,612 px at 76 levels, to 6 failing. Each of the 6 is a DPR 1 native row that differs by 2 px at 3 levels in the first selected column. No tolerance covers these pixels.
+- Mirroring the selection took a median 2.9 ms and at most 12.5 ms. It runs when a lift starts with a selection and on each content change while lifting. Without a selection it returns before measuring.
+
+A snapDOM copy draws no selection (#91).
 
 
 <a id="92"></a>
