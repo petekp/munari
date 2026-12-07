@@ -10,7 +10,8 @@
 // the native path.
 //
 // Each case runs on a fresh page. It gives the settings card a saturated green
-// body and records the handoff with a screencast. It then reads a band of the
+// body and records the handoff, every page frame of it (finishRecorders.mjs:
+// BeginFrame on Linux, the screencast elsewhere). It then reads a band of the
 // card's top padding, where no content sits, in every recorded image. An image
 // whose band is mostly the page ground color fails. Before the cases, each
 // engine shows a ground-colored patch over the band for one page frame, and
@@ -30,18 +31,17 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { IncompleteScreencastError, requirePageFrameCoverage } from '../screencastCoverage.ts'
-import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
+import { IncompleteScreencastError } from '../screencastCoverage.ts'
+import { scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
-import { requireChrome } from '../findChrome.mjs'
 import { readPageSlots } from '../gpuPage.mjs'
+import { platformFinishRecorder } from './finishRecorders.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const CHROME = requireChrome()
+const RECORDER = platformFinishRecorder()
 const HEADED = process.env.HEADED === '1'
 const ENGINES = (process.env.FINISH_BODY_ENGINES ?? 'auto,snapdom').split(',')
 
@@ -56,10 +56,8 @@ const GROUND_DISTANCE = 40
 // missing body matches about 100%; a body on the page or in the scene, 0%.
 const SHOWN_FRACTION = 0.5
 const ATTEMPTS = 3
-const captureOptions = { format: 'jpeg', quality: 100, everyNthFrame: 1, maxWidth: 1440, maxHeight: 900 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const now = (page) => page.evaluate(() => performance.timeOrigin + performance.now())
 const problems = []
 let server
 let browser
@@ -93,7 +91,8 @@ function installDeviceLoss() {
 }
 
 async function openBench(port, engine) {
-  const page = await browser.newPage()
+  const bench = await RECORDER.openPage(browser)
+  const { page } = bench
   const pageErrors = []
   page.on('pageerror', (error) => pageErrors.push(String(error)))
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
@@ -112,7 +111,7 @@ async function openBench(port, engine) {
   await page.evaluate(() => [...document.querySelectorAll('.fd-rail--controls .fd-finish')].find((b) => b.textContent.includes('Settings form')).click())
   await setBody(page, BODY)
   await sleep(1500)
-  return { page, pageErrors, engine: actual }
+  return { bench, page, pageErrors, engine: actual }
 }
 
 const setBody = (page, color) => page.evaluate((value) => {
@@ -170,39 +169,28 @@ function createBandScorer(_reference, { band, distance }) {
   }
 }
 
-// Records `action`, then `settleMs`, and scores every image from the action on.
-async function record(page, action, settleMs) {
+// Records `action`, then `settleMs`, and scores every image from the last
+// one before the action on.
+async function recordBand({ bench, page }, action, settleMs) {
   const band = await bandOf(page)
   if (band.width < 40 || band.height < 2) throw new Error(`the settings card has no usable padding band: ${JSON.stringify(band)}`)
-  const recorder = await createScreencastRecorder(page, captureOptions)
-  try {
-    await recorder.start()
-    await sleep(250)
-    const start = await now(page)
-    await action()
-    await sleep(settleMs)
-    const end = await now(page)
-    const capture = await recorder.stop({ through: end, timeoutMs: 5000 })
-    const firstBefore = capture.frames.findLast((frame) => frame.t <= start)
-    const selected = capture.frames.filter((frame) => frame.t >= (firstBefore?.t ?? start))
+  return bench.record(action, settleMs, async (capture, selectedIndices, requireCoverage) => {
     const scored = await scoreScreencast(page, capture, {
-      selectedIndices: selected.map((frame) => frame.index),
+      selectedIndices,
       context: { band, distance: GROUND_DISTANCE },
       createScorer: createBandScorer,
     })
     const rows = scored.rows.map((row) => ({ t: row.t, pageFrame: row.pageFrame, ground: row.value?.ground ?? null }))
     let unverified = null
     try {
-      requirePageFrameCoverage(rows, start, end)
+      requireCoverage(rows)
     } catch (error) {
       if (!(error instanceof IncompleteScreencastError)) throw error
       unverified = error.message
     }
     const shown = rows.filter((row) => row.ground !== null && row.ground > SHOWN_FRACTION)
-    return { images: rows.length, groundImages: shown.length, worst: Math.max(0, ...rows.map((row) => row.ground ?? 0)), unverified, start }
-  } finally {
-    await recorder.dispose()
-  }
+    return { images: rows.length, groundImages: shown.length, worst: Math.max(0, ...rows.map((row) => row.ground ?? 0)), unverified }
+  })
 }
 
 // ── cases ──────────────────────────────────────────────────────────────
@@ -216,7 +204,7 @@ const CASES = [
   {
     name: 'control: ground over the band for one page frame',
     control: true,
-    run: (page) => record(page, () => page.evaluate(async () => {
+    run: (page, record) => record(() => page.evaluate(async () => {
       const slot = document.querySelector('.fd-grid [data-context="settings"]')
       const rect = slot.getBoundingClientRect()
       const patch = document.createElement('div')
@@ -228,19 +216,19 @@ const CASES = [
   },
   {
     name: 'the page takes over',
-    run: (page) => record(page, () => clickButton(page, 'Show page HTML'), 1500),
+    run: (page, record) => record(() => clickButton(page, 'Show page HTML'), 1500),
     after: async (page) => (await presentationOf(page)) === 'page' ? null : 'the card still presents in the scene',
   },
   {
     name: 'a lift',
     before: toPage,
-    run: (page) => record(page, () => clickButton(page, 'Show finishes'), 2500),
+    run: (page, record) => record(() => clickButton(page, 'Show finishes'), 2500),
     after: async (page) => (await presentationOf(page)) === 'scene' ? null : 'the card did not return to the scene',
   },
   {
     name: 'a field focused on the page, then lifted',
     before: toPage,
-    run: (page) => record(page, async () => {
+    run: (page, record) => record(async () => {
       await page.evaluate(() => document.querySelector('.fd-grid [data-context="settings"] input[type="text"]').focus())
       await sleep(800)
       await clickButton(page, 'Show finishes')
@@ -252,11 +240,11 @@ const CASES = [
   },
   {
     name: 'a body color change in the scene',
-    run: (page) => record(page, () => setBody(page, CHANGED_BODY), 1500),
+    run: (page, record) => record(() => setBody(page, CHANGED_BODY), 1500),
   },
   {
     name: 'a return, then renderer loss',
-    run: (page) => record(page, async () => {
+    run: (page, record) => record(async () => {
       await clickButton(page, 'Show page HTML')
       await sleep(1500)
       await clickButton(page, 'Show finishes')
@@ -269,10 +257,11 @@ const CASES = [
 
 async function runCase(port, engine, testCase) {
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    const { page, pageErrors } = await openBench(port, engine)
+    const opened = await openBench(port, engine)
+    const { page, pageErrors } = opened
     try {
       await testCase.before?.(page)
-      const result = await testCase.run(page)
+      const result = await testCase.run(page, (action, settleMs) => recordBand(opened, action, settleMs))
       const late = await testCase.after?.(page) ?? null
       const errors = testCase.lossExpected ? [] : pageErrors
       // A ground image is evidence even in an incomplete recording; only a
@@ -280,14 +269,14 @@ async function runCase(port, engine, testCase) {
       if (result.groundImages > 0 || !result.unverified) return { ...result, late, errors }
       console.warn(`  ${engine} · ${testCase.name}: attempt ${attempt} unverified: ${result.unverified}`)
     } finally {
-      await page.close()
+      await opened.bench.close()
     }
   }
   return { unverified: `no verified recording in ${ATTEMPTS} attempts` }
 }
 
 async function clickChecks(port, engine) {
-  const { page, pageErrors } = await openBench(port, engine)
+  const { bench, page, pageErrors } = await openBench(port, engine)
   try {
     if ((await presentationOf(page)) !== 'scene') throw new Error('the cards do not present in the scene, so a click would not go through it')
     // The live control sits in the parked capture subtree, so its own rect is not
@@ -332,24 +321,21 @@ async function clickChecks(port, engine) {
     if (!typed.some((value) => value.endsWith(' 2'))) failures.push(`typing did not reach the field: ${typed}`)
     return { failures, errors: pageErrors, observed: { bagAfter, readoutAfter, playAfter, typed } }
   } finally {
-    await page.close()
+    await bench.close()
   }
 }
 
 // ── run ────────────────────────────────────────────────────────────────
 
 try {
-  browser = await puppeteer.launch({
-    executablePath: CHROME,
-    headless: !HEADED,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-  })
+  browser = await RECORDER.launch([
+    ...WEBGPU_CHROME_ARGS,
+    '--enable-features=CanvasDrawElement',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+    ...(process.env.CI ? ['--no-sandbox'] : []),
+  ], HEADED)
+  console.log(`finish-body: recording with ${RECORDER.name}`)
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
   await server.listen()
   const port = server.config.server.port ?? server.httpServer.address().port

@@ -18,6 +18,12 @@ An image where more than half the band matches the page ground fails. Each
 engine must first catch a one-frame ground patch over the band, and a
 recording that skips a page frame is retried up to three times.
 
+On Linux the probe records with BeginFrame control, which only
+chrome-headless-shell offers: set `CHROME_HEADLESS_SHELL` to its executable.
+Each BeginFrame draws one page frame and returns its image, so no page frame
+goes unrecorded. Chrome refuses BeginFrame control on macOS, where the probe
+records the screencast.
+
 A last page clicks a button, a segment and a play control through the scene,
 types into a field, and checks each result in the DOM.
 
