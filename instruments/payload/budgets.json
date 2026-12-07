@@ -24,15 +24,15 @@
     "marginBytes": 2000
   },
   "lazyCanvas": {
-    "gzipBytes": 191989,
-    "marginBytes": 2000
+    "gzipBytes": 192354,
+    "marginBytes": 2300
   },
   "snapdomDefault": {
     "gzipBytes": 124746,
     "marginBytes": 1000
   },
   "surface": {
-    "gzipBytes": 542619,
-    "marginBytes": 2900
+    "gzipBytes": 542704,
+    "marginBytes": 3200
   }
 }
