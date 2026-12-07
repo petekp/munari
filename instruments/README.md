@@ -27,6 +27,7 @@ proposed addition to these probes, not a format they all produce today.
 - [shadow-mask](shadow-mask/run.mjs). Run `npm run probe:shadow-mask` to check that the silhouette shadow's mask pass covers a rounded corner within 20 levels of coverage supersampled 16x16, at device scale 1 and 2. It does not read the blurred shadow.
 - [selection-copy](selection-copy/run.mjs). Run `npm run probe:selection-copy` to compare the selection that the /gpu lifting copy draws with Chrome's native selection of the same characters, across fonts, colours, sub-pixel phases and DPR 1 and 2. Any differing pixel fails, except up to four levels on a selected line's first and last device column, as gate:handoff-fidelity accepts (decisions.md #98). It compares page paint, not the canvas capture.
 - [lift-recuts](lift-recuts/run.mjs). Run `npm run probe:lift-recuts` to count, per root lift and landing of the handoff fixture, the capture store's size changes and paints. It fails a handoff that re-cuts a store which ends at its starting size.
+- [placeholder-rebuild](placeholder-rebuild/run.mjs). Run `npm run probe:placeholder-rebuild` to measure, on the gallery at DPR 1, the main-thread ms and sampled JavaScript KB per second that root page copies cost while the page holds the cards and during crossings. It asserts nothing, and it does not count the DOM nodes a clone creates or the capture a changed copy causes.
 - [idle-zero](idle-zero/README.md)
 - [idle-render](idle-render/README.md)
 - [page-layer-cost](page-layer-cost/README.md)
