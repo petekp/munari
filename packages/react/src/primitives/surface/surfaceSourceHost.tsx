@@ -157,12 +157,7 @@ export function SurfaceSourceHost({
     captureRoot.setAttribute(SURFACE_PART_ATTRIBUTE, String(id))
   }, [captureRoot, surfaceName, id])
 
-  // Every presenter of this part wears the host's finish (SurfaceMesh reads
-  // `part.finish` from the store), so the host answers for it, wherever the
-  // mesh was declared.
-  const finish = useHeldFinish(use(SurfaceFinishContext))
   // Everything the creation effect reads but must not re-run for.
-  const finishRef = useLatest(finish)
   const idRef = useLatest(id)
   const sizeRef = useLatest(effectiveSize)
   const resolutionRef = useLatest(resolution)
@@ -197,7 +192,7 @@ export function SurfaceSourceHost({
           onChromeRef.current?.(chrome)
         },
         chromeElement: () => chromeElementRef.current?.() ?? surfaceChromeElement(captureRoot, adopt !== undefined),
-        drawsPad: (chrome) => finishRef.current === null && partDrawsPad(store, idRef.current, chrome),
+        drawsPad: (chrome) => partDrawsPad(store, idRef.current, chrome),
       })
     } catch (error) {
       // A browser without the trial is a first-class answer, not a crash:
@@ -231,10 +226,9 @@ export function SurfaceSourceHost({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captureRoot])
-  const finished = finish !== null
   useLayoutEffect(() => {
     runtime?.refreshPad()
-  }, [runtime, id, finished])
+  }, [runtime, id])
 
   // Before paint, not after. `drawElementImage` rasterizes the host at its
   // own layout box, so the declared size IS the size of the next capture.
@@ -333,6 +327,7 @@ export function SurfaceSourceHost({
   // Published to the STORE as well as the context. A presenter reached
   // through separated wiring holds only the handle — it has no ancestor
   // that ever saw this source, so context alone would leave it blank.
+  const finish = useHeldFinish(use(SurfaceFinishContext))
   useEffect(
     () => store.publishPart(id, {
       id,
