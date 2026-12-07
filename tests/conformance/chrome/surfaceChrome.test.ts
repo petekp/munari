@@ -184,6 +184,31 @@ describe('measureSurfaceChrome', () => {
     outset.remove()
     inset.remove()
   })
+
+  it('warns for an outline on a descendant that fills the root, and not on a smaller one', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const wrapped = (width: number) => {
+      const root = document.createElement('div')
+      const content = document.createElement('div')
+      content.style.outlineStyle = 'solid'
+      content.style.outlineWidth = '2px'
+      root.appendChild(content)
+      document.body.appendChild(root)
+      Object.defineProperty(root, 'offsetWidth', { value: 760 })
+      Object.defineProperty(content, 'offsetWidth', { value: width })
+      return { root, content }
+    }
+    const smaller = wrapped(340)
+    measureSurfaceChrome(smaller.root)
+    expect(warn).not.toHaveBeenCalled()
+    const filling = wrapped(760)
+    measureSurfaceChrome(filling.root)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[1]).toBe(filling.content)
+    warn.mockRestore()
+    smaller.root.remove()
+    filling.root.remove()
+  })
 })
 
 describe('chromeEquals', () => {

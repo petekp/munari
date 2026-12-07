@@ -225,12 +225,10 @@ function readRadii(el: HTMLElement): [number, number, number, number] {
  * edge (gate:handoff-fidelity, 2026-12-06).
  */
 export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
-  if (process.env.NODE_ENV !== 'production') warnOutlineOutside(root)
+  if (process.env.NODE_ENV !== 'production') for (const el of sameSizeChain(root)) warnOutlineOutside(el)
   let radii: [number, number, number, number] | null = null
   let shadow: SurfaceShadowLayer[] | null = null
-  let el: HTMLElement | null = root
-  for (let depth = 0; el && depth < 5; depth++) {
-    if (el.offsetWidth !== root.offsetWidth || el.offsetHeight !== root.offsetHeight) break
+  for (const el of sameSizeChain(root)) {
     const r = readRadii(el)
     if (!radii && r.some(Boolean)) radii = r
     if (!shadow) {
@@ -241,31 +239,42 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
       }
     }
     if (radii && shadow) break
-    const only: Element | null = el.childElementCount === 1 ? el.firstElementChild : null
-    el = only instanceof HTMLElement ? only : null
   }
   if (!radii && !shadow) return EMPTY_CHROME
   return { radii: radii ?? [0, 0, 0, 0], shadow: shadow ?? [] }
 }
 
-// A root's outline outside its border box is cut from the capture (platform.md
-// #9) and drawn by no material, so the page shows a ring the scene does not
-// (decisions.md #90). The candidates figure's 1px outline failed the dissolve
-// landing in gate:handoff-fidelity until it was inset (2026-12-05). Only the
-// literal `process.env.NODE_ENV` guard above lets a production bundle drop
-// this check, so it adds no bytes there.
+/** The drawn root and its single element children while each fills the root's box, at most five deep. */
+function* sameSizeChain(root: HTMLElement): Generator<HTMLElement> {
+  let el: HTMLElement | null = root
+  for (let depth = 0; el && depth < 5; depth++) {
+    if (el.offsetWidth !== root.offsetWidth || el.offsetHeight !== root.offsetHeight) return
+    yield el
+    const only: Element | null = el.childElementCount === 1 ? el.firstElementChild : null
+    el = only instanceof HTMLElement ? only : null
+  }
+}
+
+// An outline outside the border box of an element that fills the Surface is
+// cut from the capture (platform.md #9) and drawn by no material, so the page
+// shows a ring the scene does not (decisions.md #90). The candidates figure's
+// 1px outline failed the dissolve landing in gate:handoff-fidelity until it
+// was inset (2026-12-05). The /gpu Surface measures its wrapper, so the
+// content's outline sits one element down the chain the radii walk follows.
+// Only the literal `process.env.NODE_ENV` guard above lets a production
+// bundle drop this check, so it adds no bytes there.
 const outlineWarned = new WeakSet<HTMLElement>()
 
-function warnOutlineOutside(root: HTMLElement): void {
-  if (outlineWarned.has(root)) return
-  const style = getComputedStyle(root)
+function warnOutlineOutside(el: HTMLElement): void {
+  if (outlineWarned.has(el)) return
+  const style = getComputedStyle(el)
   if (style.outlineStyle === 'none') return
   const outside = (Number.parseFloat(style.outlineWidth) || 0) + (Number.parseFloat(style.outlineOffset) || 0)
   if (!(outside > 0)) return
-  outlineWarned.add(root)
+  outlineWarned.add(el)
   console.warn(
-    `[munari] A Surface root's outline paints ${outside}px outside its border box, where neither capture engine nor any material draws it. Inset it with outline-offset: -${style.outlineWidth}. See docs/authoring.md and decisions.md #90.`,
-    root,
+    `[munari] An element that fills a Surface paints its outline ${outside}px outside its border box, where neither capture engine nor any material draws it. Inset it with outline-offset: -${style.outlineWidth}. See docs/authoring.md and decisions.md #90.`,
+    el,
   )
 }
 
