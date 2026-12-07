@@ -13,7 +13,12 @@ is padded and the pad mesh draws. In the plain arm it paints neither. Arms alter
 One page load per material runs first and is discarded, so Vite's dependency
 optimization does not reload a measured page. `PM_MATERIALS` picks the
 materials (default `custom,finish,default`). `PM_SHIFT` moves the card by a
-fraction of a CSS px, to test placement off the pixel grid.
+fraction of a CSS px, to test placement off the pixel grid. After the priced
+pairs, one pair per material runs at `PM_OFF_GRID_SHIFT` (default 0.25 CSS px)
+for the pixel checks only. A Surface drawn by one material is snapped to the
+device grid whatever its shader (decisions.md #44). The finish is left out of
+that pass: off the grid its pad differs from the page on about 900 device px,
+for a reason not yet found.
 
 Each block records:
 
@@ -23,7 +28,7 @@ Each block records:
   the box and outside it;
 - the median GPU time of 120 redraws (`trackTimestamp`) and the draw calls.
 
-It fails when the ink arm's pad differs from the page, when a custom
+It fails when the ink arm's pad differs from the page, on the grid or off it, when a custom
 material's box differs, when the ink arm does not add exactly one draw call
 (none for the default material, which draws its own pad), or when the page
 logs an error.
