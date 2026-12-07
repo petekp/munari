@@ -251,6 +251,10 @@ function judge(name, r) {
     at(`receipt after resize names ${r.resizedReceipt}, not the box ${r.resizedBox}`),
   )
   expect(
+    r.movingStore[0] !== r.resizedBox[0] || r.movingStore[1] !== r.resizedBox[1],
+    at(`the store was already exact (${r.movingStore}) under the resized box's first paint, so the band was never tested`),
+  )
+  expect(
     r.settledStore[0] === r.resizedBox[0] && r.settledStore[1] === r.resizedBox[1],
     at(`resettle left the store at ${r.settledStore}, not exactly ${r.resizedBox}`),
   )
@@ -327,6 +331,8 @@ try {
       'a fallback on both engines and the parity result is vacuous')
     expect(fields.markDrawn, `${engine}: the fixture's image never decoded, so nothing ` +
       'in it needed the clone to inline an image')
+    expect(fields.carriedBandHeld, `${engine}: the carried paint landed in an exact store, ` +
+      'so the carried stage tested no band')
     for (const [stage, result] of Object.entries(parity ?? {})) {
       if (result.sizeMismatch) {
         failures.push(`${engine}: ${stage} fixture rastered ${result.sizeMismatch.slice(2)}, ` +

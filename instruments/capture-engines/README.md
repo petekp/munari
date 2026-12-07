@@ -59,15 +59,19 @@ This gate runs them once per engine in a browser and judges:
     differ (worst 222) when the faces are read once per document and a
     cross-origin sheet is skipped, which is the regression that shipped
     ([decisions #62](../../docs/decisions/capture.md#62)).
-  - `carried` — 2.4× across and 0.957× down after a resize the density band
-    absorbs, so every glyph edge falls between samples and the law is on
-    the block mean: 0.27 today, up from 0.19 when the root's inset outline and
-    shadow joined the fixture (2026-12-06).
+  - `carried` — 2.09× across and 0.957× down: a resize in two steps in one
+    task, as a drag makes, so the band keeps the store cut for the first step
+    (578×220 at 2.4×1.1) under the second box (276×230). Every glyph edge
+    falls between samples and the law is on the block mean: 0.00 today.
+    Both stages check that the band held, because a store cut exact tests
+    no band at all.
 
-  Two provocations measured on the smaller fixture this replaced: 7 blocks
-  (worst 156) at rest with the field shim removed, and a carried mean of
-  37.59 when the rasterizer answered at its own size and the source
-  stretched it.
+  Provocations, measured 2026-12-07: a carried mean of 85.65 (worst 255)
+  when the rasterizer answered at the granted density and the source
+  stretched it, which the earlier fixture passed at 0.00 because its store
+  was exact; and both band checks failing on both engines with the band
+  removed from `storeForBox`. On the smaller fixture before that, 7 blocks
+  (worst 156) at rest with the field shim removed.
 
   On a failure all four PNGs are written to a temp directory the run names.
 

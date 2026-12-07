@@ -25,6 +25,7 @@ import {
   type DomTextureSource,
 } from '@munari/core'
 import { snapdomCaptureEngine } from '@petepetrash/munari/snapdom'
+import { resizeInMotion, settle, sleep, waitFor } from './sourceTiming'
 
 const params = new URLSearchParams(location.search)
 const requested = params.get('engine') === 'snapdom' ? 'snapdom' : 'html-in-canvas'
@@ -121,33 +122,6 @@ function fieldMarkup(): string {
   </div>`
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-async function waitFor(cond: () => boolean, timeoutMs: number, what: string): Promise<void> {
-  const t0 = performance.now()
-  while (!cond()) {
-    if (performance.now() - t0 > timeoutMs) throw new Error(`timed out waiting for ${what}`)
-    await sleep(25)
-  }
-}
-
-/** Settled means: no paint has landed for a full quiet window. Polling a
- *  fixed sleep instead would race the snapDOM engine's owed-capture tail. */
-async function settle(source: DomTextureSource, quietMs = 400): Promise<void> {
-  let last = -1
-  let since = performance.now()
-  const deadline = performance.now() + 10_000
-  for (;;) {
-    const now = source.paintCount()
-    if (now !== last) {
-      last = now
-      since = performance.now()
-    } else if (performance.now() - since >= quietMs) return
-    if (performance.now() > deadline) throw new Error('source never went quiet')
-    await sleep(50)
-  }
-}
-
 /** Read one pixel out of the source's own canvas — the pixels a texture
  *  upload would take, not a re-render of the DOM. */
 function samplePixel(
@@ -188,8 +162,8 @@ interface EngineReport {
   /** After setSize, the receipt names the new box. */
   resizedBox: number[]
   resizedReceipt: number[] | null
-  /** Backing store right after the resize (the band applies) and after the
-   *  settle (exact). */
+  /** The store under the resized box's first paint, which the band keeps,
+   *  and right after `resettle()`, which is exact. */
   movingStore: number[]
   settledStore: number[]
   errors: number
@@ -255,19 +229,18 @@ async function run(): Promise<EngineReport> {
     await settle(source)
     const burstPaints = source.paintCount() - burstBefore
 
-    const resizedBox = [BOX[0] * 2, BOX[1]]
-    source.setSize(resizedBox[0]!, resizedBox[1]!)
-    await waitFor(
-      () => source.paintedSize()[0] === resizedBox[0],
-      10_000,
-      'a paint at the resized box',
-    )
-    await settle(source)
-    const receipt = source.currentPaint()
-    const movingStore = [source.canvas.width, source.canvas.height]
+    const resizedBox = [BOX[0] * 2, BOX[1]] as const
     // Motion is approximate, rest is exact: the band survives a resize and
-    // must not survive the settle.
+    // must not survive the settle. `resettle` cuts synchronously, so the
+    // store read straight after it is its cut and not the settle timer's.
+    const { receipt, movingStore } = await resizeInMotion(
+      source,
+      [resizedBox[0] - 1, resizedBox[1]],
+      resizedBox,
+      (painted) => ({ receipt: painted, movingStore: [source.canvas.width, source.canvas.height] }),
+    )
     source.resettle()
+    const settledStore = [source.canvas.width, source.canvas.height]
     await settle(source)
 
     const stats = paintStats().find((s) => s.label === 'engine-card')
@@ -285,10 +258,10 @@ async function run(): Promise<EngineReport> {
       paintedWhenAsked,
       hiddenWhenUnasked,
       parking,
-      resizedBox,
-      resizedReceipt: receipt ? [...receipt.paintedSize] : null,
+      resizedBox: [...resizedBox],
+      resizedReceipt: [...receipt.paintedSize],
       movingStore,
-      settledStore: [source.canvas.width, source.canvas.height],
+      settledStore,
       errors: stats?.errors ?? 0,
       lastError: stats?.lastError,
     }
@@ -418,13 +391,22 @@ async function fieldPixels(): Promise<FieldPixels> {
     // nowhere else.
     source.setRasterScale(2.4, 1.1)
     await settle(source)
-    source.setSize(Math.round(FIELD_BOX[0] * 1.15), Math.round(FIELD_BOX[1] * 1.15))
-    await settle(source)
+    const carriedBox = [Math.round(FIELD_BOX[0] * 1.15), Math.round(FIELD_BOX[1] * 1.15)] as const
+    const carried = await resizeInMotion(source, [FIELD_BOX[0] + 1, FIELD_BOX[1]], carriedBox, (receipt) => {
+      const [densityX, densityY] = source.rasterScale()
+      const [texelsX, texelsY] = receipt.boxStore
+      return {
+        url: source.canvas.toDataURL('image/png'),
+        size: [source.canvas.width, source.canvas.height],
+        bandHeld: texelsX !== Math.round(carriedBox[0] * densityX) || texelsY !== Math.round(carriedBox[1] * densityY),
+      }
+    })
     return {
       url,
       size,
-      carried: source.canvas.toDataURL('image/png'),
-      carriedSize: [source.canvas.width, source.canvas.height],
+      carried: carried.url,
+      carriedSize: carried.size,
+      carriedBandHeld: carried.bandHeld,
       // Both engines agreeing on a fallback face is a pass that proves
       // nothing, so the fixture says whether it was covering anything.
       guestFace,
@@ -441,6 +423,8 @@ interface FieldPixels {
   size: number[]
   carried: string
   carriedSize: number[]
+  /** The carried paint landed in a store the band kept, not an exact one. */
+  carriedBandHeld: boolean
   /** The guest face resolved, so the fixture drew what it set out to. */
   guestFace: boolean
   /** Its stylesheet still refuses its rules to script. */
