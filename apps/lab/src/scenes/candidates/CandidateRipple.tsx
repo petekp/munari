@@ -107,9 +107,14 @@ function RippleShadow({ waves, size }: { waves: React.RefObject<RippleWave[]>; s
 }
 
 /**
- * Advance every wave on one clock and hand the pixels back when the last
- * one lands. Mounted with the mesh and keyed with it, so a fresh session
- * gets a fresh drive.
+ * Advance every wave on one clock and hand the pixels back after the scene
+ * has drawn the control at rest. Mounted with the mesh and keyed with it, so
+ * a fresh session gets a fresh drive.
+ *
+ * `onDone` runs on the frame after the last wave lands, as PhaseDrive's
+ * does (candidateStage.tsx): a material that read the waves before this
+ * frame's step drew the last wave short of rest, and the page took over from
+ * that frame.
  */
 function WaveDrive({
   waves,
@@ -119,10 +124,16 @@ function WaveDrive({
   onDone: () => void
 }) {
   const done = useRef(false)
+  const landed = useRef(false)
   const clockRuns = useRef(false)
   clockRuns.current = useSceneClockRuns()
   useFrame((_, delta) => {
     if (done.current || !clockRuns.current) return
+    if (landed.current) {
+      done.current = true
+      onDone()
+      return
+    }
     const list = waves.current
     if (list.length === 0) return
     // Clamped: a tab that was backgrounded hands back a delta of seconds,
@@ -133,10 +144,7 @@ function WaveDrive({
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].t >= 1) list.splice(i, 1)
     }
-    if (list.length === 0) {
-      done.current = true
-      onDone()
-    }
+    if (list.length === 0) landed.current = true
   })
   return null
 }
