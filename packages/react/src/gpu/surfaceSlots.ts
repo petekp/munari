@@ -76,6 +76,7 @@ export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>
     const { source } = surface
     if (next.phase === 'lifting' && source) {
       surface.askRead = source.nextRead()
+      surface.gpu.samplesPending = null
       source.repaint({ immediate: true })
     }
     surface.syncDomHold()

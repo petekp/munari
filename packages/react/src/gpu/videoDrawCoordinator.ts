@@ -115,7 +115,9 @@ export function createVideoDrawCoordinator(params: {
         if (!copied && fallbackMat) return FALLBACK_DRAW
         resource = copied ?? transparentView
       } else {
-        resource = s.getView(renderer) ?? fallbackView
+        const view = s.getView(renderer)
+        if (!view) renderer.markSamplePending()
+        resource = view ?? fallbackView
       }
       if (resource !== boundResources[i]) changed = true
       drawResources[i] = resource

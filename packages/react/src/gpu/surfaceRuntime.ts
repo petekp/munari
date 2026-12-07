@@ -317,6 +317,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         surface.crossing = next
         if (next.phase === 'lifting' || next.phase === 'gl') {
           surface.askRead = source.nextRead()
+          surface.gpu.samplesPending = null
           source.repaint({ immediate: true })
         }
         if (next.phase === 'page') surface.pageHeld = true

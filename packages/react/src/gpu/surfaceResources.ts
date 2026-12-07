@@ -21,6 +21,8 @@ export interface SurfaceGpuState<TUniforms> {
   materialSlot: SurfaceMaterialSlot | null
   uploadedMaterial: SurfaceMaterialPresentation | null
   bodyCapture: { read: number; nativeFrame?: 'scheduled' | 'ready' } | null
+  /** Whether this lift's last draw bound a placeholder for a texture it samples; null before its first draw. */
+  samplesPending: boolean | null
   shadow: GpuSurfaceShadowHandle | null
   manifestCache: { material: MaterialManifest<TUniforms>; factory: GpuMaterialFactory } | null
   readonly upload: { lastPaint: number; extraUploads: number; paintReadAt: number | null; chrome: SurfaceChrome }
@@ -45,6 +47,7 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     materialSlot: null,
     uploadedMaterial: null,
     bodyCapture: null,
+    samplesPending: null,
     shadow: null,
     manifestCache: null,
     upload: { lastPaint: -1, extraUploads: 0, paintReadAt: null, chrome: EMPTY_CHROME },

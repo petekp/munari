@@ -118,4 +118,47 @@ describe('/gpu Surface texture handle', () => {
       internal.setEngine(null)
     }
   })
+
+  it('keeps a drawn Surface write-free while its draw binds a placeholder for a texture it samples, up to the current-capture wait', () => {
+    const { renderer } = stubRenderer()
+    const mount = (canvasId: string) => {
+      const host = getOrCreateGpuHost(canvasId)
+      const internal = hostInternals.get(host)
+      if (!internal) throw new Error('Missing test canvas')
+      host.renderer = renderer
+      internal.setEngine(makeCrossingTestEngine())
+      const container = document.createElement('div')
+      document.body.append(container)
+      const root = createRoot(container)
+      roots.push(root)
+      flushSync(() => {
+        root.render(createElement(Surface, { canvasId, size: [200, 120] }, createElement('div', null, 'Sampling')))
+      })
+      const surface = [...internal.surfaces.values()][0]
+      if (!surface) throw new Error('Missing registered Surface')
+      return { host, internal, surface }
+    }
+    const firstColorFrameAt = ({ host, surface }: ReturnType<typeof mount>, pendingUntil: number) => {
+      for (let t = 16; t <= 1000; t += 16) {
+        const [item] = drawItemsAt(surface, host.viewport, t)
+        if (!item) throw new Error('The Surface drew nothing')
+        if (item.colorWrite) return t
+        item.onPassComplete?.({ colorWritten: false, triangles: 2, samplesPending: t < pendingUntil })
+      }
+      return null
+    }
+    capture.painted = true
+    capture.paintCount = 1
+    const answered = mount('pending-sample-answered')
+    const unanswered = mount('pending-sample-unanswered')
+    try {
+      expect(firstColorFrameAt(answered, 160)).toBe(176)
+      expect(firstColorFrameAt(unanswered, Infinity)).toBeGreaterThanOrEqual(500)
+    } finally {
+      for (const { host, internal } of [answered, unanswered]) {
+        host.renderer = null
+        internal.setEngine(null)
+      }
+    }
+  })
 })

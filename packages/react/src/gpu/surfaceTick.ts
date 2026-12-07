@@ -166,6 +166,7 @@ function appendSurfaceDraw<T>(
     uvRect: computeBleedUvRect(size, bleed),
     colorWrite,
     onPassComplete(receipt) {
+      surface.gpu.samplesPending = receipt.samplesPending === true
       recordPassEvidence(tick, tex, receipt)
       if (surface.mounted) surface.reconcileWorkClaim()
     },
@@ -203,7 +204,9 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | nu
   const { dtMs } = tick.frame
   if (crossing.phase === 'lifting') {
     const shadowReady = !mat || !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
-    const warmed = readinessSettled(surface.readiness) && (mat?.isReady() ?? true) && tex.uploaded() && shadowReady
+    // A draw that binds a placeholder for a texture it samples shows less than the page does (decisions.md #95).
+    const samplesShown = !mat || surface.gpu.samplesPending === false || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
+    const warmed = readinessSettled(surface.readiness) && (mat?.isReady() ?? true) && tex.uploaded() && shadowReady && samplesShown
     const contentCurrent = crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS || tex.uploadedRead() >= surface.askRead
     return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, dtMs)
   }

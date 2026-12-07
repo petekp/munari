@@ -194,7 +194,11 @@ export function createDynamicManifestDriver<TValues>(
       const extraBindGroups2D = (textureSlots: readonly DynamicTexture2DSlot[]) => {
         let changed = cachedGroup1 === null
         const resolved = textureSlots.map((s, i) => {
-          const v = s.getView(renderer) ?? dynCache.fallbackView
+          let v = s.getView(renderer)
+          if (!v) {
+            renderer.markSamplePending()
+            v = dynCache.fallbackView
+          }
           if (v !== lastViews[i]) changed = true
           return v
         })

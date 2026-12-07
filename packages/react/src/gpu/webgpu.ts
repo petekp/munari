@@ -307,6 +307,7 @@ export async function createGpuRenderer(
   // draw whose bindings are being built when its getView runs.
   let bindingItem: GpuDrawItem | null = null
   const samplingReceipts = new Map<GpuDrawItem, ((receipt: GpuPassReceipt) => void)[]>()
+  const pendingSamples = new Set<GpuDrawItem>()
   const bindDraw: BindDraw = (item) => {
     bindingItem = item
     try {
@@ -354,6 +355,9 @@ export async function createGpuRenderer(
       if (waiting) waiting.push(fn)
       else samplingReceipts.set(bindingItem, [fn])
     },
+    markSamplePending() {
+      if (bindingItem) pendingSamples.add(bindingItem)
+    },
     resize(width, height) {
       const w = Math.min(maxTextureDimension2D, Math.max(1, Math.round(width)))
       const h = Math.min(maxTextureDimension2D, Math.max(1, Math.round(height)))
@@ -389,6 +393,7 @@ export async function createGpuRenderer(
     render(items: DrawList, frameCtx) {
       pushDevScope(device)
       samplingReceipts.clear()
+      pendingSamples.clear()
       frameRing.ensureCapacity(items.length)
       for (let i = 0; i < items.length; i++) {
         const item = items[i]!
@@ -470,10 +475,12 @@ export async function createGpuRenderer(
       popDevScope(device, pushValidationError)
 
       for (const r of receipts) {
-        r.item.onPassComplete?.(r.receipt)
-        for (const fn of samplingReceipts.get(r.item) ?? []) fn(r.receipt)
+        const receipt = pendingSamples.has(r.item) ? { ...r.receipt, samplesPending: true } : r.receipt
+        r.item.onPassComplete?.(receipt)
+        for (const fn of samplingReceipts.get(r.item) ?? []) fn(receipt)
       }
       samplingReceipts.clear()
+      pendingSamples.clear()
       reveal?.submitted()
       return receipts.length
     },

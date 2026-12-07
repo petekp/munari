@@ -132,6 +132,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     onSamplingDrawComplete(fn: (receipt: GpuPassReceipt) => void) {
       samplingDraws.push(fn)
     },
+    markSamplePending() {},
     resize() {},
     generateMipmaps() {},
     render: () => 0,

@@ -515,6 +515,8 @@ export interface GpuPassReceipt {
   readonly depth?: SurfaceDepth
   readonly colorWritten: boolean
   readonly triangles: number
+  /** The draw bound a placeholder for a texture that had nothing to show yet. */
+  readonly samplesPending?: boolean
 }
 
 export interface GpuDrawItem {
@@ -575,6 +577,12 @@ export interface GpuRenderer {
    * draw's bindings it does nothing.
    */
   onSamplingDrawComplete(fn: (receipt: GpuPassReceipt) => void): void
+  /**
+   * Called while a draw's bindings are built, when a texture it samples has
+   * nothing to show and a placeholder is bound instead: that draw's receipt
+   * carries `samplesPending`. Outside a draw's bindings it does nothing.
+   */
+  markSamplePending(): void
   resize(width: number, height: number): void
   generateMipmaps(texture: GPUTexture, mipCount: number): void
   render(items: readonly GpuDrawItem[], frameCtx: GpuFrameContext): number
