@@ -3,8 +3,9 @@
 // handoff's page and scene frames pixel for pixel.
 //
 // The form holds the content that broke at a handoff before: a field value,
-// a placeholder, a button label, a focus ring, and a paragraph a selection can
-// cover. URL parameters:
+// a placeholder, a button label, a focus ring, and a paragraph that wraps to
+// three lines, so a selection can cover part of a line, a whole line, and a
+// line break. URL parameters:
 //   entry       gpu | root      which published entry renders the Surface
 //   engine      snapdom         forces snapDOM capture; omitted: html-in-canvas
 //   left        CSS px          the form's horizontal offset past 40 px
@@ -66,7 +67,7 @@ function Fixture({ parts }: { parts: EntryParts }) {
             <input id="email" type="email" autoComplete="off" defaultValue="ada@example.com" />
             <input id="name" type="text" autoComplete="off" placeholder="Your name" />
             <button type="button" id="save">Save changes</button>
-            <p id="note">We send one letter a month, and nothing else.</p>
+            <p id="note">We send one letter a month, and nothing else. Every letter ends with a link that takes your address off the list at once.</p>
           </div>
         </Surface>
         <p className="hf-below" id="below">This line sits below the Surface, so a page slot of the wrong height moves it.</p>

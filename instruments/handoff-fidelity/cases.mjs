@@ -52,12 +52,14 @@ const fixtureSteps = [
     // A snapDOM copy draws no selection highlight (decisions.md #91). The page
     // frame before the plain step's lift shows the form without one.
     highlightExcepted: { engines: ['snapdom'], without: 'plain' },
+    // From the first line's fifth character to the third line's end, so the
+    // selection crosses two line breaks.
     async prepare(page) {
       await page.evaluate(() => {
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
         const text = document.getElementById('note')?.firstChild
-        if (!text) throw new Error('The fixture has no #note text')
-        getSelection()?.setBaseAndExtent(text, 30, text, 4)
+        if (!(text instanceof Text)) throw new Error('The fixture has no #note text')
+        getSelection()?.setBaseAndExtent(text, text.length - 12, text, 4)
       })
     },
     ...fixtureHandoff,
