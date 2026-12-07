@@ -123,7 +123,7 @@ function createVisibleClock() {
     tick(now: number): number {
       noteHidden()
       if (last !== null && !hiddenSinceLast) ms += Math.max(now - last, 0)
-      hiddenSinceLast = false
+      hiddenSinceLast = document.visibilityState === 'hidden'
       last = now
       return ms
     },

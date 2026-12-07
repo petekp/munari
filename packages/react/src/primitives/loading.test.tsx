@@ -112,7 +112,21 @@ it('does not count a hidden interval toward the late notice', () => {
   runFrames(2, 500)
   expect(late).not.toHaveBeenCalled()
   runFrames(4, 500)
+  expect(late).not.toHaveBeenCalled()
+  runFrames(1, 500)
   expect(late).toHaveBeenCalledTimes(1)
+})
+
+it('does not count the hidden time after a frame that ran while hidden', () => {
+  const late = vi.fn()
+  render(h(Loading, { late: { afterMs: 4000, onLate: late } }, h(Wait, { label: 'data', state: false })))
+  runFrames(3, 500)
+  setVisibility('hidden')
+  runFrames(1, 500)
+  clock += 60_000
+  setVisibility('visible')
+  runFrames(2, 500)
+  expect(late).not.toHaveBeenCalled()
 })
 
 it('holds on an error until the wait changes', () => {
