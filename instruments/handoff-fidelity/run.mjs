@@ -60,6 +60,7 @@ import { installPageInk } from './pageInk.ts'
 import { platformRecorder } from './recorders.mjs'
 import { compareFrames } from './compareFrames.mjs'
 import { cornerRampMask } from './cornerRamp.ts'
+import { judgeFrame } from './pixelJudge.ts'
 import { judgeFault } from './faultVerdict.ts'
 import { listRegressions, readReport } from './regressionReport.mjs'
 import { handoffPassed } from './report.ts'
@@ -168,6 +169,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
     await page.evaluate(installPageInk)
     const marker = await page.evaluateHandle(installHoldMarker, { freezeFrames: FREEZE_FRAMES, exclude: kase.exclude, include: kase.include ?? [] })
     const rampMask = await page.evaluateHandle(`(${cornerRampMask})`)
+    const frameJudge = await page.evaluateHandle(`(${judgeFrame})`)
     try {
       const drive = async () => {
         for (const step of kase.steps) {
@@ -214,7 +216,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
           const rounded = landed.flatMap((change) => change.rounded)
           const compared = await compareFrames(page, capture.frames[handoff.reference].data,
             handoff.compared.map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight,
-            rounded, rampMask, landed.flatMap((change) => change.afterCaret))
+            rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret))
           handoffs.push({ label, direction: handoff.direction, held: landed.at(-1).held, rounded, ...compared })
         }
         return handoffs

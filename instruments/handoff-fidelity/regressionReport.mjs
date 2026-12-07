@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { findRegressions, mergeBaseline } from './regressions.ts'
+import { describeRegression, findRegressions, mergeBaseline } from './regressions.ts'
 
 // One baseline per checkout, so worktrees on other commits keep their own.
 const baselineFor = (root) => path.join(os.tmpdir(), 'handoff-fidelity-baselines', `${root.replaceAll(/[^a-z0-9]+/gi, '-')}.json`)
@@ -32,7 +32,7 @@ export function listRegressions(written, { root, previous }) {
   if (earlier) {
     const { regressions, compared, unmatched } = findRegressions(earlier.report, written)
     console.log(`[handoff-fidelity] ${regressions.length} of ${compared} handoffs went from pass to fail since ${earlier.path}`)
-    for (const { where, pixels, maxDelta } of regressions) console.log(`REGRESSION ${where}: ${pixels === null ? 'recording failed' : `${pixels} px differ (max channel delta ${maxDelta})`}`)
+    for (const regression of regressions) console.log(`REGRESSION ${describeRegression(regression)}`)
     if (unmatched.length > 0) console.log(`  not in the earlier report, so not compared: ${unmatched.join('; ')}`)
     count = regressions.length
   } else {

@@ -41,7 +41,7 @@ function failsWhereFaultActs(handoff: ReportHandoff, acts: FaultDefinition['acts
   if (handoffPassed(handoff)) return false
   const onRamp = handoff.worst.onRamp ?? 0
   if (acts === 'ramp') return onRamp > 0
-  if (acts === 'interior') return handoff.worst.pixels - onRamp - (handoff.worst.afterField ?? 0) > 0
+  if (acts === 'interior') return handoff.worst.interior > 0
   if (acts === 'caret') return (handoff.worst.afterField ?? 0) > 0
   return true
 }

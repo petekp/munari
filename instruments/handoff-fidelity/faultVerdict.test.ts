@@ -7,7 +7,7 @@ const row = (name: string, pixels: readonly number[]): ReportRow => ({
   name,
   entry: 'root',
   engine: 'native',
-  handoffs: pixels.map((value, index) => ({ label: `selection page-to-scene (${index + 1} of ${pixels.length})`, worst: { pixels: value } })),
+  handoffs: pixels.map((value, index) => ({ label: `selection page-to-scene (${index + 1} of ${pixels.length})`, worst: { pixels: value, interior: value } })),
 })
 const report = (fault: string | null, rows: readonly ReportRow[]): Report => ({ fault, window: 6, rows })
 
@@ -35,7 +35,7 @@ describe('judgeFault', () => {
   it('counts a ramp fault caught only by failing pixels on the corner ramp', () => {
     const onRamp = (name: string, pixels: number, ramp: number): ReportRow => ({
       ...row(name, [pixels]),
-      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, onRamp: ramp } }],
+      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, onRamp: ramp, interior: pixels - ramp } }],
     })
     const clean = report(null, [onRamp('a', 0, 0), onRamp('b', 0, 0)])
     const faulted = report('corner-shade', [onRamp('a', 3, 0), onRamp('b', 3, 2)])
@@ -47,12 +47,22 @@ describe('judgeFault', () => {
   it('counts a caret fault caught only by failing pixels after the focused field', () => {
     const afterField = (name: string, pixels: number, after: number): ReportRow => ({
       ...row(name, [pixels]),
-      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, afterField: after } }],
+      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, afterField: after, interior: pixels - after } }],
     })
     const clean = report(null, [afterField('a', 0, 0), afterField('b', 0, 0)])
     const faulted = report('caret-shade', [afterField('a', 4, 0), afterField('b', 4, 3)])
     expect(judgeFault({ ...definition, acts: 'caret' }, faulted, clean).missed).toEqual(['a selection page-to-scene'])
     expect(judgeFault({ ...definition, acts: 'interior' }, report('interior-shade', [afterField('a', 3, 3)]), report(null, [afterField('a', 0, 0)])).missed).toEqual(['a selection page-to-scene'])
+  })
+
+  it('counts an interior fault by the failing pixels on neither the ramp nor the content after a field, where the two overlap', () => {
+    const overlapping = (name: string, pixels: number, interior: number): ReportRow => ({
+      ...row(name, [pixels]),
+      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, onRamp: 3, afterField: 3, interior } }],
+    })
+    const clean = report(null, [overlapping('a', 0, 0), overlapping('b', 0, 0)])
+    const faulted = report('interior-shade', [overlapping('a', 5, 1), overlapping('b', 4, 0)])
+    expect(judgeFault({ ...definition, acts: 'interior' }, faulted, clean).missed).toEqual(['b selection page-to-scene'])
   })
 
   it('refuses a clean report recorded under a fault', () => {

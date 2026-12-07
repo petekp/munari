@@ -1,0 +1,83 @@
+// Pixel judge — whether each pixel of a frame recorded after a handoff
+// matches the handoff's reference, differs, or is excepted by a named rule.
+//
+// The law: any differing pixel counts, at any channel delta. On the snapDOM
+// selection highlight (decisions.md #91) a lift may show the page without the
+// selection where the reference shows it, and a landing may show the page with
+// the selection over a reference copy that matches the page without it. Any
+// other difference there counts, such as text that moved in the copy. A delta
+// of one is excepted only on a rounded edge's antialiasing ramp (#92) or on
+// content painted after a focused field (#93). Interior pixels, the failing
+// pixels on neither, are counted directly, because the ramp and the content
+// after a field can overlap.
+//
+// compareFrames.mjs decodes the frames and builds the masks; run.mjs reports
+// the tally. judgeFrame runs in the page: it is serialized and reads no module
+// scope.
+
+/** One recorded frame's pixels and the masks that apply to it, RGBA and one byte per pixel over the same area. */
+export interface FrameInput {
+  readonly base: ArrayLike<number>
+  readonly pixels: ArrayLike<number>
+  /** The page with and without the selection, on snapDOM selection steps only. */
+  readonly selected: ArrayLike<number> | null
+  readonly unselected: ArrayLike<number> | null
+  readonly landing: boolean
+  readonly skip: Uint8Array
+  readonly ramp: Uint8Array
+  readonly caret: Uint8Array
+}
+
+export interface FrameTally {
+  readonly pixels: number
+  readonly maxDelta: number
+  readonly excepted: number
+  readonly rampExcepted: number
+  readonly caretExcepted: number
+  /** Failing pixels on a corner ramp. */
+  readonly onRamp: number
+  /** Failing pixels on content painted after a focused field. */
+  readonly afterField: number
+  /** Failing pixels on neither. */
+  readonly interior: number
+  /** One byte per pixel: 1 where the pixel fails. */
+  readonly failing: Uint8Array
+}
+
+export function judgeFrame(input: FrameInput): FrameTally {
+  const { base, pixels, selected, unselected, landing, skip, ramp, caret } = input
+  const same = (a: ArrayLike<number>, b: ArrayLike<number>, i: number) =>
+    a[i * 4] === b[i * 4] && a[i * 4 + 1] === b[i * 4 + 1] && a[i * 4 + 2] === b[i * 4 + 2]
+  const deltaOf = (a: ArrayLike<number>, b: ArrayLike<number>, i: number) => {
+    const o = i * 4
+    const channel = (k: number) => Math.abs((a[o + k] ?? 0) - (b[o + k] ?? 0))
+    return Math.max(channel(0), channel(1), channel(2))
+  }
+  const EXCEPTED = -1
+  const highlightDelta = (i: number): number => {
+    if (!selected || !unselected || same(selected, unselected, i)) return deltaOf(base, pixels, i)
+    if (landing) {
+      if (!same(pixels, selected, i)) return deltaOf(selected, pixels, i)
+      if (same(base, pixels, i)) return 0
+      return same(base, unselected, i) ? EXCEPTED : deltaOf(base, pixels, i)
+    }
+    return same(base, selected, i) && same(pixels, unselected, i) ? EXCEPTED : deltaOf(base, pixels, i)
+  }
+  const tally = { pixels: 0, maxDelta: 0, excepted: 0, rampExcepted: 0, caretExcepted: 0, onRamp: 0, afterField: 0, interior: 0, failing: new Uint8Array(skip.length) }
+  for (let i = 0; i < skip.length; i++) {
+    if (skip[i]) continue
+    const delta = highlightDelta(i)
+    if (delta === EXCEPTED) tally.excepted++
+    else if (delta === 1 && ramp[i]) tally.rampExcepted++
+    else if (delta === 1 && caret[i]) tally.caretExcepted++
+    else if (delta > 0) {
+      tally.pixels++
+      tally.maxDelta = Math.max(tally.maxDelta, delta)
+      tally.failing[i] = 1
+      if (ramp[i]) tally.onRamp++
+      if (caret[i]) tally.afterField++
+      if (!ramp[i] && !caret[i]) tally.interior++
+    }
+  }
+  return tally
+}

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { findRegressions, mergeBaseline } from './regressions.ts'
+import { describeRegression, findRegressions, mergeBaseline } from './regressions.ts'
 import type { Report, ReportRow } from './report.ts'
 
 const row = (name: string, pixels: readonly number[], error?: string): ReportRow => ({
   name,
   entry: 'root',
   engine: 'native',
-  ...(error ? { error } : { handoffs: pixels.map((value, index) => ({ label: `step ${index % 2 ? 'scene-to-page' : 'page-to-scene'}`, worst: { pixels: value, maxDelta: value ? 255 : 0 } })) }),
+  ...(error ? { error } : { handoffs: pixels.map((value, index) => ({ label: `step ${index % 2 ? 'scene-to-page' : 'page-to-scene'}`, worst: { pixels: value, maxDelta: value ? 255 : 0, interior: value } })) }),
 })
 const report = (rows: readonly ReportRow[], fault: string | null = null): Report => ({ fault, window: 6, rows })
 
@@ -15,7 +15,7 @@ describe('findRegressions', () => {
     const before = report([row('fixture/root/whole', [0, 0]), row('fixture/root/offset-half', [0, 0])])
     const now = report([row('fixture/root/whole', [0, 0]), row('fixture/root/offset-half', [0, 680])])
     expect(findRegressions(before, now)).toEqual({
-      regressions: [{ where: 'fixture/root/offset-half #2 step scene-to-page', pixels: 680, maxDelta: 255 }],
+      regressions: [{ where: 'fixture/root/offset-half #2 step scene-to-page', failure: 'pixels', pixels: 680, maxDelta: 255 }],
       compared: 4,
       unmatched: [],
     })
@@ -26,11 +26,18 @@ describe('findRegressions', () => {
   })
 
   it('lists a recording that now fails to record', () => {
-    expect(findRegressions(report([row('a', [0, 5])]), report([row('a', [], 'timeout')])).regressions).toEqual([{ where: 'a recording', pixels: null, maxDelta: null }])
+    expect(findRegressions(report([row('a', [0, 5])]), report([row('a', [], 'timeout')])).regressions).toEqual([{ where: 'a recording', failure: 'unrecorded', pixels: null, maxDelta: null }])
   })
 
   it('lists a handoff that passed before and is missing now', () => {
-    expect(findRegressions(report([row('a', [0, 0])]), report([row('a', [0])])).regressions).toEqual([{ where: 'a #2 step scene-to-page', pixels: null, maxDelta: null }])
+    expect(findRegressions(report([row('a', [0, 0])]), report([row('a', [0])])).regressions).toEqual([{ where: 'a #2 step scene-to-page', failure: 'missing', pixels: null, maxDelta: null }])
+  })
+
+  it('lists a selection step that passed before and now shows no selection to except, saying so', () => {
+    const selection = (highlightPixels: number) => report([{ name: 'a', entry: 'root', engine: 'snapdom', handoffs: [{ label: 'selection page-to-scene', worst: { pixels: 0, maxDelta: 0, interior: 0 }, highlightPixels }] }])
+    const [regression] = findRegressions(selection(2115), selection(0)).regressions
+    expect(regression?.failure).toBe('no-selection')
+    expect(regression && describeRegression(regression)).toMatch(/showed no selection/)
   })
 
   it('names recordings the earlier report lacks', () => {
