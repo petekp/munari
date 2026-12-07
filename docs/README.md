@@ -11,6 +11,7 @@ output. Preserve both distinctions when resolving a conflict.
 | Design opt-in payload | [Opt-in payload proposal](opt-in-dx-proposal.md) | Per-module build and budget check (built); R3F 10 migration, lazy canvas recipe, and rollout (unbuilt) |
 | Choose what `quality` levels trade | [Quality levels](quality/README.md) | Measured costs, the accepted proposal, and the build's measurements; built as [decision #83](decisions/capture.md#83) |
 | Set up and use the package | [Root README](../README.md), public entry types | Current usage |
+| Use the `/gpu` runtime: Surface options, dynamic and video textures, the CLI | [The `/gpu` runtime](gpu-runtime.md) | Current usage |
 | Choose a capture engine or enable snapDOM | [Capture engines](capture-engines.md) | Current usage |
 | Draw a Surface root's outline and outer box-shadow in the scene | [Outer chrome proposal](outer-chrome-proposal.md) | Proposed, unbuilt; [decision #90](decisions/chrome.md#90) is the interim rule |
 | Add custom scene content, materials and prewarming | [Custom scene content](scene-content.md) | Current usage |
