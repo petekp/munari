@@ -310,7 +310,7 @@ export function SurfacePresenter({
   useImperativeHandle(ref, () => mountedMesh as THREE.Mesh, [mountedMesh])
   // Out of three's render path until its pipelines are built, so its first
   // draw blocks no frame. The page copy holds meanwhile: nothing has proved.
-  const { compiled, hold: holdCompile } = useHeldCompile(mountedMesh)
+  const { compiled, holds } = useHeldCompile(mountedMesh)
   const materialRef = useRef<MeshBasicNodeMaterial>(null)
   const pressedRef = useRef<ForwardPointerSample | null>(null)
   const resumeControls = useRef<(() => void) | null>(null)
@@ -1131,11 +1131,11 @@ export function SurfacePresenter({
         beforeDraws.current.add(callback)
         return () => void beforeDraws.current.delete(callback)
       },
-      hold: holdCompile,
+      ...holds,
       facesCamera: effectivePlacement === 'match-dom',
       finish,
     }),
-    [transparent, effectivePlacement, holdCompile, finish, radiusUniforms],
+    [transparent, effectivePlacement, holds, finish, radiusUniforms],
   )
   const slotMaterial = slotMaterialOf(material, finish)
 

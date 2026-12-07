@@ -9,7 +9,7 @@
 // Ownership: SurfaceMesh owns the radius uniforms and writes them in place;
 // this module builds the material that reads them and counts the holds.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type UniformNode } from 'three/webgpu'
 import { Discard, Fn, diffuseColor, float, mix, positionLocal, step, texture as textureNode, uniform, uv, vec2, vec3 } from 'three/tsl'
@@ -97,24 +97,29 @@ export function useDefaultSurfaceMaterial(
   return material
 }
 
+const counter = (set: Dispatch<SetStateAction<number>>) => () => {
+  set((count) => count + 1)
+  return () => set((count) => count - 1)
+}
+
 /**
- * The presenter's compile, which a material can hold until it is ready to
- * draw (SurfaceMaterialValue.hold): the finish material holds it for its
- * environment bake. A hold placed after the first draw does not take the
- * mesh out of the render path again.
+ * The presenter's compile and first draw, which the material slot can hold
+ * (SurfaceMaterialValue.hold and holdDraw). The finish material holds the
+ * compile for its environment bake. The pad mesh holds only the draw, so the
+ * content's pipelines build beside the pad's. A hold placed after the first
+ * draw does not take the mesh out of the render path again.
  */
 export function useHeldCompile(mesh: THREE.Mesh | null) {
-  const [holds, setHolds] = useState(0)
+  const [compileHolds, setCompileHolds] = useState(0)
+  const [drawHolds, setDrawHolds] = useState(0)
   const drewOnce = useRef(false)
-  const compiled = useSurfaceCompiled(holds > 0 && !drewOnce.current ? null : mesh)
+  const built = useSurfaceCompiled(compileHolds > 0 && !drewOnce.current ? null : mesh)
+  const compiled = built && (drawHolds === 0 || drewOnce.current)
   useEffect(() => {
     if (compiled) drewOnce.current = true
   }, [compiled])
-  const hold = useCallback(() => {
-    setHolds((count) => count + 1)
-    return () => setHolds((count) => count - 1)
-  }, [])
-  return { compiled, hold }
+  const holds = useMemo(() => ({ hold: counter(setCompileHolds), holdDraw: counter(setDrawHolds) }), [])
+  return { compiled, holds }
 }
 
 /**

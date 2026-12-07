@@ -68,6 +68,7 @@ describe('useSurfaceNodes', () => {
       transparent: true,
       beforeDraw: () => () => {},
       hold: () => () => {},
+      holdDraw: () => () => {},
       facesCamera: true,
       finish: null,
     }

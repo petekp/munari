@@ -49,7 +49,7 @@ function PadMesh({ slot }: { readonly slot: SurfaceMaterialValue }) {
   const capture = useSurfaceTextureFor('The pad mesh')
   const [firstCapture] = useState(capture)
   const reversedDepth = useThree(({ gl }) => 'reversedDepthBuffer' in gl && gl.reversedDepthBuffer === true)
-  const { size, radii, carried, hold, beforeDraw } = slot
+  const { size, radii, carried, holdDraw, beforeDraw } = slot
   const pad = useMemo(
     () => createPadMaterial(firstCapture, size, radii, carried, reversedDepth),
     [firstCapture, size, radii, carried, reversedDepth],
@@ -101,7 +101,7 @@ function PadMesh({ slot }: { readonly slot: SurfaceMaterialValue }) {
   }, [anchor, pad, beforeDraw])
 
   const compiled = useSurfaceCompiled(mesh)
-  useLayoutEffect(() => (compiled ? undefined : hold()), [compiled, hold])
+  useLayoutEffect(() => (compiled ? undefined : holdDraw()), [compiled, holdDraw])
   // The state its pipeline is built from, before the compile reads it and
   // again each frame, because a caller can change its material or mesh
   // without re-rendering. The pad tests the content's stencil and writes none.

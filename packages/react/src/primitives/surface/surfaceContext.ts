@@ -113,6 +113,12 @@ export interface SurfaceMaterialValue {
    * its shader is built from. A presenter that has drawn ignores it.
    */
   readonly hold: () => () => void
+  /**
+   * Keep the presenter's first material from drawing, while it compiles,
+   * until the returned release: for a mesh that has to appear with it. A
+   * presenter that has drawn ignores it.
+   */
+  readonly holdDraw: () => () => void
   /** True when the mesh is placed over its DOM box (`placement="match-dom"`), so it shares the camera's rotation. */
   readonly facesCamera: boolean
   /** The Surface's finish, or null when it has none. */

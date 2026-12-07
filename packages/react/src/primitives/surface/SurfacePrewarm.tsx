@@ -104,6 +104,8 @@ export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }
         setHolds((count) => count + 1)
         return () => setHolds((count) => count - 1)
       },
+      // Nothing here draws.
+      holdDraw: () => () => {},
       // A finish is built for a page-declared Surface.Mesh, which matches its
       // DOM box unless told otherwise.
       facesCamera: true,

@@ -30,18 +30,18 @@ logs an error.
 
 ## Results
 
-On m2 (Chrome 159, DPR 2, 2026-12-07, commit `0b76e7b7`), 6 pairs native and
+On m2 (Chrome 159, DPR 2, 2026-12-07, commit `fe33eef2`), 6 pairs native and
 4 pairs snapDOM. The first pair is reported apart; the medians are of the
 other pairs.
 
 | Material, engine | First frame, ink minus plain | Pairs higher with ink | GPU per redraw, ink minus plain |
 |---|---|---|---|
-| custom, native | +45 ms (31 to 47) | 5 of 5 | +0.026 ms |
-| finish, native | +21 ms (1 to 42) | 5 of 5 | +0.055 ms |
-| default, native | -4 ms (-28 to 12) | 2 of 5 | +0.008 ms |
-| custom, snapDOM | +31 ms (29 to 46) | 3 of 3 | +0.026 ms |
-| finish, snapDOM | +11 ms (-20 to 27) | 2 of 3 | +0.058 ms |
-| default, snapDOM | -19 ms (-27 to -6) | 0 of 3 | +0.008 ms |
+| custom, native | -2 ms (-12 to 34) | 2 of 5 | +0.026 ms |
+| finish, native | +13 ms (-111 to 30) | 3 of 5 | +0.057 ms |
+| default, native | +2 ms (-12 to 15) | 4 of 5 | +0.007 ms |
+| custom, snapDOM | 0 ms (-77 to 50) | 2 of 3 | +0.026 ms |
+| finish, snapDOM | +40 ms (12 to 59) | 3 of 3 | +0.059 ms |
+| default, snapDOM | +1 ms (-1 to 12) | 2 of 3 | +0.007 ms |
 
 In every ink block the pad differed from the page by at most 1 level, so no
 pixel crossed the 2-level threshold. A custom material's box matched in every
@@ -49,10 +49,11 @@ block. The ink arm drew 2 calls for custom and finish and 1 for the default
 material.
 
 The first native pair was the browser's first compile of these shaders:
-custom 605 ms with ink against 70 ms plain, finish 711 ms against 163 ms. The
-ink block ran first, so it also paid the content's first compile, and the
-difference overstates the pad's share. The snapDOM run, a later launch on the
-same machine, measured 112 ms against 73 ms for its first custom pair.
+custom 131 ms with ink against 85 ms plain, finish 236 ms against 134 ms.
+
+Three pairs cannot separate the snapDOM finish's +40 ms from noise. A longer
+snapDOM run on the same machine, 14 warm pairs over two launches, measured
++5 ms for a finish and +3 ms for a custom material.
 
 ## Limits
 
