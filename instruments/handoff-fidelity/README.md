@@ -130,9 +130,10 @@ pointer drag, are not covered.
   and `rounded-dark` layouts, or on a scene with rounded corners. `caret-shade` (the scene's fully covered pixels two levels off)
   must fail the focus step on content painted after the field. `image-shade`
   (the same two levels) must fail the gallery's crossings on its scaled
-  photographs. `motion-frame` (live content landing rewound one 60 Hz frame
-  too far; html-in-canvas, scene to page) must fail the `motion-live`
-  landings on the moving bar. The shades enter where a root-binding material lands its
+  photographs. `motion-frame` (moving content landing one 60 Hz frame behind:
+  `live` content rewound a frame too far, held content resumed a frame
+  back; both engines, scene to page) must fail the `motion` and
+  `motion-live` landings on the moving bar. The shades enter where a root-binding material lands its
   color (`encodedOutput`), so they reach the gallery's own material.
   `selection-edge`
   (the /gpu lifting copy's selection line boxes one device pixel right;

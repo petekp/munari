@@ -36,12 +36,15 @@
 // gallery's crossings on the photograph. interior-shade, at one level, must
 // fail them off it.
 // motion-frame bounds the levels accepted on content a linear translation
-// moves (decisions.md #101): `live` content lands rewound one 60 Hz frame
-// past the read of the capture the scene last showed, so the page shows it a
-// frame behind, and the gate must fail the landing on that content. Run it
-// with HANDOFF_FIDELITY_ONLY on the motion-live layouts, the only ones that
-// rewind. snapDOM's live landings passed under it (2026-12-07), so their pose
-// does not come from this rewind; why is not traced.
+// moves (decisions.md #101): landed motion shows one 60 Hz frame behind the
+// capture the scene last showed, and the gate must fail the landing on that
+// content. Motion lands one of two ways, and the fault breaks both. `live`
+// content on html-in-canvas runs in the scene and rewinds to the read of the
+// capture the scene last uploaded; the fault rewinds it a frame further.
+// Held content resumes from its pause; the fault resumes it a frame back.
+// snapDOM does not honor `live` (`honorsSurfaceLive`), so its motion-live
+// content is held like the rest. Run it with HANDOFF_FIDELITY_ONLY on the
+// motion layouts.
 // selection-edge stands beside the levels accepted on a selected line's
 // first and last device column (decisions.md #98): the /gpu lifting copy
 // draws its selection's line boxes one device pixel right of native, and the
@@ -111,11 +114,11 @@ export const faults = {
   },
   'motion-frame': {
     entries: ['gpu', 'root'],
-    engines: ['native'],
+    engines: ['native', 'snapdom'],
     steps: 'every',
     directions: ['scene-to-page'],
     acts: 'motion',
-    about: 'live content lands rewound one 60 Hz frame behind the capture the scene last showed',
+    about: 'moving content lands one 60 Hz frame behind the capture the scene last showed',
   },
   'selection-edge': {
     entries: ['gpu'],
@@ -155,6 +158,10 @@ export const sourcePatches = [
     edits: [{
       marker: 'const ms = Number(now) - at',
       replacement: 'const ms = Number(now) - at + 1000 / 60',
+      when: context => context.fault === 'motion-frame',
+    }, {
+      marker: 'if (animation.playState === "paused") animation.play();',
+      replacement: 'if (animation.playState === "paused") { const at = Number(animation.currentTime); if (Number.isFinite(at)) animation.currentTime = at - 1000 / 60; animation.play(); }',
       when: context => context.fault === 'motion-frame',
     }],
   },
