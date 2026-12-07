@@ -232,11 +232,35 @@ export async function checkDistortionWave(browser, baseUrl) {
       if (sheet instanceof HTMLElement) sheet.style.paddingTop = ''
     })
 
+    // A page-wide wave docks its parked capture inside the wave overlay, above
+    // the page. A real click on a control under it must still reach the page
+    // (parking.ts setParkedHittable). On 2026-12-07 it landed in the parked copy on native.
+    await page.evaluate(() => window.__gatePageClock.hold())
     await page.click('.wave-theme')
     await page.waitForFunction(
       () => document.querySelector('.wave-page')?.getAttribute('data-theme') === 'light',
       { timeout: 5000 },
     )
+    await waitForWaveFrames(page, 2)
+    const pageHit = await page.evaluate(() => {
+      const swatch = document.querySelector('[aria-label="Papaya"]:not(.wave-overlay *)')
+      if (!swatch) return null
+      const r = swatch.getBoundingClientRect()
+      const x = r.left + r.width / 2
+      const y = r.top + r.height / 2
+      const hit = document.elementFromPoint(x, y)
+      return { x, y, tag: hit?.tagName ?? null, inOverlay: Boolean(hit?.closest('.wave-overlay')), label: hit?.closest('[aria-label]')?.getAttribute('aria-label') ?? null }
+    })
+    assert.ok(
+      pageHit && !pageHit.inOverlay && pageHit.label === 'Papaya',
+      `DistortionWave: a click during the page wave must reach the page, not the wave's parked copy: ${JSON.stringify(pageHit)}`,
+    )
+    await page.mouse.click(pageHit.x, pageHit.y)
+    await page.waitForFunction(
+      () => document.querySelector('.wave-color-name:not(.wave-overlay *)')?.textContent === 'Papaya',
+      { timeout: 5000 },
+    )
+    await page.evaluate(() => window.__gatePageClock.release())
     await page.waitForFunction(
       () => {
         const s = window.__munari?.gpuStats?.('distortion-wave')

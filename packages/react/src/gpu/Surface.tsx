@@ -12,7 +12,7 @@ import { observeElementSize } from '../primitives/surface/untransformedBox'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals } from './host'
-import { captureAvailable } from '@munari/core'
+import { captureAvailable, setParkedHittable } from '@munari/core'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
   observeSurfaceMutations, resolveBleed, resolveRenderOrder, resolveSurfaceScale,
@@ -200,6 +200,10 @@ export function Surface<TUniforms = Record<string, never>>({
   useIsoEffect(() => {
     dockSourceHost(surface.source, dockEl)
   }, [surface, dockEl])
+
+  useIsoEffect(() => {
+    if (surface.source) setParkedHittable(surface.source.element, pointerEvents !== 'none')
+  }, [surface, pointerEvents])
 
   const readTexture = useCallback(() => surface.gpu.tex, [surface])
   const presentedBySampling = useCallback(() => (surface.props.drawInScene ? null : surface.recordSampledDraw), [surface])

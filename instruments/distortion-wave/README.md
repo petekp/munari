@@ -66,8 +66,8 @@ presented yet, so their targets can change a frame before their waves cover them
 The overflow case launches eight waves on one target, then requires the next two
 clicks to apply within one task, with the same snapshot elements in the page. The
 join case toggles one checklist row three times before its wave launches. It
-requires one wave and a checked row, then a fourth toggle that applies within one task. The theme-first case fails on native because a click during a page wave lands on the
-wave's parked copy instead of the page.
+requires one wave and a checked row, then a fourth toggle that applies within one task. A wave Surface takes no input, so its parked copy rests at `pointer-events: none`
+and a click during a page wave reaches the page.
 Colored pulses draw above those masks. Capture preparation is serialized; motion
 continues independently. Snapshots release only after their entire target has
 been revealed. The wave follows translations of its target. Changes in target size,

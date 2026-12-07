@@ -22,7 +22,7 @@
 import { createSurfacePipeline } from './surfacePipelineDepth'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { captureAvailable, createDomTextureSource, type DomTextureSource } from '@munari/core'
+import { captureAvailable, createDomTextureSource, setParkedHittable, type DomTextureSource } from '@munari/core'
 import {
   assertCompatibleFallbackMaterial,
   getDynamicCache,
@@ -358,6 +358,7 @@ export function useGpuDomTexture({
       live,
     })
     sourceRef.current = source
+    setParkedHittable(source.element, false)
     dockSourceHost(source, dockEl)
     const unsub = source.subscribePaint(() => onPaintRef.current?.())
     return () => {

@@ -68,3 +68,17 @@ export function parkFrame(element: HTMLElement, host: HTMLElement, hidden: 'opac
   }
   return { frame, lay }
 }
+
+/**
+ * Whether a real pointer can land in a parked element. `parkFrame` re-roots it
+ * at `auto` for the forwarder's hit test, but `z-index: -1` keeps the host
+ * behind the page only in the root stacking context, and a binding docks the
+ * host beside its slot, which can sit in an overlay above the page. On
+ * 2026-12-07 (Chrome 159, native) a click on the distortion-wave page during a
+ * page-wide wave landed in the wave's parked copy. A parked element whose
+ * content takes no input has no forwarder to serve, so it rests at `none`.
+ * A descendant whose own CSS says `pointer-events: auto` stays hittable.
+ */
+export function setParkedHittable(element: HTMLElement, hittable: boolean) {
+  element.style.pointerEvents = hittable ? 'auto' : 'none'
+}

@@ -13,7 +13,7 @@
 // `surfaceSlots.ts`) advances it on each frame.
 
 import {
-  captureAvailable, createDomTextureSource, crossingAtRest, crossingDraws, crossingRequest,
+  captureAvailable, createDomTextureSource, crossingAtRest, setParkedHittable, crossingDraws, crossingRequest,
   readinessAtBirth, readinessReborn, readinessRegister, readinessUnregister,
   surfaceAcquire, surfaceRelease, surfaceUnclaimed,
   type CrossingState, type DomTextureSource, type SurfaceIdentity, type SurfaceReadiness,
@@ -186,6 +186,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       live: p0.effectiveLive,
     })
     surface.source = source
+    setParkedHittable(source.element, p0.pointerEvents !== 'none')
     resourceHost = host
     dockSourceHost(source, p0.dockEl)
     surface.gpu.upload.lastPaint = -1
