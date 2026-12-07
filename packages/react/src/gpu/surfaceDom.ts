@@ -1,14 +1,13 @@
-// WebGPU Surface DOM helpers & shared types — lazy finish loader, capture
-// reparenting, `--munari-body` mirroring, pose mapping, and upload sync.
+// WebGPU Surface DOM helpers & shared types — capture reparenting,
+// `--munari-body` mirroring, pose mapping, and upload sync.
 //
 // The law: HTML stays alive in React's tree (native inputs, focus, selection,
-// ARIA). Finish shading (`./finishLookup`) loads dynamically on first finish
-// mount so non-finish pages pay zero shader weight (`decisions.md #79`).
+// ARIA).
 //
 // Ownership: pure DOM/pose helpers & public Surface prop types live here;
 // `Surface.tsx` owns React state, lifecycles, and host registration.
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from 'react'
 import {
   DEFAULT_TIERS,
   captureEngine,
@@ -42,89 +41,12 @@ import type {
   GpuGeometry,
   GpuMaterial,
   GpuMaterialFactory,
+  GpuRenderer,
   GpuSurfaceTexture,
 } from './webgpu'
 import { hostInternals, rendererFallback, type GpuHost, type GpuRendererStatus, type ViewportState } from './host'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 
-// ── lazy finish module loader ─────────────────────────────────────────────
-
-export type FinishModule = typeof import('./finishLookup')
-
-type FinishModuleState = FinishModule | 'unavailable' | null
-let finishModule: FinishModuleState = null
-let finishLoadPromise: Promise<void> | null = null
-const finishListeners = new Set<() => void>()
-
-function publishFinishModule(state: FinishModuleState): void {
-  finishModule = state
-  for (const listener of [...finishListeners]) listener()
-}
-
-function loadFinishModule(): void {
-  if (finishModule === 'unavailable') publishFinishModule(null)
-  finishLoadPromise ??= import('./finishLookup').then(
-    (mod) => {
-      publishFinishModule(mod)
-    },
-    (error) => {
-      finishLoadPromise = null
-      publishFinishModule('unavailable')
-      if (process.env.NODE_ENV !== 'production') {
-        console.error('[munari/gpu] failed to load finish shader module.', error)
-      }
-    },
-  )
-}
-
-function subscribeFinishModule(listener: () => void): () => void {
-  finishListeners.add(listener)
-  return () => finishListeners.delete(listener)
-}
-
-export function useFinishModule(needed: boolean): FinishModuleState {
-  useEffect(() => {
-    if (needed && (!finishModule || finishModule === 'unavailable')) loadFinishModule()
-  }, [needed])
-  const mod = useSyncExternalStore(subscribeFinishModule, () => finishModule, () => null)
-  return needed ? mod : null
-}
-
-// ── lazy shadow module loader ─────────────────────────────────────────────
-
-export type ShadowModule = typeof import('./surfaceShadow')
-
-let shadowModule: ShadowModule | null = null
-let shadowLoadPromise: Promise<void> | null = null
-const shadowListeners = new Set<() => void>()
-
-function loadShadowModule(): void {
-  shadowLoadPromise ??= import('./surfaceShadow').then(
-    (mod) => {
-      shadowModule = mod
-      for (const listener of [...shadowListeners]) listener()
-    },
-    (error) => {
-      shadowLoadPromise = null
-      if (process.env.NODE_ENV !== 'production') {
-        console.error('[munari/gpu] failed to load shadow module.', error)
-      }
-    },
-  )
-}
-
-function subscribeShadowModule(listener: () => void): () => void {
-  shadowListeners.add(listener)
-  return () => shadowListeners.delete(listener)
-}
-
-export function useShadowModule(needed: boolean): ShadowModule | null {
-  useEffect(() => {
-    if (needed && !shadowModule) loadShadowModule()
-  }, [needed])
-  const mod = useSyncExternalStore(subscribeShadowModule, () => shadowModule, () => null)
-  return needed ? mod : null
-}
 
 function isBleedPair(bleed: number | readonly [number, number]): bleed is readonly [number, number] {
   return Array.isArray(bleed)
@@ -195,6 +117,19 @@ export interface SurfaceFrameContext<TUniforms = never> {
 
 export type SurfacePresentation = 'page' | 'scene' | 'none'
 
+/** A Surface's capture texture, for a material that is not the Surface's own to sample. */
+export interface SurfaceTexture {
+  /**
+   * The capture on `renderer`, in the stored sRGB encoding a Surface's own
+   * material samples, or null before its first upload. A draw that samples it
+   * calls this each frame, which is how a Surface with `drawInScene={false}`
+   * learns that a draw shows it.
+   */
+  readonly getView: (renderer: GpuRenderer) => GPUTextureView | null
+  /** Whether the capture has uploaded, so `getView` returns a view. */
+  readonly ready: () => boolean
+}
+
 /** When a WebGPU Surface repaints its retained DOM capture. */
 export type SurfaceRefreshMode = 'auto' | 'manual' | 'live'
 
@@ -238,6 +173,17 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   readonly uniforms?: NoInfer<TUniforms>
   readonly materialFactory?: GpuMaterialFactory
   readonly onFrame?: (ctx: SurfaceFrameContext<NoInfer<TUniforms>>) => boolean | void
+  /** Receives this Surface's capture texture, so another material can sample it. */
+  readonly textureRef?: Ref<SurfaceTexture | null>
+  /**
+   * `false` draws nothing in the scene: no plane, shadow or material, and
+   * `onFrame` does not run. The Surface still holds, lifts and lands its
+   * content. Draws that sample `textureRef` present it: a sampling draw proves
+   * the lift, and the page gives up the content when a color-writing sampling
+   * draw completes. With no such draw the content stays on the page.
+   * Defaults to `true`.
+   */
+  readonly drawInScene?: boolean
   readonly onPresentationChange?: (presentation: SurfacePresentation) => void
   readonly onStatusChange?: (status: SurfaceStatus) => void
   readonly children?: ReactNode

@@ -116,3 +116,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="92"></a>[#92](decisions/fidelity.md#92) | gate:handoff-fidelity accepts one shade on a rounded edge's antialiasing |
 | <a id="93"></a>[#93](decisions/fidelity.md#93) | gate:handoff-fidelity accepts one shade on content Chrome moves into a focused field's caret layer |
 | <a id="94"></a>[#94](decisions/handoff.md#94) | gate:gpu-flight-handoff measures at an emulated device scale until its recorder keeps every frame |
+| <a id="95"></a>[#95](decisions/sampled-surfaces.md#95) | A Surface lends its capture through `textureRef` and can draw nothing in the scene |

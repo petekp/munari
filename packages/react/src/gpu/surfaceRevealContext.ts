@@ -19,9 +19,10 @@ export interface RevealMember {
 export type SectionDrawItems = GpuDrawItem[] & { sections?: Set<RevealSection> }
 export const SurfaceRevealContext = createContext<((host: GpuHost) => RevealMember | undefined) | null>(null)
 
-export function useRevealMember(host: GpuHost, slot: HTMLElement | null, onStatus?: (status: SurfaceStatus) => void) {
+/** A Surface that draws nothing in the scene joins no section: it has no draw of its own to reveal. */
+export function useRevealMember(host: GpuHost, slot: HTMLElement | null, onStatus?: (status: SurfaceStatus) => void, draws = true) {
   const section = use(SurfaceRevealContext)
-  const member = useMemo(() => section?.(host), [section, host])
+  const member = useMemo(() => (draws ? section?.(host) : undefined), [section, host, draws])
   useIsoLayoutEffect(() => member?.attach(slot), [member, slot])
   const notify = member ? (status: SurfaceStatus) => {
     member.status(status)

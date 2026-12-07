@@ -1,4 +1,4 @@
-import type { CachedPipelines, GpuMaterial, GpuRenderer } from './gpuGeometry'
+import type { CachedPipelines, GpuMaterial, GpuPassReceipt, GpuRenderer } from './gpuGeometry'
 import type { MaterialManifest } from './manifest'
 
 export function asGpu<T>(partial: Partial<T>): T {
@@ -28,6 +28,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
   const pipelineCacheKeys: string[] = []
   const importedExternal: GPUExternalTextureDescriptor[] = []
   const disposeHandlers: (() => void)[] = []
+  const samplingDraws: ((receipt: GpuPassReceipt) => void)[] = []
   const currentExternal = new Map<unknown, GPUExternalTexture>()
   let extSeq = 0
 
@@ -128,6 +129,9 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     onDispose(fn: () => void) {
       disposeHandlers.push(fn)
     },
+    onSamplingDrawComplete(fn: (receipt: GpuPassReceipt) => void) {
+      samplingDraws.push(fn)
+    },
     resize() {},
     generateMipmaps() {},
     render: () => 0,
@@ -147,6 +151,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     pipelineCacheKeys,
     importedExternal,
     copies,
+    samplingDraws,
     presentNewVideoFrames: () => currentExternal.clear(),
   }
 }

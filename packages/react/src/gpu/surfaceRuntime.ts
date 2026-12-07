@@ -23,14 +23,16 @@ import { hostInternals, type GpuHost, type HostInternal, type RegisteredSurface 
 import { mat4Identity, type Mat4 } from './math'
 import {
   dockSourceHost, resolveInitialScale,
-  type FinishModule, type ShadowModule, type SurfacePose, type SurfacePresentation, type SurfaceProps,
+  type SurfacePose, type SurfacePresentation, type SurfaceProps,
 } from './surfaceDom'
+import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { RevealMember } from './surfaceRevealContext'
+import type { GpuPassReceipt } from './webgpu'
 import { createSurfaceGpuState, createSurfaceHoldState, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
 import type { SurfaceStatusCode } from './surfaceStatus'
 
 type DefaultedProps<T> = Required<Pick<SurfaceProps<T>,
-  'exclusive' | 'resolution' | 'pointerEvents' | 'pointerRoute' | 'placement' | 'segments' | 'pixelSnap'>>
+  'exclusive' | 'resolution' | 'pointerEvents' | 'pointerRoute' | 'placement' | 'segments' | 'pixelSnap' | 'drawInScene'>>
 
 /** The props one render of a Surface resolved, read by its effects and the engine until the next render. */
 export type SurfaceRenderProps<T> = DefaultedProps<T> &
@@ -88,6 +90,8 @@ export interface SurfaceRuntime<T> {
   materialChanged(): void
   syncDomHold(): void
   requestPresentation(): void
+  /** Records a draw that sampled this Surface's capture while it draws nowhere in the scene. */
+  recordSampledDraw(receipt: GpuPassReceipt): void
   teardown(): void
 }
 
@@ -99,6 +103,8 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
   let workClaim: (() => void) | null = null
   let frameClaim: (() => void) | null = null
   let cleanup: (() => void) | null = null
+  // The identity epoch the current registration serves; null while no source is registered.
+  let acquiredEpoch: number | null = null
 
   const releaseWorkClaim = () => {
     workClaim?.()
@@ -122,7 +128,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       pointerRoute: () => surface.props.pointerRoute,
       exclusive: () => surface.props.exclusive,
       deformed: () => Boolean(g.geo?.deformed || g.materialSlot?.material.deformsVertices),
-      hears: () => crossingDraws(surface.crossing.phase).gl && !surface.pageHeld,
+      hears: () => surface.props.drawInScene && crossingDraws(surface.crossing.phase).gl && !surface.pageHeld,
       observesKeyLight: () => surface.engine?.observesKeyLight(g, surface.props) ?? true,
       element: () => surface.props.liveRoot ?? captureRoot,
       sourceHost: () => surface.source?.host ?? null,
@@ -191,8 +197,11 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     const token = tokenSeq++
     surface.identity = surfaceAcquire(surface.identity, token)
     surface.readiness = readinessRegister(surface.readiness, id)
-    const unregHost = host.registerSurface(registration(host, captureRoot, internal, surface.identity.epoch))
+    const epoch = surface.identity.epoch
+    acquiredEpoch = epoch
+    const unregHost = host.registerSurface(registration(host, captureRoot, internal, epoch))
     cleanup = () => {
+      acquiredEpoch = null
       unregHost()
       unsubReady()
       unsubPaint()
@@ -238,7 +247,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
 
     reconcileWorkClaim() {
       const { props } = surface.inputs
-      const needsWork = surface.source && surface.engine?.needsSurfaceWorkClaim(surface.crossing, surface.gpu, Boolean(props.shadow), props.finishUnavailable)
+      const needsWork = surface.source && surface.engine?.needsSurfaceWorkClaim(surface.crossing, surface.gpu, props.drawInScene, Boolean(props.shadow), props.finishUnavailable)
       if (needsWork && !workClaim && resourceHost) workClaim = resourceHost.claimWork()
       else if (!needsWork && workClaim) releaseWorkClaim()
     },
@@ -316,6 +325,13 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       }
       releasePageResources()
       surface.publishStatus()
+    },
+
+    recordSampledDraw(receipt) {
+      const { engine, gpu: { tex } } = surface
+      if (!engine || !tex || acquiredEpoch === null) return
+      engine.recordSampledDraw(surface, acquiredEpoch, tex, receipt)
+      if (surface.mounted) surface.reconcileWorkClaim()
     },
 
     teardown() {

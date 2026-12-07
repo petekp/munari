@@ -117,7 +117,7 @@ export function drawSurfaceFrame(
   return frame.usesViewport || (frame.usesKeyLight && uniforms.tail[FRAME_KEY_BRIGHTNESS] !== 0)
 }
 export { clearCaptureHover, enterCaptureHover, installPointerGate, leaveCaptureToPage } from './gpuPointerGate'
-export { advanceAndTickSurface } from './surfaceTick'
+export { advanceAndTickSurface, recordSampledDraw } from './surfaceTick'
 export {
   createGpuRenderer,
   createGpuSurfaceTexture,

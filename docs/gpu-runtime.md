@@ -1,7 +1,7 @@
 # The `/gpu` runtime
 
 `@petepetrash/munari/gpu` draws Surfaces with WebGPU directly, without Three.js.
-Install it as the [README](../README.md#zero-three-webgpu-gpu) shows.
+Install it as the [README](../README.md#zero-three-webgpu-gpu--petepetrashmunari-cli) shows.
 
 Use `@petepetrash/munari/gpu` when your effects live on a WebGPU overlay
 without a Three.js scene graph:
@@ -42,6 +42,14 @@ and `formatSurfaceStatusReason` for display. See the [fallback guide](native-fal
   `kind: 'video-copy'` instead: the slot copies each new video frame once into
   an `rgba8unorm` texture and binds it as `texture_2d<f32>`, read with
   `textureSampleLevel()`, with the same colors, orientation and fallbacks.
+- `<Surface textureRef={ref} drawInScene={false}>` shows one Surface's capture
+  inside another material's draw. `ref.current.getView(renderer)` returns the
+  capture's texture view, or `null` before its first upload, so it can fill a
+  `createDynamicManifestDriver` slot's `getView`. With `drawInScene={false}`
+  the Surface draws nothing itself: the draws that sample its texture present
+  it. The sampling material must keep drawing the texture until the Surface
+  lands, and must not write color while it lifts
+  ([decision #95](decisions/sampled-surfaces.md#95)).
 - `npx munari init`, `munari list`, `munari add <name>`, `munari compile`, and
   `munari check --deep` vendor any of the 14 starter shaders (`foil`,
   `flight-card`, `fisheye-lens`, `glass-refract`, `lacquer-ltc`, `veil-band`,

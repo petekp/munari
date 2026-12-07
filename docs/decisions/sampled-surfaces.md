@@ -1,0 +1,19 @@
+# Decisions: a Surface's capture in other draws
+
+Rules for showing a `/gpu` Surface's capture through another material. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+
+<a id="95"></a>
+
+## #95 — A Surface lends its capture through `textureRef` and can draw nothing in the scene
+
+A `/gpu` `Surface` takes two props for a material that shows one document's capture inside another draw. `textureRef` receives a `SurfaceTexture`: `getView(renderer)` returns the capture's texture view and `ready()` says whether one has been uploaded. `getView` returns `null` before the first upload and for any renderer other than the Surface's own. The view samples the capture in its stored sRGB encoding, as the Surface's own material does (#5). `drawInScene={false}` makes a Surface that captures, holds, lifts and lands but draws nothing. It creates no material and no shadow, does not load the shadow module, does not run `onFrame`, takes no pointer input in the scene and joins no `SurfaceReveal` section. `drawInScene` defaults to `true`.
+
+A Surface that draws nothing is presented by the draws that sample its texture. The page may hand its content to the scene only after a submitted frame shows it, and here no draw of the Surface's own can show it. So the renderer records which draw is having its bindings built when `getView` is called. After it submits the frame, it gives that draw's receipt to the Surface. The receipt takes the same route as the receipt of a Surface's own draw. A write-free draw proves the texture can be drawn. A color-writing draw while the crossing is in `gl` releases the page. With no draw that samples it, the page keeps the content. While it lifts, the Surface claims frames for its first upload and for the 500 ms current-capture wait (#65). After that it lifts on the frames the sampling draws ask for, so a lift with no sampler stops rendering. A Surface that draws itself only lends its texture: a draw that samples it does not present it, because the Surface's own draw does.
+
+Two duties stay with the material that samples the texture, because the library cannot enforce them. It keeps drawing the texture until the Surface lands; the page does not take the content back if it stops. And it draws the texture without writing color until the Surface leaves `lifting`, or the page and the scene show the content at once. Refraction meets both: the sheet draws every frame of the crossing, and the arriving page is hidden while the leaving document is on top.
+
+The refraction scene's arriving document is such a Surface. The sheet's material samples it through `textureRef`. Before, the scene rendered the arriving document twice: once on the page and once as a hidden copy captured by `useGpuDomTexture`. The scene also had to time the page swap itself. The two copies were laid out one row apart, so the DPR 1 landing differed from the page by 3,090 px at a channel delta of 224 in `gate:handoff-fidelity`. With one document, all 16 refraction handoffs differ by 0 px, at DPR 1 and 2, native and snapDOM. `npm run gate:refraction-arriving` passes all 14 clauses with `STRICT_CAPABILITY=1`.
+
+`packages/react/src/gpu/SurfaceTexture.test.tsx` checks both props. Each of these faults fails it: never registering the sampling draw, releasing the page on a write-free draw, drawing the Surface anyway, returning the view to another renderer, and claiming frames for the whole lift. The renderer's tracking of which draw is being bound is covered only by the browser gates.
+
+Measured with `npm run build` and `npm run gate:payload` on Node 24 (gzip, 2026-12-07): `gpuSurface` grows by 259 B, `dynamicDriver` by 338 B and `dynamicVideo` by 339 B. The `textureRef` handle is 113 B of each dynamic entry's growth; the rest is the `drawInScene` paths in the Surface and its runtime.

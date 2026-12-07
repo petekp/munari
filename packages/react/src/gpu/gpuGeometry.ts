@@ -575,6 +575,12 @@ export interface GpuRenderer {
   prepareBackdropBlur(): Promise<void>
   lastGpuPassMs?(): number | null
   onDispose(fn: () => void): void
+  /**
+   * Called while a draw's bindings are built, as a texture's `getView` is:
+   * `fn` receives that draw's receipt once the frame is submitted. Outside a
+   * draw's bindings it does nothing.
+   */
+  onSamplingDrawComplete(fn: (receipt: GpuPassReceipt) => void): void
   resize(width: number, height: number): void
   generateMipmaps(texture: GPUTexture, mipCount: number): void
   render(items: readonly GpuDrawItem[], frameCtx: GpuFrameContext): number

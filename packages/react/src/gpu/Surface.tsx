@@ -15,19 +15,22 @@ import { captureAvailable } from '@munari/core'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
   observeSurfaceMutations, resolveBleed, resolveInitialScale,
-  useCaptureRoot, useFinishModule, useIsoLayoutEffect as useIsoEffect, useShadowModule, useSurfaceResidency,
+  useCaptureRoot, useIsoLayoutEffect as useIsoEffect, useSurfaceResidency,
   type SurfaceProps,
 } from './surfaceDom'
+import { useFinishModule, useSceneShadow } from './surfaceModuleLoaders'
+import { useSurfaceTextureHandle } from './surfaceTextureHandle'
 import { createSurfaceRuntime, type SurfaceRenderInputs, type SurfaceRenderProps } from './surfaceRuntime'
 
-export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfacePresentation, SurfaceProps, SurfaceRefreshMode } from './surfaceDom'
+export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfacePresentation, SurfaceProps, SurfaceRefreshMode, SurfaceTexture } from './surfaceDom'
 
 let surfaceSeq = 0
 
 export function Surface<TUniforms = Record<string, never>>({
   canvasId = '', inScene = true, exclusive = true, target, size, resolution = 'auto', refresh = 'auto', liveFallback = 'freeze',
   refreshKey, pointerEvents = 'geometry', pointerRoute = 'auto', placement = 'match-dom', segments = [1, 1], pixelSnap = false,
-  bleed, shadow, finish, material: materialProp, uniforms, materialFactory, onFrame, onPresentationChange, onStatusChange, children,
+  bleed, shadow: shadowProp, finish, material: materialProp, uniforms, materialFactory, onFrame, textureRef, drawInScene = true,
+  onPresentationChange, onStatusChange, children,
 }: SurfaceProps<TUniforms>) {
   const host = use(GpuHostContext) ?? getOrCreateGpuHost(canvasId)
   const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null)
@@ -41,11 +44,11 @@ export function Surface<TUniforms = Record<string, never>>({
   const finishModule = useFinishModule(Boolean(finish))
   const finishUnavailable = finishModule === 'unavailable'
   const finishMod = finishUnavailable ? null : finishModule
-  const shadowMod = useShadowModule(Boolean(shadow))
+  const [shadow, shadowMod] = useSceneShadow(shadowProp, drawInScene)
   const [bleedX, bleedY] = resolveBleed(bleed)
   const [measured, setMeasured] = useState<readonly [number, number]>(() => size ?? [320, 180])
   const effectiveSize: readonly [number, number] = size ?? measured
-  const [member, notifyStatus] = useRevealMember(host, pageEl, onStatusChange)
+  const [member, notifyStatus] = useRevealMember(host, pageEl, onStatusChange, drawInScene)
   const observesStatus = Boolean(notifyStatus)
   const { effectiveLive, activeInScene, residencyReason } = useSurfaceResidency(
     host, inScene, exclusive, placement, pageEl, refresh, liveFallback, observesStatus,
@@ -54,7 +57,7 @@ export function Surface<TUniforms = Record<string, never>>({
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
     shadow, shadowMod, resolution, pageEl, dockEl, liveRoot, materialFactory, materialProp,
-    effectiveLive, segments, member,
+    effectiveLive, segments, member, drawInScene,
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
   const [surface] = useState(() => createSurfaceRuntime(`gpu-surface-${surfaceSeq++}`, inputs))
@@ -120,10 +123,10 @@ export function Surface<TUniforms = Record<string, never>>({
 
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
-    if (engine && surface.source) {
+    if (engine && surface.source && drawInScene) {
       engine.updateSurfaceMaterial({ engine, host, state: surface.gpu }, surface.inputs.props, surface.materialChanged)
     } else surface.syncCaptureBody()
-  }, [surface, host, exclusive, finish, finishModule, materialFactory, materialProp, uniforms, publishStatus])
+  }, [surface, host, exclusive, finish, finishModule, materialFactory, materialProp, uniforms, publishStatus, drawInScene])
 
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
@@ -187,6 +190,10 @@ export function Surface<TUniforms = Record<string, never>>({
   useIsoEffect(() => {
     dockSourceHost(surface.source, dockEl)
   }, [surface, dockEl])
+
+  const readTexture = useCallback(() => surface.gpu.tex, [surface])
+  const presentedBySampling = useCallback(() => (surface.props.drawInScene ? null : surface.recordSampledDraw), [surface])
+  useSurfaceTextureHandle(textureRef, host, readTexture, presentedBySampling)
 
   const pageSlotStyle = useMemo(() => buildSurfaceSlotStyle(size, bodyColor), [bodyColor, size])
   const rootBoxStyle = useMemo(() => liveRootStyle(size), [size])

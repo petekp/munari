@@ -4,9 +4,11 @@ import { crossingDraws, crossingRequest, type CrossingState } from '@munari/core
 import type { GpuEngine } from './gpuEngine'
 import type { GpuHost, HostInternal } from './host'
 import { createManifestDriver } from './manifest'
-import type { FinishModule, ShadowModule, SurfaceProps } from './surfaceDom'
+import type { SurfaceProps } from './surfaceDom'
+import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResources'
 import type { SurfaceRuntime } from './surfaceRuntime'
+import { CURRENT_CAPTURE_WAIT_MS } from './surfaceTick'
 import type { GpuMaterialFactory, GpuRenderer } from './webgpu'
 
 interface SlotEnvironment<TUniforms> {
@@ -55,8 +57,8 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
   state.tex = engine.createGpuSurfaceTexture(renderer)
   state.geo = engine.createPlaneGeometry(renderer.device, ...geometry)
   state.geometryParameters = geometry
-  if (!state.materialSlot) updateSurfaceMaterial({ engine, host, state }, props, surface.materialChanged)
-  if (!state.shadow && props.shadow && props.shadowMod) {
+  if (!state.materialSlot && props.drawInScene) updateSurfaceMaterial({ engine, host, state }, props, surface.materialChanged)
+  if (!state.shadow && props.shadow && props.shadowMod && props.drawInScene) {
     state.shadow = props.shadowMod.createGpuSurfaceShadow(renderer, props.shadow, changed)
     void state.shadow.ready.then(changed, changed)
   }
@@ -165,19 +167,28 @@ export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms
   else runDispose()
 }
 
+// A Surface drawn nowhere is proven by the draws that sample it. It claims frames for its first upload and the
+// current-capture wait (decisions.md #65); after that it lifts on the frames those draws ask for.
+function liftNeedsWork<TUniforms>(
+  crossing: CrossingState, state: SurfaceGpuState<TUniforms>, drawsInScene: boolean, finishUnavailable: boolean,
+): boolean {
+  if (!drawsInScene) return !state.tex?.uploaded() || crossing.heldMs < CURRENT_CAPTURE_WAIT_MS
+  const { materialSlot } = state
+  const failed = finishUnavailable || materialSlot?.rejected === true
+  return !failed || Boolean(materialSlot?.material.isReady())
+}
+
 /** Whether a WebGPU Surface still needs a demand-loop work claim on its host. */
 export function needsSurfaceWorkClaim<TUniforms>(
   crossing: CrossingState,
   state: SurfaceGpuState<TUniforms>,
+  drawsInScene: boolean,
   hasShadow: boolean,
   finishUnavailable: boolean,
 ): boolean {
   if (!crossingDraws(crossing.phase).gl) return false
+  if (crossing.phase === 'lifting') return liftNeedsWork(crossing, state, drawsInScene, finishUnavailable)
   const { materialSlot, shadow, upload, bodyCapture } = state
-  if (crossing.phase === 'lifting') {
-    const failed = finishUnavailable || materialSlot?.rejected === true
-    return !failed || Boolean(materialSlot?.material.isReady())
-  }
   if (crossing.phase === 'landing' || crossing.ramp < 1) return true
   const material = materialSlot?.material
   const compiling = material && (!material.isReady() || material.isPending?.())

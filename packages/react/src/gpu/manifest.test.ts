@@ -91,6 +91,7 @@ function makeFakeRenderer() {
     onDispose(fn) {
       disposeHooks.push(fn)
     },
+    onSamplingDrawComplete: vi.fn(),
     resize: vi.fn(),
     generateMipmaps: vi.fn(),
     render: () => 0,

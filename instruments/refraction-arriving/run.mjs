@@ -190,11 +190,12 @@ try {
     if (actual !== v) throw new Error(`scrub did not reach ${v}; it reports ${actual}`)
   }
 
-  // Who presents the leaving document. Its page slot hides while the scene
-  // draws it. A missing slot throws (gpuPage.mjs), so a renamed marker fails
-  // the gate instead of reading as "on the page".
+  // Who presents the leaving document. The holder keeps a page slot for each
+  // document, the leaving one's first. Its slot hides while the scene draws it.
+  // A missing slot throws (gpuPage.mjs), so a renamed marker fails the gate
+  // instead of reading as "on the page".
   const presentation = async () => {
-    const slots = await page.evaluate(readPageSlots, '.refraction-holder', 1)
+    const slots = await page.evaluate(readPageSlots, '.refraction-holder', 2)
     if (slots === null) throw new Error('the refraction scene has no .refraction-holder')
     return slots[0].presenting ? 'scene' : 'page'
   }

@@ -196,13 +196,14 @@ function appendSurfaceDraw<T>(
   surface.props.member?.collect(frame.items, firstItem, cardItem)
 }
 
-function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial, tex: GpuSurfaceTexture): CrossingState {
+// A Surface drawn nowhere in the scene has no material or shadow to wait on.
+function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | null, tex: GpuSurfaceTexture): CrossingState {
   const { surface } = tick
   const crossing = surface.crossing
   const { dtMs } = tick.frame
   if (crossing.phase === 'lifting') {
-    const shadowReady = !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
-    const warmed = readinessSettled(surface.readiness) && mat.isReady() && tex.uploaded() && shadowReady
+    const shadowReady = !mat || !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
+    const warmed = readinessSettled(surface.readiness) && (mat?.isReady() ?? true) && tex.uploaded() && shadowReady
     const contentCurrent = crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS || tex.uploadedRead() >= surface.askRead
     return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, dtMs)
   }
@@ -212,11 +213,28 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial, tex
   return crossing
 }
 
+function showsCurrentCapture<T>(surface: SurfaceRuntime<T>, acquiredEpoch: number, tex: GpuSurfaceTexture): boolean {
+  return tex.uploaded() && surfaceEpochCurrent(surface.identity, acquiredEpoch)
+}
+
 function recordPassEvidence<T>(tick: SurfaceTick<T>, tex: GpuSurfaceTexture, receipt: GpuPassReceipt): void {
   const { surface } = tick
-  if (!tex.uploaded() || !surfaceEpochCurrent(surface.identity, tick.acquiredEpoch)) return
+  if (!showsCurrentCapture(surface, tick.acquiredEpoch, tex)) return
   const drawOrder = tick.frame.surfaceDrawOrder
   if (receipt.colorWritten && receipt.triangles > 0) drawOrder.set(surface.id, receipt.depth)
+  recordPresentation(surface, receipt)
+}
+
+/**
+ * Records a draw that sampled the capture of a Surface drawn nowhere in the
+ * scene. That draw is the Surface's presenter, so it proves the lift and
+ * releases the page exactly as the Surface's own draw would.
+ */
+export function recordSampledDraw<T>(surface: SurfaceRuntime<T>, acquiredEpoch: number, tex: GpuSurfaceTexture, receipt: GpuPassReceipt): void {
+  if (showsCurrentCapture(surface, acquiredEpoch, tex)) recordPresentation(surface, receipt)
+}
+
+function recordPresentation<T>(surface: SurfaceRuntime<T>, receipt: GpuPassReceipt): void {
   const route = presentationRoute(
     { defaultFramebuffer: true, colorWrite: receipt.colorWritten, depthWrite: receipt.depth?.depthWrite ?? false, stencilWrite: false, drawable: receipt.triangles > 0 },
     true,
@@ -272,12 +290,14 @@ function materialForCapture<T>(
 export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
   const { surface } = tick
   const { tex, geo, materialSlot } = surface.gpu
-  if (!tex || !geo || !materialSlot) {
+  const { drawInScene, resolution, liveRoot } = surface.props
+  if (!tex || !geo || (drawInScene && !materialSlot)) {
     surface.setFrameClaim(false)
     return
   }
-  const presentation = materialForCapture(tick, tex, materialSlot)
-  const nextCrossing = stepCrossingAtFrameStart(tick, presentation.material, tex)
+  const presentation = drawInScene && materialSlot ? materialForCapture(tick, tex, materialSlot) : null
+  if (!presentation) syncUploadIfNeeded(tick.source, tex, resolution, liveRoot, surface.gpu.upload)
+  const nextCrossing = stepCrossingAtFrameStart(tick, presentation?.material ?? null, tex)
   if (nextCrossing !== surface.crossing) {
     const prevPhase = surface.crossing.phase
     surface.crossing = nextCrossing
@@ -294,5 +314,6 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
     if (idle()) tick.internal.deferPostRender(() => { if (idle()) surface.teardown() })
     return
   }
-  appendSurfaceDraw(tick, tex, geo, presentation)
+  if (presentation) appendSurfaceDraw(tick, tex, geo, presentation)
+  else surface.setFrameClaim(false)
 }

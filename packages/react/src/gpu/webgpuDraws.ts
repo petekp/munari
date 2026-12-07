@@ -1,0 +1,117 @@
+// Draw-list encoding — binds, orders and encodes one frame's draw items for `./webgpu`.
+//
+// The law: the renderer builds a draw's bindings through its `BindDraw`, so it
+// knows which draw a texture's `getView` serves (`decisions.md #95`). A draw in
+// a withheld reveal section encodes nothing.
+//
+// Ownership: `./webgpu` owns the device, the passes and submission; this
+// module owns what each draw item encodes into a pass.
+
+import type { RevealSection } from './surfaceRevealContext'
+import { submittedDepth } from './surfacePipelineDepth'
+import type { GpuDrawItem, GpuPassReceipt } from './gpuGeometry'
+
+export function drawBindings(item: GpuDrawItem) {
+  if (!item.view || item.geometry.indexCount < 3) return null
+  const pipe = item.material.pipelineFor(item.colorWrite)
+  if (!pipe) return null
+  const bg = item.material.ensureBindGroup(item.view, item.sampler)
+  if (!bg) return null
+  return { pipe, bg, extras: item.material.extraBindGroups?.() }
+}
+
+export type DrawBindings = NonNullable<ReturnType<typeof drawBindings>>
+export type DrawList = readonly GpuDrawItem[] & { readonly sections?: ReadonlySet<RevealSection> }
+
+export type BindDraw = (item: GpuDrawItem) => DrawBindings | null
+export interface DrawReceipt { readonly item: GpuDrawItem; readonly receipt: GpuPassReceipt }
+
+export function prepareSections(items: DrawList, sections: ReadonlySet<RevealSection>, hasBackdrop: boolean, bindDraw: BindDraw) {
+  const bindings = new Map<GpuDrawItem, DrawBindings>()
+  const withheld = new Set<GpuDrawItem>()
+  const admitted: RevealSection[] = []
+  const prepare = (item: GpuDrawItem) => {
+    if (item.material.needsBackdrop && !hasBackdrop) return false
+    const draw = bindDraw(item)
+    if (draw) bindings.set(item, draw)
+    return Boolean(draw)
+  }
+  for (const section of sections) {
+    if (section.admit(items, prepare, withheld)) admitted.push(section)
+  }
+  return {
+    bindings, withheld,
+    submitted() { for (const section of admitted) section.open() },
+  }
+}
+
+export function orderDraws(items: DrawList, withheld?: ReadonlySet<GpuDrawItem>) {
+  const baseIndices: number[] = []
+  const backdropIndices: number[] = []
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (!item || withheld?.has(item)) continue
+    if (item.material.needsBackdrop) backdropIndices.push(i)
+    else baseIndices.push(i)
+  }
+  const sortOrder = (a: number, b: number) => {
+    const left = items[a]
+    const right = items[b]
+    if (!left || !right) throw new Error('Missing draw item in render order')
+    return (left.drawOrder ?? 0) - (right.drawOrder ?? 0) ||
+      (left.modelWorld[14] ?? 0) - (right.modelWorld[14] ?? 0) || a - b
+  }
+  baseIndices.sort(sortOrder)
+  backdropIndices.sort(sortOrder)
+  return { baseIndices, backdropIndices }
+}
+
+export function encodePrePasses(encoder: GPUCommandEncoder, items: DrawList, withheld?: ReadonlySet<GpuDrawItem>) {
+  for (const item of items) {
+    if (!withheld?.has(item)) item.prePass?.(encoder)
+  }
+}
+
+export function encodeDrawItem(
+  pass: GPURenderPassEncoder,
+  item: GpuDrawItem,
+  dynamicOffset: number,
+  backdropBindGroup: GPUBindGroup | null,
+  bindDraw: BindDraw,
+  prepared?: DrawBindings,
+): GpuPassReceipt | null {
+  const bindings = prepared ?? bindDraw(item)
+  if (!bindings) return null
+  const { pipe, bg, extras } = bindings
+  pass.setPipeline(pipe)
+  if (item.material.usesDynamicFrameOffset) {
+    pass.setBindGroup(0, bg, [dynamicOffset])
+  } else {
+    pass.setBindGroup(0, bg)
+  }
+  if (extras) {
+    for (let i = 0; i < extras.length; i++) {
+      pass.setBindGroup(i + 1, extras[i]!)
+    }
+  }
+  if (item.material.needsBackdrop && backdropBindGroup) {
+    pass.setBindGroup(2, backdropBindGroup)
+  }
+  pass.setVertexBuffer(0, item.geometry.posBuffer)
+  pass.setVertexBuffer(1, item.geometry.uvBuffer)
+  const locs = item.material.extraLocations
+  if (locs) {
+    for (let idx = 0; idx < locs.length; idx++) {
+      const loc = locs[idx]!
+      const buf = item.geometry.extraBuffers.get(loc - 2) ?? item.geometry.extraBuffers.get(loc)
+      if (buf) pass.setVertexBuffer(2 + idx, buf)
+    }
+  } else {
+    for (const [slot, buf] of item.geometry.extraBuffers) {
+      pass.setVertexBuffer(slot, buf)
+    }
+  }
+  pass.setIndexBuffer(item.geometry.indexBuffer, 'uint32')
+  pass.drawIndexed(item.geometry.indexCount)
+  return { colorWritten: item.colorWrite, triangles: Math.floor(item.geometry.indexCount / 3), depth: submittedDepth(pipe) }
+}

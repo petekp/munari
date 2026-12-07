@@ -5,8 +5,8 @@ and it is the only thing on the sheet at the end of the crossing.
 `npm run gate:refraction-arriving`.
 
 That scene puts two documents in one material. Only one is presented;
-the other is a resident source, sampled by handle through
-`useSurfaceTextureOf` and drawn nowhere in the scene graph. Both claims
+the other is a Surface with `drawInScene={false}`, whose capture the sheet's
+material samples through its `textureRef`. Both claims
 fail silently — a stalled capture still draws, it just draws a picture,
 and a transmission short of 1 leaves the leaving page faintly on top
 forever.
