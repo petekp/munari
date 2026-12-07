@@ -5,8 +5,5 @@ const holdUpload = '\n    const held = globalThis.__domDemandStaleUpload;\n    i
 export const sourcePatches = [{
   probe: 'dom-surface-demand',
   file: 'packages/react/src/primitives/surface/surfaceSourceRuntime.ts',
-  edits: ['syncStorage', 'upload'].map(name => {
-    const marker = `  const ${name} = () => {`
-    return { marker, replacement: marker + holdUpload }
-  }),
+  edits: ['  const syncStorage = () => {', '  const upload = (shownReadAt: number | null) => {'].map(marker => ({ marker, replacement: marker + holdUpload })),
 }]

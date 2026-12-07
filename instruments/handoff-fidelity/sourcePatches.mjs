@@ -152,8 +152,8 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/surfaceDomHold.ts',
     served: true,
     edits: [{
-      marker: 'releaseMotion(state.heldMotion);',
-      replacement: 'liveNode.ownerDocument.getSelection()?.removeAllRanges(); releaseMotion(state.heldMotion);',
+      marker: 'if (returning) source?.repaint({ immediate: true });',
+      replacement: 'liveNode.ownerDocument.getSelection()?.removeAllRanges(); if (returning) source?.repaint({ immediate: true });',
       when: context => context.fault === 'selection-landing',
     }],
   },
