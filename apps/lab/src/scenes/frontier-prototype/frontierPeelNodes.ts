@@ -1,5 +1,5 @@
 // Peel-to-inspect TSL materials — single-pass double-sided cardstock shader with
-// `Discard` outside rounded corners, `cornerMask`-premultiplied front RGB, and a
+// `Discard` outside rounded corners, the corner mask applied to both faces' encoded colour, and a
 // procedural 16 px architectural registration grid printed on `!frontFacing` reverse stock.
 
 import * as THREE from 'three'
@@ -25,7 +25,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { applyCornerMask, decodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { applyCornerMask, decodeSurfaceColor, encodedOutput, encodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 export const PEEL_SHADOW_PAD = 44
 
@@ -63,10 +63,8 @@ export function createPeelCardMaterial(
 
     const cornerMask = surface.radiusMask()
     const sample = surface.map.sample(st)
-    const front = decodeSurfaceColor(applyCornerMask(sample, cornerMask))
+    const front = decodeSurfaceColor(sample)
     const frontAlpha = front.a
-    const chosenAlpha = frontFacing.select(frontAlpha, cornerMask)
-    Discard(chosenAlpha.lessThan(0.004))
 
     const inRoll = d.greaterThan(0).and(d.lessThanEqual(piR))
     const alpha = clamp(d.div(r), float(0), float(Math.PI))
@@ -107,10 +105,12 @@ export function createPeelCardMaterial(
       stockBase.mul(printBleed).mul(cylShade).add(vec3(1, 0.98, 0.94).mul(specCrest.mul(0.65))),
       vec3(0),
       vec3(1),
-    ).mul(cornerMask)
+    )
 
-    const chosenRgb = frontFacing.select(frontRgb, backRgb)
-    return premultipliedOutput(vec4(chosenRgb, chosenAlpha))
+    const chosen = frontFacing.select(vec4(frontRgb, frontAlpha), vec4(backRgb, 1))
+    const covered = applyCornerMask(encodeSurfaceColor(chosen), cornerMask)
+    Discard(covered.a.lessThan(0.004))
+    return encodedOutput(covered)
   })()
 
   return mat
