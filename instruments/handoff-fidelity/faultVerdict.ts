@@ -3,6 +3,8 @@
 // The law: a fault is caught on a recording when, for each step and direction
 // it names that the recording's case runs, some handoff fails under the fault,
 // and every handoff it names passed in a clean report of the same recording.
+// A fault that acts on every handoff, such as a misplaced or shaded scene
+// copy, names every step, so a scene case's own steps are judged too.
 // A case that does not run a step is not asked for it, but each step a fault
 // names must be run by at least one recording it reaches. A handoff that already fails
 // without the fault fails with it too, so its failure under the fault proves
@@ -20,7 +22,9 @@ import { handoffPassed, type Report, type ReportHandoff, type ReportRow } from '
 export interface FaultDefinition {
   readonly entries: readonly string[]
   readonly engines: readonly string[]
-  readonly trips: readonly (readonly [step: string, direction: string])[]
+  /** The steps whose handoffs must fail under the fault, or every step a recording runs. */
+  readonly steps: readonly string[] | 'every'
+  readonly directions: readonly string[]
   /** Where the fault changes pixels: on the corner ramp, off it, or on content painted after a focused field. */
   readonly acts?: 'ramp' | 'interior' | 'caret'
 }
@@ -55,14 +59,18 @@ export function judgeFault(definition: FaultDefinition, faulted: Report, clean: 
   const reached = faulted.rows.filter((row) => definition.entries.includes(row.entry) && definition.engines.includes(row.engine))
   const missed: string[] = []
   const notClean: string[] = []
-  for (const [step, direction] of definition.trips) {
-    if (!reached.some((row) => row.steps.includes(step))) missed.push(`${step} ${direction}: no recording runs the step`)
+  const { steps, directions } = definition
+  if (steps !== 'every') {
+    for (const step of steps) {
+      if (reached.some((row) => row.steps.includes(step))) continue
+      for (const direction of directions) missed.push(`${step} ${direction}: no recording runs the step`)
+    }
   }
   for (const row of reached) {
     if (row.error) continue
     const cleanRow = cleanRows.get(row.name)
-    for (const [step, direction] of definition.trips) {
-      if (!row.steps.includes(step)) continue
+    const judged = steps === 'every' ? row.steps : steps.filter((step) => row.steps.includes(step))
+    for (const [step, direction] of judged.flatMap((step) => directions.map((direction) => [step, direction] as const))) {
       const where = `${row.name} ${step} ${direction}`
       if (!named(row, step, direction).some((handoff) => failsWhereFaultActs(handoff, definition.acts))) missed.push(where)
       const before = named(cleanRow, step, direction)

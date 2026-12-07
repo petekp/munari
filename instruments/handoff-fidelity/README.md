@@ -96,9 +96,12 @@ only during a drag, are not covered.
   through the lift and dropped when the content moves back to the page;
   html-in-canvas, scene to page), `selection-clear` (a snapDOM capture
   clears the selection; snapDOM, both directions), `corner-shade` (the
-  scene's partly covered pixels two levels darker) and `interior-shade` (the scene's
-  fully covered pixels one level darker). Run the last two on the `rounded`
-  and `rounded-dark` layouts. `caret-shade` (the scene's fully covered pixels two levels darker)
+  scene's partly covered pixels two levels off) and `interior-shade` (the scene's
+  fully covered pixels one level off). A shade moves each channel toward the
+  middle of its range, so a black or white edge changes too. `half-pixel` and the two shades
+  reach compiled materials too, and must fail every step a recording runs,
+  so they judge a scene case's own steps. Run the last two on the `rounded`
+  and `rounded-dark` layouts, or on a scene with rounded corners. `caret-shade` (the scene's fully covered pixels two levels off)
   must fail the focus step on content painted after the field. `selection-edge`
   (the /gpu lifting copy's selection line boxes one device pixel right;
   html-in-canvas, page to scene) must fail the selection lift beside the

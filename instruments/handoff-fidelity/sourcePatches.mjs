@@ -19,16 +19,17 @@
 // selection before the lift and after the landing.
 //
 // corner-shade and interior-shade bound the one shade the gate accepts on a
-// rounded edge's antialiasing (decisions.md #92). corner-shade darkens the
-// scene's partly covered pixels by two levels, interior-shade its fully
-// covered pixels by one, judged by the alpha the scene draws, so a corner the
+// rounded edge's antialiasing (decisions.md #92). corner-shade moves the
+// scene's partly covered pixels two levels, interior-shade its fully
+// covered pixels one, each channel toward the middle of its range so black
+// and white both change, judged by the alpha the scene draws, so a corner the
 // capture carries is covered as well as one the corner mask cuts. Both shift
 // the encoded color the canvas receives.
 // They reach every recording, but on the fixture only the rounded layouts
 // have a corner ramp, so run them with HANDOFF_FIDELITY_ONLY on those layouts.
 // caret-shade bounds the one shade accepted on content painted after a
-// focused field (decisions.md #93): it darkens the fully covered pixels by
-// two levels, and must fail there. interior-shade, at one level, must fail
+// focused field (decisions.md #93): it moves the fully covered pixels two
+// levels, and must fail there. interior-shade, at one level, must fail
 // the focus step outside that content.
 // selection-edge stands beside the levels accepted on a selected line's
 // first and last device column (decisions.md #98): the /gpu lifting copy
@@ -40,64 +41,84 @@ export const faults = {
   'focus-twin': {
     entries: ['gpu'],
     engines: ['snapdom'],
-    trips: [['focus', 'page-to-scene']],
+    steps: ['focus'],
+    directions: ['page-to-scene'],
     about: 'the visual copy no longer mirrors :focus-visible, so the focus ring is missing from it',
   },
   'half-pixel': {
     entries: ['gpu', 'root'],
     engines: ['native', 'snapdom'],
-    trips: ['plain', 'focus', 'selection'].flatMap(step => [[step, 'page-to-scene'], [step, 'scene-to-page']]),
+    steps: 'every',
+    directions: ['page-to-scene', 'scene-to-page'],
     about: 'the scene copy is drawn half a pixel lower than the page copy',
   },
   'selection-hold': {
     entries: ['gpu', 'root'],
     engines: ['native'],
-    trips: [['selection', 'page-to-scene']],
+    steps: ['selection'],
+    directions: ['page-to-scene'],
     about: 'a move no longer puts the document selection back',
   },
   'selection-landing': {
     entries: ['gpu', 'root'],
     engines: ['native'],
-    trips: [['selection', 'scene-to-page']],
+    steps: ['selection'],
+    directions: ['scene-to-page'],
     about: 'the move back to the page no longer keeps the document selection',
   },
   'corner-shade': {
     entries: ['gpu', 'root'],
     engines: ['native', 'snapdom'],
-    trips: ['plain', 'focus', 'selection'].flatMap(step => [[step, 'page-to-scene'], [step, 'scene-to-page']]),
+    steps: 'every',
+    directions: ['page-to-scene', 'scene-to-page'],
     acts: 'ramp',
-    about: 'the scene copy draws its rounded corners two levels darker',
+    about: 'the scene copy draws its rounded corners two levels off',
   },
   'interior-shade': {
     entries: ['gpu', 'root'],
     engines: ['native', 'snapdom'],
-    trips: ['plain', 'focus', 'selection'].flatMap(step => [[step, 'page-to-scene'], [step, 'scene-to-page']]),
+    steps: 'every',
+    directions: ['page-to-scene', 'scene-to-page'],
     acts: 'interior',
-    about: 'the scene copy draws its fully covered pixels one level darker',
+    about: 'the scene copy draws its fully covered pixels one level off',
   },
   'caret-shade': {
     entries: ['gpu', 'root'],
     engines: ['native', 'snapdom'],
-    trips: [['focus', 'page-to-scene'], ['focus', 'scene-to-page']],
+    steps: ['focus'],
+    directions: ['page-to-scene', 'scene-to-page'],
     acts: 'caret',
-    about: 'the scene copy draws its fully covered pixels two levels darker, past the shade accepted after a focused field',
+    about: 'the scene copy draws its fully covered pixels two levels off, past the shade accepted after a focused field',
   },
   'selection-edge': {
     entries: ['gpu'],
     engines: ['native'],
-    trips: [['selection', 'page-to-scene']],
+    steps: ['selection'],
+    directions: ['page-to-scene'],
     about: 'the lifting copy draws its selection line boxes one device pixel right of the native selection',
   },
   'selection-clear': {
     entries: ['gpu', 'root'],
     engines: ['snapdom'],
-    trips: [['selection', 'page-to-scene'], ['selection', 'scene-to-page']],
+    steps: ['selection'],
+    directions: ['page-to-scene', 'scene-to-page'],
     about: 'a snapDOM capture clears the document selection, so the page shows none',
   },
 }
 
 // The levels each shade fault takes off the scene's encoded color.
 const shadeOf = { 'corner-shade': 2, 'interior-shade': 1, 'caret-shade': 2 }
+
+// WGSL that moves each channel of `masked`, a premultiplied color, a shade
+// fault's levels toward the middle of its range: darker at or above half its
+// alpha, lighter below. A darkened black corner would clamp to the same pixel.
+const shadedWgsl = (fault, masked) => `${masked} - vec4f((step(vec3f(${masked}.a * 0.5), ${masked}.rgb) * 2.0 - 1.0) * select(0.0, ${shadeOf[fault]}.0 / 255.0, ${fault === 'corner-shade' ? `${masked}.a > 0.0 && ${masked}.a < 1.0` : `${masked}.a >= 1.0`}), 0.0)`
+
+// applyCornerMask's body as `munari compile` emits it into every compiled
+// material (packages/cli/src/author.ts). The shade faults rewrite it where a
+// manifest becomes a shader module, since compiled WGSL is data, not source.
+const compiledCornerMask = 'return (color * min(1f, (mask / max(color.w, 9.999999747378752e-5f))));'
+const shadedCompiledWgsl = fault => `code: manifest.wgsl.replace(${JSON.stringify(compiledCornerMask)}, ${JSON.stringify(`let masked = (color * min(1f, (mask / max(color.w, 9.999999747378752e-5f)))); return ${shadedWgsl(fault, 'masked')};`)})\n`
 
 export const sourcePatches = [
   {
@@ -115,12 +136,41 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/gpuGeometry.ts',
     served: true,
     edits: [{
-      marker: 'out.pos = frame.mvp * vec4f(position, 1.0);',
-      replacement: 'out.pos = frame.mvp * vec4f(position, 1.0); out.pos.y -= out.pos.w / frame.viewport.y;',
-      when: context => context.fault === 'half-pixel',
-    }, {
       marker: 'let outCol = applyCornerMask(c, mask);',
-      replacementFor: context => `let masked = applyCornerMask(c, mask); let outCol = masked - select(vec4f(0.0), vec4f(vec3f(${shadeOf[context.fault]}.0 / 255.0), 0.0), ${context.fault === 'corner-shade' ? 'masked.a > 0.0 && masked.a < 1.0' : 'masked.a >= 1.0'});`,
+      replacementFor: context => `let masked = applyCornerMask(c, mask); let outCol = ${shadedWgsl(context.fault, 'masked')};`,
+      when: context => context.fault in shadeOf,
+    }],
+  },
+  {
+    // Every /gpu draw, built-in or compiled, places its vertices through the
+    // frame's mvp, so half a pixel down in clip space reaches them all:
+    // y -= w / viewport height on each column of the matrix.
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/gpu/webgpu.ts',
+    served: true,
+    edits: [{
+      marker: 'scratch.set(mvp, 0);',
+      replacement: 'scratch.set(mvp, 0); for (let column = 0; column < 4; column++) scratch[column * 4 + 1] -= scratch[column * 4 + 3] / frameCtx.viewportH;',
+      when: context => context.fault === 'half-pixel',
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/gpu/manifest.ts',
+    served: true,
+    edits: [{
+      marker: 'code: manifest.wgsl\n',
+      replacementFor: context => shadedCompiledWgsl(context.fault),
+      when: context => context.fault in shadeOf,
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/gpu/dynamicTextures.ts',
+    served: true,
+    edits: [{
+      marker: 'code: manifest.wgsl\n',
+      replacementFor: context => shadedCompiledWgsl(context.fault),
       when: context => context.fault in shadeOf,
     }],
   },
@@ -134,7 +184,7 @@ export const sourcePatches = [
       when: context => context.fault in shadeOf,
     }, {
       marker: 'created.outputNode = encodedOutput(covered);',
-      replacementFor: context => `created.outputNode = encodedOutput(vec4(covered.rgb.sub(${context.fault === 'corner-shade' ? 'covered.a.greaterThan(0).and(covered.a.lessThan(1))' : 'covered.a.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0))), covered.a));`,
+      replacementFor: context => `created.outputNode = encodedOutput(vec4(covered.rgb.sub(step(vec3(covered.a.mul(0.5)), covered.rgb).mul(2).sub(1).mul(${context.fault === 'corner-shade' ? 'covered.a.greaterThan(0).and(covered.a.lessThan(1))' : 'covered.a.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0)))), covered.a));`,
       when: context => context.fault in shadeOf,
     }],
   },

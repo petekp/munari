@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { judgeFault } from './faultVerdict.ts'
 import type { Report, ReportRow } from './report.ts'
 
-const definition = { entries: ['root'], engines: ['native'], trips: [['selection', 'page-to-scene']] as const }
+const definition = { entries: ['root'], engines: ['native'], steps: ['selection'], directions: ['page-to-scene'] }
 const row = (name: string, pixels: readonly number[]): ReportRow => ({
   name,
   entry: 'root',
@@ -76,6 +76,17 @@ describe('judgeFault', () => {
     const plainOnly: ReportRow = { ...row('motion', []), steps: ['plain'] }
     const verdict = judgeFault(definition, report('selection-hold', [plainOnly]), report(null, [plainOnly]))
     expect(verdict.missed).toEqual(['selection page-to-scene: no recording runs the step'])
+  })
+
+  it('judges every step a recording runs when the fault names every step', () => {
+    const seam = (name: string, pixels: number): ReportRow => ({
+      ...row(name, []),
+      steps: ['seam'],
+      handoffs: [{ label: 'seam page-to-scene (1 of 1)', worst: { pixels, interior: pixels } }],
+    })
+    const every = { ...definition, steps: 'every' as const }
+    const verdict = judgeFault(every, report('half-pixel', [seam('a', 40), seam('b', 0)]), report(null, [seam('a', 0), seam('b', 0)]))
+    expect(verdict).toEqual({ reached: 2, missed: ['b seam page-to-scene'], unrecorded: [], notClean: [] })
   })
 
   it('refuses a clean report recorded under a fault', () => {
