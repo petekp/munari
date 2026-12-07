@@ -183,8 +183,10 @@ try {
   await page.waitForFunction(() => window.__nativePointer.riding(), { timeout: 10_000 })
   const rig = await evalProbe(() => window.__nativePointer.rig())
   expect(rig.transform.startsWith('matrix3d'), `ride: canvas transform is ${rig.transform || '(empty)'}`)
-  // The style attribute reads back normalized: '0 0' becomes '0px 0px'.
-  expect(/^0(px)? 0(px)?$/.test(rig.transformOrigin), `ride: transform-origin is ${rig.transformOrigin}`)
+  // The origin sits at the box's corner, inside the pad. The style attribute
+  // reads back normalized: '0 0' becomes '0px 0px'.
+  const origin = rig.pad.map((pad) => `${Number.parseFloat(pad) || 0}px`).join(' ')
+  expect(rig.transformOrigin === origin, `ride: transform-origin is ${rig.transformOrigin}, the pad's corner ${origin}`)
   expect(rig.visibility === 'hidden', `ride: canvas visibility is ${rig.visibility}`)
   expect(Number(rig.zIndex) > 0, `ride: canvas z-index is ${rig.zIndex}`)
   expect(rig.rootVisibility === 'visible', `ride: drawn root visibility is ${rig.rootVisibility}`)

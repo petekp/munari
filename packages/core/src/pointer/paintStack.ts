@@ -18,7 +18,7 @@
 // Ownership: deepestElementAt reads the stack and filters it to its root;
 // this module only reads and restores the host's `left`.
 
-import { PARKED_HOST_ATTRIBUTE } from '../paint/domTextureSource'
+import { PARKED_HOST_ATTRIBUTE } from '../paint/parking'
 
 export function paintStackAt(root: Element, x: number, y: number): Element[] {
   const host = root.closest<HTMLElement>(`[${PARKED_HOST_ATTRIBUTE}]`)

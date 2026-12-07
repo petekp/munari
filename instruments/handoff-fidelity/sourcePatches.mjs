@@ -118,8 +118,8 @@ export const sourcePatches = [
     file: 'packages/react/src/primitives/surface/surfaceMeshMaterial.ts',
     served: true,
     edits: [{
-      marker: 'import { Discard, Fn, diffuseColor, float, uv } from "three/tsl";',
-      replacement: 'import { Discard, Fn, diffuseColor, float, uv, vec4 } from "three/tsl";',
+      marker: 'import { Discard, Fn, diffuseColor, float, mix, positionLocal, step, texture as textureNode, uniform, uv, vec2, vec3 } from "three/tsl";',
+      replacement: 'import { Discard, Fn, diffuseColor, float, mix, positionLocal, step, texture as textureNode, uniform, uv, vec2, vec3, vec4 } from "three/tsl";',
       when: context => context.fault in shadeOf,
     }, {
       marker: 'created.outputNode = encodedOutput(covered);',

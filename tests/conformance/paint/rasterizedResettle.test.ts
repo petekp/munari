@@ -123,6 +123,39 @@ describe('createRasterizedSource resettle sharpness', () => {
     source.dispose()
   })
 
+  it('publishes no raster made across a pad change, and paints the pad from the capture after it', async () => {
+    const time = handCranked()
+    const pending: Array<(img: RasterImage) => void> = []
+    const source = createRasterizedSource(
+      () => new Promise<RasterImage>((resolve) => {
+        pending.push(resolve)
+      }),
+      'test',
+      '<div></div>',
+      100,
+      100,
+      {},
+      time.clock,
+    )
+    await drain()
+    expect(pending).toHaveLength(1)
+
+    source.setPad(8)
+    pending[0]?.(new Image(100, 100))
+    await drain()
+    expect(source.paintCount()).toBe(0)
+
+    time.pass(1000)
+    await drain()
+    expect(pending).toHaveLength(2)
+    pending[1]?.(new Image(116, 116))
+    await drain()
+    expect(source.paintCount()).toBe(1)
+    expect(source.currentPaint()?.storeSize).toEqual([116, 116])
+    expect(source.currentPaint()?.boxStore).toEqual([100, 100])
+    source.dispose()
+  })
+
   it('rasters a fractional box at its density rather than stretched across the store', async () => {
     const time = handCranked()
     const calls: Array<readonly [number, number]> = []

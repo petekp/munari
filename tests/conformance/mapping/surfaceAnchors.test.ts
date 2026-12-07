@@ -17,6 +17,7 @@ const paint = (generation: number, width = 200, height = 100): DomPaintReceipt =
     frame: Object.freeze({ sourceId: 7, generation }),
     paintedSize: Object.freeze([width, height] as const),
     storeSize: Object.freeze([width * 2, height * 2] as const),
+    boxStore: Object.freeze([width * 2, height * 2] as const),
     changesDuringPaint: 0,
     readAt: null,
     read: generation,

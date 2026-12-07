@@ -52,13 +52,12 @@ import { parkAway } from './parkAway'
 import { HOVER_ATTR } from '../pointer/twins'
 import { storePitch } from './storePitch'
 import { systemClock, type CaptureClock } from './captureClock'
+import { drawRaster } from './rasterDraw'
 import {
   adoptContent,
-  captureContext,
   captureMemoryChosen,
   createCaptureCanvas,
   listenForRepaintSignals,
-  parkHost,
   type CaptureCanvas,
   type DomTextureSource,
   type DomTextureSourceOptions,
@@ -210,6 +209,8 @@ export function createRasterizedSource(
   // The store the last completed raster was actually made for. `rest` asks
   // for a sharp capture; this is how it knows one is already there.
   let rasteredStore: readonly [number, number] = [0, 0]
+  // The root's ink outset the body last padded for (`setPad`).
+  let outset = 0
   // Non-null exactly while a capture is owed and waiting out the gap.
   let cancelWait: (() => void) | null = null
   let lastFinishedAt = -Infinity
@@ -221,47 +222,15 @@ export function createRasterizedSource(
   let cancelHoverWait: (() => void) | null = null
 
   const host = document.createElement('div')
-  parkHost(host, element, width, height, 'opacity:0')
-  parkAway(host)
-
   const body: CaptureCanvas = createCaptureCanvas(element, width, height, {
     ...options,
     engine,
     requestPaint: onPaintRequested,
+    host,
+    hidden: 'opacity:0',
   })
+  parkAway(host)
   const canvas = body.canvas
-
-  /**
-   * Put a finished raster into the store.
-   *
-   * `askedFor` is the store this image was rastered for. It is usually the
-   * store now, and then this is a 1:1 blit at the origin — the native
-   * engine's replay law (platform.md #8), and the reason an element smaller
-   * than its host lands small instead of being stretched across it.
-   *
-   * When the store moved WHILE the raster was being made, the image is
-   * carried onto the new store by the ratio between them. A box that moves
-   * every frame is the normal case during a lift, and a raster that always
-   * arrives one frame late must still cover the store: drawn at its natural
-   * size into a store that grew, it would leave the rest cleared, and the
-   * texture would flicker between a full frame and a partial one.
-   *
-   * Throws when the store cannot be drawn into, so the capture fails instead
-   * of publishing a receipt for pixels that never arrived. With a null
-   * context this once returned quietly and the caller reported a completed
-   * paint (reproduced 2026-09-27 by fault injection, decisions.md #60).
-   */
-  const draw = (image: RasterImage, askedFor: readonly [number, number]) => {
-    const ctx = captureContext(canvas)
-    if (!ctx || !('drawImage' in ctx)) {
-      throw new Error('munari: the capture canvas has no 2D context, so the raster was not drawn')
-    }
-    const kx = canvas.width / Math.max(1, askedFor[0])
-    const ky = canvas.height / Math.max(1, askedFor[1])
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(image, 0, 0, image.width * kx, image.height * ky)
-  }
 
   /**
    * The one door to a capture, and the reason there is only one.
@@ -312,22 +281,30 @@ export function createRasterizedSource(
     // content rather than as a soft mismatch.
     const box = body.size()
     rasteredHover = hoverChain()
-    // The store's own pitch, per axis, read off the canvas: the density ASKED
-    // for and the density the store carries differ whenever the band holds a
-    // store forward, and the pixels have to follow the store.
-    const askedFor: readonly [number, number] = [canvas.width, canvas.height]
+    // The store's own pitch, read off the canvas: the density ASKED for and
+    // the density the store carries differ while the band holds a store
+    // forward, and the pixels follow the store.
+    const askedFor = [canvas.width, canvas.height] as const, askedBox = body.boxStore()
     const [densityX, densityY] = body.rasterScale()
-    const scaleX = storePitch(askedFor[0], box[0], densityX)
-    const scaleY = storePitch(askedFor[1], box[1], densityY)
+    const [padX, padY] = body.pad()
+    const outsetAsked = outset
+    const scaleX = storePitch(askedFor[0], box[0] + 2 * padX, densityX)
+    const scaleY = storePitch(askedFor[1], box[1] + 2 * padY, densityY)
     let pixelsRetained = true
     let drawn = false
     try {
-      const image = await rasterize(element, scaleX, scaleY)
+      const image = await rasterize(body.frame, scaleX, scaleY)
       // The store's storage is fixed by its first draw (domTextureSource.ts).
       await captureMemoryChosen()
       if (disposed) return
+      // A pad set while the raster was made leaves it half in each layout:
+      // snapDOM clones before its frame-split yield and sizes the SVG after.
+      // Measured 2026-12-06, Chrome, dpr 1: the first padded capture drew the
+      // card at the store origin, 24,722 px off the page for three frames. The
+      // pad's re-cut asked for its replacement.
+      if (outset !== outsetAsked) return
       pixelsRetained = false
-      draw(image, askedFor)
+      drawRaster(canvas, image, askedFor, askedBox, body.boxStore())
       rasteredStore = askedFor[0] === canvas.width && askedFor[1] === canvas.height ? askedFor : [0, 0]
       drawn = true
     } catch (cause) {
@@ -494,16 +471,13 @@ export function createRasterizedSource(
     nextRead: body.nextRead,
     subscribePaint: body.subscribePaint,
     subscribeRecut: body.subscribeRecut,
+    boxStore: body.boxStore,
     setScale: body.setScale,
     setRasterScale: body.setRasterScale,
-    setSize: (w, h) => {
-      if (!body.setSize(w, h)) return
-      // After the ledger, not before: the ledger owns the rounding, and the
-      // capture it just asked for is batched to a microtask, so this write
-      // lands before anything reads the subtree's layout.
-      const [nw, nh] = body.size()
-      host.style.width = `${nw}px`
-      host.style.height = `${nh}px`
+    setSize: body.setSize,
+    setPad: (next) => {
+      outset = next
+      body.setPad(next)
     },
     resettle: body.resettle,
     painted: body.painted,

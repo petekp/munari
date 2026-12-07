@@ -49,11 +49,17 @@ export interface SurfaceChrome {
   radii: [number, number, number, number]
   /** Outer box-shadow layers, first = topmost, `inset` layers excluded. */
   shadow: SurfaceShadowLayer[]
+  /** How far outlines and outer shadows reach past the box, CSS px. */
+  outset: number
+  /** True when the radii are the root's own, so a capture of it carries its corners. */
+  rootRounds: boolean
 }
 
 export const EMPTY_CHROME: SurfaceChrome = {
   radii: [0, 0, 0, 0],
   shadow: [],
+  outset: 0,
+  rootRounds: false,
 }
 
 // ── box-shadow ───────────────────────────────────────────────────────────
@@ -209,6 +215,9 @@ function readRadii(el: HTMLElement): [number, number, number, number] {
 
 // ── measurement ──────────────────────────────────────────────────────────
 
+/** A computed length in CSS px; 0 where the style holds none. */
+const cssPx = (value: string) => Number.parseFloat(value) || 0
+
 /**
  * Measure the chrome of a drawn subtree: walk from the drawn root down a
  * single-element-child chain (a mounted component's own root can sit a few
@@ -223,25 +232,34 @@ function readRadii(el: HTMLElement): [number, number, number, number] {
  * form with 12 px corners in a 760 px /gpu Surface had its left corners cut
  * up to 3 levels below the page's antialiasing, and a mask at the empty right
  * edge (gate:handoff-fidelity, 2026-12-06).
+ *
+ * The outset is the farthest any element on the chain paints outside the
+ * box: an outline's width plus its offset, and a shadow's offset, spread and
+ * blur. A blur reaches 1.5 times its radius, three standard deviations of
+ * the Gaussian the CSS spec names (half the radius).
  */
 export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
   if (process.env.NODE_ENV !== 'production') for (const el of sameSizeChain(root)) warnOutlineOutside(el)
   let radii: [number, number, number, number] | null = null
   let shadow: SurfaceShadowLayer[] | null = null
+  let outset = 0
+  let rootRounds = false
   for (const el of sameSizeChain(root)) {
+    const style = getComputedStyle(el)
     const r = readRadii(el)
-    if (!radii && r.some(Boolean)) radii = r
-    if (!shadow) {
-      const bs = getComputedStyle(el).boxShadow
-      if (bs && bs !== 'none') {
-        const layers = parseBoxShadow(bs)
-        if (layers.length) shadow = layers
-      }
+    if (!radii && r.some(Boolean)) {
+      radii = r
+      rootRounds = el === root
     }
-    if (radii && shadow) break
+    const layers = parseBoxShadow(style.boxShadow)
+    if (!shadow && layers.length) shadow = layers
+    for (const l of layers) outset = Math.max(outset, 1.5 * l.blur + l.spread + Math.max(Math.abs(l.x), Math.abs(l.y)))
+    if (style.outlineStyle !== 'none') {
+      outset = Math.max(outset, cssPx(style.outlineWidth) + cssPx(style.outlineOffset))
+    }
   }
-  if (!radii && !shadow) return EMPTY_CHROME
-  return { radii: radii ?? [0, 0, 0, 0], shadow: shadow ?? [] }
+  if (!radii && !shadow && !outset) return EMPTY_CHROME
+  return { radii: radii ?? [0, 0, 0, 0], shadow: shadow ?? [], outset, rootRounds }
 }
 
 /** The drawn root and its single element children while each fills the root's box, at most five deep. */
@@ -269,11 +287,11 @@ function warnOutlineOutside(el: HTMLElement): void {
   if (outlineWarned.has(el)) return
   const style = getComputedStyle(el)
   if (style.outlineStyle === 'none') return
-  const outside = (Number.parseFloat(style.outlineWidth) || 0) + (Number.parseFloat(style.outlineOffset) || 0)
+  const outside = cssPx(style.outlineWidth) + cssPx(style.outlineOffset)
   if (!(outside > 0)) return
   outlineWarned.add(el)
   console.warn(
-    `[munari] An element that fills a Surface paints its outline ${outside}px outside its border box, where neither capture engine nor any material draws it. Inset it with outline-offset: -${style.outlineWidth}. See docs/authoring.md and decisions.md #90.`,
+    `[munari] An element that fills a Surface paints its outline ${outside}px outside its border box, where /gpu and an opaque or corner-cutting Surface.Mesh do not draw it. Inset it with outline-offset: -${style.outlineWidth}. See docs/authoring.md and decisions.md #90.`,
     el,
   )
 }
@@ -281,6 +299,7 @@ function warnOutlineOutside(el: HTMLElement): void {
 /** Value equality on radii + shadow layers — the "did anything change" gate a paintCount-keyed re-measure needs to drop a no-op update. */
 export function chromeEquals(a: SurfaceChrome, b: SurfaceChrome): boolean {
   for (let i = 0; i < 4; i++) if (a.radii[i] !== b.radii[i]) return false
+  if (a.outset !== b.outset || a.rootRounds !== b.rootRounds) return false
   if (a.shadow.length !== b.shadow.length) return false
   for (let i = 0; i < a.shadow.length; i++) {
     const s = a.shadow[i]!

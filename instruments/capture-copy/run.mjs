@@ -135,8 +135,12 @@ async function compareOne(shot, index) {
   // edge) have no page pixels to compare.
   const skipX = Math.max(0, -x)
   const skipY = Math.max(0, -y)
-  const width = Math.min(canvas.width, screen.width - x) - skipX
-  const height = Math.min(canvas.height, screen.height - y) - skipY
+  // The store holds the box inside its pad, centred.
+  const [boxX, boxY] = body.boxStore()
+  const padX = (canvas.width - boxX) / 2
+  const padY = (canvas.height - boxY) / 2
+  const width = Math.min(boxX, screen.width - x) - skipX
+  const height = Math.min(boxY, screen.height - y) - skipY
   const row = {
     label: String(element.className),
     store: [canvas.width, canvas.height],
@@ -152,7 +156,7 @@ async function compareOne(shot, index) {
   if (width <= 0 || height <= 0) return row
   const context = canvas.getContext('2d')
   if (!context) throw new Error('A capture canvas has no 2D context')
-  const copy = context.getImageData(skipX, skipY, width, height).data
+  const copy = context.getImageData(padX + skipX, padY + skipY, width, height).data
   const seen = screenContext.getImageData(x + skipX, y + skipY, width, height).data
   let pixels = 0
   let maxDelta = 0
@@ -178,7 +182,7 @@ async function compareOne(shot, index) {
   const ink = sheet.getContext('2d')
   if (!ink) throw new Error('No 2D context for the evidence image')
   ink.drawImage(screen, x + skipX, y + skipY, width, height, 0, 0, width, height)
-  ink.drawImage(canvas, skipX, skipY, width, height, width, 0, width, height)
+  ink.drawImage(canvas, padX + skipX, padY + skipY, width, height, width, 0, width, height)
   ink.putImageData(mask, width * 2, 0)
   return { ...row, compared: [width, height], pixels, maxDelta, translucent, evidence: sheet.toDataURL('image/png').slice('data:image/png;base64,'.length) }
 }

@@ -160,7 +160,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       // stated in the block's coordinates, which the block then turns.
       const [mx,my]=slotMagnification(space,slot,[w,h]),dpr=readSurfaceDevicePixelRatio()
       const z=zIndexAbove(holder),source=runtime.source
-      warmPlace.current=()=>warmRig.current?.ride(nativeRideStyle(rideTransform({space,slot,size:source.size(),density:source.rasterScale(),texels:[source.canvas.width,source.canvas.height],dpr,view:[innerWidth,innerHeight]}),z))
+      warmPlace.current=()=>warmRig.current?.ride(nativeRideStyle(rideTransform({space,slot,size:source.size(),density:source.rasterScale(),texels:source.boxStore(),dpr,view:[innerWidth,innerHeight]}),z))
       claimSourcePointer(sourceHost, warmOwner, parkWarmRig)
       if(resolution===undefined||resolution==='auto')runtime.proposeRaster(pageDensityKey,[clampScale(dpr*mx,w,1),clampScale(dpr*my,1,h)])
       warmPlace.current()

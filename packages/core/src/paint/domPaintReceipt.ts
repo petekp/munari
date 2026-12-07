@@ -10,6 +10,12 @@ export interface DomPaintReceipt {
   readonly paintedSize: readonly [number, number]
   readonly storeSize: readonly [number, number]
   /**
+   * The texels of the store the box covers, centred in it. The rest is the
+   * pad (`DomTextureSource.setPad`), and the box starts half the
+   * difference in from each edge.
+   */
+  readonly boxStore: readonly [number, number]
+  /**
    * Change signals that landed while this raster was being made.
    *
    * Zero on a synchronous engine, where the browser rasterizes inside the

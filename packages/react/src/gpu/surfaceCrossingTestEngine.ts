@@ -102,6 +102,7 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
         scale: () => 1,
         rasterScale: () => [1, 1] as const,
         size: () => [w, h] as const,
+        boxStore: () => [w, h] as const,
         paintedSize: () => [w, h] as const,
         currentPaint: () =>
           capture.painted
@@ -109,6 +110,7 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
                 frame: { sourceId: 1, generation: capture.paintCount, at: 0 },
                 paintedSize: [w, h] as const,
                 storeSize: [w, h] as const,
+                boxStore: [w, h] as const,
                 changesDuringPaint: 0,
                 readAt: capture.readAt,
                 read: capture.paintCount,
@@ -120,6 +122,7 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
         setScale() {},
         setRasterScale() {},
         setSize: () => false,
+        setPad() {},
         resettle() {},
         painted: () => capture.painted,
         paintCount: () => capture.paintCount,

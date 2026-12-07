@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as THREE from 'three'
 import { createRasterizedSource, setCaptureEngine, type CaptureEngine } from '@munari/core'
-import { createSurfaceSourceRuntime } from './surfaceSourceRuntime'
+import { createSurfaceSourceRuntime, paintFillsStore } from './surfaceSourceRuntime'
 
 interface TrialCanvas extends HTMLCanvasElement {
   requestPaint: () => void
@@ -72,7 +72,7 @@ describe('a source runtime', () => {
     })
     const texture = runtime.texture()
     expect(texture).not.toBeNull()
-    expect(adopted.parentElement?.tagName).toBe('CANVAS')
+    expect(adopted.parentElement?.parentElement?.tagName).toBe('CANVAS')
     runtime.setSize([420, 210])
     runtime.frame()
     expect(runtime.texture()).toBe(texture)
@@ -217,7 +217,7 @@ describe('uploads after one paint', () => {
 })
 
 describe('storage changes after an upload has been armed', () => {
-  it.each(['tier', 'raster', 'size', 'resolution', 'display'] as const)(
+  it.each(['tier', 'raster', 'size', 'resolution', 'display', 'pad'] as const)(
     'invalidates %s storage in the same frame without replacing the texture',
     (change) => {
       const runtime = createSurfaceSourceRuntime({content:document.createElement('div'),size:[200,100],resolution:'auto',pixelRatio:1,onError:error=>{throw error}})
@@ -233,6 +233,7 @@ describe('storage changes after an upload has been armed', () => {
       // Same dimensions, different mip allocation.
       if (change === 'resolution') runtime.setResolution(1)
       if (change === 'display') runtime.setPixelRatio(2)
+      if (change === 'pad') runtime.source.setPad(8)
       expect(disposed).toHaveBeenCalledTimes(1)
       expect(runtime.texture()).toBe(texture)
       expect(texture.version).toBeGreaterThan(version)
@@ -243,4 +244,33 @@ describe('storage changes after an upload has been armed', () => {
       runtime.dispose()
     },
   )
+})
+
+it('selects the box inside the store a pad re-cut leaves, before its paint lands', () => {
+  const runtime = createSurfaceSourceRuntime({ content: document.createElement('div'), size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error } })
+  completePaint(runtime.source.canvas)
+  runtime.frame()
+  const texture = runtime.texture()
+  if (!texture) throw new Error('The runtime made no texture')
+  runtime.source.setPad(8)
+  expect([texture.repeat.x, texture.repeat.y]).toEqual([200 / 216, 100 / 116])
+  expect(texture.offset.x).toBeCloseTo(8 / 216)
+  expect(texture.offset.y).toBeCloseTo(8 / 116)
+  runtime.dispose()
+})
+
+it("pads the store for the root's outer chrome before the engine's first capture", () => {
+  const content = document.createElement('div')
+  content.style.outline = '3px solid red'
+  const runtime = createSurfaceSourceRuntime({ content, size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error } })
+  expect([runtime.source.canvas.width, runtime.source.canvas.height]).toEqual([206, 106])
+  runtime.dispose()
+})
+
+it('presents a paint only when it fills the store as cut now, at the density asked for', () => {
+  const paint = { frame: { sourceId: 1, generation: 1 }, paintedSize: [200, 100], storeSize: [200, 100], boxStore: [200, 100], changesDuringPaint: 0, read: 1, readAt: null } as const
+  expect(paintFillsStore(paint, [1, 1], { width: 200, height: 100 })).toBe(true)
+  expect(paintFillsStore(paint, [1, 1], { width: 216, height: 116 })).toBe(false)
+  expect(paintFillsStore(paint, [2, 2], { width: 200, height: 100 })).toBe(false)
+  expect(paintFillsStore(null, [1, 1], { width: 200, height: 100 })).toBe(false)
 })

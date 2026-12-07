@@ -12,8 +12,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type UniformNode } from 'three/webgpu'
-import { Discard, Fn, diffuseColor, float, uniform, uv } from 'three/tsl'
-import { resolveRadii } from '@munari/core'
+import { Discard, Fn, diffuseColor, float, mix, positionLocal, step, texture as textureNode, uniform, uv, vec2, vec3 } from 'three/tsl'
+import { resolveRadii, type SurfaceChrome } from '@munari/core'
 import type { SurfaceRadius } from './SurfaceMesh'
 import { encodedOutput } from '../../lib/surfaceOutput'
 import { applyCornerMask, surfaceRadiusMask } from '../../lib/surfaceRadius'
@@ -23,6 +23,8 @@ import { useSurfaceCompiled } from './surfaceCompile'
 export interface SurfaceRadiusUniforms {
   readonly radii: UniformNode<'vec4', THREE.Vector4>
   readonly size: UniformNode<'vec2', THREE.Vector2>
+  /** 1 where the default material cuts the corners, 0 where the capture carries them. */
+  readonly cut: UniformNode<'float', number>
 }
 
 /**
@@ -42,19 +44,33 @@ export interface SurfaceRadiusUniforms {
  * half-transparent white pixel would land at 64 where the page shows 128
  * (measured 2026-10-08, on main's WebGLRenderer too).
  * `premultipliedAlpha` stays on for the premultiplied blend.
+ *
+ * A blended flat plane that cuts no corners also draws the pad around the
+ * box, where the capture holds the root's outline and outer shadow: the
+ * plane grows by the store over the box, and its uv runs past 0..1 into the
+ * pad. A plane that cuts corners draws the box alone, because a cut inside
+ * the box beside the pad's ink notches an outer shadow at every corner. A
+ * slab, or a plane on authored geometry, draws the box.
  */
 export function useDefaultSurfaceMaterial(
-  { size, radii }: SurfaceRadiusUniforms,
+  { size, radii, cut }: SurfaceRadiusUniforms,
   texture: THREE.Texture | null,
   alpha: 'opaque' | 'source',
+  flat: boolean,
 ): MeshBasicNodeMaterial {
+  const [capture] = useState(() => textureNode(new THREE.Texture()))
+  // The box's share of the store on each axis, `texture.repeat` itself.
+  const [boxShare] = useState(() => uniform(new THREE.Vector2(1, 1)))
   const material = useMemo(() => {
-    const created = new MeshBasicNodeMaterial({ color: '#ffffff', premultipliedAlpha: true })
-    const mask = surfaceRadiusMask(
-      uv(),
-      size,
-      radii,
-    )
+    const created = new MeshBasicNodeMaterial({ premultipliedAlpha: true })
+    const share = mix(boxShare, vec2(1, 1), cut)
+    created.positionNode = vec3(positionLocal.xy.div(share), positionLocal.z)
+    const at = uv().sub(0.5).div(share).add(0.5)
+    created.colorNode = capture.sample(at)
+    // The mask's derivatives need every fragment of a quad to run them, so
+    // the pad takes full coverage through max, not a select around the mask.
+    const off = at.sub(0.5).abs()
+    const mask = surfaceRadiusMask(at, size, radii).max(step(0.5, off.x.max(off.y))).max(cut.oneMinus())
     const covered = applyCornerMask(diffuseColor, mask)
     created.opacityNode = Fn(() => {
       Discard(covered.a.lessThan(0.004))
@@ -62,10 +78,11 @@ export function useDefaultSurfaceMaterial(
     })()
     created.outputNode = encodedOutput(covered)
     return created
-  }, [size, radii])
+  }, [size, radii, cut, capture, boxShare])
   useEffect(() => () => material.dispose(), [material])
   useLayoutEffect(() => {
-    if (texture) material.map = texture
+    if (texture) material.map = capture.value = texture
+    boxShare.value = texture && flat && alpha === 'source' ? texture.repeat : new THREE.Vector2(1, 1)
     if (material.transparent !== (alpha === 'source')) {
       material.transparent = alpha === 'source'
       // Blended, it writes no depth, as the finish does: a clear corner
@@ -73,7 +90,7 @@ export function useDefaultSurfaceMaterial(
       material.depthWrite = alpha !== 'source'
       material.needsUpdate = true
     }
-  }, [material, texture, alpha])
+  }, [material, texture, alpha, flat, capture, boxShare])
   return material
 }
 
@@ -105,19 +122,18 @@ export function useSurfaceMeshRadius(
   radius: SurfaceRadius,
   width: number,
   height: number,
-  chromeRadii: [number, number, number, number] | undefined,
+  chrome: SurfaceChrome | null | undefined,
+  alpha: 'opaque' | 'source',
   materialRef: RefObject<THREE.Material | null>,
 ) {
   const radiiRef = useRef<[number, number, number, number]>([0, 0, 0, 0])
   const [uniforms] = useState<SurfaceRadiusUniforms>(() => ({
     radii: uniform(new THREE.Vector4(0, 0, 0, 0)),
     size: uniform(new THREE.Vector2(width, height)),
+    cut: uniform(0),
   }))
   // Authored radii apply immediately; `'auto'` wears whatever the element's
-  // own computed `border-radius` measured. The radius cannot come from
-  // texture alpha: the authoring contract puts the app background on the
-  // content root, so the region outside a rounded corner is opaquely
-  // PAINTED — measured at 255,255,255,255 under a 14px-radius card.
+  // own computed `border-radius` measured. Every material reads these radii.
   useEffect(() => {
     uniforms.size.value.set(width, height)
     const corners = Array.isArray(radius) ? radius : [radius, radius, radius, radius]
@@ -126,9 +142,13 @@ export function useSurfaceMeshRadius(
     // is what cannot carry that length across.
     const lengths = corners.map((r) => `${r}px`) as [string, string, string, string]
     const next: [number, number, number, number] =
-      radius === 'auto' ? (chromeRadii ?? [0, 0, 0, 0]) : resolveRadii(lengths, width, height)
+      radius === 'auto' ? (chrome?.radii ?? [0, 0, 0, 0]) : resolveRadii(lengths, width, height)
     radiiRef.current = next
-    uniforms.radii.value.set(next[0], next[1], next[2], next[3])
+    uniforms.radii.value.fromArray(next)
+    // A blended capture of a root that rounds itself carries its corners, and
+    // the outline and shadow around them, so the default material cuts none.
+    const carried = alpha === 'source' && radius === 'auto' && chrome?.rootRounds
+    uniforms.cut.value = !carried && next.some((r) => r > 0) ? 1 : 0
     const mat = materialRef.current
     if (mat) {
       // MSAA dithers the analytic edge smooth where plain discard would
@@ -140,6 +160,6 @@ export function useSurfaceMeshRadius(
         mat.needsUpdate = true
       }
     }
-  }, [radius, width, height, chromeRadii, uniforms, materialRef])
+  }, [radius, width, height, chrome, alpha, uniforms, materialRef])
   return { radii: radiiRef, uniforms }
 }

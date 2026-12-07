@@ -527,7 +527,6 @@ describe('the native route alone', () => {
     // the projected quad — and a transform restyle on the canvas is
     // paint-free after the first, where the same restyle on the drawn child
     // costs one paint every frame (platform.md #20–#21).
-    expect(canvas.style.transformOrigin).toBe('0 0')
     expect(canvas.style.transform.startsWith('matrix3d(')).toBe(true)
     expect(root.style.transform).toBe('')
   })

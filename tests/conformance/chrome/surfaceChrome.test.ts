@@ -129,6 +129,7 @@ describe('measureSurfaceChrome', () => {
     const chrome = measureSurfaceChrome(root)
     expect(chrome.shadow).toHaveLength(1)
     expect(chrome.shadow[0]!.blur).toBe(18)
+    expect(chrome.outset).toBe(1.5 * 18 - 12 + 6)
     root.remove()
   })
 
@@ -143,9 +144,11 @@ describe('measureSurfaceChrome', () => {
     Object.defineProperty(root, 'offsetHeight', { value: 183 })
     Object.defineProperty(form, 'offsetWidth', { value: 340, configurable: true })
     Object.defineProperty(form, 'offsetHeight', { value: 183 })
-    expect(measureSurfaceChrome(root)).toEqual({ radii: [0, 0, 0, 0], shadow: [] })
+    expect(measureSurfaceChrome(root)).toEqual({ radii: [0, 0, 0, 0], shadow: [], outset: 0, rootRounds: false })
     Object.defineProperty(form, 'offsetWidth', { value: 760 })
-    expect(measureSurfaceChrome(root).radii).toEqual([12, 12, 12, 12])
+    expect(measureSurfaceChrome(root)).toMatchObject({ radii: [12, 12, 12, 12], outset: 1.5 * 4 + 2, rootRounds: false })
+    root.style.borderRadius = '12px'
+    expect(measureSurfaceChrome(root).rootRounds).toBe(true)
     root.remove()
   })
 
@@ -174,15 +177,19 @@ describe('measureSurfaceChrome', () => {
     const outset = outlined('0px')
     const inset = outlined('-1px')
     document.body.append(outset, inset)
-    measureSurfaceChrome(inset)
+    expect(measureSurfaceChrome(inset).outset).toBe(0)
     expect(warn).not.toHaveBeenCalled()
-    measureSurfaceChrome(outset)
+    expect(measureSurfaceChrome(outset).outset).toBe(1)
     measureSurfaceChrome(outset)
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[1]).toBe(outset)
+    const unset = outlined('')
+    document.body.append(unset)
+    expect(measureSurfaceChrome(unset).outset).toBe(1)
     warn.mockRestore()
     outset.remove()
     inset.remove()
+    unset.remove()
   })
 
   it('warns for an outline on a descendant that fills the root, and not on a smaller one', () => {
@@ -219,12 +226,22 @@ describe('chromeEquals', () => {
     const a = {
       radii: FOUR_EQUAL_RADII(),
       shadow: parseBoxShadow('rgba(0, 0, 0, 0.3) 0px 6px 18px -12px'),
+      outset: 21,
+      rootRounds: true,
     }
     const b = {
       radii: FOUR_EQUAL_RADII(),
       shadow: parseBoxShadow('rgba(0, 0, 0, 0.3) 0px 6px 18px -12px'),
+      outset: 21,
+      rootRounds: true,
     }
     expect(chromeEquals(a, b)).toBe(true)
+    b.outset = 22
+    expect(chromeEquals(a, b)).toBe(false)
+    b.outset = 21
+    b.rootRounds = false
+    expect(chromeEquals(a, b)).toBe(false)
+    b.rootRounds = true
     b.radii[2] = 12
     expect(chromeEquals(a, b)).toBe(false)
     b.radii[2] = 14

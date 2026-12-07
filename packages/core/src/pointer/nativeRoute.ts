@@ -3,7 +3,7 @@
 //
 // The rig, in full: the host stands at its block's origin (an engine may
 // rest it elsewhere), takes a z-index above the renderer canvas and wears
-// the pose as a `matrix3d` from `transform-origin: 0 0`; the drawn
+// the pose as a `matrix3d` from the box's corner, inside the pad (parking.ts); the drawn
 // child goes `visibility: visible` and is otherwise untouched — identity
 // transform, its own layout box. The host keeps `pointer-events: none`
 // while the child keeps `auto`. What comes back is a trusted click, a real
@@ -48,7 +48,6 @@ import { ACTIVE_ATTR, HOVER_ATTR, swapChainAttr } from './twins'
 export interface SurfaceRideStyle {
   readonly hostZIndex: string
   readonly hostTransform: string
-  readonly hostTransformOrigin: string
   readonly rootVisibility: string
 }
 
@@ -57,7 +56,6 @@ interface RideRestore {
   hostLeft: string
   hostZIndex: string
   hostTransform: string
-  hostTransformOrigin: string
   rootVisibility: string
 }
 
@@ -75,7 +73,6 @@ export function nativeRideStyle(matrix3d: string, zIndex: number): SurfaceRideSt
   return {
     hostZIndex: String(zIndex),
     hostTransform: matrix3d,
-    hostTransformOrigin: '0 0',
     rootVisibility: 'visible',
   }
 }
@@ -258,7 +255,6 @@ export function createNativePointerRig(
           hostLeft: host.style.left,
           hostZIndex: host.style.zIndex,
           hostTransform: host.style.transform,
-          hostTransformOrigin: host.style.transformOrigin,
           rootVisibility: root.style.visibility,
         }
         listen(true)
@@ -274,8 +270,6 @@ export function createNativePointerRig(
         host.style.zIndex = style.hostZIndex
       if (!last || last.hostTransform !== style.hostTransform)
         host.style.transform = style.hostTransform
-      if (!last || last.hostTransformOrigin !== style.hostTransformOrigin)
-        host.style.transformOrigin = style.hostTransformOrigin
       if (!last || last.rootVisibility !== style.rootVisibility)
         root.style.visibility = style.rootVisibility
       written = style
@@ -293,7 +287,6 @@ export function createNativePointerRig(
       host.style.left = restore.hostLeft
       host.style.zIndex = restore.hostZIndex
       host.style.transform = restore.hostTransform
-      host.style.transformOrigin = restore.hostTransformOrigin
       root.style.visibility = restore.rootVisibility
       restore = null
       written = null

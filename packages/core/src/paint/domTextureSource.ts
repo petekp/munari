@@ -21,12 +21,13 @@
 // owns how pixels arrive, which host it parks in, and what it does on a signal.
 
 import { MAX_TEXTURE_EDGE } from './lodTier'
-import { storeForBox } from './textureStorage'
+import { storeForBox, type TextureStore } from './textureStorage'
 import { allocateSourceId } from './sourceIdentity'
 import { isRestoredScroll, PAINT_EVENTS } from './inputWindow'
 import type { DomPaintReceipt } from './domPaintReceipt'
 import { captureContext } from './captureMemory'
 import { trackPaintStats, type PaintStats } from './paintStats'
+import { parkFrame } from './parking'
 
 export { captureContext, captureMemoryChosen } from './captureMemory'
 export { liveSourceCount, paintStats, type PaintStats } from './paintStats'
@@ -127,6 +128,8 @@ export interface DomTextureSource {
   rasterScale: () => readonly [number, number]
   /** Current CSS size of the subtree's layout box. */
   size: () => readonly [number, number]
+  /** The texels the box covers in the store now, inside the pad. A re-cut moves it before any paint. */
+  boxStore: () => readonly [number, number]
   /**
    * The CSS box (width, height) the subtree was laid out at when the last
    * COMPLETED paint replayed it — `[0, 0]` before any paint has succeeded.
@@ -180,6 +183,13 @@ export interface DomTextureSource {
    */
   setSize: (w: number, h: number) => void
   /**
+   * Make room for ink the subtree paints outside its box, such as an
+   * outline or a shadow: `outset` CSS px on every side. The store grows by
+   * whole texels around the box, and each receipt names the texels the box
+   * covers (`DomPaintReceipt.boxStore`).
+   */
+  setPad: (outset: number) => void
+  /**
    * Re-cut the backing store to EXACTLY the current box and density now,
    * ignoring the band `setSize` drifts inside. The source does this itself
    * once its box and density have been still for `SETTLE_MS`.
@@ -225,19 +235,6 @@ export interface DomTextureSourceOptions {
    *  platform threw. */
   onError?: (err: Error) => void
 }
-
-/**
- * Marks every engine's parked host, so a page-wide capture can leave it out.
- *
- * The parked node sits fixed in `document.body`, holding a
- * live copy of a Surface's DOM. A `useElementCapture` of `document.body`
- * would otherwise copy it into its own snapshot — the Surface's content
- * appearing a second time, stacked at the corner of the page. The native
- * engine parks a `<canvas>`, which element capture already refuses on its
- * own; an engine that parks a plain container needs the marker to be
- * refused for the same reason.
- */
-export const PARKED_HOST_ATTRIBUTE = 'data-munari-parked'
 
 /**
  * Thrown when no installed capture engine can make a source here.
@@ -300,36 +297,6 @@ export function adoptContent(content: string | HTMLElement): HTMLElement {
 // ── parking and change signals ───────────────────────────────────────────
 
 /**
- * Park `element` inside `host`, and `host` in the body: fixed at the viewport
- * origin, behind the page, at the CSS box `width`×`height`. `hidden` is the
- * one declaration an engine chooses for keeping the host unseen — a canvas
- * must use `visibility:hidden` and a container holding live DOM `opacity:0`
- * (see `DomTextureSource.setHostPainted`).
- *
- * The host is `pointer-events: none` so real hit-testing never wanders into
- * the parked subtree, but that value inherits and the forwarder's own hit
- * test reads the computed one. Left alone, every element in every Surface
- * would read as clear glass and nothing would ever be hittable — so the
- * element re-roots the cascade, and the same for `visibility`.
- */
-export function parkHost(
-  host: HTMLElement,
-  element: HTMLElement,
-  width: number,
-  height: number,
-  hidden: 'opacity:0' | 'visibility:hidden',
-): void {
-  host.style.cssText =
-    `position:fixed;left:0;top:0;z-index:-1;pointer-events:none;${hidden};` +
-    `width:${width}px;height:${height}px;`
-  host.setAttribute(PARKED_HOST_ATTRIBUTE, '')
-  element.style.pointerEvents = 'auto'
-  element.style.visibility = 'visible'
-  host.appendChild(element)
-  document.body.appendChild(host)
-}
-
-/**
  * Call `onSignal` for everything that must be captured whatever `live` says:
  * the paint events on `element`, and a webfont arriving. A webfont that lands
  * after the first capture restyles every glyph under it, and nothing in the
@@ -368,7 +335,13 @@ export interface CaptureCanvas {
   readonly sourceId: number
   readonly canvas: HTMLCanvasElement
   readonly element: HTMLElement
+  /** The element an engine draws: `element` inside the pad (`setPad`). */
+  readonly frame: HTMLElement
   size: () => readonly [number, number]
+  /** The pad around the box, CSS px on each axis: whole texels at the store's pitch. */
+  pad: () => readonly [number, number]
+  /** The texels the box covers in the store as it is now, inside the pad. */
+  boxStore: () => readonly [number, number]
   scale: () => number
   rasterScale: () => readonly [number, number]
   paintedSize: () => readonly [number, number]
@@ -385,6 +358,7 @@ export interface CaptureCanvas {
    * a move inside it still asks for a paint.
    */
   setSize: (w: number, h: number) => boolean
+  setPad: (outset: number) => void
   /** Move the requested density. Returns false when it did not change. */
   setRasterScale: (x: number, y: number) => boolean
   /**
@@ -441,6 +415,10 @@ export type PaintReason = 'box' | 'lod' | 'density' | 'rest'
 export interface CaptureCanvasOptions extends DomTextureSourceOptions {
   /** The engine's name, for the stats ledger. */
   engine: string
+  /** Where the frame is parked; the canvas itself when the engine draws the DOM into it. */
+  host?: HTMLElement
+  /** How the host stays unseen (`parkFrame`). */
+  hidden: 'opacity:0' | 'visibility:hidden'
   /**
    * Ask the engine for a paint. Called whenever the box or the store moved,
    * so an engine never has to notice a re-cut for itself.
@@ -485,7 +463,7 @@ export function createCaptureCanvas(
   let scale = Math.max(scaleX, scaleY)
 
   // Rounding a granted edge can land one texel past the limit.
-  const cut = (current: { width: number; height: number } | null) => {
+  const cut = (current: TextureStore | null) => {
     const store = storeForBox(width * scaleX, height * scaleY, 1, current)
     if (store === current) return store
     return {
@@ -494,10 +472,27 @@ export function createCaptureCanvas(
     }
   }
 
+  // The pad: whole texels of room around the box for ink the subtree paints
+  // outside it, and the CSS padding that lands the box on those texels at
+  // the store's own pitch. Each axis rounds on its own.
+  let outset = 0
+  let box: TextureStore
+  let inset: readonly [number, number] = [0, 0]
+  const fit = (store: TextureStore) => {
+    box = store
+    const edge = (texels: number, css: number) =>
+      Math.max(0, Math.min(Math.ceil((outset * texels) / css - 1e-6), (MAX_TEXTURE_EDGE - texels) >> 1))
+    inset = [edge(store.width, width), edge(store.height, height)]
+    return [store.width + 2 * inset[0], store.height + 2 * inset[1]] as const
+  }
+  const pad = () => [(inset[0] * width) / box.width, (inset[1] * height) / box.height] as const
+
   const canvas = document.createElement('canvas')
-  const born = cut(null)
-  canvas.width = born.width
-  canvas.height = born.height
+  ;[canvas.width, canvas.height] = fit(cut(null))
+
+  const { frame, lay: layOut } = parkFrame(element, options.host ?? canvas, options.hidden)
+  const lay = () => layOut(width, height, ...pad())
+  lay()
 
   // The box as measured, before rounding.
   let measuredW = width
@@ -513,23 +508,22 @@ export function createCaptureCanvas(
 
   let settle: ReturnType<typeof setTimeout> | undefined
 
-  // The only place the backing store is allowed to move. Everything else —
-  // a layout resize or density change — asks for a paint here. Layout resizes
-  // use the density band; a new requested density supplies an exact store (#44).
+  // The only place the backing store moves. A layout resize asks here and
+  // uses the density band; a new requested density cuts an exact store (#44).
   // Motion is approximate and rest is exact: SETTLE_MS after the last move the
   // store is cut exact and a 'rest' paint asked for, so an engine that skipped
   // a paint while moving delivers one (#15).
   //
   // Writing `canvas.width` CLEARS the store, and the engine's refill lands
-  // after the frame that asked. So a re-cut hands the old raster forward,
-  // stretched onto the new store: one frame of slightly wrong sharpness
-  // instead of one frame of nothing. The copy goes through a scratch canvas
-  // because the resize destroys the pixels being copied.
+  // after the frame that asked. So a re-cut draws the old box onto the new
+  // one: a frame of wrong sharpness, not a blank frame. It copies through a
+  // scratch canvas, since the resize destroys the pixels.
   const recut = (exact: boolean, reason: PaintReason) => {
     clearTimeout(settle)
     if (reason !== 'rest') settle = setTimeout(recut, SETTLE_MS, true, 'rest')
-    const next = cut(exact ? null : { width: canvas.width, height: canvas.height })
-    if (next.width !== canvas.width || next.height !== canvas.height) {
+    const was = box, [ix, iy] = inset
+    const [w, h] = fit(cut(exact ? null : box))
+    if (w !== canvas.width || h !== canvas.height || ix !== inset[0] || iy !== inset[1]) {
       let keep: HTMLCanvasElement | null = null
       // Only a painted canvas has a raster to carry; asking an unpainted one
       // for its context would fix its storage before the first draw. A DOM
@@ -545,13 +539,15 @@ export function createCaptureCanvas(
           keep = scratch
         }
       }
-      canvas.width = next.width
-      canvas.height = next.height
+      canvas.width = w
+      canvas.height = h
       if (keep && ctx) {
+        const sx = box.width / was.width, sy = box.height / was.height
         ctx.setTransform(1, 0, 0, 1, 0, 0)
-        ctx.drawImage(keep, 0, 0, keep.width, keep.height, 0, 0, next.width, next.height)
+        ctx.drawImage(keep, inset[0] - ix * sx, inset[1] - iy * sy, keep.width * sx, keep.height * sy)
       }
     }
+    lay()
     for (const listener of [...recutSubscribers]) listener()
     requestPaint(reason)
   }
@@ -580,7 +576,10 @@ export function createCaptureCanvas(
     sourceId,
     canvas,
     element,
+    frame,
     size: () => [width, height] as const,
+    pad,
+    boxStore: () => [box.width, box.height] as const,
     scale: () => scale,
     rasterScale: () => [scaleX, scaleY] as const,
     paintedSize: () => currentPaint?.paintedSize ?? ([0, 0] as const),
@@ -631,6 +630,11 @@ export function createCaptureCanvas(
       recut(false, 'box')
       return true
     },
+    setPad: (next) => {
+      if (next === outset) return
+      outset = next
+      recut(false, 'box')
+    },
     setRasterScale: (x, y) => setDensity(x, y, false, 'lod'),
     setScale: (k) => setDensity(k, k, true, 'density'),
     resettle: () => recut(true, 'rest'),
@@ -644,6 +648,7 @@ export function createCaptureCanvas(
         frame: Object.freeze({ sourceId, generation }),
         paintedSize: Object.freeze([paintedSize[0], paintedSize[1]] as const),
         storeSize: Object.freeze([canvas.width, canvas.height] as const),
+        boxStore: Object.freeze([box.width, box.height] as const),
         changesDuringPaint,
         read: read ?? currentPaint?.read ?? 0,
         readAt: read === undefined ? currentPaint?.readAt ?? null : read === reads ? readAt : null,

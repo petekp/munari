@@ -261,9 +261,9 @@ export const diagnosticsPatches = [
     perfRequestCauses.clear()`,
       },
       {
-        marker: '      const image = await rasterize(element, scaleX, scaleY)',
+        marker: '      const image = await rasterize(body.frame, scaleX, scaleY)',
         replacement: `      const perfRasterStarted=performance.now()
-      const image = await rasterize(element, scaleX, scaleY)
+      const image = await rasterize(body.frame, scaleX, scaleY)
       window.__munariPerf.record('captureStage',{stage:'rasterizeWall',sourceId:body.sourceId,read,ms:performance.now()-perfRasterStarted})`,
       },
       {

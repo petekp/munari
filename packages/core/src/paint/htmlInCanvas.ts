@@ -31,7 +31,6 @@ import {
   captureMemoryChosen,
   createCaptureCanvas,
   listenForRepaintSignals,
-  parkHost,
   type CaptureCanvas,
   type DomTextureSource,
   type DomTextureSourceOptions,
@@ -128,10 +127,18 @@ function createHtmlInCanvasSource(
     owed = true
     trial?.requestPaint()
   }
+  // Must stay in-document AND on-screen to get paint records — off-screen
+  // (left:-10000px) canvases are skipped by the compositor and never paint.
+  // Parking it behind the page (z-index:-1) keeps it painted but unseen, and
+  // `visibility: hidden` keeps it from drawing over the page while the
+  // capture stays fully alive (platform.md #20).
+  // CSS size is pinned to the layout size so backing-store changes
+  // (setScale) never relayout the subtree — focus/caret/selection survive.
   const body: CaptureCanvas = createCaptureCanvas(element, width, height, {
     ...options,
     engine: 'html-in-canvas',
     requestPaint,
+    hidden: 'visibility:hidden',
   })
   // SAFETY: the trial members named on TrialCanvas are Chrome's additions to
   // a plain canvas element and no TypeScript lib declares them. Their absence
@@ -145,18 +152,13 @@ function createHtmlInCanvasSource(
   // whichever name a build lacks is inert there (platform.md #32).
   canvas.setAttribute('content', 'drawable')
   canvas.layoutSubtree = true
-  // Current Chrome requires drawable on the capture root. Marked descendants
-  // paint independently and would be excluded from this capture (platform.md #32).
-  const addedDrawable = !element.hasAttribute('drawable')
-  if (addedDrawable) element.setAttribute('drawable', '')
-  // Must stay in-document AND on-screen to get paint records — off-screen
-  // (left:-10000px) canvases are skipped by the compositor and never paint.
-  // Parking it behind the page (z-index:-1) keeps it painted but unseen, and
-  // `visibility: hidden` keeps it from drawing over the page while the
-  // capture stays fully alive (platform.md #20).
-  // CSS size is pinned to the layout size so backing-store changes
-  // (setScale) never relayout the subtree — focus/caret/selection survive.
-  parkHost(canvas, element, width, height, 'visibility:hidden')
+  // Current Chrome requires drawable on the capture root, which is the
+  // frame. Marked descendants paint independently and would be excluded
+  // from this capture, so the element's own mark waits out the capture
+  // (platform.md #32).
+  body.frame.setAttribute('drawable', '')
+  const authoredDrawable = element.getAttribute('drawable')
+  element.removeAttribute('drawable')
 
   // Taken at the first paint, once capture storage is chosen, because a
   // context's storage is fixed when it is created (domTextureSource.ts).
@@ -202,10 +204,10 @@ function createHtmlInCanvasSource(
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       completedRead = body.beginRead()
-      ctx.drawElementImage(element, 0, 0)
+      ctx.drawElementImage(body.frame, 0, 0)
       // Chrome 154–156 hit-test a canvas child only after this call, so
       // without it the parked copy hears no clicks (platform.md #33).
-      canvas.updateElementGeometry?.(element)
+      canvas.updateElementGeometry?.(body.frame)
     } catch (cause) {
       // Keep failed demand without overwriting a request raised during the draw.
       owed ||= requested
@@ -217,11 +219,6 @@ function createHtmlInCanvasSource(
     body.completePaint(body.size(), 0, completedRead)
   }
 
-  const setSizeStyle = () => {
-    const [w, h] = body.size()
-    canvas.style.width = `${w}px`
-    canvas.style.height = `${h}px`
-  }
   const listeners = new AbortController()
   listenForRepaintSignals(element, requestPaint, listeners.signal)
   const stopHearingElement = input.hear(element)
@@ -259,11 +256,11 @@ function createHtmlInCanvasSource(
     nextRead: body.nextRead,
     subscribePaint: body.subscribePaint,
     subscribeRecut: body.subscribeRecut,
+    boxStore: body.boxStore,
     setScale: body.setScale,
     setRasterScale: body.setRasterScale,
-    setSize: (w, h) => {
-      if (body.setSize(w, h)) setSizeStyle()
-    },
+    setSize: body.setSize,
+    setPad: body.setPad,
     resettle: body.resettle,
     painted: body.painted,
     paintCount: body.paintCount,
@@ -284,7 +281,7 @@ function createHtmlInCanvasSource(
       // would hold its dead canvas through the parent pointer, leaking one
       // parked canvas per disposed source.
       element.remove()
-      if (addedDrawable) element.removeAttribute('drawable')
+      if (authoredDrawable !== null) element.setAttribute('drawable', authoredDrawable)
       body.dispose()
     },
   }

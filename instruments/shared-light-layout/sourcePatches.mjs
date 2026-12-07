@@ -19,11 +19,11 @@ export const sourcePatches = [
   patch(DIST + 'core/src/paint/rasterizedSource.js', [
     after('const canvas = body.canvas;', note('source.created', '{source:body.sourceId,width,height}')),
     before(
-      'const image = await rasterize(element, scaleX, scaleY);',
+      'const image = await rasterize(body.frame, scaleX, scaleY);',
       note('raster.begin', '{source:body.sourceId,read}'),
     ),
     after(
-      'const image = await rasterize(element, scaleX, scaleY);',
+      'const image = await rasterize(body.frame, scaleX, scaleY);',
       note('raster.decoded', '{source:body.sourceId,read}'),
     ),
   ]),

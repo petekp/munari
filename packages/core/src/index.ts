@@ -62,13 +62,13 @@ export {
   listenForRepaintSignals,
   captureContext,
   captureMemoryChosen,
-  PARKED_HOST_ATTRIBUTE,
   UnsupportedPlatformError,
   type DomPaintReceipt,
   type DomTextureSource,
   type DomTextureSourceOptions,
   type PaintStats,
 } from './paint/domTextureSource'
+export { PARKED_HOST_ATTRIBUTE } from './paint/parking'
 export {
   captureAvailable,
   captureEngine,

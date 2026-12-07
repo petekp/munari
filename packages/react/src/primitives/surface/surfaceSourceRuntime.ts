@@ -263,10 +263,10 @@ export function createSurfaceSourceRuntime(
   const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))
 
   const measureChrome = () => {
-    if (!source.painted()) return
     const next = measureSurfaceChrome(chromeElement?.() ?? source.element)
     if (chromeEquals(chrome, next)) return
     chrome = next
+    source.setPad(next.outset)
     onChrome?.(next)
   }
 
@@ -277,6 +277,11 @@ export function createSurfaceSourceRuntime(
     // upload. Invalidate storage at that mutation too: waiting for the next
     // frame rejects a growing upload and leaves old pixels on screen (decision #48).
     const store = { width: source.canvas.width, height: source.canvas.height }
+    // The store holds the box inside its pad, so the texture selects the
+    // box: uv 0..1 is the box for every material, and the pad lies outside.
+    const [bw, bh] = source.boxStore()
+    texture.repeat.set(bw / store.width, bh / store.height)
+    texture.offset.set((1 - texture.repeat.x) / 2, (1 - texture.repeat.y) / 2)
     const mips = pinned !== null || source.scale() <= 0.5
     if (!alloc) {
       alloc = { ...store, mips }
@@ -293,6 +298,12 @@ export function createSurfaceSourceRuntime(
       texture.needsUpdate = true
     }
   }
+
+  // A re-cut moves the store after an upload may have been armed for the old one.
+  const unsubscribeRecut = source.subscribeRecut(syncStorage)
+  // Padded now, because a rasterizing engine starts its first capture on the
+  // next microtask; the first frame() publishes the chrome.
+  source.setPad(measureSurfaceChrome(chromeElement?.() ?? source.element).outset)
 
   const upload = (shownReadAt: number | null) => {
     if (!source.painted() || !texture) return
@@ -391,7 +402,10 @@ export function createSurfaceSourceRuntime(
       // identically either way (12.6px against 12.7px marker drift,
       // 2026-09-10). A mode that costs a whole capture per frame on an
       // asynchronous engine has to buy more than nothing.
+      // Chrome first, so a pad it moves re-cuts the store before this upload,
+      // and before the first paint, so that paint is already padded.
       const count = source.paintCount()
+      if (count !== lastPaintCount || !source.painted()) measureChrome()
       if (count !== lastPaintCount) {
         lastPaintCount = count
         extraUploads = source.drawTrailsPaint ? 1 : 0
@@ -399,7 +413,6 @@ export function createSurfaceSourceRuntime(
         const readAt = source.currentPaint()?.readAt ?? null
         upload(source.drawTrailsPaint ? paintReadAt : readAt)
         paintReadAt = readAt
-        measureChrome()
         work = true
       } else if (extraUploads > 0) {
         extraUploads -= 1
@@ -413,6 +426,7 @@ export function createSurfaceSourceRuntime(
       if (disposed) return
       disposed = true
       unsubscribePaint()
+      unsubscribeRecut()
       if (texture) {
         texture.onUpdate = null
         if (alloc && (uploadedGeneration >= 0 || carrying)) {
@@ -425,6 +439,22 @@ export function createSurfaceSourceRuntime(
       source.dispose()
     },
   }
+}
+
+/**
+ * Is this paint the one to present: made at the density asked for, into the
+ * store as it is cut now? A pad or density change re-cuts the store, and
+ * until the paint for it lands the texture holds a carried raster.
+ */
+export function paintFillsStore(
+  paint: DomPaintReceipt | null,
+  [dx, dy]: readonly [number, number],
+  store: { readonly width: number; readonly height: number },
+): boolean {
+  if (!paint) return false
+  const [bw, bh] = paint.boxStore, [pw, ph] = paint.paintedSize
+  return paint.storeSize[0] === store.width && paint.storeSize[1] === store.height &&
+    Math.abs(bw - Math.round(pw * dx)) <= 1 && Math.abs(bh - Math.round(ph * dy)) <= 1
 }
 
 /** The LOD ladder a runtime would use at this size, for a presenter's proposal. */

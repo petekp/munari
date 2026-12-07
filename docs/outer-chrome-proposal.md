@@ -1,8 +1,10 @@
 # Outer chrome: a proposal
 
-Status: proposed, unbuilt. [Decision #90](decisions/chrome.md#90) is the
-interim rule this proposal would remove. Nothing here is measured unless it
-says so.
+Status: partly built. [Decision #97](decisions/chrome.md#97) pads the
+capture, and Surface.Mesh's default material grows its plane over the pad,
+which this proposal argued against. The rest is unbuilt.
+[Decision #90](decisions/chrome.md#90) is the interim rule for the paths
+that still draw the box. Nothing here is measured unless it says so.
 
 ## The problem
 

@@ -88,12 +88,13 @@ const probe = {
   rig() {
     const c = parkedCanvas()
     if (!c) return null
-    // SAFETY: the parked canvas's only child is the drawn root element that
-    // htmlInCanvas appended, an HTMLElement (htmlInCanvas.ts appendChild).
-    const root = c.firstElementChild as HTMLElement | null
+    // SAFETY: the parked canvas holds the pad frame, and the frame holds the
+    // drawn root element, an HTMLElement (parking.ts parkFrame).
+    const frame = c.firstElementChild as HTMLElement | null, root = frame?.firstElementChild as HTMLElement | null
     return {
       transform: c.style.transform,
       transformOrigin: c.style.transformOrigin,
+      pad: [frame?.style.paddingLeft ?? '', frame?.style.paddingTop ?? ''],
       visibility: c.style.visibility,
       zIndex: c.style.zIndex,
       rootVisibility: root?.style.visibility ?? null,
@@ -108,7 +109,7 @@ const probe = {
     if (!el) return null
     const r = el.getBoundingClientRect()
     if (probe.state.presentation !== 'scene' || probe.riding() || !displayed || !rendering) return { x:r.left+r.width/2, y:r.top+r.height/2, w:r.width, h:r.height }
-    const source = parkedCanvas()?.firstElementChild?.getBoundingClientRect()
+    const source = parkedCanvas()?.firstElementChild?.firstElementChild?.getBoundingClientRect()
     if (!source) return null
     const point = displayed.position.clone().set((r.left+r.width/2-source.left)/source.width-0.5,0.5-(r.top+r.height/2-source.top)/source.height,0)
     displayed.updateWorldMatrix(true,false);displayed.localToWorld(point).project(rendering.camera)

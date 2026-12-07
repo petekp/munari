@@ -91,6 +91,7 @@ import {
   type AuthoredWrites,
 } from './surfaceWrites'
 import {
+  paintFillsStore,
   surfaceTierLadder,
   type SurfaceResolution,
   pageBoxOf,
@@ -257,7 +258,7 @@ function readRuntimeFacts(part: SurfacePartPublication | null) {
     width,
     height,
     sourceEl: runtime?.element ?? null,
-    chromeRadii: part?.chrome?.radii,
+    chrome: part?.chrome,
   }
 }
 
@@ -357,7 +358,7 @@ export function SurfacePresenter({
     useMemo(() => () => store.part(partId), [store, partId]),
     useMemo(() => () => store.part(partId), [store, partId]),
   )
-  const { runtime, texture, width, height, sourceEl, chromeRadii } =
+  const { runtime, texture, width, height, sourceEl, chrome } =
     readRuntimeFacts(part)
   const presenterPart = useMemo<SurfacePartValue | null>(
     () =>
@@ -480,7 +481,7 @@ export function SurfacePresenter({
   // Surface's last pixels in the buffer, to be exposed later as a duplicate.
   useEffect(() => () => invalidate(), [invalidate])
 
-  const { radii: radiiRef, uniforms: radiusUniforms } = useSurfaceMeshRadius(radius, width, height, chromeRadii, materialRef)
+  const { radii: radiiRef, uniforms: radiusUniforms } = useSurfaceMeshRadius(radius, width, height, chrome, alpha, materialRef)
 
   // Installed unconditionally and reading refs, never swapped for
   // `undefined`: r3f assigns props onto the instance, and handing back
@@ -820,7 +821,7 @@ export function SurfacePresenter({
     if(!paint||!directMap){rasterAlignment.rememberPose(mesh);if(drawCamera===camera)stepRouteRef.current();return null}
     lodRef.current.aligned=false
     const release=rasterAlignment.prepare({mesh,camera:drawCamera,target,...drawViewport(gl,target),
-      sourceWidth:width,sourceHeight:height,textureWidth:paint.storeSize[0],textureHeight:paint.storeSize[1],
+      sourceWidth:width,sourceHeight:height,textureWidth:paint.boxStore[0],textureHeight:paint.boxStore[1],
       requestDensity(x,y){
         if(resolution!=='auto')return
         lodRef.current.aligned=true
@@ -868,9 +869,7 @@ export function SurfacePresenter({
       // frame and the page lets go in the post-draw callback below, so the
       // two happen inside one draw — and a value captured at render would
       // be one commit stale exactly where the protocol is decided.
-      const paint=runtime?.currentPaint()
-      const density=runtime?.source.rasterScale()??[0,0]
-      const rasterReady=!!paint&&Math.abs(paint.storeSize[0]-Math.round(paint.paintedSize[0]*density[0]))<=1&&Math.abs(paint.storeSize[1]-Math.round(paint.paintedSize[1]*density[1]))<=1
+      const rasterReady=!!runtime&&paintFillsStore(runtime.currentPaint(),runtime.source.rasterScale(),runtime.source.canvas)
       rasterReadyRef.current=rasterReady
       const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady)
       // Borrow color, depth, and stencil together so a warm-up never writes
@@ -947,7 +946,7 @@ export function SurfacePresenter({
     }
   }, [runtime, store, presenterKey, presenterHost, anchors, presentation, additionalParts, partId])
 
-  const defaultMaterial = useDefaultSurfaceMaterial(radiusUniforms, texture, alpha)
+  const defaultMaterial = useDefaultSurfaceMaterial(radiusUniforms, texture, alpha, !geometry)
 
   const uvOf = (e: ThreeEvent<PointerEvent>) => {
     if (!e.uv) return null

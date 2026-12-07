@@ -91,8 +91,9 @@ function cardMarkup(): string {
  * The browser paints two things the clone does not own — a form field's
  * `::after` and its `::placeholder` — and two more it cannot reach at all:
  * a face declared on another origin, and an image's bytes. The fifth is the
- * root's own inset outline and inset shadow, which snapDOM strips with the
- * root's outer shadows. HTML-in-canvas draws the live DOM and inherits all five. snapDOM
+ * root's own inset outline and inset shadow, which snapDOM strips from the
+ * element it is given, so they survive only inside the parking frame
+ * (decisions.md #97). HTML-in-canvas draws the live DOM and inherits all five. snapDOM
  * rasterizes a detached clone through an SVG image, which reaches none of
  * them, so each one is its own code and its own way to drift. All five are
  * drawn at sizes a glyph-level difference cannot hide in.

@@ -101,16 +101,14 @@ describe.each(HARNESSES)('every capture engine — %s', (_name, make) => {
     const source = createDomTextureSource(node, 40, 20)
     await harness.deliver(source)
     expect(source.element).toBe(node)
-    expect(node.parentElement).toBe(source.host)
+    expect(source.host.contains(node)).toBe(true)
     expect(source.element.firstElementChild).toBe(field)
     expect(field.value).toBe('retained input')
     expect(() => createDomTextureSource(node, 40, 20)).toThrow(/unparented/)
-    expect(node.parentElement).toBe(source.host)
-
+    expect(source.host.contains(node)).toBe(true)
     source.dispose()
     expect(node.parentElement).toBeNull()
     expect(source.host.isConnected).toBe(false)
-
     // The same node re-adopted: a StrictMode remount does exactly this, and
     // a source that kept its parent pointer would be refused for a parent it
     // installed itself.

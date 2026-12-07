@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #97, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #98, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -111,10 +111,11 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="87"></a>[#87](decisions/surface.md#87) | A SurfaceCanvas draws only when something asks for a frame |
 | <a id="88"></a>[#88](decisions/surface.md#88) | Ambient motion rests after a pause without input |
 | <a id="89"></a>[#89](decisions/fidelity.md#89) | The page paints a held Surface's text the way its copy does |
-| <a id="90"></a>[#90](decisions/chrome.md#90) | A Surface root paints only inside its border box |
+| <a id="90"></a>[#90](decisions/chrome.md#90) | A Surface root paints only inside its border box where no material draws the pad |
 | <a id="91"></a>[#91](decisions/fidelity.md#91) | A snapDOM copy draws no selection highlight |
 | <a id="92"></a>[#92](decisions/fidelity.md#92) | gate:handoff-fidelity accepts one shade on a rounded edge's antialiasing |
 | <a id="93"></a>[#93](decisions/fidelity.md#93) | gate:handoff-fidelity accepts one shade on content Chrome moves into a focused field's caret layer |
 | <a id="94"></a>[#94](decisions/handoff.md#94) | gate:gpu-flight-handoff measures at an emulated device scale until its recorder keeps every frame |
 | <a id="95"></a>[#95](decisions/sampled-surfaces.md#95) | A Surface lends its capture through `textureRef` and can draw nothing in the scene |
 | <a id="96"></a>[#96](decisions/fidelity.md#96) | A lifting copy that HTML-in-canvas draws shows the selection as Chrome paints it |
+| <a id="97"></a>[#97](decisions/chrome.md#97) | Surface.Mesh pads its capture for the root's outer chrome |

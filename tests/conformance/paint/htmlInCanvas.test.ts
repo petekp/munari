@@ -295,6 +295,7 @@ describe('paintedSize — the box the last COMPLETED paint actually holds', () =
       frame: { sourceId: s.sourceId, generation: 1 },
       paintedSize: [360, 460],
       storeSize: [540, 690],
+      boxStore: [540, 690],
       // Zero on this engine by construction: the compositor rasterizes inside
       // the frame that asked, so nothing can change while it does.
       changesDuringPaint: 0,
@@ -385,19 +386,20 @@ describe('paintedSize — the box the last COMPLETED paint actually holds', () =
 })
 
 describe('the native adopted source', () => {
-  it.each([null, 'authored'])('restores the root drawable attribute (%s) through disposal and reuse', (original) => {
+  it.each([null, 'authored'])('takes the root drawable attribute (%s) off while it captures, and restores it', (original) => {
     const node = document.createElement('div')
     if (original !== null) node.setAttribute('drawable', original)
     const first = createDomTextureSource(node, 100, 100)
     let second: DomTextureSource | null = null
     try {
-      expect(node.hasAttribute('drawable')).toBe(true)
+      expect(node.hasAttribute('drawable')).toBe(false)
+      expect(node.parentElement?.hasAttribute('drawable')).toBe(true)
       first.dispose()
       expect(node.getAttribute('drawable')).toBe(original)
       second = createDomTextureSource(node, 100, 100)
       first.dispose()
-      expect(node.parentNode).toBe(second.canvas)
-      expect(node.hasAttribute('drawable')).toBe(true)
+      expect(node.parentElement?.parentNode).toBe(second.canvas)
+      expect(node.hasAttribute('drawable')).toBe(false)
       second.dispose()
       expect(node.parentNode).toBeNull()
       expect(node.getAttribute('drawable')).toBe(original)
@@ -407,7 +409,7 @@ describe('the native adopted source', () => {
     }
   })
 
-  it('the ADOPTED NODE is the element drawn, through the ordinary paint path', () => {
+  it('draws the frame holding the ADOPTED NODE, through the ordinary paint path', () => {
     const drawn: unknown[] = []
     const restore = stubGetContext({
       setTransform: () => {},
@@ -418,13 +420,14 @@ describe('the native adopted source', () => {
       const node = document.createElement('div')
       const s = createDomTextureSource(node, 360, 460)
       // Nothing about the door is a second paint path: same onpaint, same
-      // counter, and the element handed to the platform is the consumer's own
-      // object — not a copy of it, which would rasterize a subtree they can
-      // no longer reach to update.
+      // counter, and the frame handed to the platform holds the consumer's
+      // own object — not a copy of it, which would rasterize a subtree they
+      // can no longer reach to update.
       expect(s.paintCount()).toBe(0)
       firePaint(s)
       expect(s.paintCount()).toBe(1)
-      expect(drawn).toEqual([node])
+      expect(drawn).toEqual([node.parentElement])
+      expect(node.parentElement?.parentNode).toBe(s.canvas)
       s.dispose()
     } finally {
       restore()
