@@ -46,6 +46,7 @@
     "gate:genie-restore-flash": "node instruments/genie-drain/restore-flash.mjs",
     "gate:genie-pose-flash": "node instruments/genie-drain/pose-flash.mjs",
     "gate:capture-engines": "node instruments/capture-engines/run.mjs",
+    "gate:input-regions": "REGION_STORAGE=gpu node instruments/input-regions/run.mjs && REGION_STORAGE=cpu node instruments/input-regions/run.mjs",
     "gate:idle-zero": "node instruments/idle-zero/run.mjs",
     "probe:idle-render": "node instruments/idle-render/run.mjs",
     "probe:page-layer-cost": "node instruments/page-layer-cost/run.mjs",
