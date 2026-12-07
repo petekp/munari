@@ -218,6 +218,30 @@ const pressing = (selector, text) => async (page, timeout) => {
   await waitQuiet(page, before, timeout)
 }
 
+// A slider hands off when its value crosses a threshold, not on one press: the
+// arrow key repeats until the hold changes, then stops, so the frames judged
+// are the ones a user pressing that key would see.
+const SLIDER_STEP_FRAMES = 2
+const SLIDER_MAX_STEPS = 80
+
+// Focusing a control below the fold scrolls the page. The scroll settles
+// before the first press, so the frame before a handoff already shows it.
+async function focusInView(page, selector) {
+  await page.$eval(selector, (element) => element.scrollIntoView({ block: 'center' }))
+  await page.focus(selector)
+  await settleFrames(page, HOVER_FRAMES)
+}
+
+const sliding = (selector, key) => async (page, timeout) => {
+  const before = await holdChanges(page)
+  await page.focus(selector)
+  for (let step = 0; step < SLIDER_MAX_STEPS && (await holdChanges(page)) === before; step++) {
+    await page.keyboard.press(key)
+    await settleFrames(page, SLIDER_STEP_FRAMES)
+  }
+  await waitQuiet(page, before, timeout)
+}
+
 const toggle = (name, selector, toScene, toPage, more = {}) => ({
   name,
   control: { selector, text: more.startsInScene ? toPage : toScene },
@@ -227,6 +251,9 @@ const toggle = (name, selector, toScene, toPage, more = {}) => ({
 })
 
 const labScenes = [
+  // The site's home page. Its seam hands the form to the scene when it comes
+  // within reach of the form's right edge, while the form is still flat.
+  { scene: 'home', entry: 'gpu', inScene: true, exclude: ['.home-seam-handle'], ready: '.home-seam-handle', steps: [{ name: 'seam', startsInScene: true, prepare: (page) => focusInView(page, '.home-seam-handle'), toPage: sliding('.home-seam-handle', 'ArrowRight'), toScene: sliding('.home-seam-handle', 'ArrowLeft') }] },
   { scene: 'gpu-studio', entry: 'gpu', inScene: true, motion: true, steps: [toggle('flight', '[data-testid=flight-toggle]', 'Lift card', 'Land card', { startsInScene: true })] },
   { scene: 'controls', entry: 'root', motion: true, ready: '.controls-mode button', steps: [toggle('toggle', '.controls-mode button', 'Show in 3D', 'Return to page')] },
   { scene: 'postcard', entry: 'root', motion: true, ready: '.postcard-btn', steps: [toggle('lift', '.postcard-btn', 'Lift the postcard', 'Return to page')] },
