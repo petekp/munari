@@ -5,9 +5,9 @@ import {createRoot} from 'react-dom/client'
 import {useEffect,useMemo,useState} from 'react'
 import {useThree} from '@react-three/fiber'
 import {MeshBasicNodeMaterial} from 'three/webgpu'
-import {Discard,Fn,diffuseColor,vec4} from 'three/tsl'
+import {Discard,Fn,diffuseColor,float} from 'three/tsl'
 import {gpuErrors,snapshotCanvas} from '../canvasPixels'
-import {SceneSurface,SurfaceCanvas,encodedOutput,useSurfaceHandle,useSurfaceNodes,useSurfaceStatus} from '@petepetrash/munari'
+import {SceneSurface,SurfaceCanvas,applyCornerMask,encodedOutput,useSurfaceHandle,useSurfaceNodes,useSurfaceStatus} from '@petepetrash/munari'
 import '@petepetrash/munari/style.css'
 
 const statuses:Record<string,string|null>={}
@@ -25,15 +25,15 @@ const cases=[{id:'white',rgb:'255,255,255',emissive:0},{id:'color',rgb:'100,150,
 // Half-density edge sources force interpolation between opaque and clear texels.
 // A 1:1 aligned source can make the same sample fully clear, testing no blend.
 // The default material's graph, for the one unlit mesh of a Surface whose
-// other meshes wear its finish (SurfaceMesh.tsx, defaultMaterial).
+// other meshes wear its finish (surfaceMeshMaterial.ts, useDefaultSurfaceMaterial).
 function Unlit() {
   const {map,radiusMask}=useSurfaceNodes()
   const material=useMemo(()=>{
     const created=new MeshBasicNodeMaterial({premultipliedAlpha:true})
-    const mask=radiusMask()
+    const covered=applyCornerMask(diffuseColor,radiusMask())
     created.colorNode=map
-    created.opacityNode=Fn(()=>{Discard(diffuseColor.a.mul(mask).lessThan(0.004));return mask})()
-    created.outputNode=encodedOutput(vec4(diffuseColor.rgb.mul(mask),diffuseColor.a))
+    created.opacityNode=Fn(()=>{Discard(covered.a.lessThan(0.004));return float(1)})()
+    created.outputNode=encodedOutput(covered)
     return created
   },[map,radiusMask])
   useEffect(()=>()=>material.dispose(),[material])
