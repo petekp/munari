@@ -107,7 +107,16 @@ function TintMaterial() {
 `surface.map` is the capture, and `applyCornerMask` applies the Surface's
 rounded corners as coverage: the lesser of the capture's alpha and
 `surface.radiusMask()`. It takes the sample before decoding, because coverage
-blends on encoded color. The tint halves red in linear light. `useSurfaceNodes()`
+blends on encoded color. The tint halves red in linear light.
+
+`surface.map.sample(uv)` reads the Surface's border box at uv 0..1. When the
+root paints an outline or an outer box-shadow, the capture also holds that ink
+in a pad around the box, and Munari draws the pad beside your material. The
+texture's `repeat` and `offset` select the box, so keep them: a node built as
+`texture(surface.map.value, uv)` skips them and stretches the whole padded
+store over the mesh.
+
+`useSurfaceNodes()`
 and `useSurfaceTexture()` work only inside the component passed as `material`.
 
 `material` also takes a material instance you own and dispose, such as

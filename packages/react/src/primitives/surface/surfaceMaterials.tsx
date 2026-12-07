@@ -53,6 +53,12 @@ export interface SurfaceNodes {
    * `decodeSurfaceColor` before mixing it with linear light. The node keeps
    * its identity when a resize replaces the texture, so a material built once
    * keeps sampling the current capture.
+   *
+   * `map.sample(uv)` reads the Surface's border box at uv 0..1. The store
+   * can hold a pad around the box for the root's outer chrome, and the
+   * texture's `repeat` and `offset` select the box inside it (decisions.md
+   * #97). A node built as `texture(map.value, uv)` skips that transform and
+   * samples the whole store.
    */
   readonly map: TextureNode
   /** The presenter's corner radii in source CSS px: tl, tr, br, bl. */

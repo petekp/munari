@@ -1,0 +1,78 @@
+// Surface pad material — the material that draws a padded capture's pad
+// beside a custom or finish material, which draws the box alone.
+//
+// The law: the pad mesh adds what the content left of the padded raster P.
+// The content draws C = applyCornerMask(P, mask) on the box's plane, so this
+// material draws X with alpha Xa = (Pa - Ca) / (1 - Ca) and color
+// P - C(1 - Xa). X over C over any background is P over it, so the pair
+// composites as the page does. C is zero where the box's plane covers no
+// pixel center, though the mask still covers half a pixel past the edge,
+// and there X is P. Inside the box, away from the corners, X is zero and the
+// fragment is discarded. The weight is exact only where the content is that
+// masked copy of P. A finish lights its body, so its corner band differs by
+// the lighting there.
+//
+// The fault it carries: the two meshes rasterize their shared edge
+// separately, so under motion a translucent apron seams there (dashed gaps,
+// shadow edges; outer-chrome spike round 8b). Accepted for custom and finish
+// materials (docs/outer-chrome-proposal.md).
+//
+// Ownership: surfaceSlotMaterial.tsx mounts the pad mesh, orders it after
+// the content and holds the first draw; this module builds its material.
+
+import * as THREE from 'three'
+import { MeshBasicNodeMaterial, type Node, type UniformNode } from 'three/webgpu'
+import { Discard, Fn, float, materialOpacity, positionLocal, step, texture as textureNode, uniform, uv, vec3, vec4 } from 'three/tsl'
+import { encodedOutput } from '../../lib/surfaceOutput'
+import { applyCornerMask, surfaceRadiusMask } from '../../lib/surfaceRadius'
+
+export interface PadMaterial {
+  readonly material: MeshBasicNodeMaterial
+  /** Sample `capture`, which a resize replaces, and span its store. */
+  show(capture: THREE.Texture): void
+}
+
+/**
+ * The pad's material for a capture whose box the presenter's `size` and
+ * `radii` describe. Its plane is the unit quad, scaled to the store.
+ */
+export function createPadMaterial(
+  capture: THREE.Texture,
+  size: UniformNode<'vec2', THREE.Vector2>,
+  radii: UniformNode<'vec4', THREE.Vector4>,
+): PadMaterial {
+  // Sampled at the mesh UV with no texture transform: this plane spans the
+  // whole store, where the content's samples select the box.
+  const map = textureNode(capture, uv())
+  const share = uniform(new THREE.Vector2(1, 1))
+  // Coplanar with the content: the offset keeps the corner band from
+  // depth-fighting a content material that writes depth.
+  const material = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    premultipliedAlpha: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  })
+  material.positionNode = vec3(positionLocal.xy.div(share), positionLocal.z)
+  // SAFETY: a texture sample is a vec4; three's types return a bare Node.
+  const raster = map.sample(uv()) as Node<'vec4'>
+  const box = uv().sub(0.5).div(share).add(0.5)
+  const onPlane = step(0, box.x).mul(step(box.x, 1)).mul(step(0, box.y)).mul(step(box.y, 1))
+  const content = applyCornerMask(raster, surfaceRadiusMask(box, size, radii)).mul(onPlane)
+  const alpha = raster.a.sub(content.a).div(float(1).sub(content.a).max(1e-4))
+  const pad = vec4(raster.rgb.sub(content.rgb.mul(alpha.oneMinus())).max(0), alpha)
+  material.opacityNode = Fn(() => {
+    Discard(pad.a.max(pad.r).max(pad.g).max(pad.b).lessThan(0.004))
+    return float(1)
+  })()
+  material.outputNode = encodedOutput(pad.mul(materialOpacity))
+  return {
+    material,
+    show(next) {
+      map.value = next
+      share.value = next.repeat
+    },
+  }
+}
