@@ -73,6 +73,7 @@ jobs:
       - run: npm run gate:dom-surface-demand
       - run: npm run gate:lifting-pointer
       - run: npm run gate:shaders
+      - run: npm run gate:input-regions
       # Launches its own Chrome with --disable-features=CanvasDrawElement.
       # It can share this job because each gate launches a fresh browser.
       # Last because it walks five scenes.
