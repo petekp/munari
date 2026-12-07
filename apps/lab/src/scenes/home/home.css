@@ -41,7 +41,50 @@
 
 .home-intro { padding-block: clamp(32px, 5vw, 64px) clamp(28px, 3.5vw, 44px); }
 .home-intro h1 { max-width: 14ch; margin: 0; font-size: clamp(40px, 6vw, 80px); font-weight: 600; font-stretch: 112%; line-height: 0.98; letter-spacing: -0.035em; }
-.home-intro p { max-width: 52ch; margin: clamp(20px, 2.5vw, 32px) 0 0; font-size: clamp(18px, 1.6vw, 21px); line-height: 1.45; }
+.home-intro-body { display: grid; gap: 32px; margin-top: clamp(20px, 2.5vw, 32px); }
+.home-intro-body > p { max-width: 52ch; margin: 0; font-size: clamp(18px, 1.6vw, 21px); line-height: 1.45; }
+@container (min-width: 1000px) {
+  .home-intro-body { grid-template-columns: minmax(0, 1fr) 560px; gap: 48px; align-items: start; }
+}
+
+/* ── seam ─────────────────────────────────────────────────── */
+
+.home-seam { margin: 0; }
+/* The grip and its labels sit above the form: over the form the canvas hears the pointer. */
+/* The curled side projects about 36 px past the form's box at rest; the padding keeps it off the caption. */
+.home-seam-stage { position: relative; display: grid; justify-items: center; padding-block: 56px 52px; touch-action: none; }
+.home-seam-form-box { position: relative; }
+
+/* The captured content root sizes itself and paints its own background. Fixed
+   line heights keep it a whole number of pixels tall (140 px). */
+.home-seam-form { box-sizing: border-box; width: 440px; padding: 22px 22px 18px; border: 1px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink); font-family: Archivo, system-ui, sans-serif; }
+.home-seam-form label { display: block; margin-bottom: 10px; font-size: 17px; line-height: 20px; font-weight: 600; }
+.home-seam-row { display: flex; gap: 8px; }
+.home-seam-row input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--ink); border-radius: 4px; background: var(--paper); color: var(--ink); font: inherit; font-size: 17px; }
+/* The lifting copy mirrors :focus-visible as [data-focus-visible]. */
+.home-seam-row input:focus-visible, .home-seam-row input[data-focus-visible] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.home-seam-row button { height: 40px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--ink); color: var(--paper); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.home-seam-row button:hover, .home-seam-row button[data-hover] { background: #333; }
+.home-seam-note { margin: 10px 0 0; color: var(--quiet); font-size: 14px; line-height: 18px; }
+
+/* The seam: a hairline down the stage, above the canvas. */
+/* Moved by transform, so following the seam is no layout shift. */
+.home-seam-handle { position: absolute; top: 0; bottom: 0; left: 0; z-index: 3; width: 24px; margin-left: -12px; cursor: ew-resize; touch-action: none; }
+.home-seam-handle::before { content: ''; position: absolute; inset-block: 0; left: 11.5px; width: 1px; background: var(--ink); }
+.home-page .home-seam-handle:focus-visible { outline: none; }
+.home-seam-handle:focus-visible .home-seam-grip { outline: 2px solid var(--ink); outline-offset: 3px; }
+.home-seam-grip { position: absolute; top: 22px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
+.home-seam-label { position: absolute; top: 24px; color: var(--quiet); font: 12px/1 Archivo, system-ui, sans-serif; white-space: nowrap; }
+.home-seam-label-page { right: 20px; }
+.home-seam-label-scene { left: 20px; }
+
+.home-seam-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; color: var(--quiet); font-size: 15px; }
+.home-seam-caption p { max-width: 46ch; margin: 0; }
+.home-seam-caption button { flex: none; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (max-width: 520px) {
+  .home-seam-form { width: 320px; }
+  .home-seam-caption { flex-direction: column; gap: 8px; }
+}
 
 /* ── stage ────────────────────────────────────────────────── */
 
