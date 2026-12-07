@@ -7,6 +7,7 @@ import { captureContext, captureMemoryChosen, listenForRepaintSignals } from '@m
 import { createInputSvgTemplate } from './snapdomInputSvg'
 import { prepareInputTextPainter, type InputTextPainter } from './snapdomInputText'
 import { createFullBackgroundCache } from './snapdomFullBackground'
+import { hasOnlyInsetShadows } from './snapdomInsetShadows'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
 
 interface SerializedStyle {
@@ -126,6 +127,11 @@ export function createInputRegionRasterizer(
       return
     }
     if (event.type === 'scroll' && event.target === field && pendingInput?.field === field) return
+    // snapDOM draws no caret and no selection, so a caret or selection moving
+    // changes nothing this cache holds; a scroll it causes arrives as its own
+    // event. Invalidating here followed each typing capture with a full capture
+    // of the root, 25 times the field's area (Chrome 159, 2026-12-07).
+    if (event.type === 'selectionchange') return
     invalidated()
   }, listeners.signal)
   document.fonts.addEventListener('loading', invalidated, { signal: listeners.signal })
@@ -236,21 +242,6 @@ export function createInputRegionRasterizer(
     Number.isInteger(sx) && Number.isInteger(sy) && sx > 0 && sy > 0
       && Number.isInteger(box.x + scrollX) && Number.isInteger(box.y + scrollY)
       && box.width === root.offsetWidth && box.height === root.offsetHeight
-  const hasOnlyInsetShadows = (shadow: string) => {
-    if (shadow === 'none') return true
-    let depth = 0
-    let start = 0
-    for (let index = 0; index < shadow.length; index++) {
-      const character = shadow[index]
-      if (character === '(') depth++
-      else if (character === ')') depth--
-      else if (character === ',' && depth === 0) {
-        if (!/\binset\b/.test(shadow.slice(start, index))) return false
-        start = index + 1
-      }
-    }
-    return depth === 0 && /\binset\b/.test(shadow.slice(start))
-  }
   const clipFitsRoot = (clip: NonNullable<CaptureRegionOptions['clip']>, box: DOMRect) =>
     clip.x >= box.x + scrollX && clip.y >= box.y + scrollY
       && clip.x + clip.width <= box.right + scrollX && clip.y + clip.height <= box.bottom + scrollY
