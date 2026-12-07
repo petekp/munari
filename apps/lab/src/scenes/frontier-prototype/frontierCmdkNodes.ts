@@ -31,7 +31,6 @@ import {
   pow,
   refract,
   sRGBTransferEOTF,
-  sRGBTransferOETF,
   smoothstep,
   sqrt,
   uniform,
@@ -339,14 +338,13 @@ export function createCmdkMaterial(
       .mul(float(1).add(pipedBand.mul(u.edgeLight).mul(float(0.35).add(fres))))
       .add(vec3(1.0, 0.995, 0.98).mul(specPrimary.add(specCounter).add(topRimGleam)))
 
-    // `surface.map` stores browser-premultiplied sRGB (`srgb = C_srgb * a`), so decoding the sample
-    // yields `EOTF(C_srgb * a)` instead of `EOTF(C_srgb) * a` (`surfaceOutput.ts`).
-    // Unpremultiply in sRGB before `EOTF` so translucent white capsules stay radiant white!
-    const fg = decodeSurfaceColor(surface.map.sample(st))
-    // SAFETY: Three declares `sRGBTransferOETF` layout as vec3 -> vec3; published types leave return untyped.
-    const fgSrgbPremul = sRGBTransferOETF(fg.rgb) as Node<'vec3'>
+    // `surface.map` stores browser-premultiplied sRGB (`C_srgb * a`), and decoding that sample
+    // yields `EOTF(C_srgb * a)`, not `EOTF(C_srgb) * a` (`surfaceOutput.ts`). Unpremultiply in
+    // sRGB before `EOTF` so translucent white capsules stay white.
+    // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
+    const fg = surface.map.sample(st) as Node<'vec4'>
     // SAFETY: Three declares `sRGBTransferEOTF` layout as vec3 -> vec3; published types leave return untyped.
-    const fgStraightLin = sRGBTransferEOTF(fgSrgbPremul.div(max(fg.a, float(1e-5)))) as Node<'vec3'>
+    const fgStraightLin = sRGBTransferEOTF(fg.rgb.div(max(fg.a, float(1e-5)))) as Node<'vec3'>
     const fgLinearPremul = fgStraightLin.mul(fg.a)
     const compositeRgb = clamp(fgLinearPremul.add(housingRgb.mul(float(1).sub(fg.a))), vec3(0), vec3(1))
     return premultipliedOutput(vec4(compositeRgb.mul(cov), cov))

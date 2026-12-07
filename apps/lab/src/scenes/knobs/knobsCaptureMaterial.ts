@@ -16,16 +16,13 @@ import { decodeSurfaceColor } from '@petepetrash/munari'
 export function useSharedCaptureMaterial(texture: THREE.Texture | null | undefined) {
   const material = useMemo(() => new MeshBasicNodeMaterial(), [])
   const map = useMemo(() => textureNode(), [])
+  const colorNode = useMemo(() => vec4(materialColor, 1).mul(decodeSurfaceColor(map)), [map])
   useEffect(() => () => material.dispose(), [material])
   useLayoutEffect(() => {
     const had = material.colorNode !== null
-    if (texture) {
-      map.value = texture
-      material.colorNode = vec4(materialColor, 1).mul(decodeSurfaceColor(map))
-    } else {
-      material.colorNode = null
-    }
+    if (texture) map.value = texture
+    material.colorNode = texture ? colorNode : null
     if (had !== (material.colorNode !== null)) material.needsUpdate = true
-  }, [material, map, texture])
+  }, [material, map, colorNode, texture])
   return material
 }

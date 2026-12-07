@@ -106,7 +106,7 @@ function paintWord(span: HTMLSpanElement) {
 
 function makeWordMesh(canvas: HTMLCanvasElement, width: number, height: number): WordMesh {
   const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
+  texture.colorSpace = THREE.NoColorSpace
   // Premultiplied alpha, library-wide (decisions.md #5): the canvas paints
   // straight alpha, this flag multiplies it into rgb on upload, and the
   // word material blends on that same assumption (gravityNodes.ts).

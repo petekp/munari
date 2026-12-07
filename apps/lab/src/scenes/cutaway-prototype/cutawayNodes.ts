@@ -61,7 +61,7 @@ import {
 
 function blankTexture(): THREE.DataTexture {
   const tex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat)
-  tex.colorSpace = THREE.SRGBColorSpace
+  tex.colorSpace = THREE.NoColorSpace
   tex.needsUpdate = true
   return tex
 }

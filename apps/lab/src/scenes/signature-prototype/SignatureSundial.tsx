@@ -127,7 +127,7 @@ const COLOR_GOLDEN = new THREE.Color('#ffe1aa')
 function createTransparentPlaceholder(): THREE.DataTexture {
   const data = new Uint8Array([0, 0, 0, 0])
   const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat)
-  tex.colorSpace = THREE.SRGBColorSpace
+  tex.colorSpace = THREE.NoColorSpace
   tex.needsUpdate = true
   return tex
 }

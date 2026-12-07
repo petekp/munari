@@ -5,10 +5,10 @@ import { passMaterial } from '@petepetrash/munari/advanced'
 import {
   DataTexture,
   Mesh,
+  NoColorSpace,
   OrthographicCamera,
   PlaneGeometry,
   Scene,
-  SRGBColorSpace,
   type RenderTarget,
   type Texture,
 } from 'three'
@@ -18,7 +18,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 export function createCaptureCopy() {
   const placeholder = new DataTexture(new Uint8Array(4), 1, 1)
   placeholder.needsUpdate = true
-  placeholder.colorSpace = SRGBColorSpace
+  placeholder.colorSpace = NoColorSpace
   const map = texture(placeholder)
   const material = passMaterial()
   material.outputNode = decodeSurfaceColor(map)
