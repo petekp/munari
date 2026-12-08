@@ -26,6 +26,7 @@ import { createPortal } from 'react-dom'
 import {
   captureEngine,
   guardPointerCapture,
+  warnOutlineOutside,
   type SurfaceChrome,
   type SurfacePartId,
 } from '@munari/core'
@@ -34,7 +35,7 @@ import { useLatest } from '../useLatest'
 import { applyScrollOffsets, readScrollOffsets, type ScrollOffsets } from '../retainedMove'
 import { transferSurfaceFocus } from './surfaceFocus'
 import { SurfaceFinishContext, useHeldFinish } from './surfaceFinish'
-import { partDrawsPad, subscribePadDrawers } from './surfacePadDraw'
+import { partDrawsPad, partPresented, subscribePadDrawers } from './surfacePadDraw'
 import { trackParkedPointer } from './surfacePointerOwnership'
 import {
   SurfaceHandleContext,
@@ -179,6 +180,7 @@ export function SurfaceSourceHost({
     if (!captureRoot || !store.getState().supported) return
     let created: SurfaceSourceRuntime
     const followsLive = captureEngine().honorsSurfaceLive
+    const chromeElement = () => chromeElementRef.current?.() ?? surfaceChromeElement(captureRoot, adopt !== undefined)
     try {
       created = createSurfaceSourceRuntime({
         label: root.name,
@@ -192,8 +194,14 @@ export function SurfaceSourceHost({
           setMeasuredChrome({ runtime: created, chrome })
           onChromeRef.current?.(chrome)
         },
-        chromeElement: () => chromeElementRef.current?.() ?? surfaceChromeElement(captureRoot, adopt !== undefined),
-        drawsPad: (chrome) => partDrawsPad(store, idRef.current, chrome),
+        chromeElement,
+        drawsPad: (chrome) => {
+          const drawn = partDrawsPad(store, idRef.current, chrome)
+          if (process.env.NODE_ENV !== 'production' && !drawn && partPresented(store, idRef.current)) {
+            warnOutlineOutside(chromeElement())
+          }
+          return drawn
+        },
       })
     } catch (error) {
       // A browser without the trial is a first-class answer, not a crash:

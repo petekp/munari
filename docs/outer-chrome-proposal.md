@@ -6,9 +6,11 @@ which this proposal argued against. A custom material and a finish draw it
 through a second mesh, as Option B's chrome pass. That mesh is imported
 statically, because `import()` saved 43 B gzip (decision #97). `/gpu`'s
 default material grows its plane's apron over the pad, and `deform` bends
-that apron with the card (decision #97). The rest is unbuilt.
+that apron with the card. A `/gpu` custom material or finish draws the box,
+and a second draw lays the pad under it through the material's own vertex
+stage (decision #97). The rest is unbuilt.
 [Decision #90](decisions/chrome.md#90) is the interim rule for the paths
-that still draw the box. Nothing here is measured unless it says so.
+that still draw the box, and its development warning fires only there. Nothing here is measured unless it says so.
 
 ## The problem
 

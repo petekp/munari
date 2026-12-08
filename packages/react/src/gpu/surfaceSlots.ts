@@ -1,6 +1,6 @@
 // Ready Surface slots — updates after the lazy renderer has attached.
 
-import { chromeEquals, crossingDraws, crossingRequest, EMPTY_CHROME, measureSurfaceChrome, type CrossingState, type SurfaceChrome } from '@munari/core'
+import { chromeEquals, crossingDraws, crossingRequest, EMPTY_CHROME, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuHost, HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
@@ -87,9 +87,17 @@ export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceCh
   const padDraw = syncPadDraw(surface, drawsUnder && outset > 0)
   const drawn = unlit || (material !== undefined && padDraw?.drawsUnder(material) !== false)
   const pad = drawn ? outset : 0
+  warnOutlineUndrawn(surface, pad)
   source.setPad(pad)
   updateSurfaceGeometry(surface)
   syncShadowApart(surface, measured, pad)
+}
+
+function warnOutlineUndrawn<T>(surface: SurfaceRuntime<T>, pad: number): void {
+  if (process.env.NODE_ENV === 'production' || pad > 0) return
+  const { props, source, gpu } = surface
+  const drawn = gpu.materialSlot?.material !== undefined && props.drawInScene && !props.lendsTexture
+  if (source && drawn) warnOutlineOutside(props.liveRoot ?? source.element)
 }
 
 function cutsCorners(chrome: SurfaceChrome): boolean {

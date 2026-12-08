@@ -2,7 +2,7 @@
 // Source disposal clears the frame before any consumer can reuse its texture.
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useThree } from '@react-three/fiber'
-import { captureAvailable, type DomPaintReceipt } from '@munari/core'
+import { captureAvailable, warnOutlineOutside, type DomPaintReceipt } from '@munari/core'
 import type { Texture } from 'three'
 import { createSurfaceSourceRuntime, type SurfaceSize, type SurfaceResolution, type SurfaceSourceRuntime } from './surface/surfaceSourceRuntime'
 import { validateSurfaceSize } from './surface/surfaceSize'
@@ -169,6 +169,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
     report(cause instanceof Error ? cause : new Error(String(cause)))
     return connection
   }
+  if (process.env.NODE_ENV !== 'production') warnOutlineOutside(element)
   source.source.canvas.dataset.apiCapture = ''
   element.inert = true
   element.setAttribute('aria-hidden', 'true')

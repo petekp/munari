@@ -5,7 +5,7 @@
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
-import { applyCornerMask, surfaceCornerMask, surfaceLayout } from '@petepetrash/munari-cli/author'
+import { applyCornerMask, surfaceCornerMask, surfaceLayout, surfaceTextureUv } from '@petepetrash/munari-cli/author'
 
 export const RefractionUniformsSchema = d.struct({
   // [relief, transmission, zoom, rounding]
@@ -72,7 +72,7 @@ const sampleOutgoing = tgpu.fn([d.vec2f], d.vec4f)((uv) => {
   return std.textureSampleLevel(
     surfaceLayout.$.tex,
     surfaceLayout.$.samp,
-    d.vec2f(std.clamp(uv.x, d.f32(0.0), d.f32(1.0)), 1.0 - std.clamp(uv.y, d.f32(0.0), d.f32(1.0))),
+    surfaceTextureUv(std.clamp(uv, d.vec2f(0.0), d.vec2f(1.0))),
     d.f32(0.0),
   )
 })

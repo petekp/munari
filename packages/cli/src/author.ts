@@ -88,15 +88,20 @@ export const srgbEotf = tgpu.fn([d.vec3f], d.vec3f)((c) => {
 })
 
 /**
- * Sample the DOM capture texture at surface UV `(0..1, 0..1)` with WebGPU Y-flip. A paint that
- * lags a resize shows at its own size, through the frame's `_r1.zw`, and the box sits inside the
- * pad at `paintOrigin.xy`.
+ * Where surface UV `(0..1, 0..1)` lies in the DOM capture texture, with WebGPU Y-flip. A paint
+ * that lags a resize shows at its own size, through the frame's `_r1.zw`, and the box sits inside
+ * the pad at `paintOrigin.xy`. Every read of `tex` goes through it.
  */
-export const sampleSurface = tgpu.fn([d.vec2f], d.vec4f)((uv) => {
+export const surfaceTextureUv = tgpu.fn([d.vec2f], d.vec2f)((uv) => {
   'use gpu'
   const frame = surfaceLayout.$.frame
-  const at = frame.paintOrigin.xy.add(d.vec2f(uv.x, 1.0 - uv.y).mul(frame._r1.zw))
-  const c = std.textureSample(surfaceLayout.$.tex, surfaceLayout.$.samp, at)
+  return frame.paintOrigin.xy.add(d.vec2f(uv.x, 1.0 - uv.y).mul(frame._r1.zw))
+})
+
+/** Sample the DOM capture texture at surface UV `(0..1, 0..1)`; transparent outside the box. */
+export const sampleSurface = tgpu.fn([d.vec2f], d.vec4f)((uv) => {
+  'use gpu'
+  const c = std.textureSample(surfaceLayout.$.tex, surfaceLayout.$.samp, surfaceTextureUv(uv))
   const inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0
   return std.select(d.vec4f(0.0), c, inside)
 })

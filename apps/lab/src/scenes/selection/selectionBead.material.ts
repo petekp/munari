@@ -11,6 +11,7 @@ import {
   srgbEotf,
   srgbOetf,
   surfaceLayout,
+  surfaceTextureUv,
 } from '@petepetrash/munari-cli/author'
 
 const SelectionUniformsSchema = d.struct({
@@ -152,11 +153,11 @@ const lightDirAt = tgpu.fn([d.vec2f], d.vec3f)((p) => {
 
 const sampleLinearAtPx = tgpu.fn([d.vec2f, d.vec2f], d.vec4f)((px, size) => {
   'use gpu'
-  const texUv = d.vec2f(
+  const uv = d.vec2f(
     std.clamp(px.x / std.max(size.x, 1.0), 0.0, 1.0),
-    std.clamp(px.y / std.max(size.y, 1.0), 0.0, 1.0),
+    1.0 - std.clamp(px.y / std.max(size.y, 1.0), 0.0, 1.0),
   )
-  const pm = std.textureSampleLevel(surfaceLayout.$.tex, surfaceLayout.$.samp, texUv, 0.0)
+  const pm = std.textureSampleLevel(surfaceLayout.$.tex, surfaceLayout.$.samp, surfaceTextureUv(uv), 0.0)
   const straight = std.select(d.vec3f(0.0), pm.rgb.div(std.max(pm.a, 1e-4)), pm.a > 0.002)
   return d.vec4f(srgbEotf(straight), pm.a)
 })

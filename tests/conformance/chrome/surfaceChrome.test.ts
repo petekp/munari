@@ -16,6 +16,7 @@ import {
   parseBoxShadow,
   resolveRadii,
   surfaceRadiusSd,
+  warnOutlineOutside,
 } from '@munari/core'
 
 describe('parseBoxShadow', () => {
@@ -215,7 +216,7 @@ describe('measureSurfaceChrome', () => {
     root.remove()
   })
 
-  it('warns once when the root outline paints outside its box, and not for an inset one', () => {
+  it('measures an outline outside the box without warning, and warns once when asked, not for an inset one', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const outlined = (offset: string) => {
       const element = document.createElement('div')
@@ -228,9 +229,12 @@ describe('measureSurfaceChrome', () => {
     const inset = outlined('-1px')
     document.body.append(outset, inset)
     expect(measureSurfaceChrome(inset).outset).toBe(0)
-    expect(warn).not.toHaveBeenCalled()
     expect(measureSurfaceChrome(outset)).toMatchObject({ outset: 1, outlines: [{ width: 1, offset: 0, style: 'solid', radii: [0, 0, 0, 0] }] })
-    measureSurfaceChrome(outset)
+    expect(warn).not.toHaveBeenCalled()
+    warnOutlineOutside(inset)
+    expect(warn).not.toHaveBeenCalled()
+    warnOutlineOutside(outset)
+    warnOutlineOutside(outset)
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[1]).toBe(outset)
     const unset = outlined('')
@@ -256,10 +260,10 @@ describe('measureSurfaceChrome', () => {
       return { root, content }
     }
     const smaller = wrapped(340)
-    measureSurfaceChrome(smaller.root)
+    warnOutlineOutside(smaller.root)
     expect(warn).not.toHaveBeenCalled()
     const filling = wrapped(760)
-    measureSurfaceChrome(filling.root)
+    warnOutlineOutside(filling.root)
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[1]).toBe(filling.content)
     warn.mockRestore()

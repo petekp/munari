@@ -268,7 +268,6 @@ const cssPx = (value: string) => Number.parseFloat(value) || 0
  * the Gaussian the CSS spec names (half the radius).
  */
 export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
-  if (process.env.NODE_ENV !== 'production') for (const el of sameSizeChain(root)) warnOutlineOutside(el)
   let radii: [number, number, number, number] | null = null
   let shadow: SurfaceShadowLayer[] | null = null
   const outlines: SurfaceOutline[] = []
@@ -334,26 +333,31 @@ function* sameSizeChain(root: HTMLElement): Generator<HTMLElement> {
 }
 
 // An outline outside the border box of an element that fills the Surface is
-// cut from the capture (platform.md #9) and drawn by no material, so the page
+// cut from the capture (platform.md #9). Where a path draws no pad, the page
 // shows a ring the scene does not (decisions.md #90). The candidates figure's
 // 1px outline failed the dissolve landing in gate:handoff-fidelity until it
 // was inset (2026-12-05). The /gpu Surface measures its wrapper, so the
 // content's outline sits one element down the chain the radii walk follows.
-// Only the literal `process.env.NODE_ENV` guard above lets a production
-// bundle drop this check, so it adds no bytes there.
 const outlineWarned = new WeakSet<HTMLElement>()
 
-function warnOutlineOutside(el: HTMLElement): void {
-  if (outlineWarned.has(el)) return
-  const style = getComputedStyle(el)
-  if (style.outlineStyle === 'none') return
-  const outside = cssPx(style.outlineWidth) + cssPx(style.outlineOffset)
-  if (!(outside > 0)) return
-  outlineWarned.add(el)
-  console.warn(
-    `[munari] An element that fills a Surface paints its outline ${outside}px outside its border box, where /gpu and an opaque or corner-cutting Surface.Mesh do not draw it. Inset it with outline-offset: -${style.outlineWidth}. See docs/authoring.md and decisions.md #90.`,
-    el,
-  )
+/**
+ * Warns once per element when an element that fills `root` paints its outline outside its
+ * border box. Call it where a Surface draws no pad, behind a literal
+ * `process.env.NODE_ENV !== 'production'` check so a production bundle drops it.
+ */
+export function warnOutlineOutside(root: HTMLElement): void {
+  for (const el of sameSizeChain(root)) {
+    if (outlineWarned.has(el)) continue
+    const style = getComputedStyle(el)
+    if (style.outlineStyle === 'none') continue
+    const outside = cssPx(style.outlineWidth) + cssPx(style.outlineOffset)
+    if (!(outside > 0)) continue
+    outlineWarned.add(el)
+    console.warn(
+      `[munari] An element that fills a Surface paints its outline ${outside}px outside its border box, where this Surface draws no pad. Inset it with outline-offset: -${style.outlineWidth}. See docs/authoring.md and decisions.md #90.`,
+      el,
+    )
+  }
 }
 
 /** Value equality on radii, shadow layers and outlines — the "did anything change" gate a paintCount-keyed re-measure needs to drop a no-op update. */

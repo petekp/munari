@@ -74,6 +74,12 @@ export function padDrawnUnder(drawer: SurfacePadDrawer, chrome: SurfaceChrome | 
   return chrome != null && chrome.outset > 0 && drawsPad(drawer, chrome)
 }
 
+/** Has any presenter of this part declared how it draws? */
+export function partPresented(store: SurfaceStore, part: SurfacePartId): boolean {
+  for (const entry of declared) if (entry.store === store && entry.part === part) return true
+  return false
+}
+
 export function partDrawsPad(store: SurfaceStore, part: SurfacePartId, chrome: SurfaceChrome): boolean {
   for (const entry of declared) if (entry.store === store && entry.part === part && drawsPad(entry.drawer, chrome)) return true
   return false

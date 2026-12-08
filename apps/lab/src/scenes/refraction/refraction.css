@@ -148,7 +148,6 @@
   color: var(--ink);
   padding: 34px 38px 26px;
   outline: 1px solid var(--bench-lo);
-  outline-offset: -1px;
 }
 
 .refraction-eyebrow {

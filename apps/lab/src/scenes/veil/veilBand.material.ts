@@ -10,6 +10,7 @@ import {
   defineManifestMaterial,
   srgbOetf,
   surfaceLayout,
+  surfaceTextureUv,
 } from '@petepetrash/munari-cli/author'
 
 // Defaults mirror VEIL_DEFAULTS in apps/lab/src/scenes/veil/veilLaw.ts
@@ -84,9 +85,9 @@ const fragment = tgpu.fragmentFn({
     const w = std.exp(-rNorm * rNorm * 2.25)
     const tapUv = d.vec2f(
       std.clamp((px + offX) * invW, 0.0, 1.0),
-      std.clamp((cy + offY) * invH, 0.0, 1.0),
+      1.0 - std.clamp((cy + offY) * invH, 0.0, 1.0),
     )
-    const tap = std.textureSampleLevel(surfaceLayout.$.tex, surfaceLayout.$.samp, tapUv, mipLod)
+    const tap = std.textureSampleLevel(surfaceLayout.$.tex, surfaceLayout.$.samp, surfaceTextureUv(tapUv), mipLod)
     acc = acc.add(tap.mul(w))
     wSum += w
   }

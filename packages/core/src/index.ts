@@ -213,6 +213,7 @@ export {
   resolveRadii,
   surfaceRadiusSd,
   measureSurfaceChrome,
+  warnOutlineOutside,
   chromeEquals,
   EMPTY_CHROME,
   type SurfaceShadowLayer,

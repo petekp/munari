@@ -75,9 +75,9 @@ border box and nothing outside it
 the root then shows on the page and is missing in the scene, and every
 handoff shows the difference. These paths draw no pad:
 
-- A `/gpu` Surface whose material binds a video, one that lends its
-  texture (`textureRef`), or one whose rounded root has an element above it
-  that paints inside the box. Its `shadow` prop draws the root's outer
+- A `/gpu` Surface whose material binds a video or shares no vertex stage,
+  one that lends its texture (`textureRef`), or one whose rounded root has an
+  element above it that paints inside the box. Its `shadow` prop draws the root's outer
   shadow from the computed layers, and nothing draws the outline.
 - `useElementCapture`.
 - A Surface.Mesh with `alpha="opaque"`.
@@ -90,9 +90,8 @@ handoff shows the difference. These paths draw no pad:
 On these paths, keep the root's ink inside its box:
 
 - Inset a root outline: `outline: 1px solid …; outline-offset: -1px`. In
-  development the library warns once for each root whose outline paints
-  outside its box. It warns on a mesh that draws the pad too, because the
-  measurement cannot tell which renderer will draw the root.
+  development the library warns once for each element on these paths whose
+  outline paints outside its box.
 - Give the root no outer `box-shadow`, or on `/gpu` pass the `shadow`
   prop, which draws it. The library does not warn about one.
 
