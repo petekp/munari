@@ -9,8 +9,10 @@
 // of one is excepted only on a rounded edge's antialiasing ramp (#92) or on
 // content painted after a focused field (#93) or on an image a case names
 // that draws at a size other than its natural size (#100), a delta up to edgeLevels
-// only on a selected line's first and last device column (#98), and a delta up
-// to the levels `motion` holds on content a linear translation moves (#101). Interior
+// only on a selected line's first and last device column (#98), a delta up to
+// the levels `transformed` holds on rotated or scaled text a case names (#104),
+// and a delta up to the levels `motion` holds on content a linear translation
+// moves (#101). Interior
 // pixels, the failing pixels on none of these, are counted directly, because
 // the masks can overlap.
 //
@@ -31,6 +33,8 @@ export interface FrameInput {
   readonly caret: Uint8Array
   readonly edge: Uint8Array
   readonly scaled: Uint8Array
+  /** The most levels per channel accepted on each pixel of text a case names that draws rotated or scaled, 0 elsewhere. */
+  readonly transformed: Uint8Array
   /** The most levels per channel accepted on each pixel of moving content, 0 elsewhere. */
   readonly motion: Uint8Array
   /** The most levels per channel accepted on `edge`. */
@@ -45,6 +49,7 @@ export interface FrameTally {
   readonly caretExcepted: number
   readonly edgeExcepted: number
   readonly scaledExcepted: number
+  readonly transformedExcepted: number
   readonly motionExcepted: number
   /** Failing pixels on a corner ramp. */
   readonly onRamp: number
@@ -54,6 +59,8 @@ export interface FrameTally {
   readonly onEdge: number
   /** Failing pixels on a scaled image. */
   readonly onScaled: number
+  /** Failing pixels on rotated or scaled text. */
+  readonly onTransformed: number
   /** Failing pixels on moving content. */
   readonly onMotion: number
   /** Failing pixels on none of these. */
@@ -63,7 +70,7 @@ export interface FrameTally {
 }
 
 export function judgeFrame(input: FrameInput): FrameTally {
-  const { base, pixels, selected, unselected, landing, skip, ramp, caret, edge, scaled, motion, edgeLevels } = input
+  const { base, pixels, selected, unselected, landing, skip, ramp, caret, edge, scaled, transformed, motion, edgeLevels } = input
   const same = (a: ArrayLike<number>, b: ArrayLike<number>, i: number) =>
     a[i * 4] === b[i * 4] && a[i * 4 + 1] === b[i * 4 + 1] && a[i * 4 + 2] === b[i * 4 + 2]
   const deltaOf = (a: ArrayLike<number>, b: ArrayLike<number>, i: number) => {
@@ -81,15 +88,16 @@ export function judgeFrame(input: FrameInput): FrameTally {
     }
     return same(base, selected, i) && same(pixels, unselected, i) ? EXCEPTED : deltaOf(base, pixels, i)
   }
-  const exceptionOf = (delta: number, i: number): 'excepted' | 'rampExcepted' | 'caretExcepted' | 'scaledExcepted' | 'edgeExcepted' | 'motionExcepted' | null => {
+  const exceptionOf = (delta: number, i: number): 'excepted' | 'rampExcepted' | 'caretExcepted' | 'scaledExcepted' | 'edgeExcepted' | 'transformedExcepted' | 'motionExcepted' | null => {
     if (delta === EXCEPTED) return 'excepted'
     if (delta === 1 && ramp[i]) return 'rampExcepted'
     if (delta === 1 && caret[i]) return 'caretExcepted'
     if (delta === 1 && scaled[i]) return 'scaledExcepted'
     if (delta > 0 && delta <= edgeLevels && edge[i]) return 'edgeExcepted'
+    if (delta > 0 && delta <= (transformed[i] ?? 0)) return 'transformedExcepted'
     return delta > 0 && delta <= (motion[i] ?? 0) ? 'motionExcepted' : null
   }
-  const tally = { pixels: 0, maxDelta: 0, excepted: 0, rampExcepted: 0, caretExcepted: 0, edgeExcepted: 0, scaledExcepted: 0, motionExcepted: 0, onRamp: 0, afterField: 0, onEdge: 0, onScaled: 0, onMotion: 0, interior: 0, failing: new Uint8Array(skip.length) }
+  const tally = { pixels: 0, maxDelta: 0, excepted: 0, rampExcepted: 0, caretExcepted: 0, edgeExcepted: 0, scaledExcepted: 0, transformedExcepted: 0, motionExcepted: 0, onRamp: 0, afterField: 0, onEdge: 0, onScaled: 0, onTransformed: 0, onMotion: 0, interior: 0, failing: new Uint8Array(skip.length) }
   for (let i = 0; i < skip.length; i++) {
     if (skip[i]) continue
     const delta = highlightDelta(i)
@@ -103,8 +111,9 @@ export function judgeFrame(input: FrameInput): FrameTally {
       if (caret[i]) tally.afterField++
       if (edge[i]) tally.onEdge++
       if (scaled[i]) tally.onScaled++
+      if (transformed[i]) tally.onTransformed++
       if (motion[i]) tally.onMotion++
-      if (!ramp[i] && !caret[i] && !edge[i] && !scaled[i] && !motion[i]) tally.interior++
+      if (!ramp[i] && !caret[i] && !edge[i] && !scaled[i] && !transformed[i] && !motion[i]) tally.interior++
     }
   }
   return tally

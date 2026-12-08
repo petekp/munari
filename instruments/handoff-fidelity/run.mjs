@@ -58,7 +58,7 @@ import { planHandoffs } from './handoffPlan.ts'
 import { installHoldMarker } from './holdMarker.ts'
 import { installPageInk } from './pageInk.ts'
 import { platformRecorder } from './recorders.mjs'
-import { compareFrames } from './compareFrames.mjs'
+import { compareFrames, TRANSFORMED_TEXT_LEVELS } from './compareFrames.mjs'
 import { cornerRampMask } from './cornerRamp.ts'
 import { SELECTION_EDGE_LEVELS, selectionEdgeMask } from './selectionEdge.ts'
 import { judgeFrame } from './pixelJudge.ts'
@@ -78,6 +78,16 @@ const ATTEMPTS = 3
 // (paired-capture/sourcePatches.mjs, 2026-12-03).
 const WAIT_MS = process.platform === 'linux' ? 60_000 : 20_000
 const ENGINES = ['native', 'snapdom']
+// Each exception the report states: its pixel count, excepted and failing
+// tallies, what it covers, and its levels (motion's vary by speed).
+const EXCEPTIONS = [
+  ['rampPixels', 'rampExcepted', 'onRamp', 'corner ramp px', 1],
+  ['caretPixels', 'caretExcepted', 'afterField', 'px after the focused field', 1],
+  ['edgePixels', 'edgeExcepted', 'onEdge', 'selection edge px', SELECTION_EDGE_LEVELS],
+  ['scaledPixels', 'scaledExcepted', 'onScaled', 'scaled image px', 1],
+  ['transformedPixels', 'transformedExcepted', 'onTransformed', 'transformed text px', TRANSFORMED_TEXT_LEVELS],
+  ['motionPixels', 'motionExcepted', 'onMotion', 'moving px'],
+]
 const DENSITIES = [1, 2]
 
 const strict = process.env.STRICT_CAPABILITY === '1'
@@ -169,7 +179,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
       })
     }
     await page.evaluate(installPageInk)
-    const marker = await page.evaluateHandle(installHoldMarker, { freezeFrames: FREEZE_FRAMES, exclude: kase.exclude, include: kase.include ?? [], scaled: kase.scaled ?? [] })
+    const marker = await page.evaluateHandle(installHoldMarker, { freezeFrames: FREEZE_FRAMES, exclude: kase.exclude, include: kase.include ?? [], scaled: kase.scaled ?? [], transformed: kase.transformed ?? [] })
     const rampMask = await page.evaluateHandle(`(${cornerRampMask})`)
     const edgeMask = await page.evaluateHandle(`(${selectionEdgeMask})`)
     const frameJudge = await page.evaluateHandle(`(${judgeFrame})`)
@@ -221,7 +231,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
           const selected = landed.flatMap((change) => change.selected)
           const compared = await compareFrames(page, capture.frames[handoff.reference].data,
             handoff.compared.map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight,
-            rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret), selected, edgeMask, landed.flatMap((change) => change.scaled), landed.flatMap((change) => change.moving))
+            rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret), selected, edgeMask, landed.flatMap((change) => change.scaled), landed.flatMap((change) => change.transformed), landed.flatMap((change) => change.moving))
           handoffs.push({ label, direction: handoff.direction, held: landed.at(-1).held, rounded, selected, ...compared })
         }
         return handoffs
@@ -290,12 +300,9 @@ function report(row) {
     const verdict = handoffPassed(handoff) ? 'pass' : 'FAIL'
     const excepted = handoff.highlightPixels === 0 ? '; the page showed no selection before the lift'
       : worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''
-    const ramp = handoff.rampPixels ? `; ${worst.rampExcepted} of ${handoff.rampPixels} corner ramp px excepted at delta 1, ${worst.onRamp} differing px on the ramp` : ''
-    const edge = handoff.edgePixels ? `; ${worst.edgeExcepted} of ${handoff.edgePixels} selection edge px excepted at delta ${SELECTION_EDGE_LEVELS} or less, ${worst.onEdge} differing px there` : ''
-    const caret = handoff.caretPixels ? `; ${worst.caretExcepted} of ${handoff.caretPixels} px after the focused field excepted at delta 1, ${worst.afterField} differing px there` : ''
-    const scaled = handoff.scaledPixels ? `; ${worst.scaledExcepted} of ${handoff.scaledPixels} scaled image px excepted at delta 1, ${worst.onScaled} differing px there` : ''
-    const motion = handoff.motionPixels ? `; ${worst.motionExcepted} of ${handoff.motionPixels} moving px excepted at delta ${handoff.motionLevels} or less, ${worst.onMotion} differing px there` : ''
-    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${ramp}${caret}${edge}${scaled}${motion}`)
+    const notes = EXCEPTIONS.filter(([pixels]) => handoff[pixels]).map(([pixels, excepted, failing, what, levels = handoff.motionLevels]) =>
+      `; ${worst[excepted]} of ${handoff[pixels]} ${what} excepted at delta ${levels === 1 ? 1 : `${levels} or less`}, ${worst[failing]} differing px there`).join('')
+    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${notes}`)
     if (handoff.evidence) {
       // Numbered, because a case can repeat a step and its label.
       const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)

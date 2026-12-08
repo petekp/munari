@@ -11,7 +11,8 @@
 // nothing. A fault that acts on the corner ramp (`acts`) is caught only by
 // failing pixels on the ramp, in the worst frame, and one that acts after a
 // focused field only by failing pixels on the content painted after it, one
-// that acts on a scaled image only by failing pixels on that image, and one
+// that acts on a scaled image only by failing pixels on that image, one that
+// acts on rotated or scaled text only by failing pixels on that text, and one
 // that acts on moving content only by failing pixels on that content. One
 // that acts off the ramp is caught by failing pixels off the ramp and off the
 // content after a focused field, including outside the Surface, so only the
@@ -27,8 +28,8 @@ export interface FaultDefinition {
   /** The steps whose handoffs must fail under the fault, or every step a recording runs. */
   readonly steps: readonly string[] | 'every'
   readonly directions: readonly string[]
-  /** Where the fault changes pixels: on the corner ramp, off it, on content painted after a focused field, on a scaled image, or on moving content. */
-  readonly acts?: 'ramp' | 'interior' | 'caret' | 'scaled' | 'motion'
+  /** Where the fault changes pixels: on the corner ramp, off it, on content painted after a focused field, on a scaled image, on rotated or scaled text, or on moving content. */
+  readonly acts?: 'ramp' | 'interior' | 'caret' | 'scaled' | 'transformed' | 'motion'
 }
 
 export interface FaultVerdict {
@@ -52,6 +53,7 @@ function failsWhereFaultActs(handoff: ReportHandoff, acts: FaultDefinition['acts
   if (acts === 'interior') return handoff.worst.interior > 0
   if (acts === 'caret') return (handoff.worst.afterField ?? 0) > 0
   if (acts === 'scaled') return (handoff.worst.onScaled ?? 0) > 0
+  if (acts === 'transformed') return (handoff.worst.onTransformed ?? 0) > 0
   if (acts === 'motion') return (handoff.worst.onMotion ?? 0) > 0
   return true
 }

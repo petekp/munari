@@ -43,8 +43,10 @@
 // handoff shows as the content below it moving.
 //
 // While a text field has focus, each change also records the boxes Chrome's
-// caret overlap layer can cover, and always the boxes of scaled images a case
-// names and of content a linear translation moves (pageInk.ts, #93, #100, #101).
+// caret overlap layer can cover, and always the boxes of scaled images, of
+// rotated or scaled text that holds or sits in a holder, and of content a
+// linear translation moves, as a case names them (pageInk.ts, #93, #100, #101,
+// #104).
 //
 // installHoldMarker runs in the page: it is serialized and reads no module
 // scope. The ink measurements it shares with the caret boxes come from the
@@ -64,6 +66,7 @@ export interface HoldChange {
   readonly afterCaret: readonly HoldRect[]
   readonly selected: readonly HoldRect[]
   readonly scaled: readonly HoldRect[]
+  readonly transformed: readonly HoldRect[]
   readonly moving: readonly MovingBox[]
 }
 
@@ -94,6 +97,8 @@ export interface HoldMarkerOptions {
   readonly include: readonly string[]
   /** Selectors for images that may draw one level off where scaled (decisions.md #100). */
   readonly scaled?: readonly string[]
+  /** Selectors for text that may draw two levels off where rotated or scaled (decisions.md #104). */
+  readonly transformed?: readonly string[]
 }
 
 /**
@@ -106,7 +111,7 @@ export function pageClockNow(): number {
   return performance.timeOrigin + unfrozen.now.call(performance)
 }
 
-export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] }: HoldMarkerOptions): HoldMarkerScope {
+export function installHoldMarker({ freezeFrames, exclude, include, scaled = [], transformed = [] }: HoldMarkerOptions): HoldMarkerScope {
   if (Object.hasOwn(window, '__handoffHoldMarker')) throw new Error('A hold marker already owns this page')
   const pageInk = window.__handoffPageInk
   if (!pageInk) throw new Error('installPageInk must run in the page before the hold marker')
@@ -243,6 +248,8 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] 
   const afterCaret = () => pageInk.afterCaret(isInHolder)
   const onFocus = () => void afterCaret()
   const scaledBoxes = () => pageInk.scaled(scaled, isInHolder)
+  const holdsOrIsHeld = (element: Element) => holders().some((holder) => holder.contains(element) || element.contains(holder))
+  const transformedBoxes = () => pageInk.transformed(transformed, holdsOrIsHeld)
   const moving = () => pageInk.moving(isInHolder)
 
   // The gate's own strips change at every handoff by design.
@@ -298,13 +305,14 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] 
     const held = Math.min(heldNow.length, 15)
     if (shown) {
       if (freezeFrames > 0) freeze()
-      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded(), afterCaret: afterCaret(), selected: selected(), scaled: scaledBoxes(), moving: moving() })
+      changes.push({ held, sequence: changes.length + 1, region: region(), excluded: excluded(), rounded: rounded(), afterCaret: afterCaret(), selected: selected(), scaled: scaledBoxes(), transformed: transformedBoxes(), moving: moving() })
     } else {
       region()
       rounded()
       afterCaret()
       selected()
       scaledBoxes()
+      transformedBoxes()
       moving()
     }
     shown = new Set(heldNow)

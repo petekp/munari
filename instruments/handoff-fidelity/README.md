@@ -66,6 +66,15 @@ is `cover` or `fill` and the scale in device pixels is not 1. Only the
 gallery names its photographs. A delta of two there fails, and so does a
 delta of one anywhere else. The report counts the excepted pixels.
 
+On text a case names in `transformed`, a pixel may differ by two levels
+where the text or an ancestor rotates or scales (decisions.md #104). Chrome
+rasterizes such text once for the page and once for the capture, and the
+two land a few levels apart inside the text's box; two levels pass. The gate takes each named
+element's bounding box from the page at each hold change, while the element
+contains a Surface holder or sits in one (`pageInk.ts`). Only the logo names
+its letters. A delta of three there fails, and so does a delta of one
+anywhere else. The report counts the excepted pixels.
+
 On content that a running animation translates at a constant speed, a pixel
 may differ by as many levels as the clock's rounding can move an edge
 (decisions.md #101). The library pauses and rewinds motion by
@@ -130,7 +139,11 @@ pointer drag, are not covered.
   and `rounded-dark` layouts, or on a scene with rounded corners. `caret-shade` (the scene's fully covered pixels two levels off)
   must fail the focus step on content painted after the field. `image-shade`
   (the same two levels) must fail the gallery's crossings on its scaled
-  photographs. `motion-frame` (moving content landing one 60 Hz frame behind:
+  photographs. `text-shade` (three levels) must fail the logo's handoffs on
+  its letters; while the logo's DPR 2 lifts fail clean, the run cannot
+  report it caught, so read report.json. `logo-dodge` (the logo's pointer dodge chasing a lean the
+  crossing already scaled, so the letters land leaning) must fail each logo
+  landing on its letters. `motion-frame` (moving content landing one 60 Hz frame behind:
   `live` content rewound a frame too far, held content resumed a frame
   back; both engines, scene to page) must fail the `motion` and
   `motion-live` landings on the moving bar. The shades enter where a root-binding material lands its

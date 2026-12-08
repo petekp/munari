@@ -45,6 +45,11 @@
 // snapDOM does not honor `live` (`honorsSurfaceLive`), so its motion-live
 // content is held like the rest. Run it with HANDOFF_FIDELITY_ONLY on the
 // motion layouts.
+// text-shade bounds the two levels accepted on rotated or scaled text
+// (decisions.md #104): it moves the fully covered pixels three levels, and
+// must fail the logo's handoffs on its letters. logo-dodge stands beside it:
+// the pointer dodge chases a lean the crossing already scaled, so the letters
+// land still leaning, and the gate must fail every landing on them.
 // selection-edge stands beside the levels accepted on a selected line's
 // first and last device column (decisions.md #98): the /gpu lifting copy
 // draws its selection's line boxes one device pixel right of native, and the
@@ -127,6 +132,22 @@ export const faults = {
     directions: ['page-to-scene'],
     about: 'the lifting copy draws its selection line boxes one device pixel right of the native selection',
   },
+  'text-shade': {
+    entries: ['root'],
+    engines: ['native', 'snapdom'],
+    steps: ['renderer'],
+    directions: ['page-to-scene', 'scene-to-page'],
+    acts: 'transformed',
+    about: 'the scene copy draws its fully covered pixels three levels off, past the two accepted on rotated or scaled text',
+  },
+  'logo-dodge': {
+    entries: ['root'],
+    engines: ['native', 'snapdom'],
+    steps: ['renderer'],
+    directions: ['scene-to-page'],
+    acts: 'transformed',
+    about: 'the pointer dodge chases a lean the crossing already scaled, so the letters still lean when they land',
+  },
   'selection-clear': {
     entries: ['gpu', 'root'],
     engines: ['snapdom'],
@@ -137,7 +158,7 @@ export const faults = {
 }
 
 // The levels each shade fault takes off the scene's encoded color.
-const shadeOf = { 'corner-shade': 2, 'interior-shade': 1, 'caret-shade': 2, 'image-shade': 2 }
+const shadeOf = { 'corner-shade': 2, 'interior-shade': 1, 'caret-shade': 2, 'image-shade': 2, 'text-shade': 3 }
 
 // WGSL that moves each channel of `masked`, a premultiplied color, a shade
 // fault's levels toward the middle of its range: darker at or above half its
@@ -151,6 +172,17 @@ const compiledCornerMask = 'return (color * min(1f, (mask / max(color.w, 9.99999
 const shadedCompiledWgsl = fault => `code: manifest.wgsl.replace(${JSON.stringify(compiledCornerMask)}, ${JSON.stringify(`let masked = (color * min(1f, (mask / max(color.w, 9.999999747378752e-5f)))); return ${shadedWgsl(fault, 'masked')};`)})\n`
 
 export const sourcePatches = [
+  {
+    probe: 'handoff-fidelity',
+    file: 'apps/lab/src/scenes/logo/logoScene.tsx',
+    served: true,
+    edits: [
+      ['step(dodge.x, lx, dt)', 'step(dodge.x, px, dt)'],
+      ['step(dodge.y, ly, dt)', 'step(dodge.y, py, dt)'],
+      ['dodge.x.x * amp', 'dodge.x.x'],
+      ['dodge.y.x * amp', 'dodge.y.x'],
+    ].map(([marker, replacement]) => ({ marker, replacement, when: context => context.fault === 'logo-dodge' })),
+  },
   {
     probe: 'handoff-fidelity',
     file: 'packages/core/src/paint/motionHold.ts',

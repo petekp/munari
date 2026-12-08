@@ -23,13 +23,13 @@
 // Chrome's layer tree put the overlap layer inside the fixture form's own
 // stacking context, which the canvas and the line below the Surface are not in.
 //
-// Chrome resamples an image it draws at a size other than its natural size
-// once on the page and again in a capture, and the two results differ by one
-// level on some pixels. gate:handoff-fidelity accepts that one level on the
-// images a case names (decisions.md #100). An image counts only where
-// object-fit is cover or fill and its scale in device pixels is not 1, so an
-// image drawn at its natural size gets no exception. The box
-// is the content box's bounding rectangle, so a rotated image's is too wide.
+// Chrome resamples an image drawn at a size other than its natural size, and
+// rasterizes rotated or scaled text, once on the page and again in a capture,
+// and the results differ on some pixels: images by one level, text by two.
+// gate:handoff-fidelity accepts that on the images (decisions.md #100) and the
+// text (#104) a case names. An image counts only where object-fit is cover or
+// fill and its scale in device pixels is not 1; text only where it or an
+// ancestor rotates or scales. A bounding box is too wide for rotated content.
 //
 // Every rounded edge CSS paints inside an element is measured here for the
 // corner ramps (cornerRamp.ts, #92): its border box, the inner edge of its
@@ -75,6 +75,8 @@ export interface PageInk {
   readonly scaled: (selectors: readonly string[], inHolderOf: (image: Element) => boolean) => HoldRect[]
   /** Whether the element and its ancestors are at most translated. */
   readonly untransformed: (element: Element) => boolean
+  /** The border boxes of the elements the selectors match that draw rotated or scaled, measured while `held` says they hold or sit in a Surface holder; otherwise each keeps the box last measured. */
+  readonly transformed: (selectors: readonly string[], held: (element: Element) => boolean) => HoldRect[]
   /** Every rounded edge CSS paints for the element; none when it is transformed beyond a translation. */
   readonly elementEdges: (element: Element) => RoundedBox[]
   /** Content a running linear translation moves; content moved out of its holder keeps the box it had there. */
@@ -305,6 +307,16 @@ export function installPageInk(): void {
       return box ? [box] : []
     })
   }
-  const ink: PageInk = { px, inkReach, afterCaret, shadowLayers, scaled, untransformed, elementEdges, moving }
+  const lastTransformed = new WeakMap<Element, HoldRect | null>()
+  const transformed = (selectors: readonly string[], held: (element: Element) => boolean): HoldRect[] =>
+    selectors.flatMap((selector) => [...document.querySelectorAll(selector)]).flatMap((element) => {
+      if (held(element)) {
+        const { left, top, right, bottom } = element.getBoundingClientRect()
+        lastTransformed.set(element, untransformed(element) ? null : { left, top, right, bottom })
+      }
+      const box = lastTransformed.get(element)
+      return box ? [box] : []
+    })
+  const ink: PageInk = { px, inkReach, afterCaret, shadowLayers, scaled, untransformed, transformed, elementEdges, moving }
   Object.defineProperty(window, '__handoffPageInk', { value: ink, configurable: true })
 }

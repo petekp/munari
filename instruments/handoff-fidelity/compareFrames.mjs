@@ -4,7 +4,8 @@
 //
 // The law: pixelJudge.ts decides each pixel. This module builds what it
 // reads. The excluded rectangles come from the case; the ramp, the content
-// after a focused field, the scaled images, the moving content and the
+// after a focused field, the scaled images, the rotated or scaled text, the
+// moving content and the
 // selection's edge columns from the page's measured geometry (cornerRamp.ts,
 // pageInk.ts, selectionEdge.ts), never from where the frames differ. With highlight, the
 // highlight's pixels are those where the page with the selection differs from
@@ -23,10 +24,14 @@ const ARC_REACH = 0.485
 // px off, which moves an edge pixel at most that many device px of 255 levels.
 const CLOCK_STEP_MS = 0.1
 
+// Text Chrome draws rotated or scaled lands up to two levels apart on the
+// page and in a capture (decisions.md #104).
+export const TRANSFORMED_TEXT_LEVELS = 2
+
 // rampMask, edgeMask and frameJudge are page handles to cornerRampMask,
 // selectionEdgeMask and judgeFrame, so the page runs the same code their tests check.
-export async function compareFrames(page, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, afterCaret, selectedBoxes, edgeMask, scaledBoxes, movingBoxes) {
-  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, arcReach, afterCaret, selectedBoxes, edgeMask, edgeLevels, scaledBoxes, movingBoxes, clockStep) => {
+export async function compareFrames(page, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, afterCaret, selectedBoxes, edgeMask, scaledBoxes, transformedBoxes, movingBoxes) {
+  return page.evaluate(async (reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, arcReach, afterCaret, selectedBoxes, edgeMask, edgeLevels, scaledBoxes, transformedBoxes, transformedLevels, movingBoxes, clockStep) => {
     const decode = async (data) => {
       const image = new Image()
       image.src = `data:image/png;base64,${data}`
@@ -69,6 +74,7 @@ export async function compareFrames(page, reference, compared, region, excluded,
     const skip = covering(excluded)
     const caret = covering(afterCaret)
     const scaled = covering(scaledBoxes)
+    const transformed = covering(transformedBoxes, () => transformedLevels)
     const motion = covering(movingBoxes, (moving) => Math.min(255, Math.ceil(moving.speed * Math.max(scaleX, scaleY) * clockStep * 255)))
     const base = before.context.getImageData(area.left, area.top, width, height).data
     const pixelsOf = async (data) => (await decode(data)).context.getImageData(area.left, area.top, width, height).data
@@ -84,10 +90,11 @@ export async function compareFrames(page, reference, compared, region, excluded,
     const rampPixels = countWhere((i) => ramp[i] === 1)
     const caretPixels = countWhere((i) => caret[i] === 1)
     const scaledPixels = countWhere((i) => scaled[i] === 1)
+    const transformedPixels = countWhere((i) => transformed[i] > 0)
     const motionPixels = countWhere((i) => motion[i] > 0)
     const edge = edgeMask(selectedBoxes, { left: area.left, top: area.top, width, height }, scaleX, scaleY)
     const edgePixels = countWhere((i) => edge[i] === 1)
-    const judge = (pixels) => frameJudge({ base, pixels, selected: selectedPixels, unselected, landing: Boolean(highlight?.landing), skip, ramp, caret, edge, scaled, motion, edgeLevels })
+    const judge = (pixels) => frameJudge({ base, pixels, selected: selectedPixels, unselected, landing: Boolean(highlight?.landing), skip, ramp, caret, edge, scaled, transformed, motion, edgeLevels })
     // Reference, compared frame, and the differing pixels in red, side by side.
     const evidenceSheet = (worst) => {
       const sheet = document.createElement('canvas')
@@ -112,10 +119,11 @@ export async function compareFrames(page, reference, compared, region, excluded,
     const highlightPixels = selectedPixels !== null && unselected !== null ? countWhere((i) => !same(selectedPixels, unselected, i)) : 0
     // One compared frame's differing pixels, worst delta and excepted pixels.
     const tally = (pixels) => {
-      const { failing, excepted, rampExcepted, onRamp, caretExcepted, afterField, edgeExcepted, onEdge, scaledExcepted, onScaled, motionExcepted, onMotion, ...result } = judge(pixels)
+      const { failing, excepted, rampExcepted, onRamp, caretExcepted, afterField, edgeExcepted, onEdge, scaledExcepted, onScaled, transformedExcepted, onTransformed, motionExcepted, onMotion, ...result } = judge(pixels)
       if (caretPixels > 0) Object.assign(result, { caretExcepted, afterField })
       if (edgePixels > 0) Object.assign(result, { edgeExcepted, onEdge })
       if (scaledPixels > 0) Object.assign(result, { scaledExcepted, onScaled })
+      if (transformedPixels > 0) Object.assign(result, { transformedExcepted, onTransformed })
       if (motionPixels > 0) Object.assign(result, { motionExcepted, onMotion })
       if (highlight) result.excepted = excepted
       if (rampPixels > 0) Object.assign(result, { rampExcepted, onRamp })
@@ -137,7 +145,8 @@ export async function compareFrames(page, reference, compared, region, excluded,
     if (caretPixels > 0) comparison.caretPixels = caretPixels
     if (edgePixels > 0) comparison.edgePixels = edgePixels
     if (scaledPixels > 0) comparison.scaledPixels = scaledPixels
+    if (transformedPixels > 0) comparison.transformedPixels = transformedPixels
     if (motionPixels > 0) Object.assign(comparison, { motionPixels, motionLevels: motion.reduce((most, levels) => Math.max(most, levels), 0) })
     return comparison
-  }, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, ARC_REACH, afterCaret, selectedBoxes, edgeMask, SELECTION_EDGE_LEVELS, scaledBoxes, movingBoxes, CLOCK_STEP_MS)
+  }, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, ARC_REACH, afterCaret, selectedBoxes, edgeMask, SELECTION_EDGE_LEVELS, scaledBoxes, transformedBoxes, TRANSFORMED_TEXT_LEVELS, movingBoxes, CLOCK_STEP_MS)
 }
