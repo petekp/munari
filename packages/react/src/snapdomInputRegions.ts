@@ -327,32 +327,20 @@ export function createInputRegionRasterizer(
       const top = (Math.floor(state.rect.y + state.scrollY) - state.box.y - state.scrollY) * sy
       const width = (Math.ceil(state.rect.right + state.scrollX) - Math.floor(state.rect.x + state.scrollX)) * sx
       const height = (Math.ceil(state.rect.bottom + state.scrollY) - Math.floor(state.rect.y + state.scrollY)) * sy
-      if (cpuStorage) {
-        regionCanvas ??= document.createElement('canvas')
-        const bufferWidth = Math.min(state.width, Math.max(1, x + image.width))
-        const bufferHeight = Math.min(state.height, Math.max(1, y + image.height))
-        if (regionCanvas.width !== bufferWidth) regionCanvas.width = bufferWidth
-        if (regionCanvas.height !== bufferHeight) regionCanvas.height = bufferHeight
-        const regionContext = captureContext(regionCanvas)
-        if (!regionContext) throw new Error('munari: input region bitmap has no 2D context')
-        // CPU SVG antialiasing depends on its draw origin. Rasterize at the
-        // source origin before cropping bitmap pixels (decisions.md #62).
-        regionContext.clearRect(x, y, image.width, image.height)
-        regionContext.drawImage(image, x, y, image.width, image.height)
-        context.clearRect(left, top, width, height)
-        context.drawImage(regionCanvas, left, top, width, height, left, top, width, height)
-      } else {
-        context.clearRect(left, top, width, height)
-        context.save()
-        try {
-          context.beginPath()
-          context.rect(left, top, width, height)
-          context.clip()
-          context.drawImage(image, x, y, image.width, image.height)
-        } finally {
-          context.restore()
-        }
-      }
+      regionCanvas ??= document.createElement('canvas')
+      const bufferWidth = Math.min(state.width, Math.max(1, x + image.width))
+      const bufferHeight = Math.min(state.height, Math.max(1, y + image.height))
+      if (regionCanvas.width !== bufferWidth) regionCanvas.width = bufferWidth
+      if (regionCanvas.height !== bufferHeight) regionCanvas.height = bufferHeight
+      const regionContext = captureContext(regionCanvas)
+      if (!regionContext) throw new Error('munari: input region bitmap has no 2D context')
+      // SVG antialiasing depends on its draw origin and on an active canvas
+      // clip. Rasterize at the source origin with no clip, then copy the
+      // field's pixels (decisions.md #62).
+      regionContext.clearRect(x, y, image.width, image.height)
+      regionContext.drawImage(image, x, y, image.width, image.height)
+      context.clearRect(left, top, width, height)
+      context.drawImage(regionCanvas, left, top, width, height, left, top, width, height)
     } else {
       canvas.width = state.width
       canvas.height = state.height

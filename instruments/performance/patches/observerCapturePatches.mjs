@@ -225,10 +225,6 @@ window.__munariPerf.record('captureStage',{...window.__munariPerf.identityFor(ro
           marker: 'context.drawImage(regionCanvas, left, top, width, height, left, top, width, height)',
           replacement: "{ const started=performance.now(); context.drawImage(regionCanvas, left, top, width, height, left, top, width, height); window.__munariPerf.record('captureStage',{...window.__munariPerf.identityFor(root),stage:'regionCopySync',ms:performance.now()-started}) }",
         },
-        {
-          marker: 'context.drawImage(image, x, y, image.width, image.height)',
-          replacement: "{ const started=performance.now(); context.drawImage(image, x, y, image.width, image.height); window.__munariPerf.record('captureStage',{...window.__munariPerf.identityFor(root),stage:'gpuRegionDrawSync',ms:performance.now()-started}) }",
-        },
         fullCacheDrawObservation,
       ]),
     ],

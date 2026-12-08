@@ -113,8 +113,8 @@ export const sourcePatches = [
       if (!fullBackground.paint(image, context)) context.drawImage(image, 0, 0, canvas.width, canvas.height)`,
       },
       {
-        marker: 'context.drawImage(image, x, y, image.width, image.height)',
-        replacement: 'context.drawImage(image, x + 1, y, image.width, image.height)',
+        marker: 'const x = Math.round((clip.x - state.box.x - state.scrollX) * sx)',
+        replacement: 'const x = Math.round((clip.x - state.box.x - state.scrollX) * sx) + 1',
         when: context => context.shiftPatch === true,
       },
     ],
