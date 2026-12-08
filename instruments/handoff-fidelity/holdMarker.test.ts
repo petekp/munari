@@ -78,4 +78,21 @@ describe('installHoldMarker', () => {
     expect(performance.now()).toBe(frozen)
     expect(pageClockNow() - clock).toBeGreaterThanOrEqual(15)
   })
+
+  it('holds frame timestamps from a press while performance.now runs, until the window after the change', async () => {
+    const lifting = slot(false)
+    const frame = () => new Promise<number>((resolve) => window.requestAnimationFrame(resolve))
+    scope = installHoldMarker({ freezeFrames: 2, exclude: [], include: [] })
+    const pressedFrame = await frame()
+    const pressedClock = performance.now()
+    scope.press()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(await frame()).toBe(pressedFrame)
+    expect(performance.now() - pressedClock).toBeGreaterThanOrEqual(15)
+    lifting.style.visibility = 'hidden'
+    await settle()
+    let resumed = pressedFrame
+    for (let frames = 0; frames < 10 && resumed === pressedFrame; frames++) resumed = await frame()
+    expect(resumed).toBeGreaterThan(pressedFrame)
+  })
 })

@@ -161,7 +161,8 @@ pointer drag, are not covered.
 
 ## Limits
 
-The clock freeze stops `performance.now` and animation-frame timestamps.
+The clock freeze stops animation-frame timestamps from each press and
+`performance.now` from its hold change, until the window after the change.
 CSS animations, video and the compositor keep running, so a page element
 that animates by itself shows as a difference. The gate checks pixels only.
 It does not check that focus, selection or input stay with the element.

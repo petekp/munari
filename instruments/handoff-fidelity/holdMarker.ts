@@ -64,6 +64,8 @@ export interface HoldChange {
 export interface HoldMarkerScope {
   /** Surfaces the scene holds now. */
   held(): number
+  /** Holds frame timestamps at the last frame's until the window after the next hold change ends. */
+  press(): void
   /** Every hold change since install, oldest first. */
   readonly changes: HoldChange[]
   /** The [held, sequence] an image shows, or null when the strip is unreadable. */
@@ -246,21 +248,36 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] 
 
   // Scenes time their motion by performance.now or by the timestamp an
   // animation frame callback receives; both stand still while frozen.
+  // Frame timestamps stand still from a press, so motion timed by them shows
+  // the same pose in the last page frame before the change and in the window
+  // after it. The logo's idle float moved between them, and its rows read
+  // Δ28–70; stilled from the press, Δ1–2 (gate:handoff-fidelity, 2026-12-08).
+  // performance.now runs until the change: frozen from the press too,
+  // scene/logo-still made no hold change in 8 of 8 recordings.
   const realNow = performance.now.bind(performance)
   const pageRaf = window.requestAnimationFrame
   const realRaf = pageRaf.bind(window)
   let frozenAt: number | null = null
+  let pressedAt: number | null = null
+  let lastFrame = 0
   let thaw = 0
   Object.defineProperty(performance, 'now', { configurable: true, value: () => frozenAt ?? realNow() })
-  window.requestAnimationFrame = (callback) => realRaf((time) => callback(frozenAt ?? time))
+  window.requestAnimationFrame = (callback) => realRaf((time) => {
+    lastFrame = pressedAt ?? frozenAt ?? time
+    callback(lastFrame)
+  })
   const freeze = () => {
     frozenAt ??= realNow()
     const id = ++thaw
     let remaining = freezeFrames
     const step = () => {
       if (id !== thaw) return
-      if (--remaining <= 0) frozenAt = null
-      else realRaf(step)
+      if (--remaining > 0) {
+        realRaf(step)
+        return
+      }
+      frozenAt = null
+      pressedAt = null
     }
     realRaf(step)
   }
@@ -313,6 +330,9 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] 
     return [value(0), value(4)] as const
   }
   const scope: HoldMarkerScope = {
+    press() {
+      pressedAt = lastFrame
+    },
     held: count,
     changes,
     read,
@@ -323,6 +343,7 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] 
       document.removeEventListener('selectionchange', onSelection)
       thaw++
       frozenAt = null
+      pressedAt = null
       Reflect.deleteProperty(performance, 'now')
       window.requestAnimationFrame = pageRaf
       strip.remove()

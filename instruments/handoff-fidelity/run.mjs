@@ -14,9 +14,9 @@
 // single still or allowed a channel tolerance.
 //
 // Evidence: every page frame in each window must be recorded (handoffPlan.ts),
-// or the recording is retried and then refused. performance.now and frame
-// timestamps stand still for the window after each hold change, so motion a
-// scene times by either waits; CSS animations and the compositor do not. A
+// or the recording is retried and then refused. Frame timestamps stand still
+// from each press and performance.now from its hold change, until the window
+// after the change ends, so motion a scene times by either waits; CSS animations and the compositor do not. A
 // lab scene whose motion starts at the handoff is judged on its first frame
 // only (cases.mjs), and a scene that changes its look on purpose at a handoff
 // fails here by design.
@@ -180,6 +180,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
           await settleFrames(page, SETTLE_FRAMES)
           const moves = (step.startsInScene ? [step.toPage, step.toScene] : [step.toScene, step.toPage]).filter(Boolean)
           for (const move of moves) {
+            await marker.evaluate((scope) => scope.press())
             await act(step.name, async () => {
               await move(page, WAIT_MS)
               await settleFrames(page, SETTLE_FRAMES)
