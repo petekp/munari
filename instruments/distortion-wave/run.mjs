@@ -146,6 +146,20 @@ async function timing(browser, mode) {
 }
 
 
+// After a wave retires, the page's own paint of its target can differ from a
+// fresh paint by up to 5 of 255 per channel until something repaints it
+// (2026-12-08, Chrome 158 headless, HTML-in-canvas and snapDOM engines; a
+// reduced-motion click, which runs no wave, leaves none). Hiding the overlay
+// repaints it, so both settled images follow one repaint. The toggle submits
+// no WebGPU work, so a frame the wave canvas kept still shows.
+async function repaintUnderOverlay(page) {
+  const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await page.$eval('.wave-overlay', element => { element.style.visibility = 'hidden' })
+  await frames()
+  await page.$eval('.wave-overlay', element => { element.style.visibility = '' })
+  await frames()
+}
+
 async function pixels(browser, mode) {
   const { page, errors } = await openPage(browser, mode)
   try {
@@ -210,10 +224,13 @@ async function pixels(browser, mode) {
         assert(laterDifference.effectPixels > 100 && movingPixels > 100, `${mode} ${name}: the wave must move`)
         await page.$eval('.wave-overlay', element => { element.style.visibility = '' })
       }
-      await wait(3300)
+      await page.waitForFunction(() => !document.querySelector('[data-wave-snapshot]'), { timeout: 10_000 })
+      if (!hidden) await repaintUnderOverlay(page)
       const settled = await page.screenshot()
       await page.$eval('.wave-overlay', element => { element.style.visibility = 'hidden' })
       const settledNative = await page.screenshot()
+      await writeFile(path.join(output, `${mode}-${name}-settled.png`), settled)
+      await writeFile(path.join(output, `${mode}-${name}-settled-native.png`), settledNative)
       const settledDifference = await compare(page, settledNative, settled, settledNative)
       assert.equal(settledDifference.changedPixels, 0, 'A finished effect must leave no pixels behind')
       if (!hidden) await page.$eval('.wave-overlay', element => { element.style.visibility = '' })

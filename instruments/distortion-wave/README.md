@@ -23,7 +23,11 @@ click-to-native-DOM-commit, not click-to-first-visible-frame or end-to-end input
 A separate pixel pass uses Slow duration so screenshot transport can collect
 two distinct mid-animation samples. It requires moving wave pixels on first
 click, repeated click and theme change, followed by an exact native match at
-rest. This confirms those actions can animate; it does not prove presentation
+rest. Rest starts when the wave's snapshot leaves the page. The page then
+repaints under the overlay once before both rest images, because a retired wave
+can leave the page's own paint of its target a few channel units off a fresh
+paint until the next repaint. A canvas that keeps a mid-wave frame still fails
+the match. This confirms those actions can animate; it does not prove presentation
 of every frame in the separate Quick-duration timing run. Its
 hidden-overlay control must show no wave pixels. Pixels must differ from both
 old and new content by more than 20 channel units; over 100 such pixels rejects
@@ -32,8 +36,8 @@ of every animation frame or precise visual parity with the reference CodePen.
 
 The pixel pass also checks that waves stay within their target bounds,
 allowing a one-CSS-pixel antialiasing fringe. The Like pill, file tile, invitation pass, collection,
-checklist row, and player body are separate cases. Before, during, later and
-native images are retained.
+checklist row, and player body are separate cases. Before, during, later,
+native and both rest images are retained.
 
 `node instruments/distortion-wave/cadence.mjs` records a native Like wave
 separately from timing. It requires complete stamped page-frame coverage and
