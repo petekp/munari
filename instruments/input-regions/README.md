@@ -9,7 +9,9 @@ The gate runs the probe twice, with `REGION_STORAGE=gpu` and then `cpu`.
 This runs the real Controls form with its lab styles in headless Chrome. It
 uses the public capture engine, keeps the original form nodes, and compares
 the source canvas against a fresh full snapDOM capture after each change.
-Every RGBA channel must match exactly. The probe never reads the source canvas
+Every RGBA channel must match exactly, except that a field inside an ancestor
+with opacity below 1 may differ by one level (decisions.md #105). The probe
+reads that opacity from the page at each comparison. The probe never reads the source canvas
 directly. It draws the source into a fresh canvas with the same storage and
 reads that copy. Since Chrome 156, a GPU canvas that has been read with
 `getImageData` returns translucent pixels drawn into it later one level off,

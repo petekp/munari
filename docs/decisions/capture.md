@@ -111,3 +111,13 @@ On a fallback adapter (`adapter.info.isFallbackAdapter`, as SwiftShader reports)
 A context's storage is fixed at creation, so the kernel asks for the adapter at the first capture, before any capture canvas takes its context. An HTML-in-canvas paint that arrives first is skipped and repainted, and a snapDOM raster waits. After 3 s (`ADAPTER_WAIT_MS`) without an answer, captures take GPU storage.
 
 Both `<SurfaceCanvas>` entries accept `softwareRendering?: 'page' | 'allow'` (default `'page'`). When `'page'`, `@petepetrash/munari/gpu` checks `isFallbackAdapter` before lazy-importing `gpuEngine`, and `@petepetrash/munari` checks `isFallbackAdapter` (plus `failIfMajorPerformanceCaveat: true` on its WebGL 2 fallback) before booting Three, keeping Surfaces on retained page DOM without frame stalls. Software CI runners (SwiftShader) pass `softwareRendering="allow"`.
+
+<a id="105"></a>
+
+## #105 — gate:input-regions accepts one level where the field sits in a translucent group
+
+The input-region probe compares the source canvas with a fresh full snapDOM capture on every RGBA channel. Where an ancestor of the field, up to the capture root, has an opacity below 1, a pixel may differ by one level. Pete accepted this on 2026-12-08. Everywhere else the probe keeps zero tolerance, and in a translucent group a change of two levels or more still fails. The probe reads the ancestors' computed opacity at each comparison (`instruments/input-regions/run.mjs`), so the exception follows the page, not a list of case names.
+
+On GitHub's hosted Ubuntu runner (Linux x86_64, Chrome 158), in the GPU storage pass, `group-opacity-first-edit` puts the field's parent at opacity 0.5. Its region capture differed from the full capture on 48,210 of the field's 53,120 px, each by one level, with the region darker on balance in R, G and B. All four runs that reached the case measured the same count (CI runs 48116779031, 48119191764, 48121304680 and 48125517969). On the M2 the case matches exactly. Crops of the same page differ or match depending on what part of the page the SVG covers, and size and origin changed together across the crops tried, so no rule was found that region capture could follow. The data does not say whether the region or the full capture moved. The CPU storage pass did not reach the case on the runner.
+
+The deliberate one-pixel placement fault (`REGION_SHIFT_PATCH=1`) still fails, at the first typing case, before any translucent case.
