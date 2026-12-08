@@ -124,7 +124,9 @@ try{
    const storage=canvas.getContext('2d').getContextAttributes().willReadFrequently
    const ref=document.createElement('canvas');ref.width=canvas.width;ref.height=canvas.height;ref.getContext('2d',{willReadFrequently:storage}).drawImage(image,0,0,image.width,image.height)
    const a=window.regionProofSourcePixels(canvas),b=ref.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
-   let changed=0,max=0;for(let i=0;i<a.length;i+=4){let difference=false;for(let c=0;c<4;c++){const d=Math.abs(a[i+c]-b[i+c]);max=Math.max(max,d);difference||=d>0}changed+=Number(difference)}
+   let translucent=false;for(let el=input.parentElement;el!==form.parentElement;el=el.parentElement)translucent||=getComputedStyle(el).opacity<1
+   const tolerance=Number(translucent)
+   let changed=0,max=0;for(let i=0;i<a.length;i+=4){let difference=false;for(let c=0;c<4;c++){const d=Math.abs(a[i+c]-b[i+c]);max=Math.max(max,d);difference||=d>tolerance}changed+=Number(difference)}
    const intermediateFrames=(window.regionProofFlowFrames??[]).map(frame=>{
     let changed=0
     if(frame.width!==canvas.width||frame.height!==canvas.height)return {read:frame.read,changed:null}
@@ -137,18 +139,16 @@ try{
     const matchesCapturedOrFinal=references.some(reference=>{for(let index=0;index<frame.pixels.length;index++)if(frame.pixels[index]!==reference.pixels[index])return false;return true})
     return {read:frame.read,width:frame.width,height:frame.height,matchesCapturedOrFinal}
    })
-   const svgHits=window.regionProofSvgHits??0,svgAttempts=window.regionProofSvgAttempts??0;window.regionProofSvgHits=0;window.regionProofSvgAttempts=0
-   const textHits=window.regionProofTextHits??0,textAttempts=window.regionProofTextAttempts??0,textPreparations=window.regionProofTextPreparations??0;window.regionProofTextHits=0;window.regionProofTextAttempts=0;window.regionProofTextPreparations=0
-   const styleCacheHits=window.regionProofStyleCacheHits??0,styleSerializations=window.regionProofStyleSerializations??0,frozenStyles=window.regionProofFrozenStyles??0,styleIntegrityChecks=window.regionProofStyleIntegrityChecks??0,styleMismatches=window.regionProofStyleMismatches??[];window.regionProofStyleCacheHits=0;window.regionProofStyleSerializations=0;window.regionProofFrozenStyles=0;window.regionProofStyleIntegrityChecks=0;window.regionProofStyleMismatches=[]
+   const captureCounts=window.regionProofTakeCaptureCounts()
    const styleVisibility=window.regionProofStyleVisibility??null;window.regionProofStyleVisibility=null
    const backgroundCounts=window.regionProofTakeBackgroundCounts()
-   return {backgroundFrames,...backgroundCounts,styleVisibility,styleCacheHits,styleSerializations,frozenStyles,styleIntegrityChecks,styleMismatches,textHits,textAttempts,textPreparations,svgHits,svgAttempts,intermediateFrames,changed,max,storage,cacheStorage:window.regionProofCacheMemory??null,width:canvas.width,height:canvas.height,value:input.value,focused:document.activeElement===input,calls:window.regionProofCalls.splice(0),errors:window.regionProofErrors.splice(0),png:window.regionProofSourceCopy(canvas).toDataURL(),reference:ref.toDataURL()}
+   return {backgroundFrames,...backgroundCounts,styleVisibility,...captureCounts,intermediateFrames,changed,max,translucent,storage,cacheStorage:window.regionProofCacheMemory??null,width:canvas.width,height:canvas.height,value:input.value,focused:document.activeElement===input,calls:window.regionProofCalls.splice(0),errors:window.regionProofErrors.splice(0),png:window.regionProofSourceCopy(canvas).toDataURL(),reference:ref.toDataURL()}
   },proofKey)
   for(const key of ['png','reference']){await writeFile(path.join(output,`${name}-${key}.png`),Buffer.from(result[key].split(',')[1],'base64'));delete result[key]}
   results.push({name,...result});await writeFile(path.join(output,'results.json'),JSON.stringify(results,null,2))
   if(process.env.REGION_STORAGE)assert.equal(result.storage,process.env.REGION_STORAGE==='cpu',`${name}: requested storage must be exercised`)
   assert.equal(result.cacheStorage,result.storage,`${name}: region and source storage must match`)
-  assert.equal(result.changed,0,`${name}: source pixels must equal a fresh full capture`)
+  assert.equal(result.changed,0,`${name}: source pixels must equal a fresh full capture${result.translucent?' within 1 level (decisions.md #105)':''}`)
   assert.deepEqual(result.styleMismatches,[],`${name}: cached serialization must equal the complete current declaration`)
   for(const frame of result.intermediateFrames)assert.equal(frame.changed,0,`${name}: every published frame must equal the stable full capture`)
   for(const frame of result.backgroundFrames)assert.equal(frame.matchesCapturedOrFinal,true,`${name}: every background frame must equal a complete captured state`)

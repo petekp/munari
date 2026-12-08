@@ -1,5 +1,5 @@
 // Proof helpers — page functions the input-region probe installs once its
-// source exists: background-cache counters, and the full capture of the
+// source exists: capture and background-cache counters, and the full capture of the
 // capture root that style fixtures compare before and after a change.
 // run.mjs passes installProofHelpers to page.evaluate, so it must not close
 // over anything outside itself.
@@ -12,6 +12,15 @@ export function installProofHelpers(){
    window['regionProofBackground'+name]=0
   }
   counts.frozenBackgrounds=window.regionProofFrozenBackgrounds??0;window.regionProofFrozenBackgrounds=0
+  return counts
+ }
+ window.regionProofTakeCaptureCounts=()=>{
+  const counts={}
+  for(const name of ['SvgHits','SvgAttempts','TextHits','TextAttempts','TextPreparations','StyleCacheHits','StyleSerializations','FrozenStyles','StyleIntegrityChecks']){
+   counts[name[0].toLowerCase()+name.slice(1)]=window['regionProof'+name]??0
+   window['regionProof'+name]=0
+  }
+  counts.styleMismatches=window.regionProofStyleMismatches??[];window.regionProofStyleMismatches=[]
   return counts
  }
  window.regionProofReadStylePixels=async()=>{

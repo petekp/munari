@@ -128,3 +128,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="102"></a>[#102](decisions/gpu.md#102) | A `/gpu` Surface stacks by `renderOrder` |
 | <a id="103"></a>[#103](decisions/chrome.md#103) | A `/gpu` Surface fades its CSS shadow with altitude only when `shadow` sets `fadeCssShadow` |
 | <a id="104"></a>[#104](decisions/fidelity-tolerances.md#104) | gate:handoff-fidelity accepts two levels on rotated or scaled text a case names |
+| <a id="105"></a>[#105](decisions/capture.md#105) | gate:input-regions accepts one level where the field sits in a translucent group |
