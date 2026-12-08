@@ -10,9 +10,9 @@ import { useSurfaceMeshRadius } from './surfaceMeshMaterial'
 
 afterEach(() => document.body.replaceChildren())
 
-const rounded: SurfaceChrome = { radii: [16, 16, 16, 16], shadow: [], outset: 20, cornersCarried: true }
+const rounded: SurfaceChrome = { radii: [16, 16, 16, 16], shadow: [], outlines: [], boxAlpha: 1, outset: 20, cornersCarried: true }
 const paintedAround: SurfaceChrome = { ...rounded, cornersCarried: false }
-const square: SurfaceChrome = { radii: [0, 0, 0, 0], shadow: [], outset: 4, cornersCarried: false }
+const square: SurfaceChrome = { radii: [0, 0, 0, 0], shadow: [], outlines: [], boxAlpha: 1, outset: 4, cornersCarried: false }
 
 function measure(radius: SurfaceRadius, chrome: SurfaceChrome, alpha: 'opaque' | 'source') {
   const seen: ReturnType<typeof useSurfaceMeshRadius>[] = []

@@ -51,12 +51,18 @@ opacity and transform restyles.
 
 A root's outline and outer box-shadow paint outside its border box. The
 capture pads its store to hold that ink wherever a material draws the pad
-([decision #97](decisions/chrome.md#97)). A Surface.Mesh draws it when it
-blends (`alpha="source"`, the default), stays flat and cuts no corners. That
-holds for the default material, a custom material and a finish. On such a
-mesh, an outset outline or an outer shadow on the root shows in the scene as
-on the page, to within one shade. A finish lights its corner band, so that
-band differs by the lighting.
+([decision #97](decisions/chrome.md#97)). Two kinds of Surface draw it:
+
+- A Surface.Mesh that blends (`alpha="source"`, the default), stays flat and
+  cuts no corners. That holds for the default material, a custom material
+  and a finish. A finish lights its corner band, so that band differs from
+  the page by the lighting.
+- A `/gpu` Surface on the default material, drawn in the scene, whose
+  capture carries its rounded corners. Its plane draws the pad flat or bent,
+  so a bent card bends its outline and shadow with it.
+
+There an outset outline or an outer shadow on the root shows in the scene as
+on the page, to within one shade.
 
 Every other path draws the box alone
 ([decision #90](decisions/chrome.md#90)). On these paths the capture holds the
@@ -65,8 +71,10 @@ border box and nothing outside it
 the root then shows on the page and is missing in the scene, and every
 handoff shows the difference. These paths draw no pad:
 
-- `/gpu`, which draws an outer shadow only as the cast shadow its `shadow`
-  prop asks for.
+- A `/gpu` Surface with a custom material or a finish, one that lends its
+  texture (`textureRef`), or one whose rounded root has an element above it
+  that paints inside the box. Its `shadow` prop draws the root's outer
+  shadow from the computed layers, and nothing draws the outline.
 - `useElementCapture`.
 - A Surface.Mesh with `alpha="opaque"`.
 - A Surface.Mesh that cuts its corners. It cuts them when its radius is
@@ -81,11 +89,18 @@ On these paths, keep the root's ink inside its box:
   development the library warns once for each root whose outline paints
   outside its box. It warns on a mesh that draws the pad too, because the
   measurement cannot tell which renderer will draw the root.
-- Give the root no outer `box-shadow`. The library does not warn about one.
-  On `/gpu`, ask for a cast shadow with the `shadow` prop.
+- Give the root no outer `box-shadow`, or on `/gpu` pass the `shadow`
+  prop, which draws it. The library does not warn about one.
 
 Descendants may carry an outline or a shadow on any path, as long as the ink
 stays inside the root's box.
+
+A lifted `/gpu` card keeps its CSS shadow beside the cast shadow that its
+`shadow` prop draws. To fade the CSS shadow out as the card rises, pass
+`shadow={{ fadeCssShadow: true }}`. On a card that draws the box, this
+fades the layers the `shadow` prop draws. On a card that draws its pad, it
+captures the shadow and the outline a second time, each on its own, and
+keeps the outline ([decision #103](decisions/chrome.md#103)).
 
 ## The page slot is a layer
 

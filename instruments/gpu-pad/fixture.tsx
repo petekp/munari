@@ -4,27 +4,37 @@
 //
 // `run.mjs` serves this page and drives it through `window.gpuPad`. With
 // `ink=1` the card paints an outline and an outer shadow outside its border
-// box, so its capture is padded and the flat plane draws the pad; with
-// `ink=0` it paints neither. `shadow=1` passes the `shadow` prop, which
-// draws the CSS shadow layers only while the plane draws the box alone
-// (decisions.md #97). `gpuPad.bend` lifts the plane's middle by that many CSS
+// box, so its capture is padded and the plane draws the pad; with
+// `ink=outline` it paints the outline and a transparent shadow, so its store
+// and plane are the ink card's, and with `ink=0` it paints neither.
+// `ink=ring` paints an opaque 6 px ring as its shadow and an outline at
+// offset 0 over the ring's inner edge, on a half-transparent background;
+// `ink=ring-outline` paints the same outline over a transparent ring. The card always passes the `shadow` prop; `fade=1` sets its `fadeCssShadow`
+// (decisions.md #103). `gpuPad.bend` lifts the plane's middle by that many CSS
 // px through `deform`, and `gpuPad.lift` raises the whole card by that many
-// CSS px through `setPose`.
+// CSS px through `setPose`. `gpuPad.shadowCapture()` reads the paints and
+// store size of the capture that holds the CSS shadow apart.
 
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { useState } from 'react'
-import { Surface, SurfaceCanvas, requestGpuFrame, type GpuRenderer, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, paintStats, requestGpuFrame, type GpuRenderer, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
 
 const query = new URLSearchParams(location.search)
-const ink = query.get('ink') !== '0'
-const shadow = query.get('shadow') !== '0'
+const INK_CLASSES = new Map([['0', 'gp-card'], ['outline', 'gp-card gp-clear-shadow gp-outline'], ['ring', 'gp-card gp-ring gp-outline-tight'], ['ring-outline', 'gp-card gp-clear-ring gp-outline-tight']])
+const cardClass = INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
+const shadow = query.get('fade') === '1' ? { fadeCssShadow: true } : true
 const CANVAS_ID = 'gpu-pad'
 
 const css = `
   body { margin: 0; background: #f4f4f4; }
   .gp-card { width: 300px; height: 200px; padding: 16px; box-sizing: border-box; border-radius: 16px; background: #fff; color: #111; font: 15px sans-serif; }
-  .gp-ink { box-shadow: 0 12px 24px rgba(0, 0, 0, 0.3); outline: 2px solid #2563eb; outline-offset: 3px; }
+  .gp-shadow { box-shadow: 0 12px 24px rgba(0, 0, 0, 0.3); }
+  .gp-clear-shadow { box-shadow: 0 12px 24px rgba(0, 0, 0, 0); }
+  .gp-outline { outline: 2px solid #2563eb; outline-offset: 3px; }
+  .gp-ring { box-shadow: 0 0 0 6px #111; background: rgba(255, 255, 255, 0.5); }
+  .gp-clear-ring { box-shadow: 0 0 0 6px rgba(17, 17, 17, 0); background: rgba(255, 255, 255, 0.5); }
+  .gp-outline-tight { outline: 2px solid #2563eb; outline-offset: 0; }
 `
 
 let setInScene: (inScene: boolean) => void = () => {}
@@ -37,6 +47,7 @@ interface Proof {
   deformed: boolean
   enter: () => void
   redraw: () => void
+  shadowCapture: () => { paints: number; store: [number, number] } | null
 }
 const proof: Proof = {
   enteredAt: null,
@@ -50,6 +61,12 @@ const proof: Proof = {
     flushSync(() => setInScene(true))
   },
   redraw: () => requestGpuFrame(CANVAS_ID),
+  shadowCapture() {
+    const stats = paintStats().find((entry) => entry.label === 'shadow-apart')
+    const twin = [...document.querySelectorAll('canvas div')].find((el) => el instanceof HTMLElement && el.style.boxShadow.startsWith('rgb'))
+    const canvas = twin?.closest('canvas')
+    return stats && canvas ? { paints: stats.paints, store: [canvas.width, canvas.height] } : null
+  },
 }
 Object.assign(window, { gpuPad: proof })
 
@@ -69,7 +86,7 @@ function GpuPadFixture() {
       <div style={{ padding: 120, width: 300 }}>
         <Surface canvasId={CANVAS_ID} inScene={inScene} segments={[16, 12]} shadow={shadow} onFrame={onFrame}
           onPresentationChange={(presented) => { if (presented === 'scene' && proof.shownAt === null) proof.shownAt = performance.now() }}>
-          <div className={ink ? 'gp-card gp-ink' : 'gp-card'} id="card">
+          <div className={cardClass} id="card">
             <b>Card</b>
             <p>One letter a month, and nothing else.</p>
           </div>

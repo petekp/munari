@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import type { SurfaceChrome } from '@munari/core'
 import { drawsPad, type SurfacePadDrawer } from './surfacePadDraw'
 
-const rounded: SurfaceChrome = { radii: [16, 16, 16, 16], shadow: [], outset: 20, cornersCarried: true }
+const rounded: SurfaceChrome = { radii: [16, 16, 16, 16], shadow: [], outlines: [], boxAlpha: 1, outset: 20, cornersCarried: true }
 const paintedAround: SurfaceChrome = { ...rounded, cornersCarried: false }
-const square: SurfaceChrome = { radii: [0, 0, 0, 0], shadow: [], outset: 20, cornersCarried: false }
+const square: SurfaceChrome = { radii: [0, 0, 0, 0], shadow: [], outlines: [], boxAlpha: 1, outset: 20, cornersCarried: false }
 const plane: SurfacePadDrawer = { alpha: 'source', flat: true, radius: 'auto' }
 
 it('draws the pad from a blended plane that cuts no corners', () => {

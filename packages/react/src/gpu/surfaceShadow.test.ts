@@ -146,3 +146,35 @@ it.each(['flat', 'deformed'] as const)('draws a %s shadow just under its own car
     cardGeo.dispose()
   }
 })
+
+it.each([
+  ['keeps', true, true],
+  ['fades', { fadeCssShadow: true }, false],
+] as const)('%s the CSS shadow of a card lifted 72 px when the options are %j', async (_, options, drawsLifted) => {
+  const { renderer } = stubRenderer()
+  const shadow = createGpuSurfaceShadow(renderer, options)
+  const draw = (z: number) => shadow.updateDrawItem({
+    size: [116, 64],
+    viewportSize: [800, 600],
+    camera: [600, 1, 0, 0],
+    radii: [4, 4, 4, 4],
+    pose: { x: 0, y: 0, z },
+    light: null,
+    viewProj: mat4Identity(),
+    view: asGpu<GPUTextureView>({}),
+    sampler: asGpu<GPUSampler>({}),
+    surfaceShare: [1, 1],
+    colorWrite: true,
+    renderOrder: 0,
+    shadowLayers: [{ x: 0, y: 12, blur: 24, spread: 0, color: [0, 0, 0, 0.3] }],
+  })
+  try {
+    await vi.waitFor(() => {
+      if (!shadow.isReady()) throw new Error('The shadow material is not ready')
+    })
+    expect(draw(0)).not.toBeNull()
+    expect(draw(72) !== null).toBe(drawsLifted)
+  } finally {
+    shadow.dispose()
+  }
+})

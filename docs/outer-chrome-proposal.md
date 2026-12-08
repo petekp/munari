@@ -4,8 +4,9 @@ Status: partly built. [Decision #97](decisions/chrome.md#97) pads the
 capture where a presenter draws the pad. Surface.Mesh's default material grows its plane over the pad,
 which this proposal argued against. A custom material and a finish draw it
 through a second mesh, as Option B's chrome pass. That mesh is imported
-statically, because `import()` saved 43 B gzip (decision #97). The rest is
-unbuilt.
+statically, because `import()` saved 43 B gzip (decision #97). `/gpu`'s
+default material grows its plane's apron over the pad, and `deform` bends
+that apron with the card (decision #97). The rest is unbuilt.
 [Decision #90](decisions/chrome.md#90) is the interim rule for the paths
 that still draw the box. Nothing here is measured unless it says so.
 
@@ -98,8 +99,9 @@ Each Surface whose root has outer ink gets a second, library-owned draw:
   (`surfaceDeform.ts`), which a second mesh does not share. The ripple
   already draws its own hand-written shadow material for this reason.
 
-Handoffs happen at the rest pose, so the gate judges chrome only there. What
-chrome does while a surface is bent is the question for Pete below.
+Handoffs happen at the rest pose, so the gate judges chrome only there.
+[Chrome while bent](#chrome-while-bent) says what chrome does on a bent
+surface.
 
 `/gpu` can host the same pass beside its shadow pass. Its plane already
 supports a bleed apron (`buildPlaneArrays` in `gpu/gpuGeometry.ts`), which
@@ -200,19 +202,13 @@ outline in the same pass, then removing decision #90, its development warning
 and the authoring rule. Each step reports its `gate:payload` delta, its
 first-frame cost and its frame cost.
 
-## Question for Pete
+## Chrome while bent
 
-What should chrome do while a surface is bent, as in a ripple, a melt or the
-postcard's curl? It follows rigid motion either way.
-
-- The library hides it while the plane is bent and shows it again at rest.
-  The library can see a bent geometry (the flatness test in
-  `surfaceRasterAlignment.ts`). It cannot see a bend made in a material's
-  vertex stage, so such materials would report it through a new flag.
-- Each bending material draws its own chrome, as the ripple already draws its
-  own shadow. The library exports the pass's pieces, and every custom
-  material that bends does the work.
-
-Recommended: hide while bent. The gate judges the rest pose, it costs one
-flag rather than a chrome draw per material, and a material that wants chrome
-in motion can still draw its own.
+Chrome bends with the card where the plane that draws it bends. `/gpu`'s
+default plane carries the pad in its apron, and `deform` places the apron's
+points with the box's, so the outline and CSS shadow bend with the card and
+nothing switches when a bend starts (decision #97). Surface.Mesh draws the
+pad only on the one-segment plane it builds, so a card that bends there is
+authored geometry and draws the box. A material that moves its vertices in
+its vertex stage hides the pad mesh, and can draw its own chrome, as the
+ripple draws its own shadow.

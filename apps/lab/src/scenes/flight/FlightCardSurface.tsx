@@ -22,7 +22,7 @@ import { type Quat, type Vec3 } from './flightMath'
 import { type AeroFollow } from './flightPhysicsLaw'
 
 export const CANVAS_ID = 'flight'
-const FLIGHT_SHADOW = { opacity: 0.24, blur: 12, elevationScale: 0.35 } as const
+const FLIGHT_SHADOW = { opacity: 0.24, blur: 12, elevationScale: 0.35, fadeCssShadow: true } as const
 // Distant top-left key matching flightCard.material shade `L = (-0.45, 0.62, 0.65)`.
 export const FLIGHT_LIGHTING = { key: { x: -440, y: -1200, z: 3600 } } as const
 

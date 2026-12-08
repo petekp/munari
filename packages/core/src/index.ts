@@ -216,6 +216,7 @@ export {
   chromeEquals,
   EMPTY_CHROME,
   type SurfaceShadowLayer,
+  type SurfaceOutline,
   type SurfaceChrome,
 } from './chrome/surfaceChrome'
 // physics — physical controls

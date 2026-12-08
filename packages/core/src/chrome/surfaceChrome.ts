@@ -49,13 +49,31 @@ export interface SurfaceShadowLayer {
   color: [number, number, number, number]
 }
 
+/** One element's outline on the chain, as its computed style gives it. */
+export interface SurfaceOutline {
+  /** CSS px. */
+  width: number
+  /** CSS px; a negative offset draws the outline over the box. */
+  offset: number
+  /** The computed `outline-style`, such as `solid` or `auto`. */
+  style: string
+  /** The computed `outline-color`. */
+  color: string
+  /** The element's own corner radii tl, tr, br, bl, CSS px, which its outline follows. */
+  radii: [number, number, number, number]
+}
+
 export interface SurfaceChrome {
   /** Corner radii tl, tr, br, bl — CSS px in the surface's own coordinate. */
   radii: [number, number, number, number]
   /** Outer box-shadow layers, first = topmost, `inset` layers excluded. */
   shadow: SurfaceShadowLayer[]
+  /** The outlines on the chain, outermost element first. */
+  outlines: SurfaceOutline[]
   /** How far outlines and outer shadows reach past the box, CSS px. */
   outset: number
+  /** The alpha of the backgrounds that paint over the outer shadow at the box's antialiased edge: the casting element's and those inside it on the chain, a background image counted opaque. */
+  boxAlpha: number
   /**
    * True when the capture carries the rounded corners: no element on the
    * chain above the one whose radii these are paints inside the box, so the
@@ -67,7 +85,9 @@ export interface SurfaceChrome {
 export const EMPTY_CHROME: SurfaceChrome = {
   radii: [0, 0, 0, 0],
   shadow: [],
+  outlines: [],
   outset: 0,
+  boxAlpha: 0,
   cornersCarried: false,
 }
 
@@ -251,7 +271,9 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
   if (process.env.NODE_ENV !== 'production') for (const el of sameSizeChain(root)) warnOutlineOutside(el)
   let radii: [number, number, number, number] | null = null
   let shadow: SurfaceShadowLayer[] | null = null
+  const outlines: SurfaceOutline[] = []
   let outset = 0
+  let boxAlpha = 0
   let cornersCarried = false
   let paintedAbove = false
   for (const el of sameSizeChain(root)) {
@@ -264,14 +286,23 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
     if (!radii) paintedAbove ||= paintsInsideBox(style)
     const layers = parseBoxShadow(style.boxShadow)
     if (!shadow && layers.length) shadow = layers
+    if (shadow) boxAlpha = 1 - (1 - boxAlpha) * (1 - backgroundAlpha(style))
     for (const l of layers) outset = Math.max(outset, 1.5 * l.blur + l.spread + Math.max(Math.abs(l.x), Math.abs(l.y)))
     if (style.outlineStyle !== 'none') {
-      outset = Math.max(outset, cssPx(style.outlineWidth) + cssPx(style.outlineOffset))
+      const outline = { width: cssPx(style.outlineWidth), offset: cssPx(style.outlineOffset), style: style.outlineStyle, color: style.outlineColor, radii: r }
+      outset = Math.max(outset, outline.width + outline.offset)
+      if (outline.width > 0) outlines.push(outline)
     }
   }
   if (!radii && !shadow && !outset) return EMPTY_CHROME
-  return { radii: radii ?? [0, 0, 0, 0], shadow: shadow ?? [], outset, cornersCarried }
+  return { radii: radii ?? [0, 0, 0, 0], shadow: shadow ?? [], outlines, outset, boxAlpha, cornersCarried }
 }
+
+/** A colour this module cannot read counts as opaque. */
+const colorAlpha = (value: string) => (value === '' || value === 'transparent' ? 0 : parseColor(value)?.[3] ?? 1)
+
+const backgroundAlpha = ({ backgroundImage, backgroundColor }: CSSStyleDeclaration) =>
+  backgroundImage !== 'none' && backgroundImage !== '' ? 1 : colorAlpha(backgroundColor)
 
 /**
  * Does a square element paint anything inside its box? A background, a
@@ -280,16 +311,14 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
  * A colour this module cannot read counts as painted.
  */
 function paintsInsideBox(style: CSSStyleDeclaration): boolean {
-  const visible = (value: string) => value !== '' && value !== 'transparent' && (parseColor(value)?.[3] ?? 1) > 0
-  const image = style.backgroundImage
-  if (visible(style.backgroundColor) || (image !== '' && image !== 'none')) return true
+  if (backgroundAlpha(style) > 0) return true
   if (/\binset\b/.test(style.boxShadow)) return true
   const sides = ['Top', 'Right', 'Bottom', 'Left'] as const
   return sides.some((side) => {
     const width = cssPx(style.getPropertyValue(`border-${side.toLowerCase()}-width`))
     const lineStyle = style.getPropertyValue(`border-${side.toLowerCase()}-style`)
     const color = style.getPropertyValue(`border-${side.toLowerCase()}-color`)
-    return width > 0 && lineStyle !== 'none' && lineStyle !== 'hidden' && visible(color)
+    return width > 0 && lineStyle !== 'none' && lineStyle !== 'hidden' && colorAlpha(color) > 0
   })
 }
 
@@ -327,10 +356,11 @@ function warnOutlineOutside(el: HTMLElement): void {
   )
 }
 
-/** Value equality on radii + shadow layers — the "did anything change" gate a paintCount-keyed re-measure needs to drop a no-op update. */
+/** Value equality on radii, shadow layers and outlines — the "did anything change" gate a paintCount-keyed re-measure needs to drop a no-op update. */
 export function chromeEquals(a: SurfaceChrome, b: SurfaceChrome): boolean {
   for (let i = 0; i < 4; i++) if (a.radii[i] !== b.radii[i]) return false
-  if (a.outset !== b.outset || a.cornersCarried !== b.cornersCarried) return false
+  if (JSON.stringify(a.outlines) !== JSON.stringify(b.outlines)) return false
+  if (a.outset !== b.outset || a.boxAlpha !== b.boxAlpha || a.cornersCarried !== b.cornersCarried) return false
   if (a.shadow.length !== b.shadow.length) return false
   for (let i = 0; i < a.shadow.length; i++) {
     const s = a.shadow[i]!

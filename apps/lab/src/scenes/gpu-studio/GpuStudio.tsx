@@ -41,7 +41,7 @@ const CANVAS_ID = 'gpu-studio'
 type StudioTab = 'flight' | 'fisheye' | 'materials' | 'genie'
 
 const FLIGHT_SIZE: readonly [number, number] = [340, 200]
-const FLIGHT_SHADOW = { opacity: 0.34, blur: 16, elevationScale: 0.45 } as const
+const FLIGHT_SHADOW = { opacity: 0.34, blur: 16, elevationScale: 0.45, fadeCssShadow: true } as const
 const FISHEYE_SIZE: readonly [number, number] = [360, 652]
 const FISHEYE_HEADER_H = 36
 const FISHEYE_ROW_H = 22

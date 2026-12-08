@@ -1,12 +1,13 @@
 // Ready Surface slots — updates after the lazy renderer has attached.
 
-import { crossingDraws, crossingRequest, measureSurfaceChrome, type CrossingState, type SurfaceChrome } from '@munari/core'
+import { crossingDraws, crossingRequest, EMPTY_CHROME, measureSurfaceChrome, type CrossingState, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuHost, HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
 import type { SurfaceProps } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResources'
+import type { createShadowApart } from './surfaceShadowApart'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { CURRENT_CAPTURE_WAIT_MS } from './surfaceTick'
 import type { GpuMaterialFactory, GpuRenderer } from './webgpu'
@@ -56,14 +57,15 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
   state.tex = engine.createGpuSurfaceTexture(renderer)
   state.geo = engine.createPlaneGeometry(renderer.device, ...geometry)
   state.geometryParameters = geometry
-  if (!state.materialSlot && props.drawInScene) updateSurfaceMaterial({ engine, host, state }, props, surface.materialChanged)
+  const selectsMaterial = !state.materialSlot && props.drawInScene
+  if (selectsMaterial) updateSurfaceMaterial({ engine, host, state }, props, surface.materialChanged)
   if (!state.shadow && props.shadow && props.shadowMod && props.drawInScene) {
     state.shadow = props.shadowMod.createGpuSurfaceShadow(renderer, props.shadow, changed)
     void state.shadow.ready.then(changed, changed)
   }
   state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
   state.upload.lastPaint = -1
-  syncSurfacePad(surface)
+  if (!selectsMaterial) syncSurfacePad(surface)
 }
 
 /**
@@ -76,12 +78,51 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
 export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceChrome): void {
   const { source, props, gpu } = surface
   if (!source) return
-  const measured = chrome ?? measureSurfaceChrome(props.liveRoot ?? source.element)
   const material = gpu.materialSlot?.material
   const drawn = props.drawInScene && !props.lendsTexture && material !== undefined && usesUnlitSurfaceShader(material)
+  const measured = drawn ? chrome ?? measureSurfaceChrome(props.liveRoot ?? source.element) : EMPTY_CHROME
   const cutsCorners = !measured.cornersCarried && measured.radii.some((r) => r > 0)
-  source.setPad(drawn && !cutsCorners ? measured.outset : 0)
+  const pad = drawn && !cutsCorners ? measured.outset : 0
+  source.setPad(pad)
   updateSurfaceGeometry(surface)
+  syncShadowApart(surface, measured, pad)
+}
+
+let shadowApartModule: { createShadowApart: typeof createShadowApart } | null = null
+let shadowApartLoad: Promise<void> | null = null
+
+function loadShadowApart(onLoad: () => void): typeof shadowApartModule {
+  if (shadowApartModule) return shadowApartModule
+  shadowApartLoad ??= import('./surfaceShadowApart').then(
+    (mod) => { shadowApartModule = mod },
+    (error) => {
+      shadowApartLoad = null
+      if (process.env.NODE_ENV !== 'production') console.error('[munari/gpu] failed to load the shadow capture module.', error)
+    },
+  )
+  void shadowApartLoad.then(() => { if (shadowApartModule) onLoad() })
+  return null
+}
+
+/**
+ * Captures the root's CSS shadow apart from its outline while the plane draws
+ * the pad and `shadow` sets `fadeCssShadow`, so the shadow in the store can
+ * fade as the card rises (decisions.md #103).
+ */
+function syncShadowApart<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrome, pad: number): void {
+  const { gpu, props, source, inputs: { host } } = surface
+  const renderer = host.renderer
+  const shadowOptions = props.shadow === true || props.shadow === false ? undefined : props.shadow
+  const fades = shadowOptions?.fadeCssShadow === true
+  if (!fades || pad === 0 || chrome.shadow.length === 0 || !renderer) {
+    gpu.shadowApart?.dispose()
+    gpu.shadowApart = null
+    return
+  }
+  const mod = loadShadowApart(() => { if (surface.source === source) syncSurfacePad(surface) })
+  if (!mod) return
+  gpu.shadowApart ??= mod.createShadowApart(renderer, () => host.invalidate(), () => surface.props.dockEl)
+  gpu.shadowApart.sync(chrome, pad)
 }
 
 /**
@@ -178,7 +219,7 @@ export function updateSurfaceGeometry<TUniforms>(surface: SurfaceRuntime<TUnifor
 }
 
 export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms>, internal?: HostInternal): void {
-  const { materialSlot, uploadedMaterial, geo, tex, shadow } = state
+  const { materialSlot, uploadedMaterial, geo, tex, shadow, shadowApart } = state
   state.materialSlot = null
   state.uploadedMaterial = null
   state.bodyCapture = null
@@ -186,10 +227,12 @@ export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms
   state.geometryParameters = null
   state.tex = null
   state.shadow = null
+  state.shadowApart = null
   state.upload.lastPaint = -1
 
   const runDispose = () => {
     shadow?.dispose()
+    shadowApart?.dispose()
     materialSlot?.release()
     uploadedMaterial?.release()
     geo?.dispose()

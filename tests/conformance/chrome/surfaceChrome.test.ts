@@ -133,6 +133,27 @@ describe('measureSurfaceChrome', () => {
     root.remove()
   })
 
+  it('counts the backgrounds over the outer shadow: the casting element and those inside it', () => {
+    const root = document.createElement('div')
+    const card = document.createElement('div')
+    const body = document.createElement('div')
+    root.style.backgroundColor = 'rgba(255, 255, 255, 0.5)'
+    card.style.boxShadow = 'rgba(0, 0, 0, 0.5) 0px 2px 4px 0px'
+    card.style.backgroundColor = 'rgba(0, 0, 0, 0.5)'
+    body.style.backgroundColor = 'rgba(255, 0, 0, 0.5)'
+    card.appendChild(body)
+    root.appendChild(card)
+    document.body.appendChild(root)
+    for (const el of [root, card, body]) {
+      Object.defineProperty(el, 'offsetWidth', { value: 300 })
+      Object.defineProperty(el, 'offsetHeight', { value: 200 })
+    }
+    expect(measureSurfaceChrome(root).boxAlpha).toBeCloseTo(0.75)
+    body.style.backgroundColor = 'transparent'
+    expect(measureSurfaceChrome(root).boxAlpha).toBeCloseTo(0.5)
+    root.remove()
+  })
+
   it('takes no chrome from a descendant smaller than the root', () => {
     const root = document.createElement('div')
     const form = document.createElement('div')
@@ -144,7 +165,7 @@ describe('measureSurfaceChrome', () => {
     Object.defineProperty(root, 'offsetHeight', { value: 183 })
     Object.defineProperty(form, 'offsetWidth', { value: 340, configurable: true })
     Object.defineProperty(form, 'offsetHeight', { value: 183 })
-    expect(measureSurfaceChrome(root)).toEqual({ radii: [0, 0, 0, 0], shadow: [], outset: 0, cornersCarried: false })
+    expect(measureSurfaceChrome(root)).toEqual({ radii: [0, 0, 0, 0], shadow: [], outlines: [], outset: 0, boxAlpha: 0, cornersCarried: false })
     Object.defineProperty(form, 'offsetWidth', { value: 760 })
     expect(measureSurfaceChrome(root)).toMatchObject({ radii: [12, 12, 12, 12], outset: 1.5 * 4 + 2 })
     root.remove()
@@ -208,7 +229,7 @@ describe('measureSurfaceChrome', () => {
     document.body.append(outset, inset)
     expect(measureSurfaceChrome(inset).outset).toBe(0)
     expect(warn).not.toHaveBeenCalled()
-    expect(measureSurfaceChrome(outset).outset).toBe(1)
+    expect(measureSurfaceChrome(outset)).toMatchObject({ outset: 1, outlines: [{ width: 1, offset: 0, style: 'solid', radii: [0, 0, 0, 0] }] })
     measureSurfaceChrome(outset)
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[1]).toBe(outset)
@@ -255,15 +276,21 @@ describe('chromeEquals', () => {
     const a = {
       radii: FOUR_EQUAL_RADII(),
       shadow: parseBoxShadow('rgba(0, 0, 0, 0.3) 0px 6px 18px -12px'),
+      outlines: [],
       outset: 21,
+      boxAlpha: 1,
       cornersCarried: true,
     }
     const b = {
       radii: FOUR_EQUAL_RADII(),
       shadow: parseBoxShadow('rgba(0, 0, 0, 0.3) 0px 6px 18px -12px'),
+      outlines: [{ width: 2, offset: 3, style: 'solid', color: 'rgb(37, 99, 235)', radii: FOUR_EQUAL_RADII() }],
       outset: 21,
+      boxAlpha: 1,
       cornersCarried: true,
     }
+    expect(chromeEquals(a, b)).toBe(false)
+    b.outlines = []
     expect(chromeEquals(a, b)).toBe(true)
     b.outset = 22
     expect(chromeEquals(a, b)).toBe(false)

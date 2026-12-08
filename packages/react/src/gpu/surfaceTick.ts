@@ -20,6 +20,7 @@ import {
   computeBasePose,
   computeBleedUvRect,
   isManifestMaterial,
+  storeUploadsMips,
   syncUploadIfNeeded,
   type SurfacePose,
 } from './surfaceDom'
@@ -138,7 +139,7 @@ function appendSurfaceDraw<T>(
   const { dtMs, elapsedMs, viewport } = frame
   const { size, renderOrder } = surface.props
   const { shadow, upload: { chrome }, geometryParameters } = surface.gpu
-  const apron = [geometryParameters?.[4] ?? 0, geometryParameters?.[5] ?? 0] as const
+  const apron = geometryParameters ? [geometryParameters[4], geometryParameters[5]] as const : NO_APRON
   const mat = materialSlot.material
   const crossing = surface.crossing
   const ready = readinessSettled(surface.readiness)
@@ -160,7 +161,7 @@ function appendSurfaceDraw<T>(
 
   const cardItem: GpuDrawItem = {
     geometry: geo,
-    material: mat,
+    material: planeMaterial(surface, mat, planeDrawsPad, poseToDraw.z, size),
     view,
     sampler: tex.sampler,
     modelWorld: worldMat,
@@ -205,6 +206,14 @@ function appendSurfaceDraw<T>(
   }
   frame.items.push(cardItem)
   surface.props.member?.collect(frame.items, firstItem, cardItem)
+}
+
+const NO_APRON = [0, 0] as const
+
+// A plane whose `shadow` fades the CSS shadow weighs the one in its store by altitude (decisions.md #103).
+function planeMaterial<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, planeDrawsPad: boolean, altitude: number, size: readonly [number, number]): GpuMaterial {
+  const scale = surface.source?.scale() ?? 1
+  return (planeDrawsPad ? surface.gpu.shadowApart?.material(altitude, size, scale, storeUploadsMips(surface.props.resolution, scale)) : null) ?? mat
 }
 
 // A Surface drawn nowhere in the scene has no material or shadow to wait on.
@@ -302,9 +311,9 @@ function materialForCapture<T>(
 /** Runs per-Surface crossing step, readiness proof, and GPU draw-item generation inside `Surface.tick`. */
 export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
   const { surface } = tick
-  const { tex, geo, materialSlot } = surface.gpu
+  const { tex, materialSlot } = surface.gpu
   const { drawInScene, resolution, liveRoot } = surface.props
-  if (!tex || !geo || (drawInScene && !materialSlot)) {
+  if (!tex || !surface.gpu.geo || (drawInScene && !materialSlot)) {
     surface.setFrameClaim(false)
     return
   }
@@ -327,6 +336,8 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
     if (idle()) tick.internal.deferPostRender(() => { if (idle()) surface.teardown() })
     return
   }
-  if (presentation) appendSurfaceDraw(tick, tex, geo, presentation)
+  // Re-read: a chrome change in `materialForCapture` re-pads the store and replaces the plane.
+  const geo = surface.gpu.geo
+  if (presentation && geo) appendSurfaceDraw(tick, tex, geo, presentation)
   else surface.setFrameClaim(false)
 }

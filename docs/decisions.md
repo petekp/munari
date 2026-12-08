@@ -126,3 +126,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="100"></a>[#100](decisions/fidelity-tolerances.md#100) | gate:handoff-fidelity accepts one shade on a scaled image a case names |
 | <a id="101"></a>[#101](decisions/fidelity-tolerances.md#101) | gate:handoff-fidelity accepts the clock's rounding on content a linear translation moves |
 | <a id="102"></a>[#102](decisions/gpu.md#102) | A `/gpu` Surface stacks by `renderOrder` |
+| <a id="103"></a>[#103](decisions/chrome.md#103) | A `/gpu` Surface fades its CSS shadow with altitude only when `shadow` sets `fadeCssShadow` |

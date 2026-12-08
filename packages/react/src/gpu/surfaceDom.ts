@@ -336,6 +336,9 @@ export function uploadNewPaint(src: DomTextureSource, tex: GpuSurfaceTexture, re
   return false
 }
 
+/** Whether a store uploads with mipmaps: when its density is pinned, or when it is half the screen's or less. */
+export const storeUploadsMips = (resolution: 'auto' | 'max' | number, scale: number) => resolution !== 'auto' || scale <= 0.5
+
 /** Uploads a new paint and remeasures the chrome after it; returns whether the chrome changed. */
 export function syncUploadIfNeeded(
   src: DomTextureSource,
@@ -344,7 +347,7 @@ export function syncUploadIfNeeded(
   liveRoot: HTMLElement | null,
   refs: PaintUploadState & { chrome: SurfaceChrome },
 ): boolean {
-  if (!uploadNewPaint(src, tex, refs, resolution !== 'auto' || src.scale() <= 0.5)) return false
+  if (!uploadNewPaint(src, tex, refs, storeUploadsMips(resolution, src.scale()))) return false
   const nextChrome = measureSurfaceChrome(liveRoot ?? src.element)
   if (chromeEquals(refs.chrome, nextChrome)) return false
   refs.chrome = nextChrome

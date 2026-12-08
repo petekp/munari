@@ -128,14 +128,17 @@ export function Surface<TUniforms = Record<string, never>>({
     const engine = hostInternals.get(host)?.engine
     if (engine && surface.source && drawInScene) {
       engine.updateSurfaceMaterial({ engine, host, state: surface.gpu }, surface.inputs.props, surface.materialChanged)
-    } else surface.syncCaptureBody()
-    engine?.syncSurfacePad(surface)
+    } else {
+      surface.syncCaptureBody()
+      engine?.syncSurfacePad(surface)
+    }
   }, [surface, host, exclusive, finish, finishModule, materialFactory, materialProp, uniforms, publishStatus, drawInScene, textureRef])
 
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
     if (!engine || !surface.source) return
     engine.updateSurfaceShadow({ host, state: surface.gpu }, shadow, shadowMod, surface.reconcileWorkClaim)
+    engine.syncSurfacePad(surface)
   }, [surface, host, shadow, shadowMod])
 
   const [sizeW, sizeH] = effectiveSize

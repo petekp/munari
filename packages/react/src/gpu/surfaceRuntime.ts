@@ -262,6 +262,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     },
 
     materialChanged() {
+      surface.engine?.syncSurfacePad(surface)
       surface.syncCaptureBody()
       surface.reconcileWorkClaim()
       surface.publishStatus()

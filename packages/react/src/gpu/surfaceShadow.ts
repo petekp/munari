@@ -1,8 +1,9 @@
 // Grounded cast shadow for `@petepetrash/munari/gpu` Surfaces — lazily loaded
 // only when `shadow` is passed. It draws the root's CSS `box-shadow` layers
-// only where the capture's pad does not carry them (decisions.md #97): under a
-// material that draws the box alone, and while the plane is bent. With
-// altitude the CSS layers crossfade into the cast layer, and a deformed card
+// only where the capture's pad does not carry them, under a material that
+// draws the box alone (decisions.md #97). The CSS shadow keeps its full weight
+// at every altitude unless `fadeCssShadow` is set; then it fades out as the
+// cast layer fades in (`cssShadowWeight`, decisions.md #103). A deformed card
 // casts through its vertex silhouette.
 //
 // The law: corners project onto `z = 0` along the uniform lighting rig's point
@@ -42,6 +43,11 @@ export interface SurfaceShadowOptions {
   readonly spread?: number
   readonly elevationScale?: number
   readonly color?: string
+  /**
+   * Fade the root's CSS box-shadow out as the card rises, while the cast
+   * shadow fades in. Off by default: the CSS shadow stays at every altitude.
+   */
+  readonly fadeCssShadow?: boolean
 }
 
 export interface ShadowProjection {
@@ -80,6 +86,16 @@ export interface GpuSurfaceShadowHandle {
 
 // Altitude over which CSS box-shadow layers crossfade into the elevated cast shadow.
 const ALT_CROSSFADE_PX = 36
+
+function elevationFade(altitude: number): number {
+  const t = Math.min(1, Math.max(0, altitude) / ALT_CROSSFADE_PX)
+  return t * t * (3 - 2 * t)
+}
+
+/** The CSS box-shadow's weight at an altitude in CSS px: 1 unless it fades (`fadeCssShadow`). */
+export function cssShadowWeight(altitude: number, fades: boolean): number {
+  return fades ? 1 - elevationFade(altitude) : 1
+}
 
 type SilhouetteModule = typeof import('./surfaceSilhouetteShadow')
 let silhouetteLoadPromise: Promise<SilhouetteModule> | null = null
@@ -126,6 +142,7 @@ function normalizeOptions(options: boolean | SurfaceShadowOptions) {
     spread: obj.spread ?? 0,
     elevationScale: Math.max(0, obj.elevationScale ?? 0.35),
     color: hexToSrgb(obj.color ?? '#090d16'),
+    fadeCssShadow: obj.fadeCssShadow === true,
   }
 }
 
@@ -448,10 +465,9 @@ export function createGpuSurfaceShadow(
     updateDrawItem(params) {
       if (disposed || !readyState || !params.view || !params.colorWrite) return null
       const alt = Math.max(0, params.pose.z)
-      const t = Math.min(1, alt / ALT_CROSSFADE_PX)
-      const elevFade = t * t * (3 - 2 * t)
+      const elevFade = elevationFade(alt)
       const cssLayers = params.shadowLayers ?? []
-      const cssWeight = cssLayers.length > 0 ? 1 - elevFade : 0
+      const cssWeight = cssLayers.length > 0 ? cssShadowWeight(alt, opts.fadeCssShadow) : 0
       const castAlpha = params.light ? opts.opacity * elevFade : 0
       const castSigma = Math.max(0.5, opts.blur + alt * opts.elevationScale)
 

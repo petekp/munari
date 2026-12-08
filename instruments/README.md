@@ -197,6 +197,15 @@ pad beside a custom material or a finish (decisions.md #97), and checks its
 pixels against the page. Its [guide](pad-mesh/README.md) has the method,
 results and limits. Local only.
 
+## gpu-pad
+
+`npm run probe:gpu-pad` checks that a `/gpu` card on the default material
+draws its outline and CSS shadow from its padded store, flat and bent
+(decisions.md #97), and that `fadeCssShadow` drops the CSS shadow from a
+lifted card and keeps the outline (decisions.md #103). It prices both
+against a card without them. Its method and limits open `gpu-pad/run.mjs`.
+Local only.
+
 ## gpu-external-video
 
 `/gpu` external video bindings (decisions.md #85), local only. Its
