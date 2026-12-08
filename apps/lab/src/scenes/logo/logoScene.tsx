@@ -42,6 +42,7 @@ import { LetterFields, raster, readAlphaField } from './logoFields'
 import { traceContour, type InkIsland } from './logoContour'
 import { buildLetterMesh } from './logoSlab'
 import { paintedOffset } from './logoPaintLaw'
+import { dodgeOffset } from './logoDodgeLaw'
 import { NO_TRACE, WORLD_LIGHT, useLetterMaterialSets, type LetterMaterialSet } from './logoLetterInputs'
 import { LogoPrewarm } from './logoPrewarm'
 
@@ -205,28 +206,6 @@ interface Strike {
   x: number
   y: number
   seq: number
-}
-
-/** How far this letter leans away from the pointer, in CSS px. Zero
- *  outside reach, and zero while the page still owns the geometry. */
-function dodgeOffset(
-  pt: { x: number; y: number } | null,
-  b: LetterBox,
-  dodge: number,
-  amp: number,
-  fontPx: number,
-): [number, number] {
-  if (!pt || dodge <= 0 || amp <= 0) return [0, 0]
-  const ox = b.cx - pt.x
-  const oy = b.cy - pt.y
-  const dist = Math.hypot(ox, oy)
-  const reach = fontPx * 2.4
-  if (dist <= 1 || dist >= reach) return [0, 0]
-  const fall = 1 - dist / reach
-  return [
-    (ox / dist) * fall * fall * dodge * amp,
-    (oy / dist) * fall * fall * dodge * amp,
-  ]
 }
 
 /** The substance half of the fx buffer: what the letter is MADE of, and
@@ -812,19 +791,22 @@ function LetterDrive({
     // holds the page's flat geometry at 0 and full depth only at 1.
     const amp = progress.eased()
 
-    // The pointer dodge, in CSS px: inside reach, a letter leans away.
-    const [px, py] = dodgeOffset(pointer.current, b, k.dodge, amp, fontPx)
+    // The pointer dodge, in CSS px (logoDodgeLaw): amp scales what the
+    // spring shows, not what it chases.
+    const [lx, ly] = dodgeOffset(pointer.current, b, k.dodge, fontPx)
+    const px = lx * amp
+    const py = ly * amp
 
     // The hop is the page's own sample (logoMotion.ts), so the swap frame
-    // finds the mesh where the letter is even mid-hop. The DOM letter's
-    // offsets are em OF THE GLYPH — trim included.
-    const em = fontPx * LOGO_FONTS[p.font].trim
+    // finds the mesh where the letter is even mid-hop. The page writes it
+    // on the letter's outer span, whose em is the word's font size: the
+    // optical trim sizes only the glyph inside it.
     const sample = carried()
     const hop = sample.hops[i] ?? p
-    step(dodge.x, px, dt)
-    step(dodge.y, py, dt)
-    const hopX = hop.dx * em + dodge.x.x
-    const hopY = hop.dy * em + dodge.y.x
+    step(dodge.x, lx, dt)
+    step(dodge.y, ly, dt)
+    const hopX = hop.dx * fontPx + dodge.x.x * amp
+    const hopY = hop.dy * fontPx + dodge.y.x * amp
     const tilt = (-hop.tilt * Math.PI) / 180
 
     // DOM y grows down, world y grows up — dy and cy both flip sign.
