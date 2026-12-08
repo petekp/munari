@@ -15,8 +15,9 @@ the runner supplies trusted clicks and keystrokes and judges which
 handler ran.
 
 The judged clauses: a flat-lens click reaches its own row through the
-relay (liveness), clicks at three displaced row centers under a held
-lens reach the rows whose pixels are there, a click where the FLAT map
+native route, as a trusted event (liveness, decisions.md #39), clicks
+at three displaced row centers under a held lens reach the rows whose
+pixels are there, a click where the FLAT map
 says row 12 lives reaches the row the law says is presented there (the
 y counter-clause a flat-pose raycast would pass), the done button —
 107px off its flat x — fires its own handler without triggering its

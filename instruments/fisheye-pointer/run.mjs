@@ -135,7 +135,9 @@ try {
   const failures = []
   const results = []
 
-  // ── flat baseline: amp 1, a relayed click reaches its own row ─────────
+  // ── flat baseline: amp 1, a native click reaches its own row ──────────
+  // A flat, undeformed Surface takes the native route by default, so the
+  // browser delivers a trusted click to the real row (decisions.md #39).
   await probe.lock(FOCUS, 1)
   await sleep(250)
   const flat10 = await probe.rowScreenCenter(10)
@@ -147,9 +149,9 @@ try {
     console.error(`  heard: ${JSON.stringify(restHeard)}`)
     process.exit(1)
   }
-  if (restHeard.click.instance !== 'source') {
+  if (restHeard.click.instance !== 'page') {
     console.error(
-      `\nAPPARATUS FAILURE: the flat click reached instance '${restHeard.click.instance}', not the relayed source copy.`,
+      `\nAPPARATUS FAILURE: the flat click reached instance '${restHeard.click.instance}', not the real row through the native route.`,
     )
     process.exit(1)
   }
