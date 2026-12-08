@@ -276,12 +276,14 @@ export function LogoApp() {
     const pad = Math.round(fontPx * 0.45)
     // Slots sit at top: 0 with height 1em, so every vertical center is
     // 0.5em below the word's own top — no per-letter reads at all.
-    const boxes: LetterBox[] = GRID.slots.map((slot) => ({
-      cx: wr.left + (slot.left + slot.width / 2) * fontPx,
-      cy: wr.top + 0.5 * fontPx,
-      w: Math.ceil((slot.width * fontPx + pad * 2) / 16) * 16,
-      h: Math.ceil((fontPx + pad * 2) / 16) * 16,
-    }))
+    const boxes: LetterBox[] = GRID.slots.map((slot) => {
+      const w = Math.ceil((slot.width * fontPx + pad * 2) / 16) * 16
+      const h = Math.ceil((fontPx + pad * 2) / 16) * 16
+      const slotX = wr.left + slot.left * fontPx
+      const insetX = (slot.width * fontPx - w) / 2
+      const insetY = (fontPx - h) / 2
+      return { cx: slotX + insetX + w / 2, cy: wr.top + insetY + h / 2, slotX, slotY: wr.top, insetX, insetY, w, h }
+    })
     const key = `${fontPx}|${boxes
       .map((b) => `${b.cx.toFixed(2)},${b.cy.toFixed(2)},${b.w},${b.h}`)
       .join(' ')}`

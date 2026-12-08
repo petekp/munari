@@ -48,6 +48,7 @@ import {
 import { FIELD_DS, LetterFields, raster, readAlphaField } from './logoFields'
 import { traceContour, type InkIsland } from './logoContour'
 import { buildLetterMesh } from './logoSlab'
+import { paintedOffset } from './logoPaintLaw'
 
 // The fixed grid: computed once, so a font swap can only ever repaint
 // a slot — never move one (logoLaw, "the word's fixed grid").
@@ -69,10 +70,15 @@ export function glyphPaint(pose: LetterPose): React.CSSProperties {
 // ── the material overlay ──────────────────────────────────────────────────
 
 export interface LetterBox {
-  /** Viewport-px center of the letter's slot (untransformed), exact —
-   *  fractional, never rounded. Snapping happens once, at the mesh. */
+  /** Viewport-px center of the letter's slot (untransformed), exact. */
   cx: number
   cy: number
+  /** The slot's corner and the letter's offset in it, which the
+   *  page rounds separately (logoPaintLaw.ts). */
+  slotX: number
+  slotY: number
+  insetX: number
+  insetY: number
   /** Capture box: slot + ink padding (glyphs overflow their slot
    *  freely), quantized to 16px so only a real viewport resize — the
    *  one thing that still moves the grid — reallocates the texture. */
@@ -912,24 +918,21 @@ function LetterDrive({
     const tilt = (-hop.tilt * Math.PI) / 180
 
     // DOM y grows down, world y grows up — dy and cy both flip sign.
-    // The summed position snaps to the DEVICE pixel grid (the parts
-    // stay exact): at rest the plane is 1:1 with the screen, and a
-    // texture sampled half a texel off its grid is the whole difference
-    // between the page's crisp glyph and a fuzzy copy. The snap costs
-    // at most half a device pixel of placement; z stays free — depth is
-    // supposed to leave the plane.
+    // The resting box sits where the page paints it (paintedOffset) and
+    // the motion on top stays exact, as the page's transforms do: a
+    // texture off the page's grid is a fuzzy or shifted copy. z stays
+    // free — depth is supposed to leave the plane.
     //
     // The carried float rides at FULL value, never scaled by amp: the
     // page is writing this exact sample to its slot in this exact
     // frame, which is what lets the swap land mid-breath. Only motion
     // the page cannot mirror — bob, wobble, dodge — rides amplitude.
-    const snap = (v: number) => Math.round(v * dpr) / dpr
-    // The continuous screen position, kept BEFORE the snap: the feed
-    // differentiates these for velocity, and a rounded position
-    // cannot be differentiated (see the velocity block below).
+    // The velocity block below differentiates the unrounded position.
     const rawX = b.cx - size.width / 2 + hopX
     const rawY = size.height / 2 - b.cy - hopY - sample.float[i] * fontPx
-    el.position.set(snap(rawX), snap(rawY), Math.sin(t * 1.1 + i * 1.9) * k.depth * amp)
+    const gridX = paintedOffset(b.slotX, b.insetX, dpr) + b.w / 2 - b.cx
+    const gridY = paintedOffset(b.slotY, b.insetY, dpr) + b.h / 2 - b.cy
+    el.position.set(rawX + gridX, rawY - gridY, Math.sin(t * 1.1 + i * 1.9) * k.depth * amp)
     el.rotation.set(
       Math.sin(t * 0.8 + i * 2.3) * 0.1 * amp - (py / fontPx) * 0.5,
       Math.sin(t * 0.6 + i * 1.4) * 0.14 * amp + (px / fontPx) * 0.5,
