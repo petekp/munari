@@ -16,9 +16,9 @@ materials (default `custom,finish,default`). `PM_SHIFT` moves the card by a
 fraction of a CSS px, to test placement off the pixel grid. After the priced
 pairs, one pair per material runs at `PM_OFF_GRID_SHIFT` (default 0.25 CSS px)
 for the pixel checks only. A Surface drawn by one material is snapped to the
-device grid whatever its shader (decisions.md #44). The finish is left out of
-that pass: off the grid its pad differs from the page on about 900 device px,
-for a reason not yet found.
+device grid whatever its shader (decisions.md #44). Off the grid, the box
+takes every device pixel it covers in part, because a finish shades its edge
+pixels, which the page draws half card and half pad.
 
 Each block records:
 

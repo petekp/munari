@@ -28,9 +28,9 @@
 // pair per material runs at PM_OFF_GRID_SHIFT for the pixel checks alone: a
 // Surface drawn by one material is snapped to the grid whatever its shader
 // (decisions.md #44), and unsnapped a custom material's card differed from the
-// page on 6,645 device px (2026-12-07). The finish is left out of that pass:
-// off the grid its pad differs from the page on about 900 device px, for a
-// reason not yet found (2026-12-07).
+// page on 6,645 device px (2026-12-07). Off the grid the box takes every device
+// pixel it covers in part: a finish shades its edge pixels, which the page
+// draws half card and half pad.
 //
 // Limits: one machine and its GPU; headless Chrome draws to no display; the
 // ink arm also captures a larger store, so its first-frame and GPU
@@ -58,7 +58,6 @@ const ENGINE = process.env.PM_ENGINE ?? 'native'
 // A fraction of a CSS px that moves the card off the device pixel grid.
 const SHIFT = Number(process.env.PM_SHIFT ?? '0')
 const OFF_GRID_SHIFT = Number(process.env.PM_OFF_GRID_SHIFT ?? '0.25')
-const OFF_GRID_MATERIALS = MATERIALS.filter((material) => material !== 'finish')
 const strict = process.env.STRICT_CAPABILITY === '1'
 // The card's region on the page in CSS px, and its border box inside it.
 const REGION = { x: 0, y: 0, width: 420, height: 340 }
@@ -104,8 +103,8 @@ const browser = await puppeteer.launch({
 })
 
 /** Device pixels of the region that differ by more than TOLERANCE, inside the box and outside it. */
-function differing(page, before, after) {
-  return page.evaluate(async (before, after, box, tolerance) => {
+function differing(page, before, after, shift) {
+  return page.evaluate(async (before, after, box, shift, tolerance) => {
     const pixels = async (png) => {
       const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob())
       const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
@@ -119,13 +118,14 @@ function differing(page, before, after) {
       for (let x = 0; x < a.width; x++) {
         const i = (y * a.width + x) * 4
         const delta = Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2]))
-        const inBox = x >= box.left * scale && x < box.right * scale && y >= box.top * scale && y < box.bottom * scale
+        const inBox = x >= Math.floor((box.left + shift) * scale) && x < Math.ceil((box.right + shift) * scale)
+          && y >= Math.floor((box.top + shift) * scale) && y < Math.ceil((box.bottom + shift) * scale)
         if (!inBox) counts.padMax = Math.max(counts.padMax, delta)
         if (delta > tolerance) counts[inBox ? 'box' : 'pad']++
       }
     }
     return counts
-  }, before, after, BOX, TOLERANCE)
+  }, before, after, BOX, shift, TOLERANCE)
 }
 
 /** GPU ms per redraw and the draw calls of the last redraw. */
@@ -167,7 +167,7 @@ async function block(material, ink, shift) {
     const firstFrameMs = await page.evaluate(() => window.padMesh.shownAt - window.padMesh.enteredAt)
     await sleep(SETTLE_MS)
     const after = await page.screenshot({ encoding: 'base64', clip: REGION, captureBeyondViewport: false })
-    const pixels = await differing(page, before, after)
+    const pixels = await differing(page, before, after, shift)
     const store = await page.evaluate(() => { const canvas = document.getElementById('card')?.closest('canvas'); return canvas ? [canvas.width, canvas.height] : null })
     const cost = await redrawCost(page)
     assert.ok(cost.gpuTimer, 'three reported no GPU timestamps')
@@ -196,7 +196,7 @@ try {
     }
   }
   const offGrid = []
-  for (const material of OFF_GRID_MATERIALS) {
+  for (const material of MATERIALS) {
     for (const ink of [true, false]) offGrid.push(await block(material, ink, OFF_GRID_SHIFT))
   }
   const summary = {}
