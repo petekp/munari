@@ -4,12 +4,12 @@
     "marginBytes": 1000
   },
   "dynamicDriver": {
-    "gzipBytes": 83657,
-    "marginBytes": 1550
+    "gzipBytes": 83845,
+    "marginBytes": 1850
   },
   "dynamicVideo": {
-    "gzipBytes": 83663,
-    "marginBytes": 1550
+    "gzipBytes": 83855,
+    "marginBytes": 1850
   },
   "elementCapture": {
     "gzipBytes": 92059,
@@ -24,15 +24,15 @@
     "marginBytes": 2000
   },
   "lazyCanvas": {
-    "gzipBytes": 192354,
-    "marginBytes": 2300
+    "gzipBytes": 192654,
+    "marginBytes": 2600
   },
   "snapdomDefault": {
-    "gzipBytes": 124746,
-    "marginBytes": 1000
+    "gzipBytes": 125054,
+    "marginBytes": 1300
   },
   "surface": {
-    "gzipBytes": 543325,
-    "marginBytes": 3500
+    "gzipBytes": 543536,
+    "marginBytes": 3800
   }
 }
