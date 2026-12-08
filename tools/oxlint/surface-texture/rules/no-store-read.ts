@@ -1,11 +1,10 @@
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
 
-import { moduleExportName, propertyName, resolveVariable, soleDefinition, type NamedNode } from "../../shared/scope.ts";
+import { calledExport, TSL_MODULE, unwrap } from "../../shared/imports.ts";
+import { propertyName, resolveVariable, soleDefinition, type NamedNode } from "../../shared/scope.ts";
 
 const PACKAGE = "@petepetrash/munari";
-const TSL_MODULE = "three/tsl";
-const WEBGPU_MODULE = "three/webgpu";
 const CAPTURE_HOOKS = new Set(["useSurfaceTexture", "useSurfaceTextureOf", "useSurfaceTextureFor"]);
 const NODES_HOOK = "useSurfaceNodes";
 const NODES_TYPE = "SurfaceNodes";
@@ -14,50 +13,9 @@ const NODE_TEXEL_READS = new Set(["load", "size"]);
 
 type Seen = ReadonlySet<Variable>;
 
-function unwrap(node: ESTree.Node): ESTree.Node {
-  let current = node;
-  while (
-    current.type === "ParenthesizedExpression" ||
-    current.type === "TSAsExpression" ||
-    current.type === "TSSatisfiesExpression" ||
-    current.type === "TSNonNullExpression" ||
-    current.type === "TSTypeAssertion" ||
-    current.type === "ChainExpression"
-  ) {
-    current = current.expression;
-  }
-  return current;
-}
-
-/** The module and export name an identifier was imported as, or null. */
-function importOf(sourceCode: SourceCode, identifier: NamedNode): { source: string; name: string } | null {
-  const def = soleDefinition(resolveVariable(sourceCode, identifier));
-  if (def?.type !== "ImportBinding" || def.parent?.type !== "ImportDeclaration" || def.parent.importKind === "type") return null;
-  const source = String(def.parent.source.value);
-  if (def.node.type === "ImportNamespaceSpecifier") return { source, name: "*" };
-  if (def.node.type !== "ImportSpecifier" || def.node.importKind === "type") return null;
-  return { source, name: moduleExportName(def.node.imported) };
-}
-
 /** Munari's own modules: the published package, or a relative import inside it. */
 function isMunariSource(source: string): boolean {
   return source === PACKAGE || source.startsWith(`${PACKAGE}/`) || source.startsWith(".");
-}
-
-/** The name of the export `callee` calls, when it comes from a module `isModule` accepts. */
-function calledExport(sourceCode: SourceCode, callee: ESTree.Node, isModule: (source: string) => boolean): string | null {
-  const target = unwrap(callee);
-  if (target.type === "Identifier") {
-    const imported = importOf(sourceCode, target);
-    return imported && imported.name !== "*" && isModule(imported.source) ? imported.name : null;
-  }
-  if (target.type !== "MemberExpression" || target.object.type !== "Identifier") return null;
-  const name = propertyName(target.property, target.computed);
-  const imported = importOf(sourceCode, target.object);
-  if (name === null || imported === null) return null;
-  if (imported.name === "*" && isModule(imported.source)) return name;
-  if (imported.source === WEBGPU_MODULE && imported.name === "TSL" && isModule(TSL_MODULE)) return name;
-  return null;
 }
 
 /** The initializer of the `const` an identifier names, or null. */

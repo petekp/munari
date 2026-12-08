@@ -183,7 +183,8 @@ to `Surface.Prewarm`, as the logo scene does (`logoPrewarm.tsx`).
 Name each `uniformArray` with `setName`, using a name unique within its
 material. three names an unnamed one by a number unique to each node, so two
 instances of the same material get different shaders and cannot share a
-pipeline.
+pipeline. `npm run lint` rejects a `uniformArray` call not chained into
+`.setName()` (`tsl/named-uniform-array`).
 
 Outside a `SurfaceCanvas`, in an R3F `Canvas` of your own, `Surface.Mesh`
 and `Surface.Prewarm` first render after Munari's scene

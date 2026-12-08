@@ -42,10 +42,7 @@ NO_TRACE.needsUpdate = true
 /** The strike buffer, every slot idle. */
 function createLetterRipples(): Pick<LetterUniforms, 'ripples' | 'rippleSlots'> {
   const rippleSlots = Array.from({ length: RIPPLE.slots }, () => new THREE.Vector4(0, 0, -1e3, 0))
-  const ripples = uniformArray<'vec4'>(rippleSlots, 'vec4')
-  // Unnamed, three names the array by a number unique to each node
-  // (NodeBuffer_1040), so no two letters' shaders matched.
-  ripples.setName('letterRipples')
+  const ripples = uniformArray<'vec4'>(rippleSlots, 'vec4').setName('letterRipples')
   return { ripples, rippleSlots }
 }
 
