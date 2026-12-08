@@ -4,20 +4,21 @@
 import { useEffect, type RefObject } from 'react'
 import { BULB_RADIUS } from './lightBulb'
 import type { Point } from './lightLaw'
+import type { LampDrift } from './lightLampPosition'
 
 interface Options {
   viewport: RefObject<HTMLElement | null>
   fixture: RefObject<HTMLButtonElement | null>
   dragging: RefObject<boolean>
   anchor: RefObject<Point>
-  driftEpoch: RefObject<number>
+  drift: LampDrift
   reducedMotion: RefObject<boolean>
   currentLight: () => Point
   redraw: () => void
   setDragged: (dragged: boolean) => void
 }
 
-export function useLightDrag({ viewport, fixture, dragging, anchor, driftEpoch, reducedMotion, currentLight, redraw, setDragged }: Options) {
+export function useLightDrag({ viewport, fixture, dragging, anchor, drift, reducedMotion, currentLight, redraw, setDragged }: Options) {
   useEffect(() => {
     const element = fixture.current
     if (!element) return
@@ -58,7 +59,7 @@ export function useLightDrag({ viewport, fixture, dragging, anchor, driftEpoch, 
       if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId)
       element.classList.remove('is-dragging')
       document.body.style.userSelect = previousUserSelect
-      driftEpoch.current = performance.now()
+      drift.restart()
     }
     element.addEventListener('pointerdown',down)
     element.addEventListener('pointermove',move)
@@ -74,5 +75,5 @@ export function useLightDrag({ viewport, fixture, dragging, anchor, driftEpoch, 
       if (pointer!==null) document.body.style.userSelect = previousUserSelect
       dragging.current = false
     }
-  }, [viewport,fixture,dragging,anchor,driftEpoch,reducedMotion,currentLight,redraw,setDragged])
+  }, [viewport,fixture,dragging,anchor,drift,reducedMotion,currentLight,redraw,setDragged])
 }

@@ -48,7 +48,7 @@ import { createLightDisplay } from './lightDisplay'
 import { createLampViewportUpdater, watchLampViewport } from './lightLampViewport'
 import { createHeadlineTreatments } from './lightHeadlineTreatments'
 import { useRendererReplacement } from '../../lib/rendererReplacement'
-import { clampToViewport, ellipseOffset, initialLightPosition, type Point } from './lightLampPosition'
+import { clampToViewport, createLampDrift, initialLightPosition, type Point } from './lightLampPosition'
 import { bakeRoom } from './lightRoomEnvironment'
 import { createLightState } from './lightLampState'
 
@@ -144,7 +144,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
   const anchor = useRef<Point>({ x: 720, y: 300 })
   const placed = useRef(false)
   const dragging = useRef(false)
-  const driftEpoch = useRef(performance.now())
+  const drift = useMemo(createLampDrift, [])
 
   const selection = useMemo<LightSelectionState>(
     () => ({ rects: [], target: 0, amount: 0, time: 0 }),
@@ -153,9 +153,9 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
 
   const currentLight = useCallback((): Point => {
     if (dragging.current || reducedMotionRef.current) return anchor.current
-    const offset = ellipseOffset(performance.now() - driftEpoch.current)
+    const offset = drift.offset()
     return clampToViewport({ x: anchor.current.x + offset.x, y: anchor.current.y + offset.y }, pageRef.current)
-  }, [pageRef])
+  }, [pageRef, drift])
 
   // Keeps the band around the viewport, moving it only when the viewport
   // nears an edge; returns the band's viewport rect.
@@ -210,14 +210,14 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     else setLightFlyerUniform(material, drawnFlyer.corners, origin.left, origin.top)
     const bulb = state.bulb.bulb
     if (bulb && placed.current) {
-      const now = performance.now()
+      const now = drift.now()
       const dt = state.bulb.lastFrame ? (now - state.bulb.lastFrame) / 1000 : 0
       state.bulb.lastFrame = now
       // World space is CSS px with y up; the shader and DOM use y down.
       bulb.update(light.x, page.clientHeight - light.y, dt, reducedMotionRef.current && !dragging.current, page.clientHeight, lightHeightRef.current)
     }
     state.draw()
-  }, [state, innerRef, pageRef, currentLight, seatBand, selection, flyer])
+  }, [state, innerRef, pageRef, currentLight, seatBand, selection, flyer, drift])
 
   useEffect(() => {
     lightHeightRef.current = lightHeight
@@ -295,7 +295,8 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
         })
       }
     }
-    const frame = () => {
+    const frame = (time?: number) => {
+      drift.frame(time)
       raf = requestAnimationFrame(frame)
       if (flyer.read()?.kind !== 'scene') redraw()
     }
@@ -405,7 +406,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       void init.then(() => { void renderer.dispose() }, () => {})
       canvas.remove()
     }
-  }, [state, pageRef, redraw, effectsEnabled, flyer, generation, lost])
+  }, [state, pageRef, redraw, effectsEnabled, flyer, generation, lost, drift])
 
   // Mount: the bulb canvas. Its own renderer, alpha over the page. Losing it
   // leaves the shadows running and shows the plain ink mark instead.
@@ -551,7 +552,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       if ((!placed.current || !movedByUser.current) && masthead.current) {
         placed.current = true
         anchor.current = initialLightPosition(lines.length === 3 ? lines[0] : null, masthead.current, pageRef.current)
-        driftEpoch.current = performance.now()
+        drift.restart()
       }
       redraw()
     }
@@ -563,7 +564,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       alive = false
       observer.disconnect()
     }
-  }, [state, innerRef, pageRef, redraw, effectsEnabled, generation])
+  }, [state, innerRef, pageRef, redraw, effectsEnabled, generation, drift])
 
   // Read raised/sunk elements into relief on mount, font settle, layout settle,
   // and `[data-relief]`/`[hidden]` changes; worker failures fall back inline.
@@ -675,7 +676,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     return () => state.stop()
   }, [state, reducedMotion, degraded, redraw, pageRef, effectsEnabled])
 
-  useLightDrag({ viewport: pageRef, fixture, dragging, anchor, driftEpoch, reducedMotion: reducedMotionRef, currentLight, redraw, setDragged: markLightMoved })
+  useLightDrag({ viewport: pageRef, fixture, dragging, anchor, drift, reducedMotion: reducedMotionRef, currentLight, redraw, setDragged: markLightMoved })
 
   return (
     <>
@@ -696,7 +697,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
           event.preventDefault()
           const point = currentLight()
           anchor.current = clampToViewport({ x: point.x + dx, y: point.y + dy }, pageRef.current)
-          driftEpoch.current = performance.now()
+          drift.restart()
           markLightMoved()
           redraw()
         }}

@@ -2,9 +2,18 @@
 // it may be dragged.
 //
 // The law: idle motion stays inside the gap above the headline (decision
-// #50), and the bulb stays a margin inside the viewport.
+// #50), and the bulb stays a margin inside the viewport. The drift is a
+// function of the lamp's animation-frame timestamp, so it stands still when
+// frame time does.
 //
-// Ownership: LightLamp moves the bulb; this module only computes positions.
+// Fault: timed by performance.now, the light moved between the last page
+// frame and the postcard's first lifted frame while the handoff gate held
+// frame timestamps, and the card's lit paper differed by 150–1,028 px at
+// Δ1–2 in 6 of 6 native handoffs; timed by the frame, 0 px in 8 of 8
+// (2026-12-08).
+//
+// Ownership: LightLamp moves the bulb and reports each frame; this module
+// computes positions and keeps the drift's clock.
 
 import { BULB_RADIUS } from './lightBulb'
 
@@ -20,10 +29,25 @@ export interface Point {
   y: number
 }
 
-export function ellipseOffset(elapsedMs: number): Point {
+function ellipseOffset(elapsedMs: number): Point {
   const angle = (elapsedMs / DRIFT_PERIOD_MS) * Math.PI * 2
   return { x: Math.sin(angle) * DRIFT_RADIUS_X, y: (1 - Math.cos(angle)) * DRIFT_RADIUS_Y }
 }
+
+/** Reads the lamp's last frame timestamp; before the first frame, and when its loop restarts, performance.now. */
+export function createLampDrift() {
+  let epoch = performance.now()
+  let frameTime: number | null = null
+  const now = () => frameTime ?? performance.now()
+  return {
+    frame: (time?: number) => { frameTime = time ?? null },
+    now,
+    restart: () => { epoch = now() },
+    offset: () => ellipseOffset(Math.max(0, now() - epoch)),
+  }
+}
+
+export type LampDrift = ReturnType<typeof createLampDrift>
 
 export function clampToViewport(point: Point, page: HTMLElement | null): Point {
   return {
