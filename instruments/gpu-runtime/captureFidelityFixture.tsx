@@ -16,6 +16,9 @@ if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const offsetTop = Number(params.get('top') ?? '0')
 const offsetLeft = Number(params.get('left') ?? '0')
 const pixelSnap = params.get('snap') === '1'
+// The Surface's root must fill with the form for the form's outline to pad
+// its store (decisions.md #97), so that case shrinks the column to the form.
+const columnWidth = params.get('ink') === 'outline' ? 'fit-content' : undefined
 const canvasTop = Number(params.get('canvasTop') ?? '0')
 // A whole-pixel height, so only the canvas's offset is fractional.
 const canvasStyle = canvasTop === 0
@@ -39,7 +42,7 @@ function CaptureFidelityFixture() {
   return (
     <>
       <style>{fidelityCss}</style>
-      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft }}>
+      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft, width: columnWidth }}>
         <Surface canvasId={id} inScene={inScene} pixelSnap={pixelSnap} onPresentationChange={(presentation) => proof.presentations.push(presentation)}>
           <FidelityForm />
         </Surface>

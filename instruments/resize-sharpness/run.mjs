@@ -22,11 +22,15 @@
 // later frame differs from the landed page, or when no frame matches it
 // before the settle cut.
 //
+// Each case runs on a form with no outer chrome and on one whose outline
+// paints outside its border box ("/outline"), whose capture is padded
+// (decisions.md #97): there a carried raster also holds the old outline.
+//
 // Limits: device scale 1 only, one grow of half a pixel, and the screencast
 // can skip compositor frames. Screencast timestamps are the compositor's, on
 // the same clock as the page's Date.now() locally.
 //
-//   RESIZE_SHARPNESS_ONLY  regex over case names, such as gpu/native
+//   RESIZE_SHARPNESS_ONLY  regex over case names, such as gpu/native or gpu/native/outline
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -73,9 +77,9 @@ async function record(page, ms, during = async () => {}) {
   return frames
 }
 
-async function resizeCase(browser, helper, binding, engine) {
+async function resizeCase(browser, helper, binding, engine, ink) {
   const route = binding === 'gpu' ? GPU_FIXTURE : ROOT_FIXTURE
-  const { page, errors, geometry: before } = await openFixture(browser, base, 1, `engine=${engine}&note=${WHOLE_NOTE}`, route)
+  const { page, errors, geometry: before } = await openFixture(browser, base, 1, `engine=${engine}&note=${WHOLE_NOTE}&ink=${ink}`, route)
   try {
     if (strict && engine === 'native') {
       const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
@@ -133,11 +137,11 @@ const failures = []
 let ran = 0
 try {
   const helper = await browser.newPage()
-  for (const binding of ['gpu', 'root']) for (const engine of ['native', 'snapdom']) {
-    const name = `${binding}/${engine}`
+  for (const ink of ['none', 'outline']) for (const binding of ['gpu', 'root']) for (const engine of ['native', 'snapdom']) {
+    const name = ink === 'none' ? `${binding}/${engine}` : `${binding}/${engine}/${ink}`
     if (!only.test(name)) continue
     ran++
-    const { pageRing, rows, stores } = await resizeCase(browser, helper, binding, engine)
+    const { pageRing, rows, stores } = await resizeCase(browser, helper, binding, engine, ink)
     // rows[0] is the last frame before the resize.
     const first = rows.findIndex((row) => row.ring !== rows[0].ring || row.differing !== rows[0].differing)
     const carried = first === -1 ? null : rows[first]
