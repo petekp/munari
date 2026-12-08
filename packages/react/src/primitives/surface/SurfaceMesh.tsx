@@ -69,6 +69,7 @@ import { watchSurfacePlacement } from './surfacePlacement'
 import { registerSurfacePlane, createSurfaceRoute, type SurfaceRouteRelayDuties } from './surfaceNativeRoute'
 import { markSurfaceMesh, pointerIsWhereR3fHeardIt } from './surfaceOcclusion'
 import { surfaceHitRegion } from './surfaceHitRegion'
+import { holdParkedPointer } from './surfacePointerOwnership'
 import { suspendCameraControls } from '../cameraControls'
 import { useLatest } from '../useLatest'
 import { SlotMaterial, slotMaterialOf } from './surfaceSlotMaterial'
@@ -505,17 +506,11 @@ export function SurfacePresenter({
   const elementRef = useRef<HTMLElement | null>(null)
   elementRef.current = runtime?.element ?? null
 
-  // `'content'` also makes the source's own root transparent: a bare
-  // full-size container is scaffolding, not a thing to touch. What is
-  // inside declares its own, in CSS, exactly as it would on a 2D page.
-  useEffect(() => {
-    const el = runtime?.element
-    if (!el || pointerEvents !== 'content') return
-    const previous = el.style.pointerEvents
-    el.style.pointerEvents = 'none'
-    return () => {
-      el.style.pointerEvents = previous
-    }
+  // A presenter that takes input keeps its source's parked root hittable
+  // (`surfacePointerOwnership.ts` covers `'content'`).
+  useLayoutEffect(() => {
+    if (!runtime || pointerEvents === 'none') return
+    return holdParkedPointer(runtime.source.host, pointerEvents)
   }, [runtime, pointerEvents])
 
   // Inside a FocusGroup this presenter is a composite focus member: the

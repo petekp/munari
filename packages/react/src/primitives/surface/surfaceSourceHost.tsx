@@ -35,6 +35,7 @@ import { applyScrollOffsets, readScrollOffsets, type ScrollOffsets } from '../re
 import { transferSurfaceFocus } from './surfaceFocus'
 import { SurfaceFinishContext, useHeldFinish } from './surfaceFinish'
 import { partDrawsPad, subscribePadDrawers } from './surfacePadDraw'
+import { trackParkedPointer } from './surfacePointerOwnership'
 import {
   SurfaceHandleContext,
   SurfacePartContext,
@@ -205,6 +206,7 @@ export function SurfaceSourceHost({
     // Surface.Mesh can declare its draw between the two, before a
     // rasterizing engine starts its first capture.
     const stopPads = subscribePadDrawers(store, created.refreshPad)
+    trackParkedPointer(created.source)
     if (carried.current?.root === captureRoot) applyScrollOffsets(carried.current.scrolls)
     carried.current = null
     setRuntime(created)

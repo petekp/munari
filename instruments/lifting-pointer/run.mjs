@@ -124,6 +124,7 @@ try {
   }
 
   const results = []
+  let holdClick = null
 
   // ── baseline: at rest, the page copy must hear a real click ──────────
   results.push(await clickAndRecord('rest (page phase)'))
@@ -146,6 +147,13 @@ try {
     if (offsetMs === 100) {
       // ── gl-phase baseline, once: the parked copy must hear the relay ──
       results.push(await clickAndRecord('gl phase'))
+      // A real click on the parked copy of the `pointerEvents="none"` hold part.
+      const hold = await page.evaluate(() => window.__probe.partCenter('hold'))
+      if (hold) {
+        await page.evaluate(() => { window.__probe.lastDown = '' })
+        await page.mouse.click(hold.x, hold.y)
+        holdClick = await page.evaluate(() => window.__probe.lastDown)
+      }
     }
     await page.evaluate(() => window.__probe.setRenderIn('page'))
     await waitForView('page')
@@ -211,6 +219,7 @@ try {
   console.log('hover during gl:     ', JSON.stringify(hoverGl))
   console.log('presentation choices:', JSON.stringify(policies))
   console.log('scene frames after release:', framesAfterRelease - framesAtRelease)
+  console.log('real click on the no-input part\'s parked copy reached:', holdClick ?? 'not run, the copy rests outside the viewport')
 
   if (pageProblems.length) {
     console.error('\npage errors during the run:')
@@ -254,6 +263,11 @@ try {
   if (hoverGl.dataHover !== true) {
     failures.push('gl hover: the source copy shows real :hover but no data-hover twin')
   }
+  // A parked copy takes real clicks only while something takes input from it
+  // (`surfacePointerOwnership.ts`). The snapDOM engine parks outside the
+  // viewport, so only the HTML-in-canvas run can reach the copy.
+  if (!snapdom && holdClick === null) failures.push('apparatus: the hold part\'s parked copy rests outside the viewport')
+  if (holdClick === 'hold') failures.push('gl: a real click landed in the parked copy of a pointerEvents="none" part')
   if (failures.length) {
     console.error('\nlifting-pointer gate FAILED:')
     for (const f of failures) console.error(`  ${f}`)

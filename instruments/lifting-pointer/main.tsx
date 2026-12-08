@@ -64,6 +64,15 @@ const probe = {
     const el = document.querySelector('.page-slot')
     return el ? getComputedStyle(el).visibility !== 'hidden' : null
   },
+  /** Where a part's parked copy stands, or null when it rests outside the viewport. */
+  partCenter(part: string) {
+    const el = document.querySelector(`[data-munari-instance="source"][data-munari-part="${part}"]`)
+    const r = el?.getBoundingClientRect()
+    if (!r || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) return null
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  },
+  /** The part, or else the tag, that the last trusted pointerdown reached. */
+  lastDown: '',
   hoverState() {
     const button = document.getElementById('btn')
     return {realHover:button?.matches(':hover')??false,dataHover:button?.hasAttribute('data-hover')??false}
@@ -135,7 +144,7 @@ function HoldPresenter() {
     const timer = setTimeout(() => setReady(true), HOLD_MS)
     return () => clearTimeout(timer)
   }, [])
-  return ready ? <Surface.Mesh part="hold" placement="match-dom" /> : null
+  return ready ? <Surface.Mesh part="hold" placement="match-dom" pointerEvents="none" /> : null
 }
 
 function App() {
@@ -148,7 +157,13 @@ function App() {
   probe.state = { presentation: st.presentation, isTransitioning: st.isTransitioning, sceneReady: st.sceneReady }
   useEffect(() => {
     window.scrollTo(0, scroll)
+    const record = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.isTrusted) return
+      probe.lastDown = e.target.closest('[data-munari-part]')?.getAttribute('data-munari-part') ?? e.target.tagName
+    }
+    document.addEventListener('pointerdown', record, true)
     probe.ready = true
+    return () => document.removeEventListener('pointerdown', record, true)
   }, [])
 
   const content = <TargetButton surface={surface} />

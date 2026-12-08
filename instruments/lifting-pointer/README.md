@@ -8,6 +8,11 @@ at each click. It checks page and scene clicks, three offsets within a 700ms
 preparation window, and native hover during preparation. The initial scene
 request must also tolerate asynchronous renderer mounting.
 
+The hold part's presenter takes no input (`pointerEvents="none"`). In the scene
+phase a real click on its parked copy must reach the page instead. Only the
+HTML-in-canvas run can check this, because the snapDOM engine parks outside the
+viewport.
+
 Page/scene requests must agree with visible content and `Surface.Scene` lifetime.
 After return and cleanup, the custom child's frame subscription must stop. A
 static scene hold must let the demand renderer become idle while its presenter
