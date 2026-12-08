@@ -707,10 +707,7 @@ describe('a scene-owned ramp', () => {
     expect(store.handle.progress.get()).toBe(0.4)
   })
 
-  // The fault: an exponential decay reaches 1e-9 and stays there, so the
-  // page never takes the hold back and the content sits in the canvas at a
-  // progress nobody can see is not zero.
-  it('lands only when the driver reports exact zero', () => {
+  it('lands after the canvas draws one frame at exact zero', () => {
     const store = airborne()
     let ramp = 1
     store.drive(() => ramp)
@@ -721,6 +718,9 @@ describe('a scene-owned ramp', () => {
     store.tick(16)
     expect(store.getState().presented).toBe('canvas')
     ramp = 0
+    store.tick(16)
+    expect(store.getState().presented).toBe('canvas')
+    expect(store.handle.progress.get()).toBe(0)
     store.tick(16)
     expect(store.getState().presented).toBe('page')
     expect(store.handle.progress.get()).toBe(0)

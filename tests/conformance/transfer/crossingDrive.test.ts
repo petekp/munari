@@ -60,12 +60,15 @@ describe('a crossing whose ramp a scene owns', () => {
   // The fault: an exponential decay reaches 1e-9 and stays there. The page
   // never takes the hold back, and the content stays on the canvas at a
   // progress nobody can see is not zero.
-  it('lands exactly, not asymptotically', () => {
+  it('lands exactly, not asymptotically, after one canvas frame at zero', () => {
     const landing = crossingRequest(airborne(0.4), false)
     expect(landing.phase).toBe('landing')
     const stillFalling = crossingDrive(landing, WHOLE, 16, 1e-9)
     expect(stillFalling.phase).toBe('landing')
-    const landed = crossingDrive(stillFalling, WHOLE, 16, 0)
+    const atZero = crossingDrive(stillFalling, WHOLE, 16, 0)
+    expect(atZero.phase).toBe('landing')
+    expect(atZero.ramp).toBe(0)
+    const landed = crossingDrive(atZero, WHOLE, 16, 0)
     expect(landed.phase).toBe('page')
     expect(landed.ramp).toBe(0)
     expect(landed.heldMs).toBe(0)

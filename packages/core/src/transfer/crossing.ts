@@ -141,7 +141,12 @@ export function crossingFrame(
  *
  * Landing is exact. A driver that decays toward zero reaches 1e-9 and stays
  * there forever, so the page would never take the hold back and the content
- * would sit on the canvas at a progress no one can see is not zero.
+ * would sit on the canvas at a progress no one can see is not zero. So an
+ * answer at or below zero ends the landing. The canvas first draws one frame
+ * at exactly zero, then the page takes the hold. Handing over on the answer's
+ * own frame left the canvas's last frame one driver step short of zero. On
+ * the logo's 600 ms ramp that was 0.034 after a 20.6 ms frame, a Δ5–8 edge
+ * at DPR 2 (decisions.md #28).
  */
 export function crossingDrive(
   state: CrossingState,
@@ -153,7 +158,9 @@ export function crossingDrive(
   if (phase === 'page' || phase === 'lifting') return crossingFrame(state, evidence, dtMs)
   if (!Number.isFinite(ramp)) return state
   const next = Math.min(1, Math.max(0, ramp))
-  if (phase === 'landing' && next <= 0) return { phase: 'page', ramp: 0, heldMs: 0 }
+  if (phase === 'landing' && next <= 0) {
+    return state.ramp > 0 ? { ...state, ramp: 0 } : { phase: 'page', ramp: 0, heldMs: 0 }
+  }
   if (next === state.ramp) return state
   return { ...state, ramp: next }
 }
