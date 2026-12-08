@@ -11,7 +11,7 @@ import type { SurfaceMaterialPresentation, SurfaceMaterialSlot } from './surface
 import type { VideoPreparation } from './surfaceVideoSnapshot'
 
 export type PlaneGeometryParameters = readonly [
-  width: number, height: number, segmentsX: number, segmentsY: number, bleedX: number, bleedY: number,
+  width: number, height: number, segmentsX: number, segmentsY: number, apronX: number, apronY: number,
 ]
 
 export interface SurfaceGpuState<TUniforms> {

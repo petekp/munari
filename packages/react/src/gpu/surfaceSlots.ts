@@ -1,9 +1,9 @@
 // Ready Surface slots — updates after the lazy renderer has attached.
 
-import { crossingDraws, crossingRequest, type CrossingState } from '@munari/core'
+import { crossingDraws, crossingRequest, measureSurfaceChrome, type CrossingState, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuHost, HostInternal } from './host'
-import { createManifestDriver } from './manifest'
+import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
 import type { SurfaceProps } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResources'
@@ -48,8 +48,7 @@ function resolveFactory<T>(state: SurfaceGpuState<T>, { materialFactory, materia
 function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRenderer): void {
   const { engine, host, surface } = start
   const { gpu: state, props } = surface
-  const { size, segments, bleed } = props
-  const geometry: PlaneGeometryParameters = [size[0], size[1], segments[0], segments[1], bleed[0], bleed[1]]
+  const geometry = surfacePlane(surface)
   const changed = () => {
     host.invalidate()
     surface.reconcileWorkClaim()
@@ -64,6 +63,39 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
   }
   state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
   state.upload.lastPaint = -1
+  syncSurfacePad(surface)
+}
+
+/**
+ * Pads the capture for the root's outer ink while the Surface's own plane
+ * draws the pad: the default material, drawn in the scene, where the capture
+ * carries any rounded corners (decisions.md #97). A draw that samples a lent
+ * texture (`textureRef`) reads uv 0..1 as the whole store, so a Surface that
+ * lends one keeps its store to the box.
+ */
+export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceChrome): void {
+  const { source, props, gpu } = surface
+  if (!source) return
+  const measured = chrome ?? measureSurfaceChrome(props.liveRoot ?? source.element)
+  const material = gpu.materialSlot?.material
+  const drawn = props.drawInScene && !props.lendsTexture && material !== undefined && usesUnlitSurfaceShader(material)
+  const cutsCorners = !measured.cornersCarried && measured.radii.some((r) => r > 0)
+  source.setPad(drawn && !cutsCorners ? measured.outset : 0)
+  updateSurfaceGeometry(surface)
+}
+
+/**
+ * The plane a Surface draws: its box, with an apron as wide as its `bleed`
+ * or its capture's pad, whichever is wider. `deform` places the apron's
+ * points with the rest, so a bent plane bends its pad (decisions.md #97).
+ */
+function surfacePlane<T>(surface: SurfaceRuntime<T>): PlaneGeometryParameters {
+  const { size, segments, bleed } = surface.props
+  const { source } = surface
+  const [boxX, boxY] = source?.boxStore() ?? [1, 1]
+  const padX = source ? (size[0] * (source.canvas.width / boxX - 1)) / 2 : 0
+  const padY = source ? (size[1] * (source.canvas.height / boxY - 1)) / 2 : 0
+  return [size[0], size[1], segments[0], segments[1], Math.max(bleed[0], padX), Math.max(bleed[1], padY)]
 }
 
 export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>): void {
@@ -132,13 +164,12 @@ export function updateSurfaceShadow<TUniforms>(
   reconcileWork()
 }
 
-export function updateSurfaceGeometry<TUniforms>(
-  { engine, host, state }: SlotEnvironment<TUniforms>,
-  next: PlaneGeometryParameters,
-): void {
+export function updateSurfaceGeometry<TUniforms>(surface: SurfaceRuntime<TUniforms>): void {
+  const { engine, gpu: state, inputs: { host } } = surface
   const renderer = host.renderer
   const previous = state.geo
-  if (!renderer || !previous) return
+  if (!engine || !renderer || !previous) return
+  const next = surfacePlane(surface)
   if (state.geometryParameters?.every((value, i) => value === next[i])) return
   state.geo = engine.createPlaneGeometry(renderer.device, ...next)
   state.geometryParameters = next

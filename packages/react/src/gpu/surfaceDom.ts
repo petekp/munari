@@ -336,16 +336,19 @@ export function uploadNewPaint(src: DomTextureSource, tex: GpuSurfaceTexture, re
   return false
 }
 
+/** Uploads a new paint and remeasures the chrome after it; returns whether the chrome changed. */
 export function syncUploadIfNeeded(
   src: DomTextureSource,
   tex: GpuSurfaceTexture,
   resolution: 'auto' | 'max' | number,
   liveRoot: HTMLElement | null,
   refs: PaintUploadState & { chrome: SurfaceChrome },
-): void {
-  if (!uploadNewPaint(src, tex, refs, resolution !== 'auto' || src.scale() <= 0.5)) return
+): boolean {
+  if (!uploadNewPaint(src, tex, refs, resolution !== 'auto' || src.scale() <= 0.5)) return false
   const nextChrome = measureSurfaceChrome(liveRoot ?? src.element)
-  if (!chromeEquals(refs.chrome, nextChrome)) refs.chrome = nextChrome
+  if (chromeEquals(refs.chrome, nextChrome)) return false
+  refs.chrome = nextChrome
+  return true
 }
 
 export function isManifestMaterial<T>(mat: GpuMaterial | null): mat is ManifestMaterial<T> {

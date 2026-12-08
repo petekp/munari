@@ -55,14 +55,14 @@ interface SurfaceTick<T> {
 function isOffscreenPose(
   pose: SurfacePose,
   size: readonly [number, number],
-  bleed: readonly [number, number],
+  apron: number,
   hasShadow: boolean,
   viewport: ViewportState,
 ): boolean {
   if ((pose.z ?? 0) !== 0) return false
   const halfExtent =
     Math.hypot(size[0] * Math.abs(pose.sx ?? 1), size[1] * Math.abs(pose.sy ?? 1)) * 0.5 +
-    Math.max(bleed[0], bleed[1]) +
+    apron +
     (hasShadow ? 128 : 16)
   return (
     pose.x + halfExtent < -viewport.width / 2 ||
@@ -136,16 +136,20 @@ function appendSurfaceDraw<T>(
   const { frame, surface } = tick
   const { worldMat, invWorldMat } = surface
   const { dtMs, elapsedMs, viewport } = frame
-  const { size, bleed, renderOrder } = surface.props
-  const { shadow, upload: { chrome } } = surface.gpu
+  const { size, renderOrder } = surface.props
+  const { shadow, upload: { chrome }, geometryParameters } = surface.gpu
+  const apron = [geometryParameters?.[4] ?? 0, geometryParameters?.[5] ?? 0] as const
   const mat = materialSlot.material
   const crossing = surface.crossing
   const ready = readinessSettled(surface.readiness)
   const poseToDraw = updateSurfacePose(tick, geo, mat, crossing)
-  if (ready && crossing.phase === 'gl' && isOffscreenPose(poseToDraw, size, bleed, Boolean(shadow), viewport)) {
+  const shown = materialSlot.shown
+  const paintOrigin = tex.origin()
+  if (ready && crossing.phase === 'gl' && isOffscreenPose(poseToDraw, size, Math.max(...apron), Boolean(shadow), viewport)) {
     return
   }
-  const shown = materialSlot.shown
+  // The default plane draws the root's outer ink from the store, flat or bent (decisions.md #97).
+  const planeDrawsPad = shown.kind === 'unlit' && (paintOrigin[0] > 0 || paintOrigin[1] > 0)
   frame.usesViewport ||= shown.kind === 'custom'
   frame.usesKeyLight ||= shown.kind === 'finish' || shadow !== null
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
@@ -164,8 +168,9 @@ function appendSurfaceDraw<T>(
     size,
     radii: chrome.radii,
     cornersCarried: chrome.cornersCarried,
-    uvRect: computeBleedUvRect(size, bleed),
+    uvRect: computeBleedUvRect(size, apron),
     surfaceShare,
+    paintOrigin,
     colorWrite,
     renderOrder,
     onPassComplete(receipt) {
@@ -183,7 +188,7 @@ function appendSurfaceDraw<T>(
       viewportSize: [viewport.width, viewport.height],
       camera: [viewport.cameraZ, viewport.dpr, elapsedMs * 0.001, dtMs * 0.001],
       radii: chrome.radii,
-      shadowLayers: chrome.shadow,
+      shadowLayers: planeDrawsPad ? undefined : chrome.shadow,
       pose: poseToDraw,
       light,
       viewProj: viewport.viewProj,
@@ -280,7 +285,7 @@ function materialForCapture<T>(
       return previous
     }
   }
-  syncUploadIfNeeded(source, tex, props.resolution, props.liveRoot, state.upload)
+  if (syncUploadIfNeeded(source, tex, props.resolution, props.liveRoot, state.upload)) tick.engine.syncSurfacePad(surface, state.upload.chrome)
   if (previous && capture && tex.uploadedRead() < capture.read) return previous
   if (capture) {
     state.bodyCapture = null

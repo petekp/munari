@@ -5,7 +5,7 @@ import { applyPixelSnap } from './surfacePixelSnap'
 describe('applyPixelSnap', () => {
   const size = [200, 111.5] as const
   const viewportAt = (dpr: number) => ({ left: 0, top: 0, width: 800, height: 600, dpr, cameraZ: 1000 })
-  const storeOf = (width: number, height: number) => ({ canvas: { width, height } })
+  const storeOf = (width: number, height: number) => ({ boxStore: () => [width, height] as const })
   const deviceBox = (pose: SurfacePose, dpr: number) => {
     const mag = 1000 / (1000 - pose.z)
     const width = size[0] * (pose.sx ?? 1) * mag * dpr
@@ -32,8 +32,8 @@ describe('applyPixelSnap', () => {
     const mag = 1000 / 950
     const store = storeOf(Math.round(size[0] * mag * 2), Math.round(size[1] * mag * 2))
     const snapped = deviceBox(applyPixelSnap(pose, true, size, viewportAt(2), store), 2)
-    expect(snapped.width).toBeCloseTo(store.canvas.width, 9)
-    expect(snapped.height).toBeCloseTo(store.canvas.height, 9)
+    expect(snapped.width).toBeCloseTo(store.boxStore()[0], 9)
+    expect(snapped.height).toBeCloseTo(store.boxStore()[1], 9)
     expect(snapped.left).toBeCloseTo(Math.round(snapped.left), 9)
   })
 

@@ -39,7 +39,9 @@ export const GPU_SHADER_STAGE = {
   FRAGMENT: 0x2,
 } as const
 
-export const FRAME_UNIFORM_BYTES = 256
+// The authored 256 B (`SurfaceFrameUniforms`, packages/cli/src/author.ts), then
+// `paintOrigin`, which only the default plane reads: one ring stride is 512 B.
+export const FRAME_UNIFORM_BYTES = 272
 export const FRAME_KEY_BRIGHTNESS = 7
 
 export interface GpuFrameContext {
@@ -196,6 +198,7 @@ struct FrameUniforms {
   // x: 1 while deformed. y: 1 where the capture carries its rounded corners in alpha.
   // zw: the box's share of the texture (GpuDrawItem.surfaceShare).
   _r1: vec4f,
+  paintOrigin: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> frame: FrameUniforms;
@@ -215,10 +218,18 @@ fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VsOut {
   return out;
 }
 
+// The box's paint, with a padded store's outer ink around it (decisions.md #15, #97).
+fn samplePlane(t: texture_2d<f32>, s: sampler, uv: vec2f, share: vec2f, origin: vec2f) -> vec4f {
+  let pad = origin / share;
+  let c = textureSample(t, s, origin + vec2f(uv.x, 1.0 - uv.y) * share);
+  let inside = all(uv >= -pad) && all(uv <= 1.0 + pad);
+  return select(vec4f(0.0), c, inside);
+}
+
 @fragment
 fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let c = sampleSurface(tex, samp, uv, frame._r1.zw);
-  let mask = max(surfaceRadiusMask(uv, frame.size, frame.radii), frame._r1.y * c.a);
+  let c = samplePlane(tex, samp, uv, frame._r1.zw, frame.paintOrigin.xy);
+  let mask = select(max(surfaceRadiusMask(uv, frame.size, frame.radii), frame._r1.y * c.a), 1.0, any(frame.paintOrigin.xy > vec2f(0.0)));
   let outCol = applyCornerMask(c, mask);
   if (outCol.a < 0.004) {
     discard;
@@ -414,6 +425,8 @@ export interface GpuSurfaceTexture {
   readonly uploadedReadAt: () => number | null
   /** The share of the uploaded texture a box of `size` CSS px covers (`GpuDrawItem.surfaceShare`). */
   readonly share: (size: readonly [number, number]) => readonly [number, number]
+  /** The uploaded paint's top-left texel over the texture's size (`GpuDrawItem.paintOrigin`). */
+  readonly origin: () => readonly [number, number]
   readonly dispose: () => void
 }
 
@@ -433,9 +446,9 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   let rd = -1
   let readAt: number | null = null
   let anyUpload = false
-  // /gpu draws no pad, so the paint's origin is the texture's corner.
   let pitch: readonly [number, number] = [1, 1]
   let uploadedSize: readonly [number, number] = [1, 1]
+  let origin: readonly [number, number] = [0, 0]
 
   const allocate = (width: number, height: number, mips: boolean) => {
     texture?.destroy()
@@ -477,7 +490,9 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
       gen = generation
       rd = read
       readAt = shownReadAt
-      pitch = source.paintPlacement().pitch
+      const placed = source.paintPlacement()
+      pitch = placed.pitch
+      origin = [placed.origin[0] / w, placed.origin[1] / h]
       uploadedSize = [w, h]
       anyUpload = true
     },
@@ -486,6 +501,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
     uploadedRead: () => rd,
     uploadedReadAt: () => readAt,
     share: (size) => [(size[0] * pitch[0]) / uploadedSize[0], (size[1] * pitch[1]) / uploadedSize[1]],
+    origin: () => origin,
     dispose() {
       texture?.destroy()
       texture = null
@@ -550,6 +566,12 @@ export interface GpuDrawItem {
    * resize, which shows the paint at its own size (decisions.md #15).
    */
   readonly surfaceShare?: readonly [number, number]
+  /**
+   * The texture's `GpuSurfaceTexture.origin`, the frame's `paintOrigin.xy`:
+   * where the box's paint starts, in texture coordinates. 0 unless the store
+   * holds a pad; omitted, 0.
+   */
+  readonly paintOrigin?: readonly [number, number]
   readonly colorWrite: boolean
   /** The Surface's `renderOrder`: a higher value draws later within its pass. */
   readonly renderOrder?: number

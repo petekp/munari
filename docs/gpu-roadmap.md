@@ -12,7 +12,7 @@ Munari brings a **Core Animation-like layer model** to retained web DOM while ke
 
 1. **Minimal retained-DOM WebGPU runtime (`@petepetrash/munari/gpu`)**
    - Single React reconciler, zero Three.js, zero `@react-three/fiber`, zero runtime `typegpu`.
-   - `SurfaceCanvas` owns `GPUDevice`, `device.lost` recovery, dynamic-offset frame ring (`256 B` stride), two-pass backdrop capture (`@group(2)`), host pipeline cache, and demand/seekable frame scheduling (`requestGpuFrame`, plus `frameloop="manual"` in M5).
+   - `SurfaceCanvas` owns `GPUDevice`, `device.lost` recovery, dynamic-offset frame ring (`512 B` stride), two-pass backdrop capture (`@group(2)`), host pipeline cache, and demand/seekable frame scheduling (`requestGpuFrame`, plus `frameloop="manual"` in M5).
    - `Surface` owns `@munari/core` four-phase crossing (`page` <-> `scene`), dual-view premultiplied DOM texture (`rgba8unorm-srgb` + `rgba8unorm`), pointer/wheel relay (`surfaceRadiusSd` + `canvasIsTopmostAt`), graceful no-capture fallback (`supportsCapture`), non-null `ctx.basePose`, and `onFrame(): boolean | void` demand work claims.
    - **Eager weight rule:** Keep `gpuSurface` within `instruments/payload/budgets.json` (`73,117 B` gz loaded, `14,728 B` React-external, `86,515 B` deferred after splitting lazy `gpuEngine.ts` / `gpuPointerGate.ts` / `gpuTiming.ts` + `@munari/core` `"sideEffects": false`; down `-10,396 B` gz / `-41.5%` React-external from `83,513 B` / `25,166 B`), and report both bundled-React and React-externalized sizes in `instruments/payload/run.mjs`.
 2. **Composable TypeGPU materials -> zero-dep `*.material.gen.ts` + compiled finishes**

@@ -59,7 +59,7 @@ export function Surface<TUniforms = Record<string, never>>({
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
     shadow, shadowMod, resolution, pageEl, dockEl, liveRoot, materialFactory, materialProp,
-    effectiveLive, segments, member, drawInScene, renderOrder,
+    effectiveLive, segments, member, drawInScene, renderOrder, lendsTexture: Boolean(textureRef),
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
   const [surface] = useState(() => createSurfaceRuntime(`gpu-surface-${surfaceSeq++}`, inputs))
@@ -129,7 +129,8 @@ export function Surface<TUniforms = Record<string, never>>({
     if (engine && surface.source && drawInScene) {
       engine.updateSurfaceMaterial({ engine, host, state: surface.gpu }, surface.inputs.props, surface.materialChanged)
     } else surface.syncCaptureBody()
-  }, [surface, host, exclusive, finish, finishModule, materialFactory, materialProp, uniforms, publishStatus, drawInScene])
+    engine?.syncSurfacePad(surface)
+  }, [surface, host, exclusive, finish, finishModule, materialFactory, materialProp, uniforms, publishStatus, drawInScene, textureRef])
 
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
@@ -143,7 +144,7 @@ export function Surface<TUniforms = Record<string, never>>({
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
     if (!engine) return
-    engine.updateSurfaceGeometry({ engine, host, state: surface.gpu }, [sizeW, sizeH, segX, segY, bleedX, bleedY])
+    engine.updateSurfaceGeometry(surface)
   }, [surface, host, sizeW, sizeH, segX, segY, bleedX, bleedY])
 
   useIsoEffect(() => {

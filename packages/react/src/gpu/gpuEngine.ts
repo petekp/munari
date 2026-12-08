@@ -20,7 +20,7 @@ export { selectSurfaceMaterial } from './surfaceMaterialSlot'
 export { createProximityTracker } from './proximity'
 export { exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
-export { clearSurfaceGpuSlots, needsSurfaceWorkClaim, observesKeyLight, startSurfaceSlots, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
+export { clearSurfaceGpuSlots, needsSurfaceWorkClaim, observesKeyLight, startSurfaceSlots, syncSurfacePad, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
 
 export function invalidateForKeyLight(host: GpuHost): void {
   const internal = hostInternals.get(host)

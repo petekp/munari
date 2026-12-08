@@ -228,8 +228,8 @@ describe('MaterialManifest runtime', () => {
     expect(invalidateSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('uses 256B FrameUniforms with offset key coordinates, uvRect, and lazy static textures', async () => {
-    expect(FRAME_UNIFORM_BYTES).toBe(256)
+  it('uses 272B FrameUniforms with offset key coordinates, uvRect, and lazy static textures', async () => {
+    expect(FRAME_UNIFORM_BYTES).toBe(272)
 
     const frameCtx = resolveFrameContext(
       { left: 40, top: 120, width: 800, height: 600, cameraZ: 780, dpr: 2 },

@@ -1,7 +1,7 @@
 // Pure WebGPU renderer — owns adapter/device lifecycle, mipmap generator,
 // dynamic-offset frame ring, and two-pass backdrop capture.
 //
-// The law: frame uniforms ride in a single dynamic-offset ring buffer (`256 B`
+// The law: frame uniforms ride in a single dynamic-offset ring buffer (`512 B`
 // stride) so multiple Surfaces never clobber one another; materials setting
 // `needsBackdrop: true` draw in pass 2 over a lazy copy of pass 1 (`decisions.md #80`).
 //
@@ -110,6 +110,7 @@ function createFrameRing(device: GPUDevice) {
       deformed: boolean,
       cornersCarried: boolean,
       surfaceShare: readonly [number, number],
+      paintOrigin: readonly [number, number],
     ) {
       scratch.set(mvp, 0)
       scratch.set(modelWorld, 16)
@@ -120,11 +121,12 @@ function createFrameRing(device: GPUDevice) {
       scratch.set(radii, 36)
       scratch.set(frameCtx.tail, 40)
       scratch.set(uvRect, 56)
-      // _r1.x and _r1.y in the shared 256-byte draw uniform. Undeformed draws reuse these slots too.
+      // _r1: deformed, corners carried, then the box's share of the texture; then where its paint starts.
       scratch[60] = deformed ? 1 : 0
       scratch[61] = cornersCarried ? 1 : 0
       scratch[62] = surfaceShare[0]
       scratch[63] = surfaceShare[1]
+      scratch.set(paintOrigin, 64)
       device.queue.writeBuffer(buffer, slot * stride, scratch)
     },
     dispose() {
@@ -135,6 +137,7 @@ function createFrameRing(device: GPUDevice) {
 
 const DEFAULT_UV_RECT = [0, 0, 1, 1] as const
 const FULL_SHARE = [1, 1] as const
+const NO_ORIGIN = [0, 0] as const
 
 const MAX_VALIDATION_ERRORS = 64
 
@@ -209,7 +212,7 @@ export async function createGpuRenderer(
   const vis = GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT
   const surfaceBindGroupLayout = device.createBindGroupLayout({
     entries: [
-      { binding: 0, visibility: vis, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: FRAME_UNIFORM_BYTES } },
+      { binding: 0, visibility: vis, buffer: { type: 'uniform', hasDynamicOffset: true } },
       { binding: 1, visibility: vis, sampler: { type: 'filtering' } },
       { binding: 2, visibility: vis, texture: { sampleType: 'float', viewDimension: '2d' } },
     ],
@@ -415,6 +418,7 @@ export async function createGpuRenderer(
             i, item.mvp, item.modelWorld, item.size, item.radii, frameCtx,
             item.uvRect ?? DEFAULT_UV_RECT, item.geometry.deformed, item.cornersCarried === true,
             item.surfaceShare ?? FULL_SHARE,
+            item.paintOrigin ?? NO_ORIGIN,
           )
         } else {
           item.material.updateFrameUniforms(item.mvp, item.modelWorld, item.size, item.radii)

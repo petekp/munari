@@ -1,6 +1,9 @@
 // Grounded cast shadow for `@petepetrash/munari/gpu` Surfaces — lazily loaded
-// only when `shadow` is passed, combining exact CSS `box-shadow` parity at rest
-// with unified elevation crossfade and real deformed-vertex silhouette masks.
+// only when `shadow` is passed. It draws the root's CSS `box-shadow` layers
+// only where the capture's pad does not carry them (decisions.md #97): under a
+// material that draws the box alone, and while the plane is bent. With
+// altitude the CSS layers crossfade into the cast layer, and a deformed card
+// casts through its vertex silhouette.
 //
 // The law: corners project onto `z = 0` along the uniform lighting rig's point
 // key (`null` skips cast shadow when key is disabled). The shadow draws at

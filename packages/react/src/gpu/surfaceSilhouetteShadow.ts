@@ -151,7 +151,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
   const viewA = maskTexA.createView()
   const viewB = maskTexB.createView()
 
-  const maskFrameBuf = device.createBuffer({ size: 256, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
+  const maskFrameBuf = device.createBuffer({ size: FRAME_UNIFORM_BYTES, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
   const blurHUniformBuf = device.createBuffer({ size: 16, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
   const blurVUniformBuf = device.createBuffer({ size: 16, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
   const compUniformBuf = device.createBuffer({ size: 16, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
@@ -198,7 +198,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
   let cachedMaskBg: GPUBindGroup | null = null
   let lastCardView: GPUTextureView | null = null
   let lastCardSamp: GPUSampler | null = null
-  const maskFrameData = new Float32Array(64)
+  const maskFrameData = new Float32Array(FRAME_UNIFORM_BYTES / 4)
   const planarMat = new Float32Array(16)
   const orthoMat = new Float32Array(16)
   const planarWorld = new Float32Array(16)
@@ -412,7 +412,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
         cachedMaskBg = device.createBindGroup({
           layout: renderer.surfaceBindGroupLayout,
           entries: [
-            { binding: 0, resource: { buffer: maskFrameBuf, size: 256 } },
+            { binding: 0, resource: { buffer: maskFrameBuf, size: FRAME_UNIFORM_BYTES } },
             { binding: 1, resource: params.cardSampler },
             { binding: 2, resource: params.cardView },
           ],

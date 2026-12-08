@@ -3,7 +3,7 @@
 //
 // The law: a flat pose that gets the snap has its top-left corner pinned to a
 // whole device pixel, counted on the page's grid, and its footprint pinned to
-// the store's texel count (decisions.md #22, #44). Tilted poses stay exact.
+// the box's texel count in the store (decisions.md #22, #44). Tilted poses stay exact.
 //
 // The faults it exists for: a Surface origin off the device grid blurs all of
 // its text; an offset of 0.16 px cut edge energy to 0.841 of the native HTML
@@ -17,13 +17,13 @@
 // viewport and the capture store for it, and surfaceTick.ts decides when a
 // pose gets it.
 
-import { pixelGridSnap, planeScale, type PixelGridSnap } from '@munari/core'
+import { pixelGridSnap, planeScale, type DomTextureSource, type PixelGridSnap } from '@munari/core'
 import type { ViewportState } from './host'
 import type { SurfacePose } from './surfaceDom'
 
 /** What the pixel-grid snap reads from a viewport and from a capture store. */
 type SnapViewport = Pick<ViewportState, 'left' | 'top' | 'width' | 'height' | 'dpr' | 'cameraZ'>
-type SnapStore = { readonly canvas: { readonly width: number; readonly height: number } }
+type SnapStore = Pick<DomTextureSource, 'boxStore'>
 
 export function snapSurfacePose(
   x: number,
@@ -44,8 +44,8 @@ export function snapSurfacePose(
     viewLeft: viewport.left,
     viewTop: viewport.top,
     dpr: viewport.dpr || 1,
-    texelsX: source.canvas.width,
-    texelsY: source.canvas.height,
+    texelsX: source.boxStore()[0],
+    texelsY: source.boxStore()[1],
   })
 }
 
@@ -81,8 +81,9 @@ export function applyPixelSnap(
   const scaleY = pose.sy ?? 1
   const box = [size[0] * Math.abs(scaleX), size[1] * Math.abs(scaleY)] as const
   const dpr = viewport.dpr || 1
-  const direct = mapsTexelsToDevicePixels(src.canvas.width, box[0] * mag * dpr, size[0])
-    && mapsTexelsToDevicePixels(src.canvas.height, box[1] * mag * dpr, size[1])
+  const [texelsX, texelsY] = src.boxStore()
+  const direct = mapsTexelsToDevicePixels(texelsX, box[0] * mag * dpr, size[0])
+    && mapsTexelsToDevicePixels(texelsY, box[1] * mag * dpr, size[1])
   if (!direct) return pose
   const snap = snapSurfacePose(pose.x, pose.y, box, viewport, src, mag)
   return {

@@ -48,6 +48,8 @@ export type SurfaceRenderProps<T> = DefaultedProps<T> &
     readonly dockEl: HTMLDivElement | null
     readonly liveRoot: HTMLDivElement | null
     readonly materialProp: SurfaceProps<T>['material']
+    /** A `textureRef` is set, so other draws may sample the capture. */
+    readonly lendsTexture: boolean
     readonly effectiveLive: boolean
     readonly member: RevealMember | undefined
   }
