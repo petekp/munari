@@ -8,12 +8,13 @@
 // rounded offsets, not at the rounded sum (platform.md #46).
 //
 // The fault it exists for: the scene snapped each letter's center once,
-// from the canvas's center, so on a canvas 513 px tall every letter sat
-// half a pixel off the grid, and a letter whose two offsets round apart sat
-// one more pixel off. With the letters' pose held at identity,
+// from the canvas's center, so a letter whose two offsets round apart sat
+// a pixel off the page. With the letters' pose held at identity,
 // gate:handoff-fidelity's scene/logo-still differed on 1,520 px at Δ217
-// at DPR 1; placed by this law, page-to-scene differed by at most Δ3 at
-// DPR 1 and 2 (2026-12-08).
+// at DPR 1. Placed by this law, with the hops on whole CSS pixels, the
+// tilt, scale and float at zero, and the scene's hop and dodge fixes of
+// 24707d51, 15 of 16 page-to-scene rows over four runs differed by at most
+// Δ1 at DPR 1 and 2 (2026-12-08).
 //
 // Logo.tsx measures the two offsets from the page's layout, logo.css gives the
 // slot and the letter their transforms, and LetterDrive in logoScene.tsx
