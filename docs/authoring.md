@@ -47,26 +47,45 @@ below), so for whole-panel motion prefer moving the mesh.
 `platform.md` items 4 and 20 distinguish compositor animation from static
 opacity and transform restyles.
 
-## The content root paints only inside its border box
+## The content root's outer ink
 
-A capture holds the drawn root's border box and nothing outside it
-([platform #9](platform.md)). No material draws ink outside the box either.
-Surface.Mesh draws no outer box-shadow, and `/gpu` draws one only as the cast
-shadow its `shadow` prop asks for. So an outline or an outer shadow on the
-root shows on the page and is missing in the scene, and every handoff shows
-the difference.
+A root's outline and outer box-shadow paint outside its border box. The
+capture pads its store to hold that ink wherever a material draws the pad
+([decision #97](decisions/chrome.md#97)). A Surface.Mesh draws it when it
+blends (`alpha="source"`, the default), stays flat and cuts no corners. That
+holds for the default material, a custom material and a finish. On such a
+mesh, an outset outline or an outer shadow on the root shows in the scene as
+on the page, to within one shade. A finish lights its corner band, so that
+band differs by the lighting.
+
+Every other path draws the box alone
+([decision #90](decisions/chrome.md#90)). On these paths the capture holds the
+border box and nothing outside it
+([platform #9](platform/capture.md#item-9)). An outline or outer shadow on
+the root then shows on the page and is missing in the scene, and every
+handoff shows the difference. These paths draw no pad:
+
+- `/gpu`, which draws an outer shadow only as the cast shadow its `shadow`
+  prop asks for.
+- `useElementCapture`.
+- A Surface.Mesh with `alpha="opaque"`.
+- A Surface.Mesh that cuts its corners. It cuts them when its radius is
+  authored above 0, or when the root is rounded and an element above it
+  paints inside the box.
+- A material that moves its vertices (`positionNode`).
+- A slab or authored geometry.
+
+On these paths, keep the root's ink inside its box:
 
 - Inset a root outline: `outline: 1px solid …; outline-offset: -1px`. In
   development the library warns once for each root whose outline paints
-  outside its box.
-- Give a Surface.Mesh root no outer `box-shadow`. On `/gpu`, ask for a cast
-  shadow with the `shadow` prop.
-- Descendants may carry either, as long as the ink stays inside the root's
-  box.
+  outside its box. It warns on a mesh that draws the pad too, because the
+  measurement cannot tell which renderer will draw the root.
+- Give the root no outer `box-shadow`. The library does not warn about one.
+  On `/gpu`, ask for a cast shadow with the `shadow` prop.
 
-This rule holds until the library draws outer chrome itself
-([decision #90](decisions/chrome.md#90)). The
-[outer chrome proposal](outer-chrome-proposal.md) plans that work.
+Descendants may carry an outline or a shadow on any path, as long as the ink
+stays inside the root's box.
 
 ## The page slot is a layer
 
