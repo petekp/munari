@@ -83,8 +83,6 @@ function playFlip(root: HTMLElement, before: Map<Element, DOMRect>) {
   })
 }
 
-const canvasDpr = () => Math.min(2, Math.max(1, window.devicePixelRatio))
-
 export function FlightApp() {
   const reduced = useSyncExternalStore(subscribeMotion, reducedMotion, reducedMotionOnServer)
   const [announcement, setAnnouncement] = useState('')
@@ -125,7 +123,7 @@ export function FlightApp() {
 
   const density = densitySupply(
     atAltitude,
-    canvasDpr(),
+    window.devicePixelRatio,
     cameraDistance(window.innerHeight, FOV),
     LIFT_Z,
   )
