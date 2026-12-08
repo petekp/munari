@@ -23,7 +23,6 @@ import {
 import { closestFrom } from '../../lib/dom'
 import { COLS, SEED, START, type Card, type CardBodyProps, type ColId } from './FlightCardBody'
 import { CANVAS_ID, CardSurface, FLIGHT_LIGHTING } from './FlightCardSurface'
-import { densitySupply } from './flightDensityLaw'
 import {
   FLAT,
   FOV,
@@ -120,13 +119,6 @@ export function FlightApp() {
     setView(inScene ? 'scene' : 'page')
     requestGpuFrame(CANVAS_ID)
   }, [])
-
-  const density = densitySupply(
-    atAltitude,
-    window.devicePixelRatio,
-    cameraDistance(window.innerHeight, FOV),
-    LIFT_Z,
-  )
 
   const flight = useRef<Flight | null>(null)
   const slots = useRef(new Map<string, HTMLLIElement>())
@@ -748,7 +740,7 @@ export function FlightApp() {
               isFlying={isFlying}
               dragging={draggingId === card.id}
               inScene={isFlying && view === 'scene'}
-              density={density}
+              atAltitude={atAltitude}
               slotRect={slotRect}
               scrollTop={scrollTop}
               onChange={(change) => patch(card.id, change)}

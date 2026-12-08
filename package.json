@@ -103,6 +103,7 @@
     "probe:postcard-sharpness": "node instruments/api-contracts/postcard-sharpness.mjs",
     "probe:scene-sharpness": "node instruments/api-contracts/scene-sharpness.mjs",
     "probe:display-density": "node instruments/api-contracts/display-density.mjs",
+    "probe:scene-density": "node instruments/scene-density/run.mjs",
     "probe:api-regressions": "node instruments/api-regressions/run.mjs",
     "probe:surface-textures": "node instruments/surface-textures/run.mjs",
     "probe:texture-uploads": "node instruments/texture-uploads/run.mjs",

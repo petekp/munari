@@ -6,15 +6,16 @@
 import { useEffect } from 'react'
 import { useThree } from '@react-three/fiber'
 import type * as THREE from 'three'
+import { useSurfaceDevicePixelRatio } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 
 export const FOV = 42
 
 export const CANVAS_DPR: [number, number] = [1, 2]
 
-/** The device scale the canvas draws at, for this display. */
-export function canvasScale(): number {
-  return Math.min(CANVAS_DPR[1], Math.max(CANVAS_DPR[0], window.devicePixelRatio))
+/** The device scale the canvas draws at, for this display, following it when the display changes. */
+export function useCanvasScale(): number {
+  return Math.min(CANVAS_DPR[1], Math.max(CANVAS_DPR[0], useSurfaceDevicePixelRatio()))
 }
 
 export function PixelPerfect() {

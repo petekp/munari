@@ -23,6 +23,7 @@ const GPU_ENTRY = [
   'stepGpuFrame',
   'supportsCapture',
   'useCaptureSupport',
+  'useSurfaceDevicePixelRatio',
   'createSurfaceLight',
   'paintStats',
   'pixelGridSnap',

@@ -102,7 +102,7 @@ import {
 } from './genieTuning'
 import { GenieTweakPanel } from './GenieTweaks'
 import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
-import { CANVAS_DPR, FOV, PixelPerfect, canvasScale } from './GenieCamera'
+import { CANVAS_DPR, FOV, PixelPerfect, useCanvasScale } from './GenieCamera'
 import { showChrome } from '../../bareMode'
 import { createGenieMaterial, createGenieShade } from './genieNodes'
 import { FilmCompositeMaterial, SHADE_FADE } from './GenieFilmMaterial'
@@ -895,6 +895,7 @@ function Flight({
   onFilmPresented,
   onLand,
 }: FlightProps) {
+  const scale = useCanvasScale()
   const geoRef = useRef<THREE.PlaneGeometry | null>(null)
   const filmGeoRef = useRef<THREE.PlaneGeometry | null>(null)
   const filmMatRef = useRef<MeshBasicNodeMaterial | null>(null)
@@ -1056,19 +1057,16 @@ function Flight({
         // The page declares this window's source in its own slot; the
         // sheet is placed by the warp, not by the box the page copy is in.
         placement="manual"
-        // A sheet in flight must NOT re-raster. Two reasons, and the
-        // second is the one that bites: (1) dynamic LOD reads the
-        // geometry's bounding sphere, which three computes once and
-        // never invalidates when positions change — and the loop above
-        // rewrites every vertex each frame, so the tier is decided by
-        // whatever the warp happened to look like at one arbitrary
-        // instant. On a restore that instant is the sheet parked in the
-        // dock mouth. (2) Even measured correctly, the sheet IS small
-        // mid-pour, so an honest LOD would still drop the tier and hand
-        // the landing a texture too coarse for full size — measured at
-        // 0.25x, a 460x340 window drawn from a 115x85 raster. The
-        // excursion's content is frozen; its resolution has to be too.
-        resolution={canvasScale()}
+        // A sheet in flight re-rasters only when the display changes,
+        // never by LOD. (1) Dynamic LOD reads the geometry's bounding
+        // sphere, which three computes once and never invalidates, while
+        // the loop above rewrites every vertex each frame, so the tier
+        // follows the warp at one arbitrary instant: on a restore, the
+        // sheet parked in the dock mouth. (2) Even measured correctly,
+        // the sheet IS small mid-pour, so an honest LOD would hand the
+        // landing a texture too coarse for full size — measured at
+        // 0.25x, a 460x340 window drawn from a 115x85 raster.
+        resolution={scale}
         frustumCulled={false}
         // Last of this window's meshes, and that order is the protocol.
         // This presenter's color-writing draw is what releases the page,
@@ -1165,6 +1163,7 @@ function Bays({ slotOf, ringOf, ringing, held, docked, stopRing }: BaysProps) {
 // ── the page ────────────────────────────────────────────────────────────
 
 export function GenieApp() {
+  const scale = useCanvasScale()
   // No trial, no flight — see `fold`.
   const supported = useCaptureSupport()
   const renderer = useRef<RootState | null>(null)
@@ -1865,7 +1864,7 @@ export function GenieApp() {
               inScene={Boolean(air[s.id]) && air[s.id]?.requestedPresentation !== 'page'}
               onPresentationChange={view => onPresentedView(s.id, view)}
             >
-              <Surface.HTML pageClassName="gen-page-presentation" resolution={canvasScale()} live={s.live && !restingInDock(s.id)}>
+              <Surface.HTML pageClassName="gen-page-presentation" resolution={scale} live={s.live && !restingInDock(s.id)}>
                 {bodyFor(s)}
               </Surface.HTML>
             </Surface.Root>

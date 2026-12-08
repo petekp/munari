@@ -13,12 +13,14 @@ import {
   type PageTarget,
   type SurfaceFrameContext,
   type SurfacePresentation,
+  useSurfaceDevicePixelRatio,
 } from '@petepetrash/munari/gpu'
 import { closestFrom } from '../../lib/dom'
 import { CardBody, type Card, type CardBodyProps, type ColId } from './FlightCardBody'
 import { flightCardAeroManifest, type FlightCardAeroUniforms } from './flightCard.material.gen'
-import { stepFlightFrame, type Flight } from './flightDriver'
-import { type Quat, type Vec3 } from './flightMath'
+import { FOV, LIFT_Z, stepFlightFrame, type Flight } from './flightDriver'
+import { densitySupply } from './flightDensityLaw'
+import { cameraDistance, type Quat, type Vec3 } from './flightMath'
 import { type AeroFollow } from './flightPhysicsLaw'
 
 export const CANVAS_ID = 'flight'
@@ -37,7 +39,8 @@ export interface CardSurfaceProps {
   readonly isFlying: boolean
   readonly dragging: boolean
   readonly inScene: boolean
-  readonly density: number
+  /** The card flies at cruise altitude, where its texture uses altitude density (flightDensityLaw.ts). */
+  readonly atAltitude: boolean
   readonly slotRect: (id: string) => DOMRect | null
   readonly scrollTop: () => number
   readonly onChange: (patch: Partial<Card>) => void
@@ -63,7 +66,7 @@ export function CardSurface({
   isFlying,
   dragging,
   inScene,
-  density,
+  atAltitude,
   slotRect,
   scrollTop,
   onChange,
@@ -82,6 +85,7 @@ export function CardSurface({
   const wadSeed = useMemo(() => Math.random() * 10, [])
   const aeroSmRef = useRef<AeroFollow>({ amt: 0, dirX: 1, dirY: 0 })
   const ownedLastFrame = useRef(false)
+  const density = densitySupply(atAltitude, useSurfaceDevicePixelRatio(), cameraDistance(window.innerHeight, FOV), LIFT_Z)
 
   useEffect(() => {
     if (!isFlying) return
