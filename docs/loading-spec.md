@@ -132,7 +132,7 @@ export type LoadingStatus =
 
 export interface LoadingReport {
   readonly entries: readonly LoadingEntry[]
-  /** Frame time counted from the first commit, up to this report or to `onLate`. */
+  /** The longer of frame time and visible real time since the boundary's first check, up to this report. */
   readonly visibleMs: number
 }
 
@@ -391,7 +391,7 @@ adds that frame to its frame time. The per-frame loop stops at the later of
 development-warning delay (`surfaceValidation.ts:9`), which is wall-clock
 (decision #42). After that, it checks only on the frame after an
 entry joins, leaves, or changes, plus the recheck frame that follows a passing
-check, and its frame time stops growing. A stalled boundary therefore does no
+check, and its frame time stops growing. A stalled boundary does no
 recurring work once its notices have fired.
 
 It finishes at a check when:
@@ -411,18 +411,18 @@ cover lifted from it disappears at the next frame or later.
 **Errors keep the boundary loading.** An entry in `error` blocks until it recovers
 or leaves the tree. The app answers a failure by rendering its fallback in the
 failed component's place, which removes the entry in the same commit. The
-load therefore cannot finish between a failure and the fallback. The library
+load cannot finish between a failure and the fallback. The library
 uses `error` only for faults with no first-class answer: an ambiguous host, a
 capture error, a FrameSurface failure through its new error path, and an app
 wait set to an Error.
 A renderer failure is `unavailable`, because SurfaceCanvas already shows its
-`fallback` prop (`SurfaceCanvas.tsx:622`) and Exclusive Surfaces already
+`fallback` prop (`SurfaceCanvas.tsx:546`) and Exclusive Surfaces already
 return to the page ([Decision #69](decisions.md#69)).
 
-**Frame time.** The boundary adds page frame deltas, each clamped to 1/30 s,
-the clamp the crossing clock uses (`SurfaceCanvas.tsx:380`). A hidden tab runs
-no frames, and a throttled or covered frame adds little. The hidden-tab gate
-below checks this clamp. `late` also counts visible real time.
+**Frame time.** The boundary adds page frame deltas, each clamped to 1/30 s
+as the crossing clock does (`SurfaceCanvas.tsx:249`). The hidden-tab gate
+below checks this clamp. `late` and `visibleMs` use the longer of frame time
+and visible real time, minus gaps that held hidden time.
 
 **A development warning** names every waiting entry after 10 s of frame time.
 

@@ -1,3 +1,15 @@
+// Knobs capture material — the one unlit material the readout windows and
+// dial rings share, each sampling the panel's live capture at its own UV.
+//
+// The law: the capture is sampled encoded and premultiplied (decisions.md
+// #5). The colour node decodes it with `decodeSurfaceColor` before it
+// multiplies by the material colour, so the `lcdEmit` gain that Knobs.tsx
+// writes into that colour scales linear colour, not encoded values.
+//
+// Ownership: Knobs.tsx (ReadoutWindows and DialRings) owns the geometry and
+// sets the gain each frame; this module owns the program and when it
+// recompiles.
+
 import { useEffect, useLayoutEffect, useMemo } from 'react'
 import type * as THREE from 'three'
 import { MeshBasicNodeMaterial } from 'three/webgpu'

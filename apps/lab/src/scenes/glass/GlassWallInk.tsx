@@ -1,15 +1,22 @@
+// Glass wall ink — the unlit material that draws the Glass scene's wall
+// from its live capture.
+//
+// The law: the capture is sampled encoded and premultiplied (decisions.md
+// #5), and this material decodes it to linear colour with
+// `decodeSurfaceColor` in its colour node. It decodes there because the wall
+// draws into the scene's half-float render target, which holds linear light:
+// the blit (`createBlitMaterial`) tone maps and encodes the whole composite
+// once. It is unlit because a lit material would multiply the colour the CSS
+// asked for, the `--signal` neon, by whatever the scene's lights sum to.
+//
+// Ownership: Glass.tsx mounts it inside the wall's SceneSurface.Mesh, whose
+// own material draws nothing.
+
 import { useEffect, useMemo } from 'react'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 import { texture as textureNode } from 'three/tsl'
 import { decodeSurfaceColor, useSurfaceTexture } from '@petepetrash/munari'
 
-// An unlit wall: a basic-material quad reads the Surface texture, because
-// the moment a
-// DOM-sourced colour goes through a lit material it stops being the colour
-// the CSS asked for. The neon is a token (`--signal`), and a token that
-// arrives on screen multiplied by whatever the scene's lights happen to sum
-// to is not a token any more. The material does no tone mapping of its own:
-// the composite is graded exactly once, at the blit (createBlitMaterial).
 export function WallInk({ size }: { size: [number, number] }) {
   const texture = useSurfaceTexture()
   const material = useMemo(() => {
