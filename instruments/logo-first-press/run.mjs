@@ -1,0 +1,142 @@
+// logo-first-press — what the logo's first press of 3D costs the main thread,
+// and whether the letters' materials were built before it.
+//
+// The fault, 2026-12-08 (headless Chrome 159 on an M2 MacBook Pro, DPR 2, 4
+// loads): the first press dropped one frame for 150-167 ms. three ran twelve
+// node builds in that frame, two for each of the six letters, about 10 ms
+// apiece: a new material instance builds again, and the letters mount only
+// when the Surface lifts. Each letter's ripple buffer was also named after its
+// node id, so the six letters' shaders differed and none could share a
+// pipeline.
+//
+// It fails when the press runs any node build, or when the letters' shader is
+// not one module at load. Frame gaps and Long Animation Frames are reported,
+// not judged: they belong to the machine.
+
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import puppeteer from 'puppeteer-core'
+import { createServer } from 'vite'
+import { requireChrome } from '../findChrome.mjs'
+import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
+const LOADS = Number(process.env.LOADS ?? 2)
+// The name the letter material gives its ripple buffer (logoNodes), which
+// marks the letter shader among the page's modules.
+const LETTER_SHADER_MARK = 'letterRipples'
+// three's per-instance node build, in its development bundle.
+const NODE_BUILD = 'buildNodeBuilder'
+
+const INSTALL = (mark) => {
+  const log = { frames: [], loaf: [], letterShaders: [] }
+  window.__lfp = log
+  const tick = (t) => {
+    log.frames.push(t)
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) log.loaf.push({ start: e.startTime, duration: e.duration, blocking: e.blockingDuration })
+  }).observe({ type: 'long-animation-frame', buffered: true })
+  if (!('GPUDevice' in globalThis)) return
+  const createShaderModule = GPUDevice.prototype.createShaderModule
+  GPUDevice.prototype.createShaderModule = function (descriptor) {
+    const code = descriptor.code ?? ''
+    if (code.includes(mark)) log.letterShaders.push({ at: performance.now(), stage: code.includes('@vertex') ? 'vertex' : 'fragment', code })
+    return createShaderModule.call(this, descriptor)
+  }
+}
+
+const gaps = (frames, from, to) => {
+  const out = []
+  for (let i = 1; i < frames.length; i++) if (frames[i - 1] >= from && frames[i] <= to) out.push(frames[i] - frames[i - 1])
+  return out
+}
+
+function nodeBuilds(coverage) {
+  let seen = false
+  let calls = 0
+  for (const script of coverage) {
+    if (!script.url.includes('three')) continue
+    for (const fn of script.functions) {
+      if (fn.functionName !== NODE_BUILD) continue
+      seen = true
+      calls += fn.ranges[0].count
+    }
+  }
+  if (!seen) throw new Error(`no function named ${NODE_BUILD} in three's scripts: the gate cannot see node builds`)
+  return calls
+}
+
+const server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
+await server.listen()
+const base = server.resolvedUrls.local[0]
+const failures = []
+try {
+  for (let load = 0; load < LOADS; load++) {
+    const browser = await puppeteer.launch({
+      executablePath: requireChrome(),
+      headless: true,
+      defaultViewport: null,
+      args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--window-size=1280,860', '--hide-scrollbars', '--force-device-scale-factor=2'],
+    })
+    try {
+      const page = await browser.newPage()
+      await page.evaluateOnNewDocument(INSTALL, LETTER_SHADER_MARK)
+      const cdp = await page.createCDPSession()
+      await cdp.send('Profiler.enable')
+      await page.goto(base + '?scene=logo&framed', { waitUntil: 'load' })
+      await page.waitForSelector('.logo-word', { timeout: 60000 })
+      await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Tweaks')?.click())
+      await page.waitForSelector('button[data-renderer="gl"]', { timeout: 30000 })
+      // The letters' shader marks the end of the prewarm. Without one, the
+      // press is still measured, so the failure names what the press built.
+      await page.waitForFunction(() => window.__lfp.letterShaders.length > 0, { timeout: 15000 }).catch(() => {})
+      // The page at rest, the baseline the press is read against.
+      await new Promise((r) => setTimeout(r, 2000))
+      await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: true })
+      await cdp.send('Profiler.takePreciseCoverage')
+      const pressedAt = await page.evaluate(() => performance.now())
+      await page.click('button[data-renderer="gl"]')
+      await page.waitForFunction(() => document.querySelector('.logo-canvas')?.getAttribute('data-holds') === 'true', { timeout: 10000, polling: 'raf' })
+      const holdsAt = await page.evaluate(() => performance.now())
+      await new Promise((r) => setTimeout(r, 1000))
+      const { result } = await cdp.send('Profiler.takePreciseCoverage')
+      const builds = nodeBuilds(result)
+      const page_ = await page.evaluate(() => ({ frames: window.__lfp.frames, loaf: window.__lfp.loaf, shaders: window.__lfp.letterShaders }))
+      const atPress = gaps(page_.frames, pressedAt - 20, holdsAt + 1000)
+      const atLoad = gaps(page_.frames, 0, pressedAt - 1000)
+      const rest = gaps(page_.frames, pressedAt - 1000, pressedAt)
+      const built = page_.shaders.filter((s) => s.at < pressedAt)
+      const distinct = ['vertex', 'fragment'].map((stage) => new Set(built.filter((s) => s.stage === stage).map((s) => s.code)).size)
+      const round = (v) => Math.round(v)
+      const row = {
+        load,
+        nodeBuildsAtPress: builds,
+        letterShadersAtLoad: distinct.join('+'),
+        letterShadersAtPress: page_.shaders.filter((s) => s.at >= pressedAt).length,
+        pressToSceneMs: round(holdsAt - pressedAt),
+        restMaxGapMs: round(Math.max(...rest)),
+        pressMaxGapMs: round(Math.max(...atPress)),
+        pressLongFrames: page_.loaf.filter((e) => e.start >= pressedAt - 20 && e.start <= holdsAt + 1000).map((e) => `${round(e.duration)}/${round(e.blocking)}`),
+        loadMaxGapMs: round(Math.max(...atLoad)),
+        loadLongFrames: page_.loaf.filter((e) => e.start < pressedAt - 1000).map((e) => `${round(e.duration)}/${round(e.blocking)}`),
+      }
+      console.log(JSON.stringify(row))
+      if (builds > 0) failures.push(`load ${load}: the first press ran ${builds} node builds`)
+      if (distinct.some((n) => n !== 1)) failures.push(`load ${load}: ${distinct.join(' vertex + ')} fragment letter shaders at load, expected one of each`)
+    } finally {
+      await browser.close()
+    }
+  }
+} finally {
+  await server.close()
+}
+console.log('Long frames read duration/blocking ms.')
+if (failures.length) {
+  for (const f of failures) console.error('FAIL ' + f)
+  process.exit(1)
+}
+console.log(`logo-first-press: PASS, ${LOADS} loads`)

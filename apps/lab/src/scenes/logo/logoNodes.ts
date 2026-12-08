@@ -107,7 +107,6 @@ import {
   sin,
   smoothstep,
   step,
-  uniformArray,
   uv,
   varying,
   vec2,
@@ -359,12 +358,6 @@ export interface LetterTextures {
   // halo's skirt. The coarse field's support ends ~2 of its texels out
   // — ~32 CSS px — and a glow that ends there ends VISIBLY.
   readonly halo: TextureNode
-}
-
-/** The strike buffer, every slot idle. */
-export function createLetterRipples(): Pick<LetterUniforms, 'ripples' | 'rippleSlots'> {
-  const rippleSlots = Array.from({ length: RIPPLE.slots }, () => new THREE.Vector4(0, 0, -1e3, 0))
-  return { ripples: uniformArray(rippleSlots, 'vec4'), rippleSlots }
 }
 
 /**

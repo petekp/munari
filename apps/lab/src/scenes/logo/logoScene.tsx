@@ -3,11 +3,10 @@
 // share letter state and an animation clock, so an in-flight letter change
 // or idle movement does not restart at the handoff.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
-import { texture as textureNode, uniform } from 'three/tsl'
 import {
   Surface,
   SurfaceCanvas,
@@ -15,7 +14,6 @@ import {
   type SurfaceProgress,
   type SurfacePresentation,
   useSurfaceDriver,
-  useSurfaceNodes,
   useSurfaceTexture,
 } from '@petepetrash/munari'
 import { EXCURSION_MS, FOV, WORD, type LogoMotionSample } from './logoMotion'
@@ -23,7 +21,6 @@ export { FOV, SEED0, WORD } from './logoMotion'
 export { ensureLogoFonts } from './logoFonts'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import {
-  LOGO_DEFAULTS,
   LOGO_FONTS,
   LOGO_PALETTE,
   RIPPLE,
@@ -39,16 +36,14 @@ import {
 import {
   MATERIAL_GATE,
   MATERIAL_PARAMS,
-  createLetterMaterial,
-  createLetterRipples,
-  type LetterTextures,
-  type LetterUniforms,
   type LogoMaterialSpec,
 } from './logoNodes'
-import { FIELD_DS, LetterFields, raster, readAlphaField } from './logoFields'
+import { LetterFields, raster, readAlphaField } from './logoFields'
 import { traceContour, type InkIsland } from './logoContour'
 import { buildLetterMesh } from './logoSlab'
 import { paintedOffset } from './logoPaintLaw'
+import { NO_TRACE, WORLD_LIGHT, useLetterMaterialSets, type LetterMaterialSet } from './logoLetterInputs'
+import { LogoPrewarm } from './logoPrewarm'
 
 // The fixed grid: computed once, so a font swap can only ever repaint
 // a slot — never move one (logoLaw, "the word's fixed grid").
@@ -136,17 +131,6 @@ function step(s: Spring, target: number, dt: number) {
 }
 
 // ── the substance driver ────────────────────────────────────────────────
-//
-// One key light and one studio for the whole word, in WORLD space —
-// standing, but no longer fixed: the panel's rig dials aim the key
-// (lightDir) and scale the studio's terms, and this default is just
-// the dials at rest. The shader lifts each letter's normals into world
-// through its quaternion, so a wobbling letter sweeps its reflections
-// across the standing light — the cue that reads as substance instead
-// of decal.
-const WORLD_LIGHT = new THREE.Vector3(
-  ...lightDir(LOGO_DEFAULTS.lightYaw, LOGO_DEFAULTS.lightPitch)
-)
 
 /** Per-frame uniform feed, written by SceneLetter's frame loop and read
  *  by LetterMaterial's. A mutable ref, not props: these change every
@@ -368,65 +352,8 @@ interface TraceSchedule {
   reading: boolean
 }
 
-/** What the trace sampler holds until the first readback lands: the
- *  committed field's own format, so the swap rebuilds nothing. Nothing
- *  reads it — solid stays zero until a traced outline is fresh. */
-const NO_TRACE = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat)
-NO_TRACE.minFilter = THREE.LinearFilter
-NO_TRACE.magFilter = THREE.LinearFilter
-NO_TRACE.needsUpdate = true
-
-function createLetterUniforms(i: number): LetterUniforms {
-  return {
-    texel: uniform(new THREE.Vector2(1e-3, 1e-3)),
-    texelF: uniform(new THREE.Vector2(1e-2, 1e-2)),
-    texelC: uniform(new THREE.Vector2(1e-2, 1e-2)),
-    plane: uniform(new THREE.Vector2(1, 1)),
-    font: uniform(100),
-    shoulder: uniform(0),
-    pillowW: uniform(0),
-    dome: uniform(0),
-    rough: uniform(0.5),
-    metal: uniform(0),
-    sss: uniform(0),
-    crinkle: uniform(0),
-    sheen: uniform(0),
-    irid: uniform(0),
-    glow: uniform(0),
-    fx: uniform(0),
-    jelly: uniform(0),
-    relief: uniform(0),
-    meshFrac: uniform(1),
-    fieldPx: uniform(new THREE.Vector2(FIELD_DS.fine, FIELD_DS.coarse)),
-    slab: uniform(0),
-    solid: uniform(0),
-    prism: uniform(0),
-    materialIndex: uniform(0),
-    velDir: uniform(new THREE.Vector2(1, 0)),
-    quat: uniform(new THREE.Vector4(0, 0, 0, 1)),
-    light: uniform(WORLD_LIGHT.clone()),
-    key: uniform(1),
-    keySoft: uniform(1),
-    fill: uniform(1),
-    room: uniform(1),
-    front: uniform(1),
-    time: uniform(0),
-    // The glow pulse's per-letter stagger (fragment only — the weave
-    // phases in the shared word frame instead).
-    phase: uniform(i * 2.13),
-    waveOrigin: uniform(new THREE.Vector2(0, 0)),
-    waveK: uniform(new THREE.Vector2(0.05, 0.05)),
-    waveW: uniform(new THREE.Vector2(WEAVE.w[0], WEAVE.w[1])),
-    waveDir: uniform(new THREE.Vector2(1, 0)),
-    ...createLetterRipples(),
-    ripK: uniform(new THREE.Vector4(1, 1, 1, 1)),
-    ripAmp: uniform(0),
-    stretch: uniform(0),
-  }
-}
-
 function LetterMaterial({
-  i,
+  set,
   fontPx,
   boxRef,
   fx,
@@ -435,7 +362,7 @@ function LetterMaterial({
   outlineKey,
   onOutline,
 }: {
-  i: number
+  set: LetterMaterialSet
   fontPx: number
   boxRef: React.RefObject<LetterBox>
   fx: LetterFx
@@ -454,8 +381,8 @@ function LetterMaterial({
 }) {
   // Inside Surface's material="none" slot: the Surface still owns the
   // texture (source format, premultiply, receipts); this material only
-  // consumes it.
-  const surface = useSurfaceNodes()
+  // consumes it, through a sampler the frame write points at it.
+  const { material, uniforms, textures } = set
   const texture = useSurfaceTexture()
   const trace = useRef<TraceSchedule>({
     key: '',
@@ -480,26 +407,6 @@ function LetterMaterial({
       tr.tex = null
     }
   }, [])
-  const uniforms = useMemo(() => createLetterUniforms(i), [i])
-  // The samplers keep their identity; the frame write points them at the
-  // current pyramid and the committed trace.
-  const [textures] = useState<LetterTextures>(() => ({
-    map: surface.map,
-    trace: textureNode(NO_TRACE),
-    fine: textureNode(fields.fine.texture),
-    coarse: textureNode(fields.coarse.texture),
-    halo: textureNode(fields.halo.texture),
-  }))
-  // Built once the capture exists (the slot mounts after it), and
-  // rebuilt when the texture object itself changes. The capture node is
-  // the Surface's own and follows its texture.
-  const material = useMemo(
-    () => createLetterMaterial({ ...textures, map: surface.map }, uniforms),
-    // The texture is the rebuild key, not an input.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [surface, texture, textures, uniforms],
-  )
-  useLayoutEffect(() => () => material.dispose(), [material])
   // Depth follows the form. A sheet is paint and wants none of it. A
   // slab has to sort against its OWN walls, and the index order
   // (walls, then sheet — logoSlab) plus a depth buffer is what puts
@@ -591,6 +498,7 @@ function LetterMaterial({
     // them too now, so relief and extrusion join the light in asking.
     const wantsFields = fx.fx > 0.001 || fx.relief > 0.001 || fx.slab > 0.001
     if (fx.materialIndex > 0.5 && wantsFields) fields.update(gl, texture)
+    textures.map.value = texture
     textures.fine.value = fields.fine.texture
     textures.coarse.value = fields.coarse.texture
     textures.halo.value = fields.halo.texture
@@ -674,6 +582,7 @@ interface LetterDriveState {
 interface SceneLetterProps {
   ch: string
   i: number
+  set: LetterMaterialSet
   pose: LetterPose
   box: LetterBox
   fontPx: number
@@ -701,6 +610,7 @@ const SHEET_STEP_PX = 4
 function SceneLetter({
   ch,
   i,
+  set,
   pose,
   box,
   fontPx,
@@ -815,7 +725,7 @@ function SceneLetter({
         geometry={<primitive object={geometry} attach="geometry" />}
         material={
           <LetterMaterial
-            i={i}
+            set={set}
             fontPx={fontPx}
             boxRef={boxRef}
             fx={drive.current.fx}
@@ -1065,6 +975,9 @@ export function LogoScene({
       target === 'scene' ? Math.min(1, progress + dtMs / EXCURSION_MS) : Math.max(0, progress - dtMs / EXCURSION_MS),
     surface,
   )
+  // Each letter's material, made here at load because the letters mount only
+  // when the Surface lifts (logoLetterInputs, logoPrewarm).
+  const sets = useLetterMaterialSets(WORD.length)
   const pointer = useRef<{ x: number; y: number } | null>(null)
   useEffect(() => {
     const move = (e: PointerEvent) => {
@@ -1127,11 +1040,12 @@ export function LogoScene({
   return (
     <>
       <Surface.Scene>
-        {WORD.split('').map((ch, i) => (
+        {sets?.map((set, i) => (
           <SceneLetter
-            ch={ch}
+            ch={WORD[i] ?? ''}
             key={i}
             i={i}
+            set={set}
             pose={poses[i]}
             box={metrics.boxes[i]}
             fontPx={metrics.fontPx}
@@ -1164,6 +1078,7 @@ export function LogoScene({
           onCreated={(state) => state.gl.setClearAlpha(0)}
         >
           <PixelCam center={wordCenter} />
+          {sets && <LogoPrewarm sets={sets} />}
         </SurfaceCanvas>
       </div>
     </>

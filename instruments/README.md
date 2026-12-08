@@ -33,6 +33,7 @@ proposed addition to these probes, not a format they all produce today.
 - [idle-render](idle-render/README.md)
 - [page-layer-cost](page-layer-cost/README.md)
 - [frame-surface](frame-surface/README.md)
+- [logo-first-press](logo-first-press/README.md)
 - [genie-film](genie-drain/README.md)
 - [genie duplicate drag](genie-drain/README.md)
 - [genie shadow handoff](genie-drain/README.md)

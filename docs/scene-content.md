@@ -166,9 +166,24 @@ A pipeline is reused only when everything three keys it by matches:
 - `alpha`, which takes the same value as the presenters' `Surface.Mesh`
 
 A `Surface.Mesh` with `alpha="opaque"` and rounded corners turns on `alphaToCoverage`,
-so its stand-in material sets that too. `onReady` fires once every build has
-finished. Keep `Surface.Prewarm` mounted while a presenter may need its
-pipelines, because three deletes a pipeline that nothing uses.
+so its stand-in material sets that too. `Surface.Prewarm` starts one build
+per frame, asking for each next frame itself, and `onReady` fires once every build has finished. Keep
+`Surface.Prewarm` mounted while a presenter may need its pipelines, because
+three deletes a pipeline that nothing uses.
+
+A stand-in material saves the presenter its pipeline, but not three's build of
+the material itself. three builds each material instance on the main thread
+the first time it draws or compiles it, and a second instance made from new
+nodes builds again. The logo's letter material takes about 10 ms per build on
+an M2 MacBook Pro, and its six letters mounting in one frame dropped it for
+150-167 ms. To move that build off the first draw as well, create the
+presenter's material before the presenter mounts, and give that same instance
+to `Surface.Prewarm`, as the logo scene does (`logoPrewarm.tsx`).
+
+Name each `uniformArray` with `setName`, using a name unique within its
+material. three names an unnamed one by a number unique to each node, so two
+instances of the same material get different shaders and cannot share a
+pipeline.
 
 Outside a `SurfaceCanvas`, in an R3F `Canvas` of your own, `Surface.Mesh`
 and `Surface.Prewarm` first render after Munari's scene

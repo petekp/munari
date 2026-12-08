@@ -21,6 +21,12 @@
 // radius and the given alpha policy. Materials are held to the library's
 // premultiplied blending, as Surface.Mesh holds its own (decisions.md #5).
 //
+// three also builds each material instance's node graph on the main thread
+// the first time it compiles that instance, and a second instance made from
+// new nodes builds again: about 10 ms for a logo letter on an M2 MacBook Pro
+// (2026-12-08). A stand-in material saves its presenter the pipeline but not
+// that build. Only a presenter that draws the instance built here skips both.
+//
 // Ownership: this component chooses what to build and says when it is
 // built; surfaceCompile.ts builds it. The children are never drawn.
 
@@ -78,6 +84,7 @@ function PrewarmFinish({ finish }: { readonly finish: SurfaceFinish }) {
 
 export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }: SurfacePrewarmProps) {
   const gl = useThree((state) => state.gl)
+  const invalidate = useThree((state) => state.invalidate)
   // Each in its presenter's format, which is part of the pipeline: a DOM
   // capture is encoded (decisions.md #5), a frame decodes as sRGB.
   const [texture] = useState(() => standInTexture(THREE.NoColorSpace))
@@ -115,22 +122,41 @@ export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }
   )
   const [group, setGroup] = useState<THREE.Group | null>(null)
   const compilations = useRef<SurfaceCompilation[] | null>(null)
+  const unstarted = useRef<THREE.Mesh[] | null>(null)
+  const allStarted = useRef(false)
   const onReadyRef = useLatest(onReady)
 
+  // three builds a material's node graph synchronously when its compile
+  // starts: about 10 ms per build for a logo letter on an M2 MacBook Pro. The
+  // logo's six letters started in one frame held it for 157-194 ms
+  // (instruments/logo-first-press, 2026-12-08), so each frame starts one,
+  // and asks for the next frame itself because a demand canvas draws none.
   useFrame(() => {
-    if (!group || compilations.current || holds > 0) return
-    const compiler = surfaceCompilerOf(gl)
-    const started: SurfaceCompilation[] = []
-    if (compiler) {
+    if (!group || holds > 0) return
+    if (!unstarted.current) {
+      const meshes: THREE.Mesh[] = []
       group.traverse((object) => {
-        if (!(object instanceof THREE.Mesh)) return
-        const drawable = drawableOf(object)
-        if (!drawable) return
-        configureSurfaceMaterial(drawable.material)
-        started.push(compiler.compile(object, drawable.material))
+        if (object instanceof THREE.Mesh) meshes.push(object)
       })
+      unstarted.current = meshes
+      compilations.current = []
     }
-    compilations.current = started
+    const started = compilations.current
+    if (!started || allStarted.current) return
+    const compiler = surfaceCompilerOf(gl)
+    while (unstarted.current.length > 0) {
+      const mesh = unstarted.current.shift()
+      const drawable = mesh && compiler ? drawableOf(mesh) : null
+      if (!mesh || !compiler || !drawable) continue
+      configureSurfaceMaterial(drawable.material)
+      started.push(compiler.compile(mesh, drawable.material))
+      break
+    }
+    if (unstarted.current.length > 0) {
+      invalidate()
+      return
+    }
+    allStarted.current = true
     void Promise.all(started.map((compilation) => compilation.ready)).then(() => {
       if (compilations.current === started) onReadyRef.current?.()
     })
@@ -140,6 +166,8 @@ export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }
     () => () => {
       for (const compilation of compilations.current ?? []) compilation.release()
       compilations.current = null
+      unstarted.current = null
+      allStarted.current = false
     },
     [],
   )
