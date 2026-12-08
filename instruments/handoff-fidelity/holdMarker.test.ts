@@ -67,6 +67,21 @@ describe('installHoldMarker', () => {
     expect(scope.changes).toEqual([])
   })
 
+  it('records no change when a held page root is copied into a parked capture host', async () => {
+    heldPageCopy('data-munari-page')
+    const host = document.createElement('div')
+    host.setAttribute('data-munari-parked', '')
+    document.body.append(host)
+    scope = installHoldMarker({ freezeFrames: 0, exclude: [], include: [] })
+    const copy = heldPageCopy('data-munari-page')
+    host.append(copy)
+    await settle()
+    copy.replaceWith(heldPageCopy('data-munari-page'))
+    await settle()
+    expect(scope.held()).toBe(1)
+    expect(scope.changes).toEqual([])
+  })
+
   it('leaves the page clock running while it freezes performance.now after a change', async () => {
     const lifting = slot(false)
     scope = installHoldMarker({ freezeFrames: 10_000, exclude: [], include: [] })

@@ -16,7 +16,13 @@
 // aria-hidden too, and is rebuilt whenever the held content changes. Counted
 // as a holder, each rebuild read as a hold change: a gallery card's clock
 // recorded one every 100 ms of a crossing, and a resize while held recorded
-// one mid-resize (gate:handoff-fidelity, 2026-12-07).
+// one mid-resize (gate:handoff-fidelity, 2026-12-07). Neither counts inside a
+// capture's parked host ([data-munari-parked], parking.ts), which holds copies
+// of page content, never a holder. The light scenes' lamp clones the whole
+// page into one, so a held postcard's page root had a copy there. Counted, the
+// copy's arrival read as a second lift, and its rebuild 233 ms into the
+// landing as a hold change compared across the card's flight: 8,542–32,156 px
+// at Δ39–59 (gate:handoff-fidelity, 2026-12-08).
 //
 // The region of a change is the union of every holder's ink box: each element
 // in the holder, widened by its outline and its outer box-shadows, so a focus
@@ -135,7 +141,7 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [] 
     (element.hasAttribute('data-gpu-page-slot') || (element.inert && element.getAttribute('aria-hidden') === 'true'))
   const holders = () => {
     for (const element of document.querySelectorAll('[data-gpu-page-slot], [data-munari-page][inert][aria-hidden="true"]')) {
-      if (!(element instanceof HTMLElement) || known.has(element)) continue
+      if (!(element instanceof HTMLElement) || known.has(element) || element.closest('[data-munari-parked]')) continue
       if (!element.hasAttribute('data-gpu-page-slot') && !isHeld(element)) continue
       known.add(element)
       resized.observe(element)
