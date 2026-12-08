@@ -13,7 +13,7 @@ output. Preserve both distinctions when resolving a conflict.
 | Set up and use the package | [Root README](../README.md), public entry types | Current usage |
 | Use the `/gpu` runtime: Surface options, dynamic and video textures, the CLI | [The `/gpu` runtime](gpu-runtime.md) | Current usage |
 | Choose a capture engine or enable snapDOM | [Capture engines](capture-engines.md) | Current usage |
-| Draw a Surface root's outline and outer box-shadow in the scene | [Outer chrome proposal](outer-chrome-proposal.md) | Proposed, unbuilt; [decision #90](decisions/chrome.md#90) is the interim rule |
+| Draw a Surface root's outline and outer box-shadow in the scene | [Decision #97](decisions/chrome.md#97), [authoring rules](authoring.md#the-content-roots-outer-ink) | Built for a blended, flat Surface.Mesh that cuts no corners; [decision #90](decisions/chrome.md#90) is the rule for the paths that draw no pad |
 | Add custom scene content, materials and prewarming | [Custom scene content](scene-content.md) | Current usage |
 | Draw Surfaces through a custom compositor | [Custom compositor output](compositor-output.md) | Current usage |
 | Put HTML in a scene with no page slot | [HTML that belongs in a scene](scene-surface.md) | Current usage |
