@@ -27,7 +27,7 @@ topic's file with the next free number, and add it to the list.
 - [Hit-testing and geometry of canvas children](platform/hit-testing.md): items 18–21, 33 and 36.
 - [snapDOM](platform/snapdom.md): items 22–28, 34 and 43.
 - [Safari and WebKit](platform/webkit.md): items 29–31.
-- [Chrome faults](platform/chrome-faults.md): items 13, 35, 38, 39 and 46.
+- [Chrome faults](platform/chrome-faults.md): items 13, 35, 38, 39, 46 and 47.
 
 ## Items
 
@@ -77,3 +77,4 @@ topic's file with the next free number, and add it to the list.
 - [44](platform/capture.md#item-44). A capture sampled without sRGB decoding resamples like Chrome's CSS transform
 - [45](platform/capture.md#item-45). A `clip-path` on a parked native capture canvas can blank its capture
 - [46](platform/chrome-faults.md#item-46). Blink rounds each transformed element's layout offset on its own, before the transforms
+- [47](platform/chrome-faults.md#item-47). Chrome paints three pixels of the logo's 'm' serif in one of two states, on the page and in a capture
