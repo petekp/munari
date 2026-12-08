@@ -94,6 +94,21 @@ describe('installHoldMarker', () => {
     expect(pageClockNow() - clock).toBeGreaterThanOrEqual(15)
   })
 
+  it('freezes performance.now at the first reading in the animation-frame callback that changed the hold', async () => {
+    const lifting = slot(false)
+    scope = installHoldMarker({ freezeFrames: 10_000, exclude: [], include: [] })
+    const firstReading = await new Promise<number>((resolve) => window.requestAnimationFrame(() => {
+      const reading = performance.now()
+      const until = pageClockNow() + 5
+      while (pageClockNow() < until);
+      lifting.style.visibility = 'hidden'
+      resolve(reading)
+    }))
+    await settle()
+    expect(scope.changes).toHaveLength(1)
+    expect(performance.now()).toBe(firstReading)
+  })
+
   it('holds frame timestamps from a press while performance.now runs, until the window after the change', async () => {
     const lifting = slot(false)
     const frame = () => new Promise<number>((resolve) => window.requestAnimationFrame(resolve))

@@ -266,7 +266,14 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
   // after it. The logo's idle float moved between them, and its rows read
   // Δ28–70; stilled from the press, Δ1–2 (gate:handoff-fidelity, 2026-12-08).
   // performance.now runs until the change: frozen from the press too,
-  // scene/logo-still made no hold change in 8 of 8 recordings.
+  // scene/logo-still made no hold change in 8 of 8 recordings. It stands
+  // still at the first reading in the animation-frame callback that changed
+  // the hold, so a clock that callback reads measures no time on the next
+  // frame. Frozen when the marker saw the change, after that frame's render,
+  // R3F's next delta stepped the logo's lift ramp, and frame 2 differed from
+  // frame 1 by 373–1,246 px (Δ2–4) in 14 of 14 DPR 2 lifts; frozen at the
+  // first reading, frames 2–6 equal frame 1 in 6 of 6 (2026-12-08). Later
+  // readers in that callback see time step back once, by at most its run time.
   const realNow = performance.now.bind(performance)
   const pageRaf = window.requestAnimationFrame
   const realRaf = pageRaf.bind(window)
@@ -274,13 +281,31 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
   let pressedAt: number | null = null
   let lastFrame = 0
   let thaw = 0
-  Object.defineProperty(performance, 'now', { configurable: true, value: () => frozenAt ?? realNow() })
+  let firstRead: number | null = null
+  let reading = false
+  let callbackRead: number | null = null
+  Object.defineProperty(performance, 'now', { configurable: true, value: () => {
+    if (frozenAt !== null) return frozenAt
+    const now = realNow()
+    if (reading && firstRead === null) firstRead = now
+    return now
+  } })
   window.requestAnimationFrame = (callback) => realRaf((time) => {
     lastFrame = pressedAt ?? frozenAt ?? time
-    callback(lastFrame)
+    reading = true
+    firstRead = null
+    try {
+      callback(lastFrame)
+    } finally {
+      reading = false
+      callbackRead = firstRead
+      queueMicrotask(() => {
+        callbackRead = null
+      })
+    }
   })
   const freeze = () => {
-    frozenAt ??= realNow()
+    frozenAt ??= callbackRead ?? realNow()
     const id = ++thaw
     let remaining = freezeFrames
     const step = () => {
