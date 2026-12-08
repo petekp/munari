@@ -7,10 +7,11 @@
 //   and exposed at runtime via `onFrame({ setExtraAttribute(slot, data) })` where `slot`
 //   is `location - 2`.
 // - `@group(0)` (`surfaceLayout`): `{ frame: SurfaceFrameUniforms, samp, tex }`.
-//   `SurfaceFrameUniforms` (`256 B`) exposes `mvp`, `modelWorld`, `size`, `viewport`,
+//   `SurfaceFrameUniforms` (`272 B`) exposes `mvp`, `modelWorld`, `size`, `viewport`,
 //   `radii`, `camera` (`[cameraZ, dpr, timeSec, dtSec]`), `keyPos`, `keySize`, `rimDir`,
-//   `uvRect`, and `_r1` (x: deformed, y: the capture carries its rounded corners, zw: the box's
-//   share of the texture, which `sampleSurface` applies).
+//   `uvRect`, `_r1` (x: deformed, y: the capture carries its rounded corners, zw: the box's
+//   share of the texture), and `paintOrigin` (xy: where the box starts in the texture, past the
+//   pad that holds the root's outline and shadow). `sampleSurface` applies the share and origin.
 // - `@group(1)` (`createMaterialUniformLayout(schema)` or `createLtcMaterialLayout(schema)`):
 //   optional custom uniforms + static LUT textures (`ltc1`, `ltc2`).
 // - `@group(2)` (`backdropLayout`): bound when `needsBackdrop: true` for transmissive passes.
@@ -51,6 +52,8 @@ export const SurfaceFrameUniforms = d.struct({
    * zw: the box's share of the texture on each axis, 1 while the paint fills the box.
    */
   _r1: d.vec4f,
+  /** xy: the texture coordinate where the box starts, past the pad around it; 0 while the store holds the box alone. */
+  paintOrigin: d.vec4f,
 })
 
 /** Group 0 bindings supplied by `@petepetrash/munari/gpu` for every surface draw. */
@@ -86,12 +89,14 @@ export const srgbEotf = tgpu.fn([d.vec3f], d.vec3f)((c) => {
 
 /**
  * Sample the DOM capture texture at surface UV `(0..1, 0..1)` with WebGPU Y-flip. A paint that
- * lags a resize shows at its own size, through the frame's `_r1.zw`.
+ * lags a resize shows at its own size, through the frame's `_r1.zw`, and the box sits inside the
+ * pad at `paintOrigin.xy`.
  */
 export const sampleSurface = tgpu.fn([d.vec2f], d.vec4f)((uv) => {
   'use gpu'
-  const share = surfaceLayout.$.frame._r1.zw
-  const c = std.textureSample(surfaceLayout.$.tex, surfaceLayout.$.samp, d.vec2f(uv.x, 1.0 - uv.y).mul(share))
+  const frame = surfaceLayout.$.frame
+  const at = frame.paintOrigin.xy.add(d.vec2f(uv.x, 1.0 - uv.y).mul(frame._r1.zw))
+  const c = std.textureSample(surfaceLayout.$.tex, surfaceLayout.$.samp, at)
   const inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0
   return std.select(d.vec4f(0.0), c, inside)
 })

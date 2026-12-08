@@ -16,9 +16,11 @@
 // one whose shadow is transparent ("outline"), a card whose shadow is an
 // opaque ring under an outline at offset 0 on a half-transparent background,
 // with `fadeCssShadow` ("ring"), and the same card with a transparent ring
-// ("ringOutline"). All pass
-// `shadow`. Each
-// page load:
+// ("ringOutline"). Four more arms draw the ink, plain, fade and outline cards
+// with a custom material (registry/materials/vignette), whose pad the pad draw
+// lays under the card: "custom", "customPlain", "customFade" and
+// "customOutline". The "finish" arm draws the ink card with a finish. All
+// pass `shadow`. Each page load:
 // - screenshots the card's region on the page, asks it into the scene, and
 //   records the first-frame latency: from the commit that asks to the
 //   presentation change to "scene";
@@ -39,13 +41,16 @@
 // anywhere: at GP_LIFT the CSS shadow's weight is 0, and the outline card's
 // transparent shadow pads its store as the fade card's, so they draw the same
 // picture. It counts the same for the ring and ringOutline arms, where the
-// shadow is opaque and the outline overlaps it.
+// shadow is opaque and the outline overlaps it. For the customFade and
+// customOutline arms it counts the pixels farther than CORNER_REACH_PX from the
+// box, and reports the rest.
 // GP_OUT_DIR keeps the first round's page, rest, bent and lifted images.
 //
 // Limits: one machine and its GPU; headless Chrome draws to no display; the
 // ink arm also captures a larger store, so its first-frame and GPU
 // differences include that capture and upload; the fade arm's differences
-// from the ink arm include its two more captures and their texture reads; GPU time
+// from the ink arm include its two more captures and their texture reads; the
+// vignette shades the box, so the custom arms check the picture outside it; GPU time
 // is the renderer's render passes only, without CPU work.
 //
 //   STRICT_CAPABILITY=1 npm run probe:gpu-pad
@@ -75,6 +80,11 @@ const BOX = { left: 120, top: 120, right: 420, bottom: 320 }
 // The ink card's outset is 48 CSS px (1.5 × 24 blur + 12 offset), and a 60 px
 // lift magnifies the box by about 6 % around its centre: under 10 px a side.
 const FAR_PX = 72
+// Lifted 60 px and bent 24 px, the box's corners reach 23 CSS px past its
+// rest edges (m2, 2026-12-08). A custom material draws its corners' antialiased
+// ring from the store, CSS shadow included, so only beyond this the custom fade
+// arm can match the custom outline arm.
+const CORNER_REACH_PX = 24
 // A capture differs from the page by up to one level in 8-bit premultiplied
 // storage (decisions.md #97).
 const TOLERANCE = 2
@@ -166,7 +176,11 @@ async function setBend(page, bend, lift = 0) {
   await sleep(300)
 }
 
-const ARMS = { ink: '1', plain: '0', fade: '1&fade=1', outline: 'outline', ring: 'ring&fade=1', ringOutline: 'ring-outline' }
+const ARMS = {
+  ink: '1', plain: '0', fade: '1&fade=1', outline: 'outline', ring: 'ring&fade=1', ringOutline: 'ring-outline',
+  custom: '1&material=custom', customPlain: '0&material=custom', customFade: '1&fade=1&material=custom', customOutline: 'outline&material=custom',
+  finish: '1&material=finish',
+}
 
 async function block(arm, keepImages) {
   const page = await browser.newPage()
@@ -228,11 +242,13 @@ try {
     arms.castShadow = await differing(page, arms.ink.lifted, arms.plain.lifted, { margin: FAR_PX })
     arms.faded = await differing(page, arms.fade.lifted, arms.outline.lifted)
     arms.ringFaded = await differing(page, arms.ring.lifted, arms.ringOutline.lifted)
+    arms.customCastShadow = await differing(page, arms.custom.lifted, arms.customPlain.lifted, { margin: FAR_PX })
+    arms.customFaded = await differing(page, arms.customFade.lifted, arms.customOutline.lifted, { margin: CORNER_REACH_PX })
     await page.close()
     for (const arm of Object.keys(ARMS)) delete arms[arm].lifted
     pairs.push(arms)
   }
-  for (const [pair, { castShadow, faded, ringFaded, ...arms }] of pairs.entries()) {
+  for (const [pair, { castShadow, faded, ringFaded, customCastShadow, customFaded, ...arms }] of pairs.entries()) {
     for (const [arm, { bendStep, atRest }] of Object.entries(arms)) {
       // Nothing switches when the plane starts to bend.
       assert.equal(bendStep.pad + bendStep.box, 0, `pair ${pair}, ${arm}: bend start changed ${bendStep.box} device px in the box (max ${bendStep.boxMax}) and ${bendStep.pad} outside it (max ${bendStep.padMax})`)
@@ -240,12 +256,15 @@ try {
       assert.equal(atRest.pad, 0, `pair ${pair}, ${arm}: ${atRest.pad} device px outside the box differ from the page (max ${atRest.padMax})`)
     }
     // Far from the box the lifted, bent arms draw the same cast shadow.
-    assert.equal(castShadow.pad, 0, `pair ${pair}: ${castShadow.pad} device px farther than ${FAR_PX} px from the box differ between the arms (max ${castShadow.padMax})`)
+    for (const [name, far] of Object.entries({ castShadow, customCastShadow })) {
+      assert.equal(far.pad, 0, `pair ${pair}, ${name}: ${far.pad} device px farther than ${FAR_PX} px from the box differ between the arms (max ${far.padMax})`)
+    }
     // Lifted past the crossfade, the fading card keeps its outline and drops its CSS shadow.
     assert.equal(faded.pad + faded.box, 0, `pair ${pair}: lifted, the fade arm differs from the outline arm in ${faded.box} device px in the box (max ${faded.boxMax}) and ${faded.pad} outside it (max ${faded.padMax})`)
     assert.equal(ringFaded.pad + ringFaded.box, 0, `pair ${pair}: lifted, the ring arm differs from the ringOutline arm in ${ringFaded.box} device px in the box (max ${ringFaded.boxMax}) and ${ringFaded.pad} outside it (max ${ringFaded.padMax})`)
+    assert.equal(customFaded.pad, 0, `pair ${pair}: lifted, the customFade arm differs from the customOutline arm in ${customFaded.pad} device px farther than ${CORNER_REACH_PX} px from the box (max ${customFaded.padMax})`)
     // The fade arm captures its CSS shadow apart; the others capture nothing more.
-    assert.ok(arms.fade.shadowCapture && arms.ink.shadowCapture === null, `pair ${pair}: shadow capture ${JSON.stringify(arms.fade.shadowCapture)} in the fade arm and ${JSON.stringify(arms.ink.shadowCapture)} in the ink arm`)
+    assert.ok(arms.fade.shadowCapture && arms.customFade.shadowCapture && arms.ink.shadowCapture === null, `pair ${pair}: shadow capture ${JSON.stringify(arms.fade.shadowCapture)} in the fade arm and ${JSON.stringify(arms.ink.shadowCapture)} in the ink arm`)
     // Flattening the plane again returns the rest picture.
     assert.equal(arms.ink.flatAgain.pad + arms.ink.flatAgain.box, 0, `pair ${pair}, ink: flattened again, ${arms.ink.flatAgain.pad + arms.ink.flatAgain.box} device px differ from rest`)
   }
@@ -260,10 +279,10 @@ try {
       differenceRange: [round(Math.min(...differences)), round(Math.max(...differences))],
     }]
   }))
-  const summary = { inkOverPlain: compare('ink', 'plain'), fadeOverInk: compare('fade', 'ink') }
+  const summary = { inkOverPlain: compare('ink', 'plain'), fadeOverInk: compare('fade', 'ink'), customOverPlain: compare('custom', 'customPlain'), customFadeOverCustom: compare('customFade', 'custom'), customPlainOverPlain: compare('customPlain', 'plain') }
   summary.store = Object.fromEntries(Object.keys(ARMS).map((arm) => [arm, pairs[0][arm].store]))
   summary.shadowCapture = pairs.map(({ fade }) => fade.shadowCapture)
-  summary.pixels = pairs.map(({ castShadow, faded, ringFaded, ...arms }) => ({ ...Object.fromEntries(Object.entries(arms).map(([arm, { atRest, bendStep }]) => [arm, { atRest, bendStep }])), castShadow, faded, ringFaded }))
+  summary.pixels = pairs.map(({ castShadow, faded, ringFaded, customCastShadow, customFaded, ...arms }) => ({ ...Object.fromEntries(Object.entries(arms).map(([arm, { atRest, bendStep }]) => [arm, { atRest, bendStep }])), castShadow, faded, ringFaded, customCastShadow, customFaded }))
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
   const result = { commit: git('rev-parse', 'HEAD'), dirty: git('status', '--porcelain') !== '', chrome: await browser.version(), dpr: DPR, bend: BEND, shape: SHAPE, lift: LIFT, pairs: PAIRS, summary, blocks: pairs }
   if (process.env.GP_OUT) writeFileSync(process.env.GP_OUT, JSON.stringify(result, null, 2))

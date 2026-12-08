@@ -57,9 +57,13 @@ capture pads its store to hold that ink wherever a material draws the pad
   cuts no corners. That holds for the default material, a custom material
   and a finish. A finish lights its corner band, so that band differs from
   the page by the lighting.
-- A `/gpu` Surface on the default material, drawn in the scene, whose
-  capture carries its rounded corners. Its plane draws the pad flat or bent,
-  so a bent card bends its outline and shadow with it.
+- A `/gpu` Surface drawn in the scene whose capture carries its rounded
+  corners. The default material's plane draws the pad itself. A custom
+  material or a finish draws the box, and a second draw lays the pad under
+  it through the material's own vertex stage. Either way a bent card bends
+  its outline and shadow with it. Outside the box the picture matches the
+  page, so a material's shading changes only the box. A custom vertex stage must pass the
+  plane's uv at `@location(0)` for the pad to land in place.
 
 There an outset outline or an outer shadow on the root shows in the scene as
 on the page, to within one shade.
@@ -71,7 +75,7 @@ border box and nothing outside it
 the root then shows on the page and is missing in the scene, and every
 handoff shows the difference. These paths draw no pad:
 
-- A `/gpu` Surface with a custom material or a finish, one that lends its
+- A `/gpu` Surface whose material binds a video, one that lends its
   texture (`textureRef`), or one whose rounded root has an element above it
   that paints inside the box. Its `shadow` prop draws the root's outer
   shadow from the computed layers, and nothing draws the outline.
@@ -100,7 +104,9 @@ A lifted `/gpu` card keeps its CSS shadow beside the cast shadow that its
 `shadow={{ fadeCssShadow: true }}`. On a card that draws the box, this
 fades the layers the `shadow` prop draws. On a card that draws its pad, it
 captures the shadow and the outline a second time, each on its own, and
-keeps the outline ([decision #103](decisions/chrome.md#103)).
+keeps the outline ([decision #103](decisions/chrome.md#103)). A custom
+material or a finish cuts its corners from the capture with the shadow still
+in it, so a trace of the shadow stays in its antialiased corners.
 
 ## The page slot is a layer
 

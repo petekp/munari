@@ -7,6 +7,7 @@ import {
 import type { MaterialManifest } from './manifest'
 import type { GpuSurfaceShadowHandle } from './surfaceShadow'
 import type { ShadowApart } from './surfaceShadowApart'
+import type { SurfacePad } from './surfacePadDraw'
 import type { GpuGeometry, GpuMaterialFactory, GpuSurfaceTexture } from './webgpu'
 import type { SurfaceMaterialPresentation, SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { VideoPreparation } from './surfaceVideoSnapshot'
@@ -27,6 +28,8 @@ export interface SurfaceGpuState<TUniforms> {
   shadow: GpuSurfaceShadowHandle | null
   /** The root's CSS shadow captured apart from its outline (`fadeCssShadow`, decisions.md #103). */
   shadowApart: ShadowApart | null
+  /** The draw that shows the pad under a material that draws the box alone (decisions.md #97). */
+  padDraw: SurfacePad | null
   manifestCache: { material: MaterialManifest<TUniforms>; factory: GpuMaterialFactory } | null
   readonly upload: { lastPaint: number; extraUploads: number; paintReadAt: number | null; chrome: SurfaceChrome }
 }
@@ -53,6 +56,7 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     samplesPending: null,
     shadow: null,
     shadowApart: null,
+    padDraw: null,
     manifestCache: null,
     upload: { lastPaint: -1, extraUploads: 0, paintReadAt: null, chrome: EMPTY_CHROME },
   }

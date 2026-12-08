@@ -116,6 +116,7 @@
     "probe:finish-corners": "node instruments/finish-corners/run.mjs",
     "probe:pad-mesh": "node instruments/pad-mesh/run.mjs",
     "probe:gpu-pad": "node instruments/gpu-pad/run.mjs",
+    "probe:gpu-pad-transitions": "node instruments/gpu-pad/transitions.mjs",
     "probe:shadow-mask": "node instruments/shadow-mask/run.mjs",
     "probe:selection-copy": "node instruments/selection-copy/run.mjs",
     "probe:resize-sharpness": "node instruments/resize-sharpness/run.mjs",

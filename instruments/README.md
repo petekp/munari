@@ -28,7 +28,7 @@ proposed addition to these probes, not a format they all produce today.
 - [selection-copy](selection-copy/run.mjs). Run `npm run probe:selection-copy` to compare the selection that the /gpu lifting copy draws with Chrome's native selection of the same characters, across fonts, colours, sub-pixel phases and DPR 1 and 2. Any differing pixel fails, except up to four levels on a selected line's first and last device column, as gate:handoff-fidelity accepts (decisions.md #98). It compares page paint, not the canvas capture.
 - [lift-recuts](lift-recuts/run.mjs). Run `npm run probe:lift-recuts` to count, per root lift and landing of the handoff fixture, the capture store's size changes and paints. It fails a handoff that re-cuts a store which ends at its starting size.
 - [placeholder-rebuild](placeholder-rebuild/run.mjs). Run `npm run probe:placeholder-rebuild` to measure, on the gallery at DPR 1, the main-thread ms and sampled JavaScript KB per second that root page copies cost while the page holds the cards and during crossings. It asserts nothing, and it does not count the DOM nodes a clone creates or the capture a changed copy causes.
-- [resize-sharpness](resize-sharpness/run.mjs). Run `npm run probe:resize-sharpness` to score every screencast frame after a Surface grows half a pixel in the scene, on both bindings and engines, against the page it lands on. After the first changed frame, which may hold the carried old raster, every frame must match, and one must match before the 100 ms settle cut. Device scale 1 only.
+- [resize-sharpness](resize-sharpness/run.mjs). Run `npm run probe:resize-sharpness` to score every screencast frame after a Surface grows half a pixel in the scene, on both bindings and engines, against the page it lands on. After the first changed frame, which may hold the carried old raster, every frame must match, and one must match before the 100 ms settle cut. Each case also runs on a form whose outline paints outside its box, so its capture is padded (decisions.md #97). Device scale 1 only.
 - [idle-zero](idle-zero/README.md)
 - [idle-render](idle-render/README.md)
 - [page-layer-cost](page-layer-cost/README.md)
@@ -199,12 +199,18 @@ results and limits. Local only.
 
 ## gpu-pad
 
-`npm run probe:gpu-pad` checks that a `/gpu` card on the default material
-draws its outline and CSS shadow from its padded store, flat and bent
-(decisions.md #97), and that `fadeCssShadow` drops the CSS shadow from a
-lifted card and keeps the outline (decisions.md #103). It prices both
-against a card without them. Its method and limits open `gpu-pad/run.mjs`.
-Local only.
+`npm run probe:gpu-pad` checks that a `/gpu` card on the default material,
+a custom material or a finish draws its outline and CSS shadow from its
+padded store, flat and bent (decisions.md #97), and that `fadeCssShadow`
+drops the CSS shadow from a lifted card and keeps the outline (decisions.md
+#103). It prices both against a card without them. Its method and limits
+open `gpu-pad/run.mjs`. Local only.
+
+`npm run probe:gpu-pad-transitions` records every compositor frame while a
+padded card switches to a custom material, grows its shadow at rest, and
+changes its chrome while lifted with `fadeCssShadow`, on both engines. Every
+frame must match the picture before or after the change. Its method and
+limits open `gpu-pad/transitions.mjs`. Local only.
 
 ## gpu-external-video
 

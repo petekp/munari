@@ -14,13 +14,21 @@
 // px through `deform`, and `gpuPad.lift` raises the whole card by that many
 // CSS px through `setPose`. `gpuPad.shadowCapture()` reads the paints and
 // store size of the capture that holds the CSS shadow apart.
+// `material=custom` or `gpuPad.setMaterial('custom')` draws the card with a
+// custom material (registry/materials/vignette), `material=finish` draws it
+// with a finish, and `gpuPad.setChrome` restyles the card as
+// a hover would (a larger shadow) or a focus would (another outline colour).
+// `engine=snapdom` captures through snapDOM.
 
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { useState } from 'react'
-import { Surface, SurfaceCanvas, paintStats, requestGpuFrame, type GpuRenderer, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, paintStats, requestGpuFrame, type GpuRenderer, type SurfaceFinish, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
+import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
+import { vignetteManifest } from '../../registry/materials/vignette.material.gen'
 
 const query = new URLSearchParams(location.search)
+if (query.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const INK_CLASSES = new Map([['0', 'gp-card'], ['outline', 'gp-card gp-clear-shadow gp-outline'], ['ring', 'gp-card gp-ring gp-outline-tight'], ['ring-outline', 'gp-card gp-clear-ring gp-outline-tight']])
 const cardClass = INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
 const shadow = query.get('fade') === '1' ? { fadeCssShadow: true } : true
@@ -35,9 +43,14 @@ const css = `
   .gp-ring { box-shadow: 0 0 0 6px #111; background: rgba(255, 255, 255, 0.5); }
   .gp-clear-ring { box-shadow: 0 0 0 6px rgba(17, 17, 17, 0); background: rgba(255, 255, 255, 0.5); }
   .gp-outline-tight { outline: 2px solid #2563eb; outline-offset: 0; }
+  #card[data-chrome="hover"] { box-shadow: 0 16px 32px rgba(0, 0, 0, 0.35); }
+  #card[data-chrome="focus"] { outline-color: #dc2626; }
 `
 
 let setInScene: (inScene: boolean) => void = () => {}
+type MaterialKind = 'default' | 'custom' | 'finish'
+let setMaterialKind: (kind: MaterialKind) => void = () => {}
+const FINISH: SurfaceFinish = { roughness: 0.5, metalness: 0 }
 interface Proof {
   enteredAt: number | null
   shownAt: number | null
@@ -48,6 +61,8 @@ interface Proof {
   enter: () => void
   redraw: () => void
   shadowCapture: () => { paints: number; store: [number, number] } | null
+  setMaterial: (kind: MaterialKind) => void
+  setChrome: (chrome: 'hover' | 'focus' | null) => void
 }
 const proof: Proof = {
   enteredAt: null,
@@ -67,6 +82,13 @@ const proof: Proof = {
     const canvas = twin?.closest('canvas')
     return stats && canvas ? { paints: stats.paints, store: [canvas.width, canvas.height] } : null
   },
+  setMaterial: (kind) => flushSync(() => setMaterialKind(kind)),
+  setChrome(chrome) {
+    const card = document.getElementById('card')
+    if (!card) throw new Error('The GPU pad fixture has no #card')
+    if (chrome) card.dataset.chrome = chrome
+    else delete card.dataset.chrome
+  },
 }
 Object.assign(window, { gpuPad: proof })
 
@@ -79,12 +101,16 @@ function onFrame(ctx: SurfaceFrameContext) {
 
 function GpuPadFixture() {
   const [inScene, set] = useState(false)
+  const queried = query.get('material')
+  const [materialKind, setKind] = useState<MaterialKind>(queried === 'custom' || queried === 'finish' ? queried : 'default')
   setInScene = set
+  setMaterialKind = setKind
   return (
     <SurfaceCanvas id={CANVAS_ID} softwareRendering="allow" onReady={(renderer) => { proof.renderer = renderer }} style={{ minHeight: '100vh' }}>
       <style>{css}</style>
       <div style={{ padding: 120, width: 300 }}>
         <Surface canvasId={CANVAS_ID} inScene={inScene} segments={[16, 12]} shadow={shadow} onFrame={onFrame}
+          material={materialKind === 'custom' ? vignetteManifest : undefined} finish={materialKind === 'finish' ? FINISH : undefined}
           onPresentationChange={(presented) => { if (presented === 'scene' && proof.shownAt === null) proof.shownAt = performance.now() }}>
           <div className={cardClass} id="card">
             <b>Card</b>

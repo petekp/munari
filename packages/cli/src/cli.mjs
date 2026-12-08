@@ -280,8 +280,8 @@ async function runInfo(args) {
       settleGpuFrames: 'settleGpuFrames(canvasId, { dtMs, maxSteps }) -> settles until workClaims === 0',
     },
     frameUniforms: {
-      byteSize: 256,
-      fields: ['mvp', 'modelWorld', 'size', 'viewport', 'radii', 'camera', 'keyPos', 'keySize', 'rimDir', 'uvRect', '_r1'],
+      byteSize: 272,
+      fields: ['mvp', 'modelWorld', 'size', 'viewport', 'radii', 'camera', 'keyPos', 'keySize', 'rimDir', 'uvRect', '_r1', 'paintOrigin'],
       fieldTypes: {
         mvp: 'mat4x4f',
         modelWorld: 'mat4x4f',
@@ -293,12 +293,14 @@ async function runInfo(args) {
         keySize: 'vec4f',
         rimDir: 'vec4f',
         uvRect: 'vec4f',
+        _r1: 'vec4f',
+        paintOrigin: 'vec4f',
       },
       cameraLayout: ['cameraZ', 'dpr', 'timeSec', 'dtSec'],
       radiiOrder: ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'],
     },
     bindGroups: {
-      group0: 'SurfaceFrameUniforms (256B dynamic) + DOM sampler + DOM texture',
+      group0: 'SurfaceFrameUniforms (272B dynamic) + DOM sampler + DOM texture',
       group1: 'Custom uniform struct + optional static textures (e.g. ltc1/ltc2)',
       group2: 'Backdrop sampler + texture when needsBackdrop is true',
     },

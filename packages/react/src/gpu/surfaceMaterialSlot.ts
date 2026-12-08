@@ -104,6 +104,7 @@ function waitForReplacement<T>(displayed: MaterialView, next: SurfaceMaterialSlo
     extraBindGroups: () => active.material.extraBindGroups?.() ?? [],
     pipelineFor: colorWrite => active.material.pipelineFor(colorWrite),
     getShadowMaskPipeline: onReady => active.material.getShadowMaskPipeline?.(onReady) ?? null,
+    vertexStage: () => (active.material.vertexStage ? active.material.vertexStage() : null),
     updateFrameUniforms: (mvp, modelWorld, size, radii) => active.material.updateFrameUniforms(mvp, modelWorld, size, radii),
     dispose() {
       try { dropPending() } finally { active.release() }

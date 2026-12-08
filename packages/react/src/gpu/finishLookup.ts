@@ -265,6 +265,7 @@ export function createGpuFinishMaterial(
     extraBindGroups: () => active?.extraBindGroups?.() ?? [],
     pipelineFor: (colorWrite) => active?.pipelineFor(colorWrite) ?? null,
     getShadowMaskPipeline: (onReady) => active?.getShadowMaskPipeline?.(onReady) ?? null,
+    vertexStage: () => (disposed ? null : active ? (active.vertexStage?.() ?? null) : undefined),
     dispose() {
       disposed = true
       cancelPending()

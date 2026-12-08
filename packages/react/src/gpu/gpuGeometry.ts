@@ -9,7 +9,7 @@
 // Ownership: `@munari/core` owns density/realloc predicates; this module owns
 // GPU geometry & surface texture wrappers; `webgpu.ts` owns the device & pass loop.
 
-import type { SurfaceDepth } from './surfacePipelineDepth'
+import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
 import { uploadNeedsRealloc, type DomTextureSource } from '@munari/core'
 import {
   KEY_HEIGHT_PX,
@@ -17,7 +17,7 @@ import {
   isSurfaceLight,
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
-import { computeAabb, type Aabb, type Mat4 } from './math'
+import { computeAabb, type Aabb } from './math'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 
 export const GPU_BUFFER_USAGE = {
@@ -39,8 +39,8 @@ export const GPU_SHADER_STAGE = {
   FRAGMENT: 0x2,
 } as const
 
-// The authored 256 B (`SurfaceFrameUniforms`, packages/cli/src/author.ts), then
-// `paintOrigin`, which only the default plane reads: one ring stride is 512 B.
+// The authored frame (`SurfaceFrameUniforms`, packages/cli/src/author.ts) is
+// 272 B, so one ring stride is 512 B.
 export const FRAME_UNIFORM_BYTES = 272
 export const FRAME_KEY_BRIGHTNESS = 7
 
@@ -512,74 +512,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   }
 }
 
-export interface GpuMaterial {
-  readonly ready: Promise<void>
-  readonly isReady: () => boolean
-  readonly isPending?: () => boolean
-  readonly usesDynamicFrameOffset?: boolean
-  readonly needsBackdrop?: boolean
-  readonly deformsVertices?: boolean
-  readonly extraLocations?: readonly number[]
-  readonly writeCustomUniforms: (data: Float32Array<ArrayBuffer>) => void
-  readonly ensureBindGroup: (view: GPUTextureView, sampler: GPUSampler) => GPUBindGroup | null
-  readonly extraBindGroups?: () => readonly GPUBindGroup[]
-  readonly pipelineFor: (colorWrite: boolean) => GPURenderPipeline | null
-  readonly getShadowMaskPipeline?: (onReady?: () => void) => GPURenderPipeline | null
-  readonly updateFrameUniforms: (
-    mvp: Mat4,
-    modelWorld: Mat4,
-    size: readonly [number, number],
-    radii: readonly [number, number, number, number],
-  ) => void
-  readonly dispose: () => void
-}
-
-export interface GpuMaterialFactory {
-  readonly sampleViewFormat?: 'rgba8unorm-srgb' | 'rgba8unorm'
-  readonly create: (renderer: GpuRenderer) => GpuMaterial
-}
-
-export interface GpuPassReceipt {
-  readonly depth?: SurfaceDepth
-  readonly colorWritten: boolean
-  readonly triangles: number
-  /** The draw bound a placeholder for a texture that had nothing to show yet. */
-  readonly samplesPending?: boolean
-}
-
-export interface GpuDrawItem {
-  readonly geometry: GpuGeometry
-  readonly material: GpuMaterial
-  readonly view: GPUTextureView | null
-  readonly sampler: GPUSampler
-  readonly modelWorld: Mat4
-  readonly mvp: Mat4
-  readonly size: readonly [number, number]
-  readonly radii: readonly [number, number, number, number]
-  /** The capture carries the rounded corners in its own alpha (`SurfaceChrome.cornersCarried`). */
-  readonly cornersCarried?: boolean
-  readonly uvRect?: readonly [number, number, number, number]
-  /**
-   * The box's share of the texture on each axis, the frame's `_r1.zw`: the
-   * box's CSS size times the uploaded paint's pitch over the uploaded store.
-   * 1 while the paint fills the box; it differs while the paint lags a
-   * resize, which shows the paint at its own size (decisions.md #15).
-   */
-  readonly surfaceShare?: readonly [number, number]
-  /**
-   * The texture's `GpuSurfaceTexture.origin`, the frame's `paintOrigin.xy`:
-   * where the box's paint starts, in texture coordinates. 0 unless the store
-   * holds a pad; omitted, 0.
-   */
-  readonly paintOrigin?: readonly [number, number]
-  readonly colorWrite: boolean
-  /** The Surface's `renderOrder`: a higher value draws later within its pass. */
-  readonly renderOrder?: number
-  /** Orders draws that share a `renderOrder`: shadows at -1 draw before cards at 0. */
-  readonly layer?: number
-  readonly prePass?: (encoder: GPUCommandEncoder) => void
-  readonly onPassComplete?: (receipt: GpuPassReceipt) => void
-}
+export type { GpuDrawItem, GpuMaterial, GpuMaterialFactory, GpuPassReceipt, SurfaceVertexStage } from './gpuDrawTypes'
 
 export interface CachedPipelines {
   readonly color: GPURenderPipeline

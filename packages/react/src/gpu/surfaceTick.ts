@@ -25,6 +25,7 @@ import {
   type SurfacePose,
 } from './surfaceDom'
 import { applyPixelSnap, snapSurfacePose } from './surfacePixelSnap'
+import { usesUnlitSurfaceShader } from './manifest'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
@@ -149,8 +150,7 @@ function appendSurfaceDraw<T>(
   if (ready && crossing.phase === 'gl' && isOffscreenPose(poseToDraw, size, Math.max(...apron), Boolean(shadow), viewport)) {
     return
   }
-  // The default plane draws the root's outer ink from the store, flat or bent (decisions.md #97).
-  const planeDrawsPad = shown.kind === 'unlit' && (paintOrigin[0] > 0 || paintOrigin[1] > 0)
+  const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, paintOrigin)
   frame.usesViewport ||= shown.kind === 'custom'
   frame.usesKeyLight ||= shown.kind === 'finish' || shadow !== null
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
@@ -168,7 +168,7 @@ function appendSurfaceDraw<T>(
     mvp,
     size,
     radii: chrome.radii,
-    cornersCarried: chrome.cornersCarried,
+    cornersCarried: chrome.cornersCarried && !padDraw,
     uvRect: computeBleedUvRect(size, apron),
     surfaceShare,
     paintOrigin,
@@ -189,7 +189,7 @@ function appendSurfaceDraw<T>(
       viewportSize: [viewport.width, viewport.height],
       camera: [viewport.cameraZ, viewport.dpr, elapsedMs * 0.001, dtMs * 0.001],
       radii: chrome.radii,
-      shadowLayers: planeDrawsPad ? undefined : chrome.shadow,
+      shadowLayers: planeDrawsPad || padDraw ? undefined : chrome.shadow,
       pose: poseToDraw,
       light,
       viewProj: viewport.viewProj,
@@ -204,16 +204,36 @@ function appendSurfaceDraw<T>(
     })
     if (shadowItems) frame.items.push(...shadowItems)
   }
+  const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, poseToDraw.z, size))
+  if (padItem) frame.items.push(padItem)
   frame.items.push(cardItem)
   surface.props.member?.collect(frame.items, firstItem, cardItem)
 }
 
 const NO_APRON = [0, 0] as const
 
-// A plane whose `shadow` fades the CSS shadow weighs the one in its store by altitude (decisions.md #103).
+// The store's outer ink draws flat or bent: the default plane draws it, and the pad draw under any other material (decisions.md #97).
+function padDraws<T>(surface: SurfaceRuntime<T>, kind: SurfaceMaterialPresentation['shown']['kind'], paintOrigin: readonly [number, number]) {
+  const padded = paintOrigin[0] > 0 || paintOrigin[1] > 0
+  const planeDrawsPad = padded && kind === 'unlit'
+  return { planeDrawsPad, padDraw: padded && !planeDrawsPad ? surface.gpu.padDraw : null }
+}
+
+// A Surface whose `shadow` fades the CSS shadow weighs the one in its store by altitude (decisions.md #103).
 function planeMaterial<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, planeDrawsPad: boolean, altitude: number, size: readonly [number, number]): GpuMaterial {
   const scale = surface.source?.scale() ?? 1
-  return (planeDrawsPad ? surface.gpu.shadowApart?.material(altitude, size, scale, storeUploadsMips(surface.props.resolution, scale)) : null) ?? mat
+  return (planeDrawsPad ? surface.gpu.shadowApart?.material(altitude, surface.gpu.upload.chrome, size, scale, storeUploadsMips(surface.props.resolution, scale)) : null) ?? mat
+}
+
+function shadowTerms<T>(surface: SurfaceRuntime<T>, altitude: number, size: readonly [number, number]) {
+  const scale = surface.source?.scale() ?? 1
+  return surface.gpu.shadowApart?.terms(altitude, surface.gpu.upload.chrome, size, scale, storeUploadsMips(surface.props.resolution, scale)) ?? null
+}
+
+/** A material that draws the box alone over a padded store shows only once the pad can draw under it (decisions.md #97). */
+function padReady<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, tex: GpuSurfaceTexture): boolean {
+  const [x, y] = tex.origin()
+  return (x === 0 && y === 0) || usesUnlitSurfaceShader(mat) || surface.gpu.padDraw?.drawsUnder(mat) === true
 }
 
 // A Surface drawn nowhere in the scene has no material or shadow to wait on.
@@ -225,7 +245,7 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | nu
     const shadowReady = !mat || !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
     // A draw that binds a placeholder for a texture it samples shows less than the page does (decisions.md #95).
     const samplesShown = !mat || surface.gpu.samplesPending === false || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
-    const warmed = readinessSettled(surface.readiness) && (mat?.isReady() ?? true) && tex.uploaded() && shadowReady && samplesShown
+    const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && padReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown
     const contentCurrent = crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS || tex.uploadedRead() >= surface.askRead
     return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, dtMs)
   }
@@ -294,14 +314,25 @@ function materialForCapture<T>(
       return previous
     }
   }
+  if (previous && tick.engine.holdsPaintForTwins(surface)) return previous
   if (syncUploadIfNeeded(source, tex, props.resolution, props.liveRoot, state.upload)) tick.engine.syncSurfacePad(surface, state.upload.chrome)
   if (previous && capture && tex.uploadedRead() < capture.read) return previous
   if (capture) {
     state.bodyCapture = null
     surface.reconcileWorkClaim()
   }
+  return presentMaterial(surface, tex, slot)
+}
+
+// A material switch shows the new material once the store's pad can draw under it.
+function presentMaterial<T>(surface: SurfaceRuntime<T>, tex: GpuSurfaceTexture, slot: SurfaceMaterialSlot): SurfaceMaterialPresentation {
+  const { gpu: state } = surface
+  const previous = state.uploadedMaterial
   const shown = slot.shown
-  if (shown !== previous?.shown && shown.material.isReady()) {
+  if (shown === previous?.shown) return slot
+  const padShows = padReady(surface, shown.material, tex)
+  if (previous && !padShows) return previous
+  if (shown.material.isReady() && padShows) {
     state.uploadedMaterial = retainSurfaceView(shown)
     previous?.release()
   }

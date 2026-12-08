@@ -56,6 +56,8 @@ import {
   withManifestUniforms,
   type ManifestUniformBuffer,
   manifestDriverMeta,
+  recordPipelineMeta,
+  recordedVertexStage,
   registerManifestDriverMeta,
   type ManifestDriver,
   type MaterialManifest,
@@ -145,6 +147,8 @@ export function createDynamicManifestDriver<TValues>(
         const layouts: GPUBindGroupLayout[] = [renderer.surfaceBindGroupLayout, group1Layout]
         if (manifest.needsBackdrop) layouts.push(renderer.backdropBindGroupLayout)
         const layout = device.createPipelineLayout({ label: `${manifest.name}-dyn-layout`, bindGroupLayouts: layouts })
+        const vertex: GPUVertexState = manifest.vertexEntry ? { module, entryPoint: manifest.vertexEntry, buffers: vertexBuffers } : { module, buffers: vertexBuffers }
+        recordPipelineMeta(renderer, cacheKey, { module, layout, bindGroupLayouts: layouts, vertex }, manifest)
         const makePipeline = (colorWrite: boolean) => {
           const fragmentDesc: GPUFragmentState = {
             module,
@@ -163,9 +167,7 @@ export function createDynamicManifestDriver<TValues>(
           return createSurfacePipeline(device, manifest, colorWrite, {
             label: `${manifest.name}-dyn-${colorWrite ? 'color' : 'warm'}`,
             layout,
-            vertex: manifest.vertexEntry
-              ? { module, entryPoint: manifest.vertexEntry, buffers: vertexBuffers }
-              : { module, buffers: vertexBuffers },
+            vertex,
             fragment: fragmentDesc,
             primitive: { topology: 'triangle-list', cullMode: manifest.cullMode },
           })
@@ -254,6 +256,7 @@ export function createDynamicManifestDriver<TValues>(
           return cachedBindGroup
         },
         extraBindGroups: () => (slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.consumeExtraBindGroups() ?? [])),
+        vertexStage: () => (hasVideoSlots || disposed ? null : recordedVertexStage(renderer, cacheKey)),
         pipelineFor(colorWrite) {
           if (disposed) return null
           if (!videoCoordinator) return hasVideoSlots ? null : colorWrite ? colorPipe : warmPipe

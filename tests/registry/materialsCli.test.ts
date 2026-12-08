@@ -335,7 +335,7 @@ export default defineGpuMaterial({ name: 'stacked-card', shades: [tint, boost] }
     }
     expect(info.manifestVersion).toBe(2)
     expect(info.compilerAbi).toMatch(/^v2\.1-[0-9a-f]{16}$/)
-    expect(info.frameUniforms.byteSize).toBe(256)
+    expect(info.frameUniforms.byteSize).toBe(272)
     expect(info.clock.frameloopModes).toEqual(['demand', 'always', 'manual'])
     expect(info.skillPath).toBeTruthy()
     expect(info.skillPath !== null && existsSync(info.skillPath)).toBe(true)

@@ -21,6 +21,7 @@ import {
   type GpuRenderer,
   type StaticTexturePayload,
 } from './webgpu'
+import type { SurfaceVertexStage } from './gpuDrawTypes'
 
 const GPU_BUFFER_USAGE = {
   UNIFORM: 0x0040,
@@ -38,19 +39,41 @@ function getMaskFragmentModule(device: GPUDevice): GPUShaderModule {
   return mod
 }
 
-interface CompiledPipelineMeta {
+interface CompiledProgram {
   readonly module: GPUShaderModule
   readonly layout: GPUPipelineLayout
+  readonly bindGroupLayouts: readonly GPUBindGroupLayout[]
+  readonly vertex: GPUVertexState
+}
+
+interface CompiledPipelineMeta extends CompiledProgram {
+  readonly stage: SurfaceVertexStage
 }
 
 const manifestPipelineMeta = new WeakMap<GpuRenderer, Map<string, CompiledPipelineMeta>>()
-function recordPipelineMeta(renderer: GpuRenderer, key: string, meta: CompiledPipelineMeta): void {
+
+/** Records a program's module and layouts under its pipeline cache key, so every material that shares the program shares one vertex stage. */
+export function recordPipelineMeta(renderer: GpuRenderer, key: string, program: CompiledProgram, manifest: Pick<MaterialManifest, 'depthTest' | 'cullMode'>): void {
   let map = manifestPipelineMeta.get(renderer)
   if (!map) {
     map = new Map()
     manifestPipelineMeta.set(renderer, map)
   }
-  map.set(key, meta)
+  const { device } = renderer
+  const stage: SurfaceVertexStage = {
+    key,
+    bindGroupLayouts: program.bindGroupLayouts,
+    pipeline: (layout, fragment, colorWrite, label) =>
+      createSurfacePipeline(device, { depthTest: manifest.depthTest, depthWrite: false }, colorWrite, {
+        label, layout, fragment, vertex: program.vertex, primitive: { topology: 'triangle-list', cullMode: manifest.cullMode },
+      }),
+  }
+  map.set(key, { ...program, stage })
+}
+
+/** The vertex stage recorded for `key`, once its program's module exists. */
+export function recordedVertexStage(renderer: GpuRenderer, key: string): SurfaceVertexStage | undefined {
+  return manifestPipelineMeta.get(renderer)?.get(key)?.stage
 }
 
 export type ManifestStaticTextureData = StaticTexturePayload
@@ -222,12 +245,12 @@ function buildManifestMaterial<TValues>(
         label: `${manifest.name}-layout`,
         bindGroupLayouts,
       })
-      recordPipelineMeta(renderer, cacheKey, { module, layout: pipelineLayout })
+      const vertexDesc: GPUVertexState = manifest.vertexEntry
+        ? { module, entryPoint: manifest.vertexEntry, buffers: vertexBuffers }
+        : { module, buffers: vertexBuffers }
+      recordPipelineMeta(renderer, cacheKey, { module, layout: pipelineLayout, bindGroupLayouts, vertex: vertexDesc }, manifest)
 
       const makePipeline = (colorWrite: boolean) => {
-        const vertexDesc: GPUVertexState = manifest.vertexEntry
-          ? { module, entryPoint: manifest.vertexEntry, buffers: vertexBuffers }
-          : { module, buffers: vertexBuffers }
 
         const targets: GPUColorTargetState[] = [
           {
@@ -281,19 +304,19 @@ function buildManifestMaterial<TValues>(
     return () => [customBindGroup ?? renderer.emptyBindGroup]
   })()
 
+  const builtMeta = () => (built ? manifestPipelineMeta.get(renderer)?.get(cacheKey) ?? null : null)
+
   const ensureShadowMaskPipeline = (onReady?: () => void): GPURenderPipeline | null => {
     if (shadowMaskPipe) return shadowMaskPipe
-    const meta = manifestPipelineMeta.get(renderer)?.get(cacheKey)
-    if (shadowMaskRequested || shadowMaskFailed || !built || !meta) return null
+    const meta = builtMeta()
+    if (shadowMaskRequested || shadowMaskFailed || !meta) return null
     shadowMaskRequested = true
     void renderer
       .getOrCreatePipelines(`mask:${cacheKey}`, async () => {
         const pipe = await device.createRenderPipelineAsync({
           label: `${manifest.name}-shadow-mask`,
           layout: meta.layout,
-          vertex: manifest.vertexEntry
-            ? { module: meta.module, entryPoint: manifest.vertexEntry, buffers: vertexBuffers }
-            : { module: meta.module, buffers: vertexBuffers },
+          vertex: meta.vertex,
           fragment: {
             module: getMaskFragmentModule(device),
             entryPoint: 'fsShadowMask',
@@ -361,6 +384,7 @@ function buildManifestMaterial<TValues>(
     extraBindGroups,
     pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
     getShadowMaskPipeline: ensureShadowMaskPipeline,
+    vertexStage: () => (disposed ? null : recordedVertexStage(renderer, cacheKey)),
     dispose() {
       if (disposed) return
       disposed = true

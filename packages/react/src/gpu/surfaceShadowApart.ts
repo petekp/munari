@@ -27,9 +27,16 @@
 // 2026-12-08). An opaque twin box under a translucent root leaves
 // c(1 − c)(1 − α)·S at the antialiased pixels of a rounded corner.
 //
+// The plane subtracts only twins painted for the chrome and box of the paint
+// it shows. While the card is lifted and fading, a new paint of other chrome
+// waits for twins painted for it, and the twins upload only a paint that
+// matches the card's. Without that, a hover or focus change drew the lifted
+// card's CSS shadow at full weight for 1 frame on native and 2 on snapDOM
+// (probe:gpu-pad-transitions, m2, 2026-12-08).
+//
 // Ownership: `surfaceSlots.ts` keeps one per Surface that sets
-// `fadeCssShadow` and draws its pad; `surfaceTick.ts` draws the plane with
-// its material once both twins hold a paint of the current box.
+// `fadeCssShadow` and draws its pad, and holds the card's paint for it;
+// `surfaceTick.ts` draws the plane with its material.
 
 import { createDomTextureSource, setParkedHittable, type DomTextureSource, type SurfaceChrome, type SurfaceOutline, type SurfaceShadowLayer } from '@munari/core'
 import { createDynamicManifestDriver } from './dynamicTextures'
@@ -105,8 +112,11 @@ interface Twin {
   readonly source: DomTextureSource
   readonly tex: GpuSurfaceTexture
   readonly upload: PaintUploadState
-  /** The first read that holds the twin as last styled or sized. */
+  /** The first read that holds the twin as last styled or sized, and that style and size. */
   awaitedRead: number
+  awaitedKey: string
+  /** The style and size of the paint the texture holds. */
+  shownKey: string
   readonly unsubscribe: () => void
 }
 
@@ -117,13 +127,20 @@ function createTwin(renderer: GpuRenderer, label: string, invalidate: () => void
   return {
     element, source, tex: createGpuSurfaceTexture(renderer),
     upload: { lastPaint: -1, extraUploads: 0, paintReadAt: null },
-    awaitedRead: 0, unsubscribe: source.subscribePaint(invalidate),
+    awaitedRead: 0, awaitedKey: '', shownKey: '', unsubscribe: source.subscribePaint(invalidate),
   }
 }
 
-function repaintTwin(twin: Twin): void {
+function repaintTwin(twin: Twin, key: string): void {
   twin.awaitedRead = twin.source.nextRead()
+  twin.awaitedKey = key
   twin.source.repaint({ immediate: true })
+}
+
+const paintedAwaited = (twin: Twin) => (twin.source.currentPaint()?.read ?? -1) >= twin.awaitedRead
+
+function chromeKey(chrome: SurfaceChrome): string {
+  return [chrome.radii.map(px).join(' '), `rgb(0 0 0 / ${chrome.boxAlpha})`, boxShadowCss(chrome.shadow), ...chrome.outlines.map(outlineCss)].join('|')
 }
 
 function disposeTwin(twin: Twin): void {
@@ -132,11 +149,27 @@ function disposeTwin(twin: Twin): void {
   twin.source.dispose()
 }
 
+/** What a draw needs to subtract the CSS shadow: its weight and both twins' paints. */
+export interface ShadowApartTerms {
+  readonly weight: number
+  readonly twinShare: readonly [number, number]
+  readonly twinOrigin: readonly [number, number]
+  readonly shadowed: GPUTextureView
+  readonly unshadowed: GPUTextureView
+  readonly sampler: GPUSampler
+}
+
 export interface ShadowApart {
   /** Restyles the twins to the root's shadow, outlines and radii, and pads their stores as the Surface's. */
   sync(chrome: SurfaceChrome, pad: number): void
-  /** The plane's material at an altitude in CSS px, for a box and density; null until both twins hold a paint of them. */
-  material(altitude: number, size: readonly [number, number], scale: number, mips: boolean): GpuMaterial | null
+  /** Whether both twins have painted this chrome at this box and density. Sizes them to it first. */
+  paintedFor(chrome: SurfaceChrome, size: readonly [number, number], scale: number): boolean
+  /** The terms at an altitude in CSS px, for the chrome, box and density of the paint the card shows; null until both twins hold a paint of them. */
+  terms(altitude: number, chrome: SurfaceChrome, size: readonly [number, number], scale: number, mips: boolean): ShadowApartTerms | null
+  /** The default plane's material with `terms` applied. */
+  material(altitude: number, chrome: SurfaceChrome, size: readonly [number, number], scale: number, mips: boolean): GpuMaterial | null
+  /** The last material drew the CSS shadow at less than full weight. */
+  readonly fading: boolean
   dispose(): void
 }
 
@@ -153,6 +186,7 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
   let styled = ''
   let pad = 0
   let sized = ''
+  let fading = false
   const box = { width: 1, height: 1, scale: 1 }
   let written = ''
   const layout = (twin: Twin) => {
@@ -160,47 +194,64 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
     twin.source.setSize(box.width, box.height)
     twin.source.setScale(box.scale)
     twin.source.setPad(pad)
-    repaintTwin(twin)
+    repaintTwin(twin, `${styled}|${sized}`)
   }
+  const sizeTo = ([width, height]: readonly [number, number], scale: number) => {
+    const nextSized = `${width} ${height} ${scale}`
+    if (nextSized === sized) return
+    sized = nextSized
+    Object.assign(box, { width, height, scale })
+    for (const twin of twins) layout(twin)
+  }
+  const keyOf = (chrome: SurfaceChrome, [width, height]: readonly [number, number], scale: number) => `${chromeKey(chrome)}|${width} ${height} ${scale}`
   return {
     sync(chrome, nextPad) {
-      const radius = chrome.radii.map(px).join(' ')
-      const shadowCss = boxShadowCss(chrome.shadow)
-      const outlines = chrome.outlines.map(outlineCss)
-      const box = `rgb(0 0 0 / ${chrome.boxAlpha})`
-      const next = [nextPad, radius, box, shadowCss, ...outlines].join('|')
-      if (next === styled) return
+      const next = chromeKey(chrome)
+      if (next === styled && nextPad === pad) return
       styled = next
       pad = nextPad
+      const radius = chrome.radii.map(px).join(' ')
       for (const twin of twins) {
-        Object.assign(twin.element.style, { position: 'relative', background: box, borderRadius: radius })
-        twin.element.replaceChildren(...outlines.map((css) => Object.assign(document.createElement('div'), { style: css })))
+        Object.assign(twin.element.style, { position: 'relative', background: `rgb(0 0 0 / ${chrome.boxAlpha})`, borderRadius: radius })
+        twin.element.replaceChildren(...chrome.outlines.map((outline) => Object.assign(document.createElement('div'), { style: outlineCss(outline) })))
       }
-      shadowed.element.style.boxShadow = shadowCss
+      shadowed.element.style.boxShadow = boxShadowCss(chrome.shadow)
       if (sized) for (const twin of twins) layout(twin)
     },
-    material(altitude, [width, height], scale, mips) {
-      const nextSized = `${width} ${height} ${scale}`
-      if (nextSized !== sized) {
-        sized = nextSized
-        Object.assign(box, { width, height, scale })
-        for (const twin of twins) layout(twin)
-      }
+    paintedFor(chrome, size, scale) {
+      sizeTo(size, scale)
+      const key = keyOf(chrome, size, scale)
+      return twins.every((twin) => twin.awaitedKey === key && paintedAwaited(twin))
+    },
+    terms(altitude, chrome, size, scale, mips) {
+      sizeTo(size, scale)
+      const key = keyOf(chrome, size, scale)
       for (const twin of twins) {
         dockSourceHost(twin.source, dock())
-        uploadNewPaint(twin.source, twin.tex, twin.upload, mips)
+        if (twin.awaitedKey !== key && twin.shownKey === key) continue
+        if (uploadNewPaint(twin.source, twin.tex, twin.upload, mips) && paintedAwaited(twin)) twin.shownKey = twin.awaitedKey
       }
-      const current = twins.every((twin) => twin.tex.uploaded() && twin.tex.uploadedRead() >= twin.awaitedRead)
-      if (!current || !mat.isReady()) return null
       const weight = cssShadowWeight(altitude, true)
-      const twinShare = shadowed.tex.share([width, height])
-      const twinOrigin = shadowed.tex.origin()
+      fading = weight < 1
+      if (!twins.every((twin) => twin.tex.uploaded() && twin.shownKey === key)) return null
+      const shadowedView = shadowed.tex.view('rgba8unorm')
+      const unshadowedView = unshadowed.tex.view('rgba8unorm')
+      if (!shadowedView || !unshadowedView) return null
+      return { weight, twinShare: shadowed.tex.share(size), twinOrigin: shadowed.tex.origin(), shadowed: shadowedView, unshadowed: unshadowedView, sampler: shadowed.tex.sampler }
+    },
+    material(altitude, chrome, size, scale, mips) {
+      const terms = this.terms(altitude, chrome, size, scale, mips)
+      if (!terms || !mat.isReady()) return null
+      const { weight, twinShare, twinOrigin } = terms
       const next = [weight, ...twinShare, ...twinOrigin].join(' ')
       if (next !== written) {
         written = next
         driver.writeUniforms(mat, { weight, twinShare, twinOrigin })
       }
       return mat
+    },
+    get fading() {
+      return fading
     },
     dispose() {
       mat.dispose()
