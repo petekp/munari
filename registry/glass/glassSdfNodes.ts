@@ -241,11 +241,9 @@ export interface GlassSdfValues {
   /** peak displacement of the living boundary */
   readonly edgeWarp: Float
   readonly edgeWarpSpeed: Float
-  // The one genuine clock in this material. Everything else here takes an AGE
-  // the compositor already differenced, because an event knows how old it is
-  // and not what time it is. A standing oscillation is the exception that
-  // proves it: it is not an event, it has no birth to be measured from, so it
-  // needs the wall clock itself.
+  // The material's one clock. Everything else takes an age the compositor
+  // computed, because an event knows how old it is. A standing oscillation
+  // has no birth to measure from, so it reads the wall clock.
   readonly time: Float
   readonly specular: Float
   readonly lightDir: UniformNode<'vec3', THREE.Vector3>
@@ -287,28 +285,28 @@ export function createGlassSdfValues(
     half: uniform(new THREE.Vector2()),
     radius: uniform(0.09),
     hasBase: uniform(1),
-    blobs: uniformArray<'vec3'>(blobSlots, 'vec3'),
+    blobs: uniformArray<'vec3'>(blobSlots, 'vec3').setName('blobs'),
     blobSlots,
     blobCount: uniform(0, 'int'),
-    rects: uniformArray<'vec4'>(rectSlots, 'vec4'),
+    rects: uniformArray<'vec4'>(rectSlots, 'vec4').setName('rects'),
     rectSlots,
-    rectR: uniformArray<'float'>(rectRadii, 'float'),
+    rectR: uniformArray<'float'>(rectRadii, 'float').setName('rectR'),
     rectRadii,
     rectCount: uniform(0, 'int'),
     smooth: uniform(0.14),
-    ripples: uniformArray<'vec4'>(rippleSlots, 'vec4'),
+    ripples: uniformArray<'vec4'>(rippleSlots, 'vec4').setName('ripples'),
     rippleSlots,
-    rippleVel: uniformArray<'vec2'>(rippleVelSlots, 'vec2'),
+    rippleVel: uniformArray<'vec2'>(rippleVelSlots, 'vec2').setName('rippleVel'),
     rippleVelSlots,
     rippleWaveSpeed: uniform(1.55),
     rippleCount: uniform(0, 'int'),
     rippleK: uniform(3.0),
     rippleNu: uniform(0.0018),
-    rippleSrcR: uniformArray<'float'>(rippleSrcRadii, 'float'),
+    rippleSrcR: uniformArray<'float'>(rippleSrcRadii, 'float').setName('rippleSrcR'),
     rippleSrcRadii,
     rippleDecay: uniform(0.9),
     rippleInk: uniform(0),
-    glows: uniformArray<'vec4'>(glowSlots, 'vec4'),
+    glows: uniformArray<'vec4'>(glowSlots, 'vec4').setName('glows'),
     glowSlots,
     glowCount: uniform(0, 'int'),
     glowColor: uniform(new THREE.Color('#ffb38a')),

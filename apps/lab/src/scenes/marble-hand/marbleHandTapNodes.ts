@@ -64,10 +64,10 @@ function turn(value: Node<'vec3'>, axis: Node<'vec3'>, angle: Node<'float'>): No
 }
 
 export function createMarbleHandTapNodes(tap: MarbleHandTapUniforms): MarbleHandTapNodes {
-  const bend = uniformArray<'float'>(tap.uTapBend.value, 'float')
-  const pivots = uniformArray<'vec3'>(tap.uTapPivot.value, 'vec3')
-  const pivots2 = uniformArray<'vec3'>(tap.uTapPivot2.value, 'vec3')
-  const axes = uniformArray<'vec3'>(tap.uTapAxis.value, 'vec3')
+  const bend = uniformArray<'float'>(tap.uTapBend.value, 'float').setName('tapBend')
+  const pivots = uniformArray<'vec3'>(tap.uTapPivot.value, 'vec3').setName('tapPivots')
+  const pivots2 = uniformArray<'vec3'>(tap.uTapPivot2.value, 'vec3').setName('tapSecondPivots')
+  const axes = uniformArray<'vec3'>(tap.uTapAxis.value, 'vec3').setName('tapAxes')
   const weights = attribute<'vec3'>('aTap', 'vec3')
 
   // Must run inside an Fn: it declares shader variables.

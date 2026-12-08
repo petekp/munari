@@ -235,8 +235,8 @@ function heatRamp(t: Node<'float'>): Node<'vec3'> {
 }
 
 export function createLensMaterial(v: LensValues): MeshBasicNodeMaterial {
-  const rects = uniformArray<'vec4'>(v.rects, 'vec4')
-  const heat = uniformArray<'float'>(v.heat, 'float')
+  const rects = uniformArray<'vec4'>(v.rects, 'vec4').setName('lensRects')
+  const heat = uniformArray<'float'>(v.heat, 'float').setName('lensHeat')
 
   // Signed distance to the edge of the glass: negative inside, 0 on the edge.
   // The disc branch is r minus the aperture and the rect branch the usual box

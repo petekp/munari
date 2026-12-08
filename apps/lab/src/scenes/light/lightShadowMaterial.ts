@@ -93,7 +93,7 @@ export interface LightShadowValues extends PaperLightValues {
   /** The flyer's four corners, in canvas px. */
   readonly flyer: readonly [UniformNode<'vec3', THREE.Vector3>, UniformNode<'vec3', THREE.Vector3>, UniformNode<'vec3', THREE.Vector3>, UniformNode<'vec3', THREE.Vector3>]
   readonly flyerReady: UniformNode<'float', number>
-  /** Selected-type rects (x, y, width, height), uploaded through `selectionNode`. */
+  /** Selected-type rects (x, y, width, height) for `selectionNode`. */
   readonly selection: readonly THREE.Vector4[]
   readonly selectionNode: UniformArrayNode<'vec4'>
   readonly selectionCount: UniformNode<'int', number>
@@ -123,7 +123,7 @@ function createLightShadowValues(): LightShadowValues {
     paperReady: uniform(0),
     frameOrigin: uniform(new THREE.Vector2()),
     selection,
-    selectionNode: uniformArray<'vec4'>(selection, 'vec4'),
+    selectionNode: uniformArray<'vec4'>(selection, 'vec4').setName('selection'),
     selectionCount: uniform(0, 'int'),
     selectionLift: uniform(0),
   }
@@ -339,7 +339,7 @@ function lightMultiplier(v: LightShadowValues, paper: PaperVaryings | null): Vec
     If(v.paperReady.greaterThan(.5), () => { visibility.assign(min(visibility, paperVisibility(v, receiver, normal, light))) })
     const direction = normalize(light.sub(receiver)).toVar()
     const facing = clamp(dot(normal, direction).div(max(direction.z, .12)), 0, 1.15)
-    // Normalize unoccluded horizontal surfaces to the existing page wash.
+    // Normalize unoccluded horizontal surfaces to the page wash.
     // The ambient/direct ratio still reduces shadow contrast far from the bulb.
     const toLight = light.sub(receiver)
     const direct = float(LIGHT_POWER).div(max(dot(toLight, toLight), 1)).toVar()

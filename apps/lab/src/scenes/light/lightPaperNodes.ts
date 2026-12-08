@@ -25,7 +25,7 @@ const taps = Array.from({ length: 64 }, (_, i) => {
   const angle = i * 2.399963229728653, radius = Math.sqrt((i + .5) / 64)
   return new THREE.Vector2(Number((Math.cos(angle) * radius).toFixed(8)), Number((Math.sin(angle) * radius).toFixed(8)))
 })
-export const LIGHT_TAPS = uniformArray<'vec2'>(taps, 'vec2')
+export const LIGHT_TAPS = uniformArray<'vec2'>(taps, 'vec2').setName('lightTaps')
 
 /** Columns of the bulb's local frame: tangent, bitangent, receiver-to-light direction. */
 export interface BulbBasis {
