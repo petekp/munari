@@ -49,6 +49,7 @@ describe('WebGPU Surface refresh modes', () => {
           rasterScale: () => [1, 1] as const,
           size: () => [w, h] as const,
           boxStore: () => [w, h] as const,
+          paintPlacement: () => ({ origin: [0, 0], pitch: [1, 1] }),
           paintedSize: () => [w, h] as const,
           currentPaint: () => null,
           nextRead: () => 0,

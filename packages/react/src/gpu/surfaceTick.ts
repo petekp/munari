@@ -152,6 +152,7 @@ function appendSurfaceDraw<T>(
   // Stage-1 'lifting' stays write-free (`decisions.md #29`); 'gl'/'landing' write color.
   const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady()
   const view = tex.view(shown.format)
+  const surfaceShare = tex.share(tick.source.size())
 
   const cardItem: GpuDrawItem = {
     geometry: geo,
@@ -164,6 +165,7 @@ function appendSurfaceDraw<T>(
     radii: chrome.radii,
     cornersCarried: chrome.cornersCarried,
     uvRect: computeBleedUvRect(size, bleed),
+    surfaceShare,
     colorWrite,
     renderOrder,
     onPassComplete(receipt) {
@@ -187,6 +189,7 @@ function appendSurfaceDraw<T>(
       viewProj: viewport.viewProj,
       view,
       sampler: tex.sampler,
+      surfaceShare,
       colorWrite,
       renderOrder,
       cardMaterial: mat,

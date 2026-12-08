@@ -162,8 +162,10 @@ fn srgbEotf(c: vec3f) -> vec3f {
   return select(hi, lo, c <= vec3f(0.04045));
 }
 
-fn sampleSurface(tex: texture_2d<f32>, samp: sampler, uv: vec2f) -> vec4f {
-  let c = textureSample(tex, samp, vec2f(uv.x, 1.0 - uv.y));
+// share: the box's share of the texture on each axis (the frame's _r1.zw),
+// so the paint shows at its own size while it lags the box (decisions.md #15).
+fn sampleSurface(tex: texture_2d<f32>, samp: sampler, uv: vec2f, share: vec2f) -> vec4f {
+  let c = textureSample(tex, samp, vec2f(uv.x, 1.0 - uv.y) * share);
   let inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;
   return select(vec4f(0.0), c, inside);
 }
@@ -192,6 +194,7 @@ struct FrameUniforms {
   rimDir: vec4f,
   uvRect: vec4f,
   // x: 1 while deformed. y: 1 where the capture carries its rounded corners in alpha.
+  // zw: the box's share of the texture (GpuDrawItem.surfaceShare).
   _r1: vec4f,
 };
 
@@ -214,7 +217,7 @@ fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VsOut {
 
 @fragment
 fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let c = sampleSurface(tex, samp, uv);
+  let c = sampleSurface(tex, samp, uv, frame._r1.zw);
   let mask = max(surfaceRadiusMask(uv, frame.size, frame.radii), frame._r1.y * c.a);
   let outCol = applyCornerMask(c, mask);
   if (outCol.a < 0.004) {
@@ -409,6 +412,8 @@ export interface GpuSurfaceTexture {
   readonly uploadedRead: () => number
   /** Document-timeline time of the uploaded capture's read; null when the capture engine records none. */
   readonly uploadedReadAt: () => number | null
+  /** The share of the uploaded texture a box of `size` CSS px covers (`GpuDrawItem.surfaceShare`). */
+  readonly share: (size: readonly [number, number]) => readonly [number, number]
   readonly dispose: () => void
 }
 
@@ -428,6 +433,9 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   let rd = -1
   let readAt: number | null = null
   let anyUpload = false
+  // /gpu draws no pad, so the paint's origin is the texture's corner.
+  let pitch: readonly [number, number] = [1, 1]
+  let uploadedSize: readonly [number, number] = [1, 1]
 
   const allocate = (width: number, height: number, mips: boolean) => {
     texture?.destroy()
@@ -469,12 +477,15 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
       gen = generation
       rd = read
       readAt = shownReadAt
+      pitch = source.paintPlacement().pitch
+      uploadedSize = [w, h]
       anyUpload = true
     },
     uploaded: () => anyUpload,
     uploadedGeneration: () => gen,
     uploadedRead: () => rd,
     uploadedReadAt: () => readAt,
+    share: (size) => [(size[0] * pitch[0]) / uploadedSize[0], (size[1] * pitch[1]) / uploadedSize[1]],
     dispose() {
       texture?.destroy()
       texture = null
@@ -532,6 +543,13 @@ export interface GpuDrawItem {
   /** The capture carries the rounded corners in its own alpha (`SurfaceChrome.cornersCarried`). */
   readonly cornersCarried?: boolean
   readonly uvRect?: readonly [number, number, number, number]
+  /**
+   * The box's share of the texture on each axis, the frame's `_r1.zw`: the
+   * box's CSS size times the uploaded paint's pitch over the uploaded store.
+   * 1 while the paint fills the box; it differs while the paint lags a
+   * resize, which shows the paint at its own size (decisions.md #15).
+   */
+  readonly surfaceShare?: readonly [number, number]
   readonly colorWrite: boolean
   /** The Surface's `renderOrder`: a higher value draws later within its pass. */
   readonly renderOrder?: number

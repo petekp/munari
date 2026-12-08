@@ -55,6 +55,7 @@ export interface SilhouetteShadowHandle {
     readonly viewProj: Mat4
     readonly cardView: GPUTextureView | null
     readonly cardSampler: GPUSampler
+    readonly surfaceShare: readonly [number, number]
     readonly colorWrite: boolean
     readonly renderOrder: number
   }): GpuDrawItem | null
@@ -381,6 +382,8 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
       maskFrameData[57] = 0
       maskFrameData[58] = 1
       maskFrameData[59] = 1
+      maskFrameData[62] = params.surfaceShare[0]
+      maskFrameData[63] = params.surfaceShare[1]
       device.queue.writeBuffer(maskFrameBuf, 0, maskFrameData)
 
       const boxW = Math.max(1, maxX - minX)

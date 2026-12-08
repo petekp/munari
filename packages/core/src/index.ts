@@ -68,6 +68,7 @@ export {
   type DomTextureSourceOptions,
   type PaintStats,
 } from './paint/domTextureSource'
+export type { PaintPlacement } from './paint/rasterCarry'
 export { PARKED_HOST_ATTRIBUTE, setParkedHittable } from './paint/parking'
 export {
   captureAvailable,

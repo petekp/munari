@@ -4,11 +4,11 @@
 export const sourcePatches = [
   {
     probe: 'input-regions',
-    file: 'packages/core/src/paint/domTextureSource.ts',
+    file: 'packages/core/src/paint/rasterCarry.ts',
     edits: [
       {
-        marker: 'const kctx = captureContext(scratch)',
-        replacement: "const kctx = scratch.getContext('2d')",
+        marker: 'const kctx = captureContext(keep)',
+        replacement: "const kctx = keep.getContext('2d')",
         when: context => context.gpuCarry === true,
       },
     ],

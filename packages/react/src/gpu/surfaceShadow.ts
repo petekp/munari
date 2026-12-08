@@ -63,6 +63,8 @@ export interface GpuSurfaceShadowHandle {
     readonly viewProj: Mat4
     readonly view: GPUTextureView | null
     readonly sampler: GPUSampler
+    /** The card's `GpuDrawItem.surfaceShare`, for a silhouette that samples the capture. */
+    readonly surfaceShare: readonly [number, number]
     readonly colorWrite: boolean
     readonly renderOrder: number
     readonly cardMaterial?: GpuMaterial
@@ -459,7 +461,8 @@ export function createGpuSurfaceShadow(
             cardMaterial, cardGeo, worldMat, size: params.size, viewportSize: params.viewportSize,
             camera: params.camera, radii: params.radii, light, sigma: castSigma, color: opts.color,
             alpha: castAlpha, viewProj: params.viewProj, cardView: params.view,
-            cardSampler: params.sampler, colorWrite: params.colorWrite, renderOrder: params.renderOrder,
+            cardSampler: params.sampler, surfaceShare: params.surfaceShare,
+            colorWrite: params.colorWrite, renderOrder: params.renderOrder,
           })
         }
       }

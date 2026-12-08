@@ -25,9 +25,9 @@ import { storeForBox, type TextureStore } from './textureStorage'
 import { allocateSourceId } from './sourceIdentity'
 import { isRestoredScroll, PAINT_EVENTS } from './inputWindow'
 import type { DomPaintReceipt } from './domPaintReceipt'
-import { captureContext } from './captureMemory'
 import { trackPaintStats, type PaintStats } from './paintStats'
 import { parkFrame } from './parking'
+import { carryRaster, filling, type PaintPlacement } from './rasterCarry'
 
 export { captureContext, captureMemoryChosen } from './captureMemory'
 export { liveSourceCount, paintStats, type PaintStats } from './paintStats'
@@ -130,6 +130,8 @@ export interface DomTextureSource {
   size: () => readonly [number, number]
   /** The texels the box covers in the store now, inside the pad. A re-cut moves it before any paint. */
   boxStore: () => readonly [number, number]
+  /** Where the store holds the paint (#15). */
+  paintPlacement: () => PaintPlacement
   /**
    * The CSS box (width, height) the subtree was laid out at when the last
    * COMPLETED paint replayed it — `[0, 0]` before any paint has succeeded.
@@ -342,6 +344,7 @@ export interface CaptureCanvas {
   pad: () => readonly [number, number]
   /** The texels the box covers in the store as it is now, inside the pad. */
   boxStore: () => readonly [number, number]
+  paintPlacement: () => PaintPlacement
   scale: () => number
   rasterScale: () => readonly [number, number]
   paintedSize: () => readonly [number, number]
@@ -379,11 +382,13 @@ export interface CaptureCanvas {
    *
    * `read` is the `beginRead()` this raster started with. Omit it for a
    * re-report of pixels already painted, which keeps the read they hold.
+   * `placed` is where the paint lies if it does not fill the box.
    */
   completePaint: (
     paintedSize: readonly [number, number],
     changesDuringPaint: number,
     read?: number,
+    placed?: PaintPlacement,
   ) => DomPaintReceipt
   /** A failure before canvas writes can preserve the last complete raster. */
   failPaint: (cause: unknown, pixelsRetained?: boolean) => void
@@ -490,6 +495,13 @@ export function createCaptureCanvas(
   const canvas = document.createElement('canvas')
   ;[canvas.width, canvas.height] = fit(cut(null))
 
+  let placement: PaintPlacement, placedAt: readonly [number, number]
+  const fillBox = (painted: readonly [number, number], placed = filling(inset, box, painted)) => {
+    placement = placed
+    placedAt = [scaleX, scaleY]
+  }
+  fillBox([width, height])
+
   const { frame, lay: layOut } = parkFrame(element, options.host ?? canvas, options.hidden)
   const lay = () => layOut(width, height, ...pad())
   lay()
@@ -515,36 +527,19 @@ export function createCaptureCanvas(
   // 'rest' paint asked for, so an engine that skipped one delivers it (#15).
   //
   // Writing `canvas.width` CLEARS the store, and the engine's refill lands
-  // after the frame that asked. So a re-cut copies the old raster onto the new
-  // store through a scratch canvas: a frame of wrong sharpness, never blank.
+  // after the frame that asked, so a re-cut carries the old raster over.
   const recut = (exact: boolean, reason: PaintReason) => {
     clearTimeout(settle)
     settle = reason === 'rest' ? undefined : setTimeout(recut, SETTLE_MS, true, 'rest')
-    const was = box, [ix, iy] = inset
+    const [ix, iy] = inset
     const [w, h] = fit(cut(exact ? null : box))
     if (w !== canvas.width || h !== canvas.height || ix !== inset[0] || iy !== inset[1]) {
-      let keep: HTMLCanvasElement | null = null
       // Only a painted canvas has a raster to carry; asking an unpainted one
-      // for its context would fix its storage before the first draw. A DOM
-      // stub with no rasterizer (happy-dom) has nothing to carry.
-      const ctx = hasPixels ? captureContext(canvas) : null
-      if (ctx && 'drawImage' in ctx) {
-        const scratch = document.createElement('canvas')
-        scratch.width = canvas.width
-        scratch.height = canvas.height
-        const kctx = captureContext(scratch)
-        if (kctx && 'drawImage' in kctx) {
-          kctx.drawImage(canvas, 0, 0)
-          keep = scratch
-        }
-      }
-      canvas.width = w
-      canvas.height = h
-      if (keep && ctx) {
-        const sx = box.width / was.width, sy = box.height / was.height
-        ctx.setTransform(1, 0, 0, 1, 0, 0)
-        ctx.drawImage(keep, inset[0] - ix * sx, inset[1] - iy * sy, keep.width * sx, keep.height * sy)
-      }
+      // for its context would fix its storage before the first draw.
+      const carried = hasPixels &&
+        carryRaster(canvas, w, h, [ix, iy], inset, [scaleX / placedAt[0], scaleY / placedAt[1]], placement)
+      if (!carried) [canvas.width, canvas.height] = [w, h]
+      fillBox([width, height], carried || undefined)
     }
     lay()
     for (const listener of [...recutSubscribers]) listener()
@@ -579,6 +574,7 @@ export function createCaptureCanvas(
     size: () => [width, height] as const,
     pad,
     boxStore: () => [box.width, box.height] as const,
+    paintPlacement: () => placement,
     scale: () => scale,
     rasterScale: () => [scaleX, scaleY] as const,
     paintedSize: () => currentPaint?.paintedSize ?? ([0, 0] as const),
@@ -637,11 +633,14 @@ export function createCaptureCanvas(
     setRasterScale: (x, y) => setDensity(x, y, false, 'lod'),
     setScale: (k) => setDensity(k, k, true, 'density'),
     resettle: () => recut(true, 'rest'),
-    completePaint: (paintedSize, changesDuringPaint, read) => {
+    completePaint: (paintedSize, changesDuringPaint, read, placed) => {
       hasPixels = true
       stats.paints++
       // Carried pixels did not retry capture, so they cannot end a failure run.
-      if (read !== undefined) stats.lastError = undefined
+      if (read !== undefined) {
+        stats.lastError = undefined
+        fillBox(paintedSize, placed)
+      }
       const generation = (currentPaint?.frame.generation ?? 0) + 1
       const receipt: DomPaintReceipt = Object.freeze({
         frame: Object.freeze({ sourceId, generation }),

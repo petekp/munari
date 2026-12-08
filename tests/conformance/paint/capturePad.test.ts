@@ -76,7 +76,7 @@ describe('a re-cut that moves the pad', () => {
     document.body.replaceChildren()
   })
 
-  it('carries the painted box onto the new box, with its pad around it', async () => {
+  it('carries the painted raster texel for texel, with its pad around it', async () => {
     const make = HARNESSES.find(([name]) => name === 'rasterized')?.[1]
     if (!make) throw new Error('No rasterized harness')
     const harness = make()
@@ -90,7 +90,8 @@ describe('a re-cut that moves the pad', () => {
       await harness.deliver(source)
       source.setPad(5)
       expect([source.canvas.width, source.canvas.height]).toEqual([410, 210])
-      expect(draws.at(-1)?.slice(1)).toEqual([3, 3, 404, 204])
+      expect(draws.filter((args) => args.length === 5).at(-1)?.slice(1)).toEqual([3, 3, 404, 204])
+      expect(source.paintPlacement()).toEqual({ origin: [5, 5], pitch: [1, 1] })
       source.dispose()
     } finally {
       restore()
@@ -98,7 +99,7 @@ describe('a re-cut that moves the pad', () => {
     }
   })
 
-  it('draws a raster finished after a resize with its box on the new box', async () => {
+  it('lands a raster finished after a resize at its own size, and says where its box lies', async () => {
     const time = handCranked()
     const draws: number[][] = []
     const restore = installRasterContext((...args: unknown[]) => { draws.push(args.slice(1).map(Number)) })
@@ -121,15 +122,9 @@ describe('a re-cut that moves the pad', () => {
       image.height = 208
       finish(image)
       await settle()
-      const [x, y, w, h] = draws.at(-1) ?? []
-      if (x === undefined || y === undefined || w === undefined || h === undefined) throw new Error('The raster was not drawn')
-      const [bw, bh] = source.boxStore()
-      const along = (at: number, size: number, edge: number, of: number) => at + (edge / of) * size
-      expect(along(x, w, 4, 408)).toBeCloseTo((source.canvas.width - bw) / 2)
-      expect(along(x, w, 404, 408)).toBeCloseTo((source.canvas.width + bw) / 2)
-      expect(along(y, h, 4, 208)).toBeCloseTo((source.canvas.height - bh) / 2)
-      expect(along(y, h, 204, 208)).toBeCloseTo((source.canvas.height + bh) / 2)
-      expect(bw).toBeGreaterThan(400)
+      expect(source.boxStore()[0]).toBeGreaterThan(400)
+      expect(draws.filter((args) => args.length === 4).at(-1)).toEqual([0, 0, 408, 208])
+      expect(source.paintPlacement()).toEqual({ origin: [4, 4], pitch: [1, 1] })
       source.dispose()
     } finally {
       restore()

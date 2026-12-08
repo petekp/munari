@@ -109,6 +109,7 @@ function createFrameRing(device: GPUDevice) {
       uvRect: readonly [number, number, number, number],
       deformed: boolean,
       cornersCarried: boolean,
+      surfaceShare: readonly [number, number],
     ) {
       scratch.set(mvp, 0)
       scratch.set(modelWorld, 16)
@@ -122,6 +123,8 @@ function createFrameRing(device: GPUDevice) {
       // _r1.x and _r1.y in the shared 256-byte draw uniform. Undeformed draws reuse these slots too.
       scratch[60] = deformed ? 1 : 0
       scratch[61] = cornersCarried ? 1 : 0
+      scratch[62] = surfaceShare[0]
+      scratch[63] = surfaceShare[1]
       device.queue.writeBuffer(buffer, slot * stride, scratch)
     },
     dispose() {
@@ -131,6 +134,7 @@ function createFrameRing(device: GPUDevice) {
 }
 
 const DEFAULT_UV_RECT = [0, 0, 1, 1] as const
+const FULL_SHARE = [1, 1] as const
 
 const MAX_VALIDATION_ERRORS = 64
 
@@ -410,6 +414,7 @@ export async function createGpuRenderer(
           frameRing.write(
             i, item.mvp, item.modelWorld, item.size, item.radii, frameCtx,
             item.uvRect ?? DEFAULT_UV_RECT, item.geometry.deformed, item.cornersCarried === true,
+            item.surfaceShare ?? FULL_SHARE,
           )
         } else {
           item.material.updateFrameUniforms(item.mvp, item.modelWorld, item.size, item.radii)

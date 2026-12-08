@@ -10,9 +10,9 @@ typechecked by `tools/tsconfig.json`.
 ## The rules
 
 - **`no-store-read`**: a read of a Surface capture that skips the texture's
-  `repeat` and `offset`. Those select the border box inside the store, and
-  the store can hold a pad around the box for the root's outer chrome
-  (decisions.md #97, #99). A read that skips them shows the pad inside the card
+  `repeat` and `offset`. Those select the box's paint inside the store,
+  which can hold a pad around the box for the root's outer chrome, or a
+  paint a re-cut carried at its own size (decisions.md #15, #97, #99). A read that skips them shows the pad inside the card
   and shrinks the content. The rule rejects:
   - `texture(capture, uv)` from `three/tsl`, called with a uv;
   - `textureLoad` and `textureSize` of the capture or its map node;

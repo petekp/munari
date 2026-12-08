@@ -46,9 +46,7 @@ export function createPadMaterial(
   carried: UniformNode<'float', number>,
   reversedDepth: boolean,
 ): PadMaterial {
-  // Sampled at the mesh UV with no texture transform: this plane spans the
-  // whole store, where the content's samples select the box.
-  const map = textureNode(capture, uv())
+  const map = textureNode(capture)
   const share = uniform(new THREE.Vector2(1, 1))
   // Coplanar with the content: the offset keeps the corner band from
   // depth-fighting a content material that writes depth. three passes the
@@ -67,10 +65,12 @@ export function createPadMaterial(
   // This one discards every fragment in a pass the content did not draw in.
   material.allowOverride = false
   material.positionNode = vec3(positionLocal.xy.div(share), positionLocal.z)
-  // SAFETY: a texture sample is a vec4; three's types return a bare Node.
-  const sample = map.sample(uv()) as Node<'vec4'>
-  const raster = sample.mul(materialOpacity)
+  // The plane spans the store at the box's share of it; `box` is uv in the
+  // box's own 0..1, which the texture transform maps onto the paint (#15).
   const box = uv().sub(0.5).div(share).add(0.5)
+  // SAFETY: a texture sample is a vec4; three's types return a bare Node.
+  const sample = map.sample(box) as Node<'vec4'>
+  const raster = sample.mul(materialOpacity)
   const onPlane = step(0, box.x).mul(step(box.x, 1)).mul(step(0, box.y)).mul(step(box.y, 1))
   const mask = surfaceRadiusMask(box, size, radii).max(carried.mul(sample.a))
   const content = applyCornerMask(raster, mask).mul(onPlane)

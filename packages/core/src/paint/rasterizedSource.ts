@@ -276,9 +276,7 @@ export function createRasterizedSource(
     lastStartedAt = clock.now()
     const read = body.beginRead()
     // Read the box HERE. It is the box this raster holds, however far it has
-    // moved by the time the answer lands, and the receipt has to say so —
-    // a capture stretched over the box it no longer matches reads as doubled
-    // content rather than as a soft mismatch.
+    // moved by the time the answer lands, and the receipt has to say so.
     const box = body.size()
     rasteredHover = hoverChain()
     // The store's own pitch, read off the canvas: the density ASKED for and
@@ -291,7 +289,7 @@ export function createRasterizedSource(
     const scaleX = storePitch(askedFor[0], box[0] + 2 * padX, densityX)
     const scaleY = storePitch(askedFor[1], box[1] + 2 * padY, densityY)
     let pixelsRetained = true
-    let drawn = false
+    let drawn: ReturnType<typeof drawRaster> | undefined
     try {
       const image = await rasterize(body.frame, scaleX, scaleY)
       // The store's storage is fixed by its first draw (domTextureSource.ts).
@@ -304,13 +302,12 @@ export function createRasterizedSource(
       // pad's re-cut asked for its replacement.
       if (outset !== outsetAsked) return
       pixelsRetained = false
-      drawRaster(canvas, image, askedFor, askedBox, body.boxStore())
+      drawn = drawRaster(body, image, box, { store: askedFor, box: askedBox, density: [densityX, densityY] })
       rasteredStore = askedFor[0] === canvas.width && askedFor[1] === canvas.height ? askedFor : [0, 0]
-      drawn = true
     } catch (cause) {
       if (!disposed) body.failPaint(cause, pixelsRetained)
     } finally {
-      if (drawn && !disposed) body.completePaint(box, changesDuringPaint, read)
+      if (drawn && !disposed) body.completePaint(box, changesDuringPaint, read, drawn)
       capturing = false
       lastFinishedAt = clock.now()
       // Follow up any change that landed during the capture via `start()` so it obeys pacing.
@@ -340,7 +337,7 @@ export function createRasterizedSource(
    * as the box keeps moving.
    *
    * The other three rasterize. `box` relaid the subtree out, so the carried
-   * pixels are the wrong content stretched over the new box. `density` is a
+   * pixels are the old layout. `density` is a
    * caller naming the density it wants to arrive at. `rest` repays the band,
    * skipped only when the store still holds an unresampled 1:1 raster.
    *
@@ -472,6 +469,7 @@ export function createRasterizedSource(
     subscribePaint: body.subscribePaint,
     subscribeRecut: body.subscribeRecut,
     boxStore: body.boxStore,
+    paintPlacement: body.paintPlacement,
     setScale: body.setScale,
     setRasterScale: body.setRasterScale,
     setSize: body.setSize,

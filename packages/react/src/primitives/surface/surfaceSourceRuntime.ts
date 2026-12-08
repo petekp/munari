@@ -42,6 +42,7 @@ import {
   uploadNeedsRealloc,
   type DomPaintReceipt,
   type DomTextureSource,
+  type PaintPlacement,
   type SurfaceChrome,
 } from '@munari/core'
 import type { SurfaceFinish } from './surfaceFinish'
@@ -254,6 +255,9 @@ export function createSurfaceSourceRuntime(
   let pendingUploadReadAt: number | null = null
   let uploadedReadAt: number | null = null
   let paintReadAt: number | null = null
+  // The placement of the pixels the texture holds or is about to receive,
+  // taken when an upload is armed: the store can change before that upload.
+  let shownPlacement: PaintPlacement = source.paintPlacement()
   let anyUpload = false
   const proposals = new Map<number, SurfaceSize>()
   let disposed = false
@@ -283,11 +287,6 @@ export function createSurfaceSourceRuntime(
     // upload. Invalidate storage at that mutation too: waiting for the next
     // frame rejects a growing upload and leaves old pixels on screen (decision #48).
     const store = { width: source.canvas.width, height: source.canvas.height }
-    // The store holds the box inside its pad, so the texture selects the
-    // box: uv 0..1 is the box for every material, and the pad lies outside.
-    const [bw, bh] = source.boxStore()
-    texture.repeat.set(bw / store.width, bh / store.height)
-    texture.offset.set((1 - texture.repeat.x) / 2, (1 - texture.repeat.y) / 2)
     const mips = pinned !== null || source.scale() <= 0.5
     if (!alloc) {
       alloc = { ...store, mips }
@@ -300,9 +299,17 @@ export function createSurfaceSourceRuntime(
       pendingUploadGeneration = source.currentPaint()?.frame.generation ?? -1
       pendingUploadRead = source.currentPaint()?.read ?? -1
       pendingUploadReadAt = source.currentPaint()?.readAt ?? null
+      shownPlacement = source.paintPlacement()
       if (source.painted()) texture.source.dataReady = true
       texture.needsUpdate = true
     }
+    // uv 0..1 is the box for every material, the pad lies outside it, and
+    // the box's CSS px land on the paint where the store holds it (#15, #97).
+    // With flipY, texture v runs up from the store's bottom row.
+    const { origin, pitch } = shownPlacement
+    const [width, height] = source.size()
+    texture.repeat.set((width * pitch[0]) / store.width, (height * pitch[1]) / store.height)
+    texture.offset.set(origin[0] / store.width, 1 - origin[1] / store.height - texture.repeat.y)
   }
 
   // A re-cut moves the store after an upload may have been armed for the old one.
@@ -313,6 +320,7 @@ export function createSurfaceSourceRuntime(
 
   const upload = (shownReadAt: number | null) => {
     if (!source.painted() || !texture) return
+    shownPlacement = source.paintPlacement()
     syncStorage()
     pendingUploadGeneration = source.currentPaint()?.frame.generation ?? -1
     pendingUploadRead = source.currentPaint()?.read ?? -1

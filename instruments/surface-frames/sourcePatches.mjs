@@ -84,8 +84,8 @@ export const sourcePatches = [
     file: 'packages/core/src/paint/rasterizedSource.ts',
     edits: [
       {
-        marker: '    let drawn = false\n    try {\n      const image = await rasterize(body.frame, scaleX, scaleY)',
-        replacement: `    let drawn = false
+        marker: '    let drawn: ReturnType<typeof drawRaster> | undefined\n    try {\n      const image = await rasterize(body.frame, scaleX, scaleY)',
+        replacement: `    let drawn: ReturnType<typeof drawRaster> | undefined
     const check = globalThis.frameProbe?.gallery
     const card = element.querySelector('.gallery-card')
     const item = card?.getAttribute('data-item')
@@ -102,9 +102,9 @@ export const sourcePatches = [
       }`,
       },
       {
-        marker: '      if (drawn && !disposed) body.completePaint(box, changesDuringPaint, read)',
+        marker: '      if (drawn && !disposed) body.completePaint(box, changesDuringPaint, read, drawn)',
         replacement: `      if (drawn && !disposed) {
-        body.completePaint(box, changesDuringPaint, read)
+        body.completePaint(box, changesDuringPaint, read, drawn)
         if (check) {
           check.captures.push({ item, edit, read })
           if (item === 'genie' && edit === '0' && check.oldPending) check.oldPublished = true

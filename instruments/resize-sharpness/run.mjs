@@ -16,8 +16,11 @@
 // the ring's dark pixels and the pixels past CHANNEL_DELTA. It logs each size
 // the capture store takes and when. The first frame that differs from the
 // one before the resize may hold the old raster carried into a re-cut store
-// (#15), so it is logged, not judged. It fails when any later frame differs
-// from the landed page, or when no frame matches it before the settle cut.
+// (#15): a paint of the older layout, so only its ring is judged, against
+// the landed page's. Stretched over the new box, that ring had 1,016 of
+// 1,304 dark pixels (2026-12-07). It fails when that ring is off, when any
+// later frame differs from the landed page, or when no frame matches it
+// before the settle cut.
 //
 // Limits: device scale 1 only, one grow of half a pixel, and the screencast
 // can skip compositor frames. Screencast timestamps are the compositor's, on
@@ -139,11 +142,13 @@ try {
     const first = rows.findIndex((row) => row.ring !== rows[0].ring || row.differing !== rows[0].differing)
     const carried = first === -1 ? null : rows[first]
     const shown = first === -1 ? [] : rows.slice(first + 1)
+    const carriedRingOff = carried !== null && Math.abs(carried.ring - pageRing) > RING_SHARE * pageRing
     const blurred = shown.filter((row) => !matches(row, pageRing))
     const sharpBeforeSettle = shown.some((row) => row.at < SETTLE_MS && matches(row, pageRing))
-    console.log(`${blurred.length || !sharpBeforeSettle ? 'FAIL' : 'ok  '} ${name}: page ring ${pageRing}; first changed frame ${carried ? `${carried.at}ms ring ${carried.ring} diff ${carried.differing}` : 'none'}; frames ${rows.map((row) => `${row.at}ms ring ${row.ring} diff ${row.differing}`).join(', ')}; stores ${stores.map((store) => `${store.at}ms ${store.size}`).join(', ') || 'none in the document'}`)
+    console.log(`${blurred.length || !sharpBeforeSettle || carriedRingOff ? 'FAIL' : 'ok  '} ${name}: page ring ${pageRing}; first changed frame ${carried ? `${carried.at}ms ring ${carried.ring} diff ${carried.differing}` : 'none'}; frames ${rows.map((row) => `${row.at}ms ring ${row.ring} diff ${row.differing}`).join(', ')}; stores ${stores.map((store) => `${store.at}ms ${store.size}`).join(', ') || 'none in the document'}`)
     if (!shown.length) failures.push(`${name}: no frame was recorded after the first one that showed the resize`)
     if (shown.length && !sharpBeforeSettle) failures.push(`${name}: no frame matched the landed page before the settle cut at ${SETTLE_MS} ms`)
+    if (carriedRingOff) failures.push(`${name}: the carried frame's ring has ${carried.ring} dark pixels against ${pageRing} on the landed page`)
     if (blurred.length) failures.push(`${name}: ${blurred.length} of ${shown.length} frames after the resize differ from the landed page, the first at ${blurred[0].at} ms`)
   }
 } finally {
