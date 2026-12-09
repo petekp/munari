@@ -55,21 +55,18 @@ export function MaterialsPanel({ canvasId, onPresChange }: MaterialsPanelProps) 
     [],
   )
   const glassOffsetRef = useRef({ x: 0, y: 0 })
-  const perspScaleRef = useRef(1)
   const lastTrustedRef = useRef<{ x: number; y: number; pointerId: number } | null>(null)
   const dragRef = useRef<{ id: number; startX: number; startY: number; ox: number; oy: number } | null>(null)
 
-  const handleBackdropFrame = useCallback((ctx: SurfaceFrameContext) => {
-    if (!ctx.pageRect) return
-    ctx.setPose({ ...ctx.basePose, z: -12 })
-  }, [])
-
+  // Both cards draw at the page's depth, so each lands on its page box. At z
+  // -12 and 24 the perspective resized them, and the switch to this tab moved
+  // 13,000 to 21,000 px when the scene took them (2026-12-09). The glass still
+  // draws over the backdrop: it samples it, so it draws in the later pass
+  // (decisions/gpu.md #102).
   const handleGlassFrame = useCallback((ctx: SurfaceFrameContext) => {
     if (!ctx.pageRect) return
-    const cz = ctx.viewport.cameraZ
-    perspScaleRef.current = cz > 24 ? (cz - 24) / cz : 1
     const off = glassOffsetRef.current
-    ctx.setPose({ ...ctx.basePose, x: ctx.basePose.x + off.x, y: ctx.basePose.y - off.y, z: 24 })
+    ctx.setPose({ ...ctx.basePose, x: ctx.basePose.x + off.x, y: ctx.basePose.y - off.y })
   }, [])
 
   useEffect(() => {
@@ -82,10 +79,9 @@ export function MaterialsPanel({ canvasId, onPresChange }: MaterialsPanelProps) 
       lastTrustedRef.current = { x: ev.clientX, y: ev.clientY, pointerId: ev.pointerId }
       const drag = dragRef.current
       if (!drag || ev.pointerId !== drag.id) return
-      const scale = perspScaleRef.current
       glassOffsetRef.current = {
-        x: Math.max(-140, Math.min(80, drag.ox + (ev.clientX - drag.startX) / scale)),
-        y: Math.max(-60, Math.min(60, drag.oy + (ev.clientY - drag.startY) / scale)),
+        x: Math.max(-140, Math.min(80, drag.ox + ev.clientX - drag.startX)),
+        y: Math.max(-60, Math.min(60, drag.oy + ev.clientY - drag.startY)),
       }
       requestGpuFrame(canvasId)
     }
@@ -165,7 +161,7 @@ export function MaterialsPanel({ canvasId, onPresChange }: MaterialsPanelProps) 
 
       <div className="gpu-backdrop-stage">
         <div className="gpu-backdrop-back">
-          <Surface canvasId={canvasId} inScene size={[210, 120]} onFrame={handleBackdropFrame}>
+          <Surface canvasId={canvasId} inScene size={[210, 120]}>
             <div className="gpu-backdrop-card" data-testid="backdrop-source">
               <strong>Backdrop Signal</strong>
               <span className="gpu-backdrop-target" aria-hidden />
