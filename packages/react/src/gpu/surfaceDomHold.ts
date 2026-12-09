@@ -173,17 +173,18 @@ export function reparentLiveDom(
   enterCaptureDom(liveNode, captureRoot, pageHeld, state, source, motion)
 }
 
+/** Writes the body the capture root's next paint shows; true when it changed. */
 export function syncMaterialBody<T>(
   state: SurfaceGpuState<T> | null, source: DomTextureSource | null, pageColor: string | null, onPage: boolean,
-): void {
-  if (!state || !source) return
+): boolean {
+  if (!state || !source) return false
   const shown = state.materialSlot?.shown
   const sceneColor = shown?.kind === 'finish' ? shown.material.bodyColor : null
   const color = onPage || !shown ? pageColor : sceneColor
   const read = !onPage && state.uploadedMaterial ? source.nextRead() : null
-  if (writeCaptureBodyColor(source.element, color, onPage, source)) {
-    state.bodyCapture = read === null ? null : { read }
-  }
+  if (!writeCaptureBodyColor(source.element, color, onPage, source)) return false
+  state.bodyCapture = read === null ? null : { read }
+  return true
 }
 
 /** Keeps the page slot at the content's size while the content is in the capture root. */

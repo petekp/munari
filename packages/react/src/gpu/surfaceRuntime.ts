@@ -258,7 +258,10 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
 
     syncCaptureBody() {
       const { props } = surface.inputs
-      surface.engine?.syncMaterialBody(surface.gpu, surface.source, props.finish?.color ?? null, props.exclusive && surface.pageHeld)
+      // A lifting copy in the capture root feeds only the scene, so it takes the scene's body (decisions/gpu.md #84).
+      const standsInForPage = props.exclusive && surface.pageHeld && !surface.hold.captureSnapshot
+      const wrote = surface.engine?.syncMaterialBody(surface.gpu, surface.source, props.finish?.color ?? null, standsInForPage)
+      if (wrote && surface.source && surface.crossing.phase === 'lifting') surface.askRead = Math.max(surface.askRead, surface.source.nextRead())
     },
 
     materialChanged() {
@@ -273,7 +276,6 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const engine = surface.engine
       if (!captureRoot || !engine) return
       const nextPres: SurfacePresentation = surface.pageHeld ? 'page' : 'scene'
-      surface.syncCaptureBody()
       engine.syncSurfaceDomHold({
         phase: surface.crossing.phase,
         pageHeld: surface.pageHeld,
@@ -287,6 +289,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         source: surface.source,
         motion: { live: props.effectiveLive, shownReadAt: surface.gpu.shownReadAt },
       })
+      surface.syncCaptureBody()
       if (nextPres === surface.presented) return
       surface.presented = nextPres
       const notify = () => {

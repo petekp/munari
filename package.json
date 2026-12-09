@@ -114,6 +114,7 @@
     "probe:detail-tuning": "node instruments/lab-interactions/detail-tuning.mjs",
     "probe:api-routes": "node instruments/api-all-demos/route-smoke.mjs",
     "probe:finish-body": "node instruments/finish-body/run.mjs",
+    "probe:materials-entry": "node instruments/materials-entry/run.mjs",
     "probe:finish-corners": "node instruments/finish-corners/run.mjs",
     "probe:pad-mesh": "node instruments/pad-mesh/run.mjs",
     "probe:gpu-pad": "node instruments/gpu-pad/run.mjs",
