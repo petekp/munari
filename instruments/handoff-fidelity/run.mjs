@@ -65,6 +65,7 @@ import { judgeFault } from './faultVerdict.ts'
 import { recordAttempts, reportFields } from './recordAttempts.ts'
 import { listRegressions, readReport } from './regressionReport.mjs'
 import { handoffPassed } from './report.ts'
+import { allowanceFor } from './allowance.ts'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -269,7 +270,7 @@ try {
           const started = performance.now()
           const attempted = await recordAttempts(() => recordCase(browser, recorder, kase, engine, base), ATTEMPTS, (line) => console.log(`[handoff-fidelity] ${name}: ${line}`))
           rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, steps: kase.steps.map((step) => step.name), seconds: Math.round((performance.now() - started) / 100) / 10, ...reportFields(attempted) })
-          report(rows.at(-1))
+          report(rows.at(-1), kase.allowed)
         }
       }
     } finally {
@@ -280,7 +281,7 @@ try {
   await server.close()
 }
 
-function report(row) {
+function report(row, allowed) {
   if (row.error) {
     console.log(`FAIL ${row.name}: ${row.error}`)
     return
@@ -288,12 +289,13 @@ function report(row) {
   for (const [index, handoff] of row.handoffs.entries()) {
     const worst = handoff.results.reduce((best, result, i) => (result.pixels > (best?.pixels ?? -1) ? { ...result, frame: i + 1 } : best), null)
     handoff.worst = worst
+    const allowance = handoff.allowance = allowanceFor(allowed, row.engine, row.density, handoff.label)
     const verdict = handoffPassed(handoff) ? 'pass' : 'FAIL'
     const excepted = handoff.highlightPixels === 0 ? '; the page showed no selection before the lift'
       : worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''
     const notes = EXCEPTIONS.filter(([pixels]) => handoff[pixels]).map(([pixels, excepted, failing, what, levels = handoff.motionLevels]) =>
       `; ${worst[excepted]} of ${handoff[pixels]} ${what} excepted at delta ${levels === 1 ? 1 : `${levels} or less`}, ${worst[failing]} differing px there`).join('')
-    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${notes}`)
+    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${notes}${allowance ? `; allowed ${allowance.pixels ?? 'any'} px at delta ${allowance.levels} or less (decisions.md #${allowance.decision})` : ''}`)
     if (handoff.evidence) {
       // Numbered, because a case can repeat a step and its label.
       const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)

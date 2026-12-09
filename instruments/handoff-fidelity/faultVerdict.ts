@@ -16,10 +16,13 @@
 // that acts on moving content only by failing pixels on that content. One
 // that acts off the ramp is caught by failing pixels off the ramp and off the
 // content after a focused field, including outside the Surface, so only the
-// clean pass of the same handoff rules out an unrelated cause.
+// clean pass of the same handoff rules out an unrelated cause. A fault that
+// shades every covered pixel is not asked to fail a handoff whose allowance
+// accepts that shade (allowance.ts).
 //
 // run.mjs records and writes the reports; this module only reads them.
 
+import { acceptsShade } from './allowance.ts'
 import { handoffPassed, type Report, type ReportHandoff, type ReportRow } from './report.ts'
 
 export interface FaultDefinition {
@@ -30,6 +33,8 @@ export interface FaultDefinition {
   readonly directions: readonly string[]
   /** Where the fault changes pixels: on the corner ramp, off it, on content painted after a focused field, on a scaled image, on rotated or scaled content, or on moving content. */
   readonly acts?: 'ramp' | 'interior' | 'caret' | 'scaled' | 'transformed' | 'motion'
+  /** The levels a shade fault moves each pixel it covers. */
+  readonly levels?: number
 }
 
 export interface FaultVerdict {
@@ -78,7 +83,9 @@ export function judgeFault(definition: FaultDefinition, faulted: Report, clean: 
     const judged = steps === 'every' ? row.steps : steps.filter((step) => row.steps.includes(step))
     for (const [step, direction] of judged.flatMap((step) => directions.map((direction) => [step, direction] as const))) {
       const where = `${row.name} ${step} ${direction}`
-      if (!named(row, step, direction).some((handoff) => failsWhereFaultActs(handoff, definition.acts))) missed.push(where)
+      const faulted = named(row, step, direction)
+      if (faulted.length > 0 && faulted.every((handoff) => acceptsShade(handoff.allowance, definition.levels))) continue
+      if (!faulted.some((handoff) => failsWhereFaultActs(handoff, definition.acts))) missed.push(where)
       const before = named(cleanRow, step, direction)
       const cleanPassed = !cleanRow?.error && before.length > 0 && before.every(handoffPassed)
       if (!cleanPassed) notClean.push(where)

@@ -80,6 +80,14 @@ contains a Surface holder or sits in one (`pageInk.ts`). The logo names
 its letters and the postcard its stamp. A delta of three there fails, and so does a delta of one
 anywhere else. The report counts the excepted pixels.
 
+A case's `allowed` list names the residual difference a decision accepts on
+one step's handoffs, narrowed by engine, device scale and direction where the
+decision names them (`allowance.ts`, decisions.md #106 and #107). A handoff it
+names passes when no frame has more differing pixels than its count and no
+pixel moves more levels than its bound. genie's snapDOM landing at DPR 2 may
+differ at one pixel by 19 levels, and gpu-studio's flight by one level
+anywhere. The log line names the allowance it applied.
+
 On content that a running animation translates at a constant speed, a pixel
 may differ by as many levels as the clock's rounding can move an edge
 (decisions.md #101). The library pauses and rewinds motion by
@@ -148,7 +156,10 @@ pointer drag, are not covered.
   (the same two levels) must fail the gallery's crossings on its scaled
   photographs. `transformed-shade` (three levels) must fail the logo's handoffs on
   its letters and the postcard's lift on its stamp; while the logo's DPR 2 lifts fail clean, the run cannot
-  report it caught, so read report.json. `logo-dodge` (the logo's pointer dodge chasing a lean the
+  report it caught, so read report.json. `flight-shade` (two levels, `/gpu`)
+  must fail gpu-studio's flight past its one-level allowance; a shade fault is
+  not asked to fail a handoff whose allowance accepts its levels everywhere,
+  so `interior-shade` skips that flight. `logo-dodge` (the logo's pointer dodge chasing a lean the
   crossing already scaled, so the letters land leaning) must fail each logo
   landing on its letters. `motion-frame` (moving content landing one 60 Hz frame behind:
   `live` content rewound a frame too far, held content resumed a frame

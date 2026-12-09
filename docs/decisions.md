@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #104, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #108, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -16,6 +16,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
 | What a handoff keeps identical on screen | [decisions/fidelity.md](decisions/fidelity.md) |
 | Differences gate:handoff-fidelity accepts | [decisions/fidelity-tolerances.md](decisions/fidelity-tolerances.md) |
+| Rows gate:handoff-fidelity allows | [decisions/fidelity-allowances.md](decisions/fidelity-allowances.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
@@ -129,3 +130,5 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="103"></a>[#103](decisions/chrome.md#103) | A `/gpu` Surface fades its CSS shadow with altitude only when `shadow` sets `fadeCssShadow` |
 | <a id="104"></a>[#104](decisions/fidelity-tolerances.md#104) | gate:handoff-fidelity accepts two levels on rotated or scaled content a case names |
 | <a id="105"></a>[#105](decisions/capture.md#105) | gate:input-regions accepts one level where the field sits in a translucent group |
+| <a id="106"></a>[#106](decisions/fidelity-allowances.md#106) | gate:handoff-fidelity allows one pixel on genie's snapDOM landing at DPR 2 |
+| <a id="107"></a>[#107](decisions/fidelity-allowances.md#107) | gate:handoff-fidelity allows one level on gpu-studio's flight |

@@ -139,7 +139,7 @@ export async function compareFrames(page, reference, compared, region, excluded,
       if (result.pixels > 0 && (!worst || result.pixels > worst.count)) worst = { count: result.pixels, after, failing }
     }
     const evidence = worst ? evidenceSheet(worst) : null
-    const comparison = { results, evidence, area: { ...area, width, height } }
+    const comparison = { results, evidence, area: { ...area, width, height }, maxDelta: Math.max(0, ...results.map((result) => result.maxDelta)) }
     if (highlight) comparison.highlightPixels = highlightPixels
     if (rampPixels > 0) comparison.rampPixels = rampPixels
     if (caretPixels > 0) comparison.caretPixels = caretPixels

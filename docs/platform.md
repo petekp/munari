@@ -3,7 +3,7 @@
 These are dated measurements of the platform under each capture engine.
 Items 1–21, 32, 33, 36, 37 and 45 measure Chrome's HTML-in-canvas capability: the
 library's default capture path uses `drawElementImage`; items 14–16 measure
-`texElementImage2D`, an alternative that Chrome 158 removed. Items 22–31 and 43 measure
+`texElementImage2D`, an alternative that Chrome 158 removed. Items 22–31, 43 and 48 measure
 snapDOM, the optional second engine. Items 34, 40, 41, 42 and 44 measure both engines. Recheck
 the relevant measurements when changing browser versions or the mechanism that
 depends on them.
@@ -25,7 +25,7 @@ topic's file with the next free number, and add it to the list.
 - [HTML-in-canvas capture](platform/capture.md): items 1–12, 17, 32, 37, 40–42, 44 and 45, and the baseline conditions of items 1–12.
 - [`texElementImage2D`](platform/texture-upload.md): items 14–16.
 - [Hit-testing and geometry of canvas children](platform/hit-testing.md): items 18–21, 33 and 36.
-- [snapDOM](platform/snapdom.md): items 22–28, 34 and 43.
+- [snapDOM](platform/snapdom.md): items 22–28, 34, 43 and 48.
 - [Safari and WebKit](platform/webkit.md): items 29–31.
 - [Chrome faults](platform/chrome-faults.md): items 13, 35, 38, 39, 46 and 47.
 
@@ -78,3 +78,4 @@ topic's file with the next free number, and add it to the list.
 - [45](platform/capture.md#item-45). A `clip-path` on a parked native capture canvas can blank its capture
 - [46](platform/chrome-faults.md#item-46). Blink rounds each transformed element's layout offset on its own, before the transforms
 - [47](platform/chrome-faults.md#item-47). Chrome paints three pixels of the logo's 'm' serif in one of two states, on the page and in a capture
+- [48](platform/snapdom.md#item-48). Chrome rasterizes snapDOM's SVG, decoded as an image, one pixel away from the same markup painted inline

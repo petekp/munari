@@ -28,6 +28,17 @@ describe('judgeFault', () => {
     expect(verdict.notClean).toEqual(['a selection page-to-scene'])
   })
 
+  it('does not ask a shade fault to fail a handoff whose allowance accepts the shade', () => {
+    const allowed = (name: string, pixels: number, maxDelta: number): ReportRow => ({
+      ...row(name, [pixels]),
+      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, maxDelta, interior: pixels }, maxDelta, allowance: { step: 'selection', levels: 1, decision: 107 } }],
+    })
+    const clean = report(null, [allowed('a', 0, 0)])
+    expect(judgeFault({ ...definition, acts: 'interior', levels: 1 }, report('interior-shade', [allowed('a', 9, 1)]), clean)).toEqual({ reached: 1, missed: [], unrecorded: [], notClean: [] })
+    expect(judgeFault({ ...definition, acts: 'interior', levels: 2 }, report('flight-shade', [allowed('a', 9, 2)]), clean).missed).toEqual([])
+    expect(judgeFault({ ...definition, acts: 'interior', levels: 2 }, report('flight-shade', [allowed('a', 9, 1)]), clean).missed).toEqual(['a selection page-to-scene'])
+  })
+
   it('reports a step with no failing handoff under the fault', () => {
     const verdict = judgeFault(definition, report('selection-hold', [row('a', [0, 0])]), report(null, [row('a', [0, 0])]))
     expect(verdict.missed).toEqual(['a selection page-to-scene'])

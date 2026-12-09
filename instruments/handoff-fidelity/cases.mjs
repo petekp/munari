@@ -132,6 +132,7 @@ export function fixtureCases() {
     },
     exclude: [],
     include: ['#below'],
+    allowed: [],
     steps: layout.steps ?? fixtureSteps,
   })))
 }
@@ -151,7 +152,8 @@ export function fixtureCases() {
 // such as a crossing's own button turning enabled. `scaled` names images
 // that may draw one level off where they draw at a size other than their
 // natural size. `transformed` names content that may draw two levels off
-// where it draws rotated or scaled.
+// where it draws rotated or scaled. `allowed` names the residual difference a
+// decision accepts on one step's handoffs (allowance.ts).
 // `media` emulates CSS media features from before the page loads.
 
 const QUIET_FRAMES = 150
@@ -255,7 +257,7 @@ const labScenes = [
   // The site's home page. Its seam hands the form to the scene when it comes
   // within reach of the form's right edge, while the form is still flat.
   { scene: 'home', entry: 'gpu', inScene: true, exclude: ['.home-seam-handle'], ready: '.home-seam-handle', steps: [{ name: 'seam', startsInScene: true, prepare: (page) => focusInView(page, '.home-seam-handle'), toPage: sliding('.home-seam-handle', 'ArrowRight'), toScene: sliding('.home-seam-handle', 'ArrowLeft') }] },
-  { scene: 'gpu-studio', entry: 'gpu', inScene: true, motion: true, steps: [toggle('flight', '[data-testid=flight-toggle]', 'Lift card', 'Land card', { startsInScene: true })] },
+  { scene: 'gpu-studio', entry: 'gpu', inScene: true, motion: true, allowed: [{ step: 'flight', levels: 1, decision: 107 }], steps: [toggle('flight', '[data-testid=flight-toggle]', 'Lift card', 'Land card', { startsInScene: true })] },
   { scene: 'controls', entry: 'root', motion: true, ready: '.controls-mode button', steps: [toggle('toggle', '.controls-mode button', 'Show in 3D', 'Return to page')] },
   { scene: 'postcard', entry: 'root', motion: true, transformed: ['.postcard-stamp'], ready: '.postcard-btn', steps: [toggle('lift', '.postcard-btn', 'Lift the postcard', 'Return to page')] },
   { scene: 'logo', entry: 'root', query: { probe: 'still' }, exclude: ['[data-ground="ink"]'], transformed: ['.logo-letter'], ready: '[data-ground] button', steps: [{ name: 'renderer', control: { selector: '.logo-panel-row button', text: '^3D$' }, prepare: (page) => press(page, '[data-ground] button', '^Tweaks$'), toScene: pressing('.logo-panel-row button', '^3D$'), toPage: pressing('.logo-panel-row button', '^HTML$') }] },
@@ -263,7 +265,7 @@ const labScenes = [
   // rAF loop moves, on every frame, so no two page frames match while they
   // run: 14 of 16 handoffs failed, up to 3,197 px at DPR 2 (m2, 2026-12-07).
   // The scene stills both and keeps its minimize flight under reduced motion.
-  { scene: 'genie', entry: 'root', motion: true, media: [{ name: 'prefers-reduced-motion', value: 'reduce' }], ready: '.gen-lamp[data-role="minimize"]', steps: [{ name: 'minimize', control: { selector: '.gen-lamp[data-role="minimize"]' }, toScene: pressing('.gen-lamp[data-role="minimize"]'), toPage: pressing('.gen-tile[data-win][data-filled]') }] },
+  { scene: 'genie', entry: 'root', motion: true, allowed: [{ step: 'minimize', engine: 'snapdom', density: 2, direction: 'scene-to-page', pixels: 1, levels: 19, decision: 106 }], media: [{ name: 'prefers-reduced-motion', value: 'reduce' }], ready: '.gen-lamp[data-role="minimize"]', steps: [{ name: 'minimize', control: { selector: '.gen-lamp[data-role="minimize"]' }, toScene: pressing('.gen-lamp[data-role="minimize"]'), toPage: pressing('.gen-tile[data-win][data-filled]') }] },
   { scene: 'refraction', entry: 'gpu', motion: true, exclude: ['.refraction-scrub', 'button.refraction-cross', '.refraction-readout'], ready: 'button.refraction-cross', steps: [toggle('cross', 'button.refraction-cross', 'cross', 'return')] },
   // A card's 1280 by 720 photograph covers a 432 by 513 CSS px box, a scale of
   // 0.71 at DPR 1 and 1.43 at DPR 2. Chrome's page and capture resamplings of
@@ -298,6 +300,7 @@ export function sceneCases() {
     media: spec.media,
     scaled: spec.scaled,
     transformed: spec.transformed,
+    allowed: spec.allowed ?? [],
     steps: spec.steps,
   }))
 }

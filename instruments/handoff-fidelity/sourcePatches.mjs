@@ -51,6 +51,9 @@
 // postcard's lift on its stamp. logo-dodge stands beside it:
 // the pointer dodge chases a lean the crossing already scaled, so the letters
 // land still leaning, and the gate must fail every landing on them.
+// flight-shade bounds the one level allowed on gpu-studio's flight
+// (decisions.md #107): it moves the fully covered pixels two levels, and must
+// fail every flight handoff.
 // selection-edge stands beside the levels accepted on a selected line's
 // first and last device column (decisions.md #98): the /gpu lifting copy
 // draws its selection's line boxes one device pixel right of native, and the
@@ -92,6 +95,7 @@ export const faults = {
     steps: 'every',
     directions: ['page-to-scene', 'scene-to-page'],
     acts: 'ramp',
+    levels: 2,
     about: 'the scene copy draws its rounded corners two levels off',
   },
   'interior-shade': {
@@ -100,7 +104,17 @@ export const faults = {
     steps: 'every',
     directions: ['page-to-scene', 'scene-to-page'],
     acts: 'interior',
+    levels: 1,
     about: 'the scene copy draws its fully covered pixels one level off',
+  },
+  'flight-shade': {
+    entries: ['gpu'],
+    engines: ['native', 'snapdom'],
+    steps: ['flight'],
+    directions: ['page-to-scene', 'scene-to-page'],
+    acts: 'interior',
+    levels: 2,
+    about: 'the scene copy draws its fully covered pixels two levels off, past the one accepted on gpu-studio\'s flight',
   },
   'caret-shade': {
     entries: ['gpu', 'root'],
@@ -108,6 +122,7 @@ export const faults = {
     steps: ['focus'],
     directions: ['page-to-scene', 'scene-to-page'],
     acts: 'caret',
+    levels: 2,
     about: 'the scene copy draws its fully covered pixels two levels off, past the shade accepted after a focused field',
   },
   'image-shade': {
@@ -116,6 +131,7 @@ export const faults = {
     steps: ['cross'],
     directions: ['page-to-scene', 'scene-to-page'],
     acts: 'scaled',
+    levels: 2,
     about: 'the scene copy draws its fully covered pixels two levels off, past the shade accepted on a scaled image',
   },
   'motion-frame': {
@@ -139,6 +155,7 @@ export const faults = {
     steps: ['renderer', 'lift'],
     directions: ['page-to-scene', 'scene-to-page'],
     acts: 'transformed',
+    levels: 3,
     about: 'the scene copy draws its fully covered pixels three levels off, past the two accepted on rotated or scaled content',
   },
   'logo-dodge': {
@@ -159,7 +176,7 @@ export const faults = {
 }
 
 // The levels each shade fault takes off the scene's encoded color.
-const shadeOf = { 'corner-shade': 2, 'interior-shade': 1, 'caret-shade': 2, 'image-shade': 2, 'transformed-shade': 3 }
+const shadeOf = Object.fromEntries(Object.entries(faults).flatMap(([name, fault]) => (fault.levels ? [[name, fault.levels]] : [])))
 
 // WGSL that moves each channel of `masked`, a premultiplied color, a shade
 // fault's levels toward the middle of its range: darker at or above half its
