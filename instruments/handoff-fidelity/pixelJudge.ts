@@ -10,7 +10,7 @@
 // content painted after a focused field (#93) or on an image a case names
 // that draws at a size other than its natural size (#100), a delta up to edgeLevels
 // only on a selected line's first and last device column (#98), a delta up to
-// the levels `transformed` holds on rotated or scaled text a case names (#104),
+// the levels `transformed` holds on rotated or scaled content a case names (#104),
 // and a delta up to the levels `motion` holds on content a linear translation
 // moves (#101). Interior
 // pixels, the failing pixels on none of these, are counted directly, because
@@ -59,7 +59,7 @@ export interface FrameTally {
   readonly onEdge: number
   /** Failing pixels on a scaled image. */
   readonly onScaled: number
-  /** Failing pixels on rotated or scaled text. */
+  /** Failing pixels on rotated or scaled content. */
   readonly onTransformed: number
   /** Failing pixels on moving content. */
   readonly onMotion: number

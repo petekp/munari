@@ -57,7 +57,7 @@ import { planHandoffs } from './handoffPlan.ts'
 import { installHoldMarker } from './holdMarker.ts'
 import { installPageInk } from './pageInk.ts'
 import { platformRecorder } from './recorders.mjs'
-import { compareFrames, TRANSFORMED_TEXT_LEVELS } from './compareFrames.mjs'
+import { compareFrames, TRANSFORMED_LEVELS } from './compareFrames.mjs'
 import { cornerRampMask } from './cornerRamp.ts'
 import { SELECTION_EDGE_LEVELS, selectionEdgeMask } from './selectionEdge.ts'
 import { judgeFrame } from './pixelJudge.ts'
@@ -85,7 +85,7 @@ const EXCEPTIONS = [
   ['caretPixels', 'caretExcepted', 'afterField', 'px after the focused field', 1],
   ['edgePixels', 'edgeExcepted', 'onEdge', 'selection edge px', SELECTION_EDGE_LEVELS],
   ['scaledPixels', 'scaledExcepted', 'onScaled', 'scaled image px', 1],
-  ['transformedPixels', 'transformedExcepted', 'onTransformed', 'transformed text px', TRANSFORMED_TEXT_LEVELS],
+  ['transformedPixels', 'transformedExcepted', 'onTransformed', 'transformed px', TRANSFORMED_LEVELS],
   ['motionPixels', 'motionExcepted', 'onMotion', 'moving px'],
 ]
 const DENSITIES = [1, 2]

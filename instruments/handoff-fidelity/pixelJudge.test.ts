@@ -60,7 +60,7 @@ describe('judgeFrame', () => {
     expect([tally.scaledExcepted, tally.pixels, tally.onScaled, tally.interior, [...tally.failing]]).toEqual([1, 2, 1, 1, [0, 1, 1]])
   })
 
-  it('excepts two levels on rotated or scaled text and counts three levels there or one level off it', () => {
+  it('excepts two levels on rotated or scaled content and counts three levels there or one level off it', () => {
     const tally = judgeFrame(frame({
       base: rgba(INK, INK, INK),
       pixels: rgba(INK.map((channel) => channel - 2), INK.map((channel) => channel - 3), shade(INK)),

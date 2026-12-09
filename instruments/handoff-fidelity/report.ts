@@ -6,7 +6,7 @@ export interface ReportHandoff {
   /**
    * The frame with the most differing pixels. `onRamp` counts those on a corner ramp, `afterField` those on content
    * painted after a focused field, `onEdge` those on a selected line's edge column, `onScaled` those on a scaled
-   * image, `onTransformed` those on rotated or scaled text and `onMotion` those on content a linear translation moves,
+   * image, `onTransformed` those on rotated or scaled content and `onMotion` those on content a linear translation moves,
    * where the page has them;
    * `interior` counts those on none of these.
    */

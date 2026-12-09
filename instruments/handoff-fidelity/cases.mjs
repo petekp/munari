@@ -150,7 +150,7 @@ export function fixtureCases() {
 // names page controls over the Surface that a handoff changes on purpose,
 // such as a crossing's own button turning enabled. `scaled` names images
 // that may draw one level off where they draw at a size other than their
-// natural size. `transformed` names text that may draw two levels off
+// natural size. `transformed` names content that may draw two levels off
 // where it draws rotated or scaled.
 // `media` emulates CSS media features from before the page loads.
 
@@ -257,7 +257,7 @@ const labScenes = [
   { scene: 'home', entry: 'gpu', inScene: true, exclude: ['.home-seam-handle'], ready: '.home-seam-handle', steps: [{ name: 'seam', startsInScene: true, prepare: (page) => focusInView(page, '.home-seam-handle'), toPage: sliding('.home-seam-handle', 'ArrowRight'), toScene: sliding('.home-seam-handle', 'ArrowLeft') }] },
   { scene: 'gpu-studio', entry: 'gpu', inScene: true, motion: true, steps: [toggle('flight', '[data-testid=flight-toggle]', 'Lift card', 'Land card', { startsInScene: true })] },
   { scene: 'controls', entry: 'root', motion: true, ready: '.controls-mode button', steps: [toggle('toggle', '.controls-mode button', 'Show in 3D', 'Return to page')] },
-  { scene: 'postcard', entry: 'root', motion: true, ready: '.postcard-btn', steps: [toggle('lift', '.postcard-btn', 'Lift the postcard', 'Return to page')] },
+  { scene: 'postcard', entry: 'root', motion: true, transformed: ['.postcard-stamp'], ready: '.postcard-btn', steps: [toggle('lift', '.postcard-btn', 'Lift the postcard', 'Return to page')] },
   { scene: 'logo', entry: 'root', query: { probe: 'still' }, exclude: ['[data-ground="ink"]'], transformed: ['.logo-letter'], ready: '[data-ground] button', steps: [{ name: 'renderer', control: { selector: '.logo-panel-row button', text: '^3D$' }, prepare: (page) => press(page, '[data-ground] button', '^Tweaks$'), toScene: pressing('.logo-panel-row button', '^3D$'), toPage: pressing('.logo-panel-row button', '^HTML$') }] },
   // Genie's windows hold figures whose dashes a CSS animation moves and marks a
   // rAF loop moves, on every frame, so no two page frames match while they

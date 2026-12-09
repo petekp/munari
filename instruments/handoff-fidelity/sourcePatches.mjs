@@ -45,9 +45,10 @@
 // snapDOM does not honor `live` (`honorsSurfaceLive`), so its motion-live
 // content is held like the rest. Run it with HANDOFF_FIDELITY_ONLY on the
 // motion layouts.
-// text-shade bounds the two levels accepted on rotated or scaled text
-// (decisions.md #104): it moves the fully covered pixels three levels, and
-// must fail the logo's handoffs on its letters. logo-dodge stands beside it:
+// transformed-shade bounds the two levels accepted on rotated or scaled
+// content (decisions.md #104): it moves the fully covered pixels three
+// levels, and must fail the logo's handoffs on its letters and the
+// postcard's lift on its stamp. logo-dodge stands beside it:
 // the pointer dodge chases a lean the crossing already scaled, so the letters
 // land still leaning, and the gate must fail every landing on them.
 // selection-edge stands beside the levels accepted on a selected line's
@@ -132,13 +133,13 @@ export const faults = {
     directions: ['page-to-scene'],
     about: 'the lifting copy draws its selection line boxes one device pixel right of the native selection',
   },
-  'text-shade': {
+  'transformed-shade': {
     entries: ['root'],
     engines: ['native', 'snapdom'],
-    steps: ['renderer'],
+    steps: ['renderer', 'lift'],
     directions: ['page-to-scene', 'scene-to-page'],
     acts: 'transformed',
-    about: 'the scene copy draws its fully covered pixels three levels off, past the two accepted on rotated or scaled text',
+    about: 'the scene copy draws its fully covered pixels three levels off, past the two accepted on rotated or scaled content',
   },
   'logo-dodge': {
     entries: ['root'],
@@ -158,12 +159,15 @@ export const faults = {
 }
 
 // The levels each shade fault takes off the scene's encoded color.
-const shadeOf = { 'corner-shade': 2, 'interior-shade': 1, 'caret-shade': 2, 'image-shade': 2, 'text-shade': 3 }
+const shadeOf = { 'corner-shade': 2, 'interior-shade': 1, 'caret-shade': 2, 'image-shade': 2, 'transformed-shade': 3 }
 
 // WGSL that moves each channel of `masked`, a premultiplied color, a shade
 // fault's levels toward the middle of its range: darker at or above half its
 // alpha, lighter below. A darkened black corner would clamp to the same pixel.
 const shadedWgsl = (fault, masked) => `${masked} - vec4f((step(vec3f(${masked}.a * 0.5), ${masked}.rgb) * 2.0 - 1.0) * select(0.0, ${shadeOf[fault]}.0 / 255.0, ${fault === 'corner-shade' ? `${masked}.a > 0.0 && ${masked}.a < 1.0` : `${masked}.a >= 1.0`}), 0.0)`
+
+// The same move in TSL, on a node holding a premultiplied encoded color.
+const shadedTsl = (fault, color) => `vec4(${color}.rgb.sub(step(vec3(${color}.a.mul(0.5)), ${color}.rgb).mul(2).sub(1).mul(${fault === 'corner-shade' ? `${color}.a.greaterThan(0).and(${color}.a.lessThan(1))` : `${color}.a.greaterThanEqual(1)`}.select(float(${shadeOf[fault]} / 255), float(0)))), ${color}.a)`
 
 // applyCornerMask's body as `munari compile` emits it into every compiled
 // material (packages/cli/src/author.ts). The shade faults rewrite it where a
@@ -263,7 +267,23 @@ export const sourcePatches = [
       when: context => context.fault in shadeOf,
     }, {
       marker: 'const alpha = encoded.a;',
-      replacementFor: context => `encoded = vec4(encoded.rgb.sub(step(vec3(encoded.a.mul(0.5)), encoded.rgb).mul(2).sub(1).mul(${context.fault === 'corner-shade' ? 'encoded.a.greaterThan(0).and(encoded.a.lessThan(1))' : 'encoded.a.greaterThanEqual(1)'}.select(float(${shadeOf[context.fault]} / 255), float(0)))), encoded.a); const alpha = encoded.a;`,
+      replacementFor: context => `encoded = ${shadedTsl(context.fault, 'encoded')}; const alpha = encoded.a;`,
+      when: context => context.fault in shadeOf,
+    }],
+  },
+  {
+    // The postcard lands its capture through Three's own output rather than
+    // encodedOutput, so the shades rewrite its color node.
+    probe: 'handoff-fidelity',
+    file: 'apps/lab/src/scenes/postcard/PostcardMaterial.tsx',
+    served: true,
+    edits: [{
+      marker: 'import { frontFacing, output, vec4 } from "three/tsl";',
+      replacement: 'import { float, frontFacing, output, step, vec3, vec4 } from "three/tsl";',
+      when: context => context.fault in shadeOf,
+    }, {
+      marker: 'created.colorNode = decodeSurfaceColor(surface.map)',
+      replacementFor: context => `created.colorNode = decodeSurfaceColor(${shadedTsl(context.fault, 'surface.map')})`,
       when: context => context.fault in shadeOf,
     }],
   },

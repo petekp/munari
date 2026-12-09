@@ -44,7 +44,7 @@
 //
 // While a text field has focus, each change also records the boxes Chrome's
 // caret overlap layer can cover, and always the boxes of scaled images, of
-// rotated or scaled text that holds or sits in a holder, and of content a
+// rotated or scaled content that holds or sits in a holder, and of content a
 // linear translation moves, as a case names them (pageInk.ts, #93, #100, #101,
 // #104).
 //
@@ -97,7 +97,7 @@ export interface HoldMarkerOptions {
   readonly include: readonly string[]
   /** Selectors for images that may draw one level off where scaled (decisions.md #100). */
   readonly scaled?: readonly string[]
-  /** Selectors for text that may draw two levels off where rotated or scaled (decisions.md #104). */
+  /** Selectors for content that may draw two levels off where rotated or scaled (decisions.md #104). */
   readonly transformed?: readonly string[]
 }
 

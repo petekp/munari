@@ -4,7 +4,7 @@
 //
 // The law: pixelJudge.ts decides each pixel. This module builds what it
 // reads. The excluded rectangles come from the case; the ramp, the content
-// after a focused field, the scaled images, the rotated or scaled text, the
+// after a focused field, the scaled images, the rotated or scaled content, the
 // moving content and the
 // selection's edge columns from the page's measured geometry (cornerRamp.ts,
 // pageInk.ts, selectionEdge.ts), never from where the frames differ. With highlight, the
@@ -24,9 +24,9 @@ const ARC_REACH = 0.485
 // px off, which moves an edge pixel at most that many device px of 255 levels.
 const CLOCK_STEP_MS = 0.1
 
-// Text Chrome draws rotated or scaled lands up to two levels apart on the
+// Content Chrome draws rotated or scaled lands up to two levels apart on the
 // page and in a capture (decisions.md #104).
-export const TRANSFORMED_TEXT_LEVELS = 2
+export const TRANSFORMED_LEVELS = 2
 
 // rampMask, edgeMask and frameJudge are page handles to cornerRampMask,
 // selectionEdgeMask and judgeFrame, so the page runs the same code their tests check.
@@ -148,5 +148,5 @@ export async function compareFrames(page, reference, compared, region, excluded,
     if (transformedPixels > 0) comparison.transformedPixels = transformedPixels
     if (motionPixels > 0) Object.assign(comparison, { motionPixels, motionLevels: motion.reduce((most, levels) => Math.max(most, levels), 0) })
     return comparison
-  }, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, ARC_REACH, afterCaret, selectedBoxes, edgeMask, SELECTION_EDGE_LEVELS, scaledBoxes, transformedBoxes, TRANSFORMED_TEXT_LEVELS, movingBoxes, CLOCK_STEP_MS)
+  }, reference, compared, region, excluded, highlight, rounded, rampMask, frameJudge, ARC_REACH, afterCaret, selectedBoxes, edgeMask, SELECTION_EDGE_LEVELS, scaledBoxes, transformedBoxes, TRANSFORMED_LEVELS, movingBoxes, CLOCK_STEP_MS)
 }

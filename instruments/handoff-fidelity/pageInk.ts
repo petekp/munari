@@ -24,11 +24,12 @@
 // stacking context, which the canvas and the line below the Surface are not in.
 //
 // Chrome resamples an image drawn at a size other than its natural size, and
-// rasterizes rotated or scaled text, once on the page and again in a capture,
-// and the results differ on some pixels: images by one level, text by two.
-// gate:handoff-fidelity accepts that on the images (decisions.md #100) and the
-// text (#104) a case names. An image counts only where object-fit is cover or
-// fill and its scale in device pixels is not 1; text only where it or an
+// rasterizes rotated or scaled content, once on the page and again in a
+// capture, and the results differ on some pixels: images by one level, the
+// rest by two. gate:handoff-fidelity accepts that on the images (decisions.md
+// #100) and the content (#104) a case names. An image counts only where
+// object-fit is cover or fill and its scale in device pixels is not 1; other
+// content only where it or an
 // ancestor rotates or scales. A bounding box is too wide for rotated content.
 //
 // Every rounded edge CSS paints inside an element is measured here for the
