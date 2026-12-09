@@ -25,6 +25,7 @@ import { insertRetained } from '../primitives/retainedMove'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import type { SurfaceLiveFallback } from '../primitives/surface/surfaceSupport'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
+import type { SurfaceSegmentAxis } from './surfacePlane'
 import type { SurfaceShadowOptions } from './surfaceShadow'
 import type { SurfaceStatus, SurfaceStatusCode } from './surfaceStatus'
 import {
@@ -184,8 +185,14 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
    * fills each triangle between its three corners in a straight line, so a
    * bend that is not affine across a cell is drawn off by up to its
    * curvature times the cell's size. Size them to the bend.
+   *
+   * Each axis is a count of equal cells, or the cuts between cells as
+   * fractions of the box side, strictly rising between 0 and 1, measured
+   * from the left and top edges as content px are (`uv.y` runs the other
+   * way). A count n builds the same mesh as its cuts k/n. Cuts put short
+   * cells only where a bend is tight. Defaults to `[1, 1]`.
    */
-  readonly segments?: readonly [number, number]
+  readonly segments?: readonly [columns: SurfaceSegmentAxis, rows: SurfaceSegmentAxis]
   readonly pixelSnap?: boolean
   readonly bleed?: number | readonly [number, number]
   readonly shadow?: boolean | SurfaceShadowOptions

@@ -5,7 +5,7 @@
 // vertex, writes the positions back (deformSurfaceGeometry), and, where it
 // shades the bend, recomputes normals, on every frame the shape moves. The
 // mesh's vertex count sets that cost. This probe loads each scene's own law
-// and mesh sizing through Vite, deforms a three.js plane of that size at a
+// and mesh sizing through Vite, deforms a plane laid out as the /gpu Surface lays it out at a
 // mid-flight pose, and reports the median ms per deform over REPEATS runs.
 // It asserts nothing: it is the measurement a mesh-density change states,
 // run on the old and new segment counts in turn.
@@ -23,9 +23,10 @@ const REPEATS = Number(process.env.REPEATS ?? 400)
 
 const vite = await createServer({ root, server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 const load = (p) => vite.ssrLoadModule(p)
-const [THREE, deform, genie, studioGenie, tear, page, peel, paper, notes] = await Promise.all([
+const [THREE, deform, plane, genie, studioGenie, tear, page, peel, paper, notes] = await Promise.all([
   load('three'),
   load('/packages/react/src/primitives/surface/surfaceDeform.ts'),
+  load('/packages/react/src/gpu/surfacePlane.ts'),
   load('/apps/lab/src/scenes/genie/genieLaw.ts'),
   load('/apps/lab/src/scenes/gpu-studio/gpuStudioGenie.tsx'),
   load('/apps/lab/src/scenes/tear-planner/tearPlannerFoldLaw.ts'),
@@ -78,8 +79,20 @@ const CASES = [
   },
 ]
 
+// The /gpu Surface's own vertex layout, for counts and cuts alike.
+function surfacePlane(size, segments) {
+  const columns = plane.segmentCuts(segments[0], 'columns')
+  const rows = plane.segmentCuts(segments[1], 'rows')
+  const arrays = plane.buildPlaneArrays(size[0], size[1], plane.planeTicks(columns, size[0], 0), plane.planeTicks(rows, size[1], 0))
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(arrays.positions, 3))
+  geometry.setAttribute('uv', new THREE.BufferAttribute(arrays.uvs, 2))
+  geometry.setIndex(new THREE.BufferAttribute(arrays.indices, 1))
+  return { geometry, cells: [columns.length + 1, rows.length + 1] }
+}
+
 const results = CASES.map(({ scene, size, segments, place, normals = false }) => {
-  const geometry = new THREE.PlaneGeometry(size[0], size[1], segments[0], segments[1])
+  const { geometry, cells } = surfacePlane(size, segments)
   const once = () => {
     deform.deformSurfaceGeometry(geometry, size, place)
     if (normals) geometry.computeVertexNormals()
@@ -94,7 +107,7 @@ const results = CASES.map(({ scene, size, segments, place, normals = false }) =>
   times.sort((a, b) => a - b)
   return {
     scene,
-    segments,
+    cells,
     vertices: geometry.getAttribute('position').count,
     medianMs: Number(times[Math.floor(times.length / 2)].toFixed(3)),
     p95Ms: Number(times[Math.floor(times.length * 0.95)].toFixed(3)),

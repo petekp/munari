@@ -21,7 +21,7 @@
 // right, +y down, z toward the viewer.
 
 import type { DeformedPoint } from '@petepetrash/munari/gpu'
-import { cylinderMeshSegments } from '../../lib/meshGap'
+import { MESH_TOLERANCE_PX } from '../../lib/meshGap'
 
 /** Centre-to-centre pitch of the perforation holes, in page px (1.5 mm at 4 px/mm). */
 export const HOLE_PITCH_PX = 6
@@ -104,17 +104,42 @@ export function solveFold(
   return { fold: { nx, ny, s0, r }, tension: Math.max(0, s0 - free), tearFront: front }
 }
 
-/**
- * The tightest roll a sheet's mesh carries within the mesh tolerance
- * (lib/meshGap.ts). solveFold rolls tighter only for the first ~35 px of a
- * pull, where the roll is under a fifth of the sheet's width; a uniform mesh
- * fine enough for the 3.5 px roll of a 2 px pull would need 68k vertices.
- */
-export const TEAR_MESH_MIN_RADIUS_PX = 60
+// ── the sheet's mesh ──────────────────────────────────────────────────
+//
+// A roll of radius r is drawn within MESH_TOLERANCE_PX by cells of side
+// 2·√(r·tolerance) (cylinderMeshSegments). The tightest roll, 3.5 px, comes
+// from the smallest pull, 2 px, at a quarter-turn wrap. A roll is at most π·r
+// wide and starts at the held corner, so a point u px in from the right or
+// bottom edge rolls no tighter than u/π, and its cell can grow with √u.
+// A uniform mesh fine enough for the 3.5 px roll would need about 275k
+// vertices; the graded one has 14k.
+//
+// That bound holds for the bottom-right corner. A grab elsewhere in the grip
+// rolls a crease that runs across the sheet, which no row and column layout
+// follows: on 2026-12-09 grabs up to 84 px in missed by 0.54 px at a 2 px
+// pull and came within the tolerance from about a 20 px pull.
 
-/** Segment counts for a `width` × `height` sheet's mesh. */
-export function tearSheetMeshSegments(width: number, height: number): [number, number] {
-  return cylinderMeshSegments([width, height], TEAR_MESH_MIN_RADIUS_PX)
+/** The roll of a 2 px pull: r = pull / (wrap − sin wrap) at wrap = π/2. */
+const SMALLEST_ROLL_PX = 2 / (Math.PI / 2 - 1)
+
+/** Cells a tenth under the bound leave room for the crease's own kinks; at 1.0 the corner measured 0.138 px. */
+const MESH_MARGIN = 0.9
+
+/** Cuts along one side, as fractions from the left or top, dense toward the far (held) edge. */
+function heldEdgeCuts(side: number): number[] {
+  const fromHeld: number[] = []
+  let u = 0
+  for (;;) {
+    u += MESH_MARGIN * 2 * Math.sqrt(MESH_TOLERANCE_PX * Math.max(SMALLEST_ROLL_PX, u / Math.PI))
+    if (u >= side) break
+    fromHeld.push(u)
+  }
+  return fromHeld.map((d) => (side - d) / side).reverse()
+}
+
+/** Mesh cuts `[columns, rows]` for a `width` × `height` sheet held at its bottom-right corner. */
+export function tearSheetMeshSegments(width: number, height: number): [number[], number[]] {
+  return [heldEdgeCuts(width), heldEdgeCuts(height)]
 }
 
 /** Where material point (x, y) of the sheet sits under `fold`. */

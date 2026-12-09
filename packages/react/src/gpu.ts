@@ -19,6 +19,7 @@ export type { SurfaceStatus, SurfaceStatusCode, SurfaceStatusReason } from './gp
 export { formatSurfaceStatusReason } from './gpu/surfaceStatusMessages'
 export { createPageTarget, usePageTarget, type PageTarget } from './primitives/pageTarget'
 export type { SurfaceShadowOptions } from './gpu/surfaceShadow'
+export type { SurfaceSegmentAxis } from './gpu/surfacePlane'
 export { SurfaceCanvas, type SurfaceCanvasProps } from './gpu/SurfaceCanvas'
 export { createManifestDriver, unlitSurfaceManifest, type ManifestAttribute, type ManifestDriver, type ManifestMaterial, type ManifestStaticTexture, type ManifestStaticTextureData, type ManifestUniformSpec, type MaterialManifest } from './gpu/manifest'
 export {

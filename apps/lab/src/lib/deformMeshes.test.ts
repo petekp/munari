@@ -10,10 +10,11 @@ import { GENIE_KNOB_GROUPS, genieTuning } from '../scenes/genie/genieTuning'
 import { SEAM_CURL, SEAM_MESH_SEGMENTS, curlPlace } from '../scenes/home/homeSeamCurlLaw'
 import { PAPER_COLUMNS, PAPER_HEIGHT, PAPER_ROWS, PAPER_WIDTH, paperPoint } from '../scenes/light/lightPaperLaw'
 import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, onBody, wrappedPoint } from '../scenes/review-notes/reviewNotesLaw'
-import { TEAR_MESH_MIN_RADIUS_PX, foldPoint, solveFold, tearSheetMeshSegments } from '../scenes/tear-planner/tearPlannerFoldLaw'
+import { foldPoint, solveFold, tearSheetMeshSegments } from '../scenes/tear-planner/tearPlannerFoldLaw'
 import { SHEET_HEIGHT, SHEET_WIDTH } from '../scenes/tear-planner/TearPlannerPage'
 import { GENIE_WINDOW_MESH, GENIE_WINDOW_SIZE } from '../scenes/gpu-studio/gpuStudioGenie'
 import * as THREE from 'three'
+import type { SurfaceSegmentAxis } from '@petepetrash/munari/gpu'
 
 const SRC = join(import.meta.dirname, '..')
 
@@ -55,7 +56,7 @@ function sourceFiles(dir: string): string[] {
   })
 }
 
-function worstGap(size: readonly [number, number], segments: readonly [number, number], poses: readonly MeshPlace[]): number {
+function worstGap(size: readonly [number, number], segments: readonly [SurfaceSegmentAxis, SurfaceSegmentAxis], poses: readonly MeshPlace[]): number {
   return Math.max(...poses.map((place) => largestMeshGap(size, segments, place)))
 }
 
@@ -127,18 +128,23 @@ describe('each scene law stays within the mesh tolerance at its mesh', () => {
     expect(worst).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
   }, 120_000)
 
-  it('tear planner, for every pull whose roll is at least TEAR_MESH_MIN_RADIUS_PX', () => {
+  it('tear planner, its corner pulled up and away from a 2 px pull until it tears off', () => {
     const sheet = { width: SHEET_WIDTH, height: SHEET_HEIGHT }
     const grab = [SHEET_WIDTH - 2, SHEET_HEIGHT - 2] as const
     const poses: MeshPlace[] = []
-    for (const degrees of [100, 120, 135, 150, 170]) for (const pull of [20, 40, 80, 160, 300, 500, 700]) {
-      const angle = (degrees * Math.PI) / 180
-      const { fold } = solveFold(grab[0], grab[1], grab[0] + Math.cos(angle) * pull, grab[1] - Math.sin(angle) * pull, SHEET_WIDTH, sheet, true)
-      if (fold && fold.r >= TEAR_MESH_MIN_RADIUS_PX) poses.push((x, y) => foldPoint(x, y, fold))
+    for (let degrees = 100; degrees <= 170; degrees += 10) {
+      let tearFront = SHEET_WIDTH
+      for (let pull = 2; pull <= 700; pull *= 1.4) {
+        const angle = (degrees * Math.PI) / 180
+        const step = solveFold(grab[0], grab[1], grab[0] + Math.cos(angle) * pull, grab[1] - Math.sin(angle) * pull, tearFront, sheet, true)
+        tearFront = step.tearFront
+        const { fold } = step
+        if (fold) poses.push((x, y) => foldPoint(x, y, fold))
+      }
     }
-    expect(poses.length).toBeGreaterThan(20)
+    expect(poses.length).toBeGreaterThan(100)
     expect(worstGap([SHEET_WIDTH, SHEET_HEIGHT], tearSheetMeshSegments(SHEET_WIDTH, SHEET_HEIGHT), poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
-  })
+  }, 120_000)
 
   it('frontier peel, at the card sizes the stage allows', () => {
     let worst = 0

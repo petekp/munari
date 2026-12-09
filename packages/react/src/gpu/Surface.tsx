@@ -22,10 +22,22 @@ import {
 import { useFinishModule, useSceneShadow } from './surfaceModuleLoaders'
 import { useSurfaceTextureHandle } from './surfaceTextureHandle'
 import { createSurfaceRuntime, type SurfaceRenderInputs, type SurfaceRenderProps } from './surfaceRuntime'
+import type { SurfaceSegmentAxis } from './surfacePlane'
 
 export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfacePresentation, SurfaceProps, SurfaceRefreshMode, SurfaceTexture } from './surfaceDom'
 
 let surfaceSeq = 0
+
+type SurfaceSegments = readonly [SurfaceSegmentAxis, SurfaceSegmentAxis]
+
+/** The `segments` prop, kept while its value holds, so a new array literal reuses the plane. */
+function useSegmentsByValue(segments: SurfaceSegments): SurfaceSegments {
+  const key = `${String(segments[0])}|${String(segments[1])}`
+  const [held, setHeld] = useState({ key, segments })
+  if (held.key === key) return held.segments
+  setHeld({ key, segments })
+  return segments
+}
 
 export function Surface<TUniforms = Record<string, never>>({
   canvasId = '', inScene = true, exclusive = true, target, size, resolution = 'auto', refresh = 'auto', liveFallback = 'freeze',
@@ -47,6 +59,7 @@ export function Surface<TUniforms = Record<string, never>>({
   const finishMod = finishUnavailable ? null : finishModule
   const [shadow, shadowMod] = useSceneShadow(shadowProp, drawInScene)
   const [bleedX, bleedY] = resolveBleed(bleed)
+  const heldSegments = useSegmentsByValue(segments)
   const renderOrder = resolveRenderOrder(renderOrderProp)
   const [measured, setMeasured] = useState<readonly [number, number]>(() => size ?? [320, 180])
   const effectiveSize: readonly [number, number] = size ?? measured
@@ -59,7 +72,7 @@ export function Surface<TUniforms = Record<string, never>>({
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
     shadow, shadowMod, resolution, pageEl, dockEl, liveRoot, materialFactory, materialProp,
-    effectiveLive, segments, member, drawInScene, renderOrder, lendsTexture: Boolean(textureRef),
+    effectiveLive, segments: heldSegments, member, drawInScene, renderOrder, lendsTexture: Boolean(textureRef),
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
   const [surface] = useState(() => createSurfaceRuntime(`gpu-surface-${surfaceSeq++}`, inputs))
@@ -142,13 +155,12 @@ export function Surface<TUniforms = Record<string, never>>({
   }, [surface, host, shadow, shadowMod])
 
   const [sizeW, sizeH] = effectiveSize
-  const [segX, segY] = segments
   const devicePixelRatio = useSurfaceDevicePixelRatio()
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
     if (!engine) return
     engine.updateSurfaceGeometry(surface)
-  }, [surface, host, sizeW, sizeH, segX, segY, bleedX, bleedY])
+  }, [surface, host, sizeW, sizeH, heldSegments, bleedX, bleedY])
 
   useIsoEffect(() => {
     const src = surface.source

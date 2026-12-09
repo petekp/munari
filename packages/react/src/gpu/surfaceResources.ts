@@ -8,18 +8,21 @@ import type { MaterialManifest } from './manifest'
 import type { GpuSurfaceShadowHandle } from './surfaceShadow'
 import type { ShadowApart } from './surfaceShadowApart'
 import type { SurfacePad } from './surfacePadDraw'
-import type { GpuGeometry, GpuMaterialFactory, GpuSurfaceTexture } from './webgpu'
+import type { DeformedPoint, GpuGeometry, GpuMaterialFactory, GpuSurfaceTexture } from './webgpu'
 import type { SurfaceMaterialPresentation, SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { VideoPreparation } from './surfaceVideoSnapshot'
+import type { SurfaceSegmentAxis } from './surfacePlane'
 
 export type PlaneGeometryParameters = readonly [
-  width: number, height: number, segmentsX: number, segmentsY: number, apronX: number, apronY: number,
+  width: number, height: number, columns: SurfaceSegmentAxis, rows: SurfaceSegmentAxis, apronX: number, apronY: number,
 ]
 
 export interface SurfaceGpuState<TUniforms> {
   tex: GpuSurfaceTexture | null
   geo: GpuGeometry | null
   geometryParameters: PlaneGeometryParameters | null
+  /** The last `deform` placement, placed again on a rebuilt plane so it does not draw flat. */
+  deformedBy: ((x: number, y: number, index: number) => DeformedPoint) | null
   materialSlot: SurfaceMaterialSlot | null
   uploadedMaterial: SurfaceMaterialPresentation | null
   bodyCapture: { read: number; nativeFrame?: 'scheduled' | 'ready' } | null
@@ -52,6 +55,7 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     tex: null,
     geo: null,
     geometryParameters: null,
+    deformedBy: null,
     materialSlot: null,
     uploadedMaterial: null,
     bodyCapture: null,

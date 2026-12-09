@@ -19,6 +19,7 @@ import {
 } from '../primitives/surface/surfaceLight'
 import { computeAabb, type Aabb } from './math'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
+import { buildPlaneArrays, planeTicks, segmentCuts, type SurfaceSegmentAxis } from './surfacePlane'
 
 export const GPU_BUFFER_USAGE = {
   INDEX: 0x0010,
@@ -261,70 +262,18 @@ export interface GpuGeometry {
 // that places every vertex back at rest (under 3e-4 px on a 4000 px Surface).
 const FLAT_TOLERANCE_PX = 1e-3
 
-function buildPlaneArrays(
-  width: number,
-  height: number,
-  segX: number,
-  segY: number,
-  bleedX = 0,
-  bleedY = 0,
-) {
-  const cols = segX + 1
-  const rows = segY + 1
-  const vertexCount = cols * rows
-  const positions = new Float32Array(vertexCount * 3)
-  const uvs = new Float32Array(vertexCount * 2)
-  const indices = new Uint32Array(segX * segY * 6)
-  const totalW = width + 2 * bleedX
-  const totalH = height + 2 * bleedY
-  const safeW = Math.max(1, width)
-  const safeH = Math.max(1, height)
-
-  for (let iy = 0; iy < rows; iy++) {
-    const tY = iy / segY
-    const v = 1 - (tY * totalH - bleedY) / safeH
-    const y = (0.5 - tY) * totalH
-    for (let ix = 0; ix < cols; ix++) {
-      const tX = ix / segX
-      const u = (tX * totalW - bleedX) / safeW
-      const x = (tX - 0.5) * totalW
-      const vi = iy * cols + ix
-      positions[vi * 3] = x
-      positions[vi * 3 + 1] = y
-      positions[vi * 3 + 2] = 0
-      uvs[vi * 2] = u
-      uvs[vi * 2 + 1] = v
-    }
-  }
-
-  let k = 0
-  for (let iy = 0; iy < segY; iy++) {
-    for (let ix = 0; ix < segX; ix++) {
-      const a = iy * cols + ix
-      const b = a + 1
-      const c = a + cols
-      const d = c + 1
-      indices[k++] = a
-      indices[k++] = c
-      indices[k++] = b
-      indices[k++] = b
-      indices[k++] = c
-      indices[k++] = d
-    }
-  }
-  return { positions, uvs, indices, vertexCount }
-}
-
 export function createPlaneGeometry(
   device: GPUDevice,
   width: number,
   height: number,
-  segX = 1,
-  segY = 1,
-  bleedX = 0,
-  bleedY = 0,
+  columns: SurfaceSegmentAxis = 1,
+  rows: SurfaceSegmentAxis = 1,
+  apronX = 0,
+  apronY = 0,
 ): GpuGeometry {
-  const { positions, uvs, indices, vertexCount } = buildPlaneArrays(width, height, segX, segY, bleedX, bleedY)
+  const xs = planeTicks(segmentCuts(columns, 'columns'), width, apronX)
+  const ys = planeTicks(segmentCuts(rows, 'rows'), height, apronY)
+  const { positions, uvs, indices, vertexCount } = buildPlaneArrays(width, height, xs, ys)
   const posBuffer = device.createBuffer({
     size: Math.max(4, positions.byteLength),
     usage: GPU_BUFFER_USAGE.VERTEX | GPU_BUFFER_USAGE.COPY_DST,

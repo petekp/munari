@@ -19,6 +19,8 @@
 // bound every cylinder roll shares. deformMeshes.test.ts holds every scene
 // that deforms a mesh to the tolerance.
 
+import type { SurfaceSegmentAxis } from '@petepetrash/munari/gpu'
+
 /** A placed point, in the same px as the content. `z` defaults to 0. */
 export interface MeshPoint {
   readonly x: number
@@ -86,6 +88,12 @@ export function largestTriangleGap(
   return largest
 }
 
+/** One axis's vertex offsets in px: a count of equal cells or the cuts between cells, as Surface's `segments` takes them. */
+function axisTicks(axis: SurfaceSegmentAxis, side: number): number[] {
+  const cuts = Array.isArray(axis) ? axis : Array.from({ length: Number(axis) - 1 }, (_, i) => (i + 1) / Number(axis))
+  return [0, ...cuts.map((cut) => cut * side), side]
+}
+
 /**
  * The gap of a `size` plane cut into `segments` columns and rows. Each
  * cell is measured split along both diagonals, so the result holds for
@@ -93,15 +101,15 @@ export function largestTriangleGap(
  */
 export function largestMeshGap(
   size: readonly [number, number],
-  segments: readonly [number, number],
+  segments: readonly [SurfaceSegmentAxis, SurfaceSegmentAxis],
   place: MeshPlace,
 ): number {
-  const [w, h] = size
-  const [columns, rows] = segments
+  const xs = axisTicks(segments[0], size[0])
+  const ys = axisTicks(segments[1], size[1])
+  const columns = xs.length - 1
+  const rows = ys.length - 1
   const corners: number[] = []
-  for (let row = 0; row <= rows; row++) {
-    for (let column = 0; column <= columns; column++) corners.push((column * w) / columns, (row * h) / rows)
-  }
+  for (const y of ys) for (const x of xs) corners.push(x, y)
   const triangles: number[] = []
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {

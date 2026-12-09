@@ -265,6 +265,8 @@ export function updateSurfaceGeometry<TUniforms>(surface: SurfaceRuntime<TUnifor
   if (state.geometryParameters?.every((value, i) => value === next[i])) return
   state.geo = engine.createPlaneGeometry(renderer.device, ...next)
   state.geometryParameters = next
+  if (state.deformedBy) engine.deformGpuGeometry(state.geo, surface.props.size, state.deformedBy)
+  state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
   previous.dispose()
   host.invalidate()
 }
