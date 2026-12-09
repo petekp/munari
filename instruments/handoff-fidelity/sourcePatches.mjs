@@ -45,6 +45,11 @@
 // snapDOM does not honor `live` (`honorsSurfaceLive`), so its motion-live
 // content is held like the rest. Run it with HANDOFF_FIDELITY_ONLY on the
 // motion layouts.
+// motion-upload stands beside it on `/gpu` (decisions.md #66): the tick
+// uploads before its crossing step, so the landing frame can upload a paint
+// the scene never draws. The fault dates the landing by that upload, and the
+// gate must fail the landing. Only native `live` content rewinds, so run it
+// with HANDOFF_FIDELITY_ONLY on `^fixture/gpu/motion-live native `.
 // transformed-shade bounds the two levels accepted on rotated or scaled
 // content (decisions.md #104): it moves the fully covered pixels three
 // levels, and must fail the logo's handoffs on its letters and the
@@ -142,6 +147,14 @@ export const faults = {
     acts: 'motion',
     about: 'moving content lands one 60 Hz frame behind the capture the scene last showed',
   },
+  'motion-upload': {
+    entries: ['gpu'],
+    engines: ['native'],
+    steps: 'every',
+    directions: ['scene-to-page'],
+    acts: 'motion',
+    about: 'a /gpu landing dates live content by the newest upload, which the scene may never draw',
+  },
   'selection-edge': {
     entries: ['gpu'],
     engines: ['native'],
@@ -216,6 +229,16 @@ export const sourcePatches = [
       marker: 'if (animation.playState === "paused") animation.play();',
       replacement: 'if (animation.playState === "paused") { const at = Number(animation.currentTime); if (Number.isFinite(at)) animation.currentTime = at - 1000 / 60; animation.play(); }',
       when: context => context.fault === 'motion-frame',
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/gpu/surfaceTick.ts',
+    served: true,
+    edits: [{
+      marker: 'const nextCrossing = stepCrossingAtFrameStart(',
+      replacement: 'if (surface.gpu.shownReadAt !== null) surface.gpu.shownReadAt = tex.uploadedReadAt(); const nextCrossing = stepCrossingAtFrameStart(',
+      when: context => context.fault === 'motion-upload',
     }],
   },
   {

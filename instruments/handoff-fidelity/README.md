@@ -164,7 +164,9 @@ pointer drag, are not covered.
   landing on its letters. `motion-frame` (moving content landing one 60 Hz frame behind:
   `live` content rewound a frame too far, held content resumed a frame
   back; both engines, scene to page) must fail the `motion` and
-  `motion-live` landings on the moving bar. The shades enter where a root-binding material lands its
+  `motion-live` landings on the moving bar. `motion-upload` (a /gpu landing
+  dated by an upload the scene never drew; html-in-canvas, scene to page)
+  must fail the /gpu `motion-live` landing. The shades enter where a root-binding material lands its
   color (`encodedOutput`), so they reach the gallery's own material. The
   postcard's material lands through Three's own output, so they are patched
   into it too.
