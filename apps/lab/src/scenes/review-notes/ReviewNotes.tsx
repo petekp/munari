@@ -19,9 +19,9 @@ import { createSurface, Surface, SurfaceCanvas, useSurfaceStatus, useCaptureSupp
 import { readSurfaceFrameState } from '@petepetrash/munari/advanced'
 import { DemoHost } from '../../components/DemoHost'
 import { BodyFinder, Teapot, StudioLights } from './ReviewNotesTeapot'
-import { NOTE_H, NOTE_W, ReviewNoteMesh } from './ReviewNotesNoteMesh'
+import { ReviewNoteMesh } from './ReviewNotesNoteMesh'
 import { createBoard, enterPhase, noteMotion, type Board } from './reviewNotesBoard'
-import { bodyAt, clampAnchor, type BodyAnchor, onBody } from './reviewNotesLaw'
+import { NOTE_H, NOTE_W, bodyAt, clampAnchor, type BodyAnchor, onBody } from './reviewNotesLaw'
 import './reviewNotes.css'
 
 const FOV = 30

@@ -1,0 +1,103 @@
+// deform-mesh-cost probe — what each CPU-deformed scene mesh costs the main
+// thread per deform, at the segment counts the scene declares.
+//
+// A scene that bends its Surface mesh on the CPU runs its law at every
+// vertex, writes the positions back (deformSurfaceGeometry), and, where it
+// shades the bend, recomputes normals, on every frame the shape moves. The
+// mesh's vertex count sets that cost. This probe loads each scene's own law
+// and mesh sizing through Vite, deforms a three.js plane of that size at a
+// mid-flight pose, and reports the median ms per deform over REPEATS runs.
+// It asserts nothing: it is the measurement a mesh-density change states,
+// run on the old and new segment counts in turn.
+//
+// Limits: Node's V8, not a browser tab, so no GC pressure from the page and
+// no GPU upload; the browser cost of uploading the positions is on top.
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { performance } from 'node:perf_hooks'
+import { createServer } from 'vite'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const root = path.join(here, '..', '..')
+const REPEATS = Number(process.env.REPEATS ?? 400)
+
+const vite = await createServer({ root, server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
+const load = (p) => vite.ssrLoadModule(p)
+const [THREE, deform, genie, studioGenie, tear, page, peel, paper, notes] = await Promise.all([
+  load('three'),
+  load('/packages/react/src/primitives/surface/surfaceDeform.ts'),
+  load('/apps/lab/src/scenes/genie/genieLaw.ts'),
+  load('/apps/lab/src/scenes/gpu-studio/gpuStudioGenie.tsx'),
+  load('/apps/lab/src/scenes/tear-planner/tearPlannerFoldLaw.ts'),
+  load('/apps/lab/src/scenes/tear-planner/TearPlannerPage.tsx'),
+  load('/apps/lab/src/scenes/frontier-prototype/frontierPeelLaw.ts'),
+  load('/apps/lab/src/scenes/light/lightPaperLaw.ts'),
+  load('/apps/lab/src/scenes/review-notes/reviewNotesLaw.ts'),
+])
+await vite.close()
+
+const genieFlight = (w, h, dockX, dockY, slotHalf, loopRadius) => {
+  const params = { ...genie.GENIE_DEFAULTS, w, h, dockX, dockY, slotHalf, loopRadius }
+  return { size: [w, h], segments: genie.genieMeshSegments(w, h, loopRadius), place: (x, y) => genie.genieWarp(x / w, y / h, 0.4, params) }
+}
+const sheet = { width: page.SHEET_WIDTH, height: page.SHEET_HEIGHT }
+const { fold } = tear.solveFold(sheet.width - 2, sheet.height - 2, sheet.width - 120, sheet.height - 160, sheet.width, sheet, true)
+const peelCard = [360, 420]
+const out = new THREE.Vector3()
+const CASES = [
+  { scene: 'genie, scheda window with loop', ...genieFlight(465, 345, -99, -424, 5, 52) },
+  { scene: 'genie, quadrato window', ...genieFlight(241, 261, 205, -470, 5, 0) },
+  {
+    scene: 'gpu-studio genie',
+    size: studioGenie.GENIE_WINDOW_SIZE,
+    segments: studioGenie.GENIE_WINDOW_MESH,
+    place: (x, y) => genie.genieWarp(x / 340, y / 220, 0.4, { ...genie.GENIE_DEFAULTS, w: 340, h: 220, dockX: 112, dockY: -230, slotHalf: 34 }),
+  },
+  { scene: 'tear planner', size: [sheet.width, sheet.height], segments: tear.tearSheetMeshSegments(sheet.width, sheet.height), place: (x, y) => tear.foldPoint(x, y, fold) },
+  {
+    scene: 'frontier peel',
+    size: peelCard,
+    segments: peel.peelMeshSegments(...peelCard),
+    place: (x, y) => peel.evaluatePeelPoint(x, y, { width: peelCard[0], height: peelCard[1], amount: 0.54, angleRad: 0.46, radiusPx: peel.peelRadiusPx(peelCard[0]) }),
+  },
+  {
+    scene: 'postcard paper',
+    size: [paper.PAPER_WIDTH, paper.PAPER_HEIGHT],
+    segments: [paper.PAPER_COLUMNS, paper.PAPER_ROWS],
+    place: (x, y) => paper.paperPoint(x, y, { amount: 1, bow: 0.6, curlA: 2.85, curlB: 1.1, twist: 0.75, ripple: 1, time: 0.3 }),
+  },
+  {
+    scene: 'review note, wrapped, with normals',
+    size: [notes.NOTE_W, notes.NOTE_H],
+    segments: notes.NOTE_MESH_SEGMENTS,
+    normals: true,
+    place: (x, y) => {
+      notes.wrappedPoint(notes.onBody(x), notes.onBody(y), notes.onBody(notes.NOTE_W), notes.onBody(notes.NOTE_H), { theta: 0.5, s: 120 }, out)
+      return { x: out.x, y: out.y, z: out.z }
+    },
+  },
+]
+
+const results = CASES.map(({ scene, size, segments, place, normals = false }) => {
+  const geometry = new THREE.PlaneGeometry(size[0], size[1], segments[0], segments[1])
+  const once = () => {
+    deform.deformSurfaceGeometry(geometry, size, place)
+    if (normals) geometry.computeVertexNormals()
+  }
+  for (let i = 0; i < 50; i++) once()
+  const times = []
+  for (let i = 0; i < REPEATS; i++) {
+    const t0 = performance.now()
+    once()
+    times.push(performance.now() - t0)
+  }
+  times.sort((a, b) => a - b)
+  return {
+    scene,
+    segments,
+    vertices: geometry.getAttribute('position').count,
+    medianMs: Number(times[Math.floor(times.length / 2)].toFixed(3)),
+    p95Ms: Number(times[Math.floor(times.length * 0.95)].toFixed(3)),
+  }
+})
+console.log(JSON.stringify({ probe: 'deform-mesh-cost', repeats: REPEATS, results }, null, 2))

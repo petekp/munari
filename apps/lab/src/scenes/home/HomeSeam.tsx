@@ -20,7 +20,7 @@ import {
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
 import { homeSeamCurlManifest, type HomeSeamCurlUniforms } from './homeSeamCurl.material.gen'
-import { SEAM_CURL, curlPlace } from './homeSeamCurlLaw'
+import { SEAM_CURL, SEAM_MESH_SEGMENTS, curlPlace } from './homeSeamCurlLaw'
 
 // Where the seam rests once the scene holds the form: a little right of its
 // centre, so the curl shows before anyone touches it.
@@ -198,7 +198,7 @@ export function HomeSeam() {
             canvasId={canvasId}
             inScene={inScene}
             material={homeSeamCurlManifest}
-            segments={[72, 2]}
+            segments={SEAM_MESH_SEGMENTS}
             shadow={{ opacity: 0.16, blur: 14, elevationScale: 0.35 }}
             onFrame={onFrame}
             onPresentationChange={setPresentation}

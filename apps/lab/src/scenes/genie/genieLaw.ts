@@ -24,6 +24,7 @@
 // that line, which is also how the real thing behaved: the curve lives
 // under the window, and the window drains through it.
 
+
 export interface GenieParams {
   /** Sheet size at rest, world units. */
   w: number
@@ -298,4 +299,21 @@ export function genieSettleDone(tau: number, vArrivalPx: number, s: SettleParams
   const omega = 2 * Math.PI * s.hz
   const a = Math.min(s.maxA, Math.abs(vArrivalPx) / omega)
   return a * Math.exp(-tau / s.decay) < 0.5
+}
+
+// ── mesh density ─────
+
+// Column and row spacing, in content px, of a sheet mesh that stays within
+// MESH_TOLERANCE_PX of this law. Rows carry the funnel's bend, so they sit
+// close; a loop draws a few px of paper round its turn per row, so a looped
+// flight needs closer rows still. Measured 2026-12-09 over the lab's flights
+// (deformMeshes.test.ts): the plain drain at 20 × 1.2 px missed by 0.15 px
+// and the 52 px loop at 20 × 0.9 px by 0.20 px; these spacings hold both.
+const PLAIN_SPACING_PX = [20, 1] as const
+const LOOP_SPACING_PX = [30, 0.6] as const
+
+/** Segment counts `[columns, rows]` for a w×h sheet flown with `loopRadius`. */
+export function genieMeshSegments(w: number, h: number, loopRadius: number): [number, number] {
+  const [column, row] = loopRadius === 0 ? PLAIN_SPACING_PX : LOOP_SPACING_PX
+  return [Math.max(1, Math.ceil(w / column)), Math.max(1, Math.ceil(h / row))]
 }

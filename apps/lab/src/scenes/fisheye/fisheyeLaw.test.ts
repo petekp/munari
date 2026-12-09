@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   FISHEYE_DEFAULTS,
-  FISHEYE_MESH_TOLERANCE_PX,
   fisheyeDisplace,
   fisheyeDisplaceX,
   fisheyeMeshSegments,
   fisheyeScale,
   fisheyeSource,
 } from './fisheyeLaw'
+import { MESH_TOLERANCE_PX, largestMeshGap, type MeshPlace } from '../../lib/meshGap'
 
 const P = FISHEYE_DEFAULTS
 const A = P.amplitude
@@ -129,69 +129,7 @@ describe('the inverse', () => {
   })
 })
 
-type Placement = (x: number, y: number) => readonly [number, number]
-
-const BARYCENTRIC_STEPS = 2
-
-function largestMeshGap(
-  size: readonly [number, number],
-  segments: readonly [number, number],
-  place: Placement,
-): number {
-  const [w, h] = size
-  const [nx, ny] = segments
-  let largest = 0
-  const triangleGap = (corners: readonly (readonly [number, number])[]) => {
-    const placed = corners.map(([x, y]) => place(x, y))
-    for (let i = 0; i <= BARYCENTRIC_STEPS; i++) {
-      for (let j = 0; i + j <= BARYCENTRIC_STEPS; j++) {
-        const weights = [i / BARYCENTRIC_STEPS, j / BARYCENTRIC_STEPS, 1 - (i + j) / BARYCENTRIC_STEPS]
-        let cx = 0
-        let cy = 0
-        let px = 0
-        let py = 0
-        weights.forEach((weight, k) => {
-          const corner = corners[k]
-          const at = placed[k]
-          if (!corner || !at) throw new Error('a triangle needs three corners')
-          cx += weight * corner[0]
-          cy += weight * corner[1]
-          px += weight * at[0]
-          py += weight * at[1]
-        })
-        const [tx, ty] = place(cx, cy)
-        largest = Math.max(largest, Math.hypot(tx - px, ty - py))
-      }
-    }
-  }
-  for (let iy = 0; iy < ny; iy++) {
-    for (let ix = 0; ix < nx; ix++) {
-      const x0 = (ix * w) / nx
-      const x1 = ((ix + 1) * w) / nx
-      const y0 = (iy * h) / ny
-      const y1 = ((iy + 1) * h) / ny
-      const topLeft = [x0, y0] as const
-      const topRight = [x1, y0] as const
-      const bottomLeft = [x0, y1] as const
-      const bottomRight = [x1, y1] as const
-      triangleGap([topLeft, bottomLeft, topRight])
-      triangleGap([topRight, bottomLeft, bottomRight])
-      triangleGap([topLeft, bottomLeft, bottomRight])
-      triangleGap([topLeft, bottomRight, topRight])
-    }
-  }
-  return largest
-}
-
 describe('a lens mesh carries the law between its vertices', () => {
-  it('the gap measure reads zero for an affine placement and w·h·k/4 for a bilinear one', () => {
-    const affine: Placement = (x, y) => [3 + 1.5 * x - 0.25 * y, 2 * y + 0.5 * x]
-    expect(largestMeshGap([120, 80], [3, 4], affine)).toBeCloseTo(0, 9)
-    const k = 0.02
-    const bilinear: Placement = (x, y) => [x + k * x * y, y]
-    expect(largestMeshGap([120, 80], [3, 4], bilinear)).toBeCloseTo((40 * 20 * k) / 4, 9)
-  })
-
   it('a vertical lens sized by fisheyeMeshSegments stays within tolerance wherever the focus sits', () => {
     const lenses = [P, { radius: 120, amplitude: 0.5 }, { radius: 60, amplitude: 3 }]
     for (const size of [[340, 652], [360, 652], [600, 400]] as const) {
@@ -199,11 +137,11 @@ describe('a lens mesh carries the law between its vertices', () => {
       for (const lensParams of lenses) {
         const segments = fisheyeMeshSegments(w, h, lensParams)
         for (const focus of [h / 3, h / 2 + 7.3]) {
-          const lens: Placement = (x, y) => [
+          const lens: MeshPlace = (x, y) => ({ x: 
             fisheyeDisplaceX(x, y, w / 2, focus, lensParams.amplitude, lensParams),
-            fisheyeDisplace(y, focus, lensParams.amplitude, lensParams),
-          ]
-          expect(largestMeshGap(size, segments, lens)).toBeLessThanOrEqual(FISHEYE_MESH_TOLERANCE_PX)
+            y: fisheyeDisplace(y, focus, lensParams.amplitude, lensParams),
+          })
+          expect(largestMeshGap(size, segments, lens)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
         }
       }
     }
@@ -214,11 +152,11 @@ describe('a lens mesh carries the law between its vertices', () => {
     const [w, h] = size
     const [across, along] = fisheyeMeshSegments(h, w, P)
     for (const focus of [w / 3, w / 2 + 7.3]) {
-      const lens: Placement = (x, y) => [
+      const lens: MeshPlace = (x, y) => ({ x: 
         fisheyeDisplace(x, focus, A, P),
-        fisheyeDisplaceX(y, x, h / 2, focus, A, P),
-      ]
-      expect(largestMeshGap(size, [along, across], lens)).toBeLessThanOrEqual(FISHEYE_MESH_TOLERANCE_PX)
+        y: fisheyeDisplaceX(y, x, h / 2, focus, A, P),
+      })
+      expect(largestMeshGap(size, [along, across], lens)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
     }
   })
 

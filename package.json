@@ -51,6 +51,7 @@
     "gate:idle-zero": "node instruments/idle-zero/run.mjs",
     "probe:idle-render": "node instruments/idle-render/run.mjs",
     "probe:lens-mesh-cost": "node instruments/lens-mesh-cost/run.mjs",
+    "probe:deform-mesh-cost": "node instruments/deform-mesh-cost/run.mjs",
     "probe:page-layer-cost": "node instruments/page-layer-cost/run.mjs",
     "probe:capture-copy": "node instruments/capture-copy/run.mjs",
     "gate:shaders": "node instruments/shader-compile/run.mjs",

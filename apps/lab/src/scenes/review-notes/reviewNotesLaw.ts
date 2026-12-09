@@ -37,6 +37,8 @@ export interface BodyProfile {
   readonly points: readonly THREE.Vector2[]
   /** Cumulative arc length at each point, from the foot up. */
   readonly s: readonly number[]
+  /** Outward normal at each point: its two segments' normals averaged, as the lathe's shading has it. */
+  readonly normals: readonly THREE.Vector2[]
   readonly length: number
 }
 
@@ -45,7 +47,13 @@ function buildProfile(): BodyProfile {
   const points = curve.getPoints(PROFILE_SAMPLES)
   const s = [0]
   for (let i = 1; i < points.length; i++) s.push(s[i - 1] + points[i].distanceTo(points[i - 1]))
-  return { points, s, length: s[s.length - 1] }
+  // The profile runs upward, so a segment's outward normal is its tangent turned clockwise.
+  const segmentNormal = (i: number) => {
+    const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i)]
+    return new THREE.Vector2(b.y - a.y, a.x - b.x).normalize()
+  }
+  const normals = points.map((_, i) => segmentNormal(i).add(segmentNormal(i + 1)).normalize())
+  return { points, s, normals, length: s[s.length - 1] }
 }
 
 export const BODY = buildProfile()
@@ -53,17 +61,23 @@ export const BODY = buildProfile()
 /** One row of the body: its radius, its height, and its outward normal (nr, ny). */
 export interface BodyRow { r: number; y: number; nr: number; ny: number }
 
-/** The body's row at profile arc length `s`. */
+/**
+ * The body's row at profile arc length `s`. Radius, height and normal all
+ * blend linearly between profile points, so a note bent along the body's
+ * normal (a peel, the paper lift) is as continuous as the body. With a
+ * normal held per segment, a peeling note stepped 1.6 px at each of the 96
+ * segment joins (2026-12-09), a crack no mesh density could carry.
+ */
 export function bodyAt(s: number, profile: BodyProfile = BODY): BodyRow {
-  const { points, s: arc } = profile
+  const { points, normals, s: arc } = profile
   const clamped = THREE.MathUtils.clamp(s, 0, profile.length)
   let i = 1
   while (i < arc.length - 1 && arc[i] < clamped) i++
   const a = points[i - 1], b = points[i]
   const t = (clamped - arc[i - 1]) / Math.max(1e-6, arc[i] - arc[i - 1])
-  const dr = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dr, dy) || 1
-  // The profile runs upward, so the outward normal is the tangent turned clockwise.
-  return { r: a.x + dr * t, y: a.y + dy * t, nr: dy / len, ny: -dr / len }
+  const na = normals[i - 1], nb = normals[i]
+  const nr = na.x + (nb.x - na.x) * t, ny = na.y + (nb.y - na.y) * t, len = Math.hypot(nr, ny) || 1
+  return { r: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, nr: nr / len, ny: ny / len }
 }
 
 /** Profile arc length at body height `y` (the body rises monotonically). */
@@ -104,6 +118,17 @@ export function clampAnchor(anchor: BodyAnchor, noteHeight: number): BodyAnchor 
  * 388 px body left no room for a third note beside two others.
  */
 export const TEAPOT_SCALE = 1.25
+
+/** A review note's content size, px. */
+export const NOTE_W = 232
+export const NOTE_H = 136
+/**
+ * The note mesh's columns and rows. Wrapped on the body, the most a note
+ * rests in, it stays within the mesh tolerance (lib/meshGap.ts): 0.084 px
+ * at this mesh, 0.167 px at 28 × 16. A peel bends the paper out along the
+ * body's normal and still misses by up to 0.49 px here.
+ */
+export const NOTE_MESH_SEGMENTS: readonly [number, number] = [42, 24]
 
 /** A note's footprint on the body, in the teapot's own units. */
 export const onBody = (px: number) => px / TEAPOT_SCALE

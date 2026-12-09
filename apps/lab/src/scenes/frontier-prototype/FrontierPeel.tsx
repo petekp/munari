@@ -26,7 +26,7 @@ import {
   useCaptureSupport,
 } from '@petepetrash/munari'
 import { Button, Slider, Tag } from '../../components/system'
-import { evaluatePeelPoint, peelCreaseLine } from './frontierPeelLaw'
+import { evaluatePeelPoint, peelCreaseLine, peelMeshSegments, peelRadiusPx } from './frontierPeelLaw'
 import {
   PEEL_SHADOW_PAD,
   createPeelCardMaterial,
@@ -101,6 +101,10 @@ function PeelSceneRig({
   const currentAngleRef = useRef(angleTargetRef.current)
   const lastSizeKeyRef = useRef('')
 
+  const w = Math.max(260, cardSize[0])
+  const h = Math.max(240, cardSize[1])
+  const [meshColumns, meshRows] = useMemo(() => peelMeshSegments(w, h), [w, h])
+
   const uniforms = useMemo(createPeelUniforms, [])
   const shadowMat = useMemo(() => createPeelShadowMaterial(uniforms), [uniforms])
 
@@ -132,8 +136,6 @@ function PeelSceneRig({
 
     group.position.set(box.x, box.y, 0)
 
-    const w = Math.max(260, cardSize[0])
-    const h = Math.max(240, cardSize[1])
     const sizeKey = `${w}x${h}`
 
     const dt = Math.min(delta, 1 / 30)
@@ -152,7 +154,7 @@ function PeelSceneRig({
     currentAngleRef.current = moving ? nextAngle : angleTargetRef.current
 
     if (moving || lastSizeKeyRef.current !== sizeKey) {
-      const radiusPx = Math.max(28, Math.min(44, w * 0.068))
+      const radiusPx = peelRadiusPx(w)
       const params = {
         width: w,
         height: h,
@@ -202,7 +204,7 @@ function PeelSceneRig({
         pointerRoute="relay"
         renderOrder={2}
         raycast={frontOnlyRaycast}
-        geometry={<planeGeometry ref={geoRef} args={[1, 1, 64, 48]} />}
+        geometry={<planeGeometry ref={geoRef} args={[1, 1, meshColumns, meshRows]} />}
         material={<PeelMaterialSlot uniforms={uniforms} />}
       />
     </group>

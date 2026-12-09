@@ -19,7 +19,7 @@ import {
   type SurfaceFrameContext,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
-import { HOLE_PITCH_PX, foldPoint } from './tearPlannerFoldLaw'
+import { HOLE_PITCH_PX, foldPoint, tearSheetMeshSegments } from './tearPlannerFoldLaw'
 import { tearPlannerSheetManifest, type TearPlannerSheetUniforms } from './tearPlannerSheet.material.gen'
 import { tearPlannerDropShadowManifest, type TearPlannerDropShadowUniforms } from './tearPlannerDropShadow.material.gen'
 import { createSheetMotion, type SheetMotion, type SheetReading } from './tearPlannerMotion'
@@ -27,6 +27,8 @@ import { PAD_CITY, sheetFor } from './tearPlannerAlmanac'
 import { EMPTY_SLOTS, SEED, carryInto, countDone, writeOnBlankLine, type Days, type Slots, type Task } from './tearPlannerTasks'
 import { SHEET_HEIGHT, SHEET_WIDTH, TearPlannerPage } from './TearPlannerPage'
 import './tearPlanner.css'
+
+const SHEET_MESH = tearSheetMeshSegments(SHEET_WIDTH, SHEET_HEIGHT)
 
 const CANVAS_ID = 'munari-tear-planner'
 const FOV = 30
@@ -141,7 +143,7 @@ function SheetSurface({
       canvasId={canvasId}
       inScene={inScene}
       size={[SHEET_WIDTH, SHEET_HEIGHT]}
-      segments={[70, 99]}
+      segments={SHEET_MESH}
       material={tearPlannerSheetManifest}
       onFrame={onFrame}
       onPresentationChange={presentation => onPresentationChange(index, presentation)}

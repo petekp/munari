@@ -3,10 +3,16 @@
 // same vertices the pointer hits. All modes flatten at the handoff (#51).
 // This module owns shape and springs; PostcardMesh owns flight, PostcardForm input.
 
-export const PAPER_COLUMNS = 48
-export const PAPER_ROWS = 32
+import { cylinderMeshSegments } from '../../lib/meshGap'
+
 export const PAPER_WIDTH = 420
 export const PAPER_HEIGHT = 270
+// Each corner curl wraps a strip CURL_WIDTH px across by up to its angle, so
+// curl A at its limit is the tightest roll: radius CURL_WIDTH / CURL_A_MAX.
+const CURL_WIDTH = 130
+const CURL_A_MAX = 2.85
+const CURL_B_MAX = 1.1
+export const [PAPER_COLUMNS, PAPER_ROWS] = cylinderMeshSegments([PAPER_WIDTH, PAPER_HEIGHT], CURL_WIDTH / CURL_A_MAX)
 
 export interface PaperSpring { value: number; velocity: number }
 export interface PaperShape { bow: number; curlA: number; curlB: number; twist: number; ripple: number; time: number; amount: number }
@@ -45,8 +51,8 @@ export function paperPoint(x: number, y: number, shape: PaperShape): PaperPoint 
   const bow = 0.00025*shape.bow*shape.amount
   let point: PaperPoint = { x: cx, y: cy, z: 0 }
   // Opposite corners occupy separate strips; a broad bow ties them together.
-  point = curlPaper(point,0.8,-0.6,119,Math.max(0,Math.min(2.85,shape.curlA))*shape.amount,130)
-  point = curlPaper(point,-0.8,0.6,119,Math.max(0,Math.min(1.1,shape.curlB))*shape.amount,130)
+  point = curlPaper(point,0.8,-0.6,119,Math.max(0,Math.min(CURL_A_MAX,shape.curlA))*shape.amount,CURL_WIDTH)
+  point = curlPaper(point,-0.8,0.6,119,Math.max(0,Math.min(CURL_B_MAX,shape.curlB))*shape.amount,CURL_WIDTH)
   // Apply the broad, large-radius bend last. Reversing this order compressed
   // corner lettering by 19%; this order stays within the metric contract (#51).
   if (bow>0.000001) {

@@ -17,12 +17,9 @@ import * as THREE from 'three'
 import { deformSurfaceGeometry, Surface, type SurfaceHandle } from '@petepetrash/munari'
 import { readSurfaceFrameState, useSurfaceFinishMaterial } from '@petepetrash/munari/advanced'
 import { enterPhase, type Board, type NoteMotion } from './reviewNotesBoard'
-import { PAPER_LIFT, PAPER_STACK, clampAnchor, easeInOut, easeOut, flatPoint, onBody, peeledPoint, wrappedPoint, type BodyAnchor, type CanvasRect } from './reviewNotesLaw'
+import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, PAPER_LIFT, PAPER_STACK, clampAnchor, easeInOut, easeOut, flatPoint, onBody, peeledPoint, wrappedPoint, type BodyAnchor, type CanvasRect } from './reviewNotesLaw'
 
-export const NOTE_W = 232
-export const NOTE_H = 136
-const COLUMNS = 28
-const ROWS = 16
+const [COLUMNS, ROWS] = NOTE_MESH_SEGMENTS
 // Depth of the held note, world px: in front of the spout tip (z ≈ 270 when
 // it faces the camera), so a held note is never buried in the teapot.
 const HELD_DEPTH = 330

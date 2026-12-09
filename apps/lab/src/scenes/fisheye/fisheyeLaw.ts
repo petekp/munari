@@ -38,6 +38,8 @@
 // lens's slopes drew as stepped ridges while the focus row (m′ = 0) and
 // the flat rows stayed clean. fisheyeMeshSegments sizes a mesh from this bound instead.
 
+import { MESH_TOLERANCE_PX } from '../../lib/meshGap'
+
 export interface FisheyeParams {
   /** Lens half-extent in content px: displacement is pure translation beyond it. */
   radius: number
@@ -102,15 +104,6 @@ export function fisheyeDisplaceX(
 
 // ── mesh density ─────
 
-/**
- * The most a lens mesh may misplace content, in CSS px: a quarter device
- * pixel at DPR 2. Judged 2026-12-09 from headless Chrome 159 captures at
- * DPR 2 of the fisheye scene's slope rows, at meshes the test's gap measure
- * puts at 0.28, 0.14 and 0.10 px: the first still wobbled glyph stems, the
- * other two drew them straight.
- */
-export const FISHEYE_MESH_TOLERANCE_PX = 1 / 8
-
 // The widest row spacing along the lens axis, in content px. The along-axis
 // terms grow with its square: at 2 px they cost under 0.04 px of the
 // tolerance on a 340 px-wide panel at the defaults. A sharper lens gets
@@ -120,7 +113,7 @@ const ALONG_SPACING_PX = 2
 /**
  * Segment counts `[across, along]` for a mesh whose lens runs along
  * `along` and spreads content `across`, so that no content point lands
- * more than FISHEYE_MESH_TOLERANCE_PX from the law at peak amplitude.
+ * more than MESH_TOLERANCE_PX from the law at peak amplitude.
  * The budget: the along-axis curvature, h²/8·(|x−c|·max|m″| + max|m′|),
  * and the cross term, w·h·max|m′|/4 (this file's preamble).
  */
@@ -135,11 +128,11 @@ export function fisheyeMeshSegments(
   const bendPerRowSquared = ((across / 2) * maxBend + maxSlope) / 8
   const spacing =
     bendPerRowSquared > 0
-      ? Math.min(ALONG_SPACING_PX, Math.sqrt(FISHEYE_MESH_TOLERANCE_PX / 2 / bendPerRowSquared))
+      ? Math.min(ALONG_SPACING_PX, Math.sqrt(MESH_TOLERANCE_PX / 2 / bendPerRowSquared))
       : ALONG_SPACING_PX
   const alongSegments = Math.max(1, Math.ceil(along / spacing))
   const h = along / alongSegments
-  const crossBudget = FISHEYE_MESH_TOLERANCE_PX - h * h * bendPerRowSquared
+  const crossBudget = MESH_TOLERANCE_PX - h * h * bendPerRowSquared
   const cellWidth = (4 * crossBudget) / (h * maxSlope)
   return [Math.max(1, Math.ceil(across / cellWidth)), alongSegments]
 }

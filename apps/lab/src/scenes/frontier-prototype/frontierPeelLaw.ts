@@ -5,6 +5,7 @@
 // 0 < d <= pi*R wrap around a cylinder of radius R; d > pi*R fold back isometrically at z >= 2R.
 
 import type { SurfaceDeformPoint } from '@petepetrash/munari'
+import { cylinderMeshSegments } from '../../lib/meshGap'
 
 export interface PeelParams {
   readonly width: number
@@ -31,6 +32,16 @@ export function peelCreaseLine(params: PeelParams): PeelCrease {
   const clamped = Math.max(0, Math.min(1, params.amount))
   const lineDist = maxDist * (1 - clamped * 0.86)
   return { nx, ny, lineDist, maxDist }
+}
+
+/** The roll's radius for a card `width` px wide. */
+export function peelRadiusPx(width: number): number {
+  return Math.max(28, Math.min(44, width * 0.068))
+}
+
+/** Segment counts for a card's mesh: the roll at its radius stays within the mesh tolerance (lib/meshGap.ts). */
+export function peelMeshSegments(width: number, height: number): [number, number] {
+  return cylinderMeshSegments([width, height], peelRadiusPx(width))
 }
 
 export function evaluatePeelPoint(

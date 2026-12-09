@@ -21,6 +21,7 @@
 // right, +y down, z toward the viewer.
 
 import type { DeformedPoint } from '@petepetrash/munari/gpu'
+import { cylinderMeshSegments } from '../../lib/meshGap'
 
 /** Centre-to-centre pitch of the perforation holes, in page px (1.5 mm at 4 px/mm). */
 export const HOLE_PITCH_PX = 6
@@ -101,6 +102,19 @@ export function solveFold(
   const s0 = Math.max(free, glued)
   const r = Math.max(1, (along - s0) / wrap)
   return { fold: { nx, ny, s0, r }, tension: Math.max(0, s0 - free), tearFront: front }
+}
+
+/**
+ * The tightest roll a sheet's mesh carries within the mesh tolerance
+ * (lib/meshGap.ts). solveFold rolls tighter only for the first ~35 px of a
+ * pull, where the roll is under a fifth of the sheet's width; a uniform mesh
+ * fine enough for the 3.5 px roll of a 2 px pull would need 68k vertices.
+ */
+export const TEAR_MESH_MIN_RADIUS_PX = 60
+
+/** Segment counts for a `width` × `height` sheet's mesh. */
+export function tearSheetMeshSegments(width: number, height: number): [number, number] {
+  return cylinderMeshSegments([width, height], TEAR_MESH_MIN_RADIUS_PX)
 }
 
 /** Where material point (x, y) of the sheet sits under `fold`. */

@@ -9,9 +9,10 @@ import {
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
 import { createSpring, type SpringConfig } from '../../behaviors/spring'
-import { GENIE_DEFAULTS, genieWarp, type GenieParams } from '../genie/genieLaw'
+import { GENIE_DEFAULTS, genieMeshSegments, genieWarp, type GenieParams } from '../genie/genieLaw'
 
-const GENIE_WINDOW_SIZE: readonly [number, number] = [340, 220]
+export const GENIE_WINDOW_SIZE: readonly [number, number] = [340, 220]
+export const GENIE_WINDOW_MESH = genieMeshSegments(GENIE_WINDOW_SIZE[0], GENIE_WINDOW_SIZE[1], GENIE_DEFAULTS.loopRadius)
 const GENIE_SPRING: SpringConfig = {
   stiffness: 185,
   damping: 24,
@@ -138,7 +139,7 @@ export function GeniePanel({ canvasId, onPresChange, debugRef, toggleRef }: Geni
           canvasId={canvasId}
           inScene
           size={GENIE_WINDOW_SIZE}
-          segments={[16, 48]}
+          segments={GENIE_WINDOW_MESH}
           pointerEvents={minimized ? 'none' : 'geometry'}
           onFrame={handleFrame}
           onPresentationChange={onPresChange}

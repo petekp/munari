@@ -11,6 +11,13 @@ export const SEAM_CURL = {
   maxAngle: 1.0,
 } as const
 
+/**
+ * The seam Surface's mesh. The curl bends x alone, so rows add nothing; a
+ * column spans 6.1 px of the 440 px form, under the √(8·radius·tolerance)
+ * = 9.5 px chord whose sagitta reaches the mesh tolerance (lib/meshGap.ts).
+ */
+export const SEAM_MESH_SEGMENTS: readonly [number, number] = [72, 2]
+
 export interface CurlPoint {
   readonly x: number
   readonly y: number
