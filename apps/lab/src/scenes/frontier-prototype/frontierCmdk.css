@@ -413,7 +413,8 @@
   background: var(--cmdk-hover-bg);
 }
 
-.cmdk-esc-btn:focus-visible:not([data-pointer-focus]) {
+/* The lifting copy mirrors :focus-visible as [data-focus-visible] (docs/authoring.md). */
+.cmdk-esc-btn:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
