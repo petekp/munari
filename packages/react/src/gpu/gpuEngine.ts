@@ -110,6 +110,10 @@ export function drawSurfaceFrame(
     const surfaces = [...internal.surfaces.values()]
     const rects = surfaces.map(surface => surface.pageEl()?.getBoundingClientRect() ?? null)
     surfaces.forEach((surface, index) => surface.tick(frame, rects[index]))
+    if (internal.reveals.size) {
+      frame.items.sections ??= new Set()
+      for (const section of internal.reveals) frame.items.sections.add(section)
+    }
   }
   const uniforms = resolveFrameContext(frame.viewport, host.lighting, frame.elapsedMs, dtMs, frameTail)
   renderer.render(frame.items, uniforms)

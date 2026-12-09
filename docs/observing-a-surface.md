@@ -88,4 +88,4 @@ A section that swaps its content, such as a tab panel, takes the new content's k
 </SurfaceReveal>
 ```
 
-The section is a one-cell grid that holds the old and the new content in the same box. Put the content's own layout on an element inside the section.
+The section is a one-cell grid that holds the old and the new content in the same box. A class on the section cannot change that, so put the content's own layout on an element inside the section.

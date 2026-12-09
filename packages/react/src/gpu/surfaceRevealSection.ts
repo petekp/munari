@@ -1,20 +1,21 @@
 // A reveal section — one content's members, whose initial color draws the renderer admits together.
 //
-// The law: a section opens only from a render submission that draws its
-// members, so its HTML and its first color draws appear on one frame. A
-// release (the deadline, focus, or no member left to wait for) asks the next
-// submission to admit the section as it stands; with no draw to admit it, the
-// section opens on the second animation frame. A section that admits also
-// withholds the section it replaces from that submission, and a retired
-// section withholds its members until they unmount, so the replaced content
-// never draws beside the new one.
+// The law: with a renderer, a section opens only from a render submission,
+// so its HTML and its first color draws appear on one frame. A release (the
+// deadline, focus, or no member left to wait for) puts the section on the
+// host, which offers it to every submission until one admits it as it
+// stands, members or none. Without a renderer the canvas draws nothing, and
+// a released section opens on the second animation frame. A section that
+// admits also withholds the section it replaces from that submission, and a
+// retired section withholds its members until they unmount, so the replaced
+// content never draws beside the new one.
 //
 // decisions.md #108 states the three entries and why each exists.
 //
 // Ownership: SurfaceReveal owns the DOM and the content keys; the renderer
 // calls `admit` (webgpuDraws.ts) and, after submitting, `open` (webgpu.ts).
 
-import type { GpuHost } from './host'
+import { hostInternals, type GpuHost } from './host'
 import type { GpuDrawItem } from './gpuGeometry'
 import type { RevealMember, RevealSection, SectionDrawItems } from './surfaceRevealContext'
 
@@ -33,8 +34,10 @@ export interface RevealSectionHandle {
   observe(el: HTMLElement): () => void
   /** Opens now, outside a submission: for a section with no canvas to wait for. */
   open(): void
-  /** Opens with the next submission, or on the second animation frame without one. */
+  /** Opens with the next submission, or on the second animation frame when the host has no renderer. */
   release(): void
+  /** Takes back a release that has not opened yet: its content unmounted or stopped waiting. */
+  cancel(): void
   /** Withholds this section's members from every later submission. */
   retire(): void
   withholdFrom(items: readonly GpuDrawItem[], withheld: Set<GpuDrawItem>): void
@@ -49,6 +52,8 @@ export function createRevealSection(open: () => void, host: GpuHost | null, repl
   let released = false
   let retired = false
   let scheduled = false
+  let fallback = 0
+  const reveals = host ? hostInternals.get(host)?.reveals : undefined
 
   function hasExternalSlot() {
     for (const slot of slots.keys()) if (boundary && !boundary.contains(slot)) return true
@@ -80,6 +85,7 @@ export function createRevealSection(open: () => void, host: GpuHost | null, repl
     open() {
       if (!pending) return
       pending = false
+      handle.cancel()
       observer?.disconnect()
       open()
       host?.invalidate()
@@ -151,8 +157,18 @@ export function createRevealSection(open: () => void, host: GpuHost | null, repl
         return
       }
       released = true
+      reveals?.add(section)
       host.invalidate()
-      requestAnimationFrame(() => requestAnimationFrame(section.open))
+      fallback = requestAnimationFrame(() => {
+        fallback = requestAnimationFrame(() => {
+          if (!host.renderer) section.open()
+        })
+      })
+    },
+    cancel() {
+      released = false
+      reveals?.delete(section)
+      cancelAnimationFrame(fallback)
     },
     retire() {
       retired = true

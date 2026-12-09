@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { judgeCardEntry, judgeTogether, type CardTrace } from './entryLooks.ts'
+import { judgeBounce, judgeCardEntry, judgeTogether, type CardTrace } from './entryLooks.ts'
 
 const trace = (looks: string): CardTrace => {
   const before = { changed: 0, fromSettled: 900, fromBefore: 0, offBackground: 300 }
@@ -45,6 +45,10 @@ describe('judgeCardEntry', () => {
     expect(judgeCardEntry(trace('bbbbss'), 1, 'previous')).toMatchObject({ sequence: ['before', 'settled'], fault: null })
   })
 
+  it('fails the previous tab coming back after the settled look', () => {
+    expect(judgeCardEntry(trace('bbsbss'), 1, 'together').fault).toMatch(/settled > before/)
+  })
+
   it('fails an empty frame on the previous entry', () => {
     expect(judgeCardEntry(trace('bbbess'), 1, 'previous').fault).toMatch(/empty/)
   })
@@ -68,5 +72,19 @@ describe('judgeTogether', () => {
   it('fails cards that settle on different images unless the entry is page', () => {
     expect(judgeTogether([at(4), at(6)], 'previous')).toMatch(/4, 6/)
     expect(judgeTogether([at(4), at(6)], 'page')).toBeNull()
+  })
+})
+
+describe('judgeBounce', () => {
+  it('passes a region that returns to the image before the press', () => {
+    expect(judgeBounce(trace('bbeebb'), 1, 'together')).toBeNull()
+  })
+
+  it('fails a region that ends off the image before the press', () => {
+    expect(judgeBounce(trace('bbbbee'), 1, 'previous')).toMatch(/ends 300 px off/)
+  })
+
+  it('fails any other image on the previous entry', () => {
+    expect(judgeBounce(trace('bbebbb'), 1, 'previous')).toMatch(/image 2/)
   })
 })

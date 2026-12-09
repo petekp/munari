@@ -12,6 +12,11 @@
 //                    page frames (2026-12-09)
 //   reveal-early     (together)  the section admits before its draws can encode
 //   previous-draws   (previous)  the reveal submission still draws the previous tab
+//   bounce-hides     (previous)  a switch back before the new tab appears starts a
+//                    new reveal of the tab on screen, which then withholds itself
+//
+// Each page load records a cold switch, a warm one, and a bounce: a click on
+// the materials tab followed at once by one on the flight tab.
 //
 // Every page frame from the press to the end must appear in the recording
 // (the screencast clock), or the recording is refused and taken again, up to
@@ -36,7 +41,7 @@ import { requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { createScreencastRecorder } from '../screencastRecording.ts'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
-import { judgeCardEntry, judgeTogether } from './entryLooks.ts'
+import { judgeBounce, judgeCardEntry, judgeTogether } from './entryLooks.ts'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -44,6 +49,7 @@ const fault = process.env.FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown FAULT ${fault}; known: ${Object.keys(faults).join(', ')}`)
 const ENTRIES = fault ? [faults[fault].entry] : (process.env.ENTRIES ?? 'together,page,previous').split(',')
 const ENGINES = (process.env.ENGINES ?? 'native,snapdom').split(',')
+const VISITS = ['cold', 'warm', 'bounce']
 const DPRS = (process.env.DPRS ?? '1,2').split(',').map(Number)
 const outDir = process.env.OUT ?? path.join(os.tmpdir(), `materials-entry-${Date.now()}`)
 // MaterialsPanel's Surfaces, in the order it mounts them.
@@ -64,7 +70,7 @@ const settle = (page, frames) => page.evaluate((frames) => new Promise((resolve)
 // ── in-page scoring ────────────────────────────────────────────────────────
 
 function installScorer(cards, levels) {
-  const slots = [...document.querySelectorAll('.gpu-studio-stage [data-gpu-page-slot]')]
+  const slots = cards.length ? [...document.querySelectorAll('.gpu-studio-stage [data-gpu-page-slot]')] : []
   if (slots.length !== cards.length) throw new Error(`Expected ${cards.length} page slots on the materials tab, found ${slots.length}`)
   const boxes = slots.map((slot) => slot.getBoundingClientRect())
   const header = document.querySelector('.gpu-studio-topbar')?.getBoundingClientRect()
@@ -154,7 +160,10 @@ function logFrameTimes() {
 
 // ── one switch ─────────────────────────────────────────────────────────────
 
-async function recordSwitch(page, label) {
+// A bounce clicks the flight tab straight after the materials tab, before the materials can appear.
+// The second click is a DOM click so the pointer, which the key light follows, stays put.
+async function recordSwitch(page, label, bounce) {
+  const cards = bounce ? [] : CARDS
   const tab = await page.$('[data-testid=tab-materials]')
   await tab.hover()
   await settle(page, 10)
@@ -166,12 +175,17 @@ async function recordSwitch(page, label) {
     await settle(page, 3)
     const pressFrame = await page.evaluate(() => window.__screencastClock.current())
     await tab.click()
+    if (bounce) {
+      await page.$eval('[data-testid=tab-flight]', (flight) => flight.click())
+      // A content still waiting can change the stage when its deadline (maxWaitMs, 1500 ms by default) releases it.
+      await page.waitForFunction(() => !document.querySelector('[data-munari-reveal]'), { timeout: 4000 })
+    }
     await settle(page, AFTER_FRAMES)
     const endFrame = await page.evaluate(() => window.__screencastClock.current())
     const capture = await recorder.stop({ throughPageFrame: endFrame, timeoutMs: 8000 })
     const frames = capture.frames
     assert.ok(frames.length > 0, `${label}: the recording holds no images`)
-    await page.evaluate(installScorer, CARDS, LEVELS)
+    await page.evaluate(installScorer, cards, LEVELS)
     const shown = []
     for (const frame of frames) shown.push(await page.evaluate((data) => window.__entryScorer.pageFrame(data), frame.data))
     let press = -1
@@ -189,7 +203,7 @@ async function recordSwitch(page, label) {
   }
 }
 
-function judgeSwitch(label, entry, { pressFrame, endFrame, shown, press, scored, times }) {
+function judgeSwitch(label, entry, bounce, { pressFrame, endFrame, shown, press, scored, times }) {
   const seen = new Set(shown.filter((f) => f !== null))
   const missing = []
   for (let f = pressFrame; f <= endFrame; f++) if (!seen.has(f)) missing.push(f)
@@ -202,6 +216,7 @@ function judgeSwitch(label, entry, { pressFrame, endFrame, shown, press, scored,
     fromBefore: scored.map((s) => s.fromBefore[c]),
     offBackground: scored.map((s) => s.offBackground[c]),
   })
+  if (bounce) return { bounce: judgeBounce(trace('Stage', 0), press, entry), entries: [] }
   const entries = CARDS.map((name, c) => judgeCardEntry(trace(name, c), press, entry))
   const stage = entry === 'previous' ? judgeCardEntry(trace('Stage', CARDS.length), press, entry) : null
   const together = judgeTogether(entries, entry)
@@ -227,16 +242,22 @@ function judgeSwitch(label, entry, { pressFrame, endFrame, shown, press, scored,
 
 // `prepare` puts the page back in the state the switch starts from: a fresh
 // load for a cold switch, the flight tab after a visit for a warm one.
-async function recordJudged(page, label, entry, prepare) {
+async function recordJudged(page, label, entry, bounce, prepare) {
   const reasons = []
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     await prepare()
-    const recording = await recordSwitch(page, label)
-    const verdict = judgeSwitch(label, entry, recording)
+    const recording = await recordSwitch(page, label, bounce)
+    const verdict = judgeSwitch(label, entry, bounce, recording)
     if (!verdict.refused) return { ...verdict, recording, attempts: attempt }
     reasons.push(verdict.refused)
   }
   return { refused: reasons.join('; ') }
+}
+
+const writeFrames = (label, recording) => {
+  const dir = path.join(outDir, label.replaceAll(' ', '-'))
+  mkdirSync(dir, { recursive: true })
+  for (const [i, frame] of recording.frames.entries()) writeFileSync(path.join(dir, `${String(i).padStart(3, '0')}-pf${recording.shown[i]}.png`), Buffer.from(frame.data, 'base64'))
 }
 
 // ── run ────────────────────────────────────────────────────────────────────
@@ -264,6 +285,12 @@ try {
         const page = await browser.newPage()
         const errors = []
         page.on('pageerror', (error) => errors.push(String(error)))
+        // React reports broken reconciliation, such as two contents under one key, only on the console.
+        // The lab ships no favicon, so Chrome's automatic request for one is the only expected 404.
+        page.on('console', (message) => {
+          const url = message.location()?.url ?? ''
+          if (message.type() === 'error' && !url.endsWith('/favicon.ico')) errors.push(`${message.text()} ${url}`)
+        })
         page.setDefaultTimeout(WAIT_MS)
         try {
           await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
@@ -284,27 +311,34 @@ try {
             await page.click('[data-testid=tab-flight]')
             await settle(page, 120)
           }
-          for (const visit of ['cold', 'warm']) {
+          for (const visit of VISITS) {
             const label = `${entry} ${engine} dpr${dpr} ${visit}`
-            const result = await recordJudged(page, label, entry, visit === 'cold' ? load : revisit)
+            const errorsBefore = errors.length
+            const result = await recordJudged(page, label, entry, visit === 'bounce', visit === 'cold' ? load : revisit)
+            const visitErrors = errors.splice(errorsBefore).map((e) => `console or page error: ${e.slice(0, 160)}`)
             if (result.refused) {
               failures.push(`${label}: refused on every attempt (${result.refused})`)
               console.log(`${label}: REFUSED ${result.refused}`)
               continue
             }
+            if (visit === 'bounce') {
+              const problems = [...(result.bounce ? [`Stage: ${result.bounce}`] : []), ...visitErrors]
+              console.log(`${label}: ${problems.length ? `FAIL ${problems.join('; ')}` : 'returned to the flight tab'}${result.attempts > 1 ? `, attempt ${result.attempts}` : ''}`)
+              if (problems.length || process.env.FRAMES === 'all') writeFrames(label, result.recording)
+              for (const p of problems) failures.push(`${label} ${p}`)
+              if (fault && problems.length && faults[fault].visits.includes(visit)) caught.push(label)
+              continue
+            }
             const bad = result.entries.filter((e) => e.fault)
-            const problems = bad.map((e) => `${e.name}: ${e.fault}`)
+            const problems = [...bad.map((e) => `${e.name}: ${e.fault}`), ...visitErrors]
+            for (const e of visitErrors) console.log(`  FAIL ${e}`)
             if (result.together) problems.push(result.together)
             console.log(`${label}: press at page frame ${result.recording.pressFrame}, first new look +${result.firstFrames} frames, settled +${result.settledFrames} frames (${result.settledMs} ms), longest frame ${result.longestFrameMs} ms${result.attempts > 1 ? `, attempt ${result.attempts}` : ''}`)
             for (const e of result.entries) console.log(`  ${e.name.padEnd(16)} ${e.sequence.join(' > ').padEnd(28)} looks ${e.looks}  settled at image ${e.settledAt}${e.fault ? `  FAIL ${e.fault}` : ''}`)
             if (result.together) console.log(`  FAIL ${result.together}`)
-            if (problems.length || process.env.FRAMES === 'all') {
-              const dir = path.join(outDir, label.replaceAll(' ', '-'))
-              mkdirSync(dir, { recursive: true })
-              for (const [i, frame] of result.recording.frames.entries()) writeFileSync(path.join(dir, `${String(i).padStart(3, '0')}-pf${result.recording.shown[i]}.png`), Buffer.from(frame.data, 'base64'))
-            }
+            if (problems.length || process.env.FRAMES === 'all') writeFrames(label, result.recording)
             for (const p of problems) failures.push(`${label} ${p}`)
-            if (fault && problems.length) caught.push(label)
+            if (fault && problems.length && faults[fault].visits.includes(visit)) caught.push(label)
           }
           if (errors.length) failures.push(`${entry} ${engine} dpr${dpr}: page errors: ${errors.join('; ')}`)
         } finally {
@@ -318,7 +352,7 @@ try {
   await server.close()
 }
 
-const expected = ENTRIES.length * ENGINES.length * DPRS.length * 2
+const expected = ENTRIES.length * ENGINES.length * DPRS.length * (fault ? faults[fault].visits.length : VISITS.length)
 if (fault) {
   console.log(`FAULT ${fault}: caught in ${caught.length} of ${expected} switches`)
   if (caught.length !== expected) {

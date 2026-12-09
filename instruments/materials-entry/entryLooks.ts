@@ -8,10 +8,12 @@
 //             each showed one for 2 page frames, 30,000 px off their settled
 //             look, before the lifting copy took the scene's body (2026-12-09).
 //   together  after the press a card shows the previous tab, an empty
-//             background or its settled look, nothing else.
+//             background and its settled look, in that order, nothing else.
 //   previous  after the press a card shows the previous tab until it shows
 //             its settled look.
 // With together and previous, every card settles on the same image.
+// A switch back before the new tab appears must end on the image shown
+// before the press, and with previous show nothing else.
 //
 // The recorder owns the pixels; this module judges the per-image counts.
 
@@ -76,8 +78,13 @@ export function judgeCardEntry(trace: CardTrace, press: number, entry: TabEntry)
   else if (entry === 'page' && looks > MAX_PAGE_LOOKS) fault = `shows ${looks} looks after the press; the page's and the scene's are the only two allowed`
   else if (entry !== 'page') {
     const allowed = allowedLooks(entry)
-    const shown = sequence.filter(look => !allowed.includes(look))
-    if (shown.length) fault = `shows ${shown.join(', ')} after the press; ${entry} allows ${allowed.join(', ')}`
+    let at = 0
+    const inOrder = sequence.every(look => {
+      const i = allowed.indexOf(look, at)
+      if (i !== -1) at = i
+      return i !== -1
+    })
+    if (!inOrder) fault = `shows ${sequence.join(' > ')} after the press; ${entry} allows ${allowed.join(' > ')}`
   }
   return { name: trace.name, looks, firstChange, settledAt, sequence, fault }
 }
@@ -87,4 +94,16 @@ export function judgeTogether(entries: readonly CardEntry[], entry: TabEntry): s
   if (entry === 'page') return null
   const settled = new Set(entries.map(e => e.settledAt))
   return settled.size > 1 ? `cards settle on images ${[...settled].join(', ')}; ${entry} reveals them on one` : null
+}
+
+/** A switch away and straight back: null when the region ends on the image shown before the press, and with previous shows only that image; else the reason. */
+export function judgeBounce(trace: CardTrace, press: number, entry: TabEntry): string | null {
+  const last = trace.fromBefore.length - 1
+  if (last <= press) throw new Error(`${trace.name}: no image after the press`)
+  if ((trace.fromBefore[last] ?? 1) !== 0) return `ends ${trace.fromBefore[last]} px off the image before the press`
+  if (entry !== 'previous') return null
+  for (let i = press + 1; i <= last; i++) {
+    if ((trace.fromBefore[i] ?? 1) !== 0) return `image ${i} is ${trace.fromBefore[i]} px off the previous tab, which previous keeps on screen`
+  }
+  return null
 }

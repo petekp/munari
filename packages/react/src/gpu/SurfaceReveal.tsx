@@ -4,8 +4,9 @@
 // members, and with `keepPrevious` the content it replaces stays on screen
 // until that submission, which withholds the replaced content's draws
 // (surfaceRevealSection.ts). The root stacks each content in one grid cell,
-// in every mode, so the replaced and the new content share a box and a
-// change of mode never remounts either.
+// in every entry, through inline styles a class cannot override, so the
+// replaced and the new content share a box and a change of entry never
+// remounts either.
 //
 // decisions.md #108 states the three entries and why each exists.
 //
@@ -63,12 +64,17 @@ interface ContentChange {
 // The content on screen is the opened one, or the one it is still replacing.
 // A content that joined an enclosing reveal has no members of its own to
 // withhold, and focus inside a content stays with it, so neither is kept.
+// Returning to the kept content discards the waiting one and keeps it shown.
 function changeContent(state: RevealState, next: ContentChange): RevealState {
   const current = state.opened && !state.joined && next.shown?.key === state.key ? next.shown : null
   const onScreen = state.opened ? current : state.previous
   const kept = next.keep && onScreen !== null && !next.focusedIn(onScreen.key) ? onScreen : null
+  if (kept?.key === next.key) return { key: next.key, joined: false, opened: true, previous: null }
   return { key: next.key, joined: next.joined, opened: false, previous: kept }
 }
+
+// Every content shares the root's one grid cell, so the replaced and the new content share a box.
+const CONTENT_CELL: CSSProperties = { gridArea: '1 / 1', minWidth: 0 }
 
 type Contents = Map<string, { readonly section: RevealSectionHandle; readonly el: HTMLDivElement | null }>
 
@@ -89,11 +95,14 @@ export function SurfaceReveal({ maxWaitMs = 1500, keepPrevious = false, contentK
       focusedIn: k => Boolean(contents.current.get(k)?.el?.matches(':focus-within')),
     }))
   }
+  const currentKey = useRef(key)
   useIsoLayoutEffect(() => {
     shown.current = { key, children }
+    currentKey.current = key
   })
   const previousKey = state.previous?.key ?? null
   const onOpen = useCallback((opened: string) => {
+    if (opened !== currentKey.current) return
     if (previousKey !== null) {
       const previous = contents.current.get(previousKey)
       previous?.section.retire()
@@ -101,7 +110,7 @@ export function SurfaceReveal({ maxWaitMs = 1500, keepPrevious = false, contentK
     }
     setState(s => (s.key === opened ? { ...s, opened: true, previous: null } : s))
   }, [previousKey])
-  const rootStyle: CSSProperties & { '--munari-reveal-wait'?: string } = { ...style, '--munari-reveal-wait': wait + 'ms' }
+  const rootStyle: CSSProperties & { '--munari-reveal-wait'?: string } = { ...style, display: 'grid', '--munari-reveal-wait': wait + 'ms' }
   return (
     <div {...props} data-munari-reveal-root="" style={rootStyle}>
       {state.previous && (
@@ -159,7 +168,7 @@ function RevealContent({ id, contents, host, parent, waits, replaced, wait, onOp
     const masked = getComputedStyle(node).getPropertyValue('--munari-reveal-pointer').trim() === 'none'
     if (!masked || !wait || node.matches(':focus-within') || !('IntersectionObserver' in globalThis)) {
       section.release()
-      return
+      return section.cancel
     }
     const endWait = (event: AnimationEvent) => {
       if (event.target === node && event.animationName === 'munari-reveal-wait') section.release()
@@ -173,12 +182,13 @@ function RevealContent({ id, contents, host, parent, waits, replaced, wait, onOp
       stop()
       node.removeEventListener('animationend', endWait)
       node.removeEventListener('focusin', section.release)
+      section.cancel()
     }
   }, [section, waits, wait])
   const scope = useMemo<RevealScope | null>(() => (host ? { member: section.member, waiting: section.waiting } : null), [host, section])
   return (
     <SurfaceRevealContext value={parent ?? scope}>
-      <div ref={el} data-munari-reveal-content="" data-munari-reveal={waits ? '' : undefined} inert={inert || undefined}>
+      <div ref={el} data-munari-reveal-content="" data-munari-reveal={waits ? '' : undefined} inert={inert || undefined} style={CONTENT_CELL}>
         {children}
       </div>
     </SurfaceRevealContext>

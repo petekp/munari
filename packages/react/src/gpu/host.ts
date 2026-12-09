@@ -15,8 +15,9 @@ import type { Mat4 } from './math'
 import type { GpuEngine } from './gpuEngine'
 import type { ProximityTracker } from './proximity'
 import { DEFAULT_OVERSCAN_PX, isElementNearViewport, resolveProximityMargins } from './overscan'
-import type { GpuDrawItem, GpuGeometry, GpuRenderer } from './webgpu'
+import type { GpuGeometry, GpuRenderer } from './webgpu'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
+import type { RevealSection, SectionDrawItems } from './surfaceRevealContext'
 
 export interface ViewportState {
   left: number
@@ -36,7 +37,7 @@ export interface SurfaceFrame {
   readonly dtMs: number
   readonly elapsedMs: number
   readonly viewport: ViewportState
-  readonly items: GpuDrawItem[]
+  readonly items: SectionDrawItems
   readonly surfaceDrawOrder: Map<string, SurfaceDepth | undefined>
   usesViewport: boolean
   usesKeyLight: boolean
@@ -88,6 +89,8 @@ export function rendererFallback(status: GpuRendererStatus): GpuRendererFallback
 
 export interface HostInternal {
   readonly surfaces: Map<string, RegisteredSurface>
+  /** Released reveal sections, offered to every submission until one opens them (decisions.md #108). */
+  readonly reveals: Set<RevealSection>
   readonly readyListeners: Set<() => void>
   engine: GpuEngine | null
   manualStepper: ((dtMs: number) => boolean) | null
@@ -194,6 +197,7 @@ function createHost(id: string): GpuHost {
 
   const internal: HostInternal = {
     surfaces,
+    reveals: new Set(),
     readyListeners,
     engine: null,
     manualStepper: null,

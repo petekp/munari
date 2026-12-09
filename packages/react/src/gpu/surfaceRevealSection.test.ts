@@ -1,7 +1,9 @@
+// @vitest-environment happy-dom
+
 import { describe, expect, it } from 'vitest'
 import { asGpu } from './gpuTestDoubles'
 import type { GpuDrawItem } from './gpuGeometry'
-import { getOrCreateGpuHost } from './host'
+import { getOrCreateGpuHost, hostInternals } from './host'
 import type { SectionDrawItems } from './surfaceRevealContext'
 import { createRevealSection, type RevealSectionHandle } from './surfaceRevealSection'
 
@@ -71,6 +73,31 @@ describe('createRevealSection', () => {
     previous.section.open()
     previous.section.retire()
     expect(admitAll(items).withheld).toEqual(new Set([previous.shadow, previous.card]))
+  })
+
+  it('offers a released section with no draws of its own to the next submission, which withholds what it replaces', () => {
+    const items: SectionDrawItems = []
+    const previous = content(items)
+    previous.section.open()
+    const opened: string[] = []
+    const next = createRevealSection(() => opened.push('open'), host, () => previous.section)
+    next.release()
+    const reveals = hostInternals.get(host)?.reveals
+    if (!reveals) throw new Error('The host has no reveal registry')
+    items.sections = new Set(reveals)
+    const { admitted, withheld } = admitAll(items)
+    expect(admitted).toHaveLength(1)
+    expect(withheld).toEqual(new Set([previous.shadow, previous.card]))
+    for (const section of admitted) section.open()
+    expect(opened).toEqual(['open'])
+    expect(reveals.size).toBe(0)
+  })
+
+  it('takes a cancelled release back from the host', () => {
+    const next = createRevealSection(() => undefined, host)
+    next.release()
+    next.cancel()
+    expect(hostInternals.get(host)?.reveals.size).toBe(0)
   })
 
   it('opens once and leaves later submissions alone', () => {
