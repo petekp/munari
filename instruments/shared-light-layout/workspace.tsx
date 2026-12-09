@@ -154,52 +154,56 @@ function Workspace({ session }: { session: Session }) {
       <div className="studio-body">
         <section className="column">
           <h2>Takes</h2>
-          <Group className="clips">
-            {takes.map((label, i) =>
-              part(
-                'take-' + (i + 1),
-                listFinishes[i] ?? 'paper-office',
-                'row',
-                <button type="button" className="mc-button" aria-pressed={take === i} onClick={() => setTake(i)}>
-                  <span>{label}</span>
-                  <small>{clipDuration[i]}</small>
-                </button>,
-              ),
-            )}
+          <Group>
+            <div className="clips">
+              {takes.map((label, i) =>
+                part(
+                  'take-' + (i + 1),
+                  listFinishes[i] ?? 'paper-office',
+                  'row',
+                  <button type="button" className="mc-button" aria-pressed={take === i} onClick={() => setTake(i)}>
+                    <span>{label}</span>
+                    <small>{clipDuration[i]}</small>
+                  </button>,
+                ),
+              )}
+            </div>
           </Group>
         </section>
         <section className="column">
           <h2>{view === 'Edit' ? 'Take editor' : 'Take review'}</h2>
-          <Group className="mc-wave-box" data-check-overlap={session.checkOverlap || undefined}>
-            {session.registerGlassFirst && markAction}
-            {part(
-              'waveform',
-              'polymer-charcoal',
-              'wave',
-              <>
-                <small>TAKE {String(take + 1).padStart(2, '0')}</small>
-                <h3>{takes[take]}</h3>
-                <div className="mc-bars" aria-hidden="true">
-                  {Array.from({ length: 74 }, (_, i) => (
-                    <i
-                      key={i}
-                      style={{
-                        height: 10 + Math.abs(Math.sin((i + take) * 0.37) * Math.cos(i * 0.14)) * 66 + 'px',
-                      }}
+          <Group>
+            <div className="mc-wave-box" data-check-overlap={session.checkOverlap || undefined}>
+              {session.registerGlassFirst && markAction}
+              {part(
+                'waveform',
+                'polymer-charcoal',
+                'wave',
+                <>
+                  <small>TAKE {String(take + 1).padStart(2, '0')}</small>
+                  <h3>{takes[take]}</h3>
+                  <div className="mc-bars" aria-hidden="true">
+                    {Array.from({ length: 74 }, (_, i) => (
+                      <i
+                        key={i}
+                        style={{
+                          height: 10 + Math.abs(Math.sin((i + take) * 0.37) * Math.cos(i * 0.14)) * 66 + 'px',
+                        }}
+                      />
+                    ))}
+                  </div>
+                  {session.checkOverlap && (
+                    <button
+                      type="button"
+                      className="mc-preview"
+                      aria-label="Preview waveform"
+                      onClick={() => { session.previews++ }}
                     />
-                  ))}
-                </div>
-                {session.checkOverlap && (
-                  <button
-                    type="button"
-                    className="mc-preview"
-                    aria-label="Preview waveform"
-                    onClick={() => { session.previews++ }}
-                  />
-                )}
-              </>,
-            )}
-            {!session.registerGlassFirst && markAction}
+                  )}
+                </>,
+              )}
+              {!session.registerGlassFirst && markAction}
+            </div>
           </Group>
           <div className="metrics">
             {readouts.map(([name, label, value, preset]) =>

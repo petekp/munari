@@ -79,3 +79,13 @@ import '@petepetrash/munari/style.css'
 ```
 
 Focus reveals the section immediately. A control that needs to stay native can appear as HTML alongside its finished neighbors. If preparation stalls, the section shows available content after `maxWaitMs` (default 1500). Without JavaScript the server-rendered HTML is available. Before hydration, a focused section stays visible while it has focus. After hydration, revealing a section is permanent for that mount. Later controls and finishes load normally. Keep the controls inside their section; a Surface whose page target is mounted elsewhere releases the wait.
+
+A section that swaps its content, such as a tab panel, takes the new content's key as `contentKey`. Each new key starts a new reveal. Add `keepPrevious` to keep the old panel on screen, inert, until the new one appears, instead of a blank wait. Set `maxWaitMs={0}` to show the new HTML at once, with each Surface showing its page look until it can draw.
+
+```tsx
+<SurfaceReveal contentKey={tab} keepPrevious>
+  {tab === 'materials' ? <MaterialsPanel /> : <FlightPanel />}
+</SurfaceReveal>
+```
+
+The section is a one-cell grid that holds the old and the new content in the same box. Put the content's own layout on an element inside the section.

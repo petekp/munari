@@ -1,20 +1,32 @@
-// Entry looks — how many looks a card shows from a tab switch until it settles.
+// Entry looks — what a card shows from a tab switch until it settles, judged by how the section enters.
 //
-// The law: a card that appears on a switch shows at most two looks after the
-// press, the page's and the scene's, and the last one it shows is the settled
-// frame. A third look is a frame of neither, such as a finish drawn lit over
-// the page's flat body: gpu-studio's Lacquer, Velvet and Glass Frosted cards
-// each showed one for 2 page frames, 30,000 px off their settled look, before
-// the lifting copy took the scene's body (2026-12-09).
+// The law, by entry:
+//   page      a card shows at most two looks after the press, the page's and
+//             the scene's, and ends on its settled image. A third look is a
+//             frame of neither, such as a finish drawn lit over the page's
+//             flat body: gpu-studio's Lacquer, Velvet and Glass Frosted cards
+//             each showed one for 2 page frames, 30,000 px off their settled
+//             look, before the lifting copy took the scene's body (2026-12-09).
+//   together  after the press a card shows the previous tab, an empty
+//             background or its settled look, nothing else.
+//   previous  after the press a card shows the previous tab until it shows
+//             its settled look.
+// With together and previous, every card settles on the same image.
 //
-// The recorder owns the pixels; this module judges the per-frame counts.
+// The recorder owns the pixels; this module judges the per-image counts.
 
-/** One card across a recording: per image, its pixels that changed from the image before, and from the settled image. */
+export type TabEntry = 'together' | 'page' | 'previous'
+
+/** One region across a recording: per image, its pixels that differ from the image before, the settled image, the last image before the press, and the background color. */
 export interface CardTrace {
   readonly name: string
   readonly changed: readonly number[]
   readonly fromSettled: readonly number[]
+  readonly fromBefore: readonly number[]
+  readonly offBackground: readonly number[]
 }
+
+export type Look = 'before' | 'empty' | 'settled' | 'other'
 
 export interface CardEntry {
   readonly name: string
@@ -24,29 +36,55 @@ export interface CardEntry {
   readonly firstChange: number | null
   /** Image index from which the card equals its settled image to the end, or null. */
   readonly settledAt: number | null
-  /** Whether the first new look is already the settled one. */
-  readonly settledOnFirstChange: boolean
+  /** The kinds of look shown after the press, in order, repeats merged. */
+  readonly sequence: readonly Look[]
   readonly fault: string | null
 }
 
-const MAX_LOOKS = 2
+const MAX_PAGE_LOOKS = 2
+function allowedLooks(entry: Exclude<TabEntry, 'page'>): readonly Look[] {
+  return entry === 'together' ? ['before', 'empty', 'settled'] : ['before', 'settled']
+}
+
+export function lookAt(trace: CardTrace, i: number): Look {
+  if ((trace.fromSettled[i] ?? 1) === 0) return 'settled'
+  if ((trace.fromBefore[i] ?? 1) === 0) return 'before'
+  if ((trace.offBackground[i] ?? 1) === 0) return 'empty'
+  return 'other'
+}
 
 /** `press` is the index of the last image recorded before the press reached the page. */
-export function judgeCardEntry(trace: CardTrace, press: number): CardEntry {
+export function judgeCardEntry(trace: CardTrace, press: number, entry: TabEntry): CardEntry {
   const { changed, fromSettled } = trace
-  if (changed.length !== fromSettled.length) throw new Error(`${trace.name}: ${changed.length} change counts for ${fromSettled.length} settled counts`)
+  for (const series of [trace.fromBefore, trace.offBackground, fromSettled]) {
+    if (series.length !== changed.length) throw new Error(`${trace.name}: ${changed.length} change counts for ${series.length} other counts`)
+  }
   let looks = 0
   let firstChange: number | null = null
+  const sequence: Look[] = []
   for (let i = press + 1; i < changed.length; i++) {
+    const look = lookAt(trace, i)
+    if (sequence.at(-1) !== look) sequence.push(look)
     if ((changed[i] ?? 0) === 0) continue
     looks++
     firstChange ??= i
   }
   let settledAt: number | null = null
   for (let i = fromSettled.length - 1; i > press && (fromSettled[i] ?? 1) === 0; i--) settledAt = i
-  const settledOnFirstChange = firstChange !== null && firstChange === settledAt
   let fault: string | null = null
   if (settledAt === null) fault = 'never equals its settled image after the press'
-  else if (looks > MAX_LOOKS) fault = `shows ${looks} looks after the press; the page's and the scene's are the only two allowed`
-  return { name: trace.name, looks, firstChange, settledAt, settledOnFirstChange, fault }
+  else if (entry === 'page' && looks > MAX_PAGE_LOOKS) fault = `shows ${looks} looks after the press; the page's and the scene's are the only two allowed`
+  else if (entry !== 'page') {
+    const allowed = allowedLooks(entry)
+    const shown = sequence.filter(look => !allowed.includes(look))
+    if (shown.length) fault = `shows ${shown.join(', ')} after the press; ${entry} allows ${allowed.join(', ')}`
+  }
+  return { name: trace.name, looks, firstChange, settledAt, sequence, fault }
+}
+
+/** With together and previous every card settles on one image; null when they do, else the reason. */
+export function judgeTogether(entries: readonly CardEntry[], entry: TabEntry): string | null {
+  if (entry === 'page') return null
+  const settled = new Set(entries.map(e => e.settledAt))
+  return settled.size > 1 ? `cards settle on images ${[...settled].join(', ')}; ${entry} reveals them on one` : null
 }

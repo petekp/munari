@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #108, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #109, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -20,6 +20,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
+| Section reveals on `/gpu` | [decisions/reveal.md](decisions/reveal.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
 | Lab and demos | [decisions/lab.md](decisions/lab.md) |
 
@@ -132,3 +133,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="105"></a>[#105](decisions/capture.md#105) | gate:input-regions accepts one level where the field sits in a translucent group |
 | <a id="106"></a>[#106](decisions/fidelity-allowances.md#106) | gate:handoff-fidelity allows one pixel on genie's snapDOM landing at DPR 2 |
 | <a id="107"></a>[#107](decisions/fidelity-allowances.md#107) | gate:handoff-fidelity allows one level on gpu-studio's flight |
+| <a id="108"></a>[#108](decisions/reveal.md#108) | A section's Surfaces enter on one frame, and a keyed section can keep what it replaces |

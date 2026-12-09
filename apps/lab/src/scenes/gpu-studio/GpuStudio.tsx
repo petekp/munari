@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Surface,
   SurfaceCanvas,
+  SurfaceReveal,
   captureEngine,
   createSurfaceLight,
   getGpuHostStats,
@@ -75,6 +76,19 @@ function readInitialTab(): StudioTab {
   const q = new URLSearchParams(window.location.search).get('tab')
   if (q === 'fisheye' || q === 'materials' || q === 'genie') return q
   return 'flight'
+}
+
+// How a tab's Surfaces enter: all at once on one frame, each on its own frame
+// from the page look, or with the previous tab kept until the new one appears.
+const TAB_ENTRIES = { together: 'Together', page: 'Page first', previous: 'Keep previous' } as const
+type TabEntry = keyof typeof TAB_ENTRIES
+
+function readEntry(value: string | null): TabEntry {
+  return value === 'page' || value === 'previous' ? value : 'together'
+}
+
+function readInitialEntry(): TabEntry {
+  return readEntry(new URLSearchParams(window.location.search).get('entry'))
 }
 
 function readInitialFrameloop(): 'demand' | 'manual' {
@@ -248,6 +262,7 @@ function localOffsetInCard(panelSelector: string, childSelector: string, size: r
 export function GpuStudioApp() {
   const [frameloop] = useState(readInitialFrameloop)
   const [tab, setTab] = useState<StudioTab>(readInitialTab)
+  const [entry, setEntry] = useState<TabEntry>(readInitialEntry)
   const [pres, setPres] = useState<SurfacePresentation>('page')
   const [stats, setStats] = useState<GpuHostStats>(() => getGpuHostStats(CANVAS_ID))
   const light = useMemo(() => ({ key: createSurfaceLight({ follow: 'pointer' }) }), [])
@@ -356,6 +371,21 @@ export function GpuStudioApp() {
             </div>
 
             <div className="gpu-studio-actions">
+              <label className="gpu-studio-entry">
+                Entry
+                <select
+                  data-testid="tab-entry"
+                  className="gpu-studio-btn"
+                  value={entry}
+                  onChange={(event) => setEntry(readEntry(event.target.value))}
+                >
+                  {Object.entries(TAB_ENTRIES).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <span data-testid="studio-renders">renders: {stats.renderCount}</span>
               <button type="button" className="gpu-studio-btn" onClick={refreshStats}>
                 Refresh stats
@@ -371,24 +401,26 @@ export function GpuStudioApp() {
             </div>
           </header>
 
-          {tab === 'flight' && <FlightPanel onPresChange={setPres} flightRef={flightRef} />}
-          {tab === 'fisheye' && (
-            <FisheyePanel
-              canvasId={CANVAS_ID}
-              onPresChange={setPres}
-              focusRowRef={fisheyeFocusRef}
-              fisheyeRef={fisheyeRef}
-            />
-          )}
-          {tab === 'materials' && <MaterialsPanel canvasId={CANVAS_ID} onPresChange={setPres} />}
-          {tab === 'genie' && (
-            <GeniePanel
-              canvasId={CANVAS_ID}
-              onPresChange={setPres}
-              debugRef={genieDebugRef}
-              toggleRef={genieToggleRef}
-            />
-          )}
+          <SurfaceReveal contentKey={tab} keepPrevious={entry === 'previous'} maxWaitMs={entry === 'page' ? 0 : undefined}>
+            {tab === 'flight' && <FlightPanel onPresChange={setPres} flightRef={flightRef} />}
+            {tab === 'fisheye' && (
+              <FisheyePanel
+                canvasId={CANVAS_ID}
+                onPresChange={setPres}
+                focusRowRef={fisheyeFocusRef}
+                fisheyeRef={fisheyeRef}
+              />
+            )}
+            {tab === 'materials' && <MaterialsPanel canvasId={CANVAS_ID} onPresChange={setPres} />}
+            {tab === 'genie' && (
+              <GeniePanel
+                canvasId={CANVAS_ID}
+                onPresChange={setPres}
+                debugRef={genieDebugRef}
+                toggleRef={genieToggleRef}
+              />
+            )}
+          </SurfaceReveal>
         </div>
       </SurfaceCanvas>
     </div>

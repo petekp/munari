@@ -1,168 +1,186 @@
-// A one-shot section reveal — the wrapper owns native visibility and the existing canvas owns its first color draws.
-import { use, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react'
+// A section reveal — the wrapper owns native visibility and content keys; the existing canvas owns each content's first color draws.
+//
+// The law: a content's HTML appears on the submission that draws its
+// members, and with `keepPrevious` the content it replaces stays on screen
+// until that submission, which withholds the replaced content's draws
+// (surfaceRevealSection.ts). The root stacks each content in one grid cell,
+// in every mode, so the replaced and the new content share a box and a
+// change of mode never remounts either.
+//
+// decisions.md #108 states the three entries and why each exists.
+//
+// Ownership: this component owns the DOM, the masks and which content is
+// shown; the section owns admission; style.css owns the wait animation.
+
+import { use, useCallback, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type Key, type ReactNode } from 'react'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 import { GpuHostContext, type GpuHost } from './host'
-import type { GpuDrawItem } from './gpuGeometry'
-import { SurfaceRevealContext, type RevealMember, type RevealSection } from './surfaceRevealContext'
+import { SurfaceRevealContext, type RevealScope } from './surfaceRevealContext'
+import { createRevealSection, type RevealSectionHandle } from './surfaceRevealSection'
 
-export interface SurfaceRevealProps extends HTMLAttributes<HTMLDivElement> {
-  /** Maximum time to reserve the section's space before showing its available HTML. Defaults to 1500 ms. */
+interface SurfaceRevealBaseProps extends HTMLAttributes<HTMLDivElement> {
+  /** Maximum time to wait for the section's Surfaces before showing its available HTML. `0` shows the HTML at once and lets each Surface appear when it can draw. Defaults to 1500 ms. */
   readonly maxWaitMs?: number
 }
 
-interface MemberState {
-  required: boolean
-  visible: boolean | undefined
-  card?: GpuDrawItem
-  items?: readonly GpuDrawItem[]
-  start: number
-  end: number
+interface RevealOnce {
+  readonly keepPrevious?: false
+  /** A new value starts a new reveal for new content, which mounts as a `key` change would. */
+  readonly contentKey?: Key
 }
 
-function createSection(open: () => void, host: GpuHost | null) {
-  const members = new Set<MemberState>()
-  const slots = new Map<Element, MemberState>()
-  let boundary: HTMLElement | undefined
-  let observer: IntersectionObserver | undefined
-  let pending = true
-  let scheduled = false
-
-  function hasExternalSlot() {
-    for (const slot of slots.keys()) if (boundary && !boundary.contains(slot)) return true
-    return false
-  }
-
-  function wake() {
-    if (!pending || scheduled) return
-    scheduled = true
-    queueMicrotask(() => {
-      scheduled = false
-      if (!pending || !observer) return
-      if (!hasExternalSlot() && Array.from(members).some(m => m.required && m.visible !== false)) host?.invalidate()
-      else section.open()
-    })
-  }
-
-  const section: RevealSection = {
-    open() {
-      if (!pending) return
-      pending = false
-      observer?.disconnect()
-      open()
-      host?.invalidate()
-    },
-    admit(items, prepare, withheld) {
-      if (!pending) return false
-      if (hasExternalSlot()) return true
-      const required = Array.from(members).filter(m => m.required && m.visible !== false)
-      const cards = required.map(m => m.items === items ? m.card : undefined)
-      const drawable = cards.every(card => card?.colorWrite)
-      if (drawable && cards.every(card => card && prepare(card))) return true
-      for (const m of members) {
-        if (m.items !== items) continue
-        for (let i = m.start; i < m.end; i++) {
-          const item = items[i]
-          if (item && (item.colorWrite || item !== m.card)) withheld.add(item)
-        }
-      }
-      return false
-    },
-  }
-
-  function member(memberHost: GpuHost): RevealMember | undefined {
-    if (memberHost !== host) return
-    const state: MemberState = { required: true, visible: undefined, start: 0, end: 0 }
-    return {
-      attach(slot) {
-        members.add(state)
-        state.visible = undefined
-        if (slot) {
-          slots.set(slot, state)
-          observer?.observe(slot)
-        }
-        wake()
-        return () => {
-          members.delete(state)
-          if (slot) {
-            observer?.unobserve(slot)
-            slots.delete(slot)
-          }
-          wake()
-        }
-      },
-      status(s) {
-        const preparing = s.reason?.code === 'preparing' || s.reason?.code === 'canvas-missing'
-        state.required = s.requestedInScene && s.presentation !== 'scene' && preparing
-        wake()
-      },
-      collect(items, start, card) {
-        if (!pending) return
-        state.items = items
-        state.card = card
-        state.start = start
-        state.end = items.length
-        items.sections ??= new Set()
-        items.sections.add(section)
-      },
-    }
-  }
-
-  return {
-    member, open: section.open,
-    observe(el: HTMLElement) {
-      boundary = el
-      observer = new IntersectionObserver(entries => {
-        for (const entry of entries) {
-          const state = slots.get(entry.target)
-          if (state) state.visible = entry.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0
-        }
-        wake()
-      })
-      for (const slot of slots.keys()) observer.observe(slot)
-      wake()
-      return () => { observer?.disconnect(); observer = undefined }
-    },
-  }
+interface RevealKeepingPrevious {
+  /** Keeps the content shown under the previous `contentKey` on screen, inert, until the new content appears. */
+  readonly keepPrevious: true
+  readonly contentKey: Key
 }
 
-export function SurfaceReveal({ maxWaitMs = 1500, children, style, ...props }: SurfaceRevealProps) {
+export type SurfaceRevealProps = SurfaceRevealBaseProps & (RevealOnce | RevealKeepingPrevious)
+
+interface Shown {
+  readonly key: string
+  readonly children: ReactNode
+}
+
+interface RevealState {
+  readonly key: string
+  /** Whether the content joined an enclosing section that was still waiting when it mounted. */
+  readonly joined: boolean
+  readonly opened: boolean
+  readonly previous: Shown | null
+}
+
+const contentId = (key: Key | undefined) => (key === undefined ? 'content' : 'key:' + String(key))
+
+interface ContentChange {
+  readonly key: string
+  readonly joined: boolean
+  readonly keep: boolean
+  readonly shown: Shown | null
+  readonly focusedIn: (key: string) => boolean
+}
+
+// The content on screen is the opened one, or the one it is still replacing.
+// A content that joined an enclosing reveal has no members of its own to
+// withhold, and focus inside a content stays with it, so neither is kept.
+function changeContent(state: RevealState, next: ContentChange): RevealState {
+  const current = state.opened && !state.joined && next.shown?.key === state.key ? next.shown : null
+  const onScreen = state.opened ? current : state.previous
+  const kept = next.keep && onScreen !== null && !next.focusedIn(onScreen.key) ? onScreen : null
+  return { key: next.key, joined: next.joined, opened: false, previous: kept }
+}
+
+type Contents = Map<string, { readonly section: RevealSectionHandle; readonly el: HTMLDivElement | null }>
+
+export function SurfaceReveal({ maxWaitMs = 1500, keepPrevious = false, contentKey, children, style, ...props }: SurfaceRevealProps) {
   const host = use(GpuHostContext)
   const parent = use(SurfaceRevealContext)
-  const [nested] = useState(Boolean(parent))
-  const root = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
-  const section = useMemo(() => createSection(() => {
-    root.current?.removeAttribute('data-munari-reveal')
-    setOpen(true)
-  }, host), [host])
-  const waiting = Boolean(host && !nested && !open)
+  const key = contentId(contentKey)
   const wait = Number.isFinite(maxWaitMs) ? Math.max(0, maxWaitMs) : 1500
+  const [state, setState] = useState<RevealState>(() => ({ key, joined: Boolean(parent?.waiting()), opened: false, previous: null }))
+  const shown = useRef<Shown | null>(null)
+  const contents = useRef<Contents>(new Map())
+  if (state.key !== key) {
+    setState(changeContent(state, {
+      key,
+      joined: Boolean(parent?.waiting()),
+      keep: keepPrevious && host !== null && wait > 0,
+      shown: shown.current,
+      focusedIn: k => Boolean(contents.current.get(k)?.el?.matches(':focus-within')),
+    }))
+  }
   useIsoLayoutEffect(() => {
-    const el = root.current
-    if (!waiting || !el) return
-    const masked = getComputedStyle(el).getPropertyValue('--munari-reveal-pointer').trim() === 'none'
-    if (!masked || !wait || el.matches(':focus-within') || !('IntersectionObserver' in globalThis)) {
-      section.open()
+    shown.current = { key, children }
+  })
+  const previousKey = state.previous?.key ?? null
+  const onOpen = useCallback((opened: string) => {
+    if (previousKey !== null) {
+      const previous = contents.current.get(previousKey)
+      previous?.section.retire()
+      if (previous?.el) previous.el.style.visibility = 'hidden'
+    }
+    setState(s => (s.key === opened ? { ...s, opened: true, previous: null } : s))
+  }, [previousKey])
+  const rootStyle: CSSProperties & { '--munari-reveal-wait'?: string } = { ...style, '--munari-reveal-wait': wait + 'ms' }
+  return (
+    <div {...props} data-munari-reveal-root="" style={rootStyle}>
+      {state.previous && (
+        <RevealContent key={state.previous.key} id={state.previous.key} contents={contents} host={host} parent={null} waits={false} replaced={null} wait={wait} onOpen={onOpen} inert>
+          {state.previous.children}
+        </RevealContent>
+      )}
+      <RevealContent key={key} id={key} contents={contents} host={host} parent={state.joined ? parent : null} waits={Boolean(host && !state.joined && !state.opened)} replaced={previousKey} wait={wait} onOpen={onOpen} inert={false}>
+        {children}
+      </RevealContent>
+    </div>
+  )
+}
+
+interface RevealContentProps {
+  readonly id: string
+  readonly contents: { readonly current: Contents }
+  readonly host: GpuHost | null
+  /** The enclosing reveal this content joined, or null when it reveals on its own. */
+  readonly parent: RevealScope | null
+  readonly waits: boolean
+  readonly replaced: string | null
+  readonly wait: number
+  readonly onOpen: (id: string) => void
+  readonly inert: boolean
+  readonly children: ReactNode
+}
+
+function RevealContent({ id, contents, host, parent, waits, replaced, wait, onOpen, inert, children }: RevealContentProps) {
+  const el = useRef<HTMLDivElement>(null)
+  const latest = useRef({ onOpen, replaced })
+  useIsoLayoutEffect(() => {
+    latest.current = { onOpen, replaced }
+  })
+  const section = useMemo(() => {
+    const replacedSection = () => {
+      const replacedId = latest.current.replaced
+      return replacedId === null ? null : contents.current.get(replacedId)?.section ?? null
+    }
+    return createRevealSection(() => {
+      el.current?.removeAttribute('data-munari-reveal')
+      latest.current.onOpen(id)
+    }, host, replacedSection)
+  }, [host, id, contents])
+  useIsoLayoutEffect(() => {
+    const entries = contents.current
+    entries.set(id, { section, el: el.current })
+    return () => {
+      if (entries.get(id)?.section === section) entries.delete(id)
+    }
+  }, [contents, id, section])
+  useIsoLayoutEffect(() => {
+    const node = el.current
+    if (!waits || !node) return
+    const masked = getComputedStyle(node).getPropertyValue('--munari-reveal-pointer').trim() === 'none'
+    if (!masked || !wait || node.matches(':focus-within') || !('IntersectionObserver' in globalThis)) {
+      section.release()
       return
     }
     const endWait = (event: AnimationEvent) => {
-      if (event.target === el && event.animationName === 'munari-reveal-wait') section.open()
+      if (event.target === node && event.animationName === 'munari-reveal-wait') section.release()
     }
-    const stop = section.observe(el)
-    const timer = setTimeout(section.open, wait)
-    el.addEventListener('animationend', endWait)
-    el.addEventListener('focusin', section.open)
+    const stop = section.observe(node)
+    const timer = setTimeout(section.release, wait)
+    node.addEventListener('animationend', endWait)
+    node.addEventListener('focusin', section.release)
     return () => {
       clearTimeout(timer)
       stop()
-      el.removeEventListener('animationend', endWait)
-      el.removeEventListener('focusin', section.open)
+      node.removeEventListener('animationend', endWait)
+      node.removeEventListener('focusin', section.release)
     }
-  }, [section, waiting, wait])
-  const wrapperStyle: CSSProperties & { '--munari-reveal-wait'?: string } = { ...style, '--munari-reveal-wait': wait + 'ms' }
+  }, [section, waits, wait])
+  const scope = useMemo<RevealScope | null>(() => (host ? { member: section.member, waiting: section.waiting } : null), [host, section])
   return (
-    <SurfaceRevealContext value={parent ?? (waiting ? section.member : null)}>
-      <div {...props} ref={root} data-munari-reveal={waiting ? '' : undefined} style={wrapperStyle}>{children}</div>
+    <SurfaceRevealContext value={parent ?? scope}>
+      <div ref={el} data-munari-reveal-content="" data-munari-reveal={waits ? '' : undefined} inert={inert || undefined}>
+        {children}
+      </div>
     </SurfaceRevealContext>
   )
 }

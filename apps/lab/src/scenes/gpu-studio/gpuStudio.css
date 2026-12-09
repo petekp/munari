@@ -80,6 +80,12 @@
   color: #475569;
 }
 
+.gpu-studio-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .gpu-studio-btn {
   padding: 6px 12px;
   border: 1px solid rgba(22, 27, 38, 0.16);

@@ -99,6 +99,18 @@
   }
 }
 
+/* A SurfaceReveal stacks the content it replaces and the new content in one cell. */
+@layer munari {
+  :where([data-munari-reveal-root]) {
+    display: grid;
+  }
+
+  :where([data-munari-reveal-content]) {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+}
+
 @media (scripting: enabled) {
   @layer munari {
     [data-munari-reveal] {
