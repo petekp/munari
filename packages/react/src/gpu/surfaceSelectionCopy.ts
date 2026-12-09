@@ -31,12 +31,14 @@
 //
 // The line boxes draw only where the engine draws the browser's own paint:
 // a snapDOM copy draws no selection (decisions.md #91), and it would capture
-// the layers.
+// the layers. surfaceFieldSelection draws a focused text field's selection.
 //
 // Ownership: surfaceDomHold installs and removes the copy; this module maps
 // the ranges onto it, measures and draws the line boxes, and owns each
 // document's registered highlight and its style. A range whose copy has left
 // the document paints nothing, and the next copy prunes it.
+
+import { drawFieldSelection } from './surfaceFieldSelection'
 
 const HIGHLIGHT_NAME = 'munari-lifting-selection'
 
@@ -47,7 +49,7 @@ const HIGHLIGHT_STYLE = `::highlight(${HIGHLIGHT_NAME}) {
   color: var(--munari-selection-color);
 }`
 
-const TRANSPARENT = 'rgba(0, 0, 0, 0)'
+export const TRANSPARENT = 'rgba(0, 0, 0, 0)'
 
 const highlightOf = new WeakMap<Document, Highlight>()
 
@@ -88,7 +90,7 @@ function follow(root: Node, path: readonly number[]): Node | null {
   return at
 }
 
-function mapNode(live: Node, copy: Node, node: Node): Node | null {
+export function mapNode(live: Node, copy: Node, node: Node): Node | null {
   const path = pathFrom(live, node)
   const mapped = path ? follow(copy, path) : null
   return mapped && mapped.nodeType === node.nodeType ? mapped : null
@@ -124,7 +126,7 @@ function copySelectionColors(live: HTMLElement, copy: HTMLElement, range: Range)
 
 // ── line boxes ───────────────────────────────────────────────────────────
 
-interface Fragment {
+export interface Fragment {
   readonly text: Text
   readonly first: number
   readonly rect: DOMRect
@@ -132,7 +134,7 @@ interface Fragment {
   readonly endsRange: boolean
 }
 
-interface Box {
+export interface Box {
   readonly x: number
   readonly y: number
   readonly w: number
@@ -165,7 +167,7 @@ function firstOffsetOn(text: Text, start: number, end: number, top: number): num
   return low
 }
 
-function fragmentsOf(range: Range, view: Window): Fragment[] {
+export function fragmentsOf(range: Range, view: Window): Fragment[] {
   const root = range.commonAncestorContainer
   const walker = root.ownerDocument?.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const out: Fragment[] = []
@@ -224,7 +226,7 @@ const LAYER_VALUES = {
 } satisfies Record<string, (box: Box) => string>
 
 /** Puts `boxes` on top of the block's own background layers, each list cycled to its layer count. */
-function prependLayers(block: HTMLElement, boxes: readonly Box[], view: Window): void {
+export function prependLayers(block: HTMLElement, boxes: readonly Box[], view: Window): void {
   const style = view.getComputedStyle(block)
   const images = style.backgroundImage === 'none' ? [] : splitList(style.backgroundImage)
   for (const [property, value] of Object.entries(LAYER_VALUES)) {
@@ -234,19 +236,15 @@ function prependLayers(block: HTMLElement, boxes: readonly Box[], view: Window):
   }
 }
 
-function roundingOrigin(block: HTMLElement, view: Window): DOMRect {
+export function roundingOrigin(block: HTMLElement, view: Window): DOMRect {
   for (let el: Element | null = block; el; el = el.parentElement) {
     if (/transform/.test(view.getComputedStyle(el).willChange)) return el.getBoundingClientRect()
   }
   return new DOMRect()
 }
 
-function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
-  const doc = copy.ownerDocument
-  const view = doc.defaultView
-  if (!view) return
-  const fragments = ranges.flatMap((range) => fragmentsOf(range, view))
-  if (fragments.length === 0) return
+/** Each fragment's line-box top and bottom and its font's space advance. */
+export function measureLines(fragments: readonly Fragment[], doc: Document): (readonly [number, number, number])[] {
   const marker = (align: string) => {
     const el = doc.createElement('span')
     el.style.cssText = `font-size:0;line-height:0;vertical-align:${align}`
@@ -271,16 +269,26 @@ function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
     })
     return { top, bottom, space }
   }).reverse()
+  const lines = probes.map(({ top, bottom, space }) => [top.getBoundingClientRect().top, bottom.getBoundingClientRect().bottom, space.getBoundingClientRect().width] as const)
+  for (const step of undo.reverse()) step()
+  return lines
+}
+
+function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
+  const doc = copy.ownerDocument
+  const view = doc.defaultView
+  if (!view) return
+  const fragments = ranges.flatMap((range) => fragmentsOf(range, view))
+  if (fragments.length === 0) return
+  const lines = measureLines(fragments, doc)
   // A zero-size box at its static position is the overlay's origin, so the
   // copy's own containing blocks stay as they are.
   const overlay = doc.createElement('div')
   overlay.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none;background-color:Highlight'
   copy.after(overlay)
-  const lines = probes.map(({ top, bottom, space }) => [top.getBoundingClientRect().top, bottom.getBoundingClientRect().bottom, space.getBoundingClientRect().width] as const)
   const origin = overlay.getBoundingClientRect()
   const systemColor = view.getComputedStyle(overlay).backgroundColor
   overlay.style.backgroundColor = ''
-  for (const step of undo.reverse()) step()
 
   const dpr = view.devicePixelRatio || 1
   const snap = (v: number) => Math.round(v * dpr) / dpr
@@ -331,6 +339,7 @@ export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement, draw
       if (!range.startContainer.isConnected) highlight.delete(range)
     }
   }
+  if (drawsLineBoxes) drawFieldSelection(live, copy)
   if (!selection || selection.isCollapsed) return
   const sources: Range[] = []
   for (let index = 0; index < selection.rangeCount; index++) {

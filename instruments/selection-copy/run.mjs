@@ -32,6 +32,7 @@ import { requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { handoffFixturePlugin } from '../handoff-fidelity/fixturePlugin.mjs'
 import { SELECTION_EDGE_LEVELS, selectionEdgeMask } from '../handoff-fidelity/selectionEdge.ts'
+import { FIELD_CASES } from './fieldCases.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const MODULE = '/@fs' + path.join(ROOT, 'packages/react/src/gpu/surfaceSelectionCopy.ts')
@@ -107,11 +108,101 @@ function compare(a, b, edge) {
   return { count, max, excepted, at }
 }
 
+async function runField(page, spec, dpr) {
+  const cdp = await page.createCDPSession()
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
+  const clip = await page.evaluate((field) => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync('.fx-field { outline: none; display: block; margin: 0 }')
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+    const wrap = document.createElement('div')
+    wrap.style.cssText = `position: absolute; left: ${20 + field.px}px; top: ${20 + field.py}px; padding: 0; z-index: 10`
+    const el = document.createElement(field.tag)
+    if (field.type) el.type = field.type
+    el.className = 'fx-field'
+    el.style.cssText = field.style
+    el.value = field.value
+    if (field.span) {
+      const before = document.createElement('p')
+      before.textContent = 'Flight MN-204'
+      const after = document.createElement('p')
+      after.textContent = 'Seat 14A'
+      for (const line of [before, after]) line.style.cssText = 'margin: 6px 0; font: 15px/1.4 system-ui; color: #111'
+      wrap.append(before, el, after)
+      document.body.append(wrap)
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      getSelection().setBaseAndExtent(before.firstChild, 4, after.firstChild, 8)
+    } else {
+      wrap.append(el)
+      document.body.append(wrap)
+      el.focus()
+      el.setSelectionRange(field.from, field.to)
+    }
+    window.__fx = { wrap, el }
+    const box = wrap.getBoundingClientRect()
+    const style = getComputedStyle(el)
+    const rect = el.getBoundingClientRect()
+    const inset = (side) => parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`])
+    window.__fx.content = { left: rect.left + inset('Left'), top: rect.top + inset('Top'), right: rect.right - inset('Right'), bottom: rect.bottom - inset('Bottom') }
+    return { x: Math.floor(box.left) - 4, y: Math.floor(box.top) - 4, width: Math.ceil(box.width) + 8, height: Math.ceil(box.height) + 8 }
+  }, spec)
+  await settle(page, 5)
+  const native = await pixels(page, clip)
+  const run = await page.evaluate(async (url) => {
+    const { mirrorSelectionOnCopy } = await import(url)
+    const { wrap, el } = window.__fx
+    const copy = wrap.cloneNode(true)
+    const copyField = copy.querySelector('.fx-field')
+    copyField.value = el.value
+    wrap.after(copy)
+    copyField.scrollLeft = el.scrollLeft
+    copyField.scrollTop = el.scrollTop
+    const before = copyField.style.cssText
+    const selectionType = getSelection().type
+    const start = performance.now()
+    mirrorSelectionOnCopy(wrap, copy, true)
+    const elapsed = performance.now() - start
+    window.__fx.restore = () => { copyField.style.cssText = before }
+    wrap.style.visibility = 'hidden'
+    return { elapsed, selectionType, layers: copyField.style.backgroundImage.split('url(').length - 1, scroll: [el.scrollLeft, el.scrollTop] }
+  }, MODULE)
+  await settle(page, 5)
+  const mirrored = await pixels(page, clip)
+  await page.evaluate(() => window.__fx.restore())
+  await settle(page, 5)
+  const plain = await pixels(page, clip)
+  const none = new Uint8Array(native.data.length / 4)
+  const content = await page.evaluate(() => window.__fx.content)
+  const width = native.width
+  const insideContent = (i) => { const x = (i % width) / dpr + clip.x; const y = Math.floor(i / width) / dpr + clip.y; return x >= content.left && x < content.right && y >= content.top && y < content.bottom }
+  let inside = 0
+  const residual = compare(native, mirrored, none)
+  const loss = compare(native, plain, none)
+  let over4 = 0
+  for (let i = 0; i < native.data.length; i += 4) {
+    const delta = Math.max(Math.abs(native.data[i] - mirrored.data[i]), Math.abs(native.data[i + 1] - mirrored.data[i + 1]), Math.abs(native.data[i + 2] - mirrored.data[i + 2]))
+    if (delta > SELECTION_EDGE_LEVELS) over4++
+    if (delta && insideContent(i / 4)) inside++
+  }
+  return { ...residual, over4, inside, loss: loss.count, mirrorMs: run.elapsed, selectionType: run.selectionType, layers: run.layers, scroll: run.scroll, dpr }
+}
 const results = []
+const fieldResults = []
 try {
   for (const dpr of [1, 2]) {
     const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${dpr}`, '--window-size=800,600', '--hide-scrollbars'] })
     try {
+      for (const { name, spec } of FIELD_CASES) {
+        if (ONLY && !ONLY.test(`${name} dpr${dpr}`)) continue
+        const page = await browser.newPage()
+        await page.goto(new URL('/__handoff-fidelity.html?entry=gpu&left=1&top=1', base).href, { waitUntil: 'load' })
+        await page.waitForFunction(() => document.getElementById('note'), { timeout: 60000 })
+        await settle(page, 30)
+        const field = await runField(page, spec, dpr)
+        fieldResults.push({ name, ...field })
+        console.log(`field ${name} dpr${dpr}: residual ${field.count} px (max delta ${field.max}, ${field.over4} over ${SELECTION_EDGE_LEVELS} levels, ${field.inside} inside the content box)${field.count ? ` at ${JSON.stringify(field.at)}` : ''}; without the mirror ${field.loss} px; ${field.layers} layers; selection ${field.selectionType}; scroll ${field.scroll}; mirror ${field.mirrorMs.toFixed(2)} ms`)
+        await page.close()
+      }
       for (const { name, spec } of CASES) {
         if (ONLY && !ONLY.test(`${name} dpr${dpr}`)) continue
         const page = await browser.newPage()
@@ -183,5 +274,7 @@ try {
 const failing = results.filter((result) => result.count > 0)
 const times = results.map((result) => result.mirrorMs).sort((a, b) => a - b)
 console.log(`[selection-copy] ${results.length} cases, ${failing.length} failing; mirror median ${times[times.length >> 1]?.toFixed(2)} ms, max ${times.at(-1)?.toFixed(2)} ms`)
-if (results.length === 0) throw new Error('selection-copy: no case ran')
+const fieldTimes = fieldResults.map((result) => result.mirrorMs).sort((a, b) => a - b)
+if (fieldResults.length) console.log(`[selection-copy] ${fieldResults.length} field cases (reported, not asserted); mirror median ${fieldTimes[fieldTimes.length >> 1]?.toFixed(2)} ms, max ${fieldTimes.at(-1)?.toFixed(2)} ms`)
+if (results.length + fieldResults.length === 0) throw new Error('selection-copy: no case ran')
 process.exitCode = failing.length ? 1 : 0

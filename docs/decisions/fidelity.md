@@ -50,3 +50,20 @@ Measured 2026-12-07 in Chrome on an Apple M2 with probe:selection-copy, over six
 - Mirroring the selection took a median 2.9 ms and at most 12.5 ms. It runs when a lift starts with a selection and on each content change while lifting. Without a selection it returns before measuring.
 
 A snapDOM copy draws no selection (#91).
+
+<a id="110"></a>
+
+## #110 — A `/gpu` lifting copy shows a text field's selection as Chrome paints it
+
+While the `/gpu` lifting copy stands in for the live content, it shows a text field's selection too. A focused field keeps its selection in its UA shadow tree, which no Range or Highlight reaches, and the copy is never focused. Chrome also paints the whole value of an unfocused text field that a document selection contains, with a space-wide column after it, as at a line end (#96). `surfaceFieldSelection.ts` lays the value out in a hidden element with the field's text styles. Its line boxes become background layers on the copy's field, under the field's text, rounded from the same origin as #96.
+
+A field at its native appearance is left undrawn, as before this rule. A background layer changes how Chrome draws such a field's border: on an input, 1,140 to 1,152 px at DPR 1 and 4,568 to 4,600 px at DPR 2, up to 222 levels; on a textarea, 16 and 60 px, up to 137 levels; none of it inside the content box (probe:selection-copy with native fields drawn). A field counts as native when its `appearance` is not `none` and its background and borders match an unstyled field of the same type in the same document. A rule that styles every field, such as `input { border: 1px solid }`, styles that unstyled field too. A field styled only by such a rule therefore counts as native, and its selection is not drawn.
+
+Measured 2026-12-09 in Chrome 159 on an Apple M2 Pro:
+
+- probe:selection-copy has 106 field cases over DPR 1 and 2. Of the 82 author-styled text field cases, 79 match native selection exactly. A document selection across a textarea at one sub-pixel phase differs on 4 px by up to 9 levels. A scrolled textarea at a held-out phase differs on 808 px at DPR 1 and 1,483 px at DPR 2, all but 20 and 61 of them by 4 levels or less, at most 26. Without this rule the copy draws none of these selections, 604 to 32,805 px off native. The 18 native-appearance cases stay undrawn and differ from native exactly as they do without this rule, on 1,018 to 29,655 px at up to 76 levels. The probe reports the field cases and asserts none of them.
+- gate:handoff-fidelity lifts gpu-studio's flight card with its note field focused and selected (the note step), and with a document selection across the card (the card-selection step). All 24 handoffs pass. Without this rule the 4 native page-to-scene handoffs fail at 72 levels, on 9,249 and 9,329 px at DPR 1 and 36,447 and 36,720 px at DPR 2.
+- The fault `field-selection` removes the field drawing. It fails the same 4 handoffs by the same pixel counts.
+- Mirroring a document selection across a field took a median 4.6 ms against 2.7 ms without this rule (48 calls each). A focused field's selection took a median 3.9 ms and at most 21.9 ms, where the copy without this rule returned at once. The deferred `gpuSurface` chunk grows 1,370 bytes gzip, and its loaded entry 1 byte.
+
+A snapDOM copy draws no selection (#91).

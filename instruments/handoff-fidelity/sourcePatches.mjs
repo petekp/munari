@@ -56,14 +56,17 @@
 // postcard's lift on its stamp. logo-dodge stands beside it:
 // the pointer dodge chases a lean the crossing already scaled, so the letters
 // land still leaning, and the gate must fail every landing on them.
-// flight-shade bounds the one level allowed on gpu-studio's flight
+// flight-shade bounds the one level allowed on gpu-studio's flight card
 // (decisions.md #107): it moves the fully covered pixels two levels, and must
-// fail every flight handoff.
+// fail every handoff of the card's flight, note and card-selection steps.
 // selection-edge stands beside the levels accepted on a selected line's
 // first and last device column (decisions.md #98): the /gpu lifting copy
 // draws its selection's line boxes one device pixel right of native, and the
 // gate must still fail the selection lift. html-in-canvas alone draws the
 // line boxes.
+// field-selection removes the text field selection that the /gpu lifting copy
+// draws (decisions.md #110), and the gate must fail the note and
+// card-selection lifts.
 
 export const faults = {
   'focus-twin': {
@@ -115,11 +118,11 @@ export const faults = {
   'flight-shade': {
     entries: ['gpu'],
     engines: ['native', 'snapdom'],
-    steps: ['flight'],
+    steps: ['flight', 'note', 'card-selection'],
     directions: ['page-to-scene', 'scene-to-page'],
     acts: 'interior',
     levels: 2,
-    about: 'the scene copy draws its fully covered pixels two levels off, past the one accepted on gpu-studio\'s flight',
+    about: 'the scene copy draws its fully covered pixels two levels off, past the one accepted on gpu-studio\'s flight card',
   },
   'caret-shade': {
     entries: ['gpu', 'root'],
@@ -154,6 +157,13 @@ export const faults = {
     directions: ['scene-to-page'],
     acts: 'motion',
     about: 'a /gpu landing dates live content by the newest upload, which the scene may never draw',
+  },
+  'field-selection': {
+    entries: ['gpu'],
+    engines: ['native'],
+    steps: ['note', 'card-selection'],
+    directions: ['page-to-scene'],
+    about: 'the lifting copy draws no text field selection',
   },
   'selection-edge': {
     entries: ['gpu'],
@@ -375,6 +385,10 @@ export const sourcePatches = [
       marker: 'snap(v - layer.left) - frame.left',
       replacement: 'snap(v - layer.left) - frame.left + 1 / dpr',
       when: context => context.fault === 'selection-edge',
+    }, {
+      marker: 'if (drawsLineBoxes) drawFieldSelection(live, copy)',
+      replacement: 'if (drawsLineBoxes) void live',
+      when: context => context.fault === 'field-selection',
     }],
   },
   {

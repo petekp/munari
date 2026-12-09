@@ -9,11 +9,11 @@
 // allowance accepts its shade on every pixel: no pixel count, and `levels` at
 // or above the fault's.
 //
-// Two rows carry one (2026-12-09). genie's second snapDOM landing at DPR 2,
+// Two cases carry them (2026-12-09). genie's second snapDOM landing at DPR 2,
 // on the desk, differs at one pixel by 19 levels, which Chrome's raster of
 // snapDOM's SVG image makes (decisions.md #106, platform.md #48). Its first
-// landing, in the dock, draws no window, so the allowance names the second. gpu-studio's flight
-// differs by exactly one level on 7,316 px at DPR 1 and 29,372 px at DPR 2,
+// landing, in the dock, draws no window, so the allowance names the second. gpu-studio's flight card,
+// in its flight, note and card-selection steps, differs by exactly one level on 7,316 px at DPR 1 and 29,372 px at DPR 2,
 // from the store's 8-bit premultiplied rounding (#107).
 //
 // cases.mjs declares each allowance; run.mjs attaches it to the handoffs it

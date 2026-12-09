@@ -221,6 +221,16 @@ const pressing = (selector, text) => async (page, timeout) => {
   await waitQuiet(page, before, timeout)
 }
 
+// A click that leaves focus where it is, so a field keeps its focus and
+// selection while its Surface crosses.
+const clicking = (selector, text) => async (page, timeout) => {
+  const before = await holdChanges(page)
+  const element = await findControl(page, selector, text)
+  await element.evaluate((node) => node.click())
+  await element.dispose()
+  await waitQuiet(page, before, timeout)
+}
+
 // A slider hands off when its value crosses a threshold, not on one press: the
 // arrow key repeats until the hold changes, then stops, so the frames judged
 // are the ones a user pressing that key would see.
@@ -257,7 +267,39 @@ const labScenes = [
   // The site's home page. Its seam hands the form to the scene when it comes
   // within reach of the form's right edge, while the form is still flat.
   { scene: 'home', entry: 'gpu', inScene: true, exclude: ['.home-seam-handle'], ready: '.home-seam-handle', steps: [{ name: 'seam', startsInScene: true, prepare: (page) => focusInView(page, '.home-seam-handle'), toPage: sliding('.home-seam-handle', 'ArrowRight'), toScene: sliding('.home-seam-handle', 'ArrowLeft') }] },
-  { scene: 'gpu-studio', entry: 'gpu', inScene: true, motion: true, allowed: [{ step: 'flight', levels: 1, decision: 107 }], steps: [toggle('flight', '[data-testid=flight-toggle]', 'Lift card', 'Land card', { startsInScene: true })] },
+  { scene: 'gpu-studio', entry: 'gpu', inScene: true, motion: true, allowed: ['flight', 'note', 'card-selection'].map((step) => ({ step, levels: 1, decision: 107 })), steps: [toggle('flight', '[data-testid=flight-toggle]', 'Lift card', 'Land card', { startsInScene: true }), {
+    name: 'note',
+    startsInScene: true,
+    control: { selector: '[data-testid=flight-toggle]', text: 'Land card' },
+    // snapDOM draws no selection highlight (decisions.md #91).
+    highlightExcepted: { engines: ['snapdom'], without: 'flight' },
+    async prepare(page) {
+      await page.$eval('[data-testid=flight-note]', (field) => {
+        if (!(field instanceof HTMLInputElement)) throw new Error('The flight note is not an input')
+        field.focus()
+        field.select()
+      })
+    },
+    toPage: clicking('[data-testid=flight-toggle]', 'Land card'),
+    toScene: clicking('[data-testid=flight-toggle]', 'Lift card'),
+  }, {
+    name: 'card-selection',
+    startsInScene: true,
+    control: { selector: '[data-testid=flight-toggle]', text: 'Land card' },
+    highlightExcepted: { engines: ['snapdom'], without: 'flight' },
+    async prepare(page) {
+      await page.$eval('[data-testid=flight-card-root]', (card) => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        const texts = [...card.querySelectorAll('span')].map((span) => span.firstChild)
+        const title = texts.find((node) => node?.textContent === 'Flight MN-204')
+        const seat = texts.find((node) => node?.textContent === 'Seat 14A')
+        if (!(title instanceof Text) || !(seat instanceof Text)) throw new Error('The flight card has no title or seat text')
+        getSelection()?.setBaseAndExtent(title, 4, seat, seat.length)
+      })
+    },
+    toPage: clicking('[data-testid=flight-toggle]', 'Land card'),
+    toScene: clicking('[data-testid=flight-toggle]', 'Lift card'),
+  }] },
   { scene: 'controls', entry: 'root', motion: true, ready: '.controls-mode button', steps: [toggle('toggle', '.controls-mode button', 'Show in 3D', 'Return to page')] },
   { scene: 'postcard', entry: 'root', motion: true, transformed: ['.postcard-stamp'], ready: '.postcard-btn', steps: [toggle('lift', '.postcard-btn', 'Lift the postcard', 'Return to page')] },
   { scene: 'logo', entry: 'root', query: { probe: 'still' }, exclude: ['[data-ground="ink"]'], transformed: ['.logo-letter'], ready: '[data-ground] button', steps: [{ name: 'renderer', control: { selector: '.logo-panel-row button', text: '^3D$' }, prepare: (page) => press(page, '[data-ground] button', '^Tweaks$'), toScene: pressing('.logo-panel-row button', '^3D$'), toPage: pressing('.logo-panel-row button', '^HTML$') }] },
