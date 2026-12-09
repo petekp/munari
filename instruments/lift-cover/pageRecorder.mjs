@@ -97,7 +97,7 @@ export function installLiftCoverRecorder(fault) {
       if (phase === 'page') track.liftFrame = null
       else track.liftFrame ??= frame
       recorder.tracks.set(runtime.id, track)
-      const label = labelOf(el)
+      const label = labelOf(registration.element?.()) || labelOf(el)
       if (box) recorder.boxes.set(runtime.id, { box, label })
       surfaces.set(runtime.id, { id: runtime.id, phase, pageHeld: runtime.pageHeld, el, box, label, track, draws: [], drewColor: false })
     }
