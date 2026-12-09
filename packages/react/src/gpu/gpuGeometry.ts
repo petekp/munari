@@ -17,9 +17,7 @@ import {
   isSurfaceLight,
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
-import { computeAabb, type Aabb } from './math'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
-import { buildPlaneArrays, planeTicks, segmentCuts, type SurfaceSegmentAxis } from './surfacePlane'
 
 export const GPU_BUFFER_USAGE = {
   INDEX: 0x0010,
@@ -239,124 +237,6 @@ fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
 }
 `
 
-export interface GpuGeometry {
-  readonly positions: Float32Array<ArrayBuffer>
-  readonly uvs: Float32Array<ArrayBuffer>
-  readonly indices: Uint32Array<ArrayBuffer>
-  readonly indexCount: number
-  readonly vertexCount: number
-  readonly posBuffer: GPUBuffer
-  readonly uvBuffer: GPUBuffer
-  readonly indexBuffer: GPUBuffer
-  readonly extraBuffers: Map<number, GPUBuffer>
-  bounds: Aabb
-  /** True while the positions differ from the flat plane the geometry was built as. */
-  deformed: boolean
-  updatePositions(): void
-  setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>): void
-  dispose(): void
-}
-
-// A thousandth of a CSS pixel: far below a visible offset or a pointer hit
-// error, and above the float32 rounding between a built plane and a deform()
-// that places every vertex back at rest (under 3e-4 px on a 4000 px Surface).
-const FLAT_TOLERANCE_PX = 1e-3
-
-export function createPlaneGeometry(
-  device: GPUDevice,
-  width: number,
-  height: number,
-  columns: SurfaceSegmentAxis = 1,
-  rows: SurfaceSegmentAxis = 1,
-  apronX = 0,
-  apronY = 0,
-): GpuGeometry {
-  const xs = planeTicks(segmentCuts(columns, 'columns'), width, apronX)
-  const ys = planeTicks(segmentCuts(rows, 'rows'), height, apronY)
-  const { positions, uvs, indices, vertexCount } = buildPlaneArrays(width, height, xs, ys)
-  const posBuffer = device.createBuffer({
-    size: Math.max(4, positions.byteLength),
-    usage: GPU_BUFFER_USAGE.VERTEX | GPU_BUFFER_USAGE.COPY_DST,
-  })
-  device.queue.writeBuffer(posBuffer, 0, positions)
-
-  const uvBuffer = device.createBuffer({
-    size: Math.max(4, uvs.byteLength),
-    usage: GPU_BUFFER_USAGE.VERTEX | GPU_BUFFER_USAGE.COPY_DST,
-  })
-  device.queue.writeBuffer(uvBuffer, 0, uvs)
-
-  const indexBuffer = device.createBuffer({
-    size: Math.max(4, indices.byteLength),
-    usage: GPU_BUFFER_USAGE.INDEX | GPU_BUFFER_USAGE.COPY_DST,
-  })
-  device.queue.writeBuffer(indexBuffer, 0, indices)
-
-  const extraBuffers = new Map<number, GPUBuffer>()
-  const flat = positions.slice()
-  const geo: GpuGeometry = {
-    positions,
-    uvs,
-    indices,
-    indexCount: indices.length,
-    vertexCount,
-    posBuffer,
-    uvBuffer,
-    indexBuffer,
-    extraBuffers,
-    bounds: computeAabb(positions),
-    deformed: false,
-    updatePositions() {
-      device.queue.writeBuffer(posBuffer, 0, positions)
-      geo.bounds = computeAabb(positions)
-      geo.deformed = positions.some((p, i) => Math.abs(p - (flat[i] ?? 0)) > FLAT_TOLERANCE_PX)
-    },
-    setExtraAttribute(slot, data) {
-      let buf = extraBuffers.get(slot)
-      if (!buf || buf.size < data.byteLength) {
-        buf?.destroy()
-        buf = device.createBuffer({
-          size: Math.max(4, data.byteLength),
-          usage: GPU_BUFFER_USAGE.VERTEX | GPU_BUFFER_USAGE.COPY_DST,
-        })
-        extraBuffers.set(slot, buf)
-      }
-      device.queue.writeBuffer(buf, 0, data.buffer, data.byteOffset, data.byteLength)
-    },
-    dispose() {
-      posBuffer.destroy()
-      uvBuffer.destroy()
-      indexBuffer.destroy()
-      for (const buf of extraBuffers.values()) buf.destroy()
-      extraBuffers.clear()
-    },
-  }
-  return geo
-}
-
-export interface DeformedPoint {
-  readonly x: number
-  readonly y: number
-  readonly z?: number
-}
-
-export function deformGpuGeometry(
-  geo: GpuGeometry,
-  size: readonly [number, number],
-  place: (x: number, y: number, index: number) => DeformedPoint,
-): void {
-  const [w, h] = size
-  for (let i = 0; i < geo.vertexCount; i++) {
-    const u = geo.uvs[i * 2] ?? 0
-    const v = geo.uvs[i * 2 + 1] ?? 0
-    const next = place((u - 0.5) * w, (v - 0.5) * h, i)
-    geo.positions[i * 3] = next.x
-    geo.positions[i * 3 + 1] = next.y
-    geo.positions[i * 3 + 2] = next.z ?? 0
-  }
-  geo.updatePositions()
-}
-
 export interface GpuSurfaceTexture {
   readonly sampler: GPUSampler
   readonly view: (format: 'rgba8unorm-srgb' | 'rgba8unorm') => GPUTextureView | null
@@ -462,6 +342,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
 }
 
 export type { GpuDrawItem, GpuMaterial, GpuMaterialFactory, GpuPassReceipt, SurfaceVertexStage } from './gpuDrawTypes'
+export type { GpuGeometry } from './surfacePlane'
 
 export interface CachedPipelines {
   readonly color: GPURenderPipeline

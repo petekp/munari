@@ -7,6 +7,7 @@ import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
 import type { SurfaceProps } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResources'
+import { reshapePlane } from './surfacePlane'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { CURRENT_CAPTURE_WAIT_MS } from './surfaceTick'
 import type { GpuMaterialFactory, GpuRenderer } from './webgpu'
@@ -56,6 +57,7 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
   state.tex = engine.createGpuSurfaceTexture(renderer)
   state.geo = engine.createPlaneGeometry(renderer.device, ...geometry)
   state.geometryParameters = geometry
+  reshapePlane(state.geo, props.size, state.planeShape)
   const selectsMaterial = !state.materialSlot && props.drawInScene
   if (selectsMaterial) updateSurfaceMaterial({ engine, host, state }, props, surface.materialChanged)
   if (!state.shadow && props.shadow && props.shadowMod && props.drawInScene) {
@@ -265,7 +267,7 @@ export function updateSurfaceGeometry<TUniforms>(surface: SurfaceRuntime<TUnifor
   if (state.geometryParameters?.every((value, i) => value === next[i])) return
   state.geo = engine.createPlaneGeometry(renderer.device, ...next)
   state.geometryParameters = next
-  if (state.deformedBy) engine.deformGpuGeometry(state.geo, surface.props.size, state.deformedBy)
+  reshapePlane(state.geo, surface.props.size, state.planeShape)
   state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
   previous.dispose()
   host.invalidate()

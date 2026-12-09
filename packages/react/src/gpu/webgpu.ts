@@ -30,15 +30,11 @@ export {
   FRAME_UNIFORM_BYTES,
   SURFACE_WGSL_COMMON,
   createGpuSurfaceTexture,
-  createPlaneGeometry,
-  deformGpuGeometry,
   resolveFrameContext,
   resolveShadowLight,
   type CachedPipelines,
-  type DeformedPoint,
   type GpuDrawItem,
   type GpuFrameContext,
-  type GpuGeometry,
   type GpuMaterial,
   type GpuMaterialFactory,
   type GpuPassReceipt,
@@ -48,6 +44,7 @@ export {
   type StaticTexturePayload,
   type StaticTextureResource,
 } from './gpuGeometry'
+export { createPlaneGeometry, deformGpuGeometry, type DeformedPoint, type GpuGeometry } from './surfacePlane'
 
 const MIPMAP_PASS_WGSL = /* wgsl */ `
 struct VsOut {

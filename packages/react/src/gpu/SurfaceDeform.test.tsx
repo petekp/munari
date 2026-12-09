@@ -8,7 +8,7 @@ import { getOrCreateGpuHost, hostInternals, type RegisteredSurface, type Surface
 import { stubRenderer } from './gpuTestDoubles'
 import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
-import { createPlaneGeometry, deformGpuGeometry } from './webgpu'
+import { createPlaneGeometry, deformGpuGeometry, type GpuGeometry } from './webgpu'
 
 function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
   const frame: SurfaceFrame = { dtMs: 16, elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
@@ -80,6 +80,91 @@ describe('WebGPU Surface deform', () => {
       shape = 'leave'
       frame()
       expect(surface.deformed()).toBe(false)
+    } finally {
+      host.renderer = null
+      internal.setEngine(null)
+    }
+  })
+
+  it('starts a plane rebuilt for a new size or new segments, or prepared after a lost renderer, in the shape the scene last gave it', () => {
+    const canvasId = 'deform-rebuild-test'
+    const host = getOrCreateGpuHost(canvasId)
+    const internal = hostInternals.get(host)
+    if (!internal) throw new Error('Missing test canvas')
+    const { renderer } = stubRenderer()
+    host.renderer = renderer
+    const device = renderer.device
+    const createBuffer = device.createBuffer.bind(device)
+    device.createBuffer = (descriptor: GPUBufferDescriptor) => Object.assign(createBuffer(descriptor), { size: descriptor.size })
+    const planes: GpuGeometry[] = []
+    internal.setEngine({
+      ...makeCrossingTestEngine(),
+      createPlaneGeometry: (...args: Parameters<typeof createPlaneGeometry>) => {
+        const plane = createPlaneGeometry(...args)
+        planes.push(plane)
+        return plane
+      },
+      deformGpuGeometry,
+    })
+    capture.painted = true
+    capture.paintCount = 1
+    let shapes = false
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    const render = (size: readonly [number, number], segments: readonly [number, number]) =>
+      flushSync(() => root.render(createElement(Surface, {
+        canvasId,
+        inScene: true,
+        size,
+        segments,
+        onFrame: (ctx) => {
+          if (!shapes) return false
+          ctx.deform((x, y) => ({ x, y, z: 12 * Math.sin(x / 40) }))
+          ctx.setExtraAttribute(0, new Float32Array(ctx.geometry.vertexCount * 2).fill(1))
+          return false
+        },
+      }, createElement('div', null, 'Sheet'))))
+    const latestPlane = () => {
+      const plane = planes.at(-1)
+      if (!plane) throw new Error('No plane was built')
+      return plane
+    }
+    try {
+      render([200, 120], [4, 4])
+      const surface = [...internal.surfaces.values()][0]
+      if (!surface) throw new Error('Missing registered Surface')
+      let elapsed = 0
+      const frame = () => {
+        elapsed += 16
+        const [item] = drawItemsAt(surface, host.viewport, elapsed)
+        item?.onPassComplete?.({ colorWritten: true, triangles: 2 })
+      }
+      frame()
+      shapes = true
+      frame()
+      shapes = false
+
+      const extraBytes = (plane: GpuGeometry) => plane.extraBuffers.get(0)?.size
+
+      render([240, 120], [4, 4])
+      expect(planes).toHaveLength(2)
+      expect(latestPlane().deformed).toBe(true)
+      expect(extraBytes(latestPlane())).toBe(latestPlane().vertexCount * 2 * 4)
+
+      const sameCount = latestPlane().vertexCount
+      render([240, 120], [8, 4])
+      expect(planes).toHaveLength(3)
+      expect(latestPlane().vertexCount).toBeGreaterThan(sameCount)
+      expect(latestPlane().deformed).toBe(true)
+      expect(extraBytes(latestPlane())).toBe(latestPlane().vertexCount * 2 * 4)
+
+      surface.onRendererLost()
+      for (const ready of internal.readyListeners) ready()
+      expect(planes).toHaveLength(4)
+      expect(latestPlane().deformed).toBe(true)
+      expect(extraBytes(latestPlane())).toBe(latestPlane().vertexCount * 2 * 4)
     } finally {
       host.renderer = null
       internal.setEngine(null)

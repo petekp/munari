@@ -113,10 +113,13 @@ function updateSurfacePose<TUniforms>(
     },
     snapPose: (x, y, mag) => snapSurfacePose(x, y, size, viewport, source, mag),
     deform: (place) => {
-      surface.gpu.deformedBy = place
+      surface.gpu.planeShape.place = place
       tick.engine.deformGpuGeometry(geo, size, place)
     },
-    setExtraAttribute: (slot, data) => geo.setExtraAttribute(slot, data),
+    setExtraAttribute: (slot, data) => {
+      surface.gpu.planeShape.extra.set(slot, { data, vertexCount: geo.vertexCount })
+      geo.setExtraAttribute(slot, data)
+    },
     setUniforms: (values) => {
       if (isManifestMaterial<TUniforms>(mat)) mat.setUniforms(values)
     },
