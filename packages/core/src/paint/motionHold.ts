@@ -140,15 +140,19 @@ const landing = new WeakSet<Animation>()
 
 /**
  * Show every running animation in `root`'s subtree at the pose it had at
- * document-timeline time `at`, and let it run on from there a frame later.
+ * document-timeline time `at`, and run it on from that pose a frame later,
+ * timed from the landing frame so no frame shows the pose twice.
  *
  * For content that kept moving after the capture another presenter shows:
  * the page takes it back at that capture's pose rather than ahead of it
  * (decisions.md #66). The pose is held by a pause through the frame that
- * shows it, because moving a running animation's start time does not fix
- * the pose that frame draws. Measured 2026-12-09 by gate:handoff-fidelity on
+ * shows it. Measured 2026-12-09 by gate:handoff-fidelity on
  * `fixture/root/motion-live` (Chrome 159): a running rewind to the right read
- * landed the bar one 60 Hz frame off in 6 of 6 runs, a paused one in 0 of 4.
+ * landed the bar one to two 60 Hz frames off in 6 of 6 runs, a paused one in
+ * 0 of 4. The run resumes by start time, because `play()` starts a frame
+ * late: read in each frame callback on both motion fixtures at DPR 2, a
+ * `play()` resume held the landing pose one or two extra frames on 6 of 6
+ * landings, and a start-time resume on 0 of 6.
  */
 export function rewindMotion(root: HTMLElement, at: number): void {
   const timeline = root.ownerDocument.timeline
@@ -167,8 +171,13 @@ export function rewindMotion(root: HTMLElement, at: number): void {
   }
   const view = root.ownerDocument.defaultView
   if (paused.length === 0 || !view) return
+  const landedAt = Number(now)
   view.requestAnimationFrame(() => {
-    for (const animation of paused) if (landing.delete(animation) && animation.playState === 'paused') animation.play()
+    for (const animation of paused) {
+      if (!landing.delete(animation) || animation.playState !== 'paused') continue
+      if (animation.playbackRate === 0 || animation.currentTime === null) animation.play()
+      else animation.startTime = landedAt - Number(animation.currentTime) / animation.playbackRate
+    }
   })
 }
 
