@@ -291,7 +291,8 @@
 
 .l14-card:hover .l14-del,
 .l14-card[data-hover] .l14-del,
-.l14-del:focus-visible {
+.l14-del:focus-visible,
+.l14-del[data-focus-visible] {
   opacity: 1;
 }
 
@@ -399,7 +400,9 @@
   transform: rotate(43deg);
 }
 
-.l14-check input:focus-visible {
+/* The lifting copy mirrors :focus-visible as [data-focus-visible] (docs/authoring.md). */
+.l14-check input:focus-visible,
+.l14-check input[data-focus-visible] {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
 }
@@ -520,5 +523,5 @@
 .l14-move form { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; margin-top: 8px; }
 .l14-move :is(select, button) { min-height: 36px; border: 1px solid var(--rule); background: var(--bench-hi); color: var(--ink); padding: 6px 8px; font: inherit; }
 .l14-move button { grid-column: 2; cursor: pointer; }
-.l14-move :is(summary, select, button):focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+.l14-move :is(summary, select, button):is(:focus-visible, [data-focus-visible]) { outline: 2px solid var(--signal); outline-offset: 3px; }
 .l14[data-reduced-motion='true'] .l14-slot { transition: none; }
