@@ -1,0 +1,214 @@
+// probe:lift-cover — how often one Surface's color draw hides the page copy of a
+// Surface stacked above it, across the lab scenes that draw through the /gpu entry.
+//
+// coverCases.ts states the three cases and why each is a fault; pageRecorder.mjs
+// says what one instance is and what its stacking and coverage leave out. The
+// R3F entry is not recorded.
+//
+// MODE=survey (default) loads each scene, waits for its entry, clicks each tab a
+// scene offers, hovers and clicks each Surface, and scrolls. It reports, per scene,
+// which page boxes overlap and the episodes of each case. It asserts only that the
+// recorder saw submissions; the counts are the result.
+//
+// MODE=fixture switches gpu-studio to its materials tab (together entry), where
+// Glass Refract sits over Backdrop Signal, and back. With FAULT set it serves that
+// fault and passes only if the fault's case shows on that pair in every switch.
+// Without FAULT it reports the pair as the control. Both check that the card quad
+// projects onto Backdrop Signal's page box within GEOMETRY_PX.
+//
+// Environment:
+//   MODE=survey|fixture
+//   SCENES=a,b        survey scenes, as the lab's scene query (default: every /gpu scene)
+//   ENGINES=native,snapdom   capture engines (default both)
+//   DPRS=2            device scales (default 2)
+//   LOADS=2           page loads per scene, or per engine and scale in fixture mode
+//   FAULT=<name>      fixture only; see sourcePatches.mjs
+//   OUT=<file>        write every load's result as JSON
+
+import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
+import puppeteer from 'puppeteer-core'
+import { createServer } from 'vite'
+import { requireChrome } from '../findChrome.mjs'
+import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { COVER_CASES, caseTotals, coverEpisodes } from './coverCases.ts'
+import { installLiftCoverRecorder } from './pageRecorder.mjs'
+import { faults, sourcePatches } from './sourcePatches.mjs'
+
+const ROOT = path.resolve(import.meta.dirname, '../..')
+const MODE = process.env.MODE ?? 'survey'
+const fault = process.env.FAULT || null
+if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown FAULT ${fault}; known: ${Object.keys(faults).join(', ')}`)
+if (fault && MODE !== 'fixture') throw new Error('FAULT runs in MODE=fixture')
+const ENGINES = (process.env.ENGINES ?? 'native,snapdom').split(',')
+const DPRS = (process.env.DPRS ?? '2').split(',').map(Number)
+const LOADS = Number(process.env.LOADS ?? 2)
+const SURVEY = [
+  'home', 'flight', 'selection', 'tear-planner', 'candidates', 'refraction', 'frontier-prototype', 'finish-demo',
+  'slider', 'fisheye', 'material-finishes', 'veil', 'distortion-wave',
+  'gpu-studio&tab=flight', 'gpu-studio&tab=fisheye', 'gpu-studio&tab=genie',
+  'gpu-studio&tab=materials&entry=together', 'gpu-studio&tab=materials&entry=page', 'gpu-studio&tab=materials&entry=previous',
+]
+const SCENES = process.env.SCENES ? process.env.SCENES.split(',') : SURVEY
+const PAIR = { hidden: 'Glass Refract', cover: 'Backdrop Signal' }
+// A settled match-dom card draws exactly on its page box; a projection that is off by
+// more than a device pixel at DPR 1 would misplace every overlap this probe reports.
+const GEOMETRY_PX = 1.5
+// The late fault enters the glass 1.5 s after mount; the switch waits past that.
+const SWITCH_MS = 3500
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const server = await createServer({
+  root: path.join(ROOT, 'apps/lab'),
+  logLevel: 'error',
+  server: { port: 0, host: '127.0.0.1' },
+  plugins: [sourcePatchPlugin('lift-cover-patches', sourcePatches, () => ({ fault }))],
+})
+await server.listen()
+const base = server.resolvedUrls.local[0]
+const browser = await puppeteer.launch({
+  executablePath: requireChrome(),
+  headless: true,
+  defaultViewport: null,
+  args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--window-size=1400,1000'],
+})
+
+const drain = (page) => page.evaluate(() => {
+  const recorder = window.__liftCover
+  const out = {
+    frames: recorder.frame,
+    instances: recorder.instances.splice(0),
+    overlaps: [...recorder.overlaps],
+    geometry: [...recorder.geometry.values()],
+  }
+  recorder.frame = 0
+  recorder.overlaps.clear()
+  return out
+})
+
+async function openPage(scene, engine, dpr) {
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
+  await page.evaluateOnNewDocument(installLiftCoverRecorder, fault)
+  const query = `scene=${scene}${engine === 'snapdom' ? '&capture=snapdom' : ''}&bare`
+  await page.goto(new URL(`/?${query}`, base).href, { waitUntil: 'load' })
+  if (engine === 'native') {
+    const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
+    assert.equal(capable, true, 'The native engine needs html-in-canvas (CanvasDrawElement)')
+  }
+  return { page, errors }
+}
+
+async function exercise(page) {
+  const tabs = await page.$$eval('[data-testid^="tab-"]', (els) => els.map((el) => el.getAttribute('data-testid')))
+  for (const tab of [...tabs.slice(1), tabs[0]].filter(Boolean)) {
+    await page.click(`[data-testid="${tab}"]`)
+    await sleep(1200)
+  }
+  const boxes = await page.evaluate(() => [...window.__liftCover.boxes.values()].map(({ box }) => box))
+  const centers = boxes
+    .map(([l, t, r, b]) => [(l + r) / 2, (t + b) / 2])
+    .filter(([x, y]) => x > 0 && y > 0 && x < 1300 && y < 900)
+    .slice(0, 16)
+  for (const [x, y] of centers) {
+    await page.mouse.move(x, y, { steps: 4 })
+    await sleep(200)
+  }
+  const url = page.url()
+  for (const [x, y] of centers.slice(0, 8)) {
+    await page.mouse.click(x, y)
+    await sleep(700)
+    if (page.url() !== url) break
+  }
+  if (page.url() === url) {
+    await page.mouse.wheel({ deltaY: 400 })
+    await sleep(700)
+    await page.mouse.wheel({ deltaY: -400 })
+    await sleep(700)
+  }
+}
+
+const loads = []
+const failures = []
+try {
+  for (const engine of ENGINES) {
+    for (const dpr of DPRS) {
+      if (MODE === 'survey') {
+        for (const scene of SCENES) {
+          for (let load = 0; load < LOADS; load++) {
+            const { page, errors } = await openPage(scene, engine, dpr)
+            await sleep(2500)
+            await exercise(page)
+            const result = await drain(page)
+            const episodes = coverEpisodes(result.instances)
+            loads.push({ scene, engine, dpr, load, frames: result.frames, overlaps: result.overlaps, geometry: result.geometry, episodes, errors })
+            const totals = caseTotals(episodes)
+            console.log(`${scene} ${engine} dpr${dpr} #${load}: ${result.frames} submissions, ${result.overlaps.length} overlapping page-box pairs; ` +
+              COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ') + (errors.length ? `; ${errors.length} page errors` : ''))
+            await page.close()
+          }
+        }
+        continue
+      }
+      for (let load = 0; load < LOADS; load++) {
+        const { page, errors } = await openPage('gpu-studio&tab=flight&entry=together', engine, dpr)
+        await sleep(2500)
+        await drain(page)
+        const geometry = []
+        for (let visit = 0; visit < 2; visit++) {
+          await page.click('[data-testid="tab-materials"]')
+          await sleep(SWITCH_MS)
+          const result = await drain(page)
+          geometry.push(...result.geometry)
+          const pairEpisodes = coverEpisodes(result.instances)
+            .filter((e) => e.hiddenLabel.startsWith(PAIR.hidden) && e.coverLabel.startsWith(PAIR.cover))
+          const totals = caseTotals(pairEpisodes)
+          const label = `${fault ?? 'control'} ${engine} dpr${dpr} load ${load} switch ${visit}`
+          loads.push({ label, frames: result.frames, episodes: pairEpisodes, errors })
+          console.log(`${label}: ${result.frames} submissions; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', '))
+          if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
+          if (fault && totals[faults[fault].caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${faults[fault].caseId}`)
+          await page.click('[data-testid="tab-flight"]')
+          await sleep(1500)
+          await drain(page)
+        }
+        const signal = geometry.filter((g) => g.label.startsWith(PAIR.cover)).map((g) => g.gap)
+        if (signal.length === 0) failures.push(`${engine} dpr${dpr} load ${load}: ${PAIR.cover} never drew color`)
+        else if (Math.min(...signal) > GEOMETRY_PX) failures.push(`${engine} dpr${dpr} load ${load}: the card quad misses ${PAIR.cover}'s page box by ${Math.min(...signal).toFixed(2)} px`)
+        await page.close()
+      }
+    }
+  }
+} finally {
+  await browser.close()
+  await server.close()
+}
+
+if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(loads, null, 1))
+if (MODE === 'survey') {
+  const silent = [...new Set(loads.filter((l) => l.frames === 0).map((l) => `${l.scene} ${l.engine}`))]
+  if (silent.length) console.log(`No /gpu submissions recorded: ${silent.join(', ')}`)
+  const recorded = loads.filter((l) => l.frames > 0)
+  assert(recorded.length > 0, 'The recorder saw no submissions in any scene')
+  console.log('\nPer case, over all loads: loads showing it / episodes / frames / longest episode in frames')
+  for (const c of COVER_CASES) {
+    const showing = recorded.filter((l) => l.episodes.some((e) => e.caseId === c))
+    const totals = caseTotals(recorded.flatMap((l) => l.episodes))[c]
+    console.log(`  ${c}: ${showing.length}/${recorded.length} loads, ${totals.episodes} episodes, ${totals.frames} frames, longest ${totals.maxFrames}`)
+    const pairs = new Map()
+    for (const e of recorded.flatMap((l) => l.episodes.filter((x) => x.caseId === c).map((x) => ({ ...x, scene: l.scene })))) {
+      const key = `${e.scene}: ${e.hiddenLabel} under ${e.coverLabel}`
+      pairs.set(key, (pairs.get(key) ?? 0) + e.frames)
+    }
+    for (const [key, frames] of pairs) console.log(`    ${key} (${frames} frames)`)
+  }
+}
+if (failures.length) {
+  console.error(`\nlift-cover FAILED:\n  ${failures.join('\n  ')}`)
+  process.exit(1)
+}
+console.log(`\nlift-cover ${MODE}${fault ? ` ${fault}` : ''} passed`)
