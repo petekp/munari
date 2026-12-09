@@ -8,9 +8,13 @@
 // the page, warm, and compares them with a screenshot of the same box.
 //
 // Each lab scene the gate drives is opened on both engines at device scale 1
-// and 2, the pointer rests on the toggle the gate presses (the gate hovers
-// before it clicks, so the capture holds the hover), and every painted
-// capture canvas whose element is on the page is compared over its box. Any differing pixel
+// and 2, with the case's media features, the pointer rests on the toggle the
+// gate presses, and every painted capture canvas whose element is on the page
+// is compared over its box. The gate hovers before it clicks. A native capture
+// draws the page itself, :hover included. A snapDOM lift stamps the page's
+// :hover chain onto data-hover before the capture (surfacePageSnapshot.ts,
+// seedHoverFromPage), so on snapDOM the probe stamps the same chain on each
+// capture's copy and waits for the repaint. Any differing pixel
 // is reported, with the box's offset from the device grid: a box off the grid
 // paints text at a different phase on the page than at the canvas origin, so
 // a difference there is placement and not precision.
@@ -29,10 +33,10 @@
 // level-one differences there. The gallery's genie card, natively captured,
 // already holds the gate's residual: 127 px, max delta 1, at scale 1, on the
 // lattice of its CSS-scaled photo's resampling filter (platform.md #40).
-// Genie's quadrato and
-// cerchio captures equal the page at scale 2 (257 and 224 px, max delta 1),
-// while the gate's landing on the desk differs by 19,546 px Δ131 there, so
-// the scene adds that difference.
+// At scale 2 with genie's reduced motion and the hover twin (2026-12-08),
+// quadrato's snapDOM capture differs by 4 px, one at Δ19: Chrome's raster of
+// snapDOM's SVG as an image differs there from the same SVG painted as DOM.
+// Its native capture differs by 21 px at Δ1.
 //
 // Environment:
 //   CAPTURE_COPY_ONLY=<re>   run only the rows whose name matches
@@ -74,7 +78,7 @@ async function freezeMotion(page) {
   })
 }
 
-async function compareCopies(page) {
+async function compareCopies(page, engine) {
   const count = await page.evaluate(() => {
     let index = 0
     for (const body of globalThis.__captureCopies ?? []) {
@@ -96,6 +100,13 @@ async function compareCopies(page) {
     }
     return index
   })
+  const seeded = engine === 'snapdom' ? await page.evaluate(seedHoverTwins) : []
+  if (seeded.length > 0) {
+    await settleFrames(page, SETTLE_FRAMES)
+    const stale = await page.evaluate((seeded) => seeded.filter(([index, , paints]) =>
+      globalThis.__captureCopies.find((body) => body.copyIndex === index).paintCount() === paints), seeded)
+    for (const [, hovered] of stale) console.log(`  the capture did not repaint after the hover twin reached ${hovered}`)
+  }
   const rows = []
   for (let index = 0; index < count; index++) {
     await page.evaluate((css) => {
@@ -110,6 +121,28 @@ async function compareCopies(page) {
     rows.push(await page.evaluate(compareOne, shot, index))
   }
   return rows
+}
+
+function seedHoverTwins() {
+  const seeded = []
+  for (const root of document.querySelectorAll('[data-capture-copy]')) {
+    const matches = root.querySelectorAll(':hover')
+    const deepest = matches.length > 0 ? matches[matches.length - 1] : root.matches(':hover') ? root : null
+    if (!deepest) continue
+    const body = globalThis.__captureCopies.find((candidate) => candidate.copyIndex === Number(root.getAttribute('data-capture-copy')))
+    const path = []
+    for (let node = deepest; node !== root; node = node.parentElement) path.unshift([...node.parentElement.children].indexOf(node))
+    const copyRoot = body.element.querySelector('[data-munari-snapshot] > *') ?? body.element
+    let twin = copyRoot
+    for (const step of path) twin = twin?.children[step]
+    if (!twin || twin.tagName !== deepest.tagName || twin.getAttribute('class') !== deepest.getAttribute('class')) throw new Error(`The capture of ${root.getAttribute('class')} has no copy of its hovered ${deepest.getAttribute('class')}`)
+    for (let node = twin; node; node = node.parentElement) {
+      node.setAttribute('data-hover', '')
+      if (node === copyRoot) break
+    }
+    seeded.push([body.copyIndex, deepest.getAttribute('class'), body.paintCount()])
+  }
+  return seeded
 }
 
 async function compareOne(shot, index) {
@@ -214,6 +247,7 @@ try {
           const page = await browser.newPage()
           page.setDefaultTimeout(WAIT_MS)
           try {
+            if (kase.media) await page.emulateMediaFeatures(kase.media)
             await page.goto(kase.url(base, engine), { waitUntil: 'load' })
             await kase.ready(page, WAIT_MS)
             const [step] = kase.steps
@@ -222,7 +256,7 @@ try {
             await hoverControl(page, step.control)
             await freezeMotion(page)
             await settleFrames(page, SETTLE_FRAMES)
-            const rows = await compareCopies(page)
+            const rows = await compareCopies(page, engine)
             for (const [index, row] of rows.entries()) {
               const { evidence, ...rest } = row
               const entry = { name, ...rest }
