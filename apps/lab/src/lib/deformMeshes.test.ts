@@ -6,7 +6,7 @@ import { DIELINE_H, DIELINE_W, createDielineCrossGeometry, foldDielinePoint } fr
 import { CONCERTINA_H, CONCERTINA_W, createConcertinaGeometry, foldConcertinaPoint } from '../scenes/signature-prototype/signatureConcertinaLaw'
 import { evaluatePeelPoint, peelMeshSegments, peelRadiusPx } from '../scenes/frontier-prototype/frontierPeelLaw'
 import { GENIE_DEFAULTS, genieMeshSegments, genieWarp } from '../scenes/genie/genieLaw'
-import { genieTuning } from '../scenes/genie/genieTuning'
+import { GENIE_KNOB_GROUPS, genieTuning } from '../scenes/genie/genieTuning'
 import { SEAM_CURL, SEAM_MESH_SEGMENTS, curlPlace } from '../scenes/home/homeSeamCurlLaw'
 import { PAPER_COLUMNS, PAPER_HEIGHT, PAPER_ROWS, PAPER_WIDTH, paperPoint } from '../scenes/light/lightPaperLaw'
 import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, onBody, wrappedPoint } from '../scenes/review-notes/reviewNotesLaw'
@@ -17,9 +17,14 @@ import * as THREE from 'three'
 
 const SRC = join(import.meta.dirname, '..')
 
+const loopKnob = GENIE_KNOB_GROUPS.flatMap((group) => group.knobs).find((knob) => knob.key === 'loopRadius')
+if (!loopKnob) throw new Error('the genie tweaks have no loopRadius knob')
+const LOOP_RADIUS_LIMITS = [loopKnob.min, -loopKnob.step, loopKnob.step, loopKnob.max]
+
 const MESH_SIZING = {
   'scenes/beyond-prototype/BeyondDieline.tsx': 'createDielineCrossGeometry',
   'scenes/fisheye/Fisheye.tsx': 'fisheyeMeshSegments',
+  'scenes/genie/Genie.tsx': 'genieMeshSegments',
   'scenes/frontier-prototype/FrontierPeel.tsx': 'peelMeshSegments',
   'scenes/gpu-studio/gpuStudioFisheye.tsx': 'fisheyeMeshSegments',
   'scenes/gpu-studio/gpuStudioGenie.tsx': 'genieMeshSegments',
@@ -32,7 +37,6 @@ const MESH_SIZING = {
 } satisfies Record<string, string>
 
 const NOT_MEASURED = {
-  'scenes/genie/Genie.tsx': 'keeps GRID_X × GRID_Y until its shadow fade (SHADE_FADE) is retuned for a mesh that follows the law: gate:genie-shadow fails at genieMeshSegments',
   'scenes/why/whySnippets.ts': 'a code sample shown as text',
   'scenes/candidates/suckCopy.material.ts': 'bends vertices in a GPU vertex function with no CPU law',
   'scenes/candidates/suckCopy.material.gen.ts': 'bends vertices in a GPU vertex function with no CPU law',
@@ -100,18 +104,18 @@ describe('every mesh a scene deforms', () => {
 })
 
 describe('each scene law stays within the mesh tolerance at its mesh', () => {
-  it('genie, over the genie scene\'s windows and docks and the gpu-studio window', () => {
+  it('genie, over the genie scene\'s windows, docks and loop tweak range, and the gpu-studio window', () => {
     const flights: Array<{ size: readonly [number, number]; docks: number[][]; slots: number[]; loops: number[] }> = [
       { size: [241, 261], docks: [[-250, -280], [250, -280], [-250, -560], [250, -560]], slots: [4, 5.4], loops: [0] },
       { size: [305, 237], docks: [[-250, -270], [250, -270], [250, -560]], slots: [4, 5.4], loops: [0] },
-      { size: [465, 345], docks: [[-250, -330], [250, -330], [250, -560]], slots: [4, 5.4], loops: [0, genieTuning.loopRadius] },
+      { size: [465, 345], docks: [[-250, -330], [250, -330], [250, -560]], slots: [4, 5.4], loops: [0, genieTuning.loopRadius, ...LOOP_RADIUS_LIMITS] },
       { size: GENIE_WINDOW_SIZE, docks: [[112, -230], [250, -230], [0, -400]], slots: [20, 34], loops: [GENIE_DEFAULTS.loopRadius] },
     ]
     let worst = 0
     for (const { size, docks, slots, loops } of flights) {
       const [w, h] = size
       for (const loopRadius of loops) {
-        const segments = size === GENIE_WINDOW_SIZE ? GENIE_WINDOW_MESH : genieMeshSegments(w, h)
+        const segments = size === GENIE_WINDOW_SIZE ? GENIE_WINDOW_MESH : genieMeshSegments(w, h, loopRadius)
         const poses: MeshPlace[] = []
         for (const [dockX = 0, dockY = 0] of docks) for (const slotHalf of slots) for (let k = 1; k < 20; k++) {
           const params = { ...GENIE_DEFAULTS, w, h, dockX, dockY, slotHalf, loopRadius }

@@ -305,12 +305,18 @@ export function genieSettleDone(tau: number, vArrivalPx: number, s: SettleParams
 
 // Column and row spacing, in content px, of a sheet mesh that stays within
 // the mesh tolerance (lib/meshGap.ts) of this law. Rows carry the funnel's
-// bend, and a loop draws a few px of paper round its turn per row, so rows
-// sit close. Held by deformMeshes.test.ts over the genie scene's windows,
-// docks and 52 px loop and gpu-studio's window.
-const MESH_SPACING_PX = [30, 0.6] as const
+// bend. A loop turns once over a fixed span of rows whatever its radius,
+// so each row carries paper in proportion to the radius and bends it by
+// its inverse: the gap grows with |radius| × row², and the row spacing
+// shrinks as 1/√|radius| past the radius it was measured at. Held by
+// deformMeshes.test.ts over the genie scene's windows and docks at loop
+// radii from −120 to 120 px, and gpu-studio's window.
+const COLUMN_SPACING_PX = 30
+const ROW_SPACING_PX = 0.6
+const ROW_SPACING_LOOP_PX = 52
 
-/** Segment counts `[columns, rows]` for a w×h sheet. */
-export function genieMeshSegments(w: number, h: number): [number, number] {
-  return [Math.max(1, Math.ceil(w / MESH_SPACING_PX[0])), Math.max(1, Math.ceil(h / MESH_SPACING_PX[1]))]
+/** Segment counts `[columns, rows]` for a w×h sheet flown with `loopRadius`. */
+export function genieMeshSegments(w: number, h: number, loopRadius: number): [number, number] {
+  const row = ROW_SPACING_PX * Math.sqrt(ROW_SPACING_LOOP_PX / Math.max(ROW_SPACING_LOOP_PX, Math.abs(loopRadius)))
+  return [Math.max(1, Math.ceil(w / COLUMN_SPACING_PX)), Math.max(1, Math.ceil(h / row))]
 }

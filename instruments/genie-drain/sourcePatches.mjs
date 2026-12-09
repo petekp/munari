@@ -14,13 +14,18 @@ export const sourcePatches = [{
       replacement: '  useFrame(({ clock, scene, camera, gl }, rawDt) => {',
     },
     {
+      marker: 'deformSheets([geo, filmGeoRef.current], f, params, visibleT, wobble)',
+      replacement: 'deformSheets([geo, filmGeoRef.current], f, params, window.__fixedPose?.win===win ? 0 : visibleT, wobble); window.__fixedPose?.observe({scene,camera,gl,win})',
+    },
+  ],
+}, {
+  probe: 'genie-drain-pose-flash',
+  file: 'apps/lab/src/scenes/genie/GenieSheetMaterial.tsx',
+  edits: [
+    {
       // The texture controls replace what the sheet samples, which on a node material is its capture node's value.
       marker: 'createGenieMaterial(surface, values)',
       replacement: 'Object.assign(createGenieMaterial(surface, values), {userData: {captureNode: surface.map}})',
-    },
-    {
-      marker: 'deformSheets([geo, filmGeoRef.current], f, params, visibleT, wobble)',
-      replacement: 'deformSheets([geo, filmGeoRef.current], f, params, window.__fixedPose?.win===win ? 0 : visibleT, wobble); window.__fixedPose?.observe({scene,camera,gl,win})',
     },
   ],
 }]

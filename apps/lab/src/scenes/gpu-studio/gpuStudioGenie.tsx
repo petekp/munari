@@ -12,7 +12,7 @@ import { createSpring, type SpringConfig } from '../../behaviors/spring'
 import { GENIE_DEFAULTS, genieMeshSegments, genieWarp, type GenieParams } from '../genie/genieLaw'
 
 export const GENIE_WINDOW_SIZE: readonly [number, number] = [340, 220]
-export const GENIE_WINDOW_MESH = genieMeshSegments(GENIE_WINDOW_SIZE[0], GENIE_WINDOW_SIZE[1])
+export const GENIE_WINDOW_MESH = genieMeshSegments(GENIE_WINDOW_SIZE[0], GENIE_WINDOW_SIZE[1], GENIE_DEFAULTS.loopRadius)
 const GENIE_SPRING: SpringConfig = {
   stiffness: 185,
   damping: 24,

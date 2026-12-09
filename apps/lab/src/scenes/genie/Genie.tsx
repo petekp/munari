@@ -28,7 +28,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -54,7 +53,6 @@ import {
   useSurfaceRefresh,
   useSurfaceSourceRoot,
   useSurfaceTexture,
-  useSurfaceNodes,
   useCaptureSupport,
 } from '@petepetrash/munari'
 import {
@@ -75,6 +73,7 @@ import {
   genieRestBottomVelocity,
   genieSettle,
   genieSettleDone,
+  genieMeshSegments,
   genieWarp,
   type GenieParams,
 } from './genieLaw'
@@ -92,8 +91,6 @@ import { dockFill, dockPose, dockRingDone, dockSwell } from './genieDock'
 import { holdBounceMarks } from './genieBounce'
 import { PlayLayer, StudyPattern, type StudyId } from './GenieWindowContent'
 import {
-  GRID_X,
-  GRID_Y,
   MINIMIZE_S,
   MIN_END_SLOPE,
   RESTORE_S,
@@ -104,8 +101,8 @@ import { GenieTweakPanel } from './GenieTweaks'
 import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
 import { CANVAS_DPR, FOV, PixelPerfect, useCanvasScale } from './GenieCamera'
 import { showChrome } from '../../bareMode'
-import { createGenieMaterial, createGenieShade } from './genieNodes'
-import { FilmCompositeMaterial, SHADE_FADE } from './GenieFilmMaterial'
+import { FilmCompositeMaterial } from './GenieFilmMaterial'
+import { GenieMaterial, GeniePrewarm, PREWARM_OFF } from './GenieSheetMaterial'
 import {
   GENIE_FILM_HEIGHT,
   GENIE_FILM_WIDTH,
@@ -467,19 +464,6 @@ function WindowBody({
   )
 }
 
-// ── the sheet's material ────────────────────────────────────────────────
-
-function GenieMaterial({ shade }: { shade: [number, number] }) {
-  const surface = useSurfaceNodes()
-  const [values] = useState(() => createGenieShade(SHADE_FADE))
-  values.edge.value.set(shade[0], shade[1])
-  // Surface creates every DOM texture premultiplied (decisions.md #5).
-  // This material only owns the matching blend rule (genieNodes.ts).
-  const material = useMemo(() => createGenieMaterial(surface, values), [surface, values])
-  useLayoutEffect(() => () => material.dispose(), [material])
-  return <primitive object={material} attach="material" />
-}
-
 /** The film's own box inside the window capture, named on the canvas that
  *  holds it. One key, but the transaction rule is the point: the composite
  *  is withheld until a whole set describes the generation on this
@@ -580,7 +564,7 @@ function FilmComposite({
       presentation={film.presentation}
       onPresented={onPresented}
     >
-      <planeGeometry ref={geometry} args={[f.w, f.h, GRID_X, GRID_Y]} />
+      <planeGeometry ref={geometry} args={[f.w, f.h, ...genieMeshSegments(f.w, f.h, f.params.loopRadius)]} />
       <FilmCompositeMaterial
         ref={material}
         chromeTexture={chromeTexture}
@@ -591,55 +575,6 @@ function FilmComposite({
         height={height}
       />
     </FrameSurface>
-  )
-}
-
-// ── pipelines built at load ─────────────────────────────────────────────
-//
-// A flight's presenters wait for their pipelines before they draw, and
-// with shaders no cache holds that wait is the length of a shader compile.
-// These meshes wear every material a flight draws with, on a sheet with
-// the flight's attributes, so the pipelines are built while the desk is
-// still: the sheet, the film placeholder, and the film composite.
-// `?prewarm=off` leaves the wait at the flight, for the first-flight probe.
-
-const PREWARM_OFF = new URLSearchParams(window.location.search).get('prewarm') === 'off'
-
-function FilmPrewarmMaterial() {
-  const chromeTexture = useSurfaceTexture()
-  const material = useRef<MeshBasicNodeMaterial | null>(null)
-  return (
-    <FilmCompositeMaterial
-      ref={material}
-      chromeTexture={chromeTexture}
-      filmRadius={0}
-      uv={null}
-      shade={[1, 1]}
-      width={1}
-      height={1}
-    />
-  )
-}
-
-function GeniePrewarm({ onReady }: { onReady: () => void }) {
-  const [sheet] = useState(() => {
-    const geometry = new THREE.PlaneGeometry(1, 1, GRID_X, GRID_Y)
-    geometry.setAttribute('squeeze', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count), 1))
-    return geometry
-  })
-  useEffect(() => () => sheet.dispose(), [sheet])
-  return (
-    <Surface.Prewarm onReady={onReady}>
-      <mesh geometry={sheet}>
-        <GenieMaterial shade={[1, 1]} />
-      </mesh>
-      <mesh geometry={sheet}>
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
-      <mesh geometry={sheet}>
-        <FilmPrewarmMaterial />
-      </mesh>
-    </Surface.Prewarm>
   )
 }
 
@@ -1077,7 +1012,7 @@ function Flight({
         // apart: the raycast returns them all at the same distance, and
         // only the paint order can break that tie.
         userData={{ isGenieSheet: true, win, stack }}
-        geometry={<planeGeometry ref={geoRef} args={[f.w, f.h, GRID_X, GRID_Y]} />}
+        geometry={<planeGeometry ref={geoRef} args={[f.w, f.h, ...genieMeshSegments(f.w, f.h, f.params.loopRadius)]} />}
         material={
           f.film ? (
             // Draws no pixels of its own. The window's picture is the

@@ -81,11 +81,6 @@ export const GENIE_KNOB_GROUPS: { title: string; knobs: GenieKnobDef[] }[] = [
   },
 ]
 
-// Subdivision is vertical-heavy: the funnel's curvature lives almost
-// entirely in y, and a flat sheet renders identically at any tessellation
-// so the rest cost is zero.
-export const GRID_X = 24
-export const GRID_Y = 96
 export const MINIMIZE_S = 0.62
 export const RESTORE_S = 0.52
 export const SLOW = 6

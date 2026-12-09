@@ -41,8 +41,14 @@ import {
  *  ink still exists: whole above 0.95, gone by 0.55, which LEADS the
  *  dissolution rather than trailing it and takes the smear with it. The
  *  ceiling stays clear of 1.0 for the reason it always did — a sheet at
- *  rest, and the whole first stretch of a flight, must be untouched. */
-export const SHADE_FADE: [number, number] = [0.55, 0.95]
+ *  rest, and the whole first stretch of a flight, must be untouched.
+ *
+ *  The floor sits at 0.57 since the sheet's mesh began following its law
+ *  (genieMeshSegments, 2026-12-09): the coarser mesh had drawn the loop up
+ *  to 1.27 px off and hidden part of the flank's shade. shadow-travels then
+ *  read 31 of shade ink on the flank at 0.55, 26 at 0.57 (27 on the old
+ *  mesh at 0.55), against a crest of 146. */
+export const SHADE_FADE: [number, number] = [0.57, 0.95]
 
 interface FilmCompositeMaterialProps {
   chromeTexture: THREE.Texture
