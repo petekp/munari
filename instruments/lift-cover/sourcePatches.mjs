@@ -9,7 +9,7 @@
 // Backdrop Signal, and forces one case on the glass.
 export const faults = {
   'landed-first': { caseId: 'landed-first', description: 'the glass keeps its page copy for its first 20 frames in the scene, so the card below lands while the glass still lifts' },
-  'landed-before-lift': { caseId: 'landed-before-lift', description: 'the glass enters the scene 1.5 s after mount, so the card below has landed when the glass lifts' },
+  'landed-before-lift': { caseId: 'landed-before-lift', alsoShows: ['held-on-page'], description: 'the glass enters the scene 1.5 s after mount, so the card below has landed when the glass lifts; until then the glass is on the page under it' },
   'held-on-page': { caseId: 'held-on-page', description: 'the glass never enters the scene, so it stays on the page under the card below' },
 }
 

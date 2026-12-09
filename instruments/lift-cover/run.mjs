@@ -177,7 +177,8 @@ try {
           console.log(`${label}: ${result.frames} submissions; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', '))
           if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
           if (fault && totals[faults[fault].caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${faults[fault].caseId}`)
-          for (const other of COVER_CASES.filter((c) => fault && c !== faults[fault].caseId)) {
+          const expected = fault ? [faults[fault].caseId, ...(faults[fault].alsoShows ?? [])] : []
+          for (const other of COVER_CASES.filter((c) => fault && !expected.includes(c))) {
             if (totals[other].frames > 0) failures.push(`${label}: ${fault} also showed as ${other}`)
           }
           await page.click('[data-testid="tab-flight"]')
