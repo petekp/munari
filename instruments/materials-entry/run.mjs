@@ -326,7 +326,7 @@ try {
               console.log(`${label}: ${problems.length ? `FAIL ${problems.join('; ')}` : 'returned to the flight tab'}${result.attempts > 1 ? `, attempt ${result.attempts}` : ''}`)
               if (problems.length || process.env.FRAMES === 'all') writeFrames(label, result.recording)
               for (const p of problems) failures.push(`${label} ${p}`)
-              if (fault && problems.length && faults[fault].visits.includes(visit)) caught.push(label)
+              if (fault && problems.length && faults[fault].visits.includes(visit)) caught.push(result.bounce ? 'pixels' : 'console')
               continue
             }
             const bad = result.entries.filter((e) => e.fault)
@@ -338,7 +338,7 @@ try {
             if (result.together) console.log(`  FAIL ${result.together}`)
             if (problems.length || process.env.FRAMES === 'all') writeFrames(label, result.recording)
             for (const p of problems) failures.push(`${label} ${p}`)
-            if (fault && problems.length && faults[fault].visits.includes(visit)) caught.push(label)
+            if (fault && problems.length && faults[fault].visits.includes(visit)) caught.push(bad.length || result.together ? 'pixels' : 'console')
           }
           if (errors.length) failures.push(`${entry} ${engine} dpr${dpr}: page errors: ${errors.join('; ')}`)
         } finally {
@@ -354,7 +354,8 @@ try {
 
 const expected = ENTRIES.length * ENGINES.length * DPRS.length * (fault ? faults[fault].visits.length : VISITS.length)
 if (fault) {
-  console.log(`FAULT ${fault}: caught in ${caught.length} of ${expected} switches`)
+  const byPixels = caught.filter((rule) => rule === 'pixels').length
+  console.log(`FAULT ${fault}: caught in ${caught.length} of ${expected} switches (${byPixels} by pixels, ${caught.length - byPixels} by a console error alone)`)
   if (caught.length !== expected) {
     console.error('The fault must fail every switch')
     process.exit(1)

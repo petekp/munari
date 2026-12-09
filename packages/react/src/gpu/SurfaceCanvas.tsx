@@ -205,6 +205,8 @@ export function SurfaceCanvas({
       if (status) internal?.setRendererStatus(status)
       if (ended && internal) {
         for (const surface of internal.surfaces.values()) surface.onRendererLost()
+        // No submission will open a released reveal section now (decisions.md #108).
+        for (const section of [...internal.reveals]) section.open()
       }
       return ended
     }

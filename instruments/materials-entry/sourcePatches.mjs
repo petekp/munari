@@ -37,7 +37,7 @@ export const sourcePatches = [
     probe: 'materials-entry',
     file: 'packages/react/src/gpu/SurfaceReveal.tsx',
     edits: [{
-      marker: '  if (kept?.key === next.key) return { key: next.key, joined: false, opened: true, previous: null }\n',
+      marker: '  if (onScreen?.key === next.key) return { key: next.key, joined: false, opened: true, previous: null }\n',
       replacement: '',
       when: ({ fault }) => fault === 'bounce-hides',
     }],

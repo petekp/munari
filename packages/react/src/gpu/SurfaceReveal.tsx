@@ -11,7 +11,8 @@
 // decisions.md #108 states the three entries and why each exists.
 //
 // Ownership: this component owns the DOM, the masks and which content is
-// shown; the section owns admission; style.css owns the wait animation.
+// shown; the section owns admission; style.css owns the wait animation,
+// which this component pauses while a content replaces one on screen.
 
 import { use, useCallback, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type Key, type ReactNode } from 'react'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
@@ -68,13 +69,16 @@ interface ContentChange {
 function changeContent(state: RevealState, next: ContentChange): RevealState {
   const current = state.opened && !state.joined && next.shown?.key === state.key ? next.shown : null
   const onScreen = state.opened ? current : state.previous
+  if (onScreen?.key === next.key) return { key: next.key, joined: false, opened: true, previous: null }
   const kept = next.keep && onScreen !== null && !next.focusedIn(onScreen.key) ? onScreen : null
-  if (kept?.key === next.key) return { key: next.key, joined: false, opened: true, previous: null }
   return { key: next.key, joined: next.joined, opened: false, previous: kept }
 }
 
 // Every content shares the root's one grid cell, so the replaced and the new content share a box.
 const CONTENT_CELL: CSSProperties = { gridArea: '1 / 1', minWidth: 0 }
+// A content that replaces one on screen keeps the wait animation at its hidden start, so its HTML
+// appears only with the submission that opens it. Its deadline still releases it (the timer below).
+const REPLACING_CELL: CSSProperties = { ...CONTENT_CELL, animationPlayState: 'paused' }
 
 type Contents = Map<string, { readonly section: RevealSectionHandle; readonly el: HTMLDivElement | null }>
 
@@ -188,7 +192,7 @@ function RevealContent({ id, contents, host, parent, waits, replaced, wait, onOp
   const scope = useMemo<RevealScope | null>(() => (host ? { member: section.member, waiting: section.waiting } : null), [host, section])
   return (
     <SurfaceRevealContext value={parent ?? scope}>
-      <div ref={el} data-munari-reveal-content="" data-munari-reveal={waits ? '' : undefined} inert={inert || undefined} style={CONTENT_CELL}>
+      <div ref={el} data-munari-reveal-content="" data-munari-reveal={waits ? '' : undefined} inert={inert || undefined} style={replaced === null ? CONTENT_CELL : REPLACING_CELL}>
         {children}
       </div>
     </SurfaceRevealContext>
