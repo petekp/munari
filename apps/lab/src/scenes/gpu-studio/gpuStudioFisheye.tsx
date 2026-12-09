@@ -30,6 +30,20 @@ const FISHEYE_ROWS = Array.from({ length: 28 }, (_, i) => ({
   title: `Surface queue item ${i + 1}`,
 }))
 
+const LENS_LIFT_PX = 18
+
+/** One row of the panel under the lens: where it lands, how it tilts and shades, and how far it lifts toward the viewer. */
+export function fisheyeRow(domY: number, focusDomY: number, amp: number) {
+  const scale = fisheyeScale(domY, focusDomY, amp, FISHEYE_DEFAULTS)
+  const lens = Math.max(0, (scale - 1) / Math.max(0.01, FISHEYE_DEFAULTS.amplitude - 1)) * 0.5
+  return {
+    warpedY: fisheyeDisplace(domY, focusDomY, amp, FISHEYE_DEFAULTS),
+    slope: (scale - 1) * Math.sign(focusDomY - domY || 1) * 0.45,
+    lens,
+    z: lens * LENS_LIFT_PX,
+  }
+}
+
 export interface FisheyeSnapshot {
   pose: SurfacePose
   viewport: GpuViewport
@@ -87,22 +101,17 @@ export function FisheyePanel({ canvasId, onPresChange, focusRowRef, fisheyeRef }
       // deform() visits a row's vertices in turn, so the terms that depend
       // on the row alone are computed once per row.
       let rowY = Number.NaN
-      let rowSlope = 0
-      let rowLens = 0
-      let rowWarpedY = 0
+      let row = fisheyeRow(h / 2, focusDomY, amp)
       ctx.deform((lx, ly, i) => {
         const domY = h / 2 - ly
         if (domY !== rowY) {
           rowY = domY
-          const scale = fisheyeScale(domY, focusDomY, amp, FISHEYE_DEFAULTS)
-          rowWarpedY = fisheyeDisplace(domY, focusDomY, amp, FISHEYE_DEFAULTS)
-          rowSlope = (scale - 1) * Math.sign(focusDomY - domY || 1) * 0.45
-          rowLens = Math.max(0, (scale - 1) / Math.max(0.01, FISHEYE_DEFAULTS.amplitude - 1)) * 0.5
+          row = fisheyeRow(domY, focusDomY, amp)
         }
-        slopes[i] = rowSlope
-        lenses[i] = rowLens
+        slopes[i] = row.slope
+        lenses[i] = row.lens
         const warpedX = fisheyeDisplaceX(lx, domY, 0, focusDomY, amp, FISHEYE_DEFAULTS)
-        return { x: warpedX, y: h / 2 - rowWarpedY, z: rowLens * 18 }
+        return { x: warpedX, y: h / 2 - row.warpedY, z: row.z }
       })
       ctx.setExtraAttribute(0, slopes)
       ctx.setExtraAttribute(1, lenses)

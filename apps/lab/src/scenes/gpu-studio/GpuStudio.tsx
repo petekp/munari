@@ -34,10 +34,10 @@ import {
   FISHEYE_SIZE,
   FisheyePanel,
   type FisheyeSnapshot,
+  fisheyeRow,
 } from './gpuStudioFisheye'
 import {
   FISHEYE_DEFAULTS,
-  fisheyeDisplace,
   fisheyeDisplaceX,
 } from '../fisheye/fisheyeLaw'
 import { projectSurfaceLocalPoint } from './gpuStudioLaw'
@@ -318,9 +318,9 @@ export function GpuStudioApp() {
         const off = localOffsetInCard('.gpu-fisheye-panel', sel, FISHEYE_SIZE)
         const baseX = target === 'done' && off ? off.cx : -40
         const domY = off ? off.domY : FISHEYE_HEADER_H + (rowIndex + 0.5) * FISHEYE_ROW_H
-        const warpedDomY = fisheyeDisplace(domY, snap.focusDomY, snap.amp, FISHEYE_DEFAULTS)
+        const row = fisheyeRow(domY, snap.focusDomY, snap.amp)
         const warpedX = fisheyeDisplaceX(baseX, domY, 0, snap.focusDomY, snap.amp, FISHEYE_DEFAULTS)
-        return projectSurfaceLocalPoint(snap.pose, warpedX, FISHEYE_SIZE[1] / 2 - warpedDomY, 0, snap.viewport)
+        return projectSurfaceLocalPoint(snap.pose, warpedX, FISHEYE_SIZE[1] / 2 - row.warpedY, row.z, snap.viewport)
       },
       fisheyeState: () => {
         const snap = fisheyeRef.current
