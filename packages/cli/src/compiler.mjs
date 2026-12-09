@@ -13,7 +13,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
-import { computeMaterialSourceHash, formatManifestFile } from './checkFast.mjs'
+import { computeMaterialSourceHash, formatManifestFile, unmappedSurfaceReadFailure } from './checkFast.mjs'
 
 const VERTEX_ATTR_SPECS = {
   f32: { format: 'float32', stride: 4, makeLayout: () => tgpu.vertexLayout((n) => d.arrayOf(d.f32, n)) },
@@ -435,6 +435,9 @@ export async function compileMaterialFile(absPath, options = {}) {
 }
 
 export async function checkMaterialFile(absPath, options = {}) {
+  const outPath = absPath.replace(/\.material\.ts$/, '.material.gen.ts')
+  const unmapped = unmappedSurfaceReadFailure(absPath, readFileSync(absPath, 'utf8'), outPath)
+  if (unmapped) return unmapped
   const expected = await generateMaterialSource(absPath, options)
   let current = ''
   try {

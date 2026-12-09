@@ -64,6 +64,61 @@ export function rewriteManifestImport(genText, srcText, nextImport) {
   return `${header1}\n// munari-body-sha256: ${sha256Hex(body)}\n${body}`
 }
 
+// A material reads a Surface's capture texture only through `surfaceTextureUv`: the store holds
+// a pad around the box, and a paint that lags a resize fills only part of it. A coordinate that
+// skips the mapping samples shifted. Four lab materials did when the outline insets were removed
+// (decisions.md #90, 2026-12-08), and only an audit caught it.
+const SURFACE_GROUP_ACCESS = /surfaceLayout\s*\.\s*\$/g
+const MAPPED_SURFACE_SAMPLE =
+  /std\s*\.\s*textureSample(?:Level|Bias|Grad)?\s*\(\s*surfaceLayout\s*\.\s*\$\s*\.\s*tex\s*,\s*surfaceLayout\s*\.\s*\$\s*\.\s*samp\s*,\s*surfaceTextureUv\s*\(/g
+const UNMAPPED_SAFE_FIELD = /^\s*\.\s*(?:frame|samp)\b/
+const STRING_OR_COMMENT = /(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g
+
+/** The offset just past the `)` that closes the `(` before `open`, or -1. */
+function closingParenEnd(code, open) {
+  let depth = 1
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === '(') depth++
+    else if (code[i] === ')' && --depth === 0) return i + 1
+  }
+  return -1
+}
+
+/** Spans of samples whose whole coordinate argument is one `surfaceTextureUv(…)` call. */
+function mappedSampleSpans(code) {
+  const spans = []
+  for (const m of code.matchAll(MAPPED_SURFACE_SAMPLE)) {
+    const end = closingParenEnd(code, m.index + m[0].length)
+    if (end >= 0 && /^\s*[,)]/.test(code.slice(end))) spans.push([m.index, end])
+  }
+  return spans
+}
+
+/** 1-based lines where `srcText` touches `surfaceLayout.$.tex` other than in a sample whose coordinate is `surfaceTextureUv(…)`. */
+export function findUnmappedSurfaceReads(srcText) {
+  const code = srcText.replace(STRING_OR_COMMENT, (c) => c.replace(/[^\n]/g, ' '))
+  const mapped = mappedSampleSpans(code)
+  const lines = []
+  for (const m of code.matchAll(SURFACE_GROUP_ACCESS)) {
+    const inMappedSample = mapped.some(([start, end]) => m.index >= start && m.index < end)
+    if (inMappedSample || UNMAPPED_SAFE_FIELD.test(code.slice(m.index + m[0].length))) continue
+    lines.push(code.slice(0, m.index).split('\n').length)
+  }
+  return lines
+}
+
+/** The check result for a material that reads the capture texture unmapped, or null. */
+export function unmappedSurfaceReadFailure(absPath, srcText, outPath) {
+  const lines = findUnmappedSurfaceReads(srcText)
+  if (lines.length === 0) return null
+  return {
+    name: path.basename(absPath, '.material.ts'),
+    outPath,
+    ok: false,
+    reason: `reads surfaceLayout.$.tex without surfaceTextureUv on line ${lines.join(', ')}; sample with sampleSurface(uv), or pass surfaceTextureUv(uv) as the coordinate`,
+  }
+}
+
 export function checkMaterialFileFast(absPath, options = {}) {
   const rawImport = options?.manifestImport
   if (rawImport !== undefined && (rawImport === null || rawImport.constructor !== String || rawImport.trim() === '')) {
@@ -71,6 +126,9 @@ export function checkMaterialFileFast(absPath, options = {}) {
   }
   const manifestImport = rawImport ?? '@petepetrash/munari/gpu'
   const outPath = absPath.replace(/\.material\.ts$/, '.material.gen.ts')
+  const srcText = readFileSync(absPath, 'utf8')
+  const unmapped = unmappedSurfaceReadFailure(absPath, srcText, outPath)
+  if (unmapped) return unmapped
   let genText = ''
   try {
     genText = readFileSync(outPath, 'utf8')
@@ -95,7 +153,7 @@ export function checkMaterialFileFast(absPath, options = {}) {
 
   const nameMatch = /\bname:\s*"([^"]+)"/.exec(genText)
   const srcMatch = /\bsourceHash:\s*"([0-9a-f]{64})"/.exec(genText)
-  const expectedSrcHash = computeMaterialSourceHash(readFileSync(absPath, 'utf8'), manifestImport)
+  const expectedSrcHash = computeMaterialSourceHash(srcText, manifestImport)
   const ok = Boolean(srcMatch && srcMatch[1] === expectedSrcHash)
   return {
     name: nameMatch ? nameMatch[1] : path.basename(absPath, '.material.ts'),

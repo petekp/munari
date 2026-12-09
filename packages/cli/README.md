@@ -17,7 +17,7 @@ npm install -D @petepetrash/munari-cli
 - `munari list [--json]` — list the 14 GPU material presets (`flight-card`, `fisheye-lens`, `foil`, `vignette`, `bleed-glow`, `tilt-shadow`, `glass-refract`, `lacquer-ltc`, `finish-opaque`, `finish-layered`, `finish-transmissive`, `veil-band`, `selection-bead`, `suck-copy`) and registry tools (`finishes`, `behaviors`, `glass`, `focus-orbit`).
 - `munari add <names...> [--dir <path>] [--no-source]` — copy owned `*.material.ts` + compiled `*.material.gen.ts` (or compiled manifests only with `--no-source`) into your project.
 - `munari compile [files...]` — compile TypeGPU `*.material.ts` sources into standalone `*.material.gen.ts` manifests and verify every uniform packer byte-for-byte against `typed-binary`.
-- `munari check [files...] [--deep]` — fast content-hash check (`check`) or full WGSL/uniform bytecode re-verification (`check --deep`).
+- `munari check [files...] [--deep]` — fast content-hash check (`check`) or full WGSL/uniform bytecode re-verification (`check --deep`). Both fail a material that reads `surfaceLayout.$.tex` other than through `sampleSurface` or a sample whose coordinate is `surfaceTextureUv(uv)`.
 - `munari info [--json]` — inspect compiler ABI, configured paths, and local `*.material.ts` status.
 
 Under strict non-hoisted package managers (`pnpm`), `munari compile` and `munari check --deep` resolve `typegpu` from the CLI automatically; if you edit `*.material.ts` files in TypeScript, either install `typegpu` as a dev dependency for IDE typechecking or add manifests with `--no-source`.

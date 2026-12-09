@@ -400,6 +400,33 @@ export default defineManifestMaterial({ name: 'double-eotf', sampleViewFormat: '
     expect(doubleEotfCompile.stderr).toContain("sampleViewFormat 'rgba8unorm-srgb'")
   })
 
+  it('fails check on a capture texture read that skips surfaceTextureUv, and passes every repo material', () => {
+    const dir = makeTempWorkspace()
+    const srcPath = join(dir, 'rawRead.material.ts')
+    writeFileSync(
+      srcPath,
+      `import tgpu from 'typegpu'
+import * as d from 'typegpu/data'
+import * as std from 'typegpu/std'
+import { surfaceLayout } from '@petepetrash/munari-cli/author'
+
+export const fragment = tgpu.fragmentFn({ in: { uv: d.vec2f }, out: d.vec4f })((input) => {
+  'use gpu'
+  return std.textureSampleLevel(surfaceLayout.$.tex, surfaceLayout.$.samp, input.uv, 0.0)
+})
+`,
+      'utf8',
+    )
+
+    const rawCheck = runCli(dir, ['check', srcPath])
+    expect(rawCheck.status).toBe(1)
+    expect(rawCheck.stdout).toContain('reads surfaceLayout.$.tex without surfaceTextureUv on line 8')
+
+    const repoCheck = runCli(ROOT, ['check'])
+    expect(repoCheck.stdout).not.toContain('"ok": false')
+    expect(repoCheck.status).toBe(0)
+  })
+
   it('ships a concise SKILL.md whose cited symbols and CLI subcommands exist', () => {
     const skillPath = join(ROOT, 'packages', 'cli', 'SKILL.md')
     expect(existsSync(skillPath)).toBe(true)
