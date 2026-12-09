@@ -361,6 +361,7 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
     surface.reconcileWorkClaim()
   }
   if (!crossingDraws(surface.crossing.phase).gl) {
+    surface.gpu.shownReadAt = null
     surface.setFrameClaim(false)
     surface.reconcileWorkClaim()
     const idle = () => !surface.inScene && surface.crossing.phase === 'page'
@@ -369,6 +370,9 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
   }
   // Re-read: a chrome change in `materialForCapture` re-pads the store and replaces the plane.
   const geo = surface.gpu.geo
-  if (presentation && geo) appendSurfaceDraw(tick, tex, geo, presentation)
+  if (presentation && geo) {
+    appendSurfaceDraw(tick, tex, geo, presentation)
+    surface.gpu.shownReadAt = tex.uploadedReadAt()
+  }
   else surface.setFrameClaim(false)
 }

@@ -75,7 +75,7 @@ describe('uploading a new paint', () => {
       uploadedGen: () => 1,
       uploadedRead: () => 1,
     }).createGpuSurfaceTexture()
-    const state = { lastPaint: -1, extraUploads: 0, paintReadAt: null }
+    const state = { lastPaint: -1, extraUploads: 0 }
     for (const readAt of [100, 200]) {
       capture.painted = true
       capture.paintCount += 1
@@ -86,8 +86,8 @@ describe('uploading a new paint', () => {
     return uploads
   }
 
-  it('dates a trailing draw’s first upload by the paint before it, and its repeat a frame later by its own paint', () => {
-    expect(uploadsOf(true)).toEqual([null, 100, 100, 200])
+  it('uploads a trailing draw’s paint again a frame later, dating both uploads by that paint', () => {
+    expect(uploadsOf(true)).toEqual([100, 100, 200, 200])
   })
 
   it('dates each upload of a draw that does not trail by its own paint', () => {

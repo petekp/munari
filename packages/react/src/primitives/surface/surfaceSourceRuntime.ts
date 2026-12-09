@@ -254,7 +254,6 @@ export function createSurfaceSourceRuntime(
   let uploadedRead = -1
   let pendingUploadReadAt: number | null = null
   let uploadedReadAt: number | null = null
-  let paintReadAt: number | null = null
   // The placement of the pixels the texture holds or is about to receive,
   // taken when an upload is armed: the store can change before that upload.
   let shownPlacement: PaintPlacement = source.paintPlacement()
@@ -424,10 +423,7 @@ export function createSurfaceSourceRuntime(
       if (count !== lastPaintCount) {
         lastPaintCount = count
         extraUploads = source.drawTrailsPaint ? 1 : 0
-        // A trailing draw's first upload still holds the previous paint's pixels (decisions.md #66).
-        const readAt = source.currentPaint()?.readAt ?? null
-        upload(source.drawTrailsPaint ? paintReadAt : readAt)
-        paintReadAt = readAt
+        upload(source.currentPaint()?.readAt ?? null)
         work = true
       } else if (extraUploads > 0) {
         extraUploads -= 1

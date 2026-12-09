@@ -31,7 +31,9 @@ export interface SurfaceGpuState<TUniforms> {
   /** The draw that shows the pad under a material that draws the box alone (decisions.md #97). */
   padDraw: SurfacePad | null
   manifestCache: { material: MaterialManifest<TUniforms>; factory: GpuMaterialFactory } | null
-  readonly upload: { lastPaint: number; extraUploads: number; paintReadAt: number | null; chrome: SurfaceChrome }
+  /** The read time of the upload this lift's last scene draw sampled; null before its first draw (decisions.md #66). */
+  shownReadAt: number | null
+  readonly upload: { lastPaint: number; extraUploads: number; chrome: SurfaceChrome }
 }
 
 export interface SurfaceHoldState {
@@ -58,6 +60,7 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     shadowApart: null,
     padDraw: null,
     manifestCache: null,
-    upload: { lastPaint: -1, extraUploads: 0, paintReadAt: null, chrome: EMPTY_CHROME },
+    shownReadAt: null,
+    upload: { lastPaint: -1, extraUploads: 0, chrome: EMPTY_CHROME },
   }
 }

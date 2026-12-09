@@ -34,8 +34,9 @@ export function holdMotion(root: HTMLElement): Animation[] {
   // Absent under a DOM stub (happy-dom, where the conformance suite runs),
   // checked the same way the raster carry checks for a blitter.
   if (!('getAnimations' in root)) return []
-  const held = root.getAnimations({ subtree: true }).filter((a) => a.playState === 'running')
+  const held = root.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' || landing.has(a))
   for (const animation of held) {
+    landing.delete(animation)
     // pause() is pending until the next frame, and the time runs on until it
     // lands; setting the time back makes the pause exact. Without it the
     // snapDOM desk lift in Genie at DPR 2 differed by 10,804-10,818 px
@@ -133,13 +134,21 @@ export function matchMotion(from: HTMLElement, to: HTMLElement): void {
   }
 }
 
+// Animations a landing paused at a capture's pose, until the frame after it.
+// A hold that starts meanwhile takes them over, so its release resumes them.
+const landing = new WeakSet<Animation>()
+
 /**
- * Put every running animation in `root`'s subtree back to the pose it had
- * at document-timeline time `at`, and let it run on from there.
+ * Show every running animation in `root`'s subtree at the pose it had at
+ * document-timeline time `at`, and let it run on from there a frame later.
  *
  * For content that kept moving after the capture another presenter shows:
  * the page takes it back at that capture's pose rather than ahead of it
- * (decisions.md #66).
+ * (decisions.md #66). The pose is held by a pause through the frame that
+ * shows it, because moving a running animation's start time does not fix
+ * the pose that frame draws. Measured 2026-12-09 by gate:handoff-fidelity on
+ * `fixture/root/motion-live` (Chrome 159): a running rewind to the right read
+ * landed the bar one 60 Hz frame off in 6 of 6 runs, a paused one in 0 of 4.
  */
 export function rewindMotion(root: HTMLElement, at: number): void {
   const timeline = root.ownerDocument.timeline
@@ -147,9 +156,20 @@ export function rewindMotion(root: HTMLElement, at: number): void {
   if (now === null || !('getAnimations' in root)) return
   const ms = Number(now) - at
   if (!(ms > 0)) return
+  const paused: Animation[] = []
   for (const animation of root.getAnimations({ subtree: true })) {
-    if (animation.playState === 'running' && animation.startTime !== null && animation.timeline === timeline) animation.startTime = Number(animation.startTime) + ms
+    if (animation.playState !== 'running' || animation.currentTime === null || animation.timeline !== timeline) continue
+    const pose = Number(animation.currentTime) - ms
+    animation.pause()
+    animation.currentTime = pose
+    landing.add(animation)
+    paused.push(animation)
   }
+  const view = root.ownerDocument.defaultView
+  if (paused.length === 0 || !view) return
+  view.requestAnimationFrame(() => {
+    for (const animation of paused) if (landing.delete(animation) && animation.playState === 'paused') animation.play()
+  })
 }
 
 // A script's `element.animate()` has no name and is not cloned, so it has no

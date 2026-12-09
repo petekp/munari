@@ -126,7 +126,7 @@ function createTwin(renderer: GpuRenderer, label: string, invalidate: () => void
   setParkedHittable(source.element, false)
   return {
     element, source, tex: createGpuSurfaceTexture(renderer),
-    upload: { lastPaint: -1, extraUploads: 0, paintReadAt: null },
+    upload: { lastPaint: -1, extraUploads: 0 },
     awaitedRead: 0, awaitedKey: '', shownKey: '', unsubscribe: source.subscribePaint(invalidate),
   }
 }

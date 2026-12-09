@@ -40,7 +40,7 @@
 // capture the scene last showed, and the gate must fail the landing on that
 // content. Motion lands one of two ways, and the fault breaks both. `live`
 // content on html-in-canvas runs in the scene and rewinds to the read of the
-// capture the scene last uploaded; the fault rewinds it a frame further.
+// capture the scene last drew; the fault rewinds it a frame further.
 // Held content resumes from its pause; the fault resumes it a frame back.
 // snapDOM does not honor `live` (`honorsSurfaceLive`), so its motion-live
 // content is held like the rest. Run it with HANDOFF_FIDELITY_ONLY on the

@@ -404,7 +404,7 @@ export function useGpuDomTexture({
           tex.dispose()
           textures.delete(renderer)
         })
-        entry = { tex, release, lastPaint: -1, extraUploads: 0, paintReadAt: null }
+        entry = { tex, release, lastPaint: -1, extraUploads: 0 }
         textures.set(renderer, entry)
       }
       uploadNewPaint(src, entry.tex, entry, mipmaps)

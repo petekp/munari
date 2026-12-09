@@ -142,7 +142,7 @@ describe('uploads after one paint', () => {
     for (let i = 0; i < 12; i++) runtime.frame()
   }
 
-  it('uploads again on the next frame when the draw can trail the paint, dating each upload by the paint it holds', () => {
+  it('uploads again on the next frame when the draw can trail the paint, dating both uploads by that paint', () => {
     const timeline = { currentTime: 100 }
     Object.defineProperty(document, 'timeline', { configurable: true, value: timeline })
     onTestFinished(() => { Reflect.deleteProperty(document, 'timeline') })
@@ -158,7 +158,7 @@ describe('uploads after one paint', () => {
     runtime.frame()
     texture.onUpdate?.(texture)
     expect(texture.version).toBe(version + 1)
-    expect(runtime.uploadedReadAt()).toBe(100)
+    expect(runtime.uploadedReadAt()).toBe(200)
     runtime.frame()
     texture.onUpdate?.(texture)
     expect(texture.version).toBe(version + 2)

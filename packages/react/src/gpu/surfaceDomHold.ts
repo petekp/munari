@@ -64,8 +64,11 @@ function pinPageSlot(slot: HTMLElement, [width, height]: readonly [number, numbe
 export interface SurfaceMotionSource {
   /** The scene shows fresh captures of running content, so its motion runs while the scene holds it. */
   readonly live: boolean
-  /** Document-timeline time of the read behind the capture the scene last uploaded. */
-  readonly uploadedReadAt: number | null
+  /**
+   * Document-timeline time of the read behind the capture the scene last drew.
+   * A tick can upload a newer capture and then land without drawing it.
+   */
+  readonly shownReadAt: number | null
 }
 
 function releaseToPage(
@@ -80,7 +83,7 @@ function releaseToPage(
   state.captureSnapshot = null
   const returning = liveNode.parentElement !== pageNode
   if (returning) {
-    if (motion.live && motion.uploadedReadAt !== null) rewindMotion(liveNode, motion.uploadedReadAt)
+    if (motion.live && motion.shownReadAt !== null) rewindMotion(liveNode, motion.shownReadAt)
     if (pointerBridge) pointerBridge.onLeaveCapture(liveNode, pageNode, () => moveRetained(liveNode, pageNode))
     else moveRetained(liveNode, pageNode)
   }

@@ -307,26 +307,20 @@ export function dockSourceHost(source: DomTextureSource | null, dock: HTMLElemen
 export interface PaintUploadState {
   lastPaint: number
   extraUploads: number
-  /** Read time of the newest paint uploaded so far. */
-  paintReadAt: number | null
 }
 
 /**
  * Uploads the source's newest paint, and that paint again one frame later
  * when the source's draw can trail its paint (decisions.md #60). Returns
- * whether a new paint was uploaded.
- *
- * A trailing draw's first upload still holds the previous paint's pixels,
- * so it carries that paint's read time.
+ * whether a new paint was uploaded. Each upload carries its paint's read
+ * time (decisions.md #66).
  */
 export function uploadNewPaint(src: DomTextureSource, tex: GpuSurfaceTexture, refs: PaintUploadState, mips: boolean): boolean {
   const paint = src.currentPaint()
   if (src.painted() && src.paintCount() !== refs.lastPaint) {
     refs.lastPaint = src.paintCount()
     refs.extraUploads = src.drawTrailsPaint ? 1 : 0
-    const shownReadAt = src.drawTrailsPaint ? refs.paintReadAt : paint?.readAt ?? null
-    refs.paintReadAt = paint?.readAt ?? null
-    if (paint) tex.syncUpload(src, paint.frame.generation, paint.read, shownReadAt, mips)
+    if (paint) tex.syncUpload(src, paint.frame.generation, paint.read, paint.readAt, mips)
     return true
   }
   if (refs.extraUploads > 0) {

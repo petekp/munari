@@ -53,8 +53,8 @@ function crossing(live: boolean) {
   const slide = new FakeAnimation(100)
   animationsOf.set(bar, [slide])
   const state = createSurfaceHoldState()
-  const step = (draws: { page: boolean; gl: boolean }, pageHeld: boolean, uploadedReadAt: number | null = null) =>
-    reparentLiveDom(liveNode, pageNode, captureRoot, true, draws, pageHeld, state, null, { live, uploadedReadAt })
+  const step = (draws: { page: boolean; gl: boolean }, pageHeld: boolean, shownReadAt: number | null = null) =>
+    reparentLiveDom(liveNode, pageNode, captureRoot, true, draws, pageHeld, state, null, { live, shownReadAt })
   return {
     slide,
     liveNode,
@@ -62,7 +62,7 @@ function crossing(live: boolean) {
     captureRoot,
     lift: () => step({ page: true, gl: true }, true),
     present: () => step({ page: true, gl: true }, false),
-    land: (uploadedReadAt: number | null) => step({ page: true, gl: false }, true, uploadedReadAt),
+    land: (shownReadAt: number | null) => step({ page: true, gl: false }, true, shownReadAt),
   }
 }
 
@@ -89,7 +89,7 @@ describe('the /gpu motion hold', () => {
     expect(slide.startTime).toBe(100)
   })
 
-  it('runs live content from the first scene frame and lands it at the pose of the last uploaded capture', () => {
+  it('runs live content from the first scene frame, lands it still at the pose of the last drawn capture, and runs it on a frame later', async () => {
     const { slide, liveNode, captureRoot, pageNode, lift, present, land } = crossing(true)
     lift()
     expect(slide.playState).toBe('paused')
@@ -98,7 +98,10 @@ describe('the /gpu motion hold', () => {
     expect(slide.playState).toBe('running')
     land(700)
     expect(liveNode.parentElement).toBe(pageNode)
+    expect(slide.playState).toBe('paused')
+    expect(slide.currentTime).toBe(0)
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
     expect(slide.playState).toBe('running')
-    expect(slide.startTime).toBe(400)
+    expect(slide.currentTime).toBe(0)
   })
 })

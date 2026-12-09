@@ -25,7 +25,7 @@ import {
 import { createSurfaceHoldState } from './surfaceResources'
 import { presentedVideosRefusal } from './surfaceVideoSnapshot'
 
-const still = { live: false, uploadedReadAt: null }
+const still = { live: false, shownReadAt: null }
 
 function makeTestSurface(
   overrides: Partial<RegisteredSurface> & { readonly element: () => HTMLElement },
