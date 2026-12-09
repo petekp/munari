@@ -1,10 +1,12 @@
 // materials-entry source patches — the deliberate faults the probe must catch, one per entry.
-// sourcePatches.test.ts checks each marker against its file.
+// sourcePatches.test.ts checks each marker against its file. `caughtBy` names the rule that must
+// fail each targeted switch. bounce-hides shows in the browser as React's duplicate-key error; its
+// hidden content is checked by SurfaceReveal.test.tsx, because the bounce's Stage images miss it.
 export const faults = {
-  'page-body-lift': { entry: 'page', visits: ['cold', 'warm'], description: 'the lifting copy keeps the page body, so a finish draws its lit body under the flat page color until the next capture' },
-  'reveal-early': { entry: 'together', visits: ['cold', 'warm'], description: 'the section admits before its draws can encode, so its cards show their page look first' },
-  'previous-draws': { entry: 'previous', visits: ['cold', 'warm'], description: 'the reveal submission still draws the previous tab beside the new one' },
-  'bounce-hides': { entry: 'previous', visits: ['bounce'], description: 'a switch back before the new tab appears starts a new reveal of the tab on screen, which withholds and hides itself' },
+  'page-body-lift': { entry: 'page', visits: ['cold', 'warm'], caughtBy: 'pixels', description: 'the lifting copy keeps the page body, so a finish draws its lit body under the flat page color until the next capture' },
+  'reveal-early': { entry: 'together', visits: ['cold', 'warm'], caughtBy: 'pixels', description: 'the section admits before its draws can encode, so its cards show their page look first' },
+  'previous-draws': { entry: 'previous', visits: ['cold', 'warm'], caughtBy: 'pixels', description: 'the reveal submission still draws the previous tab beside the new one' },
+  'bounce-hides': { entry: 'previous', visits: ['bounce'], caughtBy: 'console', description: 'a switch back before the new tab appears starts a new reveal of the tab on screen, which withholds and hides itself' },
 }
 
 export const sourcePatches = [
