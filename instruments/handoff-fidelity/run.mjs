@@ -289,7 +289,7 @@ function report(row, allowed) {
   for (const [index, handoff] of row.handoffs.entries()) {
     const worst = handoff.results.reduce((best, result, i) => (result.pixels > (best?.pixels ?? -1) ? { ...result, frame: i + 1 } : best), null)
     handoff.worst = worst
-    const allowance = handoff.allowance = allowanceFor(allowed, row.engine, row.density, handoff.label)
+    const allowance = handoff.allowance = allowanceFor(allowed, row, index)
     const verdict = handoffPassed(handoff) ? 'pass' : 'FAIL'
     const excepted = handoff.highlightPixels === 0 ? '; the page showed no selection before the lift'
       : worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''

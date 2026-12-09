@@ -265,7 +265,7 @@ const labScenes = [
   // rAF loop moves, on every frame, so no two page frames match while they
   // run: 14 of 16 handoffs failed, up to 3,197 px at DPR 2 (m2, 2026-12-07).
   // The scene stills both and keeps its minimize flight under reduced motion.
-  { scene: 'genie', entry: 'root', motion: true, allowed: [{ step: 'minimize', engine: 'snapdom', density: 2, direction: 'scene-to-page', pixels: 1, levels: 19, decision: 106 }], media: [{ name: 'prefers-reduced-motion', value: 'reduce' }], ready: '.gen-lamp[data-role="minimize"]', steps: [{ name: 'minimize', control: { selector: '.gen-lamp[data-role="minimize"]' }, toScene: pressing('.gen-lamp[data-role="minimize"]'), toPage: pressing('.gen-tile[data-win][data-filled]') }] },
+  { scene: 'genie', entry: 'root', motion: true, allowed: [{ step: 'minimize', engine: 'snapdom', density: 2, direction: 'scene-to-page', occurrence: 2, pixels: 1, levels: 19, decision: 106 }], media: [{ name: 'prefers-reduced-motion', value: 'reduce' }], ready: '.gen-lamp[data-role="minimize"]', steps: [{ name: 'minimize', control: { selector: '.gen-lamp[data-role="minimize"]' }, toScene: pressing('.gen-lamp[data-role="minimize"]'), toPage: pressing('.gen-tile[data-win][data-filled]') }] },
   { scene: 'refraction', entry: 'gpu', motion: true, exclude: ['.refraction-scrub', 'button.refraction-cross', '.refraction-readout'], ready: 'button.refraction-cross', steps: [toggle('cross', 'button.refraction-cross', 'cross', 'return')] },
   // A card's 1280 by 720 photograph covers a 432 by 513 CSS px box, a scale of
   // 0.71 at DPR 1 and 1.43 at DPR 2. Chrome's page and capture resamplings of
