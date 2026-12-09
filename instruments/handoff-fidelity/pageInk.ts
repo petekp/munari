@@ -51,7 +51,7 @@
 // gets no exception.
 //
 // Ownership: this module measures. holdMarker.ts records the boxes at each
-// hold change and decides whether the field is in a holder; compareFrames.mjs
+// page frame and hold change and decides whether the field is in a holder; compareFrames.mjs
 // applies the exceptions. installPageInk runs in the page: it is serialized
 // and reads no module scope.
 

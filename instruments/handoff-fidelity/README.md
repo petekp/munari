@@ -61,7 +61,7 @@ On an image a case names in `scaled`, a pixel may differ by one level when
 the image draws at a size other than its natural size (decisions.md #100).
 Chrome resamples it once for the page and once for the capture, and the two
 land a level apart on some pixels. The gate takes the image's content box
-from the page at each hold change (`pageInk.ts`), only where `object-fit`
+from the page at each page frame and hold change (`pageInk.ts`), only where `object-fit`
 is `cover` or `fill` and the scale in device pixels is not 1. Only the
 gallery names its photographs. A delta of two there fails, and so does a
 delta of one anywhere else. The report counts the excepted pixels.
@@ -70,7 +70,7 @@ On text a case names in `transformed`, a pixel may differ by two levels
 where the text or an ancestor rotates or scales (decisions.md #104). Chrome
 rasterizes such text once for the page and once for the capture, and the
 two land a few levels apart inside the text's box; two levels pass. The gate takes each named
-element's bounding box from the page at each hold change, while the element
+element's bounding box from the page at each page frame and hold change, while the element
 contains a Surface holder or sits in one (`pageInk.ts`). Only the logo names
 its letters. A delta of three there fails, and so does a delta of one
 anywhere else. The report counts the excepted pixels.
@@ -81,8 +81,10 @@ may differ by as many levels as the clock's rounding can move an edge
 `document.timeline` readings, which Chrome coarsens to 0.1 ms, so the content
 can land up to its speed times 0.1 ms off. The gate allows that offset in
 device px times 255 levels, 6 at DPR 1 and 11 at DPR 2 for the fixture's bar.
-It takes the content's ink box from the page at each hold change
-(`pageInk.ts`), swept one 60 Hz frame of travel each way along the motion.
+It takes the content's ink box from the page at each page frame and hold
+change (`pageInk.ts`), swept one 60 Hz frame of travel each way along the
+motion. Content a lift takes out of its holder keeps the box from the last
+page frame it was there, which the compared page frame shows.
 Eased, rotating, scaling or percent-based motion gets no exception. A pose a
 frame ahead or behind moves an edge by hundreds of levels and fails. The
 report counts the excepted pixels.
