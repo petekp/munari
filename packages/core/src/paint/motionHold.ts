@@ -149,10 +149,9 @@ const landing = new WeakSet<Animation>()
  * shows it. Measured 2026-12-09 by gate:handoff-fidelity on
  * `fixture/root/motion-live` (Chrome 159): a running rewind to the right read
  * landed the bar one to two 60 Hz frames off in 6 of 6 runs, a paused one in
- * 0 of 4. The run resumes by start time, because `play()` starts a frame
- * late: read in each frame callback on both motion fixtures at DPR 2, a
- * `play()` resume held the landing pose one or two extra frames on 6 of 6
- * landings, and a start-time resume on 0 of 6.
+ * 0 of 4. The run resumes by start time. Read in each frame callback on
+ * both motion fixtures at DPR 2, a `play()` resume held the landing pose one
+ * or two extra frames on 6 of 6 landings, and a start-time resume on 0 of 6.
  */
 export function rewindMotion(root: HTMLElement, at: number): void {
   const timeline = root.ownerDocument.timeline
