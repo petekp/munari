@@ -179,6 +179,12 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
    * Defaults to `0` (decisions.md #102).
    */
   readonly renderOrder?: number
+  /**
+   * The mesh's columns and rows. `deform` places only the vertices: the GPU
+   * fills each triangle between its three corners in a straight line, so a
+   * bend that is not affine across a cell is drawn off by up to its
+   * curvature times the cell's size. Size them to the bend.
+   */
   readonly segments?: readonly [number, number]
   readonly pixelSnap?: boolean
   readonly bleed?: number | readonly [number, number]

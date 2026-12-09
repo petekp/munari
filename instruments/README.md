@@ -31,6 +31,7 @@ proposed addition to these probes, not a format they all produce today.
 - [resize-sharpness](resize-sharpness/run.mjs). Run `npm run probe:resize-sharpness` to score every screencast frame after a Surface grows half a pixel in the scene, on both bindings and engines, against the page it lands on. After the first changed frame, which may hold the carried old raster, every frame must match, and one must match before the 100 ms settle cut. Each case also runs on a form whose outline paints outside its box, so its capture is padded (decisions.md #97). Device scale 1 only.
 - [idle-zero](idle-zero/README.md)
 - [idle-render](idle-render/README.md)
+- [lens-mesh-cost](lens-mesh-cost/run.mjs). Run `npm run probe:lens-mesh-cost` to measure the main-thread ms per frame that the fisheye and slider scenes spend while their lens sweeps at full amplitude, and the main-thread ms before each scene's first presented frame. `ROUNDS` and `DPR` set the repeats and device scale. It asserts nothing and reads no GPU time.
 - [page-layer-cost](page-layer-cost/README.md)
 - [frame-surface](frame-surface/README.md)
 - [logo-first-press](logo-first-press/README.md)

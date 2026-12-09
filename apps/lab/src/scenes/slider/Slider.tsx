@@ -20,6 +20,7 @@ import {
   FISHEYE_DEFAULTS,
   fisheyeDisplace,
   fisheyeDisplaceX,
+  fisheyeMeshSegments,
   fisheyeScale,
 } from '../fisheye/fisheyeLaw'
 import { sliderLensManifest } from './sliderLens.material.gen'
@@ -38,8 +39,7 @@ const MINOR_PX = 5
 const MAJOR_EVERY = 10
 const THUMB_W = 14
 const START_MS = 2600
-const GRID_X = 280
-const GRID_Y = 2
+const [MESH_Y, MESH_X] = fisheyeMeshSegments(PANEL_H, PANEL_W, FISHEYE_DEFAULTS)
 const GRACE = 32
 const TAU_MS = 90
 const LENS_HEIGHT = 40
@@ -282,7 +282,7 @@ export function SliderApp() {
               inScene
               size={[PANEL_W, PANEL_H]}
               resolution={2 * FISHEYE_DEFAULTS.amplitude}
-              segments={[GRID_X, GRID_Y]}
+              segments={[MESH_X, MESH_Y]}
               material={sliderLensManifest}
               onFrame={onFrame}
               onPresentationChange={(p) => {

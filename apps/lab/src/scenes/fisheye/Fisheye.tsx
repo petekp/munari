@@ -20,6 +20,7 @@ import {
   FISHEYE_DEFAULTS,
   fisheyeDisplace,
   fisheyeDisplaceX,
+  fisheyeMeshSegments,
   fisheyeScale,
   fisheyeSource,
 } from './fisheyeLaw'
@@ -64,8 +65,7 @@ const QUEUE = [
 const PANEL_H = HEADER_H + QUEUE.length * ROW_H
 const GRACE = 32
 const TAU_MS = 90
-const GRID_X = 2
-const GRID_Y = 326
+const [MESH_X, MESH_Y] = fisheyeMeshSegments(PANEL_W, PANEL_H, FISHEYE_DEFAULTS)
 const LENS_HEIGHT = 40
 
 function matchesQuery(entry: (typeof QUEUE)[number], query: string): boolean {
@@ -323,15 +323,26 @@ export function FisheyeApp() {
 
     const P = FISHEYE_DEFAULTS
     const ampT = (d.amp - 1) / (P.amplitude - 1)
+    // deform() visits a row's vertices in turn, so the terms that depend
+    // on the row alone are computed once per row.
+    let rowY = Number.NaN
+    let rowSlope = 0
+    let rowLens = 0
+    let rowWy = 0
     ctx.deform((lx, ly, i) => {
       const domX = lx + PANEL_W / 2
       const domY = PANEL_H / 2 - ly
-      const s = Math.min(P.radius, Math.max(-P.radius, domY - d.focus))
-      slopes[i] = -LENS_HEIGHT * ampT * (Math.PI / (2 * P.radius)) * Math.sin((Math.PI * s) / P.radius)
-      lenses[i] = (fisheyeScale(domY, d.focus, d.amp, P) - 1) / (P.amplitude - 1)
+      if (domY !== rowY) {
+        rowY = domY
+        const s = Math.min(P.radius, Math.max(-P.radius, domY - d.focus))
+        rowSlope = -LENS_HEIGHT * ampT * (Math.PI / (2 * P.radius)) * Math.sin((Math.PI * s) / P.radius)
+        rowLens = (fisheyeScale(domY, d.focus, d.amp, P) - 1) / (P.amplitude - 1)
+        rowWy = fisheyeDisplace(domY, d.focus, d.amp, P)
+      }
+      slopes[i] = rowSlope
+      lenses[i] = rowLens
       const wx = fisheyeDisplaceX(domX, domY, PANEL_W / 2, d.focus, d.amp, P)
-      const wy = fisheyeDisplace(domY, d.focus, d.amp, P)
-      return { x: wx - PANEL_W / 2, y: PANEL_H / 2 - wy, z: 0 }
+      return { x: wx - PANEL_W / 2, y: PANEL_H / 2 - rowWy, z: 0 }
     })
     ctx.setExtraAttribute(0, slopes)
     ctx.setExtraAttribute(1, lenses)
@@ -378,7 +389,7 @@ export function FisheyeApp() {
               inScene
               size={[PANEL_W, PANEL_H]}
               resolution={2 * FISHEYE_DEFAULTS.amplitude}
-              segments={[GRID_X, GRID_Y]}
+              segments={[MESH_X, MESH_Y]}
               material={fisheyeLensManifest}
               onFrame={onFrame}
               onPresentationChange={(p) => {

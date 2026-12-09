@@ -28,6 +28,15 @@
 // 60 px at the defaults, more than a whole row. The gate
 // (instruments/fisheye-pointer) clicks real coordinates against both
 // predictions.
+//
+// The mesh carries the law only at its vertices: the GPU draws each
+// triangle by interpolating its three corners affinely, and the x spread
+// is not affine across a cell. Its cross term (x−c)·m′(y) is missed by up
+// to w·h·|m′|/4 in a w×h cell. On 2026-12-09 the scene's two-column mesh
+// (170×2 px cells) misplaced content by up to 1.1 px, 2.2 device px at
+// DPR 2, in a sawtooth that repeats every 2 px row: glyph edges on the
+// lens's slopes drew as stepped ridges while the focus row (m′ = 0) and
+// the flat rows stayed clean. fisheyeMeshSegments sizes a mesh from this bound instead.
 
 export interface FisheyeParams {
   /** Lens half-extent in content px: displacement is pure translation beyond it. */
@@ -89,6 +98,50 @@ export function fisheyeDisplaceX(
   p: FisheyeParams,
 ): number {
   return center + (x - center) * fisheyeScale(y, focus, amplitude, p)
+}
+
+// ── mesh density ─────
+
+/**
+ * The most a lens mesh may misplace content, in CSS px: a quarter device
+ * pixel at DPR 2. Judged 2026-12-09 from headless Chrome 159 captures at
+ * DPR 2 of the fisheye scene's slope rows, at meshes the test's gap measure
+ * puts at 0.28, 0.14 and 0.10 px: the first still wobbled glyph stems, the
+ * other two drew them straight.
+ */
+export const FISHEYE_MESH_TOLERANCE_PX = 1 / 8
+
+// The widest row spacing along the lens axis, in content px. The along-axis
+// terms grow with its square: at 2 px they cost under 0.04 px of the
+// tolerance on a 340 px-wide panel at the defaults. A sharper lens gets
+// closer rows, so these terms never take more than half the tolerance.
+const ALONG_SPACING_PX = 2
+
+/**
+ * Segment counts `[across, along]` for a mesh whose lens runs along
+ * `along` and spreads content `across`, so that no content point lands
+ * more than FISHEYE_MESH_TOLERANCE_PX from the law at peak amplitude.
+ * The budget: the along-axis curvature, h²/8·(|x−c|·max|m″| + max|m′|),
+ * and the cross term, w·h·max|m′|/4 (this file's preamble).
+ */
+export function fisheyeMeshSegments(
+  across: number,
+  along: number,
+  p: FisheyeParams,
+): [number, number] {
+  if (!(p.radius > 0)) throw new Error(`fisheyeMeshSegments: radius must be positive, got ${p.radius}`)
+  const maxSlope = (Math.abs(p.amplitude - 1) * Math.PI) / (2 * p.radius)
+  const maxBend = (Math.abs(p.amplitude - 1) * Math.PI * Math.PI) / (2 * p.radius * p.radius)
+  const bendPerRowSquared = ((across / 2) * maxBend + maxSlope) / 8
+  const spacing =
+    bendPerRowSquared > 0
+      ? Math.min(ALONG_SPACING_PX, Math.sqrt(FISHEYE_MESH_TOLERANCE_PX / 2 / bendPerRowSquared))
+      : ALONG_SPACING_PX
+  const alongSegments = Math.max(1, Math.ceil(along / spacing))
+  const h = along / alongSegments
+  const crossBudget = FISHEYE_MESH_TOLERANCE_PX - h * h * bendPerRowSquared
+  const cellWidth = (4 * crossBudget) / (h * maxSlope)
+  return [Math.max(1, Math.ceil(across / cellWidth)), alongSegments]
 }
 
 /**

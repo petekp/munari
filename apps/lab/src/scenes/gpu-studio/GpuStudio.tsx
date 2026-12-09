@@ -22,19 +22,24 @@ import {
   type SurfacePose,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
-import { SPRING_FISHEYE, SPRING_FLIGHT, createSpring } from '../../behaviors/spring'
+import { SPRING_FLIGHT, createSpring } from '../../behaviors/spring'
 import { createLiftBehavior } from '../../behaviors/compose'
-import { fisheyeLensManifest } from './materials/fisheyeLens.material.gen'
 import { flightCardManifest } from './materials/flightCard.material.gen'
 import { MaterialsPanel } from './gpuStudioMaterials'
 import { GeniePanel, type GenieDebugSnapshot } from './gpuStudioGenie'
 import {
-  FISHEYE_PARAMS,
+  FISHEYE_HEADER_H,
+  FISHEYE_ROW_H,
+  FISHEYE_SIZE,
+  FisheyePanel,
+  type FisheyeSnapshot,
+} from './gpuStudioFisheye'
+import {
+  FISHEYE_DEFAULTS,
   fisheyeDisplace,
   fisheyeDisplaceX,
-  fisheyeScale,
-  projectSurfaceLocalPoint,
-} from './gpuStudioLaw'
+} from '../fisheye/fisheyeLaw'
+import { projectSurfaceLocalPoint } from './gpuStudioLaw'
 import './gpuStudio.css'
 
 const CANVAS_ID = 'gpu-studio'
@@ -42,13 +47,6 @@ type StudioTab = 'flight' | 'fisheye' | 'materials' | 'genie'
 
 const FLIGHT_SIZE: readonly [number, number] = [340, 200]
 const FLIGHT_SHADOW = { opacity: 0.34, blur: 16, elevationScale: 0.45, fadeCssShadow: true } as const
-const FISHEYE_SIZE: readonly [number, number] = [360, 652]
-const FISHEYE_HEADER_H = 36
-const FISHEYE_ROW_H = 22
-const FISHEYE_ROWS = Array.from({ length: 28 }, (_, i) => ({
-  id: `M-${101 + i}`,
-  title: `Surface queue item ${i + 1}`,
-}))
 
 export interface GpuStudioHandle {
   readonly stats: () => GpuHostStats & { readonly paints: number }
@@ -236,141 +234,6 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
   )
 }
 
-interface FisheyePanelProps {
-  readonly onPresChange: (p: SurfacePresentation) => void
-  readonly focusRowRef: React.MutableRefObject<number | null>
-  readonly fisheyeRef: React.MutableRefObject<{
-    pose: SurfacePose
-    viewport: GpuViewport
-    focusDomY: number
-    amp: number
-  } | null>
-}
-
-function FisheyePanel({ onPresChange, focusRowRef, fisheyeRef }: FisheyePanelProps) {
-  const [filter, setFilter] = useState('')
-  const [clickedRow, setClickedRow] = useState<number | null>(null)
-  const [doneClicks, setDoneClicks] = useState(0)
-  const slopeRef = useRef<Float32Array<ArrayBuffer> | null>(null)
-  const lensRef = useRef<Float32Array<ArrayBuffer> | null>(null)
-
-  const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase()
-    if (!q) return FISHEYE_ROWS
-    return FISHEYE_ROWS.filter((r) => `${r.id} ${r.title}`.toLowerCase().includes(q))
-  }, [filter])
-
-  const focusSpring = useMemo(() => createSpring(FISHEYE_SIZE[1] / 2, SPRING_FISHEYE), [])
-  const ampSpring = useMemo(() => createSpring(1, SPRING_FISHEYE), [])
-
-  const handleFrame = useCallback(
-    (ctx: SurfaceFrameContext) => {
-      ctx.setPose(ctx.basePose)
-      const activeRow = focusRowRef.current
-      const targetY = activeRow !== null ? FISHEYE_HEADER_H + (activeRow + 0.5) * FISHEYE_ROW_H : FISHEYE_SIZE[1] / 2
-      const targetAmp = activeRow !== null ? FISHEYE_PARAMS.amplitude : 1
-      focusSpring.setTarget(targetY)
-      ampSpring.setTarget(targetAmp)
-      const fActive = focusSpring.step(ctx.dtMs)
-      const aActive = ampSpring.step(ctx.dtMs)
-      const focusDomY = focusSpring.get().value
-      const amp = ampSpring.get().value
-      fisheyeRef.current = { pose: ctx.basePose, viewport: ctx.viewport, focusDomY, amp }
-
-      const vCount = ctx.geometry.vertexCount
-      let slopes = slopeRef.current
-      let lenses = lensRef.current
-      if (!slopes || !lenses || slopes.length !== vCount) {
-        slopes = new Float32Array(vCount)
-        lenses = new Float32Array(vCount)
-        slopeRef.current = slopes
-        lensRef.current = lenses
-      }
-      const h = FISHEYE_SIZE[1]
-      ctx.deform((lx, ly, i) => {
-        const domY = h / 2 - ly
-        const scale = fisheyeScale(domY, focusDomY, amp, FISHEYE_PARAMS)
-        const warpedDomY = fisheyeDisplace(domY, focusDomY, amp, FISHEYE_PARAMS)
-        const warpedX = fisheyeDisplaceX(lx, domY, focusDomY, amp, FISHEYE_PARAMS)
-        slopes[i] = (scale - 1) * Math.sign(focusDomY - domY || 1) * 0.45
-        lenses[i] = Math.max(0, (scale - 1) / Math.max(0.01, FISHEYE_PARAMS.amplitude - 1)) * 0.5
-        return { x: warpedX, y: h / 2 - warpedDomY, z: lenses[i] * 18 }
-      })
-      ctx.setExtraAttribute(0, slopes)
-      ctx.setExtraAttribute(1, lenses)
-      return fActive || aActive
-    },
-    [focusRowRef, fisheyeRef, focusSpring, ampSpring],
-  )
-
-  return (
-    <div className="gpu-studio-stage">
-      <div className="gpu-studio-controls">
-        <span data-testid="fisheye-clicked">row: {clickedRow ?? 'none'}</span>
-        <span data-testid="fisheye-done-count">done: {doneClicks}</span>
-        <span data-testid="fisheye-visible-count">rows: {filtered.length}</span>
-      </div>
-
-      <div className="gpu-fisheye-wrap">
-        <Surface
-          canvasId={CANVAS_ID}
-          inScene
-          size={FISHEYE_SIZE}
-          segments={[2, 48]}
-          material={fisheyeLensManifest}
-          onFrame={handleFrame}
-          onPresentationChange={onPresChange}
-        >
-        <div
-          className="gpu-fisheye-panel"
-          onMouseLeave={() => {
-            focusRowRef.current = null
-            requestGpuFrame(CANVAS_ID)
-          }}
-        >
-          <div className="gpu-fisheye-header">
-            <input
-              data-testid="fisheye-filter"
-              className="gpu-fisheye-filter"
-              placeholder="Filter items..."
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
-          </div>
-          {filtered.map((row, i) => (
-            <div
-              key={row.id}
-              data-testid={`fisheye-row-${i}`}
-              className="gpu-fisheye-row"
-              onMouseEnter={() => {
-                focusRowRef.current = i
-                requestGpuFrame(CANVAS_ID)
-              }}
-              onClick={() => setClickedRow(i)}
-            >
-              <span className="gpu-fisheye-row-title">
-                {row.id} {row.title}
-              </span>
-              <button
-                type="button"
-                data-testid={`fisheye-done-${i}`}
-                className="gpu-fisheye-done"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setDoneClicks((n) => n + 1)
-                }}
-              >
-                Done
-              </button>
-            </div>
-          ))}
-        </div>
-        </Surface>
-      </div>
-    </div>
-  )
-}
-
 function localOffsetInCard(panelSelector: string, childSelector: string, size: readonly [number, number]) {
   const panel = document.querySelector(panelSelector)
   const child = document.querySelector(childSelector)
@@ -391,12 +254,7 @@ export function GpuStudioApp() {
 
   const flightRef = useRef<{ pose: SurfacePose; viewport: GpuViewport } | null>(null)
   const fisheyeFocusRef = useRef<number | null>(null)
-  const fisheyeRef = useRef<{
-    pose: SurfacePose
-    viewport: GpuViewport
-    focusDomY: number
-    amp: number
-  } | null>(null)
+  const fisheyeRef = useRef<FisheyeSnapshot | null>(null)
   const genieDebugRef = useRef<(() => GenieDebugSnapshot) | null>(null)
   const genieToggleRef = useRef<(() => void) | null>(null)
   const presRef = useRef<SurfacePresentation>(pres)
@@ -445,8 +303,8 @@ export function GpuStudioApp() {
         const off = localOffsetInCard('.gpu-fisheye-panel', sel, FISHEYE_SIZE)
         const baseX = target === 'done' && off ? off.cx : -40
         const domY = off ? off.domY : FISHEYE_HEADER_H + (rowIndex + 0.5) * FISHEYE_ROW_H
-        const warpedDomY = fisheyeDisplace(domY, snap.focusDomY, snap.amp, FISHEYE_PARAMS)
-        const warpedX = fisheyeDisplaceX(baseX, domY, snap.focusDomY, snap.amp, FISHEYE_PARAMS)
+        const warpedDomY = fisheyeDisplace(domY, snap.focusDomY, snap.amp, FISHEYE_DEFAULTS)
+        const warpedX = fisheyeDisplaceX(baseX, domY, 0, snap.focusDomY, snap.amp, FISHEYE_DEFAULTS)
         return projectSurfaceLocalPoint(snap.pose, warpedX, FISHEYE_SIZE[1] / 2 - warpedDomY, 0, snap.viewport)
       },
       fisheyeState: () => {
@@ -516,6 +374,7 @@ export function GpuStudioApp() {
           {tab === 'flight' && <FlightPanel onPresChange={setPres} flightRef={flightRef} />}
           {tab === 'fisheye' && (
             <FisheyePanel
+              canvasId={CANVAS_ID}
               onPresChange={setPres}
               focusRowRef={fisheyeFocusRef}
               fisheyeRef={fisheyeRef}

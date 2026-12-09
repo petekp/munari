@@ -1,36 +1,6 @@
-// Pure lens, projection, and pose helpers for GpuStudio — zero framework imports.
+// Pure projection and pose helpers for GpuStudio — zero framework imports.
 
 import type { GpuViewport, SurfacePose } from '@petepetrash/munari/gpu'
-
-export interface FisheyeParams {
-  readonly radius: number
-  readonly amplitude: number
-}
-
-export const FISHEYE_PARAMS: FisheyeParams = { radius: 120, amplitude: 2 }
-
-export function fisheyeScale(y: number, focus: number, amplitude: number, p: FisheyeParams): number {
-  const d = Math.abs(y - focus)
-  if (d >= p.radius) return 1
-  const c = Math.cos((Math.PI * d) / (2 * p.radius))
-  return 1 + (amplitude - 1) * c * c
-}
-
-export function fisheyeDisplace(y: number, focus: number, amplitude: number, p: FisheyeParams): number {
-  const s = Math.min(p.radius, Math.max(-p.radius, y - focus))
-  const grown = (s + p.radius) / 2 + (p.radius / (2 * Math.PI)) * Math.sin((Math.PI * s) / p.radius)
-  return y + (amplitude - 1) * (grown - p.radius / 2)
-}
-
-export function fisheyeDisplaceX(
-  x: number,
-  y: number,
-  focus: number,
-  amplitude: number,
-  p: FisheyeParams,
-): number {
-  return x * fisheyeScale(y, focus, amplitude, p)
-}
 
 export function domMatchPose(rect: DOMRect, viewport: GpuViewport): SurfacePose {
   return {
