@@ -1,9 +1,13 @@
 // lift-cover page recorder — runs in the page, once per submission, through the
 // `__liftCoverFrame` hook the source patches call after the renderer submits.
 //
-// For each Surface that still shows its page copy (it holds the page and wrote no
-// color this submission), it finds every color draw of another Surface whose card
-// quad overlaps the page box, and records one instance (coverCases.ts).
+// For each Surface that still shows its page copy (it holds the page, wrote no color
+// this submission, and sits in no unopened reveal, whose content waits at opacity 0),
+// it finds every color-written card draw of another Surface whose quad overlaps the
+// page box, and records one instance (coverCases.ts). Besides the Surfaces registered
+// with the canvas host, it sees every mounted Surface in phase 'page' through the
+// `__liftCoverListed` hook: a Surface outside the scene, or one whose content was
+// refused, never registers.
 //
 // Stacking: when the held Surface submitted a draw, the renderer's own order
 // decides which is above (the backdrop pass, then renderOrder, layer, z and list
@@ -12,14 +16,19 @@
 // common ancestor, then document order. That approximation ignores stacking
 // contexts made by transforms, opacity and filters.
 //
-// Coverage is the card quad, ±size/2 through the draw's mvp. A shadow, a pad, a
-// bleed apron or a deformed mesh that spreads past the quad is not counted.
+// Coverage is the card quad, ±size/2 through the card draw's mvp, as a bounding box.
+// Shadow and pad draws, a bleed apron and a deformed mesh that spreads past the quad
+// are not counted; transparent corners and translucent material are counted as cover.
 // `geometry` keeps, per Surface, the smallest gap between that quad and the page
 // box over the submissions it drew color in, so the run can check the projection.
 
 export function installLiftCoverRecorder(fault) {
-  const recorder = { frame: 0, instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set() }
+  const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
   window.__liftCover = recorder
+  globalThis.__liftCoverListed = (runtime) => {
+    recorder.listed.add(runtime)
+    return true
+  }
 
   if (fault === 'landed-first') {
     const calls = new Map()
@@ -84,12 +93,27 @@ export function installLiftCoverRecorder(fault) {
   }
   const labelOf = (el) => (el?.querySelector('strong')?.textContent ?? el?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)
 
+  const pageSurfaces = (registeredIds) => {
+    const out = []
+    for (const runtimeOf of recorder.listed) {
+      const runtime = runtimeOf()
+      if (!runtime.mounted) {
+        recorder.listed.delete(runtimeOf)
+        continue
+      }
+      if (registeredIds.has(runtime.id) || runtime.crossing.phase !== 'page') continue
+      const el = runtime.props.pageEl ?? runtime.props.liveRoot
+      if (el?.isConnected) out.push({ runtime, el, content: runtime.props.liveRoot })
+    }
+    return out
+  }
   const readSurfaces = (registered, frame) => {
     const surfaces = new Map()
-    for (const registration of registered) {
-      const runtime = registration.liftCoverState?.()
-      if (!runtime) continue
-      const el = registration.pageEl()
+    const entries = registered
+      .map((registration) => ({ runtime: registration.liftCoverState?.(), el: registration.pageEl(), content: registration.element?.() }))
+      .filter((entry) => entry.runtime)
+    entries.push(...pageSurfaces(new Set(entries.map((entry) => entry.runtime.id))))
+    for (const { runtime, el, content } of entries) {
       const rect = el?.getBoundingClientRect()
       const box = rect && rect.width > 0 && rect.height > 0 ? [rect.left, rect.top, rect.right, rect.bottom] : null
       const phase = runtime.crossing.phase
@@ -97,9 +121,10 @@ export function installLiftCoverRecorder(fault) {
       if (phase === 'page') track.liftFrame = null
       else track.liftFrame ??= frame
       recorder.tracks.set(runtime.id, track)
-      const label = labelOf(registration.element?.()) || labelOf(el)
+      const label = labelOf(content) || labelOf(el)
+      const waiting = Boolean(el?.closest('[data-munari-reveal]') || content?.closest('[data-munari-reveal]'))
       if (box) recorder.boxes.set(runtime.id, { box, label })
-      surfaces.set(runtime.id, { id: runtime.id, phase, pageHeld: runtime.pageHeld, el, box, label, track, draws: [], drewColor: false })
+      surfaces.set(runtime.id, { id: runtime.id, phase, pageHeld: runtime.pageHeld, waiting, el, box, label, track, draws: [], drewColor: false })
     }
     return surfaces
   }
@@ -115,10 +140,8 @@ export function installLiftCoverRecorder(fault) {
   }
   const trackColor = (surfaces, frame, canvasRect) => {
     for (const surface of surfaces.values()) {
-      if (!surface.drewColor) {
-        surface.track.colorFrame = null
-        continue
-      }
+      if (surface.phase === 'page') surface.track.colorFrame = null
+      if (!surface.drewColor) continue
       surface.track.colorFrame ??= frame
       const card = surface.draws.find((draw) => draw.card && draw.color)
       if (!card || !surface.box || !card.item.mvp || !card.item.size) continue
@@ -140,7 +163,7 @@ export function installLiftCoverRecorder(fault) {
     const heldCard = held.draws.find((draw) => draw.card)
     const boxArea = (held.box[2] - held.box[0]) * (held.box[3] - held.box[1])
     for (const draw of cover.draws) {
-      if (!draw.color || !draw.item.mvp || !draw.item.size) continue
+      if (!draw.color || !draw.card || !draw.item.mvp || !draw.item.size) continue
       const area = overlap(quadRect(draw.item.mvp, draw.item.size, canvasRect), held.box)
       if (area < 1) continue
       recorder.instances.push({
@@ -159,12 +182,13 @@ export function installLiftCoverRecorder(fault) {
     recorder.frame++
     const frame = recorder.frame
     const now = performance.now()
+    recorder.times[frame] = now
     const surfaces = readSurfaces(registered, frame)
     attachDraws(surfaces, items, encoded)
     trackColor(surfaces, frame, canvasRect)
     recordOverlaps(surfaces)
     for (const held of surfaces.values()) {
-      if (!held.pageHeld || held.drewColor || !held.box) continue
+      if (!held.pageHeld || held.drewColor || held.waiting || !held.box) continue
       for (const cover of surfaces.values()) {
         if (cover !== held && cover.drewColor) recordCovers(held, cover, frame, now, canvasRect)
       }

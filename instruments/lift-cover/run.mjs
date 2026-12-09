@@ -10,18 +10,20 @@
 // which page boxes overlap and the episodes of each case. It asserts only that the
 // recorder saw submissions; the counts are the result.
 //
-// MODE=fixture switches gpu-studio to its materials tab (together entry), where
-// Glass Refract sits over Backdrop Signal, and back. With FAULT set it serves that
-// fault and passes only if the fault's case shows on that pair in every switch.
-// Without FAULT it reports the pair as the control. Both check that the card quad
-// projects onto Backdrop Signal's page box within GEOMETRY_PX.
+// MODE=fixture switches gpu-studio to its materials tab with the page-first entry,
+// where Glass Refract sits over Backdrop Signal, and back. With FAULT set it serves
+// that fault and passes only if the fault's case shows on that pair in every switch
+// and the other two cases do not. Without FAULT it reports the pair as the control;
+// the page-first entry lets each card land on its own, so the control can show
+// landed-first on main. Both check that the card quad projects onto Backdrop
+// Signal's page box within GEOMETRY_PX.
 //
 // Environment:
 //   MODE=survey|fixture
 //   SCENES=a,b        survey scenes, as the lab's scene query (default: every /gpu scene)
 //   ENGINES=native,snapdom   capture engines (default both)
 //   DPRS=2            device scales (default 2)
-//   LOADS=2           page loads per scene, or per engine and scale in fixture mode
+//   LOADS=3           page loads per scene, or per engine and scale in fixture mode
 //   FAULT=<name>      fixture only; see sourcePatches.mjs
 //   OUT=<file>        write every load's result as JSON
 
@@ -44,7 +46,7 @@ if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown FAULT ${fau
 if (fault && MODE !== 'fixture') throw new Error('FAULT runs in MODE=fixture')
 const ENGINES = (process.env.ENGINES ?? 'native,snapdom').split(',')
 const DPRS = (process.env.DPRS ?? '2').split(',').map(Number)
-const LOADS = Number(process.env.LOADS ?? 2)
+const LOADS = Number(process.env.LOADS ?? 3)
 const SURVEY = [
   'home', 'flight', 'selection', 'tear-planner', 'candidates', 'refraction', 'frontier-prototype', 'finish-demo',
   'slider', 'fisheye', 'material-finishes', 'veil', 'distortion-wave',
@@ -79,11 +81,14 @@ const drain = (page) => page.evaluate(() => {
   const recorder = window.__liftCover
   const out = {
     frames: recorder.frame,
+    times: recorder.times,
+    endT: performance.now(),
     instances: recorder.instances.splice(0),
     overlaps: [...recorder.overlaps],
     geometry: [...recorder.geometry.values()],
   }
   recorder.frame = 0
+  recorder.times = []
   recorder.overlaps.clear()
   return out
 })
@@ -144,7 +149,7 @@ try {
             await sleep(2500)
             await exercise(page)
             const result = await drain(page)
-            const episodes = coverEpisodes(result.instances)
+            const episodes = coverEpisodes(result.instances, result.times, result.endT)
             loads.push({ scene, engine, dpr, load, frames: result.frames, overlaps: result.overlaps, geometry: result.geometry, episodes, errors })
             const totals = caseTotals(episodes)
             console.log(`${scene} ${engine} dpr${dpr} #${load}: ${result.frames} submissions, ${result.overlaps.length} overlapping page-box pairs; ` +
@@ -155,7 +160,7 @@ try {
         continue
       }
       for (let load = 0; load < LOADS; load++) {
-        const { page, errors } = await openPage('gpu-studio&tab=flight&entry=together', engine, dpr)
+        const { page, errors } = await openPage('gpu-studio&tab=flight&entry=page', engine, dpr)
         await sleep(2500)
         await drain(page)
         const geometry = []
@@ -164,7 +169,7 @@ try {
           await sleep(SWITCH_MS)
           const result = await drain(page)
           geometry.push(...result.geometry)
-          const pairEpisodes = coverEpisodes(result.instances)
+          const pairEpisodes = coverEpisodes(result.instances, result.times, result.endT)
             .filter((e) => e.hiddenLabel.startsWith(PAIR.hidden) && e.coverLabel.startsWith(PAIR.cover))
           const totals = caseTotals(pairEpisodes)
           const label = `${fault ?? 'control'} ${engine} dpr${dpr} load ${load} switch ${visit}`
@@ -172,6 +177,9 @@ try {
           console.log(`${label}: ${result.frames} submissions; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', '))
           if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
           if (fault && totals[faults[fault].caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${faults[fault].caseId}`)
+          for (const other of COVER_CASES.filter((c) => fault && c !== faults[fault].caseId)) {
+            if (totals[other].frames > 0) failures.push(`${label}: ${fault} also showed as ${other}`)
+          }
           await page.click('[data-testid="tab-flight"]')
           await sleep(1500)
           await drain(page)
@@ -194,17 +202,33 @@ if (MODE === 'survey') {
   if (silent.length) console.log(`No /gpu submissions recorded: ${silent.join(', ')}`)
   const recorded = loads.filter((l) => l.frames > 0)
   assert(recorded.length > 0, 'The recorder saw no submissions in any scene')
-  console.log('\nPer case, over all loads: loads showing it / episodes / frames / longest episode in frames')
+  // Wilson score interval, 95 %, for the share of loads that show a case.
+  const wilson = (k, n) => {
+    const z = 1.96
+    const p = k / n
+    const centre = (p + (z * z) / (2 * n)) / (1 + (z * z) / n)
+    const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / (1 + (z * z) / n)
+    return `${(100 * Math.max(0, centre - half)).toFixed(0)}–${(100 * Math.min(1, centre + half)).toFixed(0)} %`
+  }
+  console.log('\nPer case, over all recorded loads: loads showing it (95 % interval) / episodes / submissions / longest shown')
   for (const c of COVER_CASES) {
     const showing = recorded.filter((l) => l.episodes.some((e) => e.caseId === c))
     const totals = caseTotals(recorded.flatMap((l) => l.episodes))[c]
-    console.log(`  ${c}: ${showing.length}/${recorded.length} loads, ${totals.episodes} episodes, ${totals.frames} frames, longest ${totals.maxFrames}`)
+    const mine = recorded.flatMap((l) => l.episodes.filter((x) => x.caseId === c).map((x) => ({ ...x, scene: l.scene, engine: l.engine })))
+    const longest = Math.max(0, ...mine.map((e) => e.shownMs))
+    console.log(`  ${c}: ${showing.length}/${recorded.length} loads (${wilson(showing.length, recorded.length)}), ${totals.episodes} episodes, ${totals.frames} submissions, longest ${longest.toFixed(0)} ms`)
     const pairs = new Map()
-    for (const e of recorded.flatMap((l) => l.episodes.filter((x) => x.caseId === c).map((x) => ({ ...x, scene: l.scene })))) {
-      const key = `${e.scene}: ${e.hiddenLabel} under ${e.coverLabel}`
-      pairs.set(key, (pairs.get(key) ?? 0) + e.frames)
+    for (const e of mine) {
+      const key = `${e.scene} ${e.engine}: ${e.hiddenLabel} under ${e.coverLabel}`
+      const seen = pairs.get(key) ?? { episodes: 0, ms: 0 }
+      pairs.set(key, { episodes: seen.episodes + 1, ms: Math.max(seen.ms, e.shownMs) })
     }
-    for (const [key, frames] of pairs) console.log(`    ${key} (${frames} frames)`)
+    for (const [key, { episodes, ms }] of pairs) console.log(`    ${key}: ${episodes} episodes, longest ${ms.toFixed(0)} ms`)
+  }
+  console.log('\nScenes whose page boxes overlap:')
+  for (const scene of SCENES) {
+    const pairs = new Set(loads.filter((l) => l.scene === scene).flatMap((l) => l.overlaps))
+    if (pairs.size) console.log(`  ${scene}: ${[...pairs].slice(0, 6).join('; ')}${pairs.size > 6 ? ` and ${pairs.size - 6} more` : ''}`)
   }
 }
 if (failures.length) {

@@ -46,11 +46,14 @@ export interface CoverEpisode {
   readonly coverLabel: string
   readonly firstFrame: number
   readonly frames: number
-  readonly spanMs: number
+  readonly shownMs: number
   readonly maxShare: number
 }
 
-export function coverEpisodes(instances: readonly CoverInstance[]): CoverEpisode[] {
+// A hidden copy stays hidden until the next submission redraws the canvas, so an
+// episode lasts from its first submission to the submission after its last.
+// frameTimes[n] is submission n's time; endT closes an episode the recording ended in.
+export function coverEpisodes(instances: readonly CoverInstance[], frameTimes: readonly number[] = [], endT?: number): CoverEpisode[] {
   const byPair = new Map<string, { caseId: CoverCase; instances: CoverInstance[] }>()
   for (const instance of instances) {
     const caseId = coverCase(instance)
@@ -79,7 +82,7 @@ export function coverEpisodes(instances: readonly CoverInstance[]): CoverEpisode
         coverLabel: first.coverLabel,
         firstFrame: first.frame,
         frames: run.length,
-        spanMs: last.t - first.t,
+        shownMs: (frameTimes[last.frame + 1] ?? endT ?? last.t) - first.t,
         maxShare: Math.max(...run.map((i) => (i.boxArea > 0 ? i.area / i.boxArea : 0))),
       })
       run = []

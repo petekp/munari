@@ -41,12 +41,14 @@ describe('coverEpisodes', () => {
   })
 
   it('splits a pair into two episodes across a frame it was not hidden', () => {
+    const frameTimes: number[] = []
+    frameTimes[12] = 116
     const episodes = coverEpisodes([
       instance({ frame: 10, t: 100 }),
       instance({ frame: 11, t: 108 }),
       instance({ frame: 13, t: 125 }),
-    ])
-    expect(episodes.map((episode) => [episode.firstFrame, episode.frames, episode.spanMs])).toEqual([[10, 2, 8], [13, 1, 0]])
+    ], frameTimes, 400)
+    expect(episodes.map((episode) => [episode.firstFrame, episode.frames, episode.shownMs])).toEqual([[10, 2, 16], [13, 1, 275]])
     expect(caseTotals(episodes)['landed-first']).toEqual({ episodes: 2, frames: 3, maxFrames: 2 })
     expect(caseTotals(episodes)['held-on-page']).toEqual({ episodes: 0, frames: 0, maxFrames: 0 })
   })

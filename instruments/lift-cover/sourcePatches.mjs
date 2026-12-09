@@ -23,6 +23,9 @@ export const sourcePatches = [
     edits: [{
       marker: '      pageEl: () => surface.props.pageEl,\n',
       replacement: '      pageEl: () => surface.props.pageEl,\n      liftCoverState: () => surface,\n',
+    }, {
+      marker: '    mounted: true,\n',
+      replacement: '    mounted: true,\n    liftCoverListed: (globalThis as any).__liftCoverListed?.(() => surface),\n',
     }],
   },
   {
