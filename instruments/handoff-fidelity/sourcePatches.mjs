@@ -372,8 +372,8 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/surfaceSelectionCopy.ts',
     served: true,
     edits: [{
-      marker: 'snap(v - frame.left)',
-      replacement: 'snap(v - frame.left) + 1 / dpr',
+      marker: 'snap(v - layer.left) - frame.left',
+      replacement: 'snap(v - layer.left) - frame.left + 1 / dpr',
       when: context => context.fault === 'selection-edge',
     }],
   },

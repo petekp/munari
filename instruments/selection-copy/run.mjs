@@ -15,6 +15,11 @@
 // opportunity, which drew Georgia's third-line strips over its second line
 // (1,732 px at DPR 1); and a line-end column one shaped space wide, not the
 // font's space advance, missed every 600-weight system-ui case by 23 to 45 px.
+// Measured 2026-12-09 on an Apple M2 Pro: rounding each edge from the block's
+// own origin fails 12 of the 18 inset, edge and layer cases by up to 76
+// levels; from the nearest positioned ancestor, 5 of the 6 layer cases; from
+// the page, all 12 cases that move the fixture by a sub-pixel, by up to
+// 4,543 px.
 //
 // Limits: it compares page paint, not the canvas capture, which
 // gate:handoff-fidelity covers on its own fixture. A clone placed by its rect
@@ -39,7 +44,24 @@ const FONTS = {
   custom: { selection: 'rgb(255, 213, 74)' },
 }
 const PHASES = [0, 0.25, 0.5, 0.75]
-const CASES = Object.entries(FONTS).flatMap(([font, spec]) => PHASES.map((indent) => ({ name: `${font}-${indent}`, spec: { ...spec, indent } })))
+const BLOCK_PHASES = [[0.25, 0.75]]
+// Blocks at a sub-pixel offset from the fixture's Surface, which has
+// `will-change: transform`: an inset paragraph, the same inside a positioned
+// box, and a flex item whose text ends at its own edge, so its line-end
+// column falls past the border box.
+const INSETS = [0.25, 0.5, 0.75]
+const insetBlock = (inset) => `<div data-from data-to style="margin-left:${inset}px">{text}</div>`
+const insetLayer = (inset) => `<div style="position:relative;margin-left:${inset}px"><div data-from data-to>{text}</div></div>`
+const lineAtBlockEdge = (inset) => `<div style="display:flex;justify-content:space-between;padding-right:${inset}px;font-weight:700;font-size:13px"><span data-from>Flight MN-204</span><span>On time</span></div><div data-to>Seat 14A</div>`
+const CASES = [
+  ...Object.entries(FONTS).flatMap(([font, spec]) => PHASES.map((indent) => ({ name: `${font}-${indent}`, spec: { ...spec, indent, left: 1, top: 1 } }))),
+  ...Object.entries(FONTS).flatMap(([font, spec]) => BLOCK_PHASES.map(([x, y]) => ({ name: `${font}-at-${x}-${y}`, spec: { ...spec, indent: 0, left: 1 + x, top: 1 + y } }))),
+  ...INSETS.flatMap((inset) => [
+    { name: `inset-${inset}`, spec: { html: insetBlock(inset), indent: 0, left: 1, top: 1 } },
+    { name: `edge-${inset}`, spec: { html: lineAtBlockEdge(inset), indent: 0, left: 1, top: 1 } },
+    { name: `layer-${inset}`, spec: { html: insetLayer(inset), indent: 0, left: 1, top: 1 } },
+  ]),
+]
 const ONLY = process.env.SELECTION_COPY_ONLY ? new RegExp(process.env.SELECTION_COPY_ONLY) : null
 
 const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 }, plugins: [handoffFixturePlugin] })
@@ -93,7 +115,7 @@ try {
       for (const { name, spec } of CASES) {
         if (ONLY && !ONLY.test(`${name} dpr${dpr}`)) continue
         const page = await browser.newPage()
-        await page.goto(new URL('/__handoff-fidelity.html?entry=gpu&left=1&top=1', base).href, { waitUntil: 'load' })
+        await page.goto(new URL(`/__handoff-fidelity.html?entry=gpu&left=${spec.left}&top=${spec.top}`, base).href, { waitUntil: 'load' })
         await page.waitForFunction(() => document.getElementById('note'), { timeout: 60000 })
         await settle(page, 30)
         const measured = await page.evaluate((style) => {
@@ -107,9 +129,13 @@ try {
             sheet.replaceSync(`#note::selection { background-color: ${style.selection}; }`)
             document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
           }
+          if (style.html) note.innerHTML = style.html.replace('{text}', () => note.textContent)
           const box = note.getBoundingClientRect()
           const text = note.firstChild
-          getSelection().setBaseAndExtent(text, text.length - 12, text, 4)
+          const from = note.querySelector('[data-from]')?.firstChild
+          const to = note.querySelector('[data-to]')?.firstChild
+          if (from && to) getSelection().setBaseAndExtent(from, 4, to, to.length)
+          else getSelection().setBaseAndExtent(text, text.length - 12, text, 4)
           const selected = [...getSelection().getRangeAt(0).getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)
             .map((rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }))
           return { x: Math.floor(box.left) - 4, y: Math.floor(box.top) - 4, width: Math.ceil(box.width) + 8, height: Math.ceil(box.height) + 8, selected }

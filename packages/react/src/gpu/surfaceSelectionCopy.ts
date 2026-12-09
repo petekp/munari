@@ -21,9 +21,12 @@
 //   background layer too; the part past the block's border box, where a
 //   background is clipped, is a box in an overlay after the copy.
 //
-// Each edge rounds to device pixels from the block's origin, as Chrome
-// rounds its selection, and each layer is a solid SVG, because a
-// linear-gradient dithers 178 against 179. probe:selection-copy compares the
+// Chrome's selection matches edges rounded to device pixels from the origin
+// of the nearest box with `will-change: transform`, or of the page when there
+// is none. Rounding from the block's own origin drew the flight card's "On
+// time" line-end column one device pixel past native at DPR 1, 20 px at 76
+// levels (2026-12-09). Each layer is a solid SVG, because a linear-gradient
+// dithers 178 against 179. probe:selection-copy compares the
 // result with native selection; decisions.md #96 holds its numbers.
 //
 // The line boxes draw only where the engine draws the browser's own paint:
@@ -231,6 +234,13 @@ function prependLayers(block: HTMLElement, boxes: readonly Box[], view: Window):
   }
 }
 
+function roundingOrigin(block: HTMLElement, view: Window): DOMRect {
+  for (let el: Element | null = block; el; el = el.parentElement) {
+    if (/transform/.test(view.getComputedStyle(el).willChange)) return el.getBoundingClientRect()
+  }
+  return new DOMRect()
+}
+
 function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
   const doc = copy.ownerDocument
   const view = doc.defaultView
@@ -280,8 +290,9 @@ function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
     const next = fragments[i + 1]
     const continues = !fragment.endsRange && next !== undefined && (next.block !== fragment.block || lines[i + 1]?.[0] !== lineTop)
     const frame = fragment.block.getBoundingClientRect()
-    const rx = (v: number) => snap(v - frame.left)
-    const ry = (v: number) => snap(v - frame.top)
+    const layer = roundingOrigin(fragment.block, view)
+    const rx = (v: number) => layer.left + snap(v - layer.left) - frame.left
+    const ry = (v: number) => layer.top + snap(v - layer.top) - frame.top
     const selected = view.getComputedStyle(fragment.text.parentElement ?? fragment.block, '::selection').backgroundColor
     const color = selected && selected !== TRANSPARENT ? selected : systemColor
     const [left, right, top, bottom] = [rx(fragment.rect.left), rx(fragment.rect.right), ry(lineTop), ry(lineBottom)]
@@ -291,7 +302,7 @@ function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
     boxes.push({ x: left, y: top, w: right - left, h: fontTop - top, color }, { x: left, y: fontBottom, w: right - left, h: bottom - fontBottom, color })
     if (continues) {
       const end = rx(fragment.rect.right + space)
-      const edge = snap(frame.width)
+      const edge = rx(frame.right)
       boxes.push({ x: right, y: top, w: Math.min(end, edge) - right, h: bottom - top, color })
       if (end > edge) {
         const box = doc.createElement('div')
