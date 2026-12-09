@@ -38,7 +38,7 @@ await vite.close()
 
 const genieFlight = (w, h, dockX, dockY, slotHalf, loopRadius) => {
   const params = { ...genie.GENIE_DEFAULTS, w, h, dockX, dockY, slotHalf, loopRadius }
-  return { size: [w, h], segments: genie.genieMeshSegments(w, h, loopRadius), place: (x, y) => genie.genieWarp(x / w, y / h, 0.4, params) }
+  return { size: [w, h], segments: genie.genieMeshSegments(w, h), place: (x, y) => genie.genieWarp(x / w, y / h, 0.4, params) }
 }
 const sheet = { width: page.SHEET_WIDTH, height: page.SHEET_HEIGHT }
 const { fold } = tear.solveFold(sheet.width - 2, sheet.height - 2, sheet.width - 120, sheet.height - 160, sheet.width, sheet, true)

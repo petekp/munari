@@ -40,7 +40,8 @@ const NOT_MEASURED = {
   'scenes/gpu-studio/materials/flightCard.material.gen.ts': 'bends vertices in a GPU vertex function with no CPU law',
 } satisfies Record<string, string>
 
-const DEFORMS = /deformSurfaceGeometry\(|\.deform\(|deformsVertices: true/
+const DEFORMS = /deformSurfaceGeometry\s*(\(|<[A-Z])|\.deform\s*\(|deformsVertices: true/
+const HARD_CODED_MESH = /segments=\{\[\s*\d|PlaneGeometry\([^)]*,\s*\d+\s*,\s*\d+\s*\)|planeGeometry[^>]*args=\{\[[^\]]*,\s*\d+\s*,\s*\d+\s*\]\}/
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -91,7 +92,9 @@ describe('every mesh a scene deforms', () => {
       .sort()
     expect(deforming).toEqual(Object.keys({ ...MESH_SIZING, ...NOT_MEASURED }).sort())
     for (const [path, sizing] of Object.entries(MESH_SIZING)) {
-      expect(readFileSync(join(SRC, path), 'utf8'), path).toContain(sizing)
+      const source = readFileSync(join(SRC, path), 'utf8')
+      expect(source, path).toContain(sizing)
+      expect(source.match(HARD_CODED_MESH), path).toBeNull()
     }
   })
 })
@@ -108,7 +111,7 @@ describe('each scene law stays within the mesh tolerance at its mesh', () => {
     for (const { size, docks, slots, loops } of flights) {
       const [w, h] = size
       for (const loopRadius of loops) {
-        const segments = size === GENIE_WINDOW_SIZE ? GENIE_WINDOW_MESH : genieMeshSegments(w, h, loopRadius)
+        const segments = size === GENIE_WINDOW_SIZE ? GENIE_WINDOW_MESH : genieMeshSegments(w, h)
         const poses: MeshPlace[] = []
         for (const [dockX = 0, dockY = 0] of docks) for (const slotHalf of slots) for (let k = 1; k < 20; k++) {
           const params = { ...GENIE_DEFAULTS, w, h, dockX, dockY, slotHalf, loopRadius }

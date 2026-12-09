@@ -124,8 +124,8 @@ export const NOTE_W = 232
 export const NOTE_H = 136
 /**
  * The note mesh's columns and rows. Wrapped on the body, the most a note
- * rests in, it stays within the mesh tolerance (lib/meshGap.ts): 0.084 px
- * at this mesh, 0.167 px at 28 × 16. A peel bends the paper out along the
+ * rests in, it stays within the mesh tolerance (lib/meshGap.ts), where
+ * 28 × 16 missed by 0.149 px (deformMeshes.test.ts poses). A peel bends the paper out along the
  * body's normal and still misses by up to 0.49 px here.
  */
 export const NOTE_MESH_SEGMENTS: readonly [number, number] = [42, 24]
