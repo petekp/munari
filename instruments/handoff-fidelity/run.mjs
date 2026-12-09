@@ -14,7 +14,7 @@
 // single still or allowed a channel tolerance.
 //
 // Evidence: every page frame in each window must be recorded (handoffPlan.ts),
-// or the recording is retried and then refused. Frame timestamps stand still
+// or the recording is refused and recorded again (recordAttempts.ts). Frame timestamps stand still
 // from each press and performance.now from the first reading in the frame
 // callback that changed the hold, until the window after the change ends, so motion a scene times by either waits; CSS animations and the compositor do not. A
 // lab scene whose motion starts at the handoff is judged on its first frame
@@ -50,7 +50,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
-import { IncompleteScreencastError } from '../screencastCoverage.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { fixtureCases, sceneCases, settleFrames } from './cases.mjs'
 import { handoffFixturePlugin } from './fixturePlugin.mjs'
@@ -63,6 +62,7 @@ import { cornerRampMask } from './cornerRamp.ts'
 import { SELECTION_EDGE_LEVELS, selectionEdgeMask } from './selectionEdge.ts'
 import { judgeFrame } from './pixelJudge.ts'
 import { judgeFault } from './faultVerdict.ts'
+import { recordAttempts, reportFields } from './recordAttempts.ts'
 import { listRegressions, readReport } from './regressionReport.mjs'
 import { handoffPassed } from './report.ts'
 import { faults, sourcePatches } from './sourcePatches.mjs'
@@ -266,18 +266,9 @@ try {
           const name = `${kase.name} ${engine} dpr${density}`
           if (only && !only.test(name)) continue
           if (shard && dealt++ % shard.count !== shard.index) continue
-          let outcome = null
           const started = performance.now()
-          for (let attempt = 1; attempt <= ATTEMPTS && !outcome; attempt++) {
-            try {
-              outcome = { handoffs: await recordCase(browser, recorder, kase, engine, base) }
-            } catch (error) {
-              const retry = error instanceof IncompleteScreencastError && attempt < ATTEMPTS
-              console.log(`[handoff-fidelity] ${name}: attempt ${attempt} ${retry ? 'incomplete, retrying' : 'failed'}: ${error.message}`)
-              if (!retry) outcome = { error: String(error.message ?? error) }
-            }
-          }
-          rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, steps: kase.steps.map((step) => step.name), seconds: Math.round((performance.now() - started) / 100) / 10, ...outcome })
+          const attempted = await recordAttempts(() => recordCase(browser, recorder, kase, engine, base), ATTEMPTS, (line) => console.log(`[handoff-fidelity] ${name}: ${line}`))
+          rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, steps: kase.steps.map((step) => step.name), seconds: Math.round((performance.now() - started) / 100) / 10, ...reportFields(attempted) })
           report(rows.at(-1))
         }
       }
@@ -315,7 +306,8 @@ function report(row) {
 const written = { fault, window: WINDOW, motionWindow: 1, recorder: recorder.name, rows }
 writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(written, null, 2))
 const failing = rows.flatMap((row) => row.error ? [{ row, label: 'recording' }] : row.handoffs.filter((handoff) => !handoffPassed(handoff)).map((handoff) => ({ row, label: handoff.label })))
-console.log(`\n[handoff-fidelity] ${rows.length} recordings, ${rows.reduce((sum, row) => sum + (row.handoffs?.length ?? 0), 0)} handoffs, ${failing.length} failing; report and frames in ${outDir}`)
+const refusals = rows.reduce((sum, row) => sum + row.refusals.length, 0)
+console.log(`\n[handoff-fidelity] ${rows.length} recordings, ${rows.reduce((sum, row) => sum + (row.handoffs?.length ?? 0), 0)} handoffs, ${failing.length} failing, ${rows.filter((row) => row.refused).length} refused (${refusals} refused attempts); report and frames in ${outDir}`)
 if (rows.length === 0) throw new Error('No case matched; nothing was verified')
 
 if (fault) {

@@ -9,8 +9,13 @@ each frame names how many Surfaces the scene holds and how many hold changes
 have happened (`holdMarker.ts`). For each hold change, the last page frame
 before it is compared with the next 6 page frames. The comparison covers the
 Surface's box plus the outlines and shadows the page paints. Any differing
-pixel fails. A recording that misses a page frame in a window is retried and
-then refused (`handoffPlan.ts`).
+pixel fails. A recording that misses a page frame in a window is refused
+(`handoffPlan.ts`) and recorded again, up to 3 attempts in all
+(`recordAttempts.ts`). A recording refused on every attempt fails, and its
+row names the refusal and each attempt's reason. Any other recording error,
+such as a handoff that never settles, fails without another attempt. The
+report keeps each refused attempt's reason, and the summary line counts
+refused recordings and refused attempts.
 
 ## Cases
 

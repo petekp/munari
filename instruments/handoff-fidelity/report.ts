@@ -22,6 +22,10 @@ export interface ReportRow {
   /** The steps the row's case runs, by name, as the case declares them. */
   readonly steps: readonly string[]
   readonly error?: string
+  /** Whether the error is a recording refused as incomplete on every attempt (recordAttempts.ts). */
+  readonly refused?: boolean
+  /** Why each refused attempt was refused, in order. */
+  readonly refusals?: readonly string[]
   readonly handoffs?: readonly ReportHandoff[]
 }
 
