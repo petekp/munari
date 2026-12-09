@@ -38,6 +38,15 @@ struct FrameUniforms {
 };
 `
 
+// The silhouette mask is the union of the card's coverage: each texel keeps the
+// largest. Written without a blend, the last fragment won, so where a crumpled
+// card overlapped itself its apron's triangles, which the mask cuts to 0,
+// erased the box under them. gpu-studio's wad then shaded the bench 3 to 8
+// levels where it shaded it 13 to 24 without a pad (gate:gpu-flight-handoff,
+// m2, 2026-12-08).
+const MAX_BLEND = { operation: 'max', srcFactor: 'one', dstFactor: 'one' } as const
+export const SHADOW_MASK_TARGET = { format: 'r8unorm', blend: { color: MAX_BLEND, alpha: MAX_BLEND } } as const satisfies GPUColorTargetState
+
 export const SHADOW_MASK_FRAG_WGSL = /* wgsl */ `${FRAME_UNIFORMS_WGSL}${SURFACE_RADIUS_MASK_WGSL}
 @group(0) @binding(0) var<uniform> frame: FrameUniforms;
 

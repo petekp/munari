@@ -12,7 +12,7 @@
 // executes them on `GpuRenderer` and supplies `unlitSurfaceManifest` as default.
 
 import { createSurfacePipeline } from './surfacePipelineDepth'
-import { SHADOW_MASK_FRAG_WGSL } from './surfaceShadowConstants'
+import { SHADOW_MASK_FRAG_WGSL, SHADOW_MASK_TARGET } from './surfaceShadowConstants'
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
   FRAME_UNIFORM_BYTES,
@@ -320,7 +320,7 @@ function buildManifestMaterial<TValues>(
           fragment: {
             module: getMaskFragmentModule(device),
             entryPoint: 'fsShadowMask',
-            targets: [{ format: 'r8unorm' }],
+            targets: [SHADOW_MASK_TARGET],
           },
           primitive: { topology: 'triangle-list', cullMode: 'none' },
         })

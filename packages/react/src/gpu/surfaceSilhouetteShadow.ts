@@ -18,6 +18,7 @@ import {
   GPU_TEXTURE_USAGE,
   SHADOW_MASK_FALLBACK_VERT_WGSL,
   SHADOW_MASK_FRAG_WGSL,
+  SHADOW_MASK_TARGET,
   SHADOW_Z,
 } from './surfaceShadowConstants'
 import {
@@ -226,7 +227,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
               { arrayStride: 8, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x2' }] },
             ],
           },
-          fragment: { module: fMod, entryPoint: 'fsShadowMask', targets: [{ format: 'r8unorm' }] },
+          fragment: { module: fMod, entryPoint: 'fsShadowMask', targets: [SHADOW_MASK_TARGET] },
           primitive: { topology: 'triangle-list', cullMode: 'none' },
         })
         return { color: pipe, warm: pipe }
