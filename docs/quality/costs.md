@@ -23,5 +23,5 @@ capture code. It is not proven complete.
 | Softbox key | `RectAreaLightTexturesLib`, loaded at `finishRig.tsx:142` when the key is a softbox | Download (102 kB gzip), one load, and per-frame shading that was not benched | No. Lighting chooses it, and `docs/softbox-size.md` on the `softbox-size` branch sizes its tables |
 | Specular anti-aliasing filter | `finishNodes.ts` | Every frame, a few shader instructions | No. It fixes sparkle on curved normals |
 | Idle frame loop | `frameloop = 'demand'` in `SurfaceCanvas.tsx` ([decisions #87](../decisions.md#87)) | Nothing while idle; every display refresh under `'always'` | No. It is a pacing choice ([Findings](README.md#findings)) |
-| `live` capture period | `LIVE_PERIOD_MS = 250` at `rasterizedSource.ts:101` | Per capture, on the snapDOM path | No. It decides how fresh content is |
+| `live` capture period | `LIVE_PERIOD_MS = 250` at `capturePacing.ts:44` | Per capture, on the snapDOM path | No. It decides how fresh content is |
 | GPU choice | `powerPreference ?? 'high-performance'` at `SurfaceCanvas.tsx:171` | Power, on machines with two GPUs | No. It picks the adapter, not the picture |
