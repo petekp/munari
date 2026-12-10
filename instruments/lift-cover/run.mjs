@@ -11,12 +11,12 @@
 // recorder saw submissions; the counts are the result.
 //
 // MODE=fixture switches gpu-studio to its materials tab with the page-first entry,
-// where Glass Refract sits over Backdrop Signal, and back. With FAULT set it serves
-// that fault and passes only if the fault's case shows on that pair in every switch
-// and the other two cases do not. Without FAULT it reports the pair as the control;
-// the page-first entry lets each card land on its own, so the control can show
-// landed-first on main. Both check that the card quad projects onto Backdrop
-// Signal's page box within GEOMETRY_PX.
+// where Glass Refract sits over Backdrop Signal, and back. It passes only if every
+// switch shows the served fault's case on that pair and no other case. Without
+// FAULT, or with a fault that names no case, no case may show: the page-first entry
+// lets each card land on its own, which showed landed-first in 5 of 8 cold switches
+// before the landing law (decisions.md #111). Every run checks that the card quad
+// projects onto Backdrop Signal's page box within GEOMETRY_PX.
 //
 // Environment:
 //   MODE=survey|fixture
@@ -77,15 +77,25 @@ const browser = await puppeteer.launch({
   args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--window-size=1400,1000'],
 })
 
-const drain = (page) => page.evaluate(() => {
+const costs = { lawMs: [], waits: [] }
+const drain = async (page) => {
+  const out = await readRecorder(page)
+  costs.lawMs.push(...out.lawMs)
+  costs.waits.push(...out.waits)
+  return out
+}
+const readRecorder = (page) => page.evaluate(() => {
   const recorder = window.__liftCover
   const out = {
     frames: recorder.frame,
     times: recorder.times,
     endT: performance.now(),
+    unranked: recorder.instances.filter((i) => i.above === null).map((i) => `${i.hiddenLabel} under ${i.coverLabel}`),
     instances: recorder.instances.splice(0),
     overlaps: [...recorder.overlaps],
     geometry: [...recorder.geometry.values()],
+    lawMs: globalThis.__liftCoverLawMs.splice(0),
+    waits: globalThis.__liftCoverWaits.splice(0),
   }
   recorder.frame = 0
   recorder.times = []
@@ -150,10 +160,10 @@ try {
             await exercise(page)
             const result = await drain(page)
             const episodes = coverEpisodes(result.instances, result.times, result.endT)
-            loads.push({ scene, engine, dpr, load, frames: result.frames, overlaps: result.overlaps, geometry: result.geometry, episodes, errors })
+            loads.push({ scene, engine, dpr, load, frames: result.frames, overlaps: result.overlaps, geometry: result.geometry, episodes, unranked: result.unranked, errors })
             const totals = caseTotals(episodes)
             console.log(`${scene} ${engine} dpr${dpr} #${load}: ${result.frames} submissions, ${result.overlaps.length} overlapping page-box pairs; ` +
-              COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ') + (errors.length ? `; ${errors.length} page errors` : ''))
+              COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ') + `, unranked ${result.unranked.length}` + (errors.length ? `; ${errors.length} page errors` : ''))
             await page.close()
           }
         }
@@ -176,10 +186,13 @@ try {
           loads.push({ label, frames: result.frames, episodes: pairEpisodes, errors })
           console.log(`${label}: ${result.frames} submissions; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', '))
           if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
-          if (fault && totals[faults[fault].caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${faults[fault].caseId}`)
-          const expected = fault ? [faults[fault].caseId, ...(faults[fault].alsoShows ?? [])] : []
-          for (const other of COVER_CASES.filter((c) => fault && !expected.includes(c))) {
-            if (totals[other].frames > 0) failures.push(`${label}: ${fault} also showed as ${other}`)
+          const pairUnranked = result.unranked.filter((pair) => pair.startsWith(PAIR.hidden) && pair.includes(`under ${PAIR.cover}`))
+          if (pairUnranked.length) failures.push(`${label}: ${pairUnranked.length} covers of the pair could not be ranked`)
+          const caseId = fault ? faults[fault].caseId : null
+          if (caseId && totals[caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${caseId}`)
+          const expected = caseId ? [caseId, ...(faults[fault].alsoShows ?? [])] : []
+          for (const other of COVER_CASES.filter((c) => !expected.includes(c))) {
+            if (totals[other].frames > 0) failures.push(`${label}: showed ${other}`)
           }
           await page.click('[data-testid="tab-flight"]')
           await sleep(1500)
@@ -197,7 +210,10 @@ try {
   await server.close()
 }
 
-if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(loads, null, 1))
+if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ loads, costs }, null, 1))
+const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(q * values.length))] ?? 0
+console.log(`\nLanding law: ${costs.lawMs.length} submissions with landings, p50 ${quantile(costs.lawMs, 0.5).toFixed(3)} ms, p99 ${quantile(costs.lawMs, 0.99).toFixed(3)} ms, max ${Math.max(0, ...costs.lawMs).toFixed(3)} ms`)
+console.log(`Withheld Surfaces: ${costs.waits.length}, waits ${costs.waits.map((w) => w.toFixed(0)).join(', ') || 'none'} ms`)
 if (MODE === 'survey') {
   const silent = [...new Set(loads.filter((l) => l.frames === 0).map((l) => `${l.scene} ${l.engine}`))]
   if (silent.length) console.log(`No /gpu submissions recorded: ${silent.join(', ')}`)
@@ -226,6 +242,10 @@ if (MODE === 'survey') {
     }
     for (const [key, { episodes, ms }] of pairs) console.log(`    ${key}: ${episodes} episodes, longest ${ms.toFixed(0)} ms`)
   }
+  const unranked = new Map()
+  for (const l of recorded) for (const pair of l.unranked) unranked.set(`${l.scene} ${l.engine}: ${pair}`, (unranked.get(`${l.scene} ${l.engine}: ${pair}`) ?? 0) + 1)
+  console.log(`\nUnranked covers (a page-held Surface ties a cover's resting order): ${unranked.size ? '' : 'none'}`)
+  for (const [key, count] of unranked) console.log(`  ${key}: ${count} submissions`)
   console.log('\nScenes whose page boxes overlap:')
   for (const scene of SCENES) {
     const pairs = new Set(loads.filter((l) => l.scene === scene).flatMap((l) => l.overlaps))

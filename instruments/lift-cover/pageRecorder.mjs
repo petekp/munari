@@ -12,9 +12,12 @@
 // Stacking: when the held Surface submitted a draw, the renderer's own order
 // decides which is above (the backdrop pass, then renderOrder, layer, z and list
 // position, as orderDraws sorts them). A Surface in phase 'page' submits nothing, so
-// the page decides: the nearest positioned z-index on each branch below the
-// common ancestor, then document order. That approximation ignores stacking
-// contexts made by transforms, opacity and filters.
+// it is ranked where its card would sort at rest: its material's pass, its
+// renderOrder, card layer, z 0, then registration order, which the renderer's list
+// follows. A Surface that never registered has no registration order, so a tie
+// there is kept unranked and counted apart. A material that is not loaded yet
+// counts as the base pass. Resting order is a proxy: for a Surface that never
+// lifts, the page's own stacking is what a reader sees.
 //
 // Coverage is the card quad, ±size/2 through the card draw's mvp, as a bounding box.
 // Shadow and pad draws, a bleed apron and a deformed mesh that spreads past the quad
@@ -25,12 +28,14 @@
 export function installLiftCoverRecorder(fault) {
   const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
   window.__liftCover = recorder
+  globalThis.__liftCoverLawMs = []
+  globalThis.__liftCoverWaits = []
   globalThis.__liftCoverListed = (runtime) => {
     recorder.listed.add(runtime)
     return true
   }
 
-  if (fault === 'landed-first') {
+  if (fault === 'landed-first' || fault === 'late-glass') {
     const calls = new Map()
     globalThis.__liftCoverWithhold = (id, material) => {
       if (!material.needsBackdrop) return false
@@ -66,30 +71,16 @@ export function installLiftCoverRecorder(fault) {
     (a.item.material.needsBackdrop ? 1 : 0) - (b.item.material.needsBackdrop ? 1 : 0) ||
     (a.item.renderOrder ?? 0) - (b.item.renderOrder ?? 0) || (a.item.layer ?? 0) - (b.item.layer ?? 0) ||
     (a.item.modelWorld[14] ?? 0) - (b.item.modelWorld[14] ?? 0) || a.index - b.index
-  const zOn = (chain, from) => {
-    for (let k = from; k < chain.length; k++) {
-      const style = getComputedStyle(chain[k])
-      if (style.position !== 'static' && style.zIndex !== 'auto') return Number(style.zIndex)
-    }
-    return 0
-  }
-  const pagePaintsAbove = (a, b) => {
-    if (!a || !b) return null
-    const chainOf = (el) => {
-      const chain = []
-      for (let node = el; node; node = node.parentElement) chain.unshift(node)
-      return chain
-    }
-    const ca = chainOf(a)
-    const cb = chainOf(b)
-    let i = 0
-    while (i < ca.length && i < cb.length && ca[i] === cb[i]) i++
-    if (i === ca.length) return false
-    if (i === cb.length) return true
-    const za = zOn(ca, i)
-    const zb = zOn(cb, i)
-    if (za !== zb) return za > zb
-    return Boolean(cb[i].compareDocumentPosition(ca[i]) & Node.DOCUMENT_POSITION_FOLLOWING)
+  const finite = (value) => (Number.isFinite(value) ? value : 0)
+  const restingAbove = (held, cover, draw) => {
+    const { runtime } = held
+    const readsBackdrop = runtime.gpu?.materialSlot?.material?.needsBackdrop ?? runtime.props.materialProp?.needsBackdrop
+    const order = (readsBackdrop ? 1 : 0) - (draw.item.material.needsBackdrop ? 1 : 0) ||
+      finite(runtime.props.renderOrder ?? 0) - finite(draw.item.renderOrder ?? 0) ||
+      -(draw.item.layer ?? 0) || -(draw.item.modelWorld[14] ?? 0)
+    if (order !== 0) return order > 0
+    if (held.registeredAt === null || cover.registeredAt === null) return null
+    return held.registeredAt > cover.registeredAt
   }
   const labelOf = (el) => (el?.querySelector('strong')?.textContent ?? el?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)
 
@@ -103,17 +94,17 @@ export function installLiftCoverRecorder(fault) {
       }
       if (registeredIds.has(runtime.id) || runtime.crossing.phase !== 'page') continue
       const el = runtime.props.pageEl ?? runtime.props.liveRoot
-      if (el?.isConnected) out.push({ runtime, el, content: runtime.props.liveRoot })
+      if (el?.isConnected) out.push({ runtime, el, content: runtime.props.liveRoot, registeredAt: null })
     }
     return out
   }
   const readSurfaces = (registered, frame) => {
     const surfaces = new Map()
     const entries = registered
-      .map((registration) => ({ runtime: registration.liftCoverState?.(), el: registration.pageEl(), content: registration.element?.() }))
+      .map((registration, registeredAt) => ({ runtime: registration.liftCoverState?.(), el: registration.pageEl(), content: registration.element?.(), registeredAt }))
       .filter((entry) => entry.runtime)
     entries.push(...pageSurfaces(new Set(entries.map((entry) => entry.runtime.id))))
-    for (const { runtime, el, content } of entries) {
+    for (const { runtime, el, content, registeredAt } of entries) {
       const rect = el?.getBoundingClientRect()
       const box = rect && rect.width > 0 && rect.height > 0 ? [rect.left, rect.top, rect.right, rect.bottom] : null
       const phase = runtime.crossing.phase
@@ -124,7 +115,7 @@ export function installLiftCoverRecorder(fault) {
       const label = labelOf(content) || labelOf(el)
       const waiting = Boolean(el?.closest('[data-munari-reveal]') || content?.closest('[data-munari-reveal]'))
       if (box) recorder.boxes.set(runtime.id, { box, label })
-      surfaces.set(runtime.id, { id: runtime.id, phase, pageHeld: runtime.pageHeld, waiting, el, box, label, track, draws: [], drewColor: false })
+      surfaces.set(runtime.id, { id: runtime.id, runtime, registeredAt, phase, pageHeld: runtime.pageHeld, waiting, el, box, label, track, draws: [], drewColor: false })
     }
     return surfaces
   }
@@ -170,7 +161,7 @@ export function installLiftCoverRecorder(fault) {
         frame, t: now,
         hidden: held.id, hiddenLabel: held.label, phase: held.phase, liftFrame: held.track.liftFrame,
         cover: cover.id, coverLabel: cover.label, coverColorFrame: cover.track.colorFrame,
-        above: heldCard ? sceneOrder(heldCard, draw) > 0 : pagePaintsAbove(held.el, cover.el),
+        above: heldCard ? sceneOrder(heldCard, draw) > 0 : restingAbove(held, cover, draw),
         area, boxArea,
       })
     }

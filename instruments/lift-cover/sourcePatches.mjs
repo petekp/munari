@@ -1,14 +1,19 @@
 // lift-cover source patches — the per-frame recorder every run serves, and the deliberate
-// faults, one per case. sourcePatches.test.ts checks each marker against its file.
+// faults. sourcePatches.test.ts checks each marker against its file.
 //
 // The recorder tags each draw item with the Surface that pushed it, keeps the
 // renderer's encoded draws and whether each wrote color, and hands every
-// submission to the page's `__liftCoverFrame` (pageRecorder.mjs).
+// submission to the page's `__liftCoverFrame` (pageRecorder.mjs). It also times
+// the landing law on each submission that has landings, and records how long each
+// Surface it withheld waited before it landed.
 //
 // Each fault acts on gpu-studio's backdrop pair, where Glass Refract sits over
-// Backdrop Signal, and forces one case on the glass.
+// Backdrop Signal, and forces one case on the glass. `late-glass` is a stress
+// with no case: it makes the glass land last, which the landing law
+// (decisions.md #111) must absorb.
 export const faults = {
-  'landed-first': { caseId: 'landed-first', description: 'the glass keeps its page copy for its first 20 frames in the scene, so the card below lands while the glass still lifts' },
+  'late-glass': { caseId: null, description: 'the glass keeps its page copy for its first 20 frames in the scene, so the landing law must hold the card below until the glass can land' },
+  'landed-first': { caseId: 'landed-first', description: 'late-glass with the landing law switched off, so the card below lands while the glass still lifts' },
   'landed-before-lift': { caseId: 'landed-before-lift', alsoShows: ['held-on-page'], description: 'the glass enters the scene 1.5 s after mount, so the card below has landed when the glass lifts; until then the glass is on the page under it' },
   'held-on-page': { caseId: 'held-on-page', description: 'the glass never enters the scene, so it stays on the page under the card below' },
 }
@@ -33,17 +38,39 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/surfaceTick.ts',
     edits: [
       {
-        marker: '  surface.props.member?.collect(frame.items, firstItem, cardItem)\n',
+        marker: '  const sectionDecides = surface.props.member?.collect(frame.items, firstItem, cardItem) === true\n',
         replacement: '  for (let i = firstItem; i < frame.items.length; i++) (frame.items[i] as any).__liftCoverOwner = surface.id\n' +
           '  ;(cardItem as any).__liftCoverCard = true\n' +
-          '  surface.props.member?.collect(frame.items, firstItem, cardItem)\n',
+          '  const sectionDecides = surface.props.member?.collect(frame.items, firstItem, cardItem) === true\n',
       },
       {
         marker: "  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady()\n",
         replacement: "  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady() && !(globalThis as any).__liftCoverWithhold?.(surface.id, mat)\n",
-        when: ({ fault }) => fault === 'landed-first',
+        when: ({ fault }) => fault === 'landed-first' || fault === 'late-glass',
       },
     ],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/gpu/surfaceLanding.ts',
+    edits: [{
+      marker: '  const order = landings.map(',
+      replacement: '  return\n  const order = landings.map(',
+      when: ({ fault }) => fault === 'landed-first',
+    }, {
+      marker: '      if (waitEnded) landing.wait.since = null\n',
+      replacement: '      if (waitEnded && landing.wait.since !== null) (globalThis as any).__liftCoverWaits?.push(now - landing.wait.since)\n      if (waitEnded) landing.wait.since = null\n',
+    }],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/gpu/webgpuDraws.ts',
+    edits: [{
+      marker: '  if (items.landings) withholdLandings(items, items.landings, withheld, prepare, landingOrder(items), now)\n',
+      replacement: '  if (items.landings) {\n    const liftCoverStart = performance.now()\n' +
+        '    withholdLandings(items, items.landings, withheld, prepare, landingOrder(items), now)\n' +
+        '    ;(globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart)\n  }\n',
+    }],
   },
   {
     probe: 'lift-cover',
