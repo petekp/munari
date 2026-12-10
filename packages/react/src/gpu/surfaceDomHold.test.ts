@@ -5,22 +5,15 @@ import { createSurfaceHoldState } from './surfaceResources'
 
 const animationsOf = new WeakMap<Element, FakeAnimation[]>()
 const timeline = { currentTime: 1000 }
-const landingFrame = 1000
 let restoreAnimations: (() => void) | null = null
 
 class FakeAnimation {
   playState: AnimationPlayState = 'running'
   currentTime: number | null = 300
-  playbackRate = 1
   readonly animationName = 'slide'
   readonly timeline = timeline
-  #startTime: number | null
-  constructor(startTime: number | null) { this.#startTime = startTime }
-  get startTime() { return this.#startTime }
-  set startTime(time: number | null) {
-    this.#startTime = time
-    if (time !== null) this.playState = 'running'
-  }
+  readonly playbackRate = 1
+  constructor(public startTime: number | null) {}
   pause() { this.playState = 'paused' }
   play() { this.playState = 'running' }
 }
@@ -45,7 +38,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  timeline.currentTime = landingFrame
   restoreAnimations?.()
   restoreAnimations = null
   document.body.replaceChildren()
@@ -98,7 +90,7 @@ describe('the /gpu motion hold', () => {
     expect(slide.startTime).toBe(100)
   })
 
-  it('runs live content from the first scene frame, lands it still at the pose of the last drawn capture, and runs it on from that pose as of the landing frame', async () => {
+  it('runs live content from the first scene frame, and lands it running from the pose of the last drawn capture', () => {
     const { slide, liveNode, captureRoot, pageNode, lift, present, land } = crossing(true)
     lift()
     expect(slide.playState).toBe('paused')
@@ -107,11 +99,7 @@ describe('the /gpu motion hold', () => {
     expect(slide.playState).toBe('running')
     land(800)
     expect(liveNode.parentElement).toBe(pageNode)
-    expect(slide.playState).toBe('paused')
-    expect(slide.currentTime).toBe(100)
-    timeline.currentTime = landingFrame + 17
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
     expect(slide.playState).toBe('running')
-    expect(slide.startTime).toBe(landingFrame - 100)
+    expect(slide.currentTime).toBe(100)
   })
 })

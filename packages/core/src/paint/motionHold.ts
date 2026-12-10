@@ -34,9 +34,8 @@ export function holdMotion(root: HTMLElement): Animation[] {
   // Absent under a DOM stub (happy-dom, where the conformance suite runs),
   // checked the same way the raster carry checks for a blitter.
   if (!('getAnimations' in root)) return []
-  const held = root.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' || landing.has(a))
+  const held = root.getAnimations({ subtree: true }).filter((a) => a.playState === 'running')
   for (const animation of held) {
-    landing.delete(animation)
     // pause() is pending until the next frame, and the time runs on until it
     // lands; setting the time back makes the pause exact. Without it the
     // snapDOM desk lift in Genie at DPR 2 differed by 10,804-10,818 px
@@ -134,24 +133,22 @@ export function matchMotion(from: HTMLElement, to: HTMLElement): void {
   }
 }
 
-// Animations a landing paused at a capture's pose, until the frame after it.
-// A hold that starts meanwhile takes them over, so its release resumes them.
-const landing = new WeakSet<Animation>()
-
 /**
  * Show every running animation in `root`'s subtree at the pose it had at
- * document-timeline time `at`, and run it on from that pose a frame later,
- * timed from the landing frame so no frame shows the pose twice.
+ * document-timeline time `at`, and run it on from there (decisions.md #66).
  *
- * For content that kept moving after the capture another presenter shows:
- * the page takes it back at that capture's pose rather than ahead of it
- * (decisions.md #66). The pose is held by a pause through the frame that
- * shows it. Measured 2026-12-09 by gate:handoff-fidelity on
- * `fixture/root/motion-live` (Chrome 159): a running rewind to the right read
- * landed the bar one to two 60 Hz frames off in 6 of 6 runs, a paused one in
- * 0 of 4. The run resumes by start time. Read in each frame callback on
- * both motion fixtures at DPR 2, a `play()` resume held the landing pose one
- * or two extra frames on 6 of 6 landings, and a start-time resume on 0 of 6.
+ * Each animation pauses, takes the pose and plays again in the same task, so
+ * its play is pending: the frame that first draws it shows the pose, and the
+ * next frame shows it one frame on. A start time set from `document.timeline`
+ * skips poses, likely because Chrome draws a composited animation by the
+ * compositor's frame time, which runs ahead of the timeline. A
+ * pause kept past this task also leaves paused the capture copy that
+ * `matchMotion` paused to match, and the next lift shows that copy at the old
+ * pose. Measured 2026-12-10 on m2 (Chrome 159, native, the `motion-live`
+ * fixtures at DPR 1 and 2), reading the bar's edge in each recorded frame: a
+ * start time set on the next frame ran 9 of 12 landings on two or three
+ * frames of travel, `play()` on the next frame held the pose an extra frame on
+ * 12 of 12, and `play()` in this task ran on one frame on 12 of 12.
  */
 export function rewindMotion(root: HTMLElement, at: number): void {
   const timeline = root.ownerDocument.timeline
@@ -159,25 +156,17 @@ export function rewindMotion(root: HTMLElement, at: number): void {
   if (now === null || !('getAnimations' in root)) return
   const ms = Number(now) - at
   if (!(ms > 0)) return
-  const paused: Animation[] = []
   for (const animation of root.getAnimations({ subtree: true })) {
     if (animation.playState !== 'running' || animation.currentTime === null || animation.timeline !== timeline) continue
-    const pose = Number(animation.currentTime) - ms
-    animation.pause()
+    const pose = Number(animation.currentTime) - ms * animation.playbackRate
+    const end = Number(animation.effect?.getComputedTiming().endTime ?? Infinity)
+    // play() moves a time outside the effect to its start or end, and throws
+    // for a reversed effect with no end; such an animation runs on from the pose.
+    const playKeepsPose = animation.playbackRate > 0 ? pose >= 0 : animation.playbackRate < 0 && pose > 0 && pose <= end && Number.isFinite(end)
+    if (playKeepsPose) animation.pause()
     animation.currentTime = pose
-    landing.add(animation)
-    paused.push(animation)
+    if (playKeepsPose) animation.play()
   }
-  const view = root.ownerDocument.defaultView
-  if (paused.length === 0 || !view) return
-  const landedAt = Number(now)
-  view.requestAnimationFrame(() => {
-    for (const animation of paused) {
-      if (!landing.delete(animation) || animation.playState !== 'paused') continue
-      if (animation.playbackRate === 0 || animation.currentTime === null) animation.play()
-      else animation.startTime = landedAt - Number(animation.currentTime) / animation.playbackRate
-    }
-  })
 }
 
 // A script's `element.animate()` has no name and is not cloned, so it has no
