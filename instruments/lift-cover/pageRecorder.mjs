@@ -25,7 +25,7 @@
 // `geometry` keeps, per Surface, the smallest gap between that quad and the page
 // box over the submissions it drew color in, so the run can check the projection.
 
-export function installLiftCoverRecorder(fault) {
+export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs) {
   const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
   window.__liftCover = recorder
   globalThis.__liftCoverLawMs = []
@@ -35,13 +35,13 @@ export function installLiftCoverRecorder(fault) {
     return true
   }
 
-  if (fault === 'landed-first' || fault === 'late-glass') {
-    const calls = new Map()
+  if (faultsWithLateGlass.includes(fault)) {
+    const firstAsked = new Map()
     globalThis.__liftCoverWithhold = (id, material) => {
       if (!material.needsBackdrop) return false
-      const count = (calls.get(id) ?? 0) + 1
-      calls.set(id, count)
-      return count <= 20
+      const now = performance.now()
+      if (!firstAsked.has(id)) firstAsked.set(id, now)
+      return now - firstAsked.get(id) < lateGlassMs
     }
   }
 

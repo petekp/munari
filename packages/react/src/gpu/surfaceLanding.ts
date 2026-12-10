@@ -13,10 +13,15 @@ import { landingWithheld, type LandingRect } from '@munari/core'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import type { ViewportState } from './host'
 
-// A withheld Surface still shows its page copy, so waiting delays only its scene
-// look. The longest wait measured was 3 submissions, 58 ms (probe:lift-cover,
-// 2026-12-10). The bound is the wait a lift already gives its capture (decisions.md #65).
-export const LANDING_WAIT_MS = 500
+// A withheld Surface still shows its page copy, so waiting delays only scene looks,
+// while landing at the bound hides the page copy of an overlapping Surface that has
+// not landed. So the bound should outlast slow lifts. At 500 ms, Backdrop Signal
+// stopped waiting and hid Glass Refract for 3 to 4 submissions: on CI in 8 of 8
+// switches with the glass held 20 frames, and on m2 at 16x CPU throttling in 2 of 8
+// cold switches with no fault. With the glass held 750 ms, the longest wait was
+// 1,352 ms on CI and 1,272 ms on m2 at 10x throttling (probe:lift-cover, 2026-12-10).
+// See decisions.md #111.
+export const LANDING_WAIT_MS = 2000
 
 /** When the landing law began withholding a Surface, or null while it is not withheld. */
 export interface LandingWait {
