@@ -132,6 +132,11 @@ jobs:
       - run: npm run gate:gpu-film
       - run: npm run gate:gpu-flight-handoff
       - run: npm run probe:hold-object-keys
+      - run: npm run probe:lift-cover
+        env:
+          MODE: fixture
+          LOADS: '1'
+          DPRS: '1,2'
       # gate:gpu-scroll-sync and probe:finish-body record with BeginFrame control
       # on Linux, which only chrome-headless-shell offers. It installs the
       # runner's Chrome version.
