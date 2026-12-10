@@ -4,6 +4,7 @@
 // hands the Surface to the scene and back, so it makes exactly two hold
 // changes. run.mjs records them and judges both handoffs.
 
+import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
 import { fixtureHandoff, motionHandoff } from './fixtureHandoffs.mjs'
 
 const settleFrames = (page, count) => page.evaluate((frames) => new Promise((resolve) => {
@@ -325,7 +326,7 @@ export function sceneCases() {
     entry: spec.entry,
     url(base, engine) {
       const url = new URL('/', base)
-      url.search = new URLSearchParams({ scene: spec.scene, ...spec.query }).toString()
+      url.search = new URLSearchParams({ scene: spec.scene, ...spec.query, lampDeadlineMs: String(LAMP_DEADLINE_MS) }).toString()
       if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
       url.search += '&bare'
       return url.href
