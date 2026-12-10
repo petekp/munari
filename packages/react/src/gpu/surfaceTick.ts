@@ -170,7 +170,7 @@ function appendSurfaceDraw<T>(
 
   const cardItem: GpuDrawItem = {
     geometry: geo,
-    material: planeMaterial(surface, mat, planeDrawsPad, poseToDraw.z, size),
+    material: planeMaterial(surface, mat, planeDrawsPad, poseToDraw.z),
     view,
     sampler: tex.sampler,
     modelWorld: worldMat,
@@ -213,7 +213,7 @@ function appendSurfaceDraw<T>(
     })
     if (shadowItems) frame.items.push(...shadowItems)
   }
-  const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, poseToDraw.z, size))
+  const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, poseToDraw.z))
   if (padItem) frame.items.push(padItem)
   frame.items.push(cardItem)
   const sectionDecides = surface.props.member?.collect(frame.items, firstItem, cardItem) === true
@@ -257,14 +257,14 @@ function padDraws<T>(surface: SurfaceRuntime<T>, kind: SurfaceMaterialPresentati
 }
 
 // A Surface whose `shadow` fades the CSS shadow weighs the one in its store by altitude (decisions.md #103).
-function planeMaterial<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, planeDrawsPad: boolean, altitude: number, size: readonly [number, number]): GpuMaterial {
-  const scale = surface.source?.scale() ?? 1
-  return (planeDrawsPad ? surface.gpu.shadowApart?.material(altitude, surface.gpu.upload.chrome, size, scale, storeUploadsMips(surface.props.resolution, scale)) : null) ?? mat
+function planeMaterial<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, planeDrawsPad: boolean, altitude: number): GpuMaterial {
+  const terms = planeDrawsPad ? shadowTerms(surface, altitude) : null
+  return (terms && surface.gpu.shadowApart?.material(terms)) ?? mat
 }
 
-function shadowTerms<T>(surface: SurfaceRuntime<T>, altitude: number, size: readonly [number, number]) {
+function shadowTerms<T>(surface: SurfaceRuntime<T>, altitude: number) {
   const scale = surface.source?.scale() ?? 1
-  return surface.gpu.shadowApart?.terms(altitude, surface.gpu.upload.chrome, size, scale, storeUploadsMips(surface.props.resolution, scale)) ?? null
+  return surface.gpu.shadowApart?.terms(altitude, surface.gpu.upload.chrome, surface.props.size, scale, storeUploadsMips(surface.props.resolution, scale)) ?? null
 }
 
 /** A material that draws the box alone over a padded store shows only once the pad can draw under it (decisions.md #97). */

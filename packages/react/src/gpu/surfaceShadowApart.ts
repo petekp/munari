@@ -167,8 +167,8 @@ export interface ShadowApart {
   paintedFor(chrome: SurfaceChrome, size: readonly [number, number], scale: number): boolean
   /** The terms at an altitude in CSS px, for the chrome, box and density of the paint the card shows; null until both twins hold a paint of them. */
   terms(altitude: number, chrome: SurfaceChrome, size: readonly [number, number], scale: number, mips: boolean): ShadowApartTerms | null
-  /** The default plane's material with `terms` applied. */
-  material(altitude: number, chrome: SurfaceChrome, size: readonly [number, number], scale: number, mips: boolean): GpuMaterial | null
+  /** The default plane's material with `terms` applied; null until it has built. */
+  material(terms: ShadowApartTerms): GpuMaterial | null
   /** The last material drew the CSS shadow at less than full weight. */
   readonly fading: boolean
   dispose(): void
@@ -240,9 +240,8 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
       if (!shadowedView || !unshadowedView) return null
       return { weight, twinShare: shadowed.tex.share(size), twinOrigin: shadowed.tex.origin(), shadowed: shadowedView, unshadowed: unshadowedView, sampler: shadowed.tex.sampler }
     },
-    material(altitude, chrome, size, scale, mips) {
-      const terms = this.terms(altitude, chrome, size, scale, mips)
-      if (!terms || !mat.isReady()) return null
+    material(terms) {
+      if (!mat.isReady()) return null
       const { weight, twinShare, twinOrigin } = terms
       const next = [weight, ...twinShare, ...twinOrigin].join(' ')
       if (next !== written) {

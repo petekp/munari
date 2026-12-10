@@ -50,7 +50,7 @@ function apronTicks(apron: number, cell: number): number[] {
 export function planeTicks(cuts: readonly number[], side: number, apron: number): number[] {
   const inner = [0, ...cuts.map((cut) => cut * side), side]
   if (!(apron > 0)) return inner
-  const before = apronTicks(apron, (inner[1] ?? side) - 0).map((d) => -d).reverse()
+  const before = apronTicks(apron, inner[1] ?? side).map((d) => -d).reverse()
   const after = apronTicks(apron, side - (inner[inner.length - 2] ?? 0)).map((d) => side + d)
   return [...before, ...inner, ...after]
 }
@@ -125,23 +125,15 @@ export function createPlaneGeometry(
   const xs = planeTicks(segmentCuts(columns, 'columns'), width, apronX)
   const ys = planeTicks(segmentCuts(rows, 'rows'), height, apronY)
   const { positions, uvs, indices, vertexCount } = buildPlaneArrays(width, height, xs, ys)
-  const posBuffer = device.createBuffer({
-    size: Math.max(4, positions.byteLength),
-    usage: GPU_BUFFER_USAGE.VERTEX | GPU_BUFFER_USAGE.COPY_DST,
-  })
-  device.queue.writeBuffer(posBuffer, 0, positions)
-
-  const uvBuffer = device.createBuffer({
-    size: Math.max(4, uvs.byteLength),
-    usage: GPU_BUFFER_USAGE.VERTEX | GPU_BUFFER_USAGE.COPY_DST,
-  })
-  device.queue.writeBuffer(uvBuffer, 0, uvs)
-
-  const indexBuffer = device.createBuffer({
-    size: Math.max(4, indices.byteLength),
-    usage: GPU_BUFFER_USAGE.INDEX | GPU_BUFFER_USAGE.COPY_DST,
-  })
-  device.queue.writeBuffer(indexBuffer, 0, indices)
+  const buffer = (bytes: number, usage: number) => device.createBuffer({ size: Math.max(4, bytes), usage: usage | GPU_BUFFER_USAGE.COPY_DST })
+  const filled = (data: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, usage: number) => {
+    const buf = buffer(data.byteLength, usage)
+    device.queue.writeBuffer(buf, 0, data)
+    return buf
+  }
+  const posBuffer = filled(positions, GPU_BUFFER_USAGE.VERTEX)
+  const uvBuffer = filled(uvs, GPU_BUFFER_USAGE.VERTEX)
+  const indexBuffer = filled(indices, GPU_BUFFER_USAGE.INDEX)
 
   const extraBuffers = new Map<number, GPUBuffer>()
   const flat = positions.slice()
@@ -166,10 +158,7 @@ export function createPlaneGeometry(
       let buf = extraBuffers.get(slot)
       if (!buf || buf.size < data.byteLength) {
         buf?.destroy()
-        buf = device.createBuffer({
-          size: Math.max(4, data.byteLength),
-          usage: GPU_BUFFER_USAGE.VERTEX | GPU_BUFFER_USAGE.COPY_DST,
-        })
+        buf = buffer(data.byteLength, GPU_BUFFER_USAGE.VERTEX)
         extraBuffers.set(slot, buf)
       }
       device.queue.writeBuffer(buf, 0, data.buffer, data.byteOffset, data.byteLength)

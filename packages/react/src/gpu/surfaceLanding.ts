@@ -97,8 +97,7 @@ export function withholdLandings(
     const candidate = candidates[i]
     if (!landing || !candidate) return
     if (!held) {
-      const waitEnded = candidate.canLand
-      if (waitEnded) landing.wait.since = null
+      if (candidate.canLand) landing.wait.since = null
       return
     }
     landing.wait.since ??= now
