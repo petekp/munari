@@ -182,15 +182,14 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
   const nestedSettledBefore = (now: number) => [...members].every((member) => member.late?.settledBefore(now) ?? true)
   const settledBefore = (now: number) =>
     (lateSentAt === null ? loaded || callbacks.lateAfterMs() === null : lateSentAt < now) && nestedSettledBefore(now)
-  // True from the deadline until the notice is sent, so the check keeps running while nested notices are pending.
-  let owesLate = false
-  const noticeLate = (entries: readonly LoadingEntry[], elapsed: number, now: number) => {
+  // Sends the late notice once it is due and every nested one is settled. True while it is due and unsent, so the check keeps running while nested notices are pending.
+  const noticeLate = (entries: readonly LoadingEntry[], elapsed: number, now: number): boolean => {
     const late = callbacks.lateAfterMs()
-    owesLate = lateSentAt === null && late !== null && elapsed >= late
-    if (!owesLate || !nestedSettledBefore(now)) return
-    owesLate = false
+    const owed = lateSentAt === null && late !== null && elapsed >= late
+    if (!owed || !nestedSettledBefore(now)) return owed
     lateSentAt = now
     callbacks.onLate({ entries, visibleMs: elapsed })
+    return false
   }
   const check = (now: number) => {
     frame = 0
@@ -206,7 +205,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       changedSinceCheck = true
       publish({ status: 'waiting', entries })
     }
-    noticeLate(entries, elapsed, now)
+    const owesLate = noticeLate(entries, elapsed, now)
     if (!warned && frameTime >= WARN_AFTER_MS && isDevelopmentRuntime()) {
       warned = true
       const waiting = entries.filter(blocks).map((entry) => entry.kind + (entry.label ? ' "' + entry.label + '"' : '') + ' (' + ('waitingFor' in entry ? entry.waitingFor : entry.status) + ')')
