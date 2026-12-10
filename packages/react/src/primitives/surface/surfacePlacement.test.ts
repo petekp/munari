@@ -2,7 +2,7 @@
 // Position-only moves wake a demand host; stable boxes and the last release do no work.
 import { afterEach, expect, it, vi } from 'vitest'
 import { watchSurfacePlacement } from './surfacePlacement'
-afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks()})
+afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals()})
 it('shares element reads and stops its frame observer with its last subscriber', async()=>{
  vi.useFakeTimers()
  const element=document.createElement('div'),changed=vi.fn()
@@ -46,4 +46,24 @@ it('detects clipping changes without a change to the content rectangle',async()=
   await vi.advanceTimersToNextFrame();expect(changed).toHaveBeenCalledTimes(1)
   await vi.advanceTimersToNextFrame();expect(changed).toHaveBeenCalledTimes(1)
  }finally{stop()}
+})
+
+it('reports a watch that throws and keeps sampling the others', async () => {
+ vi.useFakeTimers()
+ const reported = vi.fn()
+ vi.stubGlobal('reportError', reported)
+ const element = document.createElement('div'), changed = vi.fn(), failure = new Error('watch failed')
+ let top = 0
+ vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, top, 10, 10))
+ const failing = watchSurfacePlacement([() => element], () => { throw failure })
+ const healthy = watchSurfacePlacement([() => element], changed)
+ try {
+  await vi.advanceTimersToNextFrame()
+  expect(reported).toHaveBeenCalledWith(failure)
+  expect(changed).toHaveBeenCalledTimes(1)
+  top = 40
+  await vi.advanceTimersToNextFrame()
+  expect(changed).toHaveBeenCalledTimes(2)
+ } finally { failing(); healthy() }
+ expect(vi.getTimerCount()).toBe(0)
 })

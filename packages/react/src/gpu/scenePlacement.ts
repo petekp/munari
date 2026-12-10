@@ -17,7 +17,8 @@
 // canvas taller than the viewport left the host behind the same way. A 40 px
 // shift of the slot alone left the content drawn at its old place.
 //
-// Ownership: the hold sync starts and stops each Surface's watch. The canvas
+// Ownership: the hold sync starts and stops each Surface's watch, and runs
+// again whenever a Surface's resources start on a canvas. The canvas
 // registers how it re-places the host (`followCanvasMoves`).
 
 import { watchSurfacePlacement } from '../primitives/surface/surfacePlacement'
@@ -33,24 +34,27 @@ interface SceneWatch {
   stop: () => void
 }
 
-const followers = new WeakMap<GpuHost, () => void>()
-const movedCanvases = new Set<GpuHost>()
+// Keyed by the canvas element, not its host: hosts live for the page in a
+// map by id, so a host-keyed follower kept an unmounted canvas reachable
+// (m2, Chrome 159, 2026-12-10: one detached WebGPU canvas after GC).
+const followers = new WeakMap<HTMLCanvasElement, () => void>()
+const movedCanvases = new Set<HTMLCanvasElement>()
 const watches = new WeakMap<SurfaceHoldState, SceneWatch>()
 
 /** Sets how a canvas re-places what stands in viewport coordinates after it moved with its slots and nothing drew. */
-export function followCanvasMoves(host: GpuHost, follow: () => void): void {
-  followers.set(host, follow)
+export function followCanvasMoves(canvas: HTMLCanvasElement, follow: () => void): void {
+  followers.set(canvas, follow)
 }
 
-function followMovedCanvas(host: GpuHost): void {
-  if (movedCanvases.size === 0) {
-    queueMicrotask(() => {
-      const moved = [...movedCanvases]
-      movedCanvases.clear()
-      for (const canvasHost of moved) followers.get(canvasHost)?.()
-    })
-  }
-  movedCanvases.add(host)
+// One microtask per moved canvas, so a follower that throws cannot skip the
+// others: a shared loop left the next canvas's host 70 px from its content.
+function followMovedCanvas(canvas: HTMLCanvasElement): void {
+  if (movedCanvases.has(canvas)) return
+  movedCanvases.add(canvas)
+  queueMicrotask(() => {
+    movedCanvases.delete(canvas)
+    followers.get(canvas)?.()
+  })
 }
 
 function readPlacement(canvasBox: Element | null | undefined, slot: Element): Placement | null {
@@ -77,7 +81,7 @@ function watchScene(host: GpuHost, watch: SceneWatch, onEnd: () => void): () => 
     const slotMoved = placed[2] !== before[2] || placed[3] !== before[3] || placed[4] !== before[4] || placed[5] !== before[5]
     const canvasMoved = placed[0] !== before[0] || placed[1] !== before[1]
     if (slotMoved) host.invalidate()
-    else if (canvasMoved) followMovedCanvas(host)
+    else if (canvasMoved && host.canvas) followMovedCanvas(host.canvas)
   })
   return stop
 }

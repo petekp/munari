@@ -198,7 +198,8 @@ export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>
   if (!host.renderer) return
   if (!surface.gpu.tex) prepareSurfaceSlots(params, host.renderer)
   const next = crossingRequest(surface.crossing, surface.inScene)
-  if (next !== surface.crossing) {
+  const crossed = next !== surface.crossing
+  if (crossed) {
     surface.crossing = next
     const { source } = surface
     if (next.phase === 'lifting' && source) {
@@ -206,9 +207,11 @@ export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>
       surface.gpu.samplesPending = null
       source.repaint({ immediate: true })
     }
-    surface.syncDomHold()
-    surface.reconcileWorkClaim()
   }
+  // A Surface whose canvasId changes keeps its crossing while its resources
+  // move hosts, and only a hold sync starts its placement watch on the new one.
+  if (crossed || !surface.pageHeld) surface.syncDomHold()
+  if (crossed) surface.reconcileWorkClaim()
   host.invalidate()
 }
 

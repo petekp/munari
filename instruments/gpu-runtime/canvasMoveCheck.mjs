@@ -10,6 +10,8 @@
 // device-scale change resized the renderer's store, which clears it, and no
 // draw followed within 500 ms. A lifted Surface whose slot was hidden before
 // it unmounted kept its placement watch, and the page's frame loop with it.
+// A lifted Surface whose canvasId moved it to another canvas had no watch
+// there: the page requested no frames, and a slot shift drew nothing.
 // `canvasMoveFixture.tsx` holds the page; `run.mjs` owns the browser.
 
 import assert from 'node:assert/strict'
@@ -45,6 +47,15 @@ const slotBox = (page) => page.$eval('#slot', (el) => {
   return { x: r.x, y: r.y }
 })
 
+// Where the native route's host stands against the slot. A move must leave it
+// unchanged before the pointer moves: a pointer move onto the content draws,
+// and that draw re-places the host, so a click alone cannot show it lagged.
+const hostOffset = (page) => page.evaluate(() => {
+  const host = document.getElementById('btn')?.closest('canvas')?.getBoundingClientRect()
+  const slot = document.getElementById('slot')?.getBoundingClientRect()
+  return host && slot ? [Math.round(host.left - slot.left), Math.round(host.top - slot.top)] : null
+})
+
 // Records, by frame, each resize of a WebGPU canvas's store and each draw into
 // one. A resize clears the store, so one in a frame with no draw shows a cleared
 // canvas. A screenshot cannot show this: taking one runs a frame that draws.
@@ -56,7 +67,7 @@ const recordStoreResizes = () => {
     return getContext.call(this, type, ...rest)
   }
   const width = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width')
-  const record = { resizes: [], draws: [] }
+  const record = { resizes: [], draws: [], drawsBy: {} }
   Object.defineProperty(HTMLCanvasElement.prototype, 'width', {
     get: width.get,
     set(value) {
@@ -67,6 +78,8 @@ const recordStoreResizes = () => {
   const getCurrentTexture = GPUCanvasContext.prototype.getCurrentTexture
   GPUCanvasContext.prototype.getCurrentTexture = function () {
     record.draws.push(document.timeline.currentTime)
+    const canvas = this.canvas.closest('[data-canvas]')?.dataset.canvas
+    if (canvas) record.drawsBy[canvas] = (record.drawsBy[canvas] ?? 0) + 1
     return getCurrentTexture.call(this)
   }
   window.storeResizes = record
@@ -100,6 +113,7 @@ async function clickAfterMove(browser, baseUrl, label, query, move, expectDraw, 
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
     })
     const offset = { x: btn.x - before.x, y: btn.y - before.y }
+    const hostBefore = await hostOffset(page)
     const drawsBefore = await page.evaluate(() => window.storeResizes.draws.length)
     await page.evaluate(move)
     await settle(page, 5)
@@ -108,14 +122,52 @@ async function clickAfterMove(browser, baseUrl, label, query, move, expectDraw, 
     assert.notDeepEqual(after, before, `${label}: the move did not move the slot`)
     if (expectDraw === 'some') assert.ok(draws > 0, `${label}: the slot moved against the canvas and no draw followed, so the content stays drawn at its old place`)
     if (expectDraw === 'none') assert.equal(draws, 0, `${label}: the canvas moved with its slot and drew ${draws} frames; a scroll in an active scroll window only moves the pointer host (decisions/surface.md #86)`)
-    await page.mouse.move(after.x + offset.x, after.y + offset.y)
-    await page.mouse.down()
-    await page.mouse.up()
+    const hostAfter = await hostOffset(page)
+    assert.deepEqual(hostAfter, hostBefore, `${label}: the native route's host stood at ${hostBefore} from the slot before the move and ${hostAfter} after it`)
+    const clicks = await clickDrawnButton(page, label, after, offset)
+    return { moved: { x: after.x - before.x, y: after.y - before.y }, draws, clicks }
+  } finally {
+    await page.close()
+  }
+}
+
+/** Clicks where the slot says the button is, as the browser's own trusted click. */
+async function clickDrawnButton(page, label, slot, offset) {
+  await page.mouse.move(slot.x + offset.x, slot.y + offset.y)
+  await page.mouse.down()
+  await page.mouse.up()
+  await settle(page, 5)
+  const seen = await page.evaluate(() => ({ clicks: window.canvasMoveProof.clicks, riding: window.canvasMoveProof.riding() }))
+  assert.ok(seen.riding, `${label}: the native route stopped riding, so the click proves nothing about its host`)
+  assert.deepEqual(seen.clicks, [true], `${label}: a click on the drawn button gave it ${JSON.stringify(seen.clicks)}, expected one trusted click`)
+  return seen.clicks.length
+}
+
+/**
+ * A lifted Surface whose canvasId changes is watched on its new canvas: a slot
+ * shift draws there and not on the canvas it left, and the click lands.
+ */
+async function moveBetweenCanvases(browser, baseUrl, errors) {
+  const page = await openLifted(browser, baseUrl, '?move', errors, recordStoreResizes)
+  try {
+    const btn = await page.$eval('#btn', (el) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    })
+    const start = await slotBox(page)
+    const offset = { x: btn.x - start.x, y: btn.y - start.y }
+    await page.evaluate(() => window.canvasMoveProof.moveTo('move-b'))
+    await page.waitForFunction(() => (window.storeResizes.drawsBy['move-b'] ?? 0) > 0 && window.canvasMoveProof.presentation === 'scene' && window.canvasMoveProof.riding(), { timeout: 20_000 })
+    await settle(page, 30)
+    const before = await page.evaluate(() => ({ ...window.storeResizes.drawsBy }))
+    await page.evaluate(() => { document.getElementById('slot').style.left = '120px' })
     await settle(page, 5)
-    const seen = await page.evaluate(() => ({ clicks: window.canvasMoveProof.clicks, riding: window.canvasMoveProof.riding() }))
-    assert.ok(seen.riding, `${label}: the native route stopped riding, so the click proves nothing about its host`)
-    assert.deepEqual(seen.clicks, [true], `${label}: a click on the drawn button gave it ${JSON.stringify(seen.clicks)}, expected one trusted click`)
-    return { moved: { x: after.x - before.x, y: after.y - before.y }, draws, clicks: seen.clicks.length }
+    const after = await page.evaluate(() => ({ ...window.storeResizes.drawsBy }))
+    const drew = (canvas) => (after[canvas] ?? 0) - (before[canvas] ?? 0)
+    assert.ok(drew('move-b') > 0, 'move between canvases: the slot moved against its new canvas and that canvas drew nothing, so the content stays drawn at its old place')
+    assert.equal(drew('move-a'), 0, `move between canvases: the canvas the Surface left drew ${drew('move-a')} frames for its slot shift`)
+    const clicks = await clickDrawnButton(page, 'move between canvases', await slotBox(page), offset)
+    return { draws: { 'move-a': drew('move-a'), 'move-b': drew('move-b') }, clicks }
   } finally {
     await page.close()
   }
@@ -170,6 +222,7 @@ export async function checkCanvasMove(browser, baseUrl) {
   const slot = await clickAfterMove(browser, baseUrl, 'slot shift', '?tall', () => { document.getElementById('slot').style.left = '120px' }, 'some', errors)
   const scale = await scaleThenScroll(browser, baseUrl, errors)
   const removed = await removeHidden(browser, baseUrl, errors)
+  const moved = await moveBetweenCanvases(browser, baseUrl, errors)
   assert.deepEqual(errors, [], `canvas move errors: ${errors.join('; ')}`)
-  return { shift, scroll, slot, scale, removed }
+  return { shift, scroll, slot, scale, removed, moved }
 }

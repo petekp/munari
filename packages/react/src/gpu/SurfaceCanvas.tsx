@@ -260,7 +260,7 @@ export function SurfaceCanvas({
         host.canvas = canvasEl
         syncViewport()
         gate = engine.installPointerGate(host, canvasEl, pointerMode)
-        engine.followCanvasMoves(host, followCanvas)
+        engine.followCanvasMoves(canvasEl, followCanvas)
         internal?.setRendererStatus('ready')
         setFailure(null)
         return r
