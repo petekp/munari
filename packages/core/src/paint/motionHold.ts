@@ -127,27 +127,30 @@ export function matchMotion(from: HTMLElement, to: HTMLElement): void {
     for (const source of sources) {
       const key = motionKey(source)
       const target = key === undefined ? undefined : targets.get(key)?.shift()
-      if (!target) continue
-      // An original that runs, or whose pause has yet to land, is matched by
-      // its start time, which keeps the two in step for good; a pending pause
-      // on both lands on the same frame at the same pose. A current time set on
-      // a copy whose play is still pending is applied a frame late: measured
-      // 2026-12-05 by gate:handoff-fidelity, Genie's capture copy ran 1,783 ms
-      // against the page's 1,800 ms when a lift held them.
-      if ((source.playState === 'running' || source.pending) && source.startTime !== null && source.timeline === target.timeline) {
-        target.startTime = source.startTime
-      } else if (source.currentTime === null || Number.isFinite(source.currentTime)) {
-        // Scroll-driven CSS timelines expose non-numeric percentage progress and throw on assignment.
-        target.currentTime = source.currentTime
-      }
-      if (source.playState !== 'paused') continue
-      target.pause()
-      const copies = copiesOf.get(source)
-      if (copies && !copiesOf.has(target)) {
-        copies.push(target)
-        copiesOf.set(target, [])
-      }
+      if (target) matchAnimation(source, target)
     }
+  }
+}
+
+function matchAnimation(source: Animation, target: Animation): void {
+  // An original that runs, or whose pause has yet to land, is matched by its
+  // start time, which keeps the two in step for good; a pending pause on both
+  // lands on the same frame at the same pose. A current time set on a copy
+  // whose play is still pending is applied a frame late: measured 2026-12-05
+  // by gate:handoff-fidelity, Genie's capture copy ran 1,783 ms against the
+  // page's 1,800 ms when a lift held them.
+  if ((source.playState === 'running' || source.pending) && source.startTime !== null && source.timeline === target.timeline) {
+    target.startTime = source.startTime
+  } else if (source.currentTime === null || Number.isFinite(source.currentTime)) {
+    // Scroll-driven CSS timelines expose non-numeric percentage progress and throw on assignment.
+    target.currentTime = source.currentTime
+  }
+  if (source.playState !== 'paused') return
+  target.pause()
+  const copies = copiesOf.get(source)
+  if (copies && !copiesOf.has(target)) {
+    copies.push(target)
+    copiesOf.set(target, [])
   }
 }
 
