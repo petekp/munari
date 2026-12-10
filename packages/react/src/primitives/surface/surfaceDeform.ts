@@ -65,9 +65,10 @@ const FLAT_TOLERANCE_PX = 1e-3
 const receipts = new WeakMap<THREE.BufferGeometry, DeformReceipt>()
 
 /**
- * Move a Surface geometry's vertices to `place`'s answer, per frame.
- * A call that moves no vertex leaves the position attribute's `version`
- * unchanged, so a caller can key derived work, such as normals, on it.
+ * Move a Surface geometry's vertices to `place`'s answer, per frame, and
+ * return whether any vertex moved. A call that moves none leaves the
+ * position attribute's `version` unchanged, so derived work, such as
+ * normals, can skip it.
  *
  * `place` receives each vertex's content position (px, origin top-left,
  * y down) and its index, and returns where that content point stands in
@@ -80,7 +81,7 @@ export function deformSurfaceGeometry(
   geometry: THREE.BufferGeometry,
   size: readonly [number, number],
   place: (x: number, y: number, index: number) => SurfaceDeformPoint,
-): void {
+): boolean {
   const position = geometry.getAttribute('position')
   const uv = geometry.getAttribute('uv')
   if (!(position instanceof THREE.BufferAttribute) || !(uv instanceof THREE.BufferAttribute)) {
@@ -113,6 +114,7 @@ export function deformSurfaceGeometry(
     geometry.boundingSphere = null
   }
   receipts.set(geometry, { version: position.version, flat })
+  return moved
 }
 
 /** The receipt the last `deformSurfaceGeometry` call left on `geometry`, if any. */
