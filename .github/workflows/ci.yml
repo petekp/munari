@@ -144,6 +144,34 @@ jobs:
           LOADS: '1'
           DPRS: '1,2'
           FAULT: landed-first
+      - name: probe:lift-cover passes under the late-glass stress
+        run: npm run probe:lift-cover
+        env:
+          MODE: fixture
+          LOADS: '1'
+          DPRS: '1,2'
+          FAULT: late-glass
+      - name: probe:lift-cover detects FAULT=short-landing-wait
+        run: npm run probe:lift-cover
+        env:
+          MODE: fixture
+          LOADS: '1'
+          DPRS: '1,2'
+          FAULT: short-landing-wait
+      - name: probe:lift-cover passes under the failed-glass stress
+        run: npm run probe:lift-cover
+        env:
+          MODE: fixture
+          LOADS: '1'
+          DPRS: '1,2'
+          FAULT: failed-glass
+      - name: probe:lift-cover detects FAULT=failed-glass-holds
+        run: npm run probe:lift-cover
+        env:
+          MODE: fixture
+          LOADS: '1'
+          DPRS: '1,2'
+          FAULT: failed-glass-holds
       # gate:gpu-scroll-sync and probe:finish-body record with BeginFrame control
       # on Linux, which only chrome-headless-shell offers. It installs the
       # runner's Chrome version.
