@@ -11,8 +11,9 @@ node instruments/hosted-measure/gpuStatus.mjs; echo "gpu status exit $?"
 M=packages/core/src/paint/captureMemory.ts
 CHOICE="captureMemory = adapter?.info?.isFallbackAdapter ? 'cpu' : 'gpu'"
 if [ ! -f instruments/hosted-measure/skip-upload ]; then
-  echo "=== capture upload stall"
-  node instruments/capture-upload-stall/run.mjs; echo "upload stall exit $?"
+  echo "=== capture upload stall, Chrome for Testing 159.0.8154.33"
+  npx --no -- @puppeteer/browsers install chrome@159.0.8154.33 --path "$RUNNER_TEMP/cft" --format '{{path}}' > "$RUNNER_TEMP/cft-path"
+  CHROME_PATH="$(cat "$RUNNER_TEMP/cft-path")" node instruments/capture-upload-stall/run.mjs; echo "upload stall exit $?"
 fi
 if [ ! -f instruments/hosted-measure/skip-handoff ]; then
   for arm in gpu chosen gpu; do
