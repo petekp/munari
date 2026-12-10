@@ -26,9 +26,20 @@ export function hasRunningMotion(root: HTMLElement): boolean {
 }
 
 /**
- * Stop every animation now running in `root`'s subtree. Returns exactly the
- * ones stopped, which is what `releaseMotion` needs: one the consumer had
- * already paused was never in the list, and must not be started by a resume.
+ * Stop every animation now running in `root`'s subtree, on the next frame and
+ * at that frame's pose. Returns exactly the ones stopped, which is what
+ * `releaseMotion` needs: one the consumer had already paused was never in the
+ * list, and must not be started by a resume.
+ *
+ * Each pause stays pending until the next frame lands it. Chrome can draw a
+ * page frame's composited animation at a later time than `document.timeline`
+ * reads, so a pause completed at the timeline's time steps the content back
+ * as it stops. Measured 2026-12-10 on m2 (Chrome 159, the motion fixtures on
+ * both entries and engines at DPR 1 and 2): one frame of travel back on 10 of
+ * 18 lifts, and on 0 of 37 with the pause pending (decisions.md #66). Until
+ * the pause lands, the pose the DOM reports is not the one the page stops
+ * at: `matchMotion` gives a copy the same pending pause, and a rasterized
+ * capture waits for `motionSettling`.
  */
 export function holdMotion(root: HTMLElement): Animation[] {
   // Absent under a DOM stub (happy-dom, where the conformance suite runs),
@@ -36,17 +47,23 @@ export function holdMotion(root: HTMLElement): Animation[] {
   if (!('getAnimations' in root)) return []
   const held = root.getAnimations({ subtree: true }).filter((a) => a.playState === 'running')
   for (const animation of held) {
-    // pause() is pending until the next frame, and the time runs on until it
-    // lands; setting the time back makes the pause exact. Without it the
-    // snapDOM desk lift in Genie at DPR 2 differed by 10,804-10,818 px
-    // against 8,609-8,613, three runs each (gate:handoff-fidelity,
-    // 2026-12-05). A scroll-driven time is not a number and is left alone.
-    const at = animation.currentTime
     animation.pause()
-    if (Number.isFinite(at)) animation.currentTime = at
     copiesOf.set(animation, [])
   }
   return held
+}
+
+/**
+ * Resolves once every pending pause and play in `root`'s subtree has landed,
+ * or null when none is pending. A pose read before then is not the pose the
+ * page goes on to show.
+ */
+export function motionSettling(root: HTMLElement): Promise<void> | null {
+  if (!('getAnimations' in root)) return null
+  const pending = root.getAnimations({ subtree: true }).filter((animation) => animation.pending)
+  if (pending.length === 0) return null
+  // A cancelled animation rejects its ready promise; it has no pose left to wait for.
+  return Promise.all(pending.map((animation) => animation.ready.catch(() => undefined))).then(() => undefined)
 }
 
 // Every animation a hold is keeping still, with the copies `matchMotion`
@@ -111,12 +128,13 @@ export function matchMotion(from: HTMLElement, to: HTMLElement): void {
       const key = motionKey(source)
       const target = key === undefined ? undefined : targets.get(key)?.shift()
       if (!target) continue
-      // A running original is matched by its start time, which keeps the two
-      // in step for good. A current time set on a copy whose play is still
-      // pending is applied a frame late: measured 2026-12-05 by
-      // gate:handoff-fidelity, Genie's capture copy ran 1,783 ms against the
-      // page's 1,800 ms when a lift held them.
-      if (source.playState === 'running' && source.startTime !== null && source.timeline === target.timeline) {
+      // An original that runs, or whose pause has yet to land, is matched by
+      // its start time, which keeps the two in step for good; a pending pause
+      // on both lands on the same frame at the same pose. A current time set on
+      // a copy whose play is still pending is applied a frame late: measured
+      // 2026-12-05 by gate:handoff-fidelity, Genie's capture copy ran 1,783 ms
+      // against the page's 1,800 ms when a lift held them.
+      if ((source.playState === 'running' || source.pending) && source.startTime !== null && source.timeline === target.timeline) {
         target.startTime = source.startTime
       } else if (source.currentTime === null || Number.isFinite(source.currentTime)) {
         // Scroll-driven CSS timelines expose non-numeric percentage progress and throw on assignment.

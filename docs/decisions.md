@@ -14,6 +14,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
+| Motion while a canvas holds the content | [decisions/motion.md](decisions/motion.md) |
 | What a handoff keeps identical on screen | [decisions/fidelity.md](decisions/fidelity.md) |
 | Differences gate:handoff-fidelity accepts | [decisions/fidelity-tolerances.md](decisions/fidelity-tolerances.md) |
 | Rows gate:handoff-fidelity allows | [decisions/fidelity-allowances.md](decisions/fidelity-allowances.md) |
@@ -92,8 +93,8 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="63"></a>[#63](decisions/handoff.md#63) | Preparation borrows the live node only for a caret |
 | <a id="64"></a>[#64](decisions/capture.md#64) | What a texture follows, and where `live` applies |
 | <a id="65"></a>[#65](decisions/handoff.md#65) | A lift releases the page only onto pixels read after the lift began |
-| <a id="66"></a>[#66](decisions/handoff.md#66) | Declarative motion stands still while a canvas holds the content |
-| <a id="67"></a>[#67](decisions/handoff.md#67) | Consumer clocks stop on `onFreezeChange`, before the capture |
+| <a id="66"></a>[#66](decisions/motion.md#66) | Declarative motion stands still while a canvas holds the content |
+| <a id="67"></a>[#67](decisions/motion.md#67) | Consumer clocks stop on `onFreezeChange`, before the capture |
 | <a id="68"></a>[#68](decisions/handoff.md#68) | A crossing waits for evidence, not for time |
 | <a id="69"></a>[#69](decisions/renderer.md#69) | `SurfaceCanvas` renders with `WebGPURenderer`, tone mapping off |
 | <a id="70"></a>[#70](decisions/surface.md#70) | No receipt for a frame that could not be drawn |

@@ -11,7 +11,7 @@
 
 import { captureContext, type CaptureCanvas } from './domTextureSource'
 import { filling, placeRaster, type PaintPlacement } from './rasterCarry'
-import type { RasterImage } from './rasterizedSource'
+import type { RasterImage } from './rasterizer'
 
 /** A capture store's size, its box's share of it in texels, and the density asked for. */
 export interface StoreCut {
