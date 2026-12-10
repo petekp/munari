@@ -123,12 +123,11 @@ export const TEAPOT_SCALE = 1.25
 export const NOTE_W = 232
 export const NOTE_H = 136
 /**
- * The note mesh's columns and rows. Wrapped on the body, the most a note
- * rests in, it stays within the mesh tolerance (lib/meshGap.ts), where
- * 28 × 16 missed by 0.149 px (deformMeshes.test.ts poses). A peel bends the paper out along the
- * body's normal and still misses by up to 0.49 px here.
+ * The note mesh's columns and rows. Wrapped on the body and peeling off it,
+ * a note stays within the mesh tolerance (lib/meshGap.ts) over the
+ * deformMeshes.test.ts poses, where 42 × 24 missed by 0.27 px with the paper fully peeled.
  */
-export const NOTE_MESH_SEGMENTS: readonly [number, number] = [42, 24]
+export const NOTE_MESH_SEGMENTS: readonly [number, number] = [60, 36]
 
 /** A note's footprint on the body, in the teapot's own units. */
 export const onBody = (px: number) => px / TEAPOT_SCALE
@@ -172,6 +171,24 @@ export function freeAnchor(wanted: BodyAnchor, others: readonly BodyAnchor[], w:
 
 const _p = new THREE.Vector3()
 
+/** The peel's curl radius, in px of paper. */
+const PEEL_CURL = 150
+/**
+ * Released paper also lifts by a quarter of its length, and that quarter
+ * eases in over the first PEEL_FILLET px behind the front as a parabola
+ * meeting it at the same slope. Starting at full slope, it put a crease at
+ * the moving front that the mesh drew as a wavy ridge (9 Dec 2026). 12 px
+ * was picked by eye over a 40 px fillet and a roll with no linear quarter.
+ */
+const PEEL_FILLET = 12
+
+/** How far paper `released` px behind the peel front stands off the glaze. */
+function peelLift(released: number): number {
+  const rolled = PEEL_CURL * (1 - Math.cos(Math.min(released / PEEL_CURL, 1.25)))
+  const pulled = released < PEEL_FILLET ? (released * released) / (2 * PEEL_FILLET) : released - PEEL_FILLET / 2
+  return rolled + pulled * 0.25
+}
+
 /** Where content point (x, y) of a W×H note stands when wrapped at `anchor`, in teapot space. */
 export function wrappedPoint(x: number, y: number, w: number, h: number, anchor: BodyAnchor, out: THREE.Vector3, lift = PAPER_LIFT): THREE.Vector3 {
   const row = bodyAt(anchor.s - (y - h / 2))
@@ -207,10 +224,7 @@ export function peeledPoint(x: number, y: number, w: number, h: number, anchor: 
   const n = wrappedNormal(x, y, w, h, anchor, _p)
   // Arc length already released behind the front, in px of paper.
   const released = behind * Math.hypot(w, h) * 0.55
-  const curl = 150
-  const angle = Math.min(released / curl, 1.25)
-  out.addScaledVector(n, curl * (1 - Math.cos(angle)) + released * 0.25)
-  return out
+  return out.addScaledVector(n, peelLift(released))
 }
 
 // ── the flat pose ─────────────────────────────────────────────────────

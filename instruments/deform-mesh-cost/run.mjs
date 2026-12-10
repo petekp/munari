@@ -77,6 +77,16 @@ const CASES = [
       return { x: out.x, y: out.y, z: out.z }
     },
   },
+  {
+    scene: 'review note, peeling, with normals',
+    size: [notes.NOTE_W, notes.NOTE_H],
+    segments: notes.NOTE_MESH_SEGMENTS,
+    normals: true,
+    place: (x, y) => {
+      notes.peeledPoint(notes.onBody(x), notes.onBody(y), notes.onBody(notes.NOTE_W), notes.onBody(notes.NOTE_H), { theta: 0.5, s: 120 }, 0.55, out)
+      return { x: out.x, y: out.y, z: out.z }
+    },
+  },
 ]
 
 // The /gpu Surface's own vertex layout, for counts and cuts alike.

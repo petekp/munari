@@ -9,7 +9,7 @@ import { GENIE_DEFAULTS, genieMeshSegments, genieWarp } from '../scenes/genie/ge
 import { GENIE_KNOB_GROUPS, genieTuning } from '../scenes/genie/genieTuning'
 import { SEAM_CURL, SEAM_MESH_SEGMENTS, curlPlace } from '../scenes/home/homeSeamCurlLaw'
 import { PAPER_COLUMNS, PAPER_HEIGHT, PAPER_ROWS, PAPER_WIDTH, paperPoint } from '../scenes/light/lightPaperLaw'
-import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, onBody, wrappedPoint } from '../scenes/review-notes/reviewNotesLaw'
+import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, onBody, peeledPoint, wrappedPoint } from '../scenes/review-notes/reviewNotesLaw'
 import { foldPoint, solveFold, tearSheetMeshSegments } from '../scenes/tear-planner/tearPlannerFoldLaw'
 import { SHEET_HEIGHT, SHEET_WIDTH } from '../scenes/tear-planner/TearPlannerPage'
 import { GENIE_WINDOW_MESH, GENIE_WINDOW_SIZE } from '../scenes/gpu-studio/gpuStudioGenie'
@@ -177,13 +177,18 @@ describe('each scene law stays within the mesh tolerance at its mesh', () => {
     expect(worstGap([w, h], SEAM_MESH_SEGMENTS, poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
   })
 
-  it('a review note wrapped on the body', () => {
+  it('a review note wrapped on the body, and peeling off it', () => {
     const out = new THREE.Vector3()
     const toNotePx = 1 / onBody(1)
     const poses: MeshPlace[] = []
     for (const s of [60, 120, 180]) for (const theta of [0, 1]) {
+      const anchor = { theta, s }
       poses.push((x, y) => {
-        wrappedPoint(onBody(x), onBody(y), onBody(NOTE_W), onBody(NOTE_H), { theta, s }, out)
+        wrappedPoint(onBody(x), onBody(y), onBody(NOTE_W), onBody(NOTE_H), anchor, out)
+        return { x: out.x * toNotePx, y: out.y * toNotePx, z: out.z * toNotePx }
+      })
+      for (let k = 1; k <= 20; k++) poses.push((x, y) => {
+        peeledPoint(onBody(x), onBody(y), onBody(NOTE_W), onBody(NOTE_H), anchor, k / 20, out)
         return { x: out.x * toNotePx, y: out.y * toNotePx, z: out.z * toNotePx }
       })
     }
