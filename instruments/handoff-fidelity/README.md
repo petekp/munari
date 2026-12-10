@@ -24,6 +24,26 @@ recordings' capture canvases got CPU or GPU storage
 same in `browser`, `adapter` and each row's `captureStorage`, read from the
 contexts the canvases got (`runContext.mjs`).
 
+## Software adapters
+
+On a fallback WebGPU adapter, such as SwiftShader on a hosted Linux runner,
+the gate judges only that every recording was made
+([decision #112](../../docs/decisions/project.md#112)). It still
+measures each handoff and prints a `recorded` line with its differing
+pixels, but no pixel or run-on result fails the run, and it saves no frames.
+A recording that does not record still fails: a page that never loads, a
+press that makes no hold change, a hold change that does not settle, or a
+recording refused on every attempt. The last summary line says which verdict
+the run gave, and `report.json` keeps it in `verdict`. A run with a
+deliberate fault needs a hardware adapter. Each verdict keeps its own
+baseline, so a software run never replaces pixel results.
+
+A press's hold changes and their quiet must come within 300 page frames
+(`cases.mjs`). The budget counts frames because a software renderer's
+frames take up to 1.6 s each. The lab scenes get the checks' lamp deadline
+(`lampDeadline.mjs`), since a software renderer misses the Light and
+Postcard pages' 4 s deadline.
+
 ## Cases
 
 The fixture page (`handoffFixture.tsx`, served by `fixturePlugin.mjs`) holds

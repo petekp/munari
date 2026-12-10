@@ -4,6 +4,7 @@
 // hands the Surface to the scene and back, so it makes exactly two hold
 // changes. run.mjs records them and judges both handoffs.
 
+import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
 import { fixtureHandoff, motionHandoff } from './fixtureHandoffs.mjs'
 
 const settleFrames = (page, count) => page.evaluate((frames) => new Promise((resolve) => {
@@ -150,18 +151,27 @@ export function fixtureCases() {
 // `media` emulates CSS media features from before the page loads.
 
 const QUIET_FRAMES = 150
+// A press's hold changes and their quiet must come within this many page
+// frames. A budget in frames, like the quiet it waits for: on the hosted
+// runner's software renderer a frame took up to 1.6 s, and 150 quiet frames
+// outlasted a 60 s wait in controls, logo-still and gallery (run 48561874248,
+// 2026-12-10). Every press there settled within 171 frames (run 48640347433).
+// At 1.6 s a frame, 300 frames stay under recorders.mjs PROTOCOL_TIMEOUT_MS.
+const HOLD_WAIT_FRAMES = 300
 // Enough for the hover to paint and a capture of it to land.
 const HOVER_FRAMES = 10
 
 const holdChanges = (page) => page.evaluate(() => window.__handoffHoldMarker.changes.length)
 
-function waitQuiet(page, before, timeout) {
-  return page.evaluate((before, quiet, timeout) => new Promise((resolve, reject) => {
+function waitQuiet(page, before) {
+  return page.evaluate((before, quiet, budget) => new Promise((resolve, reject) => {
     const marker = window.__handoffHoldMarker
     const started = Date.now()
     let seen = marker.changes.length
     let still = 0
+    let frames = 0
     const step = () => {
+      frames++
       const count = marker.changes.length
       if (count === seen) still++
       else {
@@ -169,11 +179,11 @@ function waitQuiet(page, before, timeout) {
         still = 0
       }
       if (count > before && still >= quiet) return resolve(count)
-      if (Date.now() - started > timeout) return reject(new Error(`No hold change settled within ${timeout} ms (${count - before} so far)`))
+      if (frames >= budget) return reject(new Error(`No hold change settled within ${budget} page frames (${count - before} so far, ${Date.now() - started} ms)`))
       requestAnimationFrame(step)
     }
     requestAnimationFrame(step)
-  }), before, QUIET_FRAMES, timeout)
+  }), before, QUIET_FRAMES, HOLD_WAIT_FRAMES)
 }
 
 async function findControl(page, selector, text) {
@@ -208,20 +218,20 @@ async function press(page, selector, text) {
   await element.dispose()
 }
 
-const pressing = (selector, text) => async (page, timeout) => {
+const pressing = (selector, text) => async (page) => {
   const before = await holdChanges(page)
   await press(page, selector, text)
-  await waitQuiet(page, before, timeout)
+  await waitQuiet(page, before)
 }
 
 // A click that leaves focus where it is, so a field keeps its focus and
 // selection while its Surface crosses.
-const clicking = (selector, text) => async (page, timeout) => {
+const clicking = (selector, text) => async (page) => {
   const before = await holdChanges(page)
   const element = await findControl(page, selector, text)
   await element.evaluate((node) => node.click())
   await element.dispose()
-  await waitQuiet(page, before, timeout)
+  await waitQuiet(page, before)
 }
 
 // A slider hands off when its value crosses a threshold, not on one press: the
@@ -238,14 +248,14 @@ async function focusInView(page, selector) {
   await settleFrames(page, HOVER_FRAMES)
 }
 
-const sliding = (selector, key) => async (page, timeout) => {
+const sliding = (selector, key) => async (page) => {
   const before = await holdChanges(page)
   await page.focus(selector)
   for (let step = 0; step < SLIDER_MAX_STEPS && (await holdChanges(page)) === before; step++) {
     await page.keyboard.press(key)
     await settleFrames(page, SLIDER_STEP_FRAMES)
   }
-  await waitQuiet(page, before, timeout)
+  await waitQuiet(page, before)
 }
 
 const toggle = (name, selector, toScene, toPage, more = {}) => ({
@@ -317,7 +327,7 @@ export function sceneCases() {
     entry: spec.entry,
     url(base, engine) {
       const url = new URL('/', base)
-      url.search = new URLSearchParams({ scene: spec.scene, ...spec.query }).toString()
+      url.search = new URLSearchParams({ scene: spec.scene, ...spec.query, lampDeadlineMs: String(LAMP_DEADLINE_MS) }).toString()
       if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
       url.search += '&bare'
       return url.href

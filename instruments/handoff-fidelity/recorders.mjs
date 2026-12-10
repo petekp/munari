@@ -22,6 +22,11 @@ import { pageClockNow } from './holdMarker.ts'
 const FRAME_MS = 1000 / 60
 // Screencast image timestamps ran 80+ ms ahead of their page frames (2026-12-01).
 const END_SLACK_MS = 400
+// A page call lasts as long as the frame budgets in cases.mjs, so Puppeteer's
+// 180 s default must not end it first. On the hosted runner, postcard and
+// controls at DPR 2 drew 1.2 to 1.6 s frames while the scene held them, and
+// their 150 quiet frames outlasted 180 s (run 48640347433, 2026-12-10).
+const PROTOCOL_TIMEOUT_MS = 600_000
 
 export function platformRecorder() {
   return process.platform === 'linux' ? beginFrameRecorder : screencastRecorder
@@ -30,7 +35,7 @@ export function platformRecorder() {
 const screencastRecorder = {
   name: 'screencast',
   launch(args) {
-    return puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null, args })
+    return puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null, protocolTimeout: PROTOCOL_TIMEOUT_MS, args })
   },
   async openPage(browser) {
     const page = await browser.newPage()
@@ -76,6 +81,7 @@ const beginFrameRecorder = {
       executablePath,
       headless: 'shell',
       defaultViewport: null,
+      protocolTimeout: PROTOCOL_TIMEOUT_MS,
       args: [...args, '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw'],
     })
   },
