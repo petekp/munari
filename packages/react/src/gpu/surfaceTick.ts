@@ -313,7 +313,11 @@ function recordPassEvidence<T>(tick: SurfaceTick<T>, tex: GpuSurfaceTexture, rec
  * releases the page exactly as the Surface's own draw would.
  */
 export function recordSampledDraw<T>(surface: SurfaceRuntime<T>, acquiredEpoch: number, tex: GpuSurfaceTexture, receipt: GpuPassReceipt): void {
-  if (showsCurrentCapture(surface, acquiredEpoch, tex)) recordPresentation(surface, receipt)
+  if (!showsCurrentCapture(surface, acquiredEpoch, tex)) return
+  if (receipt.colorWritten && receipt.triangles > 0 && crossingDraws(surface.crossing.phase).gl) {
+    surface.gpu.shownReadAt = tex.uploadedReadAt()
+  }
+  recordPresentation(surface, receipt)
 }
 
 function recordPresentation<T>(surface: SurfaceRuntime<T>, receipt: GpuPassReceipt): void {

@@ -16,6 +16,16 @@ function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapse
   return frame.items
 }
 
+interface FakeAnimation {
+  playState: AnimationPlayState
+  currentTime: number | null
+  readonly timeline: { currentTime: number }
+  readonly playbackRate: number
+  readonly animationName: string
+  pause(): void
+  play(): void
+}
+
 describe('/gpu Surface texture handle', () => {
   const roots: Root[] = []
   let capture: ReturnType<typeof makeCrossingTestCapture>['capture']
@@ -77,6 +87,80 @@ describe('/gpu Surface texture handle', () => {
     } finally {
       host.renderer = null
       internal.setEngine(null)
+    }
+  })
+
+  it('lands live content of a Surface drawn nowhere in the scene at the pose of the capture its sampling draw showed', () => {
+    const timeline = { currentTime: 1000 }
+    const slide: FakeAnimation = {
+      playState: 'running', currentTime: 300, timeline, playbackRate: 1, animationName: 'slide',
+      pause() { this.playState = 'paused' }, play() { this.playState = 'running' },
+    }
+    const animations = Object.getOwnPropertyDescriptor(Element.prototype, 'getAnimations')
+    const documentTimeline = Object.getOwnPropertyDescriptor(document, 'timeline')
+    Object.defineProperty(Element.prototype, 'getAnimations', {
+      configurable: true,
+      value(this: Element, options?: { subtree?: boolean }) {
+        const elements = options?.subtree ? [this, ...this.querySelectorAll('*')] : [this]
+        return elements.some(element => element.id === 'moving-bar') ? [slide] : []
+      },
+    })
+    Object.defineProperty(document, 'timeline', { configurable: true, value: timeline })
+    const canvasId = 'sampled-live-surface'
+    const host = getOrCreateGpuHost(canvasId)
+    const internal = hostInternals.get(host)
+    if (!internal) throw new Error('Missing test canvas')
+    const { renderer, samplingDraws } = stubRenderer()
+    host.renderer = renderer
+    internal.setEngine(makeCrossingTestEngine({
+      onUpload() {}, uploaded: () => true, uploadedGen: () => 1, uploadedRead: () => 1, uploadedReadAt: () => 900,
+    }))
+    capture.painted = true
+    capture.paintCount = 1
+    const texture = createRef<SurfaceTexture>()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    const render = (inScene: boolean) => flushSync(() => {
+      root.render(createElement(
+        Surface,
+        { canvasId, size: [200, 120], drawInScene: false, refresh: 'live', inScene, textureRef: texture },
+        createElement('div', null, createElement('span', { id: 'moving-bar' })),
+      ))
+    })
+    try {
+      render(true)
+      const surface = [...internal.surfaces.values()][0]
+      const slot = container.querySelector<HTMLElement>('[data-gpu-page-slot]')
+      if (!surface || !slot) throw new Error('Missing registered Surface or its page slot')
+      const sample = () => {
+        texture.current?.getView(renderer)
+        for (const complete of samplingDraws.splice(0)) complete({ colorWritten: true, triangles: 2 })
+      }
+      let t = 16
+      for (; t <= 560; t += 16) drawItemsAt(surface, host.viewport, t)
+      sample()
+      drawItemsAt(surface, host.viewport, t)
+      t += 16
+      sample()
+      expect(slot.style.visibility).toBe('hidden')
+      slide.playState = 'running'
+      slide.currentTime = 300
+      render(false)
+      for (let end = t + 1000; t <= end && slot.style.visibility === 'hidden'; t += 16) {
+        drawItemsAt(surface, host.viewport, t)
+        sample()
+      }
+      expect(slot.style.visibility).toBe('')
+      expect(slide.currentTime).toBe(200)
+    } finally {
+      host.renderer = null
+      internal.setEngine(null)
+      if (animations) Object.defineProperty(Element.prototype, 'getAnimations', animations)
+      else Reflect.deleteProperty(Element.prototype, 'getAnimations')
+      if (documentTimeline) Object.defineProperty(document, 'timeline', documentTimeline)
+      else Reflect.deleteProperty(document, 'timeline')
     }
   })
 
