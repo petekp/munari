@@ -37,20 +37,11 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
-import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { BOX, openPadPage, PAD_PAGE, REGION } from './padPage.mjs'
 
-const here = import.meta.dirname
-const labRoot = path.resolve(here, '../../apps/lab')
 const strict = process.env.STRICT_CAPABILITY === '1'
 const only = new RegExp(process.env.GPT_ONLY ?? '.')
 const dumpDir = process.env.GPT_DUMP
-// The card's region on the page in CSS px, and its border box inside it
-// (fixture.tsx).
-const REGION = { x: 0, y: 0, width: 540, height: 440 }
-const BOX = { left: 120, top: 120, right: 420, bottom: 320 }
 // The outline reaches 5 px outside the box (2 px wide at offset 3); the hover
 // shadow's pad reaches 64 px.
 const SHADOW_FROM = 8
@@ -62,32 +53,9 @@ const CHANGE_AT_MS = 300
 const RECORD_MS = 2000
 const SETTLE_MS = 1500
 
-const fixtureHtml = `<!doctype html><link rel="icon" href="data:,"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'fixture.tsx')}"></script>`
-const fixturePlugin = {
-  name: 'gpu-pad-transitions-fixture',
-  configureServer(srv) {
-    srv.middlewares.use('/__gpu-pad.html', async (req, res, next) => {
-      try {
-        res.setHeader('Content-Type', 'text/html')
-        res.end(await srv.transformIndexHtml(req.originalUrl, fixtureHtml))
-      } catch (err) {
-        next(err)
-      }
-    })
-  },
-}
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const server = await createServer({ configFile: path.join(labRoot, 'vite.config.ts'), root: labRoot, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [fixturePlugin] })
-await server.listen()
-const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-const browser = await puppeteer.launch({
-  executablePath: requireChrome(),
-  headless: true,
-  defaultViewport: null,
-  args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--force-device-scale-factor=1', '--window-size=800,700'],
-})
+const { server, origin, browser } = await openPadPage('gpu-pad-transitions-fixture', 1)
 
 /** Screencast frames for RECORD_MS, with compositor time; `change` runs CHANGE_AT_MS in and returns the page's Date.now(). */
 async function record(page, change) {
@@ -153,7 +121,7 @@ async function runCase(helper, name, engine) {
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`))
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`) })
   try {
-    await page.goto(`${origin}/__gpu-pad.html?${spec.query}&engine=${engine}`, { waitUntil: 'load' })
+    await page.goto(`${origin}${PAD_PAGE}?${spec.query}&engine=${engine}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.gpuPad?.renderer !== null, { timeout: 30_000 })
     if (strict && engine === 'native') assert.ok(await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype), 'STRICT_CAPABILITY=1 requires drawElementImage')
     await sleep(SETTLE_MS)
@@ -188,7 +156,7 @@ const failures = []
 let ran = 0
 try {
   const warm = await browser.newPage()
-  await warm.goto(`${origin}/__gpu-pad.html`, { waitUntil: 'load' })
+  await warm.goto(`${origin}${PAD_PAGE}`, { waitUntil: 'load' })
   await sleep(3000)
   await warm.close()
   const helper = await browser.newPage()

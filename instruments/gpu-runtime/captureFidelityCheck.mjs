@@ -23,28 +23,13 @@
 // scale 2 was compared pixel for pixel with --force-device-scale-factor=2.
 
 import assert from 'node:assert/strict'
-import path from 'node:path'
+import { fixturePagePlugin } from './helpers.mjs'
 
-const here = import.meta.dirname
-const fixtureHtml = (file) => `<!doctype html><link rel="icon" href="data:,"><body style="margin:0;background:#fff"><div id="root"></div><script type="module" src="/@fs/${path.join(here, file)}"></script></body>`
 // Each page holds the same form; the root page holds it in the root binding.
-const FIXTURES = { '/__capture-fidelity.html': 'captureFidelityFixture.tsx', '/__capture-fidelity-root.html': 'captureFidelityRootFixture.tsx' }
-
-/** Serves the fixture page from the lab's Vite server. */
-export const captureFidelityFixturePlugin = {
-  name: 'gpu-runtime-capture-fidelity',
-  configureServer(srv) {
-    for (const [route, file] of Object.entries(FIXTURES)) srv.middlewares.use(route, async (req, res, next) => {
-      try {
-        const html = await srv.transformIndexHtml(req.originalUrl || route, fixtureHtml(file))
-        res.setHeader('Content-Type', 'text/html')
-        res.end(html)
-      } catch (err) {
-        next(err)
-      }
-    })
-  },
-}
+export const captureFidelityFixturePlugin = fixturePagePlugin('gpu-runtime-capture-fidelity', {
+  '/__capture-fidelity.html': 'captureFidelityFixture.tsx',
+  '/__capture-fidelity-root.html': 'captureFidelityRootFixture.tsx',
+})
 
 // A note line height that leaves the form a fractional height in device
 // pixels: 111.5 px at scale 1 and 111.75 px (223.5 device rows) at scale 2.

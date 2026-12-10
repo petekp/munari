@@ -1,0 +1,48 @@
+// GPU pad page — the fixture card's region and border box, and the lab server
+// and headless browser that show it, shared by probe:gpu-pad and
+// probe:gpu-pad-transitions.
+//
+// Ownership: `fixture.tsx` lays out the card; each run owns its cases.
+
+import path from 'node:path'
+import puppeteer from 'puppeteer-core'
+import { createServer } from 'vite'
+import { requireChrome } from '../findChrome.mjs'
+import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+
+const here = import.meta.dirname
+const labRoot = path.resolve(here, '../../apps/lab')
+
+// The card's region on the page in CSS px, and its border box inside it.
+export const REGION = { x: 0, y: 0, width: 540, height: 440 }
+export const BOX = { left: 120, top: 120, right: 420, bottom: 320 }
+export const PAD_PAGE = '/__gpu-pad.html'
+
+const fixtureHtml = `<!doctype html><link rel="icon" href="data:,"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'fixture.tsx')}"></script>`
+
+/** Starts the lab server with the fixture page at PAD_PAGE and a WebGPU browser at device scale `dpr`. */
+export async function openPadPage(name, dpr) {
+  const fixturePlugin = {
+    name,
+    configureServer(srv) {
+      srv.middlewares.use(PAD_PAGE, async (req, res, next) => {
+        try {
+          res.setHeader('Content-Type', 'text/html')
+          res.end(await srv.transformIndexHtml(req.originalUrl, fixtureHtml))
+        } catch (err) {
+          next(err)
+        }
+      })
+    },
+  }
+  const server = await createServer({ configFile: path.join(labRoot, 'vite.config.ts'), root: labRoot, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [fixturePlugin] })
+  await server.listen()
+  const origin = `http://127.0.0.1:${server.httpServer.address().port}`
+  const browser = await puppeteer.launch({
+    executablePath: requireChrome(),
+    headless: true,
+    defaultViewport: null,
+    args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${dpr}`, '--window-size=800,700'],
+  })
+  return { server, origin, browser }
+}

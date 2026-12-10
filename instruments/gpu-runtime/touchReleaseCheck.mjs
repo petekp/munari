@@ -10,26 +10,9 @@
 // `touchReleaseFixture.tsx` holds the page; `run.mjs` owns the browser.
 
 import assert from 'node:assert/strict'
-import path from 'node:path'
+import { fixturePagePlugin } from './helpers.mjs'
 
-const here = import.meta.dirname
-const TOUCH_RELEASE_HTML = `<!doctype html><link rel="icon" href="data:,"><body style="margin:0;background:#fff"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'touchReleaseFixture.tsx')}"></script></body>`
-
-/** Serves the fixture page from the lab's Vite server. */
-export const touchReleaseFixturePlugin = {
-  name: 'gpu-runtime-touch-release',
-  configureServer(srv) {
-    srv.middlewares.use('/__touch-release.html', async (req, res, next) => {
-      try {
-        const html = await srv.transformIndexHtml(req.originalUrl || '/__touch-release.html', TOUCH_RELEASE_HTML)
-        res.setHeader('Content-Type', 'text/html')
-        res.end(html)
-      } catch (err) {
-        next(err)
-      }
-    })
-  },
-}
+export const touchReleaseFixturePlugin = fixturePagePlugin('gpu-runtime-touch-release', { '/__touch-release.html': 'touchReleaseFixture.tsx' })
 
 const settle = (page, frames) => page.evaluate((count) => new Promise((resolve) => {
   let left = count

@@ -3,6 +3,7 @@
 // Ownership: `instruments/gpu-runtime/` Linux SwiftShader + hardware WebGPU checks.
 
 import assert from 'node:assert/strict'
+import path from 'node:path'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -38,15 +39,15 @@ async function toggleFlight(page, presentation) {
   await page.waitForFunction((next) => window.__gpuStudio?.presentation() === next, { timeout: 10_000 }, presentation)
 }
 
+export function scenePointerEvents(page) {
+  return page.evaluate((selector) => document.querySelector(selector)?.style.pointerEvents ?? '', SCENE_CANVAS)
+}
+
 /**
  * A backward selection inside the flight card keeps both ends across a land
  * and a lift. A move collapses the selection unless `moveRetained` holds it.
  * Starts and ends with the card in the scene.
  */
-export function scenePointerEvents(page) {
-  return page.evaluate((selector) => document.querySelector(selector)?.style.pointerEvents ?? '', SCENE_CANVAS)
-}
-
 export async function checkFlightSelectionRetained(page) {
   await selectFlightHeaderBackward(page)
   await toggleFlight(page, 'page')
@@ -85,4 +86,23 @@ export async function waitForStudioIdle(page) {
     }
   }
   assert.ok(settled, `gpu-studio did not settle within 2500ms (renders ${last0} -> ${last1})`)
+}
+
+/** Serves each route's fixture module, beside this file, as a page from the lab's Vite server. */
+export function fixturePagePlugin(name, routes, background = '#fff') {
+  const html = (file) => `<!doctype html><link rel="icon" href="data:,"><body style="margin:0;background:${background}"><div id="root"></div><script type="module" src="/@fs/${path.join(import.meta.dirname, file)}"></script></body>`
+  return {
+    name,
+    configureServer(srv) {
+      for (const [route, file] of Object.entries(routes)) srv.middlewares.use(route, async (req, res, next) => {
+        try {
+          const page = await srv.transformIndexHtml(req.originalUrl || route, html(file))
+          res.setHeader('Content-Type', 'text/html')
+          res.end(page)
+        } catch (err) {
+          next(err)
+        }
+      })
+    },
+  }
 }

@@ -22,15 +22,11 @@ import { fileURLToPath } from 'node:url'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { requireChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.join(here, '..', '..', 'apps', 'lab')
-const chromePath = findChrome()
-if (!chromePath) {
-  console.error('lens-mesh-cost: no Chrome executable found (set CHROME_PATH)')
-  process.exit(1)
-}
+const chromePath = requireChrome()
 
 const ROUNDS = Number(process.env.ROUNDS ?? 3)
 const FRAMES = 240

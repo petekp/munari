@@ -10,26 +10,9 @@
 // lab server and scores it. `run.mjs` owns the browser.
 
 import assert from 'node:assert/strict'
-import path from 'node:path'
+import { fixturePagePlugin } from './helpers.mjs'
 
-const here = import.meta.dirname
-const CANVAS_UNMOUNT_HTML = `<!doctype html><link rel="icon" href="data:,"><body style="margin:0;background:#fff"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'canvasUnmountFixture.tsx')}"></script></body>`
-
-/** Serves the fixture page from the lab's Vite server. */
-export const canvasUnmountFixturePlugin = {
-  name: 'gpu-runtime-canvas-unmount',
-  configureServer(srv) {
-    srv.middlewares.use('/__canvas-unmount.html', async (req, res, next) => {
-      try {
-        const html = await srv.transformIndexHtml(req.originalUrl || '/__canvas-unmount.html', CANVAS_UNMOUNT_HTML)
-        res.setHeader('Content-Type', 'text/html')
-        res.end(html)
-      } catch (err) {
-        next(err)
-      }
-    })
-  },
-}
+export const canvasUnmountFixturePlugin = fixturePagePlugin('gpu-runtime-canvas-unmount', { '/__canvas-unmount.html': 'canvasUnmountFixture.tsx' })
 
 const CANVAS_UNMOUNT_FRAMES = 30
 

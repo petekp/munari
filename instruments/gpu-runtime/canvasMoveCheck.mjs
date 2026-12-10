@@ -15,26 +15,9 @@
 // `canvasMoveFixture.tsx` holds the page; `run.mjs` owns the browser.
 
 import assert from 'node:assert/strict'
-import path from 'node:path'
+import { fixturePagePlugin } from './helpers.mjs'
 
-const here = import.meta.dirname
-const PAGE = `<!doctype html><link rel="icon" href="data:,"><body style="margin:0;background:#0b0d10"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'canvasMoveFixture.tsx')}"></script></body>`
-
-/** Serves the fixture page from the lab's Vite server. */
-export const canvasMoveFixturePlugin = {
-  name: 'gpu-runtime-canvas-move',
-  configureServer(srv) {
-    srv.middlewares.use('/__canvas-move.html', async (req, res, next) => {
-      try {
-        const html = await srv.transformIndexHtml(req.originalUrl || '/__canvas-move.html', PAGE)
-        res.setHeader('Content-Type', 'text/html')
-        res.end(html)
-      } catch (err) {
-        next(err)
-      }
-    })
-  },
-}
+export const canvasMoveFixturePlugin = fixturePagePlugin('gpu-runtime-canvas-move', { '/__canvas-move.html': 'canvasMoveFixture.tsx' }, '#0b0d10')
 
 const settle = (page, frames) => page.evaluate((count) => new Promise((resolve) => {
   let left = count

@@ -60,13 +60,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
-import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { BOX, openPadPage, PAD_PAGE, REGION } from './padPage.mjs'
 
-const here = import.meta.dirname
-const labRoot = path.resolve(here, '../../apps/lab')
 const PAIRS = Number(process.env.GP_PAIRS ?? '4')
 const DPR = Number(process.env.GP_DPR ?? '2')
 const BEND = Number(process.env.GP_BEND ?? '0.01')
@@ -74,9 +69,6 @@ const SHAPE = Number(process.env.GP_SHAPE ?? '24')
 const LIFT = Number(process.env.GP_LIFT ?? '60')
 const OUT_DIR = process.env.GP_OUT_DIR
 const strict = process.env.STRICT_CAPABILITY === '1'
-// The card's region on the page in CSS px, and its border box inside it.
-const REGION = { x: 0, y: 0, width: 540, height: 440 }
-const BOX = { left: 120, top: 120, right: 420, bottom: 320 }
 // The ink card's outset is 48 CSS px (1.5 × 24 blur + 12 offset), and a 60 px
 // lift magnifies the box by about 6 % around its centre: under 10 px a side.
 const FAR_PX = 72
@@ -92,21 +84,6 @@ const SETTLE_MS = 1500
 const REDRAWS = 120
 const WARM_REDRAWS = 8
 
-const fixtureHtml = `<!doctype html><link rel="icon" href="data:,"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'fixture.tsx')}"></script>`
-const fixturePlugin = {
-  name: 'gpu-pad-fixture',
-  configureServer(srv) {
-    srv.middlewares.use('/__gpu-pad.html', async (req, res, next) => {
-      try {
-        res.setHeader('Content-Type', 'text/html')
-        res.end(await srv.transformIndexHtml(req.originalUrl, fixtureHtml))
-      } catch (err) {
-        next(err)
-      }
-    })
-  },
-}
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const median = (values) => {
   const sorted = [...values].sort((a, b) => a - b)
@@ -115,15 +92,7 @@ const median = (values) => {
 }
 const round = (value) => Math.round(value * 1000) / 1000
 
-const server = await createServer({ configFile: path.join(labRoot, 'vite.config.ts'), root: labRoot, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [fixturePlugin] })
-await server.listen()
-const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-const browser = await puppeteer.launch({
-  executablePath: requireChrome(),
-  headless: true,
-  defaultViewport: null,
-  args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${DPR}`, '--window-size=800,700'],
-})
+const { server, origin, browser } = await openPadPage('gpu-pad-fixture', DPR)
 
 /** Device pixels of the region that differ by more than the tolerance, inside the box and outside it, with the largest difference in each. */
 function differing(page, before, after, { margin = 0 } = {}) {
@@ -188,7 +157,7 @@ async function block(arm, keepImages) {
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`))
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`) })
   try {
-    await page.goto(`${origin}/__gpu-pad.html?ink=${ARMS[arm]}`, { waitUntil: 'load' })
+    await page.goto(`${origin}${PAD_PAGE}?ink=${ARMS[arm]}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.gpuPad?.renderer !== null, { timeout: 30_000 })
     const capability = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
     if (!capability && strict) throw new Error('STRICT_CAPABILITY=1 requires drawElementImage')
@@ -230,7 +199,7 @@ try {
   // Vite optimizes the fixture's dependencies on the first load and then
   // reloads the page, which would mount the fixture twice in a measured block.
   const warm = await browser.newPage()
-  await warm.goto(`${origin}/__gpu-pad.html`, { waitUntil: 'load' })
+  await warm.goto(`${origin}${PAD_PAGE}`, { waitUntil: 'load' })
   await sleep(3000)
   await warm.close()
   const pairs = []
