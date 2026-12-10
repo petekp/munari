@@ -29,13 +29,13 @@ import { mat4FromPositionEulerScale, mat4Identity, type Mat4 } from './math'
 import type { ShadowLight } from './webgpu'
 import {
   createPlaneGeometry,
-  FRAME_UNIFORM_BYTES,
   type GpuDrawItem,
   type GpuGeometry,
   type GpuMaterial,
   type GpuRenderer,
 } from './webgpu'
 import type { SurfacePose } from './surfaceDom'
+import { frameBindGroups } from './gpuGeometry'
 
 export interface SurfaceShadowOptions {
   readonly opacity?: number
@@ -360,10 +360,6 @@ export function createGpuSurfaceShadow(
       },
     )
 
-  let lastView: GPUTextureView | null = null
-  let lastSampler: GPUSampler | null = null
-  let lastFrameBuffer: GPUBuffer | null = null
-  let cachedBg: GPUBindGroup | null = null
 
   const shadowMat: GpuMaterial = {
     ready,
@@ -372,24 +368,7 @@ export function createGpuSurfaceShadow(
     needsBackdrop: false,
     writeCustomUniforms() {},
     updateFrameUniforms() {},
-    ensureBindGroup(view, sampler) {
-      const frameBuffer = renderer.frameUniformBuffer
-      const bindingsChanged = view !== lastView || sampler !== lastSampler || frameBuffer !== lastFrameBuffer
-      if (!cachedBg || bindingsChanged) {
-        lastView = view
-        lastSampler = sampler
-        lastFrameBuffer = frameBuffer
-        cachedBg = renderer.device.createBindGroup({
-          layout: renderer.surfaceBindGroupLayout,
-          entries: [
-            { binding: 0, resource: { buffer: frameBuffer, size: FRAME_UNIFORM_BYTES } },
-            { binding: 1, resource: sampler },
-            { binding: 2, resource: view },
-          ],
-        })
-      }
-      return cachedBg
-    },
+    ensureBindGroup: frameBindGroups(renderer),
     extraBindGroups: () => customBgs,
     pipelineFor: (colorWrite) => (colorWrite ? colorPipe : null),
     dispose() {
@@ -399,7 +378,6 @@ export function createGpuSurfaceShadow(
       silhouetteHandle = null
       geo.dispose()
       uniformBuf.destroy()
-      cachedBg = null
     },
   }
 

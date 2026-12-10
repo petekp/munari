@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { asGpu, stubRenderer } from './gpuTestDoubles'
-import type { GpuMaterial, GpuMaterialFactory } from './gpuGeometry'
+import type { GpuMaterial, GpuMaterialFactory } from './gpuDrawTypes'
 import { createSurfaceGpuState } from './surfaceResources'
 import { isManifestMaterial } from './surfaceDom'
 import { retainSurfaceView, selectSurfaceMaterial, type SurfaceMaterialSlot } from './surfaceMaterialSlot'

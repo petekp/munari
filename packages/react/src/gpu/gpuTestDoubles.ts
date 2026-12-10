@@ -1,4 +1,5 @@
-import type { CachedPipelines, GpuMaterial, GpuPassReceipt, GpuRenderer } from './gpuGeometry'
+import type { CachedPipelines, GpuRenderer } from './gpuGeometry'
+import type { GpuMaterial, GpuPassReceipt } from './gpuDrawTypes'
 import type { MaterialManifest } from './manifest'
 
 export function asGpu<T>(partial: Partial<T>): T {

@@ -26,14 +26,12 @@
 
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
-  FRAME_UNIFORM_BYTES,
   GPU_BUFFER_USAGE,
   GPU_SHADER_STAGE,
-  type GpuDrawItem,
-  type GpuMaterial,
+  frameBindGroups,
   type GpuRenderer,
-  type SurfaceVertexStage,
 } from './gpuGeometry'
+import type { GpuDrawItem, GpuMaterial, SurfaceVertexStage } from './gpuDrawTypes'
 import type { ShadowApartTerms } from './surfaceShadowApart'
 
 const PAD_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
@@ -166,22 +164,7 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
     return built.get(stage.key)
   }
 
-  let frameGroup: GPUBindGroup | null = null
-  let frameKey: readonly [GPUTextureView, GPUSampler, GPUBuffer] | null = null
-  const bindFrame = (view: GPUTextureView, sampler: GPUSampler) => {
-    const buffer = renderer.frameUniformBuffer
-    if (frameGroup && frameKey?.[0] === view && frameKey[1] === sampler && frameKey[2] === buffer) return frameGroup
-    frameKey = [view, sampler, buffer]
-    frameGroup = device.createBindGroup({
-      layout: renderer.surfaceBindGroupLayout,
-      entries: [
-        { binding: 0, resource: { buffer, offset: 0, size: FRAME_UNIFORM_BYTES } },
-        { binding: 1, resource: sampler },
-        { binding: 2, resource: view },
-      ],
-    })
-    return frameGroup
-  }
+  const bindFrame = frameBindGroups(renderer)
   let drawn: { card: GpuMaterial; pipes: PadPipelines; group: GPUBindGroup; material: GpuMaterial } | null = null
 
   const bind = (views: readonly [GPUTextureView, GPUTextureView, GPUSampler]) => {
@@ -241,7 +224,6 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
       disposed = true
       termsBuffer.destroy()
       group = null
-      frameGroup = null
       drawn = null
     },
   }

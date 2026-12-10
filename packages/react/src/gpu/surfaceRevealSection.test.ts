@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { asGpu } from './gpuTestDoubles'
-import type { GpuDrawItem } from './gpuGeometry'
+import type { GpuDrawItem } from './gpuDrawTypes'
 import { getOrCreateGpuHost, hostInternals } from './host'
 import type { FrameDrawItems } from './webgpuDraws'
 import { createRevealSection, type RevealSectionHandle } from './surfaceRevealSection'

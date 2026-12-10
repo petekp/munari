@@ -19,11 +19,10 @@ import {
   GPU_SHADER_STAGE,
   GPU_TEXTURE_USAGE,
   type CachedPipelines,
-  type GpuDrawItem,
-  type GpuPassReceipt,
   type GpuFrameContext,
   type GpuRenderer,
 } from './gpuGeometry'
+import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
 
 export {
   DEFAULT_UNLIT_SURFACE_WGSL,
@@ -33,17 +32,14 @@ export {
   resolveFrameContext,
   resolveShadowLight,
   type CachedPipelines,
-  type GpuDrawItem,
   type GpuFrameContext,
-  type GpuMaterial,
-  type GpuMaterialFactory,
-  type GpuPassReceipt,
   type GpuRenderer,
   type GpuSurfaceTexture,
   type ShadowLight,
   type StaticTexturePayload,
   type StaticTextureResource,
 } from './gpuGeometry'
+export type { GpuDrawItem, GpuMaterial, GpuMaterialFactory, GpuPassReceipt } from './gpuDrawTypes'
 export { createPlaneGeometry, deformGpuGeometry, type DeformedPoint, type GpuGeometry } from './surfacePlane'
 
 const MIPMAP_PASS_WGSL = /* wgsl */ `

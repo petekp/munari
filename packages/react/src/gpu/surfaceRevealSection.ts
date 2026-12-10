@@ -16,7 +16,7 @@
 // calls `admit` (webgpuDraws.ts) and, after submitting, `open` (webgpu.ts).
 
 import { hostInternals, type GpuHost } from './host'
-import type { GpuDrawItem } from './gpuGeometry'
+import type { GpuDrawItem } from './gpuDrawTypes'
 import type { RevealMember, RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
 

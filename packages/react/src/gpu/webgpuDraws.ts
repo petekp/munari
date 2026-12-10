@@ -11,7 +11,7 @@
 import type { RevealSection } from './surfaceRevealContext'
 import { withholdLandings, type LandingDraw } from './surfaceLanding'
 import { submittedDepth } from './surfacePipelineDepth'
-import type { GpuDrawItem, GpuPassReceipt } from './gpuGeometry'
+import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
 
 export function drawBindings(item: GpuDrawItem) {
   if (!item.view || item.geometry.indexCount < 3) return null

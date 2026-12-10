@@ -13,7 +13,8 @@
 //
 // Ownership: `@petepetrash/munari/gpu`. `dynamicTextures.ts` is its only runtime consumer.
 
-import { GPU_TEXTURE_USAGE, type GpuMaterial, type GpuRenderer } from './gpuGeometry'
+import { GPU_TEXTURE_USAGE, type GpuRenderer } from './gpuGeometry'
+import type { GpuMaterial } from './gpuDrawTypes'
 import {
   createManifestDriver,
   getManifestDriverMeta,

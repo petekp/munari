@@ -44,14 +44,13 @@ import { retainGpuMaterial } from './materialLifetime'
 import { buildGroup1Entries, importExternalVideoTexture } from './slotBinding'
 import type { VideoDrawCoordinator } from './videoDrawCoordinator'
 import {
-  FRAME_UNIFORM_BYTES,
   GPU_TEXTURE_USAGE,
   createGpuSurfaceTexture,
-  type GpuMaterial,
-  type GpuMaterialFactory,
+  frameBindGroups,
   type GpuRenderer,
   type GpuSurfaceTexture,
 } from './gpuGeometry'
+import type { GpuMaterial, GpuMaterialFactory } from './gpuDrawTypes'
 import {
   withManifestUniforms,
   type ManifestUniformBuffer,
@@ -133,10 +132,7 @@ export function createDynamicManifestDriver<TValues>(
       let warmPipe: GPURenderPipeline | null = null
       let built = false
       let disposed = false
-      let cachedView: GPUTextureView | null = null
-      let cachedSampler: GPUSampler | null = null
-      let cachedFrameBuffer: GPUBuffer | null = null
-      let cachedBindGroup: GPUBindGroup | null = null
+      const frameGroup = frameBindGroups(renderer)
       let cachedGroup1: GPUBindGroup | null = null
       const lastViews: (GPUTextureView | null)[] = slots.map(() => null)
       const videoModule = hasVideoSlots ? loadVideoDrawModule() : null
@@ -237,23 +233,7 @@ export function createDynamicManifestDriver<TValues>(
           if (videoCoordinator?.activeState()?.mode === 'fallback') {
             return fallbackMat?.ensureBindGroup(view, sampler) ?? null
           }
-          if (!colorPipe) return null
-          const frameBuf = renderer.frameUniformBuffer
-          if (cachedBindGroup && cachedView === view && cachedSampler === sampler && cachedFrameBuffer === frameBuf) {
-            return cachedBindGroup
-          }
-          cachedView = view
-          cachedSampler = sampler
-          cachedFrameBuffer = frameBuf
-          cachedBindGroup = device.createBindGroup({
-            layout: renderer.surfaceBindGroupLayout,
-            entries: [
-              { binding: 0, resource: { buffer: frameBuf, offset: 0, size: FRAME_UNIFORM_BYTES } },
-              { binding: 1, resource: sampler },
-              { binding: 2, resource: view },
-            ],
-          })
-          return cachedBindGroup
+          return colorPipe ? frameGroup(view, sampler) : null
         },
         extraBindGroups: () => (slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.consumeExtraBindGroups() ?? [])),
         vertexStage: () => (hasVideoSlots || disposed ? null : recordedVertexStage(renderer, cacheKey)),
@@ -273,7 +253,6 @@ export function createDynamicManifestDriver<TValues>(
           warmPipe = null
           customBuffer?.destroy()
           releaseFallback?.()
-          cachedBindGroup = null
           cachedGroup1 = null
           videoCoordinator?.clear()
         },

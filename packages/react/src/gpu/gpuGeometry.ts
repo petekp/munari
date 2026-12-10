@@ -341,8 +341,27 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   }
 }
 
-export type { GpuDrawItem, GpuMaterial, GpuMaterialFactory, GpuPassReceipt, SurfaceVertexStage } from './gpuDrawTypes'
 export type { GpuGeometry } from './surfacePlane'
+
+/** The frame bind group of a draw that samples `view` through `sampler`, built again only when either or the renderer's frame buffer changes. */
+export function frameBindGroups(renderer: GpuRenderer): (view: GPUTextureView, sampler: GPUSampler) => GPUBindGroup {
+  let group: GPUBindGroup | null = null
+  let key: readonly [GPUTextureView, GPUSampler, GPUBuffer] | null = null
+  return (view, sampler) => {
+    const buffer = renderer.frameUniformBuffer
+    if (group && key?.[0] === view && key[1] === sampler && key[2] === buffer) return group
+    key = [view, sampler, buffer]
+    group = renderer.device.createBindGroup({
+      layout: renderer.surfaceBindGroupLayout,
+      entries: [
+        { binding: 0, resource: { buffer, size: FRAME_UNIFORM_BYTES } },
+        { binding: 1, resource: sampler },
+        { binding: 2, resource: view },
+      ],
+    })
+    return group
+  }
+}
 
 export interface CachedPipelines {
   readonly color: GPURenderPipeline

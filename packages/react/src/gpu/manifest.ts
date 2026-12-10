@@ -15,13 +15,13 @@ import { createSurfacePipeline } from './surfacePipelineDepth'
 import { SHADOW_MASK_FRAG_WGSL, SHADOW_MASK_TARGET } from './surfaceShadowConstants'
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
-  FRAME_UNIFORM_BYTES,
   type GpuMaterial,
   type GpuMaterialFactory,
   type GpuRenderer,
   type StaticTexturePayload,
 } from './webgpu'
 import type { SurfaceVertexStage } from './gpuDrawTypes'
+import { frameBindGroups } from './gpuGeometry'
 
 const GPU_BUFFER_USAGE = {
   UNIFORM: 0x0040,
@@ -216,10 +216,7 @@ function buildManifestMaterial<TValues>(
   let shadowMaskFailed = false
   let built = false
   let disposed = false
-  let cachedView: GPUTextureView | null = null
-  let cachedSampler: GPUSampler | null = null
-  let cachedFrameBuffer: GPUBuffer | null = null
-  let cachedBindGroup: GPUBindGroup | null = null
+  const frameGroup = frameBindGroups(renderer)
   const deformsVertices = Boolean(manifest.deformsVertices)
 
   const hasStatic = staticSpecs.length > 0
@@ -358,28 +355,7 @@ function buildManifestMaterial<TValues>(
       // Dynamic-offset frame uniforms are written per draw slot in renderer.render().
     },
     ensureBindGroup(view, sampler) {
-      if (!colorPipe) return null
-      const frameBuf = renderer.frameUniformBuffer
-      if (
-        cachedBindGroup &&
-        cachedView === view &&
-        cachedSampler === sampler &&
-        cachedFrameBuffer === frameBuf
-      ) {
-        return cachedBindGroup
-      }
-      cachedView = view
-      cachedSampler = sampler
-      cachedFrameBuffer = frameBuf
-      cachedBindGroup = device.createBindGroup({
-        layout: renderer.surfaceBindGroupLayout,
-        entries: [
-          { binding: 0, resource: { buffer: frameBuf, offset: 0, size: FRAME_UNIFORM_BYTES } },
-          { binding: 1, resource: sampler },
-          { binding: 2, resource: view },
-        ],
-      })
-      return cachedBindGroup
+      return colorPipe ? frameGroup(view, sampler) : null
     },
     extraBindGroups,
     pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
@@ -393,7 +369,6 @@ function buildManifestMaterial<TValues>(
       warmPipe = null
       shadowMaskPipe = null
       customBuffer?.destroy()
-      cachedBindGroup = null
     },
   }
   materialPrograms.set(material, manifest.wgsl)

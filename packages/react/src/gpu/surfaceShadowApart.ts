@@ -40,7 +40,8 @@
 
 import { createDomTextureSource, setParkedHittable, type DomTextureSource, type SurfaceChrome, type SurfaceOutline, type SurfaceShadowLayer } from '@munari/core'
 import { createDynamicManifestDriver } from './dynamicTextures'
-import { createGpuSurfaceTexture, DEFAULT_UNLIT_SURFACE_WGSL, type GpuMaterial, type GpuRenderer, type GpuSurfaceTexture } from './gpuGeometry'
+import { createGpuSurfaceTexture, DEFAULT_UNLIT_SURFACE_WGSL, type GpuRenderer, type GpuSurfaceTexture } from './gpuGeometry'
+import type { GpuMaterial } from './gpuDrawTypes'
 import { unlitSurfaceManifest, type MaterialManifest } from './manifest'
 import { dockSourceHost, uploadNewPaint, type PaintUploadState } from './surfaceDom'
 import { cssShadowWeight } from './surfaceShadow'

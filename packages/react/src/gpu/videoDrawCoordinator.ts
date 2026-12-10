@@ -22,7 +22,8 @@
 
 import type { DynamicTextureSlot } from './externalTexture'
 import { buildGroup1Entries, importExternalVideoTexture, isExternalTextureSlot } from './slotBinding'
-import type { GpuMaterial, GpuRenderer } from './gpuGeometry'
+import type { GpuRenderer } from './gpuGeometry'
+import type { GpuMaterial } from './gpuDrawTypes'
 import { createVideoCopy } from './videoCopy'
 
 export type VideoDrawState =

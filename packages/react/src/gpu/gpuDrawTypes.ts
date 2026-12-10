@@ -1,10 +1,11 @@
 // Surface draw types — what a material, a draw item and a pass receipt are,
 // shared by the geometry, the renderer and the Surface tick.
 //
-// Ownership: `@petepetrash/munari/gpu`; `gpuGeometry.ts` re-exports them.
+// Ownership: `@petepetrash/munari/gpu`; `webgpu.ts` re-exports them.
 
 import type { Mat4 } from './math'
-import type { GpuGeometry, GpuRenderer } from './gpuGeometry'
+import type { GpuRenderer } from './gpuGeometry'
+import type { GpuGeometry } from './surfacePlane'
 import type { SurfaceDepth } from './surfacePipelineDepth'
 
 /** A material's vertex stage and its bind group layouts, keyed by its compiled program. */

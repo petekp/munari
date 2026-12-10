@@ -2,7 +2,7 @@
 import { createContext, use, useMemo } from 'react'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 import type { GpuHost } from './host'
-import type { GpuDrawItem } from './gpuGeometry'
+import type { GpuDrawItem } from './gpuDrawTypes'
 import type { FrameDrawItems } from './webgpuDraws'
 import type { SurfaceStatus } from './surfaceStatus'
 
