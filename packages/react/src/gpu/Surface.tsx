@@ -10,7 +10,7 @@ import { renderSurfacePortal } from './surfacePortal'
 import { usePageTargetAttachment } from '../primitives/pageTarget'
 import { observeElementSize } from '../primitives/surface/untransformedBox'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
-import { useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
+import { materialFailed, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals } from './host'
 import { captureAvailable, setParkedHittable } from '@munari/core'
 import {
@@ -83,14 +83,13 @@ export function Surface<TUniforms = Record<string, never>>({
   const bodyColor = finish?.color ?? null
 
   const readStatus = useCallback((): SurfaceStatusObservation => {
-    const slot = surface.gpu.materialSlot
     return {
       requested: inScene,
       presentation: exclusive || surface.presented === 'scene' ? surface.presented : 'none',
       refusal: surface.refusal,
       residency: residencyReason,
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',
-      materialFailed: (finishUnavailable || slot?.rejected === true) && !slot?.material.isReady(),
+      materialFailed: materialFailed(surface.gpu.materialSlot, finishUnavailable),
     }
   }, [surface, exclusive, host, inScene, residencyReason, finishUnavailable])
   const publishStatus = useSurfaceStatusReporter(readStatus, notifyStatus)

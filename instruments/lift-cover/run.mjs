@@ -15,8 +15,11 @@
 // switch shows the served fault's case on that pair and no other case. Without
 // FAULT, or with a fault that names no case, no case may show: the page-first entry
 // lets each card land on its own, which showed landed-first in 5 of 8 cold switches
-// before the landing law (decisions.md #111). Every run checks that the card quad
-// projects onto Backdrop Signal's page box within GEOMETRY_PX.
+// before the landing law (decisions.md #111). A fault or stress that declares
+// waitUnderMs or waitOverMs also bounds Backdrop Signal's longest landing wait in
+// each switch, in ms, and one that declares minFrameMs needs its submissions at least
+// that far apart at the median. Every run checks that the card quad projects onto Backdrop Signal's
+// page box within GEOMETRY_PX.
 //
 // Environment:
 //   MODE=survey|fixture
@@ -43,6 +46,7 @@ const ROOT = path.resolve(import.meta.dirname, '../..')
 const MODE = process.env.MODE ?? 'survey'
 const fault = process.env.FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown FAULT ${fault}; known: ${Object.keys(faults).join(', ')}`)
+const spec = fault ? faults[fault] : null
 if (fault && MODE !== 'fixture') throw new Error('FAULT runs in MODE=fixture')
 const ENGINES = (process.env.ENGINES ?? 'native,snapdom').split(',')
 const DPRS = (process.env.DPRS ?? '2').split(',').map(Number)
@@ -61,6 +65,11 @@ const GEOMETRY_PX = 1.5
 // The late fault enters the glass 1.5 s after mount; the switch waits past that.
 const SWITCH_MS = 3500
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const medianInterval = (times) => {
+  const at = times.filter((t) => t !== undefined)
+  const gaps = at.slice(1).map((t, i) => t - at[i]).sort((a, b) => a - b)
+  return gaps[Math.floor(gaps.length / 2)] ?? 0
+}
 
 const server = await createServer({
   root: path.join(ROOT, 'apps/lab'),
@@ -86,6 +95,7 @@ const drain = async (page) => {
 }
 const readRecorder = (page) => page.evaluate(() => {
   const recorder = window.__liftCover
+  globalThis.__liftCoverFlushWaits()
   const out = {
     frames: recorder.frame,
     times: recorder.times,
@@ -108,7 +118,7 @@ async function openPage(scene, engine, dpr) {
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
-  await page.evaluateOnNewDocument(installLiftCoverRecorder, fault, FAULTS_WITH_LATE_GLASS, LATE_GLASS_MS)
+  await page.evaluateOnNewDocument(installLiftCoverRecorder, fault, FAULTS_WITH_LATE_GLASS, LATE_GLASS_MS, spec?.stall ?? null)
   const query = `scene=${scene}${engine === 'snapdom' ? '&capture=snapdom' : ''}&bare`
   await page.goto(new URL(`/?${query}`, base).href, { waitUntil: 'load' })
   if (engine === 'native') {
@@ -176,18 +186,24 @@ try {
         const geometry = []
         for (let visit = 0; visit < 2; visit++) {
           await page.click('[data-testid="tab-materials"]')
-          await sleep(SWITCH_MS)
+          await sleep(spec?.switchMs ?? SWITCH_MS)
           const result = await drain(page)
           geometry.push(...result.geometry)
           const pairEpisodes = coverEpisodes(result.instances, result.times, result.endT)
             .filter((e) => e.hiddenLabel.startsWith(PAIR.hidden) && e.coverLabel.startsWith(PAIR.cover))
           const totals = caseTotals(pairEpisodes)
           const label = `${fault ?? 'control'} ${engine} dpr${dpr} load ${load} switch ${visit}`
-          loads.push({ label, frames: result.frames, episodes: pairEpisodes, errors })
-          console.log(`${label}: ${result.frames} submissions; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', '))
+          loads.push({ label, frames: result.frames, episodes: pairEpisodes, waits: result.waits, errors })
+          const longestWait = Math.max(0, ...result.waits.filter((w) => w.label.startsWith(PAIR.cover)).map((w) => w.ms))
+          const frameMs = medianInterval(result.times)
+          console.log(`${label}: ${result.frames} submissions, median ${frameMs.toFixed(0)} ms apart; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ') +
+            `; ${PAIR.cover} waited at most ${longestWait.toFixed(0)} ms` + (errors.length ? `; ${errors.length} page errors` : ''))
+          if (spec?.minFrameMs !== undefined && frameMs < spec.minFrameMs) failures.push(`${label}: submissions ran ${frameMs.toFixed(0)} ms apart, under the ${spec.minFrameMs} ms the stress needs`)
           if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
           const pairUnranked = result.unranked.filter((pair) => pair.startsWith(PAIR.hidden) && pair.includes(`under ${PAIR.cover}`))
           if (pairUnranked.length) failures.push(`${label}: ${pairUnranked.length} covers of the pair could not be ranked`)
+          if (spec?.waitUnderMs !== undefined && longestWait >= spec.waitUnderMs) failures.push(`${label}: the landing law withheld ${PAIR.cover} ${longestWait.toFixed(0)} ms, over ${spec.waitUnderMs} ms`)
+          if (spec?.waitOverMs !== undefined && longestWait < spec.waitOverMs) failures.push(`${label}: the landing law withheld ${PAIR.cover} ${longestWait.toFixed(0)} ms, under ${spec.waitOverMs} ms`)
           const caseId = fault ? faults[fault].caseId : null
           if (caseId && totals[caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${caseId}`)
           const expected = caseId ? [caseId, ...(faults[fault].alsoShows ?? [])] : []
@@ -213,7 +229,7 @@ try {
 if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ loads, costs }, null, 1))
 const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(q * values.length))] ?? 0
 console.log(`\nLanding law: ${costs.lawMs.length} submissions with landings, p50 ${quantile(costs.lawMs, 0.5).toFixed(3)} ms, p99 ${quantile(costs.lawMs, 0.99).toFixed(3)} ms, max ${Math.max(0, ...costs.lawMs).toFixed(3)} ms`)
-console.log(`Withheld Surfaces: ${costs.waits.length}, waits ${costs.waits.map((w) => w.toFixed(0)).join(', ') || 'none'} ms`)
+console.log(`Withheld Surfaces: ${costs.waits.length}; ${costs.waits.map((w) => `${w.label} ${w.ms.toFixed(0)} ms${w.open ? ' (open)' : ''}`).join(', ') || 'none'}`)
 if (MODE === 'survey') {
   const silent = [...new Set(loads.filter((l) => l.frames === 0).map((l) => `${l.scene} ${l.engine}`))]
   if (silent.length) console.log(`No /gpu submissions recorded: ${silent.join(', ')}`)

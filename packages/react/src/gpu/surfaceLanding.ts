@@ -20,7 +20,10 @@ import type { ViewportState } from './host'
 // switches with the glass held 20 frames, and on m2 at 16x CPU throttling in 2 of 8
 // cold switches with no fault. With the glass held 750 ms, the longest wait was
 // 1,352 ms on CI and 1,272 ms on m2 at 10x throttling (probe:lift-cover, 2026-12-10).
-// See decisions.md #111.
+// The wait is timed on the submission clock, `performance.now()`, because it bounds how
+// long the page copy stands in for the scene look, and a capture or pipeline build runs
+// on that clock too. A clock summed from frame deltas, capped at 33.3 ms, reads 2 s after
+// 6 s at 10 frames a second. See decisions.md #111.
 export const LANDING_WAIT_MS = 2000
 
 /** When the landing law began withholding a Surface, or null while it is not withheld. */
@@ -94,7 +97,7 @@ export function withholdLandings(
     const candidate = candidates[i]
     if (!landing || !candidate) return
     if (!held) {
-      const waitEnded = candidate.canLand || candidate.waitedMs >= LANDING_WAIT_MS
+      const waitEnded = candidate.canLand
       if (waitEnded) landing.wait.since = null
       return
     }

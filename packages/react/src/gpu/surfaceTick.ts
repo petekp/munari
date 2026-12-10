@@ -26,7 +26,8 @@ import {
 } from './surfaceDom'
 import { applyPixelSnap, snapSurfacePose } from './surfacePixelSnap'
 import { usesUnlitSurfaceShader } from './manifest'
-import { LANDING_WAIT_MS, landingCover, landingPageBox } from './surfaceLanding'
+import { landingCover, landingPageBox } from './surfaceLanding'
+import { materialFailed } from './surfaceStatus'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
@@ -216,18 +217,21 @@ function appendSurfaceDraw<T>(
   if (padItem) frame.items.push(padItem)
   frame.items.push(cardItem)
   const sectionDecides = surface.props.member?.collect(frame.items, firstItem, cardItem) === true
-  recordLanding(tick, { start: firstItem, sectionDecides, mvp, apron, pageRect })
+  recordLanding(tick, { start: firstItem, sectionDecides, mvp, apron, pageRect, material: mat })
 }
 
-// A Surface whose page copy still shows, and whose reveal section does not decide its draws, lands by the landing law (decisions.md #111).
+// A Surface whose page copy still shows, and whose reveal section does not decide its draws, lands by the landing law
+// (decisions.md #111). One that would draw a material that failed never lands, so no Surface waits for it.
 function recordLanding<T>(
   tick: SurfaceTick<T>,
-  draw: { start: number; sectionDecides: boolean; mvp: Float32Array; apron: readonly [number, number]; pageRect: DOMRect | null },
+  draw: {
+    start: number; sectionDecides: boolean; mvp: Float32Array; apron: readonly [number, number]; pageRect: DOMRect | null; material: GpuMaterial
+  },
 ): void {
   const { frame, surface } = tick
-  const { phase, heldMs } = surface.crossing
-  const liftOverdue = phase === 'lifting' && heldMs >= LANDING_WAIT_MS
-  if (draw.sectionDecides || !surface.pageHeld || liftOverdue) {
+  const slot = surface.gpu.materialSlot
+  const cannotLand = draw.material === slot?.material && materialFailed(slot, surface.props.finishUnavailable)
+  if (draw.sectionDecides || !surface.pageHeld || cannotLand) {
     surface.landingWait.since = null
     return
   }

@@ -4,8 +4,8 @@
 // The recorder tags each draw item with the Surface that pushed it, keeps the
 // renderer's encoded draws and whether each wrote color, and hands every
 // submission to the page's `__liftCoverFrame` (pageRecorder.mjs). It also times
-// the landing law on each submission that has landings, and records how long each
-// Surface it withheld waited before it landed.
+// the landing law on each submission that has landings, and tells the page recorder
+// when the law starts to withhold a Surface, so the recorder can time each wait.
 //
 // Each fault acts on gpu-studio's backdrop pair, where Glass Refract sits over
 // Backdrop Signal, and forces one case on the glass. `late-glass` is a stress
@@ -19,16 +19,55 @@
 export const LATE_GLASS_MS = 750
 export const FAULTS_WITH_LATE_GLASS = ['late-glass', 'landed-first', 'short-landing-wait']
 
+// Three stresses take the glass past the 2 s bound (decisions.md #111). Under
+// `failed-glass` its material rejects, so it can never land, and the card below must not
+// wait for it. Under `stalled-glass` the glass lifts for 8 s and Backdrop Signal enters
+// the scene 2.5 s after the tab opens; the card below must wait out its own bound for
+// the slow lift above it, however long that lift has run. `slow-stalled-glass` also
+// slows every frame by 90 ms, to about 10 frames a second, where the bound must still
+// be timed in ms: a clock summed from frame deltas, capped at 33.3 ms, reads a third of
+// the time that passed. Before the fix, the card below waited 1,917 to 1,970 ms for the
+// failed glass, and 0 ms under the full-rate stall (m2, 2026-12-10).
+const STALLED_GLASS = { liftMs: 8000, frameMs: 0 }
+const SLOW_STALLED_GLASS = { liftMs: 8000, frameMs: 90 }
+export const LATE_SIGNAL_MS = 2500
+export const FAULTS_WITH_FAILED_GLASS = ['failed-glass', 'failed-glass-holds']
+const SHORT_WAIT_MS = 500
+// One 10 Hz frame past the bound, and the timer's slack.
+const BOUND_WAIT_MS = { over: 1800, under: 2300 }
+const STALLED_SWITCH_MS = STALLED_GLASS.liftMs + 2000
+
 export const faults = {
   'late-glass': { caseId: null, description: 'the glass keeps its page copy for its first 750 ms in the scene, so the landing law must hold the card below until the glass can land' },
   'landed-first': { caseId: 'landed-first', description: 'late-glass with the landing law switched off, so the card below lands while the glass still lifts' },
   'short-landing-wait': { caseId: 'landed-first', description: 'late-glass with the landing bound at 250 ms, a third of the stress, so the bound expires 500 ms before the glass can land' },
   'landed-before-lift': { caseId: 'landed-before-lift', alsoShows: ['held-on-page'], description: 'the glass enters the scene 1.5 s after mount, so the card below has landed when the glass lifts; until then the glass is on the page under it' },
   'held-on-page': { caseId: 'held-on-page', description: 'the glass never enters the scene, so it stays on the page under the card below' },
+  'failed-glass': { caseId: 'landed-first', waitUnderMs: SHORT_WAIT_MS, switchMs: 4000, description: 'the glass material rejects, so the glass never lands; the card below must land at once, and it hides the glass\'s page copy where they overlap, as it would after any wait' },
+  'failed-glass-holds': { caseId: 'landed-first', waitOverMs: BOUND_WAIT_MS.over, switchMs: 4000, description: 'failed-glass with the failed lift kept as a landing candidate, so the card below waits out the bound' },
+  'stalled-glass': { caseId: 'landed-first', stall: STALLED_GLASS, waitOverMs: BOUND_WAIT_MS.over, waitUnderMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'the glass lifts for 8 s, and the card below enters 2.5 s in; it waits 2 s for the glass, then lands and hides the glass until the glass lands' },
+  'lift-age-release': { caseId: 'landed-first', stall: STALLED_GLASS, waitUnderMs: SHORT_WAIT_MS, switchMs: STALLED_SWITCH_MS, description: 'stalled-glass where a lift older than the bound stops holding back the Surfaces below it, so the card below lands at once' },
+  'slow-stalled-glass': { caseId: 'landed-first', stall: SLOW_STALLED_GLASS, minFrameMs: 80, waitOverMs: BOUND_WAIT_MS.over, waitUnderMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'stalled-glass at about 10 frames a second' },
+  'frame-clock-wait': { caseId: null, stall: SLOW_STALLED_GLASS, minFrameMs: 80, waitOverMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'slow-stalled-glass with the card below timed by the frame clock, so its 2 s wait outlasts the 8 s stall and it lands with the glass' },
 }
 
 const gpuStudioMaterials = 'apps/lab/src/scenes/gpu-studio/gpuStudioMaterials.tsx'
 const glassInScene = '          <Surface\n            canvasId={canvasId}\n            inScene\n            size={[170, 120]}'
+const signalInScene = '          <Surface canvasId={canvasId} inScene size={[210, 120]}>'
+const liftCoverLateHook = "import { useEffect as useLiftCoverEffect, useState as useLiftCoverState } from 'react'\n" +
+  'function useLiftCoverLate(ms: number) {\n' +
+  '  const [on, setOn] = useLiftCoverState(false)\n' +
+  '  useLiftCoverEffect(() => { const t = setTimeout(() => setOn(true), ms); return () => clearTimeout(t) }, [ms])\n' +
+  '  return on\n}\n'
+const liftCoverFailedGlass = "import { createManifestDriver as liftCoverDriver } from '@petepetrash/munari/gpu'\n" +
+  "import { glassRefractManifest as liftCoverGlassManifest } from './materials/glassRefract.material.gen'\n" +
+  'const liftCoverGlass = liftCoverDriver(liftCoverGlassManifest).factory\n' +
+  'const liftCoverFailedGlass: typeof liftCoverGlass = {\n' +
+  '  ...liftCoverGlass,\n' +
+  '  create(renderer) {\n' +
+  '    const material = liftCoverGlass.create(renderer)\n' +
+  "    return { ...material, ready: Promise.reject(new Error('lift-cover failed-glass')), isReady: () => false, pipelineFor: () => null }\n" +
+  '  },\n}\n'
 
 export const sourcePatches = [
   {
@@ -53,9 +92,21 @@ export const sourcePatches = [
           '  const sectionDecides = surface.props.member?.collect(frame.items, firstItem, cardItem) === true\n',
       },
       {
+        marker: '    const warmed = readinessSettled(surface.readiness) && ',
+        replacement: '    const warmed = !(globalThis as any).__liftCoverStall?.(surface.id, mat) && readinessSettled(surface.readiness) && ',
+        when: ({ fault }) => Boolean(faults[fault]?.stall),
+      },
+      {
         marker: "  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady()\n",
         replacement: "  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady() && !(globalThis as any).__liftCoverWithhold?.(surface.id, mat)\n",
         when: ({ fault }) => FAULTS_WITH_LATE_GLASS.includes(fault),
+      },
+      {
+        marker: '  const cannotLand = draw.material === slot?.material && materialFailed(slot, surface.props.finishUnavailable)\n',
+        replacementFor: ({ fault }) => fault === 'failed-glass-holds'
+          ? '  const cannotLand = false\n'
+          : "  const cannotLand = surface.crossing.phase === 'lifting' && surface.crossing.heldMs >= 2000\n",
+        when: ({ fault }) => fault === 'failed-glass-holds' || fault === 'lift-age-release',
       },
     ],
   },
@@ -71,8 +122,9 @@ export const sourcePatches = [
       replacement: 'export const LANDING_WAIT_MS = 250\n',
       when: ({ fault }) => fault === 'short-landing-wait',
     }, {
-      marker: '      if (waitEnded) landing.wait.since = null\n',
-      replacement: '      if (waitEnded && landing.wait.since !== null) (globalThis as any).__liftCoverWaits?.push(now - landing.wait.since)\n      if (waitEnded) landing.wait.since = null\n',
+      marker: '    landing.wait.since ??= now\n',
+      replacement: '    if (landing.wait.since === null) (globalThis as any).__liftCoverWaitStarted?.(landing.wait, (items[landing.end - 1] as any)?.__liftCoverOwner)\n' +
+        '    landing.wait.since ??= now\n',
     }],
   },
   {
@@ -89,6 +141,10 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/gpu/webgpu.ts',
     edits: [{
+      marker: 'admitDraws(items, Boolean(blurEngine), bindDraw, performance.now())',
+      replacement: 'admitDraws(items, Boolean(blurEngine), bindDraw, (globalThis as any).__liftCoverElapsed)',
+      when: ({ fault }) => fault === 'frame-clock-wait',
+    }, {
       marker: '      reveal?.submitted()\n      return receipts.length\n',
       replacement: '      ;(globalThis as any).__liftCoverEncoded = receipts.map((r) => ({ item: r.item, color: r.receipt.colorWritten && r.receipt.triangles > 0 }))\n' +
         '      reveal?.submitted()\n      return receipts.length\n',
@@ -101,22 +157,29 @@ export const sourcePatches = [
       marker: '  renderer.render(frame.items, uniforms)\n',
       replacement: '  ;(globalThis as any).__liftCoverEncoded = null\n  renderer.render(frame.items, uniforms)\n' +
         '  ;(globalThis as any).__liftCoverFrame?.(host, internal ? [...internal.surfaces.values()] : [], frame.items, (globalThis as any).__liftCoverEncoded)\n',
+    }, {
+      marker: '  ;(globalThis as any).__liftCoverEncoded = null\n',
+      replacement: '  ;(globalThis as any).__liftCoverElapsed = host.elapsedMs\n  ;(globalThis as any).__liftCoverEncoded = null\n',
+      when: ({ fault }) => fault === 'frame-clock-wait',
     }],
   },
   {
     probe: 'lift-cover',
     file: gpuStudioMaterials,
-    prefixFor: ({ fault }) => fault === 'landed-before-lift'
-      ? "import { useEffect as useLiftCoverEffect, useState as useLiftCoverState } from 'react'\n" +
-        'function useLiftCoverLate(ms: number) {\n' +
-        '  const [on, setOn] = useLiftCoverState(false)\n' +
-        '  useLiftCoverEffect(() => { const t = setTimeout(() => setOn(true), ms); return () => clearTimeout(t) }, [ms])\n' +
-        '  return on\n}\n'
-      : '',
+    prefixFor: ({ fault }) => (fault === 'landed-before-lift' || faults[fault]?.stall ? liftCoverLateHook : '') +
+      (FAULTS_WITH_FAILED_GLASS.includes(fault) ? liftCoverFailedGlass : ''),
     edits: [{
       marker: glassInScene,
       replacementFor: ({ fault }) => glassInScene.replace('inScene', fault === 'held-on-page' ? 'inScene={false}' : 'inScene={useLiftCoverLate(1500)}'),
       when: ({ fault }) => fault === 'landed-before-lift' || fault === 'held-on-page',
+    }, {
+      marker: signalInScene,
+      replacement: signalInScene.replace('inScene', `inScene={useLiftCoverLate(${LATE_SIGNAL_MS})}`),
+      when: ({ fault }) => Boolean(faults[fault]?.stall),
+    }, {
+      marker: '            material={glassRefractManifest}\n',
+      replacement: '            materialFactory={liftCoverFailedGlass}\n',
+      when: ({ fault }) => FAULTS_WITH_FAILED_GLASS.includes(fault),
     }],
   },
 ]

@@ -24,12 +24,28 @@
 // are not counted; transparent corners and translucent material are counted as cover.
 // `geometry` keeps, per Surface, the smallest gap between that quad and the page
 // box over the submissions it drew color in, so the run can check the projection.
+//
+// A landing wait is timed in performance.now() ms, whatever clock the law reads, from
+// the submission that first withholds the Surface to the first submission after its
+// wait clock clears, by whichever path clears it. A wait still open when the run
+// drains the recorder is recorded as open, at its length so far.
 
-export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs) {
+export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs, stall) {
+  const openWaits = new Map()
   const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
   window.__liftCover = recorder
   globalThis.__liftCoverLawMs = []
   globalThis.__liftCoverWaits = []
+  globalThis.__liftCoverWaitStarted = (wait, id) => openWaits.set(wait, { start: performance.now(), id })
+  const recordWait = (wait, open, now) => {
+    const { start, id } = openWaits.get(wait)
+    openWaits.delete(wait)
+    globalThis.__liftCoverWaits.push({ ms: now - start, label: recorder.boxes.get(id)?.label ?? String(id), open })
+  }
+  globalThis.__liftCoverFlushWaits = () => {
+    const now = performance.now()
+    for (const wait of [...openWaits.keys()]) recordWait(wait, wait.since !== null, now)
+  }
   globalThis.__liftCoverListed = (runtime) => {
     recorder.listed.add(runtime)
     return true
@@ -43,6 +59,21 @@ export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs
       if (!firstAsked.has(id)) firstAsked.set(id, now)
       return now - firstAsked.get(id) < lateGlassMs
     }
+  }
+
+  if (stall) {
+    const firstAsked = new Map()
+    globalThis.__liftCoverStall = (id, material) => {
+      if (!material?.needsBackdrop) return false
+      const now = performance.now()
+      if (!firstAsked.has(id)) firstAsked.set(id, now)
+      return now - firstAsked.get(id) < stall.liftMs
+    }
+  }
+  const slowFrame = () => {
+    if (!stall) return
+    const until = performance.now() + stall.frameMs
+    while (performance.now() < until) { /* stands in for a device that draws about 10 frames a second */ }
   }
 
   const quadRect = (mvp, size, canvasRect) => {
@@ -168,6 +199,9 @@ export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs
   }
 
   globalThis.__liftCoverFrame = (host, registered, items, encoded) => {
+    const submitted = performance.now()
+    for (const wait of [...openWaits.keys()]) if (wait.since === null) recordWait(wait, false, submitted)
+    slowFrame()
     const canvasRect = host.canvas?.getBoundingClientRect()
     if (!canvasRect || canvasRect.width === 0) return
     recorder.frame++

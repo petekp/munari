@@ -9,6 +9,7 @@ import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResources'
 import { reshapePlane } from './surfacePlane'
 import type { SurfaceRuntime } from './surfaceRuntime'
+import { materialFailed } from './surfaceStatus'
 import { CURRENT_CAPTURE_WAIT_MS } from './surfaceTick'
 import type { GpuMaterialFactory, GpuRenderer } from './webgpu'
 
@@ -305,9 +306,7 @@ function liftNeedsWork<TUniforms>(
   crossing: CrossingState, state: SurfaceGpuState<TUniforms>, drawsInScene: boolean, finishUnavailable: boolean,
 ): boolean {
   if (!drawsInScene) return !state.tex?.uploaded() || crossing.heldMs < CURRENT_CAPTURE_WAIT_MS
-  const { materialSlot } = state
-  const failed = finishUnavailable || materialSlot?.rejected === true
-  return !failed || Boolean(materialSlot?.material.isReady())
+  return !materialFailed(state.materialSlot, finishUnavailable)
 }
 
 /** Whether a WebGPU Surface still needs a demand-loop work claim on its host. */

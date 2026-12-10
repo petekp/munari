@@ -6,6 +6,7 @@ import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 import type { SurfacePresentation } from './surfaceDom'
 import { rendererFallback, type GpuRendererStatus } from './host'
 import type { SurfaceStatusCode } from './surfaceStatusMessages'
+import type { SurfaceMaterialSlot } from './surfaceMaterialSlot'
 
 export type { SurfaceStatusCode } from './surfaceStatusMessages'
 
@@ -26,6 +27,16 @@ export interface SurfaceStatusObservation {
   readonly residency: SurfaceStatusCode
   readonly renderer: GpuRendererStatus
   readonly materialFailed: boolean
+}
+
+/**
+ * Whether a Surface's material can never draw: its finish module failed to load, or
+ * its material rejected, and no earlier material that is ready stands in for it.
+ * Such a Surface reports 'material-unavailable', claims no frames while it lifts,
+ * and never lands, so the landing law does not wait for it (decisions.md #111).
+ */
+export function materialFailed(slot: SurfaceMaterialSlot | null | undefined, finishUnavailable: boolean): boolean {
+  return (finishUnavailable || slot?.rejected === true) && !slot?.material.isReady()
 }
 
 type StatusCallback = (status: SurfaceStatus) => void
