@@ -179,6 +179,37 @@ it('does not hold its late notice for a nested boundary that has loaded', () => 
   expect(notices).toEqual(['outer'])
 })
 
+it('sends no late notice on a frame where nothing blocks', () => {
+  const loaded = vi.fn()
+  const late = vi.fn()
+  render(h(Loading, { onLoaded: loaded, late: { afterMs: 0, onLate: late } }, h(Wait, { label: 'data', state: true })))
+  runFrames(3)
+  expect(loaded).toHaveBeenCalledTimes(1)
+  expect(late).not.toHaveBeenCalled()
+})
+
+it('stops checking every frame once its late notice is sent', () => {
+  const late = vi.fn()
+  render(h(Loading, { late: { afterMs: 100, onLate: late } }, h(Wait, { label: 'data', state: false })))
+  for (let frame = 0; frame < 20 && late.mock.calls.length === 0; frame++) runFrames(1)
+  expect(late).toHaveBeenCalledTimes(1)
+  runFrames(1)
+  expect(frames.size).toBe(0)
+})
+
+it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])('treats a late deadline of %s as none, so it holds no enclosing notice', (afterMs) => {
+  const notices: string[] = []
+  render(
+    h(
+      Loading,
+      { late: { afterMs: 100, onLate: () => notices.push('outer') } },
+      h(Loading, { late: { afterMs, onLate: () => notices.push('scene') } }, h(Wait, { label: 'scene', state: false })),
+    ),
+  )
+  runFrames(20)
+  expect(notices).toEqual(['outer'])
+})
+
 it('holds on an error until the wait changes', () => {
   const loaded = vi.fn()
   render(h(Loading, { onLoaded: loaded }, h(Wait, { label: 'data', state: new Error('fetch failed') })))

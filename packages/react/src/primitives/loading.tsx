@@ -84,7 +84,7 @@ export interface LoadingProps {
   readonly children?: ReactNode
   /** Once per mount, from a page animation frame, never inside a canvas draw. */
   readonly onLoaded?: (report: LoadingReport) => void
-  /** One notice after `afterMs` of frame time or visible real time, whichever comes first, while still loading. It waits for each nested boundary still loading with a `late` of its own to send its notice, and comes in a later frame. Never an error. */
+  /** One notice after `afterMs` of frame time or visible real time, whichever comes first, while still loading. A negative or non-finite `afterMs` sends none. It waits for each nested boundary still loading with a `late` of its own to send its notice, and comes in a later frame. Never an error. */
   readonly late?: { readonly afterMs: number; readonly onLate: (report: LoadingReport) => void }
   /** True: an enclosing boundary does not wait for this one. Default false. */
   readonly independent?: boolean
@@ -119,6 +119,11 @@ const LoadingContext = createContext<LoadingBoundary | null>(null)
 const FRAME_CLAMP_MS = 1000 / 30
 // The development warning's delay, as surfaceValidation.ts's (decision #42).
 const WARN_AFTER_MS = 10_000
+
+// A deadline that never comes due would hold every enclosing boundary's notice, and keep the check running every frame, until this one loads.
+function lateDeadline(afterMs: number | undefined): number | null {
+  return afterMs !== undefined && Number.isFinite(afterMs) && afterMs >= 0 ? afterMs : null
+}
 
 const blocks = (entry: LoadingEntryState) => entry.status === 'waiting' || entry.status === 'error'
 const signatureOf = (entries: readonly LoadingEntry[]) =>
@@ -174,7 +179,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
     status = next
     for (const listener of [...listeners]) listener()
   }
-  const perFrame = () => frameTime < Math.max(callbacks.lateAfterMs() ?? 0, WARN_AFTER_MS)
+  const perFrame = () => lateSentAt === null && frameTime < Math.max(callbacks.lateAfterMs() ?? 0, WARN_AFTER_MS)
   const schedule = () => {
     if (frame || !mounted || loaded) return
     frame = requestAnimationFrame(check)
@@ -205,12 +210,6 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       changedSinceCheck = true
       publish({ status: 'waiting', entries })
     }
-    const owesLate = noticeLate(entries, elapsed, now)
-    if (!warned && frameTime >= WARN_AFTER_MS && isDevelopmentRuntime()) {
-      warned = true
-      const waiting = entries.filter(blocks).map((entry) => entry.kind + (entry.label ? ' "' + entry.label + '"' : '') + ' (' + ('waitingFor' in entry ? entry.waitingFor : entry.status) + ')')
-      console.warn('[munari] <Loading> has waited 10 s for: ' + waiting.join(', '))
-    }
     const passes = !entries.some(blocks)
     if (passes && passedLastCheck && !changedSinceCheck) {
       loaded = true
@@ -218,6 +217,13 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       for (const listener of [...listeners]) listener()
       callbacks.onLoaded({ entries, visibleMs: elapsed })
       return
+    }
+    // A frame where nothing blocks may be the one before the load: a notice sent then reports no blocker and can precede onLoaded in the same frame.
+    const owesLate = !passes && noticeLate(entries, elapsed, now)
+    if (!passes && !warned && frameTime >= WARN_AFTER_MS && isDevelopmentRuntime()) {
+      warned = true
+      const waiting = entries.filter(blocks).map((entry) => entry.kind + (entry.label ? ' "' + entry.label + '"' : '') + ' (' + ('waitingFor' in entry ? entry.waitingFor : entry.status) + ')')
+      console.warn('[munari] <Loading> has waited 10 s for: ' + waiting.join(', '))
     }
     passedLastCheck = passes
     changedSinceCheck = false
@@ -294,7 +300,7 @@ export function Loading({ children, onLoaded, late, independent = false }: Loadi
     createLoadingBoundary({
       onLoaded: (report) => latest.current.onLoaded?.(report),
       onLate: (report) => latest.current.late?.onLate(report),
-      lateAfterMs: () => latest.current.late?.afterMs ?? null,
+      lateAfterMs: () => lateDeadline(latest.current.late?.afterMs),
     }),
   )
   useLayoutEffect(() => boundary.start(), [boundary])
