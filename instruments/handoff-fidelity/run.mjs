@@ -112,6 +112,12 @@ async function openCase(browser, recorder, kase, engine, base) {
   const { page } = opened
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
+  const pending = new Set()
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn' || m.type() === 'warning') console.log(`[diag] ${kase.name} ${engine} console.${m.type()}: ${m.text().slice(0, 300)}`) })
+  page.on('request', (r) => pending.add(r.url()))
+  page.on('requestfinished', (r) => pending.delete(r.url()))
+  page.on('requestfailed', (r) => { pending.delete(r.url()); console.log(`[diag] ${kase.name} ${engine} request failed: ${r.url()} ${r.failure()?.errorText}`) })
+  const diagStart = Date.now()
   page.setDefaultTimeout(WAIT_MS)
   await page.evaluateOnNewDocument(watchCaptureStorage)
   if (kase.media) await page.emulateMediaFeatures(kase.media)
@@ -124,6 +130,8 @@ async function openCase(browser, recorder, kase, engine, base) {
     }
     await kase.ready(page, WAIT_MS)
   } catch (error) {
+    const state = await page.evaluate(() => ({ text: document.body?.innerText?.slice(0, 300), html: document.body?.innerHTML?.length, ready: document.querySelector('[data-page-ready]') != null, pendingLabels: [...document.querySelectorAll('[aria-busy], [role=progressbar], [data-loading]')].map((e) => e.outerHTML.slice(0, 160)), canvases: document.querySelectorAll('canvas').length, frames: performance.now() })).catch((e) => String(e))
+    console.log(`[diag] ${kase.name} ${engine} open failed after ${Date.now() - diagStart} ms: ${JSON.stringify(state)}; pending requests: ${[...pending].join(' ')}`)
     await opened.close().catch(() => {})
     throw new Error(`${error instanceof Error ? error.message : String(error)}${errors.length ? `; page errors: ${errors.join(' | ')}` : ''}`)
   }

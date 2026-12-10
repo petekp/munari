@@ -177,7 +177,7 @@ function waitQuiet(page, before) {
         seen = count
         still = 0
       }
-      if (count > before && still >= quiet) return resolve(count)
+      if (count > before && still >= quiet) { console.log(`[diag-page] quiet after ${frames} frames, ${Date.now() - started} ms`); return resolve(count) }
       if (frames >= budget) return reject(new Error(`No hold change settled within ${budget} page frames (${count - before} so far, ${Date.now() - started} ms)`))
       requestAnimationFrame(step)
     }
@@ -218,6 +218,7 @@ async function press(page, selector, text) {
 }
 
 const pressing = (selector, text) => async (page) => {
+  if (!page.__diagConsole) { page.__diagConsole = true; page.on('console', (m) => { if (m.text().startsWith('[diag-page]')) console.log(`[diag] ${page.url().split('?')[1]?.slice(0, 60)} ${m.text()}`) }) }
   const before = await holdChanges(page)
   await press(page, selector, text)
   await waitQuiet(page, before)
