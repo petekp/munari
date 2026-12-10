@@ -137,6 +137,13 @@ jobs:
           MODE: fixture
           LOADS: '1'
           DPRS: '1,2'
+      - name: probe:lift-cover detects FAULT=landed-first
+        run: npm run probe:lift-cover
+        env:
+          MODE: fixture
+          LOADS: '1'
+          DPRS: '1,2'
+          FAULT: landed-first
       # gate:gpu-scroll-sync and probe:finish-body record with BeginFrame control
       # on Linux, which only chrome-headless-shell offers. It installs the
       # runner's Chrome version.
