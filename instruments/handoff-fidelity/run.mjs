@@ -69,7 +69,7 @@ import { REPORT_FORMAT, tallyReport } from './report.ts'
 import { reportRow } from './handoffLines.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { RUN_ON_FRAMES, measureTravel } from './runOn.ts'
-import { measureRunOn, readStrips } from './pageReadings.mjs'
+import { measureRunOn, measureStop, readStrips } from './pageReadings.mjs'
 import { describeRunContext, readAdapter, readCaptureStorage, watchCaptureStorage } from './runContext.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -210,6 +210,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
             rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret), selected, edgeMask, landed.flatMap((change) => change.scaled), landed.flatMap((change) => change.transformed), landed.flatMap((change) => change.moving))
           const judged = { label, direction: handoff.direction, held: landed.at(-1).held, rounded, selected, ...compared }
           if (kase.runOn && handoff.direction === 'scene-to-page') judged.runOn = await measureRunOn(page, travel, capture.frames, readings, handoff, landed)
+          if (kase.runOn && handoff.direction === 'page-to-scene') judged.stop = await measureStop(page, travel, capture.frames, readings, handoff, landed)
           handoffs.push(judged)
         }
         return handoffs

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { measureTravel, runOnHolds } from './runOn.ts'
+import { measureTravel, runOnHolds, stopOf } from './runOn.ts'
 
 const TRACK = 238
 const BAR = 17
@@ -54,5 +54,29 @@ describe('the run-on verdict', () => {
 
   it('fails content that runs on two frames of travel', () => {
     expect(judged(2 * FRAME_TRAVEL)).toBe(false)
+  })
+})
+
+describe('the stop at a lift', () => {
+  const pair = (shift: number) => ({ expected: FRAME_TRAVEL, measured: travelOf(shift), tolerance: FRAME_TRAVEL / 2 })
+  const stopped = (...shifts: number[]) => {
+    const stop = stopOf(shifts.map(pair))
+    return stop !== null && runOnHolds(stop)
+  }
+
+  it('passes content whose last move is one frame of travel forward', () => {
+    expect(stopped(FRAME_TRAVEL, FRAME_TRAVEL, 0, 0, 0)).toBe(true)
+  })
+
+  it('fails content that steps back one frame of travel as it stops', () => {
+    expect(stopped(FRAME_TRAVEL, FRAME_TRAVEL, -FRAME_TRAVEL, 0, 0)).toBe(false)
+  })
+
+  it('fails content that skips a frame of travel as it stops', () => {
+    expect(stopped(FRAME_TRAVEL, 2 * FRAME_TRAVEL, 0, 0)).toBe(false)
+  })
+
+  it('finds no stop in content that stood still throughout', () => {
+    expect(stopOf([0, 0, 0].map(pair))).toBeNull()
   })
 })

@@ -58,6 +58,9 @@
 // On root it also leaves the capture copy, which `matchMotion` paused to
 // match, paused, and the second lift fails on the moving bar.
 // Run it with HANDOFF_FIDELITY_ONLY on `^fixture/(gpu|root)/motion-live native `.
+// motion-lift-behind completes each hold's pause a 60 Hz frame behind, so held
+// content steps back as it stops and only the lift's stop fails
+// (decisions.md #66). Run it with HANDOFF_FIDELITY_ONLY on `^fixture/(gpu|root)/motion`.
 // transformed-shade bounds the two levels accepted on rotated or scaled
 // content (decisions.md #104): it moves the fully covered pixels three
 // levels, and must fail the logo's handoffs on its letters and the
@@ -174,6 +177,14 @@ export const faults = {
     acts: 'run-on',
     about: 'rewound content stays paused through the landing frame and plays on the next',
   },
+  'motion-lift-behind': {
+    entries: ['gpu', 'root'],
+    engines: ['native', 'snapdom'],
+    steps: 'every',
+    directions: ['page-to-scene'],
+    acts: 'stop',
+    about: 'a hold stops moving content one 60 Hz frame behind the pose the page last read',
+  },
   'field-selection': {
     entries: ['gpu'],
     engines: ['native'],
@@ -259,6 +270,10 @@ export const sourcePatches = [
       marker: 'animation.currentTime = pose;',
       replacement: 'animation.currentTime = pose; requestAnimationFrame(() => animation.play()); continue;',
       when: context => context.fault === 'motion-landing-pause',
+    }, {
+      marker: 'copiesOf.set(animation, []);',
+      replacement: 'if (typeof animation.currentTime === \'number\') animation.currentTime -= 1000 / 60 * animation.playbackRate; copiesOf.set(animation, []);',
+      when: context => context.fault === 'motion-lift-behind',
     }],
   },
   {

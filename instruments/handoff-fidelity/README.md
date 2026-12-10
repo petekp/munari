@@ -120,6 +120,12 @@ frame fails. Each lift and landing is timed by the page's last crossing to end
 while the bar is in the first half of its slide. A landing whose judged frames
 would still include the bar's jump back to its start is recorded again. The
 second lift shows whether a landing left the capture copy at an old pose.
+Each lift is judged where the hold stopped the bar: searching back up to 30
+page frames from the last frame before the hold changed, the newest pair of
+frames in which the bar moved more than half a frame of travel must show it
+moving one frame of travel forward. A bar that stepped back as it stopped
+fails, though every frame from the stop to the scene shows the same pose. A
+page frame missing between that pair and the lift refuses the recording.
 
 On snapDOM, the selection step excepts the highlight a snapDOM copy does not
 draw (decisions.md #91). On the highlight's pixels, a lift may show the page
@@ -188,7 +194,9 @@ pointer drag, are not covered.
   must fail the /gpu `motion-live` landing. `motion-landing-pause` (rewound content
   paused through the landing frame and played on the next; html-in-canvas,
   scene to page) must fail each `motion-live` landing's run-on; on root it
-  also fails the second lift on the moving bar. The shades enter where a root-binding material lands its
+  also fails the second lift on the moving bar. `motion-lift-behind` (each
+  hold's pause completed at once, one 60 Hz frame behind the pose the page last
+  read; both engines, page to scene) must fail each motion lift's stop. The shades enter where a root-binding material lands its
   color (`encodedOutput`), so they reach the gallery's own material. The
   postcard's material lands through Three's own output, so they are patched
   into it too.

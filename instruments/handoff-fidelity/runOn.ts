@@ -1,7 +1,16 @@
-// Run-on — how far moving content travels between each of the first page
-// frames after a landing, read from the recorded pixels.
+// Run-on — how far moving content travels between page frames at a handoff:
+// into the frame where a lift stops it, and across the first frames after a
+// landing, read from the recorded pixels.
 //
-// The law: content the page takes back runs on at its own speed from the
+// The law of a lift: held content stops, and its last move is one frame of
+// travel forward. Measured 2026-12-10 on m2 (Chrome 159, the motion fixtures,
+// both entries and engines, DPR 1 and 2): a hold paused at the main thread's
+// time stepped the bar back one frame of travel on 10 of 18 lifts, because
+// the frame before showed the compositor's later pose. The step fell before
+// the hold changed, so the frames compared at the lift did not show it
+// (decisions.md #66).
+//
+// The law of a landing: content the page takes back runs on at its own speed from the
 // pose the landing frame shows. Each of the next RUN_ON_FRAMES page frames
 // shows it one frame of travel further than the frame before, not the same
 // pose and not two frames on. The landing frame alone cannot show this: run.mjs compares it with the scene's last frame,
@@ -23,6 +32,10 @@
 // within 0.2 px of travel (m2, 2026-12-10). A lead that changes between two
 // frames reads as a skip or a hold, so it can fail a landing but not pass one.
 //
+// The stop is the last pair of page frames that moved, searched back from the
+// lift's reference frame across STOP_SEARCH_FRAMES. A pair that moved less
+// than half a frame of travel reads as still.
+//
 // Ownership: movingInk.ts measures the box, its velocity and how long that
 // velocity lasts; run.mjs picks the frames; this module measures and judges.
 // measureTravel runs in the page: it is serialized and reads no module scope.
@@ -37,7 +50,14 @@ export const RUN_ON_REACH = 3
  */
 export const RUN_ON_FRAMES = 3
 
-/** The travel between two consecutive page frames after a landing. */
+/**
+ * Page frames before a lift's hold change searched for the stop. The hold
+ * began one to six frames before the change in every lift measured
+ * (2026-12-10).
+ */
+export const STOP_SEARCH_FRAMES = 30
+
+/** The travel between two consecutive page frames at a handoff. */
 export interface RunOn {
   /** Velocity times the time between the two frames, in device px along the motion's axis. */
   readonly expected: number
@@ -48,6 +68,19 @@ export interface RunOn {
 }
 
 export const runOnHolds = ({ expected, measured, tolerance }: RunOn): boolean => Math.abs(measured - expected) <= tolerance
+
+/**
+ * The pair in which held content stopped: the newest pair that moved, from
+ * pairs listed oldest first and ending at the lift's reference frame. Null
+ * when every pair is still.
+ */
+export function stopOf(pairs: readonly RunOn[]): RunOn | null {
+  for (let i = pairs.length - 1; i >= 0; i--) {
+    const pair = pairs[i]
+    if (pair && Math.abs(pair.measured) > pair.tolerance) return pair
+  }
+  return null
+}
 
 /**
  * The shift, in device px, that best moves `before` onto `after` along

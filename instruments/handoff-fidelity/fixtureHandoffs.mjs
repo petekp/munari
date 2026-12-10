@@ -23,16 +23,20 @@ export const fixtureHandoff = {
 }
 
 // The run-on reads the bar along one straight run (runOn.ts), so each press is
-// timed for its crossing to end in the first half of the slide, 600 ms or more
-// before the bar jumps back to its start. A crossing's length varies, so a press
-// aims by the last crossing the page made in the same direction, or else the
-// other. Pressed when the slide alone was in its first half, 2 of 2 first
-// root landings in one run came within a frame of that jump (m2, 2026-12-10).
+// timed for the bar to land in the first half of the slide, 600 ms or more
+// before it jumps back to its start. A lift pauses the bar on its first frame
+// (decisions.md #66), so a lift aims at the bar's pose when pressed; aimed by
+// its crossing, the second landing came 0 to 67 ms before that jump on 16 of
+// 41 refused attempts in four runs of the motion fixtures (m2, 2026-12-10). Live content runs on in
+// the scene, and a landing's length varies, so a landing aims by the last
+// crossing the page made, or else the lift's. Pressed when the slide alone was
+// in its first half, 2 of 2 first root landings in one run came within a frame
+// of that jump (m2, 2026-12-10).
 const AIM_FRAMES = 150
 const pressMidSlide = (page, inScene) => page.evaluate(({ inScene, limit }) => new Promise((resolve, reject) => {
   const fixture = window.handoffFixture
   const crossings = (window.__hfCrossingMs ??= {})
-  const crossingMs = crossings[inScene] ?? crossings[!inScene] ?? 0
+  const crossingMs = inScene ? 0 : crossings[false] ?? crossings[true] ?? 0
   let frames = 0
   const check = () => {
     const landsAt = document.getAnimations()

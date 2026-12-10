@@ -2,9 +2,9 @@
 // evidence frame it writes beside the report.
 //
 // The law: a line states the verdict, the worst frame, every exception the
-// judge applied with its count and levels, the landing run-on, and any
-// allowance with its decision, so a reader can check a verdict from the log
-// alone. run.mjs records and judges; this module only reports.
+// judge applied with its count and levels, the travel into a lift's stop, the
+// landing run-on, and any allowance with its decision, so a reader can check a
+// verdict from the log alone. run.mjs records and judges; this module only reports.
 
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -38,8 +38,9 @@ export function reportRow(row, allowed, outDir) {
       : worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''
     const notes = EXCEPTIONS.filter(([pixels]) => handoff[pixels]).map(([pixels, excepted, failing, what, levels = handoff.motionLevels]) =>
       `; ${worst[excepted]} of ${handoff[pixels]} ${what} excepted at delta ${levels === 1 ? 1 : `${levels} or less`}, ${worst[failing]} differing px there`).join('')
+    const stop = handoff.stop ? `; stopped after ${handoff.stop.measured} device px, ${handoff.stop.expected} ± ${handoff.stop.tolerance} expected` : ''
     const runOn = handoff.runOn ? `; ran on ${handoff.runOn.map((pair) => pair.measured).join(', ')} device px in the ${handoff.runOn.length} frames after landing, ${handoff.runOn.map((pair) => `${pair.expected} ± ${pair.tolerance}`).join(', ')} expected` : ''
-    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${notes}${runOn}${allowance ? `; allowed ${allowance.pixels ?? 'any'} px at delta ${allowance.levels} or less (decisions.md #${allowance.decision})` : ''}`)
+    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${notes}${stop}${runOn}${allowance ? `; allowed ${allowance.pixels ?? 'any'} px at delta ${allowance.levels} or less (decisions.md #${allowance.decision})` : ''}`)
     if (handoff.evidence) {
       // Numbered, because a case can repeat a step and its label.
       const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)

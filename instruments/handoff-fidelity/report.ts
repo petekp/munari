@@ -20,6 +20,8 @@ export interface ReportHandoff {
   readonly maxDelta?: number
   /** The residual difference a decision accepts on this handoff (allowance.ts). */
   readonly allowance?: Allowance
+  /** On a lift of moving content, its travel into the page frame where it stopped (runOn.ts). */
+  readonly stop?: RunOn
   /** On a landing of moving content, its travel between each of the page frames after it (runOn.ts). */
   readonly runOn?: readonly RunOn[]
 }
@@ -47,11 +49,12 @@ const withinAllowance = ({ allowance, worst, maxDelta }: ReportHandoff): boolean
  * A handoff passes when no pixel differs, or when its allowance accepts every
  * frame. On a step whose highlight is excepted, the page must also have shown
  * its selection: with none shown, nothing was left to except, and a selection
- * lost before the lift would pass. Moving content that lands must also run on
- * one frame of travel into each of the page frames after it.
+ * lost before the lift would pass. Moving content that a lift stops must make
+ * its last move one frame of travel forward, and moving content that lands
+ * must run on one frame of travel into each of the page frames after it.
  */
 export const handoffPassed = (handoff: ReportHandoff): boolean =>
-  (handoff.worst.pixels === 0 || withinAllowance(handoff)) && handoff.highlightPixels !== 0 && (handoff.runOn ?? []).every(runOnHolds)
+  (handoff.worst.pixels === 0 || withinAllowance(handoff)) && handoff.highlightPixels !== 0 && (handoff.stop === undefined || runOnHolds(handoff.stop)) && (handoff.runOn ?? []).every(runOnHolds)
 
 /**
  * The counts the gate's summary line prints. A row that did not record counts
