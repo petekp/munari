@@ -14,6 +14,22 @@ An inline slot (`as="span"`) is an inline-block. Chrome gives a `display: inline
 
 On Linux the layer's text and the ride's canvas copy can round a channel one step apart where the content is scaled. On the scaled postcard, `gate:paired-capture` measured 2 pixels one step apart between the page and the held frame (CI and a matching container, Chrome 158, 2026-12-05); m2 measured none. Its pixel distance ignores a channel difference of one step. An early commit still changes 754 pixels by more than one step, up to 155.
 
+<a id="113"></a>
+
+## #113 — The page slot stands on the device grid under a translated ancestor
+
+A Surface's page slot carries an inline `translate` in both bindings. It moves the summed translation of the slot's own transform and its ancestors' onto whole device pixels (`surfacePageSlotDeviceGrid.ts`). The slot is its own compositor layer (#89), so Chrome composites it at whatever fraction a transformed ancestor leaves. The scene draws its copy on the device grid. Under an ancestor at `translate(0.25px, 0.25px)`, 58 of the 64 handoffs of gate:handoff-fidelity's fixture failed. The plain step differed by 11,214 px at 76 levels at DPR 1, and by 24,576 px at 138 levels at DPR 2 (m2, Chrome 159, Metal, 2026-12-10). With the offset, the plain, focus, selection and resize steps differ by 0 px on both entries and both engines. `pageStyle` cannot set `translate`.
+
+A transform that rotates, scales or skews gets no offset, because no translation puts that layer on the grid. The offset is read again when the style or class of the slot or an ancestor changes, when a CSS animation or transition starts on one, when one resizes, and when the display density changes. It is read on every frame only while an animation runs on a transformed element. A Web Animations animation started where none was running is missed until the next of those events, and so is a transform that a pseudo-class or a stylesheet change sets without a transition.
+
+Reading the offset on every frame while any ancestor had a transform woke an otherwise idle `/gpu` page 60 times a second. With 12 Surfaces it cost a mean of 17 ms of main thread per second (probe:idle-render `grid` mode, m2, 3 rounds). Reading on events leaves that page at 0 frame callbacks per second. Its main thread measured 0.7 ms per second with the hook and 0.5 without, under a 0.25 px shift. Each Surface queues its offset, and one microtask writes every queued offset after the commit's reads. A write between two reads makes the second read lay the page out again. Under a 0.25 px shift, 12 `/gpu` Surfaces outside a scene mounted in 24 ms with the hook and 18 ms without. They drew their first frame in 29 and 26 ms (medians of 6 rounds, m2). Inside a scene and on the root entry, the difference stayed within the spread between rounds. Writing each offset as it was read took 37 ms to mount. The hook adds 275 to 684 bytes gzip to the loaded entries (gate:payload against main `92d859a7`).
+
+A `/gpu` lifting copy draws its selection's line boxes from the origin of the canvas child that holds it (#96). Under the same shifted ancestor, that canvas sits 0.25 px off the page origin. Rounding from the page origin drew the copy's line boxes one device pixel off native, 15 px at DPR 1 and 84 px at DPR 2, at 76 levels.
+
+Under a 0.3 px shift on the root entry, after the Surface resizes in the scene, the page draws one device-pixel border row that the scene lacks: 340 px at 43 levels at DPR 1 and 680 px at DPR 2. A snapDOM copy also differs on a cluster of glyphs, 36 to 117 px at 53 levels, with or without the offset. Shifts of 0.25, 0.296875 (19/64) and 0.3125 px pass every root handoff. Without the offset, 28 of the 32 root handoffs under 0.3 px fail, by up to 163 levels. Why 0.3 px differs is not known.
+
+gate:handoff-fidelity runs the `translated-quarter` layout on both entries. The `page-grid` fault drops the offset, and `selection-origin` rounds the copy's line boxes from the page again.
+
 <a id="91"></a>
 
 ## #91 — A snapDOM copy draws no selection highlight

@@ -25,9 +25,12 @@
 // of the nearest box with `will-change: transform`, or of the page when there
 // is none. Rounding from the block's own origin drew the flight card's "On
 // time" line-end column one device pixel past native at DPR 1, 20 px at 76
-// levels (2026-12-09). Each layer is a solid SVG, because a linear-gradient
-// dithers 178 against 179. probe:selection-copy compares the
-// result with native selection; decisions.md #96 holds its numbers.
+// levels (2026-12-09). A copy is painted from the origin of the canvas child
+// that holds it, which stands in for the page. Under an ancestor translated by
+// 0.25 px, rounding from the page drew the copy's line boxes one device pixel
+// off native, 15 px at DPR 1 and 84 px at DPR 2 at 76 levels (2026-12-10).
+// Each layer is a solid SVG, because a linear-gradient dithers 178 against
+// 179. probe:selection-copy compares the result with native selection; decisions.md #96 holds its numbers.
 //
 // The line boxes draw only where the engine draws the browser's own paint:
 // a snapDOM copy draws no selection (decisions.md #91), and it would capture
@@ -239,7 +242,7 @@ export function prependLayers(block: HTMLElement, boxes: readonly Box[], view: W
 
 export function roundingOrigin(block: HTMLElement, view: Window): DOMRect {
   for (let el: Element | null = block; el; el = el.parentElement) {
-    if (/transform/.test(view.getComputedStyle(el).willChange)) return el.getBoundingClientRect()
+    if (el.parentElement?.tagName === 'CANVAS' || /transform/.test(view.getComputedStyle(el).willChange)) return el.getBoundingClientRect()
   }
   return new DOMRect()
 }

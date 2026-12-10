@@ -140,3 +140,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="110"></a>[#110](decisions/fidelity.md#110) | A `/gpu` lifting copy shows a text field's selection as Chrome paints it |
 | <a id="111"></a>[#111](decisions/landing.md#111) | Overlapping Surfaces that cross together land together |
 | <a id="112"></a>[#112](decisions/project.md#112) | gate:handoff-fidelity judges only recordings on a software adapter |
+| <a id="113"></a>[#113](decisions/fidelity.md#113) | The page slot stands on the device grid under a translated ancestor |

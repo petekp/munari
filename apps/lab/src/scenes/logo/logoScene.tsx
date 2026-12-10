@@ -41,7 +41,7 @@ import {
 import { LetterFields, raster, readAlphaField } from './logoFields'
 import { traceContour, type InkIsland } from './logoContour'
 import { buildLetterMesh } from './logoSlab'
-import { paintedOffset } from './logoPaintLaw'
+import { paintedCorrection } from './logoPaintLaw'
 import { dodgeOffset } from './logoDodgeLaw'
 import { NO_TRACE, WORLD_LIGHT, useLetterMaterialSets, type LetterMaterialSet } from './logoLetterInputs'
 import { LogoPrewarm } from './logoPrewarm'
@@ -822,8 +822,7 @@ function LetterDrive({
     // The velocity block below differentiates the unrounded position.
     const rawX = b.cx - size.width / 2 + hopX
     const rawY = size.height / 2 - b.cy - hopY - sample.float[i] * fontPx
-    const gridX = paintedOffset(b.slotX, b.insetX, dpr) + b.w / 2 - b.cx
-    const gridY = paintedOffset(b.slotY, b.insetY, dpr) + b.h / 2 - b.cy
+    const [gridX, gridY] = paintedCorrection(b, hop, sample.float[i], fontPx, dpr)
     el.position.set(rawX + gridX, rawY - gridY, Math.sin(t * 1.1 + i * 1.9) * k.depth * amp)
     el.rotation.set(
       Math.sin(t * 0.8 + i * 2.3) * 0.1 * amp - (py / fontPx) * 0.5,

@@ -94,10 +94,16 @@ export interface LogoProbeApi {
 
 // ── the page ────────────────────────────────────────────────────────────
 
+// Tilt, squish and float at zero, so each letter's hop only translates and
+// its drift leaves the page slot between device pixels. `?probe=upright`
+// boots in this pose.
+const UPRIGHT_POSE = { tilt: 0, squish: 0, float: 0 } satisfies Partial<LogoKnobs>
+
 export function LogoApp() {
   useEffect(ensureLogoFonts, [])
 
-  const [knobs, setKnobs] = useState<LogoKnobs>(LOGO_DEFAULTS)
+  const [probe] = useState(() => new URLSearchParams(window.location.search).get('probe'))
+  const [knobs, setKnobs] = useState<LogoKnobs>(() => (probe === 'upright' ? { ...LOGO_DEFAULTS, ...UPRIGHT_POSE } : LOGO_DEFAULTS))
   // Multiplies the stylesheet's responsive base (--logo-base) rather than
   // naming a px size, so the wordmark still answers the viewport at every
   // setting. Not a LogoKnob: those reach the shaders through a ref, and this
@@ -109,10 +115,8 @@ export function LogoApp() {
   // `?probe=still` boots with the conductor paused, so no beat re-rolls a
   // letter's pose mid-measurement. The shader-compile gate
   // (instruments/shader-compile/run.mjs) builds its materials on this
-  // still page.
-  const [running, setRunning] = useState(
-    () => new URLSearchParams(window.location.search).get('probe') !== 'still',
-  )
+  // still page. `?probe=upright` boots paused too, in UPRIGHT_POSE.
+  const [running, setRunning] = useState(() => probe !== 'still' && probe !== 'upright')
   const knobsRef = useRef(knobs)
   knobsRef.current = knobs
 

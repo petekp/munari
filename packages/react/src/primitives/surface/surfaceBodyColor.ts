@@ -24,7 +24,7 @@ import { SurfaceFinishContext, type FinishValues } from './surfaceFinish'
 import type { SurfaceSourceRuntime } from './surfaceSourceRuntime'
 
 export type CustomProperties = { [property: `--${string}`]: string | number | undefined }
-type PageStyle = Omit<CSSProperties, 'visibility' | 'pointerEvents' | 'display' | 'willChange'> & CustomProperties
+type PageStyle = Omit<CSSProperties, 'visibility' | 'pointerEvents' | 'display' | 'willChange' | 'translate'> & CustomProperties
 
 // The page paints the slot's text with grayscale antialiasing, as the canvas
 // copy does; without a layer, Chrome on Linux paints it with LCD

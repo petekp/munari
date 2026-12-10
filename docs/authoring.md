@@ -128,6 +128,14 @@ Chrome gives an inline box no layer. The rule is in
 `@petepetrash/munari/style.css`. Its content sits in the line as one box
 and never wraps across lines.
 
+The slot also carries a `translate` of under one device pixel when the
+Surface sits under a transform that translates it by a fraction of one.
+The offset puts the layer on the device pixel grid the scene draws on
+([decision #113](decisions/fidelity.md#113)). The slot's content can sit up
+to half a device pixel from where layout alone puts it. A transform that
+rotates, scales or skews gets no offset, and its handoffs are not
+pixel-identical.
+
 The layer costs little on a page with a few Surfaces and grows with their
 count. `npm run probe:page-layer-cost` measures it;
 [its guide](../instruments/page-layer-cost/README.md) has the numbers.

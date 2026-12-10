@@ -85,10 +85,13 @@ const fixtureSteps = [
 // border shows a coverage error of a few percent that #d4d4d4 at 12 px hides. The whole-pixel layout starts the form on an
 // odd device pixel at DPR 1, where a square corner's neighbours in a 2×2
 // fragment quad lie outside the form; the corner mask once drew that corner
-// 23 levels off the page there.
+// 23 levels off the page there. translated-quarter moves an ancestor of the
+// Surface by a quarter pixel with a transform, which only the page slot's
+// device-grid offset puts back on the grid (surfacePageSlotDeviceGrid.ts).
 const fixtureLayouts = [
   { name: 'whole', query: { left: '1', top: '1' } },
   { name: 'offset-quarter', query: { top: '0.25' } },
+  { name: 'translated-quarter', query: { shift: '0.25' } },
   { name: 'offset-half', query: { top: '0.5', note: '18.5px' } },
   { name: 'canvas-between-pixels', query: { canvasTop: '0.5' } },
   { name: 'canvas-fractional-height', query: { canvasHeight: '461.7' } },

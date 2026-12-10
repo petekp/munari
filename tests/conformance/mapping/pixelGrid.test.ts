@@ -14,7 +14,7 @@
 // strength; blending is the caller's.
 import { describe, expect, it } from 'vitest'
 
-import { cameraDistance, pixelGridSnap, planeScale } from '@munari/core'
+import { cameraDistance, deviceGridOffset, pixelGridSnap, planeScale } from '@munari/core'
 
 const VH = 720
 const VW = 1280
@@ -219,4 +219,22 @@ describe('the pixel-grid snap', () => {
     }
   })
 
+})
+
+describe('the device-grid offset', () => {
+  it('lands a translation on the nearest whole device pixel', () => {
+    const cases: readonly (readonly [number, number])[] = [[0.25, 1], [0.3, 1], [0.75, 1], [0.3, 2], [0.8, 2], [-0.25, 1], [12.6, 1.5]]
+    for (const [translation, dpr] of cases) {
+      const landed = (translation + deviceGridOffset(translation, dpr)) * dpr
+      expect(landed).toBeCloseTo(Math.round(landed), 9)
+      expect(Math.abs(deviceGridOffset(translation, dpr) * dpr)).toBeLessThanOrEqual(0.5)
+    }
+  })
+
+  it('leaves a translation already on the grid where it is', () => {
+    expect(deviceGridOffset(0, 1)).toBe(0)
+    expect(deviceGridOffset(3, 1)).toBe(0)
+    expect(deviceGridOffset(0.5, 2)).toBe(0)
+    expect(Object.is(deviceGridOffset(-2, 1), 0)).toBe(true)
+  })
 })

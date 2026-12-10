@@ -10,6 +10,7 @@
 import { use, useEffect, useLayoutEffect, useRef } from 'react'
 import { SurfacePartContext, SurfaceRootContext } from './surfaceContext'
 import { boxInHostSpace, markerSpace } from './surfaceHostSpace'
+import { usePageSlotDeviceGrid } from './surfacePageSlotDeviceGrid'
 
 export function PageBinding({page,marker,layout,inScene,pageContent}:{page:HTMLElement;marker:HTMLElement;pageContent:()=>HTMLElement|null;layout:'preserve'|'reflow';inScene:boolean}) {
   const root=use(SurfaceRootContext)!
@@ -17,6 +18,7 @@ export function PageBinding({page,marker,layout,inScene,pageContent}:{page:HTMLE
   const last=useRef<readonly[number,number]|null>(null)
   const setPageRoot=part.setPageRoot,setMeasuredSize=part.setMeasuredSize
   useLayoutEffect(()=>{setPageRoot(page);return()=>setPageRoot(null)},[page,setPageRoot])
+  usePageSlotDeviceGrid(page)
   useLayoutEffect(()=>{
     // The slot's size in the block's own px, never its rect: a turned block
     // inflates every rect it reports, and a Surface sized from one would ask

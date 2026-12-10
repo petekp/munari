@@ -38,6 +38,11 @@
 //   is a missed final frame.
 // - fixture: instruments/idle-render/fixture, a canvas with 12 cards and an
 //   author's own useFrame animation, with frameloop unset and "always".
+// - grid: instruments/idle-render/grid, twelve Surfaces on either entry under
+//   an ancestor at a whole and a quarter pixel, in the scene and on the page,
+//   each loaded with and without the page slot's device-grid hook. Counts
+//   animation-frame callbacks, frames, main-thread task time and renderer
+//   CPU time in the quiet window.
 //
 // Limits: one machine (m2) and its GPU; headless Chrome at 60 Hz, which has
 // no display to present to; timestamp queries add a little GPU work of their
@@ -54,8 +59,9 @@ import { MODE, OUT } from './probeConfig.mjs'
 import { costMode } from './costMode.mjs'
 import { activityMode } from './activityMode.mjs'
 import { fixtureMode } from './fixtureMode.mjs'
+import { gridMode } from './gridMode.mjs'
 
-const modes = { cost: costMode, activity: activityMode, fixture: fixtureMode }
+const modes = { cost: costMode, activity: activityMode, fixture: fixtureMode, grid: gridMode }
 if (!modes[MODE]) throw new Error('Set MODE to one of ' + Object.keys(modes).join(', '))
 const result = await modes[MODE]()
 if (result.transformed === 0) throw new Error('idle-render: SurfaceCanvas was never transformed, so the idle mode did not reach the library')

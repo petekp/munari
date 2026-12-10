@@ -20,11 +20,11 @@
     "marginBytes": 2000
   },
   "gpuSurface": {
-    "gzipBytes": 75552,
+    "gzipBytes": 75827,
     "marginBytes": 2000
   },
   "lazyCanvas": {
-    "gzipBytes": 192654,
+    "gzipBytes": 193303,
     "marginBytes": 2600
   },
   "snapdomDefault": {
@@ -32,7 +32,7 @@
     "marginBytes": 1300
   },
   "surface": {
-    "gzipBytes": 543536,
+    "gzipBytes": 544220,
     "marginBytes": 3800
   }
 }

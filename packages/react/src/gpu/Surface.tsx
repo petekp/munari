@@ -10,6 +10,7 @@ import { renderSurfacePortal } from './surfacePortal'
 import { usePageTargetAttachment } from '../primitives/pageTarget'
 import { observeElementSize } from '../primitives/surface/untransformedBox'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
+import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
 import { materialFailed, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
 import { GpuHostContext, getOrCreateGpuHost, hostInternals } from './host'
 import { captureAvailable, setParkedHittable } from '@munari/core'
@@ -47,6 +48,7 @@ export function Surface<TUniforms = Record<string, never>>({
 }: SurfaceProps<TUniforms>) {
   const host = use(GpuHostContext) ?? getOrCreateGpuHost(canvasId)
   const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null)
+  usePageSlotDeviceGrid(pageEl)
   const [boundaryEl, setBoundaryEl] = useState<HTMLDivElement | null>(null)
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null)
   const [liveRoot, setLiveRoot] = useState<HTMLDivElement | null>(null)

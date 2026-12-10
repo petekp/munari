@@ -11,6 +11,7 @@ export {
   carryToPlane,
 } from './mapping/camera'
 export {
+  deviceGridOffset,
   pixelGridSnap,
   type PixelGridInput,
   type PixelGridSnap,

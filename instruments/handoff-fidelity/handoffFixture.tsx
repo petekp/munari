@@ -45,6 +45,7 @@ const fitsForm = params.get('fit') === '1'
 const backdrop = params.get('backdrop')
 const motion = params.get('motion') === '1'
 const live = params.get('live') === '1'
+const ancestorShift = Number(params.get('shift') ?? '0')
 const canvasId = 'handoff-fidelity'
 
 const presentations: Presentation[] = []
@@ -84,7 +85,7 @@ function Fixture({ parts }: { parts: EntryParts }) {
   return (
     <>
       <style>{css}</style>
-      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft, width: fitsForm ? 340 : undefined }}>
+      <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft, width: fitsForm ? 340 : undefined, transform: ancestorShift ? `translate(${ancestorShift}px, ${ancestorShift}px)` : undefined }}>
         <Surface canvasId={canvasId} inScene={inScene} live={live} onPresentationChange={presentation => presentations.push(presentation)}>
           {backdrop === null ? form : <div style={{ background: backdrop }}>{form}</div>}
         </Surface>

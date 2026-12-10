@@ -37,7 +37,7 @@ export type SurfaceHTMLProps = {
   as?: 'div' | 'span'
   /** Reflow removes the page slot only after a proven canvas draw. */
   layout?: 'preserve' | 'reflow'
-  pageStyle?: Omit<CSSProperties, 'visibility' | 'pointerEvents' | 'display' | 'willChange'> & CustomProperties
+  pageStyle?: Omit<CSSProperties, 'visibility' | 'pointerEvents' | 'display' | 'willChange' | 'translate'> & CustomProperties
 } & ({ hidden?: false; size?: SurfaceSize } | { hidden: boolean; size: SurfaceSize })
 
 export type SceneSurfaceHTMLProps = {

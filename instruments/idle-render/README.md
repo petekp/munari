@@ -10,6 +10,7 @@ OUT=.scratch/out/cost MODE=cost ROUNDS=3 npm run probe:idle-render
 OUT=.scratch/out/cost MODE=cost PAGES=knobs MODES=authored,default-always npm run probe:idle-render
 OUT=.scratch/out/activity MODE=activity npm run probe:idle-render
 OUT=.scratch/out/fixture MODE=fixture npm run probe:idle-render
+OUT=.scratch/out/grid MODE=grid ROUNDS=3 npm run probe:idle-render
 ```
 
 - A Vite transform patches `SurfaceCanvas.tsx` in the served copy only. It
@@ -38,5 +39,12 @@ OUT=.scratch/out/fixture MODE=fixture npm run probe:idle-render
   (`fixture/`) with `frameloop` unset and `"always"`. It records idle
   frames, the frames an external `invalidate()` draws, a resize, and a
   renderer loss forced with CDP `Browser.crashGpuProcess`.
+- `grid` mounts 12 Surfaces (`grid/`) on either entry, in the scene and on
+  the page, under an ancestor translated by 0 and by 0.25 CSS px. Each
+  configuration loads with and without the page slot's device-grid hook
+  (a served patch), alternating order by round, and records animation-frame
+  callbacks, frames, main-thread task time and renderer CPU time over the
+  quiet window, the time of the first render's synchronous commit, and the
+  time from that commit to the second animation frame after it. It does not measure a display's compositor or GPU time.
 - It uses the same launch flags as `idle-zero`, plus
   `--enable-webgpu-developer-features` for unquantized timestamps.

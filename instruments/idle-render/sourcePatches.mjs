@@ -27,6 +27,15 @@ function idleRenderFrameloop(authored: CanvasProps["frameloop"]): NonNullable<Ca
 
 export const sourcePatches = [
   {
+    // grid mode loads each page with and without the page slot's device-grid hook.
+    probe: 'idle-render',
+    file: 'packages/react/src/primitives/surface/surfacePageSlotDeviceGrid.ts',
+    edits: [{
+      marker: '    if (!slot) return\n',
+      replacement: "    if (!slot || (globalThis as { __idleRenderGrid?: string | null }).__idleRenderGrid === 'off') return\n",
+    }],
+  },
+  {
     // The Light scene draws with its own WebGPURenderers, not a SurfaceCanvas.
     probe: 'idle-render',
     file: 'apps/lab/src/scenes/light/lightHeadlineTreatments.ts',

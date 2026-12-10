@@ -126,6 +126,17 @@ function noNegZero(v: number): number {
 }
 
 /**
+ * The offset that moves a translation of `translation` CSS px onto whole
+ * device pixels. A page slot under translated ancestors carries it, so its
+ * layer composites on the grid the scene draws on, and a scene that places a
+ * mesh at the page's translation adds the same offset to stand where the
+ * page shows it.
+ */
+export function deviceGridOffset(translation: number, dpr: number): number {
+  return noNegZero((Math.round(translation * dpr) - translation * dpr) / dpr)
+}
+
+/**
  * Where this Surface has to be drawn for its texels to land on device pixels.
  *
  * The returned correction is at FULL strength: it assumes the caller has
