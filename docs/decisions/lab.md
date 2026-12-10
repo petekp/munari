@@ -22,7 +22,7 @@ The postcard stays in front of the headline in the page and in the scene, and na
 
 The postcard is a 48 × 32 grid changed only through `deformSurfaceGeometry` (#35). Raycasts, the drawn picture and the shadow all read those vertices. Corner curls wrap strips, and the broad bend applies after them, which keeps local length within 4% of the printed sheet. Every deformation reaches exactly zero before presentation returns to the page. The reverse is unprinted stock in one double-sided pass, and a back-facing first hit relays no input. Pose publishes inside `Surface`'s pre-draw callback, never through React.
 
-Lighting draws the page field at CSS density, copies it to a native-density multisampled canvas, and shades the paper's actual triangles over it, so the mesh edge keeps its antialiasing (`probe:postcard-edges`). The canvas shortens its offscreen band when Chrome allocates a smaller buffer than requested. Soft cast and self-shadow come from a fitted 1024 px floating-point depth map with 64 samples, and a planar shadow is the fallback.
+Lighting draws the page field at CSS density, copies it to a native-density multisampled canvas, and shades the paper's actual triangles over it, so the mesh edge keeps its antialiasing (`probe:postcard-edges`). The canvas redraws only when a value the lighting reads changes, because Chrome over Metal does not repeat that multisampled pass bit for bit ([platform.md #49](../platform/chrome-faults.md#item-49)). The canvas shortens its offscreen band when Chrome allocates a smaller buffer than requested. Soft cast and self-shadow come from a fitted 1024 px floating-point depth map with 64 samples, and a planar shadow is the fallback.
 
 <a id="52"></a>
 

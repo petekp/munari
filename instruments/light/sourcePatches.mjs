@@ -7,6 +7,7 @@ const shaded = 'vec4(clamp(vec3(shade.mul(float(1).sub(contact)).mul(pool)).mul(
 const sphericalRay = 'basis.tangent.mul(local.x).add(basis.bitangent.mul(local.y)).add(basis.direction.mul(local.z))'
 const LAMP = 'apps/lab/src/scenes/light/LightLamp.tsx'
 const SHADOW_MATERIAL = 'apps/lab/src/scenes/light/lightShadowMaterial.ts'
+const DISPLAY = 'apps/lab/src/scenes/light/lightDisplay.ts'
 
 export const fixturePatches = [
   {
@@ -37,14 +38,17 @@ export const lightingDrawPatches = [{
       replacement: '      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true, trackTimestamp: true })\n      window.__lightRenderer = renderer',
     },
     {
-      marker: '      pass.paper?.update(flyer.read())',
-      replacement: '      window.__readPaper = flyer.read\n      pass.paper?.update(flyer.read())',
-    },
-    {
-      marker: '      const drew = wait.draw(() => shown.render(pass.scene, pass.camera, pass.paper))',
-      replacement: '      const drew = wait.draw(() => shown.render(pass.scene, pass.camera, pass.paper))\n      if (drew) window.__lightGpuEnd?.()',
+      marker: '      const drew = display.draw(wait, pass.scene, pass.camera, pass.paper, flyer.read())',
+      replacement: '      window.__readPaper = flyer.read\n      const drew = display.draw(wait, pass.scene, pass.camera, pass.paper, flyer.read())',
     },
   ],
+}, {
+  probe: 'light',
+  file: DISPLAY,
+  edits: [{
+    marker: '      if(stale&&drew){shown=current.slice();redrawn=true;version++}',
+    replacement: '      if(stale&&drew){shown=current.slice();redrawn=true;version++;window.__lightGpuEnd?.()}',
+  }],
 }]
 
 export const lightMaterialPatches = [{

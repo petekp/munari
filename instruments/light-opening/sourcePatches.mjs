@@ -18,7 +18,7 @@ const profileCalls = [
   ['headline-setup', 'createHeadlineTreatments(title.current,pass.mesh.material,redraw,page,headlineLost)'],
 ]
 const drawnCalls = [
-  ['shadow-first-draw', 'wait.draw(() => shown.render(pass.scene, pass.camera, pass.paper))'],
+  ['shadow-first-draw', 'display.draw(wait, pass.scene, pass.camera, pass.paper, flyer.read())'],
   ['bulb-first-draw', 'bulbWait.draw(() => bulbPipeline.render(state.bulb.scene, state.bulb.camera))'],
 ]
 
