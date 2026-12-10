@@ -17,5 +17,8 @@ that the engine asked for is the one in use. The snapDOM run launches Chrome
 without the `CanvasDrawElement` flag, so it also covers the no-flag path. It also prints the cost of the
 test: each mesh's plain raycast, the note's hit region, the teapot body's
 raycast calls and time per pointer move and per frame at rest, and paired
-frame-interval blocks with the body's raycast on and off. Headless Chrome paces frames at 60 Hz, so those blocks cannot show a
+frame-interval blocks with the body's raycast on and off. Last it reads the
+main thread's script ms per frame (CDP `ScriptDuration`) with the pointer
+resting on a note and while a drag turns the wheel. The cost meters live in
+`cost.mjs`. Headless Chrome paces frames at 60 Hz, so the frame blocks cannot show a
 120 Hz budget. Results go to the evidence directory as `results.json`.

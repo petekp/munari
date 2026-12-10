@@ -16,7 +16,10 @@
 // It also measures what the test costs: each visible mesh's plain raycast, the
 // note's hit region with occlusion, the teapot body's raycast calls and time per
 // pointer move and per frame at rest, and paired 1.5 s frame-interval blocks
-// with the body's raycast on and off.
+// with the body's raycast on and off. Last, it reads the main thread's script
+// time per frame (CDP ScriptDuration) with the pointer resting on a note and
+// while a drag turns the wheel, the two cases a deform that moves no vertex
+// does and does not save.
 // Headless Chrome paces frames at 60 Hz, so the frame blocks cannot show a
 // 120 Hz budget.
 //
@@ -31,6 +34,7 @@ import { fixtureServer, evidenceDirectory } from '../apiBrowser.mjs'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { frameCost, meterCost } from './cost.mjs'
 
 const chromePath = findChrome()
 if (!chromePath) throw new Error('no Chrome executable found (set CHROME_PATH)')
@@ -39,8 +43,6 @@ const output = await evidenceDirectory('review-notes-occlusion')
 const server = await fixtureServer('apps/lab', 'API_LAB_URL', output)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const ANGLES = [-132, -116, -124]
-const SAMPLE_MOVES = 200
-const REST_FRAMES = 120
 
 const hook = () => {
   const roots = new Set()
@@ -174,35 +176,6 @@ const hook = () => {
   }
 }
 
-// Calls to the teapot body's raycast, and their main-thread time, per pointer
-// move over Mara's uncovered note at -116° (one move per frame) and per frame
-// with the pointer at rest there. The body is the 36,864-triangle mesh whose
-// bounds enclose both notes, so every occlusion walk pays its triangle loop.
-async function meterCost(page, from, to) {
-  const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => r())))
-  await page.mouse.move(from.x, from.y)
-  await frame()
-  await page.evaluate(() => { window.__occ.meter(true); window.__occTicks = 0; const tick = () => { window.__occTicks++; window.__occTick = requestAnimationFrame(tick) }; window.__occTick = requestAnimationFrame(tick) })
-  for (let k = 0; k < SAMPLE_MOVES; k++) {
-    const f = (k % 100) / 99
-    await page.mouse.move(from.x + (to.x - from.x) * f, from.y + (to.y - from.y) * f)
-    await frame()
-  }
-  const moving = await page.evaluate(() => { cancelAnimationFrame(window.__occTick); return { ...window.__occ.meterRead(), frames: window.__occTicks } })
-  const rest = await page.evaluate(async frames => {
-    window.__occ.meterRead()
-    const renders0 = window.__occ.renders()
-    for (let i = 0; i < frames; i++) await new Promise(r => requestAnimationFrame(() => r()))
-    return { frames, renders: window.__occ.renders() - renders0, ...window.__occ.meterRead() }
-  }, REST_FRAMES)
-  await page.evaluate(() => window.__occ.meter(false))
-  const round = n => Math.round(n * 100) / 100
-  return {
-    moving: { moves: SAMPLE_MOVES, framesPerMove: round(moving.frames / SAMPLE_MOVES), callsPerMove: round(moving.calls / SAMPLE_MOVES), msPerMove: round(moving.ms / SAMPLE_MOVES) },
-    rest: { frames: rest.frames, rendersPerFrame: round(rest.renders / rest.frames), callsPerFrame: round(rest.calls / rest.frames), msPerFrame: round(rest.ms / rest.frames) },
-  }
-}
-
 async function run(engine) {
   const browser = await puppeteer.launch({ executablePath: chromePath, headless: true, defaultViewport: null, protocolTimeout: 60_000,
     args: [...WEBGPU_CHROME_ARGS, ...(engine === 'snapdom' ? [] : ['--enable-features=CanvasDrawElement']), '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
@@ -303,6 +276,7 @@ async function run(engine) {
     }
     await page.evaluate(() => window.__occ.bodyOptOut(false))
     out.cost = await meterCost(page, await page.evaluate(() => window.__occ.project(0.2, 0.5)), await page.evaluate(() => window.__occ.project(0.8, 0.5)))
+    out.frameCost = await frameCost(page, rest, stage)
   } finally {
     await browser.close()
   }

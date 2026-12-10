@@ -33,6 +33,12 @@
 // moved more than a thousandth of a pixel. Until 5 Dec 2026 the record was a
 // flag never cleared, so a Surface laid flat again relayed on three.js and
 // took the native route on /gpu.
+//
+// A call that moves no vertex leaves the position version where it was, so
+// nothing keyed on it reruns: the upload, the bounds reset, SurfaceMesh's
+// pointer re-route, and a scene's normals. Until 9 Dec 2026 every call bumped
+// it, and the review-notes scene at rest spent 1.8 ms more script per frame
+// (8.97 against 7.18 ms, probe:review-notes-occlusion on m2).
 
 import * as THREE from 'three'
 
@@ -60,6 +66,8 @@ const receipts = new WeakMap<THREE.BufferGeometry, DeformReceipt>()
 
 /**
  * Move a Surface geometry's vertices to `place`'s answer, per frame.
+ * A call that moves no vertex leaves the position attribute's `version`
+ * unchanged, so a caller can key derived work, such as normals, on it.
  *
  * `place` receives each vertex's content position (px, origin top-left,
  * y down) and its index, and returns where that content point stands in
@@ -83,17 +91,27 @@ export function deformSurfaceGeometry(
   }
   const [w, h] = size
   let flat = true
+  let moved = false
   for (let i = 0; i < position.count; i++) {
     const x = uv.getX(i) * w
     const y = (1 - uv.getY(i)) * h
     const p = place(x, y, i)
     const z = p.z ?? 0
-    position.setXYZ(i, p.x - w / 2, h / 2 - p.y, z)
+    const localX = p.x - w / 2
+    const localY = h / 2 - p.y
+    // Positions store float32, so a vertex that stands still compares equal
+    // once rounded the same way.
+    if (Math.fround(localX) !== position.getX(i) || Math.fround(localY) !== position.getY(i) || Math.fround(z) !== position.getZ(i)) {
+      moved = true
+      position.setXYZ(i, localX, localY, z)
+    }
     if (flat) flat = Math.abs(p.x - x) <= FLAT_TOLERANCE_PX && Math.abs(p.y - y) <= FLAT_TOLERANCE_PX &&
       Math.abs(z) <= FLAT_TOLERANCE_PX
   }
-  position.needsUpdate = true
-  geometry.boundingSphere = null
+  if (moved) {
+    position.needsUpdate = true
+    geometry.boundingSphere = null
+  }
   receipts.set(geometry, { version: position.version, flat })
 }
 

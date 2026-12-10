@@ -197,15 +197,23 @@ export function deformGpuGeometry(
   place: (x: number, y: number, index: number) => DeformedPoint,
 ): void {
   const [w, h] = size
+  const positions = geo.positions
+  let moved = false
   for (let i = 0; i < geo.vertexCount; i++) {
     const u = geo.uvs[i * 2] ?? 0
     const v = geo.uvs[i * 2 + 1] ?? 0
     const next = place((u - 0.5) * w, (v - 0.5) * h, i)
-    geo.positions[i * 3] = next.x
-    geo.positions[i * 3 + 1] = next.y
-    geo.positions[i * 3 + 2] = next.z ?? 0
+    const x = Math.fround(next.x)
+    const y = Math.fround(next.y)
+    const z = Math.fround(next.z ?? 0)
+    if (positions[i * 3] !== x || positions[i * 3 + 1] !== y || positions[i * 3 + 2] !== z) {
+      moved = true
+      positions[i * 3] = x
+      positions[i * 3 + 1] = y
+      positions[i * 3 + 2] = z
+    }
   }
-  geo.updatePositions()
+  if (moved) geo.updatePositions()
 }
 
 /** What a scene last placed on a Surface's plane, kept so a new plane starts in that shape. */

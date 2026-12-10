@@ -6,9 +6,12 @@
 // shades the bend, recomputes normals, on every frame the shape moves. The
 // mesh's vertex count sets that cost. This probe loads each scene's own law
 // and mesh sizing through Vite, deforms a plane laid out as the /gpu Surface lays it out at a
-// mid-flight pose, and reports the median ms per deform over REPEATS runs.
-// It asserts nothing: it is the measurement a mesh-density change states,
-// run on the old and new segment counts in turn.
+// mid-flight pose, and reports the median ms per deform over REPEATS runs,
+// at rest (the same pose again, which moves no vertex) and moving (every
+// vertex shifted each call). Normals are recomputed, as the scenes do, only
+// when the deform moved the position version. It asserts nothing: it is the
+// measurement a mesh-density or deform change states, run on the old and new
+// tree in turn.
 //
 // Limits: Node's V8, not a browser tab, so no GC pressure from the page and
 // no GPU upload; the browser cost of uploading the positions is on top.
@@ -101,26 +104,37 @@ function surfacePlane(size, segments) {
   return { geometry, cells: [columns.length + 1, rows.length + 1] }
 }
 
-const results = CASES.map(({ scene, size, segments, place, normals = false }) => {
-  const { geometry, cells } = surfacePlane(size, segments)
-  const once = () => {
-    deform.deformSurfaceGeometry(geometry, size, place)
-    if (normals) geometry.computeVertexNormals()
-  }
-  for (let i = 0; i < 50; i++) once()
+function timed(once) {
+  for (let i = 0; i < 50; i++) once(i)
   const times = []
   for (let i = 0; i < REPEATS; i++) {
     const t0 = performance.now()
-    once()
+    once(i)
     times.push(performance.now() - t0)
   }
   times.sort((a, b) => a - b)
+  return { medianMs: Number(times[Math.floor(times.length / 2)].toFixed(3)), p95Ms: Number(times[Math.floor(times.length * 0.95)].toFixed(3)) }
+}
+
+const results = CASES.map(({ scene, size, segments, place, normals = false }) => {
+  const { geometry, cells } = surfacePlane(size, segments)
+  const position = geometry.getAttribute('position')
+  const deformTo = (at) => {
+    const before = position.version
+    deform.deformSurfaceGeometry(geometry, size, at)
+    if (normals && position.version !== before) geometry.computeVertexNormals()
+  }
+  const shifted = (shift) => (x, y, i) => {
+    const p = place(x, y, i)
+    return { x: p.x, y: p.y, z: (p.z ?? 0) + shift }
+  }
+  const poses = [shifted(0), shifted(0.5)]
   return {
     scene,
     cells,
-    vertices: geometry.getAttribute('position').count,
-    medianMs: Number(times[Math.floor(times.length / 2)].toFixed(3)),
-    p95Ms: Number(times[Math.floor(times.length * 0.95)].toFixed(3)),
+    vertices: position.count,
+    rest: timed(() => deformTo(place)),
+    moving: timed((i) => deformTo(poses[i % 2])),
   }
 })
 console.log(JSON.stringify({ probe: 'deform-mesh-cost', repeats: REPEATS, results }, null, 2))

@@ -77,13 +77,21 @@ describe('the mechanism owns the raycast footguns', () => {
     material.dispose()
   })
 
-  it('marks the position attribute for upload', () => {
-    const geometry = new THREE.PlaneGeometry(W, H, 1, 1)
+  it('marks the position attribute for upload when a vertex moves, and only then', () => {
+    const geometry = new THREE.PlaneGeometry(W, H, 3, 5)
     const position = geometry.getAttribute('position')
     if (!(position instanceof THREE.BufferAttribute)) throw new Error('plane lost its attribute')
+    const last = position.count - 1
+    const pose = (lift: number) => (x: number, y: number, i: number) => ({ x: x + 3, y, z: i === last ? lift : 0 })
     const before = position.version
-    deformSurfaceGeometry(geometry, [W, H], (x, y) => ({ x, y }))
-    expect(position.version).toBeGreaterThan(before)
+    deformSurfaceGeometry(geometry, [W, H], pose(0))
+    const bent = position.version
+    expect(bent).toBeGreaterThan(before)
+    deformSurfaceGeometry(geometry, [W, H], pose(0))
+    expect(position.version).toBe(bent)
+    deformSurfaceGeometry(geometry, [W, H], pose(1e-4))
+    expect(position.version).toBeGreaterThan(bent)
+    expect(position.getZ(last)).toBeCloseTo(1e-4, 9)
   })
 
   it('leaves the uv attribute untouched — uv is the source address, not the pose', () => {

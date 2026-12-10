@@ -33,7 +33,7 @@ proposed addition to these probes, not a format they all produce today.
 - [idle-zero](idle-zero/README.md)
 - [idle-render](idle-render/README.md)
 - [lens-mesh-cost](lens-mesh-cost/run.mjs). Run `npm run probe:lens-mesh-cost` to measure the main-thread ms per frame that the fisheye, slider and gpu-studio lens scenes spend while their lens sweeps, and the main-thread ms before each scene's first presented frame. `ROUNDS` and `DPR` set the repeats and device scale. It asserts nothing and reads no GPU time.
-- [deform-mesh-cost](deform-mesh-cost/run.mjs). Run `npm run probe:deform-mesh-cost` to measure, in Node, the ms each CPU-deformed scene mesh (genie, gpu-studio genie, tear planner, frontier peel, postcard paper, review notes wrapped and peeling) spends per deform at the segment counts its scene declares. `REPEATS` sets the runs. It asserts nothing and leaves out the browser's upload of the positions.
+- [deform-mesh-cost](deform-mesh-cost/run.mjs). Run `npm run probe:deform-mesh-cost` to measure, in Node, the ms each CPU-deformed scene mesh (genie, gpu-studio genie, tear planner, frontier peel, postcard paper, review notes wrapped and peeling) spends per deform at the segment counts its scene declares, at rest (a pose that moves no vertex) and moving. `REPEATS` sets the runs. It asserts nothing and leaves out the browser's upload of the positions.
 - [page-layer-cost](page-layer-cost/README.md)
 - [frame-surface](frame-surface/README.md)
 - [logo-first-press](logo-first-press/README.md)

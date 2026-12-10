@@ -140,6 +140,9 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
     m.parent.updateWorldMatrix(true, false)
     _inverse.copy(m.parent.matrixWorld).invert()
     const from = note.from
+    const position = m.geometry.getAttribute('position')
+    if (!(position instanceof THREE.BufferAttribute)) throw new Error('a review note mesh needs a plain position attribute')
+    const versionBefore = position.version
     deformSurfaceGeometry(m.geometry, [NOTE_W, NOTE_H], (x, y, v) => {
       flatPoint(x, y, NOTE_W, NOTE_H, flat, size, D, returning ? HELD_DEPTH * (1 - u) : HELD_DEPTH, _a)
       if (returning && from) {
@@ -158,7 +161,7 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
       _a.applyMatrix4(_inverse)
       return { x: _a.x + NOTE_W / 2, y: NOTE_H / 2 - _a.y, z: _a.z }
     })
-    m.geometry.computeVertexNormals()
+    if (position.version !== versionBefore) m.geometry.computeVertexNormals()
 
     if (returning && note.t >= RETURN_S) {
       note.dx = note.dy = 0
