@@ -129,6 +129,56 @@ it('does not count the hidden time after a frame that ran while hidden', () => {
   expect(late).not.toHaveBeenCalled()
 })
 
+it('holds its late notice until each nested boundary still loading has sent its own, then sends it a frame later', () => {
+  const notices: string[] = []
+  const outer = (scene: ReactNode) =>
+    h(Loading, { late: { afterMs: 100, onLate: () => notices.push('outer') } }, h(Wait, { label: 'scene code', state: false }), scene)
+  render(outer(null))
+  runFrames(2)
+  render(outer(h(Loading, null, h(Loading, { late: { afterMs: 200, onLate: () => notices.push('scene') } }, h(Wait, { label: 'scene', state: false })))))
+  runFrames(12)
+  expect(notices).toEqual([])
+  for (let frame = 0; frame < 10 && notices.length === 0; frame++) runFrames(1)
+  expect(notices).toEqual(['scene'])
+  runFrames(1)
+  expect(notices).toEqual(['scene', 'outer'])
+  runFrames(20)
+  expect(notices).toEqual(['scene', 'outer'])
+})
+
+it('keeps checking past 10 s for a nested late notice, and never sends in the same frame as it', () => {
+  const notices: string[] = []
+  render(
+    h(
+      Loading,
+      { late: { afterMs: 100, onLate: () => notices.push('outer') } },
+      h(Loading, { late: { afterMs: 12_000, onLate: () => notices.push('scene') } }, h(Wait, { label: 'scene', state: false })),
+    ),
+  )
+  runFrames(320, 34)
+  expect(notices).toEqual([])
+  for (let frame = 0; frame < 200 && notices.length === 0; frame++) runFrames(1, 34)
+  expect(notices).toEqual(['scene'])
+  runFrames(1, 34)
+  expect(notices).toEqual(['scene', 'outer'])
+})
+
+it('does not hold its late notice for a nested boundary that has loaded', () => {
+  const notices: string[] = []
+  render(
+    h(
+      Loading,
+      { late: { afterMs: 100, onLate: () => notices.push('outer') } },
+      h(Wait, { label: 'data', state: false }),
+      h(Loading, { late: { afterMs: 10_000, onLate: () => notices.push('scene') } }, h(Wait, { label: 'scene', state: true })),
+    ),
+  )
+  runFrames(7)
+  expect(notices).toEqual([])
+  runFrames(1)
+  expect(notices).toEqual(['outer'])
+})
+
 it('holds on an error until the wait changes', () => {
   const loaded = vi.fn()
   render(h(Loading, { onLoaded: loaded }, h(Wait, { label: 'data', state: new Error('fetch failed') })))

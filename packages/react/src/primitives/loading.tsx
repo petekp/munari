@@ -8,7 +8,13 @@
 // That recheck catches a wait added by a commit's passive effects
 // (decision #57). Time never finishes a load: once `late.afterMs` has passed
 // in frame time or in visible real time, the boundary sends one notice and
-// keeps waiting (docs/loading/decisions.md D3).
+// keeps waiting (docs/loading/decisions.md D3). A late boundary holds its
+// notice until each nested boundary still loading with a `late` of its own has
+// sent one, and sends it in a later frame. Each timed its deadline from its own mount: Postcard's
+// 4 s native fallback sits inside the lab's 4 s reveal, which mounts first and
+// waits for the scene's code. In 2 of 3 runs on m2 (2026-12-10,
+// probe:light-opening) the reveal came 300 ms before the fallback, and the
+// button's shadow changed after the page was shown.
 //
 // The fault it answers, measured 2026-11-26 on m2 (instruments/loading-
 // matrix): the lab revealed each demo at its iframe's load event, 0.4-0.6 s
@@ -22,8 +28,9 @@
 // unclamped gap between frames, except a gap that contained a hidden interval,
 // so `late` also fires at its stated time and a tab that was hidden never
 // falls back on return. The per-frame check stops at the later of
-// `late.afterMs` and 10 s of frame time; after that the boundary checks only on
-// the frame after a change, and a stalled boundary costs nothing.
+// `late.afterMs` and 10 s of frame time, or once a due late notice is sent;
+// after that the boundary checks only on the frame after a change, and a
+// stalled boundary costs nothing.
 //
 // Ownership: this module owns membership, the check and the callbacks. Each
 // entry derives its status on read from state its owner keeps: a Surface's
@@ -77,7 +84,7 @@ export interface LoadingProps {
   readonly children?: ReactNode
   /** Once per mount, from a page animation frame, never inside a canvas draw. */
   readonly onLoaded?: (report: LoadingReport) => void
-  /** One notice after `afterMs` of frame time or visible real time, whichever comes first, while still loading. Never an error. */
+  /** One notice after `afterMs` of frame time or visible real time, whichever comes first, while still loading. It waits for each nested boundary still loading with a `late` of its own to send its notice, and comes in a later frame. Never an error. */
   readonly late?: { readonly afterMs: number; readonly onLate: (report: LoadingReport) => void }
   /** True: an enclosing boundary does not wait for this one. Default false. */
   readonly independent?: boolean
@@ -88,9 +95,16 @@ export interface LoadingMember {
   readonly kind: LoadingEntryKind
   readonly label: string | null
   read(): LoadingEntryState
+  /** A nested boundary's late notice, which its enclosing boundary's notice waits for. */
+  readonly late?: NestedLate
 }
 
-interface LoadingBoundary {
+interface NestedLate {
+  /** True when this boundary and each boundary nested in it either sent its late notice before the frame at `now` or will send none. */
+  settledBefore(now: number): boolean
+}
+
+interface LoadingBoundary extends NestedLate {
   /** Join; returns the leave. */
   join(member: LoadingMember): () => void
   /** An entry's state may have changed. */
@@ -151,7 +165,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
   const visibleClock = createVisibleClock()
   let passedLastCheck = false
   let changedSinceCheck = true
-  let lateSent = false
+  let lateSentAt: number | null = null
   let warned = false
   let frame = 0
 
@@ -164,6 +178,19 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
   const schedule = () => {
     if (frame || !mounted || loaded) return
     frame = requestAnimationFrame(check)
+  }
+  const nestedSettledBefore = (now: number) => [...members].every((member) => member.late?.settledBefore(now) ?? true)
+  const settledBefore = (now: number) =>
+    (lateSentAt === null ? loaded || callbacks.lateAfterMs() === null : lateSentAt < now) && nestedSettledBefore(now)
+  // True from the deadline until the notice is sent, so the check keeps running while nested notices are pending.
+  let owesLate = false
+  const noticeLate = (entries: readonly LoadingEntry[], elapsed: number, now: number) => {
+    const late = callbacks.lateAfterMs()
+    owesLate = lateSentAt === null && late !== null && elapsed >= late
+    if (!owesLate || !nestedSettledBefore(now)) return
+    owesLate = false
+    lateSentAt = now
+    callbacks.onLate({ entries, visibleMs: elapsed })
   }
   const check = (now: number) => {
     frame = 0
@@ -179,11 +206,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       changedSinceCheck = true
       publish({ status: 'waiting', entries })
     }
-    const late = callbacks.lateAfterMs()
-    if (!lateSent && late !== null && elapsed >= late) {
-      lateSent = true
-      callbacks.onLate({ entries, visibleMs: elapsed })
-    }
+    noticeLate(entries, elapsed, now)
     if (!warned && frameTime >= WARN_AFTER_MS && isDevelopmentRuntime()) {
       warned = true
       const waiting = entries.filter(blocks).map((entry) => entry.kind + (entry.label ? ' "' + entry.label + '"' : '') + ' (' + ('waitingFor' in entry ? entry.waitingFor : entry.status) + ')')
@@ -199,7 +222,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
     }
     passedLastCheck = passes
     changedSinceCheck = false
-    if (looping || passes) schedule()
+    if (looping || passes || owesLate) schedule()
   }
   return {
     join(member) {
@@ -226,6 +249,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       return () => void listeners.delete(listener)
     },
     getStatus: () => status,
+    settledBefore,
     start() {
       mounted = true
       changedSinceCheck = true
@@ -275,10 +299,13 @@ export function Loading({ children, onLoaded, late, independent = false }: Loadi
     }),
   )
   useLayoutEffect(() => boundary.start(), [boundary])
+  const lateAfterMs = late?.afterMs
+  useLayoutEffect(() => boundary.changed(), [boundary, lateAfterMs])
   const [member] = useState<LoadingMember>(() => ({
     kind: 'loading',
     label: null,
     read: () => (boundary.getStatus().status === 'loaded' ? { status: 'done' } : { status: 'waiting', waitingFor: 'loading' }),
+    late: boundary,
   }))
   const changed = useJoin(parent, independent ? null : member)
   useLayoutEffect(() => boundary.subscribe(changed), [boundary, changed])

@@ -70,7 +70,7 @@ A draw that shows nothing issues no draw or presentation receipt. `FrameSurface`
 
 `<Loading onLoaded>` calls `onLoaded` once, from a page animation frame, when every entry inside it is complete. The entries are each `Surface`, `SceneSurface` and `SurfaceCanvas`, each `useLoadingWait` or `LoadingPending`, and each nested `<Loading>` that is not `independent`. A Surface is complete when it is shown on the scene or has settled on its page presentation. A canvas is complete when it has drawn a frame that held nothing back (#81). The boundary finishes only when two checks one frame apart agree and nothing joined, left or changed between them, which catches a wait added by passive effects (#57). An app wait set to an `Error` holds the boundary until the wait changes. `useLoadingStatus` reads the nearest boundary's entries.
 
-Time never finishes a load. Once `late.afterMs` passes in frame time or in visible real time, the boundary calls `late.onLate` once and keeps waiting; the app decides what a late load shows. The library has no Suspense integration and no timer.
+Time never finishes a load. A boundary past `late.afterMs` of frame or visible real time calls `late.onLate` once, after nested notices (loading D3), and keeps waiting; the app decides what a late load shows. The library has no Suspense integration and no timer.
 
 `<Surface loading="lazy">` prepares its scene presentation only once its page presentation comes within half a viewport of the viewport. Until then its entry is `deferred` and does not hold the boundary, as a lazy image does not hold the page's `load`. The default, `eager`, prepares at mount.
 

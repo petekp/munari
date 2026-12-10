@@ -60,6 +60,25 @@ notice. The notice counts visible real time as well as clamped frame time: at
 should shorten the wait. By how much is unmeasured, and one machine
 cannot show how often a scene is late for real visitors.
 
+A boundary past its deadline calls `onLate` only after each nested
+boundary that is still loading and has a `late` of its own has called
+its own, at its own `afterMs`, and in a later frame than any of them. A
+nested boundary holds it only while it, or a boundary inside it, owes
+such a notice; one that joins after the notice is not waited for. An
+outer boundary that mounts before a nested one, such as the lab's reveal
+around a scene whose code is still loading, otherwise reaches its
+deadline first and reacts to a page the nested fallback is about to
+replace. On m2, Postcard's 4 s native fallback sat inside the lab's 4 s
+reveal: the reveal came 300 ms before the fallback in 2 of 3 full
+`probe:light-opening` runs, and the button's shadow region then changed
+by a mean 6.3% channel error (2026-12-10). With the scene's code delayed
+600 ms, the reveal came before the fallback in 7 of 7 runs without this
+rule and in none of 5 with it; with it the page was ready 4.9–5.4 s
+after navigation. Those runs prefer reduced motion, the only mode in
+which the probe compares shadows. Waiting keeps each nested deadline, so
+the checks' longer `?lampDeadlineMs=` still holds the reveal on a
+software renderer.
+
 ## D4. What the async hold covers
 
 Decision #76 holds a Surface presenter hidden until its first material's

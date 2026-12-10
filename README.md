@@ -229,7 +229,9 @@ function Model({ ready }: { ready: boolean }) {
 ```
 
 Time never finishes a load. Past `late.afterMs` of visible time the boundary calls `onLate`
-once and keeps waiting. `useLoadingStatus()` reads the nearest boundary's
+once and keeps waiting. A boundary that is late calls `onLate` only after each nested boundary
+that is still loading has called its own, at its own `afterMs`, and in a later frame than
+theirs. `useLoadingStatus()` reads the nearest boundary's
 entries, and `<LoadingPending label="…" />` holds it while mounted, for a
 Suspense fallback. A `Surface` with `loading="lazy"` prepares its scene
 presentation only when its page copy comes within half a viewport of the
