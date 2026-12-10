@@ -22,6 +22,7 @@ import {
   fisheyeDisplaceX,
   fisheyeMeshSegments,
   fisheyeScale,
+  fisheyeSlope,
 } from '../fisheye/fisheyeLaw'
 import { sliderLensManifest } from './sliderLens.material.gen'
 import './slider.css'
@@ -42,7 +43,6 @@ const START_MS = 2600
 const [MESH_Y, MESH_X] = fisheyeMeshSegments(PANEL_H, PANEL_W, FISHEYE_DEFAULTS)
 const GRACE = 32
 const TAU_MS = 90
-const LENS_HEIGHT = 40
 
 const contentXForMs = (ms: number) => TRACK_X0 + ms / MS_PER_PX
 
@@ -237,12 +237,11 @@ export function SliderApp() {
     }
 
     const P = FISHEYE_DEFAULTS
-    const ampT = (d.amp - 1) / (P.amplitude - 1)
     ctx.deform((lx, ly, i) => {
       const domX = lx + PANEL_W / 2
       const domY = MID - ly
-      const s = Math.min(P.radius, Math.max(-P.radius, domX - d.focus))
-      slopes[i] = LENS_HEIGHT * ampT * (Math.PI / (2 * P.radius)) * Math.sin((Math.PI * s) / P.radius)
+      // The lens runs along x here and along y in the fisheye scene, so the shader's slope has the opposite sign.
+      slopes[i] = -fisheyeSlope(domX, d.focus, d.amp, P)
       lenses[i] = (fisheyeScale(domX, d.focus, d.amp, P) - 1) / (P.amplitude - 1)
       const wx = fisheyeDisplace(domX, d.focus, d.amp, P)
       const wy = fisheyeDisplaceX(domY, domX, MID, d.focus, d.amp, P)
