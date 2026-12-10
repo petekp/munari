@@ -45,15 +45,15 @@
 // While a text field has focus, each change also records the boxes Chrome's
 // caret overlap layer can cover, and always the boxes of scaled images, of
 // rotated or scaled content that holds or sits in a holder, and of content a
-// linear translation moves, as a case names them (pageInk.ts, #93, #100, #101,
-// #104).
+// linear translation moves, as a case names them (pageInk.ts, movingInk.ts,
+// #93, #100, #101, #104).
 //
 // installHoldMarker runs in the page: it is serialized and reads no module
 // scope. The ink measurements it shares with the caret boxes come from the
-// page global installPageInk sets, which must run first.
+// page globals installPageInk and installMovingInk set, which must run first.
 
 import type { RoundedBox } from './cornerRamp.ts'
-import type { MovingBox } from './pageInk.ts'
+import type { MovingBox } from './movingInk.ts'
 
 export interface HoldRect { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
 
@@ -115,6 +115,8 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
   if (Object.hasOwn(window, '__handoffHoldMarker')) throw new Error('A hold marker already owns this page')
   const pageInk = window.__handoffPageInk
   if (!pageInk) throw new Error('installPageInk must run in the page before the hold marker')
+  const movingInk = window.__handoffMovingInk
+  if (!movingInk) throw new Error('installMovingInk must run in the page before the hold marker')
   const { inkReach, untransformed, elementEdges } = pageInk
   const cell = 4
   const left = 2
@@ -250,7 +252,7 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
   const scaledBoxes = () => pageInk.scaled(scaled, isInHolder)
   const holdsOrIsHeld = (element: Element) => holders().some((holder) => holder.contains(element) || element.contains(holder))
   const transformedBoxes = () => pageInk.transformed(transformed, holdsOrIsHeld)
-  const moving = () => pageInk.moving(isInHolder)
+  const moving = () => movingInk.moving(isInHolder)
 
   // The gate's own strips change at every handoff by design.
   const ownStrips = ['[data-screencast-clock]', '[data-handoff-hold-marker]']

@@ -50,6 +50,14 @@
 // the scene never draws. The fault dates the landing by that upload, and the
 // gate must fail the landing. Only native `live` content rewinds, so run it
 // with HANDOFF_FIDELITY_ONLY on `^fixture/gpu/motion-live native `.
+// motion-landing-pause stands beside them (decisions.md #66): the landing
+// frame shows the capture's pose, and each frame after it must show the
+// content one frame of travel further on. The fault keeps rewound content
+// paused through the landing frame and plays it on the next, so the content
+// holds its pose a frame longer, and the gate must fail each landing's run-on.
+// On root it also leaves the capture copy, which `matchMotion` paused to
+// match, paused, and the second lift fails on the moving bar.
+// Run it with HANDOFF_FIDELITY_ONLY on `^fixture/(gpu|root)/motion-live native `.
 // transformed-shade bounds the two levels accepted on rotated or scaled
 // content (decisions.md #104): it moves the fully covered pixels three
 // levels, and must fail the logo's handoffs on its letters and the
@@ -158,6 +166,14 @@ export const faults = {
     acts: 'motion',
     about: 'a /gpu landing dates live content by the newest upload, which the scene may never draw',
   },
+  'motion-landing-pause': {
+    entries: ['gpu', 'root'],
+    engines: ['native'],
+    steps: 'every',
+    directions: ['scene-to-page'],
+    acts: 'run-on',
+    about: 'rewound content stays paused through the landing frame and plays on the next',
+  },
   'field-selection': {
     entries: ['gpu'],
     engines: ['native'],
@@ -239,6 +255,10 @@ export const sourcePatches = [
       marker: 'if (animation.playState === "paused") animation.play();',
       replacement: 'if (animation.playState === "paused") { const at = Number(animation.currentTime); if (Number.isFinite(at)) animation.currentTime = at - 1000 / 60; animation.play(); }',
       when: context => context.fault === 'motion-frame',
+    }, {
+      marker: 'animation.currentTime = pose;',
+      replacement: 'animation.currentTime = pose; requestAnimationFrame(() => animation.play()); continue;',
+      when: context => context.fault === 'motion-landing-pause',
     }],
   },
   {

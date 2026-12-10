@@ -26,6 +26,8 @@ export interface ScreencastClockScope {
   read(context: CanvasRenderingContext2D, scaleX: number, scaleY: number): number | null
   /** The page frame the strip shows now, or null before its first frame. */
   current(): number | null
+  /** The `document.timeline` time of a page frame this clock numbered, or null. */
+  timeOf(frame: number): number | null
   dispose(): void
 }
 
@@ -84,6 +86,9 @@ export function installScreencastClock(): ScreencastClockScope {
   if (!ink) throw new Error('The screencast clock needs a 2D context')
   const firstFrame = window.__screencastClockNextFrame ?? 1
   let frame = firstFrame - 1
+  // Read from document.timeline, not the callback's argument, which a page
+  // may hold still (handoff-fidelity/holdMarker.ts).
+  const times = new Map<number, number>()
   const tick = () => {
     if (disposed) return
     frame = (frame + 1) & 0xffffff
@@ -96,6 +101,7 @@ export function installScreencastClock(): ScreencastClockScope {
       ink.fillRect(i * cell, 0, cell, cell)
     })
     corner.style.background = frame % 2 ? '#fff' : '#000'
+    times.set(frame, Number(document.timeline.currentTime))
     callback = requestAnimationFrame(tick)
   }
 
@@ -117,6 +123,7 @@ export function installScreencastClock(): ScreencastClockScope {
   const scope: ScreencastClockScope = {
     read,
     current: () => (frame < firstFrame ? null : frame),
+    timeOf: (shown) => times.get(shown) ?? null,
     dispose() {
       if (disposed) return
       disposed = true

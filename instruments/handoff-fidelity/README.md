@@ -97,12 +97,24 @@ may differ by as many levels as the clock's rounding can move an edge
 can land up to its speed times 0.1 ms off. The gate allows that offset in
 device px times 255 levels, 6 at DPR 1 and 11 at DPR 2 for the fixture's bar.
 It takes the content's ink box from the page at each page frame and hold
-change (`pageInk.ts`), swept one 60 Hz frame of travel each way along the
+change (`movingInk.ts`), swept one 60 Hz frame of travel each way along the
 motion. Content a lift takes out of its holder keeps the box from the last
 page frame it was there, which the compared page frame shows.
 Eased, rotating, scaling or percent-based motion gets no exception. A pose a
 frame ahead or behind moves an edge by hundreds of levels and fails. The
 report counts the excepted pixels.
+
+The fixture's motion cases lift and land the bar twice. The landing frame
+alone cannot show a landing that runs on from a later pose, so the three page
+frames after each landing are judged too (`runOn.ts`, decisions.md #66). The
+gate reads how far the bar moved between each two consecutive frames from
+their pixels, and compares it with the bar's velocity times the time between
+the two page frames, which the page clock records. It fails a difference of
+more than half that travel, so a bar that holds the landing pose or skips a
+frame fails. Each lift and landing is timed by the page's last crossing to end
+while the bar is in the first half of its slide. A landing whose judged frames
+would still include the bar's jump back to its start is recorded again. The
+second lift shows whether a landing left the capture copy at an old pose.
 
 On snapDOM, the selection step excepts the highlight a snapDOM copy does not
 draw (decisions.md #91). On the highlight's pixels, a lift may show the page
@@ -168,7 +180,10 @@ pointer drag, are not covered.
   back; both engines, scene to page) must fail the `motion` and
   `motion-live` landings on the moving bar. `motion-upload` (a /gpu landing
   dated by an upload the scene never drew; html-in-canvas, scene to page)
-  must fail the /gpu `motion-live` landing. The shades enter where a root-binding material lands its
+  must fail the /gpu `motion-live` landing. `motion-landing-pause` (rewound content
+  paused through the landing frame and played on the next; html-in-canvas,
+  scene to page) must fail each `motion-live` landing's run-on; on root it
+  also fails the second lift on the moving bar. The shades enter where a root-binding material lands its
   color (`encodedOutput`), so they reach the gallery's own material. The
   postcard's material lands through Three's own output, so they are patched
   into it too.

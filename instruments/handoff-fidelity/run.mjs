@@ -56,6 +56,7 @@ import { handoffFixturePlugin } from './fixturePlugin.mjs'
 import { planHandoffs } from './handoffPlan.ts'
 import { installHoldMarker } from './holdMarker.ts'
 import { installPageInk } from './pageInk.ts'
+import { installMovingInk } from './movingInk.ts'
 import { platformRecorder } from './recorders.mjs'
 import { compareFrames, TRANSFORMED_LEVELS } from './compareFrames.mjs'
 import { cornerRampMask } from './cornerRamp.ts'
@@ -67,6 +68,8 @@ import { listRegressions, readReport } from './regressionReport.mjs'
 import { handoffPassed, tallyReport } from './report.ts'
 import { allowanceFor } from './allowance.ts'
 import { faults, sourcePatches } from './sourcePatches.mjs'
+import { RUN_ON_FRAMES, measureTravel } from './runOn.ts'
+import { measureRunOn, readStrips } from './pageReadings.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 // The first frames the other presenter shows: a copy that lands late, or a
@@ -110,29 +113,6 @@ const outDir = process.env.HANDOFF_FIDELITY_OUT || path.join(os.tmpdir(), `hando
 mkdirSync(outDir, { recursive: true })
 
 const cases = [...fixtureCases(), ...sceneCases()]
-
-// ── in-page pixel work ─────────────────────────────────────────────────────
-
-async function readStrips(page, frames) {
-  const readings = []
-  for (const frame of frames) {
-    readings.push(await page.evaluate(async (data) => {
-      const image = new Image()
-      image.src = `data:image/png;base64,${data}`
-      await image.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = image.width
-      canvas.height = image.height
-      const context = canvas.getContext('2d', { willReadFrequently: true })
-      if (!context) throw new Error('No 2D context to read a recorded image')
-      context.drawImage(image, 0, 0)
-      const scaleX = image.width / innerWidth
-      const scaleY = image.height / innerHeight
-      return { pageFrame: window.__screencastClock.read(context, scaleX, scaleY), hold: window.__handoffHoldMarker.read(context, scaleX, scaleY) }
-    }, frame.data))
-  }
-  return readings
-}
 
 // ── one recording ──────────────────────────────────────────────────────────
 
@@ -180,10 +160,12 @@ async function recordCase(browser, recorder, kase, engine, base) {
       })
     }
     await page.evaluate(installPageInk)
+    await page.evaluate(installMovingInk)
     const marker = await page.evaluateHandle(installHoldMarker, { freezeFrames: FREEZE_FRAMES, exclude: kase.exclude, include: kase.include ?? [], scaled: kase.scaled ?? [], transformed: kase.transformed ?? [] })
     const rampMask = await page.evaluateHandle(`(${cornerRampMask})`)
     const edgeMask = await page.evaluateHandle(`(${selectionEdgeMask})`)
     const frameJudge = await page.evaluateHandle(`(${judgeFrame})`)
+    const travel = await page.evaluateHandle(`(${measureTravel})`)
     try {
       const drive = async () => {
         for (const step of kase.steps) {
@@ -202,7 +184,8 @@ async function recordCase(browser, recorder, kase, engine, base) {
       return await opened.record(drive, WINDOW + 4, async (capture) => {
         const changes = await page.evaluate(() => window.__handoffHoldMarker.changes)
         const readings = await readStrips(page, capture.frames)
-        const planned = planHandoffs(readings, changes.length, kase.window ?? WINDOW)
+        const window = kase.window ?? WINDOW
+        const planned = planHandoffs(readings, changes.length, window + (kase.runOn ? RUN_ON_FRAMES : 0))
         const labeled = planned.map((handoff) => {
           const landed = changes.slice(handoff.firstChange - 1, handoff.change)
           const label = [...new Set(landed.map((_, i) => labels[handoff.firstChange - 1 + i] ?? `change ${handoff.firstChange + i}`))].join(' + ')
@@ -231,9 +214,11 @@ async function recordCase(browser, recorder, kase, engine, base) {
           const rounded = landed.flatMap((change) => change.rounded)
           const selected = landed.flatMap((change) => change.selected)
           const compared = await compareFrames(page, capture.frames[handoff.reference].data,
-            handoff.compared.map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight,
+            handoff.compared.slice(0, window).map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight,
             rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret), selected, edgeMask, landed.flatMap((change) => change.scaled), landed.flatMap((change) => change.transformed), landed.flatMap((change) => change.moving))
-          handoffs.push({ label, direction: handoff.direction, held: landed.at(-1).held, rounded, selected, ...compared })
+          const judged = { label, direction: handoff.direction, held: landed.at(-1).held, rounded, selected, ...compared }
+          if (kase.runOn && handoff.direction === 'scene-to-page') judged.runOn = await measureRunOn(page, travel, capture.frames, readings, handoff, landed)
+          handoffs.push(judged)
         }
         return handoffs
       })
@@ -295,7 +280,8 @@ function report(row, allowed) {
       : worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''
     const notes = EXCEPTIONS.filter(([pixels]) => handoff[pixels]).map(([pixels, excepted, failing, what, levels = handoff.motionLevels]) =>
       `; ${worst[excepted]} of ${handoff[pixels]} ${what} excepted at delta ${levels === 1 ? 1 : `${levels} or less`}, ${worst[failing]} differing px there`).join('')
-    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${notes}${allowance ? `; allowed ${allowance.pixels ?? 'any'} px at delta ${allowance.levels} or less (decisions.md #${allowance.decision})` : ''}`)
+    const runOn = handoff.runOn ? `; ran on ${handoff.runOn.map((pair) => pair.measured).join(', ')} device px in the ${handoff.runOn.length} frames after landing, ${handoff.runOn.map((pair) => `${pair.expected} ± ${pair.tolerance}`).join(', ')} expected` : ''
+    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${notes}${runOn}${allowance ? `; allowed ${allowance.pixels ?? 'any'} px at delta ${allowance.levels} or less (decisions.md #${allowance.decision})` : ''}`)
     if (handoff.evidence) {
       // Numbered, because a case can repeat a step and its label.
       const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)

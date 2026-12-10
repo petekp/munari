@@ -4,25 +4,13 @@
 // hands the Surface to the scene and back, so it makes exactly two hold
 // changes. run.mjs records them and judges both handoffs.
 
+import { fixtureHandoff, motionHandoff } from './fixtureHandoffs.mjs'
+
 const settleFrames = (page, count) => page.evaluate((frames) => new Promise((resolve) => {
   let left = frames
   const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step))
   requestAnimationFrame(step)
 }), count)
-
-const fixturePresentation = (page, presentation, timeout) =>
-  page.waitForFunction((want) => window.handoffFixture?.presentations.at(-1) === want, { timeout }, presentation)
-
-const fixtureHandoff = {
-  async toScene(page, timeout) {
-    await page.evaluate(() => window.handoffFixture.request(true))
-    await fixturePresentation(page, 'scene', timeout)
-  },
-  async toPage(page, timeout) {
-    await page.evaluate(() => window.handoffFixture.request(false))
-    await fixturePresentation(page, 'page', timeout)
-  },
-}
 
 // Longer than the scene copy's settle after a resize (capture-fidelity, 2026-12).
 const RESIZE_SETTLE_FRAMES = 90
@@ -108,11 +96,15 @@ const fixtureLayouts = [
 ]
 
 // A bar that slides forever, captured once or live. Its motion runs through
-// the handoff, so only the first frame after each handoff is judged, as in
-// the lab scenes below (decisions.md #66).
+// the handoff, so only the first frame after each handoff is compared, as in
+// the lab scenes below, and the frame after each landing must show the bar
+// one frame of travel on (runOn.ts, decisions.md #66). It lifts a second
+// time, because a landing can leave the capture copy the next lift shows at
+// an old pose.
+const motionSteps = [{ name: 'plain', ...motionHandoff }, { name: 'repeat', ...motionHandoff }]
 const motionLayouts = [
-  { name: 'motion', query: { motion: '1' }, window: 1, steps: [fixtureSteps[0]] },
-  { name: 'motion-live', query: { motion: '1', live: '1' }, window: 1, steps: [fixtureSteps[0]] },
+  { name: 'motion', query: { motion: '1' }, window: 1, runOn: true, steps: motionSteps },
+  { name: 'motion-live', query: { motion: '1', live: '1' }, window: 1, runOn: true, steps: motionSteps },
 ]
 
 export function fixtureCases() {
@@ -120,6 +112,7 @@ export function fixtureCases() {
     name: `fixture/${entry}/${layout.name}`,
     entry,
     window: layout.window,
+    runOn: layout.runOn ?? false,
     url(base, engine) {
       const url = new URL('/__handoff-fidelity.html', base)
       url.search = new URLSearchParams({ entry, ...layout.query }).toString()

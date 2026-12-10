@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installHoldMarker, pageClockNow, type HoldMarkerScope } from './holdMarker.ts'
+import { installMovingInk } from './movingInk.ts'
 import { installPageInk } from './pageInk.ts'
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -31,6 +32,7 @@ describe('installHoldMarker', () => {
     Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { configurable: true, value: () => ({ fillRect() {} }) })
     if (!('ResizeObserver' in window)) Object.defineProperty(window, 'ResizeObserver', { configurable: true, value: class { observe() {} unobserve() {} disconnect() {} } })
     installPageInk()
+    installMovingInk()
   })
   afterEach(() => {
     scope?.dispose()

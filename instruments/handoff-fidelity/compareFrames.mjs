@@ -7,7 +7,7 @@
 // after a focused field, the scaled images, the rotated or scaled content, the
 // moving content and the
 // selection's edge columns from the page's measured geometry (cornerRamp.ts,
-// pageInk.ts, selectionEdge.ts), never from where the frames differ. With highlight, the
+// pageInk.ts, movingInk.ts, selectionEdge.ts), never from where the frames differ. With highlight, the
 // highlight's pixels are those where the page with the selection differs from
 // the page without it (decisions.md #91).
 //

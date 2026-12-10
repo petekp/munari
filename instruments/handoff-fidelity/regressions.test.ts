@@ -41,6 +41,13 @@ describe('findRegressions', () => {
     expect(regression && describeRegression(regression)).toMatch(/showed no selection/)
   })
 
+  it('lists a landing that ran on before and now holds its pose, saying so', () => {
+    const landing = (measured: number) => report([{ name: 'a', entry: 'root', engine: 'native', steps: ['plain'], handoffs: [{ label: 'plain scene-to-page', worst: { pixels: 0, maxDelta: 0, interior: 0 }, runOn: [{ expected: 3.42, measured, tolerance: 1.71 }] }] }])
+    const [regression] = findRegressions(landing(3.4), landing(0)).regressions
+    expect(regression?.failure).toBe('run-on')
+    expect(regression && describeRegression(regression)).toMatch(/did not run on/)
+  })
+
   it('names recordings the earlier report lacks', () => {
     expect(findRegressions(report([row('a', [0])]), report([row('b', [9])])).unmatched).toEqual(['b'])
   })

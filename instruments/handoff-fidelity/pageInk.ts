@@ -38,19 +38,6 @@
 // shadow. A transform moves getBoundingClientRect off the box the computed
 // radii describe; a translation keeps the shape, so only that is measured.
 //
-// Content that a running animation translates at a constant speed, linear in
-// its timing and in each keyframe, can land a little off the pose the page
-// showed. The library pauses and rewinds motion by document.timeline
-// readings, which Chrome coarsens to 0.1 ms, so the pose can be off by the
-// speed times 0.1 ms. gate:handoff-fidelity accepts the levels that offset can
-// make on the content's ink box (decisions.md #101), swept one 60 Hz frame of
-// travel each way along the motion, because the page frame compared can show
-// the pose one frame from the one read at the change. On fixture/*/motion, a
-// bar sliding at 205 CSS px/s, 8 of 32 handoffs failed by one or two levels on
-// its two edge columns (2026-12-07, m2, Chrome 159). Content with any other
-// animation, an eased one, a rotation or scale, or a translation in percent,
-// gets no exception.
-//
 // Ownership: this module measures. holdMarker.ts records the boxes at each
 // page frame and hold change and decides whether the field is in a holder; compareFrames.mjs
 // applies the exceptions. installPageInk runs in the page: it is serialized
@@ -58,11 +45,6 @@
 
 import type { RoundedBox } from './cornerRamp.ts'
 import type { HoldRect } from './holdMarker.ts'
-
-/** Content a linear translation moves: its ink box swept by one frame's travel, and its speed in CSS px per ms. */
-export interface MovingBox extends HoldRect {
-  readonly speed: number
-}
 
 export interface PageInk {
   readonly px: (value: string) => number
@@ -80,8 +62,6 @@ export interface PageInk {
   readonly transformed: (selectors: readonly string[], held: (element: Element) => boolean) => HoldRect[]
   /** Every rounded edge CSS paints for the element; none when it is transformed beyond a translation. */
   readonly elementEdges: (element: Element) => RoundedBox[]
-  /** Content a running linear translation moves; content moved out of its holder keeps the box it had there. */
-  readonly moving: (inHolderOf: (element: Element) => boolean) => MovingBox[]
 }
 
 declare global {
@@ -238,76 +218,6 @@ export function installPageInk(): void {
     const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
     return [grown(box, radii, 0), ...innerBorderEdge(style, box, radii), ...outlineEdges(style, box, radii), ...shadowEdges(style, box, radii)]
   }
-  // One frame at 60 Hz, the rate the recorders capture at.
-  const FRAME_MS = 1000 / 60
-  const translationOf = (keyframe: ComputedKeyframe): readonly [number, number] | null => {
-    const text = (value: ComputedKeyframe[string]) => (value === undefined || value === null ? null : String(value))
-    const [transform, translate] = [text(keyframe.transform), text(keyframe.translate)]
-    const css = transform ?? (translate === null || translate === 'none' ? translate : `translate(${translate.trim().split(/\s+/).slice(0, 2).join(',')})`)
-    if (css === null) return null
-    try {
-      const matrix = new DOMMatrix(css)
-      return matrix.is2D && matrix.a === 1 && matrix.b === 0 && matrix.c === 0 && matrix.d === 1 ? [matrix.e, matrix.f] : null
-    } catch {
-      return null
-    }
-  }
-  // The fastest the animation moves its target along x and y, in CSS px per ms.
-  const velocityOf = (animation: Animation): readonly [number, number] | null => {
-    const effect = animation.effect
-    if (!(effect instanceof KeyframeEffect) || effect.getTiming().easing !== 'linear') return null
-    const duration = Number(effect.getComputedTiming().duration)
-    const keyframes = effect.getKeyframes()
-    if (!(duration > 0) || keyframes.length < 2) return null
-    let vx = 0
-    let vy = 0
-    for (const [index, to] of keyframes.entries()) {
-      const from = keyframes[index - 1]
-      if (!from) continue
-      const [a, b] = [translationOf(from), translationOf(to)]
-      if (!a || !b || from.easing !== 'linear') return null
-      const span = (to.computedOffset - from.computedOffset) * duration
-      const [dx, dy] = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])]
-      if (span <= 0 && (dx > 0 || dy > 0)) return null
-      if (span > 0) [vx, vy] = [Math.max(vx, dx / span), Math.max(vy, dy / span)]
-    }
-    const rate = Math.abs(animation.playbackRate)
-    return [vx * rate, vy * rate]
-  }
-  const movingBox = (target: Element, animations: readonly Animation[]): MovingBox | null => {
-    let [vx, vy] = [0, 0]
-    for (const animation of animations) {
-      const velocity = velocityOf(animation)
-      if (!velocity) return null
-      ;[vx, vy] = [vx + velocity[0], vy + velocity[1]]
-    }
-    const rect = target.getBoundingClientRect()
-    let box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
-    for (const element of [target, ...target.querySelectorAll('*')]) {
-      const own = element.getBoundingClientRect()
-      const reach = inkReach(element)
-      box = { left: Math.min(box.left, own.left - reach), top: Math.min(box.top, own.top - reach),
-        right: Math.max(box.right, own.right + reach), bottom: Math.max(box.bottom, own.bottom + reach) }
-    }
-    const [sweepX, sweepY] = [vx * FRAME_MS, vy * FRAME_MS]
-    const speed = Math.hypot(vx, vy)
-    return speed > 0 ? { left: box.left - sweepX, top: box.top - sweepY, right: box.right + sweepX, bottom: box.bottom + sweepY, speed } : null
-  }
-  const lastMoving = new WeakMap<Element, MovingBox | null>()
-  const moving = (inHolderOf: (element: Element) => boolean): MovingBox[] => {
-    const byTarget = new Map<Element, Animation[]>()
-    // Absent under happy-dom, where holdMarker.test.ts runs.
-    if (!('getAnimations' in document)) return []
-    for (const animation of document.getAnimations()) {
-      const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null
-      if (target && /running|paused/.test(animation.playState)) byTarget.set(target, [...(byTarget.get(target) ?? []), animation])
-    }
-    return [...byTarget].flatMap(([target, animations]) => {
-      if (inHolderOf(target)) lastMoving.set(target, movingBox(target, animations))
-      const box = lastMoving.get(target)
-      return box ? [box] : []
-    })
-  }
   const lastTransformed = new WeakMap<Element, HoldRect | null>()
   const transformed = (selectors: readonly string[], held: (element: Element) => boolean): HoldRect[] =>
     selectors.flatMap((selector) => [...document.querySelectorAll(selector)]).flatMap((element) => {
@@ -318,6 +228,6 @@ export function installPageInk(): void {
       const box = lastTransformed.get(element)
       return box ? [box] : []
     })
-  const ink: PageInk = { px, inkReach, afterCaret, shadowLayers, scaled, untransformed, transformed, elementEdges, moving }
+  const ink: PageInk = { px, inkReach, afterCaret, shadowLayers, scaled, untransformed, transformed, elementEdges }
   Object.defineProperty(window, '__handoffPageInk', { value: ink, configurable: true })
 }
