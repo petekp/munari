@@ -16,15 +16,13 @@ export async function measureLightingDraw(page) {
     const gpuTimer=backend.trackTimestamp===true&&(backend.isWebGPUBackend===true||Boolean(backend.disjoint))
     const gpu=[],times=[]
     let count=0,previous=0,resolving=false,redraws=0
-    if(gpuTimer){
-      // A resolve maps a buffer; a redraw that arrives while it is pending joins
-      // the next resolve, which reports only the latest frame's passes.
-      window.__lightGpuEnd=()=>{
-        redraws++
-        if(resolving||gpu.length>=90)return
-        resolving=true
-        renderer.resolveTimestampsAsync('render').then(ms=>{if(Number.isFinite(ms)&&ms>0)gpu.push(ms)}).finally(()=>{resolving=false})
-      }
+    // A resolve maps a buffer; a redraw that arrives while it is pending joins
+    // the next resolve, which reports only the latest frame's passes.
+    window.__lightGpuEnd=()=>{
+      redraws++
+      if(!gpuTimer||resolving||gpu.length>=90)return
+      resolving=true
+      renderer.resolveTimestampsAsync('render').then(ms=>{if(Number.isFinite(ms)&&ms>0)gpu.push(ms)}).finally(()=>{resolving=false})
     }
     const finish=()=>{
       delete window.__lightGpuEnd

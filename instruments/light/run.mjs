@@ -77,6 +77,16 @@ try {
   results.performance=await measureLightingDraw(page)
   assert.equal(results.performance.backend,process.env.MUNARI_BACKEND==='webgl2'?'webgl2':'webgpu','The lighting must run on the requested backend')
   console.log(JSON.stringify({performance:results.performance}))
+  await page.evaluate(()=>{
+    const at=performance.now(),frame=window.requestAnimationFrame,now=performance.now
+    window.__thawClock=()=>{window.requestAnimationFrame=frame;performance.now=now}
+    window.requestAnimationFrame=callback=>frame.call(window,()=>callback(at))
+    performance.now=()=>at
+  })
+  await page.evaluate(()=>new Promise(resolve=>{let left=4;const step=()=>--left?requestAnimationFrame(step):resolve();requestAnimationFrame(step)}))
+  results.stillPerformance=await measureLightingDraw(page)
+  await page.evaluate(()=>window.__thawClock())
+  assert.equal(results.stillPerformance.redraws,0,'A light held still with its frame loop running must not redraw the lighting (platform.md #49)')
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
   await page.screenshot({path:path.join(output,'light.png')})
   await page.click('.light-select-word')

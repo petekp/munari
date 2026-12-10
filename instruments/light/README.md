@@ -110,7 +110,11 @@ GPU time is the sum of the lighting redraw's render passes, including the paper'
 shadow map and native-density receiver draw: WebGPU timestamp queries, or WebGL 2
 timer queries on the fallback. Idle time between passes, CPU work and the separate
 bulb and card renderers are excluded. Frame intervals
-describe this machine, not a portable performance gate. Native silhouettes use
+describe this machine, not a portable performance gate. The run then holds the
+page's clock still, as the handoff gate does, while the drift loop keeps running.
+Over the next 150 frames the lighting must not redraw at all: Chrome over Metal does not repeat its multisampled pass bit for bit
+([platform.md #49](../../docs/platform/chrome-faults.md#item-49)), so a redraw of
+unchanged values can change the page. Native silhouettes use
 64 deterministic rays toward a spherical light source. Curved paper uses
 filtered depth maps; this is not a path-tracer comparison. Postcard handoff
 timing and scrolling remain `probe:postcard`'s contract.
