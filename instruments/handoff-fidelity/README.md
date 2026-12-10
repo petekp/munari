@@ -125,7 +125,9 @@ page frames from the last frame before the hold changed, the newest pair of
 frames in which the bar moved more than half a frame of travel must show it
 moving one frame of travel forward. A bar that stepped back as it stopped
 fails, though every frame from the stop to the scene shows the same pose. A
-page frame missing between that pair and the lift refuses the recording.
+page frame missing between that pair and the lift refuses the recording. The
+judgement does not say when the bar stopped, and a step back of less than half
+a frame of travel reads as standing still.
 
 On snapDOM, the selection step excepts the highlight a snapDOM copy does not
 draw (decisions.md #91). On the highlight's pixels, a lift may show the page
@@ -195,8 +197,10 @@ pointer drag, are not covered.
   paused through the landing frame and played on the next; html-in-canvas,
   scene to page) must fail each `motion-live` landing's run-on; on root it
   also fails the second lift on the moving bar. `motion-lift-behind` (each
-  hold's pause completed at once, one 60 Hz frame behind the pose the page last
-  read; both engines, page to scene) must fail each motion lift's stop. The shades enter where a root-binding material lands its
+  hold's pause completed at once, a 60 Hz frame before the timeline's time, so
+  the bar stops one or two frames behind the page; both engines, page to scene)
+  must fail each motion lift's stop. The shades enter where a root-binding
+  material lands its
   color (`encodedOutput`), so they reach the gallery's own material. The
   postcard's material lands through Three's own output, so they are patched
   into it too.

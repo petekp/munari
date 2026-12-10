@@ -58,8 +58,9 @@
 // On root it also leaves the capture copy, which `matchMotion` paused to
 // match, paused, and the second lift fails on the moving bar.
 // Run it with HANDOFF_FIDELITY_ONLY on `^fixture/(gpu|root)/motion-live native `.
-// motion-lift-behind completes each hold's pause a 60 Hz frame behind, so held
-// content steps back as it stops and only the lift's stop fails
+// motion-lift-behind completes each hold's pause a 60 Hz frame before the
+// timeline's time, so held content steps back one or two frames as it stops
+// and only the lift's stop fails
 // (decisions.md #66). Run it with HANDOFF_FIDELITY_ONLY on `^fixture/(gpu|root)/motion`.
 // transformed-shade bounds the two levels accepted on rotated or scaled
 // content (decisions.md #104): it moves the fully covered pixels three
@@ -183,7 +184,7 @@ export const faults = {
     steps: 'every',
     directions: ['page-to-scene'],
     acts: 'stop',
-    about: 'a hold stops moving content one 60 Hz frame behind the pose the page last read',
+    about: 'a hold stops moving content one or two 60 Hz frames behind the pose the page showed',
   },
   'field-selection': {
     entries: ['gpu'],

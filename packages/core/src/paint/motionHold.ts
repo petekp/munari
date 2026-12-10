@@ -34,9 +34,10 @@ export function hasRunningMotion(root: HTMLElement): boolean {
  * Each pause stays pending until the next frame lands it. Chrome can draw a
  * page frame's composited animation at a later time than `document.timeline`
  * reads, so a pause completed at the timeline's time steps the content back
- * as it stops. Measured 2026-12-10 on m2 (Chrome 159, the motion fixtures on
- * both entries and engines at DPR 1 and 2): one frame of travel back on 10 of
- * 18 lifts, and on 0 of 37 with the pause pending (decisions.md #66). Until
+ * as it stops. Measured 2026-12-10 on m2 by gate:handoff-fidelity (Chrome 159,
+ * the motion fixtures on both entries and engines at DPR 1 and 2): one frame
+ * of travel back on 38 of 64 recorded lifts in two runs, and on 0 of 88 in
+ * three runs with the pause pending (decisions.md #66). Until
  * the pause lands, the pose the DOM reports is not the one the page stops
  * at: `matchMotion` gives a copy the same pending pause, and a rasterized
  * capture waits for `motionSettling`.
