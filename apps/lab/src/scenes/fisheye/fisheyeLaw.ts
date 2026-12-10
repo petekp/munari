@@ -37,6 +37,15 @@
 // DPR 2, in a sawtooth that repeats every 2 px row: glyph edges on the
 // lens's slopes drew as stepped ridges while the focus row (m′ = 0) and
 // the flat rows stayed clean. fisheyeMeshSegments sizes a mesh from this bound instead.
+//
+// Both lens scenes shade the lens through a per-vertex slope, which the GPU
+// interpolates across each triangle like the position. The slope must be
+// continuous: one that jumps between rows sweeps through every value in
+// between across a single mesh row. On 2026-12-10 gpu-studio's slope jumped
+// from +0.45 to −0.45 at the focus and swept through the material's specular
+// peak, drawing a light line through the focused row: 725 device px of that
+// row differed by more than 16 of 255 levels from a mesh 4× finer. Taking
+// the slope from fisheyeSlope, it was 4 px.
 
 import { MESH_TOLERANCE_PX } from '../../lib/meshGap'
 
@@ -135,6 +144,32 @@ export function fisheyeMeshSegments(
   const crossBudget = MESH_TOLERANCE_PX - h * h * bendPerRowSquared
   const cellWidth = (4 * crossBudget) / (h * maxSlope)
   return [Math.max(1, Math.ceil(across / cellWidth)), alongSegments]
+}
+
+// ── shading slope ─────
+
+// The bulge's height for shading only: the slope peaks at
+// height·π/2R ≈ 0.52 where m′ is steepest (|y − focus| = R/2), and is 0 at
+// the focus and the rim. The value was set by eye in the fisheye scene.
+export const FISHEYE_SHADING_HEIGHT_PX = 40
+
+/**
+ * The surface slope at content y of the bulge the lens is shaded as,
+ * FISHEYE_SHADING_HEIGHT_PX · cos²(π(y − focus)/2R) at peak amplitude and
+ * flat at amplitude 1. Continuous everywhere, so a mesh can interpolate it.
+ */
+export function fisheyeSlope(
+  y: number,
+  focus: number,
+  amplitude: number,
+  p: FisheyeParams,
+): number {
+  if (p.amplitude === 1) return 0
+  const s = Math.min(p.radius, Math.max(-p.radius, y - focus))
+  const progress = (amplitude - 1) / (p.amplitude - 1)
+  return (
+    -FISHEYE_SHADING_HEIGHT_PX * progress * (Math.PI / (2 * p.radius)) * Math.sin((Math.PI * s) / p.radius)
+  )
 }
 
 /**

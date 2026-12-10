@@ -13,6 +13,8 @@ import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, onBody, peeledPoint, wrappedPoint }
 import { foldPoint, solveFold, tearSheetMeshSegments } from '../scenes/tear-planner/tearPlannerFoldLaw'
 import { SHEET_HEIGHT, SHEET_WIDTH } from '../scenes/tear-planner/TearPlannerPage'
 import { GENIE_WINDOW_MESH, GENIE_WINDOW_SIZE } from '../scenes/gpu-studio/gpuStudioGenie'
+import { FISHEYE_SIZE, fisheyeRow } from '../scenes/gpu-studio/gpuStudioFisheye'
+import { FISHEYE_DEFAULTS, fisheyeSlope } from '../scenes/fisheye/fisheyeLaw'
 import * as THREE from 'three'
 import type { SurfaceSegmentAxis } from '@petepetrash/munari/gpu'
 
@@ -199,5 +201,27 @@ describe('each scene law stays within the mesh tolerance at its mesh', () => {
     expect(geometryGap(createDielineCrossGeometry(), [DIELINE_W, DIELINE_H], (x, y, v) => foldDielinePoint(x, y, 0.86, v))).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
     const pleats = [0, 0.86, 0.86, 0.86, 0.86, 0]
     expect(largestRigidStretch(createConcertinaGeometry(), [CONCERTINA_W, CONCERTINA_H], (x, y, v) => foldConcertinaPoint(x, y, pleats, v))).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
+  })
+})
+
+describe('each attribute a scene interpolates across its mesh', () => {
+  it('the lens shading slope never jumps, in the fisheye scene or gpu-studio, wherever the focus sits', () => {
+    const SAMPLE_PX = 0.01
+    const LARGEST_STEP = 0.01
+    const [, height] = FISHEYE_SIZE
+    const slopes: Array<(y: number, focus: number, amp: number) => number> = [
+      (y, focus, amp) => fisheyeSlope(y, focus, amp, FISHEYE_DEFAULTS),
+      (y, focus, amp) => fisheyeRow(y, focus, amp).slope,
+    ]
+    let largest = 0
+    for (const slope of slopes) for (const focus of [height / 3, 311, height / 2 + 7.3]) for (const amp of [1.4, FISHEYE_DEFAULTS.amplitude]) {
+      let previous = slope(-SAMPLE_PX, focus, amp)
+      for (let y = 0; y <= height; y += SAMPLE_PX) {
+        const next = slope(y, focus, amp)
+        largest = Math.max(largest, Math.abs(next - previous))
+        previous = next
+      }
+    }
+    expect(largest).toBeLessThanOrEqual(LARGEST_STEP)
   })
 })

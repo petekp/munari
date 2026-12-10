@@ -22,6 +22,7 @@ import {
   fisheyeDisplaceX,
   fisheyeMeshSegments,
   fisheyeScale,
+  fisheyeSlope,
   fisheyeSource,
 } from './fisheyeLaw'
 import { fisheyeLensManifest } from '../gpu-studio/materials/fisheyeLens.material.gen'
@@ -66,7 +67,6 @@ const PANEL_H = HEADER_H + QUEUE.length * ROW_H
 const GRACE = 32
 const TAU_MS = 90
 const [MESH_X, MESH_Y] = fisheyeMeshSegments(PANEL_W, PANEL_H, FISHEYE_DEFAULTS)
-const LENS_HEIGHT = 40
 
 function matchesQuery(entry: (typeof QUEUE)[number], query: string): boolean {
   const q = query.trim().toLowerCase()
@@ -322,7 +322,6 @@ export function FisheyeApp() {
     }
 
     const P = FISHEYE_DEFAULTS
-    const ampT = (d.amp - 1) / (P.amplitude - 1)
     // deform() visits a row's vertices in turn, so the terms that depend
     // on the row alone are computed once per row.
     let rowY = Number.NaN
@@ -334,8 +333,7 @@ export function FisheyeApp() {
       const domY = PANEL_H / 2 - ly
       if (domY !== rowY) {
         rowY = domY
-        const s = Math.min(P.radius, Math.max(-P.radius, domY - d.focus))
-        rowSlope = -LENS_HEIGHT * ampT * (Math.PI / (2 * P.radius)) * Math.sin((Math.PI * s) / P.radius)
+        rowSlope = fisheyeSlope(domY, d.focus, d.amp, P)
         rowLens = (fisheyeScale(domY, d.focus, d.amp, P) - 1) / (P.amplitude - 1)
         rowWy = fisheyeDisplace(domY, d.focus, d.amp, P)
       }

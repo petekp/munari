@@ -18,6 +18,7 @@ import {
   fisheyeDisplaceX,
   fisheyeMeshSegments,
   fisheyeScale,
+  fisheyeSlope,
 } from '../fisheye/fisheyeLaw'
 import { fisheyeLensManifest } from './materials/fisheyeLens.material.gen'
 
@@ -38,7 +39,7 @@ export function fisheyeRow(domY: number, focusDomY: number, amp: number) {
   const lens = Math.max(0, (scale - 1) / Math.max(0.01, FISHEYE_DEFAULTS.amplitude - 1)) * 0.5
   return {
     warpedY: fisheyeDisplace(domY, focusDomY, amp, FISHEYE_DEFAULTS),
-    slope: (scale - 1) * Math.sign(focusDomY - domY || 1) * 0.45,
+    slope: fisheyeSlope(domY, focusDomY, amp, FISHEYE_DEFAULTS),
     lens,
     z: lens * LENS_LIFT_PX,
   }
