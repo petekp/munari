@@ -30,8 +30,6 @@ import { lastPointerPlace } from '@munari/core'
 
 /** What the occlusion test reads from the R3F root a Surface draws in. */
 export interface OcclusionCanvas {
-  /** R3F advances it once at the start of each frame it runs, before any `useFrame` callback. */
-  readonly clock: { readonly elapsedTime: number }
   readonly raycaster: THREE.Raycaster
 }
 
@@ -59,35 +57,33 @@ const TIE = 1e-4
 // second.
 const SAME_RAY = 1e-9
 
-// A frame asks along at most three distinct rays: the gate's, R3F's and the
-// native route's. Four keeps them all.
-const WALKS_KEPT = 4
-
 interface Blocker {
   readonly distance: number
   readonly object: THREE.Object3D
 }
 
-interface Walk {
-  readonly origin: THREE.Vector3
-  readonly direction: THREE.Vector3
+// ── Reused mesh hits ─────────────────────────────────────────────────────
+//
+// A mesh's hits are kept with the inputs three's raycast reads, and reused
+// while the ray and all of those inputs are unchanged. A pointer at rest asks
+// along the same ray every frame (the gate's recheck, the deform replay, the
+// native route), and review notes walked its 36,864-triangle teapot body each
+// time: 4.4 to 4.7 ms of a 7.4 to 7.9 ms script frame with nothing moving,
+// against no raycast and 2.8 to 3.0 ms kept (10 Dec 2026, decisions.md #78). A mesh
+// that moves, a pointer that moves, or a geometry, material or instance
+// update reads the mesh again in the same call. Only a mesh whose raycast is
+// three's own is reused, because an authored raycast can read anything.
+
+interface MeshHits {
+  readonly ray: THREE.Ray
   readonly near: number
-  readonly mask: number
-  readonly frame: number
-  /** How far along the ray the walk looked. */
+  /** How far along the ray the raycast looked. */
   readonly reach: number
-  readonly blockers: readonly Blocker[]
+  readonly inputs: readonly unknown[]
+  readonly hits: readonly THREE.Intersection[]
 }
 
-// One walk per ray per R3F frame, shared by every caller that asks along it:
-// the gate and R3F build separate raycasters for one pointer event, R3F asks
-// each Surface under the ray, and the deform replay and the gate's recheck ask
-// again at a still pointer. The next frame ends the reuse, because the scene
-// may move in it. A walk taken inside a frame misses a move that a later
-// callback in that frame makes, for one frame. Keyed by the raycaster until
-// 25 Nov 2026, review notes raycast its 36,864-triangle teapot 6.2 times per
-// pointer move at two frames per move, 23-25 ms.
-const walks = new WeakMap<THREE.Object3D, readonly Walk[]>()
+const meshHits = new WeakMap<THREE.Mesh, MeshHits>()
 
 // The walk's own raycaster, so bounding `far` by the Surface's distance never
 // touches a raycaster R3F or the gate owns. three's Mesh.raycast skips a mesh
@@ -95,13 +91,54 @@ const walks = new WeakMap<THREE.Object3D, readonly Walk[]>()
 // the Surface costs a sphere test, not its triangle loop.
 const walker = new THREE.Raycaster()
 
-function sameVector(a: THREE.Vector3, b: THREE.Vector3): boolean {
+function sameRay(a: THREE.Ray, b: THREE.Ray): boolean {
   const close = (x: number, y: number) => Math.abs(x - y) <= SAME_RAY * Math.max(1, Math.abs(x))
-  return close(a.x, b.x) && close(a.y, b.y) && close(a.z, b.z)
+  const same = (u: THREE.Vector3, v: THREE.Vector3) => close(u.x, v.x) && close(u.y, v.y) && close(u.z, v.z)
+  return same(a.origin, b.origin) && same(a.direction, b.direction)
 }
 
-function materialIsVisible(material: THREE.Material | THREE.Material[]): boolean {
-  return Array.isArray(material) ? material.some((one) => one.visible) : material.visible
+/**
+ * What three's raycast reads from `mesh` in three 0.186: its world matrix,
+ * geometry, bounds, index, positions, draw range, groups and each material's
+ * side, and for an InstancedMesh its instances. Null when it reads more: an
+ * authored raycast, a SkinnedMesh's bones, or morph targets.
+ */
+function raycastInputs(mesh: THREE.Mesh): unknown[] | null {
+  const { geometry, material } = mesh
+  const instanced = mesh instanceof THREE.InstancedMesh
+  if (
+    mesh.raycast !== (instanced ? THREE.InstancedMesh : THREE.Mesh).prototype.raycast ||
+    mesh.getVertexPosition !== THREE.Mesh.prototype.getVertexPosition ||
+    geometry.morphAttributes.position
+  ) return null
+  const { index, groups, drawRange } = geometry
+  const position = geometry.getAttribute('position')
+  const data = position instanceof THREE.InterleavedBufferAttribute ? position.data : position
+  const inputs: unknown[] = [
+    ...mesh.matrixWorld.elements, geometry, index, index?.version, position, data?.version,
+    drawRange.start, drawRange.count, groups, groups.length, geometry.boundingSphere, geometry.boundingBox,
+  ]
+  for (const one of Array.isArray(material) ? material : [material]) inputs.push(one, one?.side)
+  if (instanced) inputs.push(mesh.count, mesh.instanceMatrix, mesh.instanceMatrix.version, mesh.boundingSphere)
+  return inputs
+}
+
+function raycastMesh(mesh: THREE.Mesh, raycaster: THREE.Raycaster): readonly THREE.Intersection[] {
+  const { ray, near, far } = raycaster
+  const inputs = raycastInputs(mesh)
+  const kept = inputs && meshHits.get(mesh)
+  if (
+    inputs && kept && kept.reach >= far && kept.near === near && sameRay(kept.ray, ray) &&
+    kept.inputs.length === inputs.length && kept.inputs.every((input, i) => input === inputs[i])
+  ) {
+    return kept.hits.filter((hit) => hit.distance <= far)
+  }
+  const hits: THREE.Intersection[] = []
+  mesh.raycast(raycaster, hits)
+  // Read again after the raycast, which computes a missing bounding sphere.
+  const after = inputs && raycastInputs(mesh)
+  if (after) meshHits.set(mesh, { ray: ray.clone(), near, reach: far, inputs: after, hits })
+  return hits
 }
 
 function hitIsVisible(mesh: THREE.Mesh, hit: THREE.Intersection): boolean {
@@ -110,14 +147,12 @@ function hitIsVisible(mesh: THREE.Mesh, hit: THREE.Intersection): boolean {
   return material[hit.face?.materialIndex ?? 0]?.visible === true
 }
 
-function collect(object: THREE.Object3D, raycaster: THREE.Raycaster, out: Blocker[], scratch: THREE.Intersection[]): void {
+function collect(object: THREE.Object3D, raycaster: THREE.Raycaster, out: Blocker[]): void {
   if (!object.visible) return
-  if (!surfaces.has(object) && object instanceof THREE.Mesh && raycaster.layers.test(object.layers) && materialIsVisible(object.material)) {
-    scratch.length = 0
-    object.raycast(raycaster, scratch)
-    for (const hit of scratch) if (hitIsVisible(object, hit)) out.push({ distance: hit.distance, object })
+  if (!surfaces.has(object) && object instanceof THREE.Mesh && raycaster.layers.test(object.layers)) {
+    for (const hit of raycastMesh(object, raycaster)) if (hitIsVisible(object, hit)) out.push({ distance: hit.distance, object })
   }
-  for (const child of object.children) collect(child, raycaster, out, scratch)
+  for (const child of object.children) collect(child, raycaster, out)
 }
 
 function sceneRoot(object: THREE.Object3D): THREE.Object3D {
@@ -127,29 +162,15 @@ function sceneRoot(object: THREE.Object3D): THREE.Object3D {
 }
 
 function blockersAlong(raycaster: THREE.Raycaster, surface: THREE.Object3D, limit: number): readonly Blocker[] {
-  const root = sceneRoot(surface)
   const canvas = surfaces.get(surface)?.()
-  const mask = canvas ? canvas.raycaster.layers.mask : raycaster.layers.mask
-  // NaN matches no earlier walk. An unmarked mesh has no frame clock, and R3F
-  // resets its clock to 0 when the frameloop changes, so 0 names no one frame.
-  const frame = canvas && canvas.clock.elapsedTime > 0 ? canvas.clock.elapsedTime : Number.NaN
-  const reach = Math.min(raycaster.far, limit)
-  const { origin, direction } = raycaster.ray
-  const kept = (walks.get(root) ?? []).filter((walk) => walk.frame === frame)
-  const same = kept.find(
-    (walk) => walk.mask === mask && walk.near === raycaster.near && sameVector(walk.origin, origin) && sameVector(walk.direction, direction),
-  )
-  if (same && same.reach >= reach) return same.blockers
   walker.ray.copy(raycaster.ray)
   walker.near = raycaster.near
-  walker.far = reach
-  walker.layers.mask = mask
+  walker.far = Math.min(raycaster.far, limit)
+  walker.layers.mask = canvas ? canvas.raycaster.layers.mask : raycaster.layers.mask
   walker.camera = raycaster.camera
   walker.params = raycaster.params
   const blockers: Blocker[] = []
-  collect(root, walker, blockers, [])
-  const walk = { origin: origin.clone(), direction: direction.clone(), near: raycaster.near, mask, frame, reach, blockers }
-  walks.set(root, [...kept.filter((one) => one !== same), walk].slice(-WALKS_KEPT))
+  collect(sceneRoot(surface), walker, blockers)
   return blockers
 }
 

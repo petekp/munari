@@ -83,7 +83,7 @@ describe('a scene mesh in front of the Surface', () => {
     prop.position.z = 100
     scene.add(mesh, prop)
     scene.updateMatrixWorld()
-    const canvas = { clock: { elapsedTime: 1 }, raycaster: new THREE.Raycaster() }
+    const canvas = { raycaster: new THREE.Raycaster() }
     releaseMark = markSurfaceMesh(mesh, () => canvas)
   })
 

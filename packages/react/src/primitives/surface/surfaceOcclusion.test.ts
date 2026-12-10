@@ -1,12 +1,13 @@
 import * as THREE from 'three'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { markSurfaceMesh, sceneMeshCovers } from './surfaceOcclusion'
 
 const unmark: Array<() => void> = []
-const canvas = { clock: { elapsedTime: 1 }, raycaster: new THREE.Raycaster() }
+const canvas = { raycaster: new THREE.Raycaster() }
 
 afterEach(() => {
   for (const release of unmark.splice(0)) release()
+  vi.restoreAllMocks()
 })
 
 function surfaceAt(z: number): THREE.Mesh {
@@ -112,8 +113,17 @@ describe('a mesh in front of a Surface', () => {
     scene.add(surface, propAt(2, faces))
     expect(covers(scene, surface)).toBe(false)
     facingRay.visible = true
-    canvas.clock.elapsedTime += 1 / 60
     expect(covers(scene, surface)).toBe(true)
+  })
+
+  it('does not cover the Surface with a mesh that has no positions', () => {
+    const scene = new THREE.Scene()
+    const surface = surfaceAt(0)
+    const empty = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial())
+    empty.position.z = 2
+    scene.add(surface, empty)
+    expect(covers(scene, surface)).toBe(false)
+    expect(covers(scene, surface)).toBe(false)
   })
 
   it('does not cover the Surface with points, lines or sprites', () => {
@@ -137,18 +147,64 @@ describe('a mesh in front of a Surface', () => {
     expect(sceneMeshCovers(back, raycaster, surfaceDistance(back, raycaster))).toBe(true)
   })
 
-  it('reads a mesh that moved once R3F runs another frame', () => {
+  it('reads a mesh that moved since the last ask along the same ray', () => {
     const scene = new THREE.Scene()
     const surface = surfaceAt(0)
     const prop = propAt(-2)
     scene.add(surface, prop)
-    const raycaster = rayDown()
-    scene.updateMatrixWorld()
-    const distance = surfaceDistance(surface, raycaster)
-    expect(sceneMeshCovers(surface, raycaster, distance)).toBe(false)
-    canvas.clock.elapsedTime += 1 / 60
+    expect(covers(scene, surface)).toBe(false)
     prop.position.z = 2
-    scene.updateMatrixWorld()
-    expect(sceneMeshCovers(surface, raycaster, distance)).toBe(true)
+    expect(covers(scene, surface)).toBe(true)
+  })
+
+  it('reads a Surface that moved in front of the mesh and back', () => {
+    const scene = new THREE.Scene()
+    const surface = surfaceAt(0)
+    scene.add(surface, propAt(1))
+    expect(covers(scene, surface)).toBe(true)
+    surface.position.z = 2
+    expect(covers(scene, surface)).toBe(false)
+    surface.position.z = 0
+    expect(covers(scene, surface)).toBe(true)
+  })
+
+  it('reads positions, material sides and instances changed in place', () => {
+    const scene = new THREE.Scene()
+    const surface = surfaceAt(0)
+    const prop = propAt(-2)
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial())
+    card.position.z = 3
+    const instances = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshBasicMaterial(), 1)
+    instances.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, -4))
+    scene.add(surface, prop)
+    expect(covers(scene, surface)).toBe(false)
+    prop.geometry.translate(0, 0, 4)
+    expect(covers(scene, surface)).toBe(true)
+    scene.remove(prop)
+    scene.add(card)
+    expect(covers(scene, surface)).toBe(true)
+    card.material.side = THREE.BackSide
+    expect(covers(scene, surface)).toBe(false)
+    scene.remove(card)
+    scene.add(instances)
+    expect(covers(scene, surface)).toBe(false)
+    instances.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, 2))
+    instances.instanceMatrix.needsUpdate = true
+    expect(covers(scene, surface)).toBe(true)
+  })
+
+  it('does not raycast a still mesh again along the same ray', () => {
+    const scene = new THREE.Scene()
+    const surface = surfaceAt(0)
+    const prop = propAt(2)
+    scene.add(surface, prop)
+    const raycast = vi.spyOn(THREE.Mesh.prototype, 'raycast')
+    const asked = () => raycast.mock.contexts.filter((mesh) => mesh === prop).length
+    expect(covers(scene, surface)).toBe(true)
+    expect(covers(scene, surface)).toBe(true)
+    expect(asked()).toBe(1)
+    prop.position.x = 0.1
+    expect(covers(scene, surface)).toBe(true)
+    expect(asked()).toBe(2)
   })
 })

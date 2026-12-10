@@ -13,168 +13,60 @@
 // that the opt-out works. Then the probe turns the wheel again, which fails if
 // a stale pointer replay left R3F hovering the note (25 Nov 2026).
 //
+// Then it holds the pointer still on Mara's textarea and turns the wheel through
+// the scene graph, with no pointer event, until the spout covers the point. A
+// press there must not focus the note. Turned back until nothing covers it, a
+// press must. A walk that kept a mesh's hits while the pointer stood still
+// fails here (FAULT=pointer-only).
+//
 // It also measures what the test costs: each visible mesh's plain raycast, the
-// note's hit region with occlusion, the teapot body's raycast calls and time per
-// pointer move and per frame at rest, and paired 1.5 s frame-interval blocks
-// with the body's raycast on and off. Last, it reads the main thread's script
-// time per frame (CDP ScriptDuration) with the pointer resting on a note and
-// while a drag turns the wheel, the two cases a deform that moves no vertex
-// does and does not save.
+// note's hit region with occlusion, and paired 1.5 s frame-interval blocks with
+// the body's raycast on and off. Paired blocks in one page load read the teapot
+// body's raycast calls and time and the script time per frame with the pointer
+// at rest, moving, and still while the wheel turns, with every mesh's hits
+// dropped once per frame and kept (cost.mjs). With the pointer at rest and the
+// hits kept, the body must be raycast on fewer than 5 frames in 100
+// (FAULT=every-frame fails this). Last, it reads the main thread's script time
+// per frame (CDP ScriptDuration) with the pointer resting on a note and while a
+// drag turns the wheel, the two cases a deform that moves no vertex does and
+// does not save.
 // Headless Chrome paces frames at 60 Hz, so the frame blocks cannot show a
 // 120 Hz budget.
 //
 // Runs both capture engines, html-in-canvas and snapDOM, unless ENGINE names
 // one. The snapDOM run launches Chrome without the CanvasDrawElement flag, so
-// it is also the no-flag path. CHROME_PATH picks the browser.
+// it is also the no-flag path. CHROME_PATH picks the browser. FAULT names a
+// deliberate fault from sourcePatches.mjs, and the run must then fail.
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { fixtureServer, evidenceDirectory } from '../apiBrowser.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
-import { frameCost, meterCost } from './cost.mjs'
+import { frameCost, pairedCost } from './cost.mjs'
+import { hook } from './pageHook.mjs'
+import { stillPointer } from './stillPointer.mjs'
+import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const chromePath = findChrome()
 if (!chromePath) throw new Error('no Chrome executable found (set CHROME_PATH)')
 const engines = process.env.ENGINE ? [process.env.ENGINE] : ['html-in-canvas', 'snapdom']
+const fault = process.env.FAULT || null
+if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown FAULT ${fault}; known: ${Object.keys(faults).join(', ')}`)
+if (process.env.API_LAB_URL) throw new Error('API_LAB_URL serves no source patches; let the probe start its own lab server')
 const output = await evidenceDirectory('review-notes-occlusion')
-const server = await fixtureServer('apps/lab', 'API_LAB_URL', output)
+const server = await fixtureServer('apps/lab', 'API_LAB_URL', output, [sourcePatchPlugin('review-notes-occlusion-patches', sourcePatches, () => ({ fault }))])
+// With the pointer at rest and every mesh's hits kept, fewer than 5 frames in
+// 100 may raycast the teapot body. Before 10 Dec 2026 every frame did.
+const REST_BODY_CALLS_PER_FRAME = 0.05
+// The every-frame arm must raycast the body on nearly every frame, or the
+// blocks never asked along the body's bounds and the rest bound proves nothing.
+const EVERY_FRAME_BODY_CALLS_PER_FRAME = 0.9
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const ANGLES = [-132, -116, -124]
-
-const hook = () => {
-  const roots = new Set()
-  Object.defineProperty(Object.prototype, '__r3f', {
-    configurable: true,
-    set(value) {
-      Object.defineProperty(this, '__r3f', { value, writable: true, configurable: true, enumerable: false })
-      if (value && value.root) roots.add(value.root)
-    },
-  })
-  const meshProto = () => {
-    for (const root of roots) {
-      let found = null
-      root.getState().scene.traverse(o => { if (!found && o.isMesh) found = o })
-      if (found) { let p = Object.getPrototypeOf(found); while (p && p.constructor.name !== 'Mesh') p = Object.getPrototypeOf(p); return p }
-    }
-    return null
-  }
-  const state = () => { for (const root of roots) { const s = root.getState(); if (s.scene.getObjectsByProperty('isMesh', true).length > 4) return s } return null }
-  const visibleChain = o => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true }
-  const notes = () => { const s = state(); return s ? s.scene.getObjectsByProperty('isMesh', true).filter(m => m.geometry?.parameters?.width === 232 && m.geometry?.parameters?.height === 136) : [] }
-  const ndcOf = (s, x, y) => { const r = s.gl.domElement.getBoundingClientRect(); const v = s.pointer.clone(); v.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); return v }
-  const hitsAt = (x, y) => {
-    const s = state(), proto = meshProto()
-    s.raycaster.setFromCamera(ndcOf(s, x, y), s.camera)
-    s.raycaster.layers.mask = 0xffffffff
-    const hits = []
-    s.scene.traverse(o => {
-      if (!o.isMesh || !visibleChain(o)) return
-      const materials = Array.isArray(o.material) ? o.material : [o.material]
-      if (!materials.some(m => m && m.visible)) return
-      const own = o.raycast !== proto.raycast
-      const local = []
-      proto.raycast.call(o, s.raycaster, local)
-      for (const h of local) hits.push({ object: o, distance: h.distance, uv: h.uv, own })
-    })
-    return hits.sort((a, b) => a.distance - b.distance)
-  }
-  const teapotBody = () => {
-    let body = null, most = 0
-    state().scene.traverse(o => { if (o.isMesh && o.geometry?.type === 'LatheGeometry' && o.geometry.index && o.geometry.index.count > most) { most = o.geometry.index.count; body = o } })
-    return body
-  }
-  const project = (mesh, u, v) => {
-    const s = state(), uv = mesh.geometry.attributes.uv, pos = mesh.geometry.attributes.position
-    let best = 0, bestD = Infinity
-    for (let i = 0; i < uv.count; i++) { const d = (uv.getX(i) - u) ** 2 + (uv.getY(i) - v) ** 2; if (d < bestD) { bestD = d; best = i } }
-    const point = mesh.localToWorld(s.camera.position.clone().set(pos.getX(best), pos.getY(best), pos.getZ(best))).project(s.camera)
-    const r = s.gl.domElement.getBoundingClientRect()
-    return { x: r.left + (point.x + 1) * r.width / 2, y: r.top + (1 - point.y) * r.height / 2 }
-  }
-  window.__occ = {
-    ready: () => notes().length === 2 && state() !== null && meshProto() !== null,
-    notes: () => notes().length,
-    coverOptOut(x, y, on) {
-      const hits = hitsAt(x, y), mara = window.__occMara, onMara = hits.find(h => h.object === mara)
-      const blocker = onMara && hits.find(h => h.distance < onMara.distance && !h.own)
-      if (!blocker) return false
-      if (on) blocker.object.raycast = () => {}
-      else delete blocker.object.raycast
-      window.__occOptedOut = blocker.object
-      return true
-    },
-    restoreOptOut() { if (window.__occOptedOut) delete window.__occOptedOut.raycast },
-    meter(on) {
-      const body = teapotBody(), proto = meshProto()
-      window.__occMeter = { calls: 0, ms: 0 }
-      if (!on) { delete body.raycast; return }
-      body.raycast = function (raycaster, hits) {
-        const t = performance.now()
-        proto.raycast.call(this, raycaster, hits)
-        window.__occMeter.ms += performance.now() - t
-        window.__occMeter.calls++
-      }
-    },
-    meterRead() { const m = { ...window.__occMeter }; window.__occMeter = { calls: 0, ms: 0 }; return m },
-    renders: () => state().gl.info.render.calls,
-    bodyOptOut(on) {
-      const body = teapotBody(), proto = meshProto()
-      if (on) body.raycast = () => {}
-      else delete body.raycast
-      return body.raycast === proto.raycast ? 'default' : 'no-op'
-    },
-    frames(ms) {
-      return new Promise(resolve => {
-        const times = []
-        const t0 = performance.now()
-        const step = t => { times.push(t); if (t - t0 < ms) requestAnimationFrame(step); else resolve(times) }
-        requestAnimationFrame(step)
-      }).then(times => { const d = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b); return { frames: d.length, meanMs: d.reduce((a, b) => a + b, 0) / d.length, p95Ms: d[Math.floor(d.length * 0.95)] } })
-    },
-    bench(x, y, n) {
-      const s = state(), proto = meshProto(), mara = window.__occMara
-      const rays = []
-      for (let i = 0; i < n; i++) { s.raycaster.setFromCamera(ndcOf(s, x + (i % 7) * 0.3, y + (i % 5) * 0.3), s.camera); rays.push(s.raycaster.ray.clone()) }
-      const time = (fn) => { const t = performance.now(); for (const r of rays) { s.raycaster.ray.copy(r); fn() } return (performance.now() - t) / n * 1000 }
-      const perMesh = []
-      s.scene.traverse(o => {
-        if (!o.isMesh || !visibleChain(o) || o.raycast !== proto.raycast) return
-        const index = o.geometry.index, triangles = (index ? index.count : o.geometry.attributes.position.count) / 3
-        perMesh.push({ type: o.geometry.type, triangles, us: Math.round(time(() => proto.raycast.call(o, s.raycaster, [])) * 10) / 10 })
-      })
-      const plain = time(() => proto.raycast.call(mara, s.raycaster, []))
-      const region = []
-      const withRegion = (() => { const t = performance.now(); for (const r of rays) { s.raycaster.ray.copy(r); mara.raycast(s.raycaster, region); region.length = 0; } return (performance.now() - t) / n * 1000 })()
-      return { plainUs: Math.round(plain * 10) / 10, hitRegionUs: Math.round(withRegion * 10) / 10, perMesh: perMesh.sort((a, b) => b.us - a.us).slice(0, 8) }
-    },
-    top: (x, y) => hitsAt(x, y).slice(0, 3).map(h => ({ note: notes().indexOf(h.object), own: h.own, d: Math.round(h.distance), type: h.object.geometry?.type, uv: h.uv ? [h.uv.x.toFixed(2), h.uv.y.toFixed(2)] : null })),
-    mark(index) { window.__occMara = notes()[index] },
-    centerOf: index => project(notes()[index], 0.5, 0.55),
-    project: (u, v) => project(window.__occMara, u, v),
-    coverAt(x, y) {
-      const hits = hitsAt(x, y), mara = window.__occMara
-      const onMara = hits.find(h => h.object === mara)
-      if (!onMara) return { onMara: false }
-      const nearer = hits.filter(h => h.distance < onMara.distance * (1 - 1e-4) && !h.own)
-      return { onMara: true, covered: nearer.length > 0, uv: [onMara.uv.x, onMara.uv.y], by: nearer[0]?.object.name || nearer[0]?.object.geometry?.type || null }
-    },
-    textareaUv() {
-      const area = [...document.querySelectorAll('textarea')].find(t => t.labels?.[0]?.textContent?.includes('Mara'))
-      const note = area?.closest('article')
-      if (!area || !note) return null
-      const a = area.getBoundingClientRect(), n = note.getBoundingClientRect()
-      return { u0: (a.left - n.left) / n.width, u1: (a.right - n.left) / n.width, v0: 1 - (a.bottom - n.top) / n.height, v1: 1 - (a.top - n.top) / n.height }
-    },
-    maraFocused: () => { const a = document.activeElement; return a instanceof HTMLTextAreaElement && Boolean(a.labels?.[0]?.textContent?.includes('Mara')) },
-    blur: () => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() },
-    wheel: () => Number(/Wheel (\d+)/.exec(document.querySelector('.rn-readout')?.textContent ?? '')?.[1]),
-    onBody: () => /On the body (\d+)/.exec(document.querySelector('.rn-readout')?.textContent ?? '')?.[1],
-    engine: () => window.__munari?.engine(),
-  }
-}
 
 async function run(engine) {
   const browser = await puppeteer.launch({ executablePath: chromePath, headless: true, defaultViewport: null, protocolTimeout: 60_000,
@@ -185,11 +77,12 @@ async function run(engine) {
     page.on('pageerror', e => out.errors.push(String(e)))
     page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource:')) out.errors.push(m.text()) })
     await setChromeViewport(page, { width: 1280, height: 900 })
-    await page.evaluateOnNewDocument(hook)
+    await page.evaluateOnNewDocument(hook, fault)
     await page.goto(server.url + '/?scene=review-notes&framed' + (engine === 'snapdom' ? '&capture=snapdom' : ''), { waitUntil: 'load' })
     await page.waitForFunction(() => window.__occ.ready() && window.__occ.onBody() === '2', { timeout: 30_000 })
     await sleep(3000)
     out.engineInUse = await page.evaluate(() => window.__occ.engine())
+    assert.ok(await page.evaluate(() => window.__occ.patched()), 'the lab served surfaceOcclusion.ts without the probe source patch')
     const stage = await page.$eval('.rn-stage', e => { const r = e.getBoundingClientRect(); return { x: r.left + 30, y: r.bottom - 30 } })
     const turnTo = async (target) => {
       const seen = []
@@ -258,6 +151,7 @@ async function run(engine) {
       out.fault = { optedOut, focused: await page.evaluate(() => window.__occ.maraFocused()) }
       await page.evaluate(() => window.__occ.restoreOptOut())
     }
+    out.stillPointer = await stillPointer(page, { turnTo, candidates, area })
     const pickPoint = out.angles[0].point
     await turnTo(-132)
     out.bench = await page.evaluate(([x, y]) => window.__occ.bench(x, y, 200), pickPoint)
@@ -275,7 +169,12 @@ async function run(engine) {
       out.fps.push({ body: mode, ...(await page.evaluate(() => window.__occ.frames(1500))) })
     }
     await page.evaluate(() => window.__occ.bodyOptOut(false))
-    out.cost = await meterCost(page, await page.evaluate(() => window.__occ.project(0.2, 0.5)), await page.evaluate(() => window.__occ.project(0.8, 0.5)))
+    out.cost = await pairedCost(page, {
+      rest: { x: rest[0], y: rest[1] },
+      from: await page.evaluate(() => window.__occ.project(0.2, 0.5)),
+      to: await page.evaluate(() => window.__occ.project(0.8, 0.5)),
+      wheel: await page.evaluate(() => window.__occ.wheelAngle()),
+    })
     out.frameCost = await frameCost(page, rest, stage)
   } finally {
     await browser.close()
@@ -289,9 +188,19 @@ try {
   for (const engine of engines) {
     try {
       const r = await run(engine)
-      const ok = r.errors.length === 0 && r.angles.length === 3 && r.angles.every(a => a.focused === !a.covered) && r.angles.find(a => a.angle === -132)?.covered === true && r.fault?.optedOut === true && r.fault?.focused === true && r.engineInUse === engine
+      const rest = r.cost?.rest.arms
+      const checks = {
+        errors: r.errors.length === 0,
+        engine: r.engineInUse === engine,
+        angles: r.angles.length === 3 && r.angles.every(a => a.focused === !a.covered) && r.angles.find(a => a.angle === -132)?.covered === true,
+        optOut: r.fault?.optedOut === true && r.fault?.focused === true,
+        stillPointer: r.stillPointer?.covered.covered === true && r.stillPointer.covered.focused === false && r.stillPointer.clear.covered === false && r.stillPointer.clear.focused === true,
+        restReuse: rest !== undefined && rest.kept.bodyCallsPerFrame < REST_BODY_CALLS_PER_FRAME && rest['every-frame'].bodyCallsPerFrame >= EVERY_FRAME_BODY_CALLS_PER_FRAME,
+      }
+      r.checks = checks
+      const ok = Object.values(checks).every(Boolean)
       if (!ok) failed = true
-      results.push({ chrome: chromePath, engine, passed: ok, ...r })
+      results.push({ chrome: chromePath, engine, fault, passed: ok, ...r })
     } catch (e) { failed = true; results.push({ chrome: chromePath, engine, passed: false, error: e.stack }) }
     console.log(JSON.stringify(results.at(-1)))
   }

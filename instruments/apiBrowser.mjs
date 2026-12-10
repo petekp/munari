@@ -11,7 +11,7 @@ import { findChrome } from './findChrome.mjs'
 
 const repo = path.resolve(import.meta.dirname, '..')
 
-export async function fixtureServer(directory, environment, output) {
+export async function fixtureServer(directory, environment, output, plugins = []) {
   if (process.env[environment]) return { url: process.env[environment].replace(/\/$/, ''), close: async () => {} }
   const root = path.join(repo, directory)
   const options = {
@@ -19,6 +19,7 @@ export async function fixtureServer(directory, environment, output) {
     cacheDir: path.join(output, `.vite-${path.basename(directory)}`),
     server: { host: '127.0.0.1', port: 0, fs: { allow: [repo] } },
     logLevel: 'warn',
+    plugins,
   }
   if (directory !== 'apps/lab') { options.configFile = false; options.esbuild = { jsx: 'automatic' } }
   const server = await createServer(options)
