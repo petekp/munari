@@ -68,6 +68,17 @@ function hexToLinearRgb(hex: string | null): readonly [number, number, number] {
   return [eotf(((num >> 16) & 255) / 255), eotf(((num >> 8) & 255) / 255), eotf((num & 255) / 255)]
 }
 
+/**
+ * Whether each manifest kind draws over the backdrop, known before its chunk
+ * loads so a pending finish ranks where it will draw (decisions.md #102).
+ * `finishLookup.test.ts` checks it against each manifest's `needsBackdrop`.
+ */
+export const FINISH_KIND_READS_BACKDROP = {
+  opaque: false,
+  layered: false,
+  transmissive: true,
+} as const satisfies Record<FinishManifestKind, boolean>
+
 /** Resolves which compiled manifest kind a finish needs. */
 export function selectFinishManifestKind(resolved: FinishValues): FinishManifestKind {
   if (resolved.transmission && resolved.transmission.amount > 0) return 'transmissive'
@@ -173,6 +184,7 @@ export function createGpuFinishMaterial(
   let pending: FinishVariant | null = null
   let activeKey = ''
   const initial = resolveFinish(initialFinish)
+  let requestedKind = selectFinishManifestKind(initial)
   let requestedColor = initial.color
   let bodyColor = requestedColor
   let latestUniforms = packFinishUniforms(initial)
@@ -223,9 +235,8 @@ export function createGpuFinishMaterial(
   }
 
   preloadFinishLighting()
-  const initKind = selectFinishManifestKind(initial)
   const initDouble = initial.side === 'double'
-  void startVariant(initKind, initDouble, `${initKind}|${String(initDouble)}`)
+  void startVariant(requestedKind, initDouble, `${requestedKind}|${String(initDouble)}`)
 
   return {
     ready,
@@ -234,7 +245,7 @@ export function createGpuFinishMaterial(
     isPending: () => pending !== null,
     usesDynamicFrameOffset: true,
     get needsBackdrop() {
-      return Boolean(active?.needsBackdrop)
+      return active ? Boolean(active.needsBackdrop) : FINISH_KIND_READS_BACKDROP[requestedKind]
     },
     get deformsVertices() {
       return Boolean(active?.deformsVertices)
@@ -245,6 +256,7 @@ export function createGpuFinishMaterial(
       if (disposed) return
       const nextResolved = resolveFinish(finish)
       const nextKind = selectFinishManifestKind(nextResolved)
+      requestedKind = nextKind
       const nextDouble = nextResolved.side === 'double'
       const nextKey = `${nextKind}|${String(nextDouble)}`
       const nextUniforms = packFinishUniforms(nextResolved)

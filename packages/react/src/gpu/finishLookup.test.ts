@@ -1,5 +1,8 @@
 import { expect, it, vi } from 'vitest'
-import { createGpuFinishMaterial } from './finishLookup'
+import { FINISH_KIND_READS_BACKDROP, createGpuFinishMaterial } from './finishLookup'
+import { finishLayeredManifest } from './finishes/finishLayered.gen'
+import { finishOpaqueManifest } from './finishes/finishOpaque.gen'
+import { finishTransmissiveManifest } from './finishes/finishTransmissive.gen'
 import { asGpu, stubRenderer } from './gpuTestDoubles'
 import type { GpuRenderer } from './webgpu'
 
@@ -79,4 +82,31 @@ it('fulfills first readiness when the selected finish draws, even if its first r
   expect(handle.pipelineFor(true)).toBeNull()
   expect(handle.isReady()).toBe(false)
   expect(frees).toEqual([1, 1, 1])
+})
+
+it('names the backdrop pass each manifest kind draws in', () => {
+  expect(FINISH_KIND_READS_BACKDROP).toEqual({
+    opaque: Boolean(finishOpaqueManifest.needsBackdrop),
+    layered: Boolean(finishLayeredManifest.needsBackdrop),
+    transmissive: Boolean(finishTransmissiveManifest.needsBackdrop),
+  })
+})
+
+it('ranks a glass finish in the backdrop pass while its first pipeline builds', async () => {
+  const { renderer, build } = heldFinishBuilds()
+  const opaque = { color: '#800000', roughness: 0.3 }
+  const glass = { ...opaque, transmission: { amount: 1, thickness: 12, dispersion: 0 } }
+  const handle = createGpuFinishMaterial(renderer, glass)
+  const glassBuild = await build(0)
+  expect(handle.pipelineFor(true)).toBeNull()
+  expect(handle.needsBackdrop).toBe(true)
+  handle.updateFinish(opaque)
+  expect(handle.needsBackdrop).toBe(false)
+  const opaqueBuild = await build(1)
+  glassBuild.complete()
+  opaqueBuild.complete()
+  await handle.ready
+  handle.updateFinish(glass)
+  expect(handle.needsBackdrop).toBe(false)
+  handle.dispose()
 })
