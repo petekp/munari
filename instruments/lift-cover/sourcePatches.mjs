@@ -65,7 +65,7 @@ export const sourcePatches = [
     edits: [{
       marker: '  const order = landings.map(',
       replacement: '  return\n  const order = landings.map(',
-      when: ({ fault }) => fault === 'landed-first',
+      when: ({ fault }) => fault === 'never',
     }, {
       marker: 'export const LANDING_WAIT_MS = 2000\n',
       replacement: 'export const LANDING_WAIT_MS = 500\n',
