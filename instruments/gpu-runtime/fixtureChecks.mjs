@@ -4,17 +4,19 @@
 // Ownership: `run.mjs` owns the server and the browser; each check module
 // owns its fixture, its faults and its assertions.
 
+import { canvasMoveFixturePlugin, checkCanvasMove } from './canvasMoveCheck.mjs'
 import { canvasUnmountFixturePlugin, checkCanvasUnmount } from './canvasUnmountCheck.mjs'
 import { captureFidelityFixturePlugin, checkCaptureFidelity } from './captureFidelityCheck.mjs'
 import { checkDeviceScale } from './deviceScaleCheck.mjs'
 import { checkTouchRelease, touchReleaseFixturePlugin } from './touchReleaseCheck.mjs'
 
-export const fixturePlugins = [canvasUnmountFixturePlugin, captureFidelityFixturePlugin, touchReleaseFixturePlugin]
+export const fixturePlugins = [canvasMoveFixturePlugin, canvasUnmountFixturePlugin, captureFidelityFixturePlugin, touchReleaseFixturePlugin]
 
 export async function checkFixtures(browser, baseUrl, dpr) {
   const canvasUnmount = await checkCanvasUnmount(browser, baseUrl, dpr)
   const captureFidelity = await checkCaptureFidelity(browser, baseUrl)
   const deviceScale = await checkDeviceScale(browser, baseUrl)
   const touchRelease = await checkTouchRelease(browser, baseUrl)
-  return { canvasUnmount, captureFidelity, deviceScale, touchRelease }
+  const canvasMove = await checkCanvasMove(browser, baseUrl)
+  return { canvasUnmount, captureFidelity, deviceScale, touchRelease, canvasMove }
 }

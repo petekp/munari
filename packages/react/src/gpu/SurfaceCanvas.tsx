@@ -183,6 +183,12 @@ export function SurfaceCanvas({
     const onScroll = () => {
       if (syncViewport(false)) schedule()
     }
+    // The native route's host is fixed to the viewport, and the drawn content
+    // moves with the canvas, so a canvas that moved with no draw re-places it.
+    const followCanvas = () => {
+      if (syncViewport(false)) schedule()
+      else gate?.syncHover()
+    }
     window.addEventListener('resize', onResize, { passive: true })
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
 
@@ -254,6 +260,7 @@ export function SurfaceCanvas({
         host.canvas = canvasEl
         syncViewport()
         gate = engine.installPointerGate(host, canvasEl, pointerMode)
+        engine.followCanvasMoves(host, followCanvas)
         internal?.setRendererStatus('ready')
         setFailure(null)
         return r

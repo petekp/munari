@@ -1,0 +1,99 @@
+// Scene placement — a Surface in the scene follows its page slot between
+// draws, and the native pointer route follows the canvas.
+//
+// The law (decisions/surface.md #42): one shared frame observer reads where
+// the slot and the canvas stand, because a layout shift moves them with no
+// scroll, resize or draw to report it. A slot that moved against the canvas
+// leaves the drawn content in the wrong place, so it takes a draw. A canvas
+// that moved together with its slots leaves the drawing right but the native
+// route's host behind: that host is fixed to the viewport, while the drawn
+// content moves with the canvas. Re-placing the host needs no draw, so a
+// scroll stays draw-free (decisions/surface.md #86).
+//
+// The fault, measured 2026-12-10 on m2 (Chrome 159, a /gpu Surface on its
+// default pointer route): after an 80 px layout shift above the canvas, no
+// draw ran for 500 ms, the host stayed at the content's old place, and a
+// trusted click on the drawn button reached nothing. A 120 px scroll of a
+// canvas taller than the viewport left the host behind the same way. A 40 px
+// shift of the slot alone left the content drawn at its old place.
+//
+// Ownership: the hold sync starts and stops each Surface's watch. The canvas
+// registers how it re-places the host (`followCanvasMoves`).
+
+import { watchSurfacePlacement } from '../primitives/surface/surfacePlacement'
+import type { GpuHost } from './host'
+import type { SurfaceHoldState } from './surfaceResources'
+
+/** The canvas box's left and top, then the slot's left, top, width and height measured from that box. */
+type Placement = readonly [number, number, number, number, number, number]
+
+interface SceneWatch {
+  slot: HTMLElement
+  stop: () => void
+}
+
+const followers = new WeakMap<GpuHost, () => void>()
+const movedCanvases = new Set<GpuHost>()
+const watches = new WeakMap<SurfaceHoldState, SceneWatch>()
+
+/** Sets how a canvas re-places what stands in viewport coordinates after it moved with its slots and nothing drew. */
+export function followCanvasMoves(host: GpuHost, follow: () => void): void {
+  followers.set(host, follow)
+}
+
+function followMovedCanvas(host: GpuHost): void {
+  if (movedCanvases.size === 0) {
+    queueMicrotask(() => {
+      const moved = [...movedCanvases]
+      movedCanvases.clear()
+      for (const canvasHost of moved) followers.get(canvasHost)?.()
+    })
+  }
+  movedCanvases.add(host)
+}
+
+function readPlacement(canvasBox: Element | null | undefined, slot: Element): Placement | null {
+  if (!canvasBox) return null
+  const c = canvasBox.getBoundingClientRect()
+  const s = slot.getBoundingClientRect()
+  return [c.left, c.top, s.left - c.left, s.top - c.top, s.width, s.height]
+}
+
+/** Watches one Surface's slot and canvas until the slot leaves the document or the watch is stopped. */
+function watchScene(host: GpuHost, watch: SceneWatch, onEnd: () => void): () => void {
+  // The scroll window translates the canvas inside its parent, so the parent's box is the one that follows the page.
+  const canvasBox = () => host.canvas?.parentElement
+  let placed: Placement | null = null
+  const stop = watchSurfacePlacement([() => watch.slot, canvasBox], () => {
+    if (!watch.slot.isConnected) {
+      stop()
+      onEnd()
+      return
+    }
+    const before = placed
+    placed = readPlacement(canvasBox(), watch.slot)
+    if (!before || !placed) return
+    const slotMoved = placed[2] !== before[2] || placed[3] !== before[3] || placed[4] !== before[4] || placed[5] !== before[5]
+    const canvasMoved = placed[0] !== before[0] || placed[1] !== before[1]
+    if (slotMoved) host.invalidate()
+    else if (canvasMoved) followMovedCanvas(host)
+  })
+  return stop
+}
+
+/** Keeps one placement watch for a Surface while its content is in the scene. */
+export function syncScenePlacement(key: SurfaceHoldState, host: GpuHost, slot: HTMLElement | null, inScene: boolean): void {
+  const current = watches.get(key)
+  if (current && inScene && slot) {
+    current.slot = slot
+    return
+  }
+  if (current) {
+    current.stop()
+    watches.delete(key)
+  }
+  if (!inScene || !slot) return
+  const watch: SceneWatch = { slot, stop: () => {} }
+  watch.stop = watchScene(host, watch, () => watches.delete(key))
+  watches.set(key, watch)
+}

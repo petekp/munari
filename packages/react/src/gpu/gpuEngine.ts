@@ -18,6 +18,7 @@ import type { GpuRenderer } from './webgpu'
 
 export { selectSurfaceMaterial } from './surfaceMaterialSlot'
 export { createProximityTracker } from './proximity'
+export { followCanvasMoves } from './scenePlacement'
 export { exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
 export { clearSurfaceGpuSlots, holdsPaintForTwins, needsSurfaceWorkClaim, observesKeyLight, startSurfaceSlots, syncSurfacePad, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
@@ -76,7 +77,14 @@ export function syncScrollViewport(params: {
   const dpr = window.devicePixelRatio || 1
   const width = wholeDevicePixels(win.width, dpr)
   const height = wholeDevicePixels(win.height, dpr)
-  if (applyStyle) setCanvasCssSize(canvasEl, width, height)
+  // The canvas's box and its store change only in the draw that fills them.
+  // Resizing the store clears it: a scroll after a device-scale change resized
+  // it from here and left the canvas blank until the next draw (m2, Chrome
+  // 159, 2026-12-10).
+  if (applyStyle) {
+    setCanvasCssSize(canvasEl, width, height)
+    renderer?.resize(width * dpr, height * dpr)
+  }
   const camZ = cameraDistance(height, fov)
   viewport.left = wrapperRect.left + hostEl.clientLeft + win.x
   viewport.top = wrapperRect.top + hostEl.clientTop + win.y
@@ -89,7 +97,6 @@ export function syncScrollViewport(params: {
   const view = mat4FromPositionEulerScale(0, 0, -camZ, 0, 0, 0, 1, 1, 1, viewport.view)
   mat4Multiply(proj, view, viewport.viewProj)
   mat4Invert(viewport.viewProj, viewport.invViewProj)
-  renderer?.resize(width * dpr, height * dpr)
   if (applyStyle || next.changed) return next.changed
   const internal = hostInternals.get(host)
   if (!internal?.surfaces.size) return false

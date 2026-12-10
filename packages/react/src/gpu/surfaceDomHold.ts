@@ -19,6 +19,8 @@
 import { crossingDraws, holdMotion, matchMotion, releaseMotion, rewindMotion, type CrossingPhase, type DomTextureSource } from '@munari/core'
 import { applyCopyScrolls, cloneVisualSnapshot, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
+import type { GpuHost } from './host'
+import { syncScenePlacement } from './scenePlacement'
 import { updatePageVisibility, writeCaptureBodyColor } from './surfaceDom'
 import { mirrorSelectionOnCopy } from './surfaceSelectionCopy'
 import type { SurfaceGpuState, SurfaceHoldState } from './surfaceResources'
@@ -189,6 +191,7 @@ export function syncMaterialBody<T>(
 
 /** Keeps the page slot at the content's size while the content is in the capture root. */
 export function syncSurfaceDomHold(params: {
+  readonly host: GpuHost
   readonly phase: CrossingPhase
   readonly pageHeld: boolean
   readonly exclusive: boolean
@@ -218,4 +221,5 @@ export function syncSurfaceDomHold(params: {
     autoSizedSlot.style.width = ''
     autoSizedSlot.style.height = ''
   }
+  syncScenePlacement(params.state, params.host, params.pageNode, !params.pageHeld && params.source !== null)
 }

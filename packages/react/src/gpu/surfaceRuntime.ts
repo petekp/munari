@@ -280,6 +280,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       if (!captureRoot || !engine) return
       const nextPres: SurfacePresentation = surface.pageHeld ? 'page' : 'scene'
       engine.syncSurfaceDomHold({
+        host,
         phase: surface.crossing.phase,
         pageHeld: surface.pageHeld,
         exclusive: props.exclusive,
