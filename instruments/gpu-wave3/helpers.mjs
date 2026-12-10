@@ -1,6 +1,7 @@
 // Shared browser harness helpers for `gate:gpu-wave3`.
 
 import assert from 'node:assert/strict'
+import { assertCanvasSettles } from '../gpuSettle.mjs'
 
 export const DPR = 2
 const THREE_URL_RE = /(?:^|\/)(?:three(?:[./_-]|$)|three-mesh-bvh|@react-three)/i
@@ -27,38 +28,8 @@ export async function openWave3Page(browser, url) {
 }
 
 export async function assertZeroIdle(page, label, canvasId) {
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForFunction(
-    (id) => {
-      const s = window.__munari?.gpuStats?.(id)
-      return s && s.renderCount > 0 && s.workClaims === 0
-    },
-    { timeout: 30_000 },
-    canvasId,
-  )
-  // Wait for post-interaction SwiftShader paints / springs to settle before the strict 450ms idle-zero window.
-  const deadline = Date.now() + 6000
-  let settled = false
-  let last0 = 0
-  let last1 = 0
-  while (Date.now() < deadline) {
-    const r0 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-    await sleep(200)
-    const r1 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
-    last0 = r0?.renderCount ?? 0
-    last1 = r1?.renderCount ?? 0
-    if (r0 && r1 && r1.renderCount === r0.renderCount && r1.workClaims === 0) {
-      settled = true
-      break
-    }
-  }
-  assert.ok(settled, `${label} did not settle within 6000ms (renders ${last0} -> ${last1})`)
-  const s0 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
-  await sleep(450)
-  const s1 = await page.evaluate((id) => window.__munari.gpuStats(id), canvasId)
-  assert.equal(s1.renderCount, s0.renderCount, `${label} rendered while idle: ${s0.renderCount} -> ${s1.renderCount}`)
-  return s1.renderCount - s0.renderCount
+  const read = () => page.evaluate((id) => window.__munari?.gpuStats?.(id), canvasId)
+  return assertCanvasSettles(page, read, label, { budgetMs: 6000, idleMs: 450 })
 }
 
 export async function clickSlotTarget(page, slotIndex, cardSelector, targetSelector) {

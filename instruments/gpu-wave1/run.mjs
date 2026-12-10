@@ -11,6 +11,7 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { assertCanvasSettles } from '../gpuSettle.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -52,38 +53,7 @@ async function readStats(page, source) {
 }
 
 async function assertZeroIdle(page, source, label) {
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForFunction(
-    (src) => {
-      const s = src === 'finishDemo' ? window.__finishDemoStats?.() : window.__gpuStudio?.stats?.()
-      return Boolean(s && s.renderCount > 0 && s.workClaims === 0)
-    },
-    { timeout: 10_000 },
-    source,
-  )
-  // Allow active springs (e.g. SPRING_SNAPPY pointer tilt on slow SwiftShader) up to 2.5s to settle before the idle window.
-  const deadline = Date.now() + 2500
-  let settled = false
-  let last0 = 0
-  let last1 = 0
-  while (Date.now() < deadline) {
-    const r0 = await readStats(page, source)
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-    await sleep(200)
-    const r1 = await readStats(page, source)
-    last0 = r0?.renderCount ?? 0
-    last1 = r1?.renderCount ?? 0
-    if (r0 && r1 && r1.renderCount === r0.renderCount && r1.workClaims === 0) {
-      settled = true
-      break
-    }
-  }
-  assert.ok(settled, `${label} did not settle within 2500ms (renders ${last0} -> ${last1})`)
-  const s0 = await readStats(page, source)
-  await sleep(400)
-  const s1 = await readStats(page, source)
-  assert.equal(s1.renderCount, s0.renderCount, `${label} rendered while idle: ${s0.renderCount} -> ${s1.renderCount}`)
-  return s1.renderCount - s0.renderCount
+  return assertCanvasSettles(page, () => readStats(page, source), label, { budgetMs: 2500, idleMs: 400 })
 }
 
 async function checkFinishDemo(browser, baseUrl) {
