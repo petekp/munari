@@ -218,6 +218,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       surface.identity = surfaceRelease(surface.identity, token)
       surface.engine?.clearSurfaceGpuSlots(surface.gpu, internal)
       surface.engine?.clearCapturePointerMirror(surface.props.liveRoot)
+      surface.engine?.endScenePlacement(surface.hold)
       source.dispose()
       if (surface.source === source) surface.source = null
     }

@@ -19,6 +19,7 @@ const proof = {
   presentation: 'page',
   clicks,
   lift: () => {},
+  remove: () => {},
   riding() {
     const parked = document.getElementById('btn')?.closest('canvas')
     return parked instanceof HTMLCanvasElement && parked.style.transform.startsWith('matrix3d')
@@ -28,7 +29,9 @@ Object.assign(window, { canvasMoveProof: proof })
 
 function App() {
   const [inScene, setInScene] = useState(false)
+  const [mounted, setMounted] = useState(true)
   proof.lift = () => setInScene(true)
+  proof.remove = () => setMounted(false)
   useEffect(() => { proof.ready = true }, [])
   return (
     <>
@@ -36,11 +39,11 @@ function App() {
       <div style={{ margin: '40px 0 0 60px', width: 480, height: tall ? 3000 : 320, position: 'relative' }}>
         <SurfaceCanvas lighting="none" softwareRendering="allow" style={{ position: 'absolute', inset: 0 }}>
           <div id="slot" style={{ position: 'absolute', left: 80, top: 60 }}>
-            <Surface size={[W, H]} inScene={inScene} onPresentationChange={(p) => { proof.presentation = p }}>
+            {mounted && <Surface size={[W, H]} inScene={inScene} onPresentationChange={(p) => { proof.presentation = p }}>
               <div style={{ width: W, height: H, boxSizing: 'border-box', padding: 20, background: '#e8e8f0', display: 'grid', alignContent: 'center' }}>
                 <button id="btn" type="button" style={{ height: 56, fontSize: 17 }} onClick={(e) => { clicks.push(e.nativeEvent.isTrusted) }}>target</button>
               </div>
-            </Surface>
+            </Surface>}
           </div>
         </SurfaceCanvas>
       </div>

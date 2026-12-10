@@ -29,6 +29,7 @@ type Placement = readonly [number, number, number, number, number, number]
 
 interface SceneWatch {
   slot: HTMLElement
+  readonly host: GpuHost
   stop: () => void
 }
 
@@ -84,16 +85,19 @@ function watchScene(host: GpuHost, watch: SceneWatch, onEnd: () => void): () => 
 /** Keeps one placement watch for a Surface while its content is in the scene. */
 export function syncScenePlacement(key: SurfaceHoldState, host: GpuHost, slot: HTMLElement | null, inScene: boolean): void {
   const current = watches.get(key)
-  if (current && inScene && slot) {
+  if (current && inScene && slot && current.host === host) {
     current.slot = slot
     return
   }
-  if (current) {
-    current.stop()
-    watches.delete(key)
-  }
+  endScenePlacement(key)
   if (!inScene || !slot) return
-  const watch: SceneWatch = { slot, stop: () => {} }
+  const watch: SceneWatch = { slot, host, stop: () => {} }
   watch.stop = watchScene(host, watch, () => watches.delete(key))
   watches.set(key, watch)
+}
+
+/** Stops a Surface's placement watch when its resources end, which no hold sync reports. */
+export function endScenePlacement(key: SurfaceHoldState): void {
+  watches.get(key)?.stop()
+  watches.delete(key)
 }

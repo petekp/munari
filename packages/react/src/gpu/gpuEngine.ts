@@ -18,7 +18,7 @@ import type { GpuRenderer } from './webgpu'
 
 export { selectSurfaceMaterial } from './surfaceMaterialSlot'
 export { createProximityTracker } from './proximity'
-export { followCanvasMoves } from './scenePlacement'
+export { endScenePlacement, followCanvasMoves } from './scenePlacement'
 export { exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
 export { clearSurfaceGpuSlots, holdsPaintForTwins, needsSurfaceWorkClaim, observesKeyLight, startSurfaceSlots, syncSurfacePad, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'

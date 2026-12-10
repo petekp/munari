@@ -8,7 +8,8 @@
 // scroll of a canvas taller than the viewport did the same. A 40 px shift of
 // the slot alone left the content drawn at its old place. A scroll after a
 // device-scale change resized the renderer's store, which clears it, and no
-// draw followed within 500 ms.
+// draw followed within 500 ms. A lifted Surface whose slot was hidden before
+// it unmounted kept its placement watch, and the page's frame loop with it.
 // `canvasMoveFixture.tsx` holds the page; `run.mjs` owns the browser.
 
 import assert from 'node:assert/strict'
@@ -141,12 +142,34 @@ async function scaleThenScroll(browser, baseUrl, errors) {
   }
 }
 
+/** A lifted Surface that unmounts while hidden leaves no frame loop behind. */
+async function removeHidden(browser, baseUrl, errors) {
+  const page = await openLifted(browser, baseUrl, '', errors)
+  try {
+    await page.evaluate(() => { document.getElementById('slot').style.display = 'none' })
+    await settle(page, 5)
+    await page.evaluate(() => window.canvasMoveProof.remove())
+    await settle(page, 30)
+    const frames = await page.evaluate(() => new Promise((resolve) => {
+      let count = 0
+      const request = window.requestAnimationFrame
+      window.requestAnimationFrame = (callback) => { count++; return request.call(window, callback) }
+      setTimeout(() => { window.requestAnimationFrame = request; resolve(count) }, 500)
+    }))
+    assert.equal(frames, 0, `remove hidden: the page requested ${frames} frames in 500 ms after a hidden lifted Surface unmounted, so its placement watch outlived it`)
+    return { frames }
+  } finally {
+    await page.close()
+  }
+}
+
 export async function checkCanvasMove(browser, baseUrl) {
   const errors = []
   const shift = await clickAfterMove(browser, baseUrl, 'layout shift', '', () => { document.getElementById('spacer').style.height = '80px' }, null, errors)
   const scroll = await clickAfterMove(browser, baseUrl, 'scroll', '?tall', () => window.scrollBy(0, 120), 'none', errors)
   const slot = await clickAfterMove(browser, baseUrl, 'slot shift', '?tall', () => { document.getElementById('slot').style.left = '120px' }, 'some', errors)
   const scale = await scaleThenScroll(browser, baseUrl, errors)
+  const removed = await removeHidden(browser, baseUrl, errors)
   assert.deepEqual(errors, [], `canvas move errors: ${errors.join('; ')}`)
-  return { shift, scroll, slot, scale }
+  return { shift, scroll, slot, scale, removed }
 }
