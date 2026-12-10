@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describeRegression, findRegressions, mergeBaseline } from './regressions.ts'
-import { REPORT_FORMAT, type Report, type ReportRow } from './report.ts'
+import { REPORT_FORMAT, type Report, type ReportRow, type Verdict } from './report.ts'
 
 const row = (name: string, pixels: readonly number[], error?: string): ReportRow => ({
   name,
@@ -10,7 +10,7 @@ const row = (name: string, pixels: readonly number[], error?: string): ReportRow
   captureStorage: 'gpu',
   ...(error ? { error } : { handoffs: pixels.map((value, index) => ({ label: `step ${index % 2 ? 'scene-to-page' : 'page-to-scene'}`, worst: { pixels: value, maxDelta: value ? 255 : 0, interior: value } })) }),
 })
-const report = (rows: readonly ReportRow[], fault: string | null = null): Report => ({ format: REPORT_FORMAT, fault, window: 6, browser: 'Chrome', adapter: null, rows })
+const report = (rows: readonly ReportRow[], fault: string | null = null, verdict: Verdict = 'pixels'): Report => ({ format: REPORT_FORMAT, fault, verdict, window: 6, browser: 'Chrome', adapter: null, rows })
 
 describe('findRegressions', () => {
   it('lists a handoff that passed before and fails now, in a row the change did not target', () => {
@@ -25,6 +25,16 @@ describe('findRegressions', () => {
 
   it('does not list a handoff that already failed', () => {
     expect(findRegressions(report([row('a', [12, 0])]), report([row('a', [30, 0])])).regressions).toEqual([])
+  })
+
+  it('lists only recordings that stopped recording under the recording verdict, whatever their pixels', () => {
+    const before = report([row('a', [0, 0]), row('b', [0, 0])], null, 'recording')
+    const now = report([row('a', [0, 680]), row('b', [], 'timeout')], null, 'recording')
+    expect(findRegressions(before, now).regressions).toEqual([{ where: 'b recording', failure: 'unrecorded', pixels: null, maxDelta: null }])
+  })
+
+  it('refuses to compare a run with an earlier report of the other verdict', () => {
+    expect(() => findRegressions(report([row('a', [0])]), report([row('a', [0])], null, 'recording'))).toThrow(/verdict was pixels/)
   })
 
   it('lists a recording that now fails to record', () => {

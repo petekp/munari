@@ -10,6 +10,13 @@
 // from CPU storage on its SwiftShader adapter, and neither its report nor its
 // log said which storage or which Chrome it had used.
 //
+// The verdict follows the adapter. On a fallback (software) adapter the
+// scene's copy cannot match the page's pixels: CPU capture storage
+// antialiases differently (decisions/capture.md #74), SwiftShader snaps
+// subdivided meshes, and the hosted Linux page draws selected text another
+// colour, so a run there judges only that every recording was made
+// (decisions/fidelity.md #108).
+//
 // Ownership: this module watches and reads; run.mjs puts the readings in the
 // report. A capture canvas is one whose context captureMemory.ts created,
 // recognized by that module in the creating call's stack, which holds while
@@ -42,6 +49,23 @@ export function readAdapter(page) {
     const { vendor, architecture, isFallbackAdapter } = adapter.info
     return { vendor, architecture, fallback: isFallbackAdapter === true }
   })
+}
+
+/** 'recording' on a fallback adapter, 'pixels' otherwise (report.ts Verdict). */
+export const verdictFor = (adapter) => (adapter?.fallback ? 'recording' : 'pixels')
+
+/** The adapter the run has seen so far, checked against a page's: a run judges every recording under one verdict. */
+export function sameVerdict(seen, adapter) {
+  if (seen !== undefined && verdictFor(seen) !== verdictFor(adapter)) {
+    throw new Error(`The WebGPU adapter changed during the run, from ${JSON.stringify(seen)} to ${JSON.stringify(adapter)}`)
+  }
+  return adapter
+}
+
+export function describeVerdict(verdict) {
+  return verdict === 'recording'
+    ? '[handoff-fidelity] software adapter: this run judged only that every recording was made; pixels and run-on were measured but not judged (decisions/fidelity.md #108)'
+    : '[handoff-fidelity] hardware adapter: every handoff was judged on its pixels'
 }
 
 export function describeRunContext({ browser, adapter, rows }) {

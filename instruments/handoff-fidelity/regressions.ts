@@ -14,7 +14,7 @@
 // run.mjs reads and writes the reports; this module only compares them and
 // merges the baseline the next run compares against.
 
-import { handoffPassed, type Report, type ReportHandoff, type ReportRow } from './report.ts'
+import { passesUnder, type Report, type ReportHandoff, type ReportRow, type Verdict } from './report.ts'
 import { runOnHolds } from './runOn.ts'
 
 export interface Regression {
@@ -41,8 +41,8 @@ export interface RegressionList {
 
 const handoffKey = (row: ReportRow, index: number, label: string) => `${row.name} #${index + 1} ${label}`
 
-function passedBefore(row: ReportRow): Map<string, boolean> {
-  return new Map((row.handoffs ?? []).map((handoff, index) => [handoffKey(row, index, handoff.label), handoffPassed(handoff)]))
+function passedBefore(row: ReportRow, verdict: Verdict): Map<string, boolean> {
+  return new Map((row.handoffs ?? []).map((handoff, index) => [handoffKey(row, index, handoff.label), passesUnder(verdict)(handoff)]))
 }
 
 const failureOf = (handoff: ReportHandoff): 'pixels' | 'run-on' | 'no-selection' => {
@@ -53,6 +53,8 @@ const failureOf = (handoff: ReportHandoff): 'pixels' | 'run-on' | 'no-selection'
 export function findRegressions(previous: Report, current: Report): RegressionList {
   if (previous.fault !== null) throw new Error(`The earlier report was recorded under fault ${previous.fault}`)
   if (previous.window !== current.window) throw new Error(`The earlier report judged ${previous.window} frames per handoff and this run ${current.window}`)
+  if (previous.verdict !== current.verdict) throw new Error(`The earlier report's verdict was ${previous.verdict} and this run's is ${current.verdict}`)
+  const passes = passesUnder(current.verdict)
   const before = new Map(previous.rows.map((row) => [row.name, row]))
   const regressions: Regression[] = []
   const unmatched: string[] = []
@@ -63,7 +65,7 @@ export function findRegressions(previous: Report, current: Report): RegressionLi
       unmatched.push(row.name)
       continue
     }
-    const passed = passedBefore(earlier)
+    const passed = passedBefore(earlier, current.verdict)
     if (row.error) {
       if ([...passed.values()].some(Boolean)) regressions.push({ where: `${row.name} recording`, failure: 'unrecorded', pixels: null, maxDelta: null })
       continue
@@ -74,7 +76,7 @@ export function findRegressions(previous: Report, current: Report): RegressionLi
       seen.add(where)
       if (!passed.has(where)) continue
       compared++
-      if (passed.get(where) && !handoffPassed(handoff)) {
+      if (passed.get(where) && !passes(handoff)) {
         const failure = failureOf(handoff)
         regressions.push({ where, failure, pixels: handoff.worst.pixels, maxDelta: handoff.worst.maxDelta ?? null })
       }

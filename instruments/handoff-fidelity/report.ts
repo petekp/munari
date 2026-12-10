@@ -57,10 +57,21 @@ export const handoffPassed = (handoff: ReportHandoff): boolean =>
   (handoff.worst.pixels === 0 || withinAllowance(handoff)) && handoff.highlightPixels !== 0 && (handoff.stop === undefined || runOnHolds(handoff.stop)) && (handoff.runOn ?? []).every(runOnHolds)
 
 /**
+ * What a run judges. `pixels`: every handoff by handoffPassed. `recording`:
+ * only that each recording was made, on a software adapter whose raster cannot
+ * match the page (runContext.mjs verdictFor, decisions/fidelity.md #108).
+ */
+export type Verdict = 'pixels' | 'recording'
+
+/** Whether a recorded handoff passes under a run's verdict. */
+export const passesUnder = (verdict: Verdict) => (handoff: ReportHandoff): boolean =>
+  verdict === 'recording' || handoffPassed(handoff)
+
+/**
  * The counts the gate's summary line prints. A row that did not record counts
  * once as unrecorded, and none of its handoffs are counted or judged.
  */
-export const tallyReport = (rows: readonly ReportRow[]) => {
+export const tallyReport = (rows: readonly ReportRow[], verdict: Verdict) => {
   const recorded = rows.filter((row) => row.error === undefined)
   const handoffs = recorded.flatMap((row) => row.handoffs ?? [])
   return {
@@ -69,7 +80,7 @@ export const tallyReport = (rows: readonly ReportRow[]) => {
     refused: rows.filter((row) => row.refused).length,
     refusedAttempts: rows.reduce((sum, row) => sum + (row.refusals?.length ?? 0), 0),
     handoffs: handoffs.length,
-    failing: handoffs.filter((handoff) => !handoffPassed(handoff)).length,
+    failing: handoffs.filter((handoff) => !passesUnder(verdict)(handoff)).length,
   }
 }
 
@@ -78,11 +89,12 @@ export const tallyReport = (rows: readonly ReportRow[]) => {
  * list or the fault verdict reads is added, renamed or retyped, so a report
  * written before the change is never read as this shape (regressionReport.mjs).
  */
-export const REPORT_FORMAT = 1
+export const REPORT_FORMAT = 2
 
 export interface Report {
   readonly format: typeof REPORT_FORMAT
   readonly fault: string | null
+  readonly verdict: Verdict
   readonly window: number
   /** The browser's version string, as puppeteer reports it. */
   readonly browser: string
