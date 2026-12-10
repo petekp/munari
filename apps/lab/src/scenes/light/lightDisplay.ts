@@ -18,7 +18,7 @@ import type {createPaperLighting} from './lightPaperLighting'
 import type {LightFlyer} from './lightFlyer'
 
 const scalar=(node:{readonly value:number},into:number[])=>{into.push(node.value)}
-const vector=(node:{readonly value:{toArray():number[]}},into:number[])=>{into.push(...node.value.toArray())}
+const vector=(node:{readonly value:{toArray(array:number[],offset:number):number[]}},into:number[])=>{node.value.toArray(into,into.length)}
 // A texture's pixels change under the same object only by a new upload, which bumps its version.
 const sampled=(node:TextureNode,into:number[])=>{into.push(node.value.id,node.value.version)}
 
