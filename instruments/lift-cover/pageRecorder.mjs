@@ -29,14 +29,28 @@
 // the submission that first withholds the Surface to the first submission after its
 // wait clock clears, by whichever path clears it. A wait still open when the run
 // drains the recorder is recorded as open, at its length so far.
+//
+// `waitStall` busy-waits in each submission that starts a wait of the Surface it names,
+// and the glass keeps its page copy through the submission after that one. Submissions
+// are counted on a counter no drain resets; run.mjs calls `__liftCoverVisit` before each
+// switch, so a stall from the last visit releases no glass in this one.
 
-export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs, stall) {
+export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs, stall, waitStall) {
   const openWaits = new Map()
+  let submissions = 0
+  let stalledAt = null
+  globalThis.__liftCoverVisit = () => { stalledAt = null }
   const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
   window.__liftCover = recorder
   globalThis.__liftCoverLawMs = []
   globalThis.__liftCoverWaits = []
-  globalThis.__liftCoverWaitStarted = (wait, id) => openWaits.set(wait, { start: performance.now(), id })
+  globalThis.__liftCoverWaitStarted = (wait, id) => {
+    openWaits.set(wait, { start: performance.now(), id })
+    if (!waitStall || !recorder.boxes.get(id)?.label.startsWith(waitStall.label)) return
+    stalledAt = submissions
+    const until = performance.now() + waitStall.ms
+    while (performance.now() < until) { /* a frame that runs past the card's bound */ }
+  }
   const recordWait = (wait, open, now) => {
     const { start, id } = openWaits.get(wait)
     openWaits.delete(wait)
@@ -51,7 +65,9 @@ export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs
     return true
   }
 
-  if (faultsWithLateGlass.includes(fault)) {
+  if (waitStall) {
+    globalThis.__liftCoverWithhold = (_id, material) => material.needsBackdrop && (stalledAt === null || submissions <= stalledAt + 1)
+  } else if (faultsWithLateGlass.includes(fault)) {
     const firstAsked = new Map()
     globalThis.__liftCoverWithhold = (id, material) => {
       if (!material.needsBackdrop) return false
@@ -199,6 +215,7 @@ export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs
   }
 
   globalThis.__liftCoverFrame = (host, registered, items, encoded) => {
+    submissions++
     const submitted = performance.now()
     for (const wait of [...openWaits.keys()]) if (wait.since === null) recordWait(wait, false, submitted)
     slowFrame()

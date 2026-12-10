@@ -118,7 +118,8 @@ async function openPage(scene, engine, dpr) {
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
-  await page.evaluateOnNewDocument(installLiftCoverRecorder, fault, FAULTS_WITH_LATE_GLASS, LATE_GLASS_MS, spec?.stall ?? null)
+  const waitStall = spec?.waitStallMs ? { ms: spec.waitStallMs, label: PAIR.cover } : null
+  await page.evaluateOnNewDocument(installLiftCoverRecorder, fault, FAULTS_WITH_LATE_GLASS, LATE_GLASS_MS, spec?.stall ?? null, waitStall)
   const query = `scene=${scene}${engine === 'snapdom' ? '&capture=snapdom' : ''}&bare`
   await page.goto(new URL(`/?${query}`, base).href, { waitUntil: 'load' })
   if (engine === 'native') {
@@ -185,6 +186,7 @@ try {
         await drain(page)
         const geometry = []
         for (let visit = 0; visit < 2; visit++) {
+          await page.evaluate(() => globalThis.__liftCoverVisit())
           await page.click('[data-testid="tab-materials"]')
           await sleep(spec?.switchMs ?? SWITCH_MS)
           const result = await drain(page)

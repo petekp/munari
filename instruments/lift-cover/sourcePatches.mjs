@@ -17,7 +17,18 @@
 // 849 ms before the 500 ms bound released it. Under the 750 ms stress the card below
 // waited at most 1,352 ms on CI, 648 ms inside the 2 s bound (2026-12-10).
 export const LATE_GLASS_MS = 750
-export const FAULTS_WITH_LATE_GLASS = ['late-glass', 'landed-first', 'short-landing-wait']
+export const FAULTS_WITH_LATE_GLASS = ['late-glass', 'landed-first']
+
+// `short-landing-wait` once held the glass for the late-glass 750 ms, and showed only if
+// a submission fell between the card's 250 ms bound and that 750 ms. A frame that ran
+// past both landed the two together: on CI (run 48654171392) Backdrop Signal waited
+// 784 ms and showed nothing in 1 snapDOM DPR 2 switch in 8, and one 800 ms busy frame at
+// the start of its wait did the same in 7 of 8 switches on m2 (2026-12-10). So the glass
+// is held in submissions instead: until the one after the card starts waiting, whose
+// frame stalls past the bound. The card then lands at its bound one submission before
+// the glass can. With the 2 s bound the card still waits on that submission, and the two
+// land together.
+const WAIT_STALL_MS = 1000
 
 // Three stresses take the glass past the 2 s bound (decisions.md #111). Under
 // `failed-glass` its material rejects, so it can never land, and the card below must not
@@ -40,7 +51,7 @@ const STALLED_SWITCH_MS = STALLED_GLASS.liftMs + 2000
 export const faults = {
   'late-glass': { caseId: null, description: 'the glass keeps its page copy for its first 750 ms in the scene, so the landing law must hold the card below until the glass can land' },
   'landed-first': { caseId: 'landed-first', description: 'late-glass with the landing law switched off, so the card below lands while the glass still lifts' },
-  'short-landing-wait': { caseId: 'landed-first', description: 'late-glass with the landing bound at 250 ms, a third of the stress, so the bound expires 500 ms before the glass can land' },
+  'short-landing-wait': { caseId: 'landed-first', waitStallMs: WAIT_STALL_MS, waitOverMs: WAIT_STALL_MS, description: 'the landing bound at 250 ms; the glass keeps its page copy until the submission after the card below starts waiting, and the frame that starts the wait runs 1 s, so the card lands at its bound a submission before the glass can' },
   'landed-before-lift': { caseId: 'landed-before-lift', alsoShows: ['held-on-page'], description: 'the glass enters the scene 1.5 s after mount, so the card below has landed when the glass lifts; until then the glass is on the page under it' },
   'held-on-page': { caseId: 'held-on-page', description: 'the glass never enters the scene, so it stays on the page under the card below' },
   'failed-glass': { caseId: 'landed-first', waitUnderMs: SHORT_WAIT_MS, switchMs: 4000, description: 'the glass material rejects, so the glass never lands; the card below must land at once, and it hides the glass\'s page copy where they overlap, as it would after any wait' },
@@ -99,7 +110,7 @@ export const sourcePatches = [
       {
         marker: "  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady()\n",
         replacement: "  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady() && !(globalThis as any).__liftCoverWithhold?.(surface.id, mat)\n",
-        when: ({ fault }) => FAULTS_WITH_LATE_GLASS.includes(fault),
+        when: ({ fault }) => FAULTS_WITH_LATE_GLASS.includes(fault) || Boolean(faults[fault]?.waitStallMs),
       },
       {
         marker: '  const cannotLand = draw.material === slot?.material && materialFailed(slot, surface.props.finishUnavailable)\n',
