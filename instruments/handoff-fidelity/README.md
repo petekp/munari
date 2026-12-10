@@ -14,8 +14,10 @@ pixel fails. A recording that misses a page frame in a window is refused
 (`recordAttempts.ts`). A recording refused on every attempt fails, and its
 row names the refusal and each attempt's reason. Any other recording error,
 such as a handoff that never settles, fails without another attempt. The
-report keeps each refused attempt's reason, and the summary line counts
-refused recordings and refused attempts.
+report keeps each refused attempt's reason. The summary line counts the
+recordings that did not record, the refused ones among them, and refused
+attempts. It counts and judges handoffs only in recordings that recorded, so a
+recording that fails adds to "not recorded" and never to the failing handoffs.
 
 ## Cases
 

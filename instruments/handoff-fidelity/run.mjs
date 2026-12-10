@@ -64,7 +64,7 @@ import { judgeFrame } from './pixelJudge.ts'
 import { judgeFault } from './faultVerdict.ts'
 import { recordAttempts, reportFields } from './recordAttempts.ts'
 import { listRegressions, readReport } from './regressionReport.mjs'
-import { handoffPassed } from './report.ts'
+import { handoffPassed, tallyReport } from './report.ts'
 import { allowanceFor } from './allowance.ts'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
@@ -307,9 +307,8 @@ function report(row, allowed) {
 
 const written = { fault, window: WINDOW, motionWindow: 1, recorder: recorder.name, rows }
 writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(written, null, 2))
-const failing = rows.flatMap((row) => row.error ? [{ row, label: 'recording' }] : row.handoffs.filter((handoff) => !handoffPassed(handoff)).map((handoff) => ({ row, label: handoff.label })))
-const refusals = rows.reduce((sum, row) => sum + row.refusals.length, 0)
-console.log(`\n[handoff-fidelity] ${rows.length} recordings, ${rows.reduce((sum, row) => sum + (row.handoffs?.length ?? 0), 0)} handoffs, ${failing.length} failing, ${rows.filter((row) => row.refused).length} refused (${refusals} refused attempts); report and frames in ${outDir}`)
+const tally = tallyReport(rows)
+console.log(`\n[handoff-fidelity] ${tally.recordings} recordings, ${tally.unrecorded} not recorded, ${tally.refused} of them refused (${tally.refusedAttempts} refused attempts); ${tally.handoffs} handoffs recorded, ${tally.failing} failing; report and frames in ${outDir}`)
 if (rows.length === 0) throw new Error('No case matched; nothing was verified')
 
 if (fault) {
@@ -323,7 +322,7 @@ if (fault) {
   if (notClean.length > 0) console.log(`  not passing in the clean report, so the fault cannot be judged there: ${notClean.join('; ')}`)
   process.exitCode = caught ? 0 : 1
 } else {
-  process.exitCode = failing.length === 0 ? 0 : 1
+  process.exitCode = tally.failing === 0 && tally.unrecorded === 0 ? 0 : 1
   // Printed last, so a run that fails rows nobody meant to touch says so
   // where its output ends.
   if (listRegressions(written, { root: ROOT, previous }) > 0) process.exitCode = 1

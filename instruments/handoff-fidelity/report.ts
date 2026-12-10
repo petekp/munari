@@ -46,6 +46,23 @@ const withinAllowance = ({ allowance, worst, maxDelta }: ReportHandoff): boolean
  */
 export const handoffPassed = (handoff: ReportHandoff): boolean => (handoff.worst.pixels === 0 || withinAllowance(handoff)) && handoff.highlightPixels !== 0
 
+/**
+ * The counts the gate's summary line prints. A row that did not record counts
+ * once as unrecorded, and none of its handoffs are counted or judged.
+ */
+export const tallyReport = (rows: readonly ReportRow[]) => {
+  const recorded = rows.filter((row) => row.error === undefined)
+  const handoffs = recorded.flatMap((row) => row.handoffs ?? [])
+  return {
+    recordings: rows.length,
+    unrecorded: rows.length - recorded.length,
+    refused: rows.filter((row) => row.refused).length,
+    refusedAttempts: rows.reduce((sum, row) => sum + (row.refusals?.length ?? 0), 0),
+    handoffs: handoffs.length,
+    failing: handoffs.filter((handoff) => !handoffPassed(handoff)).length,
+  }
+}
+
 export interface Report {
   readonly fault: string | null
   readonly window: number
