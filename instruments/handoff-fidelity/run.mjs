@@ -65,7 +65,7 @@ import { judgeFrame } from './pixelJudge.ts'
 import { judgeFault } from './faultVerdict.ts'
 import { recordAttempts, reportFields } from './recordAttempts.ts'
 import { listRegressions, readReport } from './regressionReport.mjs'
-import { handoffPassed, tallyReport } from './report.ts'
+import { REPORT_FORMAT, handoffPassed, tallyReport } from './report.ts'
 import { allowanceFor } from './allowance.ts'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { RUN_ON_FRAMES, measureTravel } from './runOn.ts'
@@ -291,7 +291,7 @@ function report(row, allowed) {
   }
 }
 
-const written = { fault, window: WINDOW, motionWindow: 1, recorder: recorder.name, rows }
+const written = { format: REPORT_FORMAT, fault, window: WINDOW, motionWindow: 1, recorder: recorder.name, rows }
 writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(written, null, 2))
 const tally = tallyReport(rows)
 console.log(`\n[handoff-fidelity] ${tally.recordings} recordings, ${tally.unrecorded} not recorded, ${tally.refused} of them refused (${tally.refusedAttempts} refused attempts); ${tally.handoffs} handoffs recorded, ${tally.failing} failing; report and frames in ${outDir}`)

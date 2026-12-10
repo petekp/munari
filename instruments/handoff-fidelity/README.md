@@ -209,7 +209,11 @@ pointer drag, are not covered.
   keeps its passing entry, so the next run lists it again. A recording
   the earlier report lacks is named and not compared. Delete the baseline
   file to start over. Fault runs neither read nor update it
-  (`regressionReport.mjs`, `regressions.ts`).
+  (`regressionReport.mjs`, `regressions.ts`). Each report records its
+  format (`REPORT_FORMAT` in `report.ts`). A baseline of another format is
+  discarded and started again from this run, and a report named in
+  `HANDOFF_FIDELITY_PREVIOUS` or `HANDOFF_FIDELITY_CLEAN` in another format
+  is refused.
 
 ## Limits
 

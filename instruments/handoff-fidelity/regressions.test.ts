@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describeRegression, findRegressions, mergeBaseline } from './regressions.ts'
-import type { Report, ReportRow } from './report.ts'
+import { REPORT_FORMAT, type Report, type ReportRow } from './report.ts'
 
 const row = (name: string, pixels: readonly number[], error?: string): ReportRow => ({
   name,
@@ -9,7 +9,7 @@ const row = (name: string, pixels: readonly number[], error?: string): ReportRow
   steps: ['step'],
   ...(error ? { error } : { handoffs: pixels.map((value, index) => ({ label: `step ${index % 2 ? 'scene-to-page' : 'page-to-scene'}`, worst: { pixels: value, maxDelta: value ? 255 : 0, interior: value } })) }),
 })
-const report = (rows: readonly ReportRow[], fault: string | null = null): Report => ({ fault, window: 6, rows })
+const report = (rows: readonly ReportRow[], fault: string | null = null): Report => ({ format: REPORT_FORMAT, fault, window: 6, rows })
 
 describe('findRegressions', () => {
   it('lists a handoff that passed before and fails now, in a row the change did not target', () => {

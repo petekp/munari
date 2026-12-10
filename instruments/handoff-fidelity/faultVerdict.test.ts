@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { judgeFault } from './faultVerdict.ts'
-import type { Report, ReportRow } from './report.ts'
+import { REPORT_FORMAT, type Report, type ReportRow } from './report.ts'
 
 const definition = { entries: ['root'], engines: ['native'], steps: ['selection'], directions: ['page-to-scene'] }
 const row = (name: string, pixels: readonly number[]): ReportRow => ({
@@ -10,7 +10,7 @@ const row = (name: string, pixels: readonly number[]): ReportRow => ({
   steps: ['plain', 'selection'],
   handoffs: pixels.map((value, index) => ({ label: `selection page-to-scene (${index + 1} of ${pixels.length})`, worst: { pixels: value, interior: value } })),
 })
-const report = (fault: string | null, rows: readonly ReportRow[]): Report => ({ fault, window: 6, rows })
+const report = (fault: string | null, rows: readonly ReportRow[]): Report => ({ format: REPORT_FORMAT, fault, window: 6, rows })
 
 describe('judgeFault', () => {
   it('catches a fault that fails a handoff the clean run passed', () => {

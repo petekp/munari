@@ -68,7 +68,15 @@ export const tallyReport = (rows: readonly ReportRow[]) => {
   }
 }
 
+/**
+ * The version of the report's shape. Raise it when a field the regression
+ * list or the fault verdict reads is added, renamed or retyped, so a report
+ * written before the change is never read as this shape (regressionReport.mjs).
+ */
+export const REPORT_FORMAT = 1
+
 export interface Report {
+  readonly format: typeof REPORT_FORMAT
   readonly fault: string | null
   readonly window: number
   readonly rows: readonly ReportRow[]

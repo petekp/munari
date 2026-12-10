@@ -1,22 +1,57 @@
 // Regression report — prints the gate's regression list and keeps the
 // checkout's baseline it compares with (regressions.ts holds the rules).
+//
+// The law: a report is read only in the format this gate writes
+// (report.ts REPORT_FORMAT). A report the caller names in another format is
+// refused; the checkout's own baseline in another format is discarded and
+// started again. The fault: the baseline outlives the code that wrote it, and
+// a baseline whose handoffs lack a field the comparison reads made the merge
+// throw a TypeError instead of listing regressions (2026-12-10).
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { REPORT_FORMAT } from './report.ts'
 import { describeRegression, findRegressions, mergeBaseline } from './regressions.ts'
 
 // One baseline per checkout, so worktrees on other commits keep their own.
-const baselineFor = (root) => path.join(os.tmpdir(), 'handoff-fidelity-baselines', `${root.replaceAll(/[^a-z0-9]+/gi, '-')}.json`)
+export const baselineFor = (root) => path.join(os.tmpdir(), 'handoff-fidelity-baselines', `${root.replaceAll(/[^a-z0-9]+/gi, '-')}.json`)
+
+export class ReportFormatError extends Error {
+  constructor(file, format) {
+    super(`${file} is a report of format ${format ?? 'none'}, and this gate reads format ${REPORT_FORMAT}; record it again`)
+    this.name = 'ReportFormatError'
+  }
+}
+
+function parseReport(file) {
+  const text = readFileSync(file, 'utf8')
+  if (text.trim() === '') return null
+  const report = JSON.parse(text)
+  if (report.format !== REPORT_FORMAT) throw new ReportFormatError(file, report.format)
+  return report
+}
 
 /**
  * Reads a report the gate wrote, given its report.json or the directory
  * holding it. An empty file, such as /dev/null, is no report and reads as null.
+ * Throws a ReportFormatError for a report of another format.
  */
 export function readReport(reportPath) {
   const file = statSync(reportPath).isDirectory() ? path.join(reportPath, 'report.json') : reportPath
-  const text = readFileSync(file, 'utf8')
-  return text.trim() === '' ? null : { path: file, report: JSON.parse(text) }
+  const report = parseReport(file)
+  return report === null ? null : { path: file, report }
+}
+
+function readBaseline(baselinePath) {
+  if (!existsSync(baselinePath)) return null
+  try {
+    return parseReport(baselinePath)
+  } catch (error) {
+    if (!(error instanceof ReportFormatError)) throw error
+    console.log(`[handoff-fidelity] discarded the baseline: ${error.message}`)
+    return null
+  }
 }
 
 /**
@@ -26,7 +61,7 @@ export function readReport(reportPath) {
  */
 export function listRegressions(written, { root, previous }) {
   const baselinePath = baselineFor(root)
-  const baseline = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : null
+  const baseline = readBaseline(baselinePath)
   const earlier = previous !== undefined ? previous : baseline && { path: baselinePath, report: baseline }
   let count = 0
   if (earlier) {
