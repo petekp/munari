@@ -56,7 +56,7 @@ export const sourcePatches = [
     edits: [{
       marker: '  const order = landings.map(',
       replacement: '  return\n  const order = landings.map(',
-      when: ({ fault }) => fault === 'landed-first',
+      when: () => false,
     }, {
       marker: '      if (waitEnded) landing.wait.since = null\n',
       replacement: '      if (waitEnded && landing.wait.since !== null) (globalThis as any).__liftCoverWaits?.push(now - landing.wait.since)\n      if (waitEnded) landing.wait.since = null\n',
