@@ -70,7 +70,7 @@ import { reportRow } from './handoffLines.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { RUN_ON_FRAMES, measureTravel } from './runOn.ts'
 import { measureRunOn, measureStop, readStrips } from './pageReadings.mjs'
-import { describeRunContext, readAdapter, readCaptureStorage, watchCaptureStorage } from './runContext.mjs'
+import { describeRunContext, describeVerdict, readAdapter, readCaptureStorage, sameVerdict, verdictFor, watchCaptureStorage } from './runContext.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 // The first frames the other presenter shows: a copy that lands late, or a
@@ -107,6 +107,15 @@ const cases = [...fixtureCases(), ...sceneCases()]
 
 // ── one recording ──────────────────────────────────────────────────────────
 
+// Each page's adapter is read as the page closes, after its recording or its
+// failed start, so the gate's own requestAdapter() call never runs while the
+// scene it measures starts.
+async function closeReadingAdapter(opened) {
+  const pageAdapter = await readAdapter(opened.page).catch(() => undefined)
+  await opened.close().catch(() => {})
+  if (pageAdapter !== undefined) adapter = sameVerdict(adapter, pageAdapter)
+}
+
 async function openCase(browser, recorder, kase, engine, base) {
   const opened = await recorder.openPage(browser)
   const { page } = opened
@@ -115,12 +124,17 @@ async function openCase(browser, recorder, kase, engine, base) {
   page.setDefaultTimeout(WAIT_MS)
   await page.evaluateOnNewDocument(watchCaptureStorage)
   if (kase.media) await page.emulateMediaFeatures(kase.media)
-  await page.goto(kase.url(base, engine), { waitUntil: 'load' })
-  if (engine === 'native' && strict) {
-    const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
-    assert.equal(capable, true, 'STRICT_CAPABILITY=1 requires html-in-canvas (CanvasDrawElement)')
+  try {
+    await page.goto(kase.url(base, engine), { waitUntil: 'load' })
+    if (engine === 'native' && strict) {
+      const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
+      assert.equal(capable, true, 'STRICT_CAPABILITY=1 requires html-in-canvas (CanvasDrawElement)')
+    }
+    await kase.ready(page, WAIT_MS)
+  } catch (error) {
+    await closeReadingAdapter(opened)
+    throw new Error(`${error instanceof Error ? error.message : String(error)}${errors.length ? `; page errors: ${errors.join(' | ')}` : ''}`)
   }
-  await kase.ready(page, WAIT_MS)
   return { ...opened, errors }
 }
 
@@ -222,8 +236,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
   } finally {
     if (errors.length) console.error(`[handoff-fidelity] ${kase.name} page errors:`, errors)
     captureStorage = await readCaptureStorage(page).catch(() => 'unread')
-    adapter ??= await readAdapter(page).catch(() => null)
-    await opened.close()
+    await closeReadingAdapter(opened)
   }
 }
 
@@ -255,7 +268,7 @@ try {
           captureStorage = 'unread'
           const attempted = await recordAttempts(() => recordCase(browser, recorder, kase, engine, base), ATTEMPTS, (line) => console.log(`[handoff-fidelity] ${name}: ${line}`))
           rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, steps: kase.steps.map((step) => step.name), seconds: Math.round((performance.now() - started) / 100) / 10, captureStorage, ...reportFields(attempted) })
-          reportRow(rows.at(-1), kase.allowed, outDir)
+          reportRow(rows.at(-1), kase.allowed, outDir, verdictFor(adapter))
         }
       }
     } finally {
@@ -267,14 +280,17 @@ try {
 }
 
 
-const written = { format: REPORT_FORMAT, fault, window: WINDOW, motionWindow: 1, recorder: recorder.name, browser: browserVersion, adapter: adapter ?? null, rows }
+const verdict = verdictFor(adapter)
+const written = { format: REPORT_FORMAT, fault, verdict, window: WINDOW, motionWindow: 1, recorder: recorder.name, browser: browserVersion, adapter: adapter ?? null, rows }
 writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(written, null, 2))
-const tally = tallyReport(rows)
+const tally = tallyReport(rows, verdict)
 console.log(`\n[handoff-fidelity] ${tally.recordings} recordings, ${tally.unrecorded} not recorded, ${tally.refused} of them refused (${tally.refusedAttempts} refused attempts); ${tally.handoffs} handoffs recorded, ${tally.failing} failing; report and frames in ${outDir}`)
 console.log(describeRunContext({ browser: browserVersion, adapter, rows }))
+console.log(describeVerdict(verdict))
 if (rows.length === 0) throw new Error('No case matched; nothing was verified')
 
 if (fault) {
+  if (verdict === 'recording') throw new Error(`Fault ${fault} needs pixel verdicts, and this run had a software adapter`)
   const { entries, engines } = faults[fault]
   const { reached, missed, unrecorded, notClean } = judgeFault(faults[fault], { fault, window: WINDOW, rows }, clean)
   if (reached === 0) throw new Error(`No recording used an entry and engine fault ${fault} reaches (${entries.join(', ')}; ${engines.join(', ')})`)

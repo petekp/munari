@@ -14,8 +14,9 @@ import path from 'node:path'
 import { REPORT_FORMAT } from './report.ts'
 import { describeRegression, findRegressions, mergeBaseline } from './regressions.ts'
 
-// One baseline per checkout, so worktrees on other commits keep their own.
-export const baselineFor = (root) => path.join(os.tmpdir(), 'handoff-fidelity-baselines', `${root.replaceAll(/[^a-z0-9]+/gi, '-')}.json`)
+// One baseline per checkout and verdict, so worktrees on other commits keep
+// their own, and a run on a software adapter never replaces pixel verdicts.
+export const baselineFor = (root, verdict) => path.join(os.tmpdir(), 'handoff-fidelity-baselines', `${root.replaceAll(/[^a-z0-9]+/gi, '-')}-${verdict}.json`)
 
 export class ReportFormatError extends Error {
   constructor(file, format) {
@@ -60,7 +61,7 @@ function readBaseline(baselinePath) {
  * compare with this checkout's baseline.
  */
 export function listRegressions(written, { root, previous }) {
-  const baselinePath = baselineFor(root)
+  const baselinePath = baselineFor(root, written.verdict)
   const baseline = readBaseline(baselinePath)
   const earlier = previous !== undefined ? previous : baseline && { path: baselinePath, report: baseline }
   let count = 0

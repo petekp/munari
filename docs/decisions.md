@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #112, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #113, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -139,3 +139,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="109"></a>[#109](decisions/surface-mesh.md#109) | A `/gpu` Surface's segments can place their cuts, and a rebuilt plane keeps the scene's shape |
 | <a id="110"></a>[#110](decisions/fidelity.md#110) | A `/gpu` lifting copy shows a text field's selection as Chrome paints it |
 | <a id="111"></a>[#111](decisions/landing.md#111) | Overlapping Surfaces that cross together land together |
+| <a id="112"></a>[#112](decisions/project.md#112) | gate:handoff-fidelity judges only recordings on a software adapter |

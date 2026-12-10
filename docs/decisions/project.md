@@ -83,3 +83,17 @@ The part ledger is such a gap. A Surface with a declared part and no registered 
 Agent-facing work uses the same content, control and evidence owners as consumer code. An agent requests application intent, then checks the relevant receipts and the visible result. There is no second mutable state and no setter that can fake readiness or a hold. Scene tuning stays scene policy. A new observation is a bounded, read-only view that claims no work and retains no sources by default.
 
 `docs/system-model.md` names ownership and evidence. `docs/agent-workflow.md` routes a task to its control and check. `docs/agent-system-plan.md` is unbuilt except where a stage records its status. A pilot that adds state, idle work or required reading without an observed benefit is removed (#37).
+
+<a id="112"></a>
+
+## #112 — gate:handoff-fidelity judges only recordings on a software adapter
+
+On a fallback WebGPU adapter, gate:handoff-fidelity judges only that every recording was made. SwiftShader on a hosted Linux runner is one such adapter. The gate still measures each handoff's pixels and run-on and prints them, but no pixel or run-on result fails the run. On a hardware adapter it judges every handoff as before, at 0 px apart from [the exceptions it accepts](fidelity-tolerances.md). The gate takes the verdict from `isFallbackAdapter`, the reading that gives capture canvases CPU storage ([#74](capture.md#74)). Its summary prints the verdict, and `report.json` keeps it. A run whose adapter changes between recordings fails the recording where it changed. A baseline of one verdict is never compared with a run of the other. Pete chose this split on 2026-12-10.
+
+On a software adapter, the scene's copy cannot match the page, and no capture storage changes that. A hosted runner measured this with Chrome 158 headless shell on 2026-12-10:
+
+- With CPU storage, which #74 ships, the plain step at DPR 1 differed on 1,913 px at delta 22.
+- Forcing GPU storage cut that step to 284 px at delta 4, but 484 of 512 fixture handoffs still failed.
+- Under both storages, the native selection copy drew the selected text dark grey where the page drew it white, at delta 187.
+
+An allowance wide enough for these, up to 224 levels on the fixtures, would accept nearly any pixel. Pixel verdicts therefore run on a hardware GPU, such as m2's Metal adapter. The hosted run still catches a page that does not load, a press that makes no hold change, a hold change that does not settle, and a recording that misses frames.
