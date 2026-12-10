@@ -11,9 +11,18 @@
 // Backdrop Signal, and forces one case on the glass. `late-glass` is a stress
 // with no case: it makes the glass land last, which the landing law
 // (decisions.md #111) must absorb.
+//
+// The stress is timed, not counted in frames, because the law's bound is in ms: 20
+// frames took 330 ms on m2 and 521 to 849 ms on CI. 750 ms is past the former 500 ms
+// bound on any runner, and within the 2 s bound with the 377 ms the card below
+// already waited for the glass's lift on CI (2026-12-10).
+export const LATE_GLASS_MS = 750
+export const FAULTS_WITH_LATE_GLASS = ['late-glass', 'landed-first', 'short-landing-wait']
+
 export const faults = {
-  'late-glass': { caseId: null, description: 'the glass keeps its page copy for its first 20 frames in the scene, so the landing law must hold the card below until the glass can land' },
+  'late-glass': { caseId: null, description: 'the glass keeps its page copy for its first 750 ms in the scene, so the landing law must hold the card below until the glass can land' },
   'landed-first': { caseId: 'landed-first', description: 'late-glass with the landing law switched off, so the card below lands while the glass still lifts' },
+  'short-landing-wait': { caseId: 'landed-first', description: 'late-glass with the landing bound at 500 ms, so the card below stops waiting before the glass can land' },
   'landed-before-lift': { caseId: 'landed-before-lift', alsoShows: ['held-on-page'], description: 'the glass enters the scene 1.5 s after mount, so the card below has landed when the glass lifts; until then the glass is on the page under it' },
   'held-on-page': { caseId: 'held-on-page', description: 'the glass never enters the scene, so it stays on the page under the card below' },
 }
@@ -46,7 +55,7 @@ export const sourcePatches = [
       {
         marker: "  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady()\n",
         replacement: "  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady() && !(globalThis as any).__liftCoverWithhold?.(surface.id, mat)\n",
-        when: ({ fault }) => fault === 'landed-first' || fault === 'late-glass',
+        when: ({ fault }) => FAULTS_WITH_LATE_GLASS.includes(fault),
       },
     ],
   },
@@ -57,6 +66,10 @@ export const sourcePatches = [
       marker: '  const order = landings.map(',
       replacement: '  return\n  const order = landings.map(',
       when: ({ fault }) => fault === 'landed-first',
+    }, {
+      marker: 'export const LANDING_WAIT_MS = 2000\n',
+      replacement: 'export const LANDING_WAIT_MS = 500\n',
+      when: ({ fault }) => fault === 'short-landing-wait',
     }, {
       marker: '      if (waitEnded) landing.wait.since = null\n',
       replacement: '      if (waitEnded && landing.wait.since !== null) (globalThis as any).__liftCoverWaits?.push(now - landing.wait.since)\n      if (waitEnded) landing.wait.since = null\n',
