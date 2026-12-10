@@ -8,9 +8,10 @@ const row = (name: string, pixels: readonly number[]): ReportRow => ({
   entry: 'root',
   engine: 'native',
   steps: ['plain', 'selection'],
+  captureStorage: 'gpu',
   handoffs: pixels.map((value, index) => ({ label: `selection page-to-scene (${index + 1} of ${pixels.length})`, worst: { pixels: value, interior: value } })),
 })
-const report = (fault: string | null, rows: readonly ReportRow[]): Report => ({ format: REPORT_FORMAT, fault, window: 6, rows })
+const report = (fault: string | null, rows: readonly ReportRow[]): Report => ({ format: REPORT_FORMAT, fault, window: 6, browser: 'Chrome', adapter: null, rows })
 
 describe('judgeFault', () => {
   it('catches a fault that fails a handoff the clean run passed', () => {

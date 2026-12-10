@@ -30,6 +30,8 @@ export interface ReportRow {
   readonly engine: string
   /** The steps the row's case runs, by name, as the case declares them. */
   readonly steps: readonly string[]
+  /** The storage the recording's capture canvases got, read from their contexts (runContext.mjs). */
+  readonly captureStorage: 'cpu' | 'gpu' | 'mixed' | 'none' | 'unread'
   readonly error?: string
   /** Whether the error is a recording refused as incomplete on every attempt (recordAttempts.ts). */
   readonly refused?: boolean
@@ -79,5 +81,9 @@ export interface Report {
   readonly format: typeof REPORT_FORMAT
   readonly fault: string | null
   readonly window: number
+  /** The browser's version string, as puppeteer reports it. */
+  readonly browser: string
+  /** The WebGPU adapter a page of the run got, or null without WebGPU (runContext.mjs). */
+  readonly adapter: { readonly vendor: string; readonly architecture: string; readonly fallback: boolean } | null
   readonly rows: readonly ReportRow[]
 }

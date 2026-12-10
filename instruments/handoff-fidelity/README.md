@@ -18,6 +18,11 @@ report keeps each refused attempt's reason. The summary line counts the
 recordings that did not record, the refused ones among them, and refused
 attempts. It counts and judges handoffs only in recordings that recorded, so a
 recording that fails adds to "not recorded" and never to the failing handoffs.
+A second line names the browser version, the WebGPU adapter, and how many
+recordings' capture canvases got CPU or GPU storage
+([decision #74](../../docs/decisions/capture.md#74)). The report keeps the
+same in `browser`, `adapter` and each row's `captureStorage`, read from the
+contexts the canvases got (`runContext.mjs`).
 
 ## Cases
 

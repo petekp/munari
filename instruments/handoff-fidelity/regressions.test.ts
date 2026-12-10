@@ -7,9 +7,10 @@ const row = (name: string, pixels: readonly number[], error?: string): ReportRow
   entry: 'root',
   engine: 'native',
   steps: ['step'],
+  captureStorage: 'gpu',
   ...(error ? { error } : { handoffs: pixels.map((value, index) => ({ label: `step ${index % 2 ? 'scene-to-page' : 'page-to-scene'}`, worst: { pixels: value, maxDelta: value ? 255 : 0, interior: value } })) }),
 })
-const report = (rows: readonly ReportRow[], fault: string | null = null): Report => ({ format: REPORT_FORMAT, fault, window: 6, rows })
+const report = (rows: readonly ReportRow[], fault: string | null = null): Report => ({ format: REPORT_FORMAT, fault, window: 6, browser: 'Chrome', adapter: null, rows })
 
 describe('findRegressions', () => {
   it('lists a handoff that passed before and fails now, in a row the change did not target', () => {
@@ -35,14 +36,14 @@ describe('findRegressions', () => {
   })
 
   it('lists a selection step that passed before and now shows no selection to except, saying so', () => {
-    const selection = (highlightPixels: number) => report([{ name: 'a', entry: 'root', engine: 'snapdom', steps: ['selection'], handoffs: [{ label: 'selection page-to-scene', worst: { pixels: 0, maxDelta: 0, interior: 0 }, highlightPixels }] }])
+    const selection = (highlightPixels: number) => report([{ name: 'a', entry: 'root', engine: 'snapdom', steps: ['selection'], captureStorage: 'gpu', handoffs: [{ label: 'selection page-to-scene', worst: { pixels: 0, maxDelta: 0, interior: 0 }, highlightPixels }] }])
     const [regression] = findRegressions(selection(2115), selection(0)).regressions
     expect(regression?.failure).toBe('no-selection')
     expect(regression && describeRegression(regression)).toMatch(/showed no selection/)
   })
 
   it('lists a landing that ran on before and now holds its pose, saying so', () => {
-    const landing = (measured: number) => report([{ name: 'a', entry: 'root', engine: 'native', steps: ['plain'], handoffs: [{ label: 'plain scene-to-page', worst: { pixels: 0, maxDelta: 0, interior: 0 }, runOn: [{ expected: 3.42, measured, tolerance: 1.71 }] }] }])
+    const landing = (measured: number) => report([{ name: 'a', entry: 'root', engine: 'native', steps: ['plain'], captureStorage: 'gpu', handoffs: [{ label: 'plain scene-to-page', worst: { pixels: 0, maxDelta: 0, interior: 0 }, runOn: [{ expected: 3.42, measured, tolerance: 1.71 }] }] }])
     const [regression] = findRegressions(landing(3.4), landing(0)).regressions
     expect(regression?.failure).toBe('run-on')
     expect(regression && describeRegression(regression)).toMatch(/did not run on/)

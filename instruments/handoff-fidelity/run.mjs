@@ -58,18 +58,19 @@ import { installHoldMarker } from './holdMarker.ts'
 import { installPageInk } from './pageInk.ts'
 import { installMovingInk } from './movingInk.ts'
 import { platformRecorder } from './recorders.mjs'
-import { compareFrames, TRANSFORMED_LEVELS } from './compareFrames.mjs'
+import { compareFrames } from './compareFrames.mjs'
 import { cornerRampMask } from './cornerRamp.ts'
-import { SELECTION_EDGE_LEVELS, selectionEdgeMask } from './selectionEdge.ts'
+import { selectionEdgeMask } from './selectionEdge.ts'
 import { judgeFrame } from './pixelJudge.ts'
 import { judgeFault } from './faultVerdict.ts'
 import { recordAttempts, reportFields } from './recordAttempts.ts'
 import { listRegressions, readReport } from './regressionReport.mjs'
-import { REPORT_FORMAT, handoffPassed, tallyReport } from './report.ts'
-import { allowanceFor } from './allowance.ts'
+import { REPORT_FORMAT, tallyReport } from './report.ts'
+import { reportRow } from './handoffLines.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { RUN_ON_FRAMES, measureTravel } from './runOn.ts'
 import { measureRunOn, readStrips } from './pageReadings.mjs'
+import { describeRunContext, readAdapter, readCaptureStorage, watchCaptureStorage } from './runContext.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 // The first frames the other presenter shows: a copy that lands late, or a
@@ -82,16 +83,6 @@ const ATTEMPTS = 3
 // (paired-capture/sourcePatches.mjs, 2026-12-03).
 const WAIT_MS = process.platform === 'linux' ? 60_000 : 20_000
 const ENGINES = ['native', 'snapdom']
-// Each exception the report states: its pixel count, excepted and failing
-// tallies, what it covers, and its levels (motion's vary by speed).
-const EXCEPTIONS = [
-  ['rampPixels', 'rampExcepted', 'onRamp', 'corner ramp px', 1],
-  ['caretPixels', 'caretExcepted', 'afterField', 'px after the focused field', 1],
-  ['edgePixels', 'edgeExcepted', 'onEdge', 'selection edge px', SELECTION_EDGE_LEVELS],
-  ['scaledPixels', 'scaledExcepted', 'onScaled', 'scaled image px', 1],
-  ['transformedPixels', 'transformedExcepted', 'onTransformed', 'transformed px', TRANSFORMED_LEVELS],
-  ['motionPixels', 'motionExcepted', 'onMotion', 'moving px'],
-]
 const DENSITIES = [1, 2]
 
 const strict = process.env.STRICT_CAPABILITY === '1'
@@ -122,6 +113,7 @@ async function openCase(browser, recorder, kase, engine, base) {
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   page.setDefaultTimeout(WAIT_MS)
+  await page.evaluateOnNewDocument(watchCaptureStorage)
   if (kase.media) await page.emulateMediaFeatures(kase.media)
   await page.goto(kase.url(base, engine), { waitUntil: 'load' })
   if (engine === 'native' && strict) {
@@ -228,6 +220,8 @@ async function recordCase(browser, recorder, kase, engine, base) {
     }
   } finally {
     if (errors.length) console.error(`[handoff-fidelity] ${kase.name} page errors:`, errors)
+    captureStorage = await readCaptureStorage(page).catch(() => 'unread')
+    adapter ??= await readAdapter(page).catch(() => null)
     await opened.close()
   }
 }
@@ -240,12 +234,16 @@ const base = server.resolvedUrls?.local[0]
 assert(base, 'Vite did not start')
 const recorder = platformRecorder()
 const rows = []
+let browserVersion = 'an unknown browser'
+let adapter
+let captureStorage
 try {
   for (const density of DENSITIES) {
     const args = [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${density}`,
       '--window-size=800,600', '--hide-scrollbars', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
       ...(process.env.CI ? ['--no-sandbox'] : [])]
     const browser = await recorder.launch(args)
+    browserVersion = await browser.version()
     try {
       for (const kase of cases) {
         for (const engine of ENGINES) {
@@ -253,9 +251,10 @@ try {
           if (only && !only.test(name)) continue
           if (shard && dealt++ % shard.count !== shard.index) continue
           const started = performance.now()
+          captureStorage = 'unread'
           const attempted = await recordAttempts(() => recordCase(browser, recorder, kase, engine, base), ATTEMPTS, (line) => console.log(`[handoff-fidelity] ${name}: ${line}`))
-          rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, steps: kase.steps.map((step) => step.name), seconds: Math.round((performance.now() - started) / 100) / 10, ...reportFields(attempted) })
-          report(rows.at(-1), kase.allowed)
+          rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, steps: kase.steps.map((step) => step.name), seconds: Math.round((performance.now() - started) / 100) / 10, captureStorage, ...reportFields(attempted) })
+          reportRow(rows.at(-1), kase.allowed, outDir)
         }
       }
     } finally {
@@ -266,35 +265,12 @@ try {
   await server.close()
 }
 
-function report(row, allowed) {
-  if (row.error) {
-    console.log(`FAIL ${row.name}: ${row.error}`)
-    return
-  }
-  for (const [index, handoff] of row.handoffs.entries()) {
-    const worst = handoff.results.reduce((best, result, i) => (result.pixels > (best?.pixels ?? -1) ? { ...result, frame: i + 1 } : best), null)
-    handoff.worst = worst
-    const allowance = handoff.allowance = allowanceFor(allowed, row, index)
-    const verdict = handoffPassed(handoff) ? 'pass' : 'FAIL'
-    const excepted = handoff.highlightPixels === 0 ? '; the page showed no selection before the lift'
-      : worst.excepted ? `; ${worst.excepted} px of selection highlight excepted` : ''
-    const notes = EXCEPTIONS.filter(([pixels]) => handoff[pixels]).map(([pixels, excepted, failing, what, levels = handoff.motionLevels]) =>
-      `; ${worst[excepted]} of ${handoff[pixels]} ${what} excepted at delta ${levels === 1 ? 1 : `${levels} or less`}, ${worst[failing]} differing px there`).join('')
-    const runOn = handoff.runOn ? `; ran on ${handoff.runOn.map((pair) => pair.measured).join(', ')} device px in the ${handoff.runOn.length} frames after landing, ${handoff.runOn.map((pair) => `${pair.expected} ± ${pair.tolerance}`).join(', ')} expected` : ''
-    console.log(`${verdict} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${notes}${runOn}${allowance ? `; allowed ${allowance.pixels ?? 'any'} px at delta ${allowance.levels} or less (decisions.md #${allowance.decision})` : ''}`)
-    if (handoff.evidence) {
-      // Numbered, because a case can repeat a step and its label.
-      const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)
-      writeFileSync(file, Buffer.from(handoff.evidence, 'base64'))
-      handoff.evidence = path.relative(outDir, file)
-    }
-  }
-}
 
-const written = { format: REPORT_FORMAT, fault, window: WINDOW, motionWindow: 1, recorder: recorder.name, rows }
+const written = { format: REPORT_FORMAT, fault, window: WINDOW, motionWindow: 1, recorder: recorder.name, browser: browserVersion, adapter: adapter ?? null, rows }
 writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(written, null, 2))
 const tally = tallyReport(rows)
 console.log(`\n[handoff-fidelity] ${tally.recordings} recordings, ${tally.unrecorded} not recorded, ${tally.refused} of them refused (${tally.refusedAttempts} refused attempts); ${tally.handoffs} handoffs recorded, ${tally.failing} failing; report and frames in ${outDir}`)
+console.log(describeRunContext({ browser: browserVersion, adapter, rows }))
 if (rows.length === 0) throw new Error('No case matched; nothing was verified')
 
 if (fault) {

@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { REPORT_FORMAT, type Report, type ReportRow } from './report.ts'
 import { ReportFormatError, baselineFor, listRegressions, readReport } from './regressionReport.mjs'
 
-const row = (pixels: number): ReportRow => ({ name: 'fixture/root/whole', entry: 'root', engine: 'native', steps: ['plain'], handoffs: [{ label: 'plain page-to-scene', worst: { pixels, maxDelta: pixels ? 255 : 0, interior: pixels } }] })
-const report = (pixels: number): Report => ({ format: REPORT_FORMAT, fault: null, window: 6, rows: [row(pixels)] })
+const row = (pixels: number): ReportRow => ({ name: 'fixture/root/whole', entry: 'root', engine: 'native', steps: ['plain'], captureStorage: 'gpu', handoffs: [{ label: 'plain page-to-scene', worst: { pixels, maxDelta: pixels ? 255 : 0, interior: pixels } }] })
+const report = (pixels: number): Report => ({ format: REPORT_FORMAT, fault: null, window: 6, browser: 'Chrome', adapter: null, rows: [row(pixels)] })
 const olderShape = { fault: null, window: 6, rows: [{ name: 'fixture/root/whole', entry: 'root', engine: 'native', steps: ['plain'], handoffs: [{ label: 'plain page-to-scene', results: [{ pixels: 0 }] }] }] }
 
 const roots: string[] = []

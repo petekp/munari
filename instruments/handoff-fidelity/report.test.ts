@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { tallyReport, type ReportHandoff, type ReportRow } from './report.ts'
 
 const handoff = (pixels: number): ReportHandoff => ({ label: 'plain page-to-scene', worst: { pixels, interior: pixels } })
-const row = (extra: Partial<ReportRow>): ReportRow => ({ name: 'fixture/gpu', entry: 'fixture', engine: 'native', steps: ['plain'], refusals: [], ...extra })
+const row = (extra: Partial<ReportRow>): ReportRow => ({ name: 'fixture/gpu', entry: 'fixture', engine: 'native', steps: ['plain'], captureStorage: 'gpu', refusals: [], ...extra })
 
 describe('tallyReport', () => {
   it('counts a recording that failed to record once, as unrecorded, and never as a failing handoff', () => {
