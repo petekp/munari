@@ -55,6 +55,7 @@
     "probe:deform-mesh-cost": "node instruments/deform-mesh-cost/run.mjs",
     "probe:page-layer-cost": "node instruments/page-layer-cost/run.mjs",
     "probe:capture-copy": "node instruments/capture-copy/run.mjs",
+    "probe:capture-upload-stall": "node instruments/capture-upload-stall/run.mjs",
     "gate:shaders": "node instruments/shader-compile/run.mjs",
     "gate:dom-surface-demand": "node instruments/dom-surface-demand/run.mjs",
     "gate:degraded": "node instruments/degraded/run.mjs",

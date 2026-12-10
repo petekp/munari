@@ -22,6 +22,7 @@ proposed addition to these probes, not a format they all produce today.
 - [Detail issue regressions](surface-textures/README.md)
 - [capture-origin](capture-origin/README.md)
 - [capture-engines](capture-engines/README.md)
+- [capture-upload-stall](capture-upload-stall/README.md)
 - [capture-copy](capture-copy/run.mjs). Run `npm run probe:capture-copy` to compare each warm capture canvas with the page pixels of the same box, which separates a capture difference from one the scene adds.
 - [finish-corners](finish-corners/run.mjs). Run `npm run probe:finish-corners` to check that each finish body blends its rounded corners in the page's sRGB encoding: every channel of an arc pixel must give the same coverage.
 - [shadow-mask](shadow-mask/run.mjs). Run `npm run probe:shadow-mask` to check that the silhouette shadow's mask pass covers a rounded corner within 20 levels of coverage supersampled 16x16, at device scale 1 and 2. It does not read the blurred shadow.
