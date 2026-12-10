@@ -17,7 +17,7 @@ import {
   checkNoNativeCaptureWithSnapdom,
   checkNoWebGpuFallback,
 } from './fallbackChecks.mjs'
-import { checkFlightSelectionRetained, waitForStudioIdle } from './helpers.mjs'
+import { checkFlightSelectionRetained, scenePointerEvents, waitForStudioIdle } from './helpers.mjs'
 import { checkFixtures, fixturePlugins } from './fixtureChecks.mjs'
 import { findChrome } from '../findChrome.mjs'
 
@@ -148,12 +148,9 @@ async function checkFlight(browser, baseUrl) {
     await page.mouse.move(cornerPt.x, cornerPt.y)
     await page.mouse.click(cornerPt.x, cornerPt.y)
     await sleep(100)
-    const cornerState = await page.evaluate(() => ({
-      clicks: window.__cornerCardClicks,
-      canvasPe: document.querySelector('.gpu-studio-root canvas')?.style.pointerEvents ?? '',
-    }))
-    assert.equal(cornerState.clicks, 0, 'Rounded-corner transparent pixel accepted click')
-    assert.notEqual(cornerState.canvasPe, 'auto', 'Canvas locked pointerEvents on transparent corner')
+    const cornerClicks = await page.evaluate(() => window.__cornerCardClicks)
+    assert.equal(cornerClicks, 0, 'Rounded-corner transparent pixel accepted click')
+    assert.notEqual(await scenePointerEvents(page), 'auto', 'Canvas locked pointerEvents on transparent corner')
 
     // 2. Airborne button click inside retained DOM.
     const pt = await page.evaluate(() => window.__gpuStudio?.flightActionPoint())
@@ -176,9 +173,7 @@ async function checkFlight(browser, baseUrl) {
       document.body.append(btn)
     }, pt)
     await page.mouse.move(pt.x, pt.y)
-    const peOverChrome = await page.evaluate(
-      () => document.querySelector('.gpu-studio-root canvas')?.style.pointerEvents ?? '',
-    )
+    const peOverChrome = await scenePointerEvents(page)
     assert.equal(peOverChrome, 'none', 'Canvas intercepted hover beneath chrome overlay')
     await page.mouse.click(pt.x, pt.y)
     await sleep(120)

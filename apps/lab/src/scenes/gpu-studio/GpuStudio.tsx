@@ -248,6 +248,18 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
   )
 }
 
+// A frame's viewport holds the canvas's page position as of the host's last
+// sync, and a layout shift or a scroll moves the canvas before the next sync.
+// The pointer gate hit-tests against the canvas's live box, so a point read
+// between the two must project from that box too. Measured 2026-12-09 (m2,
+// strict, DPR 2): read right after gate:gpu's 40/120 px margin shift and
+// 40 px scroll, points from the frame's viewport landed 40,80 px off the
+// button and missed 4 of 4; points from the live box hit 4 of 4.
+function liveViewport(viewport: GpuViewport): GpuViewport {
+  const box = document.querySelector('.gpu-studio-root > div > canvas')?.getBoundingClientRect()
+  return box ? { ...viewport, left: box.left, top: box.top } : viewport
+}
+
 function localOffsetInCard(panelSelector: string, childSelector: string, size: readonly [number, number]) {
   const panel = document.querySelector(panelSelector)
   const child = document.querySelector(childSelector)
@@ -291,14 +303,14 @@ export function GpuStudioApp() {
       flightCornerPoint: () => {
         const snap = flightRef.current
         if (!snap) return null
-        return projectSurfaceLocalPoint(snap.pose, -FLIGHT_SIZE[0] / 2 + 2, FLIGHT_SIZE[1] / 2 - 2, 0, snap.viewport)
+        return projectSurfaceLocalPoint(snap.pose, -FLIGHT_SIZE[0] / 2 + 2, FLIGHT_SIZE[1] / 2 - 2, 0, liveViewport(snap.viewport))
       },
       flightActionPoint: () => {
         const snap = flightRef.current
         if (!snap) return null
         const off = localOffsetInCard('[data-testid="flight-card-root"]', '[data-testid="flight-action"]', FLIGHT_SIZE)
         if (!off) return null
-        return projectSurfaceLocalPoint(snap.pose, off.cx, off.cy, 0, snap.viewport)
+        return projectSurfaceLocalPoint(snap.pose, off.cx, off.cy, 0, liveViewport(snap.viewport))
       },
       flightShadowSamplePoint: () => {
         const snap = flightRef.current
@@ -308,7 +320,7 @@ export function GpuStudioApp() {
           FLIGHT_SIZE[0] / 2 + 16,
           -FLIGHT_SIZE[1] / 2 + 24,
           -0.5,
-          snap.viewport,
+          liveViewport(snap.viewport),
         )
       },
       fisheyePoint: (rowIndex, target = 'row') => {
@@ -320,7 +332,7 @@ export function GpuStudioApp() {
         const domY = off ? off.domY : FISHEYE_HEADER_H + (rowIndex + 0.5) * FISHEYE_ROW_H
         const row = fisheyeRow(domY, snap.focusDomY, snap.amp)
         const warpedX = fisheyeDisplaceX(baseX, domY, 0, snap.focusDomY, snap.amp, FISHEYE_DEFAULTS)
-        return projectSurfaceLocalPoint(snap.pose, warpedX, FISHEYE_SIZE[1] / 2 - row.warpedY, row.z, snap.viewport)
+        return projectSurfaceLocalPoint(snap.pose, warpedX, FISHEYE_SIZE[1] / 2 - row.warpedY, row.z, liveViewport(snap.viewport))
       },
       fisheyeState: () => {
         const snap = fisheyeRef.current

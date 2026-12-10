@@ -7,6 +7,11 @@ import assert from 'node:assert/strict'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const FLIGHT_HEADER_TEXT = '.gpu-flight-header span'
+// The renderer's canvas is the SurfaceCanvas wrapper's own child. Three
+// 448x308 offscreen canvases precede it in document order (measured
+// 2026-12-09), and their pointer-events is always none, so a bare
+// '.gpu-studio-root canvas' made the pointer-events checks pass vacuously.
+const SCENE_CANVAS = '.gpu-studio-root > div > canvas'
 const BACKWARD_SELECTION = { kept: true, anchorOffset: 10, focusOffset: 2 }
 
 async function selectFlightHeaderBackward(page) {
@@ -38,6 +43,10 @@ async function toggleFlight(page, presentation) {
  * and a lift. A move collapses the selection unless `moveRetained` holds it.
  * Starts and ends with the card in the scene.
  */
+export function scenePointerEvents(page) {
+  return page.evaluate((selector) => document.querySelector(selector)?.style.pointerEvents ?? '', SCENE_CANVAS)
+}
+
 export async function checkFlightSelectionRetained(page) {
   await selectFlightHeaderBackward(page)
   await toggleFlight(page, 'page')
