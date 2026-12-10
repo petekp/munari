@@ -205,6 +205,7 @@ export {
   type CrossingEvidence,
   type CrossingState,
 } from './transfer/crossing'
+export { landingWithheld, type LandingCandidate, type LandingRect } from './transfer/landing'
 export { createMotionCarrier, type MotionCarrier } from './transfer/motionCarrier'
 
 // chrome — measurement

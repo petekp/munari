@@ -28,6 +28,7 @@ import {
 } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { RevealMember } from './surfaceRevealContext'
+import type { LandingWait } from './surfaceLanding'
 import type { GpuPassReceipt } from './webgpu'
 import { createSurfaceGpuState, createSurfaceHoldState, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
 import type { SurfaceStatusCode } from './surfaceStatus'
@@ -71,6 +72,7 @@ export interface SurfaceRuntime<T> {
   crossing: CrossingState
   /** True while the page shows the content and takes its input. */
   pageHeld: boolean
+  readonly landingWait: LandingWait
   identity: SurfaceIdentity
   readiness: SurfaceReadiness
   /** The capture read a lift waits for before its content counts as current. */
@@ -229,6 +231,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     publishStatus: () => {},
     crossing: crossingAtRest(),
     pageHeld: true,
+    landingWait: { since: null },
     identity: surfaceUnclaimed(),
     readiness: readinessAtBirth(),
     askRead: 0,

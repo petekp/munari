@@ -3,6 +3,7 @@ import { createContext, use, useMemo } from 'react'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 import type { GpuHost } from './host'
 import type { GpuDrawItem } from './gpuGeometry'
+import type { FrameDrawItems } from './webgpuDraws'
 import type { SurfaceStatus } from './surfaceStatus'
 
 export interface RevealSection {
@@ -13,10 +14,9 @@ export interface RevealSection {
 export interface RevealMember {
   attach(slot: HTMLElement | null): () => void
   status(status: SurfaceStatus): void
-  collect(items: SectionDrawItems, start: number, card: GpuDrawItem): void
+  /** Records this member's draws; true while its section still decides whether they encode. */
+  collect(items: FrameDrawItems, start: number, card: GpuDrawItem): boolean
 }
-
-export type SectionDrawItems = GpuDrawItem[] & { sections?: Set<RevealSection> }
 
 /** The content a Surface mounts in: its members stay attached for the content's lifetime, so a replaced content can be withheld. */
 export interface RevealScope {

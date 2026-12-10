@@ -17,7 +17,8 @@ import type { ProximityTracker } from './proximity'
 import { DEFAULT_OVERSCAN_PX, isElementNearViewport, resolveProximityMargins } from './overscan'
 import type { GpuGeometry, GpuRenderer } from './webgpu'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
-import type { RevealSection, SectionDrawItems } from './surfaceRevealContext'
+import type { RevealSection } from './surfaceRevealContext'
+import type { FrameDrawItems } from './webgpuDraws'
 
 export interface ViewportState {
   left: number
@@ -37,7 +38,7 @@ export interface SurfaceFrame {
   readonly dtMs: number
   readonly elapsedMs: number
   readonly viewport: ViewportState
-  readonly items: SectionDrawItems
+  readonly items: FrameDrawItems
   readonly surfaceDrawOrder: Map<string, SurfaceDepth | undefined>
   usesViewport: boolean
   usesKeyLight: boolean

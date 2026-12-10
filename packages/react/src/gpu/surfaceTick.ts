@@ -26,6 +26,7 @@ import {
 } from './surfaceDom'
 import { applyPixelSnap, snapSurfacePose } from './surfacePixelSnap'
 import { usesUnlitSurfaceShader } from './manifest'
+import { LANDING_WAIT_MS, landingCover, landingPageBox } from './surfaceLanding'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
@@ -76,7 +77,7 @@ function isOffscreenPose(
 
 function updateSurfacePose<TUniforms>(
   tick: SurfaceTick<TUniforms>, geo: GpuGeometry, mat: GpuMaterial, crossing: CrossingState,
-): SurfacePose {
+) {
   const { frame, preReadRect, source, surface } = tick
   const { dtMs, elapsedMs, viewport } = frame
   const { placement, pageEl, size, pixelSnap, onFrame } = surface.props
@@ -135,7 +136,7 @@ function updateSurfacePose<TUniforms>(
   // flat pose.
   const pose = authored ?? initial
   const showsPagePlacement = matchesDom && coincidesWith(pose, basePose)
-  return applyPixelSnap(pose, pixelSnap || showsPagePlacement, size, viewport, source)
+  return { pose: applyPixelSnap(pose, pixelSnap || showsPagePlacement, size, viewport, source), pageRect }
 }
 
 function appendSurfaceDraw<T>(
@@ -150,10 +151,11 @@ function appendSurfaceDraw<T>(
   const mat = materialSlot.material
   const crossing = surface.crossing
   const ready = readinessSettled(surface.readiness)
-  const poseToDraw = updateSurfacePose(tick, geo, mat, crossing)
+  const { pose: poseToDraw, pageRect } = updateSurfacePose(tick, geo, mat, crossing)
   const shown = materialSlot.shown
   const paintOrigin = tex.origin()
   if (ready && crossing.phase === 'gl' && isOffscreenPose(poseToDraw, size, Math.max(...apron), Boolean(shadow), viewport)) {
+    surface.landingWait.since = null
     return
   }
   const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, paintOrigin)
@@ -213,7 +215,32 @@ function appendSurfaceDraw<T>(
   const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, poseToDraw.z, size))
   if (padItem) frame.items.push(padItem)
   frame.items.push(cardItem)
-  surface.props.member?.collect(frame.items, firstItem, cardItem)
+  const sectionDecides = surface.props.member?.collect(frame.items, firstItem, cardItem) === true
+  recordLanding(tick, { start: firstItem, sectionDecides, mvp, apron, pageRect })
+}
+
+// A Surface whose page copy still shows, and whose reveal section does not decide its draws, lands by the landing law (decisions.md #111).
+function recordLanding<T>(
+  tick: SurfaceTick<T>,
+  draw: { start: number; sectionDecides: boolean; mvp: Float32Array; apron: readonly [number, number]; pageRect: DOMRect | null },
+): void {
+  const { frame, surface } = tick
+  const { phase, heldMs } = surface.crossing
+  const liftOverdue = phase === 'lifting' && heldMs >= LANDING_WAIT_MS
+  if (draw.sectionDecides || !surface.pageHeld || liftOverdue) {
+    surface.landingWait.since = null
+    return
+  }
+  const { size } = surface.props
+  const { viewport } = frame
+  frame.items.landings ??= []
+  frame.items.landings.push({
+    start: draw.start,
+    end: frame.items.length,
+    cover: landingCover(draw.mvp, size[0] + 2 * draw.apron[0], size[1] + 2 * draw.apron[1], viewport),
+    pageBox: landingPageBox(draw.pageRect, viewport),
+    wait: surface.landingWait,
+  })
 }
 
 const NO_APRON = [0, 0] as const
@@ -255,6 +282,9 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | nu
     const contentCurrent = crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS || tex.uploadedRead() >= surface.askRead
     return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, dtMs)
   }
+  // A Surface the landing law holds back still shows its page copy, so its ramp
+  // starts on its first color draw, lined up with that copy (decisions.md #111).
+  if (crossing.phase === 'gl' && surface.landingWait.since !== null) return crossing
   if (crossing.phase === 'gl' || crossing.phase === 'landing') {
     return crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, dtMs)
   }

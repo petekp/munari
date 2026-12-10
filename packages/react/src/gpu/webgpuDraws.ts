@@ -2,12 +2,14 @@
 //
 // The law: the renderer builds a draw's bindings through its `BindDraw`, so it
 // knows which draw a texture's `getView` serves (`decisions.md #95`). A draw in
-// a withheld reveal section encodes nothing.
+// a withheld reveal section encodes nothing, and neither does a draw the landing
+// law holds back (`decisions.md #111`).
 //
 // Ownership: `./webgpu` owns the device, the passes and submission; this
 // module owns what each draw item encodes into a pass.
 
 import type { RevealSection } from './surfaceRevealContext'
+import { withholdLandings, type LandingDraw } from './surfaceLanding'
 import { submittedDepth } from './surfacePipelineDepth'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuGeometry'
 
@@ -21,12 +23,14 @@ export function drawBindings(item: GpuDrawItem) {
 }
 
 export type DrawBindings = NonNullable<ReturnType<typeof drawBindings>>
-export type DrawList = readonly GpuDrawItem[] & { readonly sections?: ReadonlySet<RevealSection> }
+/** One frame's draw items, with the reveal sections and landings that decide which of them encode. */
+export type FrameDrawItems = GpuDrawItem[] & { sections?: Set<RevealSection>; landings?: LandingDraw[] }
+export type DrawList = readonly GpuDrawItem[] & { readonly sections?: ReadonlySet<RevealSection>; readonly landings?: readonly LandingDraw[] }
 
 export type BindDraw = (item: GpuDrawItem) => DrawBindings | null
 export interface DrawReceipt { readonly item: GpuDrawItem; readonly receipt: GpuPassReceipt }
 
-export function prepareSections(items: DrawList, sections: ReadonlySet<RevealSection>, hasBackdrop: boolean, bindDraw: BindDraw) {
+export function admitDraws(items: DrawList, hasBackdrop: boolean, bindDraw: BindDraw, now: number) {
   const bindings = new Map<GpuDrawItem, DrawBindings>()
   const withheld = new Set<GpuDrawItem>()
   const admitted: RevealSection[] = []
@@ -36,9 +40,10 @@ export function prepareSections(items: DrawList, sections: ReadonlySet<RevealSec
     if (draw) bindings.set(item, draw)
     return Boolean(draw)
   }
-  for (const section of sections) {
+  for (const section of items.sections ?? []) {
     if (section.admit(items, prepare, withheld)) admitted.push(section)
   }
+  if (items.landings) withholdLandings(items, items.landings, withheld, prepare, landingOrder(items), now)
   return {
     bindings, withheld,
     submitted() { for (const section of admitted) section.open() },
@@ -54,16 +59,28 @@ export function orderDraws(items: DrawList, withheld?: ReadonlySet<GpuDrawItem>)
     if (item.material.needsBackdrop) backdropIndices.push(i)
     else baseIndices.push(i)
   }
-  const sortOrder = (a: number, b: number) => {
+  const sortOrder = passOrder(items)
+  baseIndices.sort(sortOrder)
+  backdropIndices.sort(sortOrder)
+  return { baseIndices, backdropIndices }
+}
+
+/** Orders two draws within one pass: by `renderOrder`, then layer, then depth, then list order (decisions.md #102). */
+function passOrder(items: DrawList) {
+  return (a: number, b: number) => {
     const left = items[a]
     const right = items[b]
     if (!left || !right) throw new Error('Missing draw item in render order')
     return (left.renderOrder ?? 0) - (right.renderOrder ?? 0) || (left.layer ?? 0) - (right.layer ?? 0) ||
       (left.modelWorld[14] ?? 0) - (right.modelWorld[14] ?? 0) || a - b
   }
-  baseIndices.sort(sortOrder)
-  backdropIndices.sort(sortOrder)
-  return { baseIndices, backdropIndices }
+}
+
+/** Orders two draws as they reach the canvas: the backdrop pass after the base pass. */
+function landingOrder(items: DrawList) {
+  const withinPass = passOrder(items)
+  const pass = (i: number) => (items[i]?.material.needsBackdrop ? 1 : 0)
+  return (a: number, b: number) => pass(a) - pass(b) || withinPass(a, b)
 }
 
 export function encodePrePasses(encoder: GPUCommandEncoder, items: DrawList, withheld?: ReadonlySet<GpuDrawItem>) {

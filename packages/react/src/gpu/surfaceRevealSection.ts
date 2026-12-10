@@ -17,7 +17,8 @@
 
 import { hostInternals, type GpuHost } from './host'
 import type { GpuDrawItem } from './gpuGeometry'
-import type { RevealMember, RevealSection, SectionDrawItems } from './surfaceRevealContext'
+import type { RevealMember, RevealSection } from './surfaceRevealContext'
+import type { FrameDrawItems } from './webgpuDraws'
 
 interface MemberState {
   required: boolean
@@ -134,14 +135,15 @@ export function createRevealSection(open: () => void, host: GpuHost | null, repl
         state.required = s.requestedInScene && s.presentation !== 'scene' && preparing
         wake()
       },
-      collect(items: SectionDrawItems, start, card) {
+      collect(items: FrameDrawItems, start, card) {
         state.items = items
         state.card = card
         state.start = start
         state.end = items.length
-        if (!pending && !retired) return
+        if (!pending && !retired) return false
         items.sections ??= new Set()
         items.sections.add(section)
+        return true
       },
     }
   }

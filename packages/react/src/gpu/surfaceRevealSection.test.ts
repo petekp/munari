@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest'
 import { asGpu } from './gpuTestDoubles'
 import type { GpuDrawItem } from './gpuGeometry'
 import { getOrCreateGpuHost, hostInternals } from './host'
-import type { SectionDrawItems } from './surfaceRevealContext'
+import type { FrameDrawItems } from './webgpuDraws'
 import { createRevealSection, type RevealSectionHandle } from './surfaceRevealSection'
 
 const host = getOrCreateGpuHost('reveal-section-test')
 const draw = (colorWrite = true) => asGpu<GpuDrawItem>({ colorWrite })
 
-function content(items: SectionDrawItems, replaced: () => RevealSectionHandle | null = () => null) {
+function content(items: FrameDrawItems, replaced: () => RevealSectionHandle | null = () => null) {
   const opened: string[] = []
   const section = createRevealSection(() => opened.push('open'), host, replaced)
   const member = section.member(host)
@@ -24,7 +24,7 @@ function content(items: SectionDrawItems, replaced: () => RevealSectionHandle | 
   return { section, member, shadow, card, opened }
 }
 
-function admitAll(items: SectionDrawItems, prepare = () => true) {
+function admitAll(items: FrameDrawItems, prepare = () => true) {
   const withheld = new Set<GpuDrawItem>()
   const admitted = [...(items.sections ?? [])].filter(s => s.admit(items, prepare, withheld))
   return { admitted, withheld }
@@ -32,7 +32,7 @@ function admitAll(items: SectionDrawItems, prepare = () => true) {
 
 describe('createRevealSection', () => {
   it('withholds every draw of a waiting section whose card cannot be prepared', () => {
-    const items: SectionDrawItems = []
+    const items: FrameDrawItems = []
     const next = content(items)
     const { admitted, withheld } = admitAll(items, () => false)
     expect(admitted).toEqual([])
@@ -40,7 +40,7 @@ describe('createRevealSection', () => {
   })
 
   it('admits a section whose cards are prepared and draws all of it', () => {
-    const items: SectionDrawItems = []
+    const items: FrameDrawItems = []
     content(items)
     const { admitted, withheld } = admitAll(items)
     expect(admitted).toHaveLength(1)
@@ -48,7 +48,7 @@ describe('createRevealSection', () => {
   })
 
   it('withholds the replaced section from the submission that admits its replacement', () => {
-    const items: SectionDrawItems = []
+    const items: FrameDrawItems = []
     const previous = content(items)
     previous.section.open()
     const next = content(items, () => previous.section)
@@ -59,7 +59,7 @@ describe('createRevealSection', () => {
   })
 
   it('keeps drawing the replaced section while its replacement waits', () => {
-    const items: SectionDrawItems = []
+    const items: FrameDrawItems = []
     const previous = content(items)
     previous.section.open()
     const next = content(items, () => previous.section)
@@ -68,7 +68,7 @@ describe('createRevealSection', () => {
   })
 
   it('withholds a retired section until its members unmount', () => {
-    const items: SectionDrawItems = []
+    const items: FrameDrawItems = []
     const previous = content(items)
     previous.section.open()
     previous.section.retire()
@@ -76,7 +76,7 @@ describe('createRevealSection', () => {
   })
 
   it('offers a released section with no draws of its own to the next submission, which withholds what it replaces', () => {
-    const items: SectionDrawItems = []
+    const items: FrameDrawItems = []
     const previous = content(items)
     previous.section.open()
     const opened: string[] = []
@@ -101,13 +101,13 @@ describe('createRevealSection', () => {
   })
 
   it('opens once and leaves later submissions alone', () => {
-    const items: SectionDrawItems = []
+    const items: FrameDrawItems = []
     const next = content(items)
     next.section.open()
     next.section.open()
     expect(next.opened).toEqual(['open'])
     expect(admitAll(items)).toEqual({ admitted: [], withheld: new Set() })
-    const nextFrame: SectionDrawItems = [next.card]
+    const nextFrame: FrameDrawItems = [next.card]
     next.member.collect(nextFrame, 0, next.card)
     expect(nextFrame.sections).toBeUndefined()
   })

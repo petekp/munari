@@ -8,7 +8,7 @@
 // Ownership: `./gpuGeometry` owns geometry & surface texture primitives; this
 // module owns device creation & command submission and re-exports geometry types.
 
-import { drawBindings, encodeDrawItem, encodePrePasses, orderDraws, prepareSections, type BindDraw, type DrawList, type DrawReceipt } from './webgpuDraws'
+import { drawBindings, encodeDrawItem, encodePrePasses, orderDraws, admitDraws, type BindDraw, type DrawList, type DrawReceipt } from './webgpuDraws'
 import type { BackdropBlurEngine } from './backdropBlur'
 import type { GpuTimestampTimer } from './gpuTiming'
 import { isFallbackGpuAdapter } from '../primitives/surface/surfaceSupport'
@@ -421,7 +421,7 @@ export async function createGpuRenderer(
           item.material.updateFrameUniforms(item.mvp, item.modelWorld, item.size, item.radii)
         }
       }
-      const reveal = items.sections ? prepareSections(items, items.sections, Boolean(blurEngine), bindDraw) : null
+      const reveal = items.sections || items.landings ? admitDraws(items, Boolean(blurEngine), bindDraw, performance.now()) : null
       const { baseIndices, backdropIndices } = orderDraws(items, reveal?.withheld)
 
       const colorTex = context.getCurrentTexture()
