@@ -172,6 +172,7 @@ function waitQuiet(page, before) {
     const step = () => {
       frames++
       const count = marker.changes.length
+      if (frames % 50 === 0) console.log(`[diag-page] frame ${frames} at ${Date.now() - started} ms, ${count - before} changes, still ${still}`)
       if (count === seen) still++
       else {
         seen = count
@@ -188,7 +189,11 @@ function waitQuiet(page, before) {
 async function findControl(page, selector, text) {
   const handle = await page.waitForFunction((selector, text) =>
     [...document.querySelectorAll(selector)].find((element) => !text || new RegExp(text).test(element.textContent ?? '')) ?? null,
-  {}, selector, text ?? null)
+  {}, selector, text ?? null).catch(async (error) => {
+    const seen = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((e) => e.outerHTML.slice(0, 200)), selector).catch(String)
+    console.log(`[diag] findControl ${selector} /${text}/ failed; matches: ${JSON.stringify(seen)}`)
+    throw error
+  })
   const element = handle.asElement()
   if (!element) throw new Error(`No ${selector}${text ? ` reading /${text}/` : ''}`)
   return element
