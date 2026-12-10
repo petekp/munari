@@ -15,7 +15,7 @@
 // antialiases differently (decisions/capture.md #74), SwiftShader snaps
 // subdivided meshes, and the hosted Linux page draws selected text another
 // colour, so a run there judges only that every recording was made
-// (decisions/fidelity.md #108).
+// (decisions.md #112).
 //
 // Ownership: this module watches and reads; run.mjs puts the readings in the
 // report. A capture canvas is one whose context captureMemory.ts created,
@@ -64,7 +64,7 @@ export function sameVerdict(seen, adapter) {
 
 export function describeVerdict(verdict) {
   return verdict === 'recording'
-    ? '[handoff-fidelity] software adapter: this run judged only that every recording was made; pixels and run-on were measured but not judged (decisions/fidelity.md #108)'
+    ? '[handoff-fidelity] software adapter: this run judged only that every recording was made; pixels and run-on were measured but not judged (decisions.md #112)'
     : '[handoff-fidelity] hardware adapter: every handoff was judged on its pixels'
 }
 

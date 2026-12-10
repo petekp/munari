@@ -59,7 +59,7 @@ export const handoffPassed = (handoff: ReportHandoff): boolean =>
 /**
  * What a run judges. `pixels`: every handoff by handoffPassed. `recording`:
  * only that each recording was made, on a software adapter whose raster cannot
- * match the page (runContext.mjs verdictFor, decisions/fidelity.md #108).
+ * match the page (runContext.mjs verdictFor, decisions.md #112).
  */
 export type Verdict = 'pixels' | 'recording'
 
