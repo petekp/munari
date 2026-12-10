@@ -5,7 +5,7 @@
 // The display redraws only when a value it reads has changed. Chrome over
 // Metal does not repeat the multisampled paper pass bit for bit (platform.md
 // #49): redrawn from identical values every frame, the canvas changed by one
-// level on 1 to 36 px for a single frame, 20 to 28 times in each 40 s postcard
+// level on 1 to 43 px for a single frame, 18 to 30 times in each postcard
 // load (2026-12-10). A page whose light stood still flickered, and the postcard
 // handoff gate failed on it.
 import * as THREE from 'three'
