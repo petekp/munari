@@ -55,8 +55,9 @@ export function createPaperLighting(renderer: WebGPURenderer, pipeline: DirectRe
   setLightPaperShadow(material,shadow.texture)
 
   return {
+    /** True when it rewrote the sheet or redrew the shadow map. */
     update(flyer: LightFlyer | null) {
-      if(!flyer){u.paperReady.value=0;lastFlat='';return}
+      if(!flyer){u.paperReady.value=0;lastFlat='';return false}
       const anchor=flyer.kind==='page' ? flyer.element.getBoundingClientRect() : flyer.paper.anchor
       const flat=flyer.kind==='page'||flyer.paper.height===POSTCARD_STANDOFF
       const key=flat ? `${anchor.x},${anchor.y},${anchor.width},${anchor.height}` : ''
@@ -75,7 +76,7 @@ export function createPaperLighting(renderer: WebGPURenderer, pipeline: DirectRe
       }
       const lx=u.light.value.x+u.frameOrigin.value.x,ly=u.light.value.y+u.frameOrigin.value.y,lz=u.lightHeight.value
       const lightChanged=lx!==previousLight.x||ly!==previousLight.y||lz!==previousLight.z
-      if(!dirty&&!lightChanged&&u.paperReady.value)return
+      if(!dirty&&!lightChanged&&u.paperReady.value)return false
       const target=renderer.getRenderTarget(),alpha=renderer.getClearAlpha()
       renderer.getClearColor(savedColor)
       renderer.setClearColor(0,0)
@@ -100,6 +101,7 @@ export function createPaperLighting(renderer: WebGPURenderer, pipeline: DirectRe
         previousLight.set(lx,ly,lz)
         u.paperReady.value=1
       }finally{renderer.setRenderTarget(target);renderer.setClearColor(savedColor,alpha)}
+      return true
     },
     render(){
       if(!u.paperReady.value)return

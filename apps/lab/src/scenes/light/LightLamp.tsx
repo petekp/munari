@@ -269,9 +269,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     }
     const draw = () => {
       if (!display) return
-      pass.paper?.update(flyer.read())
-      const shown = display
-      const drew = wait.draw(() => shown.render(pass.scene, pass.camera, pass.paper))
+      const drew = display.draw(wait, pass.scene, pass.camera, pass.paper, flyer.read())
       headlineReady = headline?.render(reducedMotionRef.current) ?? true
       // The postcard's pre-draw callback reaches here before its canvas has
       // drawn. A microtask samples that completed canvas in the same frame,
@@ -282,6 +280,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
           state.bulb.queued = false
           const { pipeline: bulbPipeline, wait: bulbWait } = state.bulb
           if (!bulbPipeline || !bulbWait) {
+            display?.copyInto(null)
             checkOpening()
             return
           }
@@ -289,7 +288,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
           // A skipped bulb render builds asynchronously, and three uploads
           // the backdrop's canvas textures inside that build, after this
           // frame. A WebGPU canvas copied then is an invalid texture.
-          if (state.bulb.drew && bulbWait.building() === 0) state.bulb.backdrop?.update(canvas)
+          display?.copyInto(state.bulb.drew && bulbWait.building() === 0 ? state.bulb.backdrop : null)
           state.bulb.drew = bulbWait.draw(() => bulbPipeline.render(state.bulb.scene, state.bulb.camera))
           checkOpening()
         })
