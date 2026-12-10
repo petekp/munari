@@ -37,7 +37,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { COVER_CASES, caseTotals, coverEpisodes } from './coverCases.ts'
 import { installLiftCoverRecorder } from './pageRecorder.mjs'
-import { faults, sourcePatches } from './sourcePatches.mjs'
+import { FAULTS_WITH_LATE_GLASS, LATE_GLASS_MS, faults, sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const MODE = process.env.MODE ?? 'survey'
@@ -108,7 +108,7 @@ async function openPage(scene, engine, dpr) {
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
-  await page.evaluateOnNewDocument(installLiftCoverRecorder, fault)
+  await page.evaluateOnNewDocument(installLiftCoverRecorder, fault, FAULTS_WITH_LATE_GLASS, LATE_GLASS_MS)
   const query = `scene=${scene}${engine === 'snapdom' ? '&capture=snapdom' : ''}&bare`
   await page.goto(new URL(`/?${query}`, base).href, { waitUntil: 'load' })
   if (engine === 'native') {
