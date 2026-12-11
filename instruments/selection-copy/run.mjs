@@ -32,7 +32,7 @@ import { requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { handoffFixturePlugin } from '../handoff-fidelity/fixturePlugin.mjs'
 import { SELECTION_EDGE_LEVELS, selectionEdgeMask } from '../handoff-fidelity/selectionEdge.ts'
-import { FIELD_CASES } from './fieldCases.mjs'
+import { FIELD_CASES, FIELD_RESIDUAL_ALLOWED, leftUndrawn } from './fieldCases.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const MODULE = '/@fs' + path.join(ROOT, 'packages/react/src/gpu/surfaceSelectionCopy.ts')
@@ -62,6 +62,8 @@ const CASES = [
     { name: `edge-${inset}`, spec: { html: lineAtBlockEdge(inset), indent: 0, left: 1, top: 1 } },
     { name: `layer-${inset}`, spec: { html: insetLayer(inset), indent: 0, left: 1, top: 1 } },
   ]),
+  { name: 'bidi', spec: { html: '<div data-from data-to>Flight MN-204 to תל אביב leaves from gate B14 at noon, then שער ראשי and the lounge</div>', indent: 0, left: 1, top: 1 } },
+  { name: 'blank-line', spec: { html: '<div data-from data-to style="white-space:pre-wrap">First line of the note\n\nThird line after a blank one</div>', indent: 0, left: 1, top: 1 } },
   { name: 'padding-clip', spec: { css: 'border: 6px solid rgba(15, 23, 42, 0.35); background-color: #dbeafe; background-clip: padding-box', indent: 0, left: 1, top: 1 } },
 ]
 const ONLY = process.env.SELECTION_COPY_ONLY ? new RegExp(process.env.SELECTION_COPY_ONLY) : null
@@ -200,8 +202,10 @@ try {
         await page.waitForFunction(() => document.getElementById('note'), { timeout: 60000 })
         await settle(page, 30)
         const field = await runField(page, spec, dpr)
-        fieldResults.push({ name, ...field })
-        console.log(`field ${name} dpr${dpr}: residual ${field.count} px (max delta ${field.max}, ${field.over4} over ${SELECTION_EDGE_LEVELS} levels, ${field.inside} inside the content box)${field.count ? ` at ${JSON.stringify(field.at)}` : ''}; without the mirror ${field.loss} px; ${field.layers} layers; selection ${field.selectionType}; scroll ${field.scroll}; mirror ${field.mirrorMs.toFixed(2)} ms`)
+        const key = `${name} dpr${dpr}`
+        const fails = leftUndrawn(name) ? field.layers > 0 || field.count !== field.loss : field.over4 > (FIELD_RESIDUAL_ALLOWED[key] ?? 0)
+        fieldResults.push({ name, ...field, fails })
+        console.log(`${fails ? 'FAIL' : 'ok  '} field ${name} dpr${dpr}: residual ${field.count} px (max delta ${field.max}, ${field.over4} over ${SELECTION_EDGE_LEVELS} levels, ${field.inside} inside the content box)${field.count ? ` at ${JSON.stringify(field.at)}` : ''}; without the mirror ${field.loss} px; ${field.layers} layers; selection ${field.selectionType}; scroll ${field.scroll}; mirror ${field.mirrorMs.toFixed(2)} ms`)
         await page.close()
       }
       for (const { name, spec } of CASES) {
@@ -277,6 +281,7 @@ const failing = results.filter((result) => result.count > 0)
 const times = results.map((result) => result.mirrorMs).sort((a, b) => a - b)
 console.log(`[selection-copy] ${results.length} cases, ${failing.length} failing; mirror median ${times[times.length >> 1]?.toFixed(2)} ms, max ${times.at(-1)?.toFixed(2)} ms`)
 const fieldTimes = fieldResults.map((result) => result.mirrorMs).sort((a, b) => a - b)
-if (fieldResults.length) console.log(`[selection-copy] ${fieldResults.length} field cases (reported, not asserted); mirror median ${fieldTimes[fieldTimes.length >> 1]?.toFixed(2)} ms, max ${fieldTimes.at(-1)?.toFixed(2)} ms`)
+const failingFields = fieldResults.filter((result) => result.fails)
+if (fieldResults.length) console.log(`[selection-copy] ${fieldResults.length} field cases, ${failingFields.length} failing; mirror median ${fieldTimes[fieldTimes.length >> 1]?.toFixed(2)} ms, max ${fieldTimes.at(-1)?.toFixed(2)} ms`)
 if (results.length + fieldResults.length === 0) throw new Error('selection-copy: no case ran')
-process.exitCode = failing.length ? 1 : 0
+process.exitCode = failing.length + failingFields.length ? 1 : 0

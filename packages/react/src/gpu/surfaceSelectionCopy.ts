@@ -184,7 +184,9 @@ export function fragmentsOf(range: Range, view: Window): Fragment[] {
     part.setStart(node, start)
     part.setEnd(node, end)
     for (const rect of part.getClientRects()) {
-      if (rect.width > 0) out.push({ text: node, first: firstOffsetOn(node, start, end, rect.top), rect, block, endsRange: false })
+      // A selected blank line has only a zero-width rect, and Chrome paints its line break.
+      const startsLine = rect.top !== out.at(-1)?.rect.top
+      if (rect.width > 0 || startsLine) out.push({ text: node, first: firstOffsetOn(node, start, end, rect.top), rect, block, endsRange: false })
     }
   }
   const last = out.at(-1)
@@ -256,7 +258,10 @@ export function measureLines(fragments: readonly Fragment[], doc: Document): (re
   }
   const undo: (() => void)[] = []
   const probes = [...fragments].reverse().map((fragment) => {
-    const tail = fragment.text.splitText(fragment.first + 1)
+    // After a line's first character, so the markers stay on its line at a
+    // soft wrap; before it when it is a line break, which ends its line.
+    const breaksLine = fragment.text.data[fragment.first] === '\n'
+    const tail = fragment.text.splitText(fragment.first + (breaksLine ? 0 : 1))
     const top = marker('top')
     const bottom = marker('bottom')
     const space = doc.createElement('span')
