@@ -73,6 +73,7 @@ an 18.5 px note, with the canvas starting at 0.5 px, with a canvas 461.7 px
 tall, with 12 px rounded corners, and with 6 px corners and a dark 1 px
 border on a Surface as wide as the form (`rounded-dark`).
 
+Each exception below is one entry in `exceptionRules.ts`, tried in that order.
 A pixel near the arc of a rounded edge inside the Surface may differ by one
 level per channel (decisions.md #92). That covers the Surface's own corners
 and those of its buttons, inputs, outlines and unblurred shadows. The gate
@@ -265,8 +266,9 @@ pointer drag, are not covered.
   the earlier report lacks is named and not compared. Delete the baseline
   file to start over. Fault runs neither read nor update it
   (`regressionReport.mjs`, `regressions.ts`). Each report records its
-  format (`REPORT_FORMAT` in `report.ts`). A baseline of another format is
-  discarded and started again from this run, and a report named in
+  format (`REPORT_FORMAT` in `report.ts`, now 4). A baseline of another
+  format, such as a format 3 report from before the exception rules became one
+  table, is discarded and started again from this run, and a report named in
   `HANDOFF_FIDELITY_PREVIOUS` or `HANDOFF_FIDELITY_CLEAN` in another format
   is refused.
 

@@ -8,17 +8,13 @@
 // A case that does not run a step is not asked for it, but each step a fault
 // names must be run by at least one recording it reaches. A handoff that already fails
 // without the fault fails with it too, so its failure under the fault proves
-// nothing. A fault that acts on the corner ramp (`acts`) is caught only by
-// failing pixels on the ramp, in the worst frame, and one that acts after a
-// focused field only by failing pixels on the content painted after it, one
-// that acts on a scaled image only by failing pixels on that image, one that
-// acts on rotated or scaled content only by failing pixels on that content, and one
-// that acts on moving content only by failing pixels on that content, and one
-// that acts on the run-on only by a landing whose content fails to run on one
-// frame of travel, and one that acts on the stop only by a lift whose content
-// does not stop one frame of travel forward (runOn.ts). One
-// that acts off the ramp is caught by failing pixels off the ramp and off the
-// content after a focused field, including outside the Surface, so only the
+// nothing. A fault that acts on an exception rule (`acts` names it,
+// exceptionRules.ts) is caught only by failing pixels on that rule's mask, in
+// the worst frame. One that acts on the run-on is caught only by a landing
+// whose content fails to run on one frame of travel, and one that acts on the
+// stop only by a lift whose content does not stop one frame of travel forward
+// (runOn.ts). One that acts off every rule is caught by failing pixels on no
+// rule's mask, including outside the Surface, so only the
 // clean pass of the same handoff rules out an unrelated cause. A fault that
 // shades every covered pixel is not asked to fail a handoff whose allowance
 // accepts that shade (allowance.ts).
@@ -26,6 +22,7 @@
 // run.mjs records and writes the reports; this module only reads them.
 
 import { acceptsShade } from './allowance.ts'
+import type { ExceptionRuleName } from './exceptionRules.ts'
 import { handoffPassed, type Report, type ReportHandoff, type ReportRow } from './report.ts'
 import { runOnHolds } from './runOn.ts'
 
@@ -35,8 +32,8 @@ export interface FaultDefinition {
   /** The steps whose handoffs must fail under the fault, or every step a recording runs. */
   readonly steps: readonly string[] | 'every'
   readonly directions: readonly string[]
-  /** Where the fault changes pixels: on the corner ramp, off it, on content painted after a focused field, on a scaled image, on rotated or scaled content, on moving content, on how far moving content travels as a lift stops it, or on how far it runs on after it lands. */
-  readonly acts?: 'ramp' | 'interior' | 'caret' | 'scaled' | 'transformed' | 'motion' | 'stop' | 'run-on'
+  /** Where the fault changes pixels: on an exception rule's mask, off every rule's mask, on how far moving content travels as a lift stops it, or on how far it runs on after it lands. */
+  readonly acts?: ExceptionRuleName | 'interior' | 'stop' | 'run-on'
   /** The levels a shade fault moves each pixel it covers. */
   readonly levels?: number
 }
@@ -57,16 +54,11 @@ const named = (row: ReportRow | undefined, step: string, direction: string) =>
 
 function failsWhereFaultActs(handoff: ReportHandoff, acts: FaultDefinition['acts']): boolean {
   if (handoffPassed(handoff)) return false
-  const onRamp = handoff.worst.onRamp ?? 0
-  if (acts === 'ramp') return onRamp > 0
+  if (acts === undefined) return true
   if (acts === 'interior') return handoff.worst.interior > 0
-  if (acts === 'caret') return (handoff.worst.afterField ?? 0) > 0
-  if (acts === 'scaled') return (handoff.worst.onScaled ?? 0) > 0
-  if (acts === 'transformed') return (handoff.worst.onTransformed ?? 0) > 0
-  if (acts === 'motion') return (handoff.worst.onMotion ?? 0) > 0
   if (acts === 'stop') return handoff.stop !== undefined && !runOnHolds(handoff.stop)
   if (acts === 'run-on') return (handoff.runOn ?? []).some((pair) => !runOnHolds(pair))
-  return true
+  return (handoff.worst.byRule?.[acts] ?? 0) > 0
 }
 
 export function judgeFault(definition: FaultDefinition, faulted: Report, clean: Report): FaultVerdict {

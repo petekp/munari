@@ -2,18 +2,16 @@
 // which the fault verdict and the regression list read back.
 
 import type { Allowance } from './allowance.ts'
+import type { ExceptionRuleName } from './exceptionRules.ts'
 import { runOnHolds, type RunOn } from './runOn.ts'
 
 export interface ReportHandoff {
   readonly label: string
   /**
-   * The frame with the most differing pixels. `onRamp` counts those on a corner ramp, `afterField` those on content
-   * painted after a focused field, `onEdge` those on a selected line's edge column, `onScaled` those on a scaled
-   * image, `onTransformed` those on rotated or scaled content and `onMotion` those on content a linear translation moves,
-   * where the page has them;
-   * `interior` counts those on none of these.
+   * The frame with the most differing pixels. `byRule` counts the failing pixels on each exception rule's mask
+   * (exceptionRules.ts), for the rules whose mask covers a pixel of the page; `interior` counts those on none.
    */
-  readonly worst: { readonly pixels: number; readonly maxDelta?: number; readonly onRamp?: number; readonly afterField?: number; readonly onEdge?: number; readonly onScaled?: number; readonly onTransformed?: number; readonly onMotion?: number; readonly interior: number }
+  readonly worst: { readonly pixels: number; readonly maxDelta?: number; readonly byRule?: Partial<Record<ExceptionRuleName, number>>; readonly interior: number }
   /** On a step whose selection highlight is excepted, the pixels the page's selection covers. */
   readonly highlightPixels?: number
   /** The largest channel delta in any recorded frame. */
@@ -92,7 +90,7 @@ export const tallyReport = (rows: readonly ReportRow[], verdict: Verdict) => {
  * list or the fault verdict reads is added, renamed or retyped, so a report
  * written before the change is never read as this shape (regressionReport.mjs).
  */
-export const REPORT_FORMAT = 3
+export const REPORT_FORMAT = 4
 
 export interface Report {
   readonly format: typeof REPORT_FORMAT

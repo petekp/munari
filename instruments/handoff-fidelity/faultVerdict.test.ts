@@ -48,7 +48,7 @@ describe('judgeFault', () => {
   it('counts a ramp fault caught only by failing pixels on the corner ramp', () => {
     const onRamp = (name: string, pixels: number, ramp: number): ReportRow => ({
       ...row(name, [pixels]),
-      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, onRamp: ramp, interior: pixels - ramp } }],
+      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, byRule: { ramp }, interior: pixels - ramp } }],
     })
     const clean = report(null, [onRamp('a', 0, 0), onRamp('b', 0, 0)])
     const faulted = report('corner-shade', [onRamp('a', 3, 0), onRamp('b', 3, 2)])
@@ -60,7 +60,7 @@ describe('judgeFault', () => {
   it('counts a caret fault caught only by failing pixels after the focused field', () => {
     const afterField = (name: string, pixels: number, after: number): ReportRow => ({
       ...row(name, [pixels]),
-      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, afterField: after, interior: pixels - after } }],
+      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, byRule: { caret: after }, interior: pixels - after } }],
     })
     const clean = report(null, [afterField('a', 0, 0), afterField('b', 0, 0)])
     const faulted = report('caret-shade', [afterField('a', 4, 0), afterField('b', 4, 3)])
@@ -71,7 +71,7 @@ describe('judgeFault', () => {
   it('counts an interior fault by the failing pixels on neither the ramp nor the content after a field, where the two overlap', () => {
     const overlapping = (name: string, pixels: number, interior: number): ReportRow => ({
       ...row(name, [pixels]),
-      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, onRamp: 3, afterField: 3, interior } }],
+      handoffs: [{ label: 'selection page-to-scene (1 of 1)', worst: { pixels, byRule: { ramp: 3, caret: 3 }, interior } }],
     })
     const clean = report(null, [overlapping('a', 0, 0), overlapping('b', 0, 0)])
     const faulted = report('interior-shade', [overlapping('a', 5, 1), overlapping('b', 4, 0)])

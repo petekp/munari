@@ -4,8 +4,10 @@
 // The law: across a handoff the user sees the same pixels. The last page frame
 // before the hold changes must equal each of the next WINDOW page frames over
 // the Surface's ink box (its box plus the outlines and shadows the page paints),
-// in both directions, on both capture engines, at device scale 1 and 2. Any
-// differing pixel fails; there is no tolerance.
+// in both directions, on both capture engines, at device scale 1 and 2. A
+// differing pixel fails unless an exception rule accepts it (exceptionRules.ts,
+// each from a decision entry) or a decision grants its handoff an allowance
+// (allowance.ts).
 //
 // The fault this gate exists for: the seam prototype's focus ring dropped from
 // 1,280 dark pixels to 0 in the lifting frame, and a form at a fractional
@@ -230,9 +232,24 @@ async function recordCase(browser, recorder, kase, engine, base) {
             : null
           const rounded = landed.flatMap((change) => change.rounded)
           const selected = landed.flatMap((change) => change.selected)
-          const compared = await compareFrames(page, capture.frames[handoff.reference].data,
-            handoff.compared.slice(0, window).map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight,
-            rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret), selected, edgeMask, landed.flatMap((change) => change.scaled), landed.flatMap((change) => change.transformed), landed.flatMap((change) => change.moving))
+          const compared = await compareFrames(page, {
+            reference: capture.frames[handoff.reference].data,
+            compared: handoff.compared.slice(0, window).map((index) => capture.frames[index].data),
+            region,
+            excluded: landed.flatMap((change) => change.excluded),
+            highlight,
+            masks: {
+              rounded,
+              afterCaret: landed.flatMap((change) => change.afterCaret),
+              selected,
+              scaled: landed.flatMap((change) => change.scaled),
+              transformed: landed.flatMap((change) => change.transformed),
+              moving: landed.flatMap((change) => change.moving),
+            },
+            rampMask,
+            edgeMask,
+            frameJudge,
+          })
           const judged = { label, direction: handoff.direction, held: landed.at(-1).held, rounded, selected, ...compared }
           if (measuresRunOn && handoff.direction === 'scene-to-page') judged.runOn = await measureRunOn(page, travel, capture.frames, readings, handoff, landed)
           if (measuresRunOn && handoff.direction === 'page-to-scene') judged.stop = await measureStop(page, travel, capture.frames, readings, handoff, landed)
