@@ -4,11 +4,11 @@
     "headroomBytes": 153
   },
   "dynamicDriver": {
-    "recordedBytes": 86173,
+    "recordedBytes": 87647,
     "headroomBytes": 9
   },
   "dynamicVideo": {
-    "recordedBytes": 86183,
+    "recordedBytes": 87655,
     "headroomBytes": 9
   },
   "elementCapture": {
@@ -20,11 +20,11 @@
     "headroomBytes": 2000
   },
   "gpuSurface": {
-    "recordedBytes": 78113,
+    "recordedBytes": 79601,
     "headroomBytes": 0
   },
   "lazyCanvas": {
-    "recordedBytes": 195980,
+    "recordedBytes": 196929,
     "headroomBytes": 112
   },
   "snapdomDefault": {
@@ -32,7 +32,7 @@
     "headroomBytes": 176
   },
   "surface": {
-    "recordedBytes": 548271,
+    "recordedBytes": 549120,
     "headroomBytes": 85
   }
 }
