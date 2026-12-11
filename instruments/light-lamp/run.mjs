@@ -133,6 +133,23 @@ try{
     assert.deepEqual(errors,[])
   }
   await browser.close();browser=null
+  if(capable){
+    // Under reduced motion no frame loop runs, so a bulb pipeline that finishes
+    // building after the backdrop's first copy has to ask for the copy itself.
+    // 300 ms of added build time left the white placeholder on 3 of 3 loads
+    // before that fix (Apple M2, 2026-12-11).
+    browser=await launch(['--enable-features=CanvasDrawElement'])
+    const slow=await browser.newPage();slow.on('pageerror',e=>errors.push(String(e)))
+    await slow.evaluateOnNewDocument(ms=>{for(const name of ['createRenderPipelineAsync','createComputePipelineAsync']){const own=GPUDevice.prototype[name];GPUDevice.prototype[name]=function(...a){return new Promise(r=>setTimeout(r,ms)).then(()=>own.apply(this,a))}}},300)
+    await setChromeViewport(slow,{width:1200,height:900})
+    await slow.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
+    await slow.goto(labUrl('light'),{waitUntil:'load'})
+    await slow.waitForFunction(()=>window.__lamp?.backdrop.pageReady.value===1,{timeout:120_000})
+    await new Promise(r=>setTimeout(r,3000))
+    results.slowPipeline=await slow.evaluate(()=>({copied:Boolean(window.__lamp.backdrop.pageLight.value.isCanvasTexture)}))
+    assert.equal(results.slowPipeline.copied,true,'A slow pipeline build must still copy the lamp into the backdrop')
+    await browser.close();browser=null
+  }
   browser=await launch(['--disable-features=CanvasDrawElement'])
   const native=await browser.newPage();native.on('pageerror',e=>errors.push(String(e)))
   await setChromeViewport(native,{width:1200,height:900})

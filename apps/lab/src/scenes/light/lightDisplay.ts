@@ -66,16 +66,22 @@ export function createLightDisplay(renderer:WebGPURenderer,pipeline:DirectRender
       return drew
     },
     /**
-     * Hands `target` the canvas if this frame redrew it, else null, so it keeps
-     * its last copy. A WebGPU canvas reads back only in the frame that drew it,
-     * so a target that missed a draw makes the next draw redraw for it. Call it
-     * once after each frame's draws, with null when nothing copies.
+     * Hands `target` the canvas if this frame redrew it and the target `takes`
+     * a copy now, else null, so it keeps its last copy. A WebGPU canvas reads
+     * back only in the frame that drew it, so a target that lacks the current
+     * draw makes the next draw redraw for it. Call it once after each frame's
+     * draws, with null when nothing copies. Returns whether the target lacks
+     * the current draw; nothing draws again until the caller asks.
      */
-    copyInto(target:{update(lamp:HTMLCanvasElement|null):void}|null|undefined){
-      if(target&&redrawn)copied=version
-      else if(target&&copied!==version)shown=[]
-      target?.update(redrawn?renderer.domElement:null)
+    copyInto(target:{update(lamp:HTMLCanvasElement|null):void}|null|undefined,takes=true){
+      if(target&&takes){
+        if(redrawn)copied=version
+        target.update(redrawn?renderer.domElement:null)
+      }
       redrawn=false
+      const lacks=Boolean(target)&&copied!==version
+      if(lacks)shown=[]
+      return lacks
     },
     /** Whether the canvas differs from what these values draw. `paperChanged`: the paper pass rebuilt its sheet or shadow map. */
     stale(paperChanged:boolean){

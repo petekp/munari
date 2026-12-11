@@ -36,7 +36,8 @@ import type { LightFlyerStore } from './lightFlyer'
 import { DemoOverlay } from '../../components/DemoHost'
 import { maskTexture, setLightFlyerUniform, setLightInkMask, setLightFrame, setLightReliefMask } from './lightShadowMaterial'
 import { createLightBulb, type LightBulb } from './lightBulb'
-import { LIGHT_HEIGHT, POSTCARD_STANDOFF } from './lightLaw'
+import { LIGHT_HEIGHT } from './lightLaw'
+import { pageFlyer } from './lightPageFlyer'
 import { buildInkMask, domPainter, measureRelief, paintRelief, type InkMask, type Mask } from './lightRelief'
 import type { ReliefReply, ReliefRequest } from './lightReliefWorker'
 import { useLightReducedMotion } from './lightMotion'
@@ -60,24 +61,6 @@ const RELIEF_SETTLE_MS = 120
 // the viewport has used this fraction of the slack on either side.
 const BAND_FACTOR = 2
 const BAND_SLACK = 0.6
-
-const pageFlyerCorners = new Float32Array(12)
-
-// The card resting on the page, measured now: its box with the raised
-// standoff, or nothing while it is hidden.
-function pageFlyer(element: HTMLElement): Float32Array | null {
-  if (element.closest('[hidden], [aria-hidden="true"]')) return null
-  const r = element.getBoundingClientRect()
-  if (r.width === 0 || r.height === 0) return null
-  const xs = [r.left, r.right, r.right, r.left]
-  const ys = [r.top, r.top, r.bottom, r.bottom]
-  for (let index = 0; index < 4; index++) {
-    pageFlyerCorners[index * 3] = xs[index]
-    pageFlyerCorners[index * 3 + 1] = ys[index]
-    pageFlyerCorners[index * 3 + 2] = POSTCARD_STANDOFF
-  }
-  return pageFlyerCorners
-}
 
 // The relief painter's worker, or none where one cannot be made; the page
 // then paints on the main thread.
@@ -288,8 +271,11 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
           // A skipped bulb render builds asynchronously, and three uploads
           // the backdrop's canvas textures inside that build, after this
           // frame. A WebGPU canvas copied then is an invalid texture.
-          display?.copyInto(state.bulb.drew && bulbWait.building() === 0 ? state.bulb.backdrop : null)
+          const lacksLight = display?.copyInto(state.bulb.backdrop, state.bulb.drew && bulbWait.building() === 0) ?? false
           state.bulb.drew = bulbWait.draw(() => bulbPipeline.render(state.bulb.scene, state.bulb.camera))
+          // Under reduced motion no frame loop runs, so a backdrop that missed
+          // this draw would keep its white placeholder until the next input.
+          if (lacksLight && state.bulb.drew && bulbWait.building() === 0) requestAnimationFrame(() => redraw())
           checkOpening()
         })
       }
