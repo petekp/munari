@@ -50,6 +50,7 @@ function canonicalDocs(): string[] {
     '.agents/skills/munari/SKILL.md',
     'apps/lab/README.md',
     'instruments/README.md',
+    'instruments/probes.md',
     'registry/README.md',
     'tests/conformance/README.md',
     'tools/oxlint/anti-slop/README.md',
