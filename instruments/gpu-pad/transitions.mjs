@@ -24,7 +24,9 @@
 //   the pad, or another outline colour. In the band between SHADOW_FROM px
 //   outside the box and the pad's edge only the CSS shadow and the cast
 //   shadow draw. Every frame's band must match one of the two settled
-//   pictures' bands, both faded.
+//   pictures' bands, both faded. "hover" changes only the CSS shadow, so its
+//   two settled bands must match each other; a band that changed shows that
+//   shadow at some weight. "focus" changes the outline, which the band holds.
 // A pixel differs past TOLERANCE levels, and a frame matches a picture when
 // at most MATCH_PX pixels differ.
 //
@@ -110,8 +112,8 @@ function classify(helper, frames, before, after, band) {
 const CASES = {
   material: { query: 'ink=1', lift: 0, band: false },
   'hover-rest': { query: 'ink=1', lift: 0, band: false },
-  hover: { query: 'ink=1&fade=1', lift: LIFT, band: true },
-  focus: { query: 'ink=1&fade=1', lift: LIFT, band: true },
+  hover: { query: 'ink=1&fade=1', lift: LIFT, band: true, bandChanges: false },
+  focus: { query: 'ink=1&fade=1', lift: LIFT, band: true, bandChanges: true },
 }
 
 async function runCase(helper, name, engine) {
@@ -168,6 +170,7 @@ try {
     const between = rows.filter((row) => row.fromBefore > MATCH_PX && row.fromAfter > MATCH_PX)
     console.log(`${between.length ? 'FAIL' : 'ok  '} ${id}: settled pictures differ in ${settledApart} px; ${rows.length} frames: ${rows.map((row) => `${row.at}ms ${row.fromBefore}/${row.fromAfter}`).join(', ')}`)
     if (!CASES[name].band && settledApart === 0) failures.push(`${id}: the change drew nothing, so the case tests nothing`)
+    if (CASES[name].band && !CASES[name].bandChanges && settledApart > MATCH_PX) failures.push(`${id}: the settled bands differ in ${settledApart} px, so the CSS shadow shows after the change`)
     if (between.length) failures.push(`${id}: ${between.length} of ${rows.length} frames match neither settled picture, from ${between[0].at} to ${between.at(-1).at} ms`)
   }
 } finally {
