@@ -1,6 +1,9 @@
 // Confirmed contracts of tools/oxlint custom plugins (anti-slop and no-tautological-absence).
 import { describe, expect, it } from 'vitest'
-import { lintSnippet, repoRoot } from './lintSnippet'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { RAW_SCREENCAST_ALLOWED } from './instrument-capture/rules/no-raw-screencast'
+import { lintSnippet, lintSnippetAt, repoRoot } from './lintSnippet'
 import {
   findTautologicalAbsenceMatches,
   isInstructionalCopyNeedle,
@@ -204,6 +207,44 @@ describe('instrument-capture no-floating-browser-promise (confirmed contracts)',
       ].join('\n'),
     )
     expect(diagnostics.map((d) => d.code)).toEqual(Array(4).fill('instrument-capture(no-floating-browser-promise)'))
+  })
+})
+
+describe('instrument-capture no-raw-screencast (confirmed contracts)', () => {
+  const rule = 'instrument-capture(no-raw-screencast)'
+  const codesFor = (file: string, source: string) =>
+    lintSnippetAt(file, source).map((d) => d.code).filter((code) => code === rule)
+
+  it('rejects a raw Page.startScreencast call with either quote in a file off the allowlist', () => {
+    const source = [
+      'export async function record(client, cdp) {',
+      "  await client.send('Page.startScreencast', { format: 'png' })",
+      '  await cdp.send("Page.startScreencast")',
+      "  await cdp.send(`Page.startScreencast`)",
+      '}',
+    ].join('\n')
+    expect(codesFor('instruments/new-probe/run.mjs', source)).toEqual([rule, rule, rule])
+  })
+
+  it('accepts the call in an allowlisted file, other methods, and a non-literal first argument', () => {
+    const allowed = "export const start = (client) => client.send('Page.startScreencast', {})"
+    expect(codesFor('instruments/light-opening/run.mjs', allowed)).toEqual([])
+    const other = [
+      'export async function run(client, method) {',
+      "  await client.send('Page.stopScreencast')",
+      "  await client.send('Page.screencastFrameAck', { sessionId: 1 })",
+      '  await client.send(method)',
+      '}',
+    ].join('\n')
+    expect(codesFor('instruments/new-probe/run.mjs', other)).toEqual([])
+  })
+
+  it('lists only files that still start a raw screencast', () => {
+    const stale = [...RAW_SCREENCAST_ALLOWED.keys()].filter((file) => {
+      const full = join(repoRoot, file)
+      return !existsSync(full) || !readFileSync(full, 'utf8').includes('Page.startScreencast')
+    })
+    expect(stale).toEqual([])
   })
 })
 

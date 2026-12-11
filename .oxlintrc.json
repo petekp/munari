@@ -35,6 +35,7 @@
     "instrument-capture/no-floating-browser-promise": "error",
     "instrument-capture/no-frame-count-capture": "error",
     "instrument-capture/no-held-browser-promise-across-await": "error",
+    "instrument-capture/no-raw-screencast": "error",
     "surface-texture/no-store-read": "error",
     "tsl/named-uniform-array": "error",
     "eslint/no-warning-comments": ["error", { "terms": ["TODO", "FIXME", "HACK"], "location": "anywhere" }],

@@ -37,6 +37,14 @@ is in `ignorePatterns` and is typechecked by `tools/tsconfig.json`.
   `.catch(...)` or a two-argument `.then`. It has the same fault as the held
   promise: closing the browser rejects it, and node exits on the rejection before
   the real error is logged. Add `await`, or end the chain with `.catch`.
+- **`no-raw-screencast`**: a call whose first argument is the string literal
+  `'Page.startScreencast'`, in any file not listed in the rule's `RAW_SCREENCAST_ALLOWED`
+  map (repo-relative path to reason). A raw screencast does not prove every page frame
+  was recorded and times images by screencast timestamps. Record through
+  `instruments/recordPageFrames.mjs` or `handoff-fidelity/recorders.mjs`. The map holds the
+  verified recorder, three probes with capture options the recorder lacks, and five local
+  probes not yet moved to the recorder. Only the literal first argument is checked, so a
+  method name held in a variable is not.
 - **`no-frame-count-capture`**: a canvas read keyed only to a frame count. A
   SurfaceCanvas draws an object with nothing while its pipelines build
   (decisions.md #81), so a read a fixed number of frames after a change can see
