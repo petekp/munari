@@ -208,10 +208,10 @@ export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>
       source.repaint({ immediate: true })
     }
   }
-  // A Surface whose canvasId changes keeps its crossing while its resources
-  // move hosts, and only a hold sync starts its placement watch on the new one.
-  if (crossed || !surface.pageHeld) surface.syncDomHold()
-  if (crossed) surface.reconcileWorkClaim()
+  if (crossed) {
+    surface.syncDomHold()
+    surface.reconcileWorkClaim()
+  }
   host.invalidate()
 }
 

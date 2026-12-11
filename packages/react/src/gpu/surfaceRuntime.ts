@@ -97,6 +97,12 @@ export interface SurfaceRuntime<T> {
   requestPresentation(): void
   /** Records a draw that sampled this Surface's capture while it draws nowhere in the scene. */
   recordSampledDraw(receipt: GpuPassReceipt): void
+  /**
+   * Releases this Surface's canvas resources and returns its crossing to the
+   * page. It leaves the DOM alone, since React may be removing those nodes.
+   * After a `canvasId` change, Surface syncs the hold when the capture root
+   * moves to the new canvas.
+   */
   teardown(): void
 }
 
@@ -350,6 +356,8 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     },
 
     teardown() {
+      surface.crossing = crossingAtRest()
+      surface.pageHeld = true
       surface.hold.video?.enterPage()
       const release = cleanup
       cleanup = null
