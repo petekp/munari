@@ -98,8 +98,8 @@ jobs:
   # device scale 1 and 2. On the runner's software renderer one postcard
   # recording takes up to 15 minutes (run 48687372149), and five 20-minute
   # shards ran out of time (run 48649817757), so it runs as ten shards, each
-  # on a fresh runner. A shard takes every tenth recording
-  # (HANDOFF_FIDELITY_SHARD). The runner's WebGPU adapter is
+  # on a fresh runner. Shards are balanced by each recording's measured
+  # hosted time (HANDOFF_FIDELITY_SHARD, shardPlan.ts). The runner's WebGPU adapter is
   # SwiftShader, so the gate judges only that every recording was made
   # (decisions.md #112); its pixel verdicts run on a hardware GPU.
   handoff-fidelity:

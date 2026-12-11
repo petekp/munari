@@ -183,8 +183,12 @@ pointer drag, are not covered.
   skipping the native engine.
 - `HANDOFF_FIDELITY_ONLY=<regular expression>` runs the cases whose name
   matches, such as `'^fixture/root/whole native dpr1'`.
-- `HANDOFF_FIDELITY_SHARD=<k>/<n>` runs every nth recording, starting at the
-  kth, so n parallel jobs run each recording once.
+- `HANDOFF_FIDELITY_SHARD=<k>/<n>` runs the kth of n shares of the
+  recordings, so n parallel jobs run each recording once. `shardPlan.ts`
+  balances the shares by the seconds each recording took on a hosted runner,
+  which `hostedSeconds.json` lists; a recording missing from it counts as the
+  median. Each recording logs `recorded in N s`, so a hosted run's logs
+  refresh the table when a case is added or slows down.
 - `HANDOFF_FIDELITY_CPU_THROTTLE=<rate>` slows the page's main thread by that
   factor (CDP `Emulation.setCPUThrottlingRate`), on the macOS screencast
   recorder only. Work that lands a frame late on a loaded machine lands late

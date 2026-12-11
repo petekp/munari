@@ -30,7 +30,7 @@
 //   STRICT_CAPABILITY=1          html-in-canvas must be available
 //   HANDOFF_FIDELITY_ONLY=<re>   run only the cases whose name matches
 //   HANDOFF_FIDELITY_SHARD=<k>/<n> run the kth of n shares of the recordings,
-//                                dealt in turn, so n runs cover each once
+//                                balanced by hosted time, so n runs cover each once
 //   HANDOFF_FIDELITY_FAULT=<f>   serve a deliberate fault (sourcePatches.mjs);
 //                                passes only if every handoff the fault names fails
 //                                here and passed in the clean report
@@ -69,6 +69,7 @@ import { REPORT_FORMAT, tallyReport } from './report.ts'
 import { reportRow } from './handoffLines.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { RUN_ON_FRAMES, measureTravel } from './runOn.ts'
+import { planShard } from './shardPlan.ts'
 import { measureRunOn, measureStop, readStrips } from './pageReadings.mjs'
 import { describeRunContext, describeVerdict, readAdapter, readCaptureStorage, sameVerdict, verdictFor, watchCaptureStorage } from './runContext.mjs'
 
@@ -95,16 +96,13 @@ if (fault && !clean) throw new Error(`HANDOFF_FIDELITY_CLEAN (${cleanPath}) is e
 // Read before recording, so a report this run overwrites is compared as it was.
 const previous = !fault && process.env.HANDOFF_FIDELITY_PREVIOUS ? readReport(process.env.HANDOFF_FIDELITY_PREVIOUS) : undefined
 const only = process.env.HANDOFF_FIDELITY_ONLY ? new RegExp(process.env.HANDOFF_FIDELITY_ONLY) : null
-const shardSpec = process.env.HANDOFF_FIDELITY_SHARD || null
-const shardMatch = shardSpec ? /^(\d+)\/(\d+)$/.exec(shardSpec) : null
-const shard = shardMatch ? { index: Number(shardMatch[1]) - 1, count: Number(shardMatch[2]) } : null
-if (shardSpec && !(shard && shard.index >= 0 && shard.index < shard.count)) throw new Error(`HANDOFF_FIDELITY_SHARD must be k/n with 1 <= k <= n; got ${shardSpec}`)
-let dealt = 0
 const outDir = process.env.HANDOFF_FIDELITY_OUT || path.join(os.tmpdir(), `handoff-fidelity-${Date.now()}`)
 mkdirSync(outDir, { recursive: true })
 
 const cases = [...fixtureCases(), ...sceneCases()]
-
+const recordingNames = DENSITIES.flatMap((density) => cases.flatMap((kase) => ENGINES.map((engine) => `${kase.name} ${engine} dpr${density}`)))
+  .filter((name) => !only || only.test(name))
+const shardPlan = planShard(process.env.HANDOFF_FIDELITY_SHARD || null, recordingNames)
 // ── one recording ──────────────────────────────────────────────────────────
 
 // Each page's adapter is read as the page closes, after its recording or its
@@ -281,7 +279,7 @@ try {
         for (const engine of ENGINES) {
           const name = `${kase.name} ${engine} dpr${density}`
           if (only && !only.test(name)) continue
-          if (shard && dealt++ % shard.count !== shard.index) continue
+          if (shardPlan && !shardPlan.recordings.includes(name)) continue
           const keptOnPage = kase.softwareRendering === 'page' && verdictFor(adapter) === 'recording'
           if (keptOnPage) {
             skipped.push(name)
@@ -293,6 +291,7 @@ try {
           const attempted = await recordAttempts(() => recordCase(browser, recorder, kase, engine, base), ATTEMPTS, (line) => console.log(`[handoff-fidelity] ${name}: ${line}`))
           rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, steps: kase.steps.map((step) => step.name), seconds: Math.round((performance.now() - started) / 100) / 10, captureStorage, ...reportFields(attempted) })
           reportRow(rows.at(-1), kase.allowed, outDir, verdictFor(adapter))
+          console.log(`[handoff-fidelity] ${name}: recorded in ${rows.at(-1).seconds} s`)
         }
       }
     } finally {
