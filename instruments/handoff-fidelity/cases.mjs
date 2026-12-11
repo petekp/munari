@@ -333,10 +333,13 @@ const labScenes = [
   { scene: 'candidates', query: { candidate: 'dissolve' }, entry: 'root', motion: true, ready: '.cand-slot__hit', steps: [{ name: 'dissolve', control: { selector: '.cand-slot__hit' }, toScene: pressing('.cand-slot__hit'), toPage: null }] },
 ]
 
-export function sceneCases() {
-  return labScenes.map((spec) => ({
+// A case is its spec, with the fields the runner reads in another form
+// overridden. A hand-kept field list once dropped `engines`, so
+// scene/logo-upright recorded on snapDOM too (PR #209).
+export function sceneCases(specs = labScenes) {
+  return specs.map((spec) => ({
+    ...spec,
     name: `scene/${spec.scene}${spec.query ? `-${Object.values(spec.query).join('-')}` : ''}`,
-    entry: spec.entry,
     url(base, engine) {
       const url = new URL('/', base)
       url.search = new URLSearchParams({ scene: spec.scene, ...spec.query, lampDeadlineMs: String(LAMP_DEADLINE_MS) }).toString()
@@ -354,12 +357,7 @@ export function sceneCases() {
     },
     window: spec.motion ? 1 : undefined,
     exclude: spec.exclude ?? [],
-    media: spec.media,
-    scaled: spec.scaled,
-    transformed: spec.transformed,
     allowed: spec.allowed ?? [],
-    engines: spec.engines,
-    steps: spec.steps,
   }))
 }
 
