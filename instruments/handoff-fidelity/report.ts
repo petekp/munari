@@ -45,6 +45,9 @@ export interface ReportRow {
 const withinAllowance = ({ allowance, worst, maxDelta }: ReportHandoff): boolean =>
   allowance !== undefined && worst.pixels <= (allowance.pixels ?? Infinity) && (maxDelta ?? Infinity) <= allowance.levels
 
+/** Whether no pixel differs, or the handoff's allowance accepts every frame. */
+export const pixelsPassed = (handoff: ReportHandoff): boolean => handoff.worst.pixels === 0 || withinAllowance(handoff)
+
 /**
  * A handoff passes when no pixel differs, or when its allowance accepts every
  * frame. On a step whose highlight is excepted, the page must also have shown
@@ -54,7 +57,7 @@ const withinAllowance = ({ allowance, worst, maxDelta }: ReportHandoff): boolean
  * must run on one frame of travel into each of the page frames after it.
  */
 export const handoffPassed = (handoff: ReportHandoff): boolean =>
-  (handoff.worst.pixels === 0 || withinAllowance(handoff)) && handoff.highlightPixels !== 0 && (handoff.stop === undefined || runOnHolds(handoff.stop)) && (handoff.runOn ?? []).every(runOnHolds)
+  pixelsPassed(handoff) && handoff.highlightPixels !== 0 && (handoff.stop === undefined || runOnHolds(handoff.stop)) && (handoff.runOn ?? []).every(runOnHolds)
 
 /**
  * What a run judges. `pixels`: every handoff by handoffPassed. `recording`:
@@ -89,7 +92,7 @@ export const tallyReport = (rows: readonly ReportRow[], verdict: Verdict) => {
  * list or the fault verdict reads is added, renamed or retyped, so a report
  * written before the change is never read as this shape (regressionReport.mjs).
  */
-export const REPORT_FORMAT = 2
+export const REPORT_FORMAT = 3
 
 export interface Report {
   readonly format: typeof REPORT_FORMAT

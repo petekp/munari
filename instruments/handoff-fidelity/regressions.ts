@@ -14,18 +14,19 @@
 // run.mjs reads and writes the reports; this module only compares them and
 // merges the baseline the next run compares against.
 
-import { passesUnder, type Report, type ReportHandoff, type ReportRow, type Verdict } from './report.ts'
+import { passesUnder, pixelsPassed, type Report, type ReportHandoff, type ReportRow, type Verdict } from './report.ts'
 import { runOnHolds } from './runOn.ts'
 
 export interface Regression {
   readonly where: string
   /**
-   * Why it fails now: pixels differ, landed content did not run on one frame
-   * of travel (runOn.ts), the selection step's page showed no selection to
+   * Why it fails now: pixels differ, lifted content did not stop one frame of
+   * travel forward, landed content did not run on one frame of travel
+   * (runOn.ts), the selection step's page showed no selection to
    * except (report.ts handoffPassed), the recording failed, or the run
    * recorded the recording without this handoff.
    */
-  readonly failure: 'pixels' | 'run-on' | 'no-selection' | 'unrecorded' | 'missing'
+  readonly failure: 'pixels' | 'stop' | 'run-on' | 'no-selection' | 'unrecorded' | 'missing'
   /** The worst differing pixel count now, or null when nothing was recorded for it. */
   readonly pixels: number | null
   readonly maxDelta: number | null
@@ -45,9 +46,11 @@ function passedBefore(row: ReportRow, verdict: Verdict): Map<string, boolean> {
   return new Map((row.handoffs ?? []).map((handoff, index) => [handoffKey(row, index, handoff.label), passesUnder(verdict)(handoff)]))
 }
 
-const failureOf = (handoff: ReportHandoff): 'pixels' | 'run-on' | 'no-selection' => {
-  if (handoff.worst.pixels > 0) return 'pixels'
-  return (handoff.runOn ?? []).every(runOnHolds) ? 'no-selection' : 'run-on'
+const failureOf = (handoff: ReportHandoff): 'pixels' | 'stop' | 'run-on' | 'no-selection' => {
+  if (!pixelsPassed(handoff)) return 'pixels'
+  if (handoff.stop !== undefined && !runOnHolds(handoff.stop)) return 'stop'
+  if (!(handoff.runOn ?? []).every(runOnHolds)) return 'run-on'
+  return 'no-selection'
 }
 
 export function findRegressions(previous: Report, current: Report): RegressionList {
@@ -91,6 +94,7 @@ export function findRegressions(previous: Report, current: Report): RegressionLi
 /** One line saying how a regressed handoff fails now. */
 export function describeRegression({ where, failure, pixels, maxDelta }: Regression): string {
   if (failure === 'pixels') return `${where}: ${pixels} px differ (max channel delta ${maxDelta})`
+  if (failure === 'stop') return `${where}: the lifted content did not stop one frame of travel forward`
   if (failure === 'run-on') return `${where}: the landed content did not run on one frame of travel into each page frame after the landing`
   if (failure === 'no-selection') return `${where}: no pixel differs, but the page showed no selection before the lift, so the highlight exception had nothing to except`
   if (failure === 'missing') return `${where}: the run recorded the recording without this handoff`

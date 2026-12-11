@@ -52,6 +52,18 @@ describe('findRegressions', () => {
     expect(regression && describeRegression(regression)).toMatch(/showed no selection/)
   })
 
+  it('lists a lift that stopped before and now runs on, saying so', () => {
+    const lift = (measured: number) => report([{ name: 'a', entry: 'root', engine: 'native', steps: ['plain'], captureStorage: 'gpu', handoffs: [{ label: 'plain page-to-scene', worst: { pixels: 0, maxDelta: 0, interior: 0 }, stop: { expected: 3.42, measured, tolerance: 1.71 } }] }])
+    const [regression] = findRegressions(lift(3.4), lift(6.8)).regressions
+    expect(regression?.failure).toBe('stop')
+    expect(regression && describeRegression(regression)).toMatch(/did not stop/)
+  })
+
+  it('names the run-on, not the pixels, when an allowance accepts the pixels', () => {
+    const landing = (measured: number) => report([{ name: 'a', entry: 'root', engine: 'native', steps: ['plain'], captureStorage: 'gpu', handoffs: [{ label: 'plain scene-to-page', worst: { pixels: 4, maxDelta: 2, interior: 0 }, maxDelta: 2, allowance: { step: 'plain', levels: 2, decision: 92 }, runOn: [{ expected: 3.42, measured, tolerance: 1.71 }] }] }])
+    expect(findRegressions(landing(3.4), landing(0)).regressions[0]?.failure).toBe('run-on')
+  })
+
   it('lists a landing that ran on before and now holds its pose, saying so', () => {
     const landing = (measured: number) => report([{ name: 'a', entry: 'root', engine: 'native', steps: ['plain'], captureStorage: 'gpu', handoffs: [{ label: 'plain scene-to-page', worst: { pixels: 0, maxDelta: 0, interior: 0 }, runOn: [{ expected: 3.42, measured, tolerance: 1.71 }] }] }])
     const [regression] = findRegressions(landing(3.4), landing(0)).regressions
