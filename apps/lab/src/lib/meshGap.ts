@@ -45,10 +45,13 @@ export type MeshPlace = (x: number, y: number, vertex: number) => MeshPoint
  */
 export const MESH_TOLERANCE_PX = 1 / 8
 
-// Barycentric samples per triangle edge. The gap of a quadratic law peaks
-// at an edge midpoint, which two steps include; the centroid comes with
-// them.
-const BARYCENTRIC_STEPS = 2
+// Where each triangle is sampled, as barycentric weights: its corners, its
+// edge midpoints and its centroid. A quadratic law with no curvature along
+// one of a triangle's directions peaks at an edge midpoint. Curved along
+// all three, as a roll at a slant to the grid is, it can peak inside: for
+// x² + y² on an equilateral triangle of side s, s²/3 at the centroid
+// against s²/4 at a midpoint.
+const BARYCENTRIC_SAMPLES = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0.5, 0, 0.5], [0, 0.5, 0.5], [1 / 3, 1 / 3, 1 / 3]] as const
 
 /**
  * The largest distance, in 3D, between where `place` puts a content point
@@ -73,16 +76,13 @@ export function largestTriangleGap(
   let largest = 0
   for (let t = 0; t + 2 < triangles.length; t += 3) {
     const corner = [vertex(t), vertex(t + 1), vertex(t + 2)] as const
-    for (let i = 0; i <= BARYCENTRIC_STEPS; i++) {
-      for (let j = 0; i + j <= BARYCENTRIC_STEPS; j++) {
-        const weights = [i / BARYCENTRIC_STEPS, j / BARYCENTRIC_STEPS, 1 - (i + j) / BARYCENTRIC_STEPS] as const
-        const blend = (of: (k: 0 | 1 | 2) => number) => weights[0] * of(0) + weights[1] * of(1) + weights[2] * of(2)
-        const law = place(blend((k) => corner[k].c.x), blend((k) => corner[k].c.y), corner[0].v)
-        const dx = law.x - blend((k) => corner[k].p.x)
-        const dy = law.y - blend((k) => corner[k].p.y)
-        const dz = (law.z ?? 0) - blend((k) => corner[k].p.z ?? 0)
-        largest = Math.max(largest, Math.hypot(dx, dy, dz))
-      }
+    for (const weights of BARYCENTRIC_SAMPLES) {
+      const blend = (of: (k: 0 | 1 | 2) => number) => weights[0] * of(0) + weights[1] * of(1) + weights[2] * of(2)
+      const law = place(blend((k) => corner[k].c.x), blend((k) => corner[k].c.y), corner[0].v)
+      const dx = law.x - blend((k) => corner[k].p.x)
+      const dy = law.y - blend((k) => corner[k].p.y)
+      const dz = (law.z ?? 0) - blend((k) => corner[k].p.z ?? 0)
+      largest = Math.max(largest, Math.hypot(dx, dy, dz))
     }
   }
   return largest

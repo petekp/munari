@@ -25,6 +25,13 @@ describe('the mesh gap measure', () => {
     expect(largestMeshGap([120, 80], [3, 4], bilinear)).toBeCloseTo((40 * 20 * k) / 4, 9)
   })
 
+  it('reads the gap inside a triangle curved along all three of its edges', () => {
+    const side = 12
+    const bowl: MeshPlace = (x, y) => ({ x, y, z: x * x + y * y })
+    const corners = [0, 0, side, 0, side / 2, (side * Math.sqrt(3)) / 2]
+    expect(largestTriangleGap(corners, [0, 1, 2], bowl)).toBeCloseTo((side * side) / 3, 9)
+  })
+
   it('reads a sagitta of Δ²/8r for a chord across a roll', () => {
     const radius = 50
     const span = 10
