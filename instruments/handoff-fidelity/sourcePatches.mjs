@@ -48,7 +48,7 @@ export const sourcePatches = [
     probe: 'handoff-fidelity',
     file: 'packages/react/src/primitives/surface/surfaceHostSpace.ts',
     served: true,
-    edits: [{ marker: '  const [width, height] = untransformedBox(element)\n', replacement: '  const [width, height] = [rect.width / hostSpaceScale(space)[0], rect.height / hostSpaceScale(space)[1]]\n', when: context => context.fault === 'host-space-rect-size' }],
+    edits: [{ marker: 'const [width, height] = untransformedBox(element)', replacement: 'const [width, height] = [rect.width / hostSpaceScale(space)[0], rect.height / hostSpaceScale(space)[1]]', when: context => context.fault === 'host-space-rect-size' }],
   },
   {
     probe: 'handoff-fidelity',
