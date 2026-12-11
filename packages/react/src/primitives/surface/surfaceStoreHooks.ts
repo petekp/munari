@@ -3,7 +3,7 @@
 // Surface, and throws when it has neither.
 import { useMemo, useSyncExternalStore } from 'react'
 import { type SurfaceHandle } from './surfaceHandle'
-import { type SurfaceStatus, type SurfaceViewDestination } from './surfaceStatus'
+import { surfaceStatus, type SurfaceStatus, type SurfaceViewDestination } from './surfaceStatus'
 import { useSurfaceDriver as useSurfaceDriverBinding, useSurfaceStoreOf } from './useSurfaceDriver'
 import { useCaptureSupport } from './surfaceSupport'
 
@@ -22,7 +22,10 @@ export function useSurfaceStatus(surface?: SurfaceHandle): SurfaceStatus {
   const store = useRequiredSurfaceStore('useSurfaceStatus', surface)
   const browserSupported = useCaptureSupport()
   const snapshot = useSyncExternalStore(store.subscribe, store.getStatus, store.getStatus)
-  return useMemo(() => ({ ...snapshot, supported: browserSupported && snapshot.supported }), [snapshot, browserSupported])
+  return useMemo(
+    () => browserSupported || !snapshot.supported ? snapshot : surfaceStatus({ ...snapshot, engine: null, refusal: 'capture-unavailable', wait: null }),
+    [snapshot, browserSupported],
+  )
 }
 
 /** Is the Surface's content frozen for the scene? The `onFreezeChange` signal, as React state. */

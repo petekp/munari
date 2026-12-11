@@ -56,8 +56,8 @@ import {
 } from '@munari/core'
 import { useLatest } from '../useLatest'
 import { listenerSet } from './listenerSet'
-import { surfaceViewPresentation, type SurfaceStatus } from './surfaceStatus'
-import { CAPTURE_UNAVAILABLE_REASON } from './surfaceSupport'
+import { retain } from './retain'
+import { surfaceStatus, surfaceViewPresentation, type SurfaceRefusalCode, type SurfaceStatus } from './surfaceStatus'
 import { SurfaceHandleContext } from './surfaceContext'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
 import { createPartMotionHold, rewindLiveParts } from './surfaceMotionHold'
@@ -105,20 +105,6 @@ function runCallback(fn: (() => void) | undefined): void {
     fn()
   } catch (error) {
     queueMicrotask(() => globalThis.reportError(error))
-  }
-}
-
-/** Count one holder of `key`; the returned release drops it once, however often it is called. */
-function retain<K>(counts: Map<K, number>, key: K, onRelease?: () => void): () => void {
-  counts.set(key, (counts.get(key) ?? 0) + 1)
-  let released = false
-  return () => {
-    if (released) return
-    released = true
-    const count = counts.get(key) ?? 0
-    if (count <= 1) counts.delete(key)
-    else counts.set(key, count - 1)
-    onRelease?.()
   }
 }
 
@@ -197,7 +183,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
   let resolvedSupport: boolean | null = null
   const supported = () => (resolvedSupport ??= captureAvailable())
   let rendererAvailable = true
-  let rendererUnavailableReason: string | null = null
+  let rendererUnavailable: SurfaceRefusalCode | 'canvas-missing' | null = null
   const canvasUsable = () => rendererAvailable && supported()
   let state: SurfaceState = {
     requested: 'page',
@@ -209,7 +195,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     },
   }
   const listeners = listenerSet()
-  let authorIntent: { owner: symbol; requestedInScene: boolean; reason: string | null } | null = null
+  let authorIntent: { owner: symbol; requestedInScene: boolean; reason: SurfaceRefusalCode | null } | null = null
   let statusSnapshot: SurfaceStatus | null = null
   let statusState: SurfaceState | null = null
   const workListeners = listenerSet()
@@ -642,18 +628,18 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     authorRequestedInScene: () => authorIntent?.requestedInScene ?? requested === 'canvas',
     getStatus() {
       if (statusSnapshot && statusState === state) return statusSnapshot
-      const presentation = surfaceViewPresentation(state.presented)
-      const refusal = authorIntent?.reason ?? rendererUnavailableReason ?? null
+      const captureReady = supported()
+      const rendererRefusal = rendererUnavailable === 'canvas-missing' ? null : rendererUnavailable
       statusState = state
-      statusSnapshot = {
+      statusSnapshot = surfaceStatus({
         requestedInScene: store.authorRequestedInScene(),
-        presentation,
-        sceneReady: rendererAvailable && state.ready && supported() && !refusal,
+        presentation: surfaceViewPresentation(state.presented),
+        sceneReady: rendererAvailable && state.ready,
         isTransitioning: state.isChanging,
-        supported: supported() && !refusal,
-        reason: supported() ? refusal : CAPTURE_UNAVAILABLE_REASON,
-        engine: supported() ? captureEngine().name : null,
-      }
+        engine: captureReady ? captureEngine().name : null,
+        refusal: captureReady ? rendererRefusal ?? authorIntent?.reason ?? null : 'capture-unavailable',
+        wait: rendererUnavailable === 'canvas-missing' ? 'canvas-missing' : null,
+      })
       return statusSnapshot
     },
     subscribe: listeners.subscribe,
@@ -678,9 +664,9 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     },
     setRendererAvailable(available, unavailableReason = null) {
       const nextReason = available ? null : unavailableReason
-      if (rendererAvailable === available && rendererUnavailableReason === nextReason) return
+      if (rendererAvailable === available && rendererUnavailable === nextReason) return
       rendererAvailable = available
-      rendererUnavailableReason = nextReason
+      rendererUnavailable = nextReason
       statusSnapshot = null
       if (!available) {
         crossing = crossingAtRest()

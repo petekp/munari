@@ -9,43 +9,53 @@ renderer readiness to decide whether to start it. The root Three.js
 reports it with `onReady`. Keep the action available on the page while the
 renderer is unavailable or starting.
 
-Pass `onStatusChange` to a `/gpu` `Surface` to observe its requested and actual
-presentation. It reports an initial status and then reports status changes,
-even while the same presentation holds the content. A deliberate page request
-or an accepted scene presentation has `reason: null`. A surface with
-`exclusive={false}` reports `presentation: 'none'` until the scene draws it.
+Pass `onStatusChange` to a `/gpu` `Surface`, or read `useSurfaceStatus` on the
+root entry, to observe its requested and actual presentation. Both entries
+report the same `SurfaceStatus`. The `/gpu` callback reports an initial status
+and then each change, even while the same presentation holds the content.
+A Surface with `exclusive={false}` reports `presentation: null` until the scene
+draws it.
 
-Use `status.reason.code` in code. Import `formatSurfaceStatusReason(code)`
-from `/gpu` when you want to display the explanation. Status updates are
-available while the renderer loads or fails. Adding a previously absent
-callback reports the current status. Replacing an enabled callback reports the
-next change. `onPresentationChange` still reports each presentation change.
+A status names at most one code. `reason` is a refusal: the Surface stays on the
+page until the author or the browser changes something, and `supported` is
+then `false`. `waitingFor` is a wait: a supported Surface asked into the scene
+still shows its page and will move without any change. A refusal outranks a
+wait, and a deliberate page request or an accepted scene presentation has both
+set to `null`. Import `formatSurfaceStatusReason(code)` from either entry to
+display the explanation. Adding a previously absent `/gpu` callback reports
+the current status. Replacing an enabled callback reports the next change.
 
 ```tsx
 import { Surface, formatSurfaceStatusReason } from '@petepetrash/munari/gpu'
 
-<Surface inScene onStatusChange={({ reason }) => {
-  if (reason) console.info(formatSurfaceStatusReason(reason.code))
+<Surface inScene onStatusChange={({ reason, waitingFor }) => {
+  const code = reason ?? waitingFor
+  if (code) console.info(formatSurfaceStatusReason(code))
 }}>
   <button>Continue</button>
 </Surface>
 ```
 
-| Status code | What the Surface is doing |
+| Wait code (`waitingFor`) | What the Surface is doing |
 | --- | --- |
 | `canvas-missing` | Waiting for a mounted `SurfaceCanvas` for the canvas ID or inherited host. |
 | `preparing` | Waiting for the renderer, capture, or first accepted scene frame. |
-| `offscreen` | Outside the canvas capture area. |
-| `capture-unavailable` | Staying native because the installed capture engine cannot run here. |
-| `adapter-unavailable` | Staying native because WebGPU could not provide an adapter. |
-| `software-rendering` | Staying native because `softwareRendering="page"` skips the software adapter. |
-| `renderer-unavailable` | Staying native because the WebGPU renderer could not start or recover. |
-| `material-unavailable` | Staying native because the current material rejected preparation. |
-| `live-fallback` | Keeping live content native as requested when the capture engine cannot follow updates. |
-| `form-explicit-association` | Keeping a control with an explicit `form` attribute native. |
-| `form-owner-outside` | Keeping a control native because its form is outside the Surface. |
-| `form-unowned-radio` | Keeping a named radio group without a containing form native. |
-| `unsupported-content` | Keeping embedded documents, audio, or custom or shadow DOM native. |
+| `offscreen` | Outside the canvas capture area (`/gpu`). |
+
+| Refusal code (`reason`) | Why the Surface stays on the page |
+| --- | --- |
+| `capture-unavailable` | The installed capture engine cannot run here. |
+| `adapter-unavailable` | WebGPU could not provide an adapter (`/gpu`). |
+| `software-rendering` | `softwareRendering="page"` skips the software adapter. |
+| `renderer-unavailable` | The WebGPU renderer could not start or recover (`/gpu`). |
+| `material-unavailable` | The current material rejected preparation (`/gpu`). |
+| `live-fallback` | Live content stays native, as requested, when the capture engine cannot follow updates. |
+| `form-explicit-association` | A control has an explicit `form` attribute. |
+| `form-owner-outside` | A control's form is outside the Surface. |
+| `form-unowned-radio` | A named radio group has no containing form. |
+| `unsupported-content` | The content holds an embedded document, audio, or custom or shadow DOM. |
+| `inline-event-handler` | An element has an inline DOM handler attribute (root entry). |
+| `video-unsupported` | The root entry keeps video on the page; the `/gpu` entry can move it. |
 | `video-capture-engine` | Video handoff requires HTML-in-canvas. |
 | `video-move-unavailable` | The browser cannot move the video element without interrupting playback. |
 | `video-controls` | The video has native controls. |
@@ -55,6 +65,10 @@ import { Surface, formatSurfaceStatusReason } from '@petepetrash/munari/gpu'
 | `video-cross-origin` | The browser cannot read video pixels from that origin. |
 | `video-frame-unavailable` | The decoded frame could not be prepared for capture. |
 | `video-preparation-unavailable` | The video preparation code could not load. |
+
+The `/gpu` entry checks content only once the Surface is asked into the scene,
+so a content refusal there appears with the request. Capture, renderer and
+material refusals appear at rest on both entries.
 
 `<SurfaceCanvas>` skips software/fallback GPUs cleanly under its default
 `softwareRendering="page"`, leaving every `Surface` in retained HTML without

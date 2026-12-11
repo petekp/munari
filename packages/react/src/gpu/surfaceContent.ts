@@ -6,7 +6,7 @@ import { snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { resolveSurfaceScale } from './surfaceDom'
 import { readSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import type { SurfaceHoldState } from './surfaceResources'
-import type { SurfaceStatusCode } from './surfaceStatus'
+import type { SurfaceStatusCode } from '../primitives/surface/surfaceStatus'
 
 function videoCaptureRefusal(root: HTMLElement): SurfaceStatusCode | null {
   if (!captureEngine().native) return 'video-capture-engine'

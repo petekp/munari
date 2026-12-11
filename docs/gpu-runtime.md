@@ -17,8 +17,9 @@ and wrap the headings and material cards together.
 
 `SurfaceCanvas.onReady` reports renderer startup. Use `Surface.onPresentationChange`
 to observe a handoff. `Surface.onStatusChange` also reports why a requested
-handoff is waiting or staying on the page. Use `status.reason?.code` in app logic
-and `formatSurfaceStatusReason` for display. See the [fallback guide](native-fallback.md).
+handoff is waiting or staying on the page. Branch on `status.reason`, a refusal
+the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
+`formatSurfaceStatusReason` for display. See the [fallback guide](native-fallback.md).
 
 - `<Surface refresh="auto" | "manual" | "live" liveFallback="freeze" | "page" refreshKey={...} bleed={px} />`
   controls when captured DOM repaints (`'auto'` default repaints on input,

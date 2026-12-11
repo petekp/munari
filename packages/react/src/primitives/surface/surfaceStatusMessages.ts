@@ -1,7 +1,9 @@
-// Optional text for applications that display a Surface status reason.
+// Surface status messages — optional English for applications that display a
+// Surface status `reason` or `waitingFor`. Both entries export the same table.
 
-import { CAPTURE_UNAVAILABLE_REASON, LIVE_FALLBACK_PAGE_REASON, SOFTWARE_RENDERING_SKIPPED_REASON } from '../primitives/surface/surfaceSupport'
-import { formOwnershipMessages } from '../primitives/domSnapshot'
+import { CAPTURE_UNAVAILABLE_REASON, LIVE_FALLBACK_PAGE_REASON, SOFTWARE_RENDERING_SKIPPED_REASON } from './surfaceSupport'
+import { formOwnershipMessages } from '../domSnapshot'
+import type { SurfaceStatusCode } from './surfaceStatus'
 
 const messages = {
   'canvas-missing': 'Mount a SurfaceCanvas for this Surface.',
@@ -15,6 +17,8 @@ const messages = {
   'live-fallback': LIVE_FALLBACK_PAGE_REASON,
   ...formOwnershipMessages,
   'unsupported-content': 'Embedded documents, audio, and custom or shadow DOM stay native.',
+  'inline-event-handler': 'Elements with inline DOM handlers remain native.',
+  'video-unsupported': 'Video stays on the page with the three.js entry. The /gpu entry can move it into the scene.',
   'video-capture-engine': 'Video handoff needs the native HTML-in-canvas capture engine.',
   'video-move-unavailable': 'This browser cannot move the video element without interrupting playback.',
   'video-controls': 'Video with native controls stays on the page.',
@@ -24,9 +28,7 @@ const messages = {
   'video-cross-origin': 'Use a same-origin video or enable CORS on both the video element and its server.',
   'video-frame-unavailable': 'The decoded video frame could not be prepared for capture.',
   'video-preparation-unavailable': 'The video preparation code could not load.',
-}
-
-export type SurfaceStatusCode = keyof typeof messages
+} satisfies Record<SurfaceStatusCode, string>
 
 export function formatSurfaceStatusReason(code: SurfaceStatusCode): string {
   return messages[code]

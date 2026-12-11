@@ -2,14 +2,15 @@
 // per-module token size bounded while sharing the HTML part props and live
 // fallback gate between `Surface` and `SceneSurface`.
 
-import { createContext, use, useLayoutEffect, type CSSProperties, type ReactNode } from 'react'
+import { createContext, use, useCallback, useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { captureEngine, type SurfaceChrome, type SurfacePartId } from '@munari/core'
 import type { PageTarget } from '../pageTarget'
 import type { CustomProperties } from './surfaceBody'
 import { SurfaceRootContext } from './surfaceContext'
 import type { surfaceStoreOf, SurfaceHandle } from './surfaceHandle'
 import type { SurfaceResolution, SurfaceSize } from './surfaceSourceRuntime'
-import { LIVE_FALLBACK_PAGE_REASON, type SurfaceLiveFallback } from './surfaceSupport'
+import type { SurfaceLiveFallback } from './surfaceSupport'
+import type { SurfaceRefusalCode } from './surfaceStatus'
 
 export type SurfaceHTMLProps = {
   children: ReactNode
@@ -52,19 +53,34 @@ export const SurfaceContentContext = createContext<{
   handle: SurfaceHandle
   canEnter: boolean
   lazy: boolean
-  reportSupport(part: SurfacePartId, reason: string | null | undefined): void
+  reportSupport(part: SurfacePartId, reason: SurfaceRefusalCode | null | undefined): void
   reportNear(): void
 } | null>(null)
 
+/** The first refusal any part reports, and the reporter each part calls; `undefined` withdraws a part. */
+export function usePartRefusals(): readonly [SurfaceRefusalCode | null, (part: SurfacePartId, reason: SurfaceRefusalCode | null | undefined) => void] {
+  const [reasons, setReasons] = useState<ReadonlyMap<SurfacePartId, SurfaceRefusalCode | null>>(() => new Map())
+  const reportSupport = useCallback((part: SurfacePartId, reason: SurfaceRefusalCode | null | undefined) => {
+    setReasons(current => {
+      if (current.get(part) === reason && (reason !== undefined || !current.has(part))) return current
+      const next = new Map(current)
+      if (reason === undefined) next.delete(part)
+      else next.set(part, reason)
+      return next
+    })
+  }, [])
+  return [[...reasons.values()].find(value => value !== null) ?? null, reportSupport]
+}
+
 export function usePartSupport(
-  reportSupport: (part: SurfacePartId, reason: string | null | undefined) => void,
+  reportSupport: (part: SurfacePartId, reason: SurfaceRefusalCode | null | undefined) => void,
   partId: SurfacePartId,
   live: boolean | undefined,
   liveFallback: SurfaceLiveFallback | undefined,
-  reason: string | null,
+  reason: SurfaceRefusalCode | null,
 ): boolean {
   const liveBlocked = Boolean(live) && liveFallback === 'page' && !captureEngine().honorsSurfaceLive
-  const effectiveReason = liveBlocked ? LIVE_FALLBACK_PAGE_REASON : reason
+  const effectiveReason = liveBlocked ? 'live-fallback' : reason
   useLayoutEffect(() => {
     reportSupport(partId, effectiveReason)
     return () => reportSupport(partId, undefined)

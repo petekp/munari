@@ -25,7 +25,7 @@
 import { useSyncExternalStore } from 'react'
 import { captureAvailable } from '@munari/core'
 
-/** What `useSurfaceStatus().reason` and the development warning say when no engine can run. */
+/** The English for 'capture-unavailable', also the development warning. */
 export const CAPTURE_UNAVAILABLE_REASON =
   'No capture engine is available. Use Chrome 157 or later, where HTML-in-canvas is available by ' +
   'default, or call enableSnapdomCapture() from @petepetrash/munari/snapdom for other browsers.'
@@ -78,11 +78,11 @@ export type SurfaceLiveFallback = 'freeze' | 'page'
 /** What `SurfaceCanvas` does on a software/fallback GPU adapter. */
 export type SurfaceSoftwareRendering = 'page' | 'allow'
 
-/** What `useSurfaceStatus().reason` says when a live Surface stays on the page for a non-following engine. */
+/** The English for 'live-fallback'. */
 export const LIVE_FALLBACK_PAGE_REASON =
   'This capture engine does not follow live updates; keeping live content on the page.'
 
-/** What `useSurfaceStatus().reason` and `<Loading>` say when a software GPU skips canvas rendering. */
+/** The English for 'software-rendering', also what `<Loading>` says for a canvas that skips a software GPU. */
 export const SOFTWARE_RENDERING_SKIPPED_REASON =
   'Software GPU rendering skipped; keeping content on the page.'
 

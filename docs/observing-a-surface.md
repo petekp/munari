@@ -27,7 +27,7 @@ throws in the component that renders the `Surface`. That component creates the
 handle and passes it down:
 
 ```tsx
-import { Surface, useSurfaceHandle, useSurfaceStatus, useSurfaceTextureOf } from '@petepetrash/munari'
+import { Surface, formatSurfaceStatusReason, useSurfaceHandle, useSurfaceStatus, useSurfaceTextureOf } from '@petepetrash/munari'
 
 function Card({ inScene }: { inScene: boolean }) {
   const surface = useSurfaceHandle('card')
@@ -36,7 +36,7 @@ function Card({ inScene }: { inScene: boolean }) {
   return (
     <>
       <Surface surface={surface} inScene={inScene}><CardContent /></Surface>
-      <p>{status.supported ? `${status.presentation}, texture ${texture ? 'ready' : 'pending'}` : status.reason}</p>
+      <p>{status.supported ? `${status.presentation}, texture ${texture ? 'ready' : 'pending'}` : formatSurfaceStatusReason(status.reason)}</p>
     </>
   )
 }

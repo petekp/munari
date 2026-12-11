@@ -17,7 +17,8 @@
 // decides when to borrow the live node.
 
 import { matchMotion, seedActiveFromPage, seedHoverFromPage } from '@munari/core'
-import { copyFieldState, copyPseudoTwins, formOwnershipMessages, unsupportedFormOwnership } from '../domSnapshot'
+import { copyFieldState, copyPseudoTwins, unsupportedFormOwnership } from '../domSnapshot'
+import type { SurfaceRefusalCode } from './surfaceStatus'
 import { moveRetained, type ScrollOffsets } from '../retainedMove'
 
 export interface PageSnapshot {
@@ -26,7 +27,7 @@ export interface PageSnapshot {
   readonly scrolls: ScrollOffsets
 }
 
-export function unsupportedSnapshot(root: HTMLElement): string | null {
+export function unsupportedSnapshot(root: HTMLElement): SurfaceRefusalCode | null {
   for (const element of [root, ...root.querySelectorAll('*')]) {
     if (
       ['iframe', 'video', 'audio', 'object', 'embed'].includes(element.localName) ||
@@ -34,13 +35,13 @@ export function unsupportedSnapshot(root: HTMLElement): string | null {
       element.hasAttribute('is') ||
       element.shadowRoot
     ) {
-      return `The single-instance handoff has not validated <${element.localName}>; keep this content native.`
+      return element.localName === 'video' ? 'video-unsupported' : 'unsupported-content'
     }
     if (element.getAttributeNames().some((name) => name.startsWith('on') && name in Object.getPrototypeOf(element))) {
-      return 'Elements with inline DOM handlers remain native.'
+      return 'inline-event-handler'
     }
     const formRefusal = unsupportedFormOwnership(root, element)
-    if (formRefusal) return formOwnershipMessages[formRefusal]
+    if (formRefusal) return formRefusal
   }
   return null
 }
@@ -56,7 +57,7 @@ export function unsupportedSnapshot(root: HTMLElement): string | null {
  */
 export function snapshotPageContent(
   root: HTMLElement,
-  unsupported: string | null = unsupportedSnapshot(root),
+  unsupported: SurfaceRefusalCode | null = unsupportedSnapshot(root),
 ): PageSnapshot {
   if (unsupported) return { node: document.createElement('div'), key: '', scrolls: [] }
   // SAFETY: cloning an HTMLElement preserves its element type.
@@ -96,7 +97,7 @@ export function snapshotPageContent(
  * in the scene landed taller than its slot and moved the line below it
  * (2026-12-05, handoff-fidelity fixture/root resize, 3,160 px at DPR 1).
  */
-export function placeholderCopy(liveRoot: HTMLElement, unsupported?: string | null): HTMLElement {
+export function placeholderCopy(liveRoot: HTMLElement, unsupported?: SurfaceRefusalCode | null): HTMLElement {
   const { node: copy } = snapshotPageContent(liveRoot, unsupported)
   copy.inert = true
   copy.setAttribute('aria-hidden', 'true')

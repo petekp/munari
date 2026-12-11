@@ -9,14 +9,20 @@ export {
   type GpuViewport,
   type SurfaceFrameContext,
   type SurfacePose,
-  type SurfacePresentation,
   type SurfaceProps,
   type SurfaceRefreshMode,
   type SurfaceTexture,
 } from './gpu/Surface'
 export { SurfaceReveal, type SurfaceRevealProps } from './gpu/SurfaceReveal'
-export type { SurfaceStatus, SurfaceStatusCode, SurfaceStatusReason } from './gpu/surfaceStatus'
-export { formatSurfaceStatusReason } from './gpu/surfaceStatusMessages'
+export type {
+  SurfaceRefusalCode,
+  SurfaceStatus,
+  SurfaceStatusCode,
+  SurfaceWaitCode,
+  SurfaceViewDestination as SurfaceDestination,
+  SurfaceViewPresentation as SurfacePresentation,
+} from './primitives/surface/surfaceStatus'
+export { formatSurfaceStatusReason } from './primitives/surface/surfaceStatusMessages'
 export { createPageTarget, usePageTarget, type PageTarget } from './primitives/pageTarget'
 export type { SurfaceShadowOptions } from './gpu/surfaceShadow'
 export type { SurfaceSegmentAxis } from './gpu/surfacePlane'

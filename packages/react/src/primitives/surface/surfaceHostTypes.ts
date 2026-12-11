@@ -3,6 +3,7 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import type { Camera, Object3D, RenderTarget } from 'three'
+import type { SurfaceRefusalCode } from './surfaceStatus'
 
 /** A Canvas host's public name. One unnamed host needs no id. */
 export type SurfaceCanvasId = string
@@ -41,8 +42,8 @@ export interface SurfaceHost {
   subscribeRuntime(listener: () => void): () => void
   mounted(): boolean
   available(): boolean
-  unavailableReason(): string | null
-  setUnavailableReason(reason: string | null): void
+  unavailableReason(): SurfaceRefusalCode | null
+  setUnavailableReason(reason: SurfaceRefusalCode | null): void
   setRendererLost(lost: boolean): void
   notifyLifecycle(): void
   registerSource(entry: SurfaceSourceEntry): () => void

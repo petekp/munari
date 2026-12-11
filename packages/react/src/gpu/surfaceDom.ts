@@ -28,7 +28,7 @@ import type { SurfaceLiveFallback } from '../primitives/surface/surfaceSupport'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
 import type { SurfaceSegmentAxis } from './surfacePlane'
 import type { SurfaceShadowOptions } from './surfaceShadow'
-import type { SurfaceStatus, SurfaceStatusCode } from './surfaceStatus'
+import type { SurfaceStatus, SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
 import {
   mat4FromPositionEulerScale,
   mat4Invert,
@@ -118,8 +118,6 @@ export interface SurfaceFrameContext<TUniforms = never> {
   setUniforms(values: TUniforms): void
   setCustomUniforms(data: Float32Array<ArrayBuffer>): void
 }
-
-export type SurfacePresentation = 'page' | 'scene' | 'none'
 
 /** A Surface's capture texture, for a material that is not the Surface's own to sample. */
 export interface SurfaceTexture {
@@ -214,7 +212,7 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
    * Defaults to `true`.
    */
   readonly drawInScene?: boolean
-  readonly onPresentationChange?: (presentation: SurfacePresentation) => void
+  readonly onPresentationChange?: (presentation: SurfaceViewDestination) => void
   readonly onStatusChange?: (status: SurfaceStatus) => void
   readonly children?: ReactNode
 }

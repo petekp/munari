@@ -24,6 +24,7 @@
 
 import type { Camera, Object3D, RenderTarget } from 'three'
 import { createCanvasHostRegistry, type CanvasHostMount } from './canvasHostRegistry'
+import type { SurfaceRefusalCode } from './surfaceStatus'
 import type {
   RasterListener,
   SurfaceCanvasId,
@@ -66,7 +67,7 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
   let tickSnapshot: readonly ((dtMs: number) => void)[] = []
   let claims = 0
   let rendererLost = false
-  let unavailableReason: string | null = null
+  let unavailableReason: SurfaceRefusalCode | null = null
   // Presenters that wrote color into a render target this frame. A
   // post-processed scene draws every Surface this way, so without a tail
   // nothing ever proves and the crossing hangs in 'lifting' forever.

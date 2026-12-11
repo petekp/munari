@@ -9,11 +9,8 @@ import {
   crossingDraws,
   crossingFrame,
   crossingProgress,
-  presentationRoute,
-  readinessProve,
   readinessSettled,
   measureSurfaceChrome,
-  surfaceEpochCurrent,
   type CrossingState,
   type DomTextureSource,
   type LandingRect,
@@ -32,7 +29,8 @@ import {
 import { applyPixelSnap, snapSurfacePose } from './surfacePixelSnap'
 import { usesUnlitSurfaceShader } from './manifest'
 import { landingCover, landingPageBox } from './surfaceLanding'
-import { materialFailed } from './surfaceStatus'
+import { crossingStatusChanged, materialFailed } from './surfaceStatus'
+import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { awaitsCapture, dropPadHold, landPadHold } from './surfacePadHold'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
@@ -328,43 +326,12 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | nu
   return crossing
 }
 
-function showsCurrentCapture<T>(surface: SurfaceRuntime<T>, acquiredEpoch: number, tex: GpuSurfaceTexture): boolean {
-  return tex.uploaded() && surfaceEpochCurrent(surface.identity, acquiredEpoch)
-}
-
 function recordPassEvidence<T>(tick: SurfaceTick<T>, tex: GpuSurfaceTexture, receipt: GpuPassReceipt): void {
   const { surface } = tick
   if (!showsCurrentCapture(surface, tick.acquiredEpoch, tex)) return
   const drawOrder = tick.frame.surfaceDrawOrder
   if (receipt.colorWritten && receipt.triangles > 0) drawOrder.set(surface.id, receipt.depth)
   recordPresentation(surface, receipt)
-}
-
-/**
- * Records a draw that sampled the capture of a Surface drawn nowhere in the
- * scene. That draw is the Surface's presenter, so it proves the lift and
- * releases the page exactly as the Surface's own draw would.
- */
-export function recordSampledDraw<T>(surface: SurfaceRuntime<T>, acquiredEpoch: number, tex: GpuSurfaceTexture, receipt: GpuPassReceipt): void {
-  if (!showsCurrentCapture(surface, acquiredEpoch, tex)) return
-  if (receipt.colorWritten && receipt.triangles > 0 && crossingDraws(surface.crossing.phase).gl) {
-    surface.gpu.shownReadAt = tex.uploadedReadAt()
-  }
-  recordPresentation(surface, receipt)
-}
-
-function recordPresentation<T>(surface: SurfaceRuntime<T>, receipt: GpuPassReceipt): void {
-  const route = presentationRoute(
-    { defaultFramebuffer: true, colorWrite: receipt.colorWritten, depthWrite: receipt.depth?.depthWrite ?? false, stencilWrite: false, drawable: receipt.triangles > 0 },
-    true,
-  )
-  if (route === 'empty') return
-  const readiness = surface.readiness
-  surface.readiness = readinessProve(readiness, surface.id, readiness.lifetime)
-  if (route === 'now' && surface.crossing.phase === 'gl' && surface.pageHeld) {
-    surface.pageHeld = false
-    surface.syncDomHold()
-  }
 }
 
 function materialForCapture<T>(
@@ -431,8 +398,10 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
   const nextCrossing = stepCrossingAtFrameStart(tick, presentation?.material ?? null, tex)
   const crossed = nextCrossing !== surface.crossing
   if (crossed) {
-    const prevPhase = surface.crossing.phase
+    const prev = surface.crossing
+    const prevPhase = prev.phase
     surface.crossing = nextCrossing
+    if (crossingStatusChanged(prev, nextCrossing)) surface.publishStatus()
     if (nextCrossing.phase === 'page' && prevPhase === 'landing') {
       surface.pageHeld = true
       surface.syncDomHold()

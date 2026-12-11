@@ -1,28 +1,25 @@
-// Surface status — the current presentation and the decision keeping a request on the page.
+// Surface status reporter — /gpu's observation of one Surface, built into the
+// status both entries share (`primitives/surface/surfaceStatus.ts`).
+//
+// The law: a refusal is reported whenever it is known, at rest too, in this
+// order: capture, renderer, content, residency, material. A wait is named only
+// while the Surface is asked into the scene and still shows its page.
 
 import { useCallback, useRef } from 'react'
-import { captureAvailable } from '@munari/core'
+import { captureAvailable, captureEngine, type CrossingState } from '@munari/core'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
-import type { SurfacePresentation } from './surfaceDom'
+import {
+  isSurfaceWaitCode, sameSurfaceStatus, surfaceStatus,
+  type SurfaceStatus, type SurfaceStatusCode, type SurfaceViewPresentation,
+} from '../primitives/surface/surfaceStatus'
 import { rendererFallback, type GpuRendererStatus } from './host'
-import type { SurfaceStatusCode } from './surfaceStatusMessages'
 import type { SurfaceMaterialSlot } from './surfaceMaterialSlot'
-
-export type { SurfaceStatusCode } from './surfaceStatusMessages'
-
-export interface SurfaceStatusReason {
-  readonly code: SurfaceStatusCode
-}
-
-export interface SurfaceStatus {
-  readonly requestedInScene: boolean
-  readonly presentation: SurfacePresentation | 'none'
-  readonly reason: SurfaceStatusReason | null
-}
 
 export interface SurfaceStatusObservation {
   readonly requested: boolean
-  readonly presentation: SurfaceStatus['presentation']
+  readonly presentation: SurfaceViewPresentation
+  readonly sceneReady: boolean
+  readonly isTransitioning: boolean
   readonly refusal: SurfaceStatusCode | null
   readonly residency: SurfaceStatusCode
   readonly renderer: GpuRendererStatus
@@ -39,6 +36,25 @@ export function materialFailed(slot: SurfaceMaterialSlot | null | undefined, fin
   return (finishUnavailable || slot?.rejected === true) && !slot?.material.isReady()
 }
 
+interface CrossingFacts {
+  readonly inScene: boolean
+  readonly pageHeld: boolean
+  readonly crossing: { readonly ramp: number }
+}
+
+/** Is the Surface still moving toward where it was asked to be? The /gpu reading of root's `isChanging`. */
+export function crossingUnsettled({ inScene, pageHeld, crossing }: CrossingFacts, exclusive: boolean): boolean {
+  const holdSettled = !exclusive || pageHeld !== inScene
+  return inScene ? crossing.ramp < 1 || !holdSettled : crossing.ramp > 0 || !holdSettled
+}
+
+const rampSettled = (ramp: number) => ramp === 0 || ramp === 1
+
+/** Can this crossing step change `isTransitioning`? Only a phase change or a ramp reaching or leaving an end can. */
+export function crossingStatusChanged(prev: CrossingState, next: CrossingState): boolean {
+  return next.phase !== prev.phase || rampSettled(next.ramp) !== rampSettled(prev.ramp)
+}
+
 type StatusCallback = (status: SurfaceStatus) => void
 
 interface StatusSubscription {
@@ -48,26 +64,28 @@ interface StatusSubscription {
   scheduled?: boolean
 }
 
-function surfaceStatusReason({ requested, presentation, renderer, refusal, residency, materialFailed }: SurfaceStatusObservation): SurfaceStatusCode | undefined {
-  if (!requested || presentation === 'scene') return
-  if (!captureAvailable()) return 'capture-unavailable'
-  const failure = rendererFallback(renderer)
-  if (failure) return failure
-  if (refusal && refusal !== 'preparing') return refusal
-  if (residency !== 'preparing' && residency !== 'canvas-missing') return residency
-  if (renderer === 'canvas-missing') return renderer
-  return materialFailed ? 'material-unavailable' : 'preparing'
+export function resolveGpuSurfaceStatus(observed: SurfaceStatusObservation): SurfaceStatus {
+  const { requested, presentation, renderer, refusal, residency } = observed
+  const captureReady = captureAvailable()
+  const contentRefusal = refusal && !isSurfaceWaitCode(refusal) ? refusal : null
+  const residencyRefusal = isSurfaceWaitCode(residency) ? null : residency
+  return surfaceStatus({
+    requestedInScene: requested,
+    presentation,
+    sceneReady: renderer === 'ready' && observed.sceneReady,
+    isTransitioning: renderer === 'ready' && observed.isTransitioning,
+    engine: captureReady ? captureEngine().name : null,
+    refusal: !captureReady
+      ? 'capture-unavailable'
+      : rendererFallback(renderer) ?? contentRefusal ?? residencyRefusal ?? (observed.materialFailed ? 'material-unavailable' : null),
+    wait: residency === 'offscreen' ? 'offscreen' : renderer === 'canvas-missing' ? 'canvas-missing' : null,
+  })
 }
 
 function publishStatus(subscription: StatusSubscription): void {
-  const observation = subscription.read()
-  const { requested, presentation } = observation
-  const reasonCode = surfaceStatusReason(observation)
+  const status = resolveGpuSurfaceStatus(subscription.read())
   const previous = subscription.previous
-  const unchanged = previous?.requestedInScene === requested && previous.presentation === presentation && previous.reason?.code === reasonCode
-  if (unchanged) return
-  const reason = reasonCode ? Object.freeze({ code: reasonCode }) : null
-  const status = Object.freeze({ requestedInScene: requested, presentation, reason })
+  if (previous && sameSurfaceStatus(previous, status)) return
   subscription.previous = status
   subscription.notify(status)
 }

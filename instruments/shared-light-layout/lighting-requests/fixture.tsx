@@ -36,7 +36,7 @@ createRoot(root).render(
           state.scene = p === 'scene'
         }}
         onStatusChange={(s) => {
-          state.reason = s.reason?.code ?? ''
+          state.reason = s.reason ?? s.waitingFor ?? ''
         }}
       >
         {button}

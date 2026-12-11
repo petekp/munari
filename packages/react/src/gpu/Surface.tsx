@@ -12,9 +12,9 @@ import { observeElementSize } from '../primitives/surface/untransformedBox'
 import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
-import { materialFailed, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
+import { crossingUnsettled, materialFailed, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
 import { hostInternals, useSurfaceGpuHost } from './host'
-import { captureAvailable, setParkedHittable } from '@munari/core'
+import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/core'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
   observeSurfaceMutations, resolveBleed, resolveRenderOrder, resolveSurfaceScale,
@@ -26,7 +26,7 @@ import { useSurfaceTextureHandle } from './surfaceTextureHandle'
 import { createSurfaceRuntime, type SurfaceRenderInputs, type SurfaceRenderProps } from './surfaceRuntime'
 import type { SurfaceSegmentAxis } from './surfacePlane'
 
-export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfacePresentation, SurfaceProps, SurfaceRefreshMode, SurfaceTexture } from './surfaceDom'
+export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfaceProps, SurfaceRefreshMode, SurfaceTexture } from './surfaceDom'
 
 let surfaceSeq = 0
 
@@ -87,7 +87,9 @@ export function Surface<TUniforms = Record<string, never>>({
   const readStatus = useCallback((): SurfaceStatusObservation => {
     return {
       requested: inScene,
-      presentation: exclusive || surface.presented === 'scene' ? surface.presented : 'none',
+      presentation: exclusive || surface.presented === 'scene' ? surface.presented : null,
+      sceneReady: readinessSettled(surface.readiness),
+      isTransitioning: crossingUnsettled(surface, exclusive),
       refusal: surface.refusal,
       residency: residencyReason,
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',

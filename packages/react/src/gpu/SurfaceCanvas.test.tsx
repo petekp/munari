@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCaptureEngine } from '@munari/core'
 import { Surface } from './Surface'
-import type { SurfaceStatus } from './surfaceStatus'
+import type { SurfaceStatus } from '../primitives/surface/surfaceStatus'
 import { SurfaceCanvas } from './SurfaceCanvas'
 import { getOrCreateGpuHost, hostInternals } from './host'
 
@@ -121,7 +121,7 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
       expect(canvases.length).toBe(1)
       expect(canvases[0]?.style.display).toBe('none')
       expect(statuses.at(-1)).toMatchObject({
-        requestedInScene: true, presentation: 'page', reason: { code: 'software-rendering' },
+        requestedInScene: true, presentation: 'page', reason: 'software-rendering',
       })
     })
 

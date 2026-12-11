@@ -99,7 +99,7 @@ function StatusEdgesFixture() {
       <Surface canvasId={id} size={[192, 44]} materialFactory={throws || changed ? undefined : rejectedMaterial}
         onStatusChange={status => {
           observations.bad.push(status)
-          if (throws && !threw.current && status.reason?.code === 'form-explicit-association') {
+          if (throws && !threw.current && status.reason === 'form-explicit-association') {
             threw.current = true
             throw new Error('Held-input status callback failure')
           }

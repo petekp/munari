@@ -241,7 +241,8 @@ root entry only. On `/gpu`, wrap each section in `<SurfaceReveal>` inside its ca
 ### If "Show in scene" stays disabled
 
 The example keeps the card on the page when `useCaptureSupport()` is false.
-The root entry's `useSurfaceStatus().reason` explains why. Either option enables capture.
+The root entry's `useSurfaceStatus().reason` is then `'capture-unavailable'`, and
+`formatSurfaceStatusReason` turns it into a sentence. Either option enables capture.
 
 - Use Chrome 157 or later, where HTML-in-canvas is available by default.
 - Call [`enableSnapdomCapture()`](https://github.com/petekp/munari/blob/v0.7.1/docs/capture-engines.md), which also covers other

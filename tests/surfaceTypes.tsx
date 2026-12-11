@@ -5,7 +5,7 @@ import {
   useSurfaceStatus, useSurfaceRefresh, useSurfaceDriver, useSurfaceMotion, useFreezeSurface, useSurfaceProgress, useCaptureSupport, supportsCapture,
   useElementCapture, CaptureContent, useCaptureHandle, usePageTarget, useSurfaceBeforeRender,
   type SurfaceHandle, type SurfacePresentation, type SurfaceDestination, type SurfaceProps,
-  type SurfaceStatus, type SurfaceQuality, type SurfaceQualityLevel, type SurfaceQualitySettings, type CaptureContentProps, type SurfaceFinish, type SurfaceLighting, createSurfaceLight, type SurfaceChromeState,
+  type SurfaceStatus, type SurfaceStatusCode, type SurfaceQuality, type SurfaceQualityLevel, type SurfaceQualitySettings, type CaptureContentProps, type SurfaceFinish, type SurfaceLighting, createSurfaceLight, type SurfaceChromeState,
   type FocusSceneProps, type FocusGroupProps, type Viewport, type Dir, type SurfacePartId, type PointerRouteRequest,
 } from '@petepetrash/munari'
 import { FrameSurface, type FrameSource, type PresentationRequirement } from '@petepetrash/munari/advanced'
@@ -23,11 +23,20 @@ import {
   type DynamicTextureSlot,
   type SurfaceLiveFallback,
   type SurfaceStatus as GpuSurfaceStatus,
+  type SurfacePresentation as GpuSurfacePresentation,
+  type SurfaceStatusCode as GpuSurfaceStatusCode,
   type SurfaceSoftwareRendering,
 } from '@petepetrash/munari/gpu'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 declare const frame: FrameSource
+type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
+const bothEntriesShareStatus: [Same<SurfaceStatus, GpuSurfaceStatus>, Same<SurfacePresentation, GpuSurfacePresentation>, Same<SurfaceStatusCode, GpuSurfaceStatusCode>] = [true, true, true]
+void bothEntriesShareStatus
+declare const anyStatus: SurfaceStatus
+if (!anyStatus.supported) void formatSurfaceStatusReason(anyStatus.reason)
+// @ts-expect-error A supported status names no refusal.
+if (anyStatus.supported) void formatSurfaceStatusReason(anyStatus.reason)
 declare const presentation: PresentationRequirement
 declare const handle: SurfaceHandle
 declare const detached: HTMLElement
@@ -237,7 +246,7 @@ const softwareRendering: SurfaceSoftwareRendering = 'allow'
 ;<Surface inScene refresh="live" liveFallback="page"><div /></Surface>
 ;<GpuSurfaceCanvas softwareRendering={softwareRendering}>
   <GpuSurface refresh="live" liveFallback={liveFallback} onStatusChange={({ reason }: GpuSurfaceStatus) => {
-    if (reason) void formatSurfaceStatusReason(reason.code)
+    if (reason) void formatSurfaceStatusReason(reason)
   }}><div /></GpuSurface>
 </GpuSurfaceCanvas>
 // @ts-expect-error SceneSurface has no page presentation for liveFallback.

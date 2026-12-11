@@ -137,7 +137,7 @@ export function RefractionApp() {
   const [presentation, setPresentation] = useState<'page' | 'scene' | 'none'>('page')
   const [sceneRefused, setSceneRefused] = useState(false)
   const onStatusChange = useCallback((status: SurfaceStatus) => {
-    setSceneRefused(status.reason !== null && status.reason.code !== 'preparing')
+    setSceneRefused(!status.supported)
   }, [])
   // The crossing starts from the page's pixels: its clock waits until the
   // scene presents, or until the scene is refused.

@@ -43,6 +43,7 @@ import { resolveSurfaceHost, type SurfaceCanvasId, type SurfaceHost } from './su
 import { useSurfaceHostContext } from './surfaceHostContext'
 import { watchSurfaceValidation } from './surfaceValidation'
 import { warnCaptureUnavailableOnce } from './surfaceSupport'
+import type { SurfaceRefusalCode } from './surfaceStatus'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import type { SurfaceSize, SurfaceSourceRuntime } from './surfaceSourceRuntime'
 
@@ -56,7 +57,7 @@ import type { SurfaceSize, SurfaceSourceRuntime } from './surfaceSourceRuntime'
 interface SurfaceControlledProps extends SurfaceControls {
   /** Matches a SurfaceCanvas id; omit it for the unnamed default host. */
   canvasId?: SurfaceCanvasId
-  authorIntent?: { requestedInScene: boolean; reason: string | null }
+  authorIntent?: { requestedInScene: boolean; reason: SurfaceRefusalCode | null }
   children?: React.ReactNode
 }
 
@@ -128,7 +129,7 @@ export function SurfaceRoot({
 
   useLayoutEffect(() => {
     if (!canControl()) return
-    const sync = () => store.setRendererAvailable(host?.available() ?? false, host?.unavailableReason() ?? null)
+    const sync = () => store.setRendererAvailable(host?.available() ?? false, host?.mounted() ? host.unavailableReason() : 'canvas-missing')
     const release = host?.subscribeRuntime(sync)
     sync()
     return release

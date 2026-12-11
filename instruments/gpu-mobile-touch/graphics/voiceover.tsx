@@ -115,7 +115,7 @@ function FormTask() {
     event('presentation')
     if (!wantScene) return
     const ready = fallback
-      ? status.presentation === 'page' && status.reason?.code === 'adapter-unavailable'
+      ? status.presentation === 'page' && status.reason === 'adapter-unavailable'
       : status.presentation === 'scene'
     if (ready) {
       setPhase('Ready. Find the checkbox called “Play previews”.')

@@ -367,7 +367,7 @@ export function SurfaceCanvas({
   const replacement = useRef<{ readonly createdAt: number } | null>(null)
 
   useEffect(() => {
-    host.setUnavailableReason(softwareSkipped ? SOFTWARE_RENDERING_SKIPPED_REASON : null)
+    host.setUnavailableReason(softwareSkipped ? 'software-rendering' : null)
     return () => host.setUnavailableReason(null)
   }, [host, softwareSkipped])
 

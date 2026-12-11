@@ -1,28 +1,106 @@
-// Surface observations distinguish author intent, preparation, and accepted presentation.
-import type { SurfacePresentation } from './surfaceHandle'
+// Surface status — the one observation both bindings report: what the author
+// asked for, what the reader sees, and why a Surface asked into the scene is
+// not showing there.
+//
+// The law: `supported` is false exactly when `reason` names a refusal, a
+// state the author has to change before the Surface can reach the scene.
+// `waitingFor` names a wait only while a supported Surface asked into the
+// scene still shows its page; it reaches the scene with no change from the
+// author. A refusal outranks any wait.
+//
+// The fault: the root and /gpu entries exported different types under the
+// name `SurfaceStatus`. Root reported `reason` as an English sentence and
+// /gpu as `{ code }`. /gpu mixed waits such as 'preparing' into `reason`,
+// so each caller filtered them back out, and it reported `presentation:
+// 'none'` where root reported `null` (review G4, 2026-12-11).
+//
+// Ownership: each binding gathers its own observation and builds the status
+// with `surfaceStatus`. `surfaceStatusMessages.ts` holds the optional English.
 
+/** What the reader sees: the page copy, the scene, or neither (a scene-only Surface not drawn). */
 export type SurfaceViewPresentation = 'page' | 'scene' | null
 export type SurfaceViewDestination = 'page' | 'scene'
 
-export interface SurfaceStatus {
+/** A state the author has to change before the Surface can reach the scene. */
+export type SurfaceRefusalCode =
+  | 'capture-unavailable'
+  | 'adapter-unavailable'
+  | 'renderer-unavailable'
+  | 'software-rendering'
+  | 'material-unavailable'
+  | 'live-fallback'
+  | 'form-explicit-association'
+  | 'form-owner-outside'
+  | 'form-unowned-radio'
+  | 'unsupported-content'
+  | 'inline-event-handler'
+  | 'video-unsupported'
+  | 'video-capture-engine'
+  | 'video-move-unavailable'
+  | 'video-controls'
+  | 'video-captions'
+  | 'video-encrypted'
+  | 'video-source-unavailable'
+  | 'video-cross-origin'
+  | 'video-frame-unavailable'
+  | 'video-preparation-unavailable'
+
+/** Why a supported Surface asked into the scene still shows its page. */
+export type SurfaceWaitCode = 'canvas-missing' | 'offscreen' | 'preparing'
+export type SurfaceStatusCode = SurfaceRefusalCode | SurfaceWaitCode
+
+interface SurfaceStatusFacts {
   readonly requestedInScene: boolean
   readonly presentation: SurfaceViewPresentation
   readonly sceneReady: boolean
   readonly isTransitioning: boolean
-  readonly supported: boolean
-  readonly reason: string | null
   /**
    * The capture engine in use: `'html-in-canvas'` unless the app installed
    * another one, and `null` when the installed engine cannot run here
-   * (`supported` is then false and `reason` says what to enable). Here so a
-   * demo can badge which machinery is running and documentation can attach
-   * limits to a name: the engines are not supersets of each other, and a
-   * consumer comparing them has no other way to tell which answered.
+   * (`reason` is then `'capture-unavailable'`). Here so a demo can badge
+   * which machinery is running and documentation can attach limits to a
+   * name: the engines are not supersets of each other, and a consumer
+   * comparing them has no other way to tell which answered.
    */
   readonly engine: string | null
 }
 
-export function surfaceViewPresentation(value: SurfacePresentation): SurfaceViewPresentation {
+export type SurfaceStatus = SurfaceStatusFacts & (
+  | { readonly supported: true; readonly reason: null; readonly waitingFor: SurfaceWaitCode | null }
+  | { readonly supported: false; readonly reason: SurfaceRefusalCode; readonly waitingFor: null }
+)
+
+export interface SurfaceStatusObservation extends SurfaceStatusFacts {
+  readonly refusal: SurfaceRefusalCode | null
+  /** The wait to name when the Surface is asked into the scene and not there; 'preparing' when null. */
+  readonly wait: SurfaceWaitCode | null
+}
+
+const waitCodes: ReadonlySet<SurfaceStatusCode> = new Set<SurfaceWaitCode>(['canvas-missing', 'offscreen', 'preparing'])
+
+export function isSurfaceWaitCode(code: SurfaceStatusCode): code is SurfaceWaitCode {
+  return waitCodes.has(code)
+}
+
+export function surfaceStatus(observed: SurfaceStatusObservation): SurfaceStatus {
+  const { requestedInScene, presentation, isTransitioning, engine, refusal } = observed
+  if (refusal) {
+    return Object.freeze({ requestedInScene, presentation, sceneReady: false, isTransitioning, engine, supported: false, reason: refusal, waitingFor: null })
+  }
+  const waiting = requestedInScene && presentation !== 'scene'
+  return Object.freeze({
+    requestedInScene, presentation, sceneReady: observed.sceneReady, isTransitioning, engine,
+    supported: true, reason: null, waitingFor: waiting ? observed.wait ?? 'preparing' : null,
+  })
+}
+
+export function sameSurfaceStatus(a: SurfaceStatus, b: SurfaceStatus): boolean {
+  return a.requestedInScene === b.requestedInScene && a.presentation === b.presentation &&
+    a.sceneReady === b.sceneReady && a.isTransitioning === b.isTransitioning && a.engine === b.engine &&
+    a.reason === b.reason && a.waitingFor === b.waitingFor
+}
+
+export function surfaceViewPresentation(value: 'canvas' | 'page' | 'none'): SurfaceViewPresentation {
   if (value === 'canvas') return 'scene'
   return value === 'none' ? null : value
 }

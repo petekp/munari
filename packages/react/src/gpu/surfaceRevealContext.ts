@@ -4,7 +4,7 @@ import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 import type { GpuHost } from './host'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import type { FrameDrawItems } from './webgpuDraws'
-import type { SurfaceStatus } from './surfaceStatus'
+import type { SurfaceStatus } from '../primitives/surface/surfaceStatus'
 
 export interface RevealSection {
   admit(items: readonly GpuDrawItem[], prepare: (item: GpuDrawItem) => boolean, withheld: Set<GpuDrawItem>): boolean

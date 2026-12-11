@@ -61,9 +61,9 @@ it('distinguishes ordinary on-prefixed attributes from inline event handlers',as
   await render('<div onboarding="started" one="1">Native content</div>')
   expect(surfaceStoreOf(handle).getStatus().reason).toBeNull()
   await render('<button onclick="void 0">Inline handler</button>')
-  expect(surfaceStoreOf(handle).getStatus().reason).toContain('inline DOM handlers')
+  expect(surfaceStoreOf(handle).getStatus().reason).toBe('inline-event-handler')
   await render('<svg><rect onload="void 0" width="10" height="10"/></svg>')
-  expect(surfaceStoreOf(handle).getStatus().reason).toContain('inline DOM handlers')
+  expect(surfaceStoreOf(handle).getStatus().reason).toBe('inline-event-handler')
   await render('<div one="1">Native again</div>')
   expect(surfaceStoreOf(handle).getStatus().reason).toBeNull()
  }finally{

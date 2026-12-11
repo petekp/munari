@@ -25,14 +25,14 @@ import { hostInternals, type GpuHost, type HostInternal, type PageHold, type Reg
 import { mat4Identity, type Mat4 } from './math'
 import {
   dockSourceHost, resolveSurfaceScale,
-  type SurfacePose, type SurfacePresentation, type SurfaceProps,
+  type SurfacePose, type SurfaceProps,
 } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { RevealMember } from './surfaceRevealContext'
 import type { LandingWait } from './surfaceLanding'
 import type { GpuPassReceipt } from './webgpu'
 import { createSurfaceGpuState, createSurfaceHoldState, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
-import type { SurfaceStatusCode } from './surfaceStatus'
+import type { SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
 
 type DefaultedProps<T> = Required<Pick<SurfaceProps<T>,
   'exclusive' | 'resolution' | 'pointerEvents' | 'pointerRoute' | 'placement' | 'segments' | 'pixelSnap' | 'drawInScene' | 'renderOrder'>>
@@ -78,7 +78,7 @@ export interface SurfaceRuntime<T> {
   readiness: SurfaceReadiness
   /** The capture read a lift waits for before its content counts as current. */
   askRead: number
-  presented: SurfacePresentation
+  presented: SurfaceViewDestination
   refusal: SurfaceStatusCode | null
   /** Whether the last presentation request asked for the scene. */
   inScene: boolean
@@ -309,7 +309,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const { captureRoot, host, props } = surface.inputs
       const engine = surface.engine
       if (!captureRoot || !engine) return
-      const nextPres: SurfacePresentation = surface.pageHeld ? 'page' : 'scene'
+      const nextPres: SurfaceViewDestination = surface.pageHeld ? 'page' : 'scene'
       engine.syncSurfaceDomHold({
         host,
         phase: surface.crossing.phase,

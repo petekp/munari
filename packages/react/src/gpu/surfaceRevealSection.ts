@@ -131,7 +131,7 @@ export function createRevealSection(open: () => void, host: GpuHost | null, repl
         }
       },
       status(s) {
-        const preparing = s.reason?.code === 'preparing' || s.reason?.code === 'canvas-missing'
+        const preparing = s.waitingFor === 'preparing' || s.waitingFor === 'canvas-missing'
         state.required = s.requestedInScene && s.presentation !== 'scene' && preparing
         wake()
       },

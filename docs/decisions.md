@@ -12,6 +12,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Capture and paint | [decisions/capture.md](decisions/capture.md) |
 | Density and the pixel grid | [decisions/density.md](decisions/density.md) |
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
+| Surface status | [decisions/status.md](decisions/status.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
 | Motion while a canvas holds the content | [decisions/motion.md](decisions/motion.md) |
@@ -128,6 +129,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="97"></a>[#97](decisions/chrome.md#97) | A capture pads for the root's outer chrome only where a presenter draws the pad |
 | <a id="98"></a>[#98](decisions/fidelity-tolerances.md#98) | gate:handoff-fidelity accepts up to four levels on a selected line's first and last device column |
 | <a id="99"></a>[#99](decisions/renderer.md#99) | A material reads a capture through its texture node's transform |
+| <a id="100"></a>[#100](decisions/status.md#100) | Both entries report one SurfaceStatus |
 | <a id="100"></a>[#100](decisions/fidelity-tolerances.md#100) | gate:handoff-fidelity accepts one shade on a scaled image a case names |
 | <a id="101"></a>[#101](decisions/fidelity-tolerances.md#101) | gate:handoff-fidelity accepts the clock's rounding on content a linear translation moves |
 | <a id="102"></a>[#102](decisions/gpu.md#102) | A `/gpu` Surface stacks by `renderOrder` |

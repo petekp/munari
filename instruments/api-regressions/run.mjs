@@ -134,7 +134,7 @@ async function check(page,kind,engine){
     await page.evaluate(()=>window.__apiRegression.setAttribute('one'));await frameWait(page)
     await expectReason()
     await page.evaluate(()=>window.__apiRegression.setAttribute('onclick'))
-    if(enhanced)await page.waitForFunction(()=>window.__apiRegression.status?.reason?.includes('inline DOM handlers'))
+    if(enhanced)await page.waitForFunction(()=>window.__apiRegression.status?.reason === 'inline-event-handler')
     else{await frameWait(page);await expectReason()}
     await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='page')
     result={ordinaryAttributesAccepted:true,inlineHandlerRejected:enhanced,reason:(await read(page)).status.reason}

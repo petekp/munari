@@ -8,7 +8,6 @@ import { createRasterizedSource, htmlInCanvasEngine, setCaptureEngine, type Capt
 import { snapdomCaptureEngine } from '../../snapdom'
 import { Surface, SceneSurface } from '../Surface'
 import { SurfaceRoot } from './SurfaceRoot'
-import { LIVE_FALLBACK_PAGE_REASON } from './surfaceSupport'
 import { createSurfaceStore, type SurfaceStore } from './surfaceHandle'
 import { SurfaceRootContext } from './surfaceContext'
 import { SurfaceHostContext } from './surfaceHostContext'
@@ -313,7 +312,7 @@ it('keeps a live part on the page with a reason when liveFallback="page" and hon
       ),
     )
     expect(store.getStatus().supported).toBe(false)
-    expect(store.getStatus().reason).toBe(LIVE_FALLBACK_PAGE_REASON)
+    expect(store.getStatus().reason).toBe('live-fallback')
     expect(store.getStatus().presentation).toBe('page')
     expect(sourceBuilt).toEqual([])
   } finally {

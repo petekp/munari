@@ -38,24 +38,25 @@ async function checkSurfaceStatus(page) {
   const current = () => page.evaluate(() => window.observedSurfaceStatus)
   await page.waitForFunction(() => window.observedSurfaceStatus.form.length > 0 && window.observedSurfaceStatus.sourceOnly.length > 0)
   const initial = await current()
-  assert.deepEqual(initial.form, [{ requestedInScene: false, presentation: 'page', reason: null }])
-  assert.deepEqual(initial.sourceOnly, [{ requestedInScene: false, presentation: 'none', reason: null }])
+  const facts = ({ requestedInScene, presentation, supported, reason, waitingFor }) => ({ requestedInScene, presentation, supported, reason, waitingFor })
+  assert.deepEqual(initial.form.map(facts), [{ requestedInScene: false, presentation: 'page', supported: true, reason: null, waitingFor: null }])
+  assert.deepEqual(initial.sourceOnly.map(facts), [{ requestedInScene: false, presentation: null, supported: true, reason: null, waitingFor: null }])
   await request(page, true)
   await page.waitForFunction(() => {
     const status = window.observedSurfaceStatus
-    return status.form.at(-1)?.reason?.code === 'form-explicit-association' && status.video.at(-1)?.reason?.code === 'video-controls' &&
-      status.missing.at(-1)?.reason?.code === 'canvas-missing' && status.offscreen.at(-1)?.reason?.code === 'offscreen'
+    return status.form.at(-1)?.reason === 'form-explicit-association' && status.video.at(-1)?.reason === 'video-controls' &&
+      status.missing.at(-1)?.waitingFor === 'canvas-missing' && status.offscreen.at(-1)?.waitingFor === 'offscreen'
   })
   const refused = await current()
   for (const name of ['form', 'video', 'missing', 'offscreen']) {
     assert.equal(refused[name].at(-1).presentation, 'page')
-    const code = refused[name].at(-1).reason.code
+    const code = (refused[name].at(-1).reason ?? refused[name].at(-1).waitingFor)
     assert.ok(await page.evaluate(code => window.surfaceStatusProof.format(code).length > 0, code))
   }
   assert.deepEqual(refused.legacy, [])
   assert.ok(await page.evaluate(() => {
     const { form, video } = window.observedSurfaceStatus
-    return [...form, ...video].every(status => Object.isFrozen(status) && Object.isFrozen(status.reason))
+    return [...form, ...video].every(status => Object.isFrozen(status))
   }))
   const sources = await page.evaluate(() => {
     const proof = window.surfaceStatusProof
@@ -71,10 +72,10 @@ async function checkSurfaceStatus(page) {
     input.type = 'radio'
     input.name = 'status-choice'
   })
-  await page.waitForFunction(() => window.observedSurfaceStatus.form.at(-1)?.reason?.code === 'form-unowned-radio')
+  await page.waitForFunction(() => window.observedSurfaceStatus.form.at(-1)?.reason === 'form-unowned-radio')
   assert.equal((await current()).form.at(-1).presentation, 'page')
   await page.$eval('#target', input => { input.type = 'text' })
-  await page.waitForFunction(() => window.observedSurfaceStatus.form.at(-1)?.reason?.code === 'preparing')
+  await page.waitForFunction(() => window.observedSurfaceStatus.form.at(-1)?.waitingFor === 'preparing')
   const preparing = await current()
   assert.equal(preparing.form.at(-1).presentation, 'page')
   assert.deepEqual(preparing.legacy, [])
@@ -89,7 +90,7 @@ async function checkSurfaceStatus(page) {
   await page.$eval('#target', input => input.setAttribute('form', 'form-owner'))
   await page.waitForFunction(() => {
     window.surfaceStatusProof.step()
-    return window.observedSurfaceStatus.form.at(-1)?.reason?.code === 'form-explicit-association'
+    return window.observedSurfaceStatus.form.at(-1)?.reason === 'form-explicit-association'
   })
   const native = await current()
   assert.equal(native.form.at(-1).presentation, 'page')
@@ -100,22 +101,22 @@ async function checkSurfaceStatus(page) {
 async function checkStatusEdges(page, scenario) {
   const throws = scenario === 'surface-status-throw'
   if (throws) {
-    await page.waitForFunction(() => window.observedStatusEdges.bad.at(-1)?.reason?.code === 'canvas-missing')
+    await page.waitForFunction(() => window.observedStatusEdges.bad.at(-1)?.waitingFor === 'canvas-missing')
     await request(page, true)
   }
   const refusal = throws ? 'form-explicit-association' : 'material-unavailable'
-  await page.waitForFunction(code => window.observedStatusEdges.bad.at(-1)?.reason?.code === code, {}, refusal)
+  await page.waitForFunction(code => window.observedStatusEdges.bad.at(-1)?.reason === code, {}, refusal)
   await page.waitForFunction(() => {
     window.surfaceStatusProof.step()
     return window.observedStatusEdges.good.at(-1)?.presentation === 'scene'
   })
   const before = await page.evaluate(() => window.observedStatusEdges.bad.at(-1))
   assert.equal(before.presentation, 'page')
-  assert.equal(before.reason.code, refusal)
+  assert.equal(before.reason, refusal)
   if (throws) return
 
   await request(page, true)
-  await page.waitForFunction(() => window.observedStatusEdges.bad.at(-1)?.reason?.code === 'preparing')
+  await page.waitForFunction(() => window.observedStatusEdges.bad.at(-1)?.waitingFor === 'preparing')
   await page.waitForFunction(() => {
     window.surfaceStatusProof.step()
     return window.observedStatusEdges.bad.at(-1)?.presentation === 'scene'
@@ -146,7 +147,7 @@ async function checkStartupStatus(page, held) {
   assert.deepEqual(unobserved, { first: [], replacement: [], inherited: [preparing] },
     'a Surface that inherits its mounting canvas must report preparation without a missing-canvas status')
   await request(page, true)
-  await page.waitForFunction(() => window.observedStartup.first.at(-1)?.reason?.code === 'preparing')
+  await page.waitForFunction(() => window.observedStartup.first.at(-1)?.waitingFor === 'preparing')
   const initial = await raw()
   assert.deepEqual(initial.first, [preparing])
   await page.focus('#target')
@@ -157,8 +158,8 @@ async function checkStartupStatus(page, held) {
   assert.deepEqual(await raw(), initial, 'replacing the callback must not replay an unchanged status')
 
   await rendererRequest.abort('failed')
-  await page.waitForFunction(() => window.observedStartup.replacement.at(-1)?.reason?.code === 'renderer-unavailable' &&
-    window.observedStartup.inherited.at(-1)?.reason?.code === 'renderer-unavailable')
+  await page.waitForFunction(() => window.observedStartup.replacement.at(-1)?.reason === 'renderer-unavailable' &&
+    window.observedStartup.inherited.at(-1)?.reason === 'renderer-unavailable')
   const refused = await raw()
   const unavailable = { requestedInScene: true, presentation: 'page', reason: { code: 'renderer-unavailable' } }
   assert.deepEqual(refused.first, initial.first)
@@ -174,7 +175,7 @@ async function checkSuspendedStatus(page, held) {
     new Promise((_, reject) => setTimeout(() => reject(new Error('The renderer chunk was never requested')), 8_000).unref()),
   ]) : null
   if (!rendererRequest) await page.waitForFunction(() => window.surfaceStatusProof.sources() === 1)
-  await page.waitForFunction(() => window.observedSuspendedStatus.committed.at(-1)?.reason?.code === 'preparing')
+  await page.waitForFunction(() => window.observedSuspendedStatus.committed.at(-1)?.waitingFor === 'preparing')
   await page.focus('#target')
   await page.keyboard.type('Committed input')
   await page.evaluate(() => window.surfaceStatusProof.request(true))
@@ -234,7 +235,7 @@ try {
       const fallback = fallbacks.get(scenario)
       if (fallback) {
         await request(page, true)
-        await page.waitForFunction(code => window.observedFallback.at(-1)?.reason?.code === code, {}, fallback)
+        await page.waitForFunction(code => window.observedFallback.at(-1)?.reason === code, {}, fallback)
         const actual = await page.evaluate(() => ({
           sources: window.surfaceStatusProof.sources(),
           status: window.observedFallback.at(-1),

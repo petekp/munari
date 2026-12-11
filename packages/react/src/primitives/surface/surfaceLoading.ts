@@ -14,6 +14,8 @@ import { useLayoutEffect, useMemo } from 'react'
 import { useLoadingMember, type LoadingMember } from '../loading'
 import { useLatest } from '../useLatest'
 import type { SurfaceStore } from './surfaceHandle'
+import type { SurfaceRefusalCode } from './surfaceStatus'
+import { formatSurfaceStatusReason } from './surfaceStatusMessages'
 
 // A lazy Surface starts preparing this far outside the viewport: the margin
 // CSS Containment suggests for `content-visibility: auto` (docs/loading/
@@ -26,7 +28,7 @@ export interface SurfaceLoadingFacts {
   readonly deferred: boolean
   readonly browserSupported: boolean
   /** Why a part refused capture, or null. */
-  readonly reason: string | null
+  readonly reason: SurfaceRefusalCode | null
 }
 
 export function useSurfaceLoading(store: SurfaceStore, facts: SurfaceLoadingFacts): void {
@@ -39,7 +41,7 @@ export function useSurfaceLoading(store: SurfaceStore, facts: SurfaceLoadingFact
       if (waitsForView) return { status: 'deferred' }
       if (!requested) return { status: 'shown', presentation: 'page', reason: null }
       const status = store.getStatus()
-      if (!supported || refused || !status.supported) return { status: 'shown', presentation: 'page', reason: { cause: 'support', message: refused ?? status.reason ?? 'capture unavailable' } }
+      if (!supported || refused || !status.supported) return { status: 'shown', presentation: 'page', reason: { cause: 'support', message: formatSurfaceStatusReason(refused ?? status.reason ?? 'capture-unavailable') } }
       if (status.presentation === 'scene') return { status: 'shown', presentation: 'scene', engine: status.engine }
       return { status: 'waiting', waitingFor: 'presentation' }
     },
@@ -56,7 +58,7 @@ export function useSceneSurfaceLoading(store: SurfaceStore): void {
     label: store.name ?? null,
     read: () => {
       const status = store.getStatus()
-      if (!status.supported) return { status: 'unavailable', reason: { cause: 'support', message: status.reason ?? 'capture unavailable' } }
+      if (!status.supported) return { status: 'unavailable', reason: { cause: 'support', message: formatSurfaceStatusReason(status.reason) } }
       if (status.presentation === 'scene') return { status: 'shown', presentation: 'scene', engine: status.engine }
       return { status: 'waiting', waitingFor: 'presentation' }
     },

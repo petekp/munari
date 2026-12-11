@@ -4,7 +4,7 @@
 import type { DomTextureSource } from '@munari/core'
 import { cloneVisualSnapshot } from '../primitives/domSnapshot'
 import { observeSurfaceMutations } from './surfaceDom'
-import type { SurfaceStatusCode } from './surfaceStatus'
+import type { SurfaceStatusCode } from '../primitives/surface/surfaceStatus'
 
 export interface SurfaceVideoSource {
   readonly video: HTMLVideoElement

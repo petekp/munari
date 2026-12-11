@@ -1,7 +1,7 @@
 // Surface — one retained HTML instance handed between page and scene.
 // Renderer holds and before-render reads own synchronization; React supplies intent.
 import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { createNativePointerRig, matchMotion, nativeRideStyle, clampScale, zIndexAbove, type NativePointerRig, type SurfacePartId } from '@munari/core'
+import { createNativePointerRig, matchMotion, nativeRideStyle, clampScale, zIndexAbove, type NativePointerRig } from '@munari/core'
 import { SurfaceRoot as SurfaceController } from './surface/SurfaceRoot'
 import { SurfaceMesh } from './surface/SurfaceMeshDeclaration'
 import { SurfacePart } from './surface/SurfacePart'
@@ -26,6 +26,7 @@ import { useCaptureSupport } from './surface/surfaceSupport'
 import {
   SurfaceContentContext,
   useDeclarePagePresentation,
+  usePartRefusals,
   usePartSupport,
   useSurfaceHtmlContext,
   type SceneSurfaceHTMLProps,
@@ -43,22 +44,13 @@ import { moveRetained } from './retainedMove'
 import { applyCopyScrolls } from './elementCapture'
 import { placeholderCopy, prepareLiveCapture, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
 import { readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
+import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 
 function SurfaceRoot({ inScene, surface, canvasId, name, finish, loading = 'eager', children, ...controls }: SurfaceRootProps) {
   const own = useSurfaceHandle(name)
   const handle = surface ?? own
   const browserSupported = useCaptureSupport()
-  const [reasons, setReasons] = useState<ReadonlyMap<SurfacePartId, string | null>>(() => new Map())
-  const reportSupport = useCallback((part: SurfacePartId, reason: string | null | undefined) => {
-    setReasons(current => {
-      if (current.get(part) === reason && (reason !== undefined || !current.has(part))) return current
-      const next = new Map(current)
-      if (reason === undefined) next.delete(part)
-      else next.set(part, reason)
-      return next
-    })
-  }, [])
-  const reason = [...reasons.values()].find(value => value !== null) ?? null
+  const [reason, reportSupport] = usePartRefusals()
   const lazy = loading === 'lazy'
   // Latched: a lazy Surface that has started preparing keeps what it built.
   const [near, setNear] = useState(false)
@@ -81,7 +73,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const handle = root.handle
   const store = surfaceStoreOf(handle)
   useDeclarePagePresentation(controllerActive, store)
-  const [reason, setReason] = useState<string | null>(null)
+  const [reason, setReason] = useState<SurfaceRefusalCode | null>(null)
   const blocked = usePartSupport(root.reportSupport, partId, live, liveFallback, reason)
   const [captureRoot,setCaptureRoot] = useState<HTMLElement|null>(null)
   const [liveRoot,setLiveRoot] = useState<HTMLElement|null>(null)

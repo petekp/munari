@@ -2,7 +2,7 @@
 // so state/control contracts stay compact and independently inspectable.
 
 import type { SurfacePartId, SurfacePresenterKey } from '@munari/core'
-import type { SurfaceStatus } from './surfaceStatus'
+import type { SurfaceRefusalCode, SurfaceStatus } from './surfaceStatus'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
 
 /** Internal renderer-policy states. Public Surface status maps them to page, scene, or null. */
@@ -181,7 +181,8 @@ export interface SurfaceStore {
   subscribeWork(listener: () => void): () => void
   refresh(): void
   subscribeRefresh(listener: () => void): () => void
-  setRendererAvailable(available: boolean, unavailableReason?: string | null): void
+  /** Why the renderer is unavailable: a refusal, 'canvas-missing' while no canvas is mounted, or null while it starts. */
+  setRendererAvailable(available: boolean, unavailable?: SurfaceRefusalCode | 'canvas-missing' | null): void
   canPrepareCanvas(): boolean
   /** The evidence a development warning names, or null when nothing the author controls is missing. */
   preparationWait(): string | null
@@ -201,7 +202,7 @@ export interface SurfaceStore {
   subscribeParts(listener: () => void): () => void
   getState(): SurfaceState
   /** Author intent is separate from a capability-filtered protocol request. */
-  setAuthorIntent(owner: symbol, requestedInScene: boolean, reason: string | null): void
+  setAuthorIntent(owner: symbol, requestedInScene: boolean, reason: SurfaceRefusalCode | null): void
   clearAuthorIntent(owner: symbol): void
   authorRequestedInScene(): boolean
   getStatus(): SurfaceStatus
