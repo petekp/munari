@@ -2,7 +2,8 @@
 // inside the page. installScorer measures each card's page box and the stage
 // below the header. For each card and the stage, it counts the pixels in each
 // recorded image that differ from the image before it, from the before and
-// settled references and from the empty background. logFrameTimes records the
+// settled references, from the page-look reference when one is set, and from
+// the empty background. logFrameTimes records the
 // time of every page frame the screencast clock numbers. Both are serialized into the page, so neither may
 // reference anything outside its own body.
 
@@ -79,6 +80,7 @@ export function installScorer(cards, levels) {
         changed,
         fromSettled: count(pixels, references.settled, width, scale),
         fromBefore: count(pixels, references.before, width, scale),
+        fromPage: references.page ? count(pixels, references.page, width, scale) : null,
         offBackground: count(pixels, references.background, width, scale),
       }
     },

@@ -1,36 +1,49 @@
 import { describe, expect, it } from 'vitest'
 import { judgeBounce, judgeCardEntry, judgeTogether, type CardTrace } from './entryLooks.ts'
 
-const trace = (looks: string): CardTrace => {
-  const before = { changed: 0, fromSettled: 900, fromBefore: 0, offBackground: 300 }
+const trace = (looks: string, { withPage = false } = {}): CardTrace => {
+  const before = { changed: 0, fromSettled: 900, fromBefore: 0, offBackground: 300, fromPage: 700 }
   const kinds = new Map([
     ['b', before],
-    ['e', { changed: 0, fromSettled: 900, fromBefore: 300, offBackground: 0 }],
-    ['p', { changed: 0, fromSettled: 400, fromBefore: 700, offBackground: 600 }],
-    ['s', { changed: 0, fromSettled: 0, fromBefore: 900, offBackground: 900 }],
+    ['e', { changed: 0, fromSettled: 900, fromBefore: 300, offBackground: 0, fromPage: 600 }],
+    ['p', { changed: 0, fromSettled: 400, fromBefore: 700, offBackground: 600, fromPage: 0 }],
+    ['s', { changed: 0, fromSettled: 0, fromBefore: 900, offBackground: 900, fromPage: 400 }],
   ])
   const frames = [...looks].map(k => {
     const kind = kinds.get(k)
     if (!kind) throw new Error(`unknown look ${k}`)
     return kind
   })
-  return {
+  const counts = {
     name: 'card',
     changed: frames.map((f, i) => (i > 0 && frames[i - 1] !== f ? 500 : 0)),
     fromSettled: frames.map(f => f.fromSettled),
     fromBefore: frames.map(f => f.fromBefore),
     offBackground: frames.map(f => f.offBackground),
   }
+  return withPage ? { ...counts, fromPage: frames.map(f => f.fromPage) } : counts
 }
 
 describe('judgeCardEntry', () => {
   it('passes the page look then the settled look on the page entry', () => {
-    const entry = judgeCardEntry(trace('bbppss'), 1, 'page')
-    expect(entry).toMatchObject({ looks: 2, firstChange: 2, settledAt: 4, sequence: ['other', 'settled'], fault: null })
+    const entry = judgeCardEntry(trace('bbppss', { withPage: true }), 1, 'page')
+    expect(entry).toMatchObject({ looks: 2, firstChange: 2, settledAt: 4, sequence: ['page', 'settled'], fault: null })
   })
 
   it('fails a third look between the page and the settled scene on the page entry', () => {
-    expect(judgeCardEntry({ ...trace('bbppss'), changed: [0, 0, 500, 300, 500, 0] }, 1, 'page').fault).toMatch(/3 looks/)
+    expect(judgeCardEntry({ ...trace('bbppss', { withPage: true }), changed: [0, 0, 500, 300, 500, 0] }, 1, 'page').fault).toMatch(/3 looks/)
+  })
+
+  it('fails a first look other than the page look on the page entry', () => {
+    expect(judgeCardEntry(trace('bbeess', { withPage: true }), 1, 'page').fault).toMatch(/first look after the press, image 2, is 600 px off/)
+  })
+
+  it('fails a card that never changes after the press on the page entry', () => {
+    expect(judgeCardEntry(trace('ssssss', { withPage: true }), 1, 'page').fault).toMatch(/never changes/)
+  })
+
+  it('needs the page look to judge the page entry', () => {
+    expect(() => judgeCardEntry(trace('bbppss'), 1, 'page')).toThrow(/page look/)
   })
 
   it('passes an empty frame before the settled look on the together entry', () => {
@@ -54,7 +67,7 @@ describe('judgeCardEntry', () => {
   })
 
   it('fails a card that never reaches its settled image', () => {
-    expect(judgeCardEntry(trace('bbpp'), 1, 'page').fault).toMatch(/never equals/)
+    expect(judgeCardEntry(trace('bbpp', { withPage: true }), 1, 'page').fault).toMatch(/never equals/)
   })
 
   it('ignores looks recorded before the press', () => {
