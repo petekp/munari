@@ -58,6 +58,8 @@ const CARDS = ['Lacquer Crimson', 'Velvet Midnight', 'Glass Frosted', 'Foil Mani
 // Longer than a cold switch took to settle on this Mac (7 page frames, 2026-12-09).
 const AFTER_FRAMES = 60
 const ATTEMPTS = 3
+// bounce-hides must fail on this React error, not on whatever else reaches the console.
+const DUPLICATE_KEY = 'Encountered two children with the same key'
 const WAIT_MS = 30_000
 // A changed pixel moves a channel by more than this; the scene's settled frames repeat exactly.
 const LEVELS = 2
@@ -236,7 +238,7 @@ try {
               console.log(`${label}: ${problems.length ? `FAIL ${problems.join('; ')}` : 'returned to the flight tab'}${result.attempts > 1 ? `, attempt ${result.attempts}` : ''}`)
               if (problems.length || process.env.FRAMES === 'all') writeFrames(label, result.recording)
               for (const p of problems) failures.push(`${label} ${p}`)
-              if (fault && faults[fault].visits.includes(visit)) caught.push({ pixels: Boolean(result.bounce), console: visitErrors.length > 0 })
+              if (fault && faults[fault].visits.includes(visit)) caught.push({ pixels: Boolean(result.bounce), console: visitErrors.some((e) => e.includes(DUPLICATE_KEY)) })
               continue
             }
             const bad = result.entries.filter((e) => e.fault)
@@ -248,7 +250,7 @@ try {
             if (result.together) console.log(`  FAIL ${result.together}`)
             if (problems.length || process.env.FRAMES === 'all') writeFrames(label, result.recording)
             for (const p of problems) failures.push(`${label} ${p}`)
-            if (fault && faults[fault].visits.includes(visit)) caught.push({ pixels: Boolean(bad.length || result.together), console: visitErrors.length > 0 })
+            if (fault && faults[fault].visits.includes(visit)) caught.push({ pixels: Boolean(bad.length || result.together), console: visitErrors.some((e) => e.includes(DUPLICATE_KEY)) })
           }
           if (errors.length) failures.push(`${entry} ${engine} dpr${dpr}: page errors: ${errors.join('; ')}`)
         } finally {
