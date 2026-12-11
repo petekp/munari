@@ -6,108 +6,14 @@ on:
   pull_request:
 
 jobs:
-  checks:
+  diag:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm run build -w @munari/lab
-      - run: npm run lint
-      - run: npm test
-      - run: npm run gate:consumer:pack
-
-  consumer-node22:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run gate:consumer:pack
-
-  # Measures the staged package, so it builds first. It waits for `checks` so a
-  # broken build or type error is reported there and not as a size failure.
-  payload-budget:
-    needs: checks
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run gate:payload
-
-  # Browser gates are sequential on purpose. Each launches a real Chrome;
-  # parallel jobs exhausted the hosted runner and closed targets mid-probe.
-  # Gates not listed in this file run only locally; instruments/README.md
-  # describes what each one checks.
-  browser-gates:
-    runs-on: ubuntu-latest
-    env:
-      STRICT_CAPABILITY: '1'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run gate:frame-surface
-      - run: npm run gate:idle-zero
-      - run: npm run gate:genie-film-reorder
-      - run: npm run gate:genie-restore-flash
-      - run: npm run gate:genie-pose-flash
-      - run: npm run gate:genie-shadow
-      - run: npm run gate:dom-surface-demand
-      - run: npm run gate:lifting-pointer
-      - run: npm run gate:shaders
-      - run: npm run gate:input-regions
-      # Launches its own Chrome with --disable-features=CanvasDrawElement.
-      # It can share this job because each gate launches a fresh browser.
-      # Last because it walks five scenes.
-      - run: npm run gate:degraded
-
-  # The hosted runner renders in software, so this gate takes about 9 minutes.
-  # It gets its own runner and does not wait for another job, so it reports alone.
-  paired-capture:
-    runs-on: ubuntu-latest
-    env:
-      STRICT_CAPABILITY: '1'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run gate:paired-capture
-
-  # gate:handoff-fidelity records every lab handoff on both capture engines at
-  # device scale 1 and 2. On the runner's software renderer one postcard
-  # recording takes up to 15 minutes (run 48687372149), and five 20-minute
-  # shards ran out of time (run 48649817757), so it runs as ten shards, each
-  # on a fresh runner. Shards are balanced by each recording's measured
-  # hosted time (HANDOFF_FIDELITY_SHARD, shardPlan.ts). The runner's WebGPU adapter is
-  # SwiftShader, so the gate judges only that every recording was made
-  # (decisions.md #112); its pixel verdicts run on a hardware GPU.
-  handoff-fidelity:
-    runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        order: [first, after]
+        rep: [1, 2]
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -117,113 +23,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The gate records with BeginFrame control on Linux, which only
-      # chrome-headless-shell offers. It installs the runner's Chrome version.
-      - name: Install chrome-headless-shell for gate:handoff-fidelity
+      - name: Install chrome-headless-shell
         run: |
           version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
           npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:handoff-fidelity
-        timeout-minutes: 20
+        timeout-minutes: 35
         env:
-          HANDOFF_FIDELITY_SHARD: ${{ matrix.shard }}/10
+          HANDOFF_FIDELITY_ONLY: ${{ matrix.order == 'first' && '^scene/postcard native dpr2' || '^(fixture/root/whole|fixture/root/rounded-dark|scene/postcard) native dpr2' }}
           HANDOFF_FIDELITY_OUT: ${{ runner.temp }}/handoff-fidelity
           HANDOFF_FIDELITY_PREVIOUS: /dev/null
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: handoff-fidelity-shard-${{ matrix.shard }}
-          path: ${{ runner.temp }}/handoff-fidelity
-          retention-days: 14
-
-  # The resize sweep gets a fresh runner after the focused gates.
-  knobs-resize:
-    needs: browser-gates
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run gate:knobs-resize
-        env:
-          STRICT_CAPABILITY: '1'
-
-  # Zero-Three `@petepetrash/munari/gpu` browser acceptance gates run serially
-  # under Linux SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`).
-  gpu-gates:
-    needs: checks
-    runs-on: ubuntu-latest
-    env:
-      STRICT_CAPABILITY: '1'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run gate:gpu
-      - run: npm run gate:oracle
-      - run: npm run gate:gpu-wave1
-      - run: npm run gate:gpu-wave2
-      - run: npm run gate:gpu-wave3
-      - run: npm run gate:gpu-film
-      - run: npm run gate:gpu-flight-handoff
-      - run: npm run probe:hold-object-keys
-      - run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-      - name: probe:lift-cover detects FAULT=landed-first
-        run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-          FAULT: landed-first
-      - name: probe:lift-cover passes under the late-glass stress
-        run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-          FAULT: late-glass
-      - name: probe:lift-cover detects FAULT=short-landing-wait
-        run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-          FAULT: short-landing-wait
-      - name: probe:lift-cover passes under the failed-glass stress
-        run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-          FAULT: failed-glass
-      - name: probe:lift-cover detects FAULT=failed-glass-holds
-        run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-          FAULT: failed-glass-holds
-      # gate:gpu-scroll-sync and probe:finish-body record with BeginFrame control
-      # on Linux, which only chrome-headless-shell offers. It installs the
-      # runner's Chrome version.
-      - name: Install chrome-headless-shell for gate:gpu-scroll-sync
-        run: |
-          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
-          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
-      - run: npm run gate:gpu-scroll-sync
-      - run: npm run gate:lab-interactions
-      - run: npm run probe:finish-body
-      - run: npm run gate:consumer

@@ -26,23 +26,7 @@
 // module imports in 7 of 36 hosted-runner loads, 0 of 12 without it
 // (paired-capture, 2026-12-05).
 //
-// Environment:
-//   STRICT_CAPABILITY=1          html-in-canvas must be available
-//   HANDOFF_FIDELITY_ONLY=<re>   run only the cases whose name matches
-//   HANDOFF_FIDELITY_SHARD=<k>/<n> run the kth of n shares of the recordings,
-//                                balanced by hosted time, so n runs cover each once
-//   HANDOFF_FIDELITY_FAULT=<f>   serve a deliberate fault (sourcePatches.mjs);
-//                                passes only if every handoff the fault names fails
-//                                here and passed in the clean report
-//   HANDOFF_FIDELITY_CLEAN=<file> the report.json (or its directory) of a run
-//                                without the fault; required with HANDOFF_FIDELITY_FAULT
-//   HANDOFF_FIDELITY_CPU_THROTTLE=<rate> slow the page's main thread (macOS only)
-//   HANDOFF_FIDELITY_OUT=<dir>   where the report and the failing frames go
-//   HANDOFF_FIDELITY_PREVIOUS=<file> the report.json (or its directory) to list
-//                                regressions against, or an empty file for none;
-//                                by default this checkout's baseline,
-//                                which each run without a fault updates
-//                                (regressions.ts)
+// Environment: see README.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -87,6 +71,8 @@ const ENGINES = ['native', 'snapdom']
 const DENSITIES = [1, 2]
 
 const strict = process.env.STRICT_CAPABILITY === '1'
+const T0 = Date.now()
+const mark = (what) => console.log(`[diag] ${((Date.now() - T0) / 1000).toFixed(1)} s ${what}`)
 const fault = process.env.HANDOFF_FIDELITY_FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
 const cleanPath = process.env.HANDOFF_FIDELITY_CLEAN || null
@@ -132,16 +118,20 @@ async function openCase(browser, recorder, kase, engine, base) {
   const { page } = opened
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
+  page.on('console', (m) => { if (m.type() !== 'log' || /munari|worker|shadow/i.test(m.text())) mark(`console.${m.type()}: ${m.text().slice(0, 160)}`) })
+  mark(`open ${kase.name} ${engine}`)
   page.setDefaultTimeout(WAIT_MS)
   await page.evaluateOnNewDocument(watchCaptureStorage)
   if (kase.media) await page.emulateMediaFeatures(kase.media)
   try {
     await page.goto(kase.url(base, engine), { waitUntil: 'load' })
+    mark('loaded')
     if (engine === 'native' && strict) {
       const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
       assert.equal(capable, true, 'STRICT_CAPABILITY=1 requires html-in-canvas (CanvasDrawElement)')
     }
     await kase.ready(page, WAIT_MS)
+    mark('ready')
   } catch (error) {
     await closeReadingAdapter(opened)
     throw new Error(`${error instanceof Error ? error.message : String(error)}${errors.length ? `; page errors: ${errors.join(' | ')}` : ''}`)
@@ -191,17 +181,22 @@ async function recordCase(browser, recorder, kase, engine, base) {
         for (const step of kase.steps) {
           await step.prepare?.(page)
           await settleFrames(page, SETTLE_FRAMES)
+          mark(`settled before ${step.name}`)
           const moves = (step.startsInScene ? [step.toPage, step.toScene] : [step.toScene, step.toPage]).filter(Boolean)
           for (const move of moves) {
             await marker.evaluate((scope) => scope.press())
             await act(step.name, async () => {
+              mark('move')
               await move(page, WAIT_MS)
+              mark('moved')
               await settleFrames(page, SETTLE_FRAMES)
+              mark('settled after move')
             })
           }
         }
       }
       return await opened.record(drive, WINDOW + 4, async (capture) => {
+        mark(`recorded ${capture.frames.length} frames`)
         const changes = await page.evaluate(() => window.__handoffHoldMarker.changes)
         const readings = await readStrips(page, capture.frames)
         const window = kase.window ?? WINDOW
