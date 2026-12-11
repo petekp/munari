@@ -7,6 +7,7 @@ import { applySourcePatches, patchProblems, type SourcePatch } from './sourcePat
 
 const REPO = join(import.meta.dirname, '..')
 const INSTRUMENTS = import.meta.dirname
+const importedModules = { completeDrawModule: '/@fs/completeDraw.ts', surfaceHandleModule: '/@fs/surfaceHandle.ts' }
 
 const probeFolders = readdirSync(INSTRUMENTS, { withFileTypes: true })
   .filter(entry => entry.isDirectory())
@@ -14,13 +15,13 @@ const probeFolders = readdirSync(INSTRUMENTS, { withFileTypes: true })
   .sort()
 
 async function declaredPatches() {
-  const declared: { module: string; patches: SourcePatch[] }[] = []
+  const declared: { module: string; patches: SourcePatch[]; faults: string[] }[] = []
   for (const folder of probeFolders) {
     const module = join(INSTRUMENTS, folder, 'sourcePatches.mjs')
     if (!existsSync(module)) continue
-    const exported: { sourcePatches?: SourcePatch[] } = await import(pathToFileURL(module).href)
+    const exported: { sourcePatches?: SourcePatch[]; faults?: object } = await import(pathToFileURL(module).href)
     if (!exported.sourcePatches) throw new Error(`${relative(REPO, module)} must export sourcePatches`)
-    declared.push({ module: relative(REPO, module), patches: exported.sourcePatches })
+    declared.push({ module: relative(REPO, module), patches: exported.sourcePatches, faults: Object.keys(exported.faults ?? {}) })
   }
   return declared
 }
@@ -53,6 +54,33 @@ describe('probe source patches', () => {
           continue
         }
         failures.push(...patchProblems(patch, text, {}, { ignoreWhen: true }).problems)
+      }
+    }
+    expect(failures).toEqual([])
+  })
+
+  it('patches every file into code that still parses, with each declared fault, with every edit and with none', async () => {
+    const failures: string[] = []
+    for (const { patches, faults } of await declaredPatches()) {
+      for (const patch of patches) {
+        const text = await currentText(patch)
+        if (text === null) continue
+        const unconditional = { ...patch, edits: patch.edits.filter(edit => !edit.when) }
+        const runs = [
+          { label: 'no conditional edit', patch: unconditional, context: {}, ignoreWhen: true, markersHold: false },
+          { label: 'every edit on', patch, context: {}, ignoreWhen: true, markersHold: true },
+          ...faults.map(fault => ({ label: `fault ${fault}`, patch, context: { fault }, ignoreWhen: false, markersHold: true })),
+        ]
+        for (const run of runs) {
+          const context = { ...importedModules, ...run.context }
+          const { text: patched, problems } = patchProblems(run.patch, text, context, { ignoreWhen: run.ignoreWhen })
+          if (run.markersHold) failures.push(...problems.map(problem => `${run.label}: ${problem}`))
+          try {
+            await transformWithOxc(patched, join(REPO, patch.file))
+          } catch (error) {
+            failures.push(`${patch.probe} ${patch.file}, ${run.label}: ${error instanceof Error ? error.message.split('\n').slice(0, 2).join(' ') : String(error)}`)
+          }
+        }
       }
     }
     expect(failures).toEqual([])
