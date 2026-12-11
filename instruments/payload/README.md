@@ -21,11 +21,9 @@ failed on `lazyCanvas`.
 `dynamicDriver` and `dynamicVideo` call `createDynamicManifestDriver` with a 2D slot and
 with a `video-copy` slot. The video draw code (`videoDrawCoordinator` and `videoCopy`)
 loads through a dynamic `import()` when a material with a video slot is created, so
-neither entry counts it: 82,937 and 82,943 B against 83,575 and 83,580 B when it was
-imported statically. A static import of `videoDrawCoordinator` in `dynamicTextures.ts`
-measured 84,750 and 84,756 B on 2026-12-05, 838 and 836 B above the entries'
-sizes that day, and the check failed on both. Each limit sits 300 B above those
-sizes, and `tests/boundary.test.ts` fails on the same import without a build.
+neither entry counts it. A static import of `videoDrawCoordinator` in `dynamicTextures.ts`
+added 838 and 836 B to the two entries on 2026-12-05, and the check failed on both.
+`tests/boundary.test.ts` fails on the same import without a build.
 
 The gate refuses to run on a Node major other than the one the `payload-budget` job
 of `ci.yml` sets up (Node 24). gzip output depends on the zlib in Node: at one commit
@@ -33,20 +31,21 @@ Node 25 read 172 B lower on the two dynamic driver entries and 1,441 B lower on 
 than CI does, and a budget that passed there failed in CI. Where the default Node is
 another major, run `npx -y -p node@24 npm run gate:payload`; `.nvmrc` names the version.
 
-Each entry passes while it stays at or under its recorded size plus its margin
-in `budgets.json`. A failure names the entry. The margins are 1 kB for the two
-small entries (`advancedKernel`, `snapdomDefault`), 950 B for the two dynamic driver
-entries, 2.6 kB for `surface` and 2 kB for the others. The dynamic driver margins
-started at 400 B and took 250 B for three fixes: keeping the text selection across a
-handoff, keeping a held bend deformed, and cutting the backing store exact at rest.
-On 2026-12-05 the recorded sizes of `dynamicDriver`, `dynamicVideo` and `surface`
-rose by their measured overage (325, 327 and 642 B), and their margins by 300 B of
-headroom for the handoff fixes still to land. On 2026-12-06 `surface` rose again
-by the corner-mask fix's overage (12 B), and its margin by another 300 B of headroom.
-The margins absorb a dependency patch release and are far below what a change of
-imports costs: a kernel entry that also imports `Surface` measures 224 kB, and
-an eager rasterizer import adds 7.4 kB to `snapdomDefault`. Both faults were
-run on 2026-11-22 and the check failed on the named entry each time.
+`budgets.json` records each entry's measured size (`recordedBytes`) and its
+headroom (`headroomBytes`); the limit is their sum. The gate prints, per entry, the
+size it measured, the recorded size, the headroom, the limit, the bytes left under
+it and the deferred bytes. An entry fails above its limit, and the failure names it.
+An entry also fails when it measures more than 100 B under its recorded size
+(`SHRINK_SLACK_BYTES` in `budget.ts` says why that number). Run
+`npm run gate:payload -- --record` and commit `budgets.json`: it lowers each
+recorded size that measured more than 100 B under it, so the saving lowers the
+limit. It never raises one, and it writes nothing while an entry is over. Raising a recorded size or a headroom is a hand edit that needs the
+owner's yes.
+
+The headrooms are far below what a change of imports costs: a kernel entry that
+also imports `Surface` measures 224 kB, and an eager rasterizer import adds 7.4 kB
+to `snapdomDefault`. Both faults were run on 2026-11-22 and the check failed on
+the named entry each time.
 
 The sizes are gzip over the tsdown output staged by `stage-manifest.mjs`, with
 Vite 8.2.0, `three` 0.186.1, `@react-three/fiber` 9.8.1 and snapDOM 3.8.2 from

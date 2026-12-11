@@ -1,38 +1,38 @@
 {
   "advancedKernel": {
-    "gzipBytes": 3437,
-    "marginBytes": 1000
+    "recordedBytes": 4284,
+    "headroomBytes": 153
   },
   "dynamicDriver": {
-    "gzipBytes": 84023,
-    "marginBytes": 2150
+    "recordedBytes": 86164,
+    "headroomBytes": 9
   },
   "dynamicVideo": {
-    "gzipBytes": 84028,
-    "marginBytes": 2150
+    "recordedBytes": 86169,
+    "headroomBytes": 9
   },
   "elementCapture": {
-    "gzipBytes": 92059,
-    "marginBytes": 2000
+    "recordedBytes": 93640,
+    "headroomBytes": 419
   },
   "encodedOutput": {
-    "gzipBytes": 129841,
-    "marginBytes": 2000
+    "recordedBytes": 129841,
+    "headroomBytes": 2000
   },
   "gpuSurface": {
-    "gzipBytes": 76113,
-    "marginBytes": 2000
+    "recordedBytes": 78113,
+    "headroomBytes": 0
   },
   "lazyCanvas": {
-    "gzipBytes": 193492,
-    "marginBytes": 2600
+    "recordedBytes": 195980,
+    "headroomBytes": 112
   },
   "snapdomDefault": {
-    "gzipBytes": 125054,
-    "marginBytes": 1300
+    "recordedBytes": 126178,
+    "headroomBytes": 176
   },
   "surface": {
-    "gzipBytes": 544556,
-    "marginBytes": 3800
+    "recordedBytes": 548271,
+    "headroomBytes": 85
   }
 }

@@ -10,14 +10,16 @@
 //
 // Run `npm run build` first; this script measures packages/react/dist, the
 // package that is published. Each entry is judged on its own against
-// budgets.json, so a failure names the import that grew.
+// budgets.json (budget.ts), so a failure names the import that grew or the
+// saving still to record. With --record it writes each shrink into
+// budgets.json and raises nothing.
 
 import { build } from 'vite'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
-import { judgeEntry } from './budget.ts'
+import { judgeEntry, recordShrinks, SHRINK_SLACK_BYTES } from './budget.ts'
 import { ciPayloadNodeMajor, nodeParityProblem } from './nodeParity.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -35,7 +37,9 @@ if (!existsSync(join(dist, 'package.json'))) {
   process.exit(1)
 }
 
-const budgets = JSON.parse(readFileSync(join(here, 'budgets.json'), 'utf8'))
+const budgetsFile = join(here, 'budgets.json')
+const budgets = JSON.parse(readFileSync(budgetsFile, 'utf8'))
+const recording = process.argv.includes('--record')
 const entryNames = readdirSync(join(here, 'entries'))
   .filter((file) => file.endsWith('.js'))
   .map((file) => file.slice(0, -'.js'.length))
@@ -99,21 +103,24 @@ async function measure(name, external = []) {
 const results = []
 for (const name of entryNames) {
   const { loadedBytes, deferredBytes } = await measure(name)
-  const { gzipBytes: recordedBytes, marginBytes } = budgets[name]
-  results.push({ ...judgeEntry({ name, measuredBytes: loadedBytes, recordedBytes, marginBytes }), deferredBytes })
+  const { recordedBytes, headroomBytes } = budgets[name]
+  results.push({ ...judgeEntry({ name, measuredBytes: loadedBytes, recordedBytes, headroomBytes }), deferredBytes })
 }
 
 const pad = (text, width) => String(text).padEnd(width)
 console.log(`node ${process.versions.node}, zlib ${process.versions.zlib}`)
-console.log(`${pad('entry', 18)}${pad('loaded', 9)}${pad('recorded', 10)}${pad('limit', 9)}${pad('deferred', 10)}result  (gzip bytes)`)
+const verdictText = { ok: 'ok', over: 'OVER BUDGET', shrunk: 'SHRUNK: record it' }
+console.log(`${pad('entry', 18)}${pad('loaded', 9)}${pad('recorded', 10)}${pad('headroom', 10)}${pad('limit', 9)}${pad('left', 8)}${pad('deferred', 10)}result  (gzip bytes)`)
 for (const result of results) {
   console.log(
     pad(result.name, 18) +
       pad(result.measuredBytes, 9) +
       pad(result.recordedBytes, 10) +
+      pad(result.headroomBytes, 10) +
       pad(result.limitBytes, 9) +
+      pad(result.leftBytes, 8) +
       pad(result.deferredBytes, 10) +
-      (result.ok ? 'ok' : 'OVER BUDGET'),
+      verdictText[result.verdict],
   )
 }
 
@@ -122,8 +129,19 @@ console.log(
   `gpuSurface (react external): ${gpuExternal.loadedBytes} loaded / ${gpuExternal.deferredBytes} deferred (gzip bytes, info only)`,
 )
 
-const failed = results.filter((result) => !result.ok)
-if (failed.length > 0) {
-  console.error(`payload: over budget: ${failed.map((result) => result.name).join(', ')}`)
-  process.exit(1)
+const over = results.filter((result) => result.verdict === 'over')
+if (recording && over.length === 0) {
+  const next = recordShrinks(budgets, Object.fromEntries(results.map((result) => [result.name, result.measuredBytes])))
+  writeFileSync(budgetsFile, `${JSON.stringify(next, null, 2)}\n`)
+  console.log(`payload: recorded each entry that measured more than ${SHRINK_SLACK_BYTES} B under its recorded size in budgets.json`)
 }
+
+const shrunk = recording ? [] : results.filter((result) => result.verdict === 'shrunk')
+if (over.length > 0) console.error(`payload: over budget: ${over.map((result) => result.name).join(', ')}`)
+if (shrunk.length > 0) {
+  console.error(
+    `payload: more than ${SHRINK_SLACK_BYTES} B under the recorded size: ${shrunk.map((result) => result.name).join(', ')}. ` +
+      'Run npm run gate:payload -- --record and commit budgets.json.',
+  )
+}
+if (over.length > 0 || shrunk.length > 0) process.exit(1)
