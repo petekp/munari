@@ -35,12 +35,12 @@ const WAIT_STALL_MS = 1000
 // wait for it. Under `stalled-glass` the glass lifts for 8 s and Backdrop Signal enters
 // the scene 2.5 s after the tab opens; the card below must wait out its own bound for
 // the slow lift above it, however long that lift has run. `slow-stalled-glass` also
-// slows every frame by 90 ms, to about 10 frames a second, where the bound must still
-// be timed in ms: a clock summed from frame deltas, capped at 33.3 ms, reads a third of
-// the time that passed. Before the fix, the card below waited 1,917 to 1,970 ms for the
+// slows every frame by 240 ms, to about 4 frames a second, where the bound must still
+// be timed in ms: a clock summed from frame steps, capped at 100 ms (decisions.md #114),
+// reads under half of the time that passed. Before the fix, the card below waited 1,917 to 1,970 ms for the
 // failed glass, and 0 ms under the full-rate stall (m2, 2026-12-10).
 const STALLED_GLASS = { liftMs: 8000, frameMs: 0 }
-const SLOW_STALLED_GLASS = { liftMs: 8000, frameMs: 90 }
+const SLOW_STALLED_GLASS = { liftMs: 8000, frameMs: 240 }
 export const LATE_SIGNAL_MS = 2500
 export const FAULTS_WITH_FAILED_GLASS = ['failed-glass', 'failed-glass-holds']
 const SHORT_WAIT_MS = 500
@@ -58,8 +58,8 @@ export const faults = {
   'failed-glass-holds': { caseId: 'landed-first', waitOverMs: BOUND_WAIT_MS.over, switchMs: 4000, description: 'failed-glass with the failed lift kept as a landing candidate, so the card below waits out the bound' },
   'stalled-glass': { caseId: 'landed-first', stall: STALLED_GLASS, waitOverMs: BOUND_WAIT_MS.over, waitUnderMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'the glass lifts for 8 s, and the card below enters 2.5 s in; it waits 2 s for the glass, then lands and hides the glass until the glass lands' },
   'lift-age-release': { caseId: 'landed-first', stall: STALLED_GLASS, waitUnderMs: SHORT_WAIT_MS, switchMs: STALLED_SWITCH_MS, description: 'stalled-glass where a lift older than the bound stops holding back the Surfaces below it, so the card below lands at once' },
-  'slow-stalled-glass': { caseId: 'landed-first', stall: SLOW_STALLED_GLASS, minFrameMs: 80, waitOverMs: BOUND_WAIT_MS.over, waitUnderMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'stalled-glass at about 10 frames a second' },
-  'frame-clock-wait': { caseId: null, stall: SLOW_STALLED_GLASS, minFrameMs: 80, waitOverMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'slow-stalled-glass with the card below timed by the frame clock, so its 2 s wait outlasts the 8 s stall and it lands with the glass' },
+  'slow-stalled-glass': { caseId: 'landed-first', stall: SLOW_STALLED_GLASS, minFrameMs: 200, waitOverMs: BOUND_WAIT_MS.over, waitUnderMs: BOUND_WAIT_MS.under + SLOW_STALLED_GLASS.frameMs, switchMs: STALLED_SWITCH_MS, description: 'stalled-glass at about 4 frames a second' },
+  'frame-clock-wait': { caseId: null, stall: SLOW_STALLED_GLASS, minFrameMs: 200, waitOverMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'slow-stalled-glass with the card below timed by the frame clock, so its 2 s wait outlasts the 8 s stall and it lands with the glass' },
 }
 
 const gpuStudioMaterials = 'apps/lab/src/scenes/gpu-studio/gpuStudioMaterials.tsx'
@@ -116,7 +116,7 @@ export const sourcePatches = [
         marker: '  const cannotLand = draw.material === slot?.material && materialFailed(slot, surface.props.finishUnavailable)\n',
         replacementFor: ({ fault }) => fault === 'failed-glass-holds'
           ? '  const cannotLand = false\n'
-          : "  const cannotLand = surface.crossing.phase === 'lifting' && surface.crossing.heldMs >= 2000\n",
+          : "  const cannotLand = surface.crossing.phase === 'lifting' && surface.crossing.liftStartMs !== null && performance.now() - surface.crossing.liftStartMs >= 2000\n",
         when: ({ fault }) => fault === 'failed-glass-holds' || fault === 'lift-age-release',
       },
     ],

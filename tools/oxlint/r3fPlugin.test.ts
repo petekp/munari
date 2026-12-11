@@ -77,6 +77,9 @@ describe('r3f require-delta-cap (confirmed contracts)', () => {
     hook('useFrame((_, { length }: number[]) => { sample.x += length })'),
     hook('useFrame(function (_: RootState) { sample.x += Number(arguments[1]) })'),
     hook('useFrame((_, delta) => { sample.x += Math.min(delta, 1 / 30) })', 'const Math = { min: (a: number, _b: number) => a }'),
+    hook('useFrame((_, delta) => { sample.x += frameStepMs(delta * 1000, false) })', 'const frameStepMs = (ms: number, _idle: boolean) => ms'),
+    hook('useFrame((_, delta) => { sample.x += frameStepMs(delta * 100, false) })', 'import { frameStepMs } from "@munari/core"'),
+    hook('useFrame((_, delta) => { sample.x += frameStepMs(16, delta > 0) })', 'import { frameStepMs } from "@munari/core"'),
     [
       'import { useFrame as onFrame } from "@react-three/fiber"',
       'export const sample = { x: 0 }',
@@ -124,6 +127,17 @@ describe('r3f require-delta-cap (confirmed contracts)', () => {
       ),
     )
     expect(diagnostics).toEqual([])
+  })
+
+  it("accepts a delta passed in ms as the first argument of core's frameStepMs", () => {
+    const source = hook(
+      [
+        'useFrame((_, delta) => { sample.x += frameStepMs(delta * 1000, false) })',
+        'useFrame((_, delta) => { sample.x += frameStepMs(1000 * (delta), true) })',
+      ].join('\n'),
+      'import { frameStepMs } from "@munari/core"',
+    )
+    expect(lintSnippetAt(sampleIn('packages/react/src'), source)).toEqual([])
   })
 
   it('leaves a useFrame from another module alone', () => {

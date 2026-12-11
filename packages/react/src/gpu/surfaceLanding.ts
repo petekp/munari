@@ -22,8 +22,8 @@ import type { ViewportState } from './host'
 // 1,352 ms on CI and 1,272 ms on m2 at 10x throttling (probe:lift-cover, 2026-12-10).
 // The wait is timed on the submission clock, `performance.now()`, because it bounds how
 // long the page copy stands in for the scene look, and a capture or pipeline build runs
-// on that clock too. A clock summed from frame deltas, capped at 33.3 ms, reads 2 s after
-// 6 s at 10 frames a second. See decisions.md #111.
+// on that clock too. A clock summed from frame steps, capped at 100 ms, read 2 s after
+// 4.1 to 4.6 s with frames 241 ms apart (m2, 2026-12-11, decisions.md #114). See decisions.md #111.
 export const LANDING_WAIT_MS = 2000
 
 /** When the landing law began withholding a Surface, or null while it is not withheld. */

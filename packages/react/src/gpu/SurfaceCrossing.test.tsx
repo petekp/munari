@@ -17,7 +17,7 @@ import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 
 function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
-  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
   surface.tick(frame)
   return frame.items
 }

@@ -37,6 +37,8 @@ export interface ViewportState {
 export interface SurfaceFrame {
   readonly dtMs: number
   readonly elapsedMs: number
+  /** `performance.now()` when the frame began; waits that bound a latency are timed on it. */
+  readonly nowMs: number
   readonly viewport: ViewportState
   readonly items: FrameDrawItems
   readonly surfaceDrawOrder: Map<string, SurfaceDepth | undefined>

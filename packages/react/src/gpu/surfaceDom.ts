@@ -95,6 +95,7 @@ export interface GpuViewport {
 }
 
 export interface SurfaceFrameContext<TUniforms = never> {
+  /** Ms this frame advances the canvas clock: the time since the previous frame, up to 100 ms, and at most 33.3 ms on the first frame after the canvas was idle (decisions.md #114). */
   readonly dtMs: number
   readonly elapsedMs: number
   readonly progress: number

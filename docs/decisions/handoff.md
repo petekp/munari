@@ -66,7 +66,7 @@ Preparation also requires the page copy to be visible by computed style (`checkV
 
 On the page-to-lifting edge, the store asks each part's source for an immediate capture with `repaint({ immediate: true })`. Each paint carries `read`, the order in which its raster read the DOM. The lift stays closed until every part uploads a paint whose `read` is at or past `nextRead()` from that request. `CrossingEvidence.contentCurrent` carries this to the kernel law. Readiness keeps its own meaning: pixels exist.
 
-`CURRENT_CAPTURE_WAIT_MS` bounds the wait at 500 ms, about ten times a measured capture of 30 ms, so a source that stops answering cannot hold a crossing open. Replacing one part's source resets only that part's read floor.
+`CURRENT_CAPTURE_WAIT_MS` bounds the wait at 500 ms, about ten times a measured capture of 30 ms, so a source that stops answering cannot hold a crossing open. The wait is timed in `performance.now()` ms from the lift's first drawn frame (#114). Replacing one part's source resets only that part's read floor.
 
 <a id="68"></a>
 

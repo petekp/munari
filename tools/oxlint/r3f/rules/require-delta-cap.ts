@@ -1,11 +1,13 @@
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
 
-import { propertyName, resolveVariable } from "../../shared/scope.ts";
+import { moduleExportName, propertyName, resolveVariable, soleDefinition } from "../../shared/scope.ts";
 import { isFiberExport, isFiberNamespace } from "../shared/scope.ts";
 
 const USE_FRAME = "useFrame";
 const USE_CALLBACK = "useCallback";
+const FRAME_STEP = "frameStepMs";
+const CORE_MODULE = "@munari/core";
 /** decisions.md #87: the longest frame a useFrame animation integrates in one step. */
 const MAX_DELTA_CAP = 1 / 30;
 
@@ -89,6 +91,35 @@ function enclosingMin(sourceCode: SourceCode, identifier: ESTree.Node): { call: 
   return call.arguments.some((candidate) => candidate === argument) ? { call, argument } : null;
 }
 
+function isFrameStep(sourceCode: SourceCode, callee: ESTree.Expression): boolean {
+  if (callee.type !== "Identifier") return false;
+  const def = soleDefinition(resolveVariable(sourceCode, callee));
+  if (def?.type !== "ImportBinding" || def.parent?.type !== "ImportDeclaration" || def.parent.source.value !== CORE_MODULE) return false;
+  return def.node.type === "ImportSpecifier" && moduleExportName(def.node.imported) === FRAME_STEP;
+}
+
+function outsideParens(node: ESTree.Node): ESTree.Node {
+  let outer = node;
+  while (outer.parent?.type === "ParenthesizedExpression") outer = outer.parent;
+  return outer;
+}
+
+/**
+ * Whether a delta read is the first argument of core's `frameStepMs`, in
+ * seconds times 1000. It caps the first frame after an idle gap (decisions.md #114).
+ */
+function isFrameStepArgument(sourceCode: SourceCode, identifier: ESTree.Node): boolean {
+  let argument = outsideParens(identifier);
+  const product = argument.parent;
+  if (product?.type === "BinaryExpression" && product.operator === "*") {
+    const other = product.left === argument ? product.right : product.left;
+    if (constantValue(sourceCode, other, new Set()) !== 1000) return false;
+    argument = outsideParens(product);
+  }
+  const call = argument.parent;
+  return call?.type === "CallExpression" && isFrameStep(sourceCode, call.callee) && call.arguments[0] === argument;
+}
+
 // TypeScript's `this` parameter is listed in `params` but is not an argument.
 const isThisParameter = (param: ESTree.ParamPattern) => param.type === "Identifier" && param.name === "this";
 
@@ -144,6 +175,7 @@ export const requireDeltaCapRule = defineRule({
         for (const reference of variable?.references ?? []) {
           if (reference.identifier === delta) continue;
           const data = { name: delta.name };
+          if (!reference.isWrite() && isFrameStepArgument(context.sourceCode, reference.identifier)) continue;
           const min = reference.isWrite() ? null : enclosingMin(context.sourceCode, reference.identifier);
           if (min === null) {
             context.report({ node: reference.identifier, messageId: "uncapped", data });

@@ -43,7 +43,7 @@ it('draws Surfaces in renderOrder and asks for a frame when it changes', () => {
     ))
   })
   const drawnWidths = () => {
-    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
     for (const surface of internal.surfaces.values()) surface.tick(frame)
     return orderDraws(frame.items).baseIndices.map((index) => frame.items[index]?.size[0])
   }

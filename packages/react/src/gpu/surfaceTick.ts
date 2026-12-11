@@ -4,6 +4,7 @@
 // Ownership: `@petepetrash/munari/gpu` (`Surface.tsx` delegates `tick()` here).
 
 import {
+  captureWaitOver,
   crossingDraws,
   crossingFrame,
   crossingProgress,
@@ -40,9 +41,6 @@ import type {
   GpuPassReceipt,
   GpuSurfaceTexture,
 } from './webgpu'
-
-// Wait ceiling for fresh capture after a lift request (`decisions.md #65`).
-export const CURRENT_CAPTURE_WAIT_MS = 500
 
 interface SurfaceTick<T> {
   readonly frame: SurfaceFrame
@@ -277,20 +275,21 @@ function padReady<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, tex: GpuSurfa
 function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | null, tex: GpuSurfaceTexture): CrossingState {
   const { surface } = tick
   const crossing = surface.crossing
-  const { dtMs } = tick.frame
+  const { nowMs } = tick.frame
   if (crossing.phase === 'lifting') {
-    const shadowReady = !mat || !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
+    const waitOver = captureWaitOver(crossing, nowMs)
+    const shadowReady = !mat || !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || waitOver
     // A draw that binds a placeholder for a texture it samples shows less than the page does (decisions.md #95).
-    const samplesShown = !mat || surface.gpu.samplesPending === false || crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS
+    const samplesShown = !mat || surface.gpu.samplesPending === false || waitOver
     const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && padReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown
-    const contentCurrent = crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS || tex.uploadedRead() >= surface.askRead
-    return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, dtMs)
+    const contentCurrent = waitOver || tex.uploadedRead() >= surface.askRead
+    return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, nowMs)
   }
   // A Surface the landing law holds back still shows its page copy, so its ramp
   // starts on its first color draw, lined up with that copy (decisions.md #111).
   if (crossing.phase === 'gl' && surface.landingWait.since !== null) return crossing
   if (crossing.phase === 'gl' || crossing.phase === 'landing') {
-    return crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, dtMs)
+    return crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, nowMs)
   }
   return crossing
 }
@@ -395,15 +394,17 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
   const presentation = drawInScene && materialSlot ? materialForCapture(tick, tex, materialSlot) : null
   if (!presentation) syncUploadIfNeeded(tick.source, tex, resolution, liveRoot, surface.gpu.upload)
   const nextCrossing = stepCrossingAtFrameStart(tick, presentation?.material ?? null, tex)
-  if (nextCrossing !== surface.crossing) {
+  const crossed = nextCrossing !== surface.crossing
+  if (crossed) {
     const prevPhase = surface.crossing.phase
     surface.crossing = nextCrossing
     if (nextCrossing.phase === 'page' && prevPhase === 'landing') {
       surface.pageHeld = true
       surface.syncDomHold()
     }
-    surface.reconcileWorkClaim()
   }
+  // A lift's claim can end with its capture wait, which no state change marks.
+  if (crossed || nextCrossing.phase === 'lifting') surface.reconcileWorkClaim()
   if (!crossingDraws(surface.crossing.phase).gl) {
     surface.gpu.shownReadAt = null
     surface.setFrameClaim(false)

@@ -220,9 +220,8 @@ export function SliderApp() {
 
   const onFrame = useCallback((ctx: SurfaceFrameContext) => {
     const d = drive.current
-    const dt = Math.min(ctx.dtMs, 1000 / 30)
     if (!d.locked) {
-      d.amp += (d.ampTarget - d.amp) * (1 - Math.exp(-dt / TAU_MS))
+      d.amp += (d.ampTarget - d.amp) * (1 - Math.exp(-ctx.dtMs / TAU_MS))
       if (Math.abs(d.amp - d.ampTarget) < 1e-3) d.amp = d.ampTarget
     }
 

@@ -21,6 +21,7 @@ export { createProximityTracker } from './proximity'
 export { endScenePlacement, followCanvasMoves } from './scenePlacement'
 export { exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
+export { frameStepMs } from '@munari/core'
 export { clearSurfaceGpuSlots, holdsPaintForTwins, needsSurfaceWorkClaim, observesKeyLight, startSurfaceSlots, syncSurfacePad, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
 
 export function invalidateForKeyLight(host: GpuHost): void {
@@ -106,12 +107,12 @@ export function syncScrollViewport(params: {
 }
 
 export function drawSurfaceFrame(
-  host: GpuHost, renderer: GpuRenderer, dtMs: number, frameTail: Float32Array<ArrayBuffer>,
+  host: GpuHost, renderer: GpuRenderer, dtMs: number, nowMs: number, frameTail: Float32Array<ArrayBuffer>,
 ): boolean {
   const internal = hostInternals.get(host)
   const drawOrder = surfaceDrawOrderFor(renderer)
   const frame: SurfaceFrame = {
-    dtMs, elapsedMs: host.elapsedMs, viewport: host.viewport, items: [], surfaceDrawOrder: drawOrder.begin(), usesViewport: false, usesKeyLight: false,
+    dtMs, elapsedMs: host.elapsedMs, nowMs, viewport: host.viewport, items: [], surfaceDrawOrder: drawOrder.begin(), usesViewport: false, usesKeyLight: false,
   }
   if (internal) {
     const surfaces = [...internal.surfaces.values()]

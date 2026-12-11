@@ -31,6 +31,7 @@ import {
   crossingRequest,
   captureAvailable,
   captureEngine,
+  captureWaitOver,
   partSetEmpty,
   partSetExpect,
   partSetMissing,
@@ -90,14 +91,6 @@ export type {
 // teardown sharing the swap commit holds the content still at exactly the
 // handoff it was promised to cross.
 const RECLAIM_LINGER_MS = 300
-
-// The longest a lift waits for a capture newer than itself. Measured
-// 2026-09-13 on snapDOM in genie: the demanded capture was uploaded about
-// 30 ms after the lift, and a 1 ms bound released onto a capture ~10% of the
-// figure's pixels away from the frozen pose, for one to two frames. 500 ms is
-// an order of magnitude past that and still short of reading as a hang
-// (decisions.md #65).
-const CURRENT_CAPTURE_WAIT_MS = 500
 
 let nextControllerToken = 0
 
@@ -284,11 +277,11 @@ export function createSurfaceStore(name?: string): SurfaceStore {
   // Is every part showing content the lift would accept? Read off the
   // UPLOADED generation, not the painted one — a paint the texture has not
   // taken yet is not something a draw can show.
-  const contentCurrent = (): boolean => {
+  const contentCurrent = (nowMs: number): boolean => {
     // Bounded, so a source that stops answering cannot hold a lift open
     // forever. The bound is the capture's latency: a bound of 1 ms released
     // onto the previous capture every time (decisions.md #65).
-    if (crossing.heldMs >= CURRENT_CAPTURE_WAIT_MS) return true
+    if (captureWaitOver(crossing, nowMs)) return true
     for (const [id, read] of contentFloor) {
       const runtime = partMap.get(id)?.runtime
       if (runtime && runtime.uploadedRead() < read) return false
@@ -343,18 +336,19 @@ export function createSurfaceStore(name?: string): SurfaceStore {
   }
 
   const advanceCrossing = (before: CrossingState, dtMs: number) => {
+    const nowMs = performance.now()
     const evidence = {
       presented: readiness.proven.length,
       required: Math.max(1, readiness.registered.length + missingParts().length),
-      contentCurrent: contentCurrent(),
+      contentCurrent: contentCurrent(nowMs),
     }
-    if (!driver) return crossingFrame(before, evidence, dtMs)
+    if (!driver) return crossingFrame(before, evidence, nowMs)
     let answer: number
     try {
       answer = driver({ dtMs, progress: before.ramp, target: requested })
     } catch (error) {
       queueMicrotask(() => globalThis.reportError(error))
-      return crossingFrame(before, evidence, dtMs)
+      return crossingFrame(before, evidence, nowMs)
     }
     if (!Number.isFinite(answer)) {
       store.reportError(
@@ -364,7 +358,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
         ),
       )
     }
-    return crossingDrive(before, evidence, dtMs, answer)
+    return crossingDrive(before, evidence, nowMs, answer)
   }
 
   const settleReturn = (before: CrossingState) => {
@@ -415,8 +409,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       if (!canvasDeclared) return false
       // A presenter that has not proven cannot prove by drawing again; source
       // and presenter changes wake us. A capture still owed is different: its
-      // wait ends on `heldMs`, which only advances while frames are claimed,
-      // so parking there left a lift that never uploads waiting forever
+      // wait ends at a bound read only on a drawn frame, so parking there
+      // left a lift that never uploads waiting forever
       // (decisions.md #68).
       if (crossing.phase === 'lifting' && !state.ready) return false
       return !canvasHeld || crossing.ramp < 1

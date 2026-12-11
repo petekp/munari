@@ -4,6 +4,7 @@
 // & filter typing; Materials `--munari-body`, exact `#e85d04`, & `@group(2)` backdrop;
 // single-retry `device.lost` recovery; a text selection kept across land and lift;
 // a Surface back on the page in the frame its sibling canvas unmounts;
+// frame steps on both bindings at a busy frame rate and after an idle gap;
 // scene-copy capture fidelity; and serial no-WebGPU HTML fallback.
 
 import assert from 'node:assert/strict'

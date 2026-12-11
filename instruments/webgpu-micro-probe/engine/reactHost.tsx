@@ -486,12 +486,14 @@ export function MicroSurface({
             const epoch = surfaceEpochCurrent(identityRef.current, acquiredEpoch)
             if (!epoch) return
             readinessRef.current = readinessProve(readinessRef.current, presenterKey, readinessRef.current.lifetime)
+            const nowMs = performance.now()
+            const liftStartMs = crossingRef.current.liftStartMs
             const contentCurrent =
-              crossingRef.current.heldMs >= 200 || tex.uploadedRead() >= askReadRef.current
+              (liftStartMs !== null && nowMs - liftStartMs >= 200) || tex.uploadedRead() >= askReadRef.current
             crossingRef.current = crossingFrame(
               crossingRef.current,
               { presented: route === 'now' ? 1 : 0, required: 1, contentCurrent },
-              dtMs,
+              nowMs,
             )
             syncDomHoldRef.current()
             reconcileWorkClaim()

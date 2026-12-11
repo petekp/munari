@@ -1,6 +1,6 @@
 // Ready Surface slots — updates after the lazy renderer has attached.
 
-import { chromeEquals, crossingDraws, crossingRequest, EMPTY_CHROME, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type SurfaceChrome } from '@munari/core'
+import { captureWaitOver, chromeEquals, crossingDraws, crossingRequest, EMPTY_CHROME, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuHost, HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
@@ -10,7 +10,6 @@ import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResource
 import { reshapePlane } from './surfacePlane'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { materialFailed } from './surfaceStatus'
-import { CURRENT_CAPTURE_WAIT_MS } from './surfaceTick'
 import type { GpuMaterialFactory, GpuRenderer } from './webgpu'
 
 interface SlotEnvironment<TUniforms> {
@@ -308,7 +307,7 @@ export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms
 function liftNeedsWork<TUniforms>(
   crossing: CrossingState, state: SurfaceGpuState<TUniforms>, drawsInScene: boolean, finishUnavailable: boolean,
 ): boolean {
-  if (!drawsInScene) return !state.tex?.uploaded() || crossing.heldMs < CURRENT_CAPTURE_WAIT_MS
+  if (!drawsInScene) return !state.tex?.uploaded() || !captureWaitOver(crossing, performance.now())
   return !materialFailed(state.materialSlot, finishUnavailable)
 }
 

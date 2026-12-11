@@ -1,6 +1,6 @@
 # Decisions: motion while a canvas holds the content
 
-Rules for the content's own motion across a handoff: what pauses on a lift, what the scene shows meanwhile, and where the page runs on after a landing. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+Rules for the content's own motion across a handoff: what pauses on a lift, what the scene shows meanwhile, and where the page runs on after a landing. #114 sets how far each drawn frame moves scene motion. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
 
 <a id="66"></a>
 
@@ -25,3 +25,25 @@ A pause completed at the main thread's time steps the content back as it stops. 
 ## #67 — Consumer clocks stop on `onFreezeChange`, before the capture
 
 `onFreezeChange(frozen)` and `useFreezeSurface()` report the motion pause of #66. They turn on at the lift's first frame, before the requested capture, and off when the page holds the content again, including after an abandoned lift. A Surface whose every part is `live` freezes from the lift to the canvas's first presentation, matching #66. A consumer with its own clock, such as an animation-frame loop, a timer or a `<video>`, stops it on this signal. `onPresentationChange` fires after the capture, which is too late. The name is "freeze" because "hold" already means the renderer hold.
+
+<a id="114"></a>
+
+## #114 — Animations step by the time between frames, capped only after an idle canvas
+
+Each drawn frame advances the canvas clock by the time since the previous frame, up to 100 ms (`FRAME_STEP_CEILING_MS`). The first frame after the canvas was idle advances it by at most 33.3 ms (`IDLE_RESUME_STEP_MS`). `frameStepMs` in core owns the rule, and both bindings pass every `onFrame` callback, driver step and crossing ramp the step it returns as `dtMs`. A canvas resumes from idle when no frame was asked for before the previous frame ended. The `/gpu` SurfaceCanvas reads its own schedule; the three.js SurfaceCanvas reads R3F's `frameloop` and pending frames after each loop iteration. A canvas that keeps asking for frames, such as one with `frameloop="always"`, never idles, so after a hidden tab its first frame steps 100 ms once.
+
+Down to 10 frames a second an animation runs at real speed after its first frame. Below that it slows, so a 400 ms fade still draws at least four poses instead of jumping to its end in one or two frames. At one frame a second that fade ends 4 s after its first frame. The resume cap keeps an animation that starts on an idle canvas from jumping by the whole idle gap. Before this rule every frame was capped at 33.3 ms, so below 30 frames a second every animation ran slow. A 400 ms fade needed 12 frames, so at one frame a second it took about 12 s.
+
+Waits for an event run on `performance.now()`, not on the canvas clock. A lift's wait for a capture newer than itself (#65, `captureWaitOver`) is timed from the lift's first drawn frame, and the landing wait (#111) from its first withheld submission. Timed by frame steps summed under the old 33.3 ms cap, the 500 ms capture wait ran longer than the 2 s landing bound below 7.5 frames a second, so the Surface below landed first. Each check reads the time on a drawn frame, so a wait ends on the first frame after its bound.
+
+Measured on m2 on 2026-12-11 (Chrome 159, Metal, headless, DPR 2), 5 runs each of a 400 ms `onFrame` animation on the `/gpu` canvas, main at e50981ce against this change:
+
+- At 60 frames a second it took 377 to 405 ms before and 370 to 398 ms after.
+- With each frame blocked 90 ms, about 91 ms a frame, it took 1,175 to 1,187 ms before (13 frames) and 547 to 558 ms after (6 frames). The first frame steps 33.3 ms, and the animation ends on a frame.
+- With each frame blocked 240 ms, about 241 ms a frame, it took 3,127 to 3,145 ms before (13 frames) and 1,208 to 1,215 ms after (5 frames).
+- On SwiftShader (the fallback adapter, `--use-webgpu-adapter=swiftshader`), 3 runs each against main at 10c99b44, it took 382 to 398 ms before and 369 to 375 ms after unloaded, and 3,135 to 3,350 ms before and 1,205 to 1,213 ms after with each frame blocked 240 ms.
+- The first frame after a 1 s idle gap stepped 33.3 ms in every run.
+- In 200 frames of four flight handoffs in gpu-studio on Metal, no frame the loop asked for came more than 33.3 ms after the one before (median 16.7 ms). In 7 frames each of the fisheye, genie and materials tabs, the longest gap was 50 ms. The ceiling bound none of them. Gaps were read once per display frame, and only while the canvas held a work claim, so a stall without one is missed. This covers one machine with no pointer input.
+- `frameStepMs` took about 4 ns a call in Node. At 60 frames a second both trees drew 23 or 24 frames per run, so the frame cost is below what these runs resolve.
+
+`tests/conformance/transfer/frameStep.test.ts` checks the rule, and `crossing.test.ts` checks that the capture wait ends after 500 ms at any frame rate. `gate:gpu` runs `frameStepCheck.mjs` on both bindings. It blocks each frame for 70 ms and fails when a scheduled frame steps more than 8 ms from the time since the previous frame, or when the first frame after 1.5 s idle steps more than 33.3 ms. With the 33.3 ms cap on every frame, it failed on both bindings ("a scheduled frame stepped 33.3 ms after 70.6 ms"). With the resumed frame capped at 100 ms like any other, it failed on both ("the first frame after 1500 ms idle stepped 100.0 ms"). Its frames never reach the ceiling, so it does not check the ceiling's value; `frameStep.test.ts` does. The `r3f(require-delta-cap)` lint rule accepts `frameStepMs(delta * 1000, …)` imported from `@munari/core` as a capped read of R3F's delta.

@@ -124,7 +124,7 @@ export function installStartupProfile() {
         generation: tex.uploadedGeneration(),
         read: tex.uploadedRead(),
         requestedRead: tick.askRead,
-        held: tick.crossingRef.current.heldMs,
+        liftStartMs: tick.crossingRef.current.liftStartMs,
         phase: tick.crossingRef.current.phase,
         kind: shown.kind,
         color: receipt.colorWritten,

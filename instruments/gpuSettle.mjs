@@ -3,21 +3,19 @@
 //
 // The law: the settle budget is counted on the canvas's own clock, the
 // `elapsedMs` that `getGpuHostStats` reports. Each drawn frame advances it by
-// that frame's `dtMs`, which SurfaceCanvas caps at 33.3 ms, and every
-// `onFrame` animation steps by that same `dtMs`. An animation that needs
-// 400 ms of canvas time takes 400 ms on a fast renderer and 6 s on one that
-// draws two frames a second. Only a loop that keeps drawing exhausts the
-// canvas budget, at any frame rate. A wall-clock ceiling still bounds a run
-// whose frames stall altogether.
+// that frame's `dtMs`, the time since the previous frame up to 100 ms
+// (decisions.md #114), and every `onFrame` animation steps by that same
+// `dtMs`. An animation that needs 400 ms of canvas time takes 400 ms down to
+// 10 frames a second and 2 s on a renderer that draws two frames a second.
+// Only a loop that keeps drawing exhausts the canvas budget, at any frame
+// rate. A wall-clock ceiling still bounds a run whose frames stall altogether.
 //
 // The fault: on 2026-12-10, gate:gpu-wave3 failed CI run 48615563898 with
 // "Selection cleared did not settle within 6000ms (renders 36 -> 38)". That
 // rule counted wall-clock ms. Selection's fade-out draws 13 to 15 frames,
 // about 430 ms of canvas clock. On m2's SwiftShader under CPU load, those
 // frames took 5.8 to 9.9 s. The wall-clock rule failed 3 of 4 such runs with
-// the same message, and this rule passed the 4 runs paired with them. A fade
-// that never advances fails this rule after 6 s on Metal and 12.6 s on
-// SwiftShader.
+// the same message, and this rule passed the 4 runs paired with them.
 //
 // Ownership: this module owns the settle rule. Each gate owns how it reads
 // its canvas's stats and how long its scenes may animate.

@@ -4,7 +4,7 @@ import { Fragment, createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { setCaptureEngine, type CrossingPhase } from '@munari/core'
+import { FRAME_STEP_CEILING_MS, setCaptureEngine, type CrossingPhase } from '@munari/core'
 import { syncScrollViewport } from './gpuEngine'
 import { getOrCreateGpuHost, hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
 import { asGpu } from './gpuTestDoubles'
@@ -80,7 +80,7 @@ function mountPair(canvasId: string, upperReady: () => boolean) {
 function submit(
   host: GpuHost, surfaces: readonly [RegisteredSurface, DOMRect][], elapsedMs: number, dtMs = 16, binds: (item: GpuDrawItem) => boolean = () => true,
 ) {
-  const frame: SurfaceFrame = { dtMs, elapsedMs, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+  const frame: SurfaceFrame = { dtMs, elapsedMs, nowMs: elapsedMs, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
   for (const [surface, rect] of surfaces) surface.tick(frame, rect)
   const bindings = asGpu<DrawBindings>({})
   const { withheld } = admitDraws(frame.items, false, (item) => (binds(item) ? bindings : null), elapsedMs)
@@ -180,11 +180,11 @@ it('holds a Surface back for an overlapping slow lift until its own wait reaches
   const [upper] = show(['upper'])
   if (!upper) throw new Error('The upper Surface must register')
   const upperRect = new DOMRect(200, 160, 200, 120)
-  const stepMs = 100
-  const clampedDtMs = 1000 / 30
+  const stepMs = 250
+  const ceilingDtMs = FRAME_STEP_CEILING_MS
   try {
     let now = 0
-    for (let frame = 0; frame < 70; frame++) submit(host, [[upper, upperRect]], (now += stepMs), clampedDtMs)
+    for (let frame = 0; frame < 70; frame++) submit(host, [[upper, upperRect]], (now += stepMs), ceilingDtMs)
     const lower = show(['upper', 'lower']).find((surface) => surface !== upper)
     if (!lower) throw new Error('The lower Surface must register')
     const pair: [RegisteredSurface, DOMRect][] = [[lower, new DOMRect(100, 100, 200, 120)], [upper, upperRect]]
@@ -193,7 +193,7 @@ it('holds a Surface back for an overlapping slow lift until its own wait reaches
     const lowerCard = (item: GpuDrawItem) => item.colorWrite && item.size[0] === 200 && item.renderOrder === 0
     for (let frame = 0; landedAt === null && frame < 100; frame++) {
       const atBound = canLandAt !== null && now + stepMs - canLandAt === LANDING_WAIT_MS
-      const landed = submit(host, pair, (now += stepMs), clampedDtMs, (item) => !(atBound && lowerCard(item)))
+      const landed = submit(host, pair, (now += stepMs), ceilingDtMs, (item) => !(atBound && lowerCard(item)))
       if (canLandAt === null && shown.get('lower')?.at(-1)?.phase === 'gl') canLandAt = now
       if (landed.length > 0) landedAt = now
     }

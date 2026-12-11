@@ -70,15 +70,20 @@ export interface CrossingState {
    * Consumers read it through crossingProgress, not raw.
    */
   ramp: number
-  /** ms spent in 'lifting' so far. The binding bounds its wait for a
-   *  current capture by this clock. */
-  heldMs: number
+  /**
+   * When the lift's first frame ran, on the clock the binding passes to
+   * crossingFrame. Null outside 'lifting' and before that frame. The binding
+   * bounds its wait for a current capture from it (captureWaitOver).
+   */
+  liftStartMs: number | null
 }
+
 
 /** The rest pose: the page holds, no excursion, no dwell. */
 export function crossingAtRest(): CrossingState {
-  return { phase: 'page', ramp: 0, heldMs: 0 }
+  return { phase: 'page', ramp: 0, liftStartMs: null }
 }
+
 
 /**
  * A user's ask: true wants the canvas to hold the content, false wants
@@ -91,21 +96,19 @@ export function crossingAtRest(): CrossingState {
 export function crossingRequest(state: CrossingState, wantGl: boolean): CrossingState {
   const { phase } = state
   if (wantGl) {
-    if (phase === 'page') return { phase: 'lifting', ramp: 0, heldMs: 0 }
+    if (phase === 'page') return { phase: 'lifting', ramp: 0, liftStartMs: null }
     if (phase === 'landing') return { ...state, phase: 'gl' }
   } else {
-    if (phase === 'lifting') return { phase: 'page', ramp: 0, heldMs: 0 }
+    if (phase === 'lifting') return { phase: 'page', ramp: 0, liftStartMs: null }
     if (phase === 'gl') return { ...state, phase: 'landing' }
   }
   return state
 }
 
 /**
- * One renderer frame of protocol. dtMs is the frame's honest delta —
- * the binding clamps pathological deltas (a background tab must not
- * teleport the ramp), the law just integrates what it is given.
+ * One renderer frame of protocol, drawn at `nowMs` on the binding's clock.
  *
- * 'lifting' counts held time and releases the page on the frame the
+ * 'lifting' stamps its first frame and releases the page on the frame the
  * evidence is whole: every required presenter proven and the content they
  * will show current. With no driver the ramp is a step, because nothing is
  * reading it: 'gl' stands at 1 the frame after release, and 'landing' hands
@@ -115,18 +118,17 @@ export function crossingRequest(state: CrossingState, wantGl: boolean): Crossing
 export function crossingFrame(
   state: CrossingState,
   evidence: CrossingEvidence,
-  dtMs: number,
+  nowMs: number,
 ): CrossingState {
   const { phase } = state
   if (phase === 'page') return state
   if (phase === 'lifting') {
-    const heldMs = state.heldMs + dtMs
     const proven = evidence.presented >= evidence.required && evidence.contentCurrent
-    if (proven) return { phase: 'gl', ramp: 0, heldMs }
-    return { ...state, heldMs }
+    if (proven) return { phase: 'gl', ramp: 0, liftStartMs: null }
+    return state.liftStartMs === null ? { ...state, liftStartMs: nowMs } : state
   }
   if (phase === 'gl') return state.ramp >= 1 ? state : { ...state, ramp: 1 }
-  return { phase: 'page', ramp: 0, heldMs: 0 }
+  return { phase: 'page', ramp: 0, liftStartMs: null }
 }
 
 /**
@@ -151,15 +153,15 @@ export function crossingFrame(
 export function crossingDrive(
   state: CrossingState,
   evidence: CrossingEvidence,
-  dtMs: number,
+  nowMs: number,
   ramp: number,
 ): CrossingState {
   const { phase } = state
-  if (phase === 'page' || phase === 'lifting') return crossingFrame(state, evidence, dtMs)
+  if (phase === 'page' || phase === 'lifting') return crossingFrame(state, evidence, nowMs)
   if (!Number.isFinite(ramp)) return state
   const next = Math.min(1, Math.max(0, ramp))
   if (phase === 'landing' && next <= 0) {
-    return state.ramp > 0 ? { ...state, ramp: 0 } : { phase: 'page', ramp: 0, heldMs: 0 }
+    return state.ramp > 0 ? { ...state, ramp: 0 } : { phase: 'page', ramp: 0, liftStartMs: null }
   }
   if (next === state.ramp) return state
   return { ...state, ramp: next }

@@ -34,13 +34,12 @@
 // soon after it was created (decisions.md #73).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, useFrame, useThree, type CanvasProps } from '@react-three/fiber'
+import { Canvas, addAfterEffect, useFrame, useThree, type CanvasProps } from '@react-three/fiber'
 import { NoToneMapping, PCFShadowMap } from 'three'
-import { DirectRenderPipeline, WebGPURenderer, type WebGPURendererParameters } from 'three/webgpu'
+import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import {
   createSurfaceHost,
   mountSurfaceHost,
-  type SurfaceCanvasId,
   type SurfaceHost,
 } from './surfaceHostRegistry'
 import { useSurfaceDevicePixelRatio } from './surfaceDevicePixelRatio'
@@ -51,8 +50,8 @@ import {
   counterSurfaceCanvasScale,
   snapSurfaceCanvasBox,
   surfaceQualityRenderScale,
-  type SurfaceQuality,
 } from './surfacePixelDensity'
+import { frameStepMs } from '@munari/core'
 import { useLatest } from '../useLatest'
 import { settleFrameloop } from './settleFrameloop'
 import { SurfaceHostScope } from './surfaceHostScope'
@@ -68,86 +67,8 @@ import { SOFTWARE_RENDERING_SKIPPED_REASON, type SurfaceSoftwareRendering } from
 import { FinishRigProvider } from './finishLoader'
 import { useCanvasLoading, type CanvasDrawReport } from './surfaceCanvasLoading'
 import { renderWithObservedClear } from './surfaceObservedClear'
-import type { SurfaceLighting } from './surfaceLight'
-
-/**
- * Canvas style, minus the fields the host reserves.
- *
- * These three are not stylistic preferences here — they are the mechanism
- * the warm-up law forbids using per-Surface, and the mechanism the pointer
- * gate drives. A caller who sets them is describing a Surface-level
- * behavior in a Canvas-level place, and the type says so rather than
- * letting the two fight at runtime.
- */
-export type SurfaceCanvasStyle = Omit<
-  React.CSSProperties,
-  'opacity' | 'visibility' | 'pointerEvents'
->
-
-export interface SurfaceCanvasProps
-  extends Omit<CanvasProps, 'children' | 'fallback' | 'style' | 'gl' | 'flat' | 'shadows'> {
-  /** Names this host for a page-side `Surface canvasId={…}`. */
-  id?: SurfaceCanvasId
-  /**
-   * When the canvas draws. Default `'demand'`: a frame runs only after
-   * something calls R3F's `invalidate()`. Captures, Surface motion, lights,
-   * resizes and handoffs request their own frames. An animation in `useFrame`
-   * calls `invalidate()` while it moves and clamps `delta`, because the
-   * first frame after a pause carries the whole pause. `'always'` draws on
-   * every display refresh, for a scene that never stops moving.
-   */
-  frameloop?: CanvasProps['frameloop']
-  /**
-   * Parameters for the `WebGPURenderer` this Canvas creates, such as
-   * `alpha`, `antialias`, or `forceWebGL`.
-   */
-  gl?: Omit<WebGPURendererParameters, 'canvas'>
-  children?: React.ReactNode
-  style?: SurfaceCanvasStyle
-  /**
-   * `scene` keeps ordinary R3F input over the full canvas. `surfaces` makes
-   * an overlay canvas transparent except over registered Surface meshes.
-   */
-  pointerMode?: 'scene' | 'surfaces'
-  /**
-   * Fiber's shadow setting, without `'soft'`: Three 0.186 removed
-   * `PCFSoftShadowMap`, so `true` means `PCFShadowMap`.
-   */
-  shadows?: Exclude<CanvasProps['shadows'], 'soft'>
-  /** Shown instead of the scene when the renderer cannot be created or is lost. */
-  fallback?: React.ReactNode
-  /**
-   * Called when the GPU is lost, after every Surface on this Canvas has
-   * returned to the page. Scene state tied to the lost renderer ends here:
-   * the Canvas then remounts its children on a new renderer, unless the
-   * lost one was itself a replacement created under 10 s earlier.
-   */
-  onRendererLost?: () => void
-  /**
-   * How the Surface finishes on this canvas are lit. Default `studio`: the
-   * studio key, rim and environments. `none` lights finishes with the
-   * scene's own lights and `scene.environment`. Only finish materials
-   * see the rig's lights.
-   */
-  lighting?: SurfaceLighting
-  /**
-   * How many pixels the canvas draws, as a share of the screen's native pixel
-   * ratio: `'high'` 1 (the default), `'medium'` 0.75, `'low'` 0.5, or
-   * `{ renderScale }` in (0, 1]. The canvas never draws below one pixel per
-   * CSS pixel unless the screen itself has fewer. A `dpr` range then clamps
-   * the result, and a numeric `dpr` replaces it. A change resizes the drawing
-   * buffer without remounting. `'auto'` captures that match the canvas
-   * follow the new ratio; one placed in perspective follows once the scene
-   * has drawn about 20 frames.
-   */
-  quality?: SurfaceQuality
-  /**
-   * What this canvas does when only a software/fallback GPU is available (e.g. SwiftShader):
-   * - `'page'` (default): keep every Surface on retained page HTML without starting a software renderer.
-   * - `'allow'`: start the renderer anyway (for software CI runners and tests).
-   */
-  softwareRendering?: SurfaceSoftwareRendering
-}
+import type { SurfaceCanvasProps } from './surfaceCanvasProps'
+export type { SurfaceCanvasProps, SurfaceCanvasStyle } from './surfaceCanvasProps'
 
 // The reserved style fields, as a runtime list for the development check.
 // The type above catches an authored literal; this catches a spread style
@@ -238,6 +159,18 @@ function SurfaceHostBridge({
     settleFrameloop(get(), host.workClaims() > 0 ? 'always' : frameloop)
   }, [host, frameloop, get])
 
+  // R3F reads a root's pending frames after every root has drawn, so this is
+  // where a drawn frame knows whether one was asked for before it ended. A
+  // frame asked for later resumes the loop after an idle gap (decisions.md #114).
+  const resumesFromIdle = useRef(true)
+  const drewThisLoop = useRef(false)
+  useEffect(() => addAfterEffect(() => {
+    if (!drewThisLoop.current) return
+    drewThisLoop.current = false
+    const state = get()
+    resumesFromIdle.current = state.frameloop !== 'always' && state.internal.frames === 0
+  }), [get])
+
   // One frame callback for every Surface on this host. It runs at the
   // default priority, so capture and protocol both land before the render,
   // which is what lets a paint uploaded this frame be drawn this frame
@@ -246,7 +179,8 @@ function SurfaceHostBridge({
     // Discard unfinished tail deferrals from the previous frame at frame start,
     // since a post-processed frame's final presenting draw is only known as it runs.
     host.discardFrameTail()
-    const dtMs = Math.min(delta, 1 / 30) * 1000
+    const dtMs = frameStepMs(delta * 1000, resumesFromIdle.current)
+    drewThisLoop.current = true
     for (const tick of [...host.ticks()]) {
       try {
         tick(dtMs)

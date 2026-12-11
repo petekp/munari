@@ -175,7 +175,7 @@ export function SelectionApp() {
       if (ctx.phase === 'page') return false
       const b = bead.current
       if (ctx.presentation === 'scene') {
-        const k = 1 - Math.exp(-Math.min(ctx.dtMs * 0.001, 1 / 30) / 0.055)
+        const k = 1 - Math.exp(-(ctx.dtMs * 0.001) / 0.055)
         b.on += (b.target - b.on) * k
         if (Math.abs(b.target - b.on) <= 1e-4) b.on = b.target
       }

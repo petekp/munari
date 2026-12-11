@@ -10,7 +10,7 @@ const WHOLE = { presented: 1, required: 1, contentCurrent: true }
 const NONE = { presented: 0, required: 1, contentCurrent: true }
 
 /** A crossing already past the lift gate, at the given ramp. */
-const airborne = (ramp: number): CrossingState => ({ phase: 'gl', ramp, heldMs: 500 })
+const airborne = (ramp: number): CrossingState => ({ phase: 'gl', ramp, liftStartMs: null })
 
 describe('a crossing whose ramp a scene owns', () => {
   it('leaves the rest pose alone', () => {
@@ -71,7 +71,7 @@ describe('a crossing whose ramp a scene owns', () => {
     const landed = crossingDrive(atZero, WHOLE, 16, 0)
     expect(landed.phase).toBe('page')
     expect(landed.ramp).toBe(0)
-    expect(landed.heldMs).toBe(0)
+    expect(landed.liftStartMs).toBeNull()
   })
 
   // Reversal is the request's business, not the driver's: a driver still

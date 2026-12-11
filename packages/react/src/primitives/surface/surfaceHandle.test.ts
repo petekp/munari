@@ -66,6 +66,7 @@ beforeEach(() => {
 afterEach(() => {
   resetSurfaceHosts()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   container.remove()
 })
 
@@ -314,10 +315,9 @@ describe('controlled options and the latest callback', () => {
     expect(heard).toEqual([])
   })
 
-  // The wait for a current capture ends on the lift's own clock, which only
-  // advances while the Surface claims frames. Parking during that wait left a
-  // lift whose capture never uploads waiting forever (decisions.md #68).
   it('keeps claiming frames while a capture is owed, until the wait for it expires', () => {
+    let now = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
     const store = createSurfaceStore()
     store.declarePresentation('page')
     store.declarePresentation('canvas')
@@ -332,6 +332,7 @@ describe('controlled options and the latest callback', () => {
     while (store.hasProtocolWork() && store.getState().presented === 'page' && frames < 100) {
       store.tick(16)
       store.present('a', store.epoch())
+      now += 16
       frames++
     }
     expect(store.getState().presented).toBe('canvas')

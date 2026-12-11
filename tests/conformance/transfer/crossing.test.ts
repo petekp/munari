@@ -10,6 +10,8 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  captureWaitOver,
+  CURRENT_CAPTURE_WAIT_MS,
   crossingAtRest,
   crossingDraws,
   crossingFrame,
@@ -30,19 +32,26 @@ const STALE: CrossingEvidence = { presented: 6, required: 6, contentCurrent: fal
 /** Longer than any wait a crossing has ever been given. */
 const LONG_MS = 2000
 
+const FRAME_MS = 16
+
 /** Tick the reducer at a fixed frame rate until a predicate holds. */
 function tickUntil(
   state: CrossingState,
   evidence: CrossingEvidence,
   done: (s: CrossingState) => boolean,
-  dtMs = 16,
   maxFrames = 500,
 ): CrossingState {
   for (let i = 0; i < maxFrames; i++) {
     if (done(state)) return state
-    state = crossingFrame(state, evidence, dtMs)
+    state = crossingFrame(state, evidence, i * FRAME_MS)
   }
   throw new Error(`protocol never reached the expected state: ${JSON.stringify(state)}`)
+}
+
+/** Tick the reducer at a fixed frame rate for `ms` of frames. */
+function tickFor(state: CrossingState, evidence: CrossingEvidence, ms: number): CrossingState {
+  for (let now = 0; now <= ms; now += FRAME_MS) state = crossingFrame(state, evidence, now)
+  return state
 }
 
 describe('ownership in each phase', () => {
@@ -63,7 +72,7 @@ describe('requests', () => {
     let s = crossingRequest(crossingAtRest(), true)
     expect(s.phase).toBe('lifting')
     // A request alone moves nothing further: frames without evidence hold.
-    s = tickUntil(s, NONE, (x) => x.heldMs > LONG_MS)
+    s = tickFor(s, NONE, LONG_MS)
     expect(s.phase).toBe('lifting')
   })
 
@@ -89,7 +98,7 @@ describe('requests', () => {
   it('never skips: no single request crosses the whole threshold', () => {
     for (const phase of PHASES) {
       for (const want of [true, false]) {
-        const s = crossingRequest({ phase, ramp: 0.5, heldMs: 0 }, want)
+        const s = crossingRequest({ phase, ramp: 0.5, liftStartMs: null }, want)
         const hop = Math.abs(PHASES.indexOf(s.phase) - PHASES.indexOf(phase))
         expect(hop).toBeLessThanOrEqual(1)
       }
@@ -99,7 +108,7 @@ describe('requests', () => {
   it('returns the identical state for a no-op ask, so callers can detect it by reference', () => {
     const rest = crossingAtRest()
     expect(crossingRequest(rest, false)).toBe(rest)
-    const airborne: CrossingState = { phase: 'gl', ramp: 1, heldMs: 0 }
+    const airborne: CrossingState = { phase: 'gl', ramp: 1, liftStartMs: null }
     expect(crossingRequest(airborne, true)).toBe(airborne)
   })
 })
@@ -107,7 +116,7 @@ describe('requests', () => {
 describe('the lift gate', () => {
   it('holds while any presenter is unproven, however long the lift has waited', () => {
     let s = crossingRequest(crossingAtRest(), true)
-    s = tickUntil(s, { presented: 5, required: 6, contentCurrent: true }, (x) => x.heldMs > LONG_MS)
+    s = tickFor(s, { presented: 5, required: 6, contentCurrent: true }, LONG_MS)
     expect(s.phase).toBe('lifting')
   })
 
@@ -118,7 +127,6 @@ describe('the lift gate', () => {
     let s = crossingRequest(crossingAtRest(), true)
     s = crossingFrame(s, ALL, 16)
     expect(s.phase).toBe('gl')
-    expect(s.heldMs).toBe(16)
   })
 
   it('keeps the ramp at exactly zero until the page has released', () => {
@@ -137,22 +145,30 @@ describe('the lift gate', () => {
   // the frames before the fresh capture lands (decisions.md #65).
   it('holds while the proven pixels carry content older than the lift', () => {
     let s = crossingRequest(crossingAtRest(), true)
-    s = tickUntil(s, STALE, (x) => x.heldMs > LONG_MS)
+    s = tickFor(s, STALE, LONG_MS)
     expect(s.phase).toBe('lifting')
     // The capture lands, and the very next frame releases.
     s = crossingFrame(s, ALL, 16)
     expect(s.phase).toBe('gl')
   })
 
-  // The binding bounds its wait for a current capture by this clock, so it
-  // has to count the whole lift, not restart at each receipt.
-  it('counts held time from the moment lifting began, not from the last receipt', () => {
+  // The binding bounds its wait for a current capture from this stamp, so the
+  // wait counts the whole lift, not the time since the last receipt or frame.
+  it("times the capture wait from the lift's first frame, however few frames ran", () => {
     let s = crossingRequest(crossingAtRest(), true)
-    s = tickUntil(s, NONE, (x) => x.heldMs >= 480)
-    expect(s.phase).toBe('lifting')
-    s = crossingFrame(s, ALL, 16)
-    expect(s.phase).toBe('gl')
-    expect(s.heldMs).toBe(496)
+    expect(captureWaitOver(s, 1e9)).toBe(false)
+    s = crossingFrame(s, NONE, 1000)
+    s = crossingFrame(s, NONE, 1000 + CURRENT_CAPTURE_WAIT_MS - 1)
+    expect(captureWaitOver(s, 1000 + CURRENT_CAPTURE_WAIT_MS - 1)).toBe(false)
+    expect(captureWaitOver(s, 1000 + CURRENT_CAPTURE_WAIT_MS)).toBe(true)
+  })
+
+  it('starts a new capture wait for each lift', () => {
+    let s = crossingRequest(crossingAtRest(), true)
+    s = crossingFrame(s, NONE, 0)
+    s = crossingRequest(crossingRequest(s, false), true)
+    s = crossingFrame(s, NONE, CURRENT_CAPTURE_WAIT_MS)
+    expect(captureWaitOver(s, CURRENT_CAPTURE_WAIT_MS + 1)).toBe(false)
   })
 })
 
@@ -161,14 +177,14 @@ describe('the ramp', () => {
   // delay the return and `onMotionComplete`. A scene that wants an eased
   // excursion drives it (crossingDrive).
   it('steps to 1 on the first frame after release, and stops there', () => {
-    let s: CrossingState = { phase: 'gl', ramp: 0, heldMs: 0 }
+    let s: CrossingState = { phase: 'gl', ramp: 0, liftStartMs: null }
     s = crossingFrame(s, ALL, 16)
     expect(s.ramp).toBe(1)
     expect(crossingFrame(s, ALL, 16)).toBe(s)
   })
 
   it('lands only at zero: the reverse handoff happens at the one progress where mesh and page agree', () => {
-    const s = crossingFrame({ phase: 'landing', ramp: 1, heldMs: 0 }, ALL, 16)
+    const s = crossingFrame({ phase: 'landing', ramp: 1, liftStartMs: null }, ALL, 16)
     expect(s).toEqual(crossingAtRest())
   })
 

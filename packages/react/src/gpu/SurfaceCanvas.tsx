@@ -111,6 +111,7 @@ export function SurfaceCanvas({
     let rafId = 0
     let scheduled = false
     let prevTime = performance.now()
+    let resumesFromIdle = true
     const frameTail = new Float32Array(24)
     let loadedEngine: GpuEngine | null = null
     let renderer: GpuRenderer | null = null
@@ -141,13 +142,13 @@ export function SurfaceCanvas({
           ? Number.isFinite(explicitDtMs)
             ? Math.max(0, explicitDtMs)
             : 0
-          : Math.max(0, Math.min(now - prevTime, 1000 / 30))
+          : loadedEngine.frameStepMs(now - prevTime, resumesFromIdle)
       if (explicitDtMs === undefined) prevTime = now
       host.elapsedMs += dtMs
       syncViewport(true)
       internal?.beginRenderFrame()
       try {
-        scroll.redrawOnMove = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, frameTail)
+        scroll.redrawOnMove = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, now, frameTail)
         host.renderCount += 1
         gate?.syncHover()
       } finally {
@@ -157,6 +158,9 @@ export function SurfaceCanvas({
       if (explicitDtMs === undefined && frameloopRef.current !== 'manual' && (frameloopRef.current === 'always' || host.workClaims() > 0)) {
         schedule()
       }
+      // A frame asked for before this one ended continues the loop; any later
+      // one resumes it after an idle gap (decisions.md #114).
+      resumesFromIdle = !scheduled
       return true
     }
 

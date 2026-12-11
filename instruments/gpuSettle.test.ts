@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { FRAME_STEP_CEILING_MS } from '@munari/core'
 import { settleCanvas } from './gpuSettle.mjs'
-
-const CAP_MS = 1000 / 30
 
 function canvasDrawing(frames: number, frameWallMs: number, claimHeld = frames > 0) {
   let wall = 0
@@ -16,7 +15,7 @@ function canvasDrawing(frames: number, frameWallMs: number, claimHeld = frames >
       const drawn = Math.min(left, Math.max(1, Math.floor(200 / frameWallMs)))
       left -= drawn
       stats.renderCount += drawn
-      stats.elapsedMs += drawn * Math.min(frameWallMs, CAP_MS)
+      stats.elapsedMs += drawn * Math.min(frameWallMs, FRAME_STEP_CEILING_MS)
       if (left === 0) stats.workClaims = 0
     },
   }
@@ -27,7 +26,7 @@ describe('settleCanvas', () => {
     const canvas = canvasDrawing(12, 600)
     const settled = await settleCanvas({ ...canvas, label: 'fade', budgetMs: 6000 })
     expect(settled.renders).toBe(12)
-    expect(settled.canvasMs).toBe(400)
+    expect(settled.canvasMs).toBe(1200)
     expect(settled.wallMs).toBeGreaterThan(6000)
   })
 
@@ -37,7 +36,7 @@ describe('settleCanvas', () => {
   })
 
   it('rejects a loop that keeps drawing on a renderer slower than the frame cap', async () => {
-    const canvas = canvasDrawing(Number.MAX_SAFE_INTEGER, 100)
+    const canvas = canvasDrawing(Number.MAX_SAFE_INTEGER, 150)
     await expect(settleCanvas({ ...canvas, label: 'fade', budgetMs: 6000 })).rejects.toThrow(/did not settle within 6000 ms of canvas clock/)
   })
 

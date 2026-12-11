@@ -89,7 +89,7 @@ export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs
   const slowFrame = () => {
     if (!stall) return
     const until = performance.now() + stall.frameMs
-    while (performance.now() < until) { /* stands in for a device that draws about 10 frames a second */ }
+    while (performance.now() < until) { /* stands in for a slow device */ }
   }
 
   const quadRect = (mvp, size, canvasRect) => {

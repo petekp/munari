@@ -29,7 +29,9 @@ motion to a user, and a probe may need the raw frame delta to measure timing.
   an idle gap carries the whole gap as delta, and a canvas on
   `frameloop="always"` gets one after a tab switch (decisions.md #87). Write
   `const dt = Math.min(delta, 1 / 30)` and use `dt`, including in what you pass
-  to a helper: a cap inside the helper is invisible here. The cap is a number,
+  to a helper: a cap inside the helper is invisible here. The rule also accepts
+  `frameStepMs(delta * 1000, resumesFromIdle)` imported from `@munari/core`,
+  which caps only the first frame after an idle gap (decisions.md #114). The cap is a number,
   an arithmetic expression of numbers, or a `const` declared in the same file;
   an imported or `let` cap is rejected, because the rule cannot read its value.
   The rule follows `useFrame` imported by name, under an alias, through a

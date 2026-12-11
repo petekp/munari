@@ -91,5 +91,5 @@ export function requestGpuCrossing(
 ): CrossingState {
   const next = crossingRequest(current, wantGl)
   const wakeWarmUp = next === current && next.phase === 'lifting' && !state?.captureSnapshot
-  return wakeWarmUp ? { ...next, heldMs: 0 } : next
+  return wakeWarmUp ? { ...next, liftStartMs: null } : next
 }
