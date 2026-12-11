@@ -39,20 +39,21 @@ export interface LandingCandidate {
   /** It would write color on this submission if nothing withheld it. */
   readonly canLand: boolean
   readonly readsBackdrop: boolean
-  /** The canvas area its draw covers. */
-  readonly cover: LandingRect
+  /** The canvas area its draw covers, or null when it covers none of the canvas. */
+  readonly cover: LandingRect | null
   /** Where its page copy shows, or null when it has no box on the page. */
   readonly pageBox: LandingRect | null
   /** How long this law has already withheld it. */
   readonly waitedMs: number
 }
 
-function overlaps(a: LandingRect, b: LandingRect): boolean {
+function overlaps(a: LandingRect | null, b: LandingRect | null): boolean {
+  if (!a || !b) return false
   return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
 }
 
 function blocks(lander: LandingCandidate, waiting: LandingCandidate): boolean {
-  if (waiting.rank > lander.rank) return waiting.pageBox !== null && overlaps(lander.cover, waiting.pageBox)
+  if (waiting.rank > lander.rank) return overlaps(lander.cover, waiting.pageBox)
   return lander.readsBackdrop && overlaps(lander.cover, waiting.cover)
 }
 

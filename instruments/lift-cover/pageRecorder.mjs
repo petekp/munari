@@ -27,34 +27,53 @@
 //
 // A landing wait is timed in performance.now() ms, whatever clock the law reads, from
 // the submission that first withholds the Surface to the first submission after its
-// wait clock clears, by whichever path clears it. A wait still open when the run
-// drains the recorder is recorded as open, at its length so far.
+// wait clock clears, by whichever path clears it. A clock that clears and starts again
+// within one submission is the same wait. `heldMs` is how long into the wait the law
+// last withheld the Surface, so a long frame after the law released it does not
+// lengthen it. A wait still open when the run drains the recorder is recorded as open,
+// at its length so far.
+//
+// `hold` keeps the glass off the canvas for `ms` after the Surface named `below` first
+// could draw color, the submission its landing wait starts on. `withhold` keeps the glass
+// write-free for that time, and `offscreen` puts its scene pose off the canvas instead.
+// Timing the hold from the wait's start keeps it inside the card's 2 s bound however
+// long a frame runs: on any submission where the card has waited 2 s, it has waited
+// `ms` too, so the glass is free to land on that submission.
 //
 // `waitStall` busy-waits in each submission that starts a wait of the Surface it names,
 // and the glass keeps its page copy through the submission after that one. Submissions
 // are counted on a counter no drain resets; run.mjs calls `__liftCoverVisit` before each
 // switch, so a stall from the last visit releases no glass in this one.
 
-export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs, stall, waitStall) {
+export function installLiftCoverRecorder(hold, stall, waitStall) {
   const openWaits = new Map()
   let submissions = 0
   let stalledAt = null
-  globalThis.__liftCoverVisit = () => { stalledAt = null }
+  let belowReadyAt = null
+  globalThis.__liftCoverVisit = () => {
+    stalledAt = null
+    belowReadyAt = null
+  }
   const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
   window.__liftCover = recorder
   globalThis.__liftCoverLawMs = []
   globalThis.__liftCoverWaits = []
   globalThis.__liftCoverWaitStarted = (wait, id) => {
-    openWaits.set(wait, { start: performance.now(), id })
+    if (openWaits.has(wait)) recordWait(wait, false, performance.now())
+    openWaits.set(wait, { start: performance.now(), heldAt: null, id })
     if (!waitStall || !recorder.boxes.get(id)?.label.startsWith(waitStall.label)) return
     stalledAt = submissions
     const until = performance.now() + waitStall.ms
     while (performance.now() < until) { /* a frame that runs past the card's bound */ }
   }
+  globalThis.__liftCoverHeld = (wait) => {
+    const open = openWaits.get(wait)
+    if (open) open.heldAt = performance.now()
+  }
   const recordWait = (wait, open, now) => {
-    const { start, id } = openWaits.get(wait)
+    const { start, heldAt, id } = openWaits.get(wait)
     openWaits.delete(wait)
-    globalThis.__liftCoverWaits.push({ ms: now - start, label: recorder.boxes.get(id)?.label ?? String(id), open })
+    globalThis.__liftCoverWaits.push({ ms: now - start, heldMs: (heldAt ?? start) - start, label: recorder.boxes.get(id)?.label ?? String(id), open })
   }
   globalThis.__liftCoverFlushWaits = () => {
     const now = performance.now()
@@ -67,14 +86,14 @@ export function installLiftCoverRecorder(fault, faultsWithLateGlass, lateGlassMs
 
   if (waitStall) {
     globalThis.__liftCoverWithhold = (_id, material) => material.needsBackdrop && (stalledAt === null || submissions <= stalledAt + 1)
-  } else if (faultsWithLateGlass.includes(fault)) {
-    const firstAsked = new Map()
+  } else if (hold) {
+    const held = () => belowReadyAt === null || performance.now() - belowReadyAt < hold.ms
     globalThis.__liftCoverWithhold = (id, material) => {
-      if (!material.needsBackdrop) return false
-      const now = performance.now()
-      if (!firstAsked.has(id)) firstAsked.set(id, now)
-      return now - firstAsked.get(id) < lateGlassMs
+      if (material.needsBackdrop) return hold.withhold && held()
+      if (recorder.boxes.get(id)?.label.startsWith(hold.below)) belowReadyAt ??= performance.now()
+      return false
     }
+    if (hold.offscreen) globalThis.__liftCoverOffscreen = (phase) => phase === 'gl' && held()
   }
 
   if (stall) {

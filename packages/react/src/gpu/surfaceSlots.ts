@@ -244,6 +244,10 @@ export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>
   if (crossed) {
     surface.crossing = next
     const { source } = surface
+    if (next.phase === 'lifting') {
+      surface.landingWait.since = null
+      surface.landingWait.held = false
+    }
     if (next.phase === 'lifting' && source) {
       surface.askRead = source.nextRead()
       surface.gpu.samplesPending = null

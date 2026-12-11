@@ -16,6 +16,7 @@ import {
   surfaceEpochCurrent,
   type CrossingState,
   type DomTextureSource,
+  type LandingRect,
 } from '@munari/core'
 import {
   buildWorldAndMvp,
@@ -142,6 +143,25 @@ function updateSurfacePose<TUniforms>(
   return { pose: applyPixelSnap(pose, pixelSnap || showsPagePlacement, size, viewport, source), pageRect }
 }
 
+// A Surface whose page copy still shows on the canvas keeps its draws in the frame, so it takes part in the landing law
+// and its wait clock runs on (decisions.md #111).
+function culledOffCanvas<T>(
+  surface: SurfaceRuntime<T>, pose: SurfacePose, pageRect: DOMRect | null, apron: readonly [number, number], viewport: ViewportState,
+): boolean {
+  if (surface.crossing.phase !== 'gl') return false
+  if (!isOffscreenPose(pose, surface.props.size, Math.max(...apron), Boolean(surface.gpu.shadow), viewport)) return false
+  return !(surface.pageHeld && landingPageBox(pageRect, viewport))
+}
+
+// A draw that covers none of the canvas shows nothing, so it cannot be the color draw that releases the page: it stays
+// write-free and the page copy stands in until the Surface draws where it shows (decisions.md #111).
+function heldCover<T>(surface: SurfaceRuntime<T>, mvp: Float32Array, apron: readonly [number, number], viewport: ViewportState) {
+  if (!surface.pageHeld) return { cover: null, heldOffCanvas: false }
+  const [width, height] = surface.props.size
+  const cover = landingCover(mvp, width + 2 * apron[0], height + 2 * apron[1], viewport)
+  return { cover, heldOffCanvas: cover === null }
+}
+
 function appendSurfaceDraw<T>(
   tick: SurfaceTick<T>, tex: GpuSurfaceTexture, geo: GpuGeometry, materialSlot: SurfaceMaterialPresentation,
 ): void {
@@ -157,8 +177,9 @@ function appendSurfaceDraw<T>(
   const { pose: poseToDraw, pageRect } = updateSurfacePose(tick, geo, mat, crossing)
   const shown = materialSlot.shown
   const paintOrigin = tex.origin()
-  if (ready && crossing.phase === 'gl' && isOffscreenPose(poseToDraw, size, Math.max(...apron), Boolean(shadow), viewport)) {
+  if (ready && culledOffCanvas(surface, poseToDraw, pageRect, apron, viewport)) {
     surface.landingWait.since = null
+    surface.landingWait.held = false
     return
   }
   const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, paintOrigin)
@@ -166,8 +187,9 @@ function appendSurfaceDraw<T>(
   frame.usesViewport ||= shown.kind === 'custom'
   frame.usesKeyLight ||= shown.kind === 'finish' || shadow !== null
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
+  const { cover, heldOffCanvas } = heldCover(surface, mvp, apron, viewport)
   // Stage-1 'lifting' stays write-free (`decisions.md #29`); 'gl'/'landing' write color.
-  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady()
+  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady() && !heldOffCanvas
   const view = tex.view(shown.format)
   const surfaceShare = tex.share(tick.source.size())
 
@@ -220,7 +242,7 @@ function appendSurfaceDraw<T>(
   if (padItem) frame.items.push(padItem)
   frame.items.push(cardItem)
   const sectionDecides = surface.props.member?.collect(frame.items, firstItem, cardItem) === true
-  recordLanding(tick, { start: firstItem, sectionDecides, mvp, apron, pageRect, material: mat })
+  recordLanding(tick, { start: firstItem, sectionDecides, cover, pageRect, material: mat })
 }
 
 // A Surface whose page copy still shows, and whose reveal section does not decide its draws, lands by the landing law
@@ -228,7 +250,7 @@ function appendSurfaceDraw<T>(
 function recordLanding<T>(
   tick: SurfaceTick<T>,
   draw: {
-    start: number; sectionDecides: boolean; mvp: Float32Array; apron: readonly [number, number]; pageRect: DOMRect | null; material: GpuMaterial
+    start: number; sectionDecides: boolean; cover: LandingRect | null; pageRect: DOMRect | null; material: GpuMaterial
   },
 ): void {
   const { frame, surface } = tick
@@ -236,16 +258,16 @@ function recordLanding<T>(
   const cannotLand = draw.material === slot?.material && materialFailed(slot, surface.props.finishUnavailable)
   if (draw.sectionDecides || !surface.pageHeld || cannotLand) {
     surface.landingWait.since = null
+    surface.landingWait.held = false
     return
   }
-  const { size } = surface.props
-  const { viewport } = frame
   frame.items.landings ??= []
   frame.items.landings.push({
+    kind: 'drawn',
     start: draw.start,
     end: frame.items.length,
-    cover: landingCover(draw.mvp, size[0] + 2 * draw.apron[0], size[1] + 2 * draw.apron[1], viewport),
-    pageBox: landingPageBox(draw.pageRect, viewport),
+    cover: draw.cover,
+    pageBox: landingPageBox(draw.pageRect, frame.viewport),
     wait: surface.landingWait,
   })
 }
@@ -299,7 +321,7 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | nu
   }
   // A Surface the landing law holds back still shows its page copy, so its ramp
   // starts on its first color draw, lined up with that copy (decisions.md #111).
-  if (crossing.phase === 'gl' && surface.landingWait.since !== null) return crossing
+  if (crossing.phase === 'gl' && surface.landingWait.held) return crossing
   if (crossing.phase === 'gl' || crossing.phase === 'landing') {
     return crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, nowMs)
   }

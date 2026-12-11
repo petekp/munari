@@ -17,9 +17,10 @@
 // FAULT, or with a fault that names no case, no case may show: the page-first entry
 // lets each card land on its own, which showed landed-first in 5 of 8 cold switches
 // before the landing law (decisions.md #111). A fault or stress that declares
-// waitUnderMs or waitOverMs also bounds Backdrop Signal's longest landing wait in
-// each switch, in ms, and one that declares minFrameMs needs its submissions at least
-// that far apart at the median. Every run checks that the card quad projects onto Backdrop Signal's
+// waitOverMs needs Backdrop Signal's longest landing wait in each switch to reach it,
+// in ms; one that declares waitUnderMs needs the law to have stopped withholding it
+// before that far into the wait. One that declares minFrameMs needs its submissions
+// at least that far apart at the median, and one that declares engines runs only on those. Every run checks that the card quad projects onto Backdrop Signal's
 // page box within GEOMETRY_PX, and fails a page load whose page throws.
 //
 // Environment:
@@ -41,7 +42,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { COVER_CASES, caseTotals, coverEpisodes } from './coverCases.ts'
 import { installLiftCoverRecorder } from './pageRecorder.mjs'
-import { FAULTS_WITH_LATE_GLASS, LATE_GLASS_MS, faults, sourcePatches } from './sourcePatches.mjs'
+import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const MODE = process.env.MODE ?? 'survey'
@@ -120,7 +121,8 @@ async function openPage(scene, engine, dpr) {
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
   const waitStall = spec?.waitStallMs ? { ms: spec.waitStallMs, label: PAIR.cover } : null
-  await page.evaluateOnNewDocument(installLiftCoverRecorder, fault, FAULTS_WITH_LATE_GLASS, LATE_GLASS_MS, spec?.stall ?? null, waitStall)
+  const hold = spec?.hold ? { ...spec.hold, below: PAIR.cover } : null
+  await page.evaluateOnNewDocument(installLiftCoverRecorder, hold, spec?.stall ?? null, waitStall)
   const query = `scene=${scene}${engine === 'snapdom' ? '&capture=snapdom' : ''}&bare`
   await page.goto(new URL(`/?${query}`, base).href, { waitUntil: 'load' })
   if (engine === 'native') {
@@ -162,7 +164,7 @@ async function exercise(page) {
 const loads = []
 const failures = []
 try {
-  for (const engine of ENGINES) {
+  for (const engine of ENGINES.filter((e) => !spec?.engines || spec.engines.includes(e))) {
     for (const dpr of DPRS) {
       if (MODE === 'survey') {
         for (const scene of SCENES) {
@@ -198,16 +200,19 @@ try {
           const totals = caseTotals(pairEpisodes)
           const label = `${fault ?? 'control'} ${engine} dpr${dpr} load ${load} switch ${visit}`
           loads.push({ label, frames: result.frames, episodes: pairEpisodes, waits: result.waits, errors })
-          const longestWait = Math.max(0, ...result.waits.filter((w) => w.label.startsWith(PAIR.cover)).map((w) => w.ms))
+          const pairWaits = result.waits.filter((w) => w.label.startsWith(PAIR.cover))
+          const longestWait = Math.max(0, ...pairWaits.map((w) => w.ms))
+          const longestHeld = Math.max(0, ...pairWaits.map((w) => w.heldMs))
           const frameMs = medianInterval(result.times)
           console.log(`${label}: ${result.frames} submissions, median ${frameMs.toFixed(0)} ms apart; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ') +
-            `; ${PAIR.cover} waited at most ${longestWait.toFixed(0)} ms` + (errors.length ? `; ${errors.length} page errors` : ''))
+            `; ${PAIR.cover} waited at most ${longestWait.toFixed(0)} ms, withheld ${longestHeld.toFixed(0)} ms into it` + (errors.length ? `; ${errors.length} page errors` : ''))
           if (spec?.minFrameMs !== undefined && frameMs < spec.minFrameMs) failures.push(`${label}: submissions ran ${frameMs.toFixed(0)} ms apart, under the ${spec.minFrameMs} ms the stress needs`)
           if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
           const pairUnranked = result.unranked.filter((pair) => pair.startsWith(PAIR.hidden) && pair.includes(`under ${PAIR.cover}`))
           if (pairUnranked.length) failures.push(`${label}: ${pairUnranked.length} covers of the pair could not be ranked`)
-          if (spec?.waitUnderMs !== undefined && longestWait >= spec.waitUnderMs) failures.push(`${label}: the landing law withheld ${PAIR.cover} ${longestWait.toFixed(0)} ms, over ${spec.waitUnderMs} ms`)
+          if (spec?.waitUnderMs !== undefined && longestHeld >= spec.waitUnderMs) failures.push(`${label}: the landing law still withheld ${PAIR.cover} ${longestHeld.toFixed(0)} ms into its wait, over ${spec.waitUnderMs} ms`)
           if (spec?.waitOverMs !== undefined && longestWait < spec.waitOverMs) failures.push(`${label}: the landing law withheld ${PAIR.cover} ${longestWait.toFixed(0)} ms, under ${spec.waitOverMs} ms`)
+          if (spec?.heldOverMs !== undefined && longestHeld < spec.heldOverMs) failures.push(`${label}: the landing law withheld ${PAIR.cover} only ${longestHeld.toFixed(0)} ms into its wait, under ${spec.heldOverMs} ms`)
           const caseId = fault ? faults[fault].caseId : null
           if (caseId && totals[caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${caseId}`)
           const expected = caseId ? [caseId, ...(faults[fault].alsoShows ?? [])] : []

@@ -20,7 +20,7 @@ import {
 } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import { readSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
-import { hostInternals, type GpuHost, type HostInternal, type RegisteredSurface } from './host'
+import { hostInternals, type GpuHost, type HostInternal, type PageHold, type RegisteredSurface } from './host'
 import { mat4Identity, type Mat4 } from './math'
 import {
   dockSourceHost, resolveSurfaceScale,
@@ -116,10 +116,33 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
   let cleanup: (() => void) | null = null
   // The identity epoch the current registration serves; null while no source is registered.
   let acquiredEpoch: number | null = null
+  let pageHold: { readonly host: GpuHost; readonly release: () => void } | null = null
 
   const releaseWorkClaim = () => {
     workClaim?.()
     workClaim = null
+  }
+
+  const syncPageHold = (host: GpuHost | null) => {
+    if (pageHold?.host === host) return
+    pageHold?.release()
+    pageHold = null
+    const pageHolds = host && hostInternals.get(host)?.pageHolds
+    if (!host || !pageHolds) return
+    const hold: PageHold = {
+      pageEl: () => surface.props.pageEl,
+      sectionDecides: () => surface.props.member?.decides() ?? false,
+    }
+    pageHolds.add(hold)
+    host.invalidate()
+    pageHold = { host, release: () => { pageHolds.delete(hold); host.invalidate() } }
+  }
+
+  // An exclusive Surface whose content is still preparing shows its page copy and will lift, so it holds its place in
+  // the landing law until it draws (decisions.md #111).
+  const holdsPageWhilePreparing = () => {
+    const { props } = surface.inputs
+    return props.exclusive && props.drawInScene && surface.pageHeld && surface.mounted && captureAvailable()
   }
 
   const releasePageResources = () => {
@@ -238,7 +261,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     publishStatus: () => {},
     crossing: crossingAtRest(),
     pageHeld: true,
-    landingWait: { since: null },
+    landingWait: { since: null, held: false },
     identity: surfaceUnclaimed(),
     readiness: readinessAtBirth(),
     askRead: 0,
@@ -323,6 +346,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const captureRequested = activeInScene && refusal === null
       if (observesStatus) surface.refusal = refusal
       surface.inScene = captureRequested
+      syncPageHold(activeInScene && refusal === 'preparing' && holdsPageWhilePreparing() ? host : null)
       if (captureRequested) ensureResources()
       const source = surface.source
       if (!source) {
@@ -335,6 +359,8 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       if (next !== current) {
         surface.crossing = next
         if (next.phase === 'lifting' || next.phase === 'gl') {
+          surface.landingWait.since = null
+          surface.landingWait.held = false
           surface.askRead = source.nextRead()
           surface.gpu.samplesPending = null
           source.repaint({ immediate: true })
@@ -356,6 +382,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     },
 
     teardown() {
+      if (!surface.mounted) syncPageHold(null)
       surface.crossing = crossingAtRest()
       surface.pageHeld = true
       surface.hold.video?.enterPage()

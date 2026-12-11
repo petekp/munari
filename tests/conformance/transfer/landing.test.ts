@@ -68,6 +68,20 @@ describe('landingWithheld', () => {
     expect(landingWithheld([lower, upper], WAIT)).toEqual([false, false])
   })
 
+  it('holds Surfaces below for one above that covers none of the canvas while its page copy shows', () => {
+    const lower = surface({ rank: 0 })
+    const upper = surface({ rank: 1, canLand: false, cover: null, pageBox: ABOVE })
+    expect(landingWithheld([lower, upper], WAIT)).toEqual([true, false])
+  })
+
+  it('lets a Surface that covers none of the canvas land at once', () => {
+    const offCanvas = surface({ rank: 0, cover: null })
+    const upper = surface({ rank: 1, canLand: false, cover: ABOVE, pageBox: ABOVE })
+    expect(landingWithheld([offCanvas, upper], WAIT)).toEqual([false, false])
+    const glass = surface({ rank: 1, readsBackdrop: true, cover: ABOVE, pageBox: ABOVE })
+    expect(landingWithheld([surface({ rank: 0, canLand: false, cover: null }), glass], WAIT)).toEqual([false, false])
+  })
+
   it('lands a Surface that has waited the whole bound', () => {
     const lower = surface({ rank: 0, waitedMs: WAIT })
     const upper = surface({ rank: 1, canLand: false, cover: ABOVE, pageBox: ABOVE })

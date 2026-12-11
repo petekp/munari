@@ -90,8 +90,20 @@ export function rendererFallback(status: GpuRendererStatus): GpuRendererFallback
   return status === 'canvas-missing' || status === 'preparing' || status === 'ready' ? null : status
 }
 
+/**
+ * An exclusive Surface that shows its page copy and will lift, but draws nothing in the
+ * scene yet, such as one whose video is still preparing. It counts in the landing law
+ * so no Surface lands over its page copy (decisions.md #111).
+ */
+export interface PageHold {
+  readonly pageEl: () => HTMLElement | null
+  /** Its reveal section still decides when it shows, so the law leaves it to the section. */
+  readonly sectionDecides: () => boolean
+}
+
 export interface HostInternal {
   readonly surfaces: Map<string, RegisteredSurface>
+  readonly pageHolds: Set<PageHold>
   /** Released reveal sections, offered to every submission until one opens them (decisions.md #108). */
   readonly reveals: Set<RevealSection>
   readonly readyListeners: Set<() => void>
@@ -203,6 +215,7 @@ function createHost(id: string): GpuHost {
 
   const internal: HostInternal = {
     surfaces,
+    pageHolds: new Set(),
     reveals: new Set(),
     readyListeners,
     engine: null,

@@ -12,6 +12,7 @@
 import { landingWithheld, type LandingRect } from '@munari/core'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import type { ViewportState } from './host'
+import type { FrameDrawItems } from './webgpuDraws'
 
 // A withheld Surface still shows its page copy, so waiting delays only scene looks,
 // while landing at the bound hides the page copy of an overlapping Surface that has
@@ -26,29 +27,56 @@ import type { ViewportState } from './host'
 // 4.1 to 4.6 s with frames 241 ms apart (m2, 2026-12-11, decisions.md #114). See decisions.md #111.
 export const LANDING_WAIT_MS = 2000
 
-/** When the landing law began withholding a Surface, or null while it is not withheld. */
 export interface LandingWait {
+  /** When the landing law first withheld the Surface, or null until it does. It returns to null when the Surface lands, lifts again, or leaves the canvas with its page copy. */
   since: number | null
+  /** The law withheld it on its last submission. A submission on which it could not draw for another reason leaves this as it was. */
+  held: boolean
 }
 
-export interface LandingDraw {
+export type LandingDraw = DrawnLanding | PageHoldLanding
+
+/** A Surface that draws in this submission. */
+export interface DrawnLanding {
+  readonly kind: 'drawn'
   /** The Surface's draw items, `start` to `end` in the frame's list; its card is the last. */
   readonly start: number
   readonly end: number
-  readonly cover: LandingRect
+  readonly cover: LandingRect | null
   readonly pageBox: LandingRect | null
   readonly wait: LandingWait
 }
 
-/** The canvas area, in canvas CSS pixels, that a card quad of this size covers through `mvp`. */
-export function landingCover(mvp: Float32Array, width: number, height: number, viewport: ViewportState): LandingRect {
+/**
+ * A Surface whose page copy shows and that will lift, but draws nothing yet (`PageHold`).
+ * It cannot land. Where its card will rest is unknown until it draws, so it ranks above
+ * every drawn Surface: one that would rest above it waits only until it starts drawing,
+ * within that Surface's own bound.
+ */
+export interface PageHoldLanding {
+  readonly kind: 'page'
+  readonly pageBox: LandingRect
+}
+
+/** Adds a page hold to the landing law for each held page box the canvas lies over. */
+export function recordPageHolds(items: FrameDrawItems, rects: readonly (DOMRect | null)[], viewport: ViewportState): void {
+  for (const rect of rects) {
+    const pageBox = landingPageBox(rect, viewport)
+    if (!pageBox) continue
+    items.landings ??= []
+    items.landings.push({ kind: 'page', pageBox })
+  }
+}
+
+/** The canvas area, in canvas CSS pixels, that a card quad of this size covers through `mvp`, or null when it covers none of the canvas. */
+export function landingCover(mvp: Float32Array, width: number, height: number, viewport: ViewportState): LandingRect | null {
   let left = Infinity
   let top = Infinity
   let right = -Infinity
   let bottom = -Infinity
   for (const [x, y] of [[-width / 2, -height / 2], [width / 2, -height / 2], [-width / 2, height / 2], [width / 2, height / 2]] as const) {
     const w = (mvp[3] ?? 0) * x + (mvp[7] ?? 0) * y + (mvp[15] ?? 0)
-    if (w <= 0) return { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }
+    if (w <= 0) return onCanvas({ left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }, viewport)
     const px = (((mvp[0] ?? 0) * x + (mvp[4] ?? 0) * y + (mvp[12] ?? 0)) / w + 1) * 0.5 * viewport.width
     const py = (1 - ((mvp[1] ?? 0) * x + (mvp[5] ?? 0) * y + (mvp[13] ?? 0)) / w) * 0.5 * viewport.height
     left = Math.min(left, px)
@@ -56,13 +84,29 @@ export function landingCover(mvp: Float32Array, width: number, height: number, v
     top = Math.min(top, py)
     bottom = Math.max(bottom, py)
   }
-  return { left, top, right, bottom }
+  return onCanvas({ left, top, right, bottom }, viewport)
 }
 
-/** A page box in canvas CSS pixels. */
+/** The part of a page box the canvas lies over, in canvas CSS pixels, or null when the canvas covers none of it. */
 export function landingPageBox(rect: DOMRect | null, viewport: ViewportState): LandingRect | null {
-  if (!rect || rect.width <= 0 || rect.height <= 0) return null
-  return { left: rect.left - viewport.left, top: rect.top - viewport.top, right: rect.right - viewport.left, bottom: rect.bottom - viewport.top }
+  if (!rect) return null
+  return onCanvas({
+    left: rect.left - viewport.left,
+    top: rect.top - viewport.top,
+    right: rect.right - viewport.left,
+    bottom: rect.bottom - viewport.top,
+  }, viewport)
+}
+
+// Only the canvas can hide a page copy or show a draw, so each box the law compares is clipped to it.
+function onCanvas(box: LandingRect, viewport: ViewportState): LandingRect | null {
+  const clipped = {
+    left: Math.max(0, box.left),
+    top: Math.max(0, box.top),
+    right: Math.min(viewport.width, box.right),
+    bottom: Math.min(viewport.height, box.bottom),
+  }
+  return clipped.right > clipped.left && clipped.bottom > clipped.top ? clipped : null
 }
 
 /**
@@ -78,9 +122,17 @@ export function withholdLandings(
   drawsBefore: (a: number, b: number) => number,
   now: number,
 ): void {
-  const order = landings.map((_, i) => i).sort((a, b) => drawsBefore(cardIndex(landings, a), cardIndex(landings, b)))
+  const order = landings.map((_, i) => i).sort((a, b) => {
+    const left = landings[a]
+    const right = landings[b]
+    if (left?.kind !== 'drawn' || right?.kind !== 'drawn') return Number(left?.kind === 'page') - Number(right?.kind === 'page') || a - b
+    return drawsBefore(left.end - 1, right.end - 1)
+  })
   const rank = new Map(order.map((landing, position) => [landing, position]))
   const candidates = landings.map((landing, i) => {
+    if (landing.kind === 'page') {
+      return { rank: rank.get(i) ?? i, canLand: false, readsBackdrop: false, cover: null, pageBox: landing.pageBox, waitedMs: 0 }
+    }
     const card = items[landing.end - 1]
     const canLand = Boolean(card?.colorWrite && !withheld.has(card) && canDraw(card))
     return {
@@ -95,7 +147,9 @@ export function withholdLandings(
   landingWithheld(candidates, LANDING_WAIT_MS).forEach((held, i) => {
     const landing = landings[i]
     const candidate = candidates[i]
-    if (!landing || !candidate) return
+    if (landing?.kind !== 'drawn' || !candidate) return
+    const blockedElsewhere = Boolean(items[landing.end - 1]?.colorWrite) && !candidate.canLand
+    if (!blockedElsewhere) landing.wait.held = held
     if (!held) {
       if (candidate.canLand) landing.wait.since = null
       return
@@ -106,8 +160,4 @@ export function withholdLandings(
       if (item) withheld.add(item)
     }
   })
-}
-
-function cardIndex(landings: readonly LandingDraw[], i: number): number {
-  return (landings[i]?.end ?? 0) - 1
 }

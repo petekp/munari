@@ -14,6 +14,7 @@ import { computeScrollWindow, type CanvasScrollState } from './scrollWindow'
 import { hostInternals, type GpuHost, type SurfaceFrame } from './host'
 import { FRAME_KEY_BRIGHTNESS, resolveFrameContext } from './gpuGeometry'
 import { surfaceDrawOrderFor } from './gpuPointerGate'
+import { recordPageHolds } from './surfaceLanding'
 import type { GpuRenderer } from './webgpu'
 
 export { selectSurfaceMaterial } from './surfaceMaterialSlot'
@@ -116,8 +117,11 @@ export function drawSurfaceFrame(
   }
   if (internal) {
     const surfaces = [...internal.surfaces.values()]
+    const holds = [...internal.pageHolds].filter(hold => !hold.sectionDecides())
     const rects = surfaces.map(surface => surface.pageEl()?.getBoundingClientRect() ?? null)
+    const holdRects = holds.map(hold => hold.pageEl()?.getBoundingClientRect() ?? null)
     surfaces.forEach((surface, index) => surface.tick(frame, rects[index]))
+    recordPageHolds(frame.items, holdRects, frame.viewport)
     if (internal.reveals.size) {
       frame.items.sections ??= new Set()
       for (const section of internal.reveals) frame.items.sections.add(section)
