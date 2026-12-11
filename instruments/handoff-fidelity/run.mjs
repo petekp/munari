@@ -172,6 +172,9 @@ async function recordCase(browser, recorder, kase, engine, base) {
     const edgeMask = await page.evaluateHandle(`(${selectionEdgeMask})`)
     const frameJudge = await page.evaluateHandle(`(${judgeFrame})`)
     const travel = await page.evaluateHandle(`(${measureTravel})`)
+    // A software run never judges run-on, and measuring it refuses a landing
+    // too near the end of the moving content's iteration (decisions.md #112).
+    const measuresRunOn = kase.runOn && verdictFor(adapter) === 'pixels'
     try {
       const drive = async () => {
         for (const step of kase.steps) {
@@ -191,7 +194,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
         const changes = await page.evaluate(() => window.__handoffHoldMarker.changes)
         const readings = await readStrips(page, capture.frames)
         const window = kase.window ?? WINDOW
-        const planned = planHandoffs(readings, changes.length, window + (kase.runOn ? RUN_ON_FRAMES : 0))
+        const planned = planHandoffs(readings, changes.length, window + (measuresRunOn ? RUN_ON_FRAMES : 0))
         const labeled = planned.map((handoff) => {
           const landed = changes.slice(handoff.firstChange - 1, handoff.change)
           const label = [...new Set(landed.map((_, i) => labels[handoff.firstChange - 1 + i] ?? `change ${handoff.firstChange + i}`))].join(' + ')
@@ -223,8 +226,8 @@ async function recordCase(browser, recorder, kase, engine, base) {
             handoff.compared.slice(0, window).map((index) => capture.frames[index].data), region, landed.flatMap((change) => change.excluded), highlight,
             rounded, rampMask, frameJudge, landed.flatMap((change) => change.afterCaret), selected, edgeMask, landed.flatMap((change) => change.scaled), landed.flatMap((change) => change.transformed), landed.flatMap((change) => change.moving))
           const judged = { label, direction: handoff.direction, held: landed.at(-1).held, rounded, selected, ...compared }
-          if (kase.runOn && handoff.direction === 'scene-to-page') judged.runOn = await measureRunOn(page, travel, capture.frames, readings, handoff, landed)
-          if (kase.runOn && handoff.direction === 'page-to-scene') judged.stop = await measureStop(page, travel, capture.frames, readings, handoff, landed)
+          if (measuresRunOn && handoff.direction === 'scene-to-page') judged.runOn = await measureRunOn(page, travel, capture.frames, readings, handoff, landed)
+          if (measuresRunOn && handoff.direction === 'page-to-scene') judged.stop = await measureStop(page, travel, capture.frames, readings, handoff, landed)
           handoffs.push(judged)
         }
         return handoffs

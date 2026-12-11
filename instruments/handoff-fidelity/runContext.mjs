@@ -64,7 +64,7 @@ export function sameVerdict(seen, adapter) {
 
 export function describeVerdict(verdict) {
   return verdict === 'recording'
-    ? '[handoff-fidelity] software adapter: this run judged only that every recording was made; pixels and run-on were measured but not judged (decisions.md #112)'
+    ? '[handoff-fidelity] software adapter: this run judged only that every recording was made; pixels were measured but not judged, and run-on was not measured (decisions.md #112)'
     : '[handoff-fidelity] every handoff was judged on its pixels'
 }
 

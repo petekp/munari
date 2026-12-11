@@ -30,7 +30,9 @@ On a fallback WebGPU adapter, such as SwiftShader on a hosted Linux runner,
 the gate judges only that every recording was made
 ([decision #112](../../docs/decisions/project.md#112)). It still
 measures each handoff and prints a `recorded` line with its differing
-pixels, but no pixel or run-on result fails the run, and it saves no frames.
+pixels, but no pixel result fails the run, and it saves no frames. It does
+not measure run-on, which would refuse a landing near the end of the moving
+content's animation iteration.
 A recording that does not record still fails: a page that never loads, a
 press that makes no hold change, a hold change that does not settle, or a
 recording refused on every attempt. The last summary line says which verdict
