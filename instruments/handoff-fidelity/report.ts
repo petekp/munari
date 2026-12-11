@@ -100,5 +100,7 @@ export interface Report {
   readonly browser: string
   /** The WebGPU adapter a page of the run got, or null without WebGPU (runContext.mjs). */
   readonly adapter: { readonly vendor: string; readonly architecture: string; readonly fallback: boolean } | null
+  /** Recordings not made because their scene keeps content on the page on this run's adapter (decisions.md #112). */
+  readonly skipped: readonly string[]
   readonly rows: readonly ReportRow[]
 }

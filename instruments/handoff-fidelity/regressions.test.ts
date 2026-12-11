@@ -10,7 +10,7 @@ const row = (name: string, pixels: readonly number[], error?: string): ReportRow
   captureStorage: 'gpu',
   ...(error ? { error } : { handoffs: pixels.map((value, index) => ({ label: `step ${index % 2 ? 'scene-to-page' : 'page-to-scene'}`, worst: { pixels: value, maxDelta: value ? 255 : 0, interior: value } })) }),
 })
-const report = (rows: readonly ReportRow[], fault: string | null = null, verdict: Verdict = 'pixels'): Report => ({ format: REPORT_FORMAT, fault, verdict, window: 6, browser: 'Chrome', adapter: null, rows })
+const report = (rows: readonly ReportRow[], fault: string | null = null, verdict: Verdict = 'pixels'): Report => ({ format: REPORT_FORMAT, fault, verdict, window: 6, browser: 'Chrome', adapter: null, skipped: [], rows })
 
 describe('findRegressions', () => {
   it('lists a handoff that passed before and fails now, in a row the change did not target', () => {

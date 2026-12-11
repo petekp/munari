@@ -52,7 +52,7 @@ import { createServer } from 'vite'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { fixtureCases, sceneCases, settleFrames } from './cases.mjs'
-import { handoffFixturePlugin } from './fixturePlugin.mjs'
+import { BLANK_PATH, handoffFixturePlugin } from './fixturePlugin.mjs'
 import { planHandoffs } from './handoffPlan.ts'
 import { installHoldMarker } from './holdMarker.ts'
 import { installPageInk } from './pageInk.ts'
@@ -114,6 +114,19 @@ async function closeReadingAdapter(opened) {
   const pageAdapter = await readAdapter(opened.page).catch(() => undefined)
   await opened.close().catch(() => {})
   if (pageAdapter !== undefined) adapter = sameVerdict(adapter, pageAdapter)
+}
+
+// Read once per browser on a blank page, before any scene starts, so a scene
+// that keeps its content on the page on a software adapter is skipped
+// unopened.
+async function readBrowserAdapter(browser, base) {
+  const page = await browser.newPage()
+  try {
+    await page.goto(new URL(BLANK_PATH, base).href, { waitUntil: 'load' })
+    adapter = sameVerdict(adapter, await readAdapter(page))
+  } finally {
+    await page.close().catch(() => {})
+  }
 }
 
 async function openCase(browser, recorder, kase, engine, base) {
@@ -251,6 +264,7 @@ const rows = []
 let browserVersion = 'an unknown browser'
 let adapter
 let captureStorage
+const skipped = []
 try {
   for (const density of DENSITIES) {
     const args = [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${density}`,
@@ -259,11 +273,18 @@ try {
     const browser = await recorder.launch(args)
     browserVersion = await browser.version()
     try {
+      await readBrowserAdapter(browser, base)
       for (const kase of cases) {
         for (const engine of ENGINES) {
           const name = `${kase.name} ${engine} dpr${density}`
           if (only && !only.test(name)) continue
           if (shard && dealt++ % shard.count !== shard.index) continue
+          const keptOnPage = kase.softwareRendering === 'page' && verdictFor(adapter) === 'recording'
+          if (keptOnPage) {
+            skipped.push(name)
+            console.log(`skipped ${name}: its scene keeps content on the page on a software adapter`)
+            continue
+          }
           const started = performance.now()
           captureStorage = 'unread'
           const attempted = await recordAttempts(() => recordCase(browser, recorder, kase, engine, base), ATTEMPTS, (line) => console.log(`[handoff-fidelity] ${name}: ${line}`))
@@ -281,12 +302,13 @@ try {
 
 
 const verdict = verdictFor(adapter)
-const written = { format: REPORT_FORMAT, fault, verdict, window: WINDOW, motionWindow: 1, recorder: recorder.name, browser: browserVersion, adapter: adapter ?? null, rows }
+const written = { format: REPORT_FORMAT, fault, verdict, window: WINDOW, motionWindow: 1, recorder: recorder.name, browser: browserVersion, adapter: adapter ?? null, skipped, rows }
 writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(written, null, 2))
 const tally = tallyReport(rows, verdict)
 console.log(`\n[handoff-fidelity] ${tally.recordings} recordings, ${tally.unrecorded} not recorded, ${tally.refused} of them refused (${tally.refusedAttempts} refused attempts); ${tally.handoffs} handoffs recorded, ${tally.failing} failing; report and frames in ${outDir}`)
 console.log(describeRunContext({ browser: browserVersion, adapter, rows }))
 console.log(describeVerdict(verdict))
+if (skipped.length > 0) console.log(`[handoff-fidelity] skipped ${skipped.length} recordings whose scene keeps content on the page on a software adapter (decisions.md #112): ${skipped.join(', ')}`)
 if (rows.length === 0) throw new Error('No case matched; nothing was verified')
 
 if (fault) {

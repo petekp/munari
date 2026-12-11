@@ -97,3 +97,5 @@ On a software adapter, the scene's copy cannot match the page, and no capture st
 - Under both storages, the native selection copy drew the selected text dark grey where the page drew it white, at delta 187.
 
 An allowance wide enough for these, up to 224 levels on the fixtures, would accept nearly any pixel. Pixel verdicts therefore run on a hardware GPU, such as m2's Metal adapter. The hosted run still catches a page that does not load, a press that makes no hold change, a hold change that does not settle, and a recording that misses frames.
+
+On a software adapter the gate skips the site's home page. Its `SurfaceCanvas` keeps the default `softwareRendering` `'page'`, so its content stays on the page there and nothing hands off. The hosted runner never recorded it (run 48656066715). The summary and `report.json` name each skipped recording, and a hardware run still judges home at 0 px. Pete chose the skip on 2026-12-10.

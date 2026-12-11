@@ -38,6 +38,14 @@ the run gave, and `report.json` keeps it in `verdict`. A run with a
 deliberate fault needs a hardware adapter. Each verdict keeps its own
 baseline, so a software run never replaces pixel results.
 
+On a software adapter the gate skips `scene/home`. The home page's
+`SurfaceCanvas` keeps the default `softwareRendering` `'page'`, so there its
+content stays on the page and nothing hands off. A case declares this with
+`softwareRendering: 'page'` in `cases.mjs`. The gate reads the adapter on a
+blank page before the first recording, skips such a case unopened, and names
+each skipped recording in its summary and in `report.json`'s `skipped`. A
+hardware run still records and judges home.
+
 A press's hold changes and their quiet must come within 300 page frames
 (`cases.mjs`). The budget counts frames because a software renderer's
 frames averaged up to 1.6 s each on the hosted runner. The lab scenes get the checks' lamp deadline
