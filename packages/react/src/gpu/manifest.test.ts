@@ -89,6 +89,8 @@ function makeFakeRenderer() {
     },
     prepareBackdropBlur: vi.fn(() => Promise.resolve()),
     lastGpuPassMs: () => null,
+    framesInFlight: () => 0,
+    onFrameComplete: () => () => {},
     onDispose(fn) {
       disposeHooks.push(fn)
       return () => {}

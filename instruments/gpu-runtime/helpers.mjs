@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { waitForCanvasSettle } from '../gpuSettle.mjs'
+import { waitForCanvasCondition, waitForCanvasSettle } from '../gpuSettle.mjs'
 
 const FLIGHT_HEADER_TEXT = '.gpu-flight-header span'
 // The renderer's canvas is the SurfaceCanvas wrapper's own child. Three
@@ -35,7 +35,7 @@ async function readFlightHeaderSelection(page) {
 async function toggleFlight(page, presentation) {
   // A scripted click: a pointer press would move the selection itself.
   await page.$eval('[data-testid="flight-toggle"]', (button) => button.click())
-  await page.waitForFunction((next) => window.__gpuStudio?.presentation() === next, { timeout: 10_000 }, presentation)
+  await waitForStudio(page, `Flight card ${presentation === 'scene' ? 'lift' : 'landing'}`, (next) => window.__gpuStudio?.presentation() === next, { args: [presentation] })
 }
 
 export function scenePointerEvents(page) {
@@ -54,15 +54,22 @@ export async function checkFlightSelectionRetained(page) {
   assert.deepEqual(afterLand, BACKWARD_SELECTION, 'The flight card lost its text selection when it landed')
   await selectFlightHeaderBackward(page)
   await toggleFlight(page, 'scene')
-  await page.waitForFunction(() => (window.__gpuStudio?.stats().workClaims ?? 1) === 0, { timeout: 10_000 })
+  await waitForStudio(page, 'Flight card lift work', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
   const afterLift = await readFlightHeaderSelection(page)
   assert.deepEqual(afterLift, BACKWARD_SELECTION, 'The flight card lost its text selection when it lifted')
   await page.evaluate(() => getSelection().removeAllRanges())
   return { afterLand, afterLift }
 }
 
+const readStudioStats = (page) => () => page.evaluate(() => window.__gpuStudio?.stats?.())
+
+/** Waits for `condition`, a page function, while the studio canvas keeps drawing. */
+export function waitForStudio(page, label, condition, options) {
+  return waitForCanvasCondition(page, readStudioStats(page), label, condition, options)
+}
+
 export async function waitForStudioIdle(page) {
-  await waitForCanvasSettle(page, () => page.evaluate(() => window.__gpuStudio?.stats?.()), 'gpu-studio', 2500)
+  await waitForCanvasSettle(page, readStudioStats(page), 'gpu-studio', 2500)
 }
 
 /** Serves each route's fixture module, beside this file, as a page from the lab's Vite server. */

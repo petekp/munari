@@ -319,6 +319,15 @@ export async function createGpuRenderer(
     }
   }
 
+  let framesInFlight = 0
+  const frameCompleteListeners = new Set<() => void>()
+  const frameComplete = () => {
+    framesInFlight -= 1
+    const listeners = [...frameCompleteListeners]
+    frameCompleteListeners.clear()
+    for (const fn of listeners) fn()
+  }
+
   return {
     device,
     format,
@@ -347,6 +356,11 @@ export async function createGpuRenderer(
     },
     prepareBackdropBlur,
     lastGpuPassMs: () => gpuTimer.lastMs(),
+    framesInFlight: () => framesInFlight,
+    onFrameComplete(fn) {
+      frameCompleteListeners.add(fn)
+      return () => frameCompleteListeners.delete(fn)
+    },
     onDispose(fn) {
       if (intentionallyDisposed) {
         fn()
@@ -482,6 +496,8 @@ export async function createGpuRenderer(
 
       gpuTimer.resolve(encoder)
       device.queue.submit([encoder.finish()])
+      framesInFlight += 1
+      void device.queue.onSubmittedWorkDone().then(frameComplete, frameComplete)
       gpuTimer.readAfterSubmit()
       popDevScope(device, pushValidationError)
 
@@ -500,6 +516,7 @@ export async function createGpuRenderer(
     },
     dispose() {
       intentionallyDisposed = true
+      frameCompleteListeners.clear()
       pipelineCache.clear()
       while (disposeHooks.length > 0) disposeHooks.pop()?.()
       gpuTimer.dispose()

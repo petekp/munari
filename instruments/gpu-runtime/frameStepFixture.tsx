@@ -4,7 +4,10 @@
 // `frameStepCheck.mjs` serves this page in `gate:gpu` with ?binding=gpu for
 // the /gpu SurfaceCanvas or ?binding=three for the three.js one. While
 // `proof.busy` is set, each frame blocks the main thread for BUSY_MS and asks
-// for the next frame, so the loop runs well below 30 frames a second.
+// for the next frame, so the loop runs well below 30 frames a second. While
+// `proof.drawing` is set, each frame asks for the next with `requestGpuFrame`
+// before it submits, without blocking; `framePacingCheck.mjs` serves the /gpu
+// page for that.
 
 import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -23,6 +26,7 @@ const proof = {
   binding,
   ready: false,
   busy: false,
+  drawing: false,
   frames,
   presentations,
   wake() { requestGpuFrame(id) },
@@ -31,6 +35,10 @@ Object.assign(window, { frameStepProof: proof })
 
 function record(dtMs: number) {
   frames.push({ dtMs, atMs: performance.now() })
+  if (proof.drawing) {
+    requestGpuFrame(id)
+    return false
+  }
   if (!proof.busy) return false
   const until = performance.now() + BUSY_MS
   while (performance.now() < until) { /* block the frame */ }

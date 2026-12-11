@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #115, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #117, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -21,6 +21,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
+| GPU work a `/gpu` canvas queues | [decisions/gpu-pacing.md](decisions/gpu-pacing.md) |
 | Section reveals on `/gpu` | [decisions/reveal.md](decisions/reveal.md) |
 | Landing order of overlapping Surfaces | [decisions/landing.md](decisions/landing.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
@@ -143,3 +144,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="113"></a>[#113](decisions/fidelity.md#113) | The page slot stands on the device grid under a translated ancestor |
 | <a id="114"></a>[#114](decisions/motion.md#114) | Animations step by the time between frames, capped only after an idle canvas |
 | <a id="115"></a>[#115](decisions/fidelity.md#115) | An upright logo letter crosses with no pixel changed |
+| <a id="116"></a>[#116](decisions/gpu-pacing.md#116) | A `/gpu` canvas keeps at most two frames of GPU work queued |

@@ -1,0 +1,79 @@
+// Frame pacing check — the /gpu canvas keeps at most two frames of GPU work
+// queued, however slowly the GPU finishes them (decisions.md #116).
+//
+// The fault, measured 2026-12-11 on m2's SwiftShader: the canvas asked for a
+// frame every display refresh whatever the GPU's progress. Veil queued up to
+// 14 frames that took the GPU up to 3.6 s to run, and the page's main thread
+// stalled until the queue drained.
+//
+// The page makes its GPU look slow: every `onSubmittedWorkDone` resolves
+// SLOW_GPU_MS after the GPU finishes, which is the only completion signal a
+// page has. A real GPU this slow is measured in decisions.md #116; this check
+// fails on an unpaced loop on any adapter, fast or slow. Each frame asks for
+// the next while it draws, so a limit checked only when a frame is asked for
+// fails too: it sees the count from before that frame's submission.
+// `frameStepFixture.tsx` holds the page; this module scores it.
+
+import assert from 'node:assert/strict'
+
+const SLOW_GPU_MS = 150
+const DRAWING_MS = 1500
+const MAX_FRAMES_IN_FLIGHT = 2
+// Frames that show the loop drew again after it waited for the GPU. The count
+// a run reaches also depends on the adapter's own speed, which on a software
+// adapter can match SLOW_GPU_MS, so the check asks only that drawing resumed.
+const RESUMED_FRAMES = 2 * MAX_FRAMES_IN_FLIGHT
+
+function slowGpu() {
+  const queue = GPUQueue.prototype
+  const workDone = queue.onSubmittedWorkDone
+  const submit = queue.submit
+  const pacing = { slowMs: 0, outstanding: 0, maxOutstanding: 0 }
+  Object.assign(window, { framePacing: pacing })
+  queue.onSubmittedWorkDone = function () {
+    const slowMs = pacing.slowMs
+    return workDone.call(this).then(() => (slowMs > 0 ? new Promise((resolve) => setTimeout(resolve, slowMs)) : undefined))
+  }
+  queue.submit = function (buffers) {
+    const submitted = submit.call(this, buffers)
+    pacing.outstanding += 1
+    pacing.maxOutstanding = Math.max(pacing.maxOutstanding, pacing.outstanding)
+    void this.onSubmittedWorkDone().then(() => { pacing.outstanding -= 1 })
+    return submitted
+  }
+}
+
+/** A /gpu canvas drawing every frame on a slow GPU keeps at most two frames queued and keeps drawing. */
+export async function checkFramePacing(browser, baseUrl) {
+  const page = await browser.newPage()
+  await page.setViewport({ width: 800, height: 600, deviceScaleFactor: 1 })
+  const errors = []
+  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
+  })
+  try {
+    await page.evaluateOnNewDocument(slowGpu)
+    await page.goto(`${baseUrl}/__frame-step.html?binding=gpu`, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.frameStepProof?.ready && window.frameStepProof.presentations.at(-1) === 'scene', { timeout: 20_000 })
+    const run = await page.evaluate((slowMs, drawingMs) => new Promise((resolve) => {
+      const proof = window.frameStepProof
+      const pacing = window.framePacing
+      pacing.slowMs = slowMs
+      pacing.maxOutstanding = pacing.outstanding
+      const start = proof.frames.length
+      proof.drawing = true
+      proof.wake()
+      setTimeout(() => {
+        proof.drawing = false
+        resolve({ frames: proof.frames.length - start, maxOutstanding: pacing.maxOutstanding })
+      }, drawingMs)
+    }), SLOW_GPU_MS, DRAWING_MS)
+    assert.ok(run.frames >= RESUMED_FRAMES, `the canvas drew ${run.frames} frames in ${DRAWING_MS} ms on a GPU that finishes each ${SLOW_GPU_MS} ms late`)
+    assert.ok(run.maxOutstanding <= MAX_FRAMES_IN_FLIGHT, `the canvas queued ${run.maxOutstanding} frames of GPU work on a GPU that finishes each ${SLOW_GPU_MS} ms late`)
+    assert.deepEqual(errors, [], `frame pacing errors: ${errors.join('; ')}`)
+    return run
+  } finally {
+    await page.close()
+  }
+}

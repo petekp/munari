@@ -32,6 +32,7 @@ const proof = {
   request(_inScene: boolean) {},
   setNote(lineHeight: string) { document.documentElement.style.setProperty('--note', lineHeight) },
   slot: () => document.querySelector('[data-gpu-page-slot]'),
+  stats: () => getGpuHostStats(id),
   settled: () => getGpuHostStats(id).workClaims === 0,
 }
 Object.assign(window, { captureFidelityProof: proof })

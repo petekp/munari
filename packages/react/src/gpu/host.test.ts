@@ -27,7 +27,7 @@ describe('manual GPU clock stepping', () => {
 
     const settled = settleGpuFrames(id, { dtMs: 16, maxSteps: 20 })
     expect(settled).toEqual({ steps: 2, settled: true, renderCount: 3, elapsedMs: 48, workClaims: 0 })
-    expect(getGpuHostStats(id)).toEqual({ renderCount: 3, workClaims: 0, elapsedMs: 48 })
+    expect(getGpuHostStats(id)).toEqual({ renderCount: 3, workClaims: 0, elapsedMs: 48, framePending: false })
     expect(calls).toEqual([16, 16, 16])
 
     const lingering = host.claimWork()

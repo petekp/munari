@@ -28,6 +28,8 @@ const canvasStyle = canvasTop === 0
 const QUIET_MS = 250
 
 let lastDrawAt = performance.now()
+let drawCount = 0
+let drawnMs = 0
 let transitioning = false
 const presentations: string[] = []
 const proof = {
@@ -36,12 +38,17 @@ const proof = {
   request(_inScene: boolean) {},
   setNote(lineHeight: string) { document.documentElement.style.setProperty('--note', lineHeight) },
   slot: () => inline ? document.getElementById('form') : document.querySelector('.fidelity-slot'),
+  stats: () => ({ renderCount: drawCount, workClaims: transitioning ? 1 : 0, elapsedMs: drawnMs, framePending: false }),
   settled: () => !transitioning && performance.now() - lastDrawAt > QUIET_MS,
 }
 Object.assign(window, { captureFidelityProof: proof })
 
 function DrawClock() {
-  useFrame(() => { lastDrawAt = performance.now() })
+  useFrame((_, delta) => {
+    lastDrawAt = performance.now()
+    drawCount++
+    drawnMs += Math.min(delta * 1000, 100)
+  })
   return null
 }
 

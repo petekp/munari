@@ -4,11 +4,11 @@
     "marginBytes": 1000
   },
   "dynamicDriver": {
-    "gzipBytes": 83915,
+    "gzipBytes": 84023,
     "marginBytes": 2150
   },
   "dynamicVideo": {
-    "gzipBytes": 83921,
+    "gzipBytes": 84028,
     "marginBytes": 2150
   },
   "elementCapture": {
@@ -20,7 +20,7 @@
     "marginBytes": 2000
   },
   "gpuSurface": {
-    "gzipBytes": 75867,
+    "gzipBytes": 75967,
     "marginBytes": 2000
   },
   "lazyCanvas": {

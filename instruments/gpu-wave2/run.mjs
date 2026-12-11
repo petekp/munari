@@ -9,7 +9,7 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
-import { assertCanvasSettles } from '../gpuSettle.mjs'
+import { assertCanvasSettles, waitForCanvasCondition } from '../gpuSettle.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -20,6 +20,11 @@ const chromePath = findChrome()
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 const DPR = 2
+// TearPlanner's motion advances at most 1/30 s per frame (tearPlannerMotion.ts)
+// and the canvas clock up to 100 ms (decisions.md #114). A tear took 2.4 s of
+// motion on m2's Metal, so on frames 100 ms or more apart it spends about 7.2 s
+// of canvas clock. Under CPU load on SwiftShader it spent 7.0 s.
+const TEAR_BUDGET_MS = 12_000
 const THREE_URL_RE = /(?:^|\/)(?:three(?:[./_-]|$)|three-mesh-bvh|@react-three)/i
 
 async function openWave2Page(browser, url) {
@@ -42,15 +47,16 @@ async function openWave2Page(browser, url) {
   return { page, threeUrls, errors }
 }
 
+const readCanvasStats = (page, canvasId) => () => page.evaluate((id) => window.__munari?.gpuStats?.(id), canvasId)
+
 async function assertZeroIdle(page, canvasId, label) {
-  const read = () => page.evaluate((id) => window.__munari?.gpuStats?.(id), canvasId)
-  return assertCanvasSettles(page, read, label, { budgetMs: 6000, idleMs: 400 })
+  return assertCanvasSettles(page, readCanvasStats(page, canvasId), label, { budgetMs: 6000, idleMs: 400 })
 }
 
 async function checkSlider(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave2Page(browser, `${baseUrl}/?scene=slider&bare=1`)
   try {
-    await page.waitForFunction(() => window.__slider?.state().presented === 'scene', { timeout: 20_000 })
+    await waitForCanvasCondition(page, readCanvasStats(page, 'munari-slider'), 'Slider in the scene', () => window.__slider?.state().presented === 'scene')
     const idleRenders = await assertZeroIdle(page, 'munari-slider', 'Slider')
     assert.deepEqual(threeUrls, [], `slider unexpectedly requested Three.js modules: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `slider wave2 errors: ${errors.join('; ')}`)
@@ -63,7 +69,7 @@ async function checkSlider(browser, baseUrl) {
 async function checkFisheye(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave2Page(browser, `${baseUrl}/?scene=fisheye&bare=1`)
   try {
-    await page.waitForFunction(() => window.__fisheye?.state().presented === 'scene', { timeout: 20_000 })
+    await waitForCanvasCondition(page, readCanvasStats(page, 'munari-fisheye'), 'Fisheye in the scene', () => window.__fisheye?.state().presented === 'scene')
     const idleRenders = await assertZeroIdle(page, 'munari-fisheye', 'Fisheye')
     assert.deepEqual(threeUrls, [], `fisheye unexpectedly requested Three.js modules: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `fisheye wave2 errors: ${errors.join('; ')}`)
@@ -76,13 +82,15 @@ async function checkFisheye(browser, baseUrl) {
 async function checkTearPlanner(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave2Page(browser, `${baseUrl}/?scene=tear-planner&bare=1`)
   try {
-    await page.waitForFunction(
+    await waitForCanvasCondition(
+      page,
+      readCanvasStats(page, 'munari-tear-planner'),
+      'TearPlanner first frame',
       () => {
         const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
         const s = window.__munari?.gpuStats?.('munari-tear-planner')
         return slots.length === 2 && s && s.renderCount > 0 && slots.every((el) => getComputedStyle(el).visibility === 'hidden')
       },
-      { timeout: 20_000 },
     )
     const initialIdleRenders = await assertZeroIdle(page, 'munari-tear-planner', 'TearPlanner initial')
 
@@ -117,13 +125,16 @@ async function checkTearPlanner(browser, baseUrl) {
 
     await page.click('.tp-tear')
     // `.tp-statement` switches to Tuesday as soon as fall starts; `.tp-tear` stays disabled until the sheet finishes falling and `onFallen` restores `rest`.
-    await page.waitForFunction(
+    await waitForCanvasCondition(
+      page,
+      readCanvasStats(page, 'munari-tear-planner'),
+      'TearPlanner tear',
       () => {
         const stmt = document.querySelector('.tp-statement')?.textContent
         const btn = document.querySelector('.tp-tear')
         return Boolean(stmt?.includes('Tuesday') && btn instanceof HTMLButtonElement && !btn.disabled)
       },
-      { timeout: 60_000 },
+      { budgetMs: TEAR_BUDGET_MS },
     )
     const settledIdleRenders = await assertZeroIdle(page, 'munari-tear-planner', 'TearPlanner after tear')
     const carriedFound = await page.evaluate(() =>

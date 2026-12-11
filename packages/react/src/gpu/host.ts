@@ -103,7 +103,9 @@ export interface HostInternal {
   subscribeRendererStatus(listener: () => void): () => void
   setOverscan(overscan: number): void
   observeProximity(el: HTMLElement, onChange: (near: boolean) => void): () => void
-  setScheduler(schedule: () => void): () => void
+  /** `framePending` says whether a frame was asked for and is not drawn yet. */
+  setScheduler(schedule: () => void, framePending?: () => boolean): () => void
+  framePending(): boolean
   setEngine(engine: GpuEngine | null): void
   setManualStepper(fn: ((dtMs: number) => boolean) | null): void
   beginRenderFrame(): void
@@ -136,6 +138,7 @@ function createHost(id: string): GpuHost {
   let rendering = false
   let claims = 0
   let onInvalidate: (() => void) | null = null
+  let pendingFrame: (() => boolean) | null = null
 
   const viewport: ViewportState = {
     left: 0,
@@ -234,12 +237,16 @@ function createHost(id: string): GpuHost {
         activeSubs.delete(el)
       }
     },
-    setScheduler(schedule) {
+    setScheduler(schedule, framePending) {
       onInvalidate = schedule
+      pendingFrame = framePending ?? null
       return () => {
-        if (onInvalidate === schedule) onInvalidate = null
+        if (onInvalidate !== schedule) return
+        onInvalidate = null
+        pendingFrame = null
       }
     },
+    framePending: () => pendingFrame?.() ?? false,
     setEngine(engine) {
       internal.engine = engine
       rebuildTracker()
@@ -281,6 +288,12 @@ export interface GpuHostStats {
   readonly renderCount: number
   readonly workClaims: number
   readonly elapsedMs: number
+  /**
+   * A frame was asked for and is not drawn yet. It can wait for the GPU to
+   * finish earlier frames (decisions.md #116), so a canvas with no work
+   * claims and an unchanged render count is idle only when this is false.
+   */
+  readonly framePending: boolean
 }
 
 export interface GpuStepResult {
@@ -305,6 +318,7 @@ export function getGpuHostStats(canvasId = ''): GpuHostStats {
     renderCount: host?.renderCount ?? 0,
     workClaims: host?.workClaims() ?? 0,
     elapsedMs: host?.elapsedMs ?? 0,
+    framePending: host ? (hostInternals.get(host)?.framePending() ?? false) : false,
   }
 }
 

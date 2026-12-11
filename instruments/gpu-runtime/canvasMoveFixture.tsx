@@ -10,7 +10,7 @@
 
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
+import { getGpuHostStats, Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
 const W = 320
@@ -20,6 +20,7 @@ const tall = params.has('tall')
 if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const MOVE_CANVASES = ['move-a', 'move-b'] as const
 const clicks: boolean[] = []
+let statsCanvas: string = params.has('move') ? MOVE_CANVASES[0] : ''
 const proof = {
   ready: false,
   presentation: 'page',
@@ -27,6 +28,7 @@ const proof = {
   lift: () => {},
   remove: () => {},
   moveTo: (_canvasId: string) => {},
+  stats: () => getGpuHostStats(statsCanvas),
   riding() {
     const parked = document.getElementById('btn')?.closest('canvas')
     return parked instanceof HTMLCanvasElement && parked.style.transform.startsWith('matrix3d')
@@ -46,7 +48,7 @@ function MoveApp() {
   const [inScene, setInScene] = useState(false)
   const [canvasId, setCanvasId] = useState<string>(MOVE_CANVASES[0])
   proof.lift = () => setInScene(true)
-  proof.moveTo = setCanvasId
+  proof.moveTo = (id) => { statsCanvas = id; setCanvasId(id) }
   useEffect(() => { proof.ready = true }, [])
   return (
     <div style={{ margin: '40px 0 0 60px', width: 480, height: 320, position: 'relative' }}>

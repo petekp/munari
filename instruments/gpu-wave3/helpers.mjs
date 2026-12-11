@@ -1,7 +1,7 @@
 // Shared browser harness helpers for `gate:gpu-wave3`.
 
 import assert from 'node:assert/strict'
-import { assertCanvasSettles } from '../gpuSettle.mjs'
+import { assertCanvasSettles, waitForCanvasCondition } from '../gpuSettle.mjs'
 
 export const DPR = 2
 const THREE_URL_RE = /(?:^|\/)(?:three(?:[./_-]|$)|three-mesh-bvh|@react-three)/i
@@ -27,9 +27,15 @@ export async function openWave3Page(browser, url) {
   return { page, threeUrls, errors }
 }
 
+const gpuStatsReader = (page, canvasId) => () => page.evaluate((id) => window.__munari?.gpuStats?.(id), canvasId)
+
 export async function assertZeroIdle(page, label, canvasId) {
-  const read = () => page.evaluate((id) => window.__munari?.gpuStats?.(id), canvasId)
-  return assertCanvasSettles(page, read, label, { budgetMs: 6000, idleMs: 450 })
+  return assertCanvasSettles(page, gpuStatsReader(page, canvasId), label, { budgetMs: 6000, idleMs: 450 })
+}
+
+/** Waits for `condition` while the `canvasId` canvas keeps drawing (see waitForCanvasCondition). */
+export function waitForGpuCanvas(page, canvasId, label, condition, options) {
+  return waitForCanvasCondition(page, gpuStatsReader(page, canvasId), label, condition, options)
 }
 
 export async function clickSlotTarget(page, slotIndex, cardSelector, targetSelector) {

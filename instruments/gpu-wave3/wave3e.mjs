@@ -1,7 +1,7 @@
 // Wave 3E checks (`Distortion Wave` and `Refraction`) for `gate:gpu-wave3`.
 
 import assert from 'node:assert/strict'
-import { DPR, assertZeroIdle, openWave3Page, sleep } from './helpers.mjs'
+import { DPR, assertZeroIdle, openWave3Page, sleep, waitForGpuCanvas } from './helpers.mjs'
 
 // ── page clock ─────────────────────────────────────────────
 // The wave reads `performance.now()`, so a sleep cannot choose the frame a
@@ -42,14 +42,15 @@ async function installPageClock(page) {
 
 async function waitForWaveFrames(page, count) {
   const prev = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
-  await page.waitForFunction(
+  await waitForGpuCanvas(
+    page,
+    'distortion-wave',
+    'Wave frames',
     (p, n) => {
       const s = window.__munari?.gpuStats?.('distortion-wave')
       return Boolean(s && s.renderCount >= p + n && s.workClaims > 0)
     },
-    { timeout: 10_000 },
-    prev,
-    count,
+    { args: [prev, count] },
   )
 }
 
@@ -169,13 +170,10 @@ async function sampleSubpixelBottomEdgeDeltas(page, selector, expectedBg) {
 export async function checkDistortionWave(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=distortion-wave&bare=1`)
   try {
-    await page.waitForFunction(
-      () => {
-        const s = window.__munari?.gpuStats?.('distortion-wave')
-        return Boolean(s && s.renderCount > 0)
-      },
-      { timeout: 20_000 },
-    )
+    await waitForGpuCanvas(page, 'distortion-wave', 'DistortionWave first frame', () => {
+      const s = window.__munari?.gpuStats?.('distortion-wave')
+      return Boolean(s && s.renderCount > 0)
+    })
     const idleInitial = await assertZeroIdle(page, 'DistortionWave initial', 'distortion-wave')
     const initialRenders = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
 
@@ -188,13 +186,15 @@ export async function checkDistortionWave(browser, baseUrl) {
       `DistortionWave corner bleed beyond border-radius: ${JSON.stringify(cornerCheck.corners)}`,
     )
 
-    await page.waitForFunction(
+    await waitForGpuCanvas(
+      page,
+      'distortion-wave',
+      'DistortionWave swatch wave',
       (prev) => {
         const s = window.__munari?.gpuStats?.('distortion-wave')
         return Boolean(s && s.renderCount > prev && s.workClaims === 0)
       },
-      { timeout: 10_000 },
-      initialRenders,
+      { args: [initialRenders] },
     )
     const idleAfterSwatch = await assertZeroIdle(page, 'DistortionWave after swatch', 'distortion-wave')
 
@@ -219,13 +219,15 @@ export async function checkDistortionWave(browser, baseUrl) {
       buildupEdgeCheck.maxDelta <= 10,
       `DistortionWave subpixel bottom border leak during buildup: ${JSON.stringify(buildupEdgeCheck.samples)}`,
     )
-    await page.waitForFunction(
+    await waitForGpuCanvas(
+      page,
+      'distortion-wave',
+      'DistortionWave Lagoon wave',
       (prev) => {
         const s = window.__munari?.gpuStats?.('distortion-wave')
         return Boolean(s && s.renderCount > prev && s.workClaims === 0)
       },
-      { timeout: 10_000 },
-      lagoonPrev,
+      { args: [lagoonPrev] },
     )
     await page.evaluate(() => {
       const sheet = document.querySelector('.wave-sheet')
@@ -261,13 +263,10 @@ export async function checkDistortionWave(browser, baseUrl) {
       { timeout: 5000 },
     )
     await page.evaluate(() => window.__gatePageClock.release())
-    await page.waitForFunction(
-      () => {
-        const s = window.__munari?.gpuStats?.('distortion-wave')
-        return Boolean(s && s.workClaims === 0)
-      },
-      { timeout: 10_000 },
-    )
+    await waitForGpuCanvas(page, 'distortion-wave', 'DistortionWave theme wave', () => {
+      const s = window.__munari?.gpuStats?.('distortion-wave')
+      return Boolean(s && s.workClaims === 0)
+    })
     const idleAfterTheme = await assertZeroIdle(page, 'DistortionWave after theme', 'distortion-wave')
     const finalRenders = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
 
@@ -292,13 +291,10 @@ export async function checkDistortionWave(browser, baseUrl) {
 export async function checkRefraction(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=refraction&bare=1`)
   try {
-    await page.waitForFunction(
-      () => {
-        const s = window.__munari?.gpuStats?.('refraction')
-        return Boolean(s && s.renderCount > 0 && document.querySelector('.refraction-doc[data-doc="I"]'))
-      },
-      { timeout: 20_000 },
-    )
+    await waitForGpuCanvas(page, 'refraction', 'Refraction first frame', () => {
+      const s = window.__munari?.gpuStats?.('refraction')
+      return Boolean(s && s.renderCount > 0 && document.querySelector('.refraction-doc[data-doc="I"]'))
+    })
     await page.evaluate(() => document.fonts.ready)
     await sleep(350)
     const idleInitial = await assertZeroIdle(page, 'Refraction initial t=0', 'refraction')
@@ -317,7 +313,10 @@ export async function checkRefraction(browser, baseUrl) {
       input.dispatchEvent(new Event('input', { bubbles: true }))
       input.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    await page.waitForFunction(
+    await waitForGpuCanvas(
+      page,
+      'refraction',
+      'Refraction lift',
       (prev) => {
         const s = window.__munari?.gpuStats?.('refraction')
         const slot = document.querySelector('[data-gpu-page-slot]')
@@ -328,20 +327,16 @@ export async function checkRefraction(browser, baseUrl) {
             getComputedStyle(slot).visibility === 'hidden',
         )
       },
-      { timeout: 10_000 },
-      beforeLiftRenders,
+      { args: [beforeLiftRenders] },
     )
     const midCrossingRenders = await page.evaluate(() => window.__munari.gpuStats('refraction').renderCount)
 
     await page.click('.refraction-cross')
-    await page.waitForFunction(
-      () => {
-        const arrivingTitle = document.querySelector('.refraction-arriving-host .refraction-title')
-        const s = window.__munari?.gpuStats?.('refraction')
-        return Boolean(arrivingTitle?.textContent === 'Il cerchio' && s && s.workClaims === 0)
-      },
-      { timeout: 20_000 },
-    )
+    await waitForGpuCanvas(page, 'refraction', 'Refraction landing', () => {
+      const arrivingTitle = document.querySelector('.refraction-arriving-host .refraction-title')
+      const s = window.__munari?.gpuStats?.('refraction')
+      return Boolean(arrivingTitle?.textContent === 'Il cerchio' && s && s.workClaims === 0)
+    })
     const idleAfterLand = await assertZeroIdle(page, 'Refraction landed t=1', 'refraction')
 
     assert.deepEqual(threeUrls, [], `refraction unexpectedly requested Three.js: ${threeUrls.join(', ')}`)

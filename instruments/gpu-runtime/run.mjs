@@ -5,6 +5,7 @@
 // single-retry `device.lost` recovery; a text selection kept across land and lift;
 // a Surface back on the page in the frame its sibling canvas unmounts;
 // frame steps on both bindings at a busy frame rate and after an idle gap;
+// at most two frames of GPU work queued by a /gpu canvas on a slow GPU;
 // scene-copy capture fidelity; and serial no-WebGPU HTML fallback.
 
 import assert from 'node:assert/strict'
@@ -18,7 +19,7 @@ import {
   checkNoNativeCaptureWithSnapdom,
   checkNoWebGpuFallback,
 } from './fallbackChecks.mjs'
-import { checkFlightSelectionRetained, scenePointerEvents, waitForStudioIdle } from './helpers.mjs'
+import { checkFlightSelectionRetained, scenePointerEvents, waitForStudio, waitForStudioIdle } from './helpers.mjs'
 import { checkFixtures, fixturePlugins } from './fixtureChecks.mjs'
 import { findChrome } from '../findChrome.mjs'
 
@@ -101,20 +102,20 @@ async function sampleBoxCenterRgb(page, x, y) {
 async function checkFlight(browser, baseUrl) {
   const { page, errors } = await openStudioPage(browser, baseUrl, 'flight')
   try {
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
+    await waitForStudio(page, 'Flight in the scene', () => window.__gpuStudio?.presentation() === 'scene')
     const selection = await checkFlightSelectionRetained(page)
 
     // Land card to test DOM -> GPU handoff with edited input text.
     await page.click('[data-testid="flight-toggle"]')
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'page', { timeout: 10_000 })
+    await waitForStudio(page, 'Flight landing', () => window.__gpuStudio?.presentation() === 'page')
     await page.click('[data-testid="flight-note"]')
     await page.keyboard.type(' -> Seat 14A')
     const editedValue = await page.$eval('[data-testid="flight-note"]', (el) => el.value)
     assert.equal(editedValue, 'Check Gate B14 -> Seat 14A')
 
     await page.click('[data-testid="flight-toggle"]')
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 10_000 })
-    await page.waitForFunction(() => (window.__gpuStudio?.stats().workClaims ?? 1) === 0, { timeout: 10_000 })
+    await waitForStudio(page, 'Flight lift', () => window.__gpuStudio?.presentation() === 'scene')
+    await waitForStudio(page, 'Flight lift work', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
     await sleep(150)
     const airborneNote = await page.$eval('[data-testid="flight-note"]', (el) => el.value)
     assert.equal(airborneNote, 'Check Gate B14 -> Seat 14A', 'Retained input text lost across lift')
@@ -234,9 +235,9 @@ async function checkFlight(browser, baseUrl) {
 async function checkFisheye(browser, baseUrl) {
   const { page, errors } = await openStudioPage(browser, baseUrl, 'fisheye')
   try {
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
+    await waitForStudio(page, 'Fisheye in the scene', () => window.__gpuStudio?.presentation() === 'scene')
     await page.evaluate(() => window.__gpuStudio?.setFisheyeFocus(12))
-    await page.waitForFunction(() => (window.__gpuStudio?.stats().workClaims ?? 1) === 0, { timeout: 10_000 })
+    await waitForStudio(page, 'Fisheye focus work', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
     await sleep(150)
 
     if (process.env.M3_DEMO_DIR) {
@@ -280,7 +281,7 @@ async function checkFisheye(browser, baseUrl) {
 async function checkMaterialsAndBackdrop(browser, baseUrl) {
   const { page, errors } = await openStudioPage(browser, baseUrl, 'materials')
   try {
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
+    await waitForStudio(page, 'Materials in the scene', () => window.__gpuStudio?.presentation() === 'scene')
     await waitForStudioIdle(page)
 
     const bodyColors = await page.evaluate(() => {
@@ -343,7 +344,7 @@ async function checkMaterialsAndBackdrop(browser, baseUrl) {
 async function checkDeviceLostRecovery(browser, baseUrl) {
   const { page, errors } = await openStudioPage(browser, baseUrl, 'flight')
   try {
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
+    await waitForStudio(page, 'Device loss card in the scene', () => window.__gpuStudio?.presentation() === 'scene')
     await page.evaluate(() => {
       const input = document.querySelector('[data-testid="flight-note"]')
       if (input instanceof HTMLInputElement) {
@@ -360,7 +361,9 @@ async function checkDeviceLostRecovery(browser, baseUrl) {
       window.__rendersBeforeLoss = window.__gpuStudio?.stats().renderCount ?? 0
     })
     assert.equal(await page.evaluate(() => window.__gpuStudio?.simulateLoss()), true)
-    await page.waitForFunction(
+    await waitForStudio(
+      page,
+      'Device recovery',
       () => {
         const cur = [...document.querySelectorAll('canvas')]
         const prev = window.__canvasesBeforeLoss ?? []
@@ -375,7 +378,6 @@ async function checkDeviceLostRecovery(browser, baseUrl) {
             window.__gpuStudio?.presentation() === 'scene',
         )
       },
-      { timeout: 20_000 },
     )
     const noteAfterFirst = await page.$eval('[data-testid="flight-note"]', (el) => el.value)
     assert.equal(noteAfterFirst, 'Device loss kept', 'Note lost after first device recovery')

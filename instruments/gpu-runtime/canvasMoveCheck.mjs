@@ -15,6 +15,7 @@
 // `canvasMoveFixture.tsx` holds the page; `run.mjs` owns the browser.
 
 import assert from 'node:assert/strict'
+import { waitForCanvasCondition } from '../gpuSettle.mjs'
 import { fixturePagePlugin } from './helpers.mjs'
 
 export const canvasMoveFixturePlugin = fixturePagePlugin('gpu-runtime-canvas-move', { '/__canvas-move.html': 'canvasMoveFixture.tsx' }, '#0b0d10')
@@ -24,6 +25,9 @@ const settle = (page, frames) => page.evaluate((count) => new Promise((resolve) 
   const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step))
   requestAnimationFrame(step)
 }), frames)
+
+const waitForMoveCanvas = (page, label, condition, args) =>
+  waitForCanvasCondition(page, () => page.evaluate(() => window.canvasMoveProof.stats()), label, condition, { args })
 
 const slotBox = (page) => page.$eval('#slot', (el) => {
   const r = el.getBoundingClientRect()
@@ -77,7 +81,7 @@ async function openLifted(browser, baseUrl, query, errors, beforeLoad, rides = t
   await page.waitForFunction(() => window.canvasMoveProof?.ready, { timeout: 20_000 })
   await page.mouse.move(5, 690)
   await page.evaluate(() => window.canvasMoveProof.lift())
-  await page.waitForFunction((rides) => window.canvasMoveProof.presentation === 'scene' && (!rides || window.canvasMoveProof.riding()), { timeout: 20_000 }, rides)
+  await waitForMoveCanvas(page, 'Canvas move lift', (rides) => window.canvasMoveProof.presentation === 'scene' && (!rides || window.canvasMoveProof.riding()), [rides])
   await settle(page, 30)
   return page
 }
@@ -162,7 +166,7 @@ async function moveBetweenCanvases(browser, baseUrl, engine, errors) {
     const start = await slotBox(page)
     const offset = { x: btn.x - start.x, y: btn.y - start.y }
     await page.evaluate(() => window.canvasMoveProof.moveTo('move-b'))
-    await page.waitForFunction((rides) => (window.storeResizes.drawsBy['move-b'] ?? 0) > 0 && window.canvasMoveProof.presentation === 'scene' && (!rides || window.canvasMoveProof.riding()), { timeout: 20_000 }, rides)
+    await waitForMoveCanvas(page, label, (rides) => (window.storeResizes.drawsBy['move-b'] ?? 0) > 0 && window.canvasMoveProof.presentation === 'scene' && (!rides || window.canvasMoveProof.riding()), [rides])
     await settle(page, 30)
     const card = await cardShown(page)
     assert.ok(card.shown, `${label}: the card's background reads ${card.rgb} after the move, so neither the page nor the new canvas draws it`)

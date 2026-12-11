@@ -23,6 +23,7 @@
 // scale 2 was compared pixel for pixel with --force-device-scale-factor=2.
 
 import assert from 'node:assert/strict'
+import { waitForCanvasCondition } from '../gpuSettle.mjs'
 import { fixturePagePlugin } from './helpers.mjs'
 
 // Each page holds the same form; the root page holds it in the root binding.
@@ -88,10 +89,13 @@ export function measure(page) {
   })
 }
 
+export const waitForFidelityCanvas = (page, label, condition, args) =>
+  waitForCanvasCondition(page, () => page.evaluate(() => window.captureFidelityProof.stats()), label, condition, { args })
+
 export async function enterScene(page, inScene) {
   await page.evaluate((next) => window.captureFidelityProof.request(next), inScene)
-  await page.waitForFunction((want) => window.captureFidelityProof.presentations.at(-1) === want, { timeout: 15_000 }, inScene ? 'scene' : 'page')
-  await page.waitForFunction(() => window.captureFidelityProof.settled(), { timeout: 10_000 })
+  await waitForFidelityCanvas(page, inScene ? 'Capture fidelity lift' : 'Capture fidelity landing', (want) => window.captureFidelityProof.presentations.at(-1) === want, [inScene ? 'scene' : 'page'])
+  await waitForFidelityCanvas(page, 'Capture fidelity settle', () => window.captureFidelityProof.settled())
 }
 
 /** Ring dark pixels, and pixels that differ from `reference`, in each PNG. */
@@ -188,7 +192,7 @@ async function checkResizeInScene(browser, helper, baseUrl, engine) {
     await page.evaluate((note) => window.captureFidelityProof.setNote(note), FRACTIONAL_NOTE[1])
     await page.waitForFunction(() => document.getElementById('form').getBoundingClientRect().height % 1 !== 0, { timeout: 5_000 })
     await new Promise((resolve) => setTimeout(resolve, SETTLE_WAIT_MS))
-    await page.waitForFunction(() => window.captureFidelityProof.settled(), { timeout: 10_000 })
+    await waitForFidelityCanvas(page, `${name} settle`, () => window.captureFidelityProof.settled())
     // In the scene the live form is parked off screen, so its field is
     // located from the page. It sits above the note and does not move.
     const geometry = { ...(await measure(page)), input: before.input }

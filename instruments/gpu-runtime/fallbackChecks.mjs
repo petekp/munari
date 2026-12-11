@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { checkFlightSelectionRetained } from './helpers.mjs'
+import { checkFlightSelectionRetained, waitForStudio, waitForStudioIdle } from './helpers.mjs'
 
 async function withFallbackPage(chromePath, chromeArgs, url, dpr, run) {
   const browser = await puppeteer.launch({
@@ -76,14 +76,14 @@ export async function checkNoNativeCaptureWithSnapdom(ctx) {
     async (page, errors) => {
       const cap = await page.evaluate(() => window.__gpuStudio?.capability())
       assert.equal(cap?.drawElementImage, false, `Expected CanvasDrawElement disabled: ${JSON.stringify(cap)}`)
-      await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
+      await waitForStudio(page, 'snapDOM fallback in the scene', () => window.__gpuStudio?.presentation() === 'scene')
       const selection = await checkFlightSelectionRetained(page)
       await page.click('[data-testid="flight-toggle"]')
-      await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'page', { timeout: 10_000 })
+      await waitForStudio(page, 'snapDOM fallback landing', () => window.__gpuStudio?.presentation() === 'page')
       await page.click('[data-testid="flight-note"]')
       await page.keyboard.type(' + snapdom')
       await page.click('[data-testid="flight-toggle"]')
-      await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 10_000 })
+      await waitForStudio(page, 'snapDOM fallback lift', () => window.__gpuStudio?.presentation() === 'scene')
       await ctx.sleep(250)
       const pt = await page.evaluate(() => window.__gpuStudio?.flightActionPoint())
       assert.ok(pt, 'Missing flightActionPoint in snapDOM scene fallback')
@@ -93,8 +93,8 @@ export async function checkNoNativeCaptureWithSnapdom(ctx) {
       const count = await page.$eval('[data-testid="flight-count"]', (el) => el.textContent)
       assert.equal(note, 'Check Gate B14 + snapdom')
       assert.equal(count, 'clicks: 1')
-      await page.waitForFunction(() => (window.__gpuStudio?.stats().workClaims ?? 1) === 0, { timeout: 10_000 })
-      await ctx.sleep(200)
+      await waitForStudio(page, 'snapDOM fallback lift work', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
+      await waitForStudioIdle(page)
       const s0 = await page.evaluate(() => window.__gpuStudio.stats())
       await ctx.sleep(500)
       const s1 = await page.evaluate(() => window.__gpuStudio.stats())

@@ -31,6 +31,9 @@ import { GpuHostContext, getOrCreateGpuHost, hostInternals, type GpuRendererFall
 
 // Same 10s guard window as Three SurfaceCanvas (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
+// Frames of GPU work the loop lets queue before it waits for one to finish
+// (decisions.md #116).
+const MAX_FRAMES_IN_FLIGHT = 2
 
 export interface SurfaceCanvasProps {
   readonly id?: string
@@ -109,6 +112,7 @@ export function SurfaceCanvas({
 
     let disposed = false
     let rafId = 0
+    let cancelGpuWait: (() => void) | null = null
     let scheduled = false
     let prevTime = performance.now()
     let resumesFromIdle = true
@@ -164,16 +168,38 @@ export function SurfaceCanvas({
       return true
     }
 
+    // The limit is checked when the frame draws, because a frame asked for
+    // while another draws sees the count from before that one's submission.
+    const drawWithinLimit = () => {
+      if (renderer && renderer.framesInFlight() >= MAX_FRAMES_IN_FLIGHT) {
+        cancelGpuWait = renderer.onFrameComplete(() => {
+          cancelGpuWait = null
+          requestFrame()
+        })
+        return
+      }
+      renderFrame()
+    }
+    const requestFrame = () => {
+      rafId = requestAnimationFrame(drawWithinLimit)
+    }
+
+    const cancelFrame = () => {
+      cancelAnimationFrame(rafId)
+      cancelGpuWait?.()
+      cancelGpuWait = null
+    }
+
     const schedule = () => {
       if (disposed || scheduled || !renderer || frameloopRef.current === 'manual') return
       scheduled = true
-      rafId = requestAnimationFrame(() => renderFrame())
+      requestFrame()
     }
 
-    const releaseScheduler = internal?.setScheduler(schedule)
+    const releaseScheduler = internal?.setScheduler(schedule, () => scheduled)
     internal?.setManualStepper((dtMs) => (frameloopRef.current === 'manual' ? renderFrame(dtMs) : false))
     cancelPendingRef.current = () => {
-      cancelAnimationFrame(rafId)
+      cancelFrame()
       scheduled = false
     }
 
@@ -203,7 +229,8 @@ export function SurfaceCanvas({
     const endRenderer = (status?: GpuRendererStatus) => {
       const ended = renderer
       disposed = true
-      cancelAnimationFrame(rafId)
+      cancelFrame()
+      scheduled = false
       internal?.setManualStepper(null)
       gate?.dispose()
       gate = null

@@ -11,7 +11,7 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
-import { assertCanvasSettles } from '../gpuSettle.mjs'
+import { assertCanvasSettles, waitForCanvasCondition } from '../gpuSettle.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -52,6 +52,14 @@ async function readStats(page, source) {
   )
 }
 
+function waitForStudio(page, label, condition, args = []) {
+  return waitForCanvasCondition(page, () => readStats(page, 'gpuStudio'), label, condition, { args })
+}
+
+function waitForFinishDemo(page, label, condition, args = []) {
+  return waitForCanvasCondition(page, () => readStats(page, 'finishDemo'), label, condition, { args })
+}
+
 async function assertZeroIdle(page, source, label) {
   return assertCanvasSettles(page, () => readStats(page, source), label, { budgetMs: 2500, idleMs: 400 })
 }
@@ -59,13 +67,10 @@ async function assertZeroIdle(page, source, label) {
 async function checkFinishDemo(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave1Page(browser, `${baseUrl}/?scene=finish-demo`)
   try {
-    await page.waitForFunction(
-      () => {
-        const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
-        return slots.length === 4 && slots.every((s) => getComputedStyle(s).visibility === 'hidden')
-      },
-      { timeout: 25_000 },
-    )
+    await waitForFinishDemo(page, 'Finish demo first frame', () => {
+      const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
+      return slots.length === 4 && slots.every((s) => getComputedStyle(s).visibility === 'hidden')
+    })
     await sleep(300)
 
     const bodyColors = await page.evaluate(() =>
@@ -172,14 +177,10 @@ async function checkFinishDemo(browser, baseUrl) {
       return btn?.getAttribute('aria-pressed')
     })
     assert.equal(tiltPressed, 'true', 'Tilt to pointer button did not activate on click')
-    await page.waitForFunction(() => (window.__finishDemoStats?.()?.workClaims ?? 1) === 0, { timeout: 10_000 })
+    await waitForFinishDemo(page, 'Finish demo tilt press', () => (window.__finishDemoStats?.()?.workClaims ?? 1) === 0)
     const tiltBefore = await page.evaluate(() => window.__finishDemoStats?.().renderCount ?? 0)
     await page.mouse.move(640, 420, { steps: 6 })
-    await page.waitForFunction(
-      (prev) => (window.__finishDemoStats?.().renderCount ?? 0) > prev,
-      { timeout: 5_000 },
-      tiltBefore,
-    )
+    await waitForFinishDemo(page, 'Finish demo tilt move', (prev) => (window.__finishDemoStats?.().renderCount ?? 0) > prev, [tiltBefore])
     const tiltIdleRenders = await assertZeroIdle(page, 'finishDemo', 'FinishDemo tilt')
 
     if (process.env.M4_DEMO_DIR) {
@@ -199,7 +200,7 @@ async function checkFinishDemo(browser, baseUrl) {
 async function checkGenieAndRealHover(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave1Page(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=genie`)
   try {
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
+    await waitForStudio(page, 'Studio first frame', () => window.__gpuStudio?.presentation() === 'scene')
     await sleep(250)
 
     await page.focus('[data-testid="genie-note"]')
@@ -222,41 +223,35 @@ async function checkGenieAndRealHover(browser, baseUrl) {
     await sleep(40)
     await page.mouse.click(minPt.x, minPt.y)
 
-    await page.waitForFunction(() => (window.__gpuStudio?.genieState()?.progress ?? 0) > 0.2, { timeout: 5_000 })
+    await waitForStudio(page, 'Genie start', () => (window.__gpuStudio?.genieState()?.progress ?? 0) > 0.2)
     if (process.env.M4_DEMO_DIR) {
       await sleep(120)
       mkdirSync(process.env.M4_DEMO_DIR, { recursive: true })
       const shot = await page.screenshot({ encoding: 'base64' })
       writeFileSync(path.join(process.env.M4_DEMO_DIR, 'gpu-studio-genie.png'), Buffer.from(shot, 'base64'))
     }
-    await page.waitForFunction(
-      () => {
-        const s = window.__gpuStudio?.genieState()
-        const stats = window.__gpuStudio?.stats()
-        return Boolean(s && s.minimized && s.settled && s.progress > 0.99 && stats && stats.workClaims === 0)
-      },
-      { timeout: 10_000 },
-    )
+    await waitForStudio(page, 'Genie minimize', () => {
+      const s = window.__gpuStudio?.genieState()
+      const stats = window.__gpuStudio?.stats()
+      return Boolean(s && s.minimized && s.settled && s.progress > 0.99 && stats && stats.workClaims === 0)
+    })
 
     // Verify idle-zero once minimized funnel settles.
     const genieIdleRenders = await assertZeroIdle(page, 'gpuStudio', 'Genie minimized')
 
     // Restore from dock tile and confirm retained input state survived.
     await page.click('[data-testid="genie-dock"]')
-    await page.waitForFunction(
-      () => {
-        const s = window.__gpuStudio?.genieState()
-        return Boolean(s && !s.minimized && s.settled && s.progress < 0.01)
-      },
-      { timeout: 10_000 },
-    )
+    await waitForStudio(page, 'Genie restore', () => {
+      const s = window.__gpuStudio?.genieState()
+      return Boolean(s && !s.minimized && s.settled && s.progress < 0.01)
+    })
     const afterNote = await page.$eval('[data-testid="genie-note"]', (el) => el.value)
     assert.equal(afterNote, 'Funnel stays live DOM!')
 
     // Switch to Fisheye tab, wait to settle, then drive real slotted pointer hover (no setFisheyeFocus hook).
     await page.click('[data-testid="tab-fisheye"]')
     await page.waitForFunction(() => Boolean(document.querySelector('[data-testid="fisheye-row-10"]')), { timeout: 10_000 })
-    await page.waitForFunction(() => (window.__gpuStudio?.stats().workClaims ?? 1) === 0, { timeout: 10_000 })
+    await waitForStudio(page, 'Fisheye tab', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
     await sleep(100)
     const hoverPt = await page.evaluate(() => {
       const slot = document.querySelector('.gpu-fisheye-wrap [data-gpu-page-slot]')
@@ -274,13 +269,14 @@ async function checkGenieAndRealHover(browser, baseUrl) {
     assert.ok(hoverPt, 'Missing slotted fisheye-row-10')
     const rendersBeforeHover = await page.evaluate(() => window.__gpuStudio.stats().renderCount)
     await page.mouse.move(hoverPt.x, hoverPt.y)
-    await page.waitForFunction(
+    await waitForStudio(
+      page,
+      'Fisheye hover',
       (targetDomY) => {
         const fs = window.__gpuStudio?.fisheyeState()
         return Boolean(fs && fs.amp > 1.2 && Math.abs(fs.focusDomY - targetDomY) < 40)
       },
-      { timeout: 5_000 },
-      hoverPt.domY,
+      [hoverPt.domY],
     )
     const rendersAfterHover = await page.evaluate(() => window.__gpuStudio.stats().renderCount)
     assert.ok(rendersAfterHover > rendersBeforeHover, 'Real Fisheye hover did not wake GPU renders')
@@ -288,7 +284,7 @@ async function checkGenieAndRealHover(browser, baseUrl) {
     // Drag Glass Refract over Backdrop Signal via trusted viewport pointer events.
     await page.click('[data-testid="tab-materials"]')
     await page.waitForFunction(() => Boolean(document.querySelector('[data-testid="backdrop-glass"]')), { timeout: 10_000 })
-    await page.waitForFunction(() => (window.__gpuStudio?.stats().workClaims ?? 1) === 0, { timeout: 10_000 })
+    await waitForStudio(page, 'Materials tab', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
     await sleep(100)
     const glassPt = await page.evaluate(() => {
       const slot = document.querySelector('.gpu-backdrop-front [data-gpu-page-slot]')
@@ -302,11 +298,7 @@ async function checkGenieAndRealHover(browser, baseUrl) {
     await page.mouse.down()
     await page.mouse.move(glassPt.x - 50, glassPt.y, { steps: 5 })
     await page.mouse.up()
-    const rendersAfterDrag = await page
-      .waitForFunction((before) => window.__gpuStudio.stats().renderCount > before && window.__gpuStudio.stats().renderCount, { timeout: 5_000 }, rendersBeforeDrag)
-      .then((handle) => handle.jsonValue())
-      .catch(() => rendersBeforeDrag)
-    assert.ok(rendersAfterDrag > rendersBeforeDrag, 'Glass card drag did not drive GPU renders')
+    await waitForStudio(page, 'Glass card drag', (before) => window.__gpuStudio.stats().renderCount > before, [rendersBeforeDrag])
 
     assert.deepEqual(threeUrls, [], `gpu-studio unexpectedly requested Three.js modules: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `gpu-studio wave1 errors: ${errors.join('; ')}`)
@@ -319,37 +311,35 @@ async function checkGenieAndRealHover(browser, baseUrl) {
 async function checkFlightLandingAndIdle(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave1Page(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=flight`)
   try {
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'scene', { timeout: 20_000 })
-    await page.waitForFunction(() => (window.__gpuStudio?.stats().workClaims ?? 1) === 0, { timeout: 10_000 })
+    await waitForStudio(page, 'Studio first frame', () => window.__gpuStudio?.presentation() === 'scene')
+    await waitForStudio(page, 'Flight tab', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
 
     // Landing must descend smoothly while staying in 'scene', before settling into 'page'.
     const beforeLand = await page.evaluate(() => window.__gpuStudio.stats().renderCount)
     await page.click('[data-testid="flight-toggle"]')
     // The first sample that shows either a new render or the finished landing. A landing that renders no
     // transition frames reaches 'page' with the render count unchanged, and a snap shows 'page' at its first render.
-    const midLand = await page
-      .waitForFunction(
-        (before) => {
-          const presentation = window.__gpuStudio?.presentation()
-          const renderCount = window.__gpuStudio?.stats().renderCount ?? before
-          return (renderCount > before || presentation === 'page') && { presentation, renderCount }
-        },
-        { timeout: 10_000 },
-        beforeLand,
-      )
-      .then((handle) => handle.jsonValue())
+    const { value: midLand } = await waitForStudio(
+      page,
+      'Flight landing start',
+      (before) => {
+        const presentation = window.__gpuStudio?.presentation()
+        const renderCount = window.__gpuStudio?.stats().renderCount ?? before
+        return (renderCount > before || presentation === 'page') && { presentation, renderCount }
+      },
+      [beforeLand],
+    )
     assert.ok(midLand.renderCount > beforeLand, 'Flight landing did not render transition frames')
     assert.equal(midLand.presentation, 'scene', 'Flight snapped straight to page instead of descending smoothly')
 
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'page', { timeout: 10_000 })
+    await waitForStudio(page, 'Flight landing', () => window.__gpuStudio?.presentation() === 'page')
 
     // Re-lifting returns cleanly to 'scene' and settles to zero idle renders.
     await page.click('[data-testid="flight-toggle"]')
-    await page.waitForFunction(
-      () =>
-        window.__gpuStudio?.presentation() === 'scene' &&
-        (window.__gpuStudio?.stats().workClaims ?? 1) === 0,
-      { timeout: 10_000 },
+    await waitForStudio(
+      page,
+      'Flight lift',
+      () => window.__gpuStudio?.presentation() === 'scene' && (window.__gpuStudio?.stats().workClaims ?? 1) === 0,
     )
     const settledIdleRenders = await assertZeroIdle(page, 'gpuStudio', 'Flight settled lifted')
 

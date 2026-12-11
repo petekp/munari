@@ -16,12 +16,11 @@
 // `captureFidelityCheck.mjs` owns the fixtures this check opens.
 
 import assert from 'node:assert/strict'
-import { GPU_FIXTURE, ROOT_FIXTURE, WHOLE_NOTE, enterScene, openFixture } from './captureFidelityCheck.mjs'
+import { GPU_FIXTURE, ROOT_FIXTURE, WHOLE_NOTE, enterScene, openFixture, waitForFidelityCanvas } from './captureFidelityCheck.mjs'
 
 // A scale whose tier, 1.5, cuts a different store from the exact scale.
 const FRACTIONAL_SCALE = 1.25
 const ZOOMED_SCALE = 2
-const STORE_WAIT_MS = 5_000
 
 /** The store's texels and its CSS box. The fixture's box is whole CSS px, so clientWidth is exact. */
 function readStore(page) {
@@ -36,10 +35,10 @@ const exactStore = (box, scale) => box.map((side) => Math.round(side * scale))
 /** The store once it is the exact cut for its box at `scale`, or as it stands when the wait ends. */
 async function settleStore(page, scale) {
   try {
-    await page.waitForFunction((scale) => {
+    await waitForFidelityCanvas(page, `Store cut at ${scale}x`, (scale) => {
       const canvas = document.getElementById('form')?.closest('canvas')
       return canvas?.width === Math.round(canvas.clientWidth * scale) && canvas.height === Math.round(canvas.clientHeight * scale)
-    }, { timeout: STORE_WAIT_MS }, scale)
+    }, [scale])
   } catch {}
   const read = await readStore(page)
   assert.ok(read, 'no capture store holds the form')

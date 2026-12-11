@@ -8,6 +8,7 @@ import { canvasMoveFixturePlugin, checkCanvasMove } from './canvasMoveCheck.mjs'
 import { canvasUnmountFixturePlugin, checkCanvasUnmount } from './canvasUnmountCheck.mjs'
 import { captureFidelityFixturePlugin, checkCaptureFidelity } from './captureFidelityCheck.mjs'
 import { checkDeviceScale } from './deviceScaleCheck.mjs'
+import { checkFramePacing } from './framePacingCheck.mjs'
 import { checkFrameStep, frameStepFixturePlugin } from './frameStepCheck.mjs'
 import { checkTouchRelease, touchReleaseFixturePlugin } from './touchReleaseCheck.mjs'
 
@@ -20,5 +21,6 @@ export async function checkFixtures(browser, baseUrl, dpr) {
   const touchRelease = await checkTouchRelease(browser, baseUrl)
   const canvasMove = await checkCanvasMove(browser, baseUrl)
   const frameStep = await checkFrameStep(browser, baseUrl)
-  return { canvasUnmount, captureFidelity, deviceScale, touchRelease, canvasMove, frameStep }
+  const framePacing = await checkFramePacing(browser, baseUrl)
+  return { canvasUnmount, captureFidelity, deviceScale, touchRelease, canvasMove, frameStep, framePacing }
 }

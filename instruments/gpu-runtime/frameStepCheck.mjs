@@ -14,6 +14,9 @@ import { fixturePagePlugin } from './helpers.mjs'
 export const frameStepFixturePlugin = fixturePagePlugin('gpu-runtime-frame-step', { '/__frame-step.html': 'frameStepFixture.tsx' })
 
 const IDLE_RESUME_STEP_MS = 1000 / 30
+// A scheduled frame steps by its interval up to this ceiling (decisions.md
+// #114). On a loaded runner the busy frames can come further apart than that.
+const FRAME_STEP_CEILING_MS = 100
 // Frames of the busy loop scored after its first. Each blocks for 70 ms, so
 // the old cap would have shortened every one of them by more than 30 ms.
 const BUSY_FRAMES = 6
@@ -22,7 +25,7 @@ const BUSY_FRAMES = 6
 const STEP_TOLERANCE_MS = 8
 const IDLE_GAP_MS = 1500
 
-/** Scheduled frames step by their real interval; a frame after an idle gap steps by at most 33.3 ms. */
+/** Scheduled frames step by their real interval up to 100 ms; a frame after an idle gap steps by at most 33.3 ms. */
 export async function checkFrameStep(browser, baseUrl) {
   const results = {}
   for (const binding of ['gpu', 'three']) {
@@ -54,7 +57,8 @@ export async function checkFrameStep(browser, baseUrl) {
       const steps = busy.slice(1).map((frame, index) => ({ dtMs: frame.dtMs, intervalMs: frame.atMs - busy[index].atMs }))
       for (const step of steps) {
         assert.ok(step.intervalMs > IDLE_RESUME_STEP_MS + STEP_TOLERANCE_MS, `${binding}: the busy loop ran too fast to tell a capped step from a real one: ${JSON.stringify(steps)}`)
-        assert.ok(Math.abs(step.dtMs - step.intervalMs) <= STEP_TOLERANCE_MS, `${binding}: a scheduled frame stepped ${step.dtMs.toFixed(1)} ms after ${step.intervalMs.toFixed(1)} ms: ${JSON.stringify(steps)}`)
+        const expectedMs = Math.min(step.intervalMs, FRAME_STEP_CEILING_MS)
+        assert.ok(Math.abs(step.dtMs - expectedMs) <= STEP_TOLERANCE_MS, `${binding}: a scheduled frame stepped ${step.dtMs.toFixed(1)} ms after ${step.intervalMs.toFixed(1)} ms: ${JSON.stringify(steps)}`)
       }
 
       const resumed = await page.evaluate((gapMs) => new Promise((resolve) => {

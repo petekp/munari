@@ -17,14 +17,17 @@ const chromePath = findChrome()
 
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
-import { DPR, assertZeroIdle, clickSlotTarget, openWave3Page, sampleSlotTargetInsetRgb, sleep } from './helpers.mjs'
+import { DPR, assertZeroIdle, clickSlotTarget, openWave3Page, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas } from './helpers.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
 import { findChrome } from '../findChrome.mjs'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
 
 async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
   await page.goto(`${baseUrl}/?scene=material-finishes${queryExtra}`, { waitUntil: 'load' })
-  await page.waitForFunction(
+  await waitForGpuCanvas(
+    page,
+    'material-finishes',
+    'Finish switch first frame',
     () => {
       const s = window.__munari?.gpuStats?.('material-finishes')
       const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
@@ -38,7 +41,6 @@ async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
           slots.every((el) => getComputedStyle(el).visibility === 'hidden'),
       )
     },
-    { timeout: 20_000 },
   )
   await sleep(150)
 
@@ -58,7 +60,10 @@ async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
     )
     btn?.click()
   })
-  await page.waitForFunction(
+  await waitForGpuCanvas(
+    page,
+    'material-finishes',
+    'Finish switch repaint',
     (prevRenders, prevPaints) => {
       const s = window.__munari?.gpuStats?.('material-finishes')
       const stats = window.__munari?.stats?.()
@@ -74,9 +79,7 @@ async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
           s.workClaims === 0,
       )
     },
-    { timeout: 15_000 },
-    beforeRenders,
-    beforePaints,
+    { args: [beforeRenders, beforePaints] },
   )
   await sleep(350)
 
@@ -96,13 +99,15 @@ async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
 async function checkMaterialFinishes(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=material-finishes&bare=1`)
   try {
-    await page.waitForFunction(
+    await waitForGpuCanvas(
+      page,
+      'material-finishes',
+      'MaterialFinishes first frame',
       () => {
         const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
         const s = window.__munari?.gpuStats?.('material-finishes')
         return slots.length >= 3 && s && s.renderCount > 0 && slots.every((el) => getComputedStyle(el).visibility === 'hidden')
       },
-      { timeout: 20_000 },
     )
     const idleInitial = await assertZeroIdle(page, 'MaterialFinishes initial', 'material-finishes')
 
@@ -142,13 +147,15 @@ async function checkMaterialFinishes(browser, baseUrl) {
 async function checkMaterialFinishesGlass(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=material-finishes&compare=glass&bare=1`)
   try {
-    await page.waitForFunction(
+    await waitForGpuCanvas(
+      page,
+      'material-finishes-glass',
+      'MaterialFinishesGlass first frame',
       () => {
         const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
         const s = window.__munari?.gpuStats?.('material-finishes-glass')
         return slots.length >= 9 && s && s.renderCount > 0 && slots.every((el) => getComputedStyle(el).visibility === 'hidden')
       },
-      { timeout: 20_000 },
     )
     const idleInitial = await assertZeroIdle(page, 'MaterialFinishesGlass initial', 'material-finishes-glass')
 
@@ -172,17 +179,16 @@ async function checkCandidateCopy(browser, baseUrl) {
     await sleep(150)
 
     await page.click('.cand-code-bar .cand-btn')
-    await page.waitForFunction(
-      () => {
-        const gone = document.querySelector('.cand-code-holder')?.hasAttribute('data-gone')
-        const s = window.__munari?.gpuStats?.('candidate-copy')
-        return Boolean(gone && s && s.renderCount > 0)
-      },
-      { timeout: 5_000 },
-    )
-    await page.waitForFunction(
+    await waitForGpuCanvas(page, 'candidate-copy', 'Copy button lift', () => {
+      const gone = document.querySelector('.cand-code-holder')?.hasAttribute('data-gone')
+      const s = window.__munari?.gpuStats?.('candidate-copy')
+      return Boolean(gone && s && s.renderCount > 0)
+    })
+    await waitForGpuCanvas(
+      page,
+      'candidate-copy',
+      'Copy button landing',
       () => !document.querySelector('.cand-code-holder')?.hasAttribute('data-gone'),
-      { timeout: 5_000 },
     )
     const hintText = await page.$eval('.cand-hint', (el) => el.textContent)
     assert.ok(hintText?.includes('Copied 1 time'), `Expected Copied 1 time, got ${hintText}`)
@@ -209,13 +215,15 @@ async function checkSelection(browser, baseUrl) {
     await page.mouse.down()
     await page.mouse.move(fromPt.x + 260, fromPt.y + 36, { steps: 6 })
     await page.mouse.up()
-    await page.waitForFunction(
+    await waitForGpuCanvas(
+      page,
+      'selection',
+      'Selection first frames',
       () => {
         const len = (window.getSelection()?.toString() ?? '').trim().length
         const s = window.__munari?.gpuStats?.('selection')
         return len > 5 && s && s.renderCount > 1
       },
-      { timeout: 10_000 },
     )
     const selectedLen = await page.evaluate(() => (window.getSelection()?.toString() ?? '').trim().length)
     const idleSelected = await assertZeroIdle(page, 'Selection active', 'selection')
@@ -258,11 +266,7 @@ async function checkFlight(browser, baseUrl) {
   const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=flight&bare=1`)
   try {
     await page.waitForSelector('.l14-card[data-card="c1"]', { timeout: 10_000 })
-    await sleep(250)
-    const rest0 = await page.evaluate(() => window.__munari?.gpuStats?.('flight')?.renderCount ?? 0)
-    await sleep(300)
-    const rest1 = await page.evaluate(() => window.__munari?.gpuStats?.('flight')?.renderCount ?? 0)
-    assert.equal(rest1, rest0, `Flight rendered while resting: ${rest0} -> ${rest1}`)
+    await assertZeroIdle(page, 'Flight at rest', 'flight')
 
     const { from, to } = await page.evaluate(() => {
       const card = document.querySelector('.l14-card[data-card="c1"]')?.getBoundingClientRect()
@@ -279,16 +283,18 @@ async function checkFlight(browser, baseUrl) {
     await page.mouse.down()
     await page.waitForFunction(() => Boolean(window.__flight?.flight.current), { timeout: 5_000 })
     await page.mouse.move(to.x, to.y, { steps: 10 })
-    await page.waitForFunction(
+    await waitForGpuCanvas(
+      page,
+      'flight',
+      'Flight lift',
       () => {
         const f = window.__flight?.flight.current
         const s = window.__munari?.gpuStats?.('flight')
         return Boolean(f && f.plate.p.z > 20 && s && s.renderCount > 0)
       },
-      { timeout: 10_000 },
     )
     await page.mouse.up()
-    await page.waitForFunction(() => !window.__flight, { timeout: 10_000 })
+    await waitForGpuCanvas(page, 'flight', 'Flight landing', () => !window.__flight)
 
     const movedToToday = await page.evaluate(() =>
       Boolean(document.querySelector('.l14-col[data-col="today"] .l14-card[data-card="c1"]')),
@@ -298,9 +304,12 @@ async function checkFlight(browser, baseUrl) {
 
     await waitForFlightBoardAtRest(page)
     await page.click('.l14-card[data-card="c9"] .l14-del')
-    await page.waitForFunction(() => !window.__flight && document.querySelectorAll('.l14-slot').length === 8, {
-      timeout: 10_000,
-    })
+    await waitForGpuCanvas(
+      page,
+      'flight',
+      'Flight delete',
+      () => !window.__flight && document.querySelectorAll('.l14-slot').length === 8,
+    )
 
     assert.deepEqual(threeUrls, [], `flight unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `flight wave3 errors: ${errors.join('; ')}`)
@@ -316,13 +325,15 @@ async function checkFrontierBounce(browser, baseUrl) {
     `${baseUrl}/?scene=frontier-prototype&variant=bounce&bare=1`,
   )
   try {
-    await page.waitForFunction(
+    await waitForGpuCanvas(
+      page,
+      'frontier-bounce',
+      'FrontierBounce first frame',
       () => {
         const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
         const s = window.__munari?.gpuStats?.('frontier-bounce')
         return slots.length >= 3 && s && s.renderCount > 0 && slots.every((el) => getComputedStyle(el).visibility === 'hidden')
       },
-      { timeout: 20_000 },
     )
     const idleInitial = await assertZeroIdle(page, 'FrontierBounce initial', 'frontier-bounce')
 

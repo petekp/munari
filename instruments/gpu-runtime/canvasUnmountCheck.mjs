@@ -10,11 +10,15 @@
 // lab server and scores it. `run.mjs` owns the browser.
 
 import assert from 'node:assert/strict'
+import { waitForCanvasCondition } from '../gpuSettle.mjs'
 import { fixturePagePlugin } from './helpers.mjs'
 
 export const canvasUnmountFixturePlugin = fixturePagePlugin('gpu-runtime-canvas-unmount', { '/__canvas-unmount.html': 'canvasUnmountFixture.tsx' })
 
 const CANVAS_UNMOUNT_FRAMES = 30
+
+const waitForUnmountCanvas = (page, label, condition) =>
+  waitForCanvasCondition(page, () => page.evaluate(() => window.canvasUnmountProof.stats()), label, condition)
 
 const tagWebGpuCanvases = () => {
   const webgpu = new WeakSet()
@@ -66,11 +70,11 @@ export async function checkCanvasUnmount(browser, baseUrl, dpr) {
       await page.waitForFunction(() => window.canvasUnmountProof?.ready, { timeout: 20_000 })
       const pageInk = await cardInk(page)
       await page.evaluate(() => window.canvasUnmountProof.request(true))
-      await page.waitForFunction(() => window.canvasUnmountProof.presentations.at(-1) === 'scene', { timeout: 15_000 })
-      await page.waitForFunction(() => {
+      await waitForUnmountCanvas(page, `Canvas unmount (${engine}) lift`, () => window.canvasUnmountProof.presentations.at(-1) === 'scene')
+      await waitForUnmountCanvas(page, `Canvas unmount (${engine}) lift work`, () => {
         const s = window.canvasUnmountProof.stats()
         return s.renderCount > 0 && s.workClaims === 0
-      }, { timeout: 10_000 })
+      })
       const frames = await page.evaluate((count) => new Promise((resolve) => {
         const card = document.getElementById('card')
         const rows = []
