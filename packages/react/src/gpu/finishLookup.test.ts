@@ -41,7 +41,8 @@ function heldFinishBuilds() {
 it.each(['complete', 'fail'] as const)('ignores the first build of the same finish variant when it ends in %s', async end => {
   const { renderer, build, frees } = heldFinishBuilds()
   const front = { side: 'front', color: null } as const
-  const double = { side: 'double', color: '#804030' } as const
+  const pageLook = { image: 'linear-gradient(#fff, #000)', shadow: 'none' }
+  const double = { side: 'double', color: '#804030', pageLook } as const
   const handle = createGpuFinishMaterial(renderer, front)
   const first = await build(0)
   first.complete()
@@ -56,11 +57,11 @@ it.each(['complete', 'fail'] as const)('ignores the first build of the same fini
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(handle.isPending?.()).toBe(true)
   expect(handle.pipelineFor(true)).toBe(displayed)
-  expect(handle.bodyColor).toBeNull()
+  expect(handle.body).toEqual({ color: null, look: null })
   expect(frees).toEqual([0, 1, 0])
   latest.complete()
   await vi.waitFor(() => expect(handle.pipelineFor(true)?.label).toBe('2'))
-  expect(handle.bodyColor).toBe('#804030')
+  expect(handle.body).toEqual({ color: '#804030', look: pageLook })
   handle.dispose()
   expect(frees).toEqual([1, 1, 1])
 })

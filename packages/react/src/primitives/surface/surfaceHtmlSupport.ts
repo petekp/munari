@@ -5,7 +5,7 @@
 import { createContext, use, useLayoutEffect, type CSSProperties, type ReactNode } from 'react'
 import { captureEngine, type SurfaceChrome, type SurfacePartId } from '@munari/core'
 import type { PageTarget } from '../pageTarget'
-import type { CustomProperties } from './surfaceBodyColor'
+import type { CustomProperties } from './surfaceBody'
 import { SurfaceRootContext } from './surfaceContext'
 import type { surfaceStoreOf, SurfaceHandle } from './surfaceHandle'
 import type { SurfaceResolution, SurfaceSize } from './surfaceSourceRuntime'

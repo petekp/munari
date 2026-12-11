@@ -1,5 +1,5 @@
 // WebGPU Surface DOM helpers & shared types — capture reparenting,
-// `--munari-body` mirroring, pose mapping, and upload sync.
+// pose mapping, and upload sync.
 //
 // The law: HTML stays alive in React's tree (native inputs, focus, selection,
 // ARIA).
@@ -22,6 +22,7 @@ import {
 } from '@munari/core'
 import type { PageTarget } from '../primitives/pageTarget'
 import { insertRetained } from '../primitives/retainedMove'
+import { pageBodyStyle, type SurfaceBody } from '../primitives/surface/surfaceBody'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import type { SurfaceLiveFallback } from '../primitives/surface/surfaceSupport'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
@@ -234,20 +235,6 @@ export function updatePageVisibility(pageEl: HTMLElement | null, hidePage: boole
   else pageEl.removeAttribute('aria-hidden')
 }
 
-export function writeCaptureBodyColor(
-  captureRoot: HTMLElement,
-  color: string | null,
-  shownAsPage: boolean,
-  source: Pick<DomTextureSource, 'repaint'> | null,
-): boolean {
-  const next = color === null ? '' : shownAsPage ? color : 'transparent'
-  if (captureRoot.style.getPropertyValue('--munari-body') === next) return false
-  if (next === '') captureRoot.style.removeProperty('--munari-body')
-  else captureRoot.style.setProperty('--munari-body', next)
-  source?.repaint({ immediate: true })
-  return true
-}
-
 export const IDENTITY_POSE: SurfacePose = {
   x: 0,
   y: 0,
@@ -446,7 +433,7 @@ export function makeCaptureRoot(): HTMLDivElement {
 
 export function buildSurfaceSlotStyle(
   size: readonly [number, number] | undefined,
-  bodyColor: string | null,
+  body: SurfaceBody,
 ): CSSProperties & Record<string, string | number | undefined> {
   const base: CSSProperties & Record<string, string | number | undefined> = {
     width: size ? size[0] : undefined,
@@ -458,8 +445,7 @@ export function buildSurfaceSlotStyle(
     // antialiasing (decisions.md #89).
     willChange: 'transform',
   }
-  if (bodyColor !== null) base['--munari-body'] = bodyColor
-  return base
+  return { ...base, ...pageBodyStyle(body) }
 }
 
 export function liveRootStyle(size: readonly [number, number] | undefined) {

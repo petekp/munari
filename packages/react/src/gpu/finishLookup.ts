@@ -19,6 +19,7 @@ import { loadLtcModules } from './ltc'
 import { createManifestMaterial, type ManifestMaterial, type MaterialManifest } from './manifest'
 import type { Mat4 } from './math'
 import type { GpuMaterial, GpuRenderer } from './webgpu'
+import { finishBody, type SurfaceBody } from '../primitives/surface/surfaceBody'
 
 type Tuple4 = readonly [number, number, number, number]
 
@@ -41,7 +42,8 @@ interface FinishVariant {
 }
 
 export interface GpuFinishHandle extends GpuMaterial {
-  readonly bodyColor: string | null
+  /** The body the displayed variant paints, which trails the requested finish until that variant is ready. */
+  readonly body: SurfaceBody
   readonly updateFinish: (finish: SurfaceFinish) => void
 }
 
@@ -159,8 +161,8 @@ export function createGpuFinishMaterial(
   let activeKey = ''
   const initial = resolveFinish(initialFinish)
   let requestedKind = selectFinishManifestKind(initial)
-  let requestedColor = initial.color
-  let bodyColor = requestedColor
+  let requestedBody = finishBody(initial)
+  let body = requestedBody
   let latestUniforms = packFinishUniforms(initial)
   let uploadedUniforms: FinishManifestUniforms | null = null
 
@@ -202,7 +204,7 @@ export function createGpuFinishMaterial(
     activeKey = key
     pending = null
     uploadedUniforms = latestUniforms
-    bodyColor = requestedColor
+    body = requestedBody
     previous?.dispose()
     firstReady?.()
     onVariantChange?.()
@@ -214,7 +216,7 @@ export function createGpuFinishMaterial(
 
   return {
     ready,
-    get bodyColor() { return bodyColor },
+    get body() { return body },
     isReady: () => Boolean(active?.isReady()),
     isPending: () => pending !== null,
     usesDynamicFrameOffset: true,
@@ -235,7 +237,7 @@ export function createGpuFinishMaterial(
       const nextKey = `${nextKind}|${String(nextDouble)}`
       const nextUniforms = packFinishUniforms(nextResolved)
       latestUniforms = nextUniforms
-      requestedColor = nextResolved.color
+      requestedBody = finishBody(nextResolved)
       if (nextKey !== activeKey) {
         if (nextKey !== pending?.key) void startVariant(nextKind, nextDouble, nextKey)
         return
@@ -245,7 +247,7 @@ export function createGpuFinishMaterial(
         active.setUniforms(nextUniforms)
         uploadedUniforms = nextUniforms
       }
-      bodyColor = requestedColor
+      body = requestedBody
     },
     ensureBindGroup: (view, sampler) => active?.ensureBindGroup(view, sampler) ?? null,
     extraBindGroups: () => active?.extraBindGroups?.() ?? [],

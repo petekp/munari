@@ -19,6 +19,7 @@ import {
   type CrossingState, type DomTextureSource, type SurfaceIdentity, type SurfaceReadiness,
 } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
+import { finishBody } from '../primitives/surface/surfaceBody'
 import { readSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { hostInternals, type GpuHost, type HostInternal, type PageHold, type RegisteredSurface } from './host'
 import { mat4Identity, type Mat4 } from './math'
@@ -293,7 +294,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const { props } = surface.inputs
       // A lifting copy in the capture root feeds only the scene, so it takes the scene's body (decisions/gpu.md #84).
       const standsInForPage = props.exclusive && surface.pageHeld && !surface.hold.captureSnapshot
-      const wrote = surface.engine?.syncMaterialBody(surface.gpu, surface.source, props.finish?.color ?? null, standsInForPage)
+      const wrote = surface.engine?.syncMaterialBody(surface.gpu, surface.source, finishBody(props.finish), standsInForPage)
       if (wrote && surface.source && surface.crossing.phase === 'lifting') surface.askRead = Math.max(surface.askRead, surface.source.nextRead())
     },
 

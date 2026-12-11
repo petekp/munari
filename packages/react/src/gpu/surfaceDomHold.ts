@@ -21,7 +21,8 @@ import { applyCopyScrolls, cloneVisualSnapshot, snapshotSubtreeKind } from '../p
 import { moveRetained } from '../primitives/retainedMove'
 import type { GpuHost } from './host'
 import { syncScenePlacement } from './scenePlacement'
-import { updatePageVisibility, writeCaptureBodyColor } from './surfaceDom'
+import { HTML_BODY, writeBodyProperties, type SurfaceBody } from '../primitives/surface/surfaceBody'
+import { updatePageVisibility } from './surfaceDom'
 import { mirrorSelectionOnCopy } from './surfaceSelectionCopy'
 import type { SurfaceGpuState, SurfaceHoldState } from './surfaceResources'
 
@@ -177,14 +178,15 @@ export function reparentLiveDom(
 
 /** Writes the body the capture root's next paint shows; true when it changed. */
 export function syncMaterialBody<T>(
-  state: SurfaceGpuState<T> | null, source: DomTextureSource | null, pageColor: string | null, onPage: boolean,
+  state: SurfaceGpuState<T> | null, source: DomTextureSource | null, pageBody: SurfaceBody, onPage: boolean,
 ): boolean {
   if (!state || !source) return false
   const shown = state.materialSlot?.shown
-  const sceneColor = shown?.kind === 'finish' ? shown.material.bodyColor : null
-  const color = onPage || !shown ? pageColor : sceneColor
+  const sceneBody = shown?.kind === 'finish' ? shown.material.body : HTML_BODY
+  const body = onPage || !shown ? pageBody : sceneBody
   const read = !onPage && state.uploadedMaterial ? source.nextRead() : null
-  if (!writeCaptureBodyColor(source.element, color, onPage, source)) return false
+  if (!writeBodyProperties(source.element, body, onPage)) return false
+  source.repaint({ immediate: true })
   state.bodyCapture = read === null ? null : { read }
   return true
 }

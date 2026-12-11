@@ -2,33 +2,10 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { ACTIVE_ATTR, HOVER_ATTR } from '@munari/core'
-import { makeCaptureRoot, observeSurfaceMutations, uploadNewPaint, writeCaptureBodyColor } from './surfaceDom'
+import { observeSurfaceMutations, uploadNewPaint } from './surfaceDom'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 
 describe('surfaceDom capture container helpers', () => {
-  it('mirrors --munari-body across scene and page transitions without clobbering backgroundColor', () => {
-    const captureRoot = makeCaptureRoot()
-    const repaint = vi.fn()
-    const source = { repaint }
-
-    writeCaptureBodyColor(captureRoot, '#6a0a16', false, source)
-    expect(captureRoot.style.getPropertyValue('--munari-body')).toBe('transparent')
-    expect(captureRoot.style.backgroundColor).toBe('')
-    expect(repaint).toHaveBeenCalledTimes(1)
-
-    writeCaptureBodyColor(captureRoot, '#6a0a16', false, source)
-    expect(repaint).toHaveBeenCalledTimes(1)
-
-    writeCaptureBodyColor(captureRoot, '#6a0a16', true, source)
-    expect(captureRoot.style.getPropertyValue('--munari-body')).toBe('#6a0a16')
-    expect(captureRoot.style.backgroundColor).toBe('')
-    expect(repaint).toHaveBeenCalledTimes(2)
-
-    writeCaptureBodyColor(captureRoot, null, false, source)
-    expect(captureRoot.style.getPropertyValue('--munari-body')).toBe('')
-    expect(repaint).toHaveBeenCalledTimes(3)
-  })
-
   it('observes DOM mutations while ignoring hover/active twins and respecting shouldRepaint', async () => {
     const root = document.createElement('div')
     const button = document.createElement('button')

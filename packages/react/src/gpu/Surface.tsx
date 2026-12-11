@@ -9,6 +9,7 @@ import { useRevealMember } from './surfaceRevealContext'
 import { renderSurfacePortal } from './surfacePortal'
 import { usePageTargetAttachment } from '../primitives/pageTarget'
 import { observeElementSize } from '../primitives/surface/untransformedBox'
+import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
 import { materialFailed, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
@@ -82,7 +83,6 @@ export function Surface<TUniforms = Record<string, never>>({
   const prevLiveRef = useRef(effectiveLive)
   const prevRenderOrderRef = useRef(renderOrder)
   const prevRefreshKeyRef = useRef(refreshKey)
-  const bodyColor = finish?.color ?? null
 
   const readStatus = useCallback((): SurfaceStatusObservation => {
     return {
@@ -226,7 +226,7 @@ export function Surface<TUniforms = Record<string, never>>({
   const presentedBySampling = useCallback(() => (surface.props.drawInScene ? null : surface.recordSampledDraw), [surface])
   useSurfaceTextureHandle(textureRef, host, readTexture, presentedBySampling)
 
-  const pageSlotStyle = useMemo(() => buildSurfaceSlotStyle(size, bodyColor), [bodyColor, size])
+  const pageSlotStyle = useMemo(() => buildSurfaceSlotStyle(size, finishBody(finish)), [finish, size])
   const rootBoxStyle = useMemo(() => liveRootStyle(size), [size])
   return renderSurfacePortal({
     exclusive, target, captureRoot, pageSlotStyle,

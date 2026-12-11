@@ -7,6 +7,7 @@
 // Glass Refract landed over its page copy in every cold switch (probe:lift-cover slow-finish, m2,
 // 2026-12-11).
 
+import { finishBody, type SurfaceBody } from '../primitives/surface/surfaceBody'
 import { resolveFinish, type SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import { FINISH_KIND_READS_BACKDROP, selectFinishManifestKind } from './finishKind'
 import type { GpuFinishHandle } from './finishLookup'
@@ -65,17 +66,17 @@ function setUniforms<T>(material: GpuMaterial, values: T | undefined): void {
 const loadingFinishes = new WeakSet<GpuMaterial>()
 
 function createLoadingFinish(initial: SurfaceFinish): GpuFinishHandle {
-  let bodyColor: string | null = null
+  let body: SurfaceBody = finishBody(initial)
   let needsBackdrop = false
   const updateFinish = (finish: SurfaceFinish) => {
     const resolved = resolveFinish(finish)
-    bodyColor = resolved.color
+    body = finishBody(resolved)
     needsBackdrop = FINISH_KIND_READS_BACKDROP[selectFinishManifestKind(resolved)]
   }
   updateFinish(initial)
   const handle: GpuFinishHandle = {
     ready: new Promise<void>(() => {}),
-    get bodyColor() { return bodyColor },
+    get body() { return body },
     get needsBackdrop() { return needsBackdrop },
     updateFinish,
     isReady: () => false,
@@ -185,7 +186,7 @@ export function selectSurfaceMaterial<T>(params: MaterialSelection<T>): void {
   const { owner, finish, factory, uniforms } = params
   const current = owner.materialSlot
   if (finish && current?.finish && !current.rejected) {
-    const keepsBodyOwner = (current.finish.bodyColor !== null) === (finish.color != null)
+    const keepsBodyOwner = (current.finish.body.color !== null) === (finish.color != null)
     if (keepsBodyOwner) {
       current.finish.updateFinish(finish)
       return
