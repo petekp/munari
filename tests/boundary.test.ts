@@ -264,6 +264,27 @@ describe('video slot code', () => {
   })
 })
 
+describe('shadow-apart chunk', () => {
+  const heavyModules = ['dynamicTextures', 'externalTexture', 'slotBinding', 'videoDrawCoordinator', 'videoCopy']
+
+  it('binds its twins directly, so the lazy chunk carries no dynamic-texture driver', () => {
+    const seen = new Set<string>()
+    const pending = [join(ROOT, 'packages/react/src/gpu/surfaceShadowApart.ts')]
+    for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+      if (seen.has(file)) continue
+      seen.add(file)
+      for (const spec of importSpecifiers(readFileSync(file, 'utf8'), file)) {
+        if (!spec.startsWith('.')) continue
+        const base = resolve(dirname(file), spec).replace(/\.tsx?$/, '')
+        const target = ['.ts', '.tsx'].map(ext => base + ext).find(existsSync)
+        if (target) pending.push(target)
+      }
+    }
+    const reached = [...seen].filter(file => heavyModules.some(name => file.endsWith(`/${name}.ts`)))
+    expect(reached).toEqual([])
+  })
+})
+
 describe('import syntax', () => {
   it('reads dependencies from code, including dynamic and type imports', () => {
     expect(importSpecifiers(`

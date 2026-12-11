@@ -36,22 +36,25 @@
 //
 // Ownership: `surfaceSlots.ts` keeps one per Surface that sets
 // `fadeCssShadow` and draws its pad, and holds the card's paint for it;
-// `surfaceTick.ts` draws the plane with its material.
+// `surfaceTick.ts` draws the plane with its material. The material binds the
+// twins directly, in the way `surfacePadDraw.ts` binds its terms, so this lazy
+// chunk does not carry the dynamic-texture driver (`tests/boundary.test.ts`).
 
 import { createDomTextureSource, setParkedHittable, type DomTextureSource, type SurfaceChrome, type SurfaceOutline, type SurfaceShadowLayer } from '@munari/core'
-import { createDynamicManifestDriver } from './dynamicTextures'
-import { createGpuSurfaceTexture, DEFAULT_UNLIT_SURFACE_WGSL, type GpuRenderer, type GpuSurfaceTexture } from './gpuGeometry'
+import {
+  createGpuSurfaceTexture,
+  DEFAULT_UNLIT_SURFACE_WGSL,
+  frameBindGroups,
+  GPU_BUFFER_USAGE,
+  GPU_SHADER_STAGE,
+  type GpuRenderer,
+  type GpuSurfaceTexture,
+} from './gpuGeometry'
 import type { GpuMaterial } from './gpuDrawTypes'
-import { unlitSurfaceManifest, type MaterialManifest } from './manifest'
+import { recordedVertexStage, recordPipelineMeta, unlitSurfaceManifest } from './manifest'
 import { dockSourceHost, uploadNewPaint, type PaintUploadState } from './surfaceDom'
 import { cssShadowWeight } from './surfaceShadow'
-
-interface ShadowApartValues {
-  readonly weight: number
-  /** Where the twins' paint lies: both hold a paint of the current box at the same pad. */
-  readonly twinShare: readonly [number, number]
-  readonly twinOrigin: readonly [number, number]
-}
+import { createSurfacePipeline } from './surfacePipelineDepth'
 
 const SHADOW_APART_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
 struct ShadowApart {
@@ -61,38 +64,157 @@ struct ShadowApart {
 };
 
 @group(1) @binding(0) var<uniform> apart: ShadowApart;
-@group(1) @binding(1) var shadowedSamp: sampler;
+@group(1) @binding(1) var twinSamp: sampler;
 @group(1) @binding(2) var shadowedTex: texture_2d<f32>;
-@group(1) @binding(3) var unshadowedSamp: sampler;
-@group(1) @binding(4) var unshadowedTex: texture_2d<f32>;
+@group(1) @binding(3) var unshadowedTex: texture_2d<f32>;
 
 @fragment
 fn fsShadowApart(@location(0) uv: vec2f) -> @location(0) vec4f {
   let p = samplePlane(tex, samp, uv, frame._r1.zw, frame.paintOrigin.xy);
-  let shadow = samplePlane(shadowedTex, shadowedSamp, uv, apart.twinShare, apart.twinOrigin)
-    - samplePlane(unshadowedTex, unshadowedSamp, uv, apart.twinShare, apart.twinOrigin);
+  let shadow = samplePlane(shadowedTex, twinSamp, uv, apart.twinShare, apart.twinOrigin)
+    - samplePlane(unshadowedTex, twinSamp, uv, apart.twinShare, apart.twinOrigin);
   let c = max(p - (1.0 - apart.weight) * shadow, vec4f(0.0));
   if (c.a < 0.004) { discard; }
   return c;
 }
 `
 
-const shadowApartManifest: MaterialManifest<ShadowApartValues> = {
-  ...unlitSurfaceManifest,
-  name: 'unlit-surface-shadow-apart',
-  wgsl: SHADOW_APART_WGSL,
-  fragmentEntry: 'fsShadowApart',
-  customUniforms: {
-    byteSize: 32,
-    initial: { weight: 1, twinShare: [1, 1], twinOrigin: [0, 0] },
-    pack(values, view, offset) {
-      view.setFloat32(offset, values.weight, true)
-      view.setFloat32(offset + 8, values.twinShare[0], true)
-      view.setFloat32(offset + 12, values.twinShare[1], true)
-      view.setFloat32(offset + 16, values.twinOrigin[0], true)
-      view.setFloat32(offset + 20, values.twinOrigin[1], true)
+const TERMS_BYTES = 32
+const PIPELINE_KEY_PREFIX = 'shadow-apart'
+const BLEND: GPUBlendState = {
+  color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+}
+
+interface ShadowApartDevice {
+  readonly module: GPUShaderModule
+  readonly termsLayout: GPUBindGroupLayout
+}
+
+const shadowApartDevices = new WeakMap<GPUDevice, ShadowApartDevice>()
+
+function shadowApartDevice(device: GPUDevice): ShadowApartDevice {
+  let entry = shadowApartDevices.get(device)
+  if (!entry) {
+    const visibility = GPU_SHADER_STAGE.FRAGMENT
+    entry = {
+      module: device.createShaderModule({ label: 'munari-shadow-apart', code: SHADOW_APART_WGSL }),
+      termsLayout: device.createBindGroupLayout({
+        label: 'munari-shadow-apart-terms',
+        entries: [
+          { binding: 0, visibility, buffer: { type: 'uniform' } },
+          { binding: 1, visibility, sampler: { type: 'filtering' } },
+          { binding: 2, visibility, texture: { sampleType: 'float' } },
+          { binding: 3, visibility, texture: { sampleType: 'float' } },
+        ],
+      }),
+    }
+    shadowApartDevices.set(device, entry)
+  }
+  return entry
+}
+
+interface ShadowApartMaterial {
+  readonly material: GpuMaterial
+  /** Points the material's terms bind group at these views and writes the weight and twin placement. */
+  apply(terms: ShadowApartTerms): void
+}
+
+/** The default plane's draw with the twins' terms at `@group(1)`; a direct material so the shadow-apart chunk carries no dynamic-texture driver. */
+function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
+  const { device, format } = renderer
+  const { module, termsLayout } = shadowApartDevice(device)
+  const manifest = unlitSurfaceManifest
+  const termsBuffer = device.createBuffer({ label: 'munari-shadow-apart-terms', size: TERMS_BYTES, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
+  const termsData = new Float32Array(TERMS_BYTES / 4)
+  const cacheKey = `${PIPELINE_KEY_PREFIX}|${format}`
+  const frameGroup = frameBindGroups(renderer)
+  let colorPipe: GPURenderPipeline | null = null
+  let warmPipe: GPURenderPipeline | null = null
+  let built = false
+  let disposed = false
+  let written = ''
+  let group: GPUBindGroup | null = null
+  let groupViews: readonly [GPUTextureView, GPUTextureView, GPUSampler] | null = null
+
+  const ready = renderer
+    .getOrCreatePipelines(cacheKey, async () => {
+      const layouts = [renderer.surfaceBindGroupLayout, termsLayout]
+      const layout = device.createPipelineLayout({ label: 'munari-shadow-apart-layout', bindGroupLayouts: layouts })
+      const vertex: GPUVertexState = {
+        module,
+        entryPoint: 'vsMain',
+        buffers: manifest.attributes.map((attr) => ({
+          arrayStride: attr.stride,
+          attributes: [{ shaderLocation: attr.location, offset: 0, format: attr.format }],
+        })),
+      }
+      recordPipelineMeta(renderer, cacheKey, { module, layout, bindGroupLayouts: layouts, vertex }, manifest)
+      const make = (colorWrite: boolean) =>
+        createSurfacePipeline(device, manifest, colorWrite, {
+          label: `munari-shadow-apart-${colorWrite ? 'color' : 'warm'}`,
+          layout,
+          vertex,
+          fragment: { module, entryPoint: 'fsShadowApart', targets: [{ format, writeMask: colorWrite ? 0xf : 0, blend: BLEND }] },
+          primitive: { topology: 'triangle-list', cullMode: manifest.cullMode },
+        })
+      const [color, warm] = await Promise.all([make(true), make(false)])
+      return { color, warm }
+    })
+    .then((pipes) => {
+      if (disposed) return
+      colorPipe = pipes.color
+      warmPipe = pipes.warm
+      built = true
+    })
+
+  const material: GpuMaterial = {
+    ready,
+    isReady: () => built,
+    usesDynamicFrameOffset: true,
+    extraLocations: [],
+    writeCustomUniforms() {},
+    updateFrameUniforms() {},
+    ensureBindGroup: (view, sampler) => (colorPipe ? frameGroup(view, sampler) : null),
+    extraBindGroups: () => (group ? [group] : []),
+    vertexStage: () => (disposed ? null : recordedVertexStage(renderer, cacheKey)),
+    pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
+    dispose() {
+      if (disposed) return
+      disposed = true
+      built = false
+      colorPipe = null
+      warmPipe = null
+      group = null
+      groupViews = null
+      termsBuffer.destroy()
     },
-  },
+  }
+
+  return {
+    material,
+    apply({ weight, twinShare, twinOrigin, shadowed, unshadowed, sampler }) {
+      if (disposed) return
+      const next = [weight, ...twinShare, ...twinOrigin].join(' ')
+      if (next !== written) {
+        written = next
+        termsData.set([weight, 0, twinShare[0], twinShare[1], twinOrigin[0], twinOrigin[1]])
+        device.queue.writeBuffer(termsBuffer, 0, termsData)
+      }
+      const views = [shadowed, unshadowed, sampler] as const
+      if (group && groupViews && views.every((view, i) => view === groupViews?.[i])) return
+      groupViews = views
+      group = device.createBindGroup({
+        layout: termsLayout,
+        entries: [
+          { binding: 0, resource: { buffer: termsBuffer, size: TERMS_BYTES } },
+          { binding: 1, resource: sampler },
+          { binding: 2, resource: shadowed },
+          { binding: 3, resource: unshadowed },
+        ],
+      })
+    },
+  }
 }
 
 const px = (value: number) => `${value}px`
@@ -188,18 +310,13 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
   const shadowed = createTwin(renderer, 'shadow-apart', invalidate)
   const unshadowed = createTwin(renderer, 'shadow-apart-base', invalidate)
   const twins = [shadowed, unshadowed]
-  const driver = createDynamicManifestDriver(shadowApartManifest, [
-    { textureBinding: 2, samplerBinding: 1, getView: () => shadowed.tex.view('rgba8unorm') },
-    { textureBinding: 4, samplerBinding: 3, getView: () => unshadowed.tex.view('rgba8unorm') },
-  ])
-  const mat = driver.factory.create(renderer)
+  const { material: mat, apply } = createShadowApartMaterial(renderer)
   let failed = false
   void mat.ready.then(invalidate, () => { failed = true; invalidate() })
   let styled = ''
   let pad = 0
   let sized = ''
   const box = { width: 1, height: 1, scale: 1 }
-  let written = ''
   const layout = (twin: Twin) => {
     Object.assign(twin.element.style, { width: px(box.width), height: px(box.height) })
     twin.source.setSize(box.width, box.height)
@@ -252,12 +369,7 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
     },
     material(terms) {
       if (!mat.isReady()) return null
-      const { weight, twinShare, twinOrigin } = terms
-      const next = [weight, ...twinShare, ...twinOrigin].join(' ')
-      if (next !== written) {
-        written = next
-        driver.writeUniforms(mat, { weight, twinShare, twinOrigin })
-      }
+      apply(terms)
       return mat
     },
     dispose() {
