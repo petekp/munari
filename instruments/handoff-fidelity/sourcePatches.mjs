@@ -46,6 +46,24 @@ export const sourcePatches = [
   },
   {
     probe: 'handoff-fidelity',
+    file: 'apps/lab/src/scenes/logo/logoNodes.ts',
+    served: true,
+    edits: [{ marker: 'Discard(outC.a.lessThan(', replacement: 'Discard(outC.a.lessThan(0.004)); Discard(outC.a.lessThan(', when: context => context.fault === 'logo-edge-alpha' }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'apps/lab/src/scenes/logo/Logo.tsx',
+    served: true,
+    edits: [{ marker: 'seedWord(WORD.length, makeRng(SEED0), knobs)', replacement: 'seedWord(WORD.length, makeRng(SEED0), LOGO_DEFAULTS)', when: context => context.fault === 'logo-boot-lean' }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'apps/lab/src/scenes/logo/logoMotion.ts',
+    served: true,
+    edits: [{ marker: 'if (atRest) {', replacement: 'if (false) {', when: context => context.fault === 'logo-boot-lean' }],
+  },
+  {
+    probe: 'handoff-fidelity',
     file: 'packages/core/src/paint/motionHold.ts',
     served: true,
     edits: [{

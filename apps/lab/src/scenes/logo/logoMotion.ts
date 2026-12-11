@@ -40,6 +40,13 @@ const MAX_STEP_S = 1 / 60
 
 const HOP_KEYS = ['dx', 'dy', 'tilt', 'scale'] as const
 
+// A spring this near its pose, and moving less than this per step, lands on
+// it exactly. The decay alone never arrives: an upright letter still carried
+// a 1e-13 degree tilt 6 s after boot and 1e-54 degrees at 20 s (m2,
+// 2026-12-11), so the scene's `tilt === 0` stayed false (decisions.md #115).
+// Each bound moves the edge of a 600 px letter by under 0.001 px.
+const REST: LetterHop = { dx: 1e-6, dy: 1e-6, tilt: 1e-4, scale: 1e-6 }
+
 export function logoMotionProgram({
   floats,
   poses,
@@ -49,7 +56,7 @@ export function logoMotionProgram({
   floats: readonly { dur: number; delay: number }[]
   poses: { readonly current: readonly LetterPose[] }
   floatAmplitude: () => number
-  reduced: MediaQueryList
+  reduced: Pick<MediaQueryList, 'matches'>
 }): (tMs: number) => LogoMotionSample {
   let amp = 0
   let lastT = 0
@@ -79,6 +86,11 @@ export function logoMotionProgram({
           const [x, v] = springStep(spring.x, spring.v, pose[key], Math.min(left, MAX_STEP_S))
           spring.x = x
           spring.v = v
+        }
+        const atRest = Math.abs(spring.x - pose[key]) < REST[key] && Math.abs(spring.v) * MAX_STEP_S < REST[key]
+        if (atRest) {
+          spring.x = pose[key]
+          spring.v = 0
         }
       }
       return { dx: s.dx.x, dy: s.dy.x, tilt: s.tilt.x, scale: s.scale.x }

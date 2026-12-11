@@ -104,6 +104,8 @@ const outDir = process.env.HANDOFF_FIDELITY_OUT || path.join(os.tmpdir(), `hando
 mkdirSync(outDir, { recursive: true })
 
 const cases = [...fixtureCases(), ...sceneCases()]
+for (const kase of cases)
+  for (const engine of kase.engines ?? []) if (!ENGINES.includes(engine)) throw new Error(`Case ${kase.name} names engine ${engine}; known: ${ENGINES.join(', ')}`)
 
 // ── one recording ──────────────────────────────────────────────────────────
 
@@ -272,7 +274,7 @@ try {
     browserVersion = await browser.version()
     try {
       for (const kase of cases) {
-        for (const engine of ENGINES) {
+        for (const engine of kase.engines ?? ENGINES) {
           const name = `${kase.name} ${engine} dpr${density}`
           if (only && !only.test(name)) continue
           if (shard && dealt++ % shard.count !== shard.index) continue

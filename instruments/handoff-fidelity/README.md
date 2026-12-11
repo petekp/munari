@@ -125,6 +125,11 @@ pixel moves more levels than its bound. genie's snapDOM landing at DPR 2 may
 differ at one pixel by 19 levels, and gpu-studio's flight by one level
 anywhere. The log line names the allowance it applied.
 
+A case's `engines` list narrows the capture engines it records on.
+`scene/logo-upright` records on html-in-canvas alone: its snapDOM copy draws
+the first letter's antialiasing two ways from run to run, so a 0 px verdict
+there does not hold on every run yet (decisions.md #115).
+
 On content that a running animation translates at a constant speed, a pixel
 may differ by as many levels as the clock's rounding can move an edge
 (decisions.md #101). The library pauses and rewinds motion by
@@ -218,7 +223,10 @@ pointer drag, are not covered.
   not asked to fail a handoff whose allowance accepts its levels everywhere,
   so `interior-shade` skips that flight. `logo-dodge` (the logo's pointer dodge chasing a lean the
   crossing already scaled, so the letters land leaning) must fail each logo
-  landing on its letters. `motion-frame` (moving content landing one 60 Hz frame behind:
+  landing on its letters. `logo-boot-lean` (the letters boot leaning and never
+  land upright) and `logo-edge-alpha` (the letter material drops edge pixels
+  whose alpha stores as 1/255) must fail every `scene/logo-upright` handoff;
+  run them with `HANDOFF_FIDELITY_ONLY='^scene/logo-upright '`. `motion-frame` (moving content landing one 60 Hz frame behind:
   `live` content rewound a frame too far, held content resumed a frame
   back; both engines, scene to page) must fail the `motion` and
   `motion-live` landings on the moving bar. `motion-upload` (a /gpu landing

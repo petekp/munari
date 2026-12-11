@@ -1039,7 +1039,7 @@ export function createLetterMaterial(t: LetterTextures, u: LetterUniforms): Mesh
       },
     )
 
-    Discard(outC.a.lessThan(0.004))
+    Discard(outC.a.lessThan(1e-3))
     // Linear in from decodeSurfaceColor, sRGB out to the canvas (flightNodes'
     // rule for any material sampling a Surface capture).
     return premultipliedOutput(outC)

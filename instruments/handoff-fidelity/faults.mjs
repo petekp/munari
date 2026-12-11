@@ -81,6 +81,10 @@
 // between device pixels composites off the grid the scene draws on. It must
 // fail the plain and resize handoffs of the translated-quarter layout on both
 // entries; run it with HANDOFF_FIDELITY_ONLY on that layout.
+// logo-edge-alpha and logo-boot-lean break the logo's upright pose, where a
+// letter is only translated and the scene must match the page to 0 px
+// (decisions.md #115). Run them with HANDOFF_FIDELITY_ONLY on
+// `^scene/logo-upright `: logo-still's allowance accepts what they change.
 // field-selection removes the text field selection that the /gpu lifting copy
 // draws (decisions.md #110), and the gate must fail the note and
 // card-selection lifts.
@@ -221,6 +225,20 @@ export const faults = {
     directions: ['scene-to-page'],
     acts: 'transformed',
     about: 'the pointer dodge chases a lean the crossing already scaled, so the letters still lean when they land',
+  },
+  'logo-edge-alpha': {
+    entries: ['root'],
+    engines: ['native'],
+    steps: ['renderer'],
+    directions: ['page-to-scene', 'scene-to-page'],
+    about: 'the letter material discards a fragment whose alpha stores as 1/255, so the scene drops the faintest edge pixels the page draws',
+  },
+  'logo-boot-lean': {
+    entries: ['root'],
+    engines: ['native'],
+    steps: ['renderer'],
+    directions: ['page-to-scene', 'scene-to-page'],
+    about: 'the letters boot leaning and their springs never land, so an upright letter keeps a tilt too small to see and the scene never draws it as only translated',
   },
   // Only a canvas off the device grid shows it, so run it with
   // HANDOFF_FIDELITY_ONLY on `^fixture/gpu/translated-quarter native `.

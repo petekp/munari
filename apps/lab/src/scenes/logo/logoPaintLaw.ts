@@ -23,7 +23,8 @@
 // and the tilt, scale and float at zero (`?probe=upright`), page and scene
 // differed on 1,775 px at Δ124 at DPR 1 before the scene added that offset,
 // and on about 1,050 px of letter edges at Δ1 after it (m2, Chrome 159,
-// 2026-12-10).
+// 2026-12-10). Those letters never landed upright, so `tilt === 0` below
+// stayed false (decisions.md #115).
 //
 // Logo.tsx measures the two offsets from the page's layout, logo.css gives the
 // slot and the letter their transforms, and LetterDrive in logoScene.tsx

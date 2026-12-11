@@ -155,7 +155,7 @@ export function LogoApp() {
 
   const rRef = useRef(makeRng(SEED0))
   const [poses, setPoses] = useState<LetterPose[]>(() =>
-    seedWord(WORD.length, makeRng(SEED0), LOGO_DEFAULTS),
+    seedWord(WORD.length, makeRng(SEED0), knobs),
   )
   useEffect(() => {
     rRef.current = makeRng(seed)

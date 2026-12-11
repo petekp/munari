@@ -142,3 +142,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="112"></a>[#112](decisions/project.md#112) | gate:handoff-fidelity judges only recordings on a software adapter |
 | <a id="113"></a>[#113](decisions/fidelity.md#113) | The page slot stands on the device grid under a translated ancestor |
 | <a id="114"></a>[#114](decisions/motion.md#114) | Animations step by the time between frames, capped only after an idle canvas |
+| <a id="115"></a>[#115](decisions/fidelity.md#115) | An upright logo letter crosses with no pixel changed |
