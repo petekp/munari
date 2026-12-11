@@ -19,7 +19,7 @@ const shadedTsl = (fault, color) => `vec4(${color}.rgb.sub(step(vec3(${color}.a.
 // applyCornerMask's body as `munari compile` emits it into every compiled
 // material (packages/cli/src/author.ts). The shade faults rewrite it where a
 // manifest becomes a shader module, since compiled WGSL is data, not source.
-const compiledCornerMask = 'return (color * min(1f, (mask / max(color.w, 9.999999747378752e-5f))));'
+export const compiledCornerMask = 'return (color * min(1f, (mask / max(color.w, 9.999999747378752e-5f))));'
 const shadedCompiledWgsl = fault => `code: manifest.wgsl.replace(${JSON.stringify(compiledCornerMask)}, ${JSON.stringify(`let masked = (color * min(1f, (mask / max(color.w, 9.999999747378752e-5f)))); return ${shadedWgsl(fault, 'masked')};`)})\n`
 
 export const sourcePatches = [
