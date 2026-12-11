@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { makeCrossingTestCapture } from './surfaceCrossingTestEngine'
 import { reparentLiveDom } from './surfaceDomHold'
 import { createSurfaceHoldState } from './surfaceResources'
 
@@ -101,5 +102,40 @@ describe('the /gpu motion hold', () => {
     expect(liveNode.parentElement).toBe(pageNode)
     expect(slide.playState).toBe('running')
     expect(slide.currentTime).toBe(100)
+  })
+})
+
+describe('the /gpu lifting copy selection', () => {
+  function liftSelected(drawsBrowserPaint: boolean) {
+    const highlights = new Map<string, Set<Range>>()
+    Object.defineProperty(window, 'CSS', { configurable: true, value: { highlights } })
+    Object.defineProperty(window, 'Highlight', { configurable: true, value: class extends Set<Range> {} })
+    Object.defineProperty(document, 'adoptedStyleSheets', { configurable: true, writable: true, value: [] })
+    const pageNode = document.createElement('div')
+    const captureRoot = document.createElement('div')
+    const liveNode = document.createElement('p')
+    liveNode.textContent = 'Selected words'
+    pageNode.append(liveNode)
+    document.body.append(pageNode, captureRoot)
+    document.getSelection()?.selectAllChildren(liveNode)
+    const { capture, engine } = makeCrossingTestCapture(() => {})
+    capture.drawsBrowserPaint = drawsBrowserPaint
+    const source = engine.createSource(document.createElement('div'), 100, 40)
+    reparentLiveDom(liveNode, pageNode, captureRoot, true, { page: true, gl: true }, true, createSurfaceHoldState(), source, { live: false, shownReadAt: null })
+    const drawn = [...highlights.values()].flatMap(highlight => [...highlight])
+    return { drawn, copy: captureRoot.firstElementChild }
+  }
+
+  it('draws the selection on a copy whose source shows the browser paint', () => {
+    const { drawn, copy } = liftSelected(true)
+    expect(copy?.textContent).toBe('Selected words')
+    expect(drawn.length).toBeGreaterThan(0)
+    expect(drawn.every(range => copy?.contains(range.startContainer))).toBe(true)
+  })
+
+  it('draws no selection on a copy a rasterizing engine redraws', () => {
+    const { drawn, copy } = liftSelected(false)
+    expect(copy?.textContent).toBe('Selected words')
+    expect(drawn).toEqual([])
   })
 })

@@ -352,6 +352,7 @@ export function createRasterizedSource(
     element,
     // `run` draws the finished image and counts the paint in one task.
     drawTrailsPaint: false,
+    drawsBrowserPaint: false,
     setHostPainted: (painted) => {
       host.style.opacity = painted ? '1' : '0'
     },

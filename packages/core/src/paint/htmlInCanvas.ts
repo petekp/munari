@@ -231,6 +231,7 @@ function createHtmlInCanvasSource(
     host: canvas,
     element,
     drawTrailsPaint: true,
+    drawsBrowserPaint: true,
     setHostPainted: (painted) => {
       hostPainted = painted
       // Refresh before it is looked at, not after: a host that begins riding on

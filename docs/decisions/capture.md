@@ -66,7 +66,7 @@ Pointer release velocity applies the 0.35 sampling filter once per missing sampl
 
 One capture engine is installed per document. HTML-in-canvas is the default. `@petepetrash/munari/snapdom` is opt-in: `enableSnapdomCapture()` installs snapDOM only where HTML-in-canvas is missing, and `{ always: true }` forces it. `SurfaceStatus.engine` names the active engine.
 
-The binding talks only to `DomTextureSource`. `host` is the node that holds the parked subtree, and `setHostPainted` shows or hides the host's pixels in the engine's own way. A source starts hidden. A rasterizer takes a per-axis scale and blits at natural size. `DomPaintReceipt.changesDuringPaint` counts changes that landed during an asynchronous raster. Only a source whose draw can trail its paint (`drawTrailsPaint`, true for HTML-in-canvas) gets a second upload.
+The binding talks only to `DomTextureSource`. `host` is the node that holds the parked subtree, and `setHostPainted` shows or hides the host's pixels in the engine's own way. A source starts hidden. A rasterizer takes a per-axis scale and blits at natural size. `DomPaintReceipt.changesDuringPaint` counts changes that landed during an asynchronous raster. Only a source whose draw can trail its paint (`drawTrailsPaint`, true for HTML-in-canvas) gets a second upload. Only a source that shows the browser's own paint (`drawsBrowserPaint`, true for HTML-in-canvas) gets the selection drawn on its lifting copy (#91, #96).
 
 A rasterizing engine captures once per request, at most every 150 ms (`CAPTURE_GAP_MS`, measured from the end of the last capture). A draw that fails throws, and the last good receipt stays current. Captures do not share one global first-in, first-out queue, which froze dragging in 26 of 33 screenshots.
 

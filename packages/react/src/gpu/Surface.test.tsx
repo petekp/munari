@@ -41,6 +41,7 @@ describe('WebGPU Surface refresh modes', () => {
           host,
           element,
           drawTrailsPaint: false,
+          drawsBrowserPaint: false,
           setHostPainted() {},
           repaint,
           setLive: setLiveSpy,

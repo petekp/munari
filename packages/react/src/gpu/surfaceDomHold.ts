@@ -145,7 +145,7 @@ function installLiftingSnapshot(
   captureRoot.replaceChildren(snap.node)
   applyCopyScrolls(snap.scrolls)
   matchMotion(liveNode, snap.node)
-  if (!state.video) mirrorSelectionOnCopy(liveNode, snap.node, source?.host === source?.canvas)
+  if (!state.video && source?.drawsBrowserPaint) mirrorSelectionOnCopy(liveNode, snap.node)
   state.captureSnapshot = snap.node
   source?.repaint({ immediate: true })
 }

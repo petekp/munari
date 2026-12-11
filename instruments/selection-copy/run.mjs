@@ -163,7 +163,7 @@ async function runField(page, spec, dpr) {
     const before = copyField.style.cssText
     const selectionType = getSelection().type
     const start = performance.now()
-    mirrorSelectionOnCopy(wrap, copy, true)
+    mirrorSelectionOnCopy(wrap, copy)
     const elapsed = performance.now() - start
     window.__fx.restore = () => { copyField.style.cssText = before }
     wrap.style.visibility = 'hidden'
@@ -256,7 +256,7 @@ try {
           copy.style.boxSizing = getComputedStyle(note).boxSizing
           note.after(copy)
           const start = performance.now()
-          mirrorSelectionOnCopy(note, copy, true)
+          mirrorSelectionOnCopy(note, copy)
           const elapsed = performance.now() - start
           getSelection().removeAllRanges()
           note.style.visibility = 'hidden'

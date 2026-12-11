@@ -69,6 +69,7 @@ export function makeCrossingTestEngine(
 
 interface CrossingCapture {
   drawTrailsPaint: boolean
+  drawsBrowserPaint: boolean
   painted: boolean
   paintCount: number
   readAt: number | null
@@ -78,7 +79,7 @@ interface CrossingCapture {
 }
 
 export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
-  const capture: CrossingCapture = { drawTrailsPaint: false, painted: false, paintCount: 0, readAt: null, created: 0, disposed: 0 }
+  const capture: CrossingCapture = { drawTrailsPaint: false, drawsBrowserPaint: false, painted: false, paintCount: 0, readAt: null, created: 0, disposed: 0 }
   const engine: CaptureEngine = {
     name: 'snapdom',
     native: true,
@@ -97,6 +98,9 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
         element,
         get drawTrailsPaint() {
           return capture.drawTrailsPaint
+        },
+        get drawsBrowserPaint() {
+          return capture.drawsBrowserPaint
         },
         setHostPainted() {},
         repaint,

@@ -239,8 +239,8 @@ export const sourcePatches = [
       replacement: 'el.parentElement?.tagName === "" && el.parentElement?.tagName === ',
       when: context => context.fault === 'selection-origin',
     }, {
-      marker: 'if (drawsLineBoxes) drawFieldSelection(live, copy)',
-      replacement: 'if (drawsLineBoxes) void live',
+      marker: 'drawFieldSelection(live, copy)',
+      replacement: 'void live',
       when: context => context.fault === 'field-selection',
     }],
   },

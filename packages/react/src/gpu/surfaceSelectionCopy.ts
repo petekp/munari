@@ -32,9 +32,10 @@
 // Each layer is a solid SVG, because a linear-gradient dithers 178 against
 // 179. probe:selection-copy compares the result with native selection; decisions.md #96 holds its numbers.
 //
-// The line boxes draw only where the engine draws the browser's own paint:
-// a snapDOM copy draws no selection (decisions.md #91), and it would capture
-// the layers. surfaceFieldSelection draws a focused text field's selection.
+// A copy draws the selection only where its source shows the browser's own
+// paint (`DomTextureSource.drawsBrowserPaint`). A snapDOM copy paints
+// neither half of it (decisions.md #91), and it would capture the line-box
+// layers without the font box. surfaceFieldSelection draws a focused text field's selection.
 //
 // Ownership: surfaceDomHold installs and removes the copy; this module maps
 // the ranges onto it, measures and draws the line boxes, and owns each
@@ -336,10 +337,9 @@ function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
 
 /**
  * Draws the part of the document selection inside `live` on `copy`, a
- * structural clone of it. `drawsLineBoxes` is true when the engine draws the
- * browser's own paint of the copy.
+ * structural clone of it that a source showing the browser's own paint draws.
  */
-export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement, drawsLineBoxes: boolean): void {
+export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement): void {
   const doc = live.ownerDocument
   const selection = doc.getSelection()
   const highlight = highlightOf.get(doc)
@@ -348,7 +348,7 @@ export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement, draw
       if (!range.startContainer.isConnected) highlight.delete(range)
     }
   }
-  if (drawsLineBoxes) drawFieldSelection(live, copy)
+  drawFieldSelection(live, copy)
   if (!selection || selection.isCollapsed) return
   const sources: Range[] = []
   for (let index = 0; index < selection.rangeCount; index++) {
@@ -358,7 +358,7 @@ export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement, draw
   const mapAll = () => sources.flatMap((range) => mapRange(live, copy, range) ?? [])
   // Measuring splits the copy's text nodes, which moves any range over them,
   // so the highlight maps its ranges after the copy is whole again.
-  if (drawsLineBoxes) drawLineBoxes(copy, mapAll())
+  drawLineBoxes(copy, mapAll())
   const ranges = mapAll()
   if (ranges.length === 0) return
   for (const range of sources) copySelectionColors(live, copy, range)
