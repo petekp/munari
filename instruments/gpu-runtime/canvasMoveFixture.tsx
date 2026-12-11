@@ -3,6 +3,7 @@
 // taller than the viewport, so its scroll window is active and a scroll moves
 // it with the page. `?move` lays two canvases over one box and declares the
 // Surface beside them, so a `canvasId` change moves it from one to the other.
+// `?engine=snapdom` captures with snapDOM instead of HTML-in-canvas.
 //
 // `canvasMoveCheck.mjs` serves this page in `gate:gpu`, moves the canvas or
 // the slot without a draw, and clicks where the button is drawn.
@@ -10,11 +11,13 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
+import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
 const W = 320
 const H = 200
 const params = new URLSearchParams(location.search)
 const tall = params.has('tall')
+if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const MOVE_CANVASES = ['move-a', 'move-b'] as const
 const clicks: boolean[] = []
 const proof = {

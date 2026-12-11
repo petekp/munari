@@ -68,7 +68,7 @@ const recordStoreResizes = () => {
   window.storeResizes = record
 }
 
-async function openLifted(browser, baseUrl, query, errors, beforeLoad) {
+async function openLifted(browser, baseUrl, query, errors, beforeLoad, rides = true) {
   const page = await browser.newPage()
   if (beforeLoad) await page.evaluateOnNewDocument(beforeLoad)
   await page.setViewport({ width: 900, height: 700, deviceScaleFactor: 1 })
@@ -77,7 +77,7 @@ async function openLifted(browser, baseUrl, query, errors, beforeLoad) {
   await page.waitForFunction(() => window.canvasMoveProof?.ready, { timeout: 20_000 })
   await page.mouse.move(5, 690)
   await page.evaluate(() => window.canvasMoveProof.lift())
-  await page.waitForFunction(() => window.canvasMoveProof.presentation === 'scene' && window.canvasMoveProof.riding(), { timeout: 20_000 })
+  await page.waitForFunction((rides) => window.canvasMoveProof.presentation === 'scene' && (!rides || window.canvasMoveProof.riding()), { timeout: 20_000 }, rides)
   await settle(page, 30)
   return page
 }
@@ -126,12 +126,34 @@ async function clickDrawnButton(page, label, slot, offset) {
   return seen.clicks.length
 }
 
+// The card's background, inside its padding, read off the page as composited.
+// Neither the page slot nor a canvas that drew nothing shows it.
+const CARD_RGB = [0xe8, 0xe8, 0xf0]
+const CARD_LEVELS = 12
+const cardShown = async (page) => {
+  const slot = await slotBox(page)
+  const shot = await page.screenshot({ clip: { x: slot.x + 8, y: slot.y + 8, width: 1, height: 1 }, captureBeyondViewport: false, encoding: 'base64' })
+  const rgb = await page.evaluate(async (data) => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + data
+    await image.decode()
+    const context = new OffscreenCanvas(1, 1).getContext('2d')
+    context.drawImage(image, 0, 0)
+    return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+  }, shot)
+  return { rgb, shown: rgb.every((value, i) => Math.abs(value - CARD_RGB[i]) <= CARD_LEVELS) }
+}
+
 /**
- * A lifted Surface whose canvasId changes is watched on its new canvas: a slot
- * shift draws there and not on the canvas it left, and the click lands.
+ * A lifted Surface whose canvasId changes is drawn by its new canvas once
+ * that canvas lifts it, and watched there: a slot shift draws there and not
+ * on the canvas it left. On HTML-in-canvas the click lands through the native
+ * route's host; snapDOM has no native route.
  */
-async function moveBetweenCanvases(browser, baseUrl, errors) {
-  const page = await openLifted(browser, baseUrl, '?move', errors, recordStoreResizes)
+async function moveBetweenCanvases(browser, baseUrl, engine, errors) {
+  const label = `move between canvases (${engine})`
+  const rides = engine === 'native'
+  const page = await openLifted(browser, baseUrl, rides ? '?move' : '?move&engine=snapdom', errors, recordStoreResizes, rides)
   try {
     const btn = await page.$eval('#btn', (el) => {
       const r = el.getBoundingClientRect()
@@ -140,17 +162,19 @@ async function moveBetweenCanvases(browser, baseUrl, errors) {
     const start = await slotBox(page)
     const offset = { x: btn.x - start.x, y: btn.y - start.y }
     await page.evaluate(() => window.canvasMoveProof.moveTo('move-b'))
-    await page.waitForFunction(() => (window.storeResizes.drawsBy['move-b'] ?? 0) > 0 && window.canvasMoveProof.presentation === 'scene' && window.canvasMoveProof.riding(), { timeout: 20_000 })
+    await page.waitForFunction((rides) => (window.storeResizes.drawsBy['move-b'] ?? 0) > 0 && window.canvasMoveProof.presentation === 'scene' && (!rides || window.canvasMoveProof.riding()), { timeout: 20_000 }, rides)
     await settle(page, 30)
+    const card = await cardShown(page)
+    assert.ok(card.shown, `${label}: the card's background reads ${card.rgb} after the move, so neither the page nor the new canvas draws it`)
     const before = await page.evaluate(() => ({ ...window.storeResizes.drawsBy }))
     await page.evaluate(() => { document.getElementById('slot').style.left = '120px' })
     await settle(page, 5)
     const after = await page.evaluate(() => ({ ...window.storeResizes.drawsBy }))
     const drew = (canvas) => (after[canvas] ?? 0) - (before[canvas] ?? 0)
-    assert.ok(drew('move-b') > 0, 'move between canvases: the slot moved against its new canvas and that canvas drew nothing, so the content stays drawn at its old place')
-    assert.equal(drew('move-a'), 0, `move between canvases: the canvas the Surface left drew ${drew('move-a')} frames for its slot shift`)
-    const clicks = await clickDrawnButton(page, 'move between canvases', await slotBox(page), offset)
-    return { draws: { 'move-a': drew('move-a'), 'move-b': drew('move-b') }, clicks }
+    assert.ok(drew('move-b') > 0, `${label}: the slot moved against its new canvas and that canvas drew nothing, so the content stays drawn at its old place`)
+    assert.equal(drew('move-a'), 0, `${label}: the canvas the Surface left drew ${drew('move-a')} frames for its slot shift`)
+    const clicks = rides ? await clickDrawnButton(page, label, await slotBox(page), offset) : null
+    return { card: card.rgb, draws: { 'move-a': drew('move-a'), 'move-b': drew('move-b') }, clicks }
   } finally {
     await page.close()
   }
@@ -205,7 +229,8 @@ export async function checkCanvasMove(browser, baseUrl) {
   const slot = await clickAfterMove(browser, baseUrl, 'slot shift', '?tall', () => { document.getElementById('slot').style.left = '120px' }, 'some', errors)
   const scale = await scaleThenScroll(browser, baseUrl, errors)
   const removed = await removeHidden(browser, baseUrl, errors)
-  const moved = await moveBetweenCanvases(browser, baseUrl, errors)
+  const moved = await moveBetweenCanvases(browser, baseUrl, 'native', errors)
+  const movedSnapdom = await moveBetweenCanvases(browser, baseUrl, 'snapdom', errors)
   assert.deepEqual(errors, [], `canvas move errors: ${errors.join('; ')}`)
-  return { shift, scroll, slot, scale, removed, moved }
+  return { shift, scroll, slot, scale, removed, moved, movedSnapdom }
 }
