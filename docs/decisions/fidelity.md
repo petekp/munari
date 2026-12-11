@@ -26,9 +26,11 @@ Reading the offset on every frame while any ancestor had a transform woke an oth
 
 A `/gpu` lifting copy draws its selection's line boxes from the origin of the canvas child that holds it (#96). Under the same shifted ancestor, that canvas sits 0.25 px off the page origin. Rounding from the page origin drew the copy's line boxes one device pixel off native, 15 px at DPR 1 and 84 px at DPR 2, at 76 levels.
 
-Under a 0.3 px shift on the root entry, after the Surface resizes in the scene, the page draws one device-pixel border row that the scene lacks: 340 px at 43 levels at DPR 1 and 680 px at DPR 2. A snapDOM copy also differs on a cluster of glyphs, 36 to 117 px at 53 levels, with or without the offset. Shifts of 0.25, 0.296875 (19/64) and 0.3125 px pass every root handoff. Without the offset, 28 of the 32 root handoffs under 0.3 px fail, by up to 163 levels. Why 0.3 px differs is not known.
+The slot's size is the box's own CSS in every block (`boxInHostSpace`), and its rect only places it. A size divided out of a rect carries the float error of the shift. Under a 0.3 px shift, the probed scale sat 3e-8 off 1. A form 213.5 px tall read as 213.4999935, its store rounded to 213 rows, and the landed scene lacked the form's bottom border row: 340 px at 43 levels at DPR 1 and 680 px at DPR 2 (m2, Chrome 159, 2026-12-11). Without the offset, 28 of the 32 root handoffs under 0.3 px fail, by up to 163 levels.
 
-gate:handoff-fidelity runs the `translated-quarter` layout on both entries. The `page-grid` fault drops the offset, and `selection-origin` rounds the copy's line boxes from the page again.
+A snapDOM copy still differs from the page under a 0.3 px shift, on one glyph in the focus and selection steps: 36 to 117 px at 53 levels. Shifts whose float error is zero or positive pass. The cause is not yet known.
+
+gate:handoff-fidelity runs the `translated-quarter` layout on both entries, and `translated-inexact` (0.3 px) on the native engine. The `page-grid` fault drops the offset, `selection-origin` rounds the copy's line boxes from the page again, and `host-space-rect-size` sizes the slot from its rect.
 
 <a id="115"></a>
 

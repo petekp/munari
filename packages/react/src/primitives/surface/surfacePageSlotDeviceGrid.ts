@@ -14,7 +14,7 @@
 // whole-pixel offset. With the offset, the shifted page's text matched the
 // unshifted page's at 0 px under 0.25, 0.3, 0.5 and 0.75 px shifts on both
 // entries at DPR 1 and 2. That compares page with page. Page against scene,
-// 0.3 px still leaves a resize residue on the root entry (decisions.md #113).
+// a snapDOM copy under 0.3 px still differs on one glyph (decisions.md #113).
 //
 // A transform that rotates, scales or skews gets no offset: no translation
 // puts that layer on the grid. The offset is read again when the style or
