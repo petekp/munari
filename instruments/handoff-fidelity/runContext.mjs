@@ -75,3 +75,19 @@ export function describeRunContext({ browser, adapter, rows }) {
   const gpu = adapter ? `${adapter.vendor || 'unnamed'} ${adapter.architecture || ''}`.trim() + (adapter.fallback ? ' (fallback adapter)' : '') : 'none'
   return `[handoff-fidelity] ${browser}; WebGPU adapter ${gpu}; capture storage ${storage} recordings`
 }
+
+// The adapter decides the verdict before the first recording (run-on is
+// measured only under 'pixels'), so each browser reads it before any case,
+// from a page at the gate's server, where the cases run. navigator.gpu is
+// exposed only in a secure context (WebGPU spec). Read from about:blank on
+// CI, the adapter was null, and every case's SwiftShader adapter then failed
+// as a change (2026-12-11).
+export async function readBrowserAdapter(browser, recorder, base) {
+  const opened = await recorder.openPage(browser)
+  try {
+    await opened.page.goto(base, { waitUntil: 'domcontentloaded' })
+    return await readAdapter(opened.page)
+  } finally {
+    await opened.close()
+  }
+}

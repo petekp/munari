@@ -70,7 +70,7 @@ import { reportRow } from './handoffLines.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { RUN_ON_FRAMES, measureTravel } from './runOn.ts'
 import { measureRunOn, measureStop, readStrips } from './pageReadings.mjs'
-import { describeRunContext, describeVerdict, readAdapter, readCaptureStorage, sameVerdict, verdictFor, watchCaptureStorage } from './runContext.mjs'
+import { describeRunContext, describeVerdict, readAdapter, readBrowserAdapter, readCaptureStorage, sameVerdict, verdictFor, watchCaptureStorage } from './runContext.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 // The first frames the other presenter shows: a copy that lands late, or a
@@ -109,9 +109,9 @@ for (const kase of cases)
 
 // ── one recording ──────────────────────────────────────────────────────────
 
-// Each page's adapter is read as the page closes, after its recording or its
-// failed start, so the gate's own requestAdapter() call never runs while the
-// scene it measures starts.
+// Each page's adapter is read again as the page closes, after its recording
+// or its failed start, so the gate's own requestAdapter() call never runs
+// while the scene it measures starts, and a run whose adapter changes stops.
 async function closeReadingAdapter(opened) {
   const pageAdapter = await readAdapter(opened.page).catch(() => undefined)
   await opened.close().catch(() => {})
@@ -273,6 +273,7 @@ try {
     const browser = await recorder.launch(args)
     browserVersion = await browser.version()
     try {
+      adapter = sameVerdict(adapter, await readBrowserAdapter(browser, recorder, base))
       for (const kase of cases) {
         for (const engine of kase.engines ?? ENGINES) {
           const name = `${kase.name} ${engine} dpr${density}`
