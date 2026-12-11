@@ -85,6 +85,10 @@
 // letter is only translated and the scene must match the page to 0 px
 // (decisions.md #115). Run them with HANDOFF_FIDELITY_ONLY on
 // `^scene/logo-upright `: logo-still's allowance accepts what they change.
+// host-space-rect-size reads the page slot's size from its rect divided by the
+// block's probed scale, as the upright branch once did; the resize step must
+// then land a row short. Run it with HANDOFF_FIDELITY_ONLY on
+// `^fixture/root/translated-inexact `, where the probes carry float error.
 // field-selection removes the text field selection that the /gpu lifting copy
 // draws (decisions.md #110), and the gate must fail the note and
 // card-selection lifts.
@@ -232,6 +236,13 @@ export const faults = {
     steps: ['renderer'],
     directions: ['page-to-scene', 'scene-to-page'],
     about: 'the letter material discards a fragment whose alpha stores as 1/255, so the scene drops the faintest edge pixels the page draws',
+  },
+  'host-space-rect-size': {
+    entries: ['root'],
+    engines: ['native'],
+    steps: ['resize'],
+    directions: ['scene-to-page'],
+    about: 'the page slot is sized from its rect over the probed scale of the block, so a float error in the probes rounds the resized form a row short',
   },
   'logo-boot-lean': {
     entries: ['root'],

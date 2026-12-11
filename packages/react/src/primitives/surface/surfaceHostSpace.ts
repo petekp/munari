@@ -158,22 +158,21 @@ export function hostSpaceUpright(space: DOMMatrix): boolean {
  * Where `element` stands, in the coordinates of the block the parked host is
  * fixed to — the box a rig must put the host on for the two to coincide.
  *
- * A rect is the whole measurement while the block is square to the screen. A
- * turned block inflates every rect it reports, so the size is read from the
- * box's own CSS instead and the rect is used only to say where a box that
- * size has to be standing. The fault, measured 2026-09-13 in the lab's logo
- * scene: fed an inflated rect, the rig drew each letter upright and stretched
- * to its own bounding box for the length of the crossing, then the renderer
- * took over and the letter snapped back to the page's tilt.
+ * The size is the box's own CSS, and the rect only says where a box that size
+ * stands. A rect is a transformed box, so a size divided out of one carries
+ * every error of the transform. Two faults came from it. Measured 2026-09-13
+ * in the lab's logo scene: a turned block inflates every rect, so the rig drew
+ * each letter upright and stretched to its own bounding box for the length of
+ * the crossing. Measured 2026-12-11 on Chrome 159: with an ancestor translated
+ * by 0.3 px, the probes put the square block's scale 3e-8 off 1, a form 213.5
+ * px tall read as 213.4999935, its store rounded to 213 rows, and the landed
+ * scene dropped the form's bottom border.
  */
 export function boxInHostSpace(element: HTMLElement, space: DOMMatrix): HostSpaceBox | null {
   const rect = element.getBoundingClientRect()
   const det = space.a * space.d - space.b * space.c
   if (det === 0) return null
-  const [scaleX, scaleY] = hostSpaceScale(space)
-  const [width, height] = hostSpaceUpright(space)
-    ? [rect.width / scaleX, rect.height / scaleY]
-    : untransformedBox(element)
+  const [width, height] = untransformedBox(element)
   if (!(width > 0) || !(height > 0)) return null
   // The rect's own corner is the smallest corner of the block's image of a box
   // this size, which says where the box's origin has to be.

@@ -53,14 +53,16 @@ it('reads a page slot in the coordinates of the block that turns it', () => {
   expect(read?.y).toBeCloseTo(box.y, 6)
 })
 
-it('reads a page slot from its rect alone while the block stays square to the screen', () => {
-  const square = new DOMMatrix().translateSelf(40, 90).scaleSelf(2)
+it('reads a page slot at its own CSS size while the probes carry float error', () => {
+  const square = new DOMMatrix().translateSelf(40, 90).scaleSelf(1, 1 + 3e-8)
   const { host } = parked(square)
   const space = hostSpace(host)
   if (!space) throw new Error('the block is measurable')
-  const element = document.createElement('div')
-  element.getBoundingClientRect = () => new DOMRect(40 + 2 * 10, 90 + 2 * 20, 2 * 60, 2 * 30)
-  expect(boxInHostSpace(element, space)).toEqual({ x: 10, y: 20, width: 60, height: 30 })
+  const read = boxInHostSpace(slot(new DOMMatrix().translateSelf(40, 90), { x: 10, y: 20, width: 340, height: 213.5 }), space)
+  expect(read?.width).toBe(340)
+  expect(read?.height).toBe(213.5)
+  expect(read?.x).toBeCloseTo(10, 6)
+  expect(read?.y).toBeCloseTo(20, 4)
 })
 
 it('writes a transform that lands the host on the box the caller asked for', () => {

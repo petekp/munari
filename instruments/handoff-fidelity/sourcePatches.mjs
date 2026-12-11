@@ -46,6 +46,12 @@ export const sourcePatches = [
   },
   {
     probe: 'handoff-fidelity',
+    file: 'packages/react/src/primitives/surface/surfaceHostSpace.ts',
+    served: true,
+    edits: [{ marker: '  const [width, height] = untransformedBox(element)\n', replacement: '  const [width, height] = [rect.width / hostSpaceScale(space)[0], rect.height / hostSpaceScale(space)[1]]\n', when: context => context.fault === 'host-space-rect-size' }],
+  },
+  {
+    probe: 'handoff-fidelity',
     file: 'apps/lab/src/scenes/logo/logoNodes.ts',
     served: true,
     edits: [{ marker: 'Discard(outC.a.lessThan(', replacement: 'Discard(outC.a.lessThan(0.004)); Discard(outC.a.lessThan(', when: context => context.fault === 'logo-edge-alpha' }],

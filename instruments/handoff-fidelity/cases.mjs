@@ -88,10 +88,16 @@ const fixtureSteps = [
 // 23 levels off the page there. translated-quarter moves an ancestor of the
 // Surface by a quarter pixel with a transform, which only the page slot's
 // device-grid offset puts back on the grid (surfacePageSlotDeviceGrid.ts).
+// translated-inexact shifts it by 0.3 px, which no float holds exactly, so
+// the probes that measure the block read its scale a few parts in 10^8 off 1;
+// a slot size divided out of a rect then cut the resized form a row short
+// (surfaceHostSpace.ts). It records native only until the snapDOM focus and
+// selection steps match the page at that shift.
 const fixtureLayouts = [
   { name: 'whole', query: { left: '1', top: '1' } },
   { name: 'offset-quarter', query: { top: '0.25' } },
   { name: 'translated-quarter', query: { shift: '0.25' } },
+  { name: 'translated-inexact', query: { shift: '0.3' }, engines: ['native'] },
   { name: 'offset-half', query: { top: '0.5', note: '18.5px' } },
   { name: 'canvas-between-pixels', query: { canvasTop: '0.5' } },
   { name: 'canvas-fractional-height', query: { canvasHeight: '461.7' } },
@@ -130,6 +136,7 @@ export function fixtureCases() {
     exclude: [],
     include: ['#below'],
     allowed: [],
+    engines: layout.engines,
     steps: layout.steps ?? fixtureSteps,
   })))
 }
