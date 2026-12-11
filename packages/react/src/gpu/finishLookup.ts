@@ -14,6 +14,7 @@ import {
   type SurfaceDetailKind,
   type SurfaceFinish,
 } from '../primitives/surface/surfaceFinish'
+import { FINISH_KIND_READS_BACKDROP, selectFinishManifestKind, type FinishManifestKind } from './finishKind'
 import { loadLtcModules } from './ltc'
 import { createManifestMaterial, type ManifestMaterial, type MaterialManifest } from './manifest'
 import type { Mat4 } from './math'
@@ -33,8 +34,6 @@ export interface FinishManifestUniforms {
   readonly crackleLight: Tuple4
   readonly sheenTrans: Tuple4
 }
-
-export type FinishManifestKind = 'opaque' | 'layered' | 'transmissive'
 
 interface FinishVariant {
   readonly key: string
@@ -66,31 +65,6 @@ function hexToLinearRgb(hex: string | null): readonly [number, number, number] {
   const num = Number.parseInt(hex6, 16)
   const eotf = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
   return [eotf(((num >> 16) & 255) / 255), eotf(((num >> 8) & 255) / 255), eotf((num & 255) / 255)]
-}
-
-/**
- * Whether each manifest kind draws over the backdrop, known before its chunk
- * loads so a pending finish ranks where it will draw (decisions.md #102).
- * `finishLookup.test.ts` checks it against each manifest's `needsBackdrop`.
- */
-export const FINISH_KIND_READS_BACKDROP = {
-  opaque: false,
-  layered: false,
-  transmissive: true,
-} as const satisfies Record<FinishManifestKind, boolean>
-
-/** Resolves which compiled manifest kind a finish needs. */
-export function selectFinishManifestKind(resolved: FinishValues): FinishManifestKind {
-  if (resolved.transmission && resolved.transmission.amount > 0) return 'transmissive'
-  if (
-    resolved.film ||
-    resolved.crackle ||
-    resolved.detail?.kind === 'crumple' ||
-    resolved.detail?.kind === 'fiber'
-  ) {
-    return 'layered'
-  }
-  return 'opaque'
 }
 
 function packSurfaceColors(resolved: FinishValues) {

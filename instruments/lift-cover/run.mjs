@@ -12,7 +12,8 @@
 //
 // MODE=fixture switches gpu-studio to its materials tab with the page-first entry,
 // where Glass Refract sits over Backdrop Signal, and back. It passes only if every
-// switch shows the served fault's case on that pair and no other case. Without
+// switch shows the served fault's case on that pair and no other case. Each load
+// switches twice, cold then warm, unless the fault declares fewer switches. Without
 // FAULT, or with a fault that names no case, no case may show: the page-first entry
 // lets each card land on its own, which showed landed-first in 5 of 8 cold switches
 // before the landing law (decisions.md #111). A fault or stress that declares
@@ -186,7 +187,7 @@ try {
         await sleep(2500)
         await drain(page)
         const geometry = []
-        for (let visit = 0; visit < 2; visit++) {
+        for (let visit = 0; visit < (spec?.switches ?? 2); visit++) {
           await page.evaluate(() => globalThis.__liftCoverVisit())
           await page.click('[data-testid="tab-materials"]')
           await sleep(spec?.switchMs ?? SWITCH_MS)

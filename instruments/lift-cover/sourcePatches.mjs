@@ -43,6 +43,13 @@ const STALLED_GLASS = { liftMs: 8000, frameMs: 0 }
 const SLOW_STALLED_GLASS = { liftMs: 8000, frameMs: 240 }
 export const LATE_SIGNAL_MS = 2500
 export const FAULTS_WITH_FAILED_GLASS = ['failed-glass', 'failed-glass-holds']
+
+// `slow-finish` gives Glass Refract the lab's frosted glass finish in place of its manifest,
+// and holds back the finish module's first load, so the glass lifts on its stand-in handle
+// (surfaceMaterialSlot.ts) for that long. The module loads once per page, so only the first
+// switch of a load sees it.
+export const SLOW_FINISH_MS = 750
+const SLOW_FINISH_FAULTS = ['slow-finish', 'slow-finish-unseen']
 const SHORT_WAIT_MS = 500
 // One 10 Hz frame past the bound, and the timer's slack.
 const BOUND_WAIT_MS = { over: 1800, under: 2300 }
@@ -59,6 +66,8 @@ export const faults = {
   'stalled-glass': { caseId: 'landed-first', stall: STALLED_GLASS, waitOverMs: BOUND_WAIT_MS.over, waitUnderMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'the glass lifts for 8 s, and the card below enters 2.5 s in; it waits 2 s for the glass, then lands and hides the glass until the glass lands' },
   'lift-age-release': { caseId: 'landed-first', stall: STALLED_GLASS, waitUnderMs: SHORT_WAIT_MS, switchMs: STALLED_SWITCH_MS, description: 'stalled-glass where a lift older than the bound stops holding back the Surfaces below it, so the card below lands at once' },
   'slow-stalled-glass': { caseId: 'landed-first', stall: SLOW_STALLED_GLASS, minFrameMs: 200, waitOverMs: BOUND_WAIT_MS.over, waitUnderMs: BOUND_WAIT_MS.under + SLOW_STALLED_GLASS.frameMs, switchMs: STALLED_SWITCH_MS, description: 'stalled-glass at about 4 frames a second' },
+  'slow-finish': { caseId: null, switches: 1, description: `Glass Refract draws a finish whose module loads ${SLOW_FINISH_MS} ms late; the card below must wait for the glass while it loads` },
+  'slow-finish-unseen': { caseId: 'landed-first', switches: 1, description: 'slow-finish with no stand-in for the loading finish, so the glass has no material and the landing law never sees it' },
   'frame-clock-wait': { caseId: null, stall: SLOW_STALLED_GLASS, minFrameMs: 200, waitOverMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'slow-stalled-glass with the card below timed by the frame clock, so its 2 s wait outlasts the 8 s stall and it lands with the glass' },
 }
 
@@ -176,6 +185,28 @@ export const sourcePatches = [
   },
   {
     probe: 'lift-cover',
+    file: 'packages/react/src/gpu/surfaceModuleLoaders.ts',
+    edits: [{
+      marker: "  finishLoadPromise ??= import('./finishLookup').then(\n",
+      replacement: `  finishLoadPromise ??= new Promise((resolve) => setTimeout(resolve, ${SLOW_FINISH_MS})).then(() => import('./finishLookup')).then(\n`,
+      when: ({ fault }) => SLOW_FINISH_FAULTS.includes(fault),
+    }],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/gpu/surfaceMaterialSlot.ts',
+    edits: [{
+      marker: "    if (!finishMod) return retainSurfaceView({ material: createLoadingFinish(finish), kind: 'finish', format: 'rgba8unorm' }, 'loading-finish')\n",
+      replacement: '    if (!finishMod) return null\n',
+      when: ({ fault }) => fault === 'slow-finish-unseen',
+    }, {
+      marker: '  const next = createSelection(params)\n',
+      replacement: "  const next = createSelection(params)\n  if (!next) return shown ? retainSurfaceView(shown, 'loading-finish') : null\n",
+      when: ({ fault }) => fault === 'slow-finish-unseen',
+    }],
+  },
+  {
+    probe: 'lift-cover',
     file: gpuStudioMaterials,
     prefixFor: ({ fault }) => (fault === 'landed-before-lift' || faults[fault]?.stall ? liftCoverLateHook : '') +
       (FAULTS_WITH_FAILED_GLASS.includes(fault) ? liftCoverFailedGlass : ''),
@@ -191,6 +222,11 @@ export const sourcePatches = [
       marker: '            material={glassRefractManifest}\n',
       replacement: '            materialFactory={liftCoverFailedGlass}\n',
       when: ({ fault }) => FAULTS_WITH_FAILED_GLASS.includes(fault),
+    }, {
+      // A later spread wins over the attributes before it, so the glass draws the finish alone.
+      marker: '            onFrame={handleGlassFrame}\n',
+      replacement: '            onFrame={handleGlassFrame}\n            {...{ material: undefined, uniforms: undefined, finish: GLASS_FINISH }}\n',
+      when: ({ fault }) => SLOW_FINISH_FAULTS.includes(fault),
     }],
   },
 ]

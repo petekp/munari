@@ -1,7 +1,14 @@
 // Surface material ownership — the displayed pipeline stays usable until its replacement is ready.
 // Different factories and Surfaces may own the same handle. Acquire it before retiring the old selection.
+//
+// A finish whose module has not loaded yet gets a stand-in handle that never becomes ready, as a
+// finish still compiling, so the Surface draws in the scene from its first lifting frame. With no
+// material at all, its frames recorded no draw and no landing entry, and the plain card below
+// Glass Refract landed over its page copy in every cold switch (probe:lift-cover slow-finish, m2,
+// 2026-12-11).
 
-import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
+import { resolveFinish, type SurfaceFinish } from '../primitives/surface/surfaceFinish'
+import { FINISH_KIND_READS_BACKDROP, selectFinishManifestKind } from './finishKind'
 import type { GpuFinishHandle } from './finishLookup'
 import { retainGpuMaterial } from './materialLifetime'
 import { createManifestMaterial, unlitSurfaceManifest, usesUnlitSurfaceShader } from './manifest'
@@ -55,9 +62,39 @@ function setUniforms<T>(material: GpuMaterial, values: T | undefined): void {
   if (values !== undefined && isManifestMaterial<T>(material)) material.setUniforms(values)
 }
 
-function createSelection<T>({ renderer, finish, finishMod, factory, manifestFormat, invalidate }: MaterialSelection<T>): SurfaceMaterialSlot | null {
+const loadingFinishes = new WeakSet<GpuMaterial>()
+
+function createLoadingFinish(initial: SurfaceFinish): GpuFinishHandle {
+  let bodyColor: string | null = null
+  let needsBackdrop = false
+  const updateFinish = (finish: SurfaceFinish) => {
+    const resolved = resolveFinish(finish)
+    bodyColor = resolved.color
+    needsBackdrop = FINISH_KIND_READS_BACKDROP[selectFinishManifestKind(resolved)]
+  }
+  updateFinish(initial)
+  const handle: GpuFinishHandle = {
+    ready: new Promise<void>(() => {}),
+    get bodyColor() { return bodyColor },
+    get needsBackdrop() { return needsBackdrop },
+    updateFinish,
+    isReady: () => false,
+    isPending: () => true,
+    usesDynamicFrameOffset: false,
+    writeCustomUniforms() {},
+    ensureBindGroup: () => null,
+    pipelineFor: () => null,
+    vertexStage: () => undefined,
+    updateFrameUniforms() {},
+    dispose() {},
+  }
+  loadingFinishes.add(handle)
+  return handle
+}
+
+function createSelection<T>({ renderer, finish, finishMod, factory, manifestFormat, invalidate }: MaterialSelection<T>): SurfaceMaterialSlot {
   if (finish) {
-    if (!finishMod) return null
+    if (!finishMod) return retainSurfaceView({ material: createLoadingFinish(finish), kind: 'finish', format: 'rgba8unorm' }, 'loading-finish')
     const material = finishMod.createGpuFinishMaterial(renderer, finish, invalidate)
     return retainSurfaceView({ material, kind: 'finish', format: 'rgba8unorm' }, 'finish')
   }
@@ -120,10 +157,9 @@ function waitForReplacement<T>(displayed: MaterialView, next: SurfaceMaterialSlo
   }
 }
 
-function prepareSelection<T>(params: MaterialSelection<T>, current: SurfaceMaterialSlot | null): SurfaceMaterialSlot | null {
+function prepareSelection<T>(params: MaterialSelection<T>, current: SurfaceMaterialSlot | null): SurfaceMaterialSlot {
   const shown = params.owner.uploadedMaterial?.shown ?? current?.shown
   const next = createSelection(params)
-  if (!next) return shown ? retainSurfaceView(shown, 'loading-finish') : null
   let selected = next
   try {
     setUniforms(next.material, params.uniforms)
@@ -159,7 +195,11 @@ export function selectSurfaceMaterial<T>(params: MaterialSelection<T>): void {
     setUniforms(current.material, uniforms)
     return
   }
-  if (finish && !params.finishMod && current?.source === 'loading-finish') return
+  if (finish && !params.finishMod && current?.source === 'loading-finish') {
+    const { shown } = current
+    if (shown.kind === 'finish' && loadingFinishes.has(shown.material)) shown.material.updateFinish(finish)
+    return
+  }
   owner.materialSlot = prepareSelection(params, current)
   current?.release()
 }

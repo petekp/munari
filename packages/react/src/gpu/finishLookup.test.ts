@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { FINISH_KIND_READS_BACKDROP, createGpuFinishMaterial } from './finishLookup'
+import { FINISH_KIND_READS_BACKDROP } from './finishKind'
+import { createGpuFinishMaterial } from './finishLookup'
 import { finishLayeredManifest } from './finishes/finishLayered.gen'
 import { finishOpaqueManifest } from './finishes/finishOpaque.gen'
 import { finishTransmissiveManifest } from './finishes/finishTransmissive.gen'
