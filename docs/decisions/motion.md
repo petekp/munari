@@ -26,6 +26,8 @@ A pause completed at the main thread's time steps the content back as it stops. 
 
 `onFreezeChange(frozen)` and `useFreezeSurface()` report the motion pause of #66. They turn on at the lift's first frame, before the requested capture, and off when the page holds the content again, including after an abandoned lift. A Surface whose every part is `live` freezes from the lift to the canvas's first presentation, matching #66. A consumer with its own clock, such as an animation-frame loop, a timer or a `<video>`, stops it on this signal. `onPresentationChange` fires after the capture, which is too late. The name is "freeze" because "hold" already means the renderer hold.
 
+The `/gpu` entry has neither signal. It pauses the same motion at the lift (`surfaceDomHold.ts`), but a `/gpu` consumer with its own clock learns of the lift only from `onStatusChange`, after the capture. The one such clock in `/gpu` content today is Refraction's tenth-second readout, where a tick during the lift shows as the clock counting on, so the signal has no caller to fix its shape. Add `onFreezeChange` to the `/gpu` Surface when one does, turning on at the same lift frame, and a hook only if nested content needs it.
+
 <a id="114"></a>
 
 ## #114 — Animations step by the time between frames, capped only after an idle canvas

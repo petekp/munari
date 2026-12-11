@@ -162,7 +162,8 @@ Both turn on the same frames the library pauses its CSS, starting before the
 capture. `onPresentationChange` is too late for this: it turns after the
 capture, so a clock stopped there runs into the picture. Genie's `scheda`
 window is the worked example: its bounce simulation stops on
-`useFreezeSurface`.
+`useFreezeSurface`. The `/gpu` entry has no freeze signal yet (decisions.md
+#67), so a clock in `/gpu` content runs on through the capture.
 
 Nothing waits for motion to finish, and there is no dwell to size
 (decisions.md #68). The page lets go as soon as the scene has drawn a capture
