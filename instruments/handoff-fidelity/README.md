@@ -40,6 +40,14 @@ the run gave, and `report.json` keeps it in `verdict`. A run with a
 deliberate fault needs a hardware adapter. Each verdict keeps its own
 baseline, so a software run never replaces pixel results.
 
+CI records only the fixtures, on the hosted runner, in four shards
+(`HANDOFF_FIDELITY_ONLY='^fixture/'`). It catches a fixture that stops
+recording on either engine at either density. It never records the lab
+scenes and never judges pixels. Run the whole gate on m2's Metal adapter
+before landing a change to handoffs. Only that run judges every handoff at
+0 px and records the lab scenes
+([decision #112](../../docs/decisions/project.md#112)).
+
 A press's hold changes and their quiet must come within 300 page frames
 (`cases.mjs`). The budget counts frames because a software renderer's
 frames averaged up to 1.6 s each on the hosted runner. The lab scenes get the checks' lamp deadline

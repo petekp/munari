@@ -94,6 +94,48 @@ jobs:
       - run: npm ci
       - run: npm run gate:paired-capture
 
+  # gate:handoff-fidelity records the handoff fixtures on both capture engines
+  # at device scale 1 and 2. The runner's WebGPU adapter is SwiftShader, so
+  # the gate judges only that every recording was made; the lab scenes and
+  # the pixel verdicts run on a hardware GPU (decisions.md #112). The
+  # fixtures took 27 to 29 minutes of recording there, and one runner took
+  # 2.2 times as long as others, so four shards keep each under 20 minutes.
+  handoff-fidelity:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The gate records with BeginFrame control on Linux, which only
+      # chrome-headless-shell offers. It installs the runner's Chrome version.
+      - name: Install chrome-headless-shell for gate:handoff-fidelity
+        run: |
+          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
+          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
+          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
+      - run: npm run gate:handoff-fidelity
+        timeout-minutes: 20
+        env:
+          HANDOFF_FIDELITY_ONLY: '^fixture/'
+          HANDOFF_FIDELITY_SHARD: ${{ matrix.shard }}/4
+          HANDOFF_FIDELITY_OUT: ${{ runner.temp }}/handoff-fidelity
+          HANDOFF_FIDELITY_PREVIOUS: /dev/null
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: handoff-fidelity-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/handoff-fidelity
+          retention-days: 14
+
   # The resize sweep gets a fresh runner after the focused gates.
   knobs-resize:
     needs: browser-gates
