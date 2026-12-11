@@ -351,6 +351,7 @@ export function sceneCases() {
     scaled: spec.scaled,
     transformed: spec.transformed,
     allowed: spec.allowed ?? [],
+    engines: spec.engines,
     steps: spec.steps,
   }))
 }
