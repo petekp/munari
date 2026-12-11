@@ -8,7 +8,7 @@
 // MODE=survey (default) loads each scene, waits for its entry, clicks each tab a
 // scene offers, hovers and clicks each Surface, and scrolls. It reports, per scene,
 // which page boxes overlap and the episodes of each case. It asserts only that the
-// recorder saw submissions; the counts are the result.
+// recorder saw submissions and the page did not throw; the counts are the result.
 //
 // MODE=fixture switches gpu-studio to its materials tab with the page-first entry,
 // where Glass Refract sits over Backdrop Signal, and back. It passes only if every
@@ -19,7 +19,7 @@
 // waitUnderMs or waitOverMs also bounds Backdrop Signal's longest landing wait in
 // each switch, in ms, and one that declares minFrameMs needs its submissions at least
 // that far apart at the median. Every run checks that the card quad projects onto Backdrop Signal's
-// page box within GEOMETRY_PX.
+// page box within GEOMETRY_PX, and fails a page load whose page throws.
 //
 // Environment:
 //   MODE=survey|fixture
@@ -175,6 +175,7 @@ try {
             const totals = caseTotals(episodes)
             console.log(`${scene} ${engine} dpr${dpr} #${load}: ${result.frames} submissions, ${result.overlaps.length} overlapping page-box pairs; ` +
               COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ') + `, unranked ${result.unranked.length}` + (errors.length ? `; ${errors.length} page errors` : ''))
+            if (errors.length) failures.push(`${scene} ${engine} dpr${dpr} #${load}: the page threw: ${errors.join(' | ')}`)
             await page.close()
           }
         }
@@ -216,6 +217,7 @@ try {
           await sleep(1500)
           await drain(page)
         }
+        if (errors.length) failures.push(`${engine} dpr${dpr} load ${load}: the page threw: ${errors.join(' | ')}`)
         const signal = geometry.filter((g) => g.label.startsWith(PAIR.cover)).map((g) => g.gap)
         if (signal.length === 0) failures.push(`${engine} dpr${dpr} load ${load}: ${PAIR.cover} never drew color`)
         else if (Math.min(...signal) > GEOMETRY_PX) failures.push(`${engine} dpr${dpr} load ${load}: the card quad misses ${PAIR.cover}'s page box by ${Math.min(...signal).toFixed(2)} px`)

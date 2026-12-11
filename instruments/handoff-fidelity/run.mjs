@@ -138,6 +138,12 @@ async function openCase(browser, recorder, kase, engine, base) {
   return { ...opened, errors }
 }
 
+// A page that throws fails its recording at once, refused or not: the
+// exception is a result, and recording again could hide it.
+class PageError extends Error {
+  constructor(errors, cause) { super(`the page threw: ${errors.join(' | ')}`, { cause }) }
+}
+
 async function recordCase(browser, recorder, kase, engine, base) {
   const opened = await openCase(browser, recorder, kase, engine, base)
   const { page, errors } = opened
@@ -190,7 +196,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
           }
         }
       }
-      return await opened.record(drive, WINDOW + 4, async (capture) => {
+      const recorded = await opened.record(drive, WINDOW + 4, async (capture) => {
         const changes = await page.evaluate(() => window.__handoffHoldMarker.changes)
         const readings = await readStrips(page, capture.frames)
         const window = kase.window ?? WINDOW
@@ -232,12 +238,15 @@ async function recordCase(browser, recorder, kase, engine, base) {
         }
         return handoffs
       })
+      if (errors.length) throw new PageError(errors)
+      return recorded
     } finally {
       await marker.evaluate((scope) => scope.dispose()).catch(() => {})
       await marker.dispose()
     }
+  } catch (error) {
+    throw errors.length && !(error instanceof PageError) ? new PageError(errors, error) : error
   } finally {
-    if (errors.length) console.error(`[handoff-fidelity] ${kase.name} page errors:`, errors)
     captureStorage = await readCaptureStorage(page).catch(() => 'unread')
     await closeReadingAdapter(opened)
   }

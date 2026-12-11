@@ -33,8 +33,8 @@ measures each handoff and prints a `recorded` line with its differing
 pixels, but no pixel result fails the run, and it saves no frames. It does
 not measure run-on, which would refuse a landing near the end of the moving
 content's animation iteration.
-A recording that does not record still fails: a page that never loads, a
-press that makes no hold change, a hold change that does not settle, or a
+A recording that does not record still fails: a page that never loads or
+throws, a press that makes no hold change, a hold change that does not settle, or a
 recording refused on every attempt. The last summary line says which verdict
 the run gave, and `report.json` keeps it in `verdict`. A run with a
 deliberate fault needs a hardware adapter. Each verdict keeps its own
