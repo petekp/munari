@@ -66,7 +66,11 @@ function pose(ctx: SurfaceFrameContext) {
     return { x: u * c - v * s, y: u * s + v * c, z: axis === 'x' ? Math.abs(y) * sine : -Math.abs(x) * sine }
   }
   if (preset !== 'metal') {
-    ctx.deform(place)
+    const [w, h] = ctx.size
+    ctx.deform((x, y) => {
+      const p = place(x - w / 2, h / 2 - y)
+      return { x: p.x + w / 2, y: h / 2 - p.y, z: p.z }
+    })
     return
   }
   const geo = ctx.geometry

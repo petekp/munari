@@ -236,15 +236,13 @@ export function SliderApp() {
     }
 
     const P = FISHEYE_DEFAULTS
-    ctx.deform((lx, ly, i) => {
-      const domX = lx + PANEL_W / 2
-      const domY = MID - ly
+    ctx.deform((domX, domY, i) => {
       // The lens runs along x here and along y in the fisheye scene, so the shader's slope has the opposite sign.
       slopes[i] = -fisheyeSlope(domX, d.focus, d.amp, P)
       lenses[i] = (fisheyeScale(domX, d.focus, d.amp, P) - 1) / (P.amplitude - 1)
       const wx = fisheyeDisplace(domX, d.focus, d.amp, P)
       const wy = fisheyeDisplaceX(domY, domX, MID, d.focus, d.amp, P)
-      return { x: wx - PANEL_W / 2, y: MID - wy, z: 0 }
+      return { x: wx, y: wy, z: 0 }
     })
     ctx.setExtraAttribute(0, slopes)
     ctx.setExtraAttribute(1, lenses)

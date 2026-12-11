@@ -63,7 +63,8 @@ export {
   type SurfaceSoftwareRendering,
 } from './primitives/surface/surfaceSupport'
 export { useSurfaceDevicePixelRatio } from './primitives/surface/surfaceDevicePixelRatio'
-export type { DeformedPoint, GpuGeometry, GpuMaterial, GpuMaterialFactory, GpuRenderer } from './gpu/webgpu'
+export type { GpuGeometry, GpuMaterial, GpuMaterialFactory, GpuRenderer } from './gpu/webgpu'
+export type { SurfaceDeformPoint } from './primitives/surface/surfaceDeformLaw'
 export { createSurfaceLight, type KeyLight, type LightPosition, type PointerKind, type SurfaceLight, type SurfaceLightOptions, type SurfaceLighting } from './primitives/surface/surfaceLight'
 export type { FinishValues, SurfaceDetailKind, SurfaceFinish } from './primitives/surface/surfaceFinish'
 export { captureEngine, paintStats, pixelGridSnap, type PixelGridInput, type PixelGridSnap } from '@munari/core'

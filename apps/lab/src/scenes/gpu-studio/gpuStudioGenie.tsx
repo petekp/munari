@@ -109,11 +109,9 @@ export function GeniePanel({ canvasId, onPresChange, debugRef, toggleRef }: Geni
         dockY,
         slotHalf,
       }
-      ctx.deform((lx, ly) => {
-        const u = lx / w + 0.5
-        const vTopDown = 0.5 - ly / h
-        const warped = genieWarp(u, vTopDown, t, params)
-        return { x: warped.x, y: warped.y, z: 0 }
+      ctx.deform((x, y) => {
+        const warped = genieWarp(x / w, y / h, t, params)
+        return { x: warped.x + w / 2, y: h / 2 - warped.y, z: 0 }
       })
       return active
     },

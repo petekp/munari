@@ -20,7 +20,7 @@
 // Coordinates are page CSS pixels: origin at the sheet's top-left, +x
 // right, +y down, z toward the viewer.
 
-import type { DeformedPoint } from '@petepetrash/munari/gpu'
+import type { SurfaceDeformPoint } from '@petepetrash/munari/gpu'
 import { MESH_TOLERANCE_PX } from '../../lib/meshGap'
 
 /** Centre-to-centre pitch of the perforation holes, in page px (1.5 mm at 4 px/mm). */
@@ -143,7 +143,7 @@ export function tearSheetMeshSegments(width: number, height: number): [number[],
 }
 
 /** Where material point (x, y) of the sheet sits under `fold`. */
-export function foldPoint(x: number, y: number, fold: Fold | null): DeformedPoint {
+export function foldPoint(x: number, y: number, fold: Fold | null): SurfaceDeformPoint {
   if (!fold) return { x, y, z: 0 }
   const { nx, ny, r } = fold
   const d = x * nx + y * ny - fold.s0

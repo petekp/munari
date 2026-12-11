@@ -173,8 +173,8 @@ describe('each scene law stays within the mesh tolerance at its mesh', () => {
     const [w, h] = [440, 140]
     const poses: MeshPlace[] = []
     for (let k = 0; k <= 20; k++) {
-      const seam = -w / 2 + (w * k) / 20
-      poses.push((x, y) => curlPlace(x - w / 2, h / 2 - y, seam, SEAM_CURL.radius, SEAM_CURL.maxAngle))
+      const seam = (w * k) / 20
+      poses.push((x, y) => curlPlace(x, y, seam, SEAM_CURL.radius, SEAM_CURL.maxAngle))
     }
     expect(worstGap([w, h], SEAM_MESH_SEGMENTS, poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
   })

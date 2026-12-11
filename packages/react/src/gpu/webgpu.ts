@@ -40,7 +40,7 @@ export {
   type StaticTextureResource,
 } from './gpuGeometry'
 export type { GpuDrawItem, GpuMaterial, GpuMaterialFactory, GpuPassReceipt } from './gpuDrawTypes'
-export { createPlaneGeometry, deformGpuGeometry, type DeformedPoint, type GpuGeometry } from './surfacePlane'
+export { createPlaneGeometry, deformGpuGeometry, type GpuGeometry } from './surfacePlane'
 
 const MIPMAP_PASS_WGSL = /* wgsl */ `
 struct VsOut {

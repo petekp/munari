@@ -35,8 +35,8 @@ import {
   mat4Multiply,
   type Mat4,
 } from './math'
+import type { SurfaceDeformPlace } from '../primitives/surface/surfaceDeformLaw'
 import type {
-  DeformedPoint,
   GpuGeometry,
   GpuMaterial,
   GpuMaterialFactory,
@@ -113,7 +113,7 @@ export interface SurfaceFrameContext<TUniforms = never> {
   readonly pose: SurfacePose
   setPose(pose: SurfacePose): void
   snapPose(x: number, y: number, mag?: number): PixelGridSnap
-  deform(place: (x: number, y: number, index: number) => DeformedPoint): void
+  deform(place: SurfaceDeformPlace): void
   setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>): void
   setUniforms(values: TUniforms): void
   setCustomUniforms(data: Float32Array<ArrayBuffer>): void

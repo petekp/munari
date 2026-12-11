@@ -9,7 +9,8 @@
 // apron outside the box, which carries a bleed or a capture pad, is cut
 // into equal cells no wider than the box cell beside it, so a bent pad
 // bends with the card (decisions.md #97). Positions are centred on the box
-// with y up; u runs left to right and v bottom to top over the box.
+// with y up; u runs left to right and v bottom to top over the box. A
+// deform's `place` speaks content px, as surfaceDeformLaw.ts maps it.
 //
 // A plane rebuilt for a new size or `segments`, or prepared again after its
 // GPU resources were cleared, starts in the shape the scene last gave it:
@@ -24,6 +25,7 @@
 
 import { computeAabb, type Aabb } from './math'
 import { GPU_BUFFER_USAGE } from './gpuGeometry'
+import { FLAT_TOLERANCE_PX, deformPlanePositions, type SurfaceDeformPlace } from '../primitives/surface/surfaceDeformLaw'
 
 /** One axis of a Surface's mesh: a count of equal cells, or the cuts between cells. */
 export type SurfaceSegmentAxis = number | readonly number[]
@@ -108,11 +110,6 @@ export interface GpuGeometry {
   dispose(): void
 }
 
-// A thousandth of a CSS pixel: far below a visible offset or a pointer hit
-// error, and above the float32 rounding between a built plane and a deform()
-// that places every vertex back at rest (under 3e-4 px on a 4000 px Surface).
-const FLAT_TOLERANCE_PX = 1e-3
-
 export function createPlaneGeometry(
   device: GPUDevice,
   width: number,
@@ -174,40 +171,13 @@ export function createPlaneGeometry(
   return geo
 }
 
-export interface DeformedPoint {
-  readonly x: number
-  readonly y: number
-  readonly z?: number
-}
-
-export function deformGpuGeometry(
-  geo: GpuGeometry,
-  size: readonly [number, number],
-  place: (x: number, y: number, index: number) => DeformedPoint,
-): void {
-  const [w, h] = size
-  const positions = geo.positions
-  let moved = false
-  for (let i = 0; i < geo.vertexCount; i++) {
-    const u = geo.uvs[i * 2] ?? 0
-    const v = geo.uvs[i * 2 + 1] ?? 0
-    const next = place((u - 0.5) * w, (v - 0.5) * h, i)
-    const x = Math.fround(next.x)
-    const y = Math.fround(next.y)
-    const z = Math.fround(next.z ?? 0)
-    if (positions[i * 3] !== x || positions[i * 3 + 1] !== y || positions[i * 3 + 2] !== z) {
-      moved = true
-      positions[i * 3] = x
-      positions[i * 3 + 1] = y
-      positions[i * 3 + 2] = z
-    }
-  }
-  if (moved) geo.updatePositions()
+export function deformGpuGeometry(geo: GpuGeometry, size: readonly [number, number], place: SurfaceDeformPlace): void {
+  if (deformPlanePositions(geo.positions, geo.uvs, geo.vertexCount, size, place).moved) geo.updatePositions()
 }
 
 /** What a scene last placed on a Surface's plane, kept so a new plane starts in that shape. */
 export interface PlaneShape {
-  place: ((x: number, y: number, index: number) => DeformedPoint) | null
+  place: SurfaceDeformPlace | null
   readonly extra: Map<number, { readonly data: Float32Array<ArrayBuffer>; readonly vertexCount: number }>
 }
 

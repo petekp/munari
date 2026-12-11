@@ -173,7 +173,8 @@ export function HomeSeam() {
     if (!stage || !rect) return false
     const stageLeft = stage.getBoundingClientRect().left
     const seamLocal = stageLeft + seamRef.current - (rect.left + rect.width / 2)
-    ctx.deform((x, y) => curlPlace(x, y, seamLocal, SEAM_CURL.radius, SEAM_CURL.maxAngle))
+    const seamContent = seamLocal + ctx.size[0] / 2
+    ctx.deform((x, y) => curlPlace(x, y, seamContent, SEAM_CURL.radius, SEAM_CURL.maxAngle))
     const vp = ctx.viewport
     const pointer = pointerRef.current ?? { x: rect.left - 60, y: rect.top - 120 }
     ctx.setUniforms({

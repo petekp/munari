@@ -95,10 +95,7 @@ function SheetSurface({
       if (drawnRef.current.version !== m.version || drawnRef.current.top !== top) {
         drawnRef.current = { version: m.version, top }
         const fold = top ? m.fold : null
-        ctx.deform((lx, ly) => {
-          const p = foldPoint(lx + SHEET_WIDTH / 2, SHEET_HEIGHT / 2 - ly, fold)
-          return { x: p.x - SHEET_WIDTH / 2, y: SHEET_HEIGHT / 2 - p.y, z: p.z }
-        })
+        ctx.deform((x, y) => foldPoint(x, y, fold))
         const over = top ? null : m.fold
         const rollShadowLeft = m.fall ? Math.max(0, 1 - m.fall.age / 0.3) : 1
         ctx.setUniforms({

@@ -24,7 +24,7 @@ export interface CurlPoint {
   readonly z: number
 }
 
-/** Place a local point (px from the Surface centre, y up) on the curled sheet. */
+/** Place a content point (px, origin top-left, y down) on the curled sheet; `seamX` is in the same px. */
 export function curlPlace(x: number, y: number, seamX: number, radius: number, maxAngle: number): CurlPoint {
   const past = x - seamX
   if (past <= 0) return { x, y, z: 0 }

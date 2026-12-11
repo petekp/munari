@@ -327,9 +327,7 @@ export function FisheyeApp() {
     let rowSlope = 0
     let rowLens = 0
     let rowWy = 0
-    ctx.deform((lx, ly, i) => {
-      const domX = lx + PANEL_W / 2
-      const domY = PANEL_H / 2 - ly
+    ctx.deform((domX, domY, i) => {
       if (domY !== rowY) {
         rowY = domY
         rowSlope = fisheyeSlope(domY, d.focus, d.amp, P)
@@ -339,7 +337,7 @@ export function FisheyeApp() {
       slopes[i] = rowSlope
       lenses[i] = rowLens
       const wx = fisheyeDisplaceX(domX, domY, PANEL_W / 2, d.focus, d.amp, P)
-      return { x: wx - PANEL_W / 2, y: PANEL_H / 2 - rowWy, z: 0 }
+      return { x: wx, y: rowWy, z: 0 }
     })
     ctx.setExtraAttribute(0, slopes)
     ctx.setExtraAttribute(1, lenses)

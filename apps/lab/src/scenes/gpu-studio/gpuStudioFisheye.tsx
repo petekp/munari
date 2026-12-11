@@ -98,21 +98,20 @@ export function FisheyePanel({ canvasId, onPresChange, focusRowRef, fisheyeRef }
         slopeRef.current = slopes
         lensRef.current = lenses
       }
-      const h = FISHEYE_SIZE[1]
+      const [w, h] = FISHEYE_SIZE
       // deform() visits a row's vertices in turn, so the terms that depend
       // on the row alone are computed once per row.
       let rowY = Number.NaN
       let row = fisheyeRow(h / 2, focusDomY, amp)
-      ctx.deform((lx, ly, i) => {
-        const domY = h / 2 - ly
+      ctx.deform((domX, domY, i) => {
         if (domY !== rowY) {
           rowY = domY
           row = fisheyeRow(domY, focusDomY, amp)
         }
         slopes[i] = row.slope
         lenses[i] = row.lens
-        const warpedX = fisheyeDisplaceX(lx, domY, 0, focusDomY, amp, FISHEYE_DEFAULTS)
-        return { x: warpedX, y: h / 2 - row.warpedY, z: row.z }
+        const warpedX = fisheyeDisplaceX(domX, domY, w / 2, focusDomY, amp, FISHEYE_DEFAULTS)
+        return { x: warpedX, y: row.warpedY, z: row.z }
       })
       ctx.setExtraAttribute(0, slopes)
       ctx.setExtraAttribute(1, lenses)

@@ -107,7 +107,7 @@ Object.assign(window, { gpuPad: proof })
 
 function onFrame(ctx: SurfaceFrameContext) {
   const [w, h] = ctx.size
-  ctx.deform((x, y) => ({ x, y, z: proof.bend * Math.cos((Math.PI * x) / w) * Math.cos((Math.PI * y) / h) }))
+  ctx.deform((x, y) => ({ x, y, z: proof.bend * Math.cos((Math.PI * (x - w / 2)) / w) * Math.cos((Math.PI * (y - h / 2)) / h) }))
   if (proof.lift !== 0) ctx.setPose({ ...ctx.basePose, z: proof.lift })
   proof.deformed = ctx.geometry.deformed
 }
