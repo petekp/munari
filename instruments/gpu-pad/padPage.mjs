@@ -20,8 +20,12 @@ export const PAD_PAGE = '/__gpu-pad.html'
 
 const fixtureHtml = `<!doctype html><link rel="icon" href="data:,"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'fixture.tsx')}"></script>`
 
-/** Starts the lab server with the fixture page at PAD_PAGE and a WebGPU browser at device scale `dpr`. */
-export async function openPadPage(name, dpr) {
+const padBrowserArgs = (dpr) => [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${dpr}`, '--window-size=800,700']
+
+const launchHeadless = (args) => puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null, args })
+
+/** Starts the lab server with the fixture page at PAD_PAGE and a WebGPU browser at device scale `dpr`, launched by `launch(args)`. */
+export async function openPadPage(name, dpr, launch = launchHeadless) {
   const fixturePlugin = {
     name,
     configureServer(srv) {
@@ -38,11 +42,6 @@ export async function openPadPage(name, dpr) {
   const server = await createServer({ configFile: path.join(labRoot, 'vite.config.ts'), root: labRoot, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [fixturePlugin] })
   await server.listen()
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-  const browser = await puppeteer.launch({
-    executablePath: requireChrome(),
-    headless: true,
-    defaultViewport: null,
-    args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${dpr}`, '--window-size=800,700'],
-  })
+  const browser = await launch(padBrowserArgs(dpr))
   return { server, origin, browser }
 }
