@@ -58,10 +58,13 @@ export function coveredSpan(rows, startFrame, endFrame) {
  * page. `scorerFor(driven)` names the in-page scorer once `drive` has returned
  * its result, so a scorer can hold the page frame a change landed on.
  * `dropMiddlePageFrame` removes the scored rows of one page frame, for the fault
- * check that a skipped frame fails the probe. Returns
+ * check that a skipped frame fails the probe. `pageErrors` is the array the
+ * probe fills from the page's errors: a recording during which the page threw
+ * fails at once, never refused and made again, because a page that throws is a
+ * result (recordAttempts.ts) and a retry could hide it. Returns
  * the scorer's summary, the rows of the covered span, and the capture.
  */
-export async function recordPageFrames(opened, { drive, framesAfter, scorerFor, dropMiddlePageFrame = false }) {
+export async function recordPageFrames(opened, { drive, framesAfter, scorerFor, dropMiddlePageFrame = false, pageErrors = [] }) {
   const { page } = opened
   let startFrame = null
   let endFrame = null
@@ -70,13 +73,21 @@ export async function recordPageFrames(opened, { drive, framesAfter, scorerFor, 
     startFrame = await pageFrameNow(page)
     driven = await drive()
     endFrame = await pageFrameNow(page)
-  }, framesAfter, async (capture) => ({ capture, scored: await scoreScreencast(page, capture, scorerFor(driven)) }))
+  }, framesAfter, async (capture) => ({ capture, scored: await scoreScreencast(page, capture, scorerFor(driven)) })).catch((error) => {
+    requireNoPageErrors(pageErrors)
+    throw error
+  })
+  requireNoPageErrors(pageErrors)
   // A deliberate fault: one page frame's rows are removed after scoring, as if
   // no image of it had arrived, so the span check must refuse the recording.
   const dropped = Math.floor((startFrame + endFrame) / 2)
   const delivered = dropMiddlePageFrame ? recorded.scored.rows.filter((row) => row.pageFrame !== dropped) : recorded.scored.rows
   const rows = coveredSpan(delivered, startFrame, endFrame)
   return { driven, startFrame, endFrame, rows, summary: recorded.scored.summary, capture: recorded.capture }
+}
+
+function requireNoPageErrors(errors) {
+  if (errors.length) throw new Error(`The page threw while recording: ${errors.join('; ')}`)
 }
 
 /** Runs `once` until a recording is not refused; throws, naming each refusal, when every attempt is. */

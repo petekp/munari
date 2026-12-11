@@ -81,6 +81,7 @@ async function recordHandoffsOnce(browser, recorder, baseUrl, query) {
       framesAfter: FRAMES_AFTER_HANDOFFS,
       scorerFor: () => ({ context: { input: geometry.input }, createScorer: createRingScorer }),
       dropMiddlePageFrame: process.env.CAPTURE_FIDELITY_FAULT === 'drop-frame',
+      pageErrors: errors,
     })
     const seconds = Math.round((performance.now() - started) / 100) / 10
     assert.deepEqual(errors, [], `capture fidelity handoff errors: ${errors.join('; ')}`)

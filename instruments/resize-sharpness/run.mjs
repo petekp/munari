@@ -137,6 +137,7 @@ async function resizeOnce(recorder, browser, helper, binding, engine, ink) {
     const recording = await recordPageFrames(opened, {
       framesAfter: FRAMES_AFTER,
       dropMiddlePageFrame: process.env.RESIZE_SHARPNESS_FAULT === 'drop-frame',
+      pageErrors: errors,
       async drive() {
         await sleep(BEFORE_CHANGE_MS)
         const change = await page.evaluate((note) => {

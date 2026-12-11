@@ -219,6 +219,7 @@ async function runCase(name, engine) {
     const recording = await recordPageFrames(opened, {
       framesAfter: FRAMES_AFTER,
       dropMiddlePageFrame: process.env.GPT_FAULT === 'drop-frame',
+      pageErrors: errors,
       async drive() {
         await sleep(CHANGE_AT_MS)
         const change = await page.evaluate((name) => {
