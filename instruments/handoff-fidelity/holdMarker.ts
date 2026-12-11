@@ -31,7 +31,11 @@
 // holder's content into the scene before the change is recorded, while the
 // page frame it is compared against still shows that ink. Measured at the lift
 // alone, gpu-studio's region was the empty slot and left out the card's
-// 40 px shadow (gate:handoff-fidelity, 2026-12-06). Each change also records
+// 40 px shadow (gate:handoff-fidelity, 2026-12-06). A root entry's page root
+// is measured from page load, as a /gpu page slot is; measured only once
+// hidden, its first lift kept none of that ink (review, 2026-12-10). It joins
+// the region once hidden. Joined at load, genie's film window, never
+// minimized, put its video in every region (2026-12-11). Each change also records
 // every rounded edge the page paints inside each holder, so the gate can find
 // the corner ramps (cornerRamp.ts): border boxes, the inner edges of borders,
 // outline edges, and unblurred shadow edges. They are measured from the
@@ -101,16 +105,6 @@ export interface HoldMarkerOptions {
   readonly transformed?: readonly string[]
 }
 
-/**
- * The page's real time, as performance.timeOrigin + performance.now() reads it
- * outside a hold change. The marker freezes performance.now on the page's
- * performance object only, so its prototype's method still reads the clock.
- */
-export function pageClockNow(): number {
-  const unfrozen: Performance = Object.getPrototypeOf(performance)
-  return performance.timeOrigin + unfrozen.now.call(performance)
-}
-
 export function installHoldMarker({ freezeFrames, exclude, include, scaled = [], transformed = [] }: HoldMarkerOptions): HoldMarkerScope {
   if (Object.hasOwn(window, '__handoffHoldMarker')) throw new Error('A hold marker already owns this page')
   const pageInk = window.__handoffPageInk
@@ -131,8 +125,6 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
   const ink = strip.getContext('2d')
   if (!ink) throw new Error('The hold marker needs a 2D context')
 
-  // A root page root carries no mark of its own while the page shows it, so
-  // each holder found hidden stays known while it is connected.
   const known = new Set<HTMLElement>()
   // Edges are otherwise measured only at a hold change, so a Surface resized
   // on the page would be held with the edges of its old size.
@@ -146,10 +138,10 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
   })
   const isHeld = (element: HTMLElement) => element.style.visibility === 'hidden' &&
     (element.hasAttribute('data-gpu-page-slot') || (element.inert && element.getAttribute('aria-hidden') === 'true'))
-  const holders = () => {
-    for (const element of document.querySelectorAll('[data-gpu-page-slot], [data-munari-page][inert][aria-hidden="true"]')) {
+  const heldOnce = new WeakSet<HTMLElement>()
+  const measured = () => {
+    for (const element of document.querySelectorAll('[data-gpu-page-slot], [data-munari-page]')) {
       if (!(element instanceof HTMLElement) || known.has(element) || element.closest('[data-munari-parked]')) continue
-      if (!element.hasAttribute('data-gpu-page-slot') && !isHeld(element)) continue
       known.add(element)
       resized.observe(element)
     }
@@ -160,6 +152,10 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
     }
     return [...known]
   }
+  const holders = () => measured().filter((element) => {
+    if (isHeld(element)) heldOnce.add(element)
+    return element.hasAttribute('data-gpu-page-slot') || heldOnce.has(element)
+  })
   const count = () => holders().filter(isHeld).length
 
   const lastRegion = new WeakMap<HTMLElement, HoldRect>()
@@ -178,12 +174,13 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
   }
   const region = () => {
     let box: HoldRect | null = null
-    for (const holder of holders()) {
-      const measured = inkBox(holder)
-      const before = lastRegion.get(holder)
-      if (measured) lastRegion.set(holder, measured)
-      const known = measured && before ? union(before, measured) : measured ?? before
-      if (known) box = union(box, known)
+    const inRegion = new Set(holders())
+    for (const element of measured()) {
+      const now = inkBox(element)
+      const before = lastRegion.get(element)
+      if (now) lastRegion.set(element, now)
+      const kept = now && before ? union(before, now) : now ?? before
+      if (kept && inRegion.has(element)) box = union(box, kept)
     }
     for (const element of include.flatMap(selector => [...document.querySelectorAll(selector)])) {
       const rect = element.getBoundingClientRect()

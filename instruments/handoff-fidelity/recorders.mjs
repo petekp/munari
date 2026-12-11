@@ -17,7 +17,7 @@ import { installScreencastClock } from '../screencastCoverage.ts'
 import { createScreencastRecorder } from '../screencastRecording.ts'
 import { requireChrome } from '../findChrome.mjs'
 import { createFramePump, openBeginFrameTarget } from '../gpu-scroll-sync/scrollRecorders.mjs'
-import { pageClockNow } from './holdMarker.ts'
+import { pageClockNow } from './pageClock.ts'
 
 const FRAME_MS = 1000 / 60
 // Screencast image timestamps ran 80+ ms ahead of their page frames (2026-12-01).

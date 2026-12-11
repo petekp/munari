@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { installHoldMarker, pageClockNow, type HoldMarkerScope } from './holdMarker.ts'
+import { installHoldMarker, type HoldMarkerScope } from './holdMarker.ts'
+import { pageClockNow } from './pageClock.ts'
 import { installMovingInk } from './movingInk.ts'
 import { installPageInk } from './pageInk.ts'
 
@@ -67,6 +68,28 @@ describe('installHoldMarker', () => {
     await settle()
     expect(scope.held()).toBe(1)
     expect(scope.changes).toEqual([])
+  })
+
+  it('keeps the ink a root page root showed before its first lift in that lift\'s region, and none from a page root never lifted', async () => {
+    const resting = document.createElement('div')
+    resting.setAttribute('data-munari-page', '')
+    const film = document.createElement('video')
+    film.getBoundingClientRect = () => new DOMRect(300, 300, 80, 30)
+    resting.append(film)
+    document.body.append(resting)
+    const page = document.createElement('div')
+    page.setAttribute('data-munari-page', '')
+    const content = document.createElement('p')
+    content.getBoundingClientRect = () => new DOMRect(10, 20, 100, 40)
+    page.append(content)
+    document.body.append(page)
+    scope = installHoldMarker({ freezeFrames: 0, exclude: [], include: [] })
+    document.body.append(content)
+    page.inert = true
+    page.setAttribute('aria-hidden', 'true')
+    page.style.visibility = 'hidden'
+    await settle()
+    expect(scope.changes.map((change) => change.region)).toEqual([{ left: 10, top: 20, right: 110, bottom: 60 }])
   })
 
   it('records no change when a held page root is copied into a parked capture host', async () => {
