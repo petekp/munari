@@ -17,7 +17,8 @@
 // - A form grown to 140.5 px in the scene kept its 140-row store, and the
 //   seam prototype's ring read 1,006 dark pixels against 1,280 (#15).
 //
-// `captureFidelityFixture.tsx` holds the page; `run.mjs` owns the browser.
+// `captureFidelityFixture.tsx` holds the page. `run.mjs` owns the browser for
+// placement; `captureFidelityHandoff.mjs` records the handoffs.
 // Emulated device scale snaps page content to CSS pixels while the capture
 // keeps device pixels, so at scale 2 only the ring is compared. True device
 // scale 2 was compared pixel for pixel with --force-device-scale-factor=2.
@@ -46,7 +47,7 @@ export const CHANNEL_DELTA = 40
 // The ring may differ by this share of its dark pixels. The measured faults
 // cost 21% (a smeared edge) and 100% (a vanished ring) for a frame.
 export const RING_SHARE = 0.03
-const HANDOFFS = 4
+export const HANDOFFS = 4
 // The canvas half a device pixel down and the box a quarter: the box's corner
 // rounds one way on the page and the other inside the canvas. At scale 1
 // only: Puppeteer's emulated device scale composites a canvas on whole CSS
@@ -68,6 +69,10 @@ export async function openFixture(browser, baseUrl, dpr, query, route = GPU_FIXT
   const page = await browser.newPage()
   await page.bringToFront()
   await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
+  return { page, ...(await loadFixture(page, baseUrl, query, route)) }
+}
+
+export async function loadFixture(page, baseUrl, query, route) {
   const errors = []
   page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
   page.on('console', (msg) => {
@@ -77,7 +82,7 @@ export async function openFixture(browser, baseUrl, dpr, query, route = GPU_FIXT
   await page.waitForFunction(() => window.captureFidelityProof?.ready, { timeout: 20_000 })
   await page.keyboard.press('Tab')
   await page.waitForFunction(() => document.activeElement?.id === 'email', { timeout: 5_000 })
-  return { page, errors, geometry: await measure(page) }
+  return { errors, geometry: await measure(page) }
 }
 
 export function measure(page) {
@@ -241,47 +246,7 @@ export function cropFrames(helper, frames, clip, viewport) {
   }, { frames, clip, viewport })
 }
 
-/** Ring dark pixels on every compositor frame across four page-to-scene round trips. */
-async function recordHandoffs(browser, helper, baseUrl, query) {
-  const dpr = 1
-  const { page, errors, geometry } = await openFixture(browser, baseUrl, dpr, query)
-  try {
-    const clip = clipOf(geometry)
-    const reference = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
-    const cdp = await page.createCDPSession()
-    const frames = []
-    cdp.on('Page.screencastFrame', async ({ data, sessionId }) => {
-      frames.push(data)
-      try { await cdp.send('Page.screencastFrameAck', { sessionId }) } catch {}
-    })
-    await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 })
-    // The first frames replay whatever the compositor last held, and once came
-    // back shifted by about 25 px. Only frames after the page has been still
-    // for a moment are scored.
-    await page.waitForFunction(() => new Promise((resolve) => setTimeout(() => resolve(true), 250)))
-    const firstScored = frames.length
-    for (let i = 0; i < HANDOFFS; i++) {
-      await enterScene(page, true)
-      await enterScene(page, false)
-    }
-    await cdp.send('Page.stopScreencast')
-    frames.splice(0, firstScored)
-    const crops = await cropFrames(helper, frames, clip, { width: 800 * dpr, height: 600 * dpr })
-    const [base] = await score(helper, [reference], geometry, clip, dpr, null)
-    const rings = (await score(helper, crops.filter((crop) => crop !== null), geometry, clip, dpr, null)).map((row) => row.ring)
-    const worst = rings.reduce((most, ring) => Math.max(most, Math.abs(ring - base.ring)), 0)
-    assert.deepEqual(errors, [], `capture fidelity handoff errors: ${errors.join('; ')}`)
-    return { frames: rings.length, skipped: crops.length - rings.length, reference: base.ring, worst, min: Math.min(...rings) }
-  } finally {
-    await page.close()
-  }
-}
-
-/**
- * Placement on both engines at scale 1 and 2, then the handoff ring. The
- * handoff detector must fire on a ring written without its twin, or a pass
- * would only mean the screencast missed the frame.
- */
+/** Placement on both engines at scale 1 and 2, on both bindings, in the gate's browser. */
 export async function checkCaptureFidelity(browser, baseUrl) {
   const helper = await browser.newPage()
   try {
@@ -297,12 +262,7 @@ export async function checkCaptureFidelity(browser, baseUrl) {
       placement[`${engine}@1x, resized in the scene`] = await checkResizeInScene(browser, helper, baseUrl, engine)
       placement[`root ${engine}@1x, inline slot`] = await checkPlacement(browser, helper, baseUrl, { engine, dpr: 1, offsets: '&as=span', route: ROOT_FIXTURE, name: `root ${engine} @1x, inline slot` })
     }
-    const handoff = await recordHandoffs(browser, helper, baseUrl, 'note=18.5px')
-    assert.ok(handoff.frames >= 2 * HANDOFFS, `the handoff recorded only ${handoff.frames} frames`)
-    assert.ok(handoff.worst <= RING_SHARE * handoff.reference, `a handoff frame's ring differs by ${handoff.worst} of ${handoff.reference} dark pixels (min ${handoff.min})`)
-    const fault = await recordHandoffs(browser, helper, baseUrl, `note=18.5px&ring=${encodeURIComponent('input:focus-visible')}`)
-    assert.ok(fault.worst > RING_SHARE * fault.reference, `the handoff detector missed a ring with no twin: ${JSON.stringify(fault)}`)
-    return { placement, handoff, fault }
+    return { placement }
   } finally {
     await helper.close()
   }

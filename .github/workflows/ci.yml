@@ -166,6 +166,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # gate:gpu's handoff recording, gate:gpu-scroll-sync and probe:finish-body
+      # record with BeginFrame control on Linux, which only chrome-headless-shell
+      # offers. It installs the runner's Chrome version.
+      - name: Install chrome-headless-shell for the BeginFrame recordings
+        run: |
+          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
+          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
+          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:gpu
       - run: npm run gate:oracle
       - run: npm run gate:gpu-wave1
@@ -174,14 +182,6 @@ jobs:
       - run: npm run gate:gpu-film
       - run: npm run gate:gpu-flight-handoff
       - run: npm run probe:hold-object-keys
-      # gate:gpu-scroll-sync and probe:finish-body record with BeginFrame control
-      # on Linux, which only chrome-headless-shell offers. It installs the
-      # runner's Chrome version.
-      - name: Install chrome-headless-shell for gate:gpu-scroll-sync
-        run: |
-          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
-          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:gpu-scroll-sync
       - run: npm run gate:lab-interactions
       - run: npm run probe:finish-body

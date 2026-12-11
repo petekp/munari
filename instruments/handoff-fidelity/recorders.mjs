@@ -1,4 +1,5 @@
-// Handoff recorders — record every page frame while a driver runs handoffs.
+// Handoff recorders — record every page frame while a driver runs handoffs,
+// for gate:handoff-fidelity and gate:gpu's capture fidelity check.
 //
 // The law: each recorder returns images whose clock strip and hold marker name
 // the page frame and the hold state each shows, so handoffPlan.ts can refuse a
@@ -74,7 +75,7 @@ const beginFrameRecorder = {
     const executablePath = process.env[HEADLESS_SHELL_ENV]
     if (!executablePath || !existsSync(executablePath)) {
       throw new Error(
-        `gate:handoff-fidelity records with BeginFrame control on Linux, which only chrome-headless-shell offers. ` +
+        `This recorder uses BeginFrame control on Linux, which only chrome-headless-shell offers. ` +
           `Set ${HEADLESS_SHELL_ENV} to its executable (got ${executablePath ? JSON.stringify(executablePath) : 'nothing'}).`,
       )
     }

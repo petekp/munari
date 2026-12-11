@@ -103,7 +103,7 @@ const beginFrameRecorder = {
       throw new Error(
         `gate:gpu-scroll-sync records with BeginFrame control on Linux, which only chrome-headless-shell offers. ` +
           `Set ${HEADLESS_SHELL_ENV} to its executable (got ${executablePath ? JSON.stringify(executablePath) : 'nothing'}). ` +
-          'In CI the gpu-gates step "Install chrome-headless-shell for gate:gpu-scroll-sync" sets it; locally, run ' +
+          'In CI the gpu-gates step "Install chrome-headless-shell for the BeginFrame recordings" sets it; locally, run ' +
           '`npx @puppeteer/browsers install chrome-headless-shell@<your Chrome version>`.',
       )
     }
