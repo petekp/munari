@@ -34,8 +34,9 @@ interface SceneWatch {
   stop: () => void
 }
 
-// Keyed by the canvas element, not its host: hosts live for the page in a
-// map by id, so a host-keyed follower kept an unmounted canvas reachable
+// Keyed by the canvas element, not its host: the default host lives for the
+// page, and a named host outlives its canvas while a Surface beside the
+// canvas stays registered, so a host-keyed follower kept an unmounted canvas reachable
 // (m2, Chrome 159, 2026-12-10: one detached WebGPU canvas after GC).
 const followers = new WeakMap<HTMLCanvasElement, () => void>()
 const movedCanvases = new Set<HTMLCanvasElement>()

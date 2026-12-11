@@ -5,10 +5,9 @@
 // `<Surface.Mesh>` and a Canvas-side `<SceneSurface.HTML>` are declared in
 // trees that cannot see each other — react-dom's portals do not cross the
 // three.js reconciler, and the R3F scene is not an ancestor of the page —
-// so the only thing both sides can hold is a string. One unnamed host is
-// the default; several hosts without an explicit `canvasId` prop is a reported
-// fault, because silently picking one produces a Surface that renders in the
-// wrong canvas and nothing says so.
+// so the only thing both sides can hold is a string. Names, mounts, idle
+// retirement and the duplicate-id fault follow `canvasHostRegistry.ts`,
+// which the /gpu binding shares.
 //
 // Two directions cross here, and they are not symmetric. INWARD is a React
 // element that must be rendered by the R3F reconciler (a page-declared
@@ -24,6 +23,7 @@
 // a scene that freezes the moment a second panel settles.
 
 import type { Camera, Object3D, RenderTarget } from 'three'
+import { createCanvasHostRegistry, type CanvasHostMount } from './canvasHostRegistry'
 import type {
   RasterListener,
   SurfaceCanvasId,
@@ -72,24 +72,12 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
   // nothing ever proves and the crossing hangs in 'lifting' forever.
   let deferred: { target: RenderTarget; close: () => void }[] = []
 
-  const key = id ?? ''
-  let retireQueued = false
-  const reclaim = () => {
-    if (key !== '' && !hosts.has(key)) hosts.set(key, host)
-  }
-  const retireIfIdle = () => {
-    if (key === '' || retireQueued) return
-    retireQueued = true
-    queueMicrotask(() => {
-      retireQueued = false
-      if (
-        hosts.get(key) !== host || mounts.has(host) || claims > 0 || deferred.length > 0 ||
-        sourceMap.size + presenterMap.size + sourceListeners.size + presenterListeners.size +
-        runtimeListeners.size + tickSet.size + beforeDraw.size + rasterListeners.size + objectSet.size > 0
-      ) return
-      hosts.delete(key)
-    })
-  }
+  const reclaim = () => registry.retain(host)
+  const retireIfIdle = () => registry.retireWhenIdle(host)
+  const idle = () =>
+    claims === 0 && deferred.length === 0 &&
+    sourceMap.size + presenterMap.size + sourceListeners.size + presenterListeners.size +
+    runtimeListeners.size + tickSet.size + beforeDraw.size + rasterListeners.size + objectSet.size === 0
 
   const host: SurfaceHost = {
     id,
@@ -107,8 +95,8 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
         retireIfIdle()
       }
     },
-    mounted: () => mounts.has(host),
-    available: () => mounts.has(host) && host.runtime !== null && !rendererLost && unavailableReason === null,
+    mounted: () => registry.isMounted(host),
+    available: () => registry.isMounted(host) && host.runtime !== null && !rendererLost && unavailableReason === null,
     unavailableReason: () => unavailableReason,
     setUnavailableReason(reason) {
       if (unavailableReason === reason) return
@@ -263,26 +251,21 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
       retireIfIdle()
     },
   }
-  retireHost.set(host, retireIfIdle)
+  hostIdle.set(host, idle)
   return host
 }
 
-// Document-scoped, not module-scoped-per-tree: two React roots on one page
-// share a document, and a page-side Surface must be able to find a Canvas
-// mounted by the other root. The key is the id; `undefined` collapses to
-// the empty string so the default host has an ordinary map entry.
-const hosts = new Map<string, SurfaceHost>()
-const retireHost = new WeakMap<SurfaceHost, () => void>()
-// Counted, not a set membership. Strict Mode mounts, unmounts and mounts
-// again with the second registration ahead of the first cleanup, so a
-// boolean membership would drop a host that is still on screen. Distinct
-// Canvas instances carry distinct host objects even when their public ids
-// collide, so an effect replay and an id collision remain different facts.
-const mounts = new Map<SurfaceHost, number>()
-// Reported once per id while the duplicate stands, not once per Canvas:
-// a third Canvas or a Strict Mode effect replay must not repeat the same
-// fault every commit.
-const faulted = new Set<string>()
+const hostIdle = new WeakMap<SurfaceHost, () => boolean>()
+
+const registry = /* @__PURE__ */ createCanvasHostRegistry<SurfaceHost>({
+  create: createHost,
+  idle: (host) => hostIdle.get(host)?.() ?? true,
+  mountChanged(host, mounted) {
+    // A canvas that leaves takes its renderer, so the runtime is not this host's anymore.
+    if (!mounted) host.setRuntime(null)
+    host.notifyLifecycle()
+  },
+})
 
 /**
  * Mint the private host owned by one Canvas instance.
@@ -297,130 +280,28 @@ export function createSurfaceHost(id?: SurfaceCanvasId): SurfaceHost {
   return createHost(id)
 }
 
-/**
- * The host for `id`, created on first ask.
- *
- * Registration is allowed to precede the Canvas — a page-side Surface can
- * commit before the Canvas below it does — so this never fails. What can
- * fail is RESOLUTION, and that is `resolveSurfaceHost`'s job.
- */
+/** The host for `id`, created on first ask. Registration may precede the Canvas. */
 export function surfaceHost(id?: SurfaceCanvasId): SurfaceHost {
-  const key = id ?? ''
-  let host = hosts.get(key)
-  if (!host) {
-    host = createHost(id)
-    hosts.set(key, host)
-  }
-  return host
+  return registry.pending(id)
 }
 
-/** What a Canvas gets back for mounting a host. */
-export interface SurfaceHostMount {
-  /**
-   * The host this Canvas owns. The first Canvas may adopt the pending host
-   * that page-side declarations reached before it mounted; every duplicate
-   * keeps its own candidate, so neither renderer can overwrite the other.
-   */
-  readonly host: SurfaceHost
-  release(): void
-}
+export type SurfaceHostMount = CanvasHostMount<SurfaceHost>
 
-/**
- * Mark a host as backed by a live Canvas.
- *
- * Two Canvases carrying the same `id` keep TWO private hosts. The id is
- * then ambiguous to page-side declarations and the collision is said out
- * loud; neither renderer, scheduler, or frame tail is borrowed by the
- * other.
- *
- * The fault waits a microtask before it believes the count. A remount runs
- * the new registration before the old cleanup (Strict Mode, Fast Refresh, a
- * changed key), which is momentarily indistinguishable from two Canvases and
- * is over by the end of the commit.
- */
+/** Mark a host as backed by a live Canvas (`createCanvasHostRegistry` states the law). */
 export function mountSurfaceHost(candidate: SurfaceHost): SurfaceHostMount {
-  const key = candidate.id ?? ''
-  const current = mountedSurfaceHosts().filter((host) => (host.id ?? '') === key)
-  const pending = hosts.get(key)
-  // A page tree may have registered against the pending host before the
-  // first Canvas committed. The first Canvas adopts it. Once one physical
-  // Canvas is live, every later Canvas keeps its distinct candidate.
-  const host = current.length === 0 && pending && !mounts.has(candidate) ? pending : candidate
-  if (!hosts.has(key)) hosts.set(key, host)
-
-  const live = (mounts.get(host) ?? 0) + 1
-  mounts.set(host, live)
-  host.notifyLifecycle()
-  const distinct = mountedSurfaceHosts().filter((entry) => (entry.id ?? '') === key)
-  if (distinct.length > 1 && !faulted.has(key)) {
-    queueMicrotask(() => {
-      const stillDistinct = mountedSurfaceHosts().filter((entry) => (entry.id ?? '') === key)
-      if (stillDistinct.length < 2 || faulted.has(key)) return
-      faulted.add(key)
-      console.error(
-        `[munari] two <SurfaceCanvas${host.id ? ` id="${host.id}"` : ''}> hosts are ` +
-          'mounted under the same id. Each Canvas keeps its own renderer, but page-side ' +
-          'Surfaces cannot choose between them. Give each Canvas its own id and name it ' +
-          'from `<Surface canvasId="…">`.',
-      )
-    })
-  }
-  let released = false
-  return {
-    host,
-    release() {
-      if (released) return
-      released = true
-      const remaining = (mounts.get(host) ?? 1) - 1
-      if (remaining > 0) {
-        mounts.set(host, remaining)
-        // Another Canvas still stands behind this host, so its renderer is
-        // not this unmount's to clear.
-        return
-      }
-      mounts.delete(host)
-      const remainingForId = mountedSurfaceHosts().filter((entry) => (entry.id ?? '') === key)
-      if (remainingForId.length < 2) faulted.delete(key)
-      host.setRuntime(null)
-      host.notifyLifecycle()
-      retireHost.get(host)?.()
-      if (!hosts.has(key) && remainingForId.length === 1 && remainingForId[0]) {
-        hosts.set(key, remainingForId[0])
-      }
-    },
-  }
+  return registry.mount(candidate)
 }
 
 export function mountedSurfaceHosts(): readonly SurfaceHost[] {
-  return Array.from(mounts.keys())
+  return registry.mounted()
 }
 
-/**
- * The host a page-side declaration should register with.
- *
- * `id` wins outright. Without one, exactly one mounted Canvas is
- * unambiguous and anything else is not: `null` here is the "several
- * canvases without an explicit association" fault, reported by the caller
- * with the surface's own name attached. Before any Canvas mounts the
- * default host is returned, because a page tree that commits first is
- * ordinary React, not a mistake.
- */
+/** The host a page-side declaration should register with; null is the ambiguity fault. */
 export function resolveSurfaceHost(id?: SurfaceCanvasId): SurfaceHost | null {
-  if (id !== undefined) {
-    const live = mountedSurfaceHosts().filter((host) => host.id === id)
-    if (live.length === 0) return surfaceHost(id)
-    if (live.length === 1) return live[0] ?? null
-    return null
-  }
-  const live = mountedSurfaceHosts()
-  if (live.length === 0) return surfaceHost()
-  if (live.length === 1) return live[0] ?? null
-  return null
+  return registry.resolve(id)
 }
 
 /** Test seam: forget every host. Never called by the library itself. */
 export function resetSurfaceHosts(): void {
-  hosts.clear()
-  mounts.clear()
-  faulted.clear()
+  registry.reset()
 }

@@ -27,7 +27,7 @@ import type { GpuEngine } from './gpuEngine'
 import type { GpuRenderer } from './webgpu'
 import type { CanvasScrollState } from './scrollWindow'
 import { DEFAULT_OVERSCAN_PX } from './overscan'
-import { GpuHostContext, getOrCreateGpuHost, hostInternals, type GpuRendererFallback, type GpuRendererStatus } from './host'
+import { GpuHostContext, createGpuHost, hostInternals, mountGpuHost, type GpuHost, type GpuRendererFallback, type GpuRendererStatus } from './host'
 
 // Same 10s guard window as Three SurfaceCanvas (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
@@ -67,7 +67,13 @@ export function SurfaceCanvas({
   onReady,
   onRendererLost,
 }: SurfaceCanvasProps) {
-  const host = useMemo(() => getOrCreateGpuHost(id), [id])
+  const candidate = useMemo(() => createGpuHost(id), [id])
+  const [mounted, setMounted] = useState<{ readonly candidate: GpuHost; readonly host: GpuHost } | null>(null)
+  // Until the mount below runs, this canvas has not yet adopted the pending
+  // host a Surface beside it may have registered with, so nothing starts a
+  // renderer on the candidate.
+  const hostMounted = mounted?.candidate === candidate
+  const host = hostMounted ? mounted.host : candidate
   host.lighting = lighting
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null)
@@ -87,6 +93,12 @@ export function SurfaceCanvas({
   const onLostRef = useRef(onRendererLost)
   onLostRef.current = onRendererLost
 
+  useIsoLayoutEffect(() => {
+    const mount = mountGpuHost(candidate)
+    setMounted({ candidate, host: mount.host })
+    return () => mount.release()
+  }, [candidate])
+
   useEffect(() => {
     host.invalidate()
     if (lighting === 'studio' || lighting === 'none' || !lighting.key || !isSurfaceLight(lighting.key)) return
@@ -95,14 +107,15 @@ export function SurfaceCanvas({
   }, [host, lighting])
 
   useIsoLayoutEffect(() => {
+    if (!hostMounted) return
     const internal = hostInternals.get(host)
     internal?.setRendererStatus(degraded ? failure : host.renderer ? 'ready' : 'preparing')
     return () => internal?.setRendererStatus('canvas-missing')
-  }, [host, degraded, failure])
+  }, [host, hostMounted, degraded, failure])
 
   useIsoLayoutEffect(() => {
     hostInternals.get(host)?.setOverscan(overscanRef.current)
-    if (!canvasEl || degraded) return
+    if (!canvasEl || degraded || !hostMounted) return
     const degrade = (code: GpuRendererFallback, reason: string) => {
       if (process.env.NODE_ENV !== 'production') console.warn(`[munari/gpu] ${reason}`)
       setFailure(code)
@@ -321,7 +334,7 @@ export function SurfaceCanvas({
       window.removeEventListener('scroll', onScroll, true)
       endRenderer()?.dispose()
     }
-  }, [canvasEl, degraded, host, mountEpoch, pointerMode, softwareRendering])
+  }, [canvasEl, degraded, host, hostMounted, mountEpoch, pointerMode, softwareRendering])
 
   useEffect(() => {
     hostInternals.get(host)?.setOverscan(overscan)

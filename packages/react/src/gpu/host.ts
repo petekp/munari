@@ -10,7 +10,13 @@
 // handles lazy raycasting and DOM pointer routing.
 
 import type { SurfaceDepth } from './surfacePipelineDepth'
-import { createContext } from 'react'
+import { createContext, use, useEffect, useMemo } from 'react'
+import {
+  ambiguousCanvasMessage,
+  conflictingCanvasMessage,
+  createCanvasHostRegistry,
+  type CanvasHostMount,
+} from '../primitives/surface/canvasHostRegistry'
 import type { Mat4 } from './math'
 import type { GpuEngine } from './gpuEngine'
 import type { ProximityTracker } from './proximity'
@@ -126,7 +132,6 @@ export interface HostInternal {
   deferDispose(fn: () => void): void
 }
 
-const hosts = new Map<string, GpuHost>()
 export const hostInternals = new WeakMap<GpuHost, HostInternal>()
 
 function createIdentityMat4(): Mat4 {
@@ -138,7 +143,7 @@ function createIdentityMat4(): Mat4 {
   return m
 }
 
-function createHost(id: string): GpuHost {
+function createHost(id = ''): GpuHost {
   const surfaces = new Map<string, RegisteredSurface>()
   const readyListeners = new Set<() => void>()
   const statusListeners = new Set<() => void>()
@@ -175,14 +180,17 @@ function createHost(id: string): GpuHost {
     renderCount: 0,
     elapsedMs: 0,
     registerSurface(surface) {
+      registry.retain(host)
       surfaces.set(surface.id, surface)
       host.invalidate()
       return () => {
         surfaces.delete(surface.id)
         host.invalidate()
+        registry.retireWhenIdle(host)
       }
     },
     claimWork() {
+      registry.retain(host)
       claims += 1
       host.invalidate()
       let released = false
@@ -191,6 +199,7 @@ function createHost(id: string): GpuHost {
         released = true
         claims = Math.max(0, claims - 1)
         host.invalidate()
+        registry.retireWhenIdle(host)
       }
     },
     workClaims: () => claims,
@@ -198,8 +207,12 @@ function createHost(id: string): GpuHost {
       onInvalidate?.()
     },
     onReady(listener) {
+      registry.retain(host)
       readyListeners.add(listener)
-      return () => readyListeners.delete(listener)
+      return () => {
+        readyListeners.delete(listener)
+        registry.retireWhenIdle(host)
+      }
     },
     getRenderCount: () => host.renderCount,
   }
@@ -228,8 +241,12 @@ function createHost(id: string): GpuHost {
       for (const listener of statusListeners) listener()
     },
     subscribeRendererStatus(listener) {
+      registry.retain(host)
       statusListeners.add(listener)
-      return () => statusListeners.delete(listener)
+      return () => {
+        statusListeners.delete(listener)
+        registry.retireWhenIdle(host)
+      }
     },
     setOverscan(next) {
       if (next === internal.overscan) return
@@ -237,6 +254,7 @@ function createHost(id: string): GpuHost {
       rebuildTracker()
     },
     observeProximity(el, cb) {
+      registry.retain(host)
       proximityWatchers.set(el, cb)
       if (tracker) {
         activeSubs.set(el, tracker.observe(el, cb))
@@ -248,6 +266,7 @@ function createHost(id: string): GpuHost {
         proximityWatchers.delete(el)
         activeSubs.get(el)?.()
         activeSubs.delete(el)
+        registry.retireWhenIdle(host)
       }
     },
     setScheduler(schedule, framePending) {
@@ -285,16 +304,36 @@ function createHost(id: string): GpuHost {
     },
   }
   hostInternals.set(host, internal)
+  hostIdle.set(host, () =>
+    claims === 0 && surfaces.size + internal.pageHolds.size + internal.reveals.size + readyListeners.size +
+    statusListeners.size + proximityWatchers.size === 0)
   return host
 }
 
+const hostIdle = new WeakMap<GpuHost, () => boolean>()
+
+const registry = /* @__PURE__ */ createCanvasHostRegistry<GpuHost>({
+  create: createHost,
+  idle: (host) => hostIdle.get(host)?.() ?? true,
+})
+
+/** Mint the private host owned by one `SurfaceCanvas` instance; `mountGpuHost` decides whether it adopts the pending one. */
+export function createGpuHost(id = ''): GpuHost {
+  return createHost(id)
+}
+
+/** The pending host for `id`, created on first ask: what a Surface declared before its canvas registers with. */
 export function getOrCreateGpuHost(id = ''): GpuHost {
-  let host = hosts.get(id)
-  if (!host) {
-    host = createHost(id)
-    hosts.set(id, host)
-  }
-  return host
+  return registry.pending(id)
+}
+
+export function mountGpuHost(candidate: GpuHost): CanvasHostMount<GpuHost> {
+  return registry.mount(candidate)
+}
+
+/** The host a Surface outside any canvas registers with; null is the ambiguity fault. */
+export function resolveGpuHost(id = ''): GpuHost | null {
+  return registry.resolve(id)
 }
 
 export interface GpuHostStats {
@@ -326,7 +365,7 @@ export interface GpuSettleResult {
 
 /** Frame and work counters for a mounted `@petepetrash/munari/gpu` host. */
 export function getGpuHostStats(canvasId = ''): GpuHostStats {
-  const host = hosts.get(canvasId)
+  const host = registry.named(canvasId)
   return {
     renderCount: host?.renderCount ?? 0,
     workClaims: host?.workClaims() ?? 0,
@@ -337,7 +376,7 @@ export function getGpuHostStats(canvasId = ''): GpuHostStats {
 
 /** Triggers a test device loss on a mounted `canvasId` host; returns false if none is active. */
 export function simulateGpuDeviceLoss(canvasId = ''): boolean {
-  const renderer = hosts.get(canvasId)?.renderer
+  const renderer = registry.named(canvasId)?.renderer
   if (!renderer) return false
   renderer.simulateDeviceLoss()
   return true
@@ -345,7 +384,7 @@ export function simulateGpuDeviceLoss(canvasId = ''): boolean {
 
 /** Schedules a render frame for an idle `demand` host (e.g. when external state wakes `onFrame`). */
 export function requestGpuFrame(canvasId = ''): void {
-  hosts.get(canvasId)?.invalidate()
+  registry.named(canvasId)?.invalidate()
 }
 
 function finiteNonNegative(value: number | undefined, fallback: number): number {
@@ -368,7 +407,7 @@ function buildSettleResult(steps: number, settled: boolean, host?: GpuHost): Gpu
 
 /** Advances a `frameloop="manual"` host synchronously by `dtMs` milliseconds. */
 export function stepGpuFrame(canvasId = '', dtMs = 1000 / 60): GpuStepResult {
-  const host = hosts.get(canvasId)
+  const host = registry.named(canvasId)
   const internal = host ? hostInternals.get(host) : undefined
   const stepped = Boolean(internal?.manualStepper?.(finiteNonNegative(dtMs, 0)))
   return {
@@ -384,7 +423,7 @@ export function settleGpuFrames(
   canvasId = '',
   options?: { readonly dtMs?: number; readonly maxSteps?: number },
 ): GpuSettleResult {
-  const host = hosts.get(canvasId)
+  const host = registry.named(canvasId)
   const stepper = host ? hostInternals.get(host)?.manualStepper : undefined
   if (!host || !stepper) return buildSettleResult(0, false, host)
   const dtMs = finiteNonNegative(options?.dtMs, 16)
@@ -400,3 +439,27 @@ export function settleGpuFrames(
 }
 
 export const GpuHostContext = createContext<GpuHost | null>(null)
+
+/**
+ * The host a Surface registers with: its enclosing canvas, or else the canvas
+ * its `canvasId` names (`resolveGpuHost`). Resolved once per id, so a
+ * duplicate canvas that appears later does not move a Surface off a healthy
+ * renderer. A Surface whose canvas cannot be resolved reports why and stays
+ * on the page through a host no canvas mounts.
+ */
+export function useSurfaceGpuHost(canvasId: string): GpuHost {
+  const contextHost = use(GpuHostContext)
+  const conflict = contextHost !== null && canvasId !== '' && canvasId !== contextHost.id
+  const pageHost = useMemo(() => (contextHost ? null : resolveGpuHost(canvasId)), [contextHost, canvasId])
+  const resolved = conflict ? null : (contextHost ?? pageHost)
+  const unresolved = resolved === null
+  const detached = useMemo(() => (unresolved ? createHost(canvasId) : null), [unresolved, canvasId])
+  useEffect(() => {
+    if (!unresolved) return
+    const message = conflict ? conflictingCanvasMessage(canvasId, contextHost?.id) : ambiguousCanvasMessage()
+    console.error('[munari]', new Error(message))
+  }, [unresolved, conflict, canvasId, contextHost])
+  if (resolved) return resolved
+  if (detached) return detached
+  throw new Error('useSurfaceGpuHost: an unresolved canvas has no detached host')
+}

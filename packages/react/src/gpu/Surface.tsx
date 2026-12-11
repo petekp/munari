@@ -4,7 +4,7 @@
 // component resolves props, mounts the page and scene slots, and turns prop
 // changes into runtime updates (decisions #27 and #29).
 
-import { use, useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useRevealMember } from './surfaceRevealContext'
 import { renderSurfacePortal } from './surfacePortal'
 import { usePageTargetAttachment } from '../primitives/pageTarget'
@@ -13,7 +13,7 @@ import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
 import { materialFailed, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
-import { GpuHostContext, getOrCreateGpuHost, hostInternals } from './host'
+import { hostInternals, useSurfaceGpuHost } from './host'
 import { captureAvailable, setParkedHittable } from '@munari/core'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
@@ -47,7 +47,7 @@ export function Surface<TUniforms = Record<string, never>>({
   bleed, renderOrder: renderOrderProp, shadow: shadowProp, finish, material: materialProp, uniforms, materialFactory, onFrame, textureRef, drawInScene = true,
   onPresentationChange, onStatusChange, children,
 }: SurfaceProps<TUniforms>) {
-  const host = use(GpuHostContext) ?? getOrCreateGpuHost(canvasId)
+  const host = useSurfaceGpuHost(canvasId)
   const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null)
   usePageSlotDeviceGrid(pageEl)
   const [boundaryEl, setBoundaryEl] = useState<HTMLDivElement | null>(null)
