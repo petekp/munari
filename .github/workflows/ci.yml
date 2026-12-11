@@ -174,46 +174,6 @@ jobs:
       - run: npm run gate:gpu-film
       - run: npm run gate:gpu-flight-handoff
       - run: npm run probe:hold-object-keys
-      - run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-      - name: probe:lift-cover detects FAULT=landed-first
-        run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-          FAULT: landed-first
-      - name: probe:lift-cover passes under the late-glass stress
-        run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-          FAULT: late-glass
-      - name: probe:lift-cover detects FAULT=short-landing-wait
-        run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-          FAULT: short-landing-wait
-      - name: probe:lift-cover passes under the failed-glass stress
-        run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-          FAULT: failed-glass
-      - name: probe:lift-cover detects FAULT=failed-glass-holds
-        run: npm run probe:lift-cover
-        env:
-          MODE: fixture
-          LOADS: '1'
-          DPRS: '1,2'
-          FAULT: failed-glass-holds
       # gate:gpu-scroll-sync and probe:finish-body record with BeginFrame control
       # on Linux, which only chrome-headless-shell offers. It installs the
       # runner's Chrome version.
@@ -226,3 +186,66 @@ jobs:
       - run: npm run gate:lab-interactions
       - run: npm run probe:finish-body
       - run: npm run gate:consumer
+
+  # probe:lift-cover's fixture and its stresses and faults (decisions.md #111). It runs
+  # beside gpu-gates under the same SwiftShader Vulkan, so its runs do not lengthen that job.
+  lift-cover:
+    needs: checks
+    runs-on: ubuntu-latest
+    env:
+      STRICT_CAPABILITY: '1'
+      MODE: fixture
+      LOADS: '1'
+      DPRS: '1,2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run probe:lift-cover
+      - name: probe:lift-cover detects FAULT=landed-first
+        run: npm run probe:lift-cover
+        env:
+          FAULT: landed-first
+      - name: probe:lift-cover passes under the late-glass stress
+        run: npm run probe:lift-cover
+        env:
+          FAULT: late-glass
+      - name: probe:lift-cover detects FAULT=short-landing-wait
+        run: npm run probe:lift-cover
+        env:
+          FAULT: short-landing-wait
+      - name: probe:lift-cover passes under the failed-glass stress
+        run: npm run probe:lift-cover
+        env:
+          FAULT: failed-glass
+      - name: probe:lift-cover detects FAULT=failed-glass-holds
+        run: npm run probe:lift-cover
+        env:
+          FAULT: failed-glass-holds
+      - name: probe:lift-cover passes under the offscreen-glass stress
+        run: npm run probe:lift-cover
+        env:
+          FAULT: offscreen-glass
+      - name: probe:lift-cover detects FAULT=offscreen-glass-unseen
+        run: npm run probe:lift-cover
+        env:
+          FAULT: offscreen-glass-unseen
+      - name: probe:lift-cover passes under the video-glass stress
+        run: npm run probe:lift-cover
+        env:
+          FAULT: video-glass
+      - name: probe:lift-cover detects FAULT=late-video-glass-unseen
+        run: npm run probe:lift-cover
+        env:
+          FAULT: late-video-glass-unseen
+      - name: probe:lift-cover passes under the slow-finish stress
+        run: npm run probe:lift-cover
+        env:
+          FAULT: slow-finish
+      - name: probe:lift-cover detects FAULT=slow-finish-unseen
+        run: npm run probe:lift-cover
+        env:
+          FAULT: slow-finish-unseen
