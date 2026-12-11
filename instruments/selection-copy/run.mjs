@@ -62,6 +62,7 @@ const CASES = [
     { name: `edge-${inset}`, spec: { html: lineAtBlockEdge(inset), indent: 0, left: 1, top: 1 } },
     { name: `layer-${inset}`, spec: { html: insetLayer(inset), indent: 0, left: 1, top: 1 } },
   ]),
+  { name: 'padding-clip', spec: { css: 'border: 6px solid rgba(15, 23, 42, 0.35); background-color: #dbeafe; background-clip: padding-box', indent: 0, left: 1, top: 1 } },
 ]
 const ONLY = process.env.SELECTION_COPY_ONLY ? new RegExp(process.env.SELECTION_COPY_ONLY) : null
 
@@ -113,7 +114,7 @@ async function runField(page, spec, dpr) {
   await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const clip = await page.evaluate((field) => {
     const sheet = new CSSStyleSheet()
-    sheet.replaceSync('.fx-field { outline: none; display: block; margin: 0 }')
+    sheet.replaceSync('.fx-field { outline: none; display: block; margin: 0 }' + (field.sheet ?? ''))
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
     const wrap = document.createElement('div')
     wrap.style.cssText = `position: absolute; left: ${20 + field.px}px; top: ${20 + field.py}px; padding: 0; z-index: 10`
@@ -215,6 +216,7 @@ try {
           if (style.font) note.style.font = style.font
           if (style.color) note.style.color = style.color
           if (style.background) note.style.backgroundColor = style.background
+          if (style.css) note.style.cssText += style.css
           if (style.selection) {
             const sheet = new CSSStyleSheet()
             sheet.replaceSync(`#note::selection { background-color: ${style.selection}; }`)

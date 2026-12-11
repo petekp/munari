@@ -58,6 +58,8 @@ function hasNativeAppearance(field: TextField, view: Window): boolean {
   const doc = field.ownerDocument
   const plain = doc.createElement(field.localName)
   if (field instanceof HTMLInputElement) plain.setAttribute('type', field.type)
+  // A page rule for the tag, such as `input { border: ... }`, matches this field too.
+  plain.style.cssText = 'all: revert'
   plain.style.colorScheme = style.colorScheme
   doc.documentElement.append(plain)
   const base = view.getComputedStyle(plain)

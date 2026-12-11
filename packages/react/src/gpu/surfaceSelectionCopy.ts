@@ -228,7 +228,8 @@ const LAYER_VALUES = {
 /** Puts `boxes` on top of the block's own background layers, each list cycled to its layer count. */
 export function prependLayers(block: HTMLElement, boxes: readonly Box[], view: Window): void {
   const style = view.getComputedStyle(block)
-  const images = style.backgroundImage === 'none' ? [] : splitList(style.backgroundImage)
+  // A block with no image keeps one `none` layer, so its colour still paints with its own clip and origin.
+  const images = splitList(style.backgroundImage)
   for (const [property, value] of Object.entries(LAYER_VALUES)) {
     const theirs = splitList(style.getPropertyValue(property))
     const kept = images.map((_, i) => theirs[i % theirs.length])

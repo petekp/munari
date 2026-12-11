@@ -16,6 +16,7 @@ const FIELDS = {
   'input-centred-three-quarter': { tag: 'input', style: 'font: 13px system-ui; color: #161b26; padding: 8px 10px; border: 1px solid rgba(22, 27, 38, 0.22); border-radius: 8px; background: #f8fafc; width: 300px; height: 39px; box-sizing: border-box', value: 'Check Gate B14', from: 0, to: 14 },
   'input-half-pixel-tall': { tag: 'input', style: 'font: 13px system-ui; color: #161b26; padding: 8px 10px; border: 1px solid rgba(22, 27, 38, 0.22); border-radius: 8px; background: #f8fafc; width: 300px; height: 37.5px; box-sizing: border-box', value: 'Check Gate B14', from: 0, to: 14 },
   'input-native': { tag: 'input', style: 'width: 260px', value: 'Morning take, room 2, second pass', from: 8, to: 20 },
+  'input-tag-rule': { tag: 'input', sheet: ` input { ${AUTHOR_FIELD} }`, style: 'width: 260px', value: 'Morning take, room 2, second pass', from: 8, to: 20 },
   'input-scrolled': { tag: 'input', style: `${AUTHOR_FIELD}; width: 140px`, value: 'The quick brown fox jumps over the lazy dog near the riverbank', from: 40, to: 52 },
   'input-password': { tag: 'input', type: 'password', style: `${AUTHOR_FIELD}; width: 260px`, value: 'correct horse battery', from: 3, to: 12 },
   'textarea-author': { tag: 'textarea', style: `${AUTHOR_FIELD}; width: 240px; height: 96px; resize: none`, value: NOTE_TEXT, from: 10, to: 75 },
