@@ -19,6 +19,11 @@
 // custom material (registry/materials/vignette), `material=finish` draws it
 // with a finish, and `gpuPad.setChrome` restyles the card as
 // a hover would (a larger shadow) or a focus would (another outline colour).
+// With `slide=1` the card casts a hard shadow 8 px to its right and holds a
+// red bar 8 px wide; `gpuPad.setChrome('slide')` moves the shadow to 120 px
+// and widens the bar to 120 px through the same 300 ms linear transition, so
+// in every unclipped picture the shadow reaches as far past the box as the
+// bar is wide.
 // `gpuPad.afterNextCardPaint` makes a change in the first frame after the
 // card's next paint, once the engine has ticked for that paint.
 // `engine=snapdom` captures through snapDOM.
@@ -33,7 +38,8 @@ import { vignetteManifest } from '../../registry/materials/vignette.material.gen
 const query = new URLSearchParams(location.search)
 if (query.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const INK_CLASSES = new Map([['0', 'gp-card'], ['outline', 'gp-card gp-clear-shadow gp-outline'], ['outline-only', 'gp-card gp-outline'], ['ring', 'gp-card gp-ring gp-outline-tight'], ['ring-outline', 'gp-card gp-clear-ring gp-outline-tight']])
-const cardClass = INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
+const slides = query.get('slide') === '1'
+const cardClass = slides ? 'gp-card gp-slide' : INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
 const shadow = query.get('fade') === '1' ? { fadeCssShadow: true } : true
 const CANVAS_ID = 'gpu-pad'
 
@@ -48,6 +54,10 @@ const css = `
   .gp-outline-tight { outline: 2px solid #2563eb; outline-offset: 0; }
   #card[data-chrome~="hover"] { box-shadow: 0 16px 32px rgba(0, 0, 0, 0.35); }
   #card[data-chrome~="focus"] { outline-color: #dc2626; }
+  .gp-slide { position: relative; box-shadow: 8px 0 0 0 #111; transition: box-shadow 300ms linear; }
+  .gp-bar { position: absolute; left: 16px; bottom: 16px; width: 8px; height: 8px; background: #dc2626; transition: width 300ms linear; }
+  #card[data-chrome~="slide"] { box-shadow: 120px 0 0 0 #111; }
+  #card[data-chrome~="slide"] .gp-bar { width: 120px; }
 `
 
 let setInScene: (inScene: boolean) => void = () => {}
@@ -66,7 +76,7 @@ interface Proof {
   shadowCapture: () => { paints: number; store: [number, number] } | null
   afterNextCardPaint: (change: () => void) => void
   setMaterial: (kind: MaterialKind) => void
-  setChrome: (chrome: 'hover' | 'focus' | 'hover focus' | null) => void
+  setChrome: (chrome: 'hover' | 'focus' | 'hover focus' | 'slide' | null) => void
 }
 const proof: Proof = {
   enteredAt: null,
@@ -128,6 +138,7 @@ function GpuPadFixture() {
           <div className={cardClass} id="card">
             <b>Card</b>
             <p>One letter a month, and nothing else.</p>
+            {slides && <i className="gp-bar" />}
           </div>
         </Surface>
       </div>

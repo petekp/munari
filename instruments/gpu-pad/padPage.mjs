@@ -1,6 +1,7 @@
 // GPU pad page — the fixture card's region and border box, and the lab server
 // and headless browser that show it, shared by probe:gpu-pad and
-// probe:gpu-pad-transitions.
+// probe:gpu-pad-transitions. PAD_PAGE shows the `/gpu` card (`fixture.tsx`)
+// and ROOT_PAD_PAGE the root binding's (`rootFixture.tsx`), at the same BOX.
 //
 // Ownership: `fixture.tsx` lays out the card; each run owns its cases.
 
@@ -17,8 +18,10 @@ const labRoot = path.resolve(here, '../../apps/lab')
 export const REGION = { x: 0, y: 0, width: 540, height: 440 }
 export const BOX = { left: 120, top: 120, right: 420, bottom: 320 }
 export const PAD_PAGE = '/__gpu-pad.html'
+export const ROOT_PAD_PAGE = '/__gpu-pad-root.html'
 
-const fixtureHtml = `<!doctype html><link rel="icon" href="data:,"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'fixture.tsx')}"></script>`
+const fixtureHtml = (file) => `<!doctype html><link rel="icon" href="data:,"><div id="root"></div><script type="module" src="/@fs/${path.join(here, file)}"></script>`
+const PAGES = [[PAD_PAGE, 'fixture.tsx'], [ROOT_PAD_PAGE, 'rootFixture.tsx']]
 
 const padBrowserArgs = (dpr) => [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${dpr}`, '--window-size=800,700']
 
@@ -29,10 +32,10 @@ export async function openPadPage(name, dpr, launch = launchHeadless) {
   const fixturePlugin = {
     name,
     configureServer(srv) {
-      srv.middlewares.use(PAD_PAGE, async (req, res, next) => {
+      for (const [page, file] of PAGES) srv.middlewares.use(page, async (req, res, next) => {
         try {
           res.setHeader('Content-Type', 'text/html')
-          res.end(await srv.transformIndexHtml(req.originalUrl, fixtureHtml))
+          res.end(await srv.transformIndexHtml(req.originalUrl, fixtureHtml(file)))
         } catch (err) {
           next(err)
         }

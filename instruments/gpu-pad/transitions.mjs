@@ -1,7 +1,8 @@
 // GPU pad transitions probe — every page frame of a padded
 // `@petepetrash/munari/gpu` card across two changes: a switch from the default
 // material to a custom one, and a chrome change while a card that sets
-// `fadeCssShadow` is lifted.
+// `fadeCssShadow` is lifted. Its slide cases also run on the root binding's
+// card.
 //
 // The laws under test: a custom material draws the box and a second draw lays
 // the pad under it, so a switch to one keeps the old material until that draw
@@ -46,6 +47,18 @@
 //   A hold that ended with the twins restyled to the later chrome drew the
 //   full CSS shadow for one or two frames (35,221 px off the first picture,
 //   both engines, m2, 2026-12-11).
+// - "slide" moves a card's hard shadow from 8 to 120 px right of its box and
+//   widens a red bar inside the card from 8 to 120 px, through one 300 ms
+//   linear transition at rest, so the pad grows on every capture during it.
+//   Both are read from the same image, so in every frame the shadow must
+//   reach as far past the box as the bar is wide, to within SLIDE_PX, or on
+//   snapDOM to within one frame of the slide (SLIDE_FRAME_PX). A shadow that
+//   falls shorter is clipped at a pad too small for the paint. Both must
+//   start at 8 px and end at 120 px.
+// - "slide-root" runs "slide" on the root binding's card (`rootFixture.tsx`).
+//   A part republished for its new chrome took the motion hold again, which
+//   paused the transition 33 ms in, and the card stayed at 20 px (m2,
+//   2026-12-11; decisions.md #66).
 // A pixel differs past TOLERANCE levels, and a frame matches a picture when
 // at most MATCH_PX pixels differ. Times are page-clock ms from the change.
 //
@@ -63,7 +76,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { CLOCK_CLEAR_Y, recordPageFrames, recordWithRetries, requireClearOfClock } from '../recordPageFrames.mjs'
-import { BOX, openPadPage, PAD_PAGE, REGION } from './padPage.mjs'
+import { BOX, openPadPage, PAD_PAGE, REGION, ROOT_PAD_PAGE } from './padPage.mjs'
 
 const strict = process.env.STRICT_CAPABILITY === '1'
 const only = new RegExp(process.env.GPT_ONLY ?? '.')
@@ -83,6 +96,15 @@ const FRAMES_AFTER = 4
 // The clock strip sits in REGION's top rows, so the judged region starts below it.
 const JUDGED_Y = Math.max(REGION.y, CLOCK_CLEAR_Y)
 const JUDGED = { ...REGION, y: JUDGED_Y, height: REGION.height - (JUDGED_Y - REGION.y) }
+const SLIDE_FROM = 8
+const SLIDE_TO = 120
+const SLIDE_PX = 1
+// snapDOM reads the root's box-shadow one display frame before the bar's
+// width (m2, 2026-12-11: 5.9 to 6.6 px short at 373 px/s, at fractional
+// positions a whole-px pad cannot cut), so on snapDOM the shadow may trail
+// the bar by one 60 Hz frame of the 300 ms slide (decisions.md #97).
+const SLIDE_MS = 300
+const SLIDE_FRAME_PX = ((SLIDE_TO - SLIDE_FROM) * (1000 / 60)) / SLIDE_MS
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -130,6 +152,41 @@ function createPictureScorer(_reference, { region, box, band, from, to, toleranc
   }
 }
 
+// Runs in the page: serialized, so it reads no module scope. Reads, in every
+// image, how far the slide card's shadow reaches right of its box and how wide
+// its bar is, in CSS px, each summed from the coverage of one row so a partly
+// covered pixel counts in part.
+function createSlideScorer(_reference, { box, changeFrame, changeTime }) {
+  const entries = []
+  const clock = () => window.__screencastClock
+  // The page is #f4f4f4 (green 244) and the shadow #111 (17); the card is
+  // white (255) and the bar #dc2626 (38).
+  const reach = (ctx, x, y, width, from, to) => {
+    const { data } = ctx.getImageData(x, y, width, 1)
+    let sum = 0
+    for (let i = 0; i < width; i++) sum += Math.min(1, Math.max(0, (from - data[i * 4 + 1]) / (from - to)))
+    return Math.round(sum * 10) / 10
+  }
+  return {
+    inspect(image, frame) {
+      if (image.width !== innerWidth || image.height !== innerHeight) throw new Error(`A recorded image is ${image.width} x ${image.height} px on a ${innerWidth} x ${innerHeight} page`)
+      const time = frame.pageFrame === null ? null : clock().timeOf(frame.pageFrame)
+      const shadow = reach(image.ctx, box.right, Math.round((box.top + box.bottom) / 2), 160, 244, 17)
+      const bar = reach(image.ctx, box.left + 8, box.bottom - 20, 152, 255, 38)
+      entries.push({ index: frame.index, pageFrame: frame.pageFrame, time, shadow, bar })
+      return null
+    },
+    summarize() {
+      const prior = entries.findLast((entry) => entry.pageFrame !== null && entry.pageFrame <= changeFrame)
+      if (prior === undefined) return null
+      const rows = entries
+        .filter((entry) => entry.pageFrame !== null && entry.pageFrame > changeFrame)
+        .map((entry) => ({ index: entry.index, pageFrame: entry.pageFrame, at: Math.round(entry.time - changeTime), shadow: entry.shadow, bar: entry.bar }))
+      return { priorIndex: prior.index, prior: { shadow: prior.shadow, bar: prior.bar }, rows }
+    },
+  }
+}
+
 const CASES = {
   material: { query: 'ink=1', lift: 0, band: false },
   'hover-rest': { query: 'ink=1', lift: 0, band: false },
@@ -138,6 +195,8 @@ const CASES = {
   'hover-first-rest': { query: 'ink=outline-only', lift: 0, band: false },
   'hover-first': { query: 'ink=outline-only&fade=1', lift: LIFT, band: true, bandChanges: false },
   'hover-focus': { query: 'ink=outline-only&fade=1', lift: LIFT, band: false },
+  slide: { query: 'slide=1', lift: 0, band: false, slide: true },
+  'slide-root': { query: '', lift: 0, band: false, slide: true, root: true },
 }
 
 async function runCase(name, engine) {
@@ -148,7 +207,7 @@ async function runCase(name, engine) {
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`))
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`) })
   try {
-    await page.goto(`${origin}${PAD_PAGE}?${spec.query}&engine=${engine}`, { waitUntil: 'load' })
+    await page.goto(`${origin}${spec.root ? ROOT_PAD_PAGE : PAD_PAGE}?${spec.query}&engine=${engine}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.gpuPad?.renderer !== null, { timeout: 30_000 })
     if (strict && engine === 'native') assert.ok(await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype), 'STRICT_CAPABILITY=1 requires drawElementImage')
     await sleep(SETTLE_MS)
@@ -167,23 +226,29 @@ async function runCase(name, engine) {
           const frame = clock.current()
           const time = Number(document.timeline.currentTime)
           if (name === 'material') window.gpuPad.setMaterial('custom')
-          else window.gpuPad.setChrome(name === 'focus' ? 'focus' : 'hover')
+          else window.gpuPad.setChrome(name === 'focus' ? 'focus' : name.startsWith('slide') ? 'slide' : 'hover')
           if (name === 'hover-focus') window.gpuPad.afterNextCardPaint(() => window.gpuPad.setChrome('hover focus'))
           return { frame, time }
         }, name)
         await sleep(RECORD_MS - CHANGE_AT_MS)
         return change
       },
-      scorerFor: (change) => ({
-        context: { region: JUDGED, box: BOX, band: spec.band, from: SHADOW_FROM, to: SHADOW_TO, tolerance: TOLERANCE, changeFrame: change.frame, changeTime: change.time },
-        createScorer: createPictureScorer,
-      }),
+      scorerFor: (change) => spec.slide
+        ? { context: { box: BOX, changeFrame: change.frame, changeTime: change.time }, createScorer: createSlideScorer }
+        : {
+            context: { region: JUDGED, box: BOX, band: spec.band, from: SHADOW_FROM, to: SHADOW_TO, tolerance: TOLERANCE, changeFrame: change.frame, changeTime: change.time },
+            createScorer: createPictureScorer,
+          },
     })
     const { summary } = recording
     assert.ok(summary !== null, `${name}/${engine}: no image showed a page frame before the change`)
     const judged = new Set(recording.rows.map((row) => row.index))
     const rows = summary.rows.filter((row) => judged.has(row.index))
     assert.ok(rows.length, `${name}/${engine}: no recorded page frame after the change`)
+    if (spec.slide) {
+      assert.deepEqual(errors, [], `${name}/${engine}: ${errors.join('; ')}`)
+      return { slide: { prior: summary.prior, rows }, span: [recording.startFrame, recording.endFrame] }
+    }
     if (dumpDir) {
       const dir = path.join(dumpDir, `${name}-${engine}`)
       mkdirSync(dir, { recursive: true })
@@ -212,9 +277,22 @@ try {
     const id = `${name}/${engine}`
     if (!only.test(id)) continue
     ran++
-    const { value: { settledApart, rows, span }, refusals } = await recordWithRetries(id, () => runCase(name, engine))
+    const { value: result, refusals } = await recordWithRetries(id, () => runCase(name, engine))
     const spec = CASES[name]
     const before = failures.length
+    const { span } = result
+    if (result.slide) {
+      const { prior, rows } = result.slide
+      const trail = engine === 'snapdom' ? SLIDE_FRAME_PX + SLIDE_PX : SLIDE_PX
+      const short = rows.filter((row) => row.bar - row.shadow > trail)
+      const apart = (row, reach) => Math.abs(row.shadow - reach) > SLIDE_PX || Math.abs(row.bar - reach) > SLIDE_PX
+      if (apart(prior, SLIDE_FROM)) failures.push(`${id}: before the change the shadow reaches ${prior.shadow} px and the bar is ${prior.bar} px, not ${SLIDE_FROM}`)
+      if (apart(rows.at(-1), SLIDE_TO)) failures.push(`${id}: after the change the shadow reaches ${rows.at(-1).shadow} px and the bar is ${rows.at(-1).bar} px, not ${SLIDE_TO}`)
+      if (short.length) failures.push(`${id}: in ${short.length} of ${rows.length} frames the shadow falls short of the bar, from ${short[0].at} to ${short.at(-1).at} ms`)
+      console.log(`${failures.length > before ? 'FAIL' : 'ok  '} ${id}: page frames ${span[0]} to ${span[1]}, ${refusals} refused recordings; ${rows.length} frames (shadow/bar px): ${rows.map((row) => `${row.at}ms ${row.shadow}/${row.bar}`).join(', ')}`)
+      continue
+    }
+    const { settledApart, rows } = result
     const between = rows.filter((row) => row.fromBefore > MATCH_PX && row.fromAfter > MATCH_PX)
     if (!spec.band && settledApart === 0) failures.push(`${id}: the change drew nothing, so the case tests nothing`)
     if (spec.band && !spec.bandChanges && settledApart > MATCH_PX) failures.push(`${id}: the settled bands differ in ${settledApart} px, so the CSS shadow shows after the change`)

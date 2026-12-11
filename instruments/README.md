@@ -173,7 +173,8 @@ changes its chrome while lifted with `fadeCssShadow`, on both engines. Every
 page frame from before the change to the end must be recorded (a skipped one
 refuses the recording, which is made again up to three times, then the probe
 fails), and every frame after the change must match the picture before or
-after it. `GPT_FAULT=drop-frame` drops one page frame to check that. Its method and
+after it. `GPT_FAULT=drop-frame` drops one page frame to check that. Its slide
+cases check that a moving shadow never clips, on both bindings. Its method and
 limits open `gpu-pad/transitions.mjs`. Local only.
 
 ## gpu-external-video
