@@ -13,11 +13,7 @@ export const RAW_SCREENCAST_ALLOWED: ReadonlyMap<string, string> = new Map([
   ["instruments/genie-drain/film-window.mjs", "samples everyNthFrame with its own capture options"],
   ["instruments/light-opening/run.mjs", "records a loading page, where the clock strip cannot be trusted yet"],
   ["instruments/genie-drain/no-duplicate-drag.mjs", "caps maxWidth and maxHeight"],
-  ["instruments/postcard-paper/run.mjs", NOT_YET_MOVED],
   ["instruments/genie-drain/shadow-travels.mjs", NOT_YET_MOVED],
-  ["instruments/api-all-demos/postcard-continuity.mjs", NOT_YET_MOVED],
-  ["instruments/api-contracts/preparation.mjs", NOT_YET_MOVED],
-  ["instruments/api-all-demos/postcard-scroll.mjs", NOT_YET_MOVED],
 ]);
 
 // npm run lint runs oxlint from the repo root. Both paths are resolved, because

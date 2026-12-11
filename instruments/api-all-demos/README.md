@@ -23,8 +23,8 @@ The four checks are separate so their observers do not interfere:
   exceeds two observed frame periods plus 2 ms within one second of a handoff.
   Elapsed callback gaps are also reported. They include where the observer ran
   within a frame and are not treated as compositor-frame timestamps.
-- **Companion pixels:** hold the light still and record every available
-  composited PNG through six cycles. Programmatic button clicks preserve that
+- **Companion pixels:** hold the light still and record an image of every
+  page frame through six cycles. Programmatic button clicks preserve that
   light position. Compare strips outside the card at each observed handoff;
   fail above 0.5 mean absolute error on an 8-bit channel or a 0.5 single-frame
   spike. A positive-motion check prevents empty/background-only samples from
@@ -47,14 +47,18 @@ The four checks are separate so their observers do not interfere:
 and CPU profile for diagnosis. Profiling changes timing; use an unprofiled run
 for the performance claim. `POSTCARD_CYCLES` changes the standalone cycle count.
 
-`pixels.mjs` decodes PNGs after recording, using the browser's decoder. Pixel comparisons concern the named
-strips and states, not every pixel in every animation. A screencast can omit
-frames, so its timestamps do not prove a display refresh rate.
+The recorded checks use the verified recorder
+(`instruments/recordPageFrames.mjs`). Each image is placed by the page frame
+its clock strip shows, and a recording that skips a page frame is refused and
+made again, up to three times. `POSTCARD_CONTINUITY_FAULT=drop-frame` and
+`POSTCARD_SCROLL_FAULT=drop-frame` remove one page frame's images, which must
+fail the check. Pixel comparisons concern the named strips and states, not
+every pixel in every animation, and they never measure the clock strip.
 
 Some local aggregate runs have written their measurements and then failed during
-screencast acknowledgement or Chrome teardown. A nonzero exit remains a failed
-run. Inspect the individual result files to distinguish an observer shutdown
-failure from a failed motion or pixel assertion, then rerun the affected command.
+Chrome teardown. A nonzero exit remains a failed run. Inspect the individual
+result files to distinguish a teardown failure from a failed motion or pixel
+assertion, then rerun the affected command.
 
 The 0.5 channel limit allows rounding below one channel level and rejects the
 measured duplicate or missing shadow. The 1.5 px scroll limit covers

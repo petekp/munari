@@ -19,10 +19,13 @@ the corresponding straight-edged outline. The probe keeps the display canvas's
 buffer only in its served copy so it can inspect rendered alpha. Its timing is
 diagnostic; `probe:postcard` retains the unrecorded frame-gap contract.
 
-`PAPER_RECORD=1` saves a short Chrome sequence and encodes `postcard.mp4` with
-ffmpeg. `PAPER_OUTPUT` selects the output directory, `CHROME_PATH` selects Chrome,
-and `HEADED=1` uses visible Chrome at native display density. Recordings and
-screenshots stay outside the repository.
+`PAPER_RECORD=1` records the sequence in headless Chrome on the verified
+recorder (`instruments/recordPageFrames.mjs`) and encodes `postcard.mp4` with
+ffmpeg, one image per page frame, each held for its page-clock duration. A
+recording that skips a page frame is refused and made again, up to three times;
+`POSTCARD_PAPER_FAULT=drop-frame` removes one page frame's images, which must
+fail the probe. `PAPER_OUTPUT` selects the output directory and `CHROME_PATH`
+selects Chrome. Recordings and screenshots stay outside the repository.
 
 `npm run probe:postcard-paper-shadows` checks the actual lighting renderer with
 a known curl. The curved geometry must change the cast shadow and shade visible
