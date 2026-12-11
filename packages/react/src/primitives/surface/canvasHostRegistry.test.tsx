@@ -111,4 +111,18 @@ describe.each([['root', root], ['gpu', gpu]] as const)('%s binding canvas hosts'
     await Promise.resolve()
     expect(binding.pending('transient')).not.toBe(canvas.host)
   })
+
+  it('frees a named host when the last registration leaves after its canvas unmounted', async () => {
+    vi.stubGlobal('navigator', {})
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const release = binding.registerPending('outlived')
+    const canvas = binding.mountOne('outlived')
+    canvas.unmount()
+    await Promise.resolve()
+    expect(binding.pending('outlived')).toBe(canvas.host)
+    release()
+    await Promise.resolve()
+    expect(binding.pending('outlived')).not.toBe(canvas.host)
+  })
 })
