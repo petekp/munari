@@ -1,6 +1,6 @@
 // Ready Surface slots — updates after the lazy renderer has attached.
 
-import { captureWaitOver, chromeEquals, crossingDraws, crossingRequest, EMPTY_CHROME, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type SurfaceChrome } from '@munari/core'
+import { captureWaitOver, crossingDraws, crossingRequest, EMPTY_CHROME, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type DomTextureSource, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuHost, HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
@@ -10,7 +10,7 @@ import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResource
 import { reshapePlane } from './surfacePlane'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { materialFailed } from './surfaceStatus'
-import type { GpuMaterialFactory, GpuRenderer } from './webgpu'
+import type { GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
 
 interface SlotEnvironment<TUniforms> {
   readonly engine: GpuEngine
@@ -77,22 +77,38 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
  * texture (`textureRef`) reads uv 0..1 as the whole store, so a Surface that
  * lends one keeps its store to the box.
  */
-export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceChrome): void {
+export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceChrome): boolean {
   const { source, props, gpu } = surface
-  if (!source) return
+  if (!source) return false
   const material = gpu.materialSlot?.material
   const unlit = material !== undefined && usesUnlitSurfaceShader(material)
   const drawsUnder = !unlit && material?.vertexStage !== undefined && material.vertexStage() !== null
   const inScene = props.drawInScene && !props.lendsTexture && (unlit || drawsUnder)
-  const measured = inScene ? chrome ?? measureSurfaceChrome(props.liveRoot ?? source.element) : EMPTY_CHROME
+  const measured = inScene ? chrome ?? heldChrome(surface, source) : EMPTY_CHROME
   const outset = cutsCorners(measured) ? 0 : measured.outset
   const padDraw = syncPadDraw(surface, drawsUnder && outset > 0)
   const drawn = unlit || (material !== undefined && padDraw?.drawsUnder(material) !== false)
   const pad = drawn ? outset : 0
   warnOutlineUndrawn(surface, pad)
-  source.setPad(pad)
+  repad(surface, source, pad, measured)
   updateSurfaceGeometry(surface)
-  syncShadowApart(surface, measured, pad)
+  return syncShadowApart(surface, measured, pad)
+}
+
+/**
+ * The chrome the pad follows when no paint names one: during a pad hold the
+ * chrome the hold awaits, since the paint after it measures the chrome again.
+ */
+function heldChrome<T>(surface: SurfaceRuntime<T>, source: DomTextureSource): SurfaceChrome {
+  return surface.gpu.padCapture?.chrome ?? measureSurfaceChrome(surface.props.liveRoot ?? source.element)
+}
+
+/** Moves the store's pad; a Surface drawn in the scene then waits for the source's next read (decisions.md #97). */
+function repad<T>(surface: SurfaceRuntime<T>, source: DomTextureSource, pad: number, chrome: SurfaceChrome): void {
+  const read = source.nextRead()
+  if (!source.setPad(pad) || !surface.props.drawInScene) return
+  surface.gpu.padCapture = { read, chrome }
+  if (source.painted()) source.repaint({ immediate: true })
 }
 
 function warnOutlineUndrawn<T>(surface: SurfaceRuntime<T>, pad: number): void {
@@ -106,22 +122,25 @@ function cutsCorners(chrome: SurfaceChrome): boolean {
   return !chrome.cornersCarried && chrome.radii.some((r) => r > 0)
 }
 
-/** A module only some Surfaces need, loaded on first use; null until it has loaded, then `onLoad` runs. */
-function lazyModule<M>(load: () => Promise<M>, what: string): (onLoad: () => void) => M | null {
+/** A module only some Surfaces need, loaded on first use; null until it has loaded, then `onLoad` runs. `failed` says whether the last load failed. */
+function lazyModule<M>(load: () => Promise<M>, what: string): ((onLoad: () => void) => M | null) & { failed: () => boolean } {
   let loaded: M | null = null
   let pending: Promise<void> | null = null
-  return (onLoad) => {
+  let failed = false
+  const get = (onLoad: () => void) => {
     if (loaded) return loaded
     pending ??= load().then(
       (mod) => { loaded = mod },
       (error) => {
         pending = null
+        failed = true
         if (process.env.NODE_ENV !== 'production') console.error(`[munari/gpu] failed to load the ${what} module.`, error)
       },
     )
     void pending.then(() => { if (loaded) onLoad() })
     return null
   }
+  return Object.assign(get, { failed: () => failed })
 }
 
 const loadShadowApart = lazyModule(() => import('./surfaceShadowApart'), 'shadow capture')
@@ -132,8 +151,11 @@ function syncPadDraw<T>(surface: SurfaceRuntime<T>, needed: boolean) {
   const { gpu, source, inputs: { host } } = surface
   const renderer = host.renderer
   if (!needed || !renderer) {
-    gpu.padDraw?.dispose()
-    gpu.padDraw = null
+    // The paint the scene keeps through a pad change may need this draw.
+    if (!gpu.padCapture) {
+      gpu.padDraw?.dispose()
+      gpu.padDraw = null
+    }
     return null
   }
   const resync = () => { if (surface.source === source) syncSurfacePad(surface) }
@@ -145,51 +167,72 @@ function syncPadDraw<T>(surface: SurfaceRuntime<T>, needed: boolean) {
 /**
  * Captures the root's CSS shadow apart from its outline while the plane draws
  * the pad and `shadow` sets `fadeCssShadow`, so the shadow in the store can
- * fade as the card rises (decisions.md #103).
+ * fade as the card rises (decisions.md #103). Returns whether the chrome needs
+ * the twins, true while their module loads.
  */
-function syncShadowApart<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrome, pad: number): void {
+function syncShadowApart<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrome, pad: number): boolean {
   const { gpu, props, source, inputs: { host } } = surface
   const renderer = host.renderer
   const shadowOptions = props.shadow === true || props.shadow === false ? undefined : props.shadow
   const fades = shadowOptions?.fadeCssShadow === true
   if (!fades || pad === 0 || chrome.shadow.length === 0 || !renderer) {
-    gpu.shadowApart?.dispose()
-    gpu.shadowApart = null
-    return
+    // The paint the scene keeps through a pad change may need these twins.
+    if (!gpu.padCapture) {
+      gpu.shadowApart?.dispose()
+      gpu.shadowApart = null
+    }
+    return false
   }
   const mod = loadShadowApart(() => { if (surface.source === source) syncSurfacePad(surface) })
-  if (!mod) return
+  if (!mod) return true
   gpu.shadowApart ??= mod.createShadowApart(renderer, () => host.invalidate(), () => surface.props.dockEl)
   gpu.shadowApart.sync(chrome, pad)
+  return true
 }
 
 /**
- * Whether a new paint waits for the twins: while a lifted card fades its CSS
- * shadow, a paint of other chrome shows only with twins painted for it
- * (decisions.md #103). Restyles the twins to that chrome.
+ * Repads the store for a new paint's chrome, and returns whether that paint
+ * waits: for a paint captured at the new pad (decisions.md #97), or, while a
+ * lifted card fades its CSS shadow, for twins painted for that chrome, also
+ * when it brings the card's first CSS shadow and the twins have yet to load
+ * (decisions.md #103).
  */
-export function holdsPaintForTwins<T>(surface: SurfaceRuntime<T>): boolean {
+export function holdsPaintForChrome<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrome): boolean {
+  const needsTwins = syncSurfacePad(surface, chrome)
+  return surface.gpu.padCapture !== null || (needsTwins && twinsUnready(surface, chrome))
+}
+
+/**
+ * Whether a lifted card fading its CSS shadow still waits for twins painted
+ * for `chrome` (decisions.md #103). Twins that cannot load, build or capture
+ * end the wait, and the plane draws the store, CSS shadow included.
+ */
+export function twinsUnready<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrome): boolean {
   const { gpu, source, props } = surface
+  if (!gpu.cssShadowFading || !source || chrome.shadow.length === 0) return false
   const apart = gpu.shadowApart
-  if (!apart?.fading || !source?.painted() || source.paintCount() === gpu.upload.lastPaint) return false
-  const chrome = measureSurfaceChrome(props.liveRoot ?? source.element)
-  if (chromeEquals(chrome, gpu.upload.chrome)) return false
-  syncSurfacePad(surface, chrome)
-  return gpu.shadowApart?.paintedFor(chrome, props.size, source.scale()) === false
+  if (!apart) return !loadShadowApart.failed()
+  return !apart.failed() && !apart.readyFor(chrome, props.size, source.scale())
 }
 
 /**
  * The plane a Surface draws: its box, with an apron as wide as its `bleed`
- * or its capture's pad, whichever is wider. `deform` places the apron's
+ * or the pad of the paint its texture holds, whichever is wider, so the
+ * plane changes with the paint it draws. `deform` places the apron's
  * points with the rest, so a bent plane bends its pad (decisions.md #97).
  */
 function surfacePlane<T>(surface: SurfaceRuntime<T>): PlaneGeometryParameters {
   const { size, segments, bleed } = surface.props
-  const { source } = surface
-  const [boxX, boxY] = source?.boxStore() ?? [1, 1]
-  const padX = source ? (size[0] * (source.canvas.width / boxX - 1)) / 2 : 0
-  const padY = source ? (size[1] * (source.canvas.height / boxY - 1)) / 2 : 0
+  const [padX, padY] = uploadedPad(surface.gpu.tex, size)
   return [size[0], size[1], segments[0], segments[1], Math.max(bleed[0], padX), Math.max(bleed[1], padY)]
+}
+
+/** The CSS px of pad around the box in the paint `tex` holds; none before its first upload. */
+function uploadedPad(tex: GpuSurfaceTexture | null, size: readonly [number, number]): readonly [number, number] {
+  if (!tex?.uploaded()) return [0, 0]
+  const [shareX, shareY] = tex.share(size)
+  const [originX, originY] = tex.origin()
+  return [(size[0] * originX) / shareX, (size[1] * originY) / shareY]
 }
 
 export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>): void {
@@ -281,6 +324,7 @@ export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms
   state.materialSlot = null
   state.uploadedMaterial = null
   state.bodyCapture = null
+  state.padCapture = null
   state.geo = null
   state.geometryParameters = null
   state.tex = null
@@ -321,9 +365,9 @@ export function needsSurfaceWorkClaim<TUniforms>(
 ): boolean {
   if (!crossingDraws(crossing.phase).gl) return false
   if (crossing.phase === 'lifting') return liftNeedsWork(crossing, state, drawsInScene, finishUnavailable)
-  const { materialSlot, shadow, upload, bodyCapture } = state
+  const { materialSlot, shadow, upload, bodyCapture, padCapture } = state
   if (crossing.phase === 'landing' || crossing.ramp < 1) return true
   const material = materialSlot?.material
   const compiling = material && (!material.isReady() || material.isPending?.())
-  return Boolean(bodyCapture?.nativeFrame || upload.extraUploads > 0 || compiling || (hasShadow && !shadow?.isReady()))
+  return Boolean(bodyCapture?.nativeFrame || padCapture?.nativeFrame || upload.extraUploads > 0 || compiling || (hasShadow && !shadow?.isReady()))
 }

@@ -23,7 +23,7 @@ describe.each(HARNESSES)('the capture pad — %s', (_name, make) => {
     document.body.replaceChildren()
   })
 
-  it('grows the store by whole texels and leaves the box where the unpadded host stood', async () => {
+  it('grows the store by whole texels, one clear past the ink, and leaves the box where the unpadded host stood', async () => {
     const source = createDomTextureSource('<div></div>', 400, 200, { scale: 1.5 })
     await harness.deliver(source)
     const style = source.host.style
@@ -32,9 +32,9 @@ describe.each(HARNESSES)('the capture pad — %s', (_name, make) => {
 
     source.setPad(3)
     await harness.deliver(source)
-    const pad = 5 / 1.5
-    expect([source.canvas.width, source.canvas.height]).toEqual([610, 310])
-    expect(source.currentPaint()).toMatchObject({ paintedSize: [400, 200], storeSize: [610, 310], boxStore: [600, 300] })
+    const pad = 6 / 1.5
+    expect([source.canvas.width, source.canvas.height]).toEqual([612, 312])
+    expect(source.currentPaint()).toMatchObject({ paintedSize: [400, 200], storeSize: [612, 312], boxStore: [600, 300] })
     expect(Number.parseFloat(style.width)).toBeCloseTo(400 + 2 * pad)
     expect(Number.parseFloat(style.height)).toBeCloseTo(200 + 2 * pad)
     expect(Number.parseFloat(style.marginLeft)).toBeCloseTo(-pad)
@@ -89,9 +89,9 @@ describe('a re-cut that moves the pad', () => {
       source.setPad(2)
       await harness.deliver(source)
       source.setPad(5)
-      expect([source.canvas.width, source.canvas.height]).toEqual([410, 210])
-      expect(draws.filter((args) => args.length === 5).at(-1)?.slice(1)).toEqual([3, 3, 404, 204])
-      expect(source.paintPlacement()).toEqual({ origin: [5, 5], pitch: [1, 1] })
+      expect([source.canvas.width, source.canvas.height]).toEqual([412, 212])
+      expect(draws.filter((args) => args.length === 5).at(-1)?.slice(1)).toEqual([3, 3, 406, 206])
+      expect(source.paintPlacement()).toEqual({ origin: [6, 6], pitch: [1, 1] })
       source.dispose()
     } finally {
       restore()
@@ -118,13 +118,13 @@ describe('a re-cut that moves the pad', () => {
       if (!finish) throw new Error('The source asked for no raster')
       source.setSize(600, 200)
       const image = document.createElement('canvas')
-      image.width = 408
-      image.height = 208
+      image.width = 410
+      image.height = 210
       finish(image)
       await settle()
       expect(source.boxStore()[0]).toBeGreaterThan(400)
-      expect(draws.filter((args) => args.length === 4).at(-1)).toEqual([0, 0, 408, 208])
-      expect(source.paintPlacement()).toEqual({ origin: [4, 4], pitch: [1, 1] })
+      expect(draws.filter((args) => args.length === 4).at(-1)).toEqual([0, 0, 410, 210])
+      expect(source.paintPlacement()).toEqual({ origin: [5, 5], pitch: [1, 1] })
       source.dispose()
     } finally {
       restore()

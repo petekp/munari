@@ -29,6 +29,7 @@ import { trackPaintStats, type PaintStats } from './paintStats'
 import { parkFrame } from './parking'
 import { carryRaster, filling, type PaintPlacement } from './rasterCarry'
 
+export { adoptContent } from './adoptContent'
 export { captureContext, captureMemoryChosen } from './captureMemory'
 export { liveSourceCount, paintStats, type PaintStats } from './paintStats'
 
@@ -188,9 +189,10 @@ export interface DomTextureSource {
    * Make room for ink the subtree paints outside its box, such as an
    * outline or a shadow: `outset` CSS px on every side. The store grows by
    * whole texels around the box, and each receipt names the texels the box
-   * covers (`DomPaintReceipt.boxStore`).
+   * covers (`DomPaintReceipt.boxStore`). Returns false when the pad did not
+   * move.
    */
-  setPad: (outset: number) => void
+  setPad: (outset: number) => boolean
   /**
    * Re-cut the backing store to EXACTLY the current box and density now,
    * ignoring the band `setSize` drifts inside. The source does this itself
@@ -250,50 +252,6 @@ export interface DomTextureSourceOptions {
  */
 export class UnsupportedPlatformError extends Error {
   override readonly name = 'UnsupportedPlatformError'
-}
-
-// ── adoption ─────────────────────────────────────────────────────────────
-
-/**
- * The subtree a source will rasterize: markup gets parsed, an element gets
- * **adopted**.
- *
- * Markup is the convenient door and stays the common one. Adoption exists
- * because some subtrees cannot survive a round trip through `innerHTML`.
- * A detached tree can contain cloned elements, padding that avoids the
- * border-box clip (platform.md #9), and injected styles. Serializing it would
- * throw away the constructed tree, and parsing it again would create a
- * different tree than the one the consumer measured.
- *
- * **Adoption is one-way, and only an unparented node may cross.**
- * `host.appendChild` MOVES a node — it does not copy it. An element that
- * is still in the consumer's page would be silently torn out of it,
- * mid-frame, with their layout reflowing around the hole and no error
- * anywhere to say why. That is precisely the shape of bug this kernel
- * refuses to leave findable-by-debugging: requiring the node to be
- * parentless makes it unwritable instead. A consumer who wants to capture
- * something they are still displaying passes `node.cloneNode(true)`.
- *
- * Once adopted the node belongs to the source: it is restyled
- * (`pointer-events`, `visibility`), it is relaid out inside the host's box,
- * and `dispose()` removes the host with the subtree still inside it.
- */
-export function adoptContent(content: string | HTMLElement): HTMLElement {
-  if (content instanceof HTMLElement) {
-    if (content.parentNode) {
-      throw new Error(
-        'munari: createDomTextureSource adopts only an unparented element — ' +
-          'the one handed over is still in a tree. Appending it here would MOVE ' +
-          'it out of that tree, not copy it. Pass node.cloneNode(true) instead, ' +
-          'or remove the node from its parent first if you meant to give it up.',
-      )
-    }
-    return content
-  }
-  const host = document.createElement('div')
-  host.innerHTML = content
-  const first = host.firstElementChild
-  return first instanceof HTMLElement ? first : host
 }
 
 // ── parking and change signals ───────────────────────────────────────────
@@ -361,7 +319,7 @@ export interface CaptureCanvas {
    * a move inside it still asks for a paint.
    */
   setSize: (w: number, h: number) => boolean
-  setPad: (outset: number) => void
+  setPad: (outset: number) => boolean
   /** Move the requested density. Returns false when it did not change. */
   setRasterScale: (x: number, y: number) => boolean
   /**
@@ -435,6 +393,9 @@ export interface CaptureCanvasOptions extends DomTextureSourceOptions {
 // 60 Hz. A timer needs no frame clock, so a demand canvas draws no frames
 // just to wait.
 const SETTLE_MS = 100
+// Bilinear filtering reads one texel past a sample's own, so one clear texel
+// past the ink is enough at any magnification.
+const CLEAR_TEXELS = 1
 let sourceSeq = 0
 
 export function createCaptureCanvas(
@@ -479,14 +440,16 @@ export function createCaptureCanvas(
 
   // The pad: whole texels of room around the box for ink the subtree paints
   // outside it, and the CSS padding that lands the box on those texels at
-  // the store's own pitch. Each axis rounds on its own.
+  // the store's own pitch. Each axis rounds on its own. One clear texel past
+  // the ink lets a magnified plane filter the ink's outer edge, which would
+  // otherwise end hard at the plane's own edge (decisions/chrome.md #97).
   let outset = 0
   let box: TextureStore
   let inset: readonly [number, number] = [0, 0]
   const fit = (store: TextureStore) => {
     box = store
     const edge = (texels: number, css: number) =>
-      Math.max(0, Math.min(Math.ceil((outset * texels) / css - 1e-6), (MAX_TEXTURE_EDGE - texels) >> 1))
+      Math.max(0, Math.min(Math.ceil((outset * texels) / css - 1e-6) + (outset > 0 ? CLEAR_TEXELS : 0), (MAX_TEXTURE_EDGE - texels) >> 1))
     inset = [edge(store.width, width), edge(store.height, height)]
     return [store.width + 2 * inset[0], store.height + 2 * inset[1]] as const
   }
@@ -626,9 +589,10 @@ export function createCaptureCanvas(
       return true
     },
     setPad: (next) => {
-      if (next === outset) return
+      if (next === outset) return false
       outset = next
       recut(false, 'box')
+      return true
     },
     setRasterScale: (x, y) => setDensity(x, y, false, 'lod'),
     setScale: (k) => setDensity(k, k, true, 'density'),

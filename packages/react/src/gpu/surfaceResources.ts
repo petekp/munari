@@ -17,6 +17,12 @@ export type PlaneGeometryParameters = readonly [
   width: number, height: number, columns: SurfaceSegmentAxis, rows: SurfaceSegmentAxis, apronX: number, apronY: number,
 ]
 
+/** A paint the scene waits for: its read, and on a source whose draw trails its paint, the frame that commits it (decisions.md #60). */
+export interface AwaitedCapture {
+  readonly read: number
+  nativeFrame?: 'scheduled' | 'ready'
+}
+
 export interface SurfaceGpuState<TUniforms> {
   tex: GpuSurfaceTexture | null
   geo: GpuGeometry | null
@@ -24,18 +30,27 @@ export interface SurfaceGpuState<TUniforms> {
   readonly planeShape: PlaneShape
   materialSlot: SurfaceMaterialSlot | null
   uploadedMaterial: SurfaceMaterialPresentation | null
-  bodyCapture: { read: number; nativeFrame?: 'scheduled' | 'ready' } | null
+  bodyCapture: AwaitedCapture | null
+  /**
+   * The paint a pad change waits for: the source's first read after the
+   * store moved to that pad, for chrome measured then. The scene keeps its
+   * previous paint until it lands (decisions.md #97).
+   */
+  padCapture: (AwaitedCapture & { readonly chrome: SurfaceChrome }) | null
   /** Whether this lift's last draw bound a placeholder for a texture it samples; null before its first draw. */
   samplesPending: boolean | null
   shadow: GpuSurfaceShadowHandle | null
   /** The root's CSS shadow captured apart from its outline (`fadeCssShadow`, decisions.md #103). */
   shadowApart: ShadowApart | null
+  /** The last scene draw weighed the CSS shadow below 1 (`fadeCssShadow`, decisions.md #103). */
+  cssShadowFading: boolean
   /** The draw that shows the pad under a material that draws the box alone (decisions.md #97). */
   padDraw: SurfacePad | null
   manifestCache: { material: MaterialManifest<TUniforms>; factory: GpuMaterialFactory } | null
   /** The read time of the upload this lift's last scene draw sampled; null before its first draw (decisions.md #66). */
   shownReadAt: number | null
-  readonly upload: { lastPaint: number; extraUploads: number; chrome: SurfaceChrome }
+  /** `chromeDue`: a pad hold just landed, so the next frame reads the chrome again (decisions.md #97). */
+  readonly upload: { lastPaint: number; extraUploads: number; chrome: SurfaceChrome; chromeDue: boolean }
 }
 
 export interface SurfaceHoldState {
@@ -58,12 +73,14 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     materialSlot: null,
     uploadedMaterial: null,
     bodyCapture: null,
+    padCapture: null,
     samplesPending: null,
     shadow: null,
     shadowApart: null,
+    cssShadowFading: false,
     padDraw: null,
     manifestCache: null,
     shownReadAt: null,
-    upload: { lastPaint: -1, extraUploads: 0, chrome: EMPTY_CHROME },
+    upload: { lastPaint: -1, extraUploads: 0, chrome: EMPTY_CHROME, chromeDue: false },
   }
 }

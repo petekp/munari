@@ -113,6 +113,8 @@ interface Twin {
   readonly source: DomTextureSource
   readonly tex: GpuSurfaceTexture
   readonly upload: PaintUploadState
+  /** The read the twin held when its capture last failed; null before any failure. */
+  failedAt: number | null
   /** The first read that holds the twin as last styled or sized, and that style and size. */
   awaitedRead: number
   awaitedKey: string
@@ -123,14 +125,22 @@ interface Twin {
 
 function createTwin(renderer: GpuRenderer, label: string, invalidate: () => void): Twin {
   const element = document.createElement('div')
-  const source = createDomTextureSource(element, 1, 1, { label })
+  const onError = () => {
+    twin.failedAt = twin.source.currentPaint()?.read ?? 0
+    invalidate()
+  }
+  const source = createDomTextureSource(element, 1, 1, { label, onError })
   setParkedHittable(source.element, false)
-  return {
+  const twin: Twin = {
     element, source, tex: createGpuSurfaceTexture(renderer),
-    upload: { lastPaint: -1, extraUploads: 0 },
+    upload: { lastPaint: -1, extraUploads: 0 }, failedAt: null,
     awaitedRead: 0, awaitedKey: '', shownKey: '', unsubscribe: source.subscribePaint(invalidate),
   }
+  return twin
 }
+
+/** Whether the twin's latest capture failed: no read since the failure has landed. */
+const captureFailing = (twin: Twin) => twin.failedAt !== null && (twin.source.currentPaint()?.read ?? 0) <= twin.failedAt
 
 function repaintTwin(twin: Twin, key: string): void {
   twin.awaitedRead = twin.source.nextRead()
@@ -163,14 +173,14 @@ export interface ShadowApartTerms {
 export interface ShadowApart {
   /** Restyles the twins to the root's shadow, outlines and radii, and pads their stores as the Surface's. */
   sync(chrome: SurfaceChrome, pad: number): void
-  /** Whether both twins have painted this chrome at this box and density. Sizes them to it first. */
-  paintedFor(chrome: SurfaceChrome, size: readonly [number, number], scale: number): boolean
+  /** Whether both twins have painted this chrome at this box and density, and the material that subtracts them is built. Sizes them to it first. */
+  readyFor(chrome: SurfaceChrome, size: readonly [number, number], scale: number): boolean
+  /** Whether the material that subtracts the twins failed to build, or a twin's latest capture failed. */
+  failed(): boolean
   /** The terms at an altitude in CSS px, for the chrome, box and density of the paint the card shows; null until both twins hold a paint of them. */
   terms(altitude: number, chrome: SurfaceChrome, size: readonly [number, number], scale: number, mips: boolean): ShadowApartTerms | null
   /** The default plane's material with `terms` applied; null until it has built. */
   material(terms: ShadowApartTerms): GpuMaterial | null
-  /** The last material drew the CSS shadow at less than full weight. */
-  readonly fading: boolean
   dispose(): void
 }
 
@@ -183,11 +193,11 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
     { textureBinding: 4, samplerBinding: 3, getView: () => unshadowed.tex.view('rgba8unorm') },
   ])
   const mat = driver.factory.create(renderer)
-  void mat.ready.then(invalidate, invalidate)
+  let failed = false
+  void mat.ready.then(invalidate, () => { failed = true; invalidate() })
   let styled = ''
   let pad = 0
   let sized = ''
-  let fading = false
   const box = { width: 1, height: 1, scale: 1 }
   let written = ''
   const layout = (twin: Twin) => {
@@ -219,11 +229,12 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
       shadowed.element.style.boxShadow = boxShadowCss(chrome.shadow)
       if (sized) for (const twin of twins) layout(twin)
     },
-    paintedFor(chrome, size, scale) {
+    readyFor(chrome, size, scale) {
       sizeTo(size, scale)
       const key = keyOf(chrome, size, scale)
-      return twins.every((twin) => twin.awaitedKey === key && paintedAwaited(twin))
+      return mat.isReady() && twins.every((twin) => twin.awaitedKey === key && paintedAwaited(twin))
     },
+    failed: () => failed || twins.some(captureFailing),
     terms(altitude, chrome, size, scale, mips) {
       sizeTo(size, scale)
       const key = keyOf(chrome, size, scale)
@@ -233,7 +244,6 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
         if (uploadNewPaint(twin.source, twin.tex, twin.upload, mips) && paintedAwaited(twin)) twin.shownKey = twin.awaitedKey
       }
       const weight = cssShadowWeight(altitude, true)
-      fading = weight < 1
       if (!twins.every((twin) => twin.tex.uploaded() && twin.shownKey === key)) return null
       const shadowedView = shadowed.tex.view('rgba8unorm')
       const unshadowedView = unshadowed.tex.view('rgba8unorm')
@@ -249,9 +259,6 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
         driver.writeUniforms(mat, { weight, twinShare, twinOrigin })
       }
       return mat
-    },
-    get fading() {
-      return fading
     },
     dispose() {
       mat.dispose()

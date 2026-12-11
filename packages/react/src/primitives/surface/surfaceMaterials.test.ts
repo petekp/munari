@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { uniform } from 'three/tsl'
 import { configureSurfaceMaterial, useSurfaceNodes, type SurfaceNodes } from './surfaceMaterials'
-import { createDomSurfaceTexture } from './surfaceSourceRuntime'
+import { createDomSurfaceTexture } from './surfaceSourceTexture'
 import {
   DEFAULT_PART,
   SurfaceMaterialContext,

@@ -47,6 +47,9 @@ import {
 } from '@munari/core'
 import type { SurfaceFinish } from './surfaceFinish'
 import { adoptPicture, leavePicture, type TextureAllocation } from './surfaceLeftPicture'
+import { applyFilterPolicy, createDomSurfaceTexture } from './surfaceSourceTexture'
+
+export { paintFillsStore } from './surfaceSourceTexture'
 
 /** Texture density policy, shaped like r3f's `dpr`. */
 export type SurfaceResolution =
@@ -141,48 +144,6 @@ export interface SurfaceSourceRuntime {
   dispose(): void
 }
 
-// GPU mipmaps sabotage text at reading range: trilinear blends in the
-// box-filtered half-res mip whenever the footprint tips past 1:1. The tier
-// ladder already IS the mip chain — CPU-side, distance-driven. Far tiers
-// (≤0.5) keep mipmaps, because there a panel is small or oblique and
-// anisotropy needs a chain to select from. A PINNED tier oversupplies at
-// range by construction, so it always gets one.
-function applyFilterPolicy(tex: THREE.Texture, tier: number, pinned: boolean) {
-  const mips = pinned || tier <= 0.5
-  if (tex.generateMipmaps !== mips) {
-    tex.generateMipmaps = mips
-    tex.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter
-    tex.needsUpdate = true
-  }
-}
-
-/** Configure every source-format field before a DOM texture reaches a material. */
-export function createDomSurfaceTexture(
-  canvas: HTMLCanvasElement,
-  tier: number,
-  pinned: boolean,
-): THREE.CanvasTexture {
-  const texture = new THREE.CanvasTexture(canvas)
-  // Sampled encoded (decisions.md #5, platform.md #44). An sRGB view
-  // decodes before it filters, and a moving card then differed from the
-  // same card under a CSS transform on up to 10,759 px above Δ8, against
-  // 1,822 sampled encoded.
-  texture.colorSpace = THREE.NoColorSpace
-  // Premultiplied from birth (decisions.md #5). Setting this after renderer
-  // exposure can let the first upload use a different alpha interpretation
-  // from every later one.
-  texture.premultiplyAlpha = true
-  texture.anisotropy = 8
-  applyFilterPolicy(texture, tier, pinned)
-  // Nothing to copy until the first paint arms an upload. Chrome cannot
-  // read a capture canvas it has not painted: WebGPU logged "Browser fails
-  // extracting valid resource from external image" for the constructor's
-  // upload, 616 ms in, before the first paint (2026-10-10, Chrome 155).
-  // Three still allocates storage here, which the ledger below assumes.
-  texture.source.dataReady = false
-  return texture
-}
-
 export function createSurfaceSourceRuntime(
   options: SurfaceSourceOptions,
 ): SurfaceSourceRuntime {
@@ -271,17 +232,40 @@ export function createSurfaceSourceRuntime(
 
   const readChrome = () => measureSurfaceChrome(chromeElement?.() ?? source.element)
   const padFor = (measured: SurfaceChrome) => (drawsPad?.(measured) ? measured.outset : 0)
+  // The paint a pad change waits for: the source's first read after the store
+  // moved, and on a source whose draw trails its paint, the frames until it
+  // commits (decisions.md #60). The texture keeps its previous paint and
+  // storage until then (decisions.md #97).
+  let padCapture: { readonly read: number; frames: number } | null = null
+  let chromeDue = false
+  const repad = (pad: number) => {
+    const previous = padCapture
+    // Set before the move, whose re-cut reaches `syncStorage` at once.
+    if (anyUpload) padCapture = { read: source.nextRead(), frames: source.drawTrailsPaint ? 1 : 0 }
+    if (!source.setPad(pad)) padCapture = previous
+    else if (anyUpload) source.repaint({ immediate: true })
+  }
   const measureChrome = () => {
     const next = readChrome()
     if (chromeEquals(chrome, next)) return
     chrome = next
-    source.setPad(padFor(next))
+    repad(padFor(next))
     onChrome?.(next)
+  }
+  // What the texture still waits for: the read of the paint captured at the
+  // store's pad, then the frames that commit it; null once it can upload.
+  const padCaptureWait = (capture: { readonly read: number; frames: number }) => {
+    const paint = source.currentPaint()
+    if (!paint || paint.read < capture.read) return 'read'
+    if (capture.frames === 0) return null
+    capture.frames -= 1
+    return 'commit'
   }
 
   const syncStorage = () => {
-    // Re-cutting storage now would free the left picture before anything replaces it.
-    if (!texture || (carrying && !source.painted())) return
+    // Re-cutting storage now would free the left picture, or the paint a pad
+    // change keeps, before anything replaces it.
+    if (!texture || (carrying && !source.painted()) || padCapture) return
     // LOD and draw-time raster alignment can resize after frame() arms an
     // upload. Invalidate storage at that mutation too: waiting for the next
     // frame rejects a growing upload and leaves old pixels on screen (decision #48).
@@ -315,7 +299,7 @@ export function createSurfaceSourceRuntime(
   const unsubscribeRecut = source.subscribeRecut(syncStorage)
   // Padded now, because a rasterizing engine starts its first capture on the
   // next microtask; the first frame() publishes the chrome.
-  source.setPad(padFor(readChrome()))
+  repad(padFor(readChrome()))
 
   const upload = (shownReadAt: number | null) => {
     if (!source.painted() || !texture) return
@@ -398,7 +382,7 @@ export function createSurfaceSourceRuntime(
       if(scale===null)proposals.delete(key);else proposals.set(key,scale)
       if(pinned===null)applyTier()
     },
-    refreshPad: () => source.setPad(padFor(readChrome())),
+    refreshPad: () => repad(padFor(readChrome())),
     frame() {
       if (disposed || !texture) return false
       let work = false
@@ -417,9 +401,28 @@ export function createSurfaceSourceRuntime(
       // 2026-09-10). A mode that costs a whole capture per frame on an
       // asynchronous engine has to buy more than nothing.
       // Chrome first, so a pad it moves re-cuts the store before this upload,
-      // and before the first paint, so that paint is already padded.
+      // and before the first paint, so that paint is already padded. The
+      // paint for a new pad uploads before the store moves again, so a pad
+      // that keeps changing still shows each paint captured for it. Its
+      // chrome is read on the next frame: a re-cut now would replace the
+      // canvas the renderer has yet to upload.
       const count = source.paintCount()
-      if (count !== lastPaintCount || !source.painted()) measureChrome()
+      if (padCapture) {
+        // A paint wakes the frame that reads it; a commit needs the next frame.
+        const wait = padCaptureWait(padCapture)
+        if (wait) return wait === 'commit'
+        padCapture = null
+        lastPaintCount = count
+        extraUploads = source.drawTrailsPaint ? 1 : 0
+        upload(source.currentPaint()?.readAt ?? null)
+        chromeDue = true
+        return true
+      }
+      if (chromeDue || count !== lastPaintCount || !source.painted()) {
+        chromeDue = false
+        measureChrome()
+      }
+      if (padCapture) return false
       if (count !== lastPaintCount) {
         lastPaintCount = count
         extraUploads = source.drawTrailsPaint ? 1 : 0
@@ -450,22 +453,6 @@ export function createSurfaceSourceRuntime(
       source.dispose()
     },
   }
-}
-
-/**
- * Is this paint the one to present: made at the density asked for, into the
- * store as it is cut now? A pad or density change re-cuts the store, and
- * until the paint for it lands the texture holds a carried raster.
- */
-export function paintFillsStore(
-  paint: DomPaintReceipt | null,
-  [dx, dy]: readonly [number, number],
-  store: { readonly width: number; readonly height: number },
-): boolean {
-  if (!paint) return false
-  const [bw, bh] = paint.boxStore, [pw, ph] = paint.paintedSize
-  return paint.storeSize[0] === store.width && paint.storeSize[1] === store.height &&
-    Math.abs(bw - Math.round(pw * dx)) <= 1 && Math.abs(bh - Math.round(ph * dy)) <= 1
 }
 
 /** The LOD ladder a runtime would use at this size, for a presenter's proposal. */

@@ -393,7 +393,7 @@ export function createRasterizedSource(
     setSize: body.setSize,
     setPad: (next) => {
       outset = next
-      body.setPad(next)
+      return body.setPad(next)
     },
     resettle: body.resettle,
     painted: body.painted,

@@ -27,6 +27,20 @@
 //   pictures' bands, both faded. "hover" changes only the CSS shadow, so its
 //   two settled bands must match each other; a band that changed shows that
 //   shadow at some weight. "focus" changes the outline, which the band holds.
+// - "hover-first-rest" gives a card at rest with no CSS shadow its first.
+//   The pad grows from the outline's 5 px to the shadow's 64 px. Every frame
+//   must match one of the two settled pictures.
+// - "hover-first" lifts a fading card with no CSS shadow and gives it its
+//   first, so the change lands while the twins' module loads in that page.
+//   Like "hover", its settled bands must match and every frame's band must
+//   match one of them.
+// - "hover-focus" does what "hover-first" does, then changes the outline
+//   colour in the first frame after the hover's paint, while the card holds
+//   its previous paint for the new pad. Every frame of the whole region must
+//   match one of the two settled pictures, which must differ by the outline.
+//   A hold that ended with the twins restyled to the later chrome drew the
+//   full CSS shadow for one or two frames (35,221 px off the first picture,
+//   both engines, m2, 2026-12-11).
 // A pixel differs past TOLERANCE levels, and a frame matches a picture when
 // at most MATCH_PX pixels differ.
 //
@@ -114,6 +128,9 @@ const CASES = {
   'hover-rest': { query: 'ink=1', lift: 0, band: false },
   hover: { query: 'ink=1&fade=1', lift: LIFT, band: true, bandChanges: false },
   focus: { query: 'ink=1&fade=1', lift: LIFT, band: true, bandChanges: true },
+  'hover-first-rest': { query: 'ink=outline-only', lift: 0, band: false },
+  'hover-first': { query: 'ink=outline-only&fade=1', lift: LIFT, band: true, bandChanges: false },
+  'hover-focus': { query: 'ink=outline-only&fade=1', lift: LIFT, band: false },
 }
 
 async function runCase(helper, name, engine) {
@@ -135,6 +152,7 @@ async function runCase(helper, name, engine) {
       const at = Date.now()
       if (name === 'material') window.gpuPad.setMaterial('custom')
       else window.gpuPad.setChrome(name === 'focus' ? 'focus' : 'hover')
+      if (name === 'hover-focus') window.gpuPad.afterNextCardPaint(() => window.gpuPad.setChrome('hover focus'))
       return at
     }, name))
     const prior = frames.filter((frame) => frame.at < changedAt).at(-1)
@@ -167,11 +185,13 @@ try {
     if (!only.test(id)) continue
     ran++
     const { settledApart, rows } = await runCase(helper, name, engine)
+    const spec = CASES[name]
+    const before = failures.length
     const between = rows.filter((row) => row.fromBefore > MATCH_PX && row.fromAfter > MATCH_PX)
-    console.log(`${between.length ? 'FAIL' : 'ok  '} ${id}: settled pictures differ in ${settledApart} px; ${rows.length} frames: ${rows.map((row) => `${row.at}ms ${row.fromBefore}/${row.fromAfter}`).join(', ')}`)
-    if (!CASES[name].band && settledApart === 0) failures.push(`${id}: the change drew nothing, so the case tests nothing`)
-    if (CASES[name].band && !CASES[name].bandChanges && settledApart > MATCH_PX) failures.push(`${id}: the settled bands differ in ${settledApart} px, so the CSS shadow shows after the change`)
+    if (!spec.band && settledApart === 0) failures.push(`${id}: the change drew nothing, so the case tests nothing`)
+    if (spec.band && !spec.bandChanges && settledApart > MATCH_PX) failures.push(`${id}: the settled bands differ in ${settledApart} px, so the CSS shadow shows after the change`)
     if (between.length) failures.push(`${id}: ${between.length} of ${rows.length} frames match neither settled picture, from ${between[0].at} to ${between.at(-1).at} ms`)
+    console.log(`${failures.length > before ? 'FAIL' : 'ok  '} ${id}: settled pictures differ in ${settledApart} px; ${rows.length} frames: ${rows.map((row) => `${row.at}ms ${row.fromBefore}/${row.fromAfter}`).join(', ')}`)
   }
 } finally {
   await browser.close()

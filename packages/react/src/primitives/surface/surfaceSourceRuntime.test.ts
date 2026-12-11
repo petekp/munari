@@ -217,7 +217,7 @@ describe('uploads after one paint', () => {
 })
 
 describe('storage changes after an upload has been armed', () => {
-  it.each(['tier', 'raster', 'size', 'resolution', 'display', 'pad'] as const)(
+  it.each(['tier', 'raster', 'size', 'resolution', 'display'] as const)(
     'invalidates %s storage in the same frame without replacing the texture',
     (change) => {
       const runtime = createSurfaceSourceRuntime({content:document.createElement('div'),size:[200,100],resolution:'auto',pixelRatio:1,onError:error=>{throw error}})
@@ -233,7 +233,6 @@ describe('storage changes after an upload has been armed', () => {
       // Same dimensions, different mip allocation.
       if (change === 'resolution') runtime.setResolution(1)
       if (change === 'display') runtime.setPixelRatio(2)
-      if (change === 'pad') runtime.source.setPad(8)
       expect(disposed).toHaveBeenCalledTimes(1)
       expect(runtime.texture()).toBe(texture)
       expect(texture.version).toBeGreaterThan(version)
@@ -246,16 +245,30 @@ describe('storage changes after an upload has been armed', () => {
   )
 })
 
-it('selects the box inside the store a pad re-cut leaves, before its paint lands', () => {
-  const runtime = createSurfaceSourceRuntime({ content: document.createElement('div'), size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error } })
+it('keeps the previous paint and its storage through a pad change until a paint captured at the new pad lands', () => {
+  const content = document.createElement('div')
+  const runtime = createSurfaceSourceRuntime({ content, size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error }, drawsPad: () => true })
   completePaint(runtime.source.canvas)
   runtime.frame()
   const texture = runtime.texture()
   if (!texture) throw new Error('The runtime made no texture')
-  runtime.source.setPad(8)
-  expect([texture.repeat.x, texture.repeat.y]).toEqual([200 / 216, 100 / 116])
-  expect(texture.offset.x).toBeCloseTo(8 / 216)
-  expect(texture.offset.y).toBeCloseTo(8 / 116)
+  const disposed = vi.fn()
+  texture.addEventListener('dispose', disposed)
+  const version = texture.version
+  content.style.outline = '8px solid red'
+  runtime.refreshPad()
+  expect([runtime.source.canvas.width, runtime.source.canvas.height]).toEqual([218, 118])
+  for (let i = 0; i < 3; i++) runtime.frame()
+  expect(disposed).not.toHaveBeenCalled()
+  expect(texture.version).toBe(version)
+  expect([texture.repeat.x, texture.repeat.y]).toEqual([1, 1])
+  completePaint(runtime.source.canvas)
+  for (let i = 0; i < 5; i++) runtime.frame()
+  expect(disposed).toHaveBeenCalledTimes(1)
+  expect(texture.version).toBeGreaterThan(version)
+  expect([texture.repeat.x, texture.repeat.y]).toEqual([200 / 218, 100 / 118])
+  expect(texture.offset.x).toBeCloseTo(9 / 218)
+  expect(texture.offset.y).toBeCloseTo(9 / 118)
   runtime.dispose()
 })
 
@@ -265,7 +278,7 @@ it("pads the store for the root's outer chrome before the engine's first capture
   let drawn = true
   const runtime = createSurfaceSourceRuntime({ content, size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error }, drawsPad: () => drawn })
   const store = () => [runtime.source.canvas.width, runtime.source.canvas.height]
-  expect(store()).toEqual([206, 106])
+  expect(store()).toEqual([208, 108])
   drawn = false
   runtime.refreshPad()
   expect(store()).toEqual([200, 100])
@@ -283,4 +296,28 @@ it('presents a paint only when it fills the store as cut now, at the density ask
   expect(paintFillsStore(paint, [1, 1], { width: 216, height: 116 })).toBe(false)
   expect(paintFillsStore(paint, [2, 2], { width: 200, height: 100 })).toBe(false)
   expect(paintFillsStore(null, [1, 1], { width: 200, height: 100 })).toBe(false)
+})
+
+it('uploads the paint captured at a new pad before a later chrome change re-cuts the store', () => {
+  const content = document.createElement('div')
+  const runtime = createSurfaceSourceRuntime({ content, size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error }, drawsPad: () => true })
+  completePaint(runtime.source.canvas)
+  runtime.frame()
+  const texture = runtime.texture()
+  if (!texture) throw new Error('The runtime made no texture')
+  content.style.outline = '8px solid red'
+  runtime.refreshPad()
+  content.style.outline = '16px solid red'
+  completePaint(runtime.source.canvas)
+  for (let i = 0; i < 5 && texture.repeat.x === 1; i++) runtime.frame()
+  expect([texture.repeat.x, texture.repeat.y]).toEqual([200 / 218, 100 / 118])
+  expect([runtime.source.canvas.width, runtime.source.canvas.height]).toEqual([218, 118])
+  const version = texture.version
+  texture.onUpdate?.(texture)
+  runtime.frame()
+  expect([runtime.source.canvas.width, runtime.source.canvas.height]).toEqual([234, 134])
+  for (let i = 0; i < 3; i++) runtime.frame()
+  expect(texture.version).toBe(version)
+  expect([texture.repeat.x, texture.repeat.y]).toEqual([200 / 218, 100 / 118])
+  runtime.dispose()
 })

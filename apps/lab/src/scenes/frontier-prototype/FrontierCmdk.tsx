@@ -252,7 +252,7 @@ export function FrontierCmdk() {
   const inputId = useId()
   const listboxId = useId()
   // Pinned 1.5x resolution ensures Munari builds a full hardware trilinear mipmap chain
-  // (`surfaceSourceRuntime.ts` `applyFilterPolicy`): mip 0 stays crisp for the crystal bezel
+  // (`surfaceSourceTexture.ts` `applyFilterPolicy`): mip 0 stays crisp for the crystal bezel
   // while mip 4.35 delivers silky, ghost-free frosted diffusion in the interior well.
   const articleCapture = useElementCapture({ resolution: 1.5 })
 

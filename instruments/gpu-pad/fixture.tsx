@@ -6,7 +6,8 @@
 // `ink=1` the card paints an outline and an outer shadow outside its border
 // box, so its capture is padded and the plane draws the pad; with
 // `ink=outline` it paints the outline and a transparent shadow, so its store
-// and plane are the ink card's, and with `ink=0` it paints neither.
+// and plane are the ink card's, with `ink=outline-only` it paints the outline
+// and no shadow, and with `ink=0` it paints neither.
 // `ink=ring` paints an opaque 6 px ring as its shadow and an outline at
 // offset 0 over the ring's inner edge, on a half-transparent background;
 // `ink=ring-outline` paints the same outline over a transparent ring. The card always passes the `shadow` prop; `fade=1` sets its `fadeCssShadow`
@@ -18,6 +19,8 @@
 // custom material (registry/materials/vignette), `material=finish` draws it
 // with a finish, and `gpuPad.setChrome` restyles the card as
 // a hover would (a larger shadow) or a focus would (another outline colour).
+// `gpuPad.afterNextCardPaint` makes a change in the first frame after the
+// card's next paint, once the engine has ticked for that paint.
 // `engine=snapdom` captures through snapDOM.
 
 import { createRoot } from 'react-dom/client'
@@ -29,7 +32,7 @@ import { vignetteManifest } from '../../registry/materials/vignette.material.gen
 
 const query = new URLSearchParams(location.search)
 if (query.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
-const INK_CLASSES = new Map([['0', 'gp-card'], ['outline', 'gp-card gp-clear-shadow gp-outline'], ['ring', 'gp-card gp-ring gp-outline-tight'], ['ring-outline', 'gp-card gp-clear-ring gp-outline-tight']])
+const INK_CLASSES = new Map([['0', 'gp-card'], ['outline', 'gp-card gp-clear-shadow gp-outline'], ['outline-only', 'gp-card gp-outline'], ['ring', 'gp-card gp-ring gp-outline-tight'], ['ring-outline', 'gp-card gp-clear-ring gp-outline-tight']])
 const cardClass = INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
 const shadow = query.get('fade') === '1' ? { fadeCssShadow: true } : true
 const CANVAS_ID = 'gpu-pad'
@@ -43,8 +46,8 @@ const css = `
   .gp-ring { box-shadow: 0 0 0 6px #111; background: rgba(255, 255, 255, 0.5); }
   .gp-clear-ring { box-shadow: 0 0 0 6px rgba(17, 17, 17, 0); background: rgba(255, 255, 255, 0.5); }
   .gp-outline-tight { outline: 2px solid #2563eb; outline-offset: 0; }
-  #card[data-chrome="hover"] { box-shadow: 0 16px 32px rgba(0, 0, 0, 0.35); }
-  #card[data-chrome="focus"] { outline-color: #dc2626; }
+  #card[data-chrome~="hover"] { box-shadow: 0 16px 32px rgba(0, 0, 0, 0.35); }
+  #card[data-chrome~="focus"] { outline-color: #dc2626; }
 `
 
 let setInScene: (inScene: boolean) => void = () => {}
@@ -61,8 +64,9 @@ interface Proof {
   enter: () => void
   redraw: () => void
   shadowCapture: () => { paints: number; store: [number, number] } | null
+  afterNextCardPaint: (change: () => void) => void
   setMaterial: (kind: MaterialKind) => void
-  setChrome: (chrome: 'hover' | 'focus' | null) => void
+  setChrome: (chrome: 'hover' | 'focus' | 'hover focus' | null) => void
 }
 const proof: Proof = {
   enteredAt: null,
@@ -81,6 +85,15 @@ const proof: Proof = {
     const twin = [...document.querySelectorAll('canvas div')].find((el) => el instanceof HTMLElement && el.style.boxShadow.startsWith('rgb'))
     const canvas = twin?.closest('canvas')
     return stats && canvas ? { paints: stats.paints, store: [canvas.width, canvas.height] } : null
+  },
+  afterNextCardPaint(change) {
+    const paints = () => paintStats().find((entry) => !entry.label.startsWith('shadow-apart'))?.paints ?? 0
+    const from = paints()
+    const poll = () => {
+      if (paints() > from) requestAnimationFrame(change)
+      else setTimeout(poll, 0)
+    }
+    setTimeout(poll, 0)
   },
   setMaterial: (kind) => flushSync(() => setMaterialKind(kind)),
   setChrome(chrome) {

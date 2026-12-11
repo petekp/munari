@@ -5,12 +5,14 @@
 
 import {
   captureWaitOver,
+  chromeEquals,
   crossingDraws,
   crossingFrame,
   crossingProgress,
   presentationRoute,
   readinessProve,
   readinessSettled,
+  measureSurfaceChrome,
   surfaceEpochCurrent,
   type CrossingState,
   type DomTextureSource,
@@ -23,6 +25,7 @@ import {
   isManifestMaterial,
   storeUploadsMips,
   syncUploadIfNeeded,
+  uploadNewPaint,
   type SurfacePose,
 } from './surfaceDom'
 import { applyPixelSnap, snapSurfacePose } from './surfacePixelSnap'
@@ -30,6 +33,7 @@ import { usesUnlitSurfaceShader } from './manifest'
 import { landingCover, landingPageBox } from './surfaceLanding'
 import { materialFailed } from './surfaceStatus'
 import type { SurfaceRuntime } from './surfaceRuntime'
+import { awaitsCapture, dropPadHold, landPadHold } from './surfacePadHold'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
 import type { GpuEngine } from './gpuEngine'
@@ -158,6 +162,7 @@ function appendSurfaceDraw<T>(
     return
   }
   const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, paintOrigin)
+  surface.gpu.cssShadowFading = cssShadowFades(surface, poseToDraw.z)
   frame.usesViewport ||= shown.kind === 'custom'
   frame.usesKeyLight ||= shown.kind === 'finish' || shadow !== null
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
@@ -260,6 +265,13 @@ function planeMaterial<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, planeDra
   return (terms && surface.gpu.shadowApart?.material(terms)) ?? mat
 }
 
+function cssShadowFades<T>(surface: SurfaceRuntime<T>, altitude: number): boolean {
+  const { shadow, shadowMod } = surface.props
+  const options = shadow === true || shadow === false ? undefined : shadow
+  const fades = options?.fadeCssShadow === true
+  return fades && shadowMod !== null && shadowMod.cssShadowWeight(altitude, true) < 1
+}
+
 function shadowTerms<T>(surface: SurfaceRuntime<T>, altitude: number) {
   const scale = surface.source?.scale() ?? 1
   return surface.gpu.shadowApart?.terms(altitude, surface.gpu.upload.chrome, surface.props.size, scale, storeUploadsMips(surface.props.resolution, scale)) ?? null
@@ -340,25 +352,23 @@ function materialForCapture<T>(
   const { gpu: state, props } = surface
   const previous = state.uploadedMaterial
   const capture = state.bodyCapture
-  if (previous && capture) {
-    const paint = source.currentPaint()
-    if (!paint || paint.read < capture.read) return previous
-    // Native capture can commit its canvas pixels one frame after the paint receipt (decision #60).
-    if (source.drawTrailsPaint && capture.nativeFrame !== 'ready') {
-      if (!capture.nativeFrame) {
-        capture.nativeFrame = 'scheduled'
-        requestAnimationFrame(() => {
-          if (state.bodyCapture !== capture) return
-          capture.nativeFrame = 'ready'
-          surface.reconcileWorkClaim()
-        })
-        surface.reconcileWorkClaim()
-      }
-      return previous
-    }
+  if (previous && capture && awaitsCapture(surface, source, capture)) return previous
+  const held = previous ?? slot
+  const mips = storeUploadsMips(props.resolution, source.scale())
+  const padCapture = state.padCapture
+  if (padCapture) {
+    if (!landPadHold(surface, source, tick.engine, tex, padCapture, mips)) return held
+  } else {
+    const newPaint = source.painted() && source.paintCount() !== state.upload.lastPaint
+    // A chrome change after the hold began lands in its paint, so the frame
+    // after a hold reads the chrome again rather than trust the awaited one.
+    const chrome = newPaint || state.upload.chromeDue ? measureSurfaceChrome(props.liveRoot ?? source.element) : state.upload.chrome
+    const chromeMoved = !chromeEquals(chrome, state.upload.chrome)
+    if (chromeMoved && tick.engine.holdsPaintForChrome(surface, chrome)) return held
+    state.upload.chromeDue = false
+    if (uploadNewPaint(source, tex, state.upload, mips) || chromeMoved) state.upload.chrome = chrome
   }
-  if (previous && tick.engine.holdsPaintForTwins(surface)) return previous
-  if (syncUploadIfNeeded(source, tex, props.resolution, props.liveRoot, state.upload)) tick.engine.syncSurfacePad(surface, state.upload.chrome)
+  tick.engine.updateSurfaceGeometry(surface)
   if (previous && capture && tex.uploadedRead() < capture.read) return previous
   if (capture) {
     state.bodyCapture = null
@@ -392,7 +402,10 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
     return
   }
   const presentation = drawInScene && materialSlot ? materialForCapture(tick, tex, materialSlot) : null
-  if (!presentation) syncUploadIfNeeded(tick.source, tex, resolution, liveRoot, surface.gpu.upload)
+  if (!presentation) {
+    dropPadHold(surface, tick.engine)
+    syncUploadIfNeeded(tick.source, tex, resolution, liveRoot, surface.gpu.upload)
+  }
   const nextCrossing = stepCrossingAtFrameStart(tick, presentation?.material ?? null, tex)
   const crossed = nextCrossing !== surface.crossing
   if (crossed) {
