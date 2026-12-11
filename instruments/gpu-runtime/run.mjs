@@ -13,6 +13,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
+import { openGatePage } from '../gpuGatePage.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import {
   checkNoNativeCaptureNoSnapdom,
@@ -50,25 +51,12 @@ async function launchChrome(extraArgs = WEBGPU_CHROME_ARGS) {
 }
 
 async function openStudioPage(browser, baseUrl, tab) {
-  const page = await browser.newPage()
-  await page.setViewport({ width: 1200, height: 900, deviceScaleFactor: DPR })
-  await page.setRequestInterception(true)
-  page.on('request', (req) => {
-    if (req.url().endsWith('/favicon.ico')) void req.respond({ status: 204, body: '' })
-    else void req.continue()
+  const { page, errors } = await openGatePage(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=${tab}`, {
+    width: 1200,
+    height: 900,
+    deviceScaleFactor: DPR,
+    onError: (message) => console.error('[gpu-runtime]', message),
   })
-  const errors = []
-  page.on('pageerror', (err) => {
-    console.error('[gpu-runtime pageerror]', err)
-    errors.push(`pageerror: ${String(err)}`)
-  })
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') {
-      console.error('[gpu-runtime console.error]', msg.text())
-      errors.push(`console.error: ${msg.text()}`)
-    }
-  })
-  await page.goto(`${baseUrl}/?scene=gpu-studio&bare=1&tab=${tab}`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__gpuStudio), { timeout: 10_000 })
   if (process.env.STRICT_CAPABILITY === '1') {
     const cap = await page.evaluate(() => window.__gpuStudio?.capability())

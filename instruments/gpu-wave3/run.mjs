@@ -17,7 +17,8 @@ const chromePath = findChrome()
 
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
-import { DPR, assertZeroIdle, clickSlotTarget, openWave3Page, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas } from './helpers.mjs'
+import { openGatePage } from '../gpuGatePage.mjs'
+import { DPR, assertZeroIdle, clickSlotTarget, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas } from './helpers.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
 import { findChrome } from '../findChrome.mjs'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
@@ -97,7 +98,7 @@ async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
 }
 
 async function checkMaterialFinishes(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=material-finishes&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=material-finishes&bare=1`)
   try {
     await waitForGpuCanvas(
       page,
@@ -145,7 +146,7 @@ async function checkMaterialFinishes(browser, baseUrl) {
 }
 
 async function checkMaterialFinishesGlass(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=material-finishes&compare=glass&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=material-finishes&compare=glass&bare=1`)
   try {
     await waitForGpuCanvas(
       page,
@@ -173,7 +174,7 @@ async function checkMaterialFinishesGlass(browser, baseUrl) {
 }
 
 async function checkCandidateCopy(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=candidates&candidate=copy&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=candidates&candidate=copy&bare=1`)
   try {
     await page.waitForSelector('.cand-code-bar .cand-btn', { timeout: 10_000 })
     await sleep(150)
@@ -203,7 +204,7 @@ async function checkCandidateCopy(browser, baseUrl) {
 }
 
 async function checkSelection(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=selection&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=selection&bare=1`)
   try {
     await page.waitForSelector('.sel-prose p', { timeout: 10_000 })
     await sleep(200)
@@ -240,7 +241,7 @@ async function checkSelection(browser, baseUrl) {
 }
 
 async function checkVeil(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=veil&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=veil&bare=1`)
   try {
     await page.waitForSelector('.veil-slab', { timeout: 10_000 })
     const initialIdle = await assertZeroIdle(page, 'Veil initial', 'veil')
@@ -263,7 +264,7 @@ async function checkVeil(browser, baseUrl) {
 }
 
 async function checkFlight(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=flight&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=flight&bare=1`)
   try {
     await page.waitForSelector('.l14-card[data-card="c1"]', { timeout: 10_000 })
     await assertZeroIdle(page, 'Flight at rest', 'flight')
@@ -320,7 +321,7 @@ async function checkFlight(browser, baseUrl) {
 }
 
 async function checkFrontierBounce(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave3Page(
+  const { page, threeUrls, errors } = await openGatePage(
     browser,
     `${baseUrl}/?scene=frontier-prototype&variant=bounce&bare=1`,
   )

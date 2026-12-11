@@ -34,7 +34,7 @@ const ACTIVE_UNIFORMS = {
 
 const ORACLE_HTML = `<!doctype html>
 <html>
-<head><meta charset="utf-8"><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent;}canvas{width:256px;height:256px;display:block;}</style></head>
+<head><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent;}canvas{width:256px;height:256px;display:block;}</style></head>
 <body>
 <canvas id="oracle-canvas" width="256" height="256"></canvas>
 <script type="module">
@@ -255,11 +255,6 @@ const browser = await puppeteer.launch({
 try {
   const page = await browser.newPage()
   await page.setViewport({ width: 256, height: 256, deviceScaleFactor: 1 })
-  await page.setRequestInterception(true)
-  page.on('request', (req) => {
-    if (req.url().endsWith('/favicon.ico')) void req.respond({ status: 204, body: '' })
-    else void req.continue()
-  })
   const pageErrors = []
   page.on('pageerror', (err) => pageErrors.push(`pageerror: ${String(err)}`))
   page.on('console', (msg) => {

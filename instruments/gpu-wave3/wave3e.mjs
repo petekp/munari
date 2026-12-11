@@ -1,7 +1,8 @@
 // Wave 3E checks (`Distortion Wave` and `Refraction`) for `gate:gpu-wave3`.
 
 import assert from 'node:assert/strict'
-import { DPR, assertZeroIdle, openWave3Page, sleep, waitForGpuCanvas } from './helpers.mjs'
+import { openGatePage } from '../gpuGatePage.mjs'
+import { DPR, assertZeroIdle, sleep, waitForGpuCanvas } from './helpers.mjs'
 
 // ── page clock ─────────────────────────────────────────────
 // The wave reads `performance.now()`, so a sleep cannot choose the frame a
@@ -168,7 +169,7 @@ async function sampleSubpixelBottomEdgeDeltas(page, selector, expectedBg) {
 }
 
 export async function checkDistortionWave(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=distortion-wave&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=distortion-wave&bare=1`)
   try {
     await waitForGpuCanvas(page, 'distortion-wave', 'DistortionWave first frame', () => {
       const s = window.__munari?.gpuStats?.('distortion-wave')
@@ -289,7 +290,7 @@ export async function checkDistortionWave(browser, baseUrl) {
 }
 
 export async function checkRefraction(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave3Page(browser, `${baseUrl}/?scene=refraction&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=refraction&bare=1`)
   try {
     await waitForGpuCanvas(page, 'refraction', 'Refraction first frame', () => {
       const s = window.__munari?.gpuStats?.('refraction')

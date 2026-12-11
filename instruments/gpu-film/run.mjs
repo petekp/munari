@@ -10,6 +10,7 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { computeRegionDiff, verifyTransitionSequence } from './filmHelpers.mjs'
+import { openGatePage } from '../gpuGatePage.mjs'
 import { findChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
@@ -27,23 +28,6 @@ function parseOutDir(argv) {
     if (argv[i] === '--out' && argv[i + 1]) return path.resolve(process.cwd(), argv[++i])
   }
   return process.env.M5_FILM_DIR ? path.resolve(process.cwd(), process.env.M5_FILM_DIR) : '/tmp/munari-m5-film'
-}
-
-async function openManualPage(browser, url) {
-  const page = await browser.newPage()
-  await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: DPR })
-  await page.setRequestInterception(true)
-  const errors = []
-  page.on('request', (req) => {
-    if (req.url().endsWith('/favicon.ico')) void req.respond({ status: 204, body: '' })
-    else void req.continue()
-  })
-  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console: ${msg.text()}`)
-  })
-  await page.goto(url, { waitUntil: 'load' })
-  return { page, errors }
 }
 
 async function pumpUntilScene(page) {
@@ -137,7 +121,7 @@ async function stitchAndAnalyze(page, frames, region, outFile) {
 }
 
 async function runFlightFilm(browser, baseUrl, outDir) {
-  const { page, errors } = await openManualPage(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=flight&frameloop=manual`)
+  const { page, errors } = await openGatePage(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=flight&frameloop=manual`, { deviceScaleFactor: DPR })
   try {
     await pumpUntilScene(page)
     const region = await page.evaluate(() => {
@@ -215,7 +199,7 @@ async function runFlightFilm(browser, baseUrl, outDir) {
 }
 
 async function runGenieFilm(browser, baseUrl, outDir) {
-  const { page, errors } = await openManualPage(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=genie&frameloop=manual`)
+  const { page, errors } = await openGatePage(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=genie&frameloop=manual`, { deviceScaleFactor: DPR })
   try {
     await pumpUntilScene(page)
     const region = await page.evaluate(() => {
@@ -251,7 +235,7 @@ async function runGenieFilm(browser, baseUrl, outDir) {
 }
 
 async function runMaterialsSweepFilm(browser, baseUrl, outDir) {
-  const { page, errors } = await openManualPage(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=materials&frameloop=manual`)
+  const { page, errors } = await openGatePage(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=materials&frameloop=manual`, { deviceScaleFactor: DPR })
   try {
     await pumpUntilScene(page)
     const region = await page.evaluate(() => {

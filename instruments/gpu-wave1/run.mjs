@@ -11,6 +11,7 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { openGatePage } from '../gpuGatePage.mjs'
 import { assertCanvasSettles, waitForCanvasCondition } from '../gpuSettle.mjs'
 
 const here = import.meta.dirname
@@ -22,28 +23,7 @@ const chromePath = findChrome()
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 const DPR = 2
-const THREE_URL_RE = /(?:^|\/)(?:three(?:[./_-]|$)|three-mesh-bvh|@react-three)/i
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-async function openWave1Page(browser, url) {
-  const page = await browser.newPage()
-  await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: DPR })
-  await page.setRequestInterception(true)
-  const threeUrls = []
-  const errors = []
-  page.on('request', (req) => {
-    const reqUrl = req.url()
-    if (THREE_URL_RE.test(reqUrl)) threeUrls.push(reqUrl)
-    if (reqUrl.endsWith('/favicon.ico')) void req.respond({ status: 204, body: '' })
-    else void req.continue()
-  })
-  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console: ${msg.text()}`)
-  })
-  await page.goto(url, { waitUntil: 'load' })
-  return { page, threeUrls, errors }
-}
 
 async function readStats(page, source) {
   return page.evaluate(
@@ -65,7 +45,7 @@ async function assertZeroIdle(page, source, label) {
 }
 
 async function checkFinishDemo(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave1Page(browser, `${baseUrl}/?scene=finish-demo`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=finish-demo`, { deviceScaleFactor: DPR })
   try {
     await waitForFinishDemo(page, 'Finish demo first frame', () => {
       const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
@@ -198,7 +178,7 @@ async function checkFinishDemo(browser, baseUrl) {
 }
 
 async function checkGenieAndRealHover(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave1Page(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=genie`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=genie`, { deviceScaleFactor: DPR })
   try {
     await waitForStudio(page, 'Studio first frame', () => window.__gpuStudio?.presentation() === 'scene')
     await sleep(250)
@@ -309,7 +289,7 @@ async function checkGenieAndRealHover(browser, baseUrl) {
 }
 
 async function checkFlightLandingAndIdle(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave1Page(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=flight`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=gpu-studio&bare=1&tab=flight`, { deviceScaleFactor: DPR })
   try {
     await waitForStudio(page, 'Studio first frame', () => window.__gpuStudio?.presentation() === 'scene')
     await waitForStudio(page, 'Flight tab', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)

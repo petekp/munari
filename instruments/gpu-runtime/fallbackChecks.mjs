@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { openGatePage } from '../gpuGatePage.mjs'
 import { checkFlightSelectionRetained, waitForStudio, waitForStudioIdle } from './helpers.mjs'
 
 async function withFallbackPage(chromePath, chromeArgs, url, dpr, run) {
@@ -20,19 +21,7 @@ async function withFallbackPage(chromePath, chromeArgs, url, dpr, run) {
     ],
   })
   try {
-    const page = await browser.newPage()
-    await page.setViewport({ width: 1200, height: 900, deviceScaleFactor: dpr })
-    await page.setRequestInterception(true)
-    page.on('request', (req) => {
-      if (req.url().endsWith('/favicon.ico')) void req.respond({ status: 204, body: '' })
-      else void req.continue()
-    })
-    const errors = []
-    page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
-    })
-    await page.goto(url, { waitUntil: 'load' })
+    const { page, errors } = await openGatePage(browser, url, { width: 1200, height: 900, deviceScaleFactor: dpr })
     await page.waitForFunction(() => Boolean(window.__gpuStudio), { timeout: 10_000 })
     return await run(page, errors)
   } finally {

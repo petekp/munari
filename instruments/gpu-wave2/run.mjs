@@ -9,6 +9,7 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { openGatePage } from '../gpuGatePage.mjs'
 import { assertCanvasSettles, waitForCanvasCondition } from '../gpuSettle.mjs'
 
 const here = import.meta.dirname
@@ -25,27 +26,6 @@ const DPR = 2
 // motion on m2's Metal, so on frames 100 ms or more apart it spends about 7.2 s
 // of canvas clock. Under CPU load on SwiftShader it spent 7.0 s.
 const TEAR_BUDGET_MS = 12_000
-const THREE_URL_RE = /(?:^|\/)(?:three(?:[./_-]|$)|three-mesh-bvh|@react-three)/i
-
-async function openWave2Page(browser, url) {
-  const page = await browser.newPage()
-  await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: DPR })
-  await page.setRequestInterception(true)
-  const threeUrls = []
-  const errors = []
-  page.on('request', (req) => {
-    const reqUrl = req.url()
-    if (THREE_URL_RE.test(reqUrl)) threeUrls.push(reqUrl)
-    if (reqUrl.endsWith('/favicon.ico')) void req.respond({ status: 204, body: '' })
-    else void req.continue()
-  })
-  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console: ${msg.text()}`)
-  })
-  await page.goto(url, { waitUntil: 'load' })
-  return { page, threeUrls, errors }
-}
 
 const readCanvasStats = (page, canvasId) => () => page.evaluate((id) => window.__munari?.gpuStats?.(id), canvasId)
 
@@ -54,7 +34,7 @@ async function assertZeroIdle(page, canvasId, label) {
 }
 
 async function checkSlider(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave2Page(browser, `${baseUrl}/?scene=slider&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=slider&bare=1`, { deviceScaleFactor: DPR })
   try {
     await waitForCanvasCondition(page, readCanvasStats(page, 'munari-slider'), 'Slider in the scene', () => window.__slider?.state().presented === 'scene')
     const idleRenders = await assertZeroIdle(page, 'munari-slider', 'Slider')
@@ -67,7 +47,7 @@ async function checkSlider(browser, baseUrl) {
 }
 
 async function checkFisheye(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave2Page(browser, `${baseUrl}/?scene=fisheye&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=fisheye&bare=1`, { deviceScaleFactor: DPR })
   try {
     await waitForCanvasCondition(page, readCanvasStats(page, 'munari-fisheye'), 'Fisheye in the scene', () => window.__fisheye?.state().presented === 'scene')
     const idleRenders = await assertZeroIdle(page, 'munari-fisheye', 'Fisheye')
@@ -80,7 +60,7 @@ async function checkFisheye(browser, baseUrl) {
 }
 
 async function checkTearPlanner(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openWave2Page(browser, `${baseUrl}/?scene=tear-planner&bare=1`)
+  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=tear-planner&bare=1`, { deviceScaleFactor: DPR })
   try {
     await waitForCanvasCondition(
       page,

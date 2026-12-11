@@ -4,28 +4,7 @@ import assert from 'node:assert/strict'
 import { assertCanvasSettles, waitForCanvasCondition } from '../gpuSettle.mjs'
 
 export const DPR = 2
-const THREE_URL_RE = /(?:^|\/)(?:three(?:[./_-]|$)|three-mesh-bvh|@react-three)/i
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-export async function openWave3Page(browser, url) {
-  const page = await browser.newPage()
-  await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: DPR })
-  await page.setRequestInterception(true)
-  const threeUrls = []
-  const errors = []
-  page.on('request', (req) => {
-    const reqUrl = req.url()
-    if (THREE_URL_RE.test(reqUrl)) threeUrls.push(reqUrl)
-    if (reqUrl.endsWith('/favicon.ico')) void req.respond({ status: 204, body: '' })
-    else void req.continue()
-  })
-  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console: ${msg.text()}`)
-  })
-  await page.goto(url, { waitUntil: 'load' })
-  return { page, threeUrls, errors }
-}
 
 const gpuStatsReader = (page, canvasId) => () => page.evaluate((id) => window.__munari?.gpuStats?.(id), canvasId)
 
