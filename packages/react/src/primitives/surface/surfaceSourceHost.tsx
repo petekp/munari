@@ -338,8 +338,15 @@ export function SurfaceSourceHost({
   // through separated wiring holds only the handle — it has no ancestor
   // that ever saw this source, so context alone would leave it blank.
   const finish = useHeldFinish(use(SurfaceFinishContext))
-  useEffect(
-    () => store.publishPart(id, {
+  //
+  // A new publication lands before the one it replaces retires, so a held
+  // part keeps the pause it took at the lift. Retiring first released the
+  // hold and took it again, pausing motion that started in the scene: a
+  // transition that moved the chrome stopped 33 ms in and never ended
+  // (m2, 2026-12-11; decisions.md #66).
+  const retirePublication = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    const retire = store.publishPart(id, {
       id,
       runtime,
       live: effectiveLive,
@@ -349,9 +356,14 @@ export function SurfaceSourceHost({
       pageContent,
       finish,
       chrome,
-    }),
-    [store, id, runtime, effectiveLive, sourceWidth, sourceHeight, captureRoot, pageRoot, pageContent, finish, chrome],
-  )
+    })
+    retirePublication.current?.()
+    retirePublication.current = retire
+  }, [store, id, runtime, effectiveLive, sourceWidth, sourceHeight, captureRoot, pageRoot, pageContent, finish, chrome])
+  useEffect(() => () => {
+    retirePublication.current?.()
+    retirePublication.current = null
+  }, [store])
 
   // Content reaches the container by whichever door this wiring has. Both
   // render the SAME element into the SAME container; only the reconciler
