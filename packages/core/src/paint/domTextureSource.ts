@@ -21,7 +21,7 @@
 // owns how pixels arrive, which host it parks in, and what it does on a signal.
 
 import { MAX_TEXTURE_EDGE } from './lodTier'
-import { storeForBox, type TextureStore } from './textureStorage'
+import { padTexels, storeForBox, type TextureStore } from './textureStorage'
 import { allocateSourceId } from './sourceIdentity'
 import { isRestoredScroll, PAINT_EVENTS } from './inputWindow'
 import type { DomPaintReceipt } from './domPaintReceipt'
@@ -393,9 +393,6 @@ export interface CaptureCanvasOptions extends DomTextureSourceOptions {
 // 60 Hz. A timer needs no frame clock, so a demand canvas draws no frames
 // just to wait.
 const SETTLE_MS = 100
-// Bilinear filtering reads one texel past a sample's own, so one clear texel
-// past the ink is enough at any magnification.
-const CLEAR_TEXELS = 1
 let sourceSeq = 0
 
 export function createCaptureCanvas(
@@ -440,17 +437,13 @@ export function createCaptureCanvas(
 
   // The pad: whole texels of room around the box for ink the subtree paints
   // outside it, and the CSS padding that lands the box on those texels at
-  // the store's own pitch. Each axis rounds on its own. One clear texel past
-  // the ink lets a magnified plane filter the ink's outer edge, which would
-  // otherwise end hard at the plane's own edge (decisions/chrome.md #97).
+  // the store's own pitch (`padTexels`). Each axis rounds on its own.
   let outset = 0
   let box: TextureStore
   let inset: readonly [number, number] = [0, 0]
   const fit = (store: TextureStore) => {
     box = store
-    const edge = (texels: number, css: number) =>
-      Math.max(0, Math.min(Math.ceil((outset * texels) / css - 1e-6) + (outset > 0 ? CLEAR_TEXELS : 0), (MAX_TEXTURE_EDGE - texels) >> 1))
-    inset = [edge(store.width, width), edge(store.height, height)]
+    inset = [padTexels(outset, store.width, width), padTexels(outset, store.height, height)]
     return [store.width + 2 * inset[0], store.height + 2 * inset[1]] as const
   }
   const pad = () => [(inset[0] * width) / box.width, (inset[1] * height) / box.height] as const

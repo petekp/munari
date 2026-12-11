@@ -24,6 +24,8 @@
 // counter forever. Comparing the allocation to the store at upload
 // time has no mark to re-arm and cannot be outrun.
 
+import { MAX_TEXTURE_EDGE } from './lodTier'
+
 export interface TextureStore {
   width: number
   height: number
@@ -100,4 +102,24 @@ export function storeForBox(
   const hi = density * DENSITY_BAND
   const inBand = dx >= lo && dx <= hi && dy >= lo && dy <= hi
   return inBand ? current : exact
+}
+
+// Bilinear filtering reads one texel past a sample's own, so one clear texel
+// past the ink is enough at any magnification.
+const CLEAR_TEXELS = 1
+
+/**
+ * The texels of pad on one side of a box `css` px wide stored in `texels`,
+ * for ink `outset` CSS px outside it. One clear texel past the ink lets a
+ * magnified plane filter the ink's outer edge, which would otherwise end hard
+ * at the plane's edge (decisions/chrome.md #97). The pad then rounds up to a
+ * whole CSS px wherever that is a whole texel count: a layout that snaps to CSS
+ * px, as under an emulated device scale, moved a box padded by 24.5 CSS px one
+ * texel from where the store places it (gate:gpu-flight-handoff, 2026-12-11).
+ */
+export function padTexels(outset: number, texels: number, css: number): number {
+  if (outset <= 0) return 0
+  const perCss = texels / css
+  const wholeCss = Math.ceil((Math.ceil(outset * perCss - 1e-6) + CLEAR_TEXELS) / perCss - 1e-6)
+  return Math.min(Math.ceil(wholeCss * perCss - 1e-6), (MAX_TEXTURE_EDGE - texels) >> 1)
 }

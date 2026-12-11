@@ -58,6 +58,16 @@ describe.each(HARNESSES)('the capture pad — %s', (_name, make) => {
     source.dispose()
   })
 
+  it('pads by whole CSS px where that is a whole texel count, so a layout that snaps to CSS px keeps the box on its texels', async () => {
+    const source = createDomTextureSource('<div></div>', 400, 200, { scale: 2 })
+    source.setPad(3)
+    await harness.deliver(source)
+    expect(source.currentPaint()).toMatchObject({ storeSize: [816, 416], boxStore: [800, 400] })
+    const frame = source.element.parentElement
+    expect([frame?.style.paddingLeft, frame?.style.paddingTop]).toEqual(['4px', '4px'])
+    source.dispose()
+  })
+
   it('names the new box inside a re-cut, before the paint that fills it', async () => {
     const source = createDomTextureSource('<div></div>', 400, 200, { scale: 1.5 })
     source.setPad(3)
