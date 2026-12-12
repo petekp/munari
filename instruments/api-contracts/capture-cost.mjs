@@ -14,19 +14,26 @@ const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/capture-cost')
 await mkdir(output,{recursive:true})
 const patches=sourcePatchPlugin('capture-cost-observer',sourcePatches.filter(patch=>patch.probe==='capture-cost'))
-const measuredCopies={'/elementCapture.tsx':'copyElementForCapture','/surfacePageSnapshot.ts':'snapshotPageContent'}
+// An element copy builds in slices across frames; what blocks a frame is one slice, so each slice is a measured copy.
+const measuredCopies={'/elementCopy.ts':'buildElementCopy','/surfacePageSnapshot.ts':'snapshotPageContent'}
 const instrumentation={...patches,transform(source,id){
  const patched=patches.transform(source,id)
  const suffix=Object.keys(measuredCopies).find(file=>id.split('?')[0].endsWith(file))
  if(patched===null||suffix===undefined)return patched
- const name=measuredCopies[suffix],kind=name==='snapshotPageContent'?'snapshot':name
- const renamed=`${name}Measured`
- return patched+`
+ const name=measuredCopies[suffix],renamed=`${name}Measured`
+ if(name==='snapshotPageContent')return patched+`
  export function ${name}(...args: Parameters<typeof ${renamed}>) {
    const started=performance.now();
    try{return ${renamed}(...args)} finally {
-     const record=(window.__captureCost ??= []);
-     record.push({kind:${JSON.stringify(kind)},ms:performance.now()-started,nodes:args[0].querySelectorAll('*').length+1});
+     (window.__captureCost ??= []).push({kind:'snapshot',ms:performance.now()-started,nodes:args[0].querySelectorAll('*').length+1});
+   }
+ }
+ `
+ return patched+`
+ export async function ${name}(...args: Parameters<typeof ${renamed}>) {
+   const slices=(window.__captureSlices=[]);
+   try{return await ${renamed}(...args)} finally {
+     (window.__captureCost ??= []).push({kind:'copy',ms:Math.max(0,...slices),slices:slices.length,nodes:args[0].querySelectorAll('*').length+1});
    }
  }
  `

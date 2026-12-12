@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #123, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #124, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -10,6 +10,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 |---|---|
 | Project, packaging and tests | [decisions/project.md](decisions/project.md) |
 | Capture and paint | [decisions/capture.md](decisions/capture.md) |
+| Element copy | [decisions/element-copy.md](decisions/element-copy.md) |
 | Density and the pixel grid | [decisions/density.md](decisions/density.md) |
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface status | [decisions/status.md](decisions/status.md) |
@@ -159,3 +160,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="120"></a>[#120](decisions/selection-copy-tolerances.md#120) | probe:selection-copy accepts the glyph ink Chrome's own highlight painting clips |
 | <a id="121"></a>[#121](decisions/density.md#121) | A client point maps onto the scene from the canvas's own rect |
 | <a id="122"></a>[#122](decisions/landing-three.md#122) | The three.js binding runs the landing law in its canvas draw |
+| <a id="123"></a>[#123](decisions/element-copy.md#123) | Element capture draws a copy laid out at the element's sub-pixel phase |

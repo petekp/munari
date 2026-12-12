@@ -23,13 +23,24 @@ export function untransformedBox(element: HTMLElement): [number, number] {
   const view = element.ownerDocument.defaultView
   const style = view?.getComputedStyle(element)
   if (!style) return [element.offsetWidth, element.offsetHeight]
-  const px = (value: string) => Number.parseFloat(value) || 0
+  // getComputedStyle gives the used length rounded to 6 significant digits
+  // (159.828125 reads 159.828). Typed OM gives the computed length exactly,
+  // which is the used one only when nothing clamped or flexed it: a
+  // `width: 400px` held to 320 px by `max-width` computes 400. A computed px
+  // length that rounds to the used one is taken as it.
+  const typed = 'computedStyleMap' in element ? element.computedStyleMap() : null
+  const px = (name: string) => {
+    const used = Number.parseFloat(style.getPropertyValue(name)) || 0
+    const value = typed?.get(name)
+    const exact = value instanceof CSSUnitValue && value.unit === 'px' ? value.value : null
+    return exact !== null && Number(exact.toPrecision(6)) === used ? exact : used
+  }
   const edges = style.boxSizing === 'border-box' ? 0 : 1
   const width = style.width.endsWith('px')
-    ? px(style.width) + edges * (px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth))
+    ? px('width') + edges * (px('padding-left') + px('padding-right') + px('border-left-width') + px('border-right-width'))
     : element.offsetWidth
   const height = style.height.endsWith('px')
-    ? px(style.height) + edges * (px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth))
+    ? px('height') + edges * (px('padding-top') + px('padding-bottom') + px('border-top-width') + px('border-bottom-width'))
     : element.offsetHeight
   return [width, height]
 }

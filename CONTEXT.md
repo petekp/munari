@@ -80,6 +80,8 @@ need preparation and actual draw evidence, but it has no page handoff delay.
 **Element capture**:
 A native element remains in place while its visual state supplies a texture to
 scene code. It is also the way to show native HTML and a scene version together.
+The texture shows a copy of the element that the library keeps beside it,
+built without writing to the element.
 
 **Capture content**:
 Separately authored React content or a detached element owned by a capture

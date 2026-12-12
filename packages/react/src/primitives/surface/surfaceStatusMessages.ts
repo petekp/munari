@@ -10,6 +10,7 @@
 import { CAPTURE_UNAVAILABLE_REASON, LIVE_FALLBACK_PAGE_REASON, SOFTWARE_RENDERING_SKIPPED_REASON } from './surfaceSupport'
 import { formOwnershipMessages } from '../domSnapshot'
 import type { SurfaceStatusCode } from './surfaceStatus'
+import { ELEMENT_COPY_LIMIT } from '../elementCopyContract'
 
 const messages = {
   'canvas-missing': 'Mount a SurfaceCanvas for this Surface.',
@@ -34,6 +35,10 @@ const messages = {
   'video-cross-origin': 'Use a same-origin video or enable CORS on both the video element and its server.',
   'video-frame-unavailable': 'The decoded video frame could not be prepared for capture.',
   'video-preparation-unavailable': 'The video preparation code could not load.',
+  'table-part': 'A table row, cell or section lays out only inside its table. Capture the table.',
+  'counter-outside': 'This content shows a CSS counter whose value comes from outside it. Capture the element that resets the counter.',
+  'content-too-large': `Element capture copies at most ${ELEMENT_COPY_LIMIT} elements. Capture a smaller element.`,
+  'no-single-box': 'An inline element can break across lines, and display: contents has no box. Capture an element around it.',
 } satisfies Record<SurfaceStatusCode, string>
 
 export function formatSurfaceStatusReason(code: SurfaceStatusCode): string {

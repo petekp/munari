@@ -11,8 +11,14 @@ export const sourcePatches = [
   },
   {
     probe: 'capture-cost',
-    file: 'packages/react/src/primitives/elementCapture.tsx',
-    edits: [{ marker: 'export function copyElementForCapture(', replacement: 'function copyElementForCaptureMeasured(' }],
+    file: 'packages/react/src/primitives/elementCopy.ts',
+    edits: [
+      { marker: 'export async function buildElementCopy(', replacement: 'async function buildElementCopyMeasured(' },
+      {
+        marker: 'const copy = slice(element, exclude, job, budget)',
+        replacement: 'const sliceStarted = performance.now(); const copy = slice(element, exclude, job, budget); (window.__captureSlices ??= []).push(performance.now() - sliceStarted)',
+      },
+    ],
   },
   {
     probe: 'capture-cost',

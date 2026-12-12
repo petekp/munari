@@ -45,6 +45,7 @@ import {
   type PaintPlacement,
   type SurfaceChrome,
 } from '@munari/core'
+import { boxUvRect, createContentBoxHistory, type SurfaceContentBox } from './surfaceContentBoxes'
 import type { SurfaceFinish } from './surfaceFinish'
 import { adoptPicture, leavePicture, type TextureAllocation } from './surfaceLeftPicture'
 import { applyFilterPolicy, createDomSurfaceTexture } from './surfaceSourceTexture'
@@ -129,6 +130,10 @@ export interface SurfaceSourceRuntime {
   repaint(options?: { immediate?: boolean }): void
   subscribePaint(listener: (receipt: DomPaintReceipt) => void): () => void
   setSize(size: SurfaceSize): void
+  /** The content's box inside the size box from the next capture on; null, the default, is the whole size box. uv 0..1 is that box. */
+  setContentBox(box: SurfaceContentBox | null): void
+  /** The content box of the paint that took DOM read `read`. */
+  contentBoxFor(read: number): SurfaceContentBox | null
   setResolution(resolution: SurfaceResolution): void
   setLive(live: boolean): void
   setPixelRatio(ratio:number):void
@@ -218,6 +223,7 @@ export function createSurfaceSourceRuntime(
   // The placement of the pixels the texture holds or is about to receive,
   // taken when an upload is armed: the store can change before that upload.
   let shownPlacement: PaintPlacement = source.paintPlacement()
+  const contentBoxes = createContentBoxHistory()
   let anyUpload = false
   const proposals = new Map<number, SurfaceSize>()
   let disposed = false
@@ -286,13 +292,10 @@ export function createSurfaceSourceRuntime(
       if (source.painted()) texture.source.dataReady = true
       texture.needsUpdate = true
     }
-    // uv 0..1 is the box for every material, the pad lies outside it, and
-    // the box's CSS px land on the paint where the store holds it (#15, #97).
-    // With flipY, texture v runs up from the store's bottom row.
-    const { origin, pitch } = shownPlacement
     const [width, height] = source.size()
-    texture.repeat.set((width * pitch[0]) / store.width, (height * pitch[1]) / store.height)
-    texture.offset.set(origin[0] / store.width, 1 - origin[1] / store.height - texture.repeat.y)
+    const uv = boxUvRect(shownPlacement, store, contentBoxes.at(pendingUploadRead) ?? { x: 0, y: 0, width, height })
+    texture.repeat.set(...uv.repeat)
+    texture.offset.set(...uv.offset)
   }
 
   // A re-cut moves the store after an upload may have been armed for the old one.
@@ -304,9 +307,9 @@ export function createSurfaceSourceRuntime(
   const upload = (shownReadAt: number | null) => {
     if (!source.painted() || !texture) return
     shownPlacement = source.paintPlacement()
+    pendingUploadRead = source.currentPaint()?.read ?? -1
     syncStorage()
     pendingUploadGeneration = source.currentPaint()?.frame.generation ?? -1
-    pendingUploadRead = source.currentPaint()?.read ?? -1
     pendingUploadReadAt = shownReadAt
     texture.source.dataReady = true
     texture.needsUpdate = true
@@ -361,6 +364,8 @@ export function createSurfaceSourceRuntime(
       }
       syncStorage()
     },
+    setContentBox(box) { contentBoxes.set(source.nextRead(), uploadedRead, box) },
+    contentBoxFor: read => contentBoxes.at(read),
     setPixelRatio(next){if(next===pixelRatio)return;pixelRatio=next;applyTier()},
     setResolution(next) {
       if (next === resolution) return

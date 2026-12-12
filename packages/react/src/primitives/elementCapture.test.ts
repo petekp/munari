@@ -4,46 +4,10 @@ import { act, Component, createElement, StrictMode, useLayoutEffect, type ReactN
 import { context as threeRootContext, type RootStore } from '@react-three/fiber'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
-import { CaptureContent, copyElementForCapture, useElementCapture, type ElementCapture } from './elementCapture'
+import { CaptureContent, useElementCapture, type ElementCapture } from './elementCapture'
 import { createCapture, inspectCapture } from './capture'
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = '' })
-
-function measured(element: HTMLElement) {
-  Object.defineProperty(element, 'offsetWidth', { value: 320, configurable: true })
-  Object.defineProperty(element, 'offsetHeight', { value: 180, configurable: true })
-  return element
-}
-
-it('copies current form values without moving, renaming, or making the native form inert', () => {
-  const source = measured(document.createElement('div'))
-  source.id = 'native-form'
-  source.innerHTML = '<form><input id="name" value="initial"><input type="checkbox"><textarea>old</textarea></form>'
-  document.body.append(source)
-  source.querySelector('input')!.value = 'edited'
-  source.querySelector<HTMLInputElement>('[type=checkbox]')!.checked = true
-  source.querySelector('textarea')!.value = 'new note'
-  const copied = copyElementForCapture(source)
-  expect(copied.size).toEqual([320, 180])
-  expect(copied.element.querySelector('input')!.value).toBe('edited')
-  expect(copied.element.querySelector<HTMLInputElement>('[type=checkbox]')!.checked).toBe(true)
-  expect(copied.element.querySelector('textarea')!.value).toBe('new note')
-  expect(copied.element.querySelector('[id]')).toBeNull()
-  expect(source.parentElement).toBe(document.body)
-  expect(source.id).toBe('native-form')
-  expect(source.inert).toBeFalsy()
-})
-
-it('rejects custom elements before cloning can run their constructors a second time', () => {
-  let constructed = 0
-  customElements.define('capture-fixture', class extends HTMLElement { constructor() { super(); constructed++ } })
-  const source = measured(document.createElement('div'))
-  source.append(document.createElement('capture-fixture'))
-  document.body.append(source)
-  expect(() => copyElementForCapture(source)).toThrow('custom elements')
-  expect(constructed).toBe(1)
-  expect(copyElementForCapture(source, 'capture-fixture').element.children).toHaveLength(0)
-})
 
 it('keeps a stable capture identity through late attachment, replacement, and removal', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

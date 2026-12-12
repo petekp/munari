@@ -8,6 +8,7 @@
 // size it reports, and the store owns the hold.
 
 import { use, useEffect, useLayoutEffect, useRef } from 'react'
+import { setPageHeld } from '@munari/core'
 import { SurfacePartContext, SurfaceRootContext } from './surfaceContext'
 import { boxInHostSpace, markerSpace } from './surfaceHostSpace'
 import { usePageSlotDeviceGrid } from './surfacePageSlotDeviceGrid'
@@ -33,7 +34,7 @@ export function PageBinding({page,marker,layout,inScene,pageContent}:{page:HTMLE
     return()=>{observer.disconnect();mutations.disconnect();subscriptions.abort()}
   },[page,marker,setMeasuredSize,root.host,pageContent])
   useEffect(()=>{
-    const apply=()=>{const released=!root.store.pagePresents();page.style.visibility=released?'hidden':'';page.style.display=layout==='reflow'&&released&&inScene?'none':'';page.inert=released;if(released)page.setAttribute('aria-hidden','true');else page.removeAttribute('aria-hidden')}
+    const apply=()=>{const released=!root.store.pagePresents();setPageHeld(page,released,layout==='reflow'&&inScene)}
     apply();return root.store.subscribeHold(apply)
   },[page,root.store,layout,inScene])
   return null

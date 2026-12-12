@@ -1,0 +1,53 @@
+// Surface content boxes — where a source's own content box lies inside its
+// size box, kept per DOM read so each paint is mapped with the box it was
+// captured with.
+//
+// Element capture draws a copy inside a store 2 CSS px larger than the
+// element's box, at the box's sub-pixel phase (decisions.md #123). A paint
+// captured before the box moved still holds the old box, and mapping it with
+// the new one would select the wrong part of the store.
+//
+// Ownership: SurfaceSourceRuntime records the boxes and maps each upload with
+// its own; the binding that builds the copy sets them.
+
+import type { PaintPlacement } from '@munari/core'
+
+/** A box inside the source's size box, in its CSS px from the top left. */
+export interface SurfaceContentBox { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+
+export interface ContentBoxHistory {
+  /** Use `box` from DOM read `read` on, keeping the box of `uploadedRead` and every later one. */
+  set(read: number, uploadedRead: number, box: SurfaceContentBox | null): void
+  /** The box the paint that took DOM read `read` was captured with; null for the whole size box. */
+  at(read: number): SurfaceContentBox | null
+}
+
+export function createContentBoxHistory(): ContentBoxHistory {
+  // Each box from the read it starts at, oldest first.
+  let boxes: { readonly read: number; readonly box: SurfaceContentBox | null }[] = [{ read: 0, box: null }]
+  return {
+    set(read, uploadedRead, box) {
+      let held = 0
+      boxes.forEach((entry, i) => { if (entry.read <= Math.max(0, uploadedRead)) held = i })
+      boxes = [...boxes.slice(held).filter(entry => entry.read < read), { read, box }]
+    },
+    at(read) {
+      let box: SurfaceContentBox | null = null
+      for (const entry of boxes) if (entry.read <= read) box = entry.box
+      return box
+    },
+  }
+}
+
+/**
+ * The texture's uv rect for `box` in a store held at `placement`. uv 0..1 is
+ * the box for every material, the pad lies outside it, and the box's CSS px
+ * land on the paint where the store holds it (#15, #97). With flipY, texture
+ * v runs up from the store's bottom row.
+ */
+export function boxUvRect(placement: PaintPlacement, store: { readonly width: number; readonly height: number }, box: SurfaceContentBox) {
+  const { origin, pitch } = placement
+  const repeat = [(box.width * pitch[0]) / store.width, (box.height * pitch[1]) / store.height] as const
+  const offset = [(origin[0] + box.x * pitch[0]) / store.width, 1 - (origin[1] + box.y * pitch[1]) / store.height - repeat[1]] as const
+  return { repeat, offset }
+}

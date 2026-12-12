@@ -41,7 +41,7 @@ import { registerHostSpace, hostSpace, boxInHostSpace, HOST_SPACE_MARKER_STYLE }
 import { createSurfacePageClip } from './surface/surfacePageClip'
 import { rideTransform, slotMagnification } from './surface/surfaceRideBox'
 import { moveRetained } from './retainedMove'
-import { applyCopyScrolls } from './elementCapture'
+import { applyCopyScrolls } from './domSnapshot'
 import { placeholderCopy, prepareLiveCapture, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
 import { readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'

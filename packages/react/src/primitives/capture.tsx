@@ -4,6 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useThree } from '@react-three/fiber'
 import { captureAvailable, warnOutlineOutside, type DomPaintReceipt } from '@munari/core'
 import type { Texture } from 'three'
+import type { SurfaceRefusalCode } from './surface/surfaceStatus'
+import type { SurfaceContentBox } from './surface/surfaceContentBoxes'
 import { createSurfaceSourceRuntime, type SurfaceSize, type SurfaceResolution, type SurfaceSourceRuntime } from './surface/surfaceSourceRuntime'
 import { validateSurfaceSize } from './surface/surfaceSize'
 import { subscribeSurfaceDevicePixelRatio, readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
@@ -11,7 +13,12 @@ import { useLatest } from './useLatest'
 
 export interface CaptureFrame {
   readonly sourceId:number; readonly generation:number; readonly revision:number
-  readonly texture:Texture; readonly width:number; readonly height:number
+  readonly texture:Texture
+  /**
+   * The captured content's box in CSS px. The texture's uv rect selects it,
+   * so uv 0..1 spans the box even where the store around it is larger.
+   */
+  readonly width:number; readonly height:number
   /**
    * Each `data-munari-anchor` box in CSS pixels from the frame's top left, by
    * name. `null` means the anchors could not be matched to the captured
@@ -19,7 +26,11 @@ export interface CaptureFrame {
    */
   readonly anchors:Readonly<Record<string,Readonly<{x:number;y:number;width:number;height:number}>>>|null
 }
-export type CaptureStatus = { readonly status:'waiting'|'ready'|'unsupported'|'error'; readonly error?:string; readonly reason?:string }
+export type CaptureStatus = {
+  readonly status:'waiting'|'ready'|'unsupported'|'error'; readonly error?:string; readonly reason?:string
+  /** Why the capture is 'unsupported', as the code a Surface reports (decisions.md #117). */
+  readonly code?:SurfaceRefusalCode
+}
 interface CaptureModel {
   frame:CaptureFrame|null; status:CaptureStatus; frameListeners:Set<()=>void>; statusListeners:Set<()=>void>; owner:object|null; consumers:number
 }
@@ -33,7 +44,7 @@ export function createCapture():CaptureHandle {
 export function useCaptureHandle() { return useMemo(createCapture,[]) }
 function modelOf(handle:CaptureHandle) { const value=captures.get(handle); if(!value)throw new Error('Unknown capture handle');return value }
 function captureStatus(model:CaptureModel,next:CaptureStatus) {
-  if(next.status===model.status.status && next.error===model.status.error && next.reason===model.status.reason)return
+  if(next.status===model.status.status && next.error===model.status.error && next.reason===model.status.reason && next.code===model.status.code)return
   model.status=next;for(const listener of model.statusListeners)listener()
 }
 export function useCaptureStatus(handle:CaptureHandle) {
@@ -60,7 +71,8 @@ export function subscribeCaptureFrames(handle:CaptureHandle,onFrame:()=>void):()
 }
 
 export interface CaptureConnection {
-  setSize(size: SurfaceSize): void
+  /** `box` is where the content's own box lies in the `size` box; omitted, the whole of it. */
+  setSize(size: SurfaceSize, box?: SurfaceContentBox): void
   setResolution(resolution: SurfaceResolution): void
   setLive(live: boolean): void
   repaint(): void
@@ -71,15 +83,17 @@ export interface CaptureConnection {
   drawTrailsPaint(): boolean
 }
 
-export function setCaptureUnavailable(handle: CaptureHandle, status: 'waiting' | 'unsupported' | 'error', error?: string) {
+export function setCaptureUnavailable(handle: CaptureHandle, status: 'waiting' | 'unsupported' | 'error', error?: string, code?: SurfaceRefusalCode) {
   const model = modelOf(handle)
   model.frame = null
-  captureStatus(model, status === 'error' ? { status, error } : { status, reason: error })
+  captureStatus(model, status === 'error' ? { status, error } : status === 'unsupported' ? { status, reason: error, code: code ?? 'capture-unavailable' } : { status, reason: error })
   for (const listener of model.frameListeners) listener()
 }
 
 // Both attached-element capture and authored React content publish through this owner.
 export function connectCapture(handle: CaptureHandle, element: HTMLElement, size: SurfaceSize, options: {
+  /** See `CaptureConnection.setSize`. */
+  box?: SurfaceContentBox
   resolution?: SurfaceResolution
   /** See `ElementCaptureOptions.live`. */
   live?: boolean
@@ -114,10 +128,11 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
     const key = `${receipt.frame.sourceId}:${receipt.frame.generation}:${texture.version}`
     if (key === lastKey) return
     lastKey = key
+    const box = source.contentBoxFor(receipt.read)
     model.frame = Object.freeze({
       sourceId: receipt.frame.sourceId, generation: receipt.frame.generation,
-      revision: ++revision, texture, width: receipt.paintedSize[0],
-      height: receipt.paintedSize[1], anchors: measuredAnchors,
+      revision: ++revision, texture, width: box?.width ?? receipt.paintedSize[0],
+      height: box?.height ?? receipt.paintedSize[1], anchors: measuredAnchors,
     })
     captureStatus(model, { status: 'ready' })
     notify()
@@ -131,7 +146,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
   }
   const wake = () => { if (alive && source && !frame) frame = requestAnimationFrame(tick) }
   const connection: CaptureConnection = {
-    setSize(next) { validateSurfaceSize(next); source?.setSize(next); wake() },
+    setSize(next, box) { validateSurfaceSize(next); source?.setSize(next); source?.setContentBox(box ?? null); wake() },
     setResolution(next) { source?.setResolution(next); wake() },
     setLive(next) { source?.setLive(next); wake() },
     repaint() { source?.source.repaint(); wake() },
@@ -173,8 +188,11 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
   source.source.canvas.dataset.apiCapture = ''
   element.inert = true
   element.setAttribute('aria-hidden', 'true')
+  source.setContentBox(options.box ?? null)
   stopPaint = source.subscribePaint(receipt => {
-    const base = element.getBoundingClientRect()
+    const frameBox = source?.contentBoxFor(receipt.read)
+    const elementBox = element.getBoundingClientRect()
+    const base = { left: elementBox.left + (frameBox?.x ?? 0), top: elementBox.top + (frameBox?.y ?? 0) }
     const anchors: Record<string, Readonly<{x:number;y:number;width:number;height:number}>> = {}
     for (const anchor of element.querySelectorAll<HTMLElement>('[data-munari-anchor]')) {
       const rect = anchor.getBoundingClientRect()

@@ -44,6 +44,10 @@ export type SurfaceRefusalCode =
   | 'video-cross-origin'
   | 'video-frame-unavailable'
   | 'video-preparation-unavailable'
+  | 'table-part'
+  | 'counter-outside'
+  | 'content-too-large'
+  | 'no-single-box'
 
 /** Why a supported Surface asked into the scene still shows its page. */
 export type SurfaceWaitCode = 'canvas-missing' | 'offscreen' | 'preparing'

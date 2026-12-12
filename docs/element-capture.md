@@ -26,6 +26,26 @@ control elsewhere on the page) is not followed: call `capture.refresh()` from
 whatever makes it, or pass `useElementCapture({ live: true })` to follow every
 mutation and every running animation. `CaptureContent` instead supplies separately
 authored React children or a detached element to a `useCaptureHandle()` identity.
+
+The texture shows a copy of the element that the library keeps beside it, laid
+out so its text lands on the same device pixels as the page's. The element
+itself is never written to. `frame.width` and `frame.height` are the element's
+border box in CSS px, and the texture's `offset` and `repeat` select that box
+from a slightly larger store, so sample it with `texture(map)` or
+`map.sample(uv())` as below. The copy builds in short tasks between frames, and
+`get()` returns `null` until the first one is drawn.
+
+Some content has no faithful copy. `useCaptureStatus(capture)` then reports
+`'unsupported'` with a `code` from the Surface status vocabulary, and
+`formatSurfaceStatusReason(code)` gives its English:
+
+| `code` | Content |
+| --- | --- |
+| `table-part` | A table row, cell or section. Capture the table. |
+| `counter-outside` | Content showing a CSS counter whose value comes from outside it, such as a list item with author `counter(list-item)` content. Capture the list. |
+| `content-too-large` | More than 2,000 elements, which take about a second to copy. |
+| `no-single-box` | An inline element, which can break across lines, or a `display: contents` element, which has no box. Capture an element around it. |
+| `unsupported-content` | Embedded documents, media, canvases, custom elements and shadow roots. Exclude them with `exclude`. |
 `CaptureContent` requires explicit dimensions for either input. [Selection](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/selection/Selection.tsx)
 and [Veil](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/veil/Veil.tsx) are complete element-capture callers.
 

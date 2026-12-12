@@ -1,17 +1,19 @@
-// Element capture keeps native content in place while a separate source supplies pixels.
-// Callback refs report attachment and removal; capture frames retain their painted dimensions.
+// Element capture keeps native content in place while a kept copy of it
+// supplies pixels (elementCopy.ts). Callback refs report attachment and
+// removal; a frame's size is the element's box, and the store around it
+// keeps the copy on the page's device-pixel phase.
 import { use, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { context as threeRootContext } from '@react-three/fiber'
-import { captureAvailable, createInputWindow, hasRunningMotion, PARKED_HOST_ATTRIBUTE } from '@munari/core'
+import { captureAvailable, createInputWindow, hasRunningMotion } from '@munari/core'
 import {
   CaptureSource, connectCapture, setCaptureUnavailable, useCaptureHandle,
   type CaptureConnection, type CaptureHandle,
 } from './capture'
-import { applyCopyScrolls, copyFieldState } from './domSnapshot'
+import { applyCopyScrolls } from './domSnapshot'
+import { FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
 import type { SurfaceResolution, SurfaceSize } from './surface/surfaceSourceRuntime'
 import { useLatest } from './useLatest'
-import type { ScrollOffsets } from './retainedMove'
 
 export interface ElementCaptureOptions {
   resolution?: SurfaceResolution
@@ -44,105 +46,11 @@ export interface ElementCapture extends CaptureHandle {
   getBounds(): DOMRect | null
 }
 
-let snapshotSequence = 0
-// The last entry is every engine's parked host: a full-page capture would
-// otherwise copy a Surface's own live content back into itself.
-// Another capture's canvas, a consumer's canvas, or an engine's parked
-// host: a whole-page root contains them, but input and mutation there are
-// another Surface's business, not this element's.
-const FOREIGN = `[data-api-capture],[data-api-capture-consumer],[${PARKED_HOST_ATTRIBUTE}]`
 const foreign = (target: EventTarget | Node | null) =>
-  target instanceof Element ? target.closest(FOREIGN) !== null : false
-const OMIT = `head,script,style,link,meta,title,${FOREIGN}`
+  target instanceof Element ? target.closest(FOREIGN_CAPTURE_SELECTOR) !== null : false
 // What changes the element's picture without mutating it: the user's own
 // state on it (hover, focus, a value, a scroll) and the ends of motion.
 const EVENTS = ['input', 'change', 'pointerover', 'pointerout', 'pointerdown', 'pointerup', 'focusin', 'focusout', 'scroll', 'load', 'transitionend', 'animationend', 'animationstart', 'transitionrun']
-
-function excluded(element: Element, selector: string | undefined): boolean {
-  return element.matches(OMIT) || Boolean(selector && element.matches(selector))
-}
-
-function unsupported(element: Element, selector: string | undefined): string | null {
-  if (excluded(element, selector)) return null
-  if (['canvas', 'video', 'audio', 'iframe', 'object', 'embed'].includes(element.localName)) {
-    return `Element capture does not copy <${element.localName}> pixels. Exclude it or provide its frames separately.`
-  }
-  if (element.localName.includes('-') || element.hasAttribute('is') || element.shadowRoot) {
-    return 'Element capture does not clone custom elements or shadow roots.'
-  }
-  if (getComputedStyle(element).maskImage && getComputedStyle(element).maskImage !== 'none') return 'Element capture does not support CSS mask-image.'
-  for (const child of element.children) {
-    const reason = unsupported(child, selector)
-    if (reason) return reason
-  }
-  return null
-}
-
-interface ElementCaptureCopy { element: HTMLElement; size: SurfaceSize; scrolls: ScrollOffsets }
-class UnmeasuredCapture extends Error {}
-class UnsupportedCaptureContent extends Error {}
-export { applyCopyScrolls, copyFieldState }
-
-/** Copies only visual state. No React component, media decoder, or custom element is mounted twice. */
-export function copyElementForCapture(element: HTMLElement, exclude?: string): ElementCaptureCopy {
-  if (element.ownerDocument !== document) throw new UnsupportedCaptureContent('Element capture uses elements in the current document.')
-  const reason = unsupported(element, exclude)
-  if (reason) throw new UnsupportedCaptureContent(reason)
-  const documentRoot = element === document.body || element === document.documentElement
-  const width = documentRoot ? Math.max(element.clientWidth, element.scrollWidth) : element.offsetWidth
-  const height = documentRoot ? Math.max(element.clientHeight, element.scrollHeight) : element.offsetHeight
-  if (width <= 0 || height <= 0) throw new UnmeasuredCapture('The capture element has no measurable area.')
-  const snapshotId = snapshotSequence++
-  let index = 0
-  const pseudoRules: string[] = []
-  const scrolls: ScrollOffsets = []
-  const copy = (source: Element): Element | null => {
-    if (excluded(source, exclude)) return null
-    const target = source.localName === 'html' || source.localName === 'body'
-      ? document.createElement('div')
-      : source.cloneNode(false)
-    if (!(target instanceof Element)) return null
-    const id = `capture-${snapshotId}-${index++}`
-    target.setAttribute('data-api-snapshot', id)
-    target.removeAttribute('id')
-    target.removeAttribute('autofocus')
-    for (const name of target.getAttributeNames()) {
-      if (name.startsWith('on')) target.removeAttribute(name)
-    }
-    const css = getComputedStyle(source)
-    const declarations = Array.from(css, name => `${name}:${css.getPropertyValue(name)};`).join('')
-    target.setAttribute('style', `${declarations}animation:none!important;transition:none!important;caret-color:transparent!important;`)
-    for (const pseudo of ['::before', '::after']) {
-      const computed = getComputedStyle(source, pseudo)
-      if (!computed.content || computed.content === 'none' || computed.content === 'normal') continue
-      pseudoRules.push(`[data-api-snapshot="${id}"]${pseudo}{${Array.from(computed, name => `${name}:${computed.getPropertyValue(name)};`).join('')}animation:none!important;transition:none!important;}`)
-    }
-    for (const child of source.childNodes) {
-      if (child instanceof Element) {
-        const next = copy(child)
-        if (next) target.append(next)
-      } else if (child.nodeType === Node.TEXT_NODE) target.append(child.cloneNode())
-    }
-    copyFieldState(source, target, scrolls)
-    if (source instanceof HTMLInputElement && target instanceof HTMLInputElement) target.name = ''
-    return target
-  }
-  const root = copy(element)
-  if (!(root instanceof HTMLElement)) throw new Error('Attach element capture to an HTML element containing the content.')
-  root.style.position = 'relative'
-  root.style.inset = 'auto'
-  root.style.margin = '0'
-  root.style.transform = 'none'
-  root.style.width = `${width}px`
-  root.style.height = `${height}px`
-  root.style.boxSizing = 'border-box'
-  if (pseudoRules.length) {
-    const style = document.createElement('style')
-    style.textContent = pseudoRules.join('\n')
-    root.append(style)
-  }
-  return { element: root, size: [width, height], scrolls }
-}
 
 export function useElementCapture(options: ElementCaptureOptions = {}): ElementCapture {
   const capture = useCaptureHandle()
@@ -177,18 +85,40 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
     let frame = 0
     let alive = true
     let lastReportedError = ''
+    // One build at a time; a change during it starts the next after it.
+    let building: AbortController | null = null
+    let again = false
     const wrapper = document.createElement('div')
     wrapper.style.cssText = 'display:block;position:relative;margin:0;padding:0;border:0;overflow:hidden;'
-    const update = () => {
+    const fail = (cause: unknown, copying: typeof import('./elementCopy') | null) => {
+      connection?.dispose()
+      connection = null
+      activeConnection.current = null
+      const error = cause instanceof Error ? cause : new Error(String(cause))
+      if (copying && error instanceof copying.ElementCopyUnmeasured) setCaptureUnavailable(capture, 'waiting', error.message)
+      else if (copying && error instanceof copying.ElementCopyRefused) setCaptureUnavailable(capture, 'unsupported', error.message, error.code)
+      else {
+        setCaptureUnavailable(capture, 'error', error.message)
+        if (error.message !== lastReportedError) errorRef.current?.(error)
+      }
+      lastReportedError = error.message
+    }
+    const update = async () => {
       frame = 0
       if (!alive) return
+      if (building) { again = true; return }
+      const build = new AbortController()
+      building = build
+      let copying: typeof import('./elementCopy') | null = null
       try {
-        const copied = copyElementForCapture(element, exclude)
-        wrapper.replaceChildren(copied.element)
+        copying = await import('./elementCopy')
+        const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal })
+        if (!alive) return
+        wrapper.replaceChildren(copied.root)
         wrapper.style.width = `${copied.size[0]}px`
         wrapper.style.height = `${copied.size[1]}px`
-        if (!connection) connection = connectCapture(capture, wrapper, copied.size, { resolution: resolutionRef.current, onError: error => errorRef.current?.(error) })
-        else connection.setSize(copied.size)
+        if (!connection) connection = connectCapture(capture, wrapper, copied.size, { box: copied.box, resolution: resolutionRef.current, onError: error => errorRef.current?.(error) })
+        else connection.setSize(copied.size, copied.box)
         applyCopyScrolls(copied.scrolls)
         activeConnection.current = connection
         connection.repaint()
@@ -197,18 +127,13 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
         // frame by frame only when live; its end is an event either way.
         if (liveRef.current && hasRunningMotion(element)) schedule()
       } catch (cause) {
-        connection?.dispose()
-        connection = null
-        activeConnection.current = null
-        const error = cause instanceof Error ? cause : new Error(String(cause))
-        const status = error instanceof UnmeasuredCapture ? 'waiting'
-          : error instanceof UnsupportedCaptureContent ? 'unsupported' : 'error'
-        setCaptureUnavailable(capture, status, error.message)
-        if (status === 'error' && error.message !== lastReportedError) errorRef.current?.(error)
-        lastReportedError = error.message
+        if (alive && !build.signal.aborted) fail(cause, copying)
+      } finally {
+        if (building === build) building = null
+        if (again && alive) { again = false; schedule() }
       }
     }
-    const schedule = () => { if (alive && !frame) frame = requestAnimationFrame(update) }
+    const schedule = () => { if (alive && !frame) frame = requestAnimationFrame(() => void update()) }
     const onEvent = (event: Event) => {
       if (!foreign(event.target)) schedule()
     }
@@ -236,9 +161,10 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
     for (const event of EVENTS) element.addEventListener(event, onEvent, {capture:true,signal:subscriptions.signal})
     window.addEventListener('resize', schedule, {signal:subscriptions.signal})
     document.fonts?.addEventListener('loadingdone', schedule, {signal:subscriptions.signal})
-    update()
+    void update()
     return () => {
       alive = false
+      building?.abort()
       cancelAnimationFrame(frame)
       resize.disconnect()
       mutations.disconnect()

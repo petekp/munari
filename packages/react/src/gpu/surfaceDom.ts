@@ -15,6 +15,7 @@ import {
   clampScale,
   maxTier,
   measureSurfaceChrome,
+  setPageHeld,
   type CrossingPhase,
   type DomTextureSource,
   type PixelGridSnap,
@@ -213,11 +214,7 @@ export function resolveSurfaceScale(resolution: 'auto' | 'max' | number, size: r
 }
 
 export function updatePageVisibility(pageEl: HTMLElement | null, hidePage: boolean): void {
-  if (!pageEl) return
-  pageEl.style.visibility = hidePage ? 'hidden' : ''
-  pageEl.inert = hidePage
-  if (hidePage) pageEl.setAttribute('aria-hidden', 'true')
-  else pageEl.removeAttribute('aria-hidden')
+  if (pageEl) setPageHeld(pageEl, hidePage)
 }
 
 export const IDENTITY_POSE: SurfacePose = {

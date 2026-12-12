@@ -1,0 +1,23 @@
+# Decisions: element copy
+
+How element capture copies a page element so its texture matches the page. Capture engines, alpha, storage and pacing are in [capture.md](capture.md). Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+
+<a id="123"></a>
+
+## #123 — Element capture draws a copy laid out at the element's sub-pixel phase
+
+`useElementCapture` never writes to the developer's element. On its first capture it loads `elementCopy.ts` with `import()`, and `buildElementCopy` copies the element's subtree beside it. The copy inlines each element's computed style, read through Typed OM, which keeps lengths at full precision and leaves `auto` and percentages to lay out again inside the same structure. getComputedStyle, which rounds lengths to 6 significant digits, is the reader only where Typed OM is missing. Author `::before`, `::after`, `::first-line`, `::first-letter`, `::placeholder` and `::marker` styles become generated rules, and a list item's ordinal comes from `start` and `value`. The copy's root takes the element's border box at full precision. It sits at the box's offset from the device pixel above and left of it, inside a store 2 CSS px larger. The layout share of that offset goes in `left`/`top` and the transform share in `translate`, because Chrome snaps the two differently. The root's `transform`, `translate`, `rotate` and `scale` are reset. A frame's `width` and `height` are the box, and the texture's offset and repeat select the box from the store. Holds inside the subtree are lifted while it is read.
+
+A build never blocks a frame. It copies in 4 ms slices and yields through a MessageChannel task between them. A change to the page between slices discards the build and starts another, so content that changes faster than it can be copied keeps its last copy on screen. `ELEMENT_COPY_LIMIT` (2,000 elements, about 0.97 s of building) bounds how long a copy takes to appear, and a larger element is refused before anything is read.
+
+Content with no faithful copy is refused with a code on `CaptureStatus.code`, from the `SurfaceRefusalCode` vocabulary both entries export (#117):
+
+- `table-part`: a table row, cell or section, which lays out only inside its table.
+- `counter-outside`: content that shows a CSS counter carried in from outside it, including a list item whose author content shows `counter(list-item)`. Chrome's author `counter(list-item)` ignores `value`: the page showed 5 where the copy, numbered by `value`, showed 8.
+- `content-too-large`: more than `ELEMENT_COPY_LIMIT` elements.
+- `no-single-box`: an inline element, which can break across lines, or a `display: contents` element, which has no box.
+- `unsupported-content`: canvases, media, embedded documents, custom elements and shadow roots, unless `exclude` leaves them out.
+
+Measured by `probe:element-capture` on m2 (headless Chrome, 2026-12-12). The copy matches the page on all 19 targets the law builds, with no differing pixel, on the native engine at DPR 1 and 2. The page position matters. Of four positions tried for the 53-element article, its copy matched at both scales at two. At the other two it missed on up to 11 px at DPR 1 and 156 px at DPR 2, on list markers and a few glyphs, though every element of it laid out at the page's offsets to 1/64 px. The cause is not known. All five deliberate faults differ wherever the law matched. Sized by `offsetWidth`, the earlier copy matched 1 of 15 targets. Lengths rounded to 6 digits missed a 53-element article by 2,090 px at DPR 1 and 10,236 at DPR 2. A held inner element showed hidden on 10,560 and 42,880 px. Inlined as resolved colors, the text-fill and decoration colors stopped following a `::first-line` recolor, missing on 5,604 px; a color equal to `color` is inlined as `currentcolor`. Reading getComputedStyle, with Typed OM only for the lengths it rounded, cost 30% less (566 against 806 ms on 1,665 elements) but mixed resolved and computed values: a flex item whose used width survived rounding kept it as its basis and grew again, to 114.890625 px where the page laid out 114.875. Yielding through `scheduler.yield()` held frames for 83–117 ms, because its continuation runs ahead of rendering. Task yields held none past 16.8 ms at 60 Hz, and the 1,665-element build took 510–558 ms.
+
+snapDOM clones and restyles the copy it is given, so under it three targets differ whatever copy it is given. It applies `::first-line` to the `::first-letter`, drops the `::marker` color, and rounds lengths to 6 digits again. The probe lists them in `ENGINE_LIMITS` and fails if one starts to match.
