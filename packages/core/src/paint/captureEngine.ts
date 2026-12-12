@@ -19,8 +19,9 @@
 // the parking and hit-testing variants, and an app that wants both is an app
 // comparing them, which the URL is a better door for than the component tree.
 //
-// Ownership: this module owns which engine is installed and the refusal
-// when none can run here. Each engine owns its own source.
+// Ownership: this module owns which engine is installed, the refusal when
+// none can run here, and which source a canvas belongs to. Each engine owns
+// its own source.
 
 import { htmlInCanvasEngine } from './htmlInCanvas'
 import {
@@ -141,5 +142,19 @@ export function createDomTextureSource(
   // source, nothing to clean up, and a sentence the consumer can act on
   // (decisions.md #12).
   if (!installed.available()) throw new UnsupportedPlatformError(installed.refusal)
-  return installed.createSource(content, width, height, options)
+  const source = installed.createSource(content, width, height, options)
+  sourcesByCanvas.set(source.canvas, source)
+  return source
+}
+
+const sourcesByCanvas = new WeakMap<HTMLCanvasElement, DomTextureSource>()
+
+/**
+ * The source that paints into `canvas`, whichever engine built it, or null
+ * for a canvas no source owns. A scene that samples a Surface's texture reads
+ * the paint it holds here (`currentPaint`, `nextRead`), through the
+ * texture's image.
+ */
+export function domTextureSourceOf(canvas: HTMLCanvasElement): DomTextureSource | null {
+  return sourcesByCanvas.get(canvas) ?? null
 }

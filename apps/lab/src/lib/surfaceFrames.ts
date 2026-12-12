@@ -2,10 +2,8 @@
 // A capture can finish after a newer edit, so readiness uses the DOM read,
 // rather than the completion generation or the mutable texture version.
 import {
-  captureEngine,
-  setCaptureEngine,
+  domTextureSourceOf,
   type DomPaintReceipt,
-  type DomTextureSource,
   type SurfaceManualPresenter,
 } from '@petepetrash/munari/advanced'
 import type { Mesh, Texture } from 'three'
@@ -16,26 +14,9 @@ export interface LabSurfaceFrame {
   readonly drawTrailsPaint: boolean
 }
 
-const sources = new WeakMap<HTMLCanvasElement, DomTextureSource>()
-let observed = false
-
-export function observeSurfaceSources() {
-  if (observed) return
-  observed = true
-  const engine = captureEngine()
-  setCaptureEngine({
-    ...engine,
-    createSource(...args) {
-      const source = engine.createSource(...args)
-      sources.set(source.canvas, source)
-      return source
-    },
-  })
-}
-
 function sourceOf(texture: Texture | null) {
   const image: unknown = texture?.image
-  return image instanceof HTMLCanvasElement ? sources.get(image) : undefined
+  return image instanceof HTMLCanvasElement ? domTextureSourceOf(image) : null
 }
 
 export function readSurfaceFrame(texture: Texture): LabSurfaceFrame | null {

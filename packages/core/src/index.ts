@@ -76,6 +76,7 @@ export {
   captureAvailable,
   captureEngine,
   createDomTextureSource,
+  domTextureSourceOf,
   setCaptureEngine,
   type CaptureEngine,
 } from './paint/captureEngine'

@@ -8,10 +8,7 @@ import { ContactShadows } from './lib/ContactShadows'
 import { FocusScene, LoadingPending, SurfaceCanvas } from '@petepetrash/munari'
 import { SceneLoading } from './components/SceneLoading'
 import { readLabQuality } from './lib/labQuality'
-import { observeSurfaceSources } from './lib/surfaceFrames'
 import { SurfaceProviderProbe } from './lib/surfaceProvider'
-
-observeSurfaceSources()
 
 /** Shared `<Loading>` wrapper for Three.js page scenes, kept out of `App.tsx`'s static closure. */
 export function ThreePageLoading({ children }: { readonly children: ReactNode }) {
