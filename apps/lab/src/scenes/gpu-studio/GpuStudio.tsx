@@ -54,12 +54,13 @@ export interface GpuStudioHandle {
   readonly capability: () => { readonly drawElementImage: boolean; readonly texElementSubImage2D: boolean }
   readonly simulateLoss: () => boolean
   readonly presentation: () => SurfacePresentation
+  /** Aims the lens at a row and pins it there against hover; null unpins it. */
   readonly setFisheyeFocus: (rowIndex: number | null) => void
   readonly flightCornerPoint: () => { readonly x: number; readonly y: number } | null
   readonly flightActionPoint: () => { readonly x: number; readonly y: number } | null
   readonly flightShadowSamplePoint: () => { readonly x: number; readonly y: number } | null
   readonly fisheyePoint: (rowIndex: number, target?: 'row' | 'done') => { readonly x: number; readonly y: number } | null
-  readonly fisheyeState: () => { readonly focusDomY: number; readonly amp: number } | null
+  readonly fisheyeState: () => { readonly focusDomY: number; readonly amp: number; readonly focusRow: number | null; readonly resting: boolean } | null
   readonly genieState: () => GenieDebugSnapshot | null
   readonly toggleGenie: () => void
   readonly step: (dtMs?: number) => GpuStepResult
@@ -268,11 +269,16 @@ export function GpuStudioApp() {
 
   const flightRef = useRef<{ pose: SurfacePose } | null>(null)
   const fisheyeFocusRef = useRef<number | null>(null)
+  const fisheyePinnedRef = useRef(false)
   const fisheyeRef = useRef<FisheyeSnapshot | null>(null)
   const genieDebugRef = useRef<(() => GenieDebugSnapshot) | null>(null)
   const genieToggleRef = useRef<(() => void) | null>(null)
   const presRef = useRef<SurfacePresentation>(pres)
   presRef.current = pres
+  // A snapshot rests only once a frame has drawn the lens still at the row
+  // asked for now: until the next frame runs, a new focus leaves the old one
+  // standing in the snapshot.
+  const lensResting = (snap: FisheyeSnapshot) => snap.resting && snap.focusRow === fisheyeFocusRef.current
 
   useEffect(() => {
     window.__gpuStudio = {
@@ -285,6 +291,7 @@ export function GpuStudioApp() {
       presentation: () => presRef.current,
       setFisheyeFocus: (row) => {
         fisheyeFocusRef.current = row
+        fisheyePinnedRef.current = row !== null
         requestGpuFrame(CANVAS_ID)
       },
       flightCornerPoint: () => {
@@ -317,6 +324,12 @@ export function GpuStudioApp() {
         const snap = fisheyeRef.current
         const viewport = getCanvasViewport(CANVAS_ID)
         if (!snap || !viewport) return null
+        // A point read off a moving lens names where the row was, not where the
+        // next frame draws it: gate:gpu clicked row 10 for row 9 that way on CI
+        // (runs 48987426774 and 48993530741, 2026-12-12).
+        if (!lensResting(snap)) {
+          throw new Error(`fisheyePoint: the lens is still moving (focus ${snap.focusDomY}, amplitude ${snap.amp}); wait for fisheyeState().resting`)
+        }
         const sel = target === 'done' ? `[data-testid="fisheye-done-${rowIndex}"]` : `[data-testid="fisheye-row-${rowIndex}"]`
         const off = localOffsetInCard('.gpu-fisheye-panel', sel, FISHEYE_SIZE)
         const baseX = target === 'done' && off ? off.cx : -40
@@ -327,7 +340,7 @@ export function GpuStudioApp() {
       },
       fisheyeState: () => {
         const snap = fisheyeRef.current
-        return snap ? { focusDomY: snap.focusDomY, amp: snap.amp } : null
+        return snap ? { focusDomY: snap.focusDomY, amp: snap.amp, focusRow: snap.focusRow, resting: lensResting(snap) } : null
       },
       genieState: () => genieDebugRef.current?.() ?? null,
       toggleGenie: () => genieToggleRef.current?.(),
@@ -411,6 +424,7 @@ export function GpuStudioApp() {
                 canvasId={CANVAS_ID}
                 onPresChange={setPres}
                 focusRowRef={fisheyeFocusRef}
+                focusPinnedRef={fisheyePinnedRef}
                 fisheyeRef={fisheyeRef}
               />
             )}

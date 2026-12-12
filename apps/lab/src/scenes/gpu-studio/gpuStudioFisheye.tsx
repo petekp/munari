@@ -2,7 +2,7 @@
 // (`../fisheye/fisheyeLaw.ts`), bent on the CPU through `Surface.deform(...)`
 // on a mesh that `fisheyeMeshSegments` sizes to the law.
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Surface,
   requestGpuFrame,
@@ -44,20 +44,27 @@ export function fisheyeRow(domY: number, focusDomY: number, amp: number) {
   }
 }
 
+/** The lens as the last frame drew it. */
 export interface FisheyeSnapshot {
   pose: SurfacePose
   focusDomY: number
   amp: number
+  /** The row the frame aimed the lens at, null for none. */
+  focusRow: number | null
+  /** The lens stood at that aim: neither spring moved on the frame. */
+  resting: boolean
 }
 
 interface FisheyePanelProps {
   readonly canvasId: string
   readonly onPresChange: (p: SurfacePresentation) => void
   readonly focusRowRef: React.MutableRefObject<number | null>
+  /** While true, hover leaves the focus where it was set. */
+  readonly focusPinnedRef: React.MutableRefObject<boolean>
   readonly fisheyeRef: React.MutableRefObject<FisheyeSnapshot | null>
 }
 
-export function FisheyePanel({ canvasId, onPresChange, focusRowRef, fisheyeRef }: FisheyePanelProps) {
+export function FisheyePanel({ canvasId, onPresChange, focusRowRef, focusPinnedRef, fisheyeRef }: FisheyePanelProps) {
   const [filter, setFilter] = useState('')
   const [clickedRow, setClickedRow] = useState<number | null>(null)
   const [doneClicks, setDoneClicks] = useState(0)
@@ -72,6 +79,14 @@ export function FisheyePanel({ canvasId, onPresChange, focusRowRef, fisheyeRef }
 
   const focusSpring = useMemo(() => createSpring(FISHEYE_SIZE[1] / 2, SPRING_FISHEYE), [])
   const ampSpring = useMemo(() => createSpring(1, SPRING_FISHEYE), [])
+  // A remount starts the springs over, so the last panel's lens is no snapshot of this one.
+  useEffect(() => () => { fisheyeRef.current = null }, [fisheyeRef])
+
+  const aimAt = (row: number | null) => {
+    if (focusPinnedRef.current) return
+    focusRowRef.current = row
+    requestGpuFrame(canvasId)
+  }
 
   const handleFrame = useCallback(
     (ctx: SurfaceFrameContext) => {
@@ -85,7 +100,7 @@ export function FisheyePanel({ canvasId, onPresChange, focusRowRef, fisheyeRef }
       const aActive = ampSpring.step(ctx.dtMs)
       const focusDomY = focusSpring.get().value
       const amp = ampSpring.get().value
-      fisheyeRef.current = { pose: ctx.basePose, focusDomY, amp }
+      fisheyeRef.current = { pose: ctx.basePose, focusDomY, amp, focusRow: activeRow, resting: !fActive && !aActive }
 
       const vCount = ctx.geometry.vertexCount
       let slopes = slopeRef.current
@@ -138,10 +153,7 @@ export function FisheyePanel({ canvasId, onPresChange, focusRowRef, fisheyeRef }
         >
         <div
           className="gpu-fisheye-panel"
-          onMouseLeave={() => {
-            focusRowRef.current = null
-            requestGpuFrame(canvasId)
-          }}
+          onMouseLeave={() => aimAt(null)}
         >
           <div className="gpu-fisheye-header">
             <input
@@ -157,10 +169,7 @@ export function FisheyePanel({ canvasId, onPresChange, focusRowRef, fisheyeRef }
               key={row.id}
               data-testid={`fisheye-row-${i}`}
               className="gpu-fisheye-row"
-              onMouseEnter={() => {
-                focusRowRef.current = i
-                requestGpuFrame(canvasId)
-              }}
+              onMouseEnter={() => aimAt(i)}
               onClick={() => setClickedRow(i)}
             >
               <span className="gpu-fisheye-row-title">
