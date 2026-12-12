@@ -191,6 +191,27 @@ export function createFramePump(client) {
   }
 }
 
+// Shoots frames back to back while `work` runs. A failed shot ends the loop and is
+// thrown once `work` has ended, and an error from `work` is thrown in its place.
+// The loop's rejection is handled from the start: awaited only after `work`, a shot
+// that failed mid-drive reached Node as an unhandled rejection and ended the run.
+export async function shootWhile(shoot, work) {
+  let working = true
+  let shotFailure = null
+  const shooting = (async () => {
+    while (working) await shoot()
+  })().catch((error) => {
+    shotFailure = error
+  })
+  try {
+    await work()
+  } finally {
+    working = false
+    await shooting
+  }
+  if (shotFailure !== null) throw shotFailure
+}
+
 async function recordScrollWithBeginFrames(page, pump, { steps, deltaY, score }) {
   const clock = await page.evaluateHandle(installScreencastClock)
   await pump.stop()

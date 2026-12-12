@@ -17,7 +17,7 @@ import puppeteer from 'puppeteer-core'
 import { installScreencastClock } from '../screencastCoverage.ts'
 import { createScreencastRecorder } from '../screencastRecording.ts'
 import { requireChrome } from '../findChrome.mjs'
-import { createFramePump, openBeginFrameTarget } from '../gpu-scroll-sync/scrollRecorders.mjs'
+import { createFramePump, openBeginFrameTarget, shootWhile } from '../gpu-scroll-sync/scrollRecorders.mjs'
 import { pageClockNow } from './pageClock.ts'
 
 const FRAME_MS = 1000 / 60
@@ -99,22 +99,13 @@ const beginFrameRecorder = {
         await pump.stop()
         const frames = []
         let sent = 0
-        let driving = true
         const shoot = async () => {
           const { screenshotData } = await pump.screenshotFrame()
           sent++
           if (screenshotData) frames.push({ index: sent - 1, t: sent * FRAME_MS, data: screenshotData })
         }
         try {
-          const shooting = (async () => {
-            while (driving) await shoot()
-          })()
-          try {
-            await drive()
-          } finally {
-            driving = false
-            await shooting
-          }
+          await shootWhile(shoot, drive)
           for (let i = 0; i < framesAfter; i++) await shoot()
           return await score({ encoding: 'png', frames })
         } finally {

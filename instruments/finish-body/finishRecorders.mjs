@@ -22,7 +22,7 @@ import puppeteer from 'puppeteer-core'
 import { installScreencastClock, leadingLeftoverCount, requireConsecutivePageFrames, requirePageFrameCoverage } from '../screencastCoverage.ts'
 import { createScreencastRecorder } from '../screencastRecording.ts'
 import { requireChrome } from '../findChrome.mjs'
-import { createFramePump, openBeginFrameTarget } from '../gpu-scroll-sync/scrollRecorders.mjs'
+import { createFramePump, openBeginFrameTarget, shootWhile } from '../gpu-scroll-sync/scrollRecorders.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const now = (page) => page.evaluate(() => performance.timeOrigin + performance.now())
@@ -112,17 +112,10 @@ const beginFrameRecorder = {
           // no strip yet, and is left out of the page-frame check.
           await shoot()
           await shoot()
-          let acting = true
-          const shooting = (async () => {
-            while (acting) await shoot()
-          })()
-          try {
+          await shootWhile(shoot, async () => {
             await action()
             await sleep(settleMs)
-          } finally {
-            acting = false
-            await shooting
-          }
+          })
           const requireCoverage = (rows) => {
             const shown = rows.map((row) => row.pageFrame)
             requireConsecutivePageFrames(shown.slice(leadingLeftoverCount(shown)))
