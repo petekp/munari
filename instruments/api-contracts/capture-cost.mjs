@@ -49,7 +49,7 @@ try {
   const base=`http://127.0.0.1:${(scenario==='controls'?lab:whole).httpServer.address().port}`
   await page.goto(base+(scenario==='controls'?'/?scene=controls&framed&delayScene':'/whole-page.html'),{waitUntil:'load'})
   await page.waitForFunction(()=>window.__captureCost?.length>0)
-  if(scenario==='body'){await page.click('#target-kind');await page.waitForFunction(()=>window.__wholeCapture.record.kind==='body')}
+  if(scenario==='body'){const htmlSource=await page.evaluate(()=>window.__wholeCapture.record.sample?.sourceId);await page.click('#target-kind');await page.waitForFunction(htmlSource=>window.__wholeCapture.record.kind==='body'&&window.__wholeCapture.record.sample&&window.__wholeCapture.record.sample.sourceId!==htmlSource,{},htmlSource)}
   await page.evaluate(()=>document.fonts.ready)
   if(scenario==='html'||scenario==='body')await page.waitForFunction(()=>window.__wholeCapture.record.sample)
   if(scenario!=='controls')assert.ok(await page.evaluate(()=>window.__captureConsumerRenders>0),'The capture-frame consumer must render before its update cost can be measured')
