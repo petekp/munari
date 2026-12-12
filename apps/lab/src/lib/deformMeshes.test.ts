@@ -106,7 +106,7 @@ describe('every mesh a scene deforms', () => {
   })
 })
 
-describe('each scene law stays within the mesh tolerance at its mesh', () => {
+describe('each scene law stays within the mesh tolerance at its mesh', { timeout: 120_000 }, () => {
   it('genie, over the genie scene\'s windows, docks and loop tweak range, and the gpu-studio window', () => {
     const flights: Array<{ size: readonly [number, number]; docks: number[][]; slots: number[]; loops: number[] }> = [
       { size: [241, 261], docks: [[-250, -280], [250, -280], [-250, -560], [250, -560]], slots: [4, 5.4], loops: [0] },
@@ -128,7 +128,7 @@ describe('each scene law stays within the mesh tolerance at its mesh', () => {
       }
     }
     expect(worst).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
-  }, 120_000)
+  })
 
   it('tear planner, its corner pulled up and away from a 2 px pull until it tears off', () => {
     const sheet = { width: SHEET_WIDTH, height: SHEET_HEIGHT }
@@ -146,7 +146,7 @@ describe('each scene law stays within the mesh tolerance at its mesh', () => {
     }
     expect(poses.length).toBeGreaterThan(100)
     expect(worstGap([SHEET_WIDTH, SHEET_HEIGHT], tearSheetMeshSegments(SHEET_WIDTH, SHEET_HEIGHT), poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
-  }, 120_000)
+  })
 
   it('frontier peel, at the card sizes the stage allows', () => {
     let worst = 0
