@@ -20,11 +20,11 @@ import {
 } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import { finishBody } from '../primitives/surface/surfaceBody'
-import { readSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
+import { slotCaptureScale, syncCaptureScale } from './surfaceCaptureScale'
 import { hostInternals, type GpuHost, type HostInternal, type PageHold, type RegisteredSurface } from './host'
 import { mat4Identity, type Mat4 } from './math'
 import {
-  dockSourceHost, resolveSurfaceScale,
+  dockSourceHost,
   type SurfacePose, type SurfaceProps,
 } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
@@ -274,7 +274,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     const p0 = surface.props
     const [storeW, storeH] = surface.copy?.store ?? p0.size
     const source = createDomTextureSource(captureRoot, storeW, storeH, {
-      scale: resolveSurfaceScale(p0.resolution, p0.size, readSurfaceDevicePixelRatio()),
+      scale: slotCaptureScale(p0),
       live: p0.effectiveLive,
     })
     surface.source = source
@@ -395,7 +395,9 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         state: surface.hold,
         source: surface.source,
         motion: { live: props.effectiveLive, shownReadAt: surface.gpu.shownReadAt },
+        rescale: () => syncCaptureScale(surface.source, host, surface.props),
       })
+      syncCaptureScale(surface.source, host, props)
       surface.syncCaptureBody()
       if (nextPres === surface.presented) return
       surface.presented = nextPres

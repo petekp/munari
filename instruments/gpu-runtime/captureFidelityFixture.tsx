@@ -6,7 +6,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { getGpuHostStats, Surface, SurfaceCanvas, type SurfacePresentation } from '@petepetrash/munari/gpu'
+import { getGpuHostStats, paintStats, Surface, SurfaceCanvas, type SurfacePresentation } from '@petepetrash/munari/gpu'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
 
@@ -44,6 +44,7 @@ const proof = {
   setNote(lineHeight: string) { document.documentElement.style.setProperty('--note', lineHeight) },
   slot: () => document.querySelector('[data-gpu-page-slot]'),
   stats: () => getGpuHostStats(id),
+  storeScales: () => paintStats().map((source) => source.scale),
   settled: () => getGpuHostStats(id).workClaims === 0,
 }
 Object.assign(window, { captureFidelityProof: proof })

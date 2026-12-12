@@ -51,8 +51,9 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
   real element while the Surface's pose is planar, faces the camera, is on
   screen and is not covered, tilted poses included, and relays input otherwise. `'relay'` always relays
   ([decision #39](decisions/input.md#39)).
-- `<Surface resolution="auto">`, the default, captures at the device scale and
-  follows zoom and display changes. `useSurfaceDevicePixelRatio()` reads that
+- `<Surface resolution="auto">`, the default, captures one texel per device
+  pixel its slot covers: the device scale times any ancestor `scale()`, on the
+  larger axis. It follows zoom, display and ancestor scale changes. `useSurfaceDevicePixelRatio()` reads that
   scale in a component.
 - `screenToPlane(clientX, clientY, viewport, z, out)` maps a client point onto
   the scene plane `z`, and `planeToScreen(point, viewport)` maps back. The

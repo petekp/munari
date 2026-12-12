@@ -3,8 +3,7 @@
 
 import { captureEngine, crossingRequest, type CrossingState } from '@munari/core'
 import { snapshotSubtreeKind } from '../primitives/domSnapshot'
-import { resolveSurfaceScale } from './surfaceDom'
-import { readSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
+import { slotCaptureScale, type CaptureScaleProps } from './surfaceCaptureScale'
 import type { SurfaceHoldState } from './surfaceResources'
 import type { SurfaceStatusCode } from '../primitives/surface/surfaceStatus'
 
@@ -65,7 +64,7 @@ export function exclusiveContentRefusal(
   root: HTMLElement | null,
   state: SurfaceHoldState | null,
   pageHeld: boolean,
-  props: { readonly exclusive: boolean; readonly resolution: 'auto' | 'max' | number; readonly size: readonly [number, number] },
+  props: CaptureScaleProps & { readonly exclusive: boolean },
 ): SurfaceStatusCode | null {
   if (!props.exclusive) return null
   if (!root || !state) return 'preparing'
@@ -79,7 +78,7 @@ export function exclusiveContentRefusal(
     state.video?.cancel()
     return videoRefusal
   }
-  if (state.video) return state.video.refusal(pageHeld, pageHeld ? resolveSurfaceScale(props.resolution, props.size, readSurfaceDevicePixelRatio()) : 1)
+  if (state.video) return state.video.refusal(pageHeld, pageHeld ? slotCaptureScale(props) : 1)
   if (kind === 'plain') return null
   return state.videoLoadFailed ? 'video-preparation-unavailable' : 'preparing'
 }

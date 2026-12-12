@@ -11,6 +11,9 @@
 // Pixels: the screenshot's non-white bounding box against the page slot's
 // client rect, in device px, with the canvas hidden once to prove the page
 // paints none of it. Input: a click on the field's client rect focuses it.
+// Density: the /gpu store holds one texel per device pixel the form covers,
+// DPR × the ancestor's scale; read from the device scale alone it held 1.33
+// texels per covered device pixel (review C-6, 2026-12-12).
 // The page is shorter than the window, so the canvas's scroll window stays
 // off and its translation under the scale is not exercised.
 
@@ -94,8 +97,10 @@ async function checkBinding(browser, baseUrl, name, route, scrolled = null) {
     await page.mouse.click(field.x, field.y)
     const focused = await page.evaluate(() => document.activeElement?.id ?? null)
     assert.equal(focused, 'email', `${name} under scale(${ANCESTOR_SCALE}): a click on the drawn field focused ${focused}`)
+    const storeScales = await page.evaluate(() => window.captureFidelityProof.storeScales?.() ?? null)
+    if (storeScales) assert.deepEqual(storeScales, [DPR * ANCESTOR_SCALE], `${name} under scale(${ANCESTOR_SCALE}): the store scales are ${JSON.stringify(storeScales)}, the form covers ${DPR * ANCESTOR_SCALE} device px per CSS px`)
     assert.deepEqual(errors, [], `${name} scaled ancestor errors: ${errors.join('; ')}`)
-    return { slot: expected, drawn }
+    return { slot: expected, drawn, storeScales }
   } finally {
     await page.close()
   }
