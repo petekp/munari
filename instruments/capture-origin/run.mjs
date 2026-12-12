@@ -17,9 +17,8 @@ import http from 'node:http'
 import path from 'node:path'
 import zlib from 'node:zlib'
 
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -118,7 +117,7 @@ try {
     }],
   })
   await server.listen()
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [

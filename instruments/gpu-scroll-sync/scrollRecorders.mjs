@@ -21,10 +21,9 @@
 // run.mjs owns the scene, the scorer and every verdict.
 
 import { existsSync } from 'node:fs'
-import puppeteer from 'puppeteer-core'
 import { installScreencastClock } from '../screencastCoverage.ts'
 import { createScreencastRecorder } from '../screencastRecording.ts'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const pageFrameNow = (page) => page.evaluate(() => window.__screencastClock.current())
@@ -43,7 +42,7 @@ const screencastRecorder = {
   name: 'screencast',
   reason: 'the gate uses BeginFrame control only on Linux; Chrome 159 refuses it on macOS',
   launch(args) {
-    return puppeteer.launch({ executablePath: requireChrome(), headless: true, args })
+    return launchChrome({ executablePath: requireChrome(), headless: true, args })
   },
   async openPage(browser) {
     const page = await browser.newPage()
@@ -107,7 +106,7 @@ const beginFrameRecorder = {
           '`npx @puppeteer/browsers install chrome-headless-shell@<your Chrome version>`.',
       )
     }
-    return puppeteer.launch({
+    return launchChrome({
       executablePath,
       headless: 'shell',
       // BeginFrame refuses to run without --run-all-compositor-stages-before-draw.

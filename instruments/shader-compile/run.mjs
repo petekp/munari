@@ -34,10 +34,9 @@
 // that only a later input or a variant URL builds is not checked.
 
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { nodeMaterialScenes } from './labScenes.mjs'
@@ -219,7 +218,7 @@ const deadline = setTimeout(() => {
 }, HARD_DEADLINE_MS)
 
 try {
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: CHROME,
     headless: true,
     args: [

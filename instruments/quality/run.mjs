@@ -33,10 +33,9 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { decodePng, encodePng } from './png.mjs'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { readPageSlots, slotBoxes } from '../gpuPage.mjs'
 
 const MODE = process.env.MODE
@@ -152,7 +151,7 @@ function pageInit(quality, slotsSource) {
 }
 
 async function launch() {
-  return puppeteer.launch({ executablePath: CHROME, headless: true, defaultViewport: null, protocolTimeout: 180_000, args: ARGS })
+  return launchChrome({ executablePath: CHROME, headless: true, defaultViewport: null, protocolTimeout: 180_000, args: ARGS })
 }
 
 async function openPage(context, url, quality) {

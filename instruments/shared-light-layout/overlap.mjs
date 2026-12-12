@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
-import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const [url, output] = process.argv.slice(2)
 assert.ok(url && output, 'Pass the layout origin and an output JSON file')
 const result = []
 for (const engine of ['html-in-canvas', 'snapdom']) {
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: requireChrome(),
     headless: true,
     args: [

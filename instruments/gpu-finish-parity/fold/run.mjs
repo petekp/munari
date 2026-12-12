@@ -3,9 +3,8 @@ import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import puppeteer from 'puppeteer-core'
 import { build, preview } from 'vite'
-import { requireChrome } from '../../findChrome.mjs'
+import { launchChrome, requireChrome } from '../../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../../webgpuChrome.mjs'
 import { decodePng } from '../../quality/png.mjs'
 
@@ -130,7 +129,7 @@ try {
   await mkdir(output, { recursive: true })
   const candidate = await serve(staged),
     before = reference ? await serve(reference) : null
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: requireChrome(),
     headless: true,
     args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement'],

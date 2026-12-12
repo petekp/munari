@@ -2,9 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
-import puppeteer from 'puppeteer-core'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const [origin, output, engine = 'snapdom'] = process.argv.slice(2)
@@ -267,7 +266,7 @@ function analyze(rows, spec, events) {
   }
   return phases
 }
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: requireChrome(),
   headless: true,
   args: [

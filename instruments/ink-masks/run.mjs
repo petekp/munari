@@ -10,9 +10,8 @@ import {mkdir} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
-import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
-import {requireChrome} from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 // The 0.95-1.05 range matches the other sharpness checks (decision #56).
 const RANGE=[.95,1.05]
@@ -40,7 +39,7 @@ const cases=[
 ]
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()
-const browser=await puppeteer.launch({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,signal:AbortSignal.timeout(60_000)})
+const browser=await launchChrome({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,signal:AbortSignal.timeout(60_000)})
 const results={}
 try{
   for(const item of cases){

@@ -43,9 +43,8 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -289,7 +288,7 @@ try {
   })
   await server.listen()
   const base = `http://127.0.0.1:${server.httpServer.address().port}/?scene=genie&framed`
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: requireChrome(),
     headless: true,
     args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CI ? ['--no-sandbox'] : [])],

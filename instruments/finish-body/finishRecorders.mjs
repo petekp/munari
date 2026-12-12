@@ -18,10 +18,9 @@
 // run.mjs owns the scene, the scorer and every verdict.
 
 import { existsSync } from 'node:fs'
-import puppeteer from 'puppeteer-core'
 import { installScreencastClock, leadingLeftoverCount, requireConsecutivePageFrames, requirePageFrameCoverage } from '../screencastCoverage.ts'
 import { createScreencastRecorder } from '../screencastRecording.ts'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { createFramePump, openBeginFrameTarget, shootWhile } from '../gpu-scroll-sync/scrollRecorders.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -43,7 +42,7 @@ export function platformFinishRecorder() {
 const screencastRecorder = {
   name: 'screencast',
   launch(args, headed) {
-    return puppeteer.launch({ executablePath: requireChrome(), headless: !headed, args })
+    return launchChrome({ executablePath: requireChrome(), headless: !headed, args })
   },
   async openPage(browser) {
     const page = await browser.newPage()
@@ -85,7 +84,7 @@ const beginFrameRecorder = {
           `Set ${HEADLESS_SHELL_ENV} to its executable (got ${executablePath ? JSON.stringify(executablePath) : 'nothing'}).`,
       )
     }
-    return puppeteer.launch({
+    return launchChrome({
       executablePath,
       headless: 'shell',
       args: [...args, '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw'],

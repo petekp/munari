@@ -31,12 +31,11 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { coverageGap } from './arrivalCoverage.mjs'
 import { addSwatch, createDeskScorer, judgeSheetFreshness, readTakeoverFrame, watchTakeoverFrame } from './sheetFreshness.mjs'
 
@@ -96,7 +95,7 @@ const deadline = setTimeout(() => {
 }, 300_000)
 
 try {
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: CHROME,
     headless: !HEADED,
     args: [

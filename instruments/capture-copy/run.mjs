@@ -46,9 +46,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { hoverControl, sceneCases, settleFrames } from '../handoff-fidelity/cases.mjs'
@@ -232,7 +231,7 @@ assert(base, 'Vite did not start')
 const report = []
 try {
   for (const density of DENSITIES) {
-    const browser = await puppeteer.launch({
+    const browser = await launchChrome({
       executablePath: requireChrome(),
       headless: true,
       defaultViewport: null,

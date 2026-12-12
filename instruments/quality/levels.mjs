@@ -29,9 +29,8 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const MODE = process.env.MODE
 const LAB_URL = process.env.LAB_URL ?? 'http://127.0.0.1:5179'
@@ -56,7 +55,7 @@ const withQuality = (url, quality) => (quality ? url + '&quality=' + quality : u
 const workspaceUrl = (origin, quality) => withQuality(origin + '/?scene=workspace&framed', quality)
 const workspaceReady = () => document.querySelector('[data-munari-surface^="workspace-"]') !== null && window.__r3f?.gl?.backend?.device !== undefined
 
-const launch = () => puppeteer.launch({ executablePath: CHROME, headless: true, defaultViewport: null, protocolTimeout: 180_000, args: ARGS })
+const launch = () => launchChrome({ executablePath: CHROME, headless: true, defaultViewport: null, protocolTimeout: 180_000, args: ARGS })
 
 async function openPage(context, url) {
   const page = await context.newPage()

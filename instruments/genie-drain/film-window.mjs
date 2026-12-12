@@ -8,10 +8,9 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.join(here, '..', '..', 'apps', 'lab')
@@ -239,7 +238,7 @@ const checkProtocol = (probes, phase, direction, wall) => {
 }
 
 try {
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: CHROME,
     headless: true,
     args: [

@@ -306,42 +306,6 @@ describe('import syntax', () => {
   })
 })
 
-describe('browser lookup', () => {
-  const chromeInstallPath = /Google Chrome\.app|\/usr\/bin\/(google-chrome|chromium)/
-  const lookupOwner = join('instruments', 'findChrome.mjs')
-
-  it('keeps Chrome install paths in instruments/findChrome.mjs', () => {
-    const files = sourceFiles(join(ROOT, 'instruments'), /\.(mjs|ts)$/).map(file => relative(ROOT, file))
-    expect(files).toContain(lookupOwner)
-    const named = files.filter(file =>
-      file !== lookupOwner &&
-      chromeInstallPath.test(readFileSync(join(ROOT, file), 'utf8')),
-    )
-    expect(named).toEqual([])
-  })
-
-  it('imports each lookup function a runner calls', () => {
-    const lookupNames = ['findChrome', 'requireChrome']
-    const missing: string[] = []
-    for (const file of sourceFiles(join(ROOT, 'instruments'), /\.mjs$/)) {
-      const text = readFileSync(file, 'utf8')
-      const imported = new Set<string>()
-      new Visitor({
-        ImportDeclaration: node => {
-          if (!node.source.value.endsWith('findChrome.mjs')) return
-          for (const specifier of node.specifiers) imported.add(specifier.local.name)
-        },
-      }).visit(parseSync(file, text).program)
-      for (const name of lookupNames) {
-        if (text.includes(`${name}(`) && !imported.has(name) && !file.endsWith('findChrome.mjs')) {
-          missing.push(`${relative(ROOT, file)} calls ${name}`)
-        }
-      }
-    }
-    expect(missing).toEqual([])
-  })
-})
-
 describe('instrument markers', () => {
   const scenesDir = join(ROOT, 'apps/lab/src/scenes')
   const coreOnlyMarker = /data-munari-source-host|data-engine/

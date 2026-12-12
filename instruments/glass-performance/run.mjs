@@ -17,14 +17,13 @@ import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { cpus, tmpdir } from 'node:os'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
 const root = process.env.MUNARI_ROOT ?? path.resolve(import.meta.dirname, '../..')
 const require = createRequire(path.join(root, 'package.json'))
 const {createServer} = await import(pathToFileURL(require.resolve('vite')))
-const {default:puppeteer} = await import(pathToFileURL(require.resolve('puppeteer-core')))
 const {WEBGPU_CHROME_ARGS} = await import(pathToFileURL(path.join(root,'instruments/webgpuChrome.mjs')))
 const output = process.env.GLASS_OUTPUT ?? path.join(tmpdir(), 'munari-glass-performance')
 const rates = (process.env.GLASS_CPU_RATES ?? '1').split(',').map(Number)
@@ -129,7 +128,7 @@ const snapshots = new Map()
 const comparePixels=(a,b)=>{assert.equal(a.width,b.width);assert.equal(a.height,b.height);assert.equal(a.data.length,a.width*a.height*4);assert.equal(b.data.length,b.width*b.height*4);let changedPixels=0,maxDelta=0,channelTotal=0;for(let i=0;i<a.data.length;i+=4){let changed=false;for(let c=0;c<4;c++){const delta=Math.abs(a.data[i+c]-b.data[i+c]);maxDelta=Math.max(maxDelta,delta);channelTotal+=delta;if(delta)changed=true}if(changed)changedPixels++}return {width:a.width,height:a.height,changedPixels,maxDelta,meanChannelDelta:channelTotal/a.data.length}}
 const stats=values=>{const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);return {samples:sorted.length,p50:sorted[Math.floor(sorted.length*.5)]??null,p95:sorted[Math.floor(sorted.length*.95)]??null,max:sorted.at(-1)??null,total:sorted.reduce((a,b)=>a+b,0)}}
 try{
-  browser=await puppeteer.launch({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS.filter(a=>!a.startsWith(prefix)),prefix+features.join(','),'--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
+  browser=await launchChrome({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS.filter(a=>!a.startsWith(prefix)),prefix+features.join(','),'--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
   results.browser=await browser.version()
   for(let trial=1;trial<=trials;trial++)for(const dpr of (trial%2?dprs:[...dprs].reverse()))for(const rate of rates)for(const mode of (trial%2?modes:[...modes].reverse())){
     const page=await browser.newPage(),errors=[]

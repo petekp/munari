@@ -27,10 +27,9 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -51,7 +50,7 @@ const server = await createServer({
 })
 await server.listen()
 const base = server.resolvedUrls.local[0]
-const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--window-size=${WIDTH},${HEIGHT}`, '--hide-scrollbars'] })
+const browser = await launchChrome({ executablePath: requireChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--window-size=${WIDTH},${HEIGHT}`, '--hide-scrollbars'] })
 
 // A scene still finishing its flight re-renders on its own and would pick up
 // the new ratio even when it reads it at render, so the ratio changes only

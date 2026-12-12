@@ -5,7 +5,6 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
@@ -21,7 +20,7 @@ import { openGatePage } from '../gpuGatePage.mjs'
 import { DPR, assertZeroIdle, clickSlotTarget, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas } from './helpers.mjs'
 import { checkSelectionOnOffsetCanvas } from './selectionOffset.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
 
 async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
@@ -404,7 +403,7 @@ try {
   })
   await server.listen()
   const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [

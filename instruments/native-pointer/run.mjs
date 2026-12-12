@@ -22,10 +22,9 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -54,7 +53,7 @@ const deadline = setTimeout(() => {
 }, 90_000)
 
 try {
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: chromePath,
     headless: process.env.HEADED === '1' ? false : true,
     args: [

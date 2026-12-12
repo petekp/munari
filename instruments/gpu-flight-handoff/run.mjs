@@ -4,13 +4,12 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { verifyCrumpleShadow, verifyLandingSwap, verifyLiftoffSwap } from './flightHandoffScore.ts'
 import { installPresenterLog } from './presenterLog.ts'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -366,7 +365,7 @@ const server = await createServer({ root: labRoot, logLevel: 'warn', server: { p
 await server.listen()
 const port = server.config.server.port ?? server.httpServer.address().port
 const baseUrl = `http://localhost:${port}`
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: chromePath,
   headless: 'new',
   args: [...WEBGPU_CHROME_ARGS, '--window-size=1280,900'],

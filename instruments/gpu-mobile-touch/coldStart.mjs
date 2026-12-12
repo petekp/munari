@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
-import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { createMobileScorer } from './score.ts'
@@ -23,7 +22,7 @@ const blocks = [
 ]
 
 async function run(policy, block) {
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: requireChrome(),
     headless: true,
     args: [

@@ -14,10 +14,9 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -60,7 +59,7 @@ async function probeCapability(browser) {
 }
 
 async function launch(headless) {
-  return puppeteer.launch({ executablePath: chromePath, headless, args: LAUNCH_ARGS })
+  return launchChrome({ executablePath: chromePath, headless, args: LAUNCH_ARGS })
 }
 
 let server

@@ -33,10 +33,9 @@
 // summarize.mjs builds the tables.
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { INSTALL } from './recorder.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const BROWSER_PATHS = {
   cft156: process.env.HOME + '/.cache/puppeteer/chrome/mac_arm-156.0.8078.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
@@ -241,7 +240,7 @@ for (const browserName of BROWSERS) for (const scene of SCENES) for (const engin
   const userDataDir = await mkdtemp(path.join(OUT, 'profile-'))
   const nonce = 1 + Math.floor(Math.random() * 2 ** 31)
   const args = [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']
-  const browser = await puppeteer.launch({ executablePath: BROWSER_PATHS[browserName], headless: true, userDataDir, args, protocolTimeout: 120000 })
+  const browser = await launchChrome({ executablePath: BROWSER_PATHS[browserName], headless: true, userDataDir, args, protocolTimeout: 120000 })
   try {
     const version = await browser.version()
     for (let load = 0; load < LOADS; load++) {

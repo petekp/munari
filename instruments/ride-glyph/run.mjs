@@ -16,8 +16,7 @@
 // shift, so the fixed box must stop differing and the probe must fail. It
 // compares page paint only; it does not run the gate's rig or a capture.
 
-import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const SHIFT_PX = process.env.RIDE_GLYPH_FAULT === 'no-shift' ? 0 : 0.3
 const FORM_WIDTH = 340
@@ -94,7 +93,7 @@ function differingPixels(page, a, b) {
 
 const failures = []
 for (const scale of [1, 2]) {
-  const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null,
+  const browser = await launchChrome({ executablePath: requireChrome(), headless: true, defaultViewport: null,
     args: [`--force-device-scale-factor=${scale}`, '--window-size=800,600', '--hide-scrollbars'] })
   try {
     const page = await browser.newPage()

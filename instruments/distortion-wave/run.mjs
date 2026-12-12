@@ -3,11 +3,10 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { compareWaveImages as compare } from './images.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { waitForWaveCanvas } from './waveCanvas.mjs'
 
 const base = process.env.WAVE_URL ?? 'http://127.0.0.1:5188/'
@@ -243,7 +242,7 @@ async function pixels(browser, mode) {
 
 for (const mode of modes.length ? modes : ['native', 'snapdom']) {
   assert(['native', 'snapdom', 'disabled'].includes(mode))
-  const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: [...WEBGPU_CHROME_ARGS, ...(mode === 'native' ? ['--enable-features=CanvasDrawElement'] : mode === 'disabled' ? ['--disable-features=CanvasDrawElement'] : [])] })
+  const browser = await launchChrome({ executablePath: chrome, headless: true, args: [...WEBGPU_CHROME_ARGS, ...(mode === 'native' ? ['--enable-features=CanvasDrawElement'] : mode === 'disabled' ? ['--disable-features=CanvasDrawElement'] : [])] })
   try {
     const result = { mode, browser: await browser.version() }
     if (process.env.WAVE_INTERACTIONS !== '0') result.interactions = await interactions(browser, mode)

@@ -50,9 +50,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const here = import.meta.dirname
@@ -147,7 +146,7 @@ function memoryMiB(events) {
 
 const server = await createServer({ configFile: path.join(labRoot, 'vite.config.ts'), root: labRoot, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [fixturePlugin] })
 await server.listen()
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: requireChrome(),
   headless: true,
   defaultViewport: null,

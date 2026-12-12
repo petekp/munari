@@ -12,7 +12,6 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { openGatePage } from '../gpuGatePage.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -23,7 +22,7 @@ import {
 } from './fallbackChecks.mjs'
 import { checkFlightSelectionRetained, scenePointerEvents, waitForStudio, waitForStudioIdle } from './helpers.mjs'
 import { checkFixtures, fixturePlugins } from './fixtureChecks.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -36,8 +35,8 @@ assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 const DPR = 2
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function launchChrome(extraArgs = WEBGPU_CHROME_ARGS) {
-  return puppeteer.launch({
+async function launchGateChrome(extraArgs = WEBGPU_CHROME_ARGS) {
+  return launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [
@@ -400,7 +399,7 @@ await server.listen()
 const address = server.httpServer.address()
 const baseUrl = `http://127.0.0.1:${address && 'port' in address ? address.port : 0}`
 
-let browser = await launchChrome()
+let browser = await launchGateChrome()
 let results
 try {
   const flight = await checkFlight(browser, baseUrl)

@@ -18,12 +18,11 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { defaultPlumeEffects, PLUME_GROUPS, plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { copiesMatch, readPlainLayout } from './plainLayout.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installReader } from './canvasReader.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -80,7 +79,7 @@ function skip(reason) {
 }
 
 function launch(headless, capture = true) {
-  return puppeteer.launch({
+  return launchChrome({
     executablePath: chromePath,
     headless,
     args: [

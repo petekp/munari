@@ -1,8 +1,7 @@
 // Genie same-size film-anchor reorder gate.
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const chromePath = findChrome()
 if (!chromePath) throw new Error('film-anchor-reorder: Chrome was not found; set CHROME_PATH')
@@ -15,7 +14,7 @@ const deadline = setTimeout(() => {
 }, 60_000)
 
 try {
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [

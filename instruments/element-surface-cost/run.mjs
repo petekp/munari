@@ -23,10 +23,9 @@
 // fails the native run unless the html-in-canvas engine drew the copy.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { HTML_IN_CANVAS_ENGINE } from '../captureEngineNames.ts'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { elementSurfaceFixturePlugin, openElementSurface, waitForElementSurface } from '../gpu-runtime/elementSurfaceCheck.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
@@ -173,7 +172,7 @@ async function frameCost(browser, baseUrl) {
 const server = await createServer({ configFile: path.join(labRoot, 'vite.config.ts'), root: labRoot, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [elementSurfaceFixturePlugin] })
 await server.listen()
 const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`
-const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
+const browser = await launchChrome({ executablePath: findChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
 try {
   const firstFrameResult = await firstFrame(browser, baseUrl)
   console.log(JSON.stringify({ engine, firstFrame: firstFrameResult }))

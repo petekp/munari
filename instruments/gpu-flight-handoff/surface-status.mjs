@@ -1,9 +1,8 @@
 // Local public /gpu check for per-Surface diagnostics and renderer-independent observation.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const server = await createServer({
@@ -23,7 +22,7 @@ const server = await createServer({
   }],
 })
 await server.listen()
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: requireChrome(),
   headless: true,
   args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--autoplay-policy=no-user-gesture-required'],

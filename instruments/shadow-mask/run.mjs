@@ -17,18 +17,17 @@
 // the reference or the module reports a compile error. Limits: equal radii on
 // a square, no transform; the blur that turns the mask into a shadow is not
 // read.
-import puppeteer from 'puppeteer-core'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 const root = path.resolve(import.meta.dirname, '..', '..')
 // Half way between the shared ramp's 10 levels and the fault's 30.
 const MAX_ARC_ERROR = 20
 const vite = await createServer({ root, server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 const now = await vite.ssrLoadModule('/packages/react/src/gpu/surfaceShadowConstants.ts')
 await vite.close()
-const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, args: WEBGPU_CHROME_ARGS })
+const browser = await launchChrome({ executablePath: requireChrome(), headless: true, args: WEBGPU_CHROME_ARGS })
 const page = await browser.newPage()
 const http = await import('node:http')
 const srv = http.createServer((_request, s) => { s.setHeader('content-type', 'text/html'); s.end('<!doctype html><body></body>') })

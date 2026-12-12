@@ -3,10 +3,9 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { waitForWaveCanvas } from './waveCanvas.mjs'
 
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
@@ -218,7 +217,7 @@ for (const mode of modes.length ? modes : ['native', 'snapdom']) {
   assert(['native', 'snapdom'].includes(mode))
   const args = [...WEBGPU_CHROME_ARGS]
   if (mode === 'native') args.push('--enable-features=CanvasDrawElement')
-  const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, args })
+  const browser = await launchChrome({ executablePath: requireChrome(), headless: true, args })
   try {
     for (const name of selectedCases) {
       const result = await reveal(browser, mode, name)

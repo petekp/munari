@@ -23,11 +23,10 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
@@ -85,7 +84,7 @@ function row(label, s) {
 }
 
 async function launch(vsync) {
-  return puppeteer.launch({
+  return launchChrome({
     executablePath: CHROME,
     // Headed: the honest compositor path and the machine's real GPU.
     headless: false,

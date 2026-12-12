@@ -3,12 +3,11 @@ import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {createServer} from 'vite'
-import puppeteer from 'puppeteer-core'
 import {sourcePatchPlugin} from '../sourcePatches.mjs'
 import {sourcePatches} from './sourcePatches.mjs'
 import {installSourceReader} from './sourceReader.mjs'
 import {installProofHelpers} from './proofHelpers.mjs'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.REGION_OUTPUT??'/tmp/munari-input-regions')
 assert.ok(!process.env.REGION_STORAGE||['cpu','gpu'].includes(process.env.REGION_STORAGE),'REGION_STORAGE: cpu|gpu')
@@ -45,7 +44,7 @@ let browser
 const results=[]
 try{
  await server.listen()
- browser=await puppeteer.launch({executablePath:requireChrome(),headless:true,defaultViewport:{width:1440,height:1000,deviceScaleFactor:2},args:['--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
+ browser=await launchChrome({executablePath:requireChrome(),headless:true,defaultViewport:{width:1440,height:1000,deviceScaleFactor:2},args:['--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
  const page=await browser.newPage();const errors=[]
  if(process.env.REGION_NO_SCHEDULER==='1')await page.evaluateOnNewDocument(()=>{Object.defineProperty(globalThis,'scheduler',{configurable:true,value:undefined})})
  page.on('pageerror',e=>errors.push(String(e)))

@@ -3,13 +3,13 @@
 // snapDOM capture fallback when only `CanvasDrawElement` is disabled.
 
 import assert from 'node:assert/strict'
-import puppeteer from 'puppeteer-core'
+import { launchChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
 import { checkFlightSelectionRetained, waitForStudio, waitForStudioIdle } from './helpers.mjs'
 
 async function withFallbackPage(chromePath, chromeArgs, url, dpr, run) {
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [

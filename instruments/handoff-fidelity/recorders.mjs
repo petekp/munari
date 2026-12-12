@@ -13,10 +13,9 @@
 // frames, and calls score with the images while the page clock still reads them.
 
 import { existsSync } from 'node:fs'
-import puppeteer from 'puppeteer-core'
 import { installScreencastClock } from '../screencastCoverage.ts'
 import { createScreencastRecorder } from '../screencastRecording.ts'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { createFramePump, openBeginFrameTarget, shootWhile } from '../gpu-scroll-sync/scrollRecorders.mjs'
 import { pageClockNow } from './pageClock.ts'
 
@@ -37,7 +36,7 @@ export function platformRecorder() {
 const screencastRecorder = {
   name: 'screencast',
   launch(args) {
-    return puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null, protocolTimeout: PROTOCOL_TIMEOUT_MS, args })
+    return launchChrome({ executablePath: requireChrome(), headless: true, defaultViewport: null, protocolTimeout: PROTOCOL_TIMEOUT_MS, args })
   },
   async openPage(browser) {
     const page = await browser.newPage()
@@ -79,7 +78,7 @@ const beginFrameRecorder = {
           `Set ${HEADLESS_SHELL_ENV} to its executable (got ${executablePath ? JSON.stringify(executablePath) : 'nothing'}).`,
       )
     }
-    return puppeteer.launch({
+    return launchChrome({
       executablePath,
       headless: 'shell',
       defaultViewport: null,
