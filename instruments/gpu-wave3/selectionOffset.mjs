@@ -106,6 +106,7 @@ export async function checkSelectionOnOffsetCanvas(page) {
   }, { a: unselected, b: selected, dpr: DPR })
   assert.ok(drawn, 'The bead changed no pixels on the offset canvas')
   const drift = { x: clip.x + drawn.cx - words.cx, y: clip.y + drawn.cy - words.cy }
+  if (process.env.CI && Math.abs(drift.x) > MAX_BEAD_DRIFT_PX) console.log(`SELECTION_PNG ${JSON.stringify({ clip, words })} ${unselected} ${selected}`)
   assert.ok(
     Math.abs(drift.x) <= MAX_BEAD_DRIFT_PX && Math.abs(drift.y) <= MAX_BEAD_DRIFT_PX,
     `Selection bead must sit on the selected words when the canvas is offset by ${JSON.stringify(canvasOffset)}; it is off by ${JSON.stringify(drift)} px`,
