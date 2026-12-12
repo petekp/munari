@@ -5,9 +5,9 @@
 // (decisions.md #114): the time since the canvas's previous drawn frame, up to
 // 100 ms, and at most 33.3 ms on the first frame after the canvas was idle.
 // R3F's own delta carries the whole idle gap, so no frame callback in this
-// repository reads it (the `r3f/require-frame-step` lint rule). A root on
-// WebGPU draws only while fewer than two of its frames are unfinished on the
-// GPU (decisions.md #116).
+// repository reads it (the `r3f/require-frame-step` lint rule). A root draws
+// only while fewer than two of its frames are unfinished on the GPU, on
+// WebGPU and on WebGL alike (decisions.md #116).
 //
 // The faults: library controls and lab scenes capped R3F's delta at 1/30 s on
 // every frame, so below 30 frames a second they ran in slow motion beside
@@ -15,7 +15,8 @@
 // `use1DOF` spring stepped 33 ms where an `onFrame` animation stepped 66 ms
 // (architecture review, 2026-12-11). And R3F submits a frame on every display
 // refresh that asks for one: on m2's SwiftShader the logo scene had up to 109
-// GPU submissions unfinished at once (2026-12-11).
+// GPU submissions unfinished at once, and on SwiftShader's GL the crystal and
+// polymer scenes kept four frames unfinished (2026-12-11).
 //
 // Ownership: one tracker per R3F root decides, after each loop iteration,
 // whether the root's next frame resumes from idle, and counts the root's
@@ -43,11 +44,32 @@ interface CanvasFrameTracker {
 
 const trackers = new WeakMap<() => RootState, CanvasFrameTracker>()
 
-function gpuQueueOf(state: RootState): GPUQueue | null {
+// Settles once the GPU has run the work the root submitted so far. WebGL updates
+// a fence's status only between tasks, so its fence is read once per animation frame.
+function submittedWorkDone(state: RootState): Promise<void> | null {
   const { gl } = state
   if (!(gl instanceof WebGPURenderer)) return null
   const { backend } = gl
-  return 'device' in backend && backend.device instanceof GPUDevice ? backend.device.queue : null
+  if ('device' in backend && backend.device instanceof GPUDevice) return backend.device.queue.onSubmittedWorkDone()
+  if ('gl' in backend && backend.gl instanceof WebGL2RenderingContext) return fenceDone(backend.gl)
+  return null
+}
+
+function fenceDone(gl: WebGL2RenderingContext): Promise<void> {
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  if (!fence) return Promise.resolve()
+  gl.flush()
+  return new Promise((resolve) => {
+    const poll = () => {
+      if (!gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
+        requestAnimationFrame(poll)
+        return
+      }
+      gl.deleteSync(fence)
+      resolve()
+    }
+    requestAnimationFrame(poll)
+  })
 }
 
 function retainTracker(get: () => RootState): CanvasFrameTracker {
@@ -82,10 +104,10 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
     if (tracker.heldForGpu) return
     const state = get()
     if (tracker.drewThisLoop) {
-      const queue = gpuQueueOf(state)
-      if (queue) {
+      const done = submittedWorkDone(state)
+      if (done) {
         tracker.framesInFlight += 1
-        queue.onSubmittedWorkDone().then(frameFinished, frameFinished)
+        done.then(frameFinished, frameFinished)
       }
     }
     const asksForNext = state.frameloop === 'always' || state.internal.frames > 0
