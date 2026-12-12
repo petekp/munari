@@ -30,7 +30,7 @@ export const faults = {
     cases: /^hold transition /,
   },
   'release-transition-shown': {
-    about: "the release waits out the element's visibility transition, so the landed element stays hidden",
+    about: "the release waits out the element's visibility transition, so the released element stays hidden",
     cases: /^hold transition /,
   },
 }

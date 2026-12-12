@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ElementSurface, getGpuHostStats, simulateGpuDeviceLoss, SurfaceCanvas, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
+import { setPageHeld } from '@petepetrash/munari/advanced'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
 
@@ -40,6 +41,20 @@ const formState = (form: HTMLElement): FormState => ({ style: form.style.cssText
 const statuses: SurfaceStatus[] = []
 const presentations: string[] = []
 const holdChanges: HoldChange[] = []
+
+/** What a `transition: all` element computes in the task that releases its page hold. */
+function releasedVisibility(): string {
+  const element = document.createElement('div')
+  element.style.transition = 'all 1s'
+  document.body.append(element)
+  if (getComputedStyle(element).visibility !== 'visible') throw new Error('The release probe must start visible')
+  const owner = {}
+  setPageHeld(element, owner, true)
+  setPageHeld(element, owner, false)
+  const visibility = getComputedStyle(element).visibility
+  element.remove()
+  return visibility
+}
 const proof = {
   ready: false,
   statuses,
@@ -48,6 +63,7 @@ const proof = {
   formPointerDowns: 0,
   formState: () => { const form = document.getElementById('form'); return form ? formState(form) : null },
   loseDevice: () => simulateGpuDeviceLoss(id),
+  releasedVisibility: () => releasedVisibility(),
   land() {},
   attachedAt: 0,
   firstSceneAt: 0,

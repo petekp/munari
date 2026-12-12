@@ -3,7 +3,8 @@
 // once the scene draws the copy, a click where it stood reaches nothing of it,
 // and landing, removal and renderer loss each give back the author's inline
 // visibility, inert and aria-hidden exactly. A form that transitions every
-// property is hidden in the hold's own task. In a Chrome without
+// property is hidden in the hold's own task, and a page hold released from
+// such an element shows it in the release's own task. In a Chrome without
 // CanvasDrawElement, snapDOM still holds and releases, and with no engine to
 // copy the form, nothing hides it.
 //
@@ -59,6 +60,10 @@ async function checkHold(browser, baseUrl, { engine, dpr, ending }) {
     assert.deepEqual(released.state, before, `${name}: the release did not give back the form's own state`)
     assert.equal(released.visibility, 'visible', `${name}: the released form still computed visibility ${released.visibility}`)
 
+    if (ending === 'transition') {
+      const releasedVisibility = await page.evaluate(() => window.elementSurfaceProof.releasedVisibility())
+      assert.equal(releasedVisibility, 'visible', `${name}: a page hold released from a transition: all element left it computing ${releasedVisibility}`)
+    }
     if (ending === 'land' || ending === 'transition') {
       await page.mouse.click(input.x, input.y)
       assert.ok(await page.evaluate(() => window.elementSurfaceProof.formPointerDowns) > 0, `${name}: a click on the landed form did not reach it`)
