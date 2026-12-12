@@ -132,6 +132,15 @@ const ROOT_SUSPEND_MS = 750
 const ROOT_SPLIT_MS = 1000
 const rootSplitHold = { ms: ROOT_SPLIT_MS, hidden: 'Split Right', fromGl: true }
 
+// `root-slow-finish` gives Front Card a glass finish and holds the finish code's first load
+// until 750 ms after the lift, so Front Card lifts on its finish's stand-in material, which
+// ranks it where the glass will draw: blended, over Back Card. The code loads once per page,
+// so one switch a load. `root-slow-finish-unseen` holds Front Card's compile without the stand-in
+// material, so Front Card keeps three's default opaque material, which the landing law ranks under the blended Back Card
+// (decisions.md #111).
+const ROOT_FINISH_HOLD_MS = 750
+export const ROOT_SLOW_FINISH_FAULTS = ['root-slow-finish', 'root-slow-finish-unseen']
+
 export const faults = {
   'root-suspended-front': { caseId: null, bindings: ['root'], rootQuery: `suspend=${ROOT_SUSPEND_MS}`, description: `Front Card's presenter is suspended for ${ROOT_SUSPEND_MS} ms after each lift` },
   'root-suspended-front-unseen': { caseId: 'landed-first', bindings: ['root'], rootQuery: `suspend=${ROOT_SUSPEND_MS}`, dropsPageHolds: true, description: 'root-suspended-front with page holds left out of the landing pass, so Back Card lands while Front Card has no presenter' },
@@ -139,6 +148,8 @@ export const faults = {
   'root-split-unseen': { caseId: null, splitCase: true, bindings: ['root'], rootQuery: 'split=1', split: true, rootHold: rootSplitHold, description: 'root-split with the landing law letting a group member land while another member cannot' },
   'root-late-front': { caseId: null, bindings: ['root'], rootHold: { ms: ROOT_LATE_FRONT_MS, hidden: 'Front Card' }, description: `Front Card's raster is held ${ROOT_LATE_FRONT_MS} ms past the lift` },
   'root-late-front-unseen': { caseId: 'landed-first', bindings: ['root'], rootHold: { ms: ROOT_LATE_FRONT_MS, hidden: 'Front Card', unseen: true }, description: 'root-late-front with the landing pass switched off, so Back Card lands while Front Card still lifts' },
+  'root-slow-finish': { caseId: null, bindings: ['root'], switches: 1, rootQuery: 'front=finish', rootFinishHoldMs: ROOT_FINISH_HOLD_MS, description: `Front Card's glass finish code loads ${ROOT_FINISH_HOLD_MS} ms after the lift; Back Card must wait for Front Card while it loads` },
+  'root-slow-finish-unseen': { caseId: 'landed-first', bindings: ['root'], switches: 1, rootQuery: 'front=finish', rootFinishHoldMs: ROOT_FINISH_HOLD_MS, description: 'root-slow-finish with the compile held but no stand-in material, so the landing law ranks Front Card as opaque, under Back Card' },
   'late-glass': { caseId: null, hold: lateGlass, description: 'the glass keeps its page copy until 750 ms after the card below first could draw, so the landing law must hold the card below until the glass can land' },
   'landed-first': { caseId: 'landed-first', hold: lateGlass, description: 'late-glass with the landing law switched off, so the card below lands while the glass still lifts' },
   'offscreen-glass': { caseId: null, hold: offscreenGlass, description: 'the glass draws off the canvas until 750 ms after the card below first could draw, while its page box shows, so the landing law must hold the card below until the glass can land' },

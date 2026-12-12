@@ -110,14 +110,14 @@ describe('duplicate source host recovery', () => {
     document.body.append(container)
     const root = createRoot(container)
     roots.push(root)
-    const render = (names: readonly string[]) => flushSync(() => root.render(
+    const render = (names: readonly string[], size: [number, number] = [200, 100]) => flushSync(() => root.render(
       createElement(strict ? StrictMode : Fragment, null,
         createElement(SourcePortals, { host }),
         createElement(SurfaceRootContext, { value: rootValue },
           names.map(name => createElement(SurfacePart, {
             key: name,
             name: duplicate ? 'panel' : name,
-            size: [200, 100],
+            size,
             resolution: 1,
             source: source ? source(name) : createElement(Content, { name }),
             refreshContent: refreshContent ? () => refreshContent(name) : undefined,
@@ -246,6 +246,25 @@ describe('duplicate source host recovery', () => {
     expect(test.store.part('first')).toBeNull()
     expect(test.store.part('last')?.runtime).toBe(last.runtime)
     expect(test.store.part('last')?.captureRoot).toBe(last.captureRoot)
+  })
+
+  it('publishes a part’s new value before retiring the one it replaces', () => {
+    const test = fixture('page', false, false)
+    const events: string[] = []
+    const publishPart = test.store.publishPart.bind(test.store)
+    vi.spyOn(test.store, 'publishPart').mockImplementation((id, value) => {
+      const label = value.size.join('x')
+      events.push(`publish ${label}`)
+      const retire = publishPart(id, value)
+      return () => {
+        events.push(`retire ${label}`)
+        retire()
+      }
+    })
+    test.render(['panel'], [200, 100])
+    events.length = 0
+    test.render(['panel'], [240, 100])
+    expect(events).toEqual(['publish 240x100', 'retire 200x100'])
   })
 
   // Source content renders into its capture container, outside the Surface's

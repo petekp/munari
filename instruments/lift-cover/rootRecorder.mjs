@@ -17,6 +17,9 @@
 // or unranked when the page names none. A Surface is seen once one of its meshes
 // has drawn or the landing pass holds its page box for a part with no presenter,
 // so a Surface that stays out of the scene for the whole load is not recorded.
+// A Surface first seen while it lifts began its lift on the first draw after the visit, as
+// the fixture lifts every card in the commit after `__liftCoverVisit`: one whose compile is
+// held draws nothing, so it is first seen after the cards that drew over it.
 // `selfCovers` lists each draw on which a Surface wrote color while it still held
 // its page copy, by the labels of the parts that wrote: those pixels composite the
 // part over its own page copy. `partsDrawn` names each part that wrote color since the
@@ -28,8 +31,11 @@
 // raster that arrives does; without the wake an idle canvas never draws it. With
 // `fromGl` the raster counts as ready until the Surface may present, so every part
 // proves and only the named one cannot write color.
+//
+// `finishHoldMs` holds the finish code's first load until that long after the first lift
+// starts, so a Surface with a finish lifts while its finish loads.
 
-export function installLiftCoverRootRecorder(rootHold) {
+export function installLiftCoverRootRecorder(rootHold, finishHoldMs) {
   const recorder = { frame: 0, times: [], instances: [], selfCovers: [], partsDrawn: new Set(), tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
   window.__liftCover = recorder
   globalThis.__liftCoverLawMs = []
@@ -41,7 +47,14 @@ export function installLiftCoverRootRecorder(rootHold) {
   let draws = new Map()
   let visitAt = null
   let wakeScheduled = false
-  globalThis.__liftCoverVisit = () => { visitAt = performance.now(); wakeScheduled = false; recorder.heldInGlAt = null }
+  let visitFrame = null
+  globalThis.__liftCoverVisit = () => { visitAt = performance.now(); wakeScheduled = false; recorder.heldInGlAt = null; visitFrame = recorder.frame + 1 }
+  if (finishHoldMs) {
+    globalThis.__liftCoverFinishGate = () => new Promise((resolve) => {
+      const check = () => (visitAt !== null && performance.now() - visitAt >= finishHoldMs ? resolve() : setTimeout(check, 10))
+      check()
+    })
+  }
   if (rootHold) {
     globalThis.__liftCoverRootWithhold = (store, invalidate, pageBox) => {
       const named = labelOf(pageBox()).startsWith(rootHold.hidden) && (!rootHold.fromGl || store.canvasPresents())
@@ -153,7 +166,7 @@ export function installLiftCoverRootRecorder(rootHold) {
     const phase = store.getState().requested === 'canvas' ? 'lifting' : 'page'
     const track = recorder.tracks.get(id) ?? { liftFrame: null, colorFrame: null }
     if (phase === 'page') track.liftFrame = null
-    else track.liftFrame ??= frame
+    else track.liftFrame ??= visitFrame ?? frame
     const drewColor = thisDraw?.wroteColor === true
     if (phase === 'page' && store.holdsPage()) track.colorFrame = null
     if (drewColor) track.colorFrame ??= frame

@@ -133,7 +133,7 @@ async function openPage(scene, engine, dpr) {
   await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
   const waitStall = spec?.waitStallMs ? { ms: spec.waitStallMs, label: PAIR.cover } : null
   const hold = spec?.hold ? { ...spec.hold, below: PAIR.cover } : null
-  if (BINDING === 'root') await page.evaluateOnNewDocument(installLiftCoverRootRecorder, spec?.rootHold ?? null)
+  if (BINDING === 'root') await page.evaluateOnNewDocument(installLiftCoverRootRecorder, spec?.rootHold ?? null, spec?.rootFinishHoldMs ?? null)
   else await page.evaluateOnNewDocument(installLiftCoverRecorder, hold, spec?.stall ?? null, waitStall)
   const query = `${scene ? `scene=${scene}&bare` : ''}${engine === 'snapdom' ? '&capture=snapdom' : ''}${FRONT ? `&front=${FRONT}` : ''}${spec?.rootQuery ? `&${spec.rootQuery}` : ''}`
   await page.goto(new URL(`/?${query}`, base).href, { waitUntil: 'load' })
@@ -221,7 +221,7 @@ try {
           const { page, errors } = await openPage(null, engine, dpr)
           await sleep(2500)
           await drain(page)
-          for (let visit = 0; visit < 2; visit++) {
+          for (let visit = 0; visit < (spec?.switches ?? 2); visit++) {
             const splitBefore = spec?.split ? await shotOf(page, SPLIT_PARTS.left) : null
             await page.evaluate(() => globalThis.__liftCoverVisit())
             await page.evaluate(() => window.__rootFixture.lift(true))

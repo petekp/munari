@@ -4,14 +4,15 @@
 // the scene in one commit and `lift(false)` returns both to the page, so the probe can
 // see which lands first. `?capture=snapdom` captures through snapDOM, and
 // `?front=physical` draws Front Card with a physical transmission material, so the
-// two cards build different pipelines. `?suspend=<ms>` keeps Front Card's presenter
+// two cards build different pipelines. `?front=finish` gives Front Card a glass
+// finish, which blends over Back Card once its finish code loads. `?suspend=<ms>` keeps Front Card's presenter
 // suspended for that long after each lift, so the Surface has no mounted presenter
 // while its page copy shows. `?split=1` adds Split Card, one Surface with a left and a
 // right part, apart from the other two. `__rootFixture.stack` names the cards from
 // bottom to top as both the page and the scene stack them.
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Surface, SurfaceCanvas, applyCornerMask, createSurface, useSurfaceNodes, type SurfaceHandle } from '@petepetrash/munari'
+import { Surface, SurfaceCanvas, applyCornerMask, createSurface, useSurfaceNodes, type SurfaceFinish, type SurfaceHandle } from '@petepetrash/munari'
 import { uv } from 'three/tsl'
 import { MeshPhysicalNodeMaterial } from 'three/webgpu'
 import '@petepetrash/munari/style.css'
@@ -25,6 +26,8 @@ const CARD: [number, number] = [320, 220]
 const SPLIT_PART: [number, number] = [150, 220]
 const query = new URLSearchParams(location.search)
 const physicalFront = query.get('front') === 'physical'
+const FRONT_GLASS: SurfaceFinish = { color: '#ffffff', transmission: { amount: 0.9, thickness: 8, dispersion: 0 } }
+const frontFinish = query.get('front') === 'finish' ? FRONT_GLASS : undefined
 const suspendMs = Number(query.get('suspend') ?? 0)
 const withSplit = query.get('split') === '1'
 const back = createSurface('back')
@@ -45,10 +48,10 @@ function AfterLift({ lift, ms, children }: { lift: number; ms: number; children:
   return children
 }
 
-function Card({ surface, canvasId, inScene, slot, title }: { surface: SurfaceHandle; canvasId: string; inScene: boolean; slot: string; title: string }) {
+function Card({ surface, canvasId, inScene, slot, title, finish }: { surface: SurfaceHandle; canvasId: string; inScene: boolean; slot: string; title: string; finish?: SurfaceFinish }) {
   return (
     <div className={`slot ${slot}`}>
-      <Surface.Root surface={surface} canvasId={canvasId} inScene={inScene}>
+      <Surface.Root surface={surface} canvasId={canvasId} inScene={inScene} finish={finish}>
         <Surface.HTML size={CARD}>
           <div className="card">
             <strong>{title}</strong>
@@ -121,7 +124,7 @@ function App() {
       </SurfaceCanvas>
       <div className="stack">
         <Card surface={back} canvasId={canvasId} inScene={inScene} slot="back" title="Back Card" />
-        <Card surface={front} canvasId={canvasId} inScene={inScene} slot="front" title="Front Card" />
+        <Card surface={front} canvasId={canvasId} inScene={inScene} slot="front" title="Front Card" finish={frontFinish} />
         {withSplit && <SplitCard canvasId={canvasId} inScene={inScene} />}
       </div>
     </main>
