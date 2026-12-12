@@ -12,6 +12,11 @@
 // It fails when the press runs any node build, or when the letters' shader is
 // not one module at load. Frame gaps and Long Animation Frames are reported,
 // not judged: they belong to the machine.
+//
+// The first load also moves the lifted word's canvas 23,37 px by a transform,
+// which raises no resize or scroll, and fails when the drawn letters move
+// with it: they map their page boxes through the canvas's live rect, and
+// R3F's size kept the old left and top (r2-followups, 2026-12-12).
 
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -47,6 +52,46 @@ const INSTALL = (mark) => {
     if (code.includes(mark)) log.letterShaders.push({ at: performance.now(), stage: code.includes('@vertex') ? 'vertex' : 'fragment', code })
     return createShaderModule.call(this, descriptor)
   }
+}
+
+// A transform moves the canvas this far; the letters must stay where they were.
+const CANVAS_SHIFT = { x: 23, y: 37 }
+// The letters float and breathe while they are read, a few px between reads.
+// A letter mapped through a stale rect moves the whole 43.6 px shift.
+const LETTER_DRIFT_PX = 8
+
+// Each letter mesh's center on screen, in client px, through the canvas's rect.
+const letterCenters = (page) => page.evaluate(() => {
+  const { scene, camera, gl } = window.__r3f
+  const rect = gl.domElement.getBoundingClientRect()
+  const centers = []
+  for (let i = 0; ; i++) {
+    const mesh = scene.getObjectByName(`logo-letter-${i}`)
+    if (!mesh) break
+    const p = mesh.getWorldPosition(mesh.position.clone()).project(camera)
+    centers.push({ x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height })
+  }
+  return centers
+})
+
+const waitFrames = (page, count) => page.evaluate((n) => new Promise((resolve) => {
+  let left = n
+  const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step))
+  requestAnimationFrame(step)
+}), count)
+
+async function checkMovedCanvas(page) {
+  await page.mouse.move(1270, 850)
+  await new Promise((r) => setTimeout(r, 1000))
+  const before = await letterCenters(page)
+  if (before.length === 0) return ['moved canvas: no letter meshes named logo-letter-N in the scene']
+  await page.evaluate((transform) => { document.querySelector('.logo-canvas').style.transform = transform }, `translate(${CANVAS_SHIFT.x}px, ${CANVAS_SHIFT.y}px)`)
+  await waitFrames(page, 10)
+  const after = await letterCenters(page)
+  await page.evaluate(() => { document.querySelector('.logo-canvas').style.transform = '' })
+  const drift = before.map((b, i) => Math.hypot(after[i].x - b.x, after[i].y - b.y))
+  console.log(JSON.stringify({ movedCanvasLetterDriftPx: drift.map((d) => Math.round(d * 10) / 10) }))
+  return drift.flatMap((d, i) => (d > LETTER_DRIFT_PX ? [`moved canvas: letter ${i} moved ${d.toFixed(1)} px when its canvas moved ${CANVAS_SHIFT.x},${CANVAS_SHIFT.y} px`] : []))
 }
 
 const gaps = (frames, from, to) => {
@@ -127,6 +172,7 @@ try {
       console.log(JSON.stringify(row))
       if (builds > 0) failures.push(`load ${load}: the first press ran ${builds} node builds`)
       if (distinct.some((n) => n !== 1)) failures.push(`load ${load}: ${distinct.join(' vertex + ')} fragment letter shaders at load, expected one of each`)
+      if (load === 0) failures.push(...(await checkMovedCanvas(page)))
     } finally {
       await browser.close()
     }
