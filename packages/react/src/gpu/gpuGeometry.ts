@@ -2,9 +2,10 @@
 // deformable plane vertex/index buffers, surface texture allocation, and shared interfaces.
 //
 // The law: every Surface texture allocates one `rgba8unorm-srgb` store with an
-// `rgba8unorm` alias view so unlit draws read hardware-linearized sRGB and lit
-// or mip-filtered passes read/average raw premultiplied bytes without sRGB
-// edge fringing (decisions.md #5, #48).
+// `rgba8unorm` alias view, and a material picks its view by its manifest's
+// `sampleViewFormat`. The unlit default and the finishes read the encoded
+// premultiplied bytes through the `rgba8unorm` view; a manifest that asks for
+// `rgba8unorm-srgb` reads hardware-linearized values (decisions.md #5, #48).
 //
 // Ownership: `@munari/core` owns density/realloc predicates; this module owns
 // GPU geometry & surface texture wrappers; `webgpu.ts` owns the device & pass loop.

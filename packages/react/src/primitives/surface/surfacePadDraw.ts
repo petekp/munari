@@ -69,8 +69,8 @@ export function useSurfacePadDrawer(store: SurfaceStore, part: SurfacePartId, ac
   }, [store, part, active, alpha, flat, corners, radiusRef])
 }
 
-/** Does a presenter with this draw draw a pad, under `chrome` as measured? */
-export function padDrawnUnder(drawer: SurfacePadDrawer, chrome: SurfaceChrome | null | undefined): boolean {
+/** Does a presenter with this draw draw a pad, given `chrome` as measured? */
+export function padMeshDrawn(drawer: SurfacePadDrawer, chrome: SurfaceChrome | null | undefined): boolean {
   return chrome != null && chrome.outset > 0 && drawsPad(drawer, chrome)
 }
 

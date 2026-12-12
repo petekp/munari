@@ -4,9 +4,9 @@
 //
 // The law: a custom or finish material samples the box, uv 0..1, and draws
 // nothing of the capture's pad. Where the presenter draws the pad
-// (decisions.md #97), the pad mesh draws it as a second mesh under the
-// content mesh. It holds the presenter's first draw until its pipeline has
-// compiled, so the first frame shows the box and its pad together. Each
+// (decisions.md #97), the pad mesh draws it as a second mesh, after the
+// content mesh and blended over it. It holds the presenter's first draw
+// until its pipeline has compiled, so the first frame shows the box and its pad together. Each
 // frame it takes the content's visibility, render order, layers, face side
 // and depth and stencil tests. Each time the content draws, it takes the
 // content's opacity, and it draws nothing in a pass where the presenter

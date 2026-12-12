@@ -154,7 +154,7 @@ export interface SurfaceStore {
    */
   subscribeHold(listener: () => void): () => void
   /**
-   * Is non-live content frozen for a canvas? True on exactly the frames the
+   * Is the content frozen for a canvas? True on exactly the frames the
    * library holds its CSS animations, so a consumer clock stopped on this
    * edge agrees with them (decisions.md #67).
    */

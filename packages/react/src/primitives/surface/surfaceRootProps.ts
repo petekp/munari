@@ -14,10 +14,12 @@ export interface SurfaceControls {
   onPresentationChange?: (presentation: SurfaceViewPresentation) => void
   onMotionComplete?: (destination: SurfaceViewDestination) => void
   /**
-   * Fired when content freezes on entering the scene or thaws on returning to
-   * the page. CSS/WAAPI motion freezes automatically; stop custom rAF/timers/video
-   * here. Never fires when every part is `live` and the engine is HTML-in-canvas
-   * (`useFreezeSurface` reads the same state).
+   * Fired with `true` at the lift's first frame, before the capture, and with
+   * `false` when the page holds the content again, including after an
+   * abandoned lift. Content whose every part is `live` thaws at the canvas's
+   * first presentation instead. CSS and Web Animations motion freezes on its
+   * own; stop a custom animation-frame loop, timer or video here
+   * (decisions.md #67). `useFreezeSurface` reads the same state.
    */
   onFreezeChange?: (frozen: boolean) => void
   onReady?: () => void

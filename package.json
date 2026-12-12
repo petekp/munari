@@ -124,6 +124,7 @@
     "probe:gpu-pad-transitions": "node instruments/gpu-pad/transitions.mjs",
     "probe:shadow-mask": "node instruments/shadow-mask/run.mjs",
     "probe:selection-copy": "node instruments/selection-copy/run.mjs",
+    "probe:ride-glyph": "node instruments/ride-glyph/run.mjs",
     "probe:resize-sharpness": "node instruments/resize-sharpness/run.mjs",
     "probe:quality-levels": "node instruments/quality/levels.mjs",
     "probe:api-gestures": "node instruments/api-all-demos/gestures.mjs",

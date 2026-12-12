@@ -73,7 +73,7 @@ import { holdParkedPointer } from './surfacePointerOwnership'
 import { suspendCameraControls } from '../cameraControls'
 import { useLatest } from '../useLatest'
 import { SlotMaterial, slotMaterialOf } from './surfaceSlotMaterial'
-import { padDrawnUnder } from './surfacePadDraw'
+import { padMeshDrawn } from './surfacePadDraw'
 import type { SurfaceFinish } from './surfaceFinish'
 import {
   SurfacePartContext,
@@ -1175,7 +1175,7 @@ export function SurfacePresenter({
         {slotMaterial === undefined ? (
           <primitive ref={materialRef} object={defaultMaterial} attach="material" />
         ) : (
-          <SlotMaterial material={slotMaterial} slot={materialSlot} pad={padDrawnUnder({ alpha, flat: geometry === undefined, radius }, chrome)} />
+          <SlotMaterial material={slotMaterial} slot={materialSlot} pad={padMeshDrawn({ alpha, flat: geometry === undefined, radius }, chrome)} />
         )}
         {children}
       </mesh>

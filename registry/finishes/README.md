@@ -1,6 +1,6 @@
 # finishes
 
-Twenty-one tuned finishes for `Surface.Root`'s `finish` prop, and a
+Tuned finishes for `Surface.Root`'s `finish` prop, and a
 suggested text color for each. A preset is a plain `SurfaceFinish` value:
 
 ```tsx

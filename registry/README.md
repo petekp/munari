@@ -7,8 +7,8 @@ to npm. Each entry states which files to copy and which tests pin its behavior.
   files listed in its README.
 - **focus-orbit/**: Workspace camera policy and cylindrical layout. Copy all
   three files; Munari's public focus API still owns focus semantics.
-- **finishes/**: seventeen tuned finishes for `Surface.Root`'s `finish`,
-  with a suggested text color for each. Copy `finishes.ts`.
+- **finishes/**: tuned finishes for `Surface.Root`'s `finish`, with a
+  suggested text color for each. Copy `finishes.ts`.
 - **flight-card/**: implementation notes for the Flight scene. A standalone
   copyable component has not been extracted. Its physics and tests live beside
   the scene under `apps/lab/src/scenes/flight`.

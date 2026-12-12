@@ -21,7 +21,9 @@ export type SurfaceHTMLProps = {
    * prop update after mount. Without `live`, both engines follow user input,
    * layout, fonts, images, transition ends, and `useSurfaceRefresh()`, and
    * freeze CSS/Web Animations while in the scene (see `onFreezeChange`). With
-   * `live`, HTML-in-canvas accepts every compositor paint. snapDOM ignores
+   * `live`, HTML-in-canvas accepts every compositor paint once the canvas has
+   * first presented the content, and freezes it until then (decisions.md #67).
+   * snapDOM ignores
    * `live`, because each of its captures is a full raster. Default `false`.
    */
   live?: boolean
