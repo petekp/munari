@@ -26,7 +26,7 @@
 // Ownership: this module decides when to build. elementCopy.ts builds, and
 // each binding places the copy it is handed.
 
-import { createInputWindow, hasRunningMotion, isPageHoldWrite, pageHoldWriting } from '@munari/core'
+import { createInputWindow, hasRunningMotion, isPageHoldTransition, isPageHoldWrite, pageHoldWriting } from '@munari/core'
 import { FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
 import type { ElementCopy } from './elementCopy'
 
@@ -122,7 +122,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   }
   const schedule = () => { if (alive && !frame) frame = requestAnimationFrame(() => void update()) }
   const onEvent = (event: Event) => {
-    if (!foreign(event.target) && !pageHoldWriting()) schedule()
+    if (!foreign(event.target) && !pageHoldWriting() && !isPageHoldTransition(event)) schedule()
   }
   const resize = new ResizeObserver(schedule)
   const subscriptions = new AbortController()
@@ -145,8 +145,8 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   styles.observe(document.head, { subtree: true, childList: true, attributes: true, characterData: true })
   const scratch = document.createElement('div').style
   const ancestors = new MutationObserver(records => {
-    if (records.some(record => record.attributeName !== 'style' || !(record.target instanceof Element)
-      || !placementOnly(scratch, record.oldValue, record.target.getAttribute('style')))) schedule()
+    if (records.some(record => !isPageHoldWrite(record) && (record.attributeName !== 'style' || !(record.target instanceof Element)
+      || !placementOnly(scratch, record.oldValue, record.target.getAttribute('style'))))) schedule()
   })
   for (let parent = element.parentElement; parent; parent = parent.parentElement) ancestors.observe(parent, { attributes: true, attributeOldValue: true })
   for (const event of EVENTS) element.addEventListener(event, onEvent, { capture: true, signal: subscriptions.signal })

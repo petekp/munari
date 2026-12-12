@@ -211,6 +211,18 @@ export function isPageHoldWrite(record: MutationRecord): boolean {
     values.get(record.attributeName) === record.target.getAttribute(record.attributeName)
 }
 
+/**
+ * Whether `event` reports a visibility or display transition inside a held
+ * element. A hold and each lift's put-back start one on content that
+ * transitions those properties, and finishing it still dispatches its events,
+ * so a listener that rebuilt on them would lift again and never settle.
+ */
+export function isPageHoldTransition(event: Event): boolean {
+  if (!('propertyName' in event) || !(event.target instanceof Element)) return false
+  if (event.propertyName !== 'visibility' && event.propertyName !== 'display') return false
+  return event.target.closest(`[${HELD_PAGE_ATTRIBUTE}]`) !== null
+}
+
 /** Run `read` with every hold on `root` and inside it lifted, and put them back before returning. */
 export function withPageHoldsLifted<T>(root: Element, read: () => T): T {
   const held: Array<[HTMLElement, HeldElement]> = []

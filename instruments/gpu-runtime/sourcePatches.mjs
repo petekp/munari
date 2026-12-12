@@ -33,6 +33,10 @@ export const faults = {
     about: "the release waits out the element's visibility transition, so the released element stays hidden",
     cases: /^hold transition /,
   },
+  'hold-transition-rebuilds': {
+    about: "the hold's own visibility transitions count as content changes, so the native copy rebuilds every frame and never settles",
+    cases: /^hold transition native /,
+  },
 }
 
 const when = name => context => context.fault === name
@@ -53,6 +57,11 @@ export const sourcePatches = [
     file: 'packages/core/src/paint/pageHold.ts',
     served: true,
     edits: [
+      {
+        marker: 'if (event.propertyName !== "visibility" && event.propertyName !== "display") return false;',
+        replacement: 'return false;',
+        when: when('hold-transition-rebuilds'),
+      },
       {
         marker: 'element.style.setProperty("visibility", "hidden", "important");\n\tif (hidesLayout(hold))',
         replacement: 'if (hidesLayout(hold))',

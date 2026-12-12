@@ -24,6 +24,7 @@ import { MAX_TEXTURE_EDGE } from './lodTier'
 import { padTexels, storeForBox, type TextureStore } from './textureStorage'
 import { allocateSourceId } from './sourceIdentity'
 import { isRestoredScroll, PAINT_EVENTS } from './inputWindow'
+import { isPageHoldTransition } from './pageHold'
 import type { DomPaintReceipt } from './domPaintReceipt'
 import type { DomTextureSourceOptions } from './domTextureSourceContract'
 import { trackPaintStats, type PaintStats } from './paintStats'
@@ -55,7 +56,7 @@ export function listenForRepaintSignals(
   signal: AbortSignal,
 ): void {
   const heard = (event: Event) => {
-    if (!isRestoredScroll(event)) onSignal(event)
+    if (!isRestoredScroll(event) && !isPageHoldTransition(event)) onSignal(event)
   }
   for (const event of PAINT_EVENTS) {
     element.addEventListener(event, heard, { capture: true, signal })
