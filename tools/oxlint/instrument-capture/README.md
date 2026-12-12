@@ -42,8 +42,7 @@ is in `ignorePatterns` and is typechecked by `tools/tsconfig.json`.
   map (repo-relative path to reason). A raw screencast does not prove every page frame
   was recorded and times images by screencast timestamps. Record through
   `instruments/recordPageFrames.mjs` or `handoff-fidelity/recorders.mjs`. The map holds the
-  verified recorder, the probe that records a loading page, and the probes with capture
-  options the recorder lacks. Only the literal first argument is checked, so a
+  verified recorder and the probe that records a loading page. Only the literal first argument is checked, so a
   method name held in a variable is not.
 - **`no-frame-count-capture`**: a canvas read keyed only to a frame count. A
   SurfaceCanvas draws an object with nothing while its pipelines build

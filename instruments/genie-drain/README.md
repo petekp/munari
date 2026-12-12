@@ -5,8 +5,7 @@
 Checks that one video decoder and one frame canvas stay current through
 repeated Genie handoff changes. `npm run gate:genie-film`.
 
-The required gate runs two minimize and restore cycles with maximum-quality
-compositor frames. It requires
+The required gate runs two minimize and restore cycles. It requires
 stable decoder, canvas, and source identities; monotonic frame generations;
 exact pixel and presentation receipt tuples; ordered native reveal before
 renderer release; complete landings; and no black or uncovered sampled boundary region. It then loses the renderer's GPU device (the WebGL 2 context on the fallback backend) while the renderer has presentation authority
@@ -15,19 +14,33 @@ events are reported separately from handoff-induced media events.
 The Genie route uses HTML capture for its window chrome, so this gate launches
 Chrome with `CanvasDrawElement` enabled.
 
-`npm run gate:genie-film-context` is the focused stressed compositor check.
+Each leg is recorded with `recordPageFrames`: the page draws its frame
+number in a strip at the top left, and every page frame between the start of
+the leg and four frames after it must appear in a recorded image. A recording
+that skipped a page frame is refused and the leg is redone, up to three times.
+Each image is paired with the in-page sample of the same page frame by
+`document.timeline` time, so phase boundaries and the context-loss cut are
+page frames, not screencast timestamps. These checks sample 45 interior points
+and match the source picture within five page frames either side; they do not
+establish the identity of every displayed video pixel.
+
+`GENIE_FILM_FAULT=drop-frame` drops one page frame from the first minimize
+recording, so every attempt is refused and the gate fails.
+`GENIE_FILM_FAULT=hole-at-wall` hides the overlay for the first frame of a
+minimize that has left the DOM, the blank boundary frame the gate exists to
+catch; the gate fails on it.
+
+`npm run gate:genie-film-context` is the focused stressed check.
 It runs one cycle at 6x CPU throttle, then loses the renderer's GPU device and requires that,
-after the first matching native frame, no later recorded sample exceeds the
-source-picture error limit. Frames use compositor timestamps and timestamped
-phase boundaries. Missing source observations fail the measurement. These
-checks sample 45 interior points and use a bounded source-time window; they do
-not establish the identity of every displayed video pixel.
+after the first matching native frame, no later recorded image exceeds the
+source-picture error limit. Missing source observations fail the measurement.
+On the M2 on 2026-12-12 this check failed as incomplete: at 6x every
+recording of the first minimize lacked one page frame early in the flight,
+in five runs out of five, so its visual result is unverified on macOS.
 
 The 24-cycle, 6x CPU version is a deliberate soak, not a normal completion
 gate: `npm run probe:genie-film-soak`. It keeps the original 240-second
-watchdog and pixel thresholds. The throttle is lifted after the screencast
-stops because the remaining work decodes evidence rather than exercising the
-scene; each screenshot is read back once. A full soak takes about 115 seconds.
+watchdog and pixel thresholds.
 
 ## genie duplicate drag
 
@@ -36,12 +49,20 @@ behind when the live DOM window moves. `npm run gate:genie-duplicate`.
 
 The gate restores the square window at Retina density and 6x CPU throttle,
 then starts a real title-bar drag as soon as the DOM copy becomes observable.
-A DevTools screencast checks the old and new rectangles in every recorded
-frame and requires zero frames with both copies, with the moved window still
-visible in the final frame. It then starts a new minimize
-in the reveal commit. The second flight must get a fresh component lifetime
-and reach the dock instead of inheriting the prior flight's landed state. Use
-`HEADED=1` to exercise the real GPU compositor path.
+The restore and drag are recorded with `recordPageFrames`, which refuses and
+redoes a recording that skipped a page frame, up to three times. Every
+recorded image is checked at the old and new rectangles. The gate requires
+zero images with both copies, with the moved window still visible in the
+final image. It then starts a new minimize in the reveal commit. The second
+flight must get a fresh component lifetime and reach the dock instead of
+inheriting the prior flight's landed state.
+
+`GENIE_DUPLICATE_FAULT=drop-frame` drops one page frame from the recording,
+so every attempt is refused and the gate fails.
+`GENIE_DUPLICATE_FAULT=left-behind-copy` leaves a static copy of the restored
+window at its resting rectangle when the restore lands, the image the defect
+leaves; the gate fails on it. It is a page-level stand-in: no library change
+tried so far makes the overlay keep its last image under this gate.
 
 ## genie shadow handoff
 
