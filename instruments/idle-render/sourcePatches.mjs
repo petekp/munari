@@ -46,6 +46,19 @@ export const sourcePatches = [
       // logo mode times each read of the slot's ancestors.
       marker: '      const { offset, moving } = readDeviceGrid(slot, readSurfaceDevicePixelRatio())\n',
       replacement: "      const readStart = performance.now()\n      const { offset, moving } = readDeviceGrid(slot, readSurfaceDevicePixelRatio())\n      const reads = ((globalThis as { __idleGridReads?: { calls: number; ms: number } }).__idleGridReads ??= { calls: 0, ms: 0 })\n      reads.calls++\n      reads.ms += performance.now() - readStart\n",
+    }, {
+      // logo mode turns off the sharing of ancestor reads within a pass (`__idleGridShared`).
+      marker: 'const known = passTerms?.get(element)',
+      replacement: "const known = (globalThis as { __idleGridShared?: string }).__idleGridShared === 'off' ? undefined : passTerms?.get(element)",
+    }],
+  },
+  {
+    // logo mode loads the scene view with the logo writing its ancestor styles while the scene presents, as before it skipped them.
+    probe: 'idle-render',
+    file: 'apps/lab/src/scenes/logo/Logo.tsx',
+    edits: [{
+      marker: "if (presentedRef.current !== 'scene') writeSample(sample)",
+      replacement: "if (presentedRef.current !== 'scene' || (globalThis as { __idleLogoWrites?: string }).__idleLogoWrites === 'always') writeSample(sample)",
     }],
   },
   {

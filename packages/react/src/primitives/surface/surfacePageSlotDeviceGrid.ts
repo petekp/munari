@@ -25,9 +25,14 @@
 // transform woke an otherwise idle /gpu page 60 times a second and cost about
 // 17 ms of main thread per second for 12 Surfaces (probe:idle-render grid,
 // m2, 2026-12-10). A page that writes an ancestor's style on every frame, as
-// the lab's logo does, wakes the hook on every frame: 360 reads a second at 240
-// frames a second, 0.093 ms each, about 0.14 ms of main thread per frame
-// (probe:idle-render logo, m2, 2026-12-11). Missed until the next wake: a Web Animations animation
+// the lab's logo does on the page, wakes the hook on every frame: 360 reads a
+// second for its six slots. Slots woken by one observer delivery or one
+// animation frame read in one pass, which reads an ancestor they share once:
+// that cut the reads from 35.9 to 26.9 ms of main thread a second, and task
+// time by 11.9 ms a second (95% CI 5.0 to 18.8, 6 paired rounds;
+// probe:idle-render logo, m2, 2026-12-12). Skipping the matrix parse under a
+// turned ancestor and skipping the read the slot's own write wakes saved
+// nothing measurable there. Missed until the next wake: a Web Animations animation
 // started where none was running, and a transform that a pseudo-class or a
 // stylesheet change sets without a transition.
 //
@@ -69,27 +74,143 @@ interface DeviceGridReading {
   readonly moving: boolean
 }
 
+/** What one element adds to the slot's transform. */
+interface TransformTerms {
+  readonly x: number
+  readonly y: number
+  readonly turned: boolean
+  readonly moving: boolean
+}
+
+const UNTRANSFORMED: TransformTerms = { x: 0, y: 0, turned: false, moving: false }
+
+function readTerms(element: Element, withTranslate: boolean): TransformTerms {
+  const style = getComputedStyle(element)
+  const { transform, rotate, scale } = style
+  const translate = withTranslate ? style.translate : 'none'
+  if (transform === 'none' && translate === 'none' && rotate === 'none' && scale === 'none') return UNTRANSFORMED
+  const moving = element.getAnimations().some((animation) => animation.playState === 'running')
+  const m = new DOMMatrix(transform === 'none' ? undefined : transform)
+  const [tx, ty] = translate === 'none' ? [0, 0] : translatePx(element, translate)
+  const x = m.e + tx
+  const y = m.f + ty
+  m.e = m.f = 0
+  return { x, y, turned: rotate !== 'none' || scale !== 'none' || !m.isIdentity, moving }
+}
+
+// Ancestors already read in this pass. A pass is one synchronous run of the
+// slots one observer delivery or one animation frame woke, and no script can
+// write a style between two reads of it, so a shared ancestor is read once.
+// Outside a pass, as in a slot's first read from its layout effect, another
+// effect may write between two slots' reads, so nothing is kept.
+let passTerms: Map<Element, TransformTerms> | null = null
+
+function placeTogether(places: Iterable<() => void>): void {
+  passTerms = new Map()
+  try {
+    for (const place of places) place()
+  } finally {
+    passTerms = null
+  }
+}
+
+function ancestorTerms(element: Element): TransformTerms {
+  const known = passTerms?.get(element)
+  if (known) return known
+  const terms = readTerms(element, true)
+  passTerms?.set(element, terms)
+  return terms
+}
+
 function readDeviceGrid(slot: Element, devicePixelRatio: number): DeviceGridReading {
-  let x = 0
-  let y = 0
-  let turned = false
-  let moving = false
-  for (let element: Element | null = slot; element; element = element.parentElement) {
-    const style = getComputedStyle(element)
-    const { transform, rotate, scale } = style
-    // The slot's own `translate` is the offset this module writes.
-    const translate = element === slot ? 'none' : style.translate
-    if (transform === 'none' && translate === 'none' && rotate === 'none' && scale === 'none') continue
-    moving ||= element.getAnimations().some((animation) => animation.playState === 'running')
-    const m = new DOMMatrix(transform === 'none' ? undefined : transform)
-    const [tx, ty] = translate === 'none' ? [0, 0] : translatePx(element, translate)
-    x += m.e + tx
-    y += m.f + ty
-    m.e = m.f = 0
-    turned ||= rotate !== 'none' || scale !== 'none' || !m.isIdentity
+  // The slot's own `translate` is the offset this module writes.
+  let { x, y, turned, moving } = readTerms(slot, false)
+  for (let element = slot.parentElement; element; element = element.parentElement) {
+    const terms = ancestorTerms(element)
+    x += terms.x
+    y += terms.y
+    turned ||= terms.turned
+    moving ||= terms.moving
   }
   const offset = turned || Number.isNaN(x + y) ? null : ([deviceGridOffset(x, devicePixelRatio), deviceGridOffset(y, devicePixelRatio)] as const)
   return { offset, moving }
+}
+
+// ── shared wakes ────────────────────────────────────────────────────────────
+
+// One observer watches every slot's chain, so a style write to an ancestor
+// wakes all the slots under it in one pass.
+const styleWatchers = new Map<Node, Set<() => void>>()
+const STYLE_ATTRIBUTES: MutationObserverInit = { attributes: true, attributeFilter: ['style', 'class'] }
+let styleObserver: MutationObserver | null = null
+
+function placeStyled(records: readonly MutationRecord[]): void {
+  const places = new Set<() => void>()
+  for (const record of records) for (const place of styleWatchers.get(record.target) ?? []) places.add(place)
+  placeTogether(places)
+}
+
+function watchStyles(elements: readonly Element[], place: () => void): () => void {
+  const observer = (styleObserver ??= new MutationObserver(placeStyled))
+  for (const element of elements) {
+    let places = styleWatchers.get(element)
+    if (!places) {
+      styleWatchers.set(element, (places = new Set()))
+      observer.observe(element, STYLE_ATTRIBUTES)
+    }
+    places.add(place)
+  }
+  return () => {
+    for (const element of elements) {
+      const places = styleWatchers.get(element)
+      places?.delete(place)
+      if (places?.size !== 0) continue
+      styleWatchers.delete(element)
+      if (!rewatchQueued) queueMicrotask(rewatchStyles)
+      rewatchQueued = true
+    }
+  }
+}
+
+// A MutationObserver cannot stop watching one element, so once elements
+// leave, it watches the rest again and delivers the records it held. Until
+// then a record from a left element wakes nothing. One rebuild serves every
+// Surface that unmounts in the same task.
+let rewatchQueued = false
+
+function rewatchStyles(): void {
+  rewatchQueued = false
+  const observer = styleObserver
+  if (!observer) return
+  const undelivered = observer.takeRecords()
+  observer.disconnect()
+  for (const element of styleWatchers.keys()) observer.observe(element, STYLE_ATTRIBUTES)
+  placeStyled(undelivered)
+}
+
+// Slots under an ancestor that a running animation moves read on one shared
+// animation frame, in one pass.
+const movingPlaces = new Set<() => void>()
+let movingFrame = 0
+
+function placeMoving(): void {
+  movingFrame = 0
+  const places = [...movingPlaces]
+  movingPlaces.clear()
+  placeTogether(places)
+}
+
+function placeNextFrame(place: () => void): void {
+  movingPlaces.add(place)
+  movingFrame ||= requestAnimationFrame(placeMoving)
+}
+
+function cancelNextFrame(place: () => void): void {
+  movingPlaces.delete(place)
+  if (movingPlaces.size === 0 && movingFrame) {
+    cancelAnimationFrame(movingFrame)
+    movingFrame = 0
+  }
 }
 
 // ── batched writes ─────────────────────────────────────────────────────────
@@ -112,24 +233,20 @@ export function usePageSlotDeviceGrid(slot: HTMLElement | null): void {
   useLayoutEffect(() => {
     if (!slot) return
     let written = ''
-    let frame = 0
     const place = () => {
       const { offset, moving } = readDeviceGrid(slot, readSurfaceDevicePixelRatio())
       const next = offset && (offset[0] || offset[1]) ? `${offset[0]}px ${offset[1]}px` : ''
       if (next !== written) queueOffset(slot, (written = next))
-      if (moving) frame ||= requestAnimationFrame(tick)
-    }
-    const tick = () => {
-      frame = 0
-      place()
+      if (moving) placeNextFrame(place)
     }
     // A percentage translation follows its element's size.
     const resized = new ResizeObserver(place)
-    const styled = new MutationObserver(place)
+    const chain: Element[] = []
     for (let element: Element | null = slot; element; element = element.parentElement) {
       resized.observe(element)
-      styled.observe(element, { attributes: true, attributeFilter: ['style', 'class'] })
+      chain.push(element)
     }
+    const stopStyles = watchStyles(chain, place)
     const wake = (event: Event) => { if (event.target instanceof Node && event.target.contains(slot)) place() }
     const events = new AbortController()
     for (const type of ['transitionrun', 'animationstart'] as const)
@@ -137,9 +254,9 @@ export function usePageSlotDeviceGrid(slot: HTMLElement | null): void {
     const stopDensity = subscribeSurfaceDevicePixelRatio(place)
     place()
     return () => {
-      cancelAnimationFrame(frame)
+      cancelNextFrame(place)
       resized.disconnect()
-      styled.disconnect()
+      stopStyles()
       events.abort()
       stopDensity()
       pendingOffsets.delete(slot)

@@ -2,17 +2,55 @@
 // costs on the logo page, whose carried motion writes twelve ancestor styles
 // on every frame and so wakes the hook's style observer on every frame.
 //
-// Each round loads `?scene=logo&framed` (the demo without the site shell) once with the hook and once without
-// (`grid=off`, sourcePatches.mjs), in alternating order, each in a new browser
-// context, with the word on the page and in the scene. The served copy also
-// times every read the hook makes (`__idleGridReads`), so a load with the hook
-// reports its reads per second and the main-thread time inside them directly.
-// The task time difference between the two loads is the hook's whole cost,
-// including the style and layout its reads force earlier in the frame.
+// Each round loads `?scene=logo&framed` (the demo without the site shell) once
+// per variant, in an order rotated by round, each in a new browser context,
+// with the word on the page and in the scene. A variant sets the served
+// patches' switches (sourcePatches.mjs): `off` removes the hook, `old` reads
+// every ancestor once per slot and has the logo write its ancestor styles
+// while the scene presents, `shared` reads an ancestor shared by several
+// slots once per pass, and `now` is the shipped code. The served copy
+// also times every read the hook makes (`__idleGridReads`). Each variant's
+// paired difference from `old` in the same round, with a 95% t interval over
+// rounds, is the saving; the task time includes the style and layout the
+// reads force earlier in the frame.
 
-import { labRoot, ROUNDS, SETTLE_MS, WINDOW_MS, HEADLESS, sleep } from './probeConfig.mjs'
+import { labRoot, ROUNDS, SETTLE_MS, WINDOW_MS, HEADLESS, sleep, only } from './probeConfig.mjs'
 import { transformed, startServer } from './idleModeTransform.mjs'
 import { readAll, launch, pageInit, mainThread } from './pageProbe.mjs'
+
+const VARIANTS = only('VARIANTS', [
+  { id: 'off', grid: 'off', shared: 'on', logoWrites: 'always' },
+  { id: 'old', grid: 'on', shared: 'off', logoWrites: 'always' },
+  { id: 'shared', grid: 'on', shared: 'on', logoWrites: 'always' },
+  { id: 'now', grid: 'on', shared: 'on', logoWrites: 'presented' },
+])
+const METRICS = ['gridReadsPerSecond', 'gridReadMsPerSecond', 'mainTaskMsPerSecond', 'scriptMsPerSecond', 'styleMsPerSecond', 'layoutMsPerSecond']
+// Two-sided 95% Student t quantiles by degrees of freedom.
+const T95 = [NaN, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131]
+
+export function pairedDifferences(rows, baseline = 'old') {
+  const summary = []
+  for (const view of new Set(rows.map((row) => row.view))) {
+    const measured = rows.filter((row) => row.view === view && !row.failed)
+    for (const variant of new Set(measured.map((row) => row.variant))) {
+      if (variant === baseline) continue
+      for (const metric of METRICS) {
+        const differences = []
+        for (const row of measured.filter((row) => row.variant === variant)) {
+          const base = measured.find((other) => other.variant === baseline && other.round === row.round)
+          if (base) differences.push(row[metric] - base[metric])
+        }
+        const n = differences.length
+        if (n < 2) continue
+        const mean = differences.reduce((sum, value) => sum + value, 0) / n
+        const sd = Math.sqrt(differences.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (n - 1))
+        const half = (T95[n - 1] ?? 1.96) * sd / Math.sqrt(n)
+        summary.push({ view, variant, metric, n, mean, low: mean - half, high: mean + half })
+      }
+    }
+  }
+  return summary
+}
 
 const gridReads = (page) => page.evaluate(() => ({ ...(globalThis.__idleGridReads ?? { calls: 0, ms: 0 }) }))
 
@@ -23,9 +61,12 @@ export async function logoMode() {
   try {
     for (let round = 0; round < ROUNDS; round++) {
       for (const view of ['page', 'scene']) {
-        for (const grid of round % 2 === 0 ? ['on', 'off'] : ['off', 'on']) {
+        const shift = round % VARIANTS.length
+        for (const variant of [...VARIANTS.slice(shift), ...VARIANTS.slice(0, shift)]) {
+          if (view === 'page' && variant.id === 'now') continue
+          const { grid, shared, logoWrites } = variant
           const context = await browser.createBrowserContext()
-          const config = { round, view, grid }
+          const config = { round, view, variant: variant.id, grid, shared, logoWrites }
           try {
             const page = await context.newPage()
             const errors = []
@@ -35,7 +76,11 @@ export async function logoMode() {
             await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 2 })
             await page.evaluateOnNewDocument(pageInit, 'authored', false)
             // The hook reads this when each page slot mounts, so it is set before the page's scripts run.
-            await page.evaluateOnNewDocument((value) => { globalThis.__idleRenderGrid = value }, grid)
+            await page.evaluateOnNewDocument((switches) => {
+              globalThis.__idleRenderGrid = switches.grid
+              globalThis.__idleGridShared = switches.shared
+              globalThis.__idleLogoWrites = switches.logoWrites
+            }, { grid, shared, logoWrites })
             await page.goto(url + '/?scene=logo&framed', { waitUntil: 'load', timeout: 60_000 })
             await page.waitForFunction(() => document.querySelector('.logo-word') && document.fonts.status === 'loaded', { timeout: 20_000 })
             // The renderer buttons sit in the tuning panel, which opens closed. Every load
@@ -64,7 +109,7 @@ export async function logoMode() {
               errors,
             }
             rows.push(row)
-            console.log([round, view, 'grid=' + grid, 'phase=' + row.phase, row.rafPerSecond.toFixed(1) + ' raf/s', row.gridReadsPerSecond.toFixed(1) + ' reads/s', row.gridReadMsPerSecond.toFixed(2) + ' read ms/s', row.mainTaskMsPerSecond.toFixed(2) + ' main ms/s', row.scriptMsPerSecond.toFixed(2) + ' script ms/s', row.styleMsPerSecond.toFixed(2) + ' style ms/s', row.layoutMsPerSecond.toFixed(2) + ' layout ms/s', errors.length ? 'errors=' + errors.length : ''].join('  '))
+            console.log([round, view, variant.id, 'phase=' + row.phase, row.rafPerSecond.toFixed(1) + ' raf/s', row.gridReadsPerSecond.toFixed(1) + ' reads/s', row.gridReadMsPerSecond.toFixed(2) + ' read ms/s', row.mainTaskMsPerSecond.toFixed(2) + ' main ms/s', row.scriptMsPerSecond.toFixed(2) + ' script ms/s', row.styleMsPerSecond.toFixed(2) + ' style ms/s', row.layoutMsPerSecond.toFixed(2) + ' layout ms/s', errors.length ? 'errors=' + errors.length : ''].join('  '))
           } catch (error) {
             const pages = await context.pages()
             const shown = pages.length ? await pages[0].evaluate(() => location.href + ' | ' + document.body.innerText.slice(0, 400)).catch(String) : 'no page'
@@ -76,7 +121,11 @@ export async function logoMode() {
         }
       }
     }
-    return { chrome: await browser.version(), headless: HEADLESS, transformed, rows }
+    const differences = pairedDifferences(rows)
+    for (const { view, variant, metric, n, mean, low, high } of differences) {
+      console.log([view, variant + ' − old', metric, mean.toFixed(2), '[' + low.toFixed(2) + ', ' + high.toFixed(2) + ']', 'n=' + n].join('  '))
+    }
+    return { chrome: await browser.version(), headless: HEADLESS, transformed, rows, differences }
   } finally {
     await browser.close()
     await server.close()

@@ -61,10 +61,14 @@ OUT=.scratch/out/logo MODE=logo ROUNDS=4 npm run probe:idle-render
   narrow it. It does not measure GPU time or a display's compositor.
 - `logo` loads the lab's logo page (`?scene=logo&framed`) with the word on the
   page and in the scene. Its carried motion writes ancestor styles on every
-  frame, which wakes the page slot's device-grid hook on every frame. Each
-  view loads with and without the hook (the `grid` mode's served patch),
-  alternating order by round, with the tuning panel open in every load. The
-  served copy also times each read the hook makes. It records
+  frame while the page presents the word, which wakes the page slot's
+  device-grid hook on every frame. Each round loads every variant once, in an
+  order rotated by round, with the tuning panel open in every load: `off`
+  without the hook, `old` reading every ancestor once per slot with the logo
+  writing its ancestor styles while the scene presents, `shared` reading an
+  ancestor that several slots share once per pass, and `now` as shipped. `VARIANTS` narrows them. It prints each variant's paired
+  difference from `old` with a 95% t interval over rounds. The served copy
+  also times each read the hook makes. It records
   animation-frame callbacks, the hook's reads and their main-thread time,
   and main-thread task, script, style and layout time per second. It does
   not measure GPU time or a display's compositor.
