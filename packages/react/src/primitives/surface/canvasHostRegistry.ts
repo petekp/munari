@@ -17,10 +17,16 @@
 //
 // A Surface that waits on a name no mounted canvas has never lifts, and
 // nothing said so: Gravity's Surfaces waited on a canvas that was not there
-// (#236, 2026-12-12). In development the table warns once per name when a
-// registration waits on an unmounted name while another canvas is mounted. A
-// Surface that registers before its own canvas mounts, with no other canvas
-// mounted, is the normal order and stays quiet.
+// (#236, 2026-12-12). A Surface that names no canvas and registered before the
+// only canvas, which had an id, waited on the unnamed host for good, while one
+// registered after it bound to it (Gallery, 2026-12-12). Such a Surface now
+// resolves again when a canvas mounts while its host has none
+// (`usePageCanvasHost`). In development the table warns once per name when a
+// registration still waits after UNMATCHED_CANVAS_GRACE_MS, whether or not
+// another canvas is mounted. A Surface that registers before its own canvas
+// mounts is the normal order, and only time tells it from a typo: a check at
+// registration warned for a canvas mounting later beside another one, and said
+// nothing when no canvas was mounted at all.
 //
 // Ownership: this module owns names, mounts, the duplicate-id and unmatched-id
 // reports and resolution. Each binding's host says when it is idle, and calls `retain`
@@ -69,6 +75,8 @@ export interface CanvasHostRegistry<H extends NamedCanvasHost> {
   retain(host: H): void
   /** Something left `host`: drop it from the table a microtask later if it is then idle. */
   retireWhenIdle(host: H): void
+  /** Calls `listener` after each canvas mount while `host` has no canvas of its own, until the returned call. */
+  rebindOnMount(host: H, listener: () => void): () => void
   /** Test seam: forget every host. Never called by the library itself. */
   reset(): void
 }
@@ -83,6 +91,12 @@ export interface CanvasHostRegistryOptions<H extends NamedCanvasHost> {
 
 const keyOf = (id: string | undefined): string => id ?? ''
 
+// How long a registration may wait for its canvas before development builds
+// warn: the 10 s that decision #42 gives every development wait warning. A
+// lazily loaded canvas can mount seconds after the Surfaces beside it, and a
+// false warning teaches the reader to ignore it.
+export const UNMATCHED_CANVAS_GRACE_MS = 10_000
+
 export function createCanvasHostRegistry<H extends NamedCanvasHost>(
   options: CanvasHostRegistryOptions<H>,
 ): CanvasHostRegistry<H> {
@@ -96,23 +110,21 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
   // Reported once per id until a canvas mounts under it. Absent in production,
   // where the report is compiled out.
   const unmatched = process.env.NODE_ENV === 'production' ? undefined : new Set<string>()
+  const waiting = new Map<string, ReturnType<typeof setTimeout>>()
   const retiring = new Set<H>()
+  const rebinders = new Set<{ readonly host: H; readonly listener: () => void }>()
 
   const mountedFor = (key: string) => Array.from(mounts.keys()).filter((host) => keyOf(host.id) === key)
 
-  // Deferred a microtask, like the duplicate report, so canvases and
-  // Surfaces committed together are all counted.
-  const reportUnmatched = () => {
-    if (process.env.NODE_ENV === 'production' || !unmatched) return
-    queueMicrotask(() => {
-      const live = registry.mounted()
-      if (live.length === 0) return
-      for (const [key, host] of hosts) {
-        if (unmatched.has(key) || mounts.has(host) || mountedFor(key).length > 0 || options.idle(host)) continue
-        unmatched.add(key)
-        console.warn(unmatchedCanvasMessage(host.id, live.map((mounted) => mounted.id)))
-      }
-    })
+  const awaitCanvas = (key: string) => {
+    if (process.env.NODE_ENV === 'production' || !unmatched || unmatched.has(key) || waiting.has(key)) return
+    waiting.set(key, setTimeout(() => {
+      waiting.delete(key)
+      const host = hosts.get(key)
+      if (!host || unmatched.has(key) || mounts.has(host) || options.idle(host)) return
+      unmatched.add(key)
+      console.warn(unmatchedCanvasMessage(host.id, registry.mounted().map((mounted) => mounted.id)))
+    }, UNMATCHED_CANVAS_GRACE_MS))
   }
 
   const registry: CanvasHostRegistry<H> = {
@@ -134,7 +146,8 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
       options.mountChanged?.(host, true)
       if (process.env.NODE_ENV !== 'production') {
         unmatched?.delete(key)
-        reportUnmatched()
+        clearTimeout(waiting.get(key))
+        waiting.delete(key)
       }
       if (mountedFor(key).length > 1 && !faulted.has(key)) {
         queueMicrotask(() => {
@@ -142,6 +155,9 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
           faulted.add(key)
           console.error(duplicateCanvasMessage(host.id))
         })
+      }
+      for (const rebinder of rebinders) {
+        if (!mounts.has(rebinder.host)) rebinder.listener()
       }
       let released = false
       return {
@@ -182,7 +198,7 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
     retain(host) {
       const key = keyOf(host.id)
       if (key !== '' && !hosts.has(key)) hosts.set(key, host)
-      if (process.env.NODE_ENV !== 'production' && mounts.size > 0 && !mounts.has(host) && !unmatched?.has(key)) reportUnmatched()
+      if (process.env.NODE_ENV !== 'production' && !mounts.has(host)) awaitCanvas(key)
     },
     retireWhenIdle(host) {
       if (keyOf(host.id) === '' || retiring.has(host)) return
@@ -194,12 +210,20 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
         hosts.delete(key)
       })
     },
+    rebindOnMount(host, listener) {
+      const rebinder = { host, listener }
+      rebinders.add(rebinder)
+      return () => rebinders.delete(rebinder)
+    },
     reset() {
       hosts.clear()
       mounts.clear()
       faulted.clear()
       unmatched?.clear()
+      for (const timer of waiting.values()) clearTimeout(timer)
+      waiting.clear()
       retiring.clear()
+      rebinders.clear()
     },
   }
   return registry
@@ -216,9 +240,10 @@ export function duplicateCanvasMessage(id: string | undefined): string {
 
 export function unmatchedCanvasMessage(id: string | undefined, mountedIds: readonly (string | undefined)[]): string {
   const named = (canvasId: string | undefined) => (canvasId ? `<SurfaceCanvas id="${canvasId}">` : 'a <SurfaceCanvas> with no id')
+  const mounted = mountedIds.length > 0 ? `Mounted: ${mountedIds.map(named).join(', ')}.` : 'No <SurfaceCanvas> is mounted.'
   return (
-    `[munari] a Surface is waiting for ${named(id)}, and none is mounted, so it stays on the page. ` +
-    `Mounted: ${mountedIds.map(named).join(', ')}. Check the Surface's \`canvasId\` against the canvas's \`id\`.`
+    `[munari] a Surface has waited ${UNMATCHED_CANVAS_GRACE_MS / 1000} s for ${named(id)}, and none is mounted, so it stays on the page. ` +
+    `${mounted} Check the Surface's \`canvasId\` against the canvas's \`id\`.`
   )
 }
 

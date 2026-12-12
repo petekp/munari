@@ -52,7 +52,7 @@ export const sourcePatches = [
   },
   {
     probe: 'lift-cover',
-    file: 'packages/react/src/primitives/surface/SurfaceCanvas.tsx',
+    file: 'packages/react/src/primitives/surface/surfaceHostBridge.tsx',
     edits: [{
       marker: '          drawReport.drew(compiler.holding())\n',
       replacement: '          drawReport.drew(compiler.holding())\n          ;(globalThis as any).__liftCoverRootFrame?.(gl.domElement)\n',
@@ -85,6 +85,10 @@ export const sourcePatches = [
     }, {
       marker: '    mounted: true,\n',
       replacement: '    mounted: true,\n    liftCoverListed: (globalThis as any).__liftCoverListed?.(() => surface),\n',
+    }, {
+      marker: '      return surface.inScene && !(drawInScene && materialFailed(surface.gpu.materialSlot, finishUnavailable))\n',
+      replacement: '      void drawInScene; void finishUnavailable\n      return surface.inScene\n',
+      when: ({ fault }) => fault === 'failed-glass-holds',
     }],
   },
   {

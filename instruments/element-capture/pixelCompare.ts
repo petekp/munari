@@ -5,6 +5,8 @@
 export interface HeldPixels {
   /** Where the store's top left stands on the page, in whole device px. */
   readonly origin: readonly [number, number]
+  /** The page device px the frame covers, left, top, right, bottom: a pixel shows when its centre lies inside. */
+  readonly frame: readonly [number, number, number, number]
   readonly pixels: ImageData
   readonly store: readonly [number, number]
   readonly boxStore: readonly [number, number]
@@ -168,11 +170,19 @@ export function compare(held: HeldPixels | null, id: string) {
     return [page[o] ?? 0, page[o + 1] ?? 0, page[o + 2] ?? 0]
   }
   const { pixels, translucent, edge, edgeMaxDelta, maxDelta, mask } = differences(copy, seen, behind, width, height)
+  const unshown = expected[0] * expected[1] - shownSpan(held.frame[0], held.frame[2], where.x, expected[0]) * shownSpan(held.frame[1], held.frame[3], where.y, expected[1])
   // A store that does not reach past the page's box, or starts after it, is cut short.
   const boxMismatch = phase[0] < 0 || phase[1] < 0 || boxX - phase[0] < expected[0] || boxY - phase[1] < expected[1]
-  const result = { ...row, compared: [width, height], clipped, pixels, translucent, edge, edgeMaxDelta, maxDelta, boxMismatch, evidence: '' }
-  if (pixels > 0 || translucent > 0 || boxMismatch) result.evidence = evidenceSheet(screen.canvas, where, copy, mask, width, height)
+  const result = { ...row, compared: [width, height], clipped, pixels, translucent, edge, edgeMaxDelta, maxDelta, boxMismatch, unshown, evidence: '' }
+  if (pixels > 0 || translucent > 0 || boxMismatch || unshown > 0) result.evidence = evidenceSheet(screen.canvas, where, copy, mask, width, height)
   return result
+}
+
+/** How many of the `count` device px from `start` have their centre in [from, to): the page pixels a frame spanning that range shows. */
+function shownSpan(from: number, to: number, start: number, count: number): number {
+  let shown = 0
+  for (let i = start; i < start + count; i++) if (i + 0.5 >= from && i + 0.5 < to) shown++
+  return shown
 }
 
 /** Pixels of the target's box that differ from the plain page while a copy is held: the copy disturbed the page. */

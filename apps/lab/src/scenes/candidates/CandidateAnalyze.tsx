@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Surface, useSurfaceChrome, useSurfaceHandle, useSurfaceNodes, useCanvasFrame } from '@petepetrash/munari'
 import { createPrismMaterial } from './candidatePrismNodes'
-import { clientBoxOf, PlaceAtBox, useNodeMaterial, type ClientBox } from './candidateStage'
+import { CANDIDATES_CANVAS_ID, clientBoxOf, PlaceAtBox, useNodeMaterial, type ClientBox } from './candidateStage'
 import { analyzeTuning } from './candidateTuning'
 
 const BLOCKS = [
@@ -143,7 +143,7 @@ function AnalyzedBlock({
   return (
     <div ref={holder} className="cand-block-holder" data-active={active || undefined}>
       {size ? (
-        <Surface.Root surface={surface} inScene={inScene}>
+        <Surface.Root surface={surface} canvasId={CANDIDATES_CANVAS_ID} inScene={inScene}>
 {/* One click starts several seconds of findings arriving on a timer. */}
 <Surface.HTML size={size} resolution={2} live>{content}</Surface.HTML>
 

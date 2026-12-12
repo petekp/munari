@@ -34,9 +34,8 @@
 // soon after it was created (decisions.md #73).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, useThree, type CanvasProps } from '@react-three/fiber'
-import { NoToneMapping, PCFShadowMap, type Camera, type Object3D } from 'three'
-import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
+import { Canvas, type CanvasProps } from '@react-three/fiber'
+import { PCFShadowMap } from 'three'
 import {
   createSurfaceHost,
   mountSurfaceHost,
@@ -46,26 +45,19 @@ import { useSurfaceDevicePixelRatio } from './surfaceDevicePixelRatio'
 import {
   surfaceCanvasPixelRatio,
   surfaceQualityRenderScale,
-  useSurfaceCanvasDensity,
 } from './surfacePixelDensity'
-import { useCanvasFrame } from '../canvasFrame'
-import { measureCameraViewport } from './canvasCameraViewport'
 import { useLatest } from '../useLatest'
-import { settleFrameloop } from './settleFrameloop'
 import { SurfaceHostScope } from './surfaceHostScope'
 import { SurfaceInwardPresenters, SurfaceOutwardSources, SurfacePointerBridge } from './surfaceHostChildren'
-import { GLSL_SCAN_INTERVAL_MS, reportGlslInScene } from './glslMaterial'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
-import { createSurfaceCompiler, installSurfaceCompiler } from './surfaceCompile'
 import { RendererStartBoundary } from './surfaceRendererStart'
 export { surfaceTextureLimit } from './surfaceTextureLimit'
 import { createSurfaceRenderer, startSurfaceRenderer } from './surfaceRendererFactory'
 export { startSurfaceRenderer }
 import type { SurfaceSoftwareRendering } from './surfaceSupport'
 import { FinishRigProvider } from './finishLoader'
-import { useCanvasLoading, type CanvasDrawReport } from './surfaceCanvasLoading'
-import { renderWithObservedClear } from './surfaceObservedClear'
-import { authoredMaterials, withholdMeshLandings } from './surfaceMeshLanding'
+import { useCanvasLoading } from './surfaceCanvasLoading'
+import { SurfaceHostBridge } from './surfaceHostBridge'
 import { RESERVED_STYLE, type SurfaceCanvasProps } from './surfaceCanvasProps'
 export type { SurfaceCanvasProps, SurfaceCanvasStyle } from './surfaceCanvasProps'
 
@@ -73,223 +65,6 @@ export type { SurfaceCanvasProps, SurfaceCanvasStyle } from './surfaceCanvasProp
 // replaced again, so a GPU that fails on every frame stops after one retry
 // (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
-
-/**
- * The renderer half of the host, mounted inside the Canvas.
- *
- * Everything that needs `gl`, `invalidate`, or `setFrameloop` lives here
- * because those exist only under R3F's provider. The bridge installs the
- * runtime on the registry entry and clears it on unmount, which is what
- * makes a registration that outlives its Canvas harmless rather than a
- * null dereference in someone else's frame loop.
- */
-function SurfaceHostBridge({
-  host,
-  frameloop,
-  onRendererLost,
-  onDisplayScale,
-  displaySized,
-  drawReport,
-}: {
-  host: SurfaceHost
-  frameloop: NonNullable<CanvasProps['frameloop']>
-  onRendererLost: () => void
-  onDisplayScale: (scale: number) => void
-  displaySized:boolean
-  drawReport: CanvasDrawReport
-}) {
-  const gl = useThree((s) => s.gl)
-  const invalidate = useThree((s) => s.invalidate)
-  const get = useThree((s) => s.get)
-  // The caller's idle mode, captured so a promotion can be undone exactly.
-  const idleModeRef = useLatest(frameloop)
-  const canvasPixelRatio = useThree((s) => s.viewport.dpr)
-  useSurfaceCanvasDensity(gl.domElement, canvasPixelRatio, displaySized, onDisplayScale)
-
-
-  useEffect(() => {
-    const runtime = {
-      invalidate: () => invalidate(),
-      viewport: () => {
-        const { camera, gl } = get()
-        return measureCameraViewport(gl.domElement, camera, gl.getPixelRatio())
-      },
-      setBusy: (busy: boolean) => {
-        // Demoting an 'always' Canvas would silently stop a scene the
-        // caller asked to run continuously, so idle returns the caller's mode.
-        settleFrameloop(get(), busy ? 'always' : idleModeRef.current)
-      },
-    }
-    // First Canvas to arrive keeps the id. A second one under the same id
-    // is the duplicate-id fault, reported by the registry; installing over
-    // the first would send every invalidate to the impostor and leave the
-    // Canvas the Surfaces actually draw in asleep — a scene that stops
-    // updating with nothing on screen saying why.
-    const owned = host.runtime === null
-    if (owned) {
-      host.setRuntime(runtime)
-      // A host that already has claims when its renderer arrives — a page
-      // tree that committed first — is promoted now rather than at the next
-      // claim, which may never come.
-      if (host.workClaims() > 0) runtime.setBusy(true)
-      invalidate()
-    }
-    return () => {
-      // Identity-checked: a remount installs the replacement before this
-      // cleanup runs, and clearing it here would leave a live Canvas with
-      // no way to be invalidated.
-      if (host.runtime === runtime) host.setRuntime(null)
-    }
-  }, [host, invalidate, get, idleModeRef])
-
-  useEffect(() => {
-    settleFrameloop(get(), host.workClaims() > 0 ? 'always' : frameloop)
-  }, [host, frameloop, get])
-
-  // One frame callback for every Surface on this host. It runs at the
-  // default priority, so capture and the handoff both run before the
-  // render, and a paint uploaded this frame is drawn this frame.
-  useCanvasFrame((_, delta) => {
-    // Discard unfinished tail deferrals from the previous frame at frame start,
-    // since a post-processed frame's final presenting draw is only known as it runs.
-    host.discardFrameTail()
-    const dtMs = delta * 1000
-    for (const tick of [...host.ticks()]) {
-      try {
-        tick(dtMs)
-      } catch (error) {
-        queueMicrotask(() => globalThis.reportError(error))
-      }
-    }
-    // Re-request the next frame inside this one so an R3F re-render re-applying
-    // `frameloop="demand"` cannot stall an active crossing mid-phase.
-    if (host.workClaims() > 0) invalidate()
-  })
-
-  // Preparation must precede the actual draw. Clears retire a target's evidence;
-  // its output association belongs to the compositor's final mesh.
-  useEffect(() => {
-    if (!(gl instanceof WebGPURenderer)) throw new Error('[munari] SurfaceCanvas needs its own WebGPURenderer')
-    const original = gl.render.bind(gl)
-    const originalClear = gl.clear.bind(gl)
-    const clear: typeof gl.clear = (color = true, depth = true, stencil = true) => {
-      const target = gl.getRenderTarget()
-      if (color && target) host.discardTargetPresentations(target)
-      return originalClear(color, depth, stencil)
-    }
-    gl.clear = clear
-    const pipeline = new DirectRenderPipeline(gl)
-    // Pipeline builds start in the draw of the scene that holds their
-    // objects, under that draw's target and output state, and every object
-    // whose pipelines are not built is held back from it (surfaceCompile.ts).
-    const compiler = createSurfaceCompiler(gl, invalidate)
-    const uninstallCompiler = installSurfaceCompiler(gl, compiler)
-    // The pipeline's own render() calls gl.render; that inner call draws.
-    let piping = false
-    let nestedRenders = 0
-    let notifying = false
-    let warnedToneMapping = false
-    let lastGlslScan = -Infinity
-    const holdAndLand = (scene: Object3D, camera: Camera) => {
-      const authored = authoredMaterials(host.landings())
-      const restore = compiler.hold(scene, camera)
-      withholdMeshLandings(host.landings(), host.pageHolds(), scene, camera, gl.domElement, performance.now(), authored)
-      return restore
-    }
-    gl.render = (scene, camera) => {
-      if (piping) {
-        // Queued builds start before the hold rolls the scene back, so
-        // they are built for the scene as it is.
-        compiler.start(scene, camera)
-        // Only the canvas scene's own draw is held. A render nested in it,
-        // such as the PMREM bake three runs from a material's updateBefore,
-        // draws into a target; held, it replaced the record of the scene the
-        // canvas draw is held against, and three's render list emptied under
-        // the outer draw (workspace, 2026-11-26).
-        const restore = nestedRenders === 0 ? holdAndLand(scene, camera) : () => {}
-        nestedRenders++
-        try {
-          return renderWithObservedClear(host, gl, original, scene, camera)
-        } finally {
-          nestedRenders--
-          restore()
-        }
-      }
-      if (isDevelopmentRuntime() && performance.now() - lastGlslScan > GLSL_SCAN_INTERVAL_MS) {
-        lastGlslScan = performance.now()
-        reportGlslInScene(scene)
-      }
-      if (gl.toneMapping !== NoToneMapping && !warnedToneMapping && isDevelopmentRuntime()) {
-        warnedToneMapping = true
-        import('./surfaceCanvasDiagnostics').then((diagnostics) => diagnostics.reportToneMapping()).catch(reportError)
-      }
-      const ownsPreparation = !notifying
-      const automatic = scene.matrixWorldAutoUpdate
-      let releaseRaster: (()=>void)|null = null
-      let replacedSceneUpdate=false
-      if(ownsPreparation)notifying=true
-      try {
-        if (ownsPreparation && (host.hasBeforeDraw() || host.hasRaster())) {
-          if (automatic) scene.updateMatrixWorld()
-          if (!camera.parent && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld()
-          releaseRaster=host.prepareRaster(scene,camera,gl.getRenderTarget())
-          if(host.hasBeforeDraw())host.beforeDraw(scene,camera,gl.getRenderTarget())
-          // Without companion mutations, Three's pending traversal would repeat ours.
-          // With them, retain its update so their new transforms reach this draw.
-          else {scene.matrixWorldAutoUpdate=false;replacedSceneUpdate=true}
-        }
-        const target = gl.getRenderTarget()
-        if (target === null) {
-          piping = true
-          try { compiler.draw(() => pipeline.render(scene, camera)) } finally { piping = false }
-          drawReport.drew(compiler.holding())
-        } else {
-          compiler.start(scene, camera)
-          renderWithObservedClear(host, gl, original, scene, camera)
-        }
-      } finally {
-        if(ownsPreparation){if(replacedSceneUpdate)scene.matrixWorldAutoUpdate=automatic;releaseRaster?.();notifying=false}
-      }
-    }
-
-    return () => {
-      gl.render = original
-      if (gl.clear === clear) gl.clear = originalClear
-      uninstallCompiler()
-      pipeline.dispose()
-      // A renderer going away ends the frame with nothing on screen, so
-      // whatever deferred to this tail is discarded rather than proven.
-      host.discardFrameTail()
-    }
-  }, [gl, host, invalidate, drawReport])
-
-  // Three reports a lost WebGPU device and a lost WebGL 2 context through
-  // `onDeviceLost`, and that renderer draws nothing again: it has no restore
-  // path on either backend. Reason "destroyed" is the renderer's own
-  // dispose, which Three does not report.
-  useEffect(() => {
-    if (!(gl instanceof WebGPURenderer)) return
-    // This bridge mounts only once its renderer exists, so a replacement's
-    // mount is the end of the previous renderer's loss.
-    host.setRendererLost(false)
-    const report = gl.onDeviceLost
-    gl.onDeviceLost = (info) => {
-      report.call(gl, info)
-      // Nothing on this canvas will reach the screen again, so the
-      // deferrals of the frame that died are void.
-      host.discardFrameTail()
-      host.setRendererLost(true)
-      // The canvas can keep compositing its last frame over the page HTML.
-      gl.domElement.style.visibility = 'hidden'
-      onRendererLost()
-    }
-    return () => {
-      gl.onDeviceLost = report
-    }
-  }, [gl, host, onRendererLost])
-
-  return null
-}
 
 export function SurfaceCanvas({
   id,

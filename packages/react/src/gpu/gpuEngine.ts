@@ -9,6 +9,7 @@
 // Ownership: `@petepetrash/munari/gpu`.
 
 import { cameraDistance } from '@munari/core'
+import { layoutScale } from '../lib/layoutScale'
 import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZeroToOne } from './math'
 import { computeScrollWindow, type CanvasScrollState } from './scrollWindow'
 import { hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
@@ -46,24 +47,6 @@ function wholeDevicePixels(length: number, dpr: number): number {
   return Math.max(1, Math.floor(length * dpr)) / dpr
 }
 
-// An ancestor's `transform: scale()` scales the canvas inside the host as well
-// as the host, so the canvas's box is laid out in the host's own px. Sized
-// from the host's client rect, a canvas under `scale(0.75)` took the scale
-// twice and drew its Surfaces at 56 % of their page boxes, offset toward the
-// origin: a form whose page box began 60 device px from the left drew from 45
-// (scaledAncestorCheck, m2, 2026-12-12). Root counters the same scale with
-// `counterSurfaceCanvasScale`.
-function layoutScale(hostEl: HTMLElement, rect: DOMRectReadOnly): readonly [number, number] {
-  const style = getComputedStyle(hostEl)
-  const px = (value: string) => Number.parseFloat(value) || 0
-  const contentBox = style.boxSizing !== 'border-box'
-  const width = px(style.width) + (contentBox ? px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth) : 0)
-  const height = px(style.height) + (contentBox ? px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth) : 0)
-  if (width <= 0 || height <= 0 || rect.width <= 0 || rect.height <= 0) return [1, 1]
-  const unscaled = (ratio: number) => (Math.abs(ratio - 1) < 1e-6 ? 1 : ratio)
-  return [unscaled(rect.width / width), unscaled(rect.height / height)]
-}
-
 function setCanvasCssSize(canvasEl: HTMLCanvasElement, width: number, height: number): void {
   const cssWidth = `${width}px`
   const cssHeight = `${height}px`
@@ -89,6 +72,13 @@ export function syncScrollViewport(params: {
   if (!applyStyle || !scroll.lastObservedBounds) scroll.lastObservedBounds = wrapperRect
   const next = computeScrollWindow(wrapperRect, window.innerWidth, window.innerHeight, overscan, scroll.appliedWindow)
   const win = applyStyle ? next.state : scroll.appliedWindow ?? next.state
+  // An ancestor's `transform: scale()` scales the canvas inside the host as well
+  // as the host, so the canvas's box is laid out in the host's own px. Sized
+  // from the host's client rect, a canvas under `scale(0.75)` took the scale
+  // twice and drew its Surfaces at 56 % of their page boxes, offset toward the
+  // origin: a form whose page box began 60 device px from the left drew from 45
+  // (scaledAncestorCheck, m2, 2026-12-12). Root counters the same scale with
+  // `counterSurfaceCanvasScale`.
   const [scaleX, scaleY] = layoutScale(hostEl, wrapperRect)
   if (applyStyle && next.changed) {
     scroll.appliedWindow = next.state
@@ -131,10 +121,22 @@ export function syncScrollViewport(params: {
   return moved && scroll.redrawOnMove
 }
 
+// One Surface's failure stays its own. When an `onFrame` threw out of this
+// loop, the Surfaces after it never ticked, the frame never rendered, and the
+// loop never rescheduled, so their work claims held a loop that had stopped.
+function isolated<T>(run: () => T): T | null {
+  try {
+    return run()
+  } catch (error) {
+    queueMicrotask(() => globalThis.reportError(error))
+    return null
+  }
+}
+
 // Every upload runs before any tick: the law is in surfaceUpload.ts.
 export function tickSurfaces(frame: SurfaceFrame, surfaces: readonly RegisteredSurface[], pageRects?: readonly (DOMRect | null)[]): void {
-  const captures = surfaces.map(surface => surface.upload(frame))
-  surfaces.forEach((surface, index) => surface.tick(frame, captures[index] ?? null, pageRects?.[index]))
+  const captures = surfaces.map(surface => isolated(() => surface.upload(frame)))
+  surfaces.forEach((surface, index) => isolated(() => surface.tick(frame, captures[index] ?? null, pageRects?.[index])))
 }
 
 export function drawSurfaceFrame(
@@ -150,6 +152,9 @@ export function drawSurfaceFrame(
     const rects = surfaces.map(surface => surface.placeEl()?.getBoundingClientRect() ?? null)
     const holds = [...internal.pageHolds].map(hold => ({ hold, rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))
     tickSurfaces(frame, surfaces, rects)
+    // An `onFrame` can end the renderer, as a synchronous unmount of its
+    // canvas does; the frame then has nowhere to go.
+    if (host.renderer !== renderer) return false
     recordPageHolds(frame.items, holds.filter(({ hold }) => hold.holding()), frame.viewport)
     if (internal.reveals.size) {
       frame.items.sections ??= new Set()

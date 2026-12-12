@@ -12,11 +12,11 @@ import '@petepetrash/munari/style.css'
 
 const entry = new URLSearchParams(location.search).get('entry') === 'root' ? 'root' : 'gpu'
 const counts = { cardDown: 0, controlDown: 0, controlClick: 0 }
-const presentations: string[] = []
+const presentations: (string | null)[] = []
 const proof = { ready: false, counts, presentations }
 Object.assign(window, { touchReleaseProof: proof })
 
-const note = (presentation: string) => {
+const note = (presentation: string | null) => {
   if (presentations.at(-1) !== presentation) presentations.push(presentation)
 }
 

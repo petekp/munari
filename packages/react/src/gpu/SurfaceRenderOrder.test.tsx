@@ -10,7 +10,7 @@ import { asGpu } from './gpuTestDoubles'
 import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 import { orderDraws } from './webgpuDraws'
-import { tickSurfaces } from './gpuEngine'
+import { drawSurfaceFrame, tickSurfaces } from './gpuEngine'
 
 const roots: Root[] = []
 
@@ -56,6 +56,66 @@ it('draws Surfaces in renderOrder and asks for a frame when it changes', () => {
     render(Number.NEGATIVE_INFINITY)
     expect(invalidate).toHaveBeenCalled()
     expect(drawnWidths()).toEqual([200, 100])
+  } finally {
+    host.renderer = null
+    internal.setEngine(null)
+  }
+})
+
+it('draws the later Surfaces when an earlier onFrame throws, and reports the error', async () => {
+  const canvasId = 'frame-isolation-test'
+  const host = getOrCreateGpuHost(canvasId)
+  const internal = hostInternals.get(host)
+  if (!internal) throw new Error('The host has no internals')
+  host.renderer = asGpu<NonNullable<typeof host.renderer>>({})
+  internal.setEngine(makeCrossingTestEngine())
+  const reported: Error[] = []
+  vi.stubGlobal('reportError', (error: Error) => reported.push(error))
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  roots.push(root)
+  const failure = new Error('onFrame failure')
+  flushSync(() => {
+    root.render(createElement(Fragment, null,
+      createElement(Surface, { key: 'earlier', canvasId, size: [200, 120], onFrame: () => { throw failure } }, createElement('div', null, 'Earlier')),
+      createElement(Surface, { key: 'later', canvasId, size: [100, 60] }, createElement('div', null, 'Later')),
+    ))
+  })
+
+  try {
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+    tickSurfaces(frame, [...internal.surfaces.values()])
+    expect(frame.items.map((item) => item.size[0])).toContain(100)
+    await Promise.resolve()
+    expect(reported).toEqual([failure])
+  } finally {
+    host.renderer = null
+    internal.setEngine(null)
+    vi.unstubAllGlobals()
+  }
+})
+
+it('submits nothing when an onFrame ends the renderer', () => {
+  const canvasId = 'frame-renderer-end-test'
+  const host = getOrCreateGpuHost(canvasId)
+  const internal = hostInternals.get(host)
+  if (!internal) throw new Error('The host has no internals')
+  let submissions = 0
+  const renderer = asGpu<NonNullable<typeof host.renderer>>({ render: () => ++submissions })
+  host.renderer = renderer
+  internal.setEngine(makeCrossingTestEngine())
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  roots.push(root)
+  flushSync(() => {
+    root.render(createElement(Surface, { canvasId, size: [200, 120], onFrame: () => { host.renderer = null } }, createElement('div', null, 'Ends')))
+  })
+
+  try {
+    expect(drawSurfaceFrame(host, renderer, 16, 16, new Float32Array(24))).toBe(false)
+    expect(submissions).toBe(0)
   } finally {
     host.renderer = null
     internal.setEngine(null)

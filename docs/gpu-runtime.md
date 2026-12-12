@@ -40,16 +40,20 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
   cells as fractions of the box side, so short cells go only where a bend is
   tight ([decision #109](decisions/surface-mesh.md#109)). `ctx.deform` takes
   points in content pixels ([decision #35](decisions/input.md#35)).
+- An `onFrame` that throws costs only its own Surface that frame. The error
+  goes to `reportError`, and the canvas's other Surfaces still draw.
 - `<SurfaceReveal maxWaitMs={ms} contentKey={key} keepPrevious>` shows a
   section's HTML on the frame its Surfaces first draw. With `keepPrevious`, the
   content it replaces stays on screen until then
-  ([decision #108](decisions/reveal.md#108)).
+  ([decision #108](decisions/reveal.md#108)). `className` and `style` place
+  the section; `contentClassName` and `contentStyle` lay out its children.
 - `<Surface pointerRoute="auto">`, the default, lets the browser hit-test the
   real element while the Surface's pose is planar, faces the camera, is on
   screen and is not covered, tilted poses included, and relays input otherwise. `'relay'` always relays
   ([decision #39](decisions/input.md#39)).
-- `<Surface resolution="auto">`, the default, captures at the device scale and
-  follows zoom and display changes. `useSurfaceDevicePixelRatio()` reads that
+- `<Surface resolution="auto">`, the default, captures one texel per device
+  pixel its slot covers: the device scale times any ancestor `scale()`, on the
+  larger axis. It follows zoom, display and ancestor scale changes. `useSurfaceDevicePixelRatio()` reads that
   scale in a component.
 - `screenToPlane(clientX, clientY, viewport, z, out)` maps a client point onto
   the scene plane `z`, and `planeToScreen(point, viewport)` maps back. The

@@ -30,6 +30,7 @@ type Placement = readonly [number, number, number, number, number, number]
 
 interface SceneWatch {
   slot: HTMLElement
+  resized: () => void
   readonly host: GpuHost
   stop: () => void
 }
@@ -81,6 +82,8 @@ function watchScene(host: GpuHost, watch: SceneWatch, onEnd: () => void): () => 
     if (!before || !placed) return
     const slotMoved = placed[2] !== before[2] || placed[3] !== before[3] || placed[4] !== before[4] || placed[5] !== before[5]
     const canvasMoved = placed[0] !== before[0] || placed[1] !== before[1]
+    const slotResized = placed[4] !== before[4] || placed[5] !== before[5]
+    if (slotResized) watch.resized()
     if (slotMoved) host.invalidate()
     else if (canvasMoved && host.canvas) followMovedCanvas(host.canvas)
   })
@@ -88,15 +91,16 @@ function watchScene(host: GpuHost, watch: SceneWatch, onEnd: () => void): () => 
 }
 
 /** Keeps one placement watch for a Surface while its content is in the scene. */
-export function syncScenePlacement(key: SurfaceHoldState, host: GpuHost, slot: HTMLElement | null, inScene: boolean): void {
+export function syncScenePlacement(key: SurfaceHoldState, host: GpuHost, slot: HTMLElement | null, inScene: boolean, resized: () => void): void {
   const current = watches.get(key)
   if (current && inScene && slot && current.host === host) {
     current.slot = slot
+    current.resized = resized
     return
   }
   endScenePlacement(key)
   if (!inScene || !slot) return
-  const watch: SceneWatch = { slot, host, stop: () => {} }
+  const watch: SceneWatch = { slot, host, resized, stop: () => {} }
   watch.stop = watchScene(host, watch, () => watches.delete(key))
   watches.set(key, watch)
 }

@@ -10,6 +10,7 @@ import {
   createGpuDataTexture,
   requestGpuFrame,
   type SurfaceFrameContext,
+  type SurfacePresentation,
   type SurfaceStatus,
   type SurfaceTexture,
 } from '@petepetrash/munari/gpu'
@@ -134,7 +135,7 @@ export function RefractionApp() {
   const landed: 'leaving' | 'arriving' | null =
     running ? null : t === 0 ? 'leaving' : t === 1 ? 'arriving' : null
   const lifted = landed === null
-  const [presentation, setPresentation] = useState<'page' | 'scene' | 'none'>('page')
+  const [presentation, setPresentation] = useState<SurfacePresentation>('page')
   const [sceneRefused, setSceneRefused] = useState(false)
   const onStatusChange = useCallback((status: SurfaceStatus) => {
     setSceneRefused(!status.supported)

@@ -8,7 +8,8 @@ Each target in `index.html` and `fixtureContent.ts` is a page element that a
 copy can get wrong: a code block and prose from the lab, a zebra table row,
 list items with `::marker` and counters, a container-query card,
 `::first-line` and `::first-letter`, a field with `::placeholder`, boxes at
-0.25 and 0.5 px offsets, a 213.5 px wide box, a box under a 0.25 px translated
+0.25 and 0.5 px offsets, a 213.5 px wide box, a box whose right and bottom
+edges end half a device pixel past a whole one, a box under a 0.25 px translated
 ancestor, a flex row whose items end on and off whole 1/8 px, a grid with
 space-separated `grid-auto-rows`, a list numbered by a counter its own items
 start, webfonts, a lazy image, an outer target holding an inner one, and CMS
@@ -25,7 +26,9 @@ when any channel differs, or when it is not opaque, because every target has
 an opaque background. The exception is the box's outer row and column: a box
 edge between device pixels leaves those pixels partly covered, so they are
 reported apart as `edge`, with their difference once drawn over the page
-pixel just outside the box. The nested target also runs with its inner
+pixel just outside the box. Each row also counts the page pixels outside the
+frame, the store region `useElementCapture` and `ElementSurface` show: a pixel
+is outside when its centre is, as a rasterized plane drops it. The nested target also runs with its inner
 element held, as a hold hides it, and each copy reports how many page pixels
 in the target's box changed while it was held.
 
@@ -52,6 +55,8 @@ fails:
   rounded to 6 significant digits.
 - `fault-held-inner` copies the nested target without lifting the inner
   element's hold.
+- `fault-frame-at-box` cuts the frame of the half-pixel target at its box
+  instead of its footprint, dropping its right column and bottom row.
 
 ## Failures
 

@@ -26,6 +26,21 @@ export interface LandingWait {
   readonly clear: () => void
 }
 
+export function createLandingWait(changed: () => void): LandingWait {
+  const wait: LandingWait = {
+    since: null,
+    held: false,
+    changed,
+    clear() {
+      wait.since = null
+      if (!wait.held) return
+      wait.held = false
+      changed()
+    },
+  }
+  return wait
+}
+
 export type LandingDraw = DrawnLanding | PageHoldLanding
 
 /** A Surface that draws in this submission. */

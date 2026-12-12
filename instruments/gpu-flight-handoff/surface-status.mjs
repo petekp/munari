@@ -110,6 +110,27 @@ async function checkSurfaceStatus(page) {
   assert.deepEqual(native.legacy, ['scene', 'page'])
   assert.equal(await page.evaluate(() => window.surfaceStatusProof.sources()), 0)
   assertStatusShape([...native.form, ...native.video, ...native.missing, ...native.offscreen, ...native.sourceOnly])
+
+  // A Surface with no page slot reports one presentation through status and
+  // onPresentationChange: null until the scene draws it, and null again once
+  // it leaves the scene.
+  assert.equal(native.sceneOnly.at(-1).presentation, null)
+  assert.deepEqual(native.sceneOnlyLegacy, [])
+  await page.evaluate(() => window.surfaceStatusProof.requestSceneOnly(true))
+  await page.waitForFunction(() => {
+    window.surfaceStatusProof.step()
+    return window.observedSurfaceStatus.sceneOnly.at(-1)?.presentation === 'scene'
+  })
+  await page.evaluate(() => window.surfaceStatusProof.requestSceneOnly(false))
+  const left = await page.waitForFunction(() => {
+    window.surfaceStatusProof.step()
+    const { sceneOnly, sceneOnlyLegacy } = window.observedSurfaceStatus
+    return sceneOnly.at(-1)?.presentation === null && sceneOnlyLegacy.length >= 2
+  }, { timeout: 5_000 }).then(() => true, () => false)
+  const sceneOnly = await current()
+  assert.ok(left, `the scene-only Surface did not leave the scene: ${JSON.stringify(sceneOnly.sceneOnly.map(facts))}`)
+  assert.deepEqual(sceneOnly.sceneOnlyLegacy, ['scene', null])
+  assert.deepEqual(sceneOnly.sceneOnly.map(observed => observed.presentation).filter((value, index, all) => index === 0 || value !== all[index - 1]), [null, 'scene', null])
 }
 
 async function checkStatusEdges(page, scenario) {
@@ -127,6 +148,12 @@ async function checkStatusEdges(page, scenario) {
   const before = await page.evaluate(() => window.observedStatusEdges.bad.at(-1))
   assert.equal(before.presentation, 'page')
   assert.equal(before.reason, refusal)
+  // A refused Surface's lift ends: it stays on the page and is no longer transitioning (decisions.md #111).
+  const settled = await page.waitForFunction(() => {
+    window.surfaceStatusProof.step()
+    return window.observedStatusEdges.bad.at(-1)?.isTransitioning === false
+  }, { timeout: 5_000 }).then(() => true, () => false)
+  assert.ok(settled, `the Surface refused with ${refusal} still reports isTransitioning after 5 s`)
   if (throws) return
 
   await request(page, true)
@@ -216,6 +243,8 @@ async function checkSuspendedStatus(page, held) {
     status(true, 'page', { waitingFor: 'preparing' }),
     status(true, 'page', { reason: rendererRequest ? 'renderer-unavailable' : 'material-unavailable' }),
   ])
+  const settled = await page.waitForFunction(() => window.observedSuspendedStatus.committed.at(-1)?.isTransitioning === false, { timeout: 5_000 }).then(() => true, () => false)
+  assert.ok(settled, 'the committed Surface refused while it lifted still reports isTransitioning after 5 s')
   assert.ok(await page.$('[data-status-draft="false"]'), 'the committed Surface still owns the page')
 }
 

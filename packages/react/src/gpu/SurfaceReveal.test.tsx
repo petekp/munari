@@ -49,3 +49,44 @@ it('replaces the shown content once the new content opens', async () => {
   await act(frames)
   expect(contents()).toEqual([{ text: 'materials', inert: false, hidden: false, waiting: false }])
 })
+
+it('places the root with className and style, and lays out the children with contentClassName and contentStyle', async () => {
+  await act(async () => {
+    root.render(
+      <GpuHostContext value={host}>
+        <SurfaceReveal id="toolbar" className="toolbar" style={{ flex: 1 }} contentClassName="row" contentStyle={{ display: 'flex', gap: 8, minWidth: 40 }}>
+          <button type="button">a</button>
+          <button type="button">b</button>
+        </SurfaceReveal>
+      </GpuHostContext>,
+    )
+  })
+  const section = container.querySelector<HTMLElement>('#toolbar')
+  const holder = container.querySelector('button')?.parentElement
+  expect(section?.className).toBe('toolbar')
+  expect(section?.style.flex).toContain('1')
+  expect(section?.style.display).toBe('grid')
+  expect(holder?.parentElement).toBe(section)
+  expect(holder?.className).toBe('row')
+  expect(holder?.style.display).toBe('flex')
+  expect(holder?.style.gap).toBe('8px')
+  expect(holder?.style.minWidth).toBe('40px')
+  expect(holder?.style.gridArea).toContain('1 / 1')
+})
+
+it('keeps the layout a replaced content was shown with while the new content waits', async () => {
+  const showWith = (tab: string, layout: string) => act(async () => {
+    root.render(
+      <GpuHostContext value={host}>
+        <SurfaceReveal contentKey={tab} keepPrevious contentClassName={layout}>
+          <p>{tab}</p>
+        </SurfaceReveal>
+      </GpuHostContext>,
+    )
+  })
+  await showWith('flight', 'stack')
+  await act(frames)
+  await showWith('materials', 'grid')
+  const layouts = [...container.querySelectorAll<HTMLElement>('[data-munari-reveal-content]')].map(el => ({ text: el.textContent, layout: el.className }))
+  expect(layouts).toEqual([{ text: 'flight', layout: 'stack' }, { text: 'materials', layout: 'grid' }])
+})

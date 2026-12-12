@@ -6,7 +6,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { getGpuHostStats, Surface, SurfaceCanvas, type SurfacePresentation } from '@petepetrash/munari/gpu'
+import { getGpuHostStats, paintStats, Surface, SurfaceCanvas, type SurfacePresentation } from '@petepetrash/munari/gpu'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
 
@@ -21,9 +21,12 @@ const pixelSnap = params.get('snap') === '1'
 const columnWidth = params.get('ink') === 'outline' ? 'fit-content' : undefined
 const canvasTop = Number(params.get('canvasTop') ?? '0')
 // An ancestor scaled by `transform: scale()` around the whole page, canvas
-// included, as an app that shrinks a preview pane does.
+// included, as an app that shrinks a preview pane does. The fixed canvas
+// fills the transformed ancestor, so `ancestorHeight` (in vh) taller than
+// the viewport turns the canvas's scroll window on.
 const ancestorScale = Number(params.get('ancestorScale') ?? '1')
-const ancestorStyle = { transform: `scale(${ancestorScale})`, transformOrigin: '0 0', width: '100vw', height: '100vh' } as const
+const ancestorHeight = Number(params.get('ancestorHeight') ?? '100')
+const ancestorStyle = { transform: `scale(${ancestorScale})`, transformOrigin: '0 0', width: '100vw', height: `${ancestorHeight}vh` } as const
 function Scaled({ children }: { children: ReactNode }) {
   return ancestorScale === 1 ? children : <div style={ancestorStyle}>{children}</div>
 }
@@ -41,6 +44,7 @@ const proof = {
   setNote(lineHeight: string) { document.documentElement.style.setProperty('--note', lineHeight) },
   slot: () => document.querySelector('[data-gpu-page-slot]'),
   stats: () => getGpuHostStats(id),
+  storeScales: () => paintStats().map((source) => source.scale),
   settled: () => getGpuHostStats(id).workClaims === 0,
 }
 Object.assign(window, { captureFidelityProof: proof })

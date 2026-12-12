@@ -20,21 +20,22 @@ import {
 } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import { finishBody } from '../primitives/surface/surfaceBody'
-import { readSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
+import { slotCaptureScale, syncCaptureScale } from './surfaceCaptureScale'
 import { hostInternals, type GpuHost, type HostInternal, type PageHold, type RegisteredSurface } from './host'
 import { mat4Identity, type Mat4 } from './math'
 import {
-  dockSourceHost, resolveSurfaceScale,
+  dockSourceHost,
   type SurfacePose, type SurfaceProps,
 } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { RevealMember } from './surfaceRevealContext'
-import type { LandingWait } from './surfaceLanding'
+import { createLandingWait, type LandingWait } from './surfaceLanding'
 import { materialFailed } from './surfaceStatus'
 import type { GpuPassReceipt } from './webgpu'
 import { createSurfaceGpuState, createSurfaceHoldState, releaseHeldPage, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
-import type { SurfaceRefusalCode, SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
-import type { ContentBoxHistory, SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
+import type { SurfaceRefusalCode, SurfaceStatusCode, SurfaceViewPresentation } from '../primitives/surface/surfaceStatus'
+import type { ContentBoxHistory } from '../primitives/surface/surfaceContentBoxes'
+import type { CopyFootprint } from '../primitives/elementFootprint'
 
 type DefaultedProps<T> = Required<Pick<SurfaceProps<T>,
   'exclusive' | 'resolution' | 'pointerEvents' | 'pointerRoute' | 'placement' | 'segments' | 'pixelSnap' | 'drawInScene' | 'renderOrder'>>
@@ -88,12 +89,21 @@ export interface SurfaceRuntime<T> {
   readiness: SurfaceReadiness
   /** The capture read a lift waits for before its content counts as current. */
   askRead: number
-  presented: SurfaceViewDestination
+  /** What the reader sees: the page copy, the scene, or null for a Surface with no page slot that the scene has not drawn. */
+  presented: SurfaceViewPresentation
   refusal: SurfaceStatusCode | null
   /** The kept copy an ElementSurface draws through this runtime; null for a Surface's own content. */
   copy: SurfaceCopyState | null
   /** Whether the last presentation request asked for the scene. */
   inScene: boolean
+  /**
+   * Whether the crossing heads for the scene: the last presentation request
+   * asked for it, and the material the Surface draws in the scene has not
+   * failed. A Surface whose material failed keeps its resources, so a
+   * replacement can lift it, but its lift ends and the page holds it
+   * (decisions.md #111).
+   */
+  headedToScene(): boolean
   mounted: boolean
   pose: SurfacePose
   source: DomTextureSource | null
@@ -136,32 +146,7 @@ export interface SurfaceCopyState {
   readonly boxes: ContentBoxHistory<CopyFootprint>
 }
 
-/**
- * The store texels a copy's plane draws: the element's box rounded out to
- * whole device pixels, with the box inside it. The page paints an edge that
- * ends partway through a pixel into that whole pixel, so a plane cut at the
- * box drops it (decisions.md #124).
- */
-export interface CopyFootprint extends SurfaceContentBox {
-  readonly element: SurfaceContentBox
-}
-
 let tokenSeq = 1
-
-function createLandingWait(changed: () => void): LandingWait {
-  const wait: LandingWait = {
-    since: null,
-    held: false,
-    changed,
-    clear() {
-      wait.since = null
-      if (!wait.held) return
-      wait.held = false
-      changed()
-    },
-  }
-  return wait
-}
 
 export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<T>): SurfaceRuntime<T> {
   // The host the capture source is registered with; claims go to it until the source is released.
@@ -282,7 +267,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     const p0 = surface.props
     const [storeW, storeH] = surface.copy?.store ?? p0.size
     const source = createDomTextureSource(captureRoot, storeW, storeH, {
-      scale: resolveSurfaceScale(p0.resolution, p0.size, readSurfaceDevicePixelRatio()),
+      scale: slotCaptureScale(p0),
       live: p0.effectiveLive,
     })
     surface.source = source
@@ -332,7 +317,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     identity: surfaceUnclaimed(),
     readiness: readinessAtBirth(),
     askRead: 0,
-    presented: 'page',
+    presented: inputs.props.exclusive ? 'page' : null,
     refusal: null,
     copy: null,
     inScene: false,
@@ -367,9 +352,19 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       if (wrote && surface.source && surface.crossing.phase === 'lifting') surface.askRead = Math.max(surface.askRead, surface.source.nextRead())
     },
 
+    headedToScene() {
+      const { drawInScene, finishUnavailable } = surface.inputs.props
+      return surface.inScene && !(drawInScene && materialFailed(surface.gpu.materialSlot, finishUnavailable))
+    },
+
     materialChanged() {
       surface.engine?.syncSurfacePad(surface)
       surface.syncCaptureBody()
+      // Runs when a material is selected, turns ready or rejects: a rejection ends the lift, a replacement starts one.
+      if (surface.mounted && surface.source && surface.inputs.host.renderer) {
+        const next = crossingRequest(surface.crossing, surface.headedToScene())
+        if (next !== surface.crossing) surface.enterCrossing(next)
+      }
       surface.reconcileWorkClaim()
       surface.publishStatus()
     },
@@ -378,7 +373,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const { captureRoot, host, props } = surface.inputs
       const engine = surface.engine
       if (!captureRoot || !engine) return
-      const nextPres: SurfaceViewDestination = surface.pageHeld ? 'page' : 'scene'
+      const nextPres: SurfaceViewPresentation = surface.pageHeld ? (props.exclusive ? 'page' : null) : 'scene'
       engine.syncSurfaceDomHold({
         host,
         phase: surface.crossing.phase,
@@ -394,14 +389,16 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         state: surface.hold,
         source: surface.source,
         motion: { live: props.effectiveLive, shownReadAt: surface.gpu.shownReadAt },
+        rescale: () => syncCaptureScale(surface.source, host, surface.props),
       })
+      syncCaptureScale(surface.source, host, props)
       surface.syncCaptureBody()
       if (nextPres === surface.presented) return
       surface.presented = nextPres
       const notify = () => {
         if (!surface.mounted) return
         surface.props.onPresentationChange?.(nextPres)
-        if (nextPres === 'page' && surface.hold.video) surface.requestPresentation()
+        if (nextPres !== 'scene' && surface.hold.video) surface.requestPresentation()
         surface.publishStatus()
       }
       const internal = hostInternals.get(host)
@@ -442,7 +439,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         surface.publishStatus()
         return
       }
-      const wantGl = captureRequested && Boolean(host.renderer)
+      const wantGl = surface.headedToScene() && Boolean(host.renderer)
       const current = surface.crossing
       const next = engine?.requestGpuCrossing(current, wantGl, surface.hold) ?? crossingRequest(current, wantGl)
       if (next !== current) {

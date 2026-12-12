@@ -6,13 +6,15 @@
 // `?engine=snapdom` captures with snapDOM instead of HTML-in-canvas.
 // `?viewport` stands an empty /gpu canvas and a three.js canvas in page flow
 // below the spacer, and reports what each binding's `getCanvasViewport` reads.
+// The perspective three.js canvas reads its viewport in a frame callback, as a
+// scene that places objects by it does, and counts the frames it runs.
 //
 // `canvasMoveCheck.mjs` serves this page in `gate:gpu`, moves the canvas or
 // the slot without a draw, and clicks where the button is drawn.
 
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { getCanvasViewport as getSceneViewport, SurfaceCanvas as SceneCanvas } from '@petepetrash/munari'
+import { getCanvasViewport as getSceneViewport, SurfaceCanvas as SceneCanvas, useCanvasFrame } from '@petepetrash/munari'
 import { getCanvasViewport, getGpuHostStats, Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
@@ -26,7 +28,8 @@ const clicks: boolean[] = []
 let statsCanvas: string = params.has('move') ? MOVE_CANVASES[0] : ''
 const proof = {
   ready: false,
-  presentation: 'page',
+  // SAFETY: widens the starting value to what onPresentationChange reports.
+  presentation: 'page' as string | null,
   clicks,
   lift: () => {},
   remove: () => {},
@@ -75,6 +78,14 @@ const VIEWPORT_FOV = 40
 const VIEWPORT_SCENE_DPR = 1.5
 const VIEWPORT_CANVASES = { gpu: 'viewport-gpu', three: 'viewport-three', ortho: 'viewport-ortho' } as const
 const viewportReady = { gpu: false, three: false, ortho: false }
+let sceneViewportFrames = 0
+
+function ReadViewportEachFrame() {
+  useCanvasFrame(() => {
+    if (getSceneViewport(VIEWPORT_CANVASES.three)) sceneViewportFrames++
+  })
+  return null
+}
 
 function readViewports() {
   const read = (id: string, viewport: ReturnType<typeof getCanvasViewport>) => {
@@ -94,7 +105,7 @@ function readViewports() {
 
 function ViewportApp() {
   useEffect(() => {
-    Object.assign(proof, { viewports: readViewports, viewportReady: () => Object.values(viewportReady).every(Boolean) })
+    Object.assign(proof, { viewports: readViewports, viewportReady: () => Object.values(viewportReady).every(Boolean), sceneViewportFrames: () => sceneViewportFrames })
     proof.ready = true
   }, [])
   const box = { width: 360, height: 220, position: 'relative', marginBottom: 24 } as const
@@ -108,7 +119,9 @@ function ViewportApp() {
         </div>
         <div data-canvas={VIEWPORT_CANVASES.three} style={box}>
           <SceneCanvas id={VIEWPORT_CANVASES.three} lighting="none" softwareRendering="allow" camera={{ fov: VIEWPORT_FOV, position: [0, 0, 500] }}
-            dpr={VIEWPORT_SCENE_DPR} style={{ position: 'absolute', inset: 0 }} onCreated={() => { viewportReady.three = true }} />
+            dpr={VIEWPORT_SCENE_DPR} style={{ position: 'absolute', inset: 0 }} onCreated={() => { viewportReady.three = true }}>
+            <ReadViewportEachFrame />
+          </SceneCanvas>
         </div>
         <div data-canvas={VIEWPORT_CANVASES.ortho} style={box}>
           <SceneCanvas id={VIEWPORT_CANVASES.ortho} lighting="none" softwareRendering="allow" orthographic camera={{ position: [0, 0, 500] }}

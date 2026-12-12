@@ -1,6 +1,7 @@
+// @vitest-environment happy-dom
 // Display-density contracts: default output follows native pixels, including CSS scale.
 import { expect, it } from 'vitest'
-import { matchedSurfaceDensity, surfaceCanvasPixelRatio, surfaceQualityRenderScale } from './surfacePixelDensity'
+import { counterSurfaceCanvasScale, matchedSurfaceDensity, surfaceCanvasPixelRatio, surfaceQualityRenderScale } from './surfacePixelDensity'
 it('uses native DPR without the inherited two-times ceiling and preserves explicit choices',()=>{
  expect(surfaceCanvasPixelRatio(undefined,3,1,1)).toBe(3)
  expect(surfaceCanvasPixelRatio(undefined,2,1.2,1)).toBe(2.4)
@@ -33,4 +34,26 @@ it('resolves levels and settings, and rejects a scale outside (0, 1]',()=>{
  expect(surfaceQualityRenderScale({})).toBe(1)
  expect(surfaceQualityRenderScale({renderScale:0.6})).toBe(0.6)
  for(const renderScale of [0,-1,1.5,Number.NaN])expect(surfaceQualityRenderScale({renderScale})).toBeNull()
+})
+function canvasInContainer(scale:number){
+ const parent=document.createElement('div')
+ parent.style.cssText='box-sizing:content-box;width:100px;height:50px;padding:10px;border:2px solid'
+ const outer={width:124,height:74}
+ Object.defineProperty(parent,'clientWidth',{value:120})
+ Object.defineProperty(parent,'clientHeight',{value:70})
+ parent.getBoundingClientRect=()=>new DOMRect(0,0,outer.width*scale,outer.height*scale)
+ const canvas=document.createElement('canvas')
+ parent.append(canvas)
+ document.body.append(parent)
+ return canvas
+}
+it('reads a padded, bordered container by its border box, so only an ancestor scale is countered',()=>{
+ const unscaled=canvasInContainer(1)
+ counterSurfaceCanvasScale(unscaled).update()
+ expect(unscaled.style.transform).toBe('')
+ const scaled=canvasInContainer(0.75)
+ counterSurfaceCanvasScale(scaled).update()
+ const [x,y]=/scale\(([\d.]+), ([\d.]+)\)/.exec(scaled.style.transform)?.slice(1).map(Number)??[]
+ expect(x).toBeCloseTo(1/0.75)
+ expect(y).toBeCloseTo(1/0.75)
 })

@@ -15,15 +15,16 @@
 // Each candidate owns its Surface intent and scene lifetime. This module
 // supplies camera fitting, page measurements, and 0-to-1 clocks.
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useCanvasFrame } from '@petepetrash/munari'
+import { getCanvasViewport, useCanvasFrame } from '@petepetrash/munari'
 import { useSceneClockRuns } from '../../lib/sceneClock'
 import * as THREE from 'three'
 import { cameraDistance, screenToPlane } from '@petepetrash/munari/advanced'
 
 /** Shared by every candidate so a mesh can move between them unchanged. */
 export const FOV = 42
+export const CANDIDATES_CANVAS_ID = 'candidates'
 
 // ── the camera: 1 world unit = 1 CSS px ─────────────────────────────────
 
@@ -77,38 +78,33 @@ export function clientBoxOf(el: HTMLElement | null): ClientBox | null {
 }
 
 /**
- * How far a box has to travel to be off the bottom of the canvas, with a
- * margin of one box past the edge so a piece still tumbling has cleared it
- * rather than grazed it. Called under the canvas; the fallback applies
- * before the box is known.
+ * Reads how far a box has to travel to be off the bottom of the canvas, with
+ * a margin of one box past the edge so a piece still tumbling has cleared it
+ * rather than grazed it. Call the reader inside a frame callback: it measures
+ * the canvas as it stands then. The fallback applies before the box is known.
  */
-export function useExitDistance(from: ClientBox | null): number {
-  const size = useThree((s) => s.size)
-  if (!from) return 1200
-  return size.top + size.height - from.top + from.height * 2
+export function useExitDistance(from: ClientBox | null): () => number {
+  return useCallback(() => {
+    const view = getCanvasViewport(CANDIDATES_CANVAS_ID)
+    if (!from || !view) return 1200
+    return view.top + view.height - from.top + from.height * 2
+  }, [from])
 }
 
 /**
- * Stands the mesh it is a child of on a client box, mapped through R3F's
- * `size` for the canvas the mesh draws in, which R3F measures again on
- * resize and scroll but not when the canvas moves otherwise. The box stays in client coordinates on
- * the page side, so a box measured before the canvas exists still lands.
+ * Stands the mesh it is a child of on a client box, mapped through the rect of
+ * the canvas the mesh draws in, read each frame. The box stays in client
+ * coordinates on the page side, so a box measured before the canvas exists
+ * still lands.
  */
 export function PlaceAtBox({ box }: { box: ClientBox }) {
   const anchor = useRef<THREE.Object3D>(null)
-  const size = useThree((s) => s.size)
-  useLayoutEffect(() => {
+  useCanvasFrame(() => {
     const mesh = anchor.current?.parent
-    if (!mesh) return
-    const viewport = {
-      left: size.left,
-      top: size.top,
-      width: size.width,
-      height: size.height,
-      cameraZ: cameraDistance(size.height, FOV),
-    }
-    screenToPlane(box.left + box.width / 2, box.top + box.height / 2, viewport, 0, mesh.position)
-  }, [box, size])
+    const view = getCanvasViewport(CANDIDATES_CANVAS_ID)
+    if (!mesh || !view) return
+    screenToPlane(box.left + box.width / 2, box.top + box.height / 2, view, 0, mesh.position)
+  })
   return <object3D ref={anchor} />
 }
 

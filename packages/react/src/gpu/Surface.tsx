@@ -17,12 +17,13 @@ import { hostInternals, useSurfaceGpuHost } from './host'
 import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/core'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
-  observeSurfaceMutations, resolveBleed, resolveRenderOrder, resolveSurfaceScale,
+  observeSurfaceMutations, resolveBleed, resolveRenderOrder,
   useCaptureRoot, useIsoLayoutEffect as useIsoEffect, useSurfaceResidency,
   type SurfaceProps,
 } from './surfaceDom'
 import { useFinishModule, useSceneShadow } from './surfaceModuleLoaders'
 import { useSurfaceTextureHandle } from './surfaceTextureHandle'
+import { syncCaptureScale } from './surfaceCaptureScale'
 import { createSurfaceRuntime, type SurfaceRenderInputs, type SurfaceRenderProps, type SurfaceRuntime } from './surfaceRuntime'
 import type { SurfaceSegmentAxis } from './surfacePlane'
 
@@ -107,7 +108,6 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
   const [surface] = useState(() => createSurfaceRuntime(`gpu-surface-${surfaceSeq++}`, inputs))
-  surface.inputs = inputs
   const prevLiveRef = useRef(effectiveLive)
   const prevRenderOrderRef = useRef(renderOrder)
   const prevRefreshKeyRef = useRef(refreshKey)
@@ -115,9 +115,9 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const readStatus = useCallback((): SurfaceStatusObservation => {
     return {
       requested: inScene,
-      presentation: exclusive || surface.presented === 'scene' ? surface.presented : null,
+      presentation: surface.presented,
       sceneReady: readinessSettled(surface.readiness),
-      isTransitioning: crossingUnsettled(surface, exclusive),
+      isTransitioning: crossingUnsettled({ inScene: surface.headedToScene(), pageHeld: surface.pageHeld, crossing: surface.crossing }, exclusive),
       refusal: surface.refusal,
       residency: residencyReason,
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',
@@ -125,7 +125,11 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     }
   }, [surface, exclusive, host, inScene, residencyReason, finishUnavailable])
   const publishStatus = useSurfaceStatusReporter(readStatus, notifyStatus)
-  surface.publishStatus = publishStatus
+  // A render React discards, such as a suspended transition's, must not reach the runtime.
+  useIsoEffect(() => {
+    surface.inputs = inputs
+    surface.publishStatus = publishStatus
+  })
 
   useIsoEffect(() => {
     surface.mounted = true
@@ -203,13 +207,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   }, [surface, host, sizeW, sizeH, heldSegments, bleedX, bleedY])
 
   useIsoEffect(() => {
-    const src = surface.source
-    if (!src) return
-    const nextScale = resolveSurfaceScale(resolution, [sizeW, sizeH], devicePixelRatio)
-    if (src.scale() !== nextScale) {
-      src.setScale(nextScale)
-      host.invalidate()
-    }
+    syncCaptureScale(surface.source, host, { resolution, size: [sizeW, sizeH], placeEl: surface.props.placeEl }, devicePixelRatio)
   }, [surface, host, resolution, sizeW, sizeH, devicePixelRatio])
 
   useIsoEffect(() => {

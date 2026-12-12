@@ -4,6 +4,8 @@
 // the element's box lies in it.
 
 import { buildElementCopy, type ElementCopy } from '../../packages/react/src/primitives/elementCopy'
+import { copyFootprint } from '../../packages/react/src/primitives/elementFootprint'
+import type { SurfaceContentBox } from '../../packages/react/src/primitives/surface/surfaceContentBoxes'
 
 /**
  * `shipped` is buildElementCopy as useElementCapture adopts it. Each fault
@@ -13,13 +15,16 @@ import { buildElementCopy, type ElementCopy } from '../../packages/react/src/pri
  * the box's width to whole px, `fault-precision` inlines getComputedStyle's
  * resolved values, whose lengths it rounds to 6 significant digits, and
  * `fault-held-inner` shows a held inner element as hidden, as a copy that
- * read it without lifting the hold would.
+ * read it without lifting the hold would. `fault-frame-at-box` cuts the frame
+ * at the element's box instead of its footprint (elementFootprint.ts).
  */
-export type Law = 'shipped' | 'fault-drop-property' | 'fault-shift-1px' | 'fault-rounded-width' | 'fault-precision' | 'fault-held-inner'
+export type Law = 'shipped' | 'fault-drop-property' | 'fault-shift-1px' | 'fault-rounded-width' | 'fault-precision' | 'fault-held-inner' | 'fault-frame-at-box'
 
 export interface Built extends ElementCopy {
   /** The wrapper useElementCapture adopts: the store's size, the copy inside. */
   readonly wrapper: HTMLElement
+  /** The store region a frame shows, as both bindings size it: the box's footprint. */
+  readonly frame: SurfaceContentBox
 }
 
 const copies = (root: HTMLElement) => [root, ...root.querySelectorAll<HTMLElement>('[data-api-snapshot]')]
@@ -66,5 +71,6 @@ export async function build(target: HTMLElement, law: Law): Promise<Built> {
   wrapper.style.width = `${size[0]}px`
   wrapper.style.height = `${size[1]}px`
   wrapper.append(root)
-  return { ...copied, root, size, box, wrapper }
+  const frame = law === 'fault-frame-at-box' ? box : copyFootprint(box, devicePixelRatio)
+  return { ...copied, root, size, box, wrapper, frame }
 }

@@ -30,7 +30,7 @@ import type { ManifestMaterial, MaterialManifest } from './manifest'
 import type { SurfaceSegmentAxis } from './surfacePlane'
 import type { SurfaceTexture } from './surfaceTextureHandle'
 import type { SurfaceShadowOptions } from './surfaceShadow'
-import type { SurfaceStatus, SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
+import type { SurfaceStatus, SurfaceStatusCode, SurfaceViewPresentation } from '../primitives/surface/surfaceStatus'
 import {
   mat4FromPositionEulerScale,
   mat4Invert,
@@ -95,7 +95,7 @@ export interface SurfaceFrameContext<TUniforms = never> {
   readonly progress: number
   readonly easedProgress: number
   readonly phase: CrossingPhase
-  readonly presentation: SurfaceViewDestination
+  readonly presentation: SurfaceViewPresentation
   readonly size: readonly [number, number]
   readonly chrome: SurfaceChrome
   readonly geometry: GpuGeometry
@@ -192,7 +192,7 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
    * Defaults to `true`.
    */
   readonly drawInScene?: boolean
-  readonly onPresentationChange?: (presentation: SurfaceViewDestination) => void
+  readonly onPresentationChange?: (presentation: SurfaceViewPresentation) => void
   readonly onStatusChange?: (status: SurfaceStatus) => void
   readonly children?: ReactNode
 }

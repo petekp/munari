@@ -34,12 +34,12 @@ const authorState = params.get('author') === '1'
 const transitioned = params.get('transition') === '1'
 
 interface FormState { readonly style: string; readonly inert: boolean; readonly ariaHidden: string | null }
-interface HoldChange { readonly held: boolean; readonly at: number; readonly presentation: string | undefined; readonly visibility: string; readonly state: FormState }
+interface HoldChange { readonly held: boolean; readonly at: number; readonly presentation: string | null | undefined; readonly visibility: string; readonly state: FormState }
 
 const formState = (form: HTMLElement): FormState => ({ style: form.style.cssText, inert: form.inert, ariaHidden: form.getAttribute('aria-hidden') })
 
 const statuses: SurfaceStatus[] = []
-const presentations: string[] = []
+const presentations: (string | null)[] = []
 const holdChanges: HoldChange[] = []
 
 /** What a `transition: all` element computes in the task that releases its page hold. */

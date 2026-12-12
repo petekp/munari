@@ -208,6 +208,8 @@ export function syncSurfaceDomHold(params: {
   readonly state: SurfaceHoldState
   readonly source: DomTextureSource | null
   readonly motion: SurfaceMotionSource
+  /** Resolves the capture scale again after the slot's displayed size changed in the scene. */
+  readonly rescale: () => void
 }): void {
   const draws = crossingDraws(params.phase)
   const hidePage = Boolean(params.exclusive && !params.pageHeld)
@@ -227,5 +229,5 @@ export function syncSurfaceDomHold(params: {
     autoSizedSlot.style.width = ''
     autoSizedSlot.style.height = ''
   }
-  syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && params.source !== null)
+  syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && params.source !== null, params.rescale)
 }

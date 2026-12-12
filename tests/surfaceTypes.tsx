@@ -28,7 +28,6 @@ import {
   type SurfaceStatusCode as GpuSurfaceStatusCode,
   type SurfaceSoftwareRendering,
   type SurfaceFrameContext as GpuSurfaceFrameContext,
-  type SurfaceDestination as GpuSurfaceDestination,
   type SurfaceProps as GpuSurfaceProps,
 } from '@petepetrash/munari/gpu'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
@@ -37,8 +36,8 @@ declare const frame: FrameSource
 type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 const bothEntriesShareStatus: [Same<SurfaceStatus, GpuSurfaceStatus>, Same<SurfacePresentation, GpuSurfacePresentation>, Same<SurfaceStatusCode, GpuSurfaceStatusCode>] = [true, true, true]
 void bothEntriesShareStatus
-const gpuFrameNamesAView: Same<GpuSurfaceFrameContext['presentation'], GpuSurfaceDestination> = true
-void gpuFrameNamesAView
+const gpuFrameSharesPresentation: Same<GpuSurfaceFrameContext['presentation'], GpuSurfacePresentation> = true
+void gpuFrameSharesPresentation
 declare const rootPresentationCallback: NonNullable<SurfaceControls['onPresentationChange']>
 const gpuTakesRootCallback: GpuSurfaceProps['onPresentationChange'] = rootPresentationCallback
 void gpuTakesRootCallback

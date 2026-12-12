@@ -22,7 +22,7 @@ function liftedOnCanvas(id: string, page: { top: number }) {
   vi.spyOn(box, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, page.top, 400, 300))
   vi.spyOn(slot, 'getBoundingClientRect').mockImplementation(() => new DOMRect(20, page.top + 20, 100, 80))
   const key = createSurfaceHoldState()
-  syncScenePlacement(key, host, slot, true)
+  syncScenePlacement(key, host, slot, true, () => {})
   return { canvas, key }
 }
 

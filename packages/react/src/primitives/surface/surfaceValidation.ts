@@ -1,6 +1,8 @@
 // Surface validation — diagnose omissions after the owning renderer is ready.
 // A missing host is a wait, not a missing declaration. Decision #42 assigns
-// ten-second development warnings to waits without forcing a handoff.
+// ten-second development warnings to waits without forcing a handoff. A host
+// no canvas mounts is the canvas host registry's warning, which names the
+// canvases that are mounted, on both bindings.
 // The root owns this subscription; the host owns the frame that validates it.
 import type { SurfaceStore } from './surfaceHandle'
 import type { SurfaceHost } from './surfaceHostRegistry'
@@ -18,7 +20,7 @@ export function watchSurfaceValidation(store: SurfaceStore, host: SurfaceHost | 
   const updateWarning = () => {
     const state = store.getState()
     const seeksScene = state.supported && state.requested === 'canvas'
-    const next = !seeksScene ? null : !host?.mounted() ? 'a mounted SurfaceCanvas' : !host.available() ? 'an available renderer' : store.preparationWait()
+    const next = !seeksScene || !host?.mounted() ? null : !host.available() ? 'an available renderer' : store.preparationWait()
     if (next === waiting) return
     waiting = next
     if (timer !== null) clearTimeout(timer)

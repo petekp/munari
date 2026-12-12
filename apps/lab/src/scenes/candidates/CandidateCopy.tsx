@@ -14,8 +14,8 @@ import {
   SurfaceCanvas,
   requestGpuFrame,
   supportsCapture,
-  type SurfaceDestination,
   type SurfaceFrameContext,
+  type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
 import { suckCopyManifest, type SuckCopyUniforms } from './suckCopy.material.gen'
 import { tokenize } from './candidateTokens'
@@ -97,7 +97,7 @@ export function CandidateCopy() {
 
   // The copy follows the block's mutations, not a script animation on it, so
   // the copy is rebuilt once the block has grown back.
-  const onPresentationChange = useCallback((presentation: SurfaceDestination) => {
+  const onPresentationChange = useCallback((presentation: SurfacePresentation) => {
     if (presentation === 'scene') flownRef.current = true
     if (presentation !== 'page' || !flownRef.current || !holder) return
     flownRef.current = false

@@ -30,8 +30,10 @@ authored React children or a detached element to a `useCaptureHandle()` identity
 The texture shows a copy of the element that the library keeps beside it, laid
 out so its text lands on the same device pixels as the page's. The element
 itself is never written to. `frame.width` and `frame.height` are the element's
-border box in CSS px, and the texture's `offset` and `repeat` select that box
-from a slightly larger store, so sample it with `texture(map)` or
+footprint in CSS px, its border box rounded out to whole device pixels, so an
+edge the page paints partway into a pixel keeps that pixel. The texture's
+`offset` and `repeat` select the footprint from a slightly larger store, and
+`getBounds()` returns the footprint's place on the page, so sample it with `texture(map)` or
 `map.sample(uv())` as below. The copy builds in short tasks between frames, and
 `get()` returns `null` until the first one is drawn.
 

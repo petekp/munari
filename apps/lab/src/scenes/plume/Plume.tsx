@@ -31,6 +31,7 @@ import {
   useCaptureSupport,
   type SourceUvRect,
   useCanvasFrame,
+  getCanvasViewport,
 } from '@petepetrash/munari'
 import { cameraDistance, screenToPlane } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
@@ -133,6 +134,8 @@ function useStageBox(ref: React.RefObject<HTMLElement | null>): StageBox | null 
   return box
 }
 
+const PLUME_CANVAS_ID = 'plume'
+
 function PlumeCamera() {
   // SAFETY: SurfaceCanvas receives a perspective camera below. r3f exposes
   // the common Camera base, so the authored camera kind is narrowed here.
@@ -231,18 +234,18 @@ function PlumeParticles({ capture, box, ids, onAnchors, ...material }: Omit<Plum
   onAnchors: (anchors: Readonly<Record<string, SourceUvRect>>) => void
 }) {
   const frames = useCaptureFrame(capture)
-  const size = useThree((state) => state.size)
+  const mesh = useRef<THREE.Mesh>(null)
+  const invalidate = useThree((state) => state.invalidate)
+  useCanvasFrame(() => {
+    const view = getCanvasViewport(PLUME_CANVAS_ID)
+    if (!mesh.current || !view) return
+    screenToPlane(box.left + box.width / 2, box.top + box.height / 2, view, 0, mesh.current.position)
+  })
+  // A demand canvas draws only when asked, and a new box changes no prop R3F sees.
+  useLayoutEffect(() => invalidate(), [invalidate, box])
   const frame = frames.get()
   if (!frame) return null
-  const viewport = {
-    left: size.left,
-    top: size.top,
-    width: size.width,
-    height: size.height,
-    cameraZ: cameraDistance(size.height, FOV),
-  }
-  const at = screenToPlane(box.left + box.width / 2, box.top + box.height / 2, viewport, 0, new THREE.Vector3())
-  return <mesh frustumCulled={false} position={at} raycast={() => {}}>
+  return <mesh ref={mesh} frustumCulled={false} raycast={() => {}}>
     <primitive object={material.grid.geometry} attach="geometry" />
     <PlumeMaterial {...material} texture={frame.texture} />
     <PlumeReleaseBridge capture={capture} ids={ids} onAnchors={onAnchors} />
@@ -479,6 +482,7 @@ export function PlumeApp() {
           </CaptureContent>
 
           <SurfaceCanvas
+            id={PLUME_CANVAS_ID}
             softwareRendering="allow"
             className="plume-canvas"
             frameloop="demand"

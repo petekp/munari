@@ -55,6 +55,8 @@ import {
   type SurfaceReadiness,
 } from '@munari/core'
 import { listenerSet } from './listenerSet'
+import { runCallback } from './runCallback'
+import { linkSurfaceStore } from './surfaceStoreOf'
 import { retain } from './retain'
 import { surfaceStatus, surfaceViewPresentation, type SurfaceRefusalCode, type SurfaceStatus } from './surfaceStatus'
 import { SurfaceHandleContext } from './surfaceContext'
@@ -81,6 +83,7 @@ export type {
   SurfaceState,
   SurfaceStore,
 } from './surfaceHandleTypes'
+export { surfaceStoreOf } from './surfaceStoreOf'
 
 // How long a landed canvas side stays mounted — invisible, at progress zero
 // — before its unmount commit. Tearing a renderer group down is heavy
@@ -89,15 +92,6 @@ export type {
 // teardown sharing the swap commit holds the content still at exactly the
 // handoff it was promised to cross.
 const RECLAIM_LINGER_MS = 300
-
-function runCallback(fn: (() => void) | undefined): void {
-  if (!fn) return
-  try {
-    fn()
-  } catch (error) {
-    queueMicrotask(() => globalThis.reportError(error))
-  }
-}
 
 /**
  * The private store behind one handle.
@@ -285,10 +279,14 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       crossingDraws(crossing.phase).gl ||
       elapsedMs < lingerUntilMs)
 
+  // A presenter whose material failed never lands, so its lift ends until the failure clears (decisions.md #111).
+  const headsToCanvas = (presentation: SurfaceDestination) =>
+    presentation === 'canvas' && supported() && rendererAvailable && !isResidentCanvas() && materialFailed.size === 0
+
   const changing = (canCanvas: boolean): boolean => {
     if (!canCanvas) return false
     if (isResidentCanvas()) return false
-    const seeksCanvas = requested === 'canvas'
+    const seeksCanvas = headsToCanvas(requested)
     return seeksCanvas ? crossing.ramp < 1 || !canvasHeld : crossing.ramp > 0 || canvasHeld
   }
 
@@ -404,10 +402,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
   }
 
   const requestCrossing = (presentation: SurfaceDestination) => {
-    const next = crossingRequest(
-      crossing,
-      presentation === 'canvas' && supported() && rendererAvailable && !isResidentCanvas(),
-    )
+    const next = crossingRequest(crossing, headsToCanvas(presentation))
     if (next === crossing) return
     const lifting = crossing.phase === 'page' && next.phase === 'lifting'
     crossing = next
@@ -509,7 +504,10 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       return () => {
         readiness = readinessUnregister(readiness, key)
         outOfView.delete(key)
-        if (materialFailed.delete(key)) statusSnapshot = null
+        if (materialFailed.delete(key)) {
+          statusSnapshot = null
+          requestCrossing(requested)
+        }
         // A departed presenter's draw cannot count for a replacement that reuses its key.
         presenting.delete(key)
         publish()
@@ -580,6 +578,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       if (failed) materialFailed.add(key)
       else materialFailed.delete(key)
       statusSnapshot = null
+      requestCrossing(requested)
+      publish()
       listeners.emit()
     },
     setPresenterInView(key, inView) {
@@ -727,26 +727,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       console.error('[munari]', error)
     },
   }
-  storeByHandle.set(handle, store)
-  return store
-}
-
-// The handle a consumer holds is deliberately just `progress` — nothing in
-// it can drive the protocol behind the components' backs. The components
-// themselves need the store, and they have only the handle, so the link
-// lives here rather than as a field. Weak, so a handle that goes out of
-// scope takes its store with it.
-const storeByHandle = new WeakMap<SurfaceHandle, SurfaceStore>()
-
-/** The private half of a handle. Throws for anything Munari did not make. */
-export function surfaceStoreOf(handle: SurfaceHandle): SurfaceStore {
-  const store = storeByHandle.get(handle)
-  if (!store) {
-    throw new Error(
-      'munari: this is not a Surface handle. Handles come from useSurfaceHandle() or ' +
-        'from a <Surface> root; an object shaped like one carries no identity.',
-    )
-  }
+  linkSurfaceStore(handle, store)
   return store
 }
 

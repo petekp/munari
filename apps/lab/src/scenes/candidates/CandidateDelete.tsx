@@ -42,6 +42,7 @@ import { createMeltMaterial } from './candidateMeltNodes'
 import { createSheetMaterial } from './candidateSheetNodes'
 import { createShatterMaterial } from './candidateShatterNodes'
 import {
+  CANDIDATES_CANVAS_ID,
   PhaseDrive,
   useNodeMaterial,
   usePhase,
@@ -77,14 +78,13 @@ const ROWS = [
 // ── melt ─────────────────────────────────────────────────────────────────
 
 function MeltMaterial({ phase, launch }: { phase: React.RefObject<Phase>; launch: ClientBox | null }) {
-  const exit = useExitDistance(launch)
+  const readExit = useExitDistance(launch)
   const surface = useSurfaceNodes()
   const { width, height } = useSurfaceChrome()
   const { material, values } = useNodeMaterial(() => createMeltMaterial(surface), [surface])
   values.size.value.set(width, height)
-  // Overwritten every render from the exit distance; the node is born at 0.
-  values.exit.value = exit
   useFrame(() => {
+    values.exit.value = readExit()
     values.t.value = phase.current.t
     values.waver.value = deleteTuning.waver
     values.streams.value = deleteTuning.streams
@@ -104,7 +104,7 @@ function ShatterMaterial({
   origin: React.RefObject<THREE.Vector2>
   launch: ClientBox | null
 }) {
-  const exit = useExitDistance(launch)
+  const readExit = useExitDistance(launch)
   const surface = useSurfaceNodes()
   const { width, height } = useSurfaceChrome()
   const { material, values } = useNodeMaterial(() => createShatterMaterial(surface), [surface])
@@ -116,7 +116,7 @@ function ShatterMaterial({
     values.pop.value = deleteTuning.pop
     values.spin.value = deleteTuning.spin
     values.kick.value = deleteTuning.kick
-    values.gravity.value = exit * deleteTuning.gravity
+    values.gravity.value = readExit() * deleteTuning.gravity
   })
   return <primitive object={material} attach="material" />
 }
@@ -172,7 +172,7 @@ function PeelDrive({
   height: number
   launch: ClientBox | null
 }) {
-  const exit = useExitDistance(launch)
+  const readExit = useExitDistance(launch)
   useFrame(() => {
     const geometry = geoRef.current
     if (!geometry) return
@@ -190,7 +190,7 @@ function PeelDrive({
     const drop = Math.max(0, (t - 0.4) / 0.6)
     const flat = unrolledLength(1 - roll, width)
     const tilt = drop * drop * 1.15
-    const fall = drop * drop * exit
+    const fall = drop * drop * readExit()
     const ca = Math.cos(tilt)
     const sa = Math.sin(tilt)
     const hingeX = -width / 2
@@ -299,7 +299,7 @@ function DeleteRow({
   return (
     <li ref={holder} className="cand-row-holder" data-dying={dying || undefined}>
       {size ? (
-        <Surface.Root surface={surface} inScene={dying}>
+        <Surface.Root surface={surface} canvasId={CANDIDATES_CANVAS_ID} inScene={dying}>
 <Surface.HTML size={size}>{row}</Surface.HTML>
 
           {box && (

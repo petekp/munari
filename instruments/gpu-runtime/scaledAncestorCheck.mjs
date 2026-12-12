@@ -11,6 +11,9 @@
 // Pixels: the screenshot's non-white bounding box against the page slot's
 // client rect, in device px, with the canvas hidden once to prove the page
 // paints none of it. Input: a click on the field's client rect focuses it.
+// Density: the /gpu store holds one texel per device pixel the form covers,
+// DPR × the ancestor's scale; read from the device scale alone it held 1.33
+// texels per covered device pixel (review C-6, 2026-12-12).
 // The page is shorter than the window, so the canvas's scroll window stays
 // off and its translation under the scale is not exercised.
 
@@ -46,10 +49,33 @@ async function inkBox(page) {
   }, shot)
 }
 
-async function checkBinding(browser, baseUrl, name, route) {
-  const { page, errors } = await openFixture(browser, baseUrl, DPR, `engine=native&note=${WHOLE_NOTE}&ancestorScale=${ANCESTOR_SCALE}`, route, { focus: false })
+// The canvas fills the 500 vh ancestor, so its scroll window is on. Its
+// 320 px overscan keeps the window at the page's top until the scroll passes
+// 320 px; an 800 px scroll moves it 480 px, and the form sits 100 px below
+// the window's top once the page has scrolled.
+const SCROLL_PX = 800
+const SCROLLED = { query: `&ancestorHeight=500&top=${Math.round((SCROLL_PX + 100) / ANCESTOR_SCALE - 40)}`, scrollPx: SCROLL_PX }
+
+const frames = (page, count) => page.evaluate((n) => new Promise((resolve) => {
+  let left = n
+  const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step))
+  requestAnimationFrame(step)
+}), count)
+
+async function checkBinding(browser, baseUrl, name, route, scrolled = null) {
+  const { page, errors } = await openFixture(browser, baseUrl, DPR, `engine=native&note=${WHOLE_NOTE}&ancestorScale=${ANCESTOR_SCALE}${scrolled?.query ?? ''}`, route, { focus: false })
   try {
+    if (scrolled) {
+      await page.evaluate((dy) => window.scrollBy(0, dy), scrolled.scrollPx)
+      await frames(page, 5)
+      const view = await page.evaluate(() => ({ scrollY: window.scrollY, formTop: document.getElementById('form').getBoundingClientRect().top, innerHeight }))
+      assert.ok(view.scrollY === scrolled.scrollPx && view.formTop >= 0 && view.formTop < view.innerHeight, `${name}: the scroll did not bring the form into view (${JSON.stringify(view)})`)
+    }
     await enterScene(page, true)
+    if (scrolled) {
+      const moved = await page.evaluate(() => [...document.querySelectorAll('canvas')].some((canvas) => /translate3d\([^,]+,\s*[1-9]/.test(canvas.style.transform)))
+      assert.ok(moved, `${name}: no canvas's scroll window moved down the page, so the case does not exercise its translation`)
+    }
     const slot = await page.evaluate(() => {
       const rect = document.getElementById('form').getBoundingClientRect()
       return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
@@ -71,8 +97,10 @@ async function checkBinding(browser, baseUrl, name, route) {
     await page.mouse.click(field.x, field.y)
     const focused = await page.evaluate(() => document.activeElement?.id ?? null)
     assert.equal(focused, 'email', `${name} under scale(${ANCESTOR_SCALE}): a click on the drawn field focused ${focused}`)
+    const storeScales = await page.evaluate(() => window.captureFidelityProof.storeScales?.() ?? null)
+    if (storeScales) assert.deepEqual(storeScales, [DPR * ANCESTOR_SCALE], `${name} under scale(${ANCESTOR_SCALE}): the store scales are ${JSON.stringify(storeScales)}, the form covers ${DPR * ANCESTOR_SCALE} device px per CSS px`)
     assert.deepEqual(errors, [], `${name} scaled ancestor errors: ${errors.join('; ')}`)
-    return { slot: expected, drawn }
+    return { slot: expected, drawn, storeScales }
   } finally {
     await page.close()
   }
@@ -82,5 +110,6 @@ export async function checkScaledAncestor(browser, baseUrl) {
   return {
     gpu: await checkBinding(browser, baseUrl, '/gpu', GPU_FIXTURE),
     root: await checkBinding(browser, baseUrl, 'root', ROOT_FIXTURE),
+    gpuScrolled: await checkBinding(browser, baseUrl, '/gpu scrolled', GPU_FIXTURE, SCROLLED),
   }
 }

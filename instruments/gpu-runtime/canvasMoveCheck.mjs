@@ -14,6 +14,9 @@
 // there: the page requested no frames, and a slot shift drew nothing.
 // `getCanvasViewport` on either binding, read by a pointer handler after an
 // idle in-flow canvas moved, must give the canvas's rect as it stands then.
+// A root demand canvas whose frame callback read its viewport drew no frame
+// after an 80 px shift, so what it placed by that read stayed at the old
+// place (r2-followups, 2026-12-12).
 // `canvasMoveFixture.tsx` holds the page; `run.mjs` owns the browser.
 
 import assert from 'node:assert/strict'
@@ -264,12 +267,16 @@ async function viewportAfterShift(browser, baseUrl, errors) {
     await settle(page, 30)
     const before = await page.evaluate(() => window.canvasMoveProof.viewports())
     for (const canvas of VIEWPORT_CANVASES) assertViewport(`viewport before the shift (${canvas})`, before[canvas], VIEWPORT_FOV[canvas])
+    const framesBefore = await page.evaluate(() => window.canvasMoveProof.sceneViewportFrames())
     const sameTask = await page.evaluate((shift) => {
       document.getElementById('spacer').style.height = `${shift.y}px`
       document.getElementById('shifted').style.marginLeft = `${60 + shift.x}px`
       return window.canvasMoveProof.viewports()
     }, VIEWPORT_SHIFT)
     await settle(page, 5)
+    const framesAfter = await page.evaluate(() => window.canvasMoveProof.sceneViewportFrames())
+    assert.ok(framesBefore > 0, `viewport frames: the three.js canvas's frame callback never ran before the shift`)
+    assert.ok(framesAfter > framesBefore, `viewport frames: the three.js canvas read its viewport in a frame and drew no frame after it moved, so what it placed by that read stays at the old place`)
     const later = await page.evaluate(() => window.canvasMoveProof.viewports())
     for (const [when, read] of [['in the shift\'s task', sameTask], ['five frames after the shift', later]]) {
       for (const canvas of VIEWPORT_CANVASES) {
@@ -290,7 +297,7 @@ async function viewportAfterShift(browser, baseUrl, errors) {
       assert.ok(near(moved, -VIEWPORT_SCROLL), `${label}: the viewport moved ${moved} px for a ${VIEWPORT_SCROLL} px scroll`)
     }
     const pick = (read) => Object.fromEntries(VIEWPORT_CANVASES.map((canvas) => [canvas, read[canvas].viewport]))
-    return { before: pick(before), sameTask: pick(sameTask), later: pick(later), scrolled: pick(scrolled) }
+    return { before: pick(before), sameTask: pick(sameTask), later: pick(later), scrolled: pick(scrolled), framesAfterShift: framesAfter - framesBefore }
   } finally {
     await page.close()
   }

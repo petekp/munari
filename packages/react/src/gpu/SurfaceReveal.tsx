@@ -6,7 +6,11 @@
 // (surfaceRevealSection.ts). The root stacks each content in one grid cell,
 // in every entry, through inline styles a class cannot override, so the
 // replaced and the new content share a box and a change of entry never
-// remounts either.
+// remounts either. So there are two boxes to style: `className` and `style`
+// place the root among its siblings, and `contentClassName` and
+// `contentStyle` lay out the element that holds the children. On the one
+// root box, a caller's `display: flex` was overwritten and a class meant to
+// lay out the children styled their wrapper's parent (nightly #178).
 //
 // decisions.md #108 states the three entries and why each exists.
 //
@@ -20,7 +24,13 @@ import { GpuHostContext, type GpuHost } from './host'
 import { SurfaceRevealContext, type RevealScope } from './surfaceRevealContext'
 import { createRevealSection, type RevealSectionHandle } from './surfaceRevealSection'
 
-interface SurfaceRevealBaseProps extends HTMLAttributes<HTMLDivElement> {
+interface SurfaceRevealBaseProps extends Omit<HTMLAttributes<HTMLDivElement>, 'style'> {
+  /** Places the root among its siblings. The root is a one-cell grid that stacks the shown and the replaced content, so it takes no `display`. */
+  readonly style?: Omit<CSSProperties, 'display'>
+  /** Lays out the children: the class of the element that holds them. A replaced content keeps the class it was shown with. */
+  readonly contentClassName?: string
+  /** Lays out the children: the style of the element that holds them, in the root's one grid cell. */
+  readonly contentStyle?: Omit<CSSProperties, 'gridArea'>
   /** Maximum time to wait for the section's Surfaces before showing its available HTML. `0` shows the HTML at once and lets each Surface appear when it can draw. Defaults to 1500 ms. */
   readonly maxWaitMs?: number
 }
@@ -42,6 +52,8 @@ export type SurfaceRevealProps = SurfaceRevealBaseProps & (RevealOnce | RevealKe
 interface Shown {
   readonly key: string
   readonly children: ReactNode
+  readonly className: string | undefined
+  readonly style: Omit<CSSProperties, 'gridArea'> | undefined
 }
 
 interface RevealState {
@@ -75,14 +87,15 @@ function changeContent(state: RevealState, next: ContentChange): RevealState {
 }
 
 // Every content shares the root's one grid cell, so the replaced and the new content share a box.
-const CONTENT_CELL: CSSProperties = { gridArea: '1 / 1', minWidth: 0 }
 // A content that replaces one on screen keeps the wait animation at its hidden start, so its HTML
 // appears only with the submission that opens it. Its deadline still releases it (the timer below).
-const REPLACING_CELL: CSSProperties = { ...CONTENT_CELL, animationPlayState: 'paused' }
+function cellStyle(style: Omit<CSSProperties, 'gridArea'> | undefined, replacing: boolean): CSSProperties {
+  return { minWidth: 0, ...style, gridArea: '1 / 1', ...(replacing ? { animationPlayState: 'paused' } : null) }
+}
 
 type Contents = Map<string, { readonly section: RevealSectionHandle; readonly el: HTMLDivElement | null }>
 
-export function SurfaceReveal({ maxWaitMs = 1500, keepPrevious = false, contentKey, children, style, ...props }: SurfaceRevealProps) {
+export function SurfaceReveal({ maxWaitMs = 1500, keepPrevious = false, contentKey, children, style, contentClassName, contentStyle, ...props }: SurfaceRevealProps) {
   const host = use(GpuHostContext)
   const parent = use(SurfaceRevealContext)
   const key = contentId(contentKey)
@@ -101,7 +114,7 @@ export function SurfaceReveal({ maxWaitMs = 1500, keepPrevious = false, contentK
   }
   const currentKey = useRef(key)
   useIsoLayoutEffect(() => {
-    shown.current = { key, children }
+    shown.current = { key, children, className: contentClassName, style: contentStyle }
     currentKey.current = key
   })
   const previousKey = state.previous?.key ?? null
@@ -118,11 +131,13 @@ export function SurfaceReveal({ maxWaitMs = 1500, keepPrevious = false, contentK
   return (
     <div {...props} data-munari-reveal-root="" style={rootStyle}>
       {state.previous && (
-        <RevealContent key={state.previous.key} id={state.previous.key} contents={contents} host={host} parent={null} waits={false} replaced={null} wait={wait} onOpen={onOpen} inert>
+        <RevealContent key={state.previous.key} id={state.previous.key} contents={contents} host={host} parent={null} waits={false} replaced={null} wait={wait} onOpen={onOpen} inert
+          className={state.previous.className} style={state.previous.style}>
           {state.previous.children}
         </RevealContent>
       )}
-      <RevealContent key={key} id={key} contents={contents} host={host} parent={state.joined ? parent : null} waits={Boolean(host && !state.joined && !state.opened)} replaced={previousKey} wait={wait} onOpen={onOpen} inert={false}>
+      <RevealContent key={key} id={key} contents={contents} host={host} parent={state.joined ? parent : null} waits={Boolean(host && !state.joined && !state.opened)} replaced={previousKey} wait={wait} onOpen={onOpen} inert={false}
+        className={contentClassName} style={contentStyle}>
         {children}
       </RevealContent>
     </div>
@@ -140,10 +155,12 @@ interface RevealContentProps {
   readonly wait: number
   readonly onOpen: (id: string) => void
   readonly inert: boolean
+  readonly className: string | undefined
+  readonly style: Omit<CSSProperties, 'gridArea'> | undefined
   readonly children: ReactNode
 }
 
-function RevealContent({ id, contents, host, parent, waits, replaced, wait, onOpen, inert, children }: RevealContentProps) {
+function RevealContent({ id, contents, host, parent, waits, replaced, wait, onOpen, inert, className, style, children }: RevealContentProps) {
   const el = useRef<HTMLDivElement>(null)
   const latest = useRef({ onOpen, replaced })
   useIsoLayoutEffect(() => {
@@ -192,7 +209,7 @@ function RevealContent({ id, contents, host, parent, waits, replaced, wait, onOp
   const scope = useMemo<RevealScope | null>(() => (host ? { member: section.member, waiting: section.waiting } : null), [host, section])
   return (
     <SurfaceRevealContext value={parent ?? scope}>
-      <div ref={el} data-munari-reveal-content="" data-munari-reveal={waits ? '' : undefined} inert={inert || undefined} style={replaced === null ? CONTENT_CELL : REPLACING_CELL}>
+      <div ref={el} data-munari-reveal-content="" data-munari-reveal={waits ? '' : undefined} inert={inert || undefined} className={className} style={cellStyle(style, replaced !== null)}>
         {children}
       </div>
     </SurfaceRevealContext>

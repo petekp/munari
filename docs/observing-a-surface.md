@@ -89,4 +89,11 @@ A section that swaps its content, such as a tab panel, takes the new content's k
 </SurfaceReveal>
 ```
 
-The section is a one-cell grid that holds the old and the new content in the same box. A class on the section cannot change that, so put the content's own layout on an element inside the section.
+The section is a one-cell grid that holds the old and the new content in the same box. `className` and `style` place the section among its siblings, and its `style` takes no `display`. `contentClassName` and `contentStyle` lay out the children, as if they were on a `div` that holds them. A replaced content keeps the layout it was shown with.
+
+```tsx
+<SurfaceReveal className="toolbar" contentStyle={{ display: 'flex', gap: 8 }}>
+  <Surface>…</Surface>
+  <Surface>…</Surface>
+</SurfaceReveal>
+```

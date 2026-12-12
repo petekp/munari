@@ -32,7 +32,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useThree, type RootState } from '@react-three/fiber'
+import { type RootState } from '@react-three/fiber'
 import { flushSync } from 'react-dom'
 import * as THREE from 'three'
 import type { MeshBasicNodeMaterial } from 'three/webgpu'
@@ -55,9 +55,9 @@ import {
   useSurfaceTexture,
   useCaptureSupport,
   useCanvasFrame,
+  getCanvasViewport,
 } from '@petepetrash/munari'
 import {
-  cameraDistance,
   FrameSurface,
   paintStats,
   presentationReceiptSatisfies,
@@ -101,7 +101,7 @@ import {
 import { type GenieFlight } from './genieFlight'
 import { GenieTweakPanel } from './GenieTweaks'
 import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
-import { CANVAS_DPR, FOV, PixelPerfect, useCanvasScale } from './GenieCamera'
+import { CANVAS_DPR, FOV, GENIE_CANVAS_ID, PixelPerfect, useCanvasScale } from './GenieCamera'
 import { showChrome } from '../../bareMode'
 import { FilmCompositeMaterial } from './GenieFilmMaterial'
 import { GenieMaterial, GeniePrewarm, PREWARM_OFF } from './GenieSheetMaterial'
@@ -826,14 +826,6 @@ function Flight({
   // So a landed flight computes no more drive state.
   const landed = useRef(false)
   const f = air.f
-  const size = useThree((s) => s.size)
-  const at = screenToPlane(
-    f.clientX,
-    f.clientY,
-    { left: size.left, top: size.top, width: size.width, height: size.height, cameraZ: cameraDistance(size.height, FOV) },
-    0,
-    new THREE.Vector3(),
-  )
 
   // The pour driver. The ramp is how far the sheet stands from the pose
   // the page copy is in, which is the desk in BOTH directions — a
@@ -899,7 +891,11 @@ function Flight({
     const restoring = dir === 'restoring'
 
     const geo = geoRef.current
-    if (!geo) return
+    const group = groupRef.current
+    // R3F's size lags a canvas move; take off from the live rect.
+    const view = getCanvasViewport(GENIE_CANVAS_ID)
+    if (!geo || !group || !view) return
+    screenToPlane(f.clientX, f.clientY, view, 0, group.position)
 
     // Has the sheet taken the pixels? One question now, asked of the
     // crossing: the page holds until every presenter of this window has
@@ -954,7 +950,7 @@ function Flight({
     // A dock landing has nothing to reveal: the window is inside its bay
     // and the filled icon already owns the final neck. Suppress the
     // finished mesh before this render.
-    if (groupRef.current) groupRef.current.visible = false
+    group.visible = false
     onLand(win, 1)
   })
 
@@ -966,7 +962,7 @@ function Flight({
     // the desk's own. depthWrite is off in the material for the same
     // reason: at equal depth the buffer has no opinion worth having, and
     // a sheet must never reject the one behind it.
-    <group ref={groupRef} renderOrder={stack} position={at}>
+    <group ref={groupRef} renderOrder={stack}>
       <Surface.Mesh
         surface={store.handle}
         // The page declares this window's source in its own slot; the
@@ -1828,7 +1824,7 @@ export function GenieApp() {
       <SurfaceCanvas
         softwareRendering="allow"
         pointerMode="surfaces"
-        id="genie"
+        id={GENIE_CANVAS_ID}
         className="gen-overlay"
         // Inline, not a class: r3f writes position/pointer-events onto its
         // wrapper as inline styles and wins against any stylesheet.
