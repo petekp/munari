@@ -80,9 +80,8 @@ software CI/tests), and passing `liveFallback="page"` alongside `live` keeps
 animated/video content native when an engine cannot follow live frames.
 
 With no usable engine, `useSurfaceStatus()` returns `supported: false`,
-`engine: null` and a `reason` that names Chrome 157+, the flag/trial and
-`enableSnapdomCapture()`. In development a `Surface` that is asked for the scene
-logs the same sentence once with a `[munari] ` prefix. The content stays native.
+`engine: null` and `reason: 'capture-unavailable'`. In development a `Surface`
+asked for the scene logs that code's sentence once with a `[munari] ` prefix. The content stays native.
 `engine` is `'html-in-canvas'` or `'snapdom'` when one can run.
 
 `style.css` ships four rules. Children of `.ui-layer`, the transparent portal
@@ -189,10 +188,9 @@ Web Animation. A page-preparation copy does not clone those animations.
 
 `SurfaceCanvas` draws only when something asks for a frame, so an idle page
 costs no GPU time. Captures, Surface motion, resizes and handoffs ask for their
-own. An animation in `useFrame` calls `state.invalidate()` while it moves and
-clamps `delta`, because the first frame after a pause carries the whole pause.
-Use the `invalidate` from `useFrame`'s state or from `useThree`. R3F's global
-`invalidate()` throws on a canvas that has no renderer yet. Motion that plays
+own. An animation runs in `useCanvasFrame`, whose `delta` is the canvas's frame
+step (at most 1/30 s after an idle canvas), and calls `state.invalidate()`
+while it moves. R3F's global `invalidate()` throws on a canvas with no renderer yet. Motion that plays
 while nobody uses the page, such as a drift, reads `time()` from a
 `createRestClock()` clock, and `useRestClock(clock)` inside the canvas keeps it
 drawing until that motion rests: 5 s after the last input, over a 1 s fade-out.
@@ -200,11 +198,18 @@ Input animations keep wall time. A scene that must draw on every refresh passes
 `frameloop="always"`.
 
 ```tsx
-useFrame((state, delta) => {
-  const step = Math.min(delta, 1 / 30)
-  mesh.current.rotation.y = MathUtils.damp(mesh.current.rotation.y, target, 6, step)
-  if (Math.abs(target - mesh.current.rotation.y) > 1e-4) state.invalidate()
-})
+import type { RefObject } from 'react'
+import { MathUtils, type Mesh } from 'three'
+import { useCanvasFrame } from '@petepetrash/munari'
+
+function useDial(mesh: RefObject<Mesh | null>, target: number) {
+  useCanvasFrame((state, delta) => {
+    const dial = mesh.current
+    if (!dial) return
+    dial.rotation.y = MathUtils.damp(dial.rotation.y, target, 6, delta)
+    if (Math.abs(target - dial.rotation.y) > 1e-4) state.invalidate()
+  })
+}
 ```
 
 One unnamed canvas is the default. Use `canvasId` on `Surface`, `Surface.Root`, or
@@ -220,11 +225,12 @@ the target ref to the current page slot. A normal fixed-slot handoff needs none.
 
 ## Read intent, hold and motion separately
 
-On `/gpu`, observe `Surface.onStatusChange` to learn why a requested Surface stays native. Read `reason?.code`, and call `formatSurfaceStatusReason(code)` when you need display text.
-
-On the root Three.js entry, `useSurfaceStatus(handle?)` reports author `requestedInScene`, accepted
-`presentation` (`page`, `scene`, or null), `sceneReady`, `isTransitioning`,
-`engine` (`'html-in-canvas' | 'snapdom' | null`), and `supported`/`reason`. Callbacks use the same presentation vocabulary; motion
+`useSurfaceStatus(handle?)` (root) and `Surface.onStatusChange` (`/gpu`) report
+one status: author `requestedInScene`, accepted `presentation`
+(`page`, `scene`, or null), `sceneReady`, `isTransitioning`, `engine`
+(`'html-in-canvas' | 'snapdom' | null`), `supported`, `reason` (a refusal code
+or null) and `waitingFor` (a wait code).
+`formatSurfaceStatusReason(code)` gives display text. Callbacks use the same presentation vocabulary; motion
 completion and string driver targets use page or scene.
 
 `useSurfaceProgress().get()` and driver inputs are raw 0..1 motion. `.eased()`

@@ -80,9 +80,10 @@ are optional peers when using `@petepetrash/munari/gpu` (required when importing
 `.` or `./advanced` in TypeScript). For custom TypeGPU shaders (`npx munari add`
 / `munari compile`), install dev dependency `@petepetrash/munari-cli`.
 
-`SurfaceCanvas` draws only when something asks for a frame. On the root entry, a
-`useFrame` animation calls `state.invalidate()` while it moves and clamps
-`delta`. Use that store-bound `invalidate`, never R3F's global `invalidate()`.
+`SurfaceCanvas` draws only when something asks for a frame. On the root entry, an
+animation runs in `useCanvasFrame`, whose `delta` is the canvas's frame step, up
+to 0.1 s and at most 1/30 s after an idle canvas. It calls `state.invalidate()`
+while it moves. Use that store-bound `invalidate`, never R3F's global `invalidate()`.
 Motion that plays while nobody uses the page reads `time()` from a
 `createRestClock()` clock, and `useRestClock(clock)` inside the canvas keeps it
 drawing until that motion rests, 5 s after the last input. A scene that must

@@ -148,15 +148,32 @@ shader effects come from your scene code.
 
 The canvas draws only when something asks for a frame, so an idle page costs
 no GPU time. Captures, Surface motion, resizes and handoffs ask for their own.
-An animation in `useFrame` calls `invalidate()` while it moves, and clamps
-`delta`, because the first frame after a pause carries the whole pause:
+An animation runs in `useCanvasFrame`, Munari's `useFrame`, and calls
+`state.invalidate()` while it moves. Its `delta` is the canvas's frame step:
+the time since the previous drawn frame, up to 0.1 s, and at most 1/30 s on
+the first frame after the canvas was idle. R3F's own `useFrame` delta carries
+the whole pause.
 
 ```tsx
-useFrame((state, delta) => {
-  const step = Math.min(delta, 1 / 30)
-  mesh.current.rotation.y = MathUtils.damp(mesh.current.rotation.y, target, 6, step)
-  if (Math.abs(target - mesh.current.rotation.y) > 1e-4) state.invalidate()
-})
+import { useRef } from 'react'
+import { MathUtils, type Mesh } from 'three'
+import { useCanvasFrame } from '@petepetrash/munari'
+
+function Dial({ target }: { target: number }) {
+  const mesh = useRef<Mesh>(null)
+  useCanvasFrame((state, delta) => {
+    const dial = mesh.current
+    if (!dial) return
+    dial.rotation.y = MathUtils.damp(dial.rotation.y, target, 6, delta)
+    if (Math.abs(target - dial.rotation.y) > 1e-4) state.invalidate()
+  })
+  return (
+    <mesh ref={mesh}>
+      <boxGeometry />
+      <meshStandardMaterial />
+    </mesh>
+  )
+}
 ```
 
 Motion that plays while nobody uses the page, such as a drift, can rest. It
@@ -188,10 +205,16 @@ const lacquer: SurfaceFinish = {
   coat: { amount: 1, roughness: 0.02 },
 }
 
-<SurfaceCanvas id={canvasId} lighting={{ key: keyLight }} style={{ position: 'absolute', inset: 0 }} />
-<Surface canvasId={canvasId} inScene={inScene} finish={lacquer}>
-  <div style={{ background: 'var(--munari-body)', color: '#f5f2ee' }}>…</div>
-</Surface>
+function LacquerCard({ canvasId, inScene }: { canvasId: string; inScene: boolean }) {
+  return (
+    <>
+      <SurfaceCanvas id={canvasId} lighting={{ key: keyLight }} style={{ position: 'absolute', inset: 0 }} />
+      <Surface canvasId={canvasId} inScene={inScene} finish={lacquer}>
+        <div style={{ background: 'var(--munari-body)', color: '#f5f2ee' }}>…</div>
+      </Surface>
+    </>
+  )
+}
 ```
 
 `keyLight.set({ x, y })` moves the key in client CSS px without a React

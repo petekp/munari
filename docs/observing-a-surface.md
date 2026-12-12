@@ -6,21 +6,22 @@
 | `presentation` | Accepted `page` or `scene` hold; `null` if none exists |
 | `sceneReady` | Required sources and preparation draws are ready |
 | `isTransitioning` | The handoff is progressing or awaiting preparation |
-| `supported`, `reason` | Capability/content support and an unavailable reason |
+| `supported`, `reason` | Whether the Surface can reach the scene; `reason` is the refusal code when it cannot, such as `'capture-unavailable'`, and null otherwise |
+| `waitingFor` | While a supported Surface asked into the scene still shows its page: `'canvas-missing'`, `'offscreen'` or `'preparing'`; null otherwise |
 | `engine` | `'html-in-canvas'` or `'snapdom'`; `null` when no engine can run |
 | `useFreezeSurface()` | Content is frozen for the scene (any part without `live`, every part on snapDOM, and a `live` part until the scene's first frame); stop your own clocks |
 | `useSurfaceProgress().get()` | Raw 0..1 motion, identical to driver input |
 | `useSurfaceProgress().eased()` | The explicitly eased version of that motion |
 
-When no engine can run, `supported` is `false` and `reason` reports that capture
-is unavailable. See [Requirements](../README.md#requirements) for browser support and
+When no engine can run, `supported` is `false` and `reason` is
+`'capture-unavailable'`. See [Requirements](../README.md#requirements) for browser support and
 [Capture engines](capture-engines.md) to enable snapDOM. A skipped software GPU
-(`softwareRendering="page"` on `SurfaceCanvas`) reports
-`"Software GPU rendering skipped; keeping content on the page."`, and a live
-Surface held on the page (`liveFallback="page"` under snapDOM) reports
-`"This capture engine does not follow live updates; keeping live content on the page."`.
-Those support reasons take precedence over a content reason such as inline
-handlers, which appears only when the engine and renderer can run.
+(`softwareRendering="page"` on `SurfaceCanvas`) reports `'software-rendering'`,
+and a live Surface held on the page (`liveFallback="page"` under snapDOM)
+reports `'live-fallback'`. Those refusals take precedence over a content
+refusal such as `'inline-event-handler'`, which appears only when the engine and
+renderer can run. `formatSurfaceStatusReason(code)` turns any code into an
+English sentence for display.
 
 `useSurfaceStatus()` without a handle reads the nearest enclosing Surface, so it
 throws in the component that renders the `Surface`. That component creates the

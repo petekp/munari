@@ -1,5 +1,6 @@
 // Canonical documentation link, release-tag, and npm-script integrity check.
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -49,6 +50,8 @@ function canonicalDocs(): string[] {
     'llms.txt',
     '.agents/skills/munari/SKILL.md',
     'apps/lab/README.md',
+    'packages/cli/README.md',
+    'packages/cli/SKILL.md',
     'instruments/README.md',
     'instruments/probes.md',
     'registry/README.md',
@@ -67,6 +70,28 @@ function canonicalDocs(): string[] {
   ]
 }
 
+// GitHub's heading ids: lowercased, punctuation dropped, spaces to hyphens,
+// and a repeated heading numbered from -1.
+function anchorsOf(path: string): Set<string> {
+  const text = readFileSync(path, 'utf8')
+  const anchors = new Set<string>()
+  const seen = new Map<string, number>()
+  for (const match of stripFencedCode(text).matchAll(/^#{1,6} (.+)$/gm)) {
+    const base = (match[1] ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-')
+    const count = seen.get(base) ?? 0
+    seen.set(base, count + 1)
+    anchors.add(count === 0 ? base : `${base}-${count}`)
+  }
+  for (const match of text.matchAll(/<a (?:id|name)="([^"]+)"/g)) anchors.add(match[1] ?? '')
+  return anchors
+}
+
+function checkAnchor(rel: string, targetPath: string, rawTarget: string): string[] {
+  const fragment = rawTarget.split('#')[1]
+  if (!fragment || !targetPath.endsWith('.md') || !existsSync(targetPath)) return []
+  return anchorsOf(targetPath).has(decodeURIComponent(fragment)) ? [] : [`${rel}: no heading or anchor #${fragment} in ${rawTarget}`]
+}
+
 function checkBlobTarget(rel: string, rawTarget: string): string[] {
   const errors: string[] = []
   const rest = rawTarget.slice(BLOB_PREFIX.length).split('#')[0] ?? ''
@@ -80,12 +105,15 @@ function checkBlobTarget(rel: string, rawTarget: string): string[] {
   }
   if (repoPath && !existsSync(join(ROOT, repoPath))) {
     errors.push(`${rel}: missing blob target ${repoPath} in ${rawTarget}`)
+  } else if (repoPath && ref === 'main') {
+    errors.push(...checkAnchor(rel, join(ROOT, repoPath), rawTarget))
   }
   return errors
 }
 
 function checkDocLink(rel: string, full: string, rawTarget: string): string[] {
-  if (!rawTarget || rawTarget.startsWith('#') || rawTarget.startsWith('mailto:')) return []
+  if (rawTarget.startsWith('#')) return checkAnchor(rel, full, rawTarget)
+  if (!rawTarget || rawTarget.startsWith('mailto:')) return []
   if (rawTarget.startsWith(BLOB_PREFIX)) return checkBlobTarget(rel, rawTarget)
   if (/^https?:\/\//.test(rawTarget)) return []
   const pathOnly = rawTarget.split('#')[0] ?? ''
@@ -96,8 +124,9 @@ function checkDocLink(rel: string, full: string, rawTarget: string): string[] {
       ? []
       : [`${rel}: unstaged relative link ${rawTarget} (use a v${reactPkg.version} or main GitHub blob URL)`]
   }
-  return existsSync(resolve(dirname(full), pathOnly))
-    ? []
+  const target = resolve(dirname(full), pathOnly)
+  return existsSync(target)
+    ? checkAnchor(rel, target, rawTarget)
     : [`${rel}: missing local target ${rawTarget}`]
 }
 
@@ -234,5 +263,88 @@ describe('conformance suite table', () => {
         .sort()
       expect(listed, layer).toEqual(onDisk)
     }
+  })
+})
+
+// ── guide examples ─────────────────────────────────────────────────────────
+
+const GUIDES_WITH_EXAMPLES = [
+  'README.md',
+  'llms.txt',
+  '.agents/skills/munari/SKILL.md',
+  'packages/cli/README.md',
+  'packages/cli/SKILL.md',
+  'docs/observing-a-surface.md',
+]
+const EXAMPLES_DIR = join(ROOT, 'node_modules/.cache/munari-guide-examples')
+// An example may name the reader's own components, values and modules
+// (`CardContent`, `canvasId`, `./materials/foil.material.gen`); every name it
+// imports from a package must exist with the type the example uses.
+const READER_SUPPLIED = new Set(['TS2304', 'TS2552', 'TS2582'])
+
+interface GuideExample { readonly guide: string; readonly line: number; readonly lang: 'ts' | 'tsx'; readonly code: string }
+
+function guideExamples(): GuideExample[] {
+  const examples: GuideExample[] = []
+  for (const guide of GUIDES_WITH_EXAMPLES) {
+    const text = readFileSync(join(ROOT, guide), 'utf8')
+    for (const match of text.matchAll(/```(tsx?)\n([\s\S]*?)```/g)) {
+      const code = match[2] ?? ''
+      if (!/^import [^\n]*'@petepetrash\/munari/m.test(code) && !/^} from '@petepetrash\/munari/m.test(code)) continue
+      const line = text.slice(0, match.index).split('\n').length + 1
+      examples.push({ guide, line, lang: match[1] === 'ts' ? 'ts' : 'tsx', code })
+    }
+  }
+  return examples
+}
+
+describe('guide examples', () => {
+  it('compiles each example that imports Munari against the published types', () => {
+    const examples = guideExamples()
+    expect(examples.length).toBeGreaterThan(8)
+    rmSync(EXAMPLES_DIR, { recursive: true, force: true })
+    mkdirSync(EXAMPLES_DIR, { recursive: true })
+    const sources = new Map<string, GuideExample>()
+    examples.forEach((example, index) => {
+      const name = `example${index}.${example.lang}`
+      sources.set(name, example)
+      writeFileSync(join(EXAMPLES_DIR, name), `export {}\n${example.code}`)
+    })
+    writeFileSync(join(EXAMPLES_DIR, 'styles.d.ts'), "declare module '*.css'\n")
+    writeFileSync(join(EXAMPLES_DIR, 'tsconfig.json'), JSON.stringify({
+      extends: join(ROOT, 'tsconfig.json'),
+      compilerOptions: { noUnusedLocals: false, noUnusedParameters: false },
+      include: ['*.ts', '*.tsx', 'styles.d.ts'],
+    }))
+    const run = spawnSync(join(ROOT, 'node_modules/.bin/tsc'), ['-p', EXAMPLES_DIR, '--pretty', 'false'], { cwd: ROOT, encoding: 'utf8' })
+    const problems = run.stdout.split('\n').flatMap((line) => {
+      const error = line.match(/(example\d+\.tsx?)\((\d+),\d+\): error (TS\d+): (.*)$/)
+      if (!error) return line.includes('error') ? [line] : []
+      const [, name = '', row = '0', code = '', message = ''] = error
+      const unresolvedLocalModule = code === 'TS2307' && /'\.\.?\//.test(message)
+      if (READER_SUPPLIED.has(code) || unresolvedLocalModule) return []
+      const example = sources.get(name)
+      return [`${example?.guide}:${(example?.line ?? 0) + Number(row) - 2}: ${code} ${message}`]
+    })
+    expect(run.error).toBeUndefined()
+    expect(problems).toEqual([])
+  }, 120_000)
+
+  it('teaches no status shape, phase name or frame step the library removed', () => {
+    const removed: readonly [RegExp, string][] = [
+      [/reason\?\.code/, 'status.reason is a code string'],
+      [/Math\.min\(delta/, 'useCanvasFrame steps by the canvas frame step (decisions.md #114)'],
+      [/clamps? `?delta/, 'useCanvasFrame steps by the canvas frame step (decisions.md #114)'],
+      [/'entering'|'scene' \| 'none'/, 'CrossingPhase is page, lifting, gl, landing; a /gpu frame presentation is page or scene'],
+      [/getGpuViewport/, 'the helper is getCanvasViewport'],
+    ]
+    const found: string[] = []
+    for (const guide of GUIDES_WITH_EXAMPLES) {
+      const lines = readFileSync(join(ROOT, guide), 'utf8').split('\n')
+      lines.forEach((text, index) => {
+        for (const [pattern, why] of removed) if (pattern.test(text)) found.push(`${guide}:${index + 1}: ${why}`)
+      })
+    }
+    expect(found).toEqual([])
   })
 })
