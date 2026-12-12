@@ -25,6 +25,7 @@ export interface CoverInstance {
   readonly cover: string
   readonly coverLabel: string
   readonly coverColorFrame: number | null
+  readonly coverWaitMs: number
   readonly above: boolean | null
   readonly area: number
   readonly boxArea: number
@@ -117,4 +118,40 @@ export function caseTotals(episodes: readonly CoverEpisode[]) {
     'landed-before-lift': totalsFor('landed-before-lift'),
     'held-on-page': totalsFor('held-on-page'),
   }
+}
+
+// ── the landing bound ─────────────────────────────────────────────
+//
+// The landing law lands a Surface below once it has waited its bound for the Surface above
+// (decisions.md #111), so a cover that begins after that is the law releasing it. It lasts
+// until the Surface above finishes its lift. By then the lift has run 2 s, so its capture
+// wait (#65) is over, and what remains is the material build, padding and texture upload
+// that surfaceTick.ts waits on. No code bounds that time, and it slows with the runner as
+// its submissions do, so the limit is measured, and counted in submissions after a grace
+// period. Such covers ran 1 submission in all on CI (run 48849384307, 511 ms apart), and at
+// most 2 more than 500 ms after their first on m2 under load (2026-12-11); 4 is twice that.
+// The limit grows with the time between submissions: a glass stalled 8 s fails it in 4 of
+// 4 switches 17 ms apart, and in 2 of 4 under that load. A page hold has no bound of its
+// own, so a held-on-page cover after the bound is limited only by the land deadline in
+// switchVerdict.mjs.
+export const BOUND_COVER_GRACE_MS = 500
+export const BOUND_COVER_SUBMISSIONS = 4
+
+export function coverWaitedOut(instance: CoverInstance, boundMs: number): boolean {
+  return instance.coverWaitMs >= boundMs
+}
+
+export function submissionsPast(episode: CoverEpisode, frameTimes: readonly number[], graceMs: number): number {
+  const start = frameTimes[episode.firstFrame]
+  let past = 0
+  for (let frame = episode.firstFrame; frame < episode.firstFrame + episode.frames; frame++) {
+    const t = frameTimes[frame]
+    if (start === undefined || t === undefined || t - start > graceMs) past++
+  }
+  return past
+}
+
+export function overlongBoundCovers(episodes: readonly CoverEpisode[], frameTimes: readonly number[]): CoverEpisode[] {
+  return episodes.filter((episode) =>
+    episode.caseId !== 'held-on-page' && submissionsPast(episode, frameTimes, BOUND_COVER_GRACE_MS) > BOUND_COVER_SUBMISSIONS)
 }

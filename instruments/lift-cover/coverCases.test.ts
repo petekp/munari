@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { caseTotals, coverCase, coverEpisodes, type CoverInstance } from './coverCases.ts'
+import { BOUND_COVER_GRACE_MS, BOUND_COVER_SUBMISSIONS, caseTotals, coverCase, coverEpisodes, coverWaitedOut, overlongBoundCovers, type CoverInstance } from './coverCases.ts'
 
 const instance = (overrides: Partial<CoverInstance>): CoverInstance => ({
   frame: 10,
@@ -11,6 +11,7 @@ const instance = (overrides: Partial<CoverInstance>): CoverInstance => ({
   cover: 'signal',
   coverLabel: 'Signal',
   coverColorFrame: 8,
+  coverWaitMs: 0,
   above: true,
   area: 50,
   boxArea: 100,
@@ -51,5 +52,27 @@ describe('coverEpisodes', () => {
     expect(episodes.map((episode) => [episode.firstFrame, episode.frames, episode.shownMs])).toEqual([[10, 2, 16], [13, 1, 275]])
     expect(caseTotals(episodes)['landed-first']).toEqual({ episodes: 2, frames: 3, maxFrames: 2 })
     expect(caseTotals(episodes)['held-on-page']).toEqual({ episodes: 0, frames: 0, maxFrames: 0 })
+  })
+})
+
+describe('covers at the landing bound', () => {
+  const run = (count: number, overrides: Partial<CoverInstance> = {}) =>
+    Array.from({ length: count }, (_, i) => instance({ frame: 10 + i, t: i * 100, ...overrides }))
+  const times = Array.from({ length: 40 }, (_, frame) => (frame - 10) * 100)
+  const longestAllowed = BOUND_COVER_GRACE_MS / 100 + 1 + BOUND_COVER_SUBMISSIONS
+
+  it('counts a cover from the moment the covering Surface has waited the whole bound', () => {
+    expect(coverWaitedOut(instance({ coverWaitMs: 1999.9 }), 2000)).toBe(false)
+    expect(coverWaitedOut(instance({ coverWaitMs: 2000 }), 2000)).toBe(true)
+  })
+
+  it('allows a grace period and then a fixed count of submissions', () => {
+    expect(overlongBoundCovers(coverEpisodes(run(longestAllowed), times), times)).toEqual([])
+    expect(overlongBoundCovers(coverEpisodes(run(longestAllowed + 1), times), times)).toEqual([expect.objectContaining({ frames: longestAllowed + 1 })])
+    expect(overlongBoundCovers(coverEpisodes(run(longestAllowed + 1, { liftFrame: 20, coverColorFrame: 2 }), times), times)).toHaveLength(1)
+  })
+
+  it('leaves a page hold after the bound to the land deadline', () => {
+    expect(overlongBoundCovers(coverEpisodes(run(30, { phase: 'page', liftFrame: null }), times), times)).toEqual([])
   })
 })

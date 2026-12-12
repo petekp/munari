@@ -10,17 +10,10 @@
 // which page boxes overlap and the episodes of each case. It asserts only that the
 // recorder saw submissions and the page did not throw; the counts are the result.
 //
-// MODE=fixture switches gpu-studio to its materials tab with the page-first entry,
-// where Glass Refract sits over Backdrop Signal, and back. It passes only if every
-// switch shows the served fault's case on that pair and no other case. Each load
-// switches twice, cold then warm, unless the fault declares fewer switches. Without
-// FAULT, or with a fault that names no case, no case may show: the page-first entry
-// lets each card land on its own, which showed landed-first in 5 of 8 cold switches
-// before the landing law (decisions.md #111). A fault or stress that declares
-// waitOverMs needs Backdrop Signal's longest landing wait in each switch to reach it,
-// in ms; one that declares waitUnderMs needs the law to have stopped withholding it
-// before that far into the wait. One that declares minFrameMs needs its submissions
-// at least that far apart at the median, and one that declares engines runs only on those. Every run checks that the card quad projects onto Backdrop Signal's
+// MODE=fixture switches gpu-studio to its materials tab with the page-first entry, and
+// back; switchVerdict.mjs says what each switch must show. Each load switches twice, cold
+// then warm, unless the fault declares fewer switches, and a fault that declares engines
+// runs only on those. Every run checks that the card quad projects onto Backdrop Signal's
 // page box within GEOMETRY_PX, and fails a page load whose page throws.
 //
 // Environment:
@@ -41,8 +34,10 @@ import { requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { COVER_CASES, caseTotals, coverEpisodes } from './coverCases.ts'
+import { faults } from './faults.mjs'
 import { installLiftCoverRecorder } from './pageRecorder.mjs'
-import { faults, sourcePatches } from './sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
+import { LAND_DEADLINE_MS, PAIR, judgeSwitch, mustLand } from './switchVerdict.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const MODE = process.env.MODE ?? 'survey'
@@ -60,18 +55,12 @@ const SURVEY = [
   'gpu-studio&tab=materials&entry=together', 'gpu-studio&tab=materials&entry=page', 'gpu-studio&tab=materials&entry=previous',
 ]
 const SCENES = process.env.SCENES ? process.env.SCENES.split(',') : SURVEY
-const PAIR = { hidden: 'Glass Refract', cover: 'Backdrop Signal' }
 // A settled match-dom card draws exactly on its page box; a projection that is off by
 // more than a device pixel at DPR 1 would misplace every overlap this probe reports.
 const GEOMETRY_PX = 1.5
 // The late fault enters the glass 1.5 s after mount; the switch waits past that.
 const SWITCH_MS = 3500
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const medianInterval = (times) => {
-  const at = times.filter((t) => t !== undefined)
-  const gaps = at.slice(1).map((t, i) => t - at[i]).sort((a, b) => a - b)
-  return gaps[Math.floor(gaps.length / 2)] ?? 0
-}
 
 const server = await createServer({
   root: path.join(ROOT, 'apps/lab'),
@@ -189,36 +178,22 @@ try {
         await sleep(2500)
         await drain(page)
         const geometry = []
+        const caseId = fault ? faults[fault].caseId : null
         for (let visit = 0; visit < (spec?.switches ?? 2); visit++) {
           await page.evaluate(() => globalThis.__liftCoverVisit())
           await page.click('[data-testid="tab-materials"]')
           await sleep(spec?.switchMs ?? SWITCH_MS)
+          const landed = await page.waitForFunction(
+            (labels) => labels.every((label) => [...window.__liftCover.landed].some((drawn) => drawn.startsWith(label))),
+            { polling: 100, timeout: LAND_DEADLINE_MS }, mustLand(caseId),
+          ).then(() => true, (error) => { if (error.name === 'TimeoutError') return false; throw error })
           const result = await drain(page)
           geometry.push(...result.geometry)
-          const pairEpisodes = coverEpisodes(result.instances, result.times, result.endT)
-            .filter((e) => e.hiddenLabel.startsWith(PAIR.hidden) && e.coverLabel.startsWith(PAIR.cover))
-          const totals = caseTotals(pairEpisodes)
           const label = `${fault ?? 'control'} ${engine} dpr${dpr} load ${load} switch ${visit}`
-          loads.push({ label, frames: result.frames, episodes: pairEpisodes, waits: result.waits, errors })
-          const pairWaits = result.waits.filter((w) => w.label.startsWith(PAIR.cover))
-          const longestWait = Math.max(0, ...pairWaits.map((w) => w.ms))
-          const longestHeld = Math.max(0, ...pairWaits.map((w) => w.heldMs))
-          const frameMs = medianInterval(result.times)
-          console.log(`${label}: ${result.frames} submissions, median ${frameMs.toFixed(0)} ms apart; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ') +
-            `; ${PAIR.cover} waited at most ${longestWait.toFixed(0)} ms, withheld ${longestHeld.toFixed(0)} ms into it` + (errors.length ? `; ${errors.length} page errors` : ''))
-          if (spec?.minFrameMs !== undefined && frameMs < spec.minFrameMs) failures.push(`${label}: submissions ran ${frameMs.toFixed(0)} ms apart, under the ${spec.minFrameMs} ms the stress needs`)
-          if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
-          const pairUnranked = result.unranked.filter((pair) => pair.startsWith(PAIR.hidden) && pair.includes(`under ${PAIR.cover}`))
-          if (pairUnranked.length) failures.push(`${label}: ${pairUnranked.length} covers of the pair could not be ranked`)
-          if (spec?.waitUnderMs !== undefined && longestHeld >= spec.waitUnderMs) failures.push(`${label}: the landing law still withheld ${PAIR.cover} ${longestHeld.toFixed(0)} ms into its wait, over ${spec.waitUnderMs} ms`)
-          if (spec?.waitOverMs !== undefined && longestWait < spec.waitOverMs) failures.push(`${label}: the landing law withheld ${PAIR.cover} ${longestWait.toFixed(0)} ms, under ${spec.waitOverMs} ms`)
-          if (spec?.heldOverMs !== undefined && longestHeld < spec.heldOverMs) failures.push(`${label}: the landing law withheld ${PAIR.cover} only ${longestHeld.toFixed(0)} ms into its wait, under ${spec.heldOverMs} ms`)
-          const caseId = fault ? faults[fault].caseId : null
-          if (caseId && totals[caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${caseId}`)
-          const expected = caseId ? [caseId, ...(faults[fault].alsoShows ?? [])] : []
-          for (const other of COVER_CASES.filter((c) => !expected.includes(c))) {
-            if (totals[other].frames > 0) failures.push(`${label}: showed ${other}`)
-          }
+          const verdict = judgeSwitch({ label, fault, spec, landed, result })
+          loads.push({ label, frames: result.frames, episodes: verdict.episodes, waits: result.waits, errors })
+          console.log(verdict.line + (errors.length ? `; ${errors.length} page errors` : ''))
+          failures.push(...verdict.failures)
           await page.click('[data-testid="tab-flight"]')
           await sleep(1500)
           await drain(page)

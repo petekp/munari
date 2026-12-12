@@ -26,19 +26,28 @@
 // box over the submissions it drew color in, so the run can check the projection.
 //
 // A landing wait is timed in performance.now() ms, whatever clock the law reads, from
-// the submission that first withholds the Surface to the first submission after its
-// wait clock clears, by whichever path clears it. A clock that clears and starts again
-// within one submission is the same wait. `heldMs` is how long into the wait the law
-// last withheld the Surface, so a long frame after the law released it does not
-// lengthen it. A wait still open when the run drains the recorder is recorded as open,
-// at its length so far.
+// the law's run on the submission that first withholds the Surface to the first
+// submission after its wait clock clears, by whichever path clears it. A clock that
+// surfaceTick clears and the law then starts again closes one wait and opens the next. Each law run's time
+// is the performance.now() reading the renderer passes the law (`__liftCoverLawNow`), so
+// `heldMs` (the last run that withheld the Surface) and the release (the run on the
+// submission its clock cleared) sit on the clock the bound is checked on. A long frame
+// after the release lengthens neither. A wait still open when the run drains the
+// recorder is recorded as open, at its length so far. Each cover records how long the
+// covering Surface's last wait ran before the law released it (`coverWaitMs`, 0 when it
+// never waited), so switchVerdict.mjs can tell a cover at the 2 s bound from an early one. A clock
+// that clears on a submission with no law run was not released by the law, so its covers
+// count as early (0).
+// `landed` holds the label of each Surface that drew color since the last visit.
 //
 // `hold` keeps the glass off the canvas for `ms` after the Surface named `below` first
 // could draw color, the submission its landing wait starts on. `withhold` keeps the glass
-// write-free for that time, and `offscreen` puts its scene pose off the canvas instead.
+// write-free for that time, `offscreen` puts its scene pose off the canvas instead, and
+// `finish` holds back the load of the finish module the glass draws.
 // Timing the hold from the wait's start keeps it inside the card's 2 s bound however
 // long a frame runs: on any submission where the card has waited 2 s, it has waited
-// `ms` too, so the glass is free to land on that submission.
+// `ms` too, so the glass is free to land on that submission. Under `finish` the glass
+// still builds its material once the module loads.
 //
 // `waitStall` busy-waits in each submission that starts a wait of the Surface it names,
 // and the glass keeps its page copy through the submission after that one. Submissions
@@ -50,17 +59,21 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
   let submissions = 0
   let stalledAt = null
   let belowReadyAt = null
+  const releasedWaits = new Map()
+  const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set(), landed: new Set() }
   globalThis.__liftCoverVisit = () => {
     stalledAt = null
     belowReadyAt = null
+    releasedWaits.clear()
+    recorder.landed.clear()
   }
-  const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
+  const lawNow = () => globalThis.__liftCoverLawNow ?? performance.now()
   window.__liftCover = recorder
   globalThis.__liftCoverLawMs = []
   globalThis.__liftCoverWaits = []
   globalThis.__liftCoverWaitStarted = (wait, id) => {
-    if (openWaits.has(wait)) recordWait(wait, false, performance.now())
-    openWaits.set(wait, { start: performance.now(), heldAt: null, id })
+    if (openWaits.has(wait)) recordWait(wait, false, performance.now(), lawNow())
+    openWaits.set(wait, { start: lawNow(), heldAt: null, id })
     if (!waitStall || !recorder.boxes.get(id)?.label.startsWith(waitStall.label)) return
     stalledAt = submissions
     const until = performance.now() + waitStall.ms
@@ -68,11 +81,12 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
   }
   globalThis.__liftCoverHeld = (wait) => {
     const open = openWaits.get(wait)
-    if (open) open.heldAt = performance.now()
+    if (open) open.heldAt = lawNow()
   }
-  const recordWait = (wait, open, now) => {
+  const recordWait = (wait, open, now, releasedAt = now) => {
     const { start, heldAt, id } = openWaits.get(wait)
     openWaits.delete(wait)
+    if (!open) releasedWaits.set(id, releasedAt === null ? 0 : releasedAt - start)
     globalThis.__liftCoverWaits.push({ ms: now - start, heldMs: (heldAt ?? start) - start, label: recorder.boxes.get(id)?.label ?? String(id), open })
   }
   globalThis.__liftCoverFlushWaits = () => {
@@ -94,6 +108,12 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
       return false
     }
     if (hold.offscreen) globalThis.__liftCoverOffscreen = (phase) => phase === 'gl' && held()
+    if (hold.finish) {
+      globalThis.__liftCoverFinishGate = () => new Promise((resolve) => {
+        const check = () => (held() ? setTimeout(check, 10) : resolve())
+        check()
+      })
+    }
   }
 
   if (stall) {
@@ -199,6 +219,7 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
     for (const surface of surfaces.values()) {
       if (surface.phase === 'page') surface.track.colorFrame = null
       if (!surface.drewColor) continue
+      recorder.landed.add(surface.label)
       surface.track.colorFrame ??= frame
       const card = surface.draws.find((draw) => draw.card && draw.color)
       if (!card || !surface.box || !card.item.mvp || !card.item.size) continue
@@ -226,7 +247,7 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
       recorder.instances.push({
         frame, t: now,
         hidden: held.id, hiddenLabel: held.label, phase: held.phase, liftFrame: held.track.liftFrame,
-        cover: cover.id, coverLabel: cover.label, coverColorFrame: cover.track.colorFrame,
+        cover: cover.id, coverLabel: cover.label, coverColorFrame: cover.track.colorFrame, coverWaitMs: releasedWaits.get(cover.id) ?? 0,
         above: heldCard ? sceneOrder(heldCard, draw) > 0 : restingAbove(held, cover, draw),
         area, boxArea,
       })
@@ -236,7 +257,9 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
   globalThis.__liftCoverFrame = (host, registered, items, encoded) => {
     submissions++
     const submitted = performance.now()
-    for (const wait of [...openWaits.keys()]) if (wait.since === null) recordWait(wait, false, submitted)
+    const released = globalThis.__liftCoverLawNow ?? null
+    globalThis.__liftCoverLawNow = null
+    for (const wait of [...openWaits.keys()]) if (wait.since === null) recordWait(wait, false, submitted, released)
     slowFrame()
     const canvasRect = host.canvas?.getBoundingClientRect()
     if (!canvasRect || canvasRect.width === 0) return
