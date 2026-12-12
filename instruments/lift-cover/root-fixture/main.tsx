@@ -106,7 +106,7 @@ function App() {
   const frontMesh = <Surface.Mesh surface={front} placement="match-dom" renderOrder={1} material={physicalFront ? <PhysicalFront /> : undefined} />
   return (
     <main>
-      <SurfaceCanvas id={canvasId} style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
+      <SurfaceCanvas id={canvasId} softwareRendering="allow" style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
         <Surface.Scene surface={back}>
           <Surface.Mesh surface={back} placement="match-dom" renderOrder={0} />
         </Surface.Scene>
