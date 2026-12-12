@@ -34,14 +34,16 @@ const fraction = (value: number) => value - Math.floor(value)
 /**
  * Whether Chrome paints the element at its position rounded to a whole device
  * pixel, rather than carrying the fraction into its content: paint or
- * layout-and-style containment, or `will-change` of `transform`, `scale` or
- * `rotate`. `will-change: translate` and `opacity` keep the fraction
+ * layout-and-style containment, `content-visibility: auto`, or `will-change`
+ * of `transform`, `scale` or `rotate`. `will-change: translate` and `opacity` keep the fraction
  * (probe:layer-phase, platform.md #51).
  */
 function dropsSubpixelOffset(css: CSSStyleDeclaration): boolean {
+  // Neither applies to a box that is not atomic, and such a box has no rect of its own.
+  if (css.display === 'contents' || css.display === 'inline') return false
   const contain = css.contain.split(' ')
   const paintContained = contain.some(value => value === 'paint' || value === 'strict' || value === 'content') ||
-    (contain.includes('layout') && contain.includes('style')) || css.contentVisibility === 'auto' || css.contentVisibility === 'hidden'
+    (contain.includes('layout') && contain.includes('style')) || css.contentVisibility === 'auto'
   return paintContained || css.willChange.split(',').some(value => ['transform', 'scale', 'rotate'].includes(value.trim()))
 }
 
@@ -62,8 +64,9 @@ function paintShiftOf(element: Element, dpr: number): readonly [number, number] 
     const moved = translationOf(node)
     if (!moved) continue
     const rect = node.getBoundingClientRect()
-    const left = (rect.left - moved[0]) * dpr + x
-    const top = (rect.top - moved[1]) * dpr + y
+    // Layout places boxes on 1/64 device px; snapping to it keeps a translation's float error from turning a half into 0.4999.
+    const left = Math.round(((rect.left - moved[0]) * dpr + x) * 64) / 64
+    const top = Math.round(((rect.top - moved[1]) * dpr + y) * 64) / 64
     x += Math.floor(left + 0.5) - left
     y += Math.floor(top + 0.5) - top
   }
