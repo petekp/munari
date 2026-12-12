@@ -19,8 +19,8 @@ export async function checkCandidateCopy(browser, baseUrl) {
       const s = window.__munari?.gpuStats?.('candidate-copy')
       return Boolean(held && s && s.renderCount > 0)
     })
-    // The scene draws a copy of the page's block: the page holds the only one.
-    const codeBlocks = await page.$$eval('.cand-code', (blocks) => blocks.length)
+    // The library's copy of the block carries data-api-snapshot; the scene writes the block itself once.
+    const codeBlocks = await page.$$eval('.cand-code:not([data-api-snapshot])', (blocks) => blocks.length)
     assert.equal(codeBlocks, 1, `CandidateCopy must write its code block once, found ${codeBlocks}`)
     await waitForGpuCanvas(
       page,
