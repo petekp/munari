@@ -43,7 +43,8 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
 - `<SurfaceReveal maxWaitMs={ms} contentKey={key} keepPrevious>` shows a
   section's HTML on the frame its Surfaces first draw. With `keepPrevious`, the
   content it replaces stays on screen until then
-  ([decision #108](decisions/reveal.md#108)).
+  ([decision #108](decisions/reveal.md#108)). `className` and `style` place
+  the section; `contentClassName` and `contentStyle` lay out its children.
 - `<Surface pointerRoute="auto">`, the default, lets the browser hit-test the
   real element while the Surface's pose is planar, faces the camera, is on
   screen and is not covered, tilted poses included, and relays input otherwise. `'relay'` always relays
