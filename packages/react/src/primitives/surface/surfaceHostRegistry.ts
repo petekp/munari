@@ -24,6 +24,7 @@
 
 import type { Camera, Object3D, RenderTarget } from 'three'
 import { createCanvasHostRegistry, type CanvasHostMount } from './canvasHostRegistry'
+import type { MeshLanding } from './surfaceMeshLanding'
 import type { SurfaceRefusalCode } from './surfaceStatus'
 import type {
   RasterListener,
@@ -58,6 +59,8 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
   let rasterSnapshot: readonly RasterListener[] = []
   const objectSet = new Set<Object3D>()
   let objectSnapshot: readonly Object3D[] = NO_OBJECTS
+  const landingSet = new Set<MeshLanding>()
+  let landingSnapshot: readonly MeshLanding[] = []
   let sourceSnapshot: readonly SurfaceSourceEntry[] = NO_SOURCES
   let presenterSnapshot: readonly SurfacePresenterEntry[] = NO_PRESENTERS
   // Snapshotted rather than iterated live: a tick may unregister itself (a
@@ -78,7 +81,7 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
   const idle = () =>
     claims === 0 && deferred.length === 0 &&
     sourceMap.size + presenterMap.size + sourceListeners.size + presenterListeners.size +
-    runtimeListeners.size + tickSet.size + beforeDraw.size + rasterListeners.size + objectSet.size === 0
+    runtimeListeners.size + tickSet.size + beforeDraw.size + rasterListeners.size + objectSet.size + landingSet.size === 0
 
   const host: SurfaceHost = {
     id,
@@ -205,6 +208,17 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
       }
     },
     objects: () => objectSnapshot,
+    registerLanding(landing) {
+      reclaim()
+      landingSet.add(landing)
+      landingSnapshot = Array.from(landingSet)
+      return () => {
+        if (!landingSet.delete(landing)) return
+        landingSnapshot = Array.from(landingSet)
+        retireIfIdle()
+      }
+    },
+    landings: () => landingSnapshot,
     claimWork() {
       reclaim()
       claims += 1

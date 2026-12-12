@@ -104,8 +104,8 @@ export function rendererFallback(status: GpuRendererStatus): GpuRendererFallback
  */
 export interface PageHold {
   readonly pageEl: () => HTMLElement | null
-  /** Its reveal section still decides when it shows, so the law leaves it to the section. */
-  readonly sectionDecides: () => boolean
+  /** Its reveal section while that section still decides when it shows. */
+  readonly section: () => RevealSection | undefined
 }
 
 export interface HostInternal {

@@ -206,7 +206,7 @@ export {
   type CrossingEvidence,
   type CrossingState,
 } from './transfer/crossing'
-export { landingWithheld, type LandingCandidate, type LandingRect } from './transfer/landing'
+export { LANDING_WAIT_MS, landingWithheld, type LandingCandidate, type LandingRect } from './transfer/landing'
 export { captureWaitOver, CURRENT_CAPTURE_WAIT_MS } from './transfer/captureWait'
 export { frameStepMs, FRAME_STEP_CEILING_MS, IDLE_RESUME_STEP_MS } from './transfer/frameStep'
 export { createMotionCarrier, type MotionCarrier } from './transfer/motionCarrier'

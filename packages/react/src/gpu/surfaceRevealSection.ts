@@ -147,7 +147,7 @@ export function createRevealSection(open: () => void, host: GpuHost | null, repl
         items.sections.add(section)
         return section
       },
-      decides: () => pending || retired,
+      deciding: () => (pending || retired ? section : undefined),
     }
   }
 

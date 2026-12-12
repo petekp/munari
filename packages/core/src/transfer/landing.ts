@@ -51,6 +51,19 @@ export interface LandingCandidate {
   readonly group?: number
 }
 
+// A withheld Surface still shows its page copy, so waiting delays only scene looks,
+// while landing at the bound hides the page copy of an overlapping Surface that has
+// not landed. So the bound should outlast slow lifts. At 500 ms, Backdrop Signal
+// stopped waiting and hid Glass Refract for 3 to 4 submissions: on CI in 8 of 8
+// switches with the glass held 20 frames, and on m2 at 16x CPU throttling in 2 of 8
+// cold switches with no fault. With the glass held 750 ms, the longest wait was
+// 1,352 ms on CI and 1,272 ms on m2 at 10x throttling (probe:lift-cover, 2026-12-10).
+// The wait is timed on the submission clock, `performance.now()`, because it bounds how
+// long the page copy stands in for the scene look, and a capture or pipeline build runs
+// on that clock too. A clock summed from frame steps, capped at 100 ms, read 2 s after
+// 4.1 to 4.6 s with frames 241 ms apart (m2, 2026-12-11, decisions.md #114). See decisions.md #111.
+export const LANDING_WAIT_MS = 2000
+
 function overlaps(a: LandingRect | null, b: LandingRect | null): boolean {
   if (!a || !b) return false
   return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)

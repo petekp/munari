@@ -4,14 +4,14 @@ import { Fragment, createElement, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { FRAME_STEP_CEILING_MS, setCaptureEngine, type CrossingPhase } from '@munari/core'
+import { FRAME_STEP_CEILING_MS, LANDING_WAIT_MS, setCaptureEngine, type CrossingPhase } from '@munari/core'
 import { syncScrollViewport } from './gpuEngine'
 import { getOrCreateGpuHost, hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
 import { asGpu } from './gpuTestDoubles'
 import type { GpuDrawItem, GpuMaterial, GpuMaterialFactory } from './webgpu'
 import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
-import { LANDING_WAIT_MS, recordPageHolds } from './surfaceLanding'
+import { recordPageHolds } from './surfaceLanding'
 import { admitDraws, type DrawBindings } from './webgpuDraws'
 
 const roots: Root[] = []
@@ -90,7 +90,7 @@ function submit(
 ) {
   const frame: SurfaceFrame = { dtMs, elapsedMs, nowMs: elapsedMs, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
   for (const [surface, rect] of surfaces) surface.tick(frame, rect)
-  recordPageHolds(frame.items, pageHolds, host.viewport)
+  recordPageHolds(frame.items, pageHolds.map((rect) => ({ rect, section: undefined })), host.viewport)
   const bindings = asGpu<DrawBindings>({})
   const { withheld } = admitDraws(frame.items, false, (item) => (binds(item) ? bindings : null), elapsedMs)
   const encoded = frame.items.filter((item) => !withheld.has(item) && binds(item))

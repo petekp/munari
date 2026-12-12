@@ -108,6 +108,8 @@ import {
 import type { SurfaceHandle, SurfaceStore } from './surfaceHandle'
 import { useSurfaceHostContext } from './surfaceHostContext'
 import { createSurfaceFrameChannel, readSurfaceFrameState, SurfaceFrameContext, surfaceBelongsToScene } from './surfaceFrame'
+import { useMeshLanding } from './surfaceMeshLanding'
+import { reportHostless } from './surfaceHostless'
 
 export type SurfaceRadius =
   | 'auto'
@@ -201,20 +203,6 @@ let presenterSeq = 0
 
 function pointerOf(place: PointerPlace | null) {
   return place ? { x: place.x, y: place.y, buttons: place.sample.buttons } : null
-}
-
-// Outside a SurfaceCanvas, WebGPURenderer's output pass reports its internal
-// target during every draw, so a canvas draw looks like an off-screen draw and
-// needs the frame tail only SurfaceCanvas provides (decisions.md #69, #72).
-// Without one, no presenter can release the page.
-let reportedHostless = false
-function reportHostless(): void {
-  if (reportedHostless || !isDevelopmentRuntime()) return
-  reportedHostless = true
-  console.error(
-    'munari: <Surface.Mesh> drew outside a <SurfaceCanvas>, so it cannot prove a frame reached the screen ' +
-      'and its page is never released. Render it inside <SurfaceCanvas>.',
-  )
 }
 
 export function useSurfaceLodPhase() {
@@ -361,6 +349,8 @@ export function SurfacePresenter({
   )
   const { runtime, texture, width, height, sourceEl, chrome } =
     readRuntimeFacts(part)
+  const paintReady = () => !!runtime&&paintFillsStore(runtime.currentPaint(),runtime.source.rasterScale(),runtime.source.canvas)
+  const paintReadyRef = useLatest(paintReady)
   const presenterPart = useMemo<SurfacePartValue | null>(
     () =>
       part
@@ -455,6 +445,7 @@ export function SurfacePresenter({
     if (!presenterHost || !mountedMesh) return
     return presenterHost.registerObject(mountedMesh)
   }, [presenterHost, mountedMesh])
+  const landing = useMeshLanding(store, meshRef, part, paintReadyRef, presentation === 'manual' ? null : presenterHost)
   useLayoutEffect(() => {
     if (!mountedMesh) return
     return markSurfaceMesh(mountedMesh, get)
@@ -863,9 +854,9 @@ export function SurfacePresenter({
       // frame and the page lets go in the post-draw callback below, so the
       // two happen inside one draw — and a value captured at render would
       // be one commit stale exactly where the protocol is decided.
-      const rasterReady=!!runtime&&paintFillsStore(runtime.currentPaint(),runtime.source.rasterScale(),runtime.source.canvas)
+      const rasterReady=paintReadyRef.current()
       rasterReadyRef.current=rasterReady
-      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady)
+      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.withheld
       // Borrow color, depth, and stencil together so a warm-up never writes
       // invisible depth holes; handleAfterRender restores authored flags.
       applyPassWrites(authoredRef.current, renderedMaterial, writing)
@@ -874,7 +865,7 @@ export function SurfacePresenter({
       passRef.current?.finish(renderer)
       passRef.current = beginSurfacePass(renderer, scene, this, renderedGeometry, renderedMaterial)
     },
-    [store,runtime],
+    [store,paintReadyRef,landing],
   )
 
   // What a completed pass PROVED, in the two stages decisions.md #25 splits

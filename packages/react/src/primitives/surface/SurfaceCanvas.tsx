@@ -35,7 +35,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree, type CanvasProps } from '@react-three/fiber'
-import { NoToneMapping, PCFShadowMap } from 'three'
+import { NoToneMapping, PCFShadowMap, type Camera, type Object3D } from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import {
   createSurfaceHost,
@@ -43,13 +43,10 @@ import {
   type SurfaceHost,
 } from './surfaceHostRegistry'
 import { useSurfaceDevicePixelRatio } from './surfaceDevicePixelRatio'
-import { watchSurfacePlacement } from './surfacePlacement'
 import {
   surfaceCanvasPixelRatio,
-  surfaceCanvasDisplayScale,
-  counterSurfaceCanvasScale,
-  snapSurfaceCanvasBox,
   surfaceQualityRenderScale,
+  useSurfaceCanvasDensity,
 } from './surfacePixelDensity'
 import { useCanvasFrame } from '../canvasFrame'
 import { useLatest } from '../useLatest'
@@ -67,6 +64,7 @@ import { SOFTWARE_RENDERING_SKIPPED_REASON, type SurfaceSoftwareRendering } from
 import { FinishRigProvider } from './finishLoader'
 import { useCanvasLoading, type CanvasDrawReport } from './surfaceCanvasLoading'
 import { renderWithObservedClear } from './surfaceObservedClear'
+import { withholdMeshLandings } from './surfaceMeshLanding'
 import type { SurfaceCanvasProps } from './surfaceCanvasProps'
 export type { SurfaceCanvasProps, SurfaceCanvasStyle } from './surfaceCanvasProps'
 
@@ -109,19 +107,8 @@ function SurfaceHostBridge({
   const get = useThree((s) => s.get)
   // The caller's idle mode, captured so a promotion can be undone exactly.
   const idleModeRef = useLatest(frameloop)
-  useEffect(() => {
-    const counter=counterSurfaceCanvasScale(gl.domElement)
-    const update = () => { if(displaySized)counter.update(); onDisplayScale(displaySized?1:surfaceCanvasDisplayScale(gl.domElement)) }
-    update()
-    const stop=watchSurfacePlacement([() => gl.domElement.parentElement], update)
-    return()=>{stop();counter.dispose()}
-  }, [gl, onDisplayScale, displaySized])
-
   const canvasPixelRatio = useThree((s) => s.viewport.dpr)
-  useEffect(() => {
-    const box = gl.domElement.parentElement
-    return box ? snapSurfaceCanvasBox(box, canvasPixelRatio) : undefined
-  }, [gl, canvasPixelRatio])
+  useSurfaceCanvasDensity(gl.domElement, canvasPixelRatio, displaySized, onDisplayScale)
 
 
   useEffect(() => {
@@ -204,6 +191,12 @@ function SurfaceHostBridge({
     let notifying = false
     let warnedToneMapping = false
     let lastGlslScan = -Infinity
+    const land = (scene: Object3D, camera: Camera) => withholdMeshLandings(host.landings(), scene, camera, gl.domElement, performance.now())
+    const holdAndLand = (scene: Object3D, camera: Camera) => {
+      const restore = compiler.hold(scene, camera)
+      land(scene, camera)
+      return restore
+    }
     gl.render = (scene, camera) => {
       if (piping) {
         // Queued builds start before the hold rolls the scene back, so
@@ -214,7 +207,7 @@ function SurfaceHostBridge({
         // draws into a target; held, it replaced the record of the scene the
         // canvas draw is held against, and three's render list emptied under
         // the outer draw (workspace, 2026-11-26).
-        const restore = nestedRenders === 0 ? compiler.hold(scene, camera) : () => {}
+        const restore = nestedRenders === 0 ? holdAndLand(scene, camera) : () => {}
         nestedRenders++
         try {
           return renderWithObservedClear(host, gl, original, scene, camera)
@@ -253,6 +246,7 @@ function SurfaceHostBridge({
           drawReport.drew(compiler.holding())
         } else {
           compiler.start(scene, camera)
+          land(scene, camera)
           renderWithObservedClear(host, gl, original, scene, camera)
         }
       } finally {

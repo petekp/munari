@@ -9,24 +9,11 @@
 // Ownership: `./surfaceTick` records one `LandingDraw` per Surface that holds the
 // page; `./webgpuDraws` ranks them in draw order and withholds what the law names.
 
-import { landingWithheld, type LandingRect } from '@munari/core'
+import { LANDING_WAIT_MS, landingWithheld, type LandingRect } from '@munari/core'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import type { ViewportState } from './host'
 import type { RevealAdmission, RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
-
-// A withheld Surface still shows its page copy, so waiting delays only scene looks,
-// while landing at the bound hides the page copy of an overlapping Surface that has
-// not landed. So the bound should outlast slow lifts. At 500 ms, Backdrop Signal
-// stopped waiting and hid Glass Refract for 3 to 4 submissions: on CI in 8 of 8
-// switches with the glass held 20 frames, and on m2 at 16x CPU throttling in 2 of 8
-// cold switches with no fault. With the glass held 750 ms, the longest wait was
-// 1,352 ms on CI and 1,272 ms on m2 at 10x throttling (probe:lift-cover, 2026-12-10).
-// The wait is timed on the submission clock, `performance.now()`, because it bounds how
-// long the page copy stands in for the scene look, and a capture or pipeline build runs
-// on that clock too. A clock summed from frame steps, capped at 100 ms, read 2 s after
-// 4.1 to 4.6 s with frames 241 ms apart (m2, 2026-12-11, decisions.md #114). See decisions.md #111.
-export const LANDING_WAIT_MS = 2000
 
 export interface LandingWait {
   /** When the landing law first withheld the Surface, or null until it does. It returns to null when the Surface lands, lifts again, or leaves the canvas with its page copy. */
@@ -59,15 +46,23 @@ export interface DrawnLanding {
 export interface PageHoldLanding {
   readonly kind: 'page'
   readonly pageBox: LandingRect
+  /** The reveal section that still decides when its page copy shows. */
+  readonly section: RevealSection | undefined
+}
+
+/** A held page box as the binding reads it, before it is clipped to the canvas. */
+export interface PageHoldRect {
+  readonly rect: DOMRect | null
+  readonly section: RevealSection | undefined
 }
 
 /** Adds a page hold to the landing law for each held page box the canvas lies over. */
-export function recordPageHolds(items: FrameDrawItems, rects: readonly (DOMRect | null)[], viewport: ViewportState): void {
-  for (const rect of rects) {
+export function recordPageHolds(items: FrameDrawItems, holds: readonly PageHoldRect[], viewport: ViewportState): void {
+  for (const { rect, section } of holds) {
     const pageBox = landingPageBox(rect, viewport)
     if (!pageBox) continue
     items.landings ??= []
-    items.landings.push({ kind: 'page', pageBox })
+    items.landings.push({ kind: 'page', pageBox, section })
   }
 }
 
@@ -112,12 +107,14 @@ function onCanvas(box: LandingRect, viewport: ViewportState): LandingRect | null
   return clipped.right > clipped.left && clipped.bottom > clipped.top ? clipped : null
 }
 
-// A member of a section that may open on this submission takes part; one whose section
-// waits or retired is left to its section. A ready section's members share a group, and
-// their page copies stay hidden until it opens, so they hide no page copy below them.
-// A released section opens whatever the law decides, so its members take part alone.
+// A member of a section that may open on this submission takes part, drawn or held on the
+// page; one whose section waits or retired is left to its section, whose page copies stay
+// hidden until it opens. A ready section's drawn members share a group, so they hide no
+// page copy below them. A released section opens whatever the law decides, so its members
+// take part alone, and a member still preparing holds its page box from the submission
+// that opens it.
 function takesPart(landing: LandingDraw, admissions: ReadonlyMap<RevealSection, RevealAdmission | null>): boolean {
-  if (landing.kind === 'page' || !landing.section) return true
+  if (!landing.section) return true
   const admission = admissions.get(landing.section)
   return admission === 'ready' || admission === 'released'
 }

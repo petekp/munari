@@ -3,6 +3,7 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import type { Camera, Object3D, RenderTarget } from 'three'
+import type { MeshLanding } from './surfaceMeshLanding'
 import type { SurfaceRefusalCode } from './surfaceStatus'
 
 /** A Canvas host's public name. One unnamed host needs no id. */
@@ -78,6 +79,9 @@ export interface SurfaceHost {
    */
   registerObject(object: Object3D): () => void
   objects(): readonly Object3D[]
+  /** Enter a presenter in the landing law each canvas draw runs (surfaceMeshLanding.ts). */
+  registerLanding(landing: MeshLanding): () => void
+  landings(): readonly MeshLanding[]
   /** Request continuous frames until the returned release is called. */
   claimWork(): () => void
   /** Live claims — the count the busy decision is made from. */

@@ -136,7 +136,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     if (!host || !pageHolds) return
     const hold: PageHold = {
       pageEl: () => surface.props.pageEl,
-      sectionDecides: () => surface.props.member?.decides() ?? false,
+      section: () => surface.props.member?.deciding(),
     }
     pageHolds.add(hold)
     host.invalidate()

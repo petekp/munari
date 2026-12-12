@@ -28,8 +28,8 @@ export interface RevealMember {
   status(status: SurfaceStatus): void
   /** Records this member's draws, and returns its section while that section still decides whether they encode. */
   collect(items: FrameDrawItems, start: number, card: GpuDrawItem): RevealSection | undefined
-  /** Whether its section still decides whether its draws encode. */
-  decides(): boolean
+  /** Its section while that section still decides whether its draws encode. */
+  deciding(): RevealSection | undefined
 }
 
 /** The content a Surface mounts in: its members stay attached for the content's lifetime, so a replaced content can be withheld. */

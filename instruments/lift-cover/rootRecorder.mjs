@@ -14,20 +14,37 @@
 // camera; a tie is unranked. A held Surface that drew nothing this draw is
 // ranked by the last draw it made; one that never drew is unranked. A Surface
 // is seen only once one of its meshes has drawn, so a Surface that stays out of
-// the scene for the whole load is not recorded. The root binding has no landing
-// law, so no wait or law cost is recorded.
+// the scene for the whole load is not recorded. Landing waits and the landing law's
+// cost are recorded on the /gpu binding only.
+//
+// `rootHold` keeps the raster of the Surface it names as `hidden` from counting as
+// ready until `ms` after each lift starts, then wakes that Surface's canvas, as a
+// raster that arrives does; without the wake an idle canvas never draws it.
 
-export function installLiftCoverRootRecorder() {
+export function installLiftCoverRootRecorder(rootHold) {
   const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
   window.__liftCover = recorder
   globalThis.__liftCoverLawMs = []
   globalThis.__liftCoverWaits = []
   globalThis.__liftCoverFlushWaits = () => {}
-  globalThis.__liftCoverVisit = () => {}
   const ids = new WeakMap()
   let nextId = 1
   const known = new Map()
   let draws = new Map()
+  let visitAt = null
+  let wakeScheduled = false
+  globalThis.__liftCoverVisit = () => { visitAt = performance.now(); wakeScheduled = false }
+  const storeLabel = (store) => labelOf(known.get(store)?.pageBox?.())
+  if (rootHold) {
+    globalThis.__liftCoverRootWithhold = (store, invalidate) => {
+      const held = storeLabel(store).startsWith(rootHold.hidden) && visitAt !== null && performance.now() - visitAt < rootHold.ms
+      if (held && !wakeScheduled) {
+        wakeScheduled = true
+        setTimeout(invalidate, visitAt + rootHold.ms - performance.now())
+      }
+      return held
+    }
+  }
 
   const multiply = (a, b) => {
     const out = new Array(16).fill(0)

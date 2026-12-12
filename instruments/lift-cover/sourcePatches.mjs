@@ -40,8 +40,12 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
     edits: [{
-      marker: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady)\n',
-      replacement: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady)\n      ;(globalThis as any).__liftCoverRootDraw?.(store, this, _cam, writing, () => pageBoxOf(part))\n',
+      marker: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.withheld\n',
+      replacement: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.withheld\n      ;(globalThis as any).__liftCoverRootDraw?.(store, this, _cam, writing, () => pageBoxOf(part))\n',
+    }, {
+      marker: '  const paintReady = () => !!runtime&&paintFillsStore(runtime.currentPaint(),runtime.source.rasterScale(),runtime.source.canvas)\n',
+      replacement: '  const paintReady = () => !!runtime&&paintFillsStore(runtime.currentPaint(),runtime.source.rasterScale(),runtime.source.canvas)&&!(globalThis as any).__liftCoverRootWithhold?.(store, invalidate)\n',
+      when: ({ fault }) => Boolean(faults[fault]?.rootHold),
     }],
   },
   {
@@ -50,6 +54,11 @@ export const sourcePatches = [
     edits: [{
       marker: '          drawReport.drew(compiler.holding())\n',
       replacement: '          drawReport.drew(compiler.holding())\n          ;(globalThis as any).__liftCoverRootFrame?.(gl.domElement)\n',
+    }, {
+      marker: '    const land = (scene: Object3D, camera: Camera) => withholdMeshLandings(host.landings(), scene, camera, gl.domElement, performance.now())\n',
+      replacementFor: ({ fault }) => faults[fault]?.rootHold?.unseen
+        ? '    const land = (_scene: Object3D, _camera: Camera) => {}\n'
+        : '    const land = (scene: Object3D, camera: Camera) => { const liftCoverStart = performance.now(); withholdMeshLandings(host.landings(), scene, camera, gl.domElement, liftCoverStart); (globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart) }\n',
     }],
   },
   {
@@ -101,9 +110,20 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/gpu/gpuEngine.ts',
     edits: [{
-      marker: '    const holds = [...internal.pageHolds].filter(hold => !hold.sectionDecides())\n',
-      replacement: '    const holds = [...internal.pageHolds].filter(() => false)\n',
-      when: ({ fault }) => fault === 'late-video-glass-unseen',
+      marker: '    const holds = [...internal.pageHolds].map(hold => ({ rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))\n',
+      replacementFor: ({ fault }) => fault === 'late-video-glass-unseen'
+        ? '    const holds: never[] = []\n'
+        : '    const holds = [...internal.pageHolds].filter(hold => !hold.section()).map(hold => ({ rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))\n',
+      when: ({ fault }) => fault === 'late-video-glass-unseen' || fault === 'reveal-video-glass-unseen',
+    }],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/core/src/transfer/landing.ts',
+    edits: [{
+      marker: `export const LANDING_WAIT_MS = ${LANDING_WAIT_MS}\n`,
+      replacement: 'export const LANDING_WAIT_MS = 250\n',
+      when: ({ fault }) => fault === 'short-landing-wait',
     }],
   },
   {
@@ -117,10 +137,6 @@ export const sourcePatches = [
       marker: "  return admission === 'ready' || admission === 'released'\n",
       replacement: '  return false\n',
       when: ({ fault }) => fault === 'reveal-signal-unseen',
-    }, {
-      marker: `export const LANDING_WAIT_MS = ${LANDING_WAIT_MS}\n`,
-      replacement: 'export const LANDING_WAIT_MS = 250\n',
-      when: ({ fault }) => fault === 'short-landing-wait',
     }, {
       marker: '    landing.wait.since ??= now\n',
       replacement: '    if (landing.wait.since === null) (globalThis as any).__liftCoverWaitStarted?.(landing.wait, (items[landing.end - 1] as any)?.__liftCoverOwner)\n' +

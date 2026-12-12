@@ -3,8 +3,10 @@
 //
 // coverCases.ts states the three cases and why each is a fault; pageRecorder.mjs
 // says what one instance is and what its stacking and coverage leave out.
-// BINDING=root records the R3F entry's scenes instead, through rootRecorder.mjs,
-// in survey mode only.
+// BINDING=root records the R3F entry's draws instead, through rootRecorder.mjs. Its
+// survey loads the root lab scenes; its fixture loads root-fixture/, two overlapping
+// Surfaces that lift in one commit, and fails a switch in which Back Card's color hid
+// Front Card's page copy before Front Card landed (decisions.md #111).
 //
 // MODE=survey (default) loads each scene, waits for its entry, clicks each tab a
 // scene offers, hovers and clicks each Surface, and scrolls. It reports, per scene,
@@ -25,6 +27,7 @@
 //   DPRS=2            device scales (default 2)
 //   LOADS=3           page loads per scene, or per engine and scale in fixture mode
 //   FAULT=<name>      fixture only; see sourcePatches.mjs
+//   FRONT=physical    root fixture only: Front Card draws with a physical transmission material
 //   OUT=<file>        write every load's result as JSON
 
 import assert from 'node:assert/strict'
@@ -40,20 +43,22 @@ import { faults } from './faults.mjs'
 import { installLiftCoverRecorder } from './pageRecorder.mjs'
 import { installLiftCoverRootRecorder } from './rootRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
-import { LAND_DEADLINE_MS, PAIR, judgeSwitch, mustLand } from './switchVerdict.mjs'
+import { LAND_DEADLINE_MS, PAIR, judgeRootSwitch, judgeSwitch, mustLand } from './switchVerdict.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const MODE = process.env.MODE ?? 'survey'
 const BINDING = process.env.BINDING ?? 'gpu'
 if (BINDING !== 'gpu' && BINDING !== 'root') throw new Error(`Unknown BINDING ${BINDING}; known: gpu, root`)
-if (BINDING === 'root' && MODE !== 'survey') throw new Error('BINDING=root runs in MODE=survey')
 const fault = process.env.FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown FAULT ${fault}; known: ${Object.keys(faults).join(', ')}`)
 const spec = fault ? faults[fault] : null
 if (fault && MODE !== 'fixture') throw new Error('FAULT runs in MODE=fixture')
+if (fault && !(spec.bindings ?? ['gpu']).includes(BINDING)) throw new Error(`FAULT=${fault} runs with BINDING=${(spec.bindings ?? ['gpu']).join(' or ')}`)
 const ENGINES = (process.env.ENGINES ?? 'native,snapdom').split(',')
 const DPRS = (process.env.DPRS ?? '2').split(',').map(Number)
 const LOADS = Number(process.env.LOADS ?? 3)
+const FRONT = process.env.FRONT ?? null
+if (FRONT && (FRONT !== 'physical' || BINDING !== 'root' || MODE !== 'fixture')) throw new Error('FRONT=physical runs with BINDING=root MODE=fixture')
 const SURVEY = [
   'home', 'flight', 'selection', 'tear-planner', 'candidates', 'refraction', 'frontier-prototype', 'finish-demo',
   'slider', 'fisheye', 'material-finishes', 'veil', 'distortion-wave',
@@ -72,10 +77,12 @@ const GEOMETRY_PX = 1.5
 const SWITCH_MS = 3500
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+const ROOT_FIXTURE = BINDING === 'root' && MODE === 'fixture'
 const server = await createServer({
-  root: path.join(ROOT, 'apps/lab'),
+  root: ROOT_FIXTURE ? path.join(import.meta.dirname, 'root-fixture') : path.join(ROOT, 'apps/lab'),
+  configFile: ROOT_FIXTURE ? false : undefined,
   logLevel: 'error',
-  server: { port: 0, host: '127.0.0.1' },
+  server: { port: 0, host: '127.0.0.1', fs: { allow: [ROOT] } },
   plugins: [sourcePatchPlugin('lift-cover-patches', sourcePatches, () => ({ fault }))],
 })
 await server.listen()
@@ -121,9 +128,9 @@ async function openPage(scene, engine, dpr) {
   await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
   const waitStall = spec?.waitStallMs ? { ms: spec.waitStallMs, label: PAIR.cover } : null
   const hold = spec?.hold ? { ...spec.hold, below: PAIR.cover } : null
-  if (BINDING === 'root') await page.evaluateOnNewDocument(installLiftCoverRootRecorder)
+  if (BINDING === 'root') await page.evaluateOnNewDocument(installLiftCoverRootRecorder, spec?.rootHold ?? null)
   else await page.evaluateOnNewDocument(installLiftCoverRecorder, hold, spec?.stall ?? null, waitStall)
-  const query = `scene=${scene}${engine === 'snapdom' ? '&capture=snapdom' : ''}&bare`
+  const query = `${scene ? `scene=${scene}&bare` : ''}${engine === 'snapdom' ? '&capture=snapdom' : ''}${FRONT ? `&front=${FRONT}` : ''}`
   await page.goto(new URL(`/?${query}`, base).href, { waitUntil: 'load' })
   if (engine === 'native') {
     const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
@@ -184,8 +191,32 @@ try {
         }
         continue
       }
+      if (ROOT_FIXTURE) {
+        for (let load = 0; load < LOADS; load++) {
+          const { page, errors } = await openPage(null, engine, dpr)
+          await sleep(2500)
+          await drain(page)
+          for (let visit = 0; visit < 2; visit++) {
+            await page.evaluate(() => globalThis.__liftCoverVisit())
+            await page.evaluate(() => window.__rootFixture.lift(true))
+            await sleep(SWITCH_MS)
+            const result = await drain(page)
+            const label = `${fault ?? 'control'} ${engine} dpr${dpr} load ${load} switch ${visit}`
+            const verdict = judgeRootSwitch({ label, fault, result })
+            loads.push({ label, frames: result.frames, episodes: verdict.episodes, errors })
+            console.log(verdict.line + (errors.length ? `; ${errors.length} page errors` : ''))
+            failures.push(...verdict.failures)
+            await page.evaluate(() => window.__rootFixture.lift(false))
+            await sleep(1500)
+            await drain(page)
+          }
+          if (errors.length) failures.push(`${engine} dpr${dpr} load ${load}: the page threw: ${errors.join(' | ')}`)
+          await page.close()
+        }
+        continue
+      }
       for (let load = 0; load < LOADS; load++) {
-        const { page, errors } = await openPage('gpu-studio&tab=flight&entry=page', engine, dpr)
+        const { page, errors } = await openPage(`gpu-studio&tab=flight&entry=${spec?.entry ?? 'page'}`, engine, dpr)
         await sleep(2500)
         await drain(page)
         const geometry = []

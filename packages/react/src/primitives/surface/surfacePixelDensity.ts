@@ -2,7 +2,9 @@
 // A scaled canvas and a wide quad defeated DPR-only and sphere-diagonal estimates
 // in the September 6 sharpness probe. The binding owns these display measurements
 // and the canvas pixel ratio that quality levels scale (decisions.md #83).
+import { useEffect } from 'react'
 import type { CanvasProps } from '@react-three/fiber'
+import { watchSurfacePlacement } from './surfacePlacement'
 import type { RectLike } from '@munari/core'
 import type { SurfaceSize } from './surfaceSourceRuntime'
 
@@ -101,4 +103,23 @@ export function snapSurfaceCanvasBox(box: HTMLElement, canvasPixelRatio: number)
     box.style.width = width
     box.style.height = height
   }
+}
+
+/**
+ * Runs the canvas's display-scale and box-snapping effects while it is mounted:
+ * `onDisplayScale` hears the display scale whenever the canvas's placement changes,
+ * and the canvas's box is sized to whole canvas pixels at `canvasPixelRatio`.
+ */
+export function useSurfaceCanvasDensity(canvas: HTMLCanvasElement, canvasPixelRatio: number, displaySized: boolean, onDisplayScale: (scale: number) => void): void {
+  useEffect(() => {
+    const counter=counterSurfaceCanvasScale(canvas)
+    const update = () => { if(displaySized)counter.update(); onDisplayScale(displaySized?1:surfaceCanvasDisplayScale(canvas)) }
+    update()
+    const stop=watchSurfacePlacement([() => canvas.parentElement], update)
+    return()=>{stop();counter.dispose()}
+  }, [canvas, onDisplayScale, displaySized])
+  useEffect(() => {
+    const box = canvas.parentElement
+    return box ? snapSurfaceCanvasBox(box, canvasPixelRatio) : undefined
+  }, [canvas, canvasPixelRatio])
 }

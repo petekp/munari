@@ -6,6 +6,7 @@ import type { GpuDrawItem, GpuMaterial } from './gpuDrawTypes'
 import { getOrCreateGpuHost, hostInternals } from './host'
 import { admitDraws, type DrawBindings, type FrameDrawItems } from './webgpuDraws'
 import { createRevealSection, type RevealSectionHandle } from './surfaceRevealSection'
+import { recordPageHolds } from './surfaceLanding'
 
 const host = getOrCreateGpuHost('reveal-section-test')
 const draw = (colorWrite = true) => asGpu<GpuDrawItem>({ colorWrite, modelWorld: new Float32Array(16), material: asGpu<GpuMaterial>({ needsBackdrop: false }) })
@@ -51,7 +52,7 @@ describe('createRevealSection', () => {
     const box = { left: 0, top: 0, right: 100, bottom: 100 }
     items.landings = [
       { kind: 'drawn', start: 0, end: 2, cover: box, pageBox: box, wait: { since: null, held: false }, section: next.deciding },
-      { kind: 'page', pageBox: box },
+      { kind: 'page', pageBox: box, section: undefined },
     ]
     expect(submit(items)).toEqual(new Set([next.shadow, next.card]))
     expect(next.opened).toEqual([])
@@ -69,7 +70,7 @@ describe('createRevealSection', () => {
     items.landings = [
       { kind: 'drawn', start: 0, end: 1, cover: box, pageBox: { left: 200, top: 0, right: 300, bottom: 100 }, wait: { since: null, held: false }, section: undefined },
       { kind: 'drawn', start: 1, end: 3, cover: box, pageBox: box, wait: { since: null, held: false }, section: next.deciding },
-      { kind: 'page', pageBox: box },
+      { kind: 'page', pageBox: box, section: undefined },
     ]
     expect(submit(items)).toEqual(new Set([below, next.shadow, next.card]))
     expect(next.opened).toEqual([])
@@ -82,10 +83,31 @@ describe('createRevealSection', () => {
     const box = { left: 0, top: 0, right: 100, bottom: 100 }
     items.landings = [
       { kind: 'drawn', start: 0, end: 2, cover: box, pageBox: box, wait: { since: null, held: false }, section: next.deciding },
-      { kind: 'page', pageBox: box },
+      { kind: 'page', pageBox: box, section: undefined },
     ]
     expect(submit(items)).toEqual(new Set([next.shadow, next.card]))
     expect(next.opened).toEqual(['open'])
+  })
+
+  it('holds a Surface below a released section\'s preparing member on the submission that opens the section', () => {
+    Object.assign(host.viewport, { left: 0, top: 0, width: 800, height: 600 })
+    const items: FrameDrawItems = []
+    const below = draw()
+    items.push(below)
+    const opened: string[] = []
+    const section = createRevealSection(() => opened.push('open'), host)
+    const member = section.member(host)
+    if (!member) throw new Error('The section refused a member on its own host')
+    member.attach(null)
+    section.release()
+    const reveals = hostInternals.get(host)?.reveals
+    if (!reveals) throw new Error('The host has no reveal registry')
+    items.sections = new Set(reveals)
+    const box = { left: 0, top: 0, right: 100, bottom: 100 }
+    items.landings = [{ kind: 'drawn', start: 0, end: 1, cover: box, pageBox: { left: 200, top: 0, right: 300, bottom: 100 }, wait: { since: null, held: false }, section: undefined }]
+    recordPageHolds(items, [{ rect: new DOMRect(0, 0, 100, 100), section: member.deciding() }], host.viewport)
+    expect(submit(items)).toEqual(new Set([below]))
+    expect(opened).toEqual(['open'])
   })
 
   it('withholds the replaced section from the submission that admits its replacement', () => {

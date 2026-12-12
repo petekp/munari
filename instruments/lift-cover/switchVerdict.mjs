@@ -32,7 +32,7 @@
 // into its log line and its failures.
 
 import { COVER_CASES, BOUND_COVER_GRACE_MS, BOUND_COVER_SUBMISSIONS, caseTotals, coverEpisodes, coverWaitedOut, overlongBoundCovers, submissionsPast } from './coverCases.ts'
-import { LANDING_WAIT_MS } from './faults.mjs'
+import { LANDING_WAIT_MS, faults } from './faults.mjs'
 
 export const PAIR = { hidden: 'Glass Refract', cover: 'Backdrop Signal' }
 // The slowest CI switch so far landed Backdrop Signal 2,261 ms into its wait, and the glass
@@ -76,6 +76,32 @@ function caseFailures(label, fault, spec, instances, times, endT) {
     failures.push(`${label}: ${PAIR.cover} landed at its bound and covered ${PAIR.hidden} as ${episode.caseId} for ${submissionsPast(episode, times, BOUND_COVER_GRACE_MS)} submissions after its first ${BOUND_COVER_GRACE_MS} ms, over the ${BOUND_COVER_SUBMISSIONS} allowed`)
   }
   return { failures, atBound: boundEpisodes.reduce((sum, episode) => sum + episode.frames, 0) }
+}
+
+// The root fixture's pair: Front Card sits above Back Card on the page and in the scene.
+export const ROOT_PAIR = { hidden: 'Front Card', cover: 'Back Card' }
+
+/**
+ * One root-fixture switch: both cards lift in one commit. Without FAULT, Back Card's
+ * color may not hide Front Card's page copy; a fault that names a case must show it.
+ * Both cards must have drawn color by the time the switch is drained.
+ */
+export function judgeRootSwitch({ label, fault, result }) {
+  const caseId = fault ? faults[fault]?.caseId ?? null : null
+  const instances = result.instances.filter((i) => i.hiddenLabel.startsWith(ROOT_PAIR.hidden) && i.coverLabel.startsWith(ROOT_PAIR.cover))
+  const episodes = coverEpisodes(instances, result.times, result.endT)
+  const totals = caseTotals(episodes)
+  const frameMs = medianInterval(result.times)
+  const line = `${label}: ${result.frames} submissions, median ${frameMs.toFixed(0)} ms apart; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ')
+  const failures = []
+  if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
+  for (const name of Object.values(ROOT_PAIR)) if (!result.geometry.some((g) => g.label.startsWith(name))) failures.push(`${label}: ${name} never drew color, so the switch checked nothing`)
+  const unranked = result.unranked.filter((pair) => pair.startsWith(ROOT_PAIR.hidden) && pair.includes(`under ${ROOT_PAIR.cover}`))
+  if (unranked.length) failures.push(`${label}: ${unranked.length} covers of the pair could not be ranked`)
+  const shown = COVER_CASES.filter((c) => totals[c].episodes > 0)
+  if (caseId && !shown.includes(caseId)) failures.push(`${label}: FAULT=${fault} did not show ${caseId}`)
+  for (const c of shown) if (c !== caseId) failures.push(`${label}: ${ROOT_PAIR.cover} hid ${ROOT_PAIR.hidden} (${c}, ${totals[c].frames} submissions)`)
+  return { line, episodes, failures }
 }
 
 export function judgeSwitch({ label, fault, spec, landed, result }) {

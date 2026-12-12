@@ -29,6 +29,7 @@ import { createFinishUniforms, finishLayersOf, sameFinishLayers, writeFinish, ty
 import type { FinishPhysicalMaterial } from './finishLightingModel'
 import type { SurfaceMaterialValue } from './surfaceContext'
 import { resolveFinish, type SurfaceFinish } from './surfaceFinish'
+import { markReadsBackdrop } from './surfaceBackdropReaders'
 import type { createSurfaceFrameChannel } from './surfaceFrame'
 import type * as THREE from 'three'
 
@@ -96,6 +97,7 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
     const blends = slot.transparent || shown.layers.transmission
     built.transparent = blends
     built.depthWrite = !blends
+    if (shown.layers.transmission) markReadsBackdrop(built)
     return built
   }, [captureNode, slot.size, slot.radii, slot.carried, slot.transparent, uniforms, shown, normal, bodyColor, rig, keyKind, loading])
   useLayoutEffect(() => () => material?.dispose(), [material])
