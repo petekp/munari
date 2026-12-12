@@ -1,38 +1,92 @@
 {
   "advancedKernel": {
-    "recordedBytes": 4284,
-    "headroomBytes": 153
+    "loaded": {
+      "recordedBytes": 4284,
+      "headroomBytes": 153
+    },
+    "deferred": {
+      "recordedBytes": 0,
+      "headroomBytes": 0
+    }
   },
   "dynamicDriver": {
-    "recordedBytes": 87647,
-    "headroomBytes": 9
+    "loaded": {
+      "recordedBytes": 87647,
+      "headroomBytes": 9
+    },
+    "deferred": {
+      "recordedBytes": 97688,
+      "headroomBytes": 0
+    }
   },
   "dynamicVideo": {
-    "recordedBytes": 87655,
-    "headroomBytes": 9
+    "loaded": {
+      "recordedBytes": 87655,
+      "headroomBytes": 9
+    },
+    "deferred": {
+      "recordedBytes": 97688,
+      "headroomBytes": 0
+    }
   },
   "elementCapture": {
-    "recordedBytes": 93640,
-    "headroomBytes": 419
+    "loaded": {
+      "recordedBytes": 93640,
+      "headroomBytes": 419
+    },
+    "deferred": {
+      "recordedBytes": 0,
+      "headroomBytes": 0
+    }
   },
   "encodedOutput": {
-    "recordedBytes": 129841,
-    "headroomBytes": 2000
+    "loaded": {
+      "recordedBytes": 129841,
+      "headroomBytes": 2000
+    },
+    "deferred": {
+      "recordedBytes": 0,
+      "headroomBytes": 0
+    }
   },
   "gpuSurface": {
-    "recordedBytes": 79601,
-    "headroomBytes": 0
+    "loaded": {
+      "recordedBytes": 79601,
+      "headroomBytes": 0
+    },
+    "deferred": {
+      "recordedBytes": 102526,
+      "headroomBytes": 0
+    }
   },
   "lazyCanvas": {
-    "recordedBytes": 196929,
-    "headroomBytes": 112
+    "loaded": {
+      "recordedBytes": 196929,
+      "headroomBytes": 112
+    },
+    "deferred": {
+      "recordedBytes": 392634,
+      "headroomBytes": 0
+    }
   },
   "snapdomDefault": {
-    "recordedBytes": 126178,
-    "headroomBytes": 176
+    "loaded": {
+      "recordedBytes": 126178,
+      "headroomBytes": 176
+    },
+    "deferred": {
+      "recordedBytes": 9369,
+      "headroomBytes": 0
+    }
   },
   "surface": {
-    "recordedBytes": 549120,
-    "headroomBytes": 85
+    "loaded": {
+      "recordedBytes": 549120,
+      "headroomBytes": 85
+    },
+    "deferred": {
+      "recordedBytes": 31114,
+      "headroomBytes": 0
+    }
   }
 }

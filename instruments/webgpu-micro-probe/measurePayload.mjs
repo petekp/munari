@@ -80,7 +80,7 @@ export async function measureMicroPayloads() {
   const baselineGz = byName.get('reactBaseline')?.gzBytes ?? 0
   return {
     baselineGz,
-    currentSurfaceRecordedGz: budgets.surface.recordedBytes,
+    currentSurfaceRecordedGz: budgets.surface.loaded.recordedBytes,
     entries: results.map((r) => {
       const twinName = wgslTwin[r.name]
       const twinGz = twinName ? byName.get(twinName)?.gzBytes : undefined

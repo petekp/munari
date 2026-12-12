@@ -4,10 +4,12 @@
 gzip bytes. Run `npm run build` first: it measures `packages/react/dist`, the
 package that is published. Eight small apps in `instruments/payload/entries/`
 import it through the published specifiers and Vite builds each in production
-mode. The size is the entry chunk plus every chunk it imports statically. A
-chunk reached only through a dynamic `import()` is listed as deferred and not
-counted, which is how `/snapdom` shows that it leaves the input-region
-rasterizer out until `isolatedTextInputs` content is captured.
+mode. Each entry has two sizes. The loaded size is the entry chunk plus every
+chunk it imports statically. The deferred size is the sum of the chunks reached
+only through a dynamic `import()`, which a page downloads when it first uses
+that feature. Keeping them apart is how `/snapdom` shows that it leaves the
+input-region rasterizer out until `isolatedTextInputs` content is captured, and
+it keeps a deferred growth from hiding in a loaded saving.
 
 `lazyCanvas` renders a `Surface` and loads `SurfaceCanvas` through
 `React.lazy`, from `entries/deferred/`. Its size is the first page of an app
@@ -21,7 +23,7 @@ failed on `lazyCanvas`.
 `dynamicDriver` and `dynamicVideo` call `createDynamicManifestDriver` with a 2D slot and
 with a `video-copy` slot. The video draw code (`videoDrawCoordinator` and `videoCopy`)
 loads through a dynamic `import()` when a material with a video slot is created, so
-neither entry counts it. A static import of `videoDrawCoordinator` in `dynamicTextures.ts`
+it counts in each entry's deferred size, not its loaded size. A static import of `videoDrawCoordinator` in `dynamicTextures.ts`
 added 838 and 836 B to the two entries on 2026-12-05, and the check failed on both.
 `tests/boundary.test.ts` fails on the same import without a build.
 
@@ -31,16 +33,17 @@ Node 25 read 172 B lower on the two dynamic driver entries and 1,441 B lower on 
 than CI does, and a budget that passed there failed in CI. Where the default Node is
 another major, run `npx -y -p node@24 npm run gate:payload`; `.nvmrc` names the version.
 
-`budgets.json` records each entry's measured size (`recordedBytes`) and its
-headroom (`headroomBytes`); the limit is their sum. The gate prints, per entry, the
-size it measured, the recorded size, the headroom, the limit, the bytes left under
-it and the deferred bytes. An entry fails above its limit, and the failure names it.
-An entry also fails when it measures more than 100 B under its recorded size
+`budgets.json` records, for each entry's `loaded` and `deferred` size, the
+measured size (`recordedBytes`) and its headroom (`headroomBytes`); the limit is
+their sum. The gate prints one row per entry and size: the size it measured, the
+recorded size, the headroom, the limit and the bytes left under it. A size fails
+above its limit, and the failure names the entry and the size. A size also fails
+when it measures more than 100 B under its recorded size
 (`SHRINK_SLACK_BYTES` in `budget.ts` says why that number). Run
 `npm run gate:payload -- --record` and commit `budgets.json`: it lowers each
 recorded size that measured more than 100 B under it, so the saving lowers the
-limit. It never raises one, and it writes nothing while an entry is over. Raising a recorded size or a headroom is a hand edit that needs the
-owner's yes.
+limit. It never raises one, and it writes nothing while any size is over.
+Raising a recorded size or a headroom is a hand edit that needs the owner's yes.
 
 The headrooms are far below what a change of imports costs: a kernel entry that
 also imports `Surface` measures 224 kB, and an eager rasterizer import adds 7.4 kB

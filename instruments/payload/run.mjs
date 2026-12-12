@@ -4,22 +4,22 @@
 // a consumer does, through the published specifiers. Vite builds it in
 // production mode and the script sums gzip -9 over the chunks the browser must
 // load before the entry runs: the entry chunk and everything it imports
-// statically. A chunk reached only through a dynamic import() is reported
-// apart and not counted, which is how /snapdom proves it leaves the input-region
-// rasterizer out until it is used.
+// statically (loaded). The chunks reached only through a dynamic import() are
+// summed apart (deferred), which is how /snapdom proves it leaves the
+// input-region rasterizer out until it is used.
 //
 // Run `npm run build` first; this script measures packages/react/dist, the
-// package that is published. Each entry is judged on its own against
-// budgets.json (budget.ts), so a failure names the import that grew or the
-// saving still to record. With --record it writes each shrink into
-// budgets.json and raises nothing.
+// package that is published. Each entry's loaded and deferred sizes are judged
+// on their own against budgets.json (budget.ts), so a failure names the import
+// and the size that grew, or the saving still to record. With --record it
+// writes each shrink into budgets.json and raises nothing.
 
 import { build } from 'vite'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
-import { judgeEntry, recordShrinks, SHRINK_SLACK_BYTES } from './budget.ts'
+import { judgeEntry, LOADS, parseBudgets, recordShrinks, SHRINK_SLACK_BYTES } from './budget.ts'
 import { ciPayloadNodeMajor, nodeParityProblem } from './nodeParity.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -38,7 +38,7 @@ if (!existsSync(join(dist, 'package.json'))) {
 }
 
 const budgetsFile = join(here, 'budgets.json')
-const budgets = JSON.parse(readFileSync(budgetsFile, 'utf8'))
+const budgets = parseBudgets(readFileSync(budgetsFile, 'utf8'))
 const recording = process.argv.includes('--record')
 const entryNames = readdirSync(join(here, 'entries'))
   .filter((file) => file.endsWith('.js'))
@@ -101,25 +101,28 @@ async function measure(name, external = []) {
 }
 
 const results = []
+const measured = {}
 for (const name of entryNames) {
   const { loadedBytes, deferredBytes } = await measure(name)
-  const { recordedBytes, headroomBytes } = budgets[name]
-  results.push({ ...judgeEntry({ name, measuredBytes: loadedBytes, recordedBytes, headroomBytes }), deferredBytes })
+  measured[name] = { loaded: loadedBytes, deferred: deferredBytes }
+  for (const load of LOADS) {
+    const { recordedBytes, headroomBytes } = budgets[name][load]
+    results.push({ ...judgeEntry({ name: `${name} ${load}`, measuredBytes: measured[name][load], recordedBytes, headroomBytes }), load })
+  }
 }
 
 const pad = (text, width) => String(text).padEnd(width)
 console.log(`node ${process.versions.node}, zlib ${process.versions.zlib}`)
 const verdictText = { ok: 'ok', over: 'OVER BUDGET', shrunk: 'SHRUNK: record it' }
-console.log(`${pad('entry', 18)}${pad('loaded', 9)}${pad('recorded', 10)}${pad('headroom', 10)}${pad('limit', 9)}${pad('left', 8)}${pad('deferred', 10)}result  (gzip bytes)`)
+console.log(`${pad('entry', 24)}${pad('measured', 10)}${pad('recorded', 10)}${pad('headroom', 10)}${pad('limit', 9)}${pad('left', 8)}result  (gzip bytes)`)
 for (const result of results) {
   console.log(
-    pad(result.name, 18) +
-      pad(result.measuredBytes, 9) +
+    pad(result.name, 24) +
+      pad(result.measuredBytes, 10) +
       pad(result.recordedBytes, 10) +
       pad(result.headroomBytes, 10) +
       pad(result.limitBytes, 9) +
       pad(result.leftBytes, 8) +
-      pad(result.deferredBytes, 10) +
       verdictText[result.verdict],
   )
 }
@@ -131,9 +134,9 @@ console.log(
 
 const over = results.filter((result) => result.verdict === 'over')
 if (recording && over.length === 0) {
-  const next = recordShrinks(budgets, Object.fromEntries(results.map((result) => [result.name, result.measuredBytes])))
+  const next = recordShrinks(budgets, measured)
   writeFileSync(budgetsFile, `${JSON.stringify(next, null, 2)}\n`)
-  console.log(`payload: recorded each entry that measured more than ${SHRINK_SLACK_BYTES} B under its recorded size in budgets.json`)
+  console.log(`payload: recorded each size that measured more than ${SHRINK_SLACK_BYTES} B under its recorded size in budgets.json`)
 }
 
 const shrunk = recording ? [] : results.filter((result) => result.verdict === 'shrunk')

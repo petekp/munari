@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { judgeEntry, recordShrinks, SHRINK_SLACK_BYTES } from './budget'
+import { judgeEntry, parseBudgets, recordShrinks, SHRINK_SLACK_BYTES } from './budget'
 
 const entry = { name: 'encodedOutput', recordedBytes: 129_800, headroomBytes: 1_500 }
 
@@ -26,12 +26,23 @@ describe('payload budget rule', () => {
   })
 
   it('records a shrink past the slack at its measured size and keeps the headroom, and leaves a smaller shrink and growth alone', () => {
-    const budget = { recordedBytes: 1_000, headroomBytes: 50 }
-    expect(recordShrinks({ shrank: budget, noise: budget, grew: budget }, { shrank: 999 - SHRINK_SLACK_BYTES, noise: 1_000 - SHRINK_SLACK_BYTES, grew: 1_040 })).toEqual({
-      shrank: { recordedBytes: 999 - SHRINK_SLACK_BYTES, headroomBytes: 50 },
-      noise: budget,
-      grew: budget,
+    const loaded = { recordedBytes: 1_000, headroomBytes: 50 }
+    const deferred = { recordedBytes: 5_000, headroomBytes: 0 }
+    const sizes = { loaded, deferred }
+    expect(recordShrinks({ loadedShrank: sizes, deferredShrank: sizes, noise: sizes }, {
+      loadedShrank: { loaded: 999 - SHRINK_SLACK_BYTES, deferred: 5_040 },
+      deferredShrank: { loaded: 1_040, deferred: 4_999 - SHRINK_SLACK_BYTES },
+      noise: { loaded: 1_000 - SHRINK_SLACK_BYTES, deferred: 5_000 - SHRINK_SLACK_BYTES },
+    })).toEqual({
+      loadedShrank: { loaded: { recordedBytes: 999 - SHRINK_SLACK_BYTES, headroomBytes: 50 }, deferred },
+      deferredShrank: { loaded, deferred: { recordedBytes: 4_999 - SHRINK_SLACK_BYTES, headroomBytes: 0 } },
+      noise: sizes,
     })
+  })
+
+  it('refuses a budgets file whose entry lacks a deferred budget', () => {
+    expect(() => parseBudgets(JSON.stringify({ surface: { recordedBytes: 549_120, headroomBytes: 85 } }))).toThrow(/loaded budget of whole bytes for surface/)
+    expect(() => parseBudgets(JSON.stringify({ surface: { loaded: { recordedBytes: 549_120, headroomBytes: 85 } } }))).toThrow(/deferred budget of whole bytes for surface/)
   })
 
   it('refuses a budget that does not hold whole byte counts', () => {
