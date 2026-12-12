@@ -1,0 +1,82 @@
+/* element-capture fixture — hostile targets for a kept copy of a page element.
+ *
+ * Every target has an opaque background of its own, so a capture pixel the
+ * copy leaves translucent is a defect and not the page showing through
+ * (run.mjs counts it). The lab's own rules are imported for the two scene
+ * targets, so the probe follows them when the scenes change. */
+@import '../../apps/lab/src/scenes/candidates/candidates.css';
+@import '../../apps/lab/src/scenes/selection/selection.css';
+
+:root {
+  --bench: #d2d9e2;
+  --bench-hi: #ebf0f6;
+  --bench-lo: #bcc3cc;
+  --ink: #121416;
+  --screen: #14171a;
+  --screen-hi: #262a30;
+  --screen-ink: #eef2f8;
+  --rule-hard: rgba(18, 20, 22, 0.85);
+  --display: 'Bodoni Moda', Didot, 'Times New Roman', serif;
+  --body: 'Archivo', system-ui, sans-serif;
+  --data: 'Courier Prime', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html, body { margin: 0; background: #fafaf7; color: var(--ink); font: 14px/1.4 var(--body); }
+.ec-grid { display: grid; grid-template-columns: 560px 560px; gap: 16px 24px; padding: 16px 24px; align-items: start; }
+.ec-wide { grid-column: span 1; }
+.ec-cell { background: #e9e6df; padding: 8px; }
+
+.zebra { border-collapse: collapse; width: 100%; background: #fff; font: 13px/1.5 var(--body); }
+.zebra th, .zebra td { border: 1px solid #b9b3a8; padding: 4px 8px; text-align: left; }
+.zebra tbody tr:nth-child(even) { background: #dfe8f7; }
+.zebra tbody tr:nth-child(odd) { background: #fff; }
+.zebra td:first-child { font-weight: 700; }
+
+.steps { counter-reset: sub 6; margin: 0; padding: 0; background: #fff; list-style-position: inside; }
+.steps li { counter-increment: sub; background: #fff8e6; padding: 4px 8px; }
+.steps li::marker { content: counter(list-item) " \2192  "; color: #b3261e; font-weight: 700; }
+.steps li::before { content: "\00a7" counter(sub) " "; color: #3a6ea5; }
+
+.cq { container-type: inline-size; width: 320px; }
+.cq-card { background: #f0f4ea; padding: 8px; display: block; }
+@container (min-width: 300px) {
+  .cq-card { display: grid; grid-template-columns: auto 1fr; gap: 6cqw; background: #e3f0d2; font-size: 4.2cqw; }
+}
+
+.drop { margin: 0; background: #fff; padding: 6px 8px; width: 300px; font: 15px/1.5 var(--body); }
+.drop::first-letter { float: left; font: 700 3.1em/0.9 var(--display); color: #8c1d18; margin: 2px 6px 0 0; }
+.drop::first-line { font-variant: small-caps; color: #1d4f8c; }
+
+.field { background: #fff; padding: 8px; display: flex; gap: 8px; align-items: center; width: 320px; }
+.fld { flex: 1; border: 1px solid #999; padding: 4px 6px; font: 14px var(--body); background: #fffdf5; }
+.fld::placeholder { color: #c0392b; font-style: italic; letter-spacing: 0.08em; opacity: 1; }
+
+.ec-offsets { position: relative; height: 190px; }
+.box { position: absolute; box-sizing: border-box; background: #fff; border: 1px solid #333; padding: 4px 6px; font: 13px/1.3 var(--body); width: 200px; }
+.off-25 { left: 8.25px; top: 8.25px; }
+.off-50 { left: 8.5px; top: 48.5px; }
+.w-2135 { left: 8px; top: 88px; width: 213.5px; text-align: right; border-right: 3px solid #b3261e; }
+.nudge { position: absolute; left: 8px; top: 128px; transform: translateX(0.25px); }
+.nudge .box { position: static; }
+
+.faces { background: #fff; padding: 8px 10px; width: 400px; }
+.faces h3 { margin: 0; font: 900 26px/1.2 'Bodoni Moda', serif; }
+/* Scoped to the cell, so a copy parked at <body> keeps the spacing only through its inlined value. */
+.faces p { margin: 4px 0 0; font: 15px/1.4 'Courier Prime', monospace; }
+.ec-cell .faces p { letter-spacing: 0.5px; }
+.ec-cell .faces .narrow { font: 500 16px/1.4 'Archivo Narrow', sans-serif; letter-spacing: 0; }
+
+.photo { width: 240px; height: 150px; overflow: hidden; background: #333; }
+.photo img { display: block; }
+
+.outer { background: #fff; padding: 8px; width: 320px; border: 2px solid #3a6ea5; }
+.inner { background: #ffe9d6; margin-top: 6px; padding: 6px; border: 1px dashed #b3261e; }
+
+.cms { background: #fff; padding: 10px 14px; width: 520px; font: 13px/1.45 var(--body); }
+.cms h3 { font: 700 17px/1.2 var(--display); margin: 10px 0 4px; }
+.cms p { margin: 0 0 6px; }
+.cms a { color: #1d4f8c; text-decoration: underline; }
+.cms code { font: 12px var(--data); background: #f1efe9; padding: 0 3px; }
+.cms ul { margin: 0 0 6px; padding-left: 20px; }
+.cms blockquote { margin: 0 0 6px; padding-left: 10px; border-left: 3px solid #bcc3cc; color: #4a4f55; }
+.ec-offstage { position: absolute; left: 0; top: 4000px; }
