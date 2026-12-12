@@ -31,7 +31,7 @@ import {
 } from './gpuGeometry'
 import type { GpuDrawItem, GpuMaterial, SurfaceVertexStage } from './gpuDrawTypes'
 import type { ShadowApartTerms } from './surfaceShadowApart'
-import { GPU_BUFFER_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
 import { createUniformWriter } from './gpuUniformWriter'
 
 const PAD_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
@@ -78,7 +78,7 @@ const padDevices = new WeakMap<GPUDevice, PadDevice>()
 function padDevice(device: GPUDevice): PadDevice {
   let entry = padDevices.get(device)
   if (!entry) {
-    const visibility = GPU_SHADER_STAGE.FRAGMENT
+    const visibility = GPU_SHADER_STAGE_FRAGMENT
     entry = {
       module: device.createShaderModule({ label: 'munari-surface-pad', code: PAD_WGSL }),
       termsLayout: device.createBindGroupLayout({
@@ -118,7 +118,7 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
   const { device } = renderer
   const { module, termsLayout } = padDevice(device)
   const built = new Map<string, PadPipelines | null>()
-  const termsBuffer = device.createBuffer({ label: 'munari-surface-pad-terms', size: TERMS_BYTES, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
+  const termsBuffer = device.createBuffer({ label: 'munari-surface-pad-terms', size: TERMS_BYTES, usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST })
   const termsUniforms = createUniformWriter(device, termsBuffer, new Float32Array(TERMS_BYTES / 4))
   let group: GPUBindGroup | null = null
   let groupViews: readonly [GPUTextureView, GPUTextureView, GPUSampler] | null = null

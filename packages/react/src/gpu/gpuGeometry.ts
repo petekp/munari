@@ -19,7 +19,7 @@ import {
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
-import { GPU_TEXTURE_USAGE } from './gpuConstants'
+import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 // The authored frame (`SurfaceFrameUniforms`, packages/cli/src/author.ts) is
 // 272 B, so one ring stride is 512 B.
@@ -271,9 +271,9 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
       format: 'rgba8unorm-srgb',
       viewFormats: ['rgba8unorm'],
       usage:
-        GPU_TEXTURE_USAGE.TEXTURE_BINDING |
-        GPU_TEXTURE_USAGE.COPY_DST |
-        GPU_TEXTURE_USAGE.RENDER_ATTACHMENT,
+        GPU_TEXTURE_USAGE_TEXTURE_BINDING |
+        GPU_TEXTURE_USAGE_COPY_DST |
+        GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
     })
     srgbView = texture.createView({ format: 'rgba8unorm-srgb' })
     rawView = texture.createView({ format: 'rgba8unorm' })

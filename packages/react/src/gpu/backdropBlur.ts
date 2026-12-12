@@ -10,7 +10,7 @@
 
 import { SURFACE_WGSL_COMMON } from './gpuGeometry'
 import type { GpuDrawItem } from './gpuDrawTypes'
-import { GPU_BUFFER_USAGE, GPU_TEXTURE_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 // Covers mip LODs 0..5 (up to ~32 CSS px radius at DPR 2) matching finishTransmissive clamp(lod, 0, 4.5).
 const MAX_BACKDROP_MIPS = 6
@@ -150,9 +150,9 @@ export async function createBackdropBlur(
 ): Promise<BackdropBlurEngine> {
   const levelLayout = device.createBindGroupLayout({
     entries: [
-      { binding: 0, visibility: GPU_SHADER_STAGE.FRAGMENT, sampler: { type: 'filtering' } },
-      { binding: 1, visibility: GPU_SHADER_STAGE.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
-      { binding: 2, visibility: GPU_SHADER_STAGE.FRAGMENT, buffer: { type: 'uniform' } },
+      { binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, sampler: { type: 'filtering' } },
+      { binding: 1, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
+      { binding: 2, visibility: GPU_SHADER_STAGE_FRAGMENT, buffer: { type: 'uniform' } },
     ],
   })
   const module = device.createShaderModule({ label: 'munari-backdrop-blur', code: BACKDROP_BLUR_WGSL })
@@ -171,7 +171,7 @@ export async function createBackdropBlur(
   })
   const cropUvBuf = device.createBuffer({
     size: 16,
-    usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST,
+    usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
   })
   const cropUvScratch = new Float32Array(4)
 
@@ -191,7 +191,7 @@ export async function createBackdropBlur(
       size: [safeW, safeH],
       mipLevelCount: mipCount,
       format,
-      usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST | GPU_TEXTURE_USAGE.RENDER_ATTACHMENT,
+      usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
     })
     curW = safeW
     curH = safeH

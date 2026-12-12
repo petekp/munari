@@ -23,7 +23,7 @@
 
 import type { ExternalVideoSource } from './externalTexture'
 import { isImportableExternalSource, warnVideoFailure } from './slotBinding'
-import { GPU_TEXTURE_USAGE } from './gpuConstants'
+import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 export function videoSize(source: ExternalVideoSource): readonly [number, number] {
   return 'videoWidth' in source ? [source.videoWidth, source.videoHeight] : [source.displayWidth, source.displayHeight]
@@ -84,7 +84,7 @@ export function createVideoCopy(device: GPUDevice, colorSpace: PredefinedColorSp
           : device.createTexture({
               size: [width, height],
               format: 'rgba8unorm',
-              usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST | GPU_TEXTURE_USAGE.RENDER_ATTACHMENT,
+              usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
             })
       try {
         device.queue.copyExternalImageToTexture(

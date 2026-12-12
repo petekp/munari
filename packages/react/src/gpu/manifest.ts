@@ -22,7 +22,7 @@ import {
 } from './webgpu'
 import type { SurfaceVertexStage } from './gpuDrawTypes'
 import { frameBindGroups } from './gpuGeometry'
-import { GPU_BUFFER_USAGE, GPU_COLOR_WRITE_ALL } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 const maskFragCache = new WeakMap<GPUDevice, GPUShaderModule>()
 function getMaskFragmentModule(device: GPUDevice): GPUShaderModule {
@@ -164,7 +164,7 @@ export function withManifestUniforms<T, R>(
   const bytes = new ArrayBuffer(Math.max(16, Math.ceil(spec.byteSize / 16) * 16))
   const view = new DataView(bytes)
   spec.pack(spec.initial, view, 0)
-  const buffer = device.createBuffer({ size: bytes.byteLength, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
+  const buffer = device.createBuffer({ size: bytes.byteLength, usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST })
   try {
     device.queue.writeBuffer(buffer, 0, bytes)
     return build({ buffer, write(values) {

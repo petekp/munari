@@ -27,7 +27,7 @@ import {
   type GpuRenderer,
   type ShadowLight,
 } from './webgpu'
-import { GPU_BUFFER_USAGE, GPU_TEXTURE_USAGE, GPU_COLOR_WRITE_ALL } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 import { createUniformWriter } from './gpuUniformWriter'
 
 const MASK_SIZE = 128
@@ -141,20 +141,20 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
   const maskTexA = device.createTexture({
     size: [MASK_SIZE, MASK_SIZE],
     format: 'r8unorm',
-    usage: GPU_TEXTURE_USAGE.RENDER_ATTACHMENT | GPU_TEXTURE_USAGE.TEXTURE_BINDING,
+    usage: GPU_TEXTURE_USAGE_RENDER_ATTACHMENT | GPU_TEXTURE_USAGE_TEXTURE_BINDING,
   })
   const maskTexB = device.createTexture({
     size: [MASK_SIZE, MASK_SIZE],
     format: 'r8unorm',
-    usage: GPU_TEXTURE_USAGE.RENDER_ATTACHMENT | GPU_TEXTURE_USAGE.TEXTURE_BINDING,
+    usage: GPU_TEXTURE_USAGE_RENDER_ATTACHMENT | GPU_TEXTURE_USAGE_TEXTURE_BINDING,
   })
   const viewA = maskTexA.createView()
   const viewB = maskTexB.createView()
 
-  const maskFrameBuf = device.createBuffer({ size: FRAME_UNIFORM_BYTES, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
-  const blurHUniformBuf = device.createBuffer({ size: 16, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
-  const blurVUniformBuf = device.createBuffer({ size: 16, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
-  const compUniformBuf = device.createBuffer({ size: 16, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
+  const maskFrameBuf = device.createBuffer({ size: FRAME_UNIFORM_BYTES, usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST })
+  const blurHUniformBuf = device.createBuffer({ size: 16, usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST })
+  const blurVUniformBuf = device.createBuffer({ size: 16, usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST })
+  const compUniformBuf = device.createBuffer({ size: 16, usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST })
 
   const blurLayout = device.createBindGroupLayout({
     entries: [

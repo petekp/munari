@@ -34,7 +34,7 @@ import {
 } from './webgpu'
 import type { SurfacePose } from './surfaceDom'
 import { frameBindGroups } from './gpuGeometry'
-import { GPU_BUFFER_USAGE, GPU_COLOR_WRITE_ALL } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 export interface SurfaceShadowOptions {
   readonly opacity?: number
@@ -303,7 +303,7 @@ export function createGpuSurfaceShadow(
   const geo: GpuGeometry = createPlaneGeometry(renderer.device, 2, 2, 1, 1)
   const uniformBuf = renderer.device.createBuffer({
     size: SHADOW_UNIFORM_BYTES,
-    usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST,
+    usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
   })
   const uniformScratch = new Float32Array(SHADOW_UNIFORM_BYTES / 4)
   const prevUniforms = new Float32Array(SHADOW_UNIFORM_BYTES / 4)

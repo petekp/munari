@@ -9,26 +9,20 @@
 // Ownership: values fixed by the WebGPU specification; this module holds the
 // runtime's only copy (tests/boundary.test.ts).
 
-export const GPU_BUFFER_USAGE = {
-  MAP_READ: 0x0001,
-  COPY_SRC: 0x0004,
-  COPY_DST: 0x0008,
-  INDEX: 0x0010,
-  VERTEX: 0x0020,
-  UNIFORM: 0x0040,
-  QUERY_RESOLVE: 0x0200,
-} as const
+export const GPU_BUFFER_USAGE_MAP_READ = 0x0001
+export const GPU_BUFFER_USAGE_COPY_SRC = 0x0004
+export const GPU_BUFFER_USAGE_COPY_DST = 0x0008
+export const GPU_BUFFER_USAGE_INDEX = 0x0010
+export const GPU_BUFFER_USAGE_VERTEX = 0x0020
+export const GPU_BUFFER_USAGE_UNIFORM = 0x0040
+export const GPU_BUFFER_USAGE_QUERY_RESOLVE = 0x0200
 
-export const GPU_TEXTURE_USAGE = {
-  COPY_SRC: 0x0001,
-  COPY_DST: 0x0002,
-  TEXTURE_BINDING: 0x0004,
-  RENDER_ATTACHMENT: 0x0010,
-} as const
+export const GPU_TEXTURE_USAGE_COPY_SRC = 0x0001
+export const GPU_TEXTURE_USAGE_COPY_DST = 0x0002
+export const GPU_TEXTURE_USAGE_TEXTURE_BINDING = 0x0004
+export const GPU_TEXTURE_USAGE_RENDER_ATTACHMENT = 0x0010
 
-export const GPU_SHADER_STAGE = {
-  VERTEX: 0x1,
-  FRAGMENT: 0x2,
-} as const
+export const GPU_SHADER_STAGE_VERTEX = 0x1
+export const GPU_SHADER_STAGE_FRAGMENT = 0x2
 
 export const GPU_COLOR_WRITE_ALL = 0xf

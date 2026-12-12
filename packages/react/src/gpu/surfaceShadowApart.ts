@@ -53,7 +53,7 @@ import { recordedVertexStage, recordPipelineMeta, unlitSurfaceManifest } from '.
 import { dockSourceHost, uploadNewPaint, type PaintUploadState } from './surfaceDom'
 import { cssShadowWeight } from './surfaceShadow'
 import { createSurfacePipeline } from './surfacePipelineDepth'
-import { GPU_BUFFER_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
 import { createUniformWriter } from './gpuUniformWriter'
 
 const SHADOW_APART_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
@@ -96,7 +96,7 @@ const shadowApartDevices = new WeakMap<GPUDevice, ShadowApartDevice>()
 function shadowApartDevice(device: GPUDevice): ShadowApartDevice {
   let entry = shadowApartDevices.get(device)
   if (!entry) {
-    const visibility = GPU_SHADER_STAGE.FRAGMENT
+    const visibility = GPU_SHADER_STAGE_FRAGMENT
     entry = {
       module: device.createShaderModule({ label: 'munari-shadow-apart', code: SHADOW_APART_WGSL }),
       termsLayout: device.createBindGroupLayout({
@@ -125,7 +125,7 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
   const { device, format } = renderer
   const { module, termsLayout } = shadowApartDevice(device)
   const manifest = unlitSurfaceManifest
-  const termsBuffer = device.createBuffer({ label: 'munari-shadow-apart-terms', size: TERMS_BYTES, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
+  const termsBuffer = device.createBuffer({ label: 'munari-shadow-apart-terms', size: TERMS_BYTES, usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST })
   const termsUniforms = createUniformWriter(device, termsBuffer, new Float32Array(TERMS_BYTES / 4))
   const cacheKey = `${PIPELINE_KEY_PREFIX}|${format}`
   const frameGroup = frameBindGroups(renderer)

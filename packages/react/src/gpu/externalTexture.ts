@@ -24,7 +24,7 @@ import {
   type MaterialManifest,
 } from './manifest'
 import { isExternalTextureSlot } from './slotBinding'
-import { GPU_TEXTURE_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
+import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 export type ExternalVideoSource = HTMLVideoElement | VideoFrame
 
@@ -103,7 +103,7 @@ export function getDynamicCache(renderer: GpuRenderer): DeviceDynamicCache {
     const fallbackTex = renderer.device.createTexture({
       size: [1, 1],
       format: 'rgba8unorm',
-      usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST,
+      usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST,
     })
     renderer.device.queue.writeTexture(
       { texture: fallbackTex },
@@ -115,7 +115,7 @@ export function getDynamicCache(renderer: GpuRenderer): DeviceDynamicCache {
     const transparentTex = renderer.device.createTexture({
       size: [1, 1],
       format: 'rgba8unorm',
-      usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING,
+      usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING,
     })
     cache = {
       layouts: new Map(),
@@ -152,18 +152,18 @@ export function getOrCreateGroup1Layout(
   if (!layout) {
     const entries: GPUBindGroupLayoutEntry[] = []
     if (hasUniforms) {
-      entries.push({ binding: 0, visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: false } })
+      entries.push({ binding: 0, visibility: GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: false } })
     }
     for (const s of slots) {
       if (s.samplerBinding !== undefined) {
-        entries.push({ binding: s.samplerBinding, visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT, sampler: { type: 'filtering' } })
+        entries.push({ binding: s.samplerBinding, visibility: GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT, sampler: { type: 'filtering' } })
       }
       if (isExternalTextureSlot(s)) {
-        entries.push({ binding: s.textureBinding, visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT, externalTexture: {} })
+        entries.push({ binding: s.textureBinding, visibility: GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT, externalTexture: {} })
       } else {
         entries.push({
           binding: s.textureBinding,
-          visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT,
+          visibility: GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT,
           texture: { sampleType: 'float', viewDimension: '2d' },
         })
       }

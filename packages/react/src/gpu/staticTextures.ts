@@ -8,7 +8,7 @@
 
 import type { ManifestStaticTexture } from './manifest'
 import type { GpuRenderer, StaticTextureResource } from './webgpu'
-import { GPU_TEXTURE_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
+import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 interface DeviceStaticCache {
   readonly layouts: Map<string, GPUBindGroupLayout>
@@ -46,15 +46,15 @@ function getOrCreateLayout(
   if (!layout) {
     const entries: GPUBindGroupLayoutEntry[] = []
     if (customBuffer) {
-      entries.push({ binding: 0, visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: false } })
+      entries.push({ binding: 0, visibility: GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: false } })
     }
     for (const st of specs) {
       if (st.samplerBinding !== undefined) {
-        entries.push({ binding: st.samplerBinding, visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT, sampler: { type: 'filtering' } })
+        entries.push({ binding: st.samplerBinding, visibility: GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT, sampler: { type: 'filtering' } })
       }
       entries.push({
         binding: st.textureBinding,
-        visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT,
+        visibility: GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT,
         texture: { sampleType: 'float', viewDimension: '2d' },
       })
     }
@@ -80,7 +80,7 @@ function getOrCreateStaticTex(
         const texture = renderer.device.createTexture({
           size: [payload.width, payload.height],
           format: payload.format,
-          usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST,
+          usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST,
         })
         renderer.device.queue.writeTexture(
           { texture },

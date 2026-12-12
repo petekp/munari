@@ -25,7 +25,7 @@
 
 import { computeAabb, type Aabb } from './math'
 import { FLAT_TOLERANCE_PX, deformPlanePositions, type SurfaceDeformPlace } from '../primitives/surface/surfaceDeformLaw'
-import { GPU_BUFFER_USAGE } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_INDEX, GPU_BUFFER_USAGE_VERTEX } from './gpuConstants'
 
 /** One axis of a Surface's mesh: a count of equal cells, or the cuts between cells. */
 export type SurfaceSegmentAxis = number | readonly number[]
@@ -122,15 +122,15 @@ export function createPlaneGeometry(
   const xs = planeTicks(segmentCuts(columns, 'columns'), width, apronX)
   const ys = planeTicks(segmentCuts(rows, 'rows'), height, apronY)
   const { positions, uvs, indices, vertexCount } = buildPlaneArrays(width, height, xs, ys)
-  const buffer = (bytes: number, usage: number) => device.createBuffer({ size: Math.max(4, bytes), usage: usage | GPU_BUFFER_USAGE.COPY_DST })
+  const buffer = (bytes: number, usage: number) => device.createBuffer({ size: Math.max(4, bytes), usage: usage | GPU_BUFFER_USAGE_COPY_DST })
   const filled = (data: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, usage: number) => {
     const buf = buffer(data.byteLength, usage)
     device.queue.writeBuffer(buf, 0, data)
     return buf
   }
-  const posBuffer = filled(positions, GPU_BUFFER_USAGE.VERTEX)
-  const uvBuffer = filled(uvs, GPU_BUFFER_USAGE.VERTEX)
-  const indexBuffer = filled(indices, GPU_BUFFER_USAGE.INDEX)
+  const posBuffer = filled(positions, GPU_BUFFER_USAGE_VERTEX)
+  const uvBuffer = filled(uvs, GPU_BUFFER_USAGE_VERTEX)
+  const indexBuffer = filled(indices, GPU_BUFFER_USAGE_INDEX)
 
   const extraBuffers = new Map<number, GPUBuffer>()
   const flat = positions.slice()
@@ -155,7 +155,7 @@ export function createPlaneGeometry(
       let buf = extraBuffers.get(slot)
       if (!buf || buf.size < data.byteLength) {
         buf?.destroy()
-        buf = buffer(data.byteLength, GPU_BUFFER_USAGE.VERTEX)
+        buf = buffer(data.byteLength, GPU_BUFFER_USAGE_VERTEX)
         extraBuffers.set(slot, buf)
       }
       device.queue.writeBuffer(buf, 0, data.buffer, data.byteOffset, data.byteLength)

@@ -59,7 +59,7 @@ import {
   type MaterialManifest,
 } from './manifest'
 import { dockSourceHost, uploadNewPaint, useCaptureRoot, useIsoLayoutEffect, type PaintUploadState } from './surfaceDom'
-import { GPU_TEXTURE_USAGE } from './gpuConstants'
+import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 export {
   importExternalVideoTexture,
@@ -395,7 +395,7 @@ export function createGpuDataTexture(format: 'r8unorm' | 'rgba8unorm' = 'rgba8un
         const texture = renderer.device.createTexture({
           size: [spec.width, spec.height],
           format,
-          usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST,
+          usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST,
         })
         const release =
           slot?.release ??
