@@ -48,7 +48,7 @@ import { Surface, formatSurfaceStatusReason } from '@petepetrash/munari/gpu'
 | `adapter-unavailable` | WebGPU could not provide an adapter (`/gpu`). |
 | `software-rendering` | `softwareRendering="page"` skips the software adapter. |
 | `renderer-unavailable` | The WebGPU renderer could not start or recover (`/gpu`). |
-| `material-unavailable` | The current material rejected preparation (`/gpu`). |
+| `material-unavailable` | The current material rejected preparation. |
 | `live-fallback` | Live content stays native, as requested, when the capture engine cannot follow updates. |
 | `form-explicit-association` | A control has an explicit `form` attribute. |
 | `form-owner-outside` | A control's form is outside the Surface. |

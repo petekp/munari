@@ -28,6 +28,23 @@ describe('dormant preparation and renderer loss', () => {
     expect(store.getStatus().reason).toBe(null)
   })
 
+  it('ends the lift while a presenter material has failed, and lifts again once it recovers', () => {
+    const store = createSurfaceStore()
+    store.declarePresentation('page'); store.declarePresentation('canvas')
+    store.acquire(1)
+    store.registerPresenter('left')
+    store.request('canvas')
+    store.tick(500)
+    expect(store.getStatus()).toMatchObject({ presentation: 'page', isTransitioning: true })
+    store.setPresenterMaterialFailed('left', true)
+    store.tick(500)
+    expect(store.getStatus()).toMatchObject({ presentation: 'page', isTransitioning: false })
+    expect(store.canvasPresents()).toBe(false)
+    store.setPresenterMaterialFailed('left', false)
+    store.tick(16)
+    expect(store.getStatus()).toMatchObject({ presentation: 'page', isTransitioning: true, waitingFor: 'preparing' })
+  })
+
   it('names no missing evidence that only an out-of-view presenter owes', () => {
     const store = createSurfaceStore()
     store.acquire(1); store.declarePresentation('canvas')
