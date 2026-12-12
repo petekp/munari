@@ -100,7 +100,8 @@ function Fixture({ parts }: { parts: EntryParts }) {
         </Surface>
         <p className="hf-below" id="below">This line sits below the Surface, so a page slot of the wrong height moves it.</p>
       </div>
-      <div style={{ position: 'fixed', left: 0, top: canvasTop, width: '100vw', height: canvasHeight, pointerEvents: 'none' }}>
+      {/* An ElementSurface refuses a canvas that scrolls apart from its element (elementPlacement.ts), and a fixed canvas does. */}
+      <div style={{ position: entry === 'element' ? 'absolute' : 'fixed', left: 0, top: canvasTop, width: '100vw', height: canvasHeight, pointerEvents: 'none' }}>
         <SurfaceCanvas id={canvasId} softwareRendering="allow" style={{ position: 'absolute', inset: 0 }} />
       </div>
     </>
