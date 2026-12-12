@@ -33,7 +33,7 @@ import type { LandingWait } from './surfaceLanding'
 import { materialFailed } from './surfaceStatus'
 import type { GpuPassReceipt } from './webgpu'
 import { createSurfaceGpuState, createSurfaceHoldState, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
-import type { SurfaceRefusalCode, SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
+import type { SurfaceRefusalCode, SurfaceStatusCode, SurfaceViewPresentation } from '../primitives/surface/surfaceStatus'
 import type { ContentBoxHistory } from '../primitives/surface/surfaceContentBoxes'
 import type { CopyFootprint } from '../primitives/elementFootprint'
 
@@ -81,7 +81,8 @@ export interface SurfaceRuntime<T> {
   readiness: SurfaceReadiness
   /** The capture read a lift waits for before its content counts as current. */
   askRead: number
-  presented: SurfaceViewDestination
+  /** What the reader sees: the page copy, the scene, or null for a Surface with no page slot that the scene has not drawn. */
+  presented: SurfaceViewPresentation
   refusal: SurfaceStatusCode | null
   /** The kept copy an ElementSurface draws through this runtime; null for a Surface's own content. */
   copy: SurfaceCopyState | null
@@ -323,7 +324,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     identity: surfaceUnclaimed(),
     readiness: readinessAtBirth(),
     askRead: 0,
-    presented: 'page',
+    presented: inputs.props.exclusive ? 'page' : null,
     refusal: null,
     copy: null,
     inScene: false,
@@ -379,7 +380,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const { captureRoot, host, props } = surface.inputs
       const engine = surface.engine
       if (!captureRoot || !engine) return
-      const nextPres: SurfaceViewDestination = surface.pageHeld ? 'page' : 'scene'
+      const nextPres: SurfaceViewPresentation = surface.pageHeld ? (props.exclusive ? 'page' : null) : 'scene'
       engine.syncSurfaceDomHold({
         host,
         phase: surface.crossing.phase,
@@ -401,7 +402,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const notify = () => {
         if (!surface.mounted) return
         surface.props.onPresentationChange?.(nextPres)
-        if (nextPres === 'page' && surface.hold.video) surface.requestPresentation()
+        if (nextPres !== 'scene' && surface.hold.video) surface.requestPresentation()
         surface.publishStatus()
       }
       const internal = hostInternals.get(host)

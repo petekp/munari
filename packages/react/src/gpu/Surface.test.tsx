@@ -291,7 +291,7 @@ describe('WebGPU Surface refresh modes', () => {
     document.body.append(container)
     const root = createRoot(container)
     roots.push(root)
-    const presentations: string[] = []
+    const presentations: (string | null)[] = []
 
     flushSync(() => {
       root.render(
@@ -312,7 +312,7 @@ describe('WebGPU Surface refresh modes', () => {
     })
     await Promise.resolve()
     expect(liveHistory).toEqual([])
-    expect(presentations.every((p) => p === 'page')).toBe(true)
+    expect(presentations).not.toContain('scene')
 
     honorsLive = true
     const containerNative = document.createElement('div')

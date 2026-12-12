@@ -27,7 +27,7 @@ const pageHeight = Number(params.get('pageHeight') ?? '0')
 const shifted = params.get('fault') === 'shift'
 
 const statuses: SurfaceStatus[] = []
-const presentations: string[] = []
+const presentations: (string | null)[] = []
 const proof = {
   ready: false,
   statuses,

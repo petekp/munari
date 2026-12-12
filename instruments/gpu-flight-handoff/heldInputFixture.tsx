@@ -17,7 +17,7 @@ interface HandoffInputProof {
   ready: boolean
   request(next: boolean): void
   phase: SurfaceFrameContext['phase'] | null
-  presentations: string[]
+  presentations: (string | null)[]
   clicks: { node: HTMLButtonElement; trusted: boolean }[]
   sources(): number
   paints(): number

@@ -15,6 +15,7 @@ if (kind === 'status-snapdom') enableSnapdomCapture({ always: true })
 const proof = {
   ready: false,
   request(_next: boolean) {},
+  requestSceneOnly(_next: boolean) {},
   replace() {},
   rejectMaterial() {},
   step: () => stepGpuFrame(id),
@@ -30,15 +31,19 @@ interface StatusObservations {
   offscreen: SurfaceStatus[]
   sourceOnly: SurfaceStatus[]
   legacy: SurfacePresentation[]
+  sceneOnly: SurfaceStatus[]
+  sceneOnlyLegacy: SurfacePresentation[]
 }
 
 function StatusFixture() {
   const [inScene, request] = useState(false)
+  const [sceneOnlyInScene, requestSceneOnly] = useState(false)
   const [observations] = useState<StatusObservations>(() => ({
-    form: [], video: [], missing: [], offscreen: [], sourceOnly: [], legacy: [],
+    form: [], video: [], missing: [], offscreen: [], sourceOnly: [], legacy: [], sceneOnly: [], sceneOnlyLegacy: [],
   }))
   Object.assign(window, { observedSurfaceStatus: observations })
   proof.request = request
+  proof.requestSceneOnly = requestSceneOnly
   return (
     <div data-requested={inScene} style={{ margin: 32 }}>
       <form id="form-owner" />
@@ -54,6 +59,10 @@ function StatusFixture() {
       </Surface>
       <Surface canvasId={id} inScene={false} exclusive={false} onStatusChange={status => observations.sourceOnly.push(status)}>
         <div>Scene only</div>
+      </Surface>
+      <Surface canvasId={id} size={[192, 44]} inScene={sceneOnlyInScene} exclusive={false}
+        onStatusChange={status => observations.sceneOnly.push(status)} onPresentationChange={value => observations.sceneOnlyLegacy.push(value)}>
+        <div>Drawn only in the scene</div>
       </Surface>
       <Surface canvasId={id} size={[192, 44]} inScene={inScene}><iframe title="Native preview" /></Surface>
       <div style={{ position: 'absolute', top: 5_000 }}>

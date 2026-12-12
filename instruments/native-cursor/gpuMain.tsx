@@ -19,7 +19,8 @@ const covered = new URLSearchParams(location.search).has('covered')
 const probe = {
   ready: false,
   clicks: 0,
-  presentation: 'page',
+  // SAFETY: widens the starting value to what onPresentationChange reports.
+  presentation: 'page' as string | null,
   lift: () => {},
   riding() {
     const canvas = document.getElementById('btn')?.closest('canvas')

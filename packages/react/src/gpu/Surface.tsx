@@ -103,7 +103,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const readStatus = useCallback((): SurfaceStatusObservation => {
     return {
       requested: inScene,
-      presentation: exclusive || surface.presented === 'scene' ? surface.presented : null,
+      presentation: surface.presented,
       sceneReady: readinessSettled(surface.readiness),
       isTransitioning: crossingUnsettled({ inScene: surface.headedToScene(), pageHeld: surface.pageHeld, crossing: surface.crossing }, exclusive),
       refusal: surface.refusal,

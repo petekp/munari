@@ -96,7 +96,7 @@ function GpuParityApp() {
     [rig],
   )
 
-  const markPresentation = useCallback((id: string, pres: string) => {
+  const markPresentation = useCallback((id: string, pres: string | null) => {
     if (pres === 'scene') sceneSetRef.current.add(id)
     else sceneSetRef.current.delete(id)
     setAllScene(sceneSetRef.current.size >= TOTAL_SURFACES)

@@ -28,7 +28,8 @@ const clicks: boolean[] = []
 let statsCanvas: string = params.has('move') ? MOVE_CANVASES[0] : ''
 const proof = {
   ready: false,
-  presentation: 'page',
+  // SAFETY: widens the starting value to what onPresentationChange reports.
+  presentation: 'page' as string | null,
   clicks,
   lift: () => {},
   remove: () => {},
