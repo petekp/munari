@@ -77,6 +77,9 @@ export function createVideoDrawCoordinator(params: {
     params
   const { device } = renderer
   let currentDraw: VideoDrawState | null = null
+  // The shadow mask pass resolves the slots just before the Surface's own
+  // draw in the same task, and the draw reuses that import.
+  let maskDraw: VideoDrawState | null = null
   let drawFromPipeline = false
   let clearScheduled = false
   let boundGroup1: VideoDrawState | null = null
@@ -89,6 +92,7 @@ export function createVideoDrawCoordinator(params: {
     clearScheduled = true
     queueMicrotask(() => {
       currentDraw = null
+      maskDraw = null
       drawFromPipeline = false
       clearScheduled = false
     })
@@ -135,7 +139,8 @@ export function createVideoDrawCoordinator(params: {
 
   return {
     beginPipelineDraw() {
-      currentDraw = resolveVideoDraw()
+      currentDraw = maskDraw ?? resolveVideoDraw()
+      maskDraw = null
       drawFromPipeline = true
       scheduleClearDraw()
       return currentDraw
@@ -143,6 +148,7 @@ export function createVideoDrawCoordinator(params: {
     activeState: () => currentDraw,
     maskBindGroups() {
       currentDraw ??= resolveVideoDraw()
+      maskDraw = currentDraw
       scheduleClearDraw()
       return currentDraw.mode === 'primary' ? [currentDraw.group1] : null
     },
@@ -155,6 +161,7 @@ export function createVideoDrawCoordinator(params: {
     },
     clear() {
       currentDraw = null
+      maskDraw = null
       drawFromPipeline = false
       boundGroup1 = null
       boundResources.fill(null)

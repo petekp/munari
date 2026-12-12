@@ -53,7 +53,7 @@ import { recordedVertexStage, recordPipelineMeta, unlitSurfaceManifest } from '.
 import { dockSourceHost, uploadNewPaint, type PaintUploadState } from './surfaceDom'
 import { cssShadowWeight } from './surfaceShadow'
 import { createSurfacePipeline } from './surfacePipelineDepth'
-import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
 import { createUniformWriter } from './gpuUniformWriter'
 
 const SHADOW_APART_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
@@ -154,7 +154,7 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
           label: `munari-shadow-apart-${colorWrite ? 'color' : 'warm'}`,
           layout,
           vertex,
-          fragment: { module, entryPoint: 'fsShadowApart', targets: [{ format, writeMask: colorWrite ? 0xf : 0, blend: BLEND }] },
+          fragment: { module, entryPoint: 'fsShadowApart', targets: [{ format, writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0, blend: BLEND }] },
           primitive: { topology: 'triangle-list', cullMode: manifest.cullMode },
         })
       const [color, warm] = await Promise.all([make(true), make(false)])

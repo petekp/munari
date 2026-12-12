@@ -8,7 +8,7 @@
 // modules and six micro-probe modules by 2026-12-11.
 //
 // Ownership: values fixed by the WebGPU specification; this module holds the
-// repo's only copy (tests/boundary.test.ts).
+// repo's only copy (tests/gpuRuntimeBoundary.test.ts).
 
 export const GPU_BUFFER_USAGE_MAP_READ = 0x0001
 export const GPU_BUFFER_USAGE_COPY_SRC = 0x0004

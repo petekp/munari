@@ -32,7 +32,7 @@ import {
 } from './gpuGeometry'
 import type { GpuDrawItem, GpuMaterial, SurfaceVertexStage } from './gpuDrawTypes'
 import type { ShadowApartTerms } from './surfaceShadowApart'
-import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
 import { createUniformWriter } from './gpuUniformWriter'
 
 const PAD_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
@@ -133,7 +133,7 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
     const make = (colorWrite: boolean) =>
       stage.pipeline(
         layout,
-        { module, entryPoint: 'fsPad', targets: [{ format: renderer.format, writeMask: colorWrite ? 0xf : 0, blend: BLEND }] },
+        { module, entryPoint: 'fsPad', targets: [{ format: renderer.format, writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0, blend: BLEND }] },
         colorWrite,
         `munari-surface-pad-${colorWrite ? 'color' : 'warm'}`,
       )

@@ -363,9 +363,10 @@ export function createGpuSurfaceShadow(
     },
   }
 
+  const redrawOnSilhouetteLoad = () => { if (!disposed) invalidate() }
   const ensureSilhouetteHandle = (cardMaterial: GpuMaterial | null, cardGeo: GpuGeometry | null) => {
     if (!castsSilhouette(cardMaterial, cardGeo)) return null
-    const mod = loadSilhouette(() => { if (!disposed) invalidate() })
+    const mod = loadSilhouette(redrawOnSilhouetteLoad)
     if (!mod) return null
     silhouetteHandle ??= mod.createSilhouetteShadow(renderer, invalidate)
     silhouetteHandle.prewarm(cardMaterial, cardGeo)

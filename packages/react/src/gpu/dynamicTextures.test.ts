@@ -146,6 +146,7 @@ describe('dynamicTextures', () => {
     const maskGroups = videoMat.shadowMask?.bindGroups()
     expect(maskGroups).toHaveLength(1)
     videoMat.pipelineFor(true)
+    expect(stub.importedExternal).toHaveLength(1)
     expect(videoMat.extraBindGroups?.()).toEqual(maskGroups)
     mat.dispose()
     videoMat.dispose()
