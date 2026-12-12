@@ -80,7 +80,7 @@ const fixtureSteps = [
 
 // Layouts that put the form, its height or the canvas off the device-pixel grid,
 // and two that round the form's corners, the only edge where a delta of one
-// is accepted (decisions.md #92). rounded-dark fits the Surface to the form,
+// is accepted (decisions.md #92). rounded-dark (decisions.md #118) fits the Surface to the form,
 // so the /gpu chrome walk reaches the form's 6 px corners, and its dark
 // border shows a coverage error of a few percent that #d4d4d4 at 12 px hides. The whole-pixel layout starts the form on an
 // odd device pixel at DPR 1, where a square corner's neighbours in a 2×2

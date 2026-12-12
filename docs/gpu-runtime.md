@@ -29,6 +29,28 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
   content box), and `<SurfaceCanvas softwareRendering="page" | "allow" />` keeps
   content on plain DOM on software GPUs by default (`'allow'` opts software CI
   runners in).
+- `<Surface renderOrder={n}>` stacks a Surface among the others on its canvas.
+  A higher value draws later, on top, and pointer input follows the draw order
+  ([decision #102](decisions/gpu.md#102)).
+- `<Surface shadow={{ fadeCssShadow: true }}>` fades the root's CSS box-shadow
+  out as the card rises, while the cast shadow fades in. It is off by default
+  ([decision #103](decisions/shadows.md#103)).
+- `<Surface segments={[columns, rows]}>` sets the mesh that `onFrame`'s
+  `ctx.deform` bends. Each axis is a count of equal cells, or the cuts between
+  cells as fractions of the box side, so short cells go only where a bend is
+  tight ([decision #109](decisions/surface-mesh.md#109)). `ctx.deform` takes
+  points in content pixels ([decision #35](decisions/input.md#35)).
+- `<SurfaceReveal maxWaitMs={ms} contentKey={key} keepPrevious>` shows a
+  section's HTML on the frame its Surfaces first draw. With `keepPrevious`, the
+  content it replaces stays on screen until then
+  ([decision #108](decisions/reveal.md#108)).
+- `<Surface pointerRoute="auto">`, the default, lets the browser hit-test the
+  real element while the Surface's pose is planar, faces the camera, is on
+  screen and is not covered, tilted poses included, and relays input otherwise. `'relay'` always relays
+  ([decision #39](decisions/input.md#39)).
+- `<Surface resolution="auto">`, the default, captures at the device scale and
+  follows zoom and display changes. `useSurfaceDevicePixelRatio()` reads that
+  scale in a component.
 - `createDynamicManifestDriver(manifest, slots, options?)` binds runtime dynamic DOM,
   data, or external video textures (`kind: 'external-texture'` via
   `device.importExternalTexture()`, imported per draw task for

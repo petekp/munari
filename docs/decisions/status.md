@@ -2,9 +2,9 @@
 
 Rules for what a Surface reports about its presentation and why. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
 
-<a id="100"></a>
+<a id="117"></a>
 
-## #100 — Both entries report one SurfaceStatus
+## #117 — Both entries report one SurfaceStatus
 
 The root and `/gpu` entries export the same `SurfaceStatus`, `SurfacePresentation` and status codes from `primitives/surface/surfaceStatus.ts`, and each builds its status through that module's `surfaceStatus`. `supported` is false exactly when `reason` names a refusal, a state the author or browser has to change. `waitingFor` names a wait only while a supported Surface asked into the scene still shows its page. A refusal outranks a wait. Codes are bare strings; `formatSurfaceStatusReason` holds the English for both entries.
 

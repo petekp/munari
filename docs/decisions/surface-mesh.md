@@ -1,5 +1,7 @@
 # Surface meshes on `/gpu`
 
+Rules for the plane a `/gpu` Surface draws. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+
 <a id="109"></a>
 
 ## #109 — A `/gpu` Surface's segments can place their cuts

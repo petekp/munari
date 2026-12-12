@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #117, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #119, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -13,7 +13,10 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Density and the pixel grid | [decisions/density.md](decisions/density.md) |
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface status | [decisions/status.md](decisions/status.md) |
+| When a SurfaceCanvas draws | [decisions/canvas-frames.md](decisions/canvas-frames.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
+| Surface shadows on `/gpu` | [decisions/shadows.md](decisions/shadows.md) |
+| A Surface's capture in other draws | [decisions/sampled-surfaces.md](decisions/sampled-surfaces.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
 | Motion while a canvas holds the content | [decisions/motion.md](decisions/motion.md) |
 | What a handoff keeps identical on screen | [decisions/fidelity.md](decisions/fidelity.md) |
@@ -23,6 +26,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
 | GPU work a `/gpu` canvas queues | [decisions/gpu-pacing.md](decisions/gpu-pacing.md) |
+| Surface meshes on `/gpu` | [decisions/surface-mesh.md](decisions/surface-mesh.md) |
 | Section reveals on `/gpu` | [decisions/reveal.md](decisions/reveal.md) |
 | Landing order of overlapping Surfaces | [decisions/landing.md](decisions/landing.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
@@ -30,7 +34,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 
 | # | Decision |
 |---|---|
-| <a id="1"></a>[#1](decisions/project.md#1) | One public package, with three as a peer |
+| <a id="1"></a>[#1](decisions/project.md#1) | Public packages, with three as a peer |
 | <a id="2"></a>[#2](decisions/project.md#2) | The conformance suite defines kernel laws |
 | <a id="3"></a>#3 | Retired: merged into [#75](decisions/lab.md#75) |
 | <a id="4"></a>[#4](decisions/project.md#4) | Core speaks in structural shapes that three satisfies |
@@ -115,9 +119,9 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="83"></a>[#83](decisions/capture.md#83) | `quality` scales the native pixel ratio, and `dpr` clamps after it |
 | <a id="84"></a>[#84](decisions/gpu.md#84) | `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI |
 | <a id="85"></a>[#85](decisions/gpu.md#85) | Per-draw external video bindings (`importExternalTexture`) in `/gpu` |
-| <a id="86"></a>[#86](decisions/surface.md#86) | The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident |
-| <a id="87"></a>[#87](decisions/surface.md#87) | A SurfaceCanvas draws only when something asks for a frame |
-| <a id="88"></a>[#88](decisions/surface.md#88) | Ambient motion rests after a pause without input |
+| <a id="86"></a>[#86](decisions/canvas-frames.md#86) | The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident |
+| <a id="87"></a>[#87](decisions/canvas-frames.md#87) | A SurfaceCanvas draws only when something asks for a frame |
+| <a id="88"></a>[#88](decisions/canvas-frames.md#88) | Ambient motion rests after a pause without input |
 | <a id="89"></a>[#89](decisions/fidelity.md#89) | The page paints a held Surface's text the way its copy does |
 | <a id="90"></a>[#90](decisions/chrome.md#90) | A Surface root paints only inside its border box where no material draws the pad |
 | <a id="91"></a>[#91](decisions/fidelity.md#91) | A snapDOM copy draws no selection highlight |
@@ -129,11 +133,10 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="97"></a>[#97](decisions/chrome.md#97) | A capture pads for the root's outer chrome only where a presenter draws the pad |
 | <a id="98"></a>[#98](decisions/fidelity-tolerances.md#98) | gate:handoff-fidelity accepts up to four levels on a selected line's first and last device column |
 | <a id="99"></a>[#99](decisions/renderer.md#99) | A material reads a capture through its texture node's transform |
-| <a id="100"></a>[#100](decisions/status.md#100) | Both entries report one SurfaceStatus |
 | <a id="100"></a>[#100](decisions/fidelity-tolerances.md#100) | gate:handoff-fidelity accepts one shade on a scaled image a case names |
 | <a id="101"></a>[#101](decisions/fidelity-tolerances.md#101) | gate:handoff-fidelity accepts the clock's rounding on content a linear translation moves |
 | <a id="102"></a>[#102](decisions/gpu.md#102) | A `/gpu` Surface stacks by `renderOrder` |
-| <a id="103"></a>[#103](decisions/chrome.md#103) | A `/gpu` Surface fades its CSS shadow with altitude only when `shadow` sets `fadeCssShadow` |
+| <a id="103"></a>[#103](decisions/shadows.md#103) | A `/gpu` Surface fades its CSS shadow with altitude only when `shadow` sets `fadeCssShadow` |
 | <a id="104"></a>[#104](decisions/fidelity-tolerances.md#104) | gate:handoff-fidelity accepts two levels on rotated or scaled content a case names |
 | <a id="105"></a>[#105](decisions/capture.md#105) | gate:input-regions accepts one level where the field sits in a translucent group |
 | <a id="106"></a>[#106](decisions/fidelity-allowances.md#106) | gate:handoff-fidelity allows one pixel on genie's snapDOM landing at DPR 2 |
@@ -147,3 +150,5 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="114"></a>[#114](decisions/motion.md#114) | Animations step by the time between frames, capped only after an idle canvas |
 | <a id="115"></a>[#115](decisions/fidelity.md#115) | An upright logo letter crosses with no pixel changed |
 | <a id="116"></a>[#116](decisions/gpu-pacing.md#116) | A `/gpu` canvas keeps at most two frames of GPU work queued |
+| <a id="117"></a>[#117](decisions/status.md#117) | Both entries report one SurfaceStatus |
+| <a id="118"></a>[#118](decisions/chrome.md#118) | A corner the capture carries is drawn with the capture's own coverage |

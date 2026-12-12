@@ -103,7 +103,7 @@ A lifted `/gpu` card keeps its CSS shadow beside the cast shadow that its
 `shadow={{ fadeCssShadow: true }}`. On a card that draws the box, this
 fades the layers the `shadow` prop draws. On a card that draws its pad, it
 captures the shadow and the outline a second time, each on its own, and
-keeps the outline ([decision #103](decisions/chrome.md#103)). A custom
+keeps the outline ([decision #103](decisions/shadows.md#103)). A custom
 material or a finish cuts its corners from the capture with the shadow still
 in it, so a trace of the shadow stays in its antialiased corners.
 

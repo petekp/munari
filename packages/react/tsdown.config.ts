@@ -18,8 +18,8 @@ const useClientDirective = {
 
 // The publish build. Seven things about it are load-bearing:
 //
-// 1. `@munari/core` is BUNDLED, not externalized. One public package is
-//    the doctrine (decisions.md #1): a consumer installs `@petepetrash/munari` and
+// 1. `@munari/core` is BUNDLED, not externalized. The kernel is never
+//    published on its own (decisions.md #1): a consumer installs `@petepetrash/munari` and
 //    gets the kernel inside it. The workspace dependency exists so the
 //    lab and the type-checker resolve the source; it must never survive
 //    into the published manifest as something npm would try to fetch.

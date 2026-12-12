@@ -169,3 +169,70 @@ describe('canonical documentation integrity', () => {
     expect(AGENT_PROMPT).toContain('leave `@petepetrash/munari/advanced` for custom renderer integrations')
   })
 })
+
+describe('decision ledger index', () => {
+  const ledger = readFileSync(join(ROOT, 'docs/decisions.md'), 'utf8')
+  const areaFiles = readdirSync(join(ROOT, 'docs/decisions')).filter((name) => name.endsWith('.md'))
+  const rows = [...ledger.matchAll(/^\| <a id="(\d+)"><\/a>(\S+) \|/gm)].map((match) => {
+    const link = (match[2] ?? '').match(/^\[#(\d+)\]\(decisions\/([^#)]+)#(\d+)\)$/)
+    return { id: Number(match[1]), label: match[2] ?? '', file: link?.[2] ?? null, linkNumbers: link ? [Number(link[1]), Number(link[3])] : [] }
+  })
+
+  it('lists every decision file in the area table', () => {
+    const listed = [...ledger.matchAll(/^\| [^|]+ \| \[decisions\/([^\]]+\.md)\]\(decisions\/\1\) \|$/gm)].map((match) => match[1])
+    expect([...listed].sort()).toEqual([...areaFiles].sort())
+  })
+
+  it('gives every number from 1 to the highest one row, and names the next free number', () => {
+    const ids = rows.map((row) => row.id)
+    const highest = Math.max(...ids)
+    expect(ids.length).toBeGreaterThan(100)
+    expect(ids).toEqual(Array.from({ length: highest }, (_, index) => index + 1))
+    expect(ledger).toContain(`takes the next free number, #${highest + 1},`)
+  })
+
+  it('links each current rule to the file that holds its anchor', () => {
+    const problems: string[] = []
+    for (const row of rows) {
+      if (row.file === null) {
+        if (row.label !== `#${row.id}`) problems.push(`#${row.id}: row is neither a link nor a retired number`)
+        continue
+      }
+      if (row.linkNumbers.some((n) => n !== row.id)) problems.push(`#${row.id}: links to ${row.label}`)
+      const path = join(ROOT, 'docs/decisions', row.file)
+      if (!existsSync(path)) problems.push(`#${row.id}: missing file ${row.file}`)
+      else if (!readFileSync(path, 'utf8').includes(`<a id="${row.id}"></a>`)) problems.push(`#${row.id}: no anchor in ${row.file}`)
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('indexes every anchored rule in an area file under that file', () => {
+    const indexed = new Set(rows.filter((row) => row.file !== null).map((row) => `${row.file}#${row.id}`))
+    const unindexed: string[] = []
+    for (const name of areaFiles) {
+      const text = readFileSync(join(ROOT, 'docs/decisions', name), 'utf8')
+      for (const match of text.matchAll(/<a id="(\d+)"><\/a>/g)) {
+        if (!indexed.has(`${name}#${match[1]}`)) unindexed.push(`${name}#${match[1]}`)
+      }
+    }
+    expect(unindexed).toEqual([])
+  })
+})
+
+describe('conformance suite table', () => {
+  const readme = readFileSync(join(ROOT, 'tests/conformance/README.md'), 'utf8')
+
+  it('lists each layer\'s suites exactly as the files on disk', () => {
+    const layers = [...readme.matchAll(/^\| ([a-z]+) \| [^|]+ \| (`[^|]+) \|$/gm)]
+    const layerDirectories = readdirSync(join(ROOT, 'tests/conformance'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+    expect(layers.map((match) => match[1]).sort()).toEqual(layerDirectories.sort())
+    for (const [, layer, cell] of layers) {
+      const listed = [...(cell ?? '').matchAll(/`([A-Za-z0-9]+)`/g)].map((match) => match[1]).sort()
+      const onDisk = readdirSync(join(ROOT, 'tests/conformance', layer ?? ''))
+        .filter((name) => name.endsWith('.test.ts'))
+        .map((name) => name.slice(0, -'.test.ts'.length))
+        .sort()
+      expect(listed, layer).toEqual(onDisk)
+    }
+  })
+})

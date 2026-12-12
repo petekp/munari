@@ -1,10 +1,9 @@
 // @petepetrash/munari — the public surface.
 //
 // Live HTML in Three.js scenes through Chrome's HTML-in-canvas capability:
-// the react/three binding over @munari/core, and the one package that
-// is ever published (decisions.md #1). three + @react-three/fiber are
-// PEER dependencies — we are three-first, and renderer abstraction is
-// banned (decisions.md #1).
+// the react/three binding over @munari/core (decisions.md #1). three +
+// @react-three/fiber are PEER dependencies — we are three-first, and
+// renderer abstraction is banned (decisions.md #1).
 //
 // This entry is CURATED. Everything here is something an ordinary scene
 // reaches for: a Surface, the canvas that hosts one, the handle that

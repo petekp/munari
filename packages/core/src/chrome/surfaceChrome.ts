@@ -27,7 +27,8 @@
 //     nothing above the rounded element paints, so the capture already holds
 //     the page's own antialiased arc, and a material that cut it again drew
 //     a black 1 px border at a 6 px corner 16 levels lighter than the page
-//     at device scale 1 (gate:handoff-fidelity scene/home, 2026-12-07).
+//     at device scale 1 (gate:handoff-fidelity scene/home, 2026-12-07;
+//     decisions.md #118).
 //   - The shadow layers become data (`SurfaceShadowLayer[]`) a consumer can
 //     render at rest-truth and evolve dynamically — height, tilt, or another
 //     consumer value — with identity meaning "exactly the DOM".

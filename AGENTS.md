@@ -53,16 +53,21 @@ four bars:
   provenance, arbitration, pure laws. **Zero runtime dependencies**,
   never published independently. The DOM stays the retained model —
   core coordinates, it does not own content.
-- `packages/react` (`@petepetrash/munari`) — the thinnest binding, and the one
-  package that will ever be published. `three` +
-  `@react-three/fiber` are **peer** dependencies. We are three-first;
-  the binding remains specific to Three.js (decisions.md #1).
+- `packages/react` (`@petepetrash/munari`) — the published library, with
+  two bindings. The root entry draws through Three.js, with `three` +
+  `@react-three/fiber` as **peer** dependencies, and stays specific to
+  Three.js. The `/gpu` entry draws with WebGPU directly and needs neither
+  (decisions.md #1, #84).
+- `packages/cli` (`@petepetrash/munari-cli`) — the second published
+  package: the `munari` registry CLI and the ahead-of-time compiler for
+  `/gpu` Material Manifests.
 - `registry/` — copyable behaviors (shadcn model, nothing published):
   tuned constants and perceptual-floor tests travel with the code.
 - `apps/lab` — a consumer. Imports **only** the published entries
   `@petepetrash/munari` (curated), `@petepetrash/munari/advanced`
-  (the whole kernel, plus `FrameSurface`), `@petepetrash/munari/snapdom`,
-  and `@petepetrash/munari/style.css`, exactly as an outside
+  (the whole kernel, plus `FrameSurface`), `@petepetrash/munari/gpu`,
+  `@petepetrash/munari/snapdom`, `@petepetrash/munari/style.css` and
+  `@petepetrash/munari-cli/author`, exactly as an outside
   project would. When a scene wants something unexported, export it —
   don't reach around.
 - `instruments/` — browser probes and CI gates, committed and
@@ -235,8 +240,9 @@ the build) while a stray publish at the root can't ship raw source.
 
 ## Traps
 
-- The published name is `@petepetrash/munari` and it lives in
-  `packages/react`; the `@munari/*` scope is internal and private.
+- The published names are `@petepetrash/munari`, which lives in
+  `packages/react`, and `@petepetrash/munari-cli`, in `packages/cli`;
+  the `@munari/*` scope is internal and private.
   `npm run build -w @petepetrash/munari` builds `packages/react`.
 - `registry/` is not a workspace — it typechecks through its own
   tsconfig (a deliberately different dialect; its comment says why).
