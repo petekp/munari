@@ -1,13 +1,14 @@
-// WebGPU flag constants — the spec's buffer usage, texture usage, shader stage
-// and color write values, as plain numbers.
+// WebGPU flag constants — the spec's buffer usage, texture usage, shader
+// stage, color write and map mode values, as plain numbers.
 //
-// The law: every /gpu module reads these values from this module. The
-// `GPUBufferUsage` family of globals exists only where the browser exposes
-// WebGPU, and the runtime's unit tests drive it with stub devices where it
-// does not. Copies of these tables had spread to five modules by 2026-12-11.
+// The law: every /gpu module and every instrument reads these values from
+// this module. The `GPUBufferUsage` family of globals exists only where the
+// browser exposes WebGPU, and the runtime's unit tests drive it with stub
+// devices where it does not. Copies of these tables had spread to five runtime
+// modules and six micro-probe modules by 2026-12-11.
 //
 // Ownership: values fixed by the WebGPU specification; this module holds the
-// runtime's only copy (tests/boundary.test.ts).
+// repo's only copy (tests/boundary.test.ts).
 
 export const GPU_BUFFER_USAGE_MAP_READ = 0x0001
 export const GPU_BUFFER_USAGE_COPY_SRC = 0x0004
@@ -26,3 +27,5 @@ export const GPU_SHADER_STAGE_VERTEX = 0x1
 export const GPU_SHADER_STAGE_FRAGMENT = 0x2
 
 export const GPU_COLOR_WRITE_ALL = 0xf
+
+export const GPU_MAP_MODE_READ = 0x0001

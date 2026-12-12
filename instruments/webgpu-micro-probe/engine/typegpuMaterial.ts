@@ -6,8 +6,7 @@ import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import type { Mat4 } from './math'
 import type { MicroMaterial, MicroRenderer } from './webgpu'
-
-const GPU_COLOR_WRITE_ALL = 0xf
+import { GPU_COLOR_WRITE_ALL } from '../../../packages/react/src/gpu/gpuConstants'
 
 export const SurfaceFrameUniforms = d.struct({
   mvp: d.mat4x4f,

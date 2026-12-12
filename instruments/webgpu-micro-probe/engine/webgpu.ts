@@ -4,12 +4,10 @@
 import type { Mat4 } from './math'
 import {
   FRAME_UNIFORM_BYTES,
-  GPU_BUFFER_USAGE,
-  GPU_SHADER_STAGE,
-  GPU_TEXTURE_USAGE,
   type MicroDrawItem,
   type MicroRenderer,
 } from './geometry'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_COPY_SRC, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from '../../../packages/react/src/gpu/gpuConstants'
 
 export {
   DEFAULT_UNLIT_SURFACE_WGSL,
@@ -121,7 +119,7 @@ function createFrameRing(device: GPUDevice) {
   let capacity = 32
   let buffer = device.createBuffer({
     size: stride * capacity,
-    usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST,
+    usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
   })
   const scratch = new Float32Array(FRAME_UNIFORM_BYTES / 4)
 
@@ -136,7 +134,7 @@ function createFrameRing(device: GPUDevice) {
       capacity = Math.max(draws, capacity * 2)
       buffer = device.createBuffer({
         size: stride * capacity,
-        usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST,
+        usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
       })
     },
     write(
@@ -204,10 +202,10 @@ export async function createMicroRenderer(
     device,
     format,
     alphaMode: 'premultiplied',
-    usage: GPU_TEXTURE_USAGE.RENDER_ATTACHMENT | GPU_TEXTURE_USAGE.COPY_SRC,
+    usage: GPU_TEXTURE_USAGE_RENDER_ATTACHMENT | GPU_TEXTURE_USAGE_COPY_SRC,
   })
 
-  const vis = GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT
+  const vis = GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT
   const surfaceBindGroupLayout = device.createBindGroupLayout({
     entries: [
       { binding: 0, visibility: vis, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: FRAME_UNIFORM_BYTES } },
@@ -222,8 +220,8 @@ export async function createMicroRenderer(
   const emptyBindGroup = device.createBindGroup({ layout: emptyBindGroupLayout, entries: [] })
   const backdropBindGroupLayout = device.createBindGroupLayout({
     entries: [
-      { binding: 0, visibility: GPU_SHADER_STAGE.FRAGMENT, sampler: { type: 'filtering' } },
-      { binding: 1, visibility: GPU_SHADER_STAGE.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
+      { binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, sampler: { type: 'filtering' } },
+      { binding: 1, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
     ],
   })
   const backdropSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' })
@@ -242,7 +240,7 @@ export async function createMicroRenderer(
       backdropTex = device.createTexture({
         size: [safeW, safeH],
         format,
-        usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST,
+        usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST,
       })
       backdropW = safeW
       backdropH = safeH
@@ -259,8 +257,8 @@ export async function createMicroRenderer(
 
   const mipLayout = device.createBindGroupLayout({
     entries: [
-      { binding: 0, visibility: GPU_SHADER_STAGE.FRAGMENT, sampler: { type: 'filtering' } },
-      { binding: 1, visibility: GPU_SHADER_STAGE.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
+      { binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, sampler: { type: 'filtering' } },
+      { binding: 1, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
     ],
   })
   const mipModule = device.createShaderModule({ code: MIPMAP_PASS_WGSL })
@@ -284,7 +282,7 @@ export async function createMicroRenderer(
       depthTex = device.createTexture({
         size: [safeW, safeH],
         format: 'depth24plus',
-        usage: GPU_TEXTURE_USAGE.RENDER_ATTACHMENT,
+        usage: GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
       })
       depthWidth = safeW
       depthHeight = safeH

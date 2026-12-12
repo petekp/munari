@@ -2,27 +2,8 @@
 
 import { uploadNeedsRealloc, type DomTextureSource } from '@munari/core'
 import { computeAabb, type Aabb, type Mat4 } from './math'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_INDEX, GPU_BUFFER_USAGE_UNIFORM, GPU_BUFFER_USAGE_VERTEX, GPU_COLOR_WRITE_ALL, GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from '../../../packages/react/src/gpu/gpuConstants'
 
-export const GPU_BUFFER_USAGE = {
-  INDEX: 0x0010,
-  VERTEX: 0x0020,
-  UNIFORM: 0x0040,
-  COPY_DST: 0x0008,
-} as const
-
-export const GPU_TEXTURE_USAGE = {
-  COPY_SRC: 0x0001,
-  COPY_DST: 0x0002,
-  TEXTURE_BINDING: 0x0004,
-  RENDER_ATTACHMENT: 0x0010,
-} as const
-
-export const GPU_SHADER_STAGE = {
-  VERTEX: 0x1,
-  FRAGMENT: 0x2,
-} as const
-
-export const GPU_COLOR_WRITE_ALL = 0xf
 export const FRAME_UNIFORM_BYTES = 160
 
 export const SURFACE_WGSL_COMMON = /* wgsl */ `
@@ -161,19 +142,19 @@ export function createPlaneGeometry(
   const { positions, uvs, indices, vertexCount } = buildPlaneArrays(width, height, segX, segY)
   const posBuffer = device.createBuffer({
     size: Math.max(4, positions.byteLength),
-    usage: GPU_BUFFER_USAGE.VERTEX | GPU_BUFFER_USAGE.COPY_DST,
+    usage: GPU_BUFFER_USAGE_VERTEX | GPU_BUFFER_USAGE_COPY_DST,
   })
   device.queue.writeBuffer(posBuffer, 0, positions)
 
   const uvBuffer = device.createBuffer({
     size: Math.max(4, uvs.byteLength),
-    usage: GPU_BUFFER_USAGE.VERTEX | GPU_BUFFER_USAGE.COPY_DST,
+    usage: GPU_BUFFER_USAGE_VERTEX | GPU_BUFFER_USAGE_COPY_DST,
   })
   device.queue.writeBuffer(uvBuffer, 0, uvs)
 
   const indexBuffer = device.createBuffer({
     size: Math.max(4, indices.byteLength),
-    usage: GPU_BUFFER_USAGE.INDEX | GPU_BUFFER_USAGE.COPY_DST,
+    usage: GPU_BUFFER_USAGE_INDEX | GPU_BUFFER_USAGE_COPY_DST,
   })
   device.queue.writeBuffer(indexBuffer, 0, indices)
 
@@ -199,7 +180,7 @@ export function createPlaneGeometry(
         buf?.destroy()
         buf = device.createBuffer({
           size: Math.max(4, data.byteLength),
-          usage: GPU_BUFFER_USAGE.VERTEX | GPU_BUFFER_USAGE.COPY_DST,
+          usage: GPU_BUFFER_USAGE_VERTEX | GPU_BUFFER_USAGE_COPY_DST,
         })
         extraBuffers.set(slot, buf)
       }
@@ -282,7 +263,7 @@ export function createMicroSurfaceTexture(renderer: MicroRenderer): MicroSurface
       mipLevelCount: mipCount,
       format: 'rgba8unorm-srgb',
       viewFormats: ['rgba8unorm'],
-      usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST | GPU_TEXTURE_USAGE.RENDER_ATTACHMENT,
+      usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
     })
     srgbView = texture.createView({ format: 'rgba8unorm-srgb' })
     rawView = texture.createView({ format: 'rgba8unorm' })
@@ -368,7 +349,7 @@ export function createMicroMaterial(
   const customBuffer = hasCustom
     ? device.createBuffer({
         size: Math.ceil((customFloats * 4) / 16) * 16,
-        usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST,
+        usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
       })
     : null
 

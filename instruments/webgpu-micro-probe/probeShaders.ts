@@ -1,25 +1,7 @@
 // WGSL shaders, WebGPU readback/pipeline helpers, and sample math for probeEntry.
 
 import type { DomTextureSource } from '@munari/core'
-
-export const GPU_BUFFER_USAGE = {
-  MAP_READ: 0x0001,
-  COPY_DST: 0x0008,
-} as const
-
-export const GPU_TEXTURE_USAGE = {
-  COPY_SRC: 0x0001,
-  COPY_DST: 0x0002,
-  TEXTURE_BINDING: 0x0004,
-  RENDER_ATTACHMENT: 0x0010,
-} as const
-
-export const GPU_SHADER_STAGE = {
-  VERTEX: 0x1,
-  FRAGMENT: 0x2,
-} as const
-
-export const GPU_MAP_READ = 0x0001
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_MAP_READ, GPU_MAP_MODE_READ, GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_COPY_SRC, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from '../../packages/react/src/gpu/gpuConstants'
 
 export interface RgbaSample {
   readonly r: number
@@ -341,7 +323,7 @@ export async function renderToReadback(
   const target = device.createTexture({
     size: [width, height],
     format: 'rgba8unorm',
-    usage: GPU_TEXTURE_USAGE.RENDER_ATTACHMENT | GPU_TEXTURE_USAGE.COPY_SRC,
+    usage: GPU_TEXTURE_USAGE_RENDER_ATTACHMENT | GPU_TEXTURE_USAGE_COPY_SRC,
   })
   const bindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
@@ -353,7 +335,7 @@ export async function renderToReadback(
   const bytesPerRow = Math.ceil((width * 4) / 256) * 256
   const staging = device.createBuffer({
     size: bytesPerRow * height,
-    usage: GPU_BUFFER_USAGE.COPY_DST | GPU_BUFFER_USAGE.MAP_READ,
+    usage: GPU_BUFFER_USAGE_COPY_DST | GPU_BUFFER_USAGE_MAP_READ,
   })
   const encoder = device.createCommandEncoder()
   const pass = encoder.beginRenderPass({
@@ -372,7 +354,7 @@ export async function renderToReadback(
   pass.end()
   encoder.copyTextureToBuffer({ texture: target }, { buffer: staging, bytesPerRow }, [width, height])
   device.queue.submit([encoder.finish()])
-  await staging.mapAsync(GPU_MAP_READ)
+  await staging.mapAsync(GPU_MAP_MODE_READ)
   const mapped = new Uint8Array(staging.getMappedRange())
   const out = new Uint8Array(width * height * 4)
   for (let y = 0; y < height; y++) {
@@ -412,7 +394,7 @@ export function allocateDualTexture(device: GPUDevice, canvas: HTMLCanvasElement
     size: [canvas.width, canvas.height],
     format: 'rgba8unorm-srgb',
     viewFormats: ['rgba8unorm'],
-    usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST | GPU_TEXTURE_USAGE.RENDER_ATTACHMENT,
+    usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
   })
   device.queue.copyExternalImageToTexture(
     { source: canvas },

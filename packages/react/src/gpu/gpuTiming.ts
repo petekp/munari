@@ -13,7 +13,7 @@ export interface GpuTimestampTimer {
   dispose(): void
 }
 
-import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_COPY_SRC, GPU_BUFFER_USAGE_MAP_READ, GPU_BUFFER_USAGE_QUERY_RESOLVE } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_COPY_SRC, GPU_BUFFER_USAGE_MAP_READ, GPU_BUFFER_USAGE_QUERY_RESOLVE, GPU_MAP_MODE_READ } from './gpuConstants'
 
 const TIMESTAMP_BUF_USAGE = GPU_BUFFER_USAGE_MAP_READ | GPU_BUFFER_USAGE_COPY_DST
 const QUERY_RESOLVE_USAGE = GPU_BUFFER_USAGE_QUERY_RESOLVE | GPU_BUFFER_USAGE_COPY_SRC
@@ -63,7 +63,7 @@ export function createGpuTimestampTimer(device: GPUDevice, enabled: boolean): Gp
       const buf = readBufs[submittedSlot]!
       submittedSlot = -1
       if (buf.mapState !== 'unmapped') return
-      void buf.mapAsync(0x0001).then(
+      void buf.mapAsync(GPU_MAP_MODE_READ).then(
         () => {
           if (!disposed) {
             const view = new BigUint64Array(buf.getMappedRange())

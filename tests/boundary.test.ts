@@ -13,6 +13,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { parseSync, Visitor } from 'vite'
+import { sourceFiles } from './sourceFiles'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const manifest: { name: string; exports: Record<string, string> } = JSON.parse(
@@ -21,18 +22,6 @@ const manifest: { name: string; exports: Record<string, string> } = JSON.parse(
 const publicEntries = new Set(Object.keys(manifest.exports).map(key =>
   key === '.' ? manifest.name : `${manifest.name}${key.slice(1)}`,
 ))
-
-function sourceFiles(dir: string, pattern = /\.tsx?$/): string[] {
-  const out: string[] = []
-  const entries = readdirSync(dir)
-  for (const entry of entries) {
-    if (entry === 'node_modules' || entry === 'dist') continue
-    const full = join(dir, entry)
-    if (statSync(full).isDirectory()) out.push(...sourceFiles(full, pattern))
-    else if (pattern.test(entry)) out.push(full)
-  }
-  return out
-}
 
 function importSpecifiers(text: string, file = 'source.tsx'): string[] {
   const parsed = parseSync(file, text)
@@ -157,26 +146,6 @@ describe('the hourglass', () => {
       }
     }
     expect(bad).toEqual([])
-  })
-
-  it('gpu runtime reads WebGPU flag values only from gpuConstants.ts', () => {
-    const gpuDir = join(ROOT, 'packages/react/src/gpu')
-    const owner = join(gpuDir, 'gpuConstants.ts')
-    const flagTable = /\bconst\s+GPU_[A-Z_]+\s*=|\b[A-Z_]*(USAGE|STAGE)[A-Z_]*\s*=\s*0x|\b(usage|writeMask|visibility):\s*0x/
-    const offenders = sourceFiles(gpuDir)
-      .filter((file) => file !== owner && !/\.test\.tsx?$/.test(file))
-      .filter((file) => flagTable.test(readFileSync(file, 'utf8')))
-      .map((file) => relative(ROOT, file))
-    expect(offenders).toEqual([])
-  })
-
-  it('gpu runtime never uses flushSync outside tests', () => {
-    const gpuDir = join(ROOT, 'packages/react/src/gpu')
-    const offenders = sourceFiles(gpuDir)
-      .filter((file) => !/\.test\.tsx?$/.test(file))
-      .filter((file) => /\bflushSync\b/.test(readFileSync(file, 'utf8')))
-      .map((file) => relative(ROOT, file))
-    expect(offenders).toEqual([])
   })
 
   it('conformance suites reach core through @munari/core, never relative paths or react', () => {

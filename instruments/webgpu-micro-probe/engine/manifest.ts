@@ -8,13 +8,7 @@ import {
   type MicroRenderer,
 } from './webgpu'
 import type { MicroMaterialFactory } from './reactHost'
-
-const GPU_BUFFER_USAGE = {
-  UNIFORM: 0x0040,
-  COPY_DST: 0x0008,
-} as const
-
-const GPU_COLOR_WRITE_ALL = 0xf
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from '../../../packages/react/src/gpu/gpuConstants'
 
 export interface ManifestAttribute {
   readonly name: string
@@ -66,7 +60,7 @@ export function createManifestMaterial<TValues>(
     bufSize > 0
       ? device.createBuffer({
           size: bufSize,
-          usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST,
+          usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
         })
       : null
 

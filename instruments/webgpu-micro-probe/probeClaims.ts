@@ -1,8 +1,6 @@
 // Claim runners 3–5 and adapter telemetry for the Step 1 WebGPU probe.
 
 import {
-  GPU_SHADER_STAGE,
-  GPU_TEXTURE_USAGE,
   MIPMAP_WGSL,
   MIP_SAMPLE_RAW_WGSL,
   MIP_SAMPLE_SRGB_2_WGSL,
@@ -25,6 +23,7 @@ import type {
   TranslucentMipReport,
   UploadLatencyStats,
 } from './probeClaimTypes'
+import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from '../../packages/react/src/gpu/gpuConstants'
 
 export {
   runClaim1,
@@ -78,7 +77,7 @@ async function runMipmapCheck(device: GPUDevice) {
     mipLevelCount: mipLevels,
     format: 'rgba8unorm-srgb',
     viewFormats: ['rgba8unorm'],
-    usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST | GPU_TEXTURE_USAGE.RENDER_ATTACHMENT,
+    usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
   })
   const c2d = document.createElement('canvas')
   c2d.width = 256
@@ -191,7 +190,7 @@ export async function measureUploadLatency(device: GPUDevice, willReadFrequently
     size: [512, 512],
     format: 'rgba8unorm-srgb',
     viewFormats: ['rgba8unorm'],
-    usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST | GPU_TEXTURE_USAGE.RENDER_ATTACHMENT,
+    usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
   })
   const samples: number[] = []
   for (let i = 0; i < 20; i++) {
@@ -238,7 +237,7 @@ async function runTranslucentMipCheck(device: GPUDevice): Promise<TranslucentMip
     mipLevelCount: mipLevels,
     format: 'rgba8unorm-srgb',
     viewFormats: ['rgba8unorm'],
-    usage: GPU_TEXTURE_USAGE.TEXTURE_BINDING | GPU_TEXTURE_USAGE.COPY_DST | GPU_TEXTURE_USAGE.RENDER_ATTACHMENT,
+    usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
   })
   const c2d = document.createElement('canvas')
   c2d.width = 256
@@ -290,14 +289,14 @@ async function runTranslucentMipCheck(device: GPUDevice): Promise<TranslucentMip
 async function runComplexCompileCheck(device: GPUDevice, baseSalt: number): Promise<ComplexCompileReport> {
   const surfaceLayout = device.createBindGroupLayout({
     entries: [
-      { binding: 0, visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true } },
-      { binding: 1, visibility: GPU_SHADER_STAGE.FRAGMENT, sampler: { type: 'filtering' } },
-      { binding: 2, visibility: GPU_SHADER_STAGE.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 0, visibility: GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true } },
+      { binding: 1, visibility: GPU_SHADER_STAGE_FRAGMENT, sampler: { type: 'filtering' } },
+      { binding: 2, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: 'float' } },
     ],
   })
   const customLayout = device.createBindGroupLayout({
     entries: [
-      { binding: 0, visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT, buffer: { type: 'uniform' } },
+      { binding: 0, visibility: GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT, buffer: { type: 'uniform' } },
     ],
   })
   const layout = device.createPipelineLayout({ bindGroupLayouts: [surfaceLayout, customLayout] })
