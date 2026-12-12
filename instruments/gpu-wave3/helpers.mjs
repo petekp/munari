@@ -8,8 +8,9 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const gpuStatsReader = (page, canvasId) => () => page.evaluate((id) => window.__munari?.gpuStats?.(id), canvasId)
 
-export async function assertZeroIdle(page, label, canvasId) {
-  return assertCanvasSettles(page, gpuStatsReader(page, canvasId), label, { budgetMs: 6000, idleMs: 450 })
+/** Settles the `canvasId` canvas, after a frame drawn after `request` when one is given, then asserts it stays idle. */
+export async function assertZeroIdle(page, label, canvasId, request) {
+  return assertCanvasSettles(page, gpuStatsReader(page, canvasId), label, { budgetMs: 6000, idleMs: 450, request })
 }
 
 /** Waits for `condition` while the `canvasId` canvas keeps drawing (see waitForCanvasCondition). */

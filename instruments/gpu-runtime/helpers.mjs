@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { waitForCanvasCondition, waitForCanvasFrameAfter, waitForCanvasSettle } from '../gpuSettle.mjs'
+import { assertCanvasSettles, waitForCanvasCondition, waitForCanvasFrameAfter, waitForCanvasSettle } from '../gpuSettle.mjs'
 
 const FLIGHT_HEADER_TEXT = '.gpu-flight-header span'
 // The renderer's canvas is the SurfaceCanvas wrapper's own child. Three
@@ -80,6 +80,15 @@ export function waitForFrameAfter(page, label, request, condition, options) {
 
 export async function waitForStudioIdle(page) {
   await waitForCanvasSettle(page, readStudioStats(page), 'gpu-studio', 2500)
+}
+
+/**
+ * Waits for the studio canvas to settle after a frame drawn after `request`,
+ * then asserts it draws nothing for half a second. Returns the frames drawn
+ * in that half second.
+ */
+export function assertStudioIdle(page, label, request) {
+  return assertCanvasSettles(page, readStudioStats(page), label, { budgetMs: 2500, idleMs: 500, request })
 }
 
 /** Serves each route's fixture module, beside this file, as a page from the lab's Vite server. */

@@ -6,7 +6,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree, type RootState } from '@react-three/fiber'
 import { Surface, SurfaceCanvas, useSurfaceHandle, useSurfaceStatus } from '@petepetrash/munari'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import '@petepetrash/munari/style.css'
@@ -35,6 +35,16 @@ const canvasStyle = canvasTop === 0
 // quarter second with no draw is many frames past the last correction.
 const QUIET_MS = 250
 
+// The root binding has no frame stats of its own, so the fixture reads R3F's.
+// A root has a frame pending while its loop owes it one. A frame the canvas
+// frame tracker holds for the GPU stays owed: R3F skips the held root and
+// keeps its count (canvasFrame.ts, decisions.md #116).
+let rootState: (() => RootState) | null = null
+const framePending = () => {
+  const state = rootState?.()
+  return state !== undefined && (state.frameloop === 'always' || state.internal.frames > 0)
+}
+
 let lastDrawAt = performance.now()
 let drawCount = 0
 let drawnMs = 0
@@ -46,12 +56,29 @@ const proof = {
   request(_inScene: boolean) {},
   setNote(lineHeight: string) { document.documentElement.style.setProperty('--note', lineHeight) },
   slot: () => inline ? document.getElementById('form') : document.querySelector('.fidelity-slot'),
-  stats: () => ({ renderCount: drawCount, workClaims: transitioning ? 1 : 0, elapsedMs: drawnMs, framePending: false }),
-  settled: () => !transitioning && performance.now() - lastDrawAt > QUIET_MS,
+  stats: () => ({ renderCount: drawCount, workClaims: transitioning ? 1 : 0, elapsedMs: drawnMs, framePending: framePending() }),
+  settled: () => !transitioning && !framePending() && performance.now() - lastDrawAt > QUIET_MS,
+  // Owes the canvas a frame and holds it, as the tracker does for the GPU.
+  holdFrame(held: boolean) {
+    const state = rootState?.()
+    if (!state) throw new Error('The root fixture has no canvas to hold')
+    if (held) {
+      state.invalidate()
+      state.internal.active = false
+    } else {
+      state.internal.active = true
+      state.invalidate()
+    }
+  },
 }
 Object.assign(window, { captureFidelityProof: proof })
 
 function DrawClock() {
+  const get = useThree((state) => state.get)
+  useEffect(() => {
+    rootState = get
+    return () => { rootState = null }
+  }, [get])
   useFrame((_, delta) => {
     lastDrawAt = performance.now()
     drawCount++

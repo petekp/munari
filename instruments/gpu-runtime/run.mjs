@@ -23,7 +23,7 @@ import {
   checkNoNativeCaptureWithSnapdom,
   checkNoWebGpuFallback,
 } from './fallbackChecks.mjs'
-import { checkFlightSelectionRetained, scenePointerEvents, waitForFrameAfter, waitForStudio, waitForStudioIdle } from './helpers.mjs'
+import { assertStudioIdle, checkFlightSelectionRetained, scenePointerEvents, waitForFrameAfter, waitForStudio, waitForStudioIdle } from './helpers.mjs'
 import { checkDeviceLostRecovery } from './deviceLostCheck.mjs'
 import { checkFixtures, fixturePlugins } from './fixtureChecks.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
@@ -196,7 +196,7 @@ async function checkFlight(browser, baseUrl) {
     const offsetCountText = await page.$eval('[data-testid="flight-count"]', (el) => el.textContent)
     assert.equal(offsetCountText, 'clicks: 2', 'Offset/scrolled canvas button click missed projected DOM target')
 
-    await page.evaluate(() => {
+    const idleRenders = await assertStudioIdle(page, 'Flight canvas back in place', () => page.evaluate(() => {
       const wrap = document.querySelector('.gpu-studio-canvas-wrap')?.parentElement
       if (wrap) {
         wrap.style.marginTop = ''
@@ -204,19 +204,14 @@ async function checkFlight(browser, baseUrl) {
       }
       document.body.style.minHeight = ''
       window.scrollTo(0, 0)
-    })
-    await waitForStudioIdle(page)
-    const s0 = await page.evaluate(() => window.__gpuStudio.stats())
-    await sleep(500)
-    const s1 = await page.evaluate(() => window.__gpuStudio.stats())
-    assert.equal(s1.renderCount, s0.renderCount, `Flight rendered while idle: ${s0.renderCount} -> ${s1.renderCount}`)
+    }))
     assert.deepEqual(errors, [], `Flight errors: ${errors.join('; ')}`)
     return {
       selection,
       airborneNote,
       countText: offsetCountText,
       shadowLumaDrop: Number((bgLuma - shadowLuma).toFixed(1)),
-      idleRenders: s1.renderCount - s0.renderCount,
+      idleRenders,
     }
   } finally {
     await page.close()
@@ -259,19 +254,14 @@ async function checkFisheye(browser, baseUrl) {
     const doneText = await page.$eval('[data-testid="fisheye-done-count"]', (el) => el.textContent)
     assert.equal(doneText, 'done: 1', `Warped fisheye Done button missed: ${doneText}`)
 
-    await page.focus('[data-testid="fisheye-filter"]')
-    await page.keyboard.type('14')
-    await sleep(200)
+    const idleRenders = await assertStudioIdle(page, 'Fisheye filtered', async () => {
+      await page.focus('[data-testid="fisheye-filter"]')
+      await page.keyboard.type('14')
+    })
     const rowsText = await page.$eval('[data-testid="fisheye-visible-count"]', (el) => el.textContent)
     assert.equal(rowsText, 'rows: 1', `Filter typing failed: ${rowsText}`)
-
-    await waitForStudioIdle(page)
-    const s0 = await page.evaluate(() => window.__gpuStudio.stats())
-    await sleep(500)
-    const s1 = await page.evaluate(() => window.__gpuStudio.stats())
-    assert.equal(s1.renderCount, s0.renderCount, `Fisheye rendered while idle: ${s0.renderCount} -> ${s1.renderCount}`)
     assert.deepEqual(errors, [], `Fisheye errors: ${errors.join('; ')}`)
-    return { clickedText, doneText, rowsText, idleRenders: s1.renderCount - s0.renderCount }
+    return { clickedText, doneText, rowsText, idleRenders }
   } finally {
     await page.close()
   }

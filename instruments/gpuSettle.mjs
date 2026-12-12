@@ -69,8 +69,10 @@ const CONDITION = { before: 'before its condition held', within: 'did not meet i
 
 // One loop serves both waits: each reads the canvas between pauses and fails
 // the same two ways, a canvas clock past budgetMs or no frame for STALL_MS.
-// `reached` sees the sample before the last pause, null on the first read.
-async function watchCanvas({ read: readStats, reached, pause, now, deadline, label, budgetMs, waiting }) {
+// `reached` sees the sample before the last pause, null on the first read,
+// and the sample taken before `request` ran. The first read and the request
+// run under the same stall ceiling as every later read.
+async function watchCanvas({ read: readStats, request, reached, pause, now, deadline, label, budgetMs, waiting }) {
   const wallStart = now()
   let lastFrameSeen = wallStart
   const answered = async (step) => {
@@ -85,6 +87,7 @@ async function watchCanvas({ read: readStats, reached, pause, now, deadline, lab
   }
   const read = async () => (await answered(readStats())) ?? UNMOUNTED
   const first = await read()
+  if (request) await answered(request())
   let lastRenderCount = first.renderCount
   let longestGapMs = 0
   let r0 = null
@@ -103,7 +106,7 @@ async function watchCanvas({ read: readStats, reached, pause, now, deadline, lab
       wallMs: Math.round(t - wallStart),
       longestGapMs,
     }
-    const value = await answered(reached(r0, r1))
+    const value = await answered(reached(r0, r1, first))
     if (value) return { evidence, value }
     const said = `renders ${(r0 ?? r1).renderCount} -> ${r1.renderCount}, ${r1.workClaims} work claims${r1.framePending ? ', a frame pending' : ''}, ${evidence.renders} frames, ${evidence.canvasMs} ms canvas clock, ${evidence.wallMs} ms wall`
     assert.ok(evidence.canvasMs <= budgetMs, `${label} ${waiting.within} ${budgetMs} ms of canvas clock (${said})`)
@@ -117,15 +120,19 @@ async function watchCanvas({ read: readStats, reached, pause, now, deadline, lab
 /**
  * Samples `read()` until two samples one `pause()` apart show the same
  * nonzero render count, and the second shows no work claims and no frame
- * pending. Throws when the canvas clock advances past `budgetMs` first, or
- * when the stall ceiling passes between two frames, including while the page
- * does not answer a read.
+ * pending. Given `request`, an async function, it records the render count,
+ * runs the request, and also needs a frame drawn after it: a request whose
+ * first frame is scheduled later than one pause still reads as settled
+ * before that frame. Throws when the canvas clock advances past `budgetMs`
+ * first, or when the stall ceiling passes between two frames, including
+ * while the page does not answer a read or the request.
  */
-export function settleCanvas({ read, pause, now = Date.now, deadline = wallDeadline, label, budgetMs }) {
-  const reached = async (r0, r1) =>
+export function settleCanvas({ read, request, pause, now = Date.now, deadline = wallDeadline, label, budgetMs }) {
+  const reached = async (r0, r1, before) =>
     r0 !== null &&
-    r1.renderCount > 0 && r1.renderCount === r0.renderCount && r1.workClaims === 0 && !r1.framePending
-  return watchCanvas({ read, reached, pause, now, deadline, label, budgetMs, waiting: SETTLING }).then(({ evidence }) => evidence)
+    r1.renderCount > 0 && r1.renderCount === r0.renderCount && r1.workClaims === 0 && !r1.framePending &&
+    (!request || r1.renderCount > before.renderCount)
+  return watchCanvas({ read, request, reached, pause, now, deadline, label, budgetMs, waiting: SETTLING }).then(({ evidence }) => evidence)
 }
 
 /**
@@ -136,10 +143,8 @@ export function settleCanvas({ read, pause, now = Date.now, deadline = wallDeadl
  * stall ceiling.
  */
 export async function untilFrameAfter({ read, request, check, pause, now = Date.now, deadline = wallDeadline, label, budgetMs }) {
-  const before = ((await read()) ?? UNMOUNTED).renderCount
-  await request()
-  const reached = async (_, r1) => r1.renderCount > before && !r1.framePending && check()
-  const { evidence, value } = await watchCanvas({ read, reached, pause, now, deadline, label, budgetMs, waiting: CONDITION })
+  const reached = async (_, r1, before) => r1.renderCount > before.renderCount && !r1.framePending && check()
+  const { evidence, value } = await watchCanvas({ read, request, reached, pause, now, deadline, label, budgetMs, waiting: CONDITION })
   return { ...evidence, value }
 }
 
@@ -162,11 +167,16 @@ const pageFrames = (page) => async () => {
 // whose condition already holds returns at once.
 const pageFrame = (page) => () => page.evaluate(() => new Promise((r) => requestAnimationFrame(r)))
 
-/** Waits for the page's canvas to settle within `budgetMs` of its own clock. */
-export async function waitForCanvasSettle(page, readStats, label, budgetMs) {
+/**
+ * Waits for the page's canvas to settle within `budgetMs` of its own clock.
+ * A settle that follows something that schedules frames passes it as
+ * `request`, so the settle needs a frame drawn after it (see settleCanvas).
+ */
+export async function waitForCanvasSettle(page, readStats, label, budgetMs, { request } = {}) {
   await page.evaluate(() => document.fonts.ready)
   return settleCanvas({
     read: readStats,
+    request,
     pause: pageFrames(page),
     label,
     budgetMs,
@@ -212,12 +222,12 @@ export function waitForCanvasFrameAfter(page, readStats, label, request, conditi
 }
 
 /**
- * Waits for the canvas to settle within `budgetMs` of its own clock, then
- * asserts no frame is drawn for `idleMs`. Returns the frames drawn in that
- * idle window.
+ * Waits for the canvas to settle within `budgetMs` of its own clock, after a
+ * frame drawn after `request` when one is given, then asserts no frame is
+ * drawn for `idleMs`. Returns the frames drawn in that idle window.
  */
-export async function assertCanvasSettles(page, readStats, label, { budgetMs, idleMs }) {
-  await waitForCanvasSettle(page, readStats, label, budgetMs)
+export async function assertCanvasSettles(page, readStats, label, { budgetMs, idleMs, request }) {
+  await waitForCanvasSettle(page, readStats, label, budgetMs, { request })
   const s0 = await readStats()
   await new Promise((r) => setTimeout(r, idleMs))
   const s1 = await readStats()

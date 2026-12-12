@@ -234,6 +234,33 @@ async function checkResizeInScene(browser, helper, baseUrl, engine) {
   }
 }
 
+/**
+ * The root fixture reports a frame it owes the canvas as pending while the
+ * frame is held, as the canvas frame tracker holds one for the GPU, so no
+ * wait reads that canvas as settled.
+ */
+async function checkRootFramePending(browser, baseUrl) {
+  const { page, errors } = await openFixture(browser, baseUrl, 1, `engine=native&note=${WHOLE_NOTE}`, ROOT_FIXTURE, { focus: false })
+  try {
+    await waitForFidelityCanvas(page, 'Root fixture settle', () => window.captureFidelityProof.settled())
+    // Past the fixture's 250 ms quiet period, so only the held frame keeps it unsettled.
+    const held = await page.evaluate(async () => {
+      const proof = window.captureFidelityProof
+      proof.holdFrame(true)
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const reading = { pending: proof.stats().framePending, settled: proof.settled() }
+      proof.holdFrame(false)
+      return reading
+    })
+    assert.deepEqual(held, { pending: true, settled: false }, 'The root fixture read a canvas holding a frame as settled')
+    await waitForFidelityCanvas(page, 'Root fixture held frame drawn', () => !window.captureFidelityProof.stats().framePending)
+    assert.deepEqual(errors, [], `root frame pending errors: ${errors.join('; ')}`)
+    return held
+  } finally {
+    await page.close()
+  }
+}
+
 /** Placement on both engines at scale 1 and 2, on both bindings, in the gate's browser. */
 export async function checkCaptureFidelity(browser, baseUrl) {
   const helper = await browser.newPage()
@@ -250,7 +277,8 @@ export async function checkCaptureFidelity(browser, baseUrl) {
       placement[`${engine}@1x, resized in the scene`] = await checkResizeInScene(browser, helper, baseUrl, engine)
       placement[`root ${engine}@1x, inline slot`] = await checkPlacement(browser, helper, baseUrl, { engine, dpr: 1, offsets: '&as=span', route: ROOT_FIXTURE, name: `root ${engine} @1x, inline slot` })
     }
-    return { placement }
+    const rootFramePending = await checkRootFramePending(browser, baseUrl)
+    return { placement, rootFramePending }
   } finally {
     await helper.close()
   }

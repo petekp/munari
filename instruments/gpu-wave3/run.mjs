@@ -115,14 +115,13 @@ async function checkMaterialFinishes(browser, baseUrl) {
     const bagText = await page.$eval('.mf-product .mf-button--solid', (el) => el.textContent)
     assert.equal(bagText, 'In bag: 1', `Expected product bag increment, got ${bagText}`)
 
-    await clickSlotTarget(page, 1, '.mf-card', '#mf-session-name')
-    await page.keyboard.type(' (gpu)')
-    await clickSlotTarget(page, 1, '.mf-card', '.mf-form .mf-button')
-    await sleep(100)
+    const idleAfter = await assertZeroIdle(page, 'MaterialFinishes after click', 'material-finishes', async () => {
+      await clickSlotTarget(page, 1, '.mf-card', '#mf-session-name')
+      await page.keyboard.type(' (gpu)')
+      await clickSlotTarget(page, 1, '.mf-card', '.mf-form .mf-button')
+    })
     const savedText = await page.$eval('[data-testid="mf-saved"]', (el) => el.textContent)
     assert.ok(savedText?.includes('(gpu)'), `Expected saved session text with (gpu), got ${savedText}`)
-
-    const idleAfter = await assertZeroIdle(page, 'MaterialFinishes after click', 'material-finishes')
     const idleNativeSwitch = await verifyFinishSwitch(page, baseUrl, 'MaterialFinishes native')
     const idleSnapdomSwitch = await verifyFinishSwitch(page, baseUrl, 'MaterialFinishes snapdom', '&capture=snapdom')
 
@@ -196,8 +195,7 @@ async function checkSelection(browser, baseUrl) {
     const idleSelected = await assertZeroIdle(page, 'Selection active', 'selection')
 
     // Clear selection and confirm fade-out returns to 0 idle renders.
-    await page.evaluate(() => window.getSelection()?.removeAllRanges())
-    const idleCleared = await assertZeroIdle(page, 'Selection cleared', 'selection')
+    const idleCleared = await assertZeroIdle(page, 'Selection cleared', 'selection', () => page.evaluate(() => window.getSelection()?.removeAllRanges()))
     const offsetCanvas = await checkSelectionOnOffsetCanvas(page)
     assert.deepEqual(threeUrls, [], `selection unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `selection wave3 errors: ${errors.join('; ')}`)
@@ -213,14 +211,12 @@ async function checkVeil(browser, baseUrl) {
     await page.waitForSelector('.veil-slab', { timeout: 10_000 })
     const initialIdle = await assertZeroIdle(page, 'Veil initial', 'veil')
 
-    await page.evaluate(() => {
+    const scrolledIdle = await assertZeroIdle(page, 'Veil after scroll', 'veil', () => page.evaluate(() => {
       const scroller = document.querySelector('.veil-page')
       if (scroller) scroller.scrollTop = 240
-    })
-    await sleep(300)
+    }))
     const slabTransform = await page.$eval('.veil-slab', (el) => el.style.transform)
     assert.ok(slabTransform.includes('translate3d'), `Expected slab transform after scroll, got ${slabTransform}`)
-    const scrolledIdle = await assertZeroIdle(page, 'Veil after scroll', 'veil')
 
     assert.deepEqual(threeUrls, [], `veil unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `veil wave3 errors: ${errors.join('; ')}`)
@@ -336,12 +332,13 @@ async function checkFrontierBounce(browser, baseUrl) {
       `Expected lateral bounce glow on left nav edge vs interior, got ${JSON.stringify(bounceSamples)}`,
     )
 
-    await clickSlotTarget(page, 1, '.fb-top-root', '.fb-cap-pill:nth-child(2)')
-    await page.waitForFunction(
-      () => document.querySelectorAll('.fb-cap-pill')[1]?.getAttribute('aria-pressed') === 'true',
-      { timeout: 10_000 },
-    )
-    const idleAfterFinish = await assertZeroIdle(page, 'FrontierBounce finish toggle', 'frontier-bounce')
+    const idleAfterFinish = await assertZeroIdle(page, 'FrontierBounce finish toggle', 'frontier-bounce', async () => {
+      await clickSlotTarget(page, 1, '.fb-top-root', '.fb-cap-pill:nth-child(2)')
+      await page.waitForFunction(
+        () => document.querySelectorAll('.fb-cap-pill')[1]?.getAttribute('aria-pressed') === 'true',
+        { timeout: 10_000 },
+      )
+    })
 
     assert.deepEqual(threeUrls, [], `frontier-bounce unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `frontier-bounce wave3 errors: ${errors.join('; ')}`)

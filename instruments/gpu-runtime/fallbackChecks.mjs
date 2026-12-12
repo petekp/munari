@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { launchChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
-import { checkFlightSelectionRetained, waitForFrameAfter, waitForStudio, waitForStudioIdle } from './helpers.mjs'
+import { assertStudioIdle, checkFlightSelectionRetained, waitForFrameAfter, waitForStudio } from './helpers.mjs'
 
 async function withFallbackPage(chromePath, chromeArgs, url, dpr, run) {
   const browser = await launchChrome({
@@ -74,22 +74,11 @@ export async function checkNoNativeCaptureWithSnapdom(ctx) {
       await ctx.sleep(250)
       const pt = await page.evaluate(() => window.__gpuStudio?.flightActionPoint())
       assert.ok(pt, 'Missing flightActionPoint in snapDOM scene fallback')
-      await page.mouse.click(pt.x, pt.y)
-      await ctx.sleep(150)
+      const idleRenders = await assertStudioIdle(page, 'snapDOM fallback after a click', () => page.mouse.click(pt.x, pt.y))
       const note = await page.$eval('[data-testid="flight-note"]', (el) => el.value)
       const count = await page.$eval('[data-testid="flight-count"]', (el) => el.textContent)
       assert.equal(note, 'Check Gate B14 + snapdom')
       assert.equal(count, 'clicks: 1')
-      await waitForStudio(page, 'snapDOM fallback lift work', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
-      await waitForStudioIdle(page)
-      const s0 = await page.evaluate(() => window.__gpuStudio.stats())
-      await ctx.sleep(500)
-      const s1 = await page.evaluate(() => window.__gpuStudio.stats())
-      assert.equal(
-        s1.renderCount,
-        s0.renderCount,
-        `SnapDOM fallback rendered while idle: ${s0.renderCount} -> ${s1.renderCount}`,
-      )
       assert.deepEqual(errors, [], `No-native snapDOM fallback errors: ${errors.join('; ')}`)
       return {
         drawElementImage: cap?.drawElementImage,
@@ -97,7 +86,7 @@ export async function checkNoNativeCaptureWithSnapdom(ctx) {
         pres: 'scene',
         note,
         count,
-        idleRenders: s1.renderCount - s0.renderCount,
+        idleRenders,
       }
     },
   )

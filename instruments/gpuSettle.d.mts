@@ -14,6 +14,8 @@ export interface SettleEvidence {
 
 export function settleCanvas(options: {
   readonly read: () => Promise<CanvasStats | undefined>
+  /** Run after the first read; the settle then needs a frame drawn after it. */
+  readonly request?: () => Promise<void>
   readonly pause: () => Promise<void>
   readonly now?: () => number
   /** Resolves after `ms` of wall time; a read or pause still running then fails the settle. */

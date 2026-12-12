@@ -137,6 +137,30 @@ describe('settleCanvas', () => {
     expect(settled.renders).toBe(1)
   })
 
+  it('waits for the first frame of a request that schedules it after a pause', async () => {
+    const canvas = lensCanvas({ schedulesAfterPauses: 2, framesQueued: 2 })
+    const settled = await settleCanvas({ ...canvas, label: 'fade', budgetMs: 6000 })
+    expect(canvas.lens.framesDrawn).toBe(2)
+    expect(settled.renders).toBe(2)
+  })
+
+  it('rejects a request that draws no frame', async () => {
+    const canvas = lensCanvas({ schedulesAfterPauses: 0, framesQueued: 0 })
+    await expect(settleCanvas({ ...canvas, label: 'fade', budgetMs: 6000 })).rejects.toThrow(/fade drew no frame for 31000 ms before it settled/)
+  })
+
+  it('rejects a request the page does not answer', async () => {
+    const canvas = lensCanvas({ schedulesAfterPauses: 0, framesQueued: 1 })
+    const settle = settleCanvas({
+      ...canvas,
+      request: () => new Promise<void>(() => {}),
+      deadline: () => ({ promise: new Promise((resolve) => setTimeout(resolve, 0)), cancel: () => {} }),
+      label: 'hung',
+      budgetMs: 6000,
+    })
+    await expect(settle).rejects.toThrow(/hung drew no frame for \d+ ms before it settled \(the page did not answer\)/)
+  })
+
   it('does not count a canvas that never drew as settled', async () => {
     const stats = { renderCount: 0, workClaims: 0, elapsedMs: 0 }
     let wall = 0
@@ -245,6 +269,18 @@ describe('untilFrameAfter', () => {
     const waited = await untilFrameAfter({ ...canvas, label: 'focus', budgetMs: 6000 })
     expect(canvas.lens.framesDrawn).toBe(3)
     expect(waited.renders).toBe(3)
+  })
+
+  it('rejects a page that does not answer the read before the request', async () => {
+    const canvas = lensCanvas({ schedulesAfterPauses: 0, framesQueued: 1 })
+    const waited = untilFrameAfter({
+      ...canvas,
+      read: () => new Promise<undefined>(() => {}),
+      deadline: () => ({ promise: new Promise((resolve) => setTimeout(resolve, 0)), cancel: () => {} }),
+      label: 'unanswered',
+      budgetMs: 6000,
+    })
+    await expect(waited).rejects.toThrow(/unanswered drew no frame for \d+ ms before its condition held \(the page did not answer\)/)
   })
 
   it('rejects a request that draws no frame', async () => {
