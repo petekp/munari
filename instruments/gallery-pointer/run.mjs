@@ -46,10 +46,9 @@
 // field — a point whose four neighbours do not all route the same way is on
 // it — so nothing about the exclusion is borrowed from the thing under test.
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
@@ -115,7 +114,7 @@ const check = (ok, message) => {
 }
 
 try {
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: CHROME,
     headless: true,
     args: [

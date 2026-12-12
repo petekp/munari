@@ -2,12 +2,11 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
-import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { requirePageFrameCoverage } from '../screencastCoverage.ts'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { waitForWaveCanvas } from './waveCanvas.mjs'
 
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
@@ -15,7 +14,7 @@ await mkdir(output, { recursive: true })
 const mode = process.argv[2] ?? 'native'
 const clicks = Number(process.env.WAVE_CLICKS ?? 12)
 assert(Number.isInteger(clicks) && clicks > 0 && clicks <= 64)
-const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, ...(mode === 'native' ? ['--enable-features=CanvasDrawElement'] : [])] })
+const browser = await launchChrome({ executablePath: requireChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, ...(mode === 'native' ? ['--enable-features=CanvasDrawElement'] : [])] })
 const page = await browser.newPage()
 const errors = []
 page.on('pageerror', error => errors.push(String(error)))

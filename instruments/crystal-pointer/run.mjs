@@ -84,10 +84,9 @@
 // the only visible symptom was this: hover correct, press correct, nothing
 // typed.
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installPageReads } from './crystalPageReads.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
@@ -210,7 +209,7 @@ const check = (ok, message) => {
 }
 
 try {
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: CHROME,
     headless: true,
     args: [

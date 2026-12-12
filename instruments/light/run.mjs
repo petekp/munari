@@ -6,13 +6,12 @@ import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
-import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import {measureLightingDraw} from './gpu.mjs'
 import {sourcePatchPlugin} from '../sourcePatches.mjs'
 import {fixturePatches,lightingDrawPatches,lightMaterialPatches} from './sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const output=process.env.LIGHT_PROOF_OUTPUT??path.join(tmpdir(),'munari-light')
 await mkdir(output,{recursive:true})
@@ -25,7 +24,7 @@ await fixture.listen();await lab.listen()
 const labUrl=scene=>`http://127.0.0.1:${lab.httpServer.address().port}/?scene=${scene}&framed`
 const executablePath=findChrome()
 assert.ok(executablePath,'Set CHROME_PATH to a Chrome executable')
-const launch=(flags,gpu=WEBGPU_CHROME_ARGS)=>puppeteer.launch({executablePath,headless:process.env.HEADED!=='1',defaultViewport:null,args:[...gpu,...flags,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
+const launch=(flags,gpu=WEBGPU_CHROME_ARGS)=>launchChrome({executablePath,headless:process.env.HEADED!=='1',defaultViewport:null,args:[...gpu,...flags,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
 const pageReady=page=>page.waitForFunction(()=>document.querySelector('.light-page')?.dataset.pageReady==='true')
 let browser
 const errors=[],results={}

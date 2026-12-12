@@ -7,100 +7,142 @@
 // canvas keeps its last full-window framebuffer. A later title-bar move then
 // exposes two windows. State and DOM counts cannot see this; it is retained
 // compositor output, so this gate records the real page.
+//
+// ── recording ───────────────────────────────────────────────────────────
+//
+// The restore and the drag record through platformRecorder (BeginFrame control
+// on Linux, a PNG screencast with a page clock strip on macOS), and an image
+// counts only when its clock strip names the page frame it shows. The images
+// must show every page frame from the one before the restore to the one after
+// the drag settles, or the recording is refused and made again on a fresh page,
+// up to RECORD_ATTEMPTS times, and then the gate fails (recordPageFrames.mjs).
+// The raw screencast this gate used before 2026-12-12 recorded whatever images
+// Chrome sent, so a one-frame duplicate in a frame it skipped went unseen. The
+// final frame judged is the first image showing the page frame after the drag
+// settled, not the last image delivered. Both window rectangles start below the
+// page clock strip (CLOCK_CLEAR_Y).
+//
+// recordPageFrames.mjs owns the recording and its coverage; this file owns the
+// scene, the drive, the blue-pixel scorer and the verdict.
+//
+//   npm run gate:genie-duplicate  (on Linux, CHROME_HEADLESS_SHELL names chrome-headless-shell)
+//   GENIE_DUPLICATE_FAULT=drop-frame  records no image of one page frame of the restore and drag, which must fail the gate
+//   GENIE_DUPLICATE_FAULT=left-behind-copy  leaves a static copy of the restored window at its resting
+//     rectangle when the restore lands, the image the defect leaves, which must fail the gate
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
-import { findChrome } from '../findChrome.mjs'
+import { setChromeViewport } from '../chromeViewport.mjs'
+import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
+import { recordPageFrames, recordWithRetries, requireClearOfClock } from '../recordPageFrames.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const CHROME = findChrome()
-const HEADED = process.env.HEADED === '1'
 const SLOWCPU = Number(process.env.SLOWCPU ?? 6)
 const DSF = Number(process.env.DSF ?? 2)
 const MOVE_X = 400
 const BLUE_FLOOR = 80
-if (!CHROME) throw new Error('no-duplicate-drag: Chrome was not found; set CHROME_PATH')
+// Page frames recorded past the drive's last one, so the recording holds an
+// image of that frame or a later one, which the page-frame span check needs
+// (requirePageFrameSpan); the same count shadow-travels records.
+const FRAMES_AFTER = 4
+const FAULT = process.env.GENIE_DUPLICATE_FAULT
+if (FAULT && FAULT !== 'drop-frame' && FAULT !== 'left-behind-copy')
+  throw new Error('GENIE_DUPLICATE_FAULT must be drop-frame or left-behind-copy')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 let server
 let browser
+let scene
 const problems = []
+const recorder = platformRecorder()
 const deadline = setTimeout(() => {
-  console.error('no-duplicate-drag: hard 90s deadline hit')
+  console.error('no-duplicate-drag: hard 120s deadline hit')
   process.exit(1)
-}, 90_000)
+}, 120_000)
 
-try {
-  browser = await puppeteer.launch({
-    executablePath: CHROME,
-    headless: !HEADED,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
-  })
-  server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
-  await server.listen()
-  const port = server.config.server.port ?? server.httpServer.address().port
+// Runs in the page: serialized, so it reads no module scope. Counts the blue
+// window pixels at the resting rectangle and at the moved one, in CSS px.
+function createDuplicateScorer(_reference, { restRect, movedLeft }) {
+  return {
+    inspect(image, frame) {
+      if (frame.pageFrame === null) return null
+      const sx = image.width / innerWidth
+      const sy = image.height / innerHeight
+      const blue = (left) => {
+        const pixels = image.ctx.getImageData(
+          Math.round(left * sx),
+          Math.round(restRect.top * sy),
+          Math.round(restRect.width * sx),
+          Math.round(restRect.height * sy),
+        ).data
+        let count = 0
+        for (let i = 0; i < pixels.length; i += 4) {
+          const r = pixels[i]
+          const g = pixels[i + 1]
+          const b = pixels[i + 2]
+          if (b > 135 && b > r + 18 && b > g + 8) count++
+        }
+        return count
+      }
+      return { old: blue(restRect.left), moved: blue(movedLeft) }
+    },
+    summarize() {
+      return null
+    },
+  }
+}
 
-  const page = await browser.newPage()
-  const pageErrors = []
-  page.on('pageerror', (error) => pageErrors.push(String(error)))
-  await page.setViewport({ width: 1100, height: 800, deviceScaleFactor: DSF })
-  await page.goto(`http://localhost:${port}/?scene=genie&framed`, { waitUntil: 'load' })
-  await page.waitForFunction(
-    () => document.querySelector('.gen-slot[data-win="quadrato"]') && document.fonts.status === 'loaded',
-    { timeout: 15_000 },
-  )
-  await sleep(700)
-  if (!await isHtmlInCanvasActive(page))
-    throw new Error('The enhanced renderer must be active to test a released canvas image')
-
-  const client = await page.createCDPSession()
-  if (SLOWCPU > 1) await client.send('Emulation.setCPUThrottlingRate', { rate: SLOWCPU })
-
-  const restRect = await page.evaluate(() => {
-    for (const slot of document.querySelectorAll('.gen-slot:not([data-win="quadrato"])'))
-      slot.style.visibility = 'hidden'
-    return document
-      .querySelector('.gen-slot[data-win="quadrato"] .gen-window')
-      .getBoundingClientRect()
-      .toJSON()
-  })
-
-  await page.evaluate(() =>
-    document
-      .querySelector('.gen-slot[data-win="quadrato"] .gen-lamp[data-role="minimize"]')
-      .dispatchEvent(new MouseEvent('click', { bubbles: true })),
-  )
-  await page.waitForFunction(
-    () => document.querySelector('.gen-tile[data-win="quadrato"]').dataset.filled === 'true',
-    { timeout: 15_000 },
+const quadratoRect = (page) =>
+  page.evaluate(() =>
+    document.querySelector('.gen-slot[data-win="quadrato"] .gen-window').getBoundingClientRect().toJSON(),
   )
 
-  const frames = []
-  client.on('Page.screencastFrame', async (frame) => {
-    frames.push(frame.data)
-    try {
-      await client.send('Page.screencastFrameAck', { sessionId: frame.sessionId })
-    } catch {
-      // The cast can stop between delivery and acknowledgement.
-    }
-  })
-  await client.send('Page.startScreencast', {
-    format: 'jpeg',
-    quality: 94,
-    everyNthFrame: 1,
-    maxWidth: 1100,
-    maxHeight: 800,
-  })
+/** A recorder page with quadrato minimized alone on the desk, its resting rectangle, and the errors the page reports. */
+async function openScene(port) {
+  const opened = await recorder.openPage(browser)
+  const { page } = opened
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  try {
+    await setChromeViewport(page, { width: 1100, height: 800, deviceScaleFactor: DSF })
+    await page.goto(`http://localhost:${port}/?scene=genie&framed`, { waitUntil: 'load' })
+    await page.waitForFunction(
+      () => document.querySelector('.gen-slot[data-win="quadrato"]') && document.fonts.status === 'loaded',
+      { timeout: 15_000 },
+    )
+    await sleep(700)
+    if (!await isHtmlInCanvasActive(page))
+      throw new Error('The enhanced renderer must be active to test a released canvas image')
+    const cdp = await page.createCDPSession()
+    if (SLOWCPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWCPU })
+    await page.evaluate(() => {
+      for (const slot of document.querySelectorAll('.gen-slot:not([data-win="quadrato"])'))
+        slot.style.visibility = 'hidden'
+    })
+    const restRect = await quadratoRect(page)
+    requireClearOfClock({ y: restRect.top }, 'the resting window')
+    await page.evaluate(() =>
+      document
+        .querySelector('.gen-slot[data-win="quadrato"] .gen-lamp[data-role="minimize"]')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true })),
+    )
+    await page.waitForFunction(
+      () => document.querySelector('.gen-tile[data-win="quadrato"]').dataset.filled === 'true',
+      { timeout: 15_000 },
+    )
+    return { opened, errors, cdp, restRect }
+  } catch (error) {
+    await opened.close()
+    throw error
+  }
+}
+
+/** Restores quadrato from the dock and drags its title bar MOVE_X px right as soon as the page copy shows; returns where it ended. */
+async function driveRestoreAndDrag(page) {
   await page.evaluate(() =>
     document
       .querySelector('.gen-tile[data-win="quadrato"]')
@@ -110,6 +152,16 @@ try {
     () => document.querySelector('.gen-slot[data-win="quadrato"]').dataset.away !== 'true',
     { timeout: 15_000 },
   )
+  if (FAULT === 'left-behind-copy') {
+    await page.evaluate(() => {
+      const slot = document.querySelector('.gen-slot[data-win="quadrato"]')
+      const rect = slot.getBoundingClientRect()
+      const copy = slot.cloneNode(true)
+      copy.removeAttribute('data-win')
+      Object.assign(copy.style, { position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, margin: '0', pointerEvents: 'none' })
+      document.body.append(copy)
+    })
+  }
   const grip = await page.evaluate(() => {
     const bar = document
       .querySelector('.gen-slot[data-win="quadrato"] .gen-titlebar')
@@ -124,76 +176,74 @@ try {
   }
   await page.mouse.up()
   await sleep(500)
-  await client.send('Page.stopScreencast')
-  const movedRect = await page.evaluate(() =>
-    document
-      .querySelector('.gen-slot[data-win="quadrato"] .gen-window')
-      .getBoundingClientRect()
-      .toJSON(),
-  )
+  return quadratoRect(page)
+}
 
-  const scores = await page.evaluate(
-    async (encoded, rect, movedLeft) => {
-      const score = async (data) => {
-        const image = new Image()
-        image.src = `data:image/jpeg;base64,${data}`
-        await image.decode()
-        const canvas = document.createElement('canvas')
-        canvas.width = image.width
-        canvas.height = image.height
-        const context = canvas.getContext('2d', { willReadFrequently: true })
-        context.drawImage(image, 0, 0)
-        const sx = image.width / window.innerWidth
-        const sy = image.height / window.innerHeight
-        const blue = (left) => {
-          const pixels = context.getImageData(
-            Math.round(left * sx),
-            Math.round(rect.top * sy),
-            Math.round(rect.width * sx),
-            Math.round(rect.height * sy),
-          ).data
-          let count = 0
-          for (let i = 0; i < pixels.length; i += 4) {
-            const r = pixels[i]
-            const g = pixels[i + 1]
-            const b = pixels[i + 2]
-            if (b > 135 && b > r + 18 && b > g + 8) count++
-          }
-          return count
-        }
-        return { old: blue(rect.left), moved: blue(movedLeft) }
-      }
-      const result = []
-      for (const data of encoded) result.push(await score(data))
-      return result
-    },
-    frames,
-    restRect,
-    movedRect.left,
-  )
+/** Loads the scene on a fresh page and records the restore and drag; the page stays open for the reacquisition check. */
+async function recordRestoreAndDrag(port) {
+  const { opened, errors, cdp, restRect } = await openScene(port)
+  try {
+    const recording = await recordPageFrames(opened, {
+      framesAfter: FRAMES_AFTER,
+      dropMiddlePageFrame: FAULT === 'drop-frame',
+      pageErrors: errors,
+      drive: () => driveRestoreAndDrag(opened.page),
+      scorerFor: (movedRect) => {
+        requireClearOfClock({ y: movedRect.top }, 'the moved window')
+        return { context: { restRect, movedLeft: movedRect.left }, createScorer: createDuplicateScorer }
+      },
+    })
+    return { opened, errors, cdp, recording }
+  } catch (error) {
+    await opened.close()
+    throw error
+  }
+}
+
+try {
+  browser = await recorder.launch([
+    ...WEBGPU_CHROME_ARGS,
+    '--enable-features=CanvasDrawElement',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+    ...(process.env.CI ? ['--no-sandbox'] : []),
+  ])
+  server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
+  await server.listen()
+  const port = server.config.server.port ?? server.httpServer.address().port
+
+  const { value: restored, refusals } = await recordWithRetries('no-duplicate-drag', () => recordRestoreAndDrag(port))
+  const { opened, errors, cdp, recording } = restored
+  scene = opened
+  const { page } = opened
+  const scores = recording.rows.map((row) => row.value)
+  if (scores.some((score) => !score || !Number.isFinite(score.old) || !Number.isFinite(score.moved)))
+    throw new Error('A recorded image in the covered span has no blue-pixel reading')
   const movedFrames = scores.filter((score) => score.moved >= BLUE_FLOOR)
   const duplicateFrames = movedFrames.filter((score) => score.old >= BLUE_FLOOR)
   const finalScore = scores.at(-1) ?? { old: 0, moved: 0 }
 
+  console.log(`\n  released framebuffer · dSF ${DSF} · cpu /${SLOWCPU || 1} · ${recorder.name} recorder`)
   console.log(
-    `\n  released framebuffer · dSF ${DSF} · cpu /${SLOWCPU || 1} · ${frames.length} compositor frames`,
+    `    page frames ${recording.startFrame} to ${recording.endFrame}, ${scores.length} images judged, ${refusals} refused recordings`,
   )
   console.log(`    frames with moved window     ${movedFrames.length}`)
   console.log(`    frames with both copies      ${duplicateFrames.length}`)
   console.log(`    final blue pixels            old ${finalScore.old}, moved ${finalScore.moved}`)
 
-  if (!movedFrames.length) problems.push('the moved DOM window was never visible in the capture')
+  if (!movedFrames.length) problems.push('the moved DOM window was never visible in the recording')
   if (duplicateFrames.length)
-    problems.push(`${duplicateFrames.length} compositor frame(s) showed both window copies`)
+    problems.push(`${duplicateFrames.length} recorded page frame(s) showed both window copies`)
   if (finalScore.old >= BLUE_FLOOR)
-    problems.push('the released canvas copy of the window remained in the final compositor frame')
+    problems.push('the released canvas copy of the window remained in the final recorded frame')
   if (finalScore.moved < BLUE_FLOOR)
-    problems.push('the moved native window was missing from the final compositor frame')
+    problems.push('the moved native window was missing from the final recorded frame')
 
   // A second transfer can begin before r3f has processed the first Flight's
   // unmount. Its key and callbacks must carry the transfer lifetime, not only
   // the window name, or the new component inherits `landed=true` and stalls.
   await page.reload({ waitUntil: 'load' })
+  if (SLOWCPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWCPU })
   await page.waitForFunction(
     () => document.querySelector('.gen-slot[data-win="quadrato"]') && document.fonts.status === 'loaded',
     { timeout: 15_000 },
@@ -253,11 +303,13 @@ try {
   }
   console.log(`    immediate reacquisition      ${reacquired ? 'landed' : 'stalled'}`)
 
-  if (pageErrors.length) problems.push(...pageErrors.map((error) => `page error: ${error}`))
+  if (errors.length) problems.push(...errors.map((error) => `page error: ${error}`))
 } catch (error) {
   problems.push(error instanceof Error ? error.stack ?? error.message : String(error))
 } finally {
   clearTimeout(deadline)
+  // Closing the page first stops its BeginFrame pump, which would otherwise log the closed target.
+  await scene?.close().catch(() => {})
   await browser?.close()
   await server?.close()
 }

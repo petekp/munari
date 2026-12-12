@@ -50,11 +50,9 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createServer } from 'vite'
-import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { fixtureCases, sceneCases, settleFrames } from './cases.mjs'
-import { handoffFixturePlugin } from './fixturePlugin.mjs'
+import { startFixtureServer } from './fixtureServer.mjs'
 import { planHandoffs } from './handoffPlan.ts'
 import { installHoldMarker } from './holdMarker.ts'
 import { installPageInk } from './pageInk.ts'
@@ -69,7 +67,7 @@ import { recordAttempts, reportFields } from './recordAttempts.ts'
 import { listRegressions, readReport } from './regressionReport.mjs'
 import { REPORT_FORMAT, tallyReport } from './report.ts'
 import { reportRow } from './handoffLines.mjs'
-import { faults, sourcePatches } from './sourcePatches.mjs'
+import { faults } from './sourcePatches.mjs'
 import { RUN_ON_FRAMES, measureTravel } from './runOn.ts'
 import { measureRunOn, measureStop, readStrips } from './pageReadings.mjs'
 import { describeRunContext, describeVerdict, readAdapter, readBrowserAdapter, readCaptureStorage, sameVerdict, verdictFor, watchCaptureStorage } from './runContext.mjs'
@@ -273,10 +271,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
 
 // ── the run ────────────────────────────────────────────────────────────────
 
-const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 }, plugins: [handoffFixturePlugin, sourcePatchPlugin('handoff-fidelity', sourcePatches, () => ({ fault }))] })
-await server.listen()
-const base = server.resolvedUrls?.local[0]
-assert(base, 'Vite did not start')
+const { server, base, assertUnchanged } = await startFixtureServer({ root: ROOT, fault, outDir })
 const recorder = platformRecorder()
 const rows = []
 let browserVersion = 'an unknown browser'
@@ -301,6 +296,7 @@ try {
           const attempted = await recordAttempts(() => recordCase(browser, recorder, kase, engine, base), ATTEMPTS, (line) => console.log(`[handoff-fidelity] ${name}: ${line}`))
           rows.push({ name, kase: kase.name, entry: kase.entry, engine, density, steps: kase.steps.map((step) => step.name), seconds: Math.round((performance.now() - started) / 100) / 10, captureStorage, ...reportFields(attempted) })
           reportRow(rows.at(-1), kase.allowed, outDir, verdictFor(adapter))
+          assertUnchanged()
         }
       }
     } finally {

@@ -7,8 +7,7 @@
 // corner ramp by the largest reach printed here (decisions.md #92). It reads
 // Chrome's page painting only; the scene's own corner masks are not measured.
 
-import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { arcReach } from './arcReach.ts'
 
@@ -46,7 +45,7 @@ const html = `<!doctype html><body style="margin:0;background:#fff">${shapes.map
 
 const results = []
 for (const scale of [1, 2]) {
-  const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null,
+  const browser = await launchChrome({ executablePath: requireChrome(), headless: true, defaultViewport: null,
     args: [...WEBGPU_CHROME_ARGS, `--force-device-scale-factor=${scale}`, '--window-size=800,600', '--hide-scrollbars'] })
   try {
     const page = await browser.newPage()

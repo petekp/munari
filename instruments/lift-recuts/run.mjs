@@ -18,9 +18,8 @@
 //   LIFT_RECUTS_ONLY      regex over row names, such as root/offset-half
 
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { handoffFixturePlugin } from '../handoff-fidelity/fixturePlugin.mjs'
 
@@ -82,7 +81,7 @@ async function handoff(page, inScene) {
 
 const rows = []
 for (const dpr of [1, 2]) {
-  const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--force-device-scale-factor=' + dpr, '--window-size=800,600', '--hide-scrollbars'] })
+  const browser = await launchChrome({ executablePath: requireChrome(), headless: true, defaultViewport: null, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--force-device-scale-factor=' + dpr, '--window-size=800,600', '--hide-scrollbars'] })
   try {
     for (const entry of ['root']) for (const engine of ['native', 'snapdom']) for (const [layout, query] of Object.entries(layouts)) for (const [step, prepare] of Object.entries(steps)) {
       const name = `${entry}/${layout} ${engine} dpr${dpr} ${step}`

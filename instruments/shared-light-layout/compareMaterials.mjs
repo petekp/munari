@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { decodePng } from '../quality/png.mjs'
 import { checkMaterialSweep, sampleLightPositions } from './materialSweep.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -29,7 +28,7 @@ const viewport = size === 'desktop'
   ? { width: 1280, height: 820, deviceScaleFactor: 2 }
   : { width: 402, height: 654, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
 mkdirSync(output, { recursive: true })
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: requireChrome(), headless: true,
   args: [...WEBGPU_CHROME_ARGS, (engine === 'snapdom' ? '--disable-features=' : '--enable-features=') + 'CanvasDrawElement'],
 })

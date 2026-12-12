@@ -14,11 +14,10 @@
 // 60 s wait, or until the lamp's fallback showed the page without its live form.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches, WAIT_MS } from './sourcePatches.mjs'
@@ -334,7 +333,7 @@ async function handoff(browser, scene, engine, fault) {
 const engines = process.argv.slice(2)
 for (const engine of engines.length ? engines : ['native', 'snapdom']) {
   assert(['native', 'snapdom'].includes(engine))
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: requireChrome(),
     headless: true,
     args: [...WEBGPU_CHROME_ARGS, ...(engine === 'native' ? ['--enable-features=CanvasDrawElement'] : [])],

@@ -1,7 +1,7 @@
 // Step 1 substrate, fallback, overlap, DPR 2 snap, glass backdrop, and device.lost checks.
 
 import assert from 'node:assert/strict'
-import { launchChrome, sleep } from './sliceChecks.mjs'
+import { launchProbeChrome, sleep } from './sliceChecks.mjs'
 
 async function sampleScreenshotZones(page) {
   const base64 = await page.screenshot({ encoding: 'base64' })
@@ -35,7 +35,7 @@ async function sampleScreenshotZones(page) {
 export async function runStep1(baseUrl) {
   let browser
   try {
-    browser = await launchChrome(['--enable-unsafe-swiftshader'])
+    browser = await launchProbeChrome(['--enable-unsafe-swiftshader'])
     const page = await browser.newPage()
     await page.setViewport({ width: 900, height: 420, deviceScaleFactor: 1 })
     const errors = []
@@ -75,7 +75,7 @@ export async function runStep1(baseUrl) {
 export async function runFallbackProbe(baseUrl) {
   let browser
   try {
-    browser = await launchChrome(['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+    browser = await launchProbeChrome(['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     const page = await browser.newPage()
     await page.setViewport({ width: 900, height: 420, deviceScaleFactor: 1 })
     await page.goto(`${baseUrl}/probe.html?fallback=1`, { waitUntil: 'load' })
@@ -89,7 +89,7 @@ export async function runFallbackProbe(baseUrl) {
 export async function runOverlapCheck(baseUrl) {
   let browser
   try {
-    browser = await launchChrome(['--enable-unsafe-swiftshader'])
+    browser = await launchProbeChrome(['--enable-unsafe-swiftshader'])
     const page = await browser.newPage()
     await page.setViewport({ width: 1200, height: 860, deviceScaleFactor: 1 })
     const errors = []
@@ -138,7 +138,7 @@ export async function runOverlapCheck(baseUrl) {
 export async function runDpr2SnapCheck(baseUrl) {
   let browser
   try {
-    browser = await launchChrome(['--enable-unsafe-swiftshader'])
+    browser = await launchProbeChrome(['--enable-unsafe-swiftshader'])
     const page = await browser.newPage()
     await page.setViewport({ width: 1200, height: 860, deviceScaleFactor: 2 })
     const errors = []
@@ -207,7 +207,7 @@ export async function runDpr2SnapCheck(baseUrl) {
 export async function runGlassBackdropCheck(baseUrl) {
   let browser
   try {
-    browser = await launchChrome(['--enable-unsafe-swiftshader'])
+    browser = await launchProbeChrome(['--enable-unsafe-swiftshader'])
     const page = await browser.newPage()
     await page.setViewport({ width: 1200, height: 860, deviceScaleFactor: 1 })
     const errors = []
@@ -253,7 +253,7 @@ export async function runGlassBackdropCheck(baseUrl) {
 export async function runDeviceLostRecoveryCheck(baseUrl) {
   let browser
   try {
-    browser = await launchChrome(['--enable-unsafe-swiftshader'])
+    browser = await launchProbeChrome(['--enable-unsafe-swiftshader'])
     const page = await browser.newPage()
     await page.setViewport({ width: 1200, height: 860, deviceScaleFactor: 1 })
     const errors = []

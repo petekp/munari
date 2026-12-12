@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FRAME_STEP_CEILING_MS } from '@munari/core'
-import { settleCanvas, untilCanvas } from './gpuSettle.mjs'
+import { settleCanvas, untilCanvas, untilFrameAfter } from './gpuSettle.mjs'
 
 function canvasDrawing(frames: number, frameWallMs: number, claimHeld = frames > 0) {
   let wall = 0
@@ -196,5 +196,60 @@ describe('untilCanvas', () => {
       budgetMs: 6000,
     })
     await expect(settle).rejects.toThrow(/hung drew no frame for \d+ ms before its condition held \(the page did not answer\)/)
+  })
+})
+
+function lensCanvas({ schedulesAfterPauses, framesQueued }: { schedulesAfterPauses: number; framesQueued: number }) {
+  let wall = 0
+  let pauses = 0
+  let left = 0
+  const stats = { renderCount: 7, workClaims: 0, elapsedMs: 0, framePending: false }
+  const lens = { framesDrawn: 0 }
+  const schedule = () => {
+    left = framesQueued
+    stats.framePending = true
+  }
+  return {
+    lens,
+    now: () => wall,
+    read: async () => ({ ...stats }),
+    request: async () => {
+      if (schedulesAfterPauses === 0) schedule()
+    },
+    check: async () => stats.workClaims === 0,
+    pause: async () => {
+      wall += 1000
+      pauses += 1
+      if (schedulesAfterPauses > 0 && pauses === schedulesAfterPauses) return schedule()
+      if (left === 0) return
+      left -= 1
+      lens.framesDrawn += 1
+      stats.renderCount += 1
+      stats.elapsedMs += 16
+      stats.framePending = left > 0
+    },
+  }
+}
+
+describe('untilFrameAfter', () => {
+  it('waits for the first frame of a request that schedules it later, though the condition holds before it', async () => {
+    const canvas = lensCanvas({ schedulesAfterPauses: 1, framesQueued: 1 })
+    const waited = await untilFrameAfter({ ...canvas, label: 'focus', budgetMs: 6000 })
+    expect(waited.value).toBe(true)
+    expect(canvas.lens.framesDrawn).toBe(1)
+    expect(waited.renders).toBe(1)
+  })
+
+  it('waits until no frame the request queued is pending', async () => {
+    const canvas = lensCanvas({ schedulesAfterPauses: 0, framesQueued: 3 })
+    const waited = await untilFrameAfter({ ...canvas, label: 'focus', budgetMs: 6000 })
+    expect(canvas.lens.framesDrawn).toBe(3)
+    expect(waited.renders).toBe(3)
+  })
+
+  it('rejects a request that draws no frame', async () => {
+    const canvas = lensCanvas({ schedulesAfterPauses: 0, framesQueued: 0 })
+    const idle = { ...canvas, request: async () => {} }
+    await expect(untilFrameAfter({ ...idle, label: 'focus', budgetMs: 6000 })).rejects.toThrow(/focus drew no frame for 31000 ms before its condition held \(renders 7 -> 7, 0 work claims, 0 frames/)
   })
 })

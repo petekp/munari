@@ -23,10 +23,9 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -95,7 +94,7 @@ try {
   await server.listen()
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`
 
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [

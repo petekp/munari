@@ -3,9 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import puppeteer from 'puppeteer-core'
 import { build, preview } from 'vite'
-import { requireChrome } from '../../findChrome.mjs'
+import { launchChrome, requireChrome } from '../../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../../webgpuChrome.mjs'
 
 const root = import.meta.dirname
@@ -44,7 +43,7 @@ async function check(origin, mode) {
   const args = unsupported
     ? ['--disable-features=CanvasDrawElement,WebGPUService']
     : [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement']
-  const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, args })
+  const browser = await launchChrome({ executablePath: requireChrome(), headless: true, args })
   try {
     const page = await browser.newPage(),
       seen = [],

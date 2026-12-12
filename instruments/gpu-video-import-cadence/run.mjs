@@ -17,10 +17,9 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
@@ -204,7 +203,7 @@ const VARIANTS = [
   { name: 'copyK5', slot: 'copy', taps: 5 },
 ]
 
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: requireChrome(),
   headless: true,
   args: [

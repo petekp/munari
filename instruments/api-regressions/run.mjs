@@ -4,10 +4,9 @@ import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
-import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import {ANSWER_MS,frameWait,pause,read} from './pageSteps.mjs'
 import {dockInSizeContainer} from './dockCase.mjs'
 import {clipCase} from './clipCase.mjs'
@@ -166,7 +165,7 @@ try{
     if(requestedEngines&&!requestedEngines.includes(String(engine)))continue
     const cases=requestedCases?defaults.filter(name=>requestedCases.includes(name)):defaults
     if(!cases.length)continue
-    const browser=await puppeteer.launch({executablePath:chrome,headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,feature,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
+    const browser=await launchChrome({executablePath:chrome,headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,feature,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
     try{
       for(const kind of cases){
         const page=await browser.newPage();await setChromeViewport(page,{width:960,height:700});await page.bringToFront()

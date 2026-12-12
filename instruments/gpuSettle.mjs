@@ -30,7 +30,13 @@
 // 30142 ms wall)" against a 30 s ceiling on the whole wait. The steps before
 // it took as long as in the passing rerun. Its 14 frames in 258 ms of canvas
 // clock match the GPU queue stall that decisions.md #116 measures, though
-// that stall held the main thread for at most 3.3 s on m2.
+// that stall held the main thread for at most 3.3 s on m2. On 2026-12-12,
+// gate:gpu clicked fisheye row 10 for row 9 (CI runs 48987426774 and
+// 48993530741): it set the lens's focus and waited for no work claims, but
+// the focus spring claims frames only once its first frame runs, so the wait
+// returned before the lens moved in 39 of 40 runner trials. A wait that
+// follows a request goes through untilFrameAfter, which waits for a frame
+// drawn after the request with no frame pending.
 //
 // Ownership: this module owns the settle rule. Each gate owns how it reads
 // its canvas's stats and how long its scenes may animate.
@@ -123,6 +129,21 @@ export function settleCanvas({ read, pause, now = Date.now, deadline = wallDeadl
 }
 
 /**
+ * Records the render count, runs `request()`, then samples `read()` until a
+ * sample shows a frame drawn after the request and no frame pending, and
+ * `check()` resolves a truthy value. Returns that value beside the evidence.
+ * Fails as untilCanvas does, so a request that draws no frame fails at the
+ * stall ceiling.
+ */
+export async function untilFrameAfter({ read, request, check, pause, now = Date.now, deadline = wallDeadline, label, budgetMs }) {
+  const before = ((await read()) ?? UNMOUNTED).renderCount
+  await request()
+  const reached = async (_, r1) => r1.renderCount > before && !r1.framePending && check()
+  const { evidence, value } = await watchCanvas({ read, reached, pause, now, deadline, label, budgetMs, waiting: CONDITION })
+  return { ...evidence, value }
+}
+
+/**
  * Samples `read()` until `check()` resolves a truthy value, and returns it
  * beside the evidence. Throws when the canvas
  * clock advances past `budgetMs` first, or when the stall ceiling passes
@@ -164,6 +185,25 @@ export async function waitForCanvasSettle(page, readStats, label, budgetMs) {
 export function waitForCanvasCondition(page, readStats, label, condition, { args = [], budgetMs = 6000 } = {}) {
   return untilCanvas({
     read: readStats,
+    check: () => page.evaluate(condition, ...args),
+    pause: pageFrame(page),
+    label,
+    budgetMs,
+  })
+}
+
+/**
+ * Runs `request`, an async function, then waits for a frame the canvas drew
+ * after it, no frame pending, and `condition`, a page function called with
+ * `args`. A wait that follows something that schedules frames, such as a
+ * state change, a click that starts motion, a resize or a lift, belongs here:
+ * until the request's first frame draws, the canvas still reports the state
+ * from before the request. Returns the condition's value beside the evidence.
+ */
+export function waitForCanvasFrameAfter(page, readStats, label, request, condition = () => true, { args = [], budgetMs = 6000 } = {}) {
+  return untilFrameAfter({
+    read: readStats,
+    request,
     check: () => page.evaluate(condition, ...args),
     pause: pageFrame(page),
     label,

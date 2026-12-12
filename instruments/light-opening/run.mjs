@@ -13,10 +13,9 @@ import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {build, preview} from 'vite'
-import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import {routeRequest} from './requestControls.mjs'
 
 const root = path.resolve(import.meta.dirname, '../../apps/lab')
@@ -105,7 +104,7 @@ function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWork
 }
 
 function launchStartupBrowser({capture, gpu}) {
-  return puppeteer.launch({
+  return launchChrome({
     executablePath: requireChrome(),
     headless: process.env.HEADED !== '1', defaultViewport: null,
     signal: AbortSignal.timeout(30_000),

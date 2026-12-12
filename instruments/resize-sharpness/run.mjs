@@ -46,9 +46,8 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import {
   captureFidelityFixturePlugin, clipOf, enterScene, loadFixture, measure, score,
   FRACTIONAL_NOTE, GPU_FIXTURE, RING_SHARE, ROOT_FIXTURE, WHOLE_NOTE,
@@ -184,7 +183,7 @@ const matches = (row, pageRing) => row.differing === 0 && Math.abs(row.ring - pa
 const recorder = platformRecorder()
 const browser = await recorder.launch(HANDOFF_BROWSER_ARGS)
 // Scoring decodes images in a page of an ordinary browser, which a BeginFrame browser does not draw.
-const scoringBrowser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, args: process.env.CI ? ['--no-sandbox'] : [] })
+const scoringBrowser = await launchChrome({ executablePath: requireChrome(), headless: true, args: process.env.CI ? ['--no-sandbox'] : [] })
 const failures = []
 let ran = 0
 try {

@@ -5,10 +5,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -241,7 +240,7 @@ await server.listen()
 const address = server.httpServer.address()
 const baseUrl = `http://127.0.0.1:${address && 'port' in address ? address.port : 0}`
 
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: chromePath,
   headless: true,
   args: [

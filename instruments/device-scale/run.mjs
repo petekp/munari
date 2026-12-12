@@ -11,8 +11,7 @@
 //
 // Prints one JSON object: for each mode and offset, the first device row a
 // black box and a black-filled canvas cover. No assertions; this is a probe.
-import puppeteer from 'puppeteer-core'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const OFFSETS = [40.25, 40.5, 40.75, 78.25, 78.5, 78.75]
 const MODES = [
@@ -45,7 +44,7 @@ const executablePath = findChrome()
 if (!executablePath) throw new Error('device-scale probe: Chrome executable is required (set CHROME_PATH)')
 const rows = {}
 for (const mode of MODES) {
-  const browser = await puppeteer.launch({ executablePath, headless: 'new', args: ['--window-size=400,300', ...mode.args], defaultViewport: mode.viewport })
+  const browser = await launchChrome({ executablePath, headless: 'new', args: ['--window-size=400,300', ...mode.args], defaultViewport: mode.viewport })
   try {
     const page = await browser.newPage()
     if (mode.viewport) await page.setViewport(mode.viewport)

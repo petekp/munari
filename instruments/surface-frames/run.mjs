@@ -7,11 +7,10 @@
 // draws also asks for them.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
@@ -28,7 +27,7 @@ const server = await createServer({ root: lab, plugins: [probe], server: { host:
 try {
   await server.listen()
   const base = server.resolvedUrls.local[0]
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: chrome,
     headless: true,
     args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement'],

@@ -6,9 +6,8 @@
 // Ownership: `fixture.tsx` lays out the card; each run owns its cases.
 
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const here = import.meta.dirname
@@ -25,7 +24,7 @@ const PAGES = [[PAD_PAGE, 'fixture.tsx'], [ROOT_PAD_PAGE, 'rootFixture.tsx']]
 
 const padBrowserArgs = (dpr) => [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${dpr}`, '--window-size=800,700']
 
-const launchHeadless = (args) => puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null, args })
+const launchHeadless = (args) => launchChrome({ executablePath: requireChrome(), headless: true, defaultViewport: null, args })
 
 /** Starts the lab server with the fixture page at PAD_PAGE and a WebGPU browser at device scale `dpr`, launched by `launch(args)`. */
 export async function openPadPage(name, dpr, launch = launchHeadless) {

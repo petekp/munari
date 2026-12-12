@@ -70,7 +70,6 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -78,7 +77,7 @@ import { compileCheck, tracedReplay } from './compileCheck.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { loadSummary, round, summarize, TAIL_MS, traceSummary } from './flightSummary.mjs'
 import { INSTALL } from './pageInstall.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const OUTPUT = process.env.FIRST_FLIGHT_OUTPUT ?? path.join(tmpdir(), 'munari-genie-first-flight')
@@ -239,7 +238,7 @@ try {
     for (let b = 0; b < BROWSERS; b++) {
       const traced = b % 2 === 0
       const profile = await mkdtemp(path.join(OUTPUT, 'profile-'))
-      const browser = await puppeteer.launch({
+      const browser = await launchChrome({
         executablePath: CHROME,
         headless: true,
         userDataDir: profile,

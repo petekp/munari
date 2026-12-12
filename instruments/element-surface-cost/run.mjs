@@ -23,10 +23,9 @@
 // fails the native run unless the html-in-canvas engine drew the copy.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { HTML_IN_CANVAS_ENGINE } from '../captureEngineNames.ts'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { elementSurfaceFixturePlugin, openElementSurface, waitForElementSurface } from '../gpu-runtime/elementSurfaceCheck.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
@@ -87,6 +86,28 @@ const MOTIONS = {
     const animation = column.animate([{ translate: '0 0' }, { translate: '0 40px' }], { duration: 500, direction: 'alternate', iterations: 2 })
     return animation.finished.then(() => animation.cancel())
   },
+  // The same motion written to the column's inline style every frame, as an
+  // animation library does. The copy follows its ancestors' attributes
+  // (elementCopyFollow.ts), so each write can rebuild the copy, which a
+  // WAAPI animation never does.
+  inline: () => {
+    const column = document.getElementById('column')
+    return new Promise((resolve) => {
+      let start = null
+      const step = (now) => {
+        start ??= now
+        const t = (now - start) / 500
+        if (t >= 2) {
+          column.style.translate = ''
+          requestAnimationFrame(() => resolve())
+          return
+        }
+        column.style.translate = `0 ${40 * (t < 1 ? t : 2 - t)}px`
+        requestAnimationFrame(step)
+      }
+      requestAnimationFrame(step)
+    })
+  },
 }
 
 async function frameCost(browser, baseUrl) {
@@ -109,6 +130,14 @@ async function frameCost(browser, baseUrl) {
     }
     const before = await metrics()
     const renders = (await page.evaluate(() => window.elementSurfaceProof.stats())).renderCount
+    await page.evaluate(() => {
+      window.__copyBuilds = 0
+      window.__copyWatch?.disconnect()
+      window.__copyWatch = new MutationObserver((records) => {
+        for (const record of records) if (record.addedNodes.length && record.target instanceof Element && record.target.closest('canvas')) window.__copyBuilds++
+      })
+      window.__copyWatch.observe(document.body, { subtree: true, childList: true })
+    })
     const counting = frameCount()
     await page.evaluate(`(${MOTIONS[motion].toString()})()`)
     if (motion === 'idle') await new Promise((resolve) => setTimeout(resolve, 1000))
@@ -116,7 +145,8 @@ async function frameCost(browser, baseUrl) {
     const frames = await counting
     const after = await metrics()
     const drawnFrames = (await page.evaluate(() => window.elementSurfaceProof.stats())).renderCount - renders
-    return { taskMs: ((after.TaskDuration - before.TaskDuration) * 1000) / frames, scriptMs: ((after.ScriptDuration - before.ScriptDuration) * 1000) / frames, frames, drawnFrames }
+    const copyBuilds = await page.evaluate(() => { window.__copyWatch.disconnect(); return window.__copyBuilds })
+    return { taskMs: ((after.TaskDuration - before.TaskDuration) * 1000) / frames, scriptMs: ((after.ScriptDuration - before.ScriptDuration) * 1000) / frames, frames, drawnFrames, copyBuilds }
   }
   try {
     const results = {}
@@ -126,10 +156,10 @@ async function frameCost(browser, baseUrl) {
         const order = pair % 2 === 0 ? [true, false] : [false, true]
         const blocks = {}
         for (const attached of order) blocks[attached ? 'on' : 'off'] = await block(attached, motion)
-        pairs.push({ taskDeltaMs: blocks.on.taskMs - blocks.off.taskMs, scriptDeltaMs: blocks.on.scriptMs - blocks.off.scriptMs, frames: blocks.on.frames, drawnOn: blocks.on.drawnFrames, drawnOff: blocks.off.drawnFrames })
+        pairs.push({ taskDeltaMs: blocks.on.taskMs - blocks.off.taskMs, scriptDeltaMs: blocks.on.scriptMs - blocks.off.scriptMs, frames: blocks.on.frames, drawnOn: blocks.on.drawnFrames, drawnOff: blocks.off.drawnFrames, copyBuildsOn: blocks.on.copyBuilds })
       }
       const deltas = pairs.map((pair) => pair.taskDeltaMs)
-      results[motion] = { medianTaskDeltaMs: quantile(deltas, 0.5), minTaskDeltaMs: Math.min(...deltas), maxTaskDeltaMs: Math.max(...deltas), medianScriptDeltaMs: quantile(pairs.map((pair) => pair.scriptDeltaMs), 0.5), drawnPerBlock: pairs.map((pair) => pair.drawnOn), framesPerBlock: pairs.map((pair) => pair.frames) }
+      results[motion] = { medianTaskDeltaMs: quantile(deltas, 0.5), minTaskDeltaMs: Math.min(...deltas), maxTaskDeltaMs: Math.max(...deltas), medianScriptDeltaMs: quantile(pairs.map((pair) => pair.scriptDeltaMs), 0.5), drawnPerBlock: pairs.map((pair) => pair.drawnOn), framesPerBlock: pairs.map((pair) => pair.frames), copyBuildsPerBlock: pairs.map((pair) => pair.copyBuildsOn) }
     }
     assert.ok(results.motion.drawnPerBlock.every((drawn, i) => drawn >= 0.5 * results.motion.framesPerBlock[i]), `the copy did not follow the moving form: ${JSON.stringify(results.motion)}`)
     assert.deepEqual(errors, [], errors.join('; '))
@@ -142,7 +172,7 @@ async function frameCost(browser, baseUrl) {
 const server = await createServer({ configFile: path.join(labRoot, 'vite.config.ts'), root: labRoot, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [elementSurfaceFixturePlugin] })
 await server.listen()
 const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`
-const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
+const browser = await launchChrome({ executablePath: findChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
 try {
   const firstFrameResult = await firstFrame(browser, baseUrl)
   console.log(JSON.stringify({ engine, firstFrame: firstFrameResult }))

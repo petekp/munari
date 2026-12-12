@@ -7,11 +7,10 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 const labRoot = path.join(repoRoot, 'apps/lab')
@@ -218,7 +217,7 @@ try {
     cacheDir: path.join(output, '.vite'), server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } }, logLevel: 'warn' })
   await server.listen()
   const url = `http://127.0.0.1:${server.httpServer.address().port}`
-  browser = await puppeteer.launch({ executablePath: chrome, headless: !headed, defaultViewport: null,
+  browser = await launchChrome({ executablePath: chrome, headless: !headed, defaultViewport: null,
     args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
       ...(process.env.CI ? ['--no-sandbox'] : [])] })
   for (const { name, route, check } of checks.filter(check => selected.has(check.name))) {

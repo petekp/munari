@@ -40,12 +40,11 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { fixtureServer, evidenceDirectory } from '../apiBrowser.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { frameCost, pairedCost } from './cost.mjs'
 import { hook } from './pageHook.mjs'
 import { stillPointer } from './stillPointer.mjs'
@@ -69,7 +68,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const ANGLES = [-132, -116, -124]
 
 async function run(engine) {
-  const browser = await puppeteer.launch({ executablePath: chromePath, headless: true, defaultViewport: null, protocolTimeout: 60_000,
+  const browser = await launchChrome({ executablePath: chromePath, headless: true, defaultViewport: null, protocolTimeout: 60_000,
     args: [...WEBGPU_CHROME_ARGS, ...(engine === 'snapdom' ? [] : ['--enable-features=CanvasDrawElement']), '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
   const out = { browser: await browser.version(), engineInUse: null, angles: [], cost: null, errors: [] }
   try {

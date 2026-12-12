@@ -9,9 +9,8 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -88,7 +87,7 @@ async function countNonBackgroundPixels(page, rect) {
 async function runS1Enhanced(s1Dist) {
   assert.ok(chromePath, 'Chrome executable is required for consumer browser smoke')
   const srv = await serveDist(s1Dist)
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [
@@ -167,7 +166,7 @@ async function runS1Enhanced(s1Dist) {
 async function runS1Degraded(s1Dist) {
   assert.ok(chromePath, 'Chrome executable is required')
   const srv = await serveDist(s1Dist)
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [
@@ -197,7 +196,7 @@ async function runS1Degraded(s1Dist) {
 async function runS5Snapdom(s5Dist) {
   assert.ok(chromePath, 'Chrome executable is required')
   const srv = await serveDist(s5Dist)
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [
@@ -231,7 +230,7 @@ async function runS5Snapdom(s5Dist) {
 async function runS1Hydration(s1Dist) {
   assert.ok(chromePath, 'Chrome executable is required for hydration check')
   const srv = await serveDist(s1Dist)
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [

@@ -6,16 +6,15 @@ import {mkdir, writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
-import puppeteer from 'puppeteer-core'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const output = process.env.MASK_OUTPUT ?? path.join(tmpdir(), 'munari-mask-fidelity')
 await mkdir(output, {recursive: true})
 const server = await createServer({root: path.resolve(import.meta.dirname, '../../apps/lab'), logLevel: 'warn', server: {host: '127.0.0.1', port: 0}})
 await server.listen()
-const browser = await puppeteer.launch({executablePath: requireChrome(), headless: process.env.HEADED !== '1', defaultViewport: null, signal: AbortSignal.timeout(30_000), args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement']})
+const browser = await launchChrome({executablePath: requireChrome(), headless: process.env.HEADED !== '1', defaultViewport: null, signal: AbortSignal.timeout(30_000), args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement']})
 try {
   const open = async scene => {
     const page = await browser.newPage()

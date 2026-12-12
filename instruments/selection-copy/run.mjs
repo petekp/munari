@@ -35,9 +35,8 @@
 // stands in for the lifting copy that surfaceDomHold installs.
 
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { handoffFixturePlugin } from '../handoff-fidelity/fixturePlugin.mjs'
 import { SELECTION_EDGE_LEVELS, selectionEdgeMask } from '../handoff-fidelity/selectionEdge.ts'
@@ -190,7 +189,7 @@ const results = []
 const fieldResults = []
 try {
   for (const dpr of [1, 2]) {
-    const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${dpr}`, '--window-size=800,600', '--hide-scrollbars'] })
+    const browser = await launchChrome({ executablePath: requireChrome(), headless: true, defaultViewport: null, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${dpr}`, '--window-size=800,600', '--hide-scrollbars'] })
     try {
       for (const { name, spec } of FIELD_CASES) {
         if (ONLY && !ONLY.test(`${name} dpr${dpr}`)) continue

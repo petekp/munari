@@ -19,9 +19,8 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -46,7 +45,7 @@ assert.ok(chrome, 'Set CHROME_PATH to an installed Chrome executable')
 const server = await createServer({ root: labRoot, server: { host: '127.0.0.1', port: 0 }, logLevel: 'warn' })
 await server.listen()
 const base = `http://127.0.0.1:${server.httpServer.address().port}`
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: chrome,
   headless: true,
   args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--window-size=1280,900'],

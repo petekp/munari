@@ -1,14 +1,13 @@
 // Visible section admission — hold the editor's glass shader while the Takes group becomes usable.
 import assert from 'node:assert/strict'
-import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { decodePng } from '../quality/png.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const [origin, engine = 'snapdom'] = process.argv.slice(2)
 assert.ok(origin, 'Pass the running shared-light-layout origin and an optional capture engine')
 assert.ok(['snapdom', 'html-in-canvas'].includes(engine))
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: requireChrome(), headless: true,
   args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement'],
 })

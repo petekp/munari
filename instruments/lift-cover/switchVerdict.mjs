@@ -49,6 +49,8 @@ export function mustLand(caseId) {
   return caseId ? [PAIR.cover] : [PAIR.hidden, PAIR.cover]
 }
 
+const listWaits = (waits) => waits.map((w) => `${w.ms.toFixed(0)} ms withheld ${w.heldMs.toFixed(0)} ms${w.open ? ' (open)' : ''}`).join(', ') || 'none'
+
 function timingFailures(label, spec, waits, frameMs) {
   const longestWait = Math.max(0, ...waits.map((w) => w.ms))
   const longestHeld = Math.max(0, ...waits.map((w) => w.heldMs))
@@ -57,7 +59,7 @@ function timingFailures(label, spec, waits, frameMs) {
   if (spec?.waitUnderMs !== undefined && longestHeld >= spec.waitUnderMs) failures.push(`${label}: the landing law still withheld ${PAIR.cover} ${longestHeld.toFixed(0)} ms into its wait, over ${spec.waitUnderMs} ms`)
   if (spec?.waitOverMs !== undefined && longestWait < spec.waitOverMs) failures.push(`${label}: the landing law withheld ${PAIR.cover} ${longestWait.toFixed(0)} ms, under ${spec.waitOverMs} ms`)
   if (spec?.heldOverMs !== undefined && longestHeld < spec.heldOverMs) failures.push(`${label}: the landing law withheld ${PAIR.cover} only ${longestHeld.toFixed(0)} ms into its wait, under ${spec.heldOverMs} ms`)
-  return failures
+  return failures.map((failure) => `${failure}; its waits: ${listWaits(waits)}`)
 }
 
 function caseFailures(label, fault, spec, instances, times, endT, pair = PAIR) {

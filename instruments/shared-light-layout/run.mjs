@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { summarize } from './report.mjs'
 
@@ -12,7 +11,7 @@ assert.ok(
   'Pass server URL, output directory and optional engine',
 )
 mkdirSync(folder, { recursive: true })
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: requireChrome(),
   headless: true,
   args: [

@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { waitForCanvasCondition } from '../gpuSettle.mjs'
+import { waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
 import { CHANNEL_DELTA, FRACTIONAL_NOTE, score } from './captureFidelityCheck.mjs'
 import { fixturePagePlugin } from './helpers.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
@@ -41,8 +41,10 @@ export async function openElementSurface(browser, baseUrl, dpr, query) {
   return { page, errors }
 }
 
+const readElementSurfaceStats = (page) => () => page.evaluate(() => window.elementSurfaceProof.stats())
+
 export const waitForElementSurface = (page, label, condition, args) =>
-  waitForCanvasCondition(page, () => page.evaluate(() => window.elementSurfaceProof.stats()), label, condition, { args })
+  waitForCanvasCondition(page, readElementSurfaceStats(page), label, condition, { args })
 
 async function formGeometry(page) {
   return page.evaluate(() => {
@@ -54,8 +56,14 @@ async function formGeometry(page) {
 
 const clipAround = ({ slot }) => ({ x: Math.floor(slot.x) - 6, y: Math.floor(slot.y) - 6, width: Math.ceil(slot.w) + 12, height: Math.ceil(slot.h) + 12 })
 
-export async function drawnCopy(page, label) {
-  await waitForElementSurface(page, `${label} first draw`, () => window.elementSurfaceProof.presentations.at(-1) === 'scene')
+export async function attachDrawnCopy(page, label) {
+  await waitForCanvasFrameAfter(
+    page,
+    readElementSurfaceStats(page),
+    `${label} first draw`,
+    () => page.evaluate(() => window.elementSurfaceProof.attach()),
+    () => window.elementSurfaceProof.presentations.at(-1) === 'scene',
+  )
   await waitForElementSurface(page, `${label} settle`, () => window.elementSurfaceProof.settled())
 }
 
@@ -104,8 +112,7 @@ async function checkCopy(browser, helper, baseUrl, { engine, dpr, offsets = '', 
     const pagePng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
     await page.evaluate(() => window.elementSurfaceProof.cover(true))
     const coverPng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
-    await page.evaluate(() => window.elementSurfaceProof.attach())
-    await drawnCopy(page, name)
+    await attachDrawnCopy(page, name)
     assert.deepEqual(await formGeometry(page), geometry, `${name}: the form moved when the ElementSurface attached`)
     const drewWith = await page.evaluate(() => window.elementSurfaceProof.statuses.at(-1)?.engine ?? null)
     assert.equal(drewWith, ENGINE_NAMES[engine], `${name}: the copy was drawn by the ${drewWith} engine`)

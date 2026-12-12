@@ -53,6 +53,7 @@ import { HOVER_ATTR } from '../pointer/twins'
 import { storePitch } from './storePitch'
 import { systemClock, type CaptureClock } from './captureClock'
 import { drawRaster } from './rasterDraw'
+import { captureWritesFilter, openCaptureWrites } from './captureWrites'
 import type { ElementRasterizer } from './rasterizer'
 import {
   adoptContent,
@@ -204,9 +205,11 @@ export function createRasterizedSource(
     const scaleX = storePitch(askedFor[0], box[0] + 2 * padX, densityX)
     const scaleY = storePitch(askedFor[1], box[1] + 2 * padY, densityY)
     let pixelsRetained = true
+    const endCaptureWrites = openCaptureWrites(body.frame)
     let drawn: ReturnType<typeof drawRaster> | undefined
     try {
       const image = await rasterize(body.frame, scaleX, scaleY)
+      endCaptureWrites()
       // The store's storage is fixed by its first draw (domTextureSource.ts).
       await captureMemoryChosen()
       if (disposed) return
@@ -225,6 +228,7 @@ export function createRasterizedSource(
     } catch (cause) {
       if (!disposed) body.failPaint(cause, pixelsRetained)
     } finally {
+      endCaptureWrites()
       if (drawn && !disposed) body.completePaint(box, changesDuringPaint, read, drawn)
       capturing = false
       lastFinishedAt = clock.now()
@@ -323,18 +327,24 @@ export function createRasterizedSource(
   // acted on it and this is the answer. Anything else is the content moving
   // on its own, which this engine leaves as it was. The hover twin moving
   // is the hover path's business, whichever route stamped it.
-  const observer = new MutationObserver((records) => {
+  const followsChanges = () => live || input.isOpen()
+  const withoutCaptureWrites = captureWritesFilter(request)
+  const observer = new MutationObserver((all) => {
+    const records = withoutCaptureWrites(all, followsChanges())
+    if (records.length === 0) return
     if (records.every(isHoverSwap)) {
       hoverChanged()
       return
     }
-    if (live || input.isOpen()) request()
+    if (followsChanges()) request()
   })
   observer.observe(element, {
     subtree: true,
     childList: true,
     attributes: true,
+    attributeOldValue: true,
     characterData: true,
+    characterDataOldValue: true,
   })
   const listeners = new AbortController()
   listenForRepaintSignals(element, request, listeners.signal)

@@ -7,11 +7,10 @@
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installCanvasDrawClock } from '../canvasDraw.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -125,7 +124,7 @@ const deadline = setTimeout(() => {
 }, 300_000)
 
 try {
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [

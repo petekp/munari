@@ -33,9 +33,8 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { COVER_CASES, caseTotals, coverEpisodes } from './coverCases.ts'
@@ -88,7 +87,7 @@ const server = await createServer({
 })
 await server.listen()
 const base = server.resolvedUrls.local[0]
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: requireChrome(),
   headless: true,
   defaultViewport: null,

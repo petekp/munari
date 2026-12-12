@@ -3,7 +3,7 @@
 // falls back to the page for good on a second loss, where the note stays editable.
 
 import assert from 'node:assert/strict'
-import { waitForStudio } from './helpers.mjs'
+import { waitForFrameAfter, waitForStudio } from './helpers.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -23,25 +23,17 @@ export async function checkDeviceLostRecovery({ page, errors }) {
 
     await page.evaluate(() => {
       window.__canvasesBeforeLoss = [...document.querySelectorAll('canvas')]
-      window.__rendersBeforeLoss = window.__gpuStudio?.stats().renderCount ?? 0
     })
-    assert.equal(await page.evaluate(() => window.__gpuStudio?.simulateLoss()), true)
-    await waitForStudio(
+    await waitForFrameAfter(
       page,
       'Device recovery',
+      async () => assert.equal(await page.evaluate(() => window.__gpuStudio?.simulateLoss()), true),
       () => {
         const cur = [...document.querySelectorAll('canvas')]
         const prev = window.__canvasesBeforeLoss ?? []
         const canvasReplaced =
           cur.length === prev.length && cur.some((el, i) => el !== prev[i])
-        const stats = window.__gpuStudio?.stats()
-        return Boolean(
-          canvasReplaced &&
-            stats &&
-            stats.renderCount > (window.__rendersBeforeLoss ?? 0) &&
-            stats.workClaims === 0 &&
-            window.__gpuStudio?.presentation() === 'scene',
-        )
+        return canvasReplaced && window.__gpuStudio?.stats().workClaims === 0 && window.__gpuStudio?.presentation() === 'scene'
       },
     )
     const noteAfterFirst = await page.$eval('[data-testid="flight-note"]', (el) => el.value)

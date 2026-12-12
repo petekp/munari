@@ -22,9 +22,8 @@
 // A diagnostic: it reports and does not fail.
 
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const GL = process.env.GL ?? 'swiftshader'
@@ -97,7 +96,7 @@ function recordQueue(cost) {
 
 const args = ['--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']
 if (GL === 'swiftshader') args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader')
-const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, args })
+const browser = await launchChrome({ executablePath: requireChrome(), headless: true, args })
 const server = await createServer({ root: path.join(ROOT, 'apps/lab'), logLevel: 'warn', server: { host: '127.0.0.1', port: 0, fs: { allow: [ROOT] } } })
 await server.listen()
 try {

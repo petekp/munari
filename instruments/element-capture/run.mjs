@@ -27,9 +27,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
 const ROOT = path.resolve(here, '../..')
@@ -121,7 +120,7 @@ const verdict = (row) => row.otherDensity ? 'other density' : row.clipped ? 'cli
 
 try {
   for (const scale of SCALES) {
-    const browser = await puppeteer.launch({
+    const browser = await launchChrome({
       executablePath: requireChrome(),
       headless: true,
       defaultViewport: null,

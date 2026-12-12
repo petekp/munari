@@ -55,8 +55,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { CLOCK_CLEAR_Y, recordPageFrames, recordWithRetries, requireClearOfClock } from '../recordPageFrames.mjs'
 
@@ -159,7 +158,7 @@ const chromeArgs = [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement'
 const recorder = recordPixels ? platformRecorder() : null
 const browser = recorder
   ? await recorder.launch(chromeArgs)
-  : await puppeteer.launch({ defaultViewport: null, executablePath: requireChrome(), headless: process.env.HEADED !== '1', args: chromeArgs })
+  : await launchChrome({ defaultViewport: null, executablePath: requireChrome(), headless: process.env.HEADED !== '1', args: chromeArgs })
 
 // Installs the in-page frame record: one entry per animation frame with the
 // card's box and the page layer's visibility, and one hold per visibility change.

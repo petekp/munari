@@ -31,12 +31,11 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { MARBLE_HAND_GROUPS, marbleHandTuning as authoredTuning } from '../../apps/lab/src/scenes/marble-hand/marbleHandTuning.ts'
 import { MARBLE_BACKGROUND_REDUCED_TIME } from '../../apps/lab/src/scenes/marble-hand/marbleHandBackgroundClock.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installShaderProbes } from './shaderProbes.mjs'
 import { installFrameReader } from './frameReader.mjs'
 import { tapFrame } from './tapFrame.mjs'
@@ -85,7 +84,7 @@ async function capable() {
 }
 
 async function launch(headless, fullCapture = true) {
-  return puppeteer.launch({
+  return launchChrome({
     executablePath: chromePath,
     headless,
     args: [

@@ -5,10 +5,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
@@ -45,7 +44,7 @@ const deadline = setTimeout(() => { console.error('dom-surface-demand gate: hard
 
 try {
   await mkdir(output, { recursive: true })
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: chromePath, headless: true, protocolTimeout: 30_000,
     args: [
       ...WEBGPU_CHROME_ARGS,

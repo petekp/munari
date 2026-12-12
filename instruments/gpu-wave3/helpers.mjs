@@ -1,7 +1,7 @@
 // Shared browser harness helpers for `gate:gpu-wave3`.
 
 import assert from 'node:assert/strict'
-import { assertCanvasSettles, waitForCanvasCondition } from '../gpuSettle.mjs'
+import { assertCanvasSettles, waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
 
 export const DPR = 2
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -15,6 +15,11 @@ export async function assertZeroIdle(page, label, canvasId) {
 /** Waits for `condition` while the `canvasId` canvas keeps drawing (see waitForCanvasCondition). */
 export function waitForGpuCanvas(page, canvasId, label, condition, options) {
   return waitForCanvasCondition(page, gpuStatsReader(page, canvasId), label, condition, options)
+}
+
+/** Runs `request`, then waits for a `canvasId` frame drawn after it, no frame pending, and `condition` (see waitForCanvasFrameAfter). */
+export function waitForGpuFrameAfter(page, canvasId, label, request, condition, options) {
+  return waitForCanvasFrameAfter(page, gpuStatsReader(page, canvasId), label, request, condition, options)
 }
 
 export async function clickSlotTarget(page, slotIndex, cardSelector, targetSelector) {

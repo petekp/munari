@@ -4,10 +4,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createServer } from 'vite'
-import puppeteer from 'puppeteer-core'
 import { setChromeViewport } from './chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from './webgpuChrome.mjs'
-import { findChrome } from './findChrome.mjs'
+import { findChrome, launchChrome } from './findChrome.mjs'
 
 const repo = path.resolve(import.meta.dirname, '..')
 
@@ -58,7 +57,7 @@ export async function runBrowserCases(cases, output) {
     let browser
     let timer
     try {
-      browser = await puppeteer.launch({
+      browser = await launchChrome({
         defaultViewport: null, executablePath: chrome, headless: process.env.HEADED !== '1', protocolTimeout: 30_000,
         args: [...WEBGPU_CHROME_ARGS, entry.native ? '--disable-features=CanvasDrawElement' : '--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.env.CI ? ['--no-sandbox'] : [])],
       })

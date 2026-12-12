@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 assert.equal(process.argv.length,4,'Usage: node instruments/performance/compare-images.mjs <first.png> <second.png>')
 const files=process.argv.slice(2).map(file=>path.resolve(file))
@@ -13,7 +12,7 @@ const encoded=await Promise.all(files.map(async file=>{
   assert.ok(buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),`Expected a PNG: ${file}`)
   return buffer.toString('base64')
 }))
-const browser=await puppeteer.launch({executablePath:requireChrome(),headless:true})
+const browser=await launchChrome({executablePath:requireChrome(),headless:true})
 try {
   const page=await browser.newPage()
   const comparison=await page.evaluate(async encoded=>{

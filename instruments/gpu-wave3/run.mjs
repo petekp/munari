@@ -5,7 +5,6 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
@@ -18,11 +17,11 @@ const chromePath = findChrome()
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 import { openGatePage } from '../gpuGatePage.mjs'
-import { DPR, assertZeroIdle, clickSlotTarget, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas } from './helpers.mjs'
+import { DPR, assertZeroIdle, clickSlotTarget, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas, waitForGpuFrameAfter } from './helpers.mjs'
 import { checkCandidateCopy } from './candidateCopy.mjs'
 import { checkSelectionOnOffsetCanvas } from './selectionOffset.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
 
 async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
@@ -54,20 +53,18 @@ async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
 
   const beforePaints = await page.evaluate(() => window.__munari.stats().map((e) => e.paints))
   assert.ok(beforePaints.length >= 3, `${label} expected >= 3 paint sources, got ${beforePaints.length}`)
-  const beforeRenders = await page.evaluate(() => window.__munari.gpuStats('material-finishes').renderCount)
-
   // Click only the header finish pill — never click any card — so the test fails if cards stay stale.
-  await page.evaluate(() => {
-    const btn = [...document.querySelectorAll('nav.mf-pills button')].find(
-      (el) => el.textContent?.trim() === 'Holographic foil',
-    )
-    btn?.click()
-  })
-  await waitForGpuCanvas(
+  await waitForGpuFrameAfter(
     page,
     'material-finishes',
     'Finish switch repaint',
-    (prevRenders, prevPaints) => {
+    () => page.evaluate(() => {
+      const btn = [...document.querySelectorAll('nav.mf-pills button')].find(
+        (el) => el.textContent?.trim() === 'Holographic foil',
+      )
+      btn?.click()
+    }),
+    (prevPaints) => {
       const s = window.__munari?.gpuStats?.('material-finishes')
       const stats = window.__munari?.stats?.()
       const card = document.querySelector('.mf-card')
@@ -78,11 +75,10 @@ async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
           stats.length >= prevPaints.length &&
           prevPaints.every((n, i) => stats[i].paints > n) &&
           s &&
-          s.renderCount > prevRenders &&
           s.workClaims === 0,
       )
     },
-    { args: [beforeRenders, beforePaints] },
+    { args: [beforePaints] },
   )
   await sleep(350)
 
@@ -184,19 +180,17 @@ async function checkSelection(browser, baseUrl) {
       const r = document.querySelector('.sel-prose p').getBoundingClientRect()
       return { x: Math.round(r.left + 8), y: Math.round(r.top + 14) }
     })
-    await page.mouse.move(fromPt.x, fromPt.y)
-    await page.mouse.down()
-    await page.mouse.move(fromPt.x + 260, fromPt.y + 36, { steps: 6 })
-    await page.mouse.up()
-    await waitForGpuCanvas(
+    await waitForGpuFrameAfter(
       page,
       'selection',
       'Selection first frames',
-      () => {
-        const len = (window.getSelection()?.toString() ?? '').trim().length
-        const s = window.__munari?.gpuStats?.('selection')
-        return len > 5 && s && s.renderCount > 1
+      async () => {
+        await page.mouse.move(fromPt.x, fromPt.y)
+        await page.mouse.down()
+        await page.mouse.move(fromPt.x + 260, fromPt.y + 36, { steps: 6 })
+        await page.mouse.up()
       },
+      () => (window.getSelection()?.toString() ?? '').trim().length > 5,
     )
     const selectedLen = await page.evaluate(() => (window.getSelection()?.toString() ?? '').trim().length)
     const idleSelected = await assertZeroIdle(page, 'Selection active', 'selection')
@@ -267,8 +261,7 @@ async function checkFlight(browser, baseUrl) {
         return Boolean(f && f.plate.p.z > 20 && s && s.renderCount > 0)
       },
     )
-    await page.mouse.up()
-    await waitForGpuCanvas(page, 'flight', 'Flight landing', () => !window.__flight)
+    await waitForGpuFrameAfter(page, 'flight', 'Flight landing', () => page.mouse.up(), () => !window.__flight)
 
     const movedToToday = await page.evaluate(() =>
       Boolean(document.querySelector('.l14-col[data-col="today"] .l14-card[data-card="c1"]')),
@@ -277,11 +270,11 @@ async function checkFlight(browser, baseUrl) {
     const idleAfterDrop = await assertZeroIdle(page, 'Flight settled', 'flight')
 
     await waitForFlightBoardAtRest(page)
-    await page.click('.l14-card[data-card="c9"] .l14-del')
-    await waitForGpuCanvas(
+    await waitForGpuFrameAfter(
       page,
       'flight',
       'Flight delete',
+      () => page.click('.l14-card[data-card="c9"] .l14-del'),
       () => !window.__flight && document.querySelectorAll('.l14-slot').length === 8,
     )
 
@@ -375,7 +368,7 @@ try {
   })
   await server.listen()
   const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`
-  browser = await puppeteer.launch({
+  browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [

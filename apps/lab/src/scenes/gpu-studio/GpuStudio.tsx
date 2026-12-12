@@ -61,6 +61,8 @@ export interface GpuStudioHandle {
   readonly flightShadowSamplePoint: () => { readonly x: number; readonly y: number } | null
   readonly fisheyePoint: (rowIndex: number, target?: 'row' | 'done') => { readonly x: number; readonly y: number } | null
   readonly fisheyeState: () => { readonly focusDomY: number; readonly amp: number; readonly focusRow: number | null; readonly resting: boolean } | null
+  /** The fisheye row drawn at `clientY` under `lens`, by default the lens the last frame drew; null off the rows. */
+  readonly fisheyeRowAt: (clientY: number, lens?: { readonly focusDomY: number; readonly amp: number }) => number | null
   readonly genieState: () => GenieDebugSnapshot | null
   readonly toggleGenie: () => void
   readonly step: (dtMs?: number) => GpuStepResult
@@ -341,6 +343,25 @@ export function GpuStudioApp() {
       fisheyeState: () => {
         const snap = fisheyeRef.current
         return snap ? { focusDomY: snap.focusDomY, amp: snap.amp, focusRow: snap.focusRow, resting: lensResting(snap) } : null
+      },
+      fisheyeRowAt: (clientY, lens) => {
+        const snap = fisheyeRef.current
+        const viewport = getCanvasViewport(CANVAS_ID)
+        if (!snap || !viewport) return null
+        const { focusDomY, amp } = lens ?? snap
+        const screenY = (domY: number) => {
+          const row = fisheyeRow(domY, focusDomY, amp)
+          return projectSurfaceLocalPoint(snap.pose, 0, FISHEYE_SIZE[1] / 2 - row.warpedY, row.z, viewport).y
+        }
+        let top = 0
+        let bottom = FISHEYE_SIZE[1]
+        if (clientY < screenY(top) || clientY >= screenY(bottom)) return null
+        for (let i = 0; i < 40; i++) {
+          const mid = (top + bottom) / 2
+          if (screenY(mid) <= clientY) top = mid
+          else bottom = mid
+        }
+        return top < FISHEYE_HEADER_H ? null : Math.floor((top - FISHEYE_HEADER_H) / FISHEYE_ROW_H)
       },
       genieState: () => genieDebugRef.current?.() ?? null,
       toggleGenie: () => genieToggleRef.current?.(),

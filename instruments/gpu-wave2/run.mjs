@@ -5,12 +5,11 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
-import { assertCanvasSettles, waitForCanvasCondition } from '../gpuSettle.mjs'
+import { assertCanvasSettles, waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -98,12 +97,12 @@ async function checkTearPlanner(browser, baseUrl) {
     )
     assert.equal(typedMonday, true, 'Typing into WebGPU TearPlanner sheet input failed before Tear off')
 
-    await page.click('.tp-tear')
     // `.tp-statement` switches to Tuesday as soon as fall starts; `.tp-tear` stays disabled until the sheet finishes falling and `onFallen` restores `rest`.
-    await waitForCanvasCondition(
+    await waitForCanvasFrameAfter(
       page,
       readCanvasStats(page, 'munari-tear-planner'),
       'TearPlanner tear',
+      () => page.click('.tp-tear'),
       () => {
         const stmt = document.querySelector('.tp-statement')?.textContent
         const btn = document.querySelector('.tp-tear')
@@ -141,7 +140,7 @@ await server.listen()
 const address = server.httpServer.address()
 const baseUrl = `http://127.0.0.1:${address && 'port' in address ? address.port : 0}`
 
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: chromePath,
   headless: true,
   args: [

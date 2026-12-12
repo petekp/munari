@@ -12,9 +12,9 @@
 // runs these cases alone and requires the ones the fault names to fail.
 
 import assert from 'node:assert/strict'
-import puppeteer from 'puppeteer-core'
+import { launchChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { drawnCopy, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
+import { attachDrawnCopy, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
 
 const formCenter = (page, selector) => page.evaluate((selector) => {
   const rect = document.querySelector(selector).getBoundingClientRect()
@@ -35,8 +35,7 @@ async function checkHold(browser, baseUrl, { engine, dpr, ending }) {
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&attach=later&${holdQuery[ending]}`)
   try {
     const before = await page.evaluate(() => window.elementSurfaceProof.formState())
-    await page.evaluate(() => window.elementSurfaceProof.attach())
-    await drawnCopy(page, name)
+    await attachDrawnCopy(page, name)
     const [held] = await page.evaluate(() => window.elementSurfaceProof.holdChanges)
     assert.ok(held?.held, `${name}: the form was not held once the copy drew`)
     assert.equal(held.presentation, 'scene', `${name}: the form was hidden while the Surface presented ${held.presentation}, before the scene drew its copy`)
@@ -117,7 +116,7 @@ const noFlagHoldCases = [1, 2].flatMap((dpr) => [
 const runHoldCase = (browser, baseUrl, options) => (options.undrawn ? checkUndrawnHold(browser, baseUrl, options) : checkHold(browser, baseUrl, options))
 
 async function withNoFlagChrome(chromePath, run) {
-  const browser = await puppeteer.launch({
+  const browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [

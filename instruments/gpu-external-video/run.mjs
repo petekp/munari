@@ -6,10 +6,9 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -151,7 +150,7 @@ const port = server.httpServer.address().port
 const baseUrl = `http://127.0.0.1:${port}`
 const filmParam = encodeURIComponent(`/@fs/${filmFsPath}`)
 
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: chromePath,
   headless: true,
   args: [

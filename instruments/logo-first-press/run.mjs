@@ -20,9 +20,8 @@
 
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -121,7 +120,7 @@ const base = server.resolvedUrls.local[0]
 const failures = []
 try {
   for (let load = 0; load < LOADS; load++) {
-    const browser = await puppeteer.launch({
+    const browser = await launchChrome({
       executablePath: requireChrome(),
       headless: true,
       defaultViewport: null,

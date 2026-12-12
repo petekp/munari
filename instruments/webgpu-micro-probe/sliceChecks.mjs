@@ -1,9 +1,8 @@
 // Browser slice checks for FlightSlice and FisheyeSlice plus PNG diff helper.
 
 import assert from 'node:assert/strict'
-import puppeteer from 'puppeteer-core'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome } from '../findChrome.mjs'
+import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const chromePath = findChrome()
 
@@ -11,8 +10,8 @@ assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-export async function launchChrome(extraArgs = []) {
-  return puppeteer.launch({
+export async function launchProbeChrome(extraArgs = []) {
+  return launchChrome({
     executablePath: chromePath,
     headless: true,
     args: [
@@ -30,7 +29,7 @@ export async function launchChrome(extraArgs = []) {
 export async function runFlightCheck(baseUrl, material = 'wgsl', captureAirborne = false) {
   let browser
   try {
-    browser = await launchChrome(['--enable-unsafe-swiftshader'])
+    browser = await launchProbeChrome(['--enable-unsafe-swiftshader'])
     const page = await browser.newPage()
     await page.setViewport({ width: 1200, height: 860, deviceScaleFactor: 1 })
     const errors = []
@@ -100,7 +99,7 @@ export async function runFlightCheck(baseUrl, material = 'wgsl', captureAirborne
 export async function runFisheyeCheck(baseUrl, material = 'wgsl', captureWarped = false) {
   let browser
   try {
-    browser = await launchChrome(['--enable-unsafe-swiftshader'])
+    browser = await launchProbeChrome(['--enable-unsafe-swiftshader'])
     const page = await browser.newPage()
     await page.setViewport({ width: 1200, height: 860, deviceScaleFactor: 1 })
     const errors = []
@@ -185,7 +184,7 @@ export async function runFisheyeCheck(baseUrl, material = 'wgsl', captureWarped 
 export async function diffPngPair(b64A, b64B) {
   let browser
   try {
-    browser = await launchChrome(['--enable-unsafe-swiftshader'])
+    browser = await launchProbeChrome(['--enable-unsafe-swiftshader'])
     const page = await browser.newPage()
     return await page.evaluate(async (aStr, bStr) => {
       const decode = async (b64) => {

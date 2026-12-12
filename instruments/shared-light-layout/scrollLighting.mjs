@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
-import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { decodePng } from '../quality/png.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { compareScrollPatches, sampleBodyPatch } from './lightResponse.ts'
 
 const [origin, output, engine = 'snapdom'] = process.argv.slice(2)
 assert.ok(origin && output && ['snapdom', 'html-in-canvas'].includes(engine), 'Pass the origin, result file and capture engine')
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: requireChrome(),
   headless: true,
   args: [...WEBGPU_CHROME_ARGS, (engine === 'snapdom' ? '--disable-features=' : '--enable-features=') + 'CanvasDrawElement'],

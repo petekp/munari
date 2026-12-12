@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { openGatePage } from '../gpuGatePage.mjs'
-import { DPR, assertZeroIdle, sleep, waitForGpuCanvas } from './helpers.mjs'
+import { DPR, assertZeroIdle, sleep, waitForGpuCanvas, waitForGpuFrameAfter } from './helpers.mjs'
 
 // ── page clock ─────────────────────────────────────────────
 // The wave reads `performance.now()`, so a sleep cannot choose the frame a
@@ -258,16 +258,14 @@ export async function checkDistortionWave(browser, baseUrl) {
       pageHit && !pageHit.inOverlay && pageHit.label === 'Papaya',
       `DistortionWave: a click during the page wave must reach the page, not the wave's parked copy: ${JSON.stringify(pageHit)}`,
     )
-    await page.mouse.click(pageHit.x, pageHit.y)
-    await page.waitForFunction(
-      () => document.querySelector('.wave-color-name:not(.wave-overlay *)')?.textContent === 'Papaya',
-      { timeout: 5000 },
-    )
-    await page.evaluate(() => window.__gatePageClock.release())
-    await waitForGpuCanvas(page, 'distortion-wave', 'DistortionWave theme wave', () => {
-      const s = window.__munari?.gpuStats?.('distortion-wave')
-      return Boolean(s && s.workClaims === 0)
-    })
+    await waitForGpuFrameAfter(page, 'distortion-wave', 'DistortionWave theme wave', async () => {
+      await page.mouse.click(pageHit.x, pageHit.y)
+      await page.waitForFunction(
+        () => document.querySelector('.wave-color-name:not(.wave-overlay *)')?.textContent === 'Papaya',
+        { timeout: 5000 },
+      )
+      await page.evaluate(() => window.__gatePageClock.release())
+    }, () => window.__munari?.gpuStats?.('distortion-wave')?.workClaims === 0)
     const idleAfterTheme = await assertZeroIdle(page, 'DistortionWave after theme', 'distortion-wave')
     const finalRenders = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
 
@@ -314,6 +312,9 @@ export async function checkRefraction(browser, baseUrl) {
       input.dispatchEvent(new Event('input', { bubbles: true }))
       input.dispatchEvent(new Event('change', { bubbles: true }))
     })
+    // A crossing parked mid-way may keep drawing (CI Linux, 2026-12-12: 2 work
+    // claims, 63 frames in 6 s), so this wait asks for a frame drawn after the
+    // scrub, not a settled canvas.
     await waitForGpuCanvas(
       page,
       'refraction',
@@ -321,22 +322,17 @@ export async function checkRefraction(browser, baseUrl) {
       (prev) => {
         const s = window.__munari?.gpuStats?.('refraction')
         const slot = document.querySelector('[data-gpu-page-slot]')
-        return Boolean(
-          s &&
-            s.renderCount > prev &&
-            slot &&
-            getComputedStyle(slot).visibility === 'hidden',
-        )
+        return Boolean(s && s.renderCount > prev && slot && getComputedStyle(slot).visibility === 'hidden')
       },
       { args: [beforeLiftRenders] },
     )
     const midCrossingRenders = await page.evaluate(() => window.__munari.gpuStats('refraction').renderCount)
 
-    await page.click('.refraction-cross')
-    await waitForGpuCanvas(page, 'refraction', 'Refraction landing', () => {
+    await waitForGpuFrameAfter(page, 'refraction', 'Refraction landing', () => page.click('.refraction-cross'), () => {
       const arrivingTitle = document.querySelector('.refraction-arriving-host .refraction-title')
+      const crossing = document.querySelector('.refraction-cross')?.disabled ?? true
       const s = window.__munari?.gpuStats?.('refraction')
-      return Boolean(arrivingTitle?.textContent === 'Il cerchio' && s && s.workClaims === 0)
+      return Boolean(arrivingTitle?.textContent === 'Il cerchio' && !crossing && s && s.workClaims === 0)
     })
     const idleAfterLand = await assertZeroIdle(page, 'Refraction landed t=1', 'refraction')
 

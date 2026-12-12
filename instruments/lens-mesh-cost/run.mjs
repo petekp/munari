@@ -19,10 +19,9 @@
 // over the canvas, which this sweep never puts there.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.join(here, '..', '..', 'apps', 'lab')
@@ -102,7 +101,7 @@ const port = server.httpServer.address().port
 const results = []
 try {
   for (let round = 0; round < ROUNDS; round++) {
-    const browser = await puppeteer.launch({
+    const browser = await launchChrome({
       executablePath: chromePath,
       headless: true,
       defaultViewport: null,

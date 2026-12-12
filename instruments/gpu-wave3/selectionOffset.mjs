@@ -12,7 +12,7 @@
 // under 0.3 px (m2 and CI, 2026-12-12).
 
 import assert from 'node:assert/strict'
-import { DPR, assertZeroIdle, waitForGpuCanvas } from './helpers.mjs'
+import { DPR, assertZeroIdle, waitForGpuFrameAfter } from './helpers.mjs'
 
 // The canvas must start at least this far from the viewport origin on each
 // axis, so a pose that forgot its offset would miss the words by more than
@@ -70,7 +70,7 @@ export async function checkSelectionOnOffsetCanvas(page) {
   }
   const grab = async () => Buffer.from(await page.screenshot({ clip, captureBeyondViewport: false })).toString('base64')
   const unselected = await grab()
-  await page.evaluate(() => {
+  const select = () => page.evaluate(() => {
     const text = document.querySelector('.sel-prose-holder .sel-prose p').firstChild
     const range = document.createRange()
     range.setStart(text, 4)
@@ -79,7 +79,7 @@ export async function checkSelectionOnOffsetCanvas(page) {
     selection.removeAllRanges()
     selection.addRange(range)
   })
-  await waitForGpuCanvas(page, 'selection', 'Selection bead on the offset canvas', () => (window.getSelection()?.toString().length ?? 0) > 30)
+  await waitForGpuFrameAfter(page, 'selection', 'Selection bead on the offset canvas', select, () => (window.getSelection()?.toString().length ?? 0) > 30)
   await assertZeroIdle(page, 'Selection bead on the offset canvas', 'selection')
   const selected = await grab()
   await page.evaluate(() => window.getSelection()?.removeAllRanges())

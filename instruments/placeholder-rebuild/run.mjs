@@ -22,9 +22,8 @@
 //                               content nine more times, which the time must show
 
 import path from 'node:path'
-import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -43,7 +42,7 @@ const rebuild = (name) => name === 'snapshotPageContent' || name === 'placeholde
 const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 }, plugins: [sourcePatchPlugin('placeholder-rebuild', sourcePatches, () => ({ fault }))] })
 await server.listen()
 const base = server.resolvedUrls.local[0]
-const browser = await puppeteer.launch({ executablePath: requireChrome(), headless: true, defaultViewport: null, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--force-device-scale-factor=1', '--window-size=1280,800', '--hide-scrollbars'] })
+const browser = await launchChrome({ executablePath: requireChrome(), headless: true, defaultViewport: null, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--force-device-scale-factor=1', '--window-size=1280,800', '--hide-scrollbars'] })
 try {
   const page = await browser.newPage()
   const url = new URL('/', base)

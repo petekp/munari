@@ -283,8 +283,8 @@ export const diagnosticsPatches = [
     perfRequestCauses.add(typeof perfCause === 'string' ? perfCause : perfCause?.type ?? 'unspecified')`,
       },
       {
-        marker: '    if (live || input.isOpen()) request()',
-        replacement: "    if (live || input.isOpen()) request('mutation')",
+        marker: '    if (followsChanges()) request()',
+        replacement: "    if (followsChanges()) request('mutation')",
       },
       {
         marker: '      if (!sameChain(hoverChain(), rasteredHover)) request()',

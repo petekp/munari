@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import puppeteer from 'puppeteer-core'
-import { requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { createMobileScorer, maximumReverseExcursion, summarizeTouch } from './score.ts'
@@ -33,7 +33,7 @@ let browser, server, page, recording
 
 async function connect(port) {
   if (!android) {
-    return puppeteer.launch({
+    return launchChrome({
       executablePath: requireChrome(),
       headless: true,
       args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--autoplay-policy=no-user-gesture-required'],
