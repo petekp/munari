@@ -172,8 +172,7 @@ function appendSurfaceDraw<T>(
   const shown = materialSlot.shown
   const paintOrigin = tex.origin()
   if (ready && culledOffCanvas(surface, poseToDraw, pageRect, apron, viewport)) {
-    surface.landingWait.since = null
-    surface.landingWait.held = false
+    surface.landingWait.clear()
     return
   }
   const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, paintOrigin)
@@ -251,8 +250,7 @@ function recordLanding<T>(
   const slot = surface.gpu.materialSlot
   const cannotLand = draw.material === slot?.material && materialFailed(slot, surface.props.finishUnavailable)
   if (!surface.pageHeld || cannotLand) {
-    surface.landingWait.since = null
-    surface.landingWait.held = false
+    surface.landingWait.clear()
     return
   }
   frame.items.landings ??= []
@@ -294,6 +292,12 @@ function shadowTerms<T>(surface: SurfaceRuntime<T>, altitude: number) {
   return surface.gpu.shadowApart?.terms(altitude, surface.gpu.upload.chrome, surface.props.size, scale, storeUploadsMips(surface.props.resolution, scale)) ?? null
 }
 
+// A Surface the landing law or its unopened reveal section holds back has not drawn
+// color yet, so its ramp starts on its first color draw (decisions.md #111).
+function firstDrawWithheld<T>(surface: SurfaceTick<T>['surface']): boolean {
+  return surface.landingWait.held || surface.props.member?.deciding() !== undefined
+}
+
 // A Surface drawn nowhere in the scene has no material or shadow to wait on.
 function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | null, tex: GpuSurfaceTexture): CrossingState {
   const { surface } = tick
@@ -308,9 +312,7 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | nu
     const contentCurrent = waitOver || tex.uploadedRead() >= surface.askRead
     return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, nowMs)
   }
-  // A Surface the landing law holds back still shows its page copy, so its ramp
-  // starts on its first color draw, lined up with that copy (decisions.md #111).
-  if (crossing.phase === 'gl' && surface.landingWait.held) return crossing
+  if (crossing.phase === 'gl' && firstDrawWithheld(surface)) return crossing
   if (crossing.phase === 'gl' || crossing.phase === 'landing') {
     return crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, nowMs)
   }
@@ -334,6 +336,7 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>, capture: SurfaceC
     return
   }
   const { presentation, tex } = step
+  if (!presentation) surface.landingWait.clear()
   const nextCrossing = stepCrossingAtFrameStart(tick, presentation?.material ?? null, tex)
   const crossed = nextCrossing !== surface.crossing
   if (crossed) {
@@ -346,12 +349,12 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>, capture: SurfaceC
       surface.syncDomHold()
     }
   }
-  // A lift's claim can end with its capture wait, which no state change marks.
-  if (crossed || nextCrossing.phase === 'lifting') surface.reconcileWorkClaim()
+  // A claim can end on state no crossing change marks, such as a lift's capture wait or a landing wait a cull cleared.
+  surface.reconcileWorkClaim()
   if (!crossingDraws(surface.crossing.phase).gl) {
+    surface.landingWait.clear()
     surface.gpu.shownReadAt = null
     surface.setFrameClaim(false)
-    surface.reconcileWorkClaim()
     const idle = () => !surface.inScene && surface.crossing.phase === 'page'
     if (idle()) tick.internal.deferPostRender(() => { if (idle()) surface.teardown() })
     return

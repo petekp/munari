@@ -9,7 +9,7 @@
 // On the R3F entry it hands each Surface mesh draw, and each canvas draw, to
 // rootRecorder.mjs.
 
-import { FAULTS_WITH_FAILED_GLASS, LANDING_WAIT_MS, LATE_SIGNAL_MS, REVEAL_SIGNAL_MS, SLOW_FINISH_FAULTS, faults } from './faults.mjs'
+import { FAULTS_WITH_FAILED_GLASS, LANDING_WAIT_MS, LATE_SIGNAL_MS, REVEAL_SIGNAL_MS, ROOT_SLOW_FINISH_FAULTS, SLOW_FINISH_FAULTS, faults } from './faults.mjs'
 
 const gpuStudioMaterials = 'apps/lab/src/scenes/gpu-studio/gpuStudioMaterials.tsx'
 const glassInScene = '          <Surface\n            canvasId={canvasId}\n            inScene\n            size={[170, 120]}'
@@ -35,6 +35,8 @@ const liftCoverFailedGlass = "import { createManifestDriver as liftCoverDriver }
   "    return { ...material, ready: Promise.reject(new Error('lift-cover failed-glass')), isReady: () => false, pipelineFor: () => null }\n" +
   '  },\n}\n'
 
+export { faults }
+
 export const sourcePatches = [
   {
     probe: 'lift-cover',
@@ -59,6 +61,19 @@ export const sourcePatches = [
       replacementFor: ({ fault }) => faults[fault]?.rootHold?.unseen
         ? '      // lift-cover: the landing pass is off\n'
         : `      ;(globalThis as any).__liftCoverRootHeld?.(host.pageHolds()); const liftCoverStart = performance.now(); withholdMeshLandings(host.landings(), ${faults[fault]?.dropsPageHolds ? '[]' : 'host.pageHolds()'}, scene, camera, gl.domElement, liftCoverStart, authored); (globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart)\n`,
+    }],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/primitives/surface/finishLoader.tsx',
+    edits: [{
+      marker: "  request = Promise.all([import('./SurfaceFinishMaterial'), import('./finishRig')]).then(\n",
+      replacement: "  request = (globalThis as any).__liftCoverFinishGate().then(() => Promise.all([import('./SurfaceFinishMaterial'), import('./finishRig')])).then(\n",
+      when: ({ fault }) => ROOT_SLOW_FINISH_FAULTS.includes(fault),
+    }, {
+      marker: '  return <primitive object={material} attach="material" />\n',
+      replacement: '  return null\n',
+      when: ({ fault }) => fault === 'root-slow-finish-unseen',
     }],
   },
   {

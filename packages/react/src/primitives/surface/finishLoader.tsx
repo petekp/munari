@@ -9,6 +9,15 @@
 // holds for its bake (SurfaceFinishMaterial.tsx), so the card keeps its page
 // look until the code, the bake and the compile are all ready.
 //
+// Until the finish material exists, the mesh wears a write-free stand-in
+// with the blending the finish will draw with, because the landing law ranks
+// a presenter by the material it carries (surfaceMeshLanding.ts). Wearing
+// three's default opaque material, a glass or blended Front ranked below the
+// Surface under it, which then landed over Front's page copy for the whole
+// load (review A-2, 2026-12-12). A finish whose code failed to load wears a
+// stand-in that reports the failure, so the Surface reports
+// 'material-unavailable' and no Surface waits for it, as on /gpu.
+//
 // This module reads the capture, the mesh's slot, the frames and the rig, and
 // hands them over (FinishSources): under Vite 8, a lazy module importing a
 // canvas module split the page's eager bundle into several chunks, whose gzip
@@ -27,12 +36,14 @@
 
 import { createContext, use, useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { useThree } from '@react-three/fiber'
+import { MeshBasicMaterial } from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 
 import type { FinishRig } from './finishRig'
 import type { FinishSources } from './SurfaceFinishMaterial'
+import { markReadsBackdrop } from './surfaceBackdropReaders'
 import { useSurfaceTextureFor } from './surfaceContext'
-import type { SurfaceFinish } from './surfaceFinish'
+import { finishBlends, resolveFinish, type SurfaceFinish } from './surfaceFinish'
 import { SurfaceFrameContext } from './surfaceFrame'
 import { isSurfaceLight, type SurfaceLighting } from './surfaceLight'
 import { useMaterialSlot } from './surfaceMaterials'
@@ -42,20 +53,26 @@ import { bakeObjectKey } from './surfacePipelineKey'
 
 type FinishCode = typeof import('./SurfaceFinishMaterial') & typeof import('./finishRig')
 
-let finishCode: FinishCode | null = null
+type FinishCodeState = FinishCode | 'unavailable' | null
+
+let finishCode: FinishCodeState = null
 let request: Promise<void> | null = null
 const listeners = new Set<() => void>()
 
-/** Start loading the finish code, once per page. */
+function publishFinishCode(state: FinishCodeState): void {
+  finishCode = state
+  for (const listener of [...listeners]) listener()
+}
+
+/** Start loading the finish code, once per page; after a failure, the next finish to mount asks again. */
 export function loadFinishCode(): void {
-  request ??= Promise.all([import('./SurfaceFinishMaterial'), import('./finishRig')]).then(
-    ([material, rig]) => {
-      finishCode = { ...material, ...rig }
-      for (const listener of [...listeners]) listener()
-    },
+  if (request) return
+  if (finishCode === 'unavailable') publishFinishCode(null)
+  request = Promise.all([import('./SurfaceFinishMaterial'), import('./finishRig')]).then(
+    ([material, rig]) => publishFinishCode({ ...material, ...rig }),
     (error) => {
-      // The next finish to mount asks again.
       request = null
+      publishFinishCode('unavailable')
       console.error('[munari] the finish code could not load, so Surfaces with a finish keep their page look.', error)
     },
   )
@@ -66,14 +83,31 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-function useFinishCode(): FinishCode | null {
+function useFinishCodeState(): FinishCodeState {
   return useSyncExternalStore(subscribe, () => finishCode, () => null)
 }
 
-function HoldCompile() {
-  const { hold } = useMaterialSlot('A finish')
+/**
+ * What the mesh wears until its finish material exists: a material that draws
+ * nothing, blended as the finish will be, holding the compile. `failed` says
+ * the finish's code could not load.
+ */
+export function FinishStandIn({ finish, failed }: { readonly finish: SurfaceFinish | undefined; readonly failed: boolean }) {
+  const slot = useMaterialSlot('A finish')
+  const worn = finish ?? slot.finish
+  const values = worn ? resolveFinish(worn) : null
+  const blends = values ? finishBlends(values, slot.transparent) : slot.transparent
+  const transmits = values !== null && values.transmission !== null
+  const material = useMemo(() => {
+    const standIn = new MeshBasicMaterial({ visible: false, transparent: blends, depthWrite: !blends })
+    if (transmits) markReadsBackdrop(standIn)
+    return standIn
+  }, [blends, transmits])
+  useEffect(() => () => material.dispose(), [material])
+  const { hold, fail } = slot
   useLayoutEffect(() => hold(), [hold])
-  return null
+  useLayoutEffect(() => (failed ? fail() : undefined), [failed, fail])
+  return <primitive object={material} attach="material" />
 }
 
 /** What the finish code reads for the Surface.Mesh this runs in. */
@@ -96,8 +130,8 @@ interface FinishMaterialProps {
 
 function FinishMaterial({ code, finish }: FinishMaterialProps) {
   const sources = useFinishSources('A finish')
-  const material = code.useFinishMaterial(sources, finish ? { finish } : {})
-  return material ? <primitive object={material} attach="material" /> : null
+  const { material, failed } = code.useFinishMaterial(sources, finish ? { finish } : {})
+  return material ? <primitive object={material} attach="material" /> : <FinishStandIn finish={finish} failed={failed} />
 }
 
 /**
@@ -106,9 +140,9 @@ function FinishMaterial({ code, finish }: FinishMaterialProps) {
  * compile until it arrives.
  */
 export function DeferredFinishMaterial({ finish }: { readonly finish?: SurfaceFinish }) {
-  const code = useFinishCode()
+  const code = useFinishCodeState()
   useEffect(loadFinishCode, [])
-  return code ? <FinishMaterial code={code} finish={finish} /> : <HoldCompile />
+  return code === null || code === 'unavailable' ? <FinishStandIn finish={finish} failed={code === 'unavailable'} /> : <FinishMaterial code={code} finish={finish} />
 }
 
 // ── the canvas's rig ───────────────────────────────────────────────────
@@ -131,7 +165,8 @@ export function useFinishRig(): FinishRigSlot {
 export function FinishRigProvider({ lighting, children }: { readonly lighting: SurfaceLighting; readonly children: ReactNode }) {
   const gl = useThree((state) => state.gl)
   const invalidate = useThree((state) => state.invalidate)
-  const code = useFinishCode()
+  const codeState = useFinishCodeState()
+  const code = codeState === 'unavailable' ? null : codeState
   const studioLit = lighting !== 'none'
   const lightsFinishes = studioLit && gl instanceof WebGPURenderer
   // One rig per renderer: changing `lighting` writes values into it, so an
@@ -150,7 +185,7 @@ export function FinishRigProvider({ lighting, children }: { readonly lighting: S
     created?.apply()
   })
   const rig = created?.rig ?? null
-  const loading = lightsFinishes && !code
+  const loading = lightsFinishes && codeState === null
   const slot = useMemo<FinishRigSlot>(() => ({ rig, loading }), [rig, loading])
   return <FinishRigContext value={slot}>{children}</FinishRigContext>
 }

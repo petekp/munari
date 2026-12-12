@@ -8,7 +8,9 @@
 // own lobes, switched on by setting a node (finishNodes.ts), and have no
 // code to defer. A material builds only once every chunk its layers name has
 // loaded: until then SurfaceFinishMaterial.tsx holds the first compile, or
-// keeps drawing the material it has.
+// keeps drawing the material it has. A chunk that fails to load makes the
+// code of every set of layers that names it 'unavailable' until a finish that
+// mounts or changes layers asks for it again.
 //
 // To add a layer: put its nodes in a module that imports only three and
 // other layer modules, list it in LAYER_CHUNKS under the layer's name, name
@@ -46,22 +48,29 @@ export type FinishLayerCode = { readonly [Chunk in LayerChunk]?: ChunkCode<Chunk
 
 const loaded: { [Chunk in LayerChunk]?: ChunkCode<Chunk> } = {}
 const requested = new Set<LayerChunk>()
+const failed = new Set<LayerChunk>()
 const listeners = new Set<() => void>()
+
+function notify(): void {
+  for (const listener of [...listeners]) listener()
+}
 // One object per set of layers, so a material memoized on it holds.
 const completeCode = new Map<string, FinishLayerCode>()
 
 function load(chunk: LayerChunk): void {
   if (requested.has(chunk)) return
   requested.add(chunk)
+  if (failed.delete(chunk)) notify()
   const request: Promise<ChunkCode<LayerChunk>> = LAYER_CHUNKS[chunk]()
   request.then(
     (code) => {
       Object.assign(loaded, { [chunk]: code })
-      for (const listener of [...listeners]) listener()
+      notify()
     },
     (error) => {
-      // The next finish to mount that uses this layer asks again.
       requested.delete(chunk)
+      failed.add(chunk)
+      notify()
       console.error(`[munari] the ${chunk} finish layer could not load, so finishes that use it keep their page look.`, error)
     },
   )
@@ -83,16 +92,22 @@ function layerChunksOf(layers: FinishLayers): LayerChunk[] {
   return chunks
 }
 
-/** The code `layers` compiles, or null until all of it has loaded. Loads what is missing. */
-export function useFinishLayerCode(layers: FinishLayers | null): FinishLayerCode | null {
+/** The code `layers` compiles, null until all of it has loaded, or 'unavailable' while a chunk it needs has failed. Loads what is missing. */
+export function useFinishLayerCode(layers: FinishLayers | null): FinishLayerCode | 'unavailable' | null {
   const chunks = layers ? layerChunksOf(layers) : []
   const key = chunks.join(' ')
+  // Keyed on the layers, not run each render: a failure re-renders every
+  // finish that waits on it, and asking again there refetched in a loop.
   useEffect(() => {
-    for (const chunk of chunks) load(chunk)
-  })
+    for (const chunk of key ? key.split(' ') : []) {
+      // SAFETY: `key` joins names from layerChunksOf, which are LayerChunks.
+      load(chunk as LayerChunk)
+    }
+  }, [key])
   const snapshot = () => {
     const cached = completeCode.get(key)
     if (cached) return cached
+    if (chunks.some((chunk) => failed.has(chunk) && loaded[chunk] === undefined)) return 'unavailable'
     if (!chunks.every((chunk) => loaded[chunk] !== undefined)) return null
     const code: FinishLayerCode = { ...loaded }
     completeCode.set(key, code)

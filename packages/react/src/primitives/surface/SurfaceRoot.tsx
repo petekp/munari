@@ -24,14 +24,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { trackPointerPlace, type SurfacePartId } from '@munari/core'
 import {
-  useSurfaceController,
-  useSurfaceControls,
   useSurfaceStore,
   surfaceStoreOf,
   type SurfaceControls,
   type SurfaceHandle,
   type SurfaceStore,
 } from './surfaceHandle'
+import { useSurfaceController, useSurfaceControls } from './surfaceController'
 import {
   SurfaceHandleContext,
   SurfaceRootContext,

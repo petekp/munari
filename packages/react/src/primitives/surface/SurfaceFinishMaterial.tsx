@@ -56,8 +56,14 @@ interface ShownLayers {
   readonly code: FinishLayerCode
 }
 
+/** The finish material, null until it can draw; `failed` once code it needs could not load. */
+export interface FinishMaterialState {
+  readonly material: FinishPhysicalMaterial | null
+  readonly failed: boolean
+}
+
 /** The finish material for `sources`' mesh, as useSurfaceFinishMaterial describes. */
-export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishMaterialInputs): FinishPhysicalMaterial | null {
+export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishMaterialInputs): FinishMaterialState {
   const { slot, capture, frames, rig, loading, invalidate } = sources
   const finish = inputs.finish ?? slot.finish
   // One node for the material's life: a resize replaces the texture, and a
@@ -76,9 +82,10 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
   const previous = shownRef.current
   const layersHeld = previous !== null && nextLayers !== null && sameFinishLayers(previous.layers, nextLayers)
   if (nextLayers === null) shownRef.current = null
-  else if (!layersHeld && nextCode !== null) shownRef.current = { layers: nextLayers, code: nextCode }
+  else if (!layersHeld && nextCode !== null && nextCode !== 'unavailable') shownRef.current = { layers: nextLayers, code: nextCode }
   const shown = shownRef.current
   const layersPending = nextLayers !== null && shown === null
+  const failed = layersPending && nextCode === 'unavailable'
 
   const environmentKind = values?.environment ?? 'even'
   const { ready, keyKind } = useFinishRigState(rig, environmentKind)
@@ -91,9 +98,7 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
       shown.code,
     )
     if (rig) built.lightsNode = rig.lightsNode(keyKind)
-    // An opaque mesh writes depth and blends nothing, as its default material
-    // does. Glass blends on any mesh, because where the canvas behind it is
-    // empty the page shows through it (decisions.md #80).
+    // finishBlends (surfaceFinish.ts), read from the layers this material builds.
     const blends = slot.transparent || shown.layers.transmission
     built.transparent = blends
     built.depthWrite = !blends
@@ -140,5 +145,5 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
     })
   }, [material, frames, uniforms, rig, valuesRef])
 
-  return material
+  return { material, failed }
 }

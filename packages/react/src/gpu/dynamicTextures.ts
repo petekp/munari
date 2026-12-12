@@ -192,6 +192,7 @@ export function createDynamicManifestDriver<TValues>(
         vertexStage: () => (hasVideoSlots ? null : pipelines.vertexStage()),
         shadowMask: {
           pipeline: pipelines.shadowMaskPipeline,
+          failed: pipelines.shadowMaskFailed,
           bindGroups: () => (slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.maskBindGroups() ?? null)),
         },
         pipelineFor(colorWrite) {

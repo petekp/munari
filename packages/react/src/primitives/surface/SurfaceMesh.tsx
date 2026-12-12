@@ -74,7 +74,6 @@ import { suspendCameraControls } from '../cameraControls'
 import { useLatest } from '../useLatest'
 import { SlotMaterial, slotMaterialOf } from './surfaceSlotMaterial'
 import { padMeshDrawn } from './surfacePadDraw'
-import type { SurfaceFinish } from './surfaceFinish'
 import {
   SurfacePartContext,
   type SurfaceMaterialValue,
@@ -96,9 +95,9 @@ import {
   surfaceTierLadder,
   type SurfaceResolution,
   pageBoxOf,
-  type SurfacePartPublication,
   type SurfaceSourceRuntime,
 } from './surfaceSourceRuntime'
+import { finishOf, readRuntimeFacts } from './surfacePartFacts'
 import {
   MATCH_DOM_DISTANCE,
   createMatchDomResult,
@@ -233,24 +232,6 @@ export interface PresenterProps extends Omit<SurfaceMeshProps, 'surface' | 'part
   tunneled: boolean
 }
 
-/**
- * Everything a presenter reads off its part's live runtime. A null runtime is
- * the ordinary pre-registration state, not an error — the stand-ins let the
- * hooks below stay unconditional either way.
- */
-function readRuntimeFacts(part: SurfacePartPublication | null) {
-  const runtime = part?.runtime ?? null
-  const [width, height] = part?.size ?? [1, 1]
-  return {
-    runtime,
-    texture: runtime?.texture() ?? null,
-    width,
-    height,
-    sourceEl: runtime?.element ?? null,
-    chrome: part?.chrome,
-  }
-}
-
 export function SurfacePresenter({
   store,
   partId,
@@ -299,7 +280,8 @@ export function SurfacePresenter({
   useImperativeHandle(ref, () => mountedMesh as THREE.Mesh, [mountedMesh])
   // Out of three's render path until its pipelines are built, so its first
   // draw blocks no frame. The page copy holds meanwhile: nothing has proved.
-  const { compiled, holds } = useHeldCompile(mountedMesh)
+  const { compiled, holds, materialFailed } = useHeldCompile(mountedMesh)
+  const materialFailedRef = useLatest(materialFailed)
   const materialRef = useRef<MeshBasicNodeMaterial>(null)
   const pressedRef = useRef<ForwardPointerSample | null>(null)
   const resumeControls = useRef<(() => void) | null>(null)
@@ -445,7 +427,12 @@ export function SurfacePresenter({
     if (!presenterHost || !mountedMesh) return
     return presenterHost.registerObject(mountedMesh)
   }, [presenterHost, mountedMesh])
-  const landing = useMeshLanding(store, meshRef, part, paintReadyRef, presentation === 'manual' ? null : presenterHost)
+  const landing = useMeshLanding(store, meshRef, part, paintReadyRef, materialFailedRef, presentation === 'manual' ? null : presenterHost)
+  useEffect(() => {
+    if (!materialFailed) return
+    store.setPresenterMaterialFailed(presenterKey, true)
+    return () => store.setPresenterMaterialFailed(presenterKey, false)
+  }, [store, presenterKey, materialFailed])
   useLayoutEffect(() => {
     if (!mountedMesh) return
     return markSurfaceMesh(mountedMesh, get)
@@ -1174,8 +1161,4 @@ export function SurfacePresenter({
       </SurfaceFrameContext>
     </SurfacePartContext>
   )
-}
-
-function finishOf(part: SurfacePartPublication | null): SurfaceFinish | null {
-  return part?.finish ?? null
 }

@@ -20,6 +20,8 @@ export interface SurfaceVertexStage {
 export interface ShadowMaskDraw {
   /** The vertex stage drawing coverage into the mask; null until it compiles, then `onReady` runs. */
   readonly pipeline: (onReady?: () => void) => GPURenderPipeline | null
+  /** Whether its compile failed, after which `pipeline` stays null. */
+  readonly failed: () => boolean
   /**
    * The groups after `@group(0)` the mask pass binds, resolved in the task that
    * encodes and submits the frame, since an imported video texture expires in a
