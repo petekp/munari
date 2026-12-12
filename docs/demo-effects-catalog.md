@@ -19,7 +19,7 @@ Working catalog of the effects and shaders used across the 12 keep-forward demos
 | Veil | `/gpu` | `veil-band` (`2,231 B` / `48 B`) | `@group(0)` (`rgba8unorm-srgb`) | None |
 | Frontier/Bounce | `/gpu` | `frontier-bounce` (`10,738 B` / `176 B`) | `@group(0)` + `@group(1)` sibling DOM mipmap | None |
 | Distortion Wave | `/gpu` | `distortion-wave` (`11,225 B` / `272 B`) | `@group(0)` + optional `@group(1)` incoming DOM | None |
-| Refraction | `/gpu` | `refraction-sheet` (`6,420 B` / `112 B`) | `@group(0)` + 3 `@group(1)` textures | None |
+| Refraction | `/gpu` | `refraction-sheet` (`8,044 B` / `128 B`) | `@group(0)` + 3 `@group(1)` textures | None |
 | Genie | Three/TSL | `genieNodes` (uncompiled TSL) | Vertex position + `squeeze` attr | Referenced in `gpuStudioGenie` |
 | Logo | Three/TSL | `logoNodes` (uncompiled TSL) | 2-level blur pyramid + extruded slab | None |
 | Plume | Three/TSL | `plumeNodes` (uncompiled TSL) | Instanced quads + capture texture | None |
@@ -54,7 +54,7 @@ Working catalog of the effects and shaders used across the 12 keep-forward demos
    - *Shaders:* `distortion-wave` (`11,225 B` WGSL, `272 B` uniforms, optional `@group(1)` paired incoming DOM capture). Renders outgoing capture under a squashed/tilted wave-front lens with RGB chromatic aberration, rounded-edge pull deformation, 6-stop OKLab pearl/iridescent wave band, and trailing rim + hairline light while synchronizing DOM state commit on first GPU draw.
 
 9. **Refraction** — [`Refraction.tsx`](../apps/lab/src/scenes/refraction/Refraction.tsx), [`refraction.material.ts`](../apps/lab/src/scenes/refraction/refraction.material.ts), [`refractionCpuField.ts`](../apps/lab/src/scenes/refraction/refractionCpuField.ts), [`refractionLaw.ts`](../apps/lab/src/scenes/refraction/refractionLaw.ts)
-   - *Shaders:* `refraction-sheet` (`6,420 B` WGSL, `112 B` uniforms, three `@group(1)` textures via `createDynamicManifestDriver`). Pairs the live arriving document, a `Surface` with `drawInScene={false}` sampled through its `textureRef`, with dual-resolution CPU-computed ink & signed outward/inward grassfire spread maps (`createGpuDataTexture`), using C1 Hermite field rounding, `fwidth` pixel-constant seam width, Snell refraction + dispersion, Schlick Fresnel room reflections, grazing rim, and landing back onto selectable page DOM at `t = 1`.
+   - *Shaders:* `refraction-sheet` (`8,044 B` WGSL, `128 B` uniforms, three `@group(1)` textures via `createDynamicManifestDriver`). Pairs the live arriving document, a `Surface` with `drawInScene={false}` sampled through its `textureRef`, with dual-resolution CPU-computed ink & signed outward/inward grassfire spread maps (`createGpuDataTexture`), using C1 Hermite field rounding, `fwidth` pixel-constant seam width, Snell refraction + dispersion, Schlick Fresnel room reflections, grazing rim, and landing back onto selectable page DOM at `t = 1`.
 
 ### Held back for review (still on Three/TSL)
 

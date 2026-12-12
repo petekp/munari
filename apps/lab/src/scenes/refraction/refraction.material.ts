@@ -5,7 +5,7 @@
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
-import { ALPHA_DISCARD_FLOOR, applyCornerMask, surfaceCornerMask, surfaceLayout, surfaceTextureUv } from '@petepetrash/munari-cli/author'
+import { ALPHA_DISCARD_FLOOR, applyCornerMask, srgbEotf, srgbOetf, surfaceCornerMask, surfaceLayout, surfaceTextureUv } from '@petepetrash/munari-cli/author'
 
 export const RefractionUniformsSchema = d.struct({
   // [relief, transmission, zoom, rounding]
@@ -22,6 +22,8 @@ export const RefractionUniformsSchema = d.struct({
   roomB: d.vec4f,
   // [texelX, texelY, spreadTexelX, spreadTexelY]
   texels: d.vec4f,
+  // The arriving Surface's `boxRect()`: [left, top, width, height] in its texture.
+  incomingBox: d.vec4f,
 })
 
 const extraLayout = tgpu
@@ -67,24 +69,35 @@ const sampleInkSpread = tgpu.fn([d.vec2f], d.f32)((at) => {
   return std.pow(std.max(mixed, d.f32(0.0)), u.apertureB.y)
 })
 
+// Both captures are sampled as stored, sRGB-encoded and premultiplied, and
+// decoded to linear at the sample, as `decodeSurfaceColor` does for the TSL
+// sheet (decisions.md #5). The reveal seam, the room and the rim then mix in
+// linear light, and the sheet encodes its composite once.
+const decoded = tgpu.fn([d.vec4f], d.vec4f)((encoded) => {
+  'use gpu'
+  return d.vec4f(srgbEotf(encoded.xyz), encoded.w)
+})
+
 const sampleOutgoing = tgpu.fn([d.vec2f], d.vec4f)((uv) => {
   'use gpu'
-  return std.textureSampleLevel(
+  return decoded(std.textureSampleLevel(
     surfaceLayout.$.tex,
     surfaceLayout.$.samp,
     surfaceTextureUv(std.clamp(uv, d.vec2f(0.0), d.vec2f(1.0))),
     d.f32(0.0),
-  )
+  ))
 })
 
 const sampleIncoming = tgpu.fn([d.vec2f], d.vec4f)((uv) => {
   'use gpu'
-  return std.textureSampleLevel(
+  const box = extraLayout.$.u.incomingBox
+  const inBox = d.vec2f(std.clamp(uv.x, d.f32(0.0), d.f32(1.0)), 1.0 - std.clamp(uv.y, d.f32(0.0), d.f32(1.0)))
+  return decoded(std.textureSampleLevel(
     extraLayout.$.incomingTex,
     extraLayout.$.incomingSamp,
-    d.vec2f(std.clamp(uv.x, d.f32(0.0), d.f32(1.0)), 1.0 - std.clamp(uv.y, d.f32(0.0), d.f32(1.0))),
+    box.xy.add(inBox.mul(box.zw)),
     d.f32(0.0),
-  )
+  ))
 })
 
 const vertex = tgpu.vertexFn({
@@ -179,8 +192,8 @@ const fragment = tgpu.fragmentFn({
 
   const rMask = surfaceCornerMask(vUv)
 
-  const clamped = std.clamp(rimmed, d.vec3f(0.0), d.vec3f(c.w))
-  const covered = applyCornerMask(d.vec4f(clamped, c.w), rMask)
+  const encoded = srgbOetf(std.clamp(rimmed, d.vec3f(0.0), d.vec3f(c.w)))
+  const covered = applyCornerMask(d.vec4f(encoded, c.w), rMask)
   if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
   return covered
 })
@@ -201,6 +214,7 @@ export default {
       roomA: [26, 1, 0.86, 1],
       roomB: [0.58, 16, 2, 0],
       texels: [1 / 560, 1 / 420, 1 / 11, 1 / 8],
+      incomingBox: [0, 0, 1, 1],
     },
   },
   vertex,
