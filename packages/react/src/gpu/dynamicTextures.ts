@@ -240,6 +240,11 @@ export function createDynamicManifestDriver<TValues>(
 export interface GpuDomTextureHandle {
   readonly portal: (children: ReactNode) => ReactNode
   readonly dockRef: (el: HTMLDivElement | null) => void
+  /**
+   * The newest finished paint, uploaded for `renderer`. After `size` changes,
+   * this stays the paint at the previous size until a capture at the new size
+   * finishes, so a consumer drawing at the new size stretches it until then.
+   */
   readonly getView: (renderer: GpuRenderer) => GPUTextureView | null
   readonly ready: () => boolean
   readonly refresh: () => void
