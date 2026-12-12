@@ -16,135 +16,17 @@ import {
   captureAvailable, createDomTextureSource, crossingAtRest, setParkedHittable, crossingDraws, crossingRequest,
   readinessAtBirth, readinessReborn, readinessRegister, readinessUnregister,
   surfaceAcquire, surfaceRelease, surfaceUnclaimed,
-  type CrossingState, type DomTextureSource, type SurfaceIdentity, type SurfaceReadiness,
 } from '@munari/core'
-import type { GpuEngine } from './gpuEngine'
 import { finishBody } from '../primitives/surface/surfaceBody'
 import { slotCaptureScale, syncCaptureScale } from './surfaceCaptureScale'
 import { hostInternals, type GpuHost, type HostInternal, type PageHold, type RegisteredSurface } from './host'
-import { mat4Identity, type Mat4 } from './math'
-import {
-  dockSourceHost,
-  type SurfacePose, type SurfaceProps,
-} from './surfaceDom'
-import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
-import type { RevealMember } from './surfaceRevealContext'
-import { createLandingWait, type LandingWait } from './landingWait'
+import { mat4Identity } from './math'
+import { dockSourceHost } from './surfaceDom'
+import { createLandingWait } from './landingWait'
 import { materialFailed } from './surfaceStatus'
-import type { GpuPassReceipt } from './webgpu'
-import { createSurfaceGpuState, createSurfaceHoldState, releaseHeldPage, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
-import type { SurfaceRefusalCode, SurfaceStatusCode, SurfaceViewPresentation } from '../primitives/surface/surfaceStatus'
-import type { ContentBoxHistory } from '../primitives/surface/surfaceContentBoxes'
-import type { CopyFootprint } from '../primitives/elementFootprint'
-
-type DefaultedProps<T> = Required<Pick<SurfaceProps<T>,
-  'exclusive' | 'resolution' | 'pointerEvents' | 'pointerRoute' | 'placement' | 'segments' | 'pixelSnap' | 'drawInScene' | 'renderOrder'>>
-
-/** The props one render of a Surface resolved, read by its effects and the engine until the next render. */
-export type SurfaceRenderProps<T> = DefaultedProps<T> &
-  Pick<SurfaceProps<T>, 'finish' | 'uniforms' | 'onFrame' | 'onPresentationChange' | 'shadow' | 'materialFactory'> & {
-    readonly size: readonly [number, number]
-    readonly explicitSize: readonly [number, number] | undefined
-    readonly finishMod: FinishModule | null
-    readonly finishUnavailable: boolean
-    readonly bleed: readonly [number, number]
-    readonly shadowMod: ShadowModule | null
-    readonly pageEl: HTMLDivElement | null
-    /** The element whose client rect places a `'match-dom'` Surface: its page slot, or an ElementSurface's element. */
-    readonly placeEl: HTMLElement | null
-    /**
-     * The page node the scene's draw replaces while it holds the Surface: an
-     * exclusive Surface's page slot or an exclusive ElementSurface's element.
-     * Null when the page keeps showing (`exclusive={false}`).
-     */
-    readonly holdEl: HTMLElement | null
-    /** The element whose border, radii, shadow and outline the plane draws: the live root, or an ElementSurface's element. */
-    readonly chromeEl: HTMLElement | null
-    readonly dockEl: HTMLDivElement | null
-    readonly liveRoot: HTMLDivElement | null
-    readonly materialProp: SurfaceProps<T>['material']
-    readonly effectiveLive: boolean
-    readonly member: RevealMember | undefined
-  }
-
-/** What one render of a Surface hands its runtime. */
-export interface SurfaceRenderInputs<T> {
-  readonly host: GpuHost
-  readonly captureRoot: HTMLDivElement | null
-  readonly activeInScene: boolean
-  readonly observesStatus: boolean
-  readonly props: SurfaceRenderProps<T>
-}
-
-export interface SurfaceRuntime<T> {
-  readonly id: string
-  inputs: SurfaceRenderInputs<T>
-  readonly props: SurfaceRenderProps<T>
-  publishStatus: () => void
-  crossing: CrossingState
-  /** True while the page shows the content and takes its input. */
-  pageHeld: boolean
-  readonly landingWait: LandingWait
-  identity: SurfaceIdentity
-  readiness: SurfaceReadiness
-  /** The capture read a lift waits for before its content counts as current. */
-  askRead: number
-  /** What the reader sees: the page copy, the scene, or null for a Surface with no page slot that the scene has not drawn. */
-  presented: SurfaceViewPresentation
-  refusal: SurfaceStatusCode | null
-  /** The kept copy an ElementSurface draws through this runtime; null for a Surface's own content. */
-  copy: SurfaceCopyState | null
-  /** Whether the last presentation request asked for the scene. */
-  inScene: boolean
-  /**
-   * Whether the crossing heads for the scene: the last presentation request
-   * asked for it, and the material the Surface draws in the scene has not
-   * failed. A Surface whose material failed keeps its resources, so a
-   * replacement can lift it, but its lift ends and the page holds it
-   * (decisions.md #111).
-   */
-  headedToScene(): boolean
-  mounted: boolean
-  pose: SurfacePose
-  source: DomTextureSource | null
-  engine: GpuEngine | null
-  readonly worldMat: Mat4
-  readonly invWorldMat: Mat4
-  readonly gpu: SurfaceGpuState<T>
-  readonly hold: SurfaceHoldState
-  setFrameClaim(active: boolean): void
-  reconcileWorkClaim(): void
-  syncCaptureBody(): void
-  materialChanged(): void
-  syncDomHold(): void
-  /**
-   * Moves the crossing to `next`, which must differ from the current state.
-   * A lift that begins, from the page or back from landing, waits for a
-   * capture read after it began (decisions.md #65).
-   */
-  enterCrossing(next: CrossingState): void
-  requestPresentation(): void
-  /** Records a draw that sampled this Surface's capture while it draws nowhere in the scene. */
-  recordSampledDraw(receipt: GpuPassReceipt): void
-  /**
-   * Releases this Surface's canvas resources and returns its crossing to the
-   * page. It leaves the DOM alone, since React may be removing those nodes.
-   * After a `canvasId` change, Surface syncs the hold when the capture root
-   * moves to the new canvas.
-   */
-  teardown(): void
-}
-
-/**
- * An element's kept copy, drawn in place of a Surface's own content
- * (decisions.md #124): why it cannot draw yet, the store the copy fills, and
- * the footprint each paint holds inside it.
- */
-export interface SurfaceCopyState {
-  refusal: SurfaceRefusalCode | 'preparing' | null
-  store: readonly [number, number] | null
-  readonly boxes: ContentBoxHistory<CopyFootprint>
-}
+import { createSurfaceGpuState, createSurfaceHoldState, releaseHeldPage } from './surfaceResources'
+import type { SurfaceRenderInputs, SurfaceRuntime } from './surfaceRuntimeTypes'
+import type { SurfaceViewPresentation } from '../primitives/surface/surfaceStatus'
 
 let tokenSeq = 1
 

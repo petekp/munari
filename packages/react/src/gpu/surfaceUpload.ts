@@ -13,7 +13,7 @@
 import { chromeEquals, measureSurfaceChrome } from '@munari/core'
 import { storeUploadsMips, syncUploadIfNeeded, uploadNewPaint } from './surfaceDom'
 import { usesUnlitSurfaceShader } from './manifest'
-import type { SurfaceRuntime } from './surfaceRuntime'
+import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import { awaitsCapture, dropPadHold, landPadHold } from './surfacePadHold'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { SurfaceTick } from './surfaceTick'

@@ -19,7 +19,7 @@ import { elementPlacementRefusal } from '../primitives/elementPlacement'
 import { createContentBoxHistory } from '../primitives/surface/surfaceContentBoxes'
 import type { SurfaceRefreshMode } from './surfaceDom'
 import { copyFootprint, type CopyFootprint } from '../primitives/elementFootprint'
-import type { SurfaceCopyState, SurfaceRuntime } from './surfaceRuntime'
+import type { SurfaceCopyState, SurfaceRuntime } from './surfaceRuntimeTypes'
 
 /** What an ElementSurface's `refresh` follows of what the element does on its own, as a Surface's `refresh` does for its children. */
 const FOLLOWING = { live: 'live', auto: 'mutations', manual: 'input' } as const satisfies Record<SurfaceRefreshMode, ElementCopyFollowing>

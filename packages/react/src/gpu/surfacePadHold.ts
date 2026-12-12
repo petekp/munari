@@ -16,7 +16,7 @@
 
 import type { DomTextureSource } from '@munari/core'
 import { uploadNewPaint } from './surfaceDom'
-import type { SurfaceRuntime } from './surfaceRuntime'
+import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { AwaitedCapture } from './surfaceResources'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuSurfaceTexture } from './webgpu'

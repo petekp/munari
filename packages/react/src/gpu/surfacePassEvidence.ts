@@ -9,7 +9,7 @@
 // samples the capture elsewhere records through `recordSampledDraw`.
 
 import { crossingDraws, presentationRoute, readinessProve, readinessSettled, surfaceEpochCurrent } from '@munari/core'
-import type { SurfaceRuntime } from './surfaceRuntime'
+import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { GpuPassReceipt, GpuSurfaceTexture } from './webgpu'
 
 export function showsCurrentCapture<T>(surface: SurfaceRuntime<T>, acquiredEpoch: number, tex: GpuSurfaceTexture): boolean {

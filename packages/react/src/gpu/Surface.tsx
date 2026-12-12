@@ -24,7 +24,8 @@ import {
 import { useFinishModule, useSceneShadow } from './surfaceModuleLoaders'
 import { useSurfaceTextureHandle } from './surfaceTextureHandle'
 import { syncCaptureScale } from './surfaceCaptureScale'
-import { createSurfaceRuntime, type SurfaceRenderInputs, type SurfaceRenderProps, type SurfaceRuntime } from './surfaceRuntime'
+import { createSurfaceRuntime } from './surfaceRuntime'
+import type { SurfaceRenderInputs, SurfaceRenderProps, SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceSegmentAxis } from './surfacePlane'
 
 export type { SurfaceFrameContext, SurfacePose, SurfaceProps, SurfaceRefreshMode } from './surfaceDom'
