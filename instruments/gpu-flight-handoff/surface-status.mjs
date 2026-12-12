@@ -29,6 +29,20 @@ const browser = await puppeteer.launch({
   args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--autoplay-policy=no-user-gesture-required'],
 })
 
+// The status both entries report has these eight fields (decisions.md #117).
+const STATUS_FIELDS = ['engine', 'isTransitioning', 'presentation', 'reason', 'requestedInScene', 'sceneReady', 'supported', 'waitingFor']
+// The fields a scenario pins; sceneReady, isTransitioning and engine follow timing and the installed engine.
+const facts = ({ requestedInScene, presentation, supported, reason, waitingFor }) => ({ requestedInScene, presentation, supported, reason, waitingFor })
+const status = (requestedInScene, presentation, { reason = null, waitingFor = null } = {}) =>
+  ({ requestedInScene, presentation, supported: reason === null, reason, waitingFor })
+
+// Consecutive statuses that differ only in the unpinned fields read as one step.
+const factSteps = statuses => statuses.map(facts).filter((step, index, steps) => index === 0 || JSON.stringify(step) !== JSON.stringify(steps[index - 1]))
+
+function assertStatusShape(statuses) {
+  for (const observed of statuses) assert.deepEqual(Object.keys(observed).sort(), STATUS_FIELDS)
+}
+
 async function request(page, intoScene) {
   await page.evaluate(next => window.surfaceStatusProof.request(next), intoScene)
   await page.waitForSelector(`[data-requested="${intoScene}"]`)
@@ -38,9 +52,8 @@ async function checkSurfaceStatus(page) {
   const current = () => page.evaluate(() => window.observedSurfaceStatus)
   await page.waitForFunction(() => window.observedSurfaceStatus.form.length > 0 && window.observedSurfaceStatus.sourceOnly.length > 0)
   const initial = await current()
-  const facts = ({ requestedInScene, presentation, supported, reason, waitingFor }) => ({ requestedInScene, presentation, supported, reason, waitingFor })
-  assert.deepEqual(initial.form.map(facts), [{ requestedInScene: false, presentation: 'page', supported: true, reason: null, waitingFor: null }])
-  assert.deepEqual(initial.sourceOnly.map(facts), [{ requestedInScene: false, presentation: null, supported: true, reason: null, waitingFor: null }])
+  assert.deepEqual(initial.form.map(facts), [status(false, 'page')])
+  assert.deepEqual(initial.sourceOnly.map(facts), [status(false, null)])
   await request(page, true)
   await page.waitForFunction(() => {
     const status = window.observedSurfaceStatus
@@ -84,7 +97,7 @@ async function checkSurfaceStatus(page) {
     return window.observedSurfaceStatus.form.at(-1)?.presentation === 'scene'
   })
   const scene = await current()
-  assert.deepEqual(scene.form.at(-1), { requestedInScene: true, presentation: 'scene', reason: null })
+  assert.deepEqual(facts(scene.form.at(-1)), status(true, 'scene'))
   assert.deepEqual(scene.legacy, ['scene'])
   assert.deepEqual(scene.video, refused.video)
   await page.$eval('#target', input => input.setAttribute('form', 'form-owner'))
@@ -96,6 +109,7 @@ async function checkSurfaceStatus(page) {
   assert.equal(native.form.at(-1).presentation, 'page')
   assert.deepEqual(native.legacy, ['scene', 'page'])
   assert.equal(await page.evaluate(() => window.surfaceStatusProof.sources()), 0)
+  assertStatusShape(Object.values(native).filter(Array.isArray).flat().filter(entry => typeof entry === 'object'))
 }
 
 async function checkStatusEdges(page, scenario) {
@@ -122,7 +136,8 @@ async function checkStatusEdges(page, scenario) {
     return window.observedStatusEdges.bad.at(-1)?.presentation === 'scene'
   })
   const recovered = await page.evaluate(() => window.observedStatusEdges.bad.at(-1))
-  assert.deepEqual(recovered, { requestedInScene: true, presentation: 'scene', reason: null })
+  assert.deepEqual(facts(recovered), status(true, 'scene'))
+  assertStatusShape(await page.evaluate(() => [...window.observedStatusEdges.bad, ...window.observedStatusEdges.good]))
 }
 
 async function holdRendererChunk(page) {
@@ -136,13 +151,18 @@ async function holdRendererChunk(page) {
 }
 
 async function checkStartupStatus(page, held) {
-  const raw = () => page.evaluate(() => window.observedStartup)
+  const rawStatus = () => page.evaluate(() => window.observedStartup)
   const rendererRequest = await Promise.race([
     held.promise,
     new Promise((_, reject) => setTimeout(() => reject(new Error('The renderer chunk was never requested')), 8_000).unref()),
   ])
   await page.waitForFunction(() => window.observedStartup.inherited.length > 0)
-  const preparing = { requestedInScene: true, presentation: 'page', reason: { code: 'preparing' } }
+  const preparing = status(true, 'page', { waitingFor: 'preparing' })
+  const raw = async () => {
+    const observed = await rawStatus()
+    assertStatusShape([...observed.first, ...observed.replacement, ...observed.inherited])
+    return { first: observed.first.map(facts), replacement: observed.replacement.map(facts), inherited: observed.inherited.map(facts) }
+  }
   const unobserved = await raw()
   assert.deepEqual(unobserved, { first: [], replacement: [], inherited: [preparing] },
     'a Surface that inherits its mounting canvas must report preparation without a missing-canvas status')
@@ -161,7 +181,7 @@ async function checkStartupStatus(page, held) {
   await page.waitForFunction(() => window.observedStartup.replacement.at(-1)?.reason === 'renderer-unavailable' &&
     window.observedStartup.inherited.at(-1)?.reason === 'renderer-unavailable')
   const refused = await raw()
-  const unavailable = { requestedInScene: true, presentation: 'page', reason: { code: 'renderer-unavailable' } }
+  const unavailable = status(true, 'page', { reason: 'renderer-unavailable' })
   assert.deepEqual(refused.first, initial.first)
   assert.deepEqual(refused.replacement, [unavailable])
   assert.deepEqual(refused.inherited, [preparing, unavailable])
@@ -191,9 +211,10 @@ async function checkSuspendedStatus(page, held) {
   })
   const observed = await page.evaluate(() => window.observedSuspendedStatus)
   assert.deepEqual(observed.draft, [], 'the suspended callback must not receive status')
-  assert.deepEqual(observed.committed, [
-    { requestedInScene: true, presentation: 'page', reason: { code: 'preparing' } },
-    { requestedInScene: true, presentation: 'page', reason: { code: rendererRequest ? 'renderer-unavailable' : 'material-unavailable' } },
+  assertStatusShape(observed.committed)
+  assert.deepEqual(factSteps(observed.committed), [
+    status(true, 'page', { waitingFor: 'preparing' }),
+    status(true, 'page', { reason: rendererRequest ? 'renderer-unavailable' : 'material-unavailable' }),
   ])
   assert.ok(await page.$('[data-status-draft="false"]'), 'the committed Surface still owns the page')
 }
@@ -241,14 +262,14 @@ try {
           status: window.observedFallback.at(-1),
         }))
         assert.equal(actual.sources, 0)
-        assert.deepEqual(actual.status, { requestedInScene: true, presentation: 'page', reason: { code: fallback } })
+        assertStatusShape([actual.status])
+        assert.deepEqual(facts(actual.status), status(true, 'page', { reason: fallback }))
         assert.equal(videoRequests.length, Number(scenario === 'status-video-cors'))
         if (scenario === 'status-snapdom') {
           await request(page, false)
           await page.waitForFunction(() => window.observedFallback.at(-1)?.requestedInScene === false)
-          assert.deepEqual(await page.evaluate(() => window.observedFallback.at(-1)), {
-            requestedInScene: false, presentation: 'page', reason: null,
-          })
+          // A refusal is reported at rest too (gpu/surfaceStatus.ts).
+          assert.deepEqual(facts(await page.evaluate(() => window.observedFallback.at(-1))), status(false, 'page', { reason: 'live-fallback' }))
         }
       } else if (scenario === 'status-suspended' || scenario === 'status-suspended-material') {
         await checkSuspendedStatus(page, held)

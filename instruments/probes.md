@@ -62,4 +62,4 @@ Set `HELD_INPUT_VIDEO_URL` to a repository clip served by the fixture’s Vite s
 HELD_INPUT_VIDEO_URL=/.scratch/verify/fixture-4k.mp4 node instruments/gpu-flight-handoff/held-input.mjs video-pixels
 ```
 
-Run `node instruments/gpu-flight-handoff/surface-status.mjs` to check per-Surface reasons, recovery, callback replacement, and status delivery when the renderer chunk cannot load.
+Run `npm run probe:surface-status` to check per-Surface reasons, recovery, callback replacement, and status delivery when the renderer chunk cannot load.
