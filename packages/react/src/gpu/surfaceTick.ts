@@ -22,12 +22,12 @@ import {
   storeUploadsMips,
   type SurfacePose,
 } from './surfaceDom'
-import { applyPixelSnap, snapSurfacePose } from './surfacePixelSnap'
+import { applyStorePixelSnap, snapStorePose, storeContent } from './surfacePixelSnap'
 import { landingCover, landingPageBox, landingShown } from './surfaceLanding'
 import type { RevealSection } from './surfaceRevealContext'
 import { crossingStatusChanged, materialFailed } from './surfaceStatus'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
-import type { SurfaceRuntime } from './surfaceRuntime'
+import type { CopyFootprint, SurfaceRuntime } from './surfaceRuntime'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
 import type { GpuEngine } from './gpuEngine'
@@ -78,8 +78,11 @@ function updateSurfacePose<TUniforms>(
 ) {
   const { frame, preReadRect, source, surface } = tick
   const { dtMs, elapsedMs, viewport } = frame
-  const { placement, pageEl, size, pixelSnap, onFrame } = surface.props
-  const pageRect = preReadRect === undefined ? pageEl?.getBoundingClientRect() ?? null : preReadRect
+  const { placement, placeEl, size, pixelSnap, onFrame } = surface.props
+  const elementRect = preReadRect === undefined ? placeEl?.getBoundingClientRect() ?? null : preReadRect
+  const drawn = surface.copy?.boxes.at(surface.gpu.tex?.uploadedRead() ?? -1) ?? null
+  const pageRect = elementRect && drawn ? footprintRect(elementRect, drawn) : elementRect
+  const content = storeContent(surface.gpu.tex, source)
   const basePose = computeBasePose(placement, pageRect, viewport, size)
   const matchesDom = placement === 'match-dom'
   const initial = matchesDom ? basePose : surface.pose
@@ -110,7 +113,7 @@ function updateSurfacePose<TUniforms>(
       authored = p
       surface.pose = p
     },
-    snapPose: (x, y, mag) => snapSurfacePose(x, y, size, viewport, source, mag),
+    snapPose: (x, y, mag) => snapStorePose(x, y, size, content, viewport, source, mag),
     deform: (place) => {
       surface.gpu.planeShape.place = place
       tick.engine.deformGpuGeometry(geo, size, place)
@@ -134,7 +137,20 @@ function updateSurfacePose<TUniforms>(
   // flat pose.
   const pose = authored ?? initial
   const showsPagePlacement = matchesDom && coincidesWith(pose, basePose)
-  return { pose: applyPixelSnap(pose, pixelSnap || showsPagePlacement, size, viewport, source), pageRect }
+  return { pose: applyStorePixelSnap(pose, pixelSnap || showsPagePlacement, size, content, viewport, source), pageRect }
+}
+
+/** Where the page draws `drawn`: `rect`, the element's client rect, carried out to the footprint around its box. */
+export function footprintRect(rect: DOMRectReadOnly, drawn: CopyFootprint): DOMRect {
+  const { element } = drawn
+  const sx = rect.width / element.width
+  const sy = rect.height / element.height
+  return new DOMRect(rect.x + (drawn.x - element.x) * sx, rect.y + (drawn.y - element.y) * sy, drawn.width * sx, drawn.height * sy)
+}
+
+// Only an exclusive Surface has a page copy that shows while it is held; the rect that places any other is not one.
+function pageCopyRect<T>(surface: SurfaceRuntime<T>, placedRect: DOMRect | null): DOMRect | null {
+  return surface.props.exclusive ? placedRect : null
 }
 
 // A Surface whose page copy still shows on the canvas keeps its draws in the frame, so it takes part in the landing law
@@ -168,7 +184,8 @@ function appendSurfaceDraw<T>(
   const mat = materialSlot.material
   const crossing = surface.crossing
   const ready = readinessSettled(surface.readiness)
-  const { pose: poseToDraw, pageRect } = updateSurfacePose(tick, geo, mat, crossing)
+  const { pose: poseToDraw, pageRect: placedRect } = updateSurfacePose(tick, geo, mat, crossing)
+  const pageRect = pageCopyRect(surface, placedRect)
   const shown = materialSlot.shown
   const paintOrigin = tex.origin()
   if (ready && culledOffCanvas(surface, poseToDraw, pageRect, apron, viewport)) {
@@ -176,7 +193,7 @@ function appendSurfaceDraw<T>(
     surface.landingWait.held = false
     return
   }
-  const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, paintOrigin)
+  const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, tex.padded())
   surface.gpu.cssShadowFading = cssShadowFades(surface, poseToDraw.z)
   frame.usesViewport ||= shown.kind === 'custom'
   frame.usesKeyLight ||= shown.kind === 'finish' || shadow !== null
@@ -270,8 +287,7 @@ function recordLanding<T>(
 const NO_APRON = [0, 0] as const
 
 // The store's outer ink draws flat or bent: the default plane draws it, and the pad draw under any other material (decisions.md #97).
-function padDraws<T>(surface: SurfaceRuntime<T>, kind: SurfaceMaterialPresentation['shown']['kind'], paintOrigin: readonly [number, number]) {
-  const padded = paintOrigin[0] > 0 || paintOrigin[1] > 0
+function padDraws<T>(surface: SurfaceRuntime<T>, kind: SurfaceMaterialPresentation['shown']['kind'], padded: boolean) {
   const planeDrawsPad = padded && kind === 'unlit'
   return { planeDrawsPad, padDraw: padded && !planeDrawsPad ? surface.gpu.padDraw : null }
 }

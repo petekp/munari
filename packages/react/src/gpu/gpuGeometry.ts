@@ -19,6 +19,7 @@ import {
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
+import type { SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
 import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 // The authored frame (`SurfaceFrameUniforms`, packages/cli/src/author.ts) is
@@ -229,16 +230,24 @@ export interface GpuSurfaceTexture {
     read: number,
     readAt: number | null,
     mips: boolean,
+    box?: SurfaceContentBox | null,
   ) => void
   readonly uploaded: () => boolean
   readonly uploadedGeneration: () => number
   readonly uploadedRead: () => number
   /** Document-timeline time of the uploaded capture's read; null when the capture engine records none. */
   readonly uploadedReadAt: () => number | null
-  /** The share of the uploaded texture a box of `size` CSS px covers (`GpuDrawItem.surfaceShare`). */
+  /**
+   * The share of the uploaded texture the box covers (`GpuDrawItem.surfaceShare`): the box the paint
+   * was uploaded with, or else a box of `size` CSS px.
+   */
   readonly share: (size: readonly [number, number]) => readonly [number, number]
-  /** The uploaded paint's top-left texel over the texture's size (`GpuDrawItem.paintOrigin`). */
+  /** The box's top-left texel in the uploaded paint over the texture's size (`GpuDrawItem.paintOrigin`). */
   readonly origin: () => readonly [number, number]
+  /** Whether the uploaded paint holds outer ink around its box, a pad the source added (decisions.md #97). */
+  readonly padded: () => boolean
+  /** The box the paint was uploaded with, in CSS px inside its store; null when the box is the whole store. */
+  readonly content: () => SurfaceContentBox | null
   readonly dispose: () => void
 }
 
@@ -261,6 +270,8 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   let pitch: readonly [number, number] = [1, 1]
   let uploadedSize: readonly [number, number] = [1, 1]
   let origin: readonly [number, number] = [0, 0]
+  let padded = false
+  let content: SurfaceContentBox | null = null
 
   const allocate = (width: number, height: number, mips: boolean) => {
     texture?.destroy()
@@ -283,7 +294,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   return {
     sampler,
     view: (fmt) => (fmt === 'rgba8unorm' ? rawView : srgbView),
-    syncUpload(source, generation, read, shownReadAt, mips) {
+    syncUpload(source, generation, read, shownReadAt, mips, box = null) {
       const w = source.canvas.width
       const h = source.canvas.height
       if (w <= 0 || h <= 0) return
@@ -304,7 +315,9 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
       readAt = shownReadAt
       const placed = source.paintPlacement()
       pitch = placed.pitch
-      origin = [placed.origin[0] / w, placed.origin[1] / h]
+      padded = placed.origin[0] > 0 || placed.origin[1] > 0
+      content = box
+      origin = [(placed.origin[0] + (box?.x ?? 0) * pitch[0]) / w, (placed.origin[1] + (box?.y ?? 0) * pitch[1]) / h]
       uploadedSize = [w, h]
       anyUpload = true
     },
@@ -312,8 +325,13 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
     uploadedGeneration: () => gen,
     uploadedRead: () => rd,
     uploadedReadAt: () => readAt,
-    share: (size) => [(size[0] * pitch[0]) / uploadedSize[0], (size[1] * pitch[1]) / uploadedSize[1]],
+    share: (size) => {
+      const [width, height] = content ? [content.width, content.height] : size
+      return [(width * pitch[0]) / uploadedSize[0], (height * pitch[1]) / uploadedSize[1]]
+    },
     origin: () => origin,
+    padded: () => padded,
+    content: () => content,
     dispose() {
       texture?.destroy()
       texture = null

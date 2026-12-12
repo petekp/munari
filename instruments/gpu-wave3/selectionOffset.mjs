@@ -1,36 +1,34 @@
 // Selection bead on an offset canvas — the bead must land on the selected words
 // when the selection canvas does not sit at the viewport origin.
 //
-// `matchDomPose` subtracts the canvas's left and top from each client rect.
-// Without that subtraction the bead draws the canvas offset away from its
-// words (70.8, 35.5 px at offset 73, 41; m2, 2026-12-11).
+// The scene's canvas wraps the centred prose, so it starts well inside the
+// viewport. A pose that forgot the canvas's own offset drew the bead that far
+// from its words (70.8, 35.5 px at offset 73, 41; m2, 2026-12-11).
 
 import assert from 'node:assert/strict'
 import { DPR, assertZeroIdle, waitForGpuCanvas } from './helpers.mjs'
 
-// The canvas moves this far from the viewport origin. A pose that forgets the
-// canvas's own offset (`matchDomPose` without its viewport subtraction) draws
-// the bead this far from the words, while the bead's shadow and caustic move
-// the drawn centre by under 10 px.
-const CANVAS_OFFSET = { x: 73, y: 41 }
+// The canvas must start at least this far from the viewport origin on each
+// axis, so a pose that forgot its offset would miss the words by more than
+// MAX_BEAD_DRIFT_PX. The bead's shadow and caustic move the drawn centre by
+// under 10 px.
+const MIN_CANVAS_OFFSET_PX = 40
 const MAX_BEAD_DRIFT_PX = 16
 
 /**
- * Moves the selection canvas off the viewport origin, selects words, and
- * measures where the bead lands: the centre of the pixels the bead changes
- * must sit on the centre of the selected words.
+ * Selects words on the selection canvas, which starts off the viewport
+ * origin, and measures where the bead lands: the centre of the pixels the
+ * bead changes must sit on the centre of the selected words.
  */
 export async function checkSelectionOnOffsetCanvas(page) {
   const started = performance.now()
-  const moved = await page.evaluate(({ x, y }) => {
-    const wrapper = [...document.querySelectorAll('canvas')].map((c) => c.parentElement).find((el) => el && getComputedStyle(el).position === 'fixed')
-    if (!wrapper) return null
-    wrapper.style.inset = `${y}px 0 0 ${x}px`
-    const r = wrapper.getBoundingClientRect()
-    return { left: r.left, top: r.top }
-  }, CANVAS_OFFSET)
-  assert.deepEqual(moved, { left: CANVAS_OFFSET.x, top: CANVAS_OFFSET.y }, 'Selection canvas did not move off the viewport origin')
-  await assertZeroIdle(page, 'Selection canvas moved', 'selection')
+  const canvasOffset = await page.evaluate(() => {
+    const canvas = document.querySelector('.sel-prose')?.closest('div:has(> canvas)')?.querySelector(':scope > canvas')
+    if (!canvas) return null
+    const r = canvas.getBoundingClientRect()
+    return { x: r.left, y: r.top }
+  })
+  assert.ok(canvasOffset && canvasOffset.x >= MIN_CANVAS_OFFSET_PX && canvasOffset.y >= MIN_CANVAS_OFFSET_PX, `The selection canvas must start at least ${MIN_CANVAS_OFFSET_PX} px from the viewport origin; it starts at ${JSON.stringify(canvasOffset)}`)
 
   const words = await page.evaluate(() => {
     const text = document.querySelector('.sel-prose-holder .sel-prose p')?.firstChild
@@ -75,8 +73,8 @@ export async function checkSelectionOnOffsetCanvas(page) {
     selection.removeAllRanges()
     selection.addRange(range)
   })
-  await waitForGpuCanvas(page, 'selection', 'Selection bead on the moved canvas', () => (window.getSelection()?.toString().length ?? 0) > 30)
-  await assertZeroIdle(page, 'Selection bead on the moved canvas', 'selection')
+  await waitForGpuCanvas(page, 'selection', 'Selection bead on the offset canvas', () => (window.getSelection()?.toString().length ?? 0) > 30)
+  await assertZeroIdle(page, 'Selection bead on the offset canvas', 'selection')
   const selected = await grab()
   await page.evaluate(() => window.getSelection()?.removeAllRanges())
 
@@ -106,14 +104,14 @@ export async function checkSelectionOnOffsetCanvas(page) {
     }
     return weight === 0 ? null : { cx: sx / weight / dpr, cy: sy / weight / dpr, weight }
   }, { a: unselected, b: selected, dpr: DPR })
-  assert.ok(drawn, 'The bead changed no pixels on the moved canvas')
+  assert.ok(drawn, 'The bead changed no pixels on the offset canvas')
   const drift = { x: clip.x + drawn.cx - words.cx, y: clip.y + drawn.cy - words.cy }
   assert.ok(
     Math.abs(drift.x) <= MAX_BEAD_DRIFT_PX && Math.abs(drift.y) <= MAX_BEAD_DRIFT_PX,
-    `Selection bead must sit on the selected words when the canvas is offset by ${JSON.stringify(CANVAS_OFFSET)}; it is off by ${JSON.stringify(drift)} px`,
+    `Selection bead must sit on the selected words when the canvas is offset by ${JSON.stringify(canvasOffset)}; it is off by ${JSON.stringify(drift)} px`,
   )
   return {
-    canvasOffset: CANVAS_OFFSET,
+    canvasOffset,
     drift: { x: Number(drift.x.toFixed(1)), y: Number(drift.y.toFixed(1)) },
     elapsedMs: Math.round(performance.now() - started),
   }

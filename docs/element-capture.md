@@ -46,8 +46,7 @@ Some content has no faithful copy. `useCaptureStatus(capture)` then reports
 | `content-too-large` | More than 1,900 elements, which take about a second to copy. |
 | `no-single-box` | An inline element, which can break across lines, or a `display: contents` element, which has no box. Capture an element around it. |
 | `unsupported-content` | Embedded documents, media, canvases, custom elements and shadow roots. Exclude them with `exclude`. |
-`CaptureContent` requires explicit dimensions for either input. [Selection](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/selection/Selection.tsx)
-and [Veil](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/veil/Veil.tsx) are complete element-capture callers.
+`CaptureContent` requires explicit dimensions for either input. [Veil](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/veil/Veil.tsx) is a complete element-capture caller.
 
 `CaptureContent` children are HTML, so `CaptureContent` with children belongs
 in the page tree. Inside `SurfaceCanvas` it throws. There, pass a built element
@@ -103,6 +102,22 @@ The plane is one unit high, and `width / height` gives its aspect. The texture
 holds premultiplied color in the page's sRGB encoding. `encodedOutput` draws
 it as stored, and `premultipliedAlpha` blends it without multiplying by alpha again. A stock material's `map` reads it as linear and draws it
 too bright. See [Materials on a SurfaceCanvas](scene-content.md#materials-on-a-surfacecanvas).
+
+## Draw an element on a `/gpu` canvas
+
+`ElementSurface` from `@petepetrash/munari/gpu` draws the same kept copy
+through a `/gpu` material, in the element's place, with no Three.js scene to
+write. It reports the refusals above through `onStatusChange`, and three of
+its own when the canvas cannot draw the copy where the page draws the element:
+
+| `code` | Placement |
+| --- | --- |
+| `placement-scroll` | The element scrolls or stays fixed apart from the canvas. Put both in the same scroll container. |
+| `placement-transform` | The element or an ancestor is rotated, skewed or flipped. |
+| `placement-effect` | An ancestor the canvas does not share has opacity, a filter, a blend, a mask or a clip that cuts the element. |
+
+The [`/gpu` guide](gpu-runtime.md#elementsurface) shows its use, and [Selection](../apps/lab/src/scenes/selection/Selection.tsx)
+is a complete caller.
 
 ## Run an update behind a capture
 

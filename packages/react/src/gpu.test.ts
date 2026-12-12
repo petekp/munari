@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import * as gpu from './gpu'
 
 const GPU_ENTRY = [
+  'ElementSurface',
   'Surface',
   'SurfaceCanvas',
   'SurfaceReveal',

@@ -39,6 +39,7 @@ import {
   type Mat4,
 } from './math'
 import type { SurfaceDeformPlace } from '../primitives/surface/surfaceDeformLaw'
+import type { ContentBoxHistory } from '../primitives/surface/surfaceContentBoxes'
 import type {
   GpuGeometry,
   GpuMaterial,
@@ -289,6 +290,8 @@ export function dockSourceHost(source: DomTextureSource | null, dock: HTMLElemen
 export interface PaintUploadState {
   lastPaint: number
   extraUploads: number
+  /** The box each paint holds inside its store, when it is not the whole store (decisions.md #124). */
+  contentBoxes?: ContentBoxHistory | null
 }
 
 /**
@@ -302,12 +305,12 @@ export function uploadNewPaint(src: DomTextureSource, tex: GpuSurfaceTexture, re
   if (src.painted() && src.paintCount() !== refs.lastPaint) {
     refs.lastPaint = src.paintCount()
     refs.extraUploads = src.drawTrailsPaint ? 1 : 0
-    if (paint) tex.syncUpload(src, paint.frame.generation, paint.read, paint.readAt, mips)
+    if (paint) tex.syncUpload(src, paint.frame.generation, paint.read, paint.readAt, mips, refs.contentBoxes?.at(paint.read))
     return true
   }
   if (refs.extraUploads > 0) {
     refs.extraUploads -= 1
-    if (paint) tex.syncUpload(src, paint.frame.generation, paint.read, paint.readAt, mips)
+    if (paint) tex.syncUpload(src, paint.frame.generation, paint.read, paint.readAt, mips, refs.contentBoxes?.at(paint.read))
   }
   return false
 }

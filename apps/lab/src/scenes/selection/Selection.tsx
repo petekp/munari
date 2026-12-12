@@ -1,14 +1,14 @@
 // Selection — the chosen words, as a bead of glass (`@petepetrash/munari/gpu`).
 //
 // The visible paragraph stays native HTML with transparent `::selection` while
-// a secondary `exclusive={false}` WebGPU Surface paints the welded liquid-glass
-// lens, Snell dispersion, frost, cast shadow, and caustic gleam in one pass.
+// an ElementSurface draws a kept copy of it in place and paints the welded
+// liquid-glass lens, Snell dispersion, frost, cast shadow, and caustic gleam
+// over it in one pass. The canvas wraps the prose, so the two scroll together.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Surface,
+  ElementSurface,
   SurfaceCanvas,
-  matchDomPose,
   requestGpuFrame,
   supportsCapture,
   type SurfaceFrameContext,
@@ -41,18 +41,22 @@ interface BeadState {
   target: number
 }
 
-function slotRect(rects: readonly Vec4[], index: number): Vec4 {
-  return rects[index] ?? ZERO_RECT
+function slotRect(rects: readonly Vec4[], index: number, [ox, oy]: readonly [number, number]): Vec4 {
+  const rect = rects[index]
+  return rect ? [rect[0] + ox, rect[1] + oy, rect[2], rect[3]] : ZERO_RECT
 }
 
 export function SelectionApp() {
   const [supported] = useState(() => supportsCapture())
-  const holder = useRef<HTMLDivElement>(null)
-  const live = useRef<HTMLDivElement>(null)
+  const live = useRef<HTMLDivElement | null>(null)
+  const [proseEl, setProseEl] = useState<HTMLDivElement | null>(null)
+  const attachProse = useCallback((el: HTMLDivElement | null) => {
+    live.current = el
+    setProseEl(el)
+  }, [])
   const activeRef = useRef(false)
   const finishingRef = useRef(false)
   const [active, setActive] = useState(false)
-  const [size, setSize] = useState<readonly [number, number] | null>(null)
   const bead = useRef<BeadState>({
     rects: Array.from({ length: MAX_RECTS }, () => ZERO_RECT),
     count: 0,
@@ -64,28 +68,6 @@ export function SelectionApp() {
     on: 0,
     target: 0,
   })
-
-  const measureHolder = useCallback(() => {
-    const el = holder.current
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    if (r.width <= 0) return
-    setSize((cur) => (cur && cur[0] === r.width && cur[1] === r.height ? cur : [r.width, r.height]))
-  }, [])
-
-  useLayoutEffect(() => {
-    void document.fonts.ready.then(measureHolder)
-    measureHolder()
-    const el = holder.current
-    if (!el) return
-    const ro = new ResizeObserver(measureHolder)
-    ro.observe(el)
-    window.addEventListener('resize', measureHolder)
-    return () => {
-      ro.disconnect()
-      window.removeEventListener('resize', measureHolder)
-    }
-  }, [measureHolder])
 
   useEffect(() => {
     const read = () => {
@@ -110,7 +92,6 @@ export function SelectionApp() {
         requestGpuFrame(CANVAS_ID)
         return
       }
-      measureHolder()
       const n = Math.min(rects.length, MAX_RECTS)
       let area = 0
       let cx = 0
@@ -149,7 +130,7 @@ export function SelectionApp() {
     }
     document.addEventListener('selectionchange', read)
     return () => document.removeEventListener('selectionchange', read)
-  }, [measureHolder])
+  }, [])
 
   useEffect(() => {
     const move = (e: PointerEvent) => {
@@ -188,21 +169,24 @@ export function SelectionApp() {
       const offY = (k2.shadowY * (1 - k2.follow) + (dy / dl) * mag * k2.follow) * bodyK
       const az = (k2.lightAz * Math.PI) / 180
       const el = (k2.lightEl * Math.PI) / 180
+      // Selection rects are measured from the prose. The plane is the prose's
+      // footprint on the device grid, which starts up to a device pixel above
+      // and left of it (decisions.md #124).
+      const prose = live.current?.getBoundingClientRect()
+      const origin = prose && ctx.pageRect ? [prose.left - ctx.pageRect.left, prose.top - ctx.pageRect.top] as const : [0, 0] as const
 
-      const holderEl = holder.current
-      if (holderEl) ctx.setPose(matchDomPose(holderEl.getBoundingClientRect(), ctx.viewport, ctx.size))
       ctx.setUniforms({
-        rect0: slotRect(b.rects, 0),
-        rect1: slotRect(b.rects, 1),
-        rect2: slotRect(b.rects, 2),
-        rect3: slotRect(b.rects, 3),
-        rect4: slotRect(b.rects, 4),
-        rect5: slotRect(b.rects, 5),
-        rect6: slotRect(b.rects, 6),
-        rect7: slotRect(b.rects, 7),
+        rect0: slotRect(b.rects, 0, origin),
+        rect1: slotRect(b.rects, 1, origin),
+        rect2: slotRect(b.rects, 2, origin),
+        rect3: slotRect(b.rects, 3, origin),
+        rect4: slotRect(b.rects, 4, origin),
+        rect5: slotRect(b.rects, 5, origin),
+        rect6: slotRect(b.rects, 6, origin),
+        rect7: slotRect(b.rects, 7, origin),
         sizeShadow: [ctx.size[0], ctx.size[1], offX, offY],
         lightDirFollow: [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el), k2.follow],
-        lightPosCount: [b.lightX, b.lightY, k2.lightZ, b.count],
+        lightPosCount: [b.lightX + origin[0], b.lightY + origin[1], k2.lightZ, b.count],
         shape: [b.on, k2.corner, k2.edge, k2.height],
         opticsA: [k2.weld, k2.caustic, k2.magnify, k2.refract * bodyK],
         opticsB: [k2.ior, k2.disperse, k2.frost, k2.shadowSoft],
@@ -227,43 +211,33 @@ export function SelectionApp() {
   )
 
   const prose = (
-    <div className="sel-prose">
-      <h2>Design as Art</h2>
-      {PROSE.map((line) => (
-        <p key={line}>{line}</p>
-      ))}
+    <div className="sel-prose-holder">
+      <div ref={attachProse} className="sel-prose">
+        <h2>Design as Art</h2>
+        {PROSE.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
     </div>
   )
 
   return (
     <div className="sel-app">
       <div className="sel-page">
-        <div ref={holder} className="sel-prose-holder">
-          <div ref={live}>{prose}</div>
-        </div>
+        {supported ? (
+          <SurfaceCanvas softwareRendering="allow" id={CANVAS_ID} pointerMode="surfaces" frameloop="demand">
+            {prose}
+          </SurfaceCanvas>
+        ) : prose}
         {supported && (
-          <SurfaceCanvas
-            softwareRendering="allow"
-            id={CANVAS_ID}
-            pointerMode="surfaces"
-            frameloop="demand"
-            style={{ position: 'fixed', inset: 0, zIndex: 40, pointerEvents: 'none' }}
-          />
-        )}
-        {supported && size && (
-          <Surface
+          <ElementSurface
             canvasId={CANVAS_ID}
-            exclusive={false}
+            element={proseEl}
             inScene={active}
-            size={size}
             resolution={4}
-            placement="manual"
-            pointerEvents="none"
             material={selectionBeadManifest}
             onFrame={onFrame}
-          >
-            {prose}
-          </Surface>
+          />
         )}
         {showChrome && <SelectionTweaks onChange={() => requestGpuFrame(CANVAS_ID)} />}
       </div>

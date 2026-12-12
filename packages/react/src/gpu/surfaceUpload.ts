@@ -21,8 +21,7 @@ import type { GpuMaterial, GpuSurfaceTexture } from './webgpu'
 
 /** A material that draws the box alone over a padded store shows only once the pad can draw under it (decisions.md #97). */
 export function padReady<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, tex: GpuSurfaceTexture): boolean {
-  const [x, y] = tex.origin()
-  return (x === 0 && y === 0) || usesUnlitSurfaceShader(mat) || surface.gpu.padDraw?.drawsUnder(mat) === true
+  return !tex.padded() || usesUnlitSurfaceShader(mat) || surface.gpu.padDraw?.drawsUnder(mat) === true
 }
 
 function materialForCapture<T>(

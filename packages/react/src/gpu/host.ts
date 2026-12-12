@@ -71,6 +71,8 @@ export interface RegisteredSurface {
   readonly sourceHost: () => HTMLElement | null
   readonly captureRoot: () => HTMLElement
   readonly pageEl: () => HTMLElement | null
+  /** The element whose client rect places the Surface: its page slot, or an ElementSurface's element. */
+  readonly placeEl: () => HTMLElement | null
   readonly size: () => readonly [number, number]
   readonly radii: () => [number, number, number, number]
   readonly geometry: () => GpuGeometry | null

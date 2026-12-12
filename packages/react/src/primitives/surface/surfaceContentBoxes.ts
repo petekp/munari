@@ -15,16 +15,16 @@ import type { PaintPlacement } from '@munari/core'
 /** A box inside the source's size box, in its CSS px from the top left. */
 export interface SurfaceContentBox { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 
-export interface ContentBoxHistory {
+export interface ContentBoxHistory<Box extends SurfaceContentBox = SurfaceContentBox> {
   /** Use `box` from DOM read `read` on, keeping the box of `uploadedRead` and every later one. */
-  set(read: number, uploadedRead: number, box: SurfaceContentBox | null): void
+  set(read: number, uploadedRead: number, box: Box | null): void
   /** The box the paint that took DOM read `read` was captured with; null for the whole size box. */
-  at(read: number): SurfaceContentBox | null
+  at(read: number): Box | null
 }
 
-export function createContentBoxHistory(): ContentBoxHistory {
+export function createContentBoxHistory<Box extends SurfaceContentBox = SurfaceContentBox>(): ContentBoxHistory<Box> {
   // Each box from the read it starts at, oldest first.
-  let boxes: { readonly read: number; readonly box: SurfaceContentBox | null }[] = [{ read: 0, box: null }]
+  let boxes: { readonly read: number; readonly box: Box | null }[] = [{ read: 0, box: null }]
   return {
     set(read, uploadedRead, box) {
       let held = 0
@@ -32,7 +32,7 @@ export function createContentBoxHistory(): ContentBoxHistory {
       boxes = [...boxes.slice(held).filter(entry => entry.read < read), { read, box }]
     },
     at(read) {
-      let box: SurfaceContentBox | null = null
+      let box: Box | null = null
       for (const entry of boxes) if (entry.read <= read) box = entry.box
       return box
     },

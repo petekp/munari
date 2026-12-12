@@ -92,3 +92,41 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
   `flight-card`, `fisheye-lens`, `glass-refract`, `lacquer-ltc`, `veil-band`,
   `selection-bead`, `suck-copy`, and physical finishes) and compile custom
   `*.material.ts` shaders into zero-dep `*.material.gen.ts` manifests.
+
+## ElementSurface
+
+`ElementSurface` draws a copy of an element you already render, in the
+element's own place, through a `/gpu` material. The element stays on the
+page, visible and interactive; the canvas draws over it.
+
+```tsx
+import { useState } from 'react'
+import { ElementSurface, SurfaceCanvas } from '@petepetrash/munari/gpu'
+import { glowManifest } from './glow.material.gen'
+
+export function Article() {
+  const [article, setArticle] = useState<HTMLElement | null>(null)
+  return (
+    <SurfaceCanvas id="article">
+      <article ref={setArticle}>Selectable, editable content</article>
+      <ElementSurface canvasId="article" element={article} inScene material={glowManifest} />
+    </SurfaceCanvas>
+  )
+}
+```
+
+It takes the `/gpu` Surface props except `children`, `size`, `exclusive`
+and the pointer props. The plane is the element's border box rounded out to
+whole device pixels, so `ctx.size` in `onFrame` can exceed the box by up to
+one device pixel, and `ctx.pageRect` is where that plane lies on the page.
+`refresh` says what the copy follows: every mutation by default, only user
+input with `'manual'`, and running animations too with `'live'`. `refreshKey`
+rebuilds it. `exclude` leaves out a subtree by selector.
+
+Put the element and the canvas in the same scroll container. An element in a
+scroller the canvas does not scroll with, a rotated or skewed element, and an
+element under opacity, a filter, a blend, a mask or a clip the canvas does not
+share are refused: `onStatusChange` reports `'placement-scroll'`,
+`'placement-transform'` or `'placement-effect'`, and nothing is drawn.
+Content an element copy cannot hold is refused with the codes in
+[Element capture](element-capture.md).

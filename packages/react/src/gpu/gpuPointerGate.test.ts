@@ -61,6 +61,7 @@ function makeTestSurface(
     sourceHost: () => null,
     captureRoot: overrides.element,
     pageEl: () => null,
+    placeEl: () => null,
     size: () => [100, 100],
     radii: () => [0, 0, 0, 0],
     geometry: () => stubGeo,

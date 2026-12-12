@@ -5,13 +5,13 @@
 import { use, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { context as threeRootContext } from '@react-three/fiber'
-import { captureAvailable, createInputWindow, hasRunningMotion } from '@munari/core'
+import { captureAvailable } from '@munari/core'
 import {
   CaptureSource, connectCapture, setCaptureUnavailable, useCaptureHandle,
   type CaptureConnection, type CaptureHandle,
 } from './capture'
 import { applyCopyScrolls } from './domSnapshot'
-import { FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
+import { followElementCopy } from './elementCopyFollow'
 import type { SurfaceResolution, SurfaceSize } from './surface/surfaceSourceRuntime'
 import { useLatest } from './useLatest'
 
@@ -46,12 +46,6 @@ export interface ElementCapture extends CaptureHandle {
   getBounds(): DOMRect | null
 }
 
-const foreign = (target: EventTarget | Node | null) =>
-  target instanceof Element ? target.closest(FOREIGN_CAPTURE_SELECTOR) !== null : false
-// What changes the element's picture without mutating it: the user's own
-// state on it (hover, focus, a value, a scroll) and the ends of motion.
-const EVENTS = ['input', 'change', 'pointerover', 'pointerout', 'pointerdown', 'pointerup', 'focusin', 'focusout', 'scroll', 'load', 'transitionend', 'animationend', 'animationstart', 'transitionrun']
-
 export function useElementCapture(options: ElementCaptureOptions = {}): ElementCapture {
   const capture = useCaptureHandle()
   const [element, setElement] = useState<HTMLElement | null>(null)
@@ -82,38 +76,13 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
       return () => setCaptureUnavailable(capture, 'waiting')
     }
     let connection: CaptureConnection | null = null
-    let frame = 0
-    let alive = true
     let lastReportedError = ''
-    // One build at a time; a change during it starts the next after it.
-    let building: AbortController | null = null
-    let again = false
     const wrapper = document.createElement('div')
     wrapper.style.cssText = 'display:block;position:relative;margin:0;padding:0;border:0;overflow:hidden;'
-    const fail = (cause: unknown, copying: typeof import('./elementCopy') | null) => {
-      connection?.dispose()
-      connection = null
-      activeConnection.current = null
-      const error = cause instanceof Error ? cause : new Error(String(cause))
-      if (copying && error instanceof copying.ElementCopyUnmeasured) setCaptureUnavailable(capture, 'waiting', error.message)
-      else if (copying && error instanceof copying.ElementCopyRefused) setCaptureUnavailable(capture, 'unsupported', error.message, error.code)
-      else {
-        setCaptureUnavailable(capture, 'error', error.message)
-        if (error.message !== lastReportedError) errorRef.current?.(error)
-      }
-      lastReportedError = error.message
-    }
-    const update = async () => {
-      frame = 0
-      if (!alive) return
-      if (building) { again = true; return }
-      const build = new AbortController()
-      building = build
-      let copying: typeof import('./elementCopy') | null = null
-      try {
-        copying = await import('./elementCopy')
-        const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal })
-        if (!alive) return
+    const follow = followElementCopy(element, {
+      exclude,
+      following: () => liveRef.current ? 'live' : 'input',
+      onCopy(copied) {
         wrapper.replaceChildren(copied.root)
         wrapper.style.width = `${copied.size[0]}px`
         wrapper.style.height = `${copied.size[1]}px`
@@ -123,54 +92,23 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
         activeConnection.current = connection
         connection.repaint()
         lastReportedError = ''
-        // A running animation is the element moving on its own: followed
-        // frame by frame only when live; its end is an event either way.
-        if (liveRef.current && hasRunningMotion(element)) schedule()
-      } catch (cause) {
-        if (alive && !build.signal.aborted) fail(cause, copying)
-      } finally {
-        if (building === build) building = null
-        if (again && alive) { again = false; schedule() }
-      }
-    }
-    const schedule = () => { if (alive && !frame) frame = requestAnimationFrame(() => void update()) }
-    const onEvent = (event: Event) => {
-      if (!foreign(event.target)) schedule()
-    }
-    refresh.current = schedule
-    const resize = new ResizeObserver(schedule)
-    const subscriptions = new AbortController()
-    resize.observe(element)
-    // The element's own mutations are followed by the same law as a
-    // Surface's content: when live, or as the answer to the user's input.
-    // Everything observed OUTSIDE it below (stylesheets, ancestors, size,
-    // fonts) is followed regardless, because it leaves the copy wrong.
-    const input = createInputWindow(() => performance.now())
-    const stopHearing = input.hear(element, { ignore: foreign })
-    const mutations = new MutationObserver(records => {
-      if (!liveRef.current && !input.isOpen()) return
-      if (records.some(record => {
-        const target = record.target instanceof Element ? record.target : record.target.parentElement
-        return !foreign(target)
-      })) schedule()
+      },
+      onFailure(error, copying) {
+        connection?.dispose()
+        connection = null
+        activeConnection.current = null
+        if (copying && error instanceof copying.ElementCopyUnmeasured) setCaptureUnavailable(capture, 'waiting', error.message)
+        else if (copying && error instanceof copying.ElementCopyRefused) setCaptureUnavailable(capture, 'unsupported', error.message, error.code)
+        else {
+          setCaptureUnavailable(capture, 'error', error.message)
+          if (error.message !== lastReportedError) errorRef.current?.(error)
+        }
+        lastReportedError = error.message
+      },
     })
-    mutations.observe(element, { subtree: true, childList: true, attributes: true, characterData: true })
-    const styles = new MutationObserver(schedule)
-    styles.observe(document.head, { subtree: true, childList: true, attributes: true, characterData: true })
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) styles.observe(parent, { attributes: true })
-    for (const event of EVENTS) element.addEventListener(event, onEvent, {capture:true,signal:subscriptions.signal})
-    window.addEventListener('resize', schedule, {signal:subscriptions.signal})
-    document.fonts?.addEventListener('loadingdone', schedule, {signal:subscriptions.signal})
-    void update()
+    refresh.current = follow.refresh
     return () => {
-      alive = false
-      building?.abort()
-      cancelAnimationFrame(frame)
-      resize.disconnect()
-      mutations.disconnect()
-      styles.disconnect()
-      subscriptions.abort()
-      stopHearing()
+      follow.stop()
       refresh.current = () => {}
       connection?.dispose()
       activeConnection.current = null

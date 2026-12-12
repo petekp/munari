@@ -46,6 +46,8 @@ export function makeCrossingTestEngine(
       uploadedReadAt: () => texSpy?.uploadedReadAt?.() ?? null,
       share: (size: readonly [number, number]) => texSpy?.share?.(size) ?? [1, 1] as const,
       origin: () => texSpy?.origin?.() ?? [0, 0] as const,
+      padded: () => false,
+      content: () => null,
       view: () => asGpu<GPUTextureView>({}),
       dispose: texSpy?.dispose ?? (() => {}),
     }),

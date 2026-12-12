@@ -33,7 +33,8 @@ import type { LandingWait } from './surfaceLanding'
 import { materialFailed } from './surfaceStatus'
 import type { GpuPassReceipt } from './webgpu'
 import { createSurfaceGpuState, createSurfaceHoldState, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
-import type { SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
+import type { SurfaceRefusalCode, SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
+import type { ContentBoxHistory, SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
 
 type DefaultedProps<T> = Required<Pick<SurfaceProps<T>,
   'exclusive' | 'resolution' | 'pointerEvents' | 'pointerRoute' | 'placement' | 'segments' | 'pixelSnap' | 'drawInScene' | 'renderOrder'>>
@@ -48,6 +49,8 @@ export type SurfaceRenderProps<T> = DefaultedProps<T> &
     readonly bleed: readonly [number, number]
     readonly shadowMod: ShadowModule | null
     readonly pageEl: HTMLDivElement | null
+    /** The element whose client rect places a `'match-dom'` Surface: its page slot, or an ElementSurface's element. */
+    readonly placeEl: HTMLElement | null
     readonly dockEl: HTMLDivElement | null
     readonly liveRoot: HTMLDivElement | null
     readonly materialProp: SurfaceProps<T>['material']
@@ -79,6 +82,8 @@ export interface SurfaceRuntime<T> {
   askRead: number
   presented: SurfaceViewDestination
   refusal: SurfaceStatusCode | null
+  /** The kept copy an ElementSurface draws through this runtime; null for a Surface's own content. */
+  copy: SurfaceCopyState | null
   /** Whether the last presentation request asked for the scene. */
   inScene: boolean
   mounted: boolean
@@ -110,6 +115,27 @@ export interface SurfaceRuntime<T> {
    * moves to the new canvas.
    */
   teardown(): void
+}
+
+/**
+ * An element's kept copy, drawn in place of a Surface's own content
+ * (decisions.md #124): why it cannot draw yet, the store the copy fills, and
+ * the footprint each paint holds inside it.
+ */
+export interface SurfaceCopyState {
+  refusal: SurfaceRefusalCode | 'preparing' | null
+  store: readonly [number, number] | null
+  readonly boxes: ContentBoxHistory<CopyFootprint>
+}
+
+/**
+ * The store texels a copy's plane draws: the element's box rounded out to
+ * whole device pixels, with the box inside it. The page paints an edge that
+ * ends partway through a pixel into that whole pixel, so a plane cut at the
+ * box drops it (decisions.md #124).
+ */
+export interface CopyFootprint extends SurfaceContentBox {
+  readonly element: SurfaceContentBox
 }
 
 let tokenSeq = 1
@@ -179,6 +205,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       captureRoot: () => captureRoot,
       pageEl: () => surface.props.pageEl,
       size: () => surface.props.size,
+      placeEl: () => surface.props.placeEl,
       radii: () => g.upload.chrome.radii,
       geometry: () => g.geo,
       worldMat: () => surface.worldMat,
@@ -230,7 +257,8 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     }
 
     const p0 = surface.props
-    const source = createDomTextureSource(captureRoot, p0.size[0], p0.size[1], {
+    const [storeW, storeH] = surface.copy?.store ?? p0.size
+    const source = createDomTextureSource(captureRoot, storeW, storeH, {
       scale: resolveSurfaceScale(p0.resolution, p0.size, readSurfaceDevicePixelRatio()),
       live: p0.effectiveLive,
     })
@@ -283,6 +311,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     askRead: 0,
     presented: 'page',
     refusal: null,
+    copy: null,
     inScene: false,
     mounted: true,
     pose: { x: 0, y: 0, z: 0 },
@@ -333,6 +362,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         explicitSize: props.explicitSize,
         contentSize: props.size,
         pageNode: props.pageEl,
+        placeNode: props.placeEl,
         liveNode: props.liveRoot,
         captureRoot,
         state: surface.hold,
@@ -373,9 +403,9 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     requestPresentation() {
       const { host, activeInScene, observesStatus, props } = surface.inputs
       const engine = hostInternals.get(host)?.engine
-      const refusal = activeInScene && engine
+      const refusal = (activeInScene && engine
         ? engine.exclusiveContentRefusal(props.liveRoot, surface.hold, surface.pageHeld, props)
-        : props.exclusive ? 'preparing' : null
+        : props.exclusive ? 'preparing' : null) ?? surface.copy?.refusal ?? null
       const captureRequested = activeInScene && refusal === null
       if (observesStatus) surface.refusal = refusal
       surface.inScene = captureRequested

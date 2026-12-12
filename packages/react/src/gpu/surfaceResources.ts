@@ -12,6 +12,7 @@ import type { GpuGeometry, GpuMaterialFactory, GpuSurfaceTexture } from './webgp
 import type { SurfaceMaterialPresentation, SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { VideoPreparation } from './surfaceVideoSnapshot'
 import type { PlaneShape, SurfaceSegmentAxis } from './surfacePlane'
+import type { PaintUploadState } from './surfaceDom'
 
 export type PlaneGeometryParameters = readonly [
   width: number, height: number, columns: SurfaceSegmentAxis, rows: SurfaceSegmentAxis, apronX: number, apronY: number,
@@ -50,7 +51,7 @@ export interface SurfaceGpuState<TUniforms> {
   /** The read time of the upload this lift's last scene draw sampled; null before its first draw (decisions.md #66). */
   shownReadAt: number | null
   /** `chromeDue`: a pad hold just landed, so the next frame reads the chrome again (decisions.md #97). */
-  readonly upload: { lastPaint: number; extraUploads: number; chrome: SurfaceChrome; chromeDue: boolean }
+  readonly upload: PaintUploadState & { chrome: SurfaceChrome; chromeDue: boolean }
 }
 
 export interface SurfaceHoldState {
@@ -81,6 +82,6 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     padDraw: null,
     manifestCache: null,
     shownReadAt: null,
-    upload: { lastPaint: -1, extraUploads: 0, chrome: EMPTY_CHROME, chromeDue: false },
+    upload: { lastPaint: -1, extraUploads: 0, contentBoxes: null, chrome: EMPTY_CHROME, chromeDue: false },
   }
 }

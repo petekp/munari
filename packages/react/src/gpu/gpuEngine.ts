@@ -147,7 +147,7 @@ export function drawSurfaceFrame(
   }
   if (internal) {
     const surfaces = [...internal.surfaces.values()]
-    const rects = surfaces.map(surface => surface.pageEl()?.getBoundingClientRect() ?? null)
+    const rects = surfaces.map(surface => surface.placeEl()?.getBoundingClientRect() ?? null)
     const holds = [...internal.pageHolds].map(hold => ({ hold, rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))
     tickSurfaces(frame, surfaces, rects)
     recordPageHolds(frame.items, holds.filter(({ hold }) => hold.holding()), frame.viewport)

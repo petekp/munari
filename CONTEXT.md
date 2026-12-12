@@ -83,6 +83,21 @@ scene code. It is also the way to show native HTML and a scene version together.
 The texture shows a copy of the element that the library keeps beside it,
 built without writing to the element.
 
+**ElementSurface**:
+The `/gpu` component that draws an element's kept copy in the element's place
+through a material. The element stays on the page, visible and interactive;
+the canvas draws over it. It is not exclusive: no renderer hold moves.
+
+**Element footprint**:
+The device pixels an element paints: its border box rounded out to whole
+device pixels. An ElementSurface's plane is the footprint, because the page
+paints an edge that ends partway through a pixel into that whole pixel.
+
+**Placement refusal**:
+An ElementSurface status code saying the canvas cannot draw the copy where the
+page draws the element: `placement-scroll`, `placement-transform` or
+`placement-effect`.
+
 **Capture content**:
 Separately authored React content or a detached element owned by a capture
 identity. A capture has frames and readiness, without a Surface renderer hold.

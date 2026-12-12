@@ -200,6 +200,8 @@ export function syncSurfaceDomHold(params: {
   readonly explicitSize: readonly [number, number] | undefined
   readonly contentSize: readonly [number, number]
   readonly pageNode: HTMLElement | null
+  /** The element whose box the scene placement follows (`RegisteredSurface.placeEl`). */
+  readonly placeNode: HTMLElement | null
   readonly liveNode: HTMLElement | null
   readonly captureRoot: HTMLElement
   readonly state: SurfaceHoldState
@@ -223,5 +225,5 @@ export function syncSurfaceDomHold(params: {
     autoSizedSlot.style.width = ''
     autoSizedSlot.style.height = ''
   }
-  syncScenePlacement(params.state, params.host, params.pageNode, !params.pageHeld && params.source !== null)
+  syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && params.source !== null)
 }

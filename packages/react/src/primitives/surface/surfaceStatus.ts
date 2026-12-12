@@ -48,6 +48,9 @@ export type SurfaceRefusalCode =
   | 'counter-outside'
   | 'content-too-large'
   | 'no-single-box'
+  | 'placement-scroll'
+  | 'placement-transform'
+  | 'placement-effect'
 
 /** Why a supported Surface asked into the scene still shows its page. */
 export type SurfaceWaitCode = 'canvas-missing' | 'offscreen' | 'preparing'

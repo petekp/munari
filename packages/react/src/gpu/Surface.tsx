@@ -23,7 +23,7 @@ import {
 } from './surfaceDom'
 import { useFinishModule, useSceneShadow } from './surfaceModuleLoaders'
 import { useSurfaceTextureHandle } from './surfaceTextureHandle'
-import { createSurfaceRuntime, type SurfaceRenderInputs, type SurfaceRenderProps } from './surfaceRuntime'
+import { createSurfaceRuntime, type SurfaceRenderInputs, type SurfaceRenderProps, type SurfaceRuntime } from './surfaceRuntime'
 import type { SurfaceSegmentAxis } from './surfacePlane'
 
 export type { SurfaceFrameContext, SurfacePose, SurfaceProps, SurfaceRefreshMode } from './surfaceDom'
@@ -42,12 +42,27 @@ function useSegmentsByValue(segments: SurfaceSegments): SurfaceSegments {
   return segments
 }
 
-export function Surface<TUniforms = Record<string, never>>({
+/**
+ * An element whose kept copy a Surface draws in place of its own content: an
+ * ElementSurface (decisions.md #124). Its element places the Surface.
+ */
+export interface SurfaceCopyBinding {
+  readonly element: HTMLElement
+  /** Starts following the element's copy into `liveRoot`, inside `captureRoot`; returns the stop. */
+  start<T>(surface: SurfaceRuntime<T>, liveRoot: HTMLDivElement, captureRoot: HTMLDivElement): () => void
+}
+
+export function Surface<TUniforms = Record<string, never>>(props: SurfaceProps<TUniforms>) {
+  return useSurfaceView(props)
+}
+
+/** A Surface's whole render: its own content, or with `copy`, an element's kept copy. */
+export function useSurfaceView<TUniforms = Record<string, never>>({
   canvasId = '', inScene = true, exclusive = true, target, size, resolution = 'auto', refresh = 'auto', liveFallback = 'freeze',
   refreshKey, pointerEvents = 'geometry', pointerRoute = 'auto', placement = 'match-dom', segments = [1, 1], pixelSnap = false,
   bleed, renderOrder: renderOrderProp, shadow: shadowProp, finish, material: materialProp, uniforms, materialFactory, onFrame, textureRef, drawInScene = true,
   onPresentationChange, onStatusChange, children,
-}: SurfaceProps<TUniforms>) {
+}: SurfaceProps<TUniforms>, copy?: SurfaceCopyBinding) {
   const host = useSurfaceGpuHost(canvasId)
   const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null)
   usePageSlotDeviceGrid(pageEl)
@@ -75,7 +90,7 @@ export function Surface<TUniforms = Record<string, never>>({
   const props: SurfaceRenderProps<TUniforms> = {
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
-    shadow, shadowMod, resolution, pageEl, dockEl, liveRoot, materialFactory, materialProp,
+    shadow, shadowMod, resolution, pageEl, placeEl: copy?.element ?? pageEl, dockEl, liveRoot, materialFactory, materialProp,
     effectiveLive, segments: heldSegments, member, drawInScene, renderOrder,
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
@@ -107,6 +122,11 @@ export function Surface<TUniforms = Record<string, never>>({
       surface.teardown()
     }
   }, [surface, host])
+
+  useIsoEffect(() => {
+    if (!copy || !liveRoot || !captureRoot) return
+    return copy.start(surface, liveRoot, captureRoot)
+  }, [copy, surface, liveRoot, captureRoot])
 
   useIsoEffect(() => {
     if (Object.is(prevRefreshKeyRef.current, refreshKey)) return
@@ -185,13 +205,13 @@ export function Surface<TUniforms = Record<string, never>>({
   }, [surface, host, effectiveLive])
 
   useIsoEffect(() => {
-    if (!captureRoot) return
+    if (!captureRoot || copy) return
     const [w, h] = effectiveSize
     captureRoot.style.width = `${w}px`
     captureRoot.style.height = `${h}px`
     surface.source?.setSize(w, h)
     surface.syncDomHold()
-  }, [surface, captureRoot, effectiveSize])
+  }, [surface, captureRoot, effectiveSize, copy])
 
   useIsoEffect(() => {
     surface.requestPresentation()

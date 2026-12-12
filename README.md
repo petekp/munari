@@ -309,6 +309,13 @@ Use `@petepetrash/munari/gpu` when your effects live on a WebGPU overlay
 without a Three.js scene graph. The [`/gpu` guide](https://github.com/petekp/munari/blob/main/docs/gpu-runtime.md)
 covers its Surface options, dynamic and video textures, and the CLI.
 
+### Draw a shader over an element that stays on the page
+
+`ElementSurface` draws a copy of an element you render, in its place, through
+a `/gpu` material, while the element stays interactive. The
+[`/gpu` guide](https://github.com/petekp/munari/blob/main/docs/gpu-runtime.md#elementsurface)
+shows its use.
+
 ## Guides
 
 - [Capture engines](https://github.com/petekp/munari/blob/v0.7.1/docs/capture-engines.md) compares HTML-in-canvas with snapDOM and covers enabling snapDOM, refresh and `live`.

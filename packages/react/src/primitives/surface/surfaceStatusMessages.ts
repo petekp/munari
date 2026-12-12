@@ -39,6 +39,9 @@ const messages = {
   'counter-outside': 'This content shows a CSS counter whose value comes from outside it. Capture the element that resets the counter.',
   'content-too-large': `Element capture copies at most ${ELEMENT_COPY_LIMIT} elements. Capture a smaller element.`,
   'no-single-box': 'An inline element can break across lines, and display: contents has no box. Capture an element around it.',
+  'placement-scroll': 'The element scrolls apart from the canvas. Put the element and the canvas in the same scroll container.',
+  'placement-transform': 'The element or an ancestor is rotated, skewed or flipped. Only axis-aligned elements with positive scale can be drawn in place.',
+  'placement-effect': 'An ancestor the canvas does not share sets opacity, a filter, a blend, a mask or a clip that cuts the element. Move the effect onto an element that holds the canvas too.',
 } satisfies Record<SurfaceStatusCode, string>
 
 export function formatSurfaceStatusReason(code: SurfaceStatusCode): string {
