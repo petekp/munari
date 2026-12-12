@@ -1,5 +1,5 @@
 // The gallery camera — one world unit is one CSS pixel, and a client point
-// maps into the scene from the canvas's own rect.
+// maps into the scene through R3F's measured canvas size.
 //
 // The fov is fitted to the canvas height so a mesh sized in CSS pixels draws
 // at its DOM size; the stage group is placed with `screenToPlane`, which
@@ -29,7 +29,8 @@ export function PixelPerfect() {
   return null
 }
 
-// The holder's centre in the canvas's scene, measured from the canvas's own rect.
+// The holder's centre in the canvas's scene, mapped through R3F's `size`, which
+// R3F measures again on resize and scroll but not when the canvas moves otherwise.
 export function StageGroup({ centerX, centerY, children }: { centerX: number; centerY: number; children: ReactNode }) {
   const size = useThree((s) => s.size)
   const viewport = { left: size.left, top: size.top, width: size.width, height: size.height, cameraZ: cameraDistance(size.height, FOV) }

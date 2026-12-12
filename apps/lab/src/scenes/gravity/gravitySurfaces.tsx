@@ -1,67 +1,15 @@
 // Gravity's Surface presentation keeps each word's React instance while the
 // paragraph reflows. Physics and hit testing use the existing gravity law.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import type { Group } from 'three'
-import { Surface, SurfaceCanvas, getCanvasViewport, useSurfaceDriver, useSurfaceNodes, type SurfacePresentation, useCanvasFrame } from '@petepetrash/munari'
+import { Surface, SurfaceCanvas, getCanvasViewport, useSurfaceDriver, useSurfaceNodes, type SurfacePresentation } from '@petepetrash/munari'
 import { createSurfaceWordMaterial } from './gravityNodes'
-import { boundsFromViewport, clampToBounds, hitTestBody, settleInstant, spawnBody, stepWorld, type GravityBody } from './gravityLaw'
-
-interface WordFlight {
-  body: GravityBody
-  width: number
-  height: number
-  presented: boolean
-  returning: boolean
-  /** The body is in client coordinates: the word was pulled before the
-   *  overlay canvas mounted, so its origin was not known yet. */
-  clientSpace: boolean
-}
-interface GravitySceneState {
-  flights: Map<number, WordFlight>
-  wake: () => void
-  held: number | null
-  reduced: boolean
-}
+import { boundsFromViewport, hitTestBody, settleInstant, spawnBody } from './gravityLaw'
+import { GravityWorld, type GravitySceneState, type WordFlight } from './gravityWorld'
 
 const CANVAS_ID = 'gravity'
 const CLIENT_ORIGIN = { left: 0, top: 0 }
-
-function GravityWorld({ state }: { state: GravitySceneState }) {
-  const invalidate = useThree(root => root.invalidate)
-  const camera = useThree(root => root.camera)
-  const canvas = useThree(root => root.gl.domElement)
-  const size = useThree(root => root.size)
-  useEffect(() => {
-    state.wake = invalidate
-    return () => { state.wake = () => {} }
-  }, [state, invalidate])
-  // A layout effect, so words pulled before the canvas mounted leave client
-  // coordinates before R3F's first frame can draw or step them.
-  useLayoutEffect(() => {
-    const rect = canvas.getBoundingClientRect()
-    for (const flight of state.flights.values()) {
-      if (!flight.clientSpace) continue
-      flight.body.x -= rect.left; flight.body.y -= rect.top
-      flight.clientSpace = false
-      if (state.reduced) settleInstant(flight.body, boundsFromViewport(rect.width, rect.height), [...state.flights.values()].filter(other => other !== flight).map(other => other.body))
-    }
-  }, [state, canvas])
-  useEffect(() => {
-    if ('isOrthographicCamera' in camera) {
-      Object.assign(camera, { left: 0, right: size.width, top: 0, bottom: size.height })
-      camera.updateProjectionMatrix()
-    }
-    clampToBounds([...state.flights.values()].map(flight => flight.body), boundsFromViewport(size.width, size.height))
-    invalidate()
-  }, [camera, size, state, invalidate])
-  useCanvasFrame((_, dt) => {
-    const bodies = [...state.flights.values()].filter(flight => flight.presented && !flight.returning).map(flight => flight.body)
-    if (!state.reduced) stepWorld(bodies, boundsFromViewport(size.width, size.height), dt)
-    if (bodies.some(body => !body.asleep)) invalidate()
-  }, -2)
-  return null
-}
 
 function WordMaterial() {
   const surface = useSurfaceNodes()

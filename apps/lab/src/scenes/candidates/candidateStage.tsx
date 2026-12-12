@@ -89,8 +89,9 @@ export function useExitDistance(from: ClientBox | null): number {
 }
 
 /**
- * Stands the mesh it is a child of on a client box, mapped through the rect
- * of the canvas the mesh draws in. The box stays in client coordinates on
+ * Stands the mesh it is a child of on a client box, mapped through R3F's
+ * `size` for the canvas the mesh draws in, which R3F measures again on
+ * resize and scroll but not when the canvas moves otherwise. The box stays in client coordinates on
  * the page side, so a box measured before the canvas exists still lands.
  */
 export function PlaceAtBox({ box }: { box: ClientBox }) {
