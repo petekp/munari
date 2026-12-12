@@ -106,6 +106,26 @@ const FROZEN = 'animation:none!important;transition:none!important;'
 
 let snapshotSequence = 0
 
+/** A subtree the copy leaves out: one no copy reads, or one the caller excludes. */
+function omitted(node: Element, exclude: string | undefined): boolean {
+  return node.matches(OMIT) || Boolean(exclude && node.matches(exclude))
+}
+
+/**
+ * The elements a copy of `element` would hold, counted up to `limit` + 1.
+ * Subtrees the copy leaves out are not counted: they take no time to build,
+ * and a document capture that excludes a large preview would otherwise be
+ * refused for elements it never copies (issue #240).
+ */
+function copiedElements(element: HTMLElement, exclude: string | undefined, limit: number): number {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT, {
+    acceptNode: node => node instanceof Element && omitted(node, exclude) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  })
+  let count = 1
+  while (count <= limit && walker.nextNode()) count++
+  return count
+}
+
 // ── one build ────────────────────────────────────────────────────────────
 
 interface Job {
@@ -121,7 +141,7 @@ function startCopy(element: HTMLElement, exclude: string | undefined): Job {
   const snapshotId = snapshotSequence++
   const documentRoot = element === document.body || element === document.documentElement
   const pseudoSelectors = authorPseudoSelectors()
-  const excluded = (node: Element) => node.matches(OMIT) || Boolean(exclude && node.matches(exclude))
+  const excluded = (node: Element) => omitted(node, exclude)
   const refuseOpaque = (node: Element) => {
     if (OPAQUE.has(node.localName)) throw new ElementCopyRefused('unsupported-content', `Element capture does not copy <${node.localName}> pixels. Exclude it or provide its frames separately.`)
     if (node.localName.includes('-') || node.hasAttribute('is') || node.shadowRoot) throw new ElementCopyRefused('unsupported-content', 'Element capture does not clone custom elements or shadow roots.')
@@ -305,9 +325,8 @@ async function attempt(element: HTMLElement, exclude: string | undefined, signal
 export async function buildElementCopy(element: HTMLElement, options: ElementCopyOptions = {}): Promise<ElementCopy> {
   const { exclude, signal } = options
   if (element.ownerDocument !== document) throw new ElementCopyRefused('unsupported-content', 'Element capture uses elements in the current document.')
-  const elements = element.getElementsByTagName('*').length + 1
-  if (elements > ELEMENT_COPY_LIMIT) {
-    throw new ElementCopyRefused('content-too-large', `Element capture copies at most ${ELEMENT_COPY_LIMIT} elements; this one holds ${elements}. Capture a smaller element.`)
+  if (copiedElements(element, exclude, ELEMENT_COPY_LIMIT) > ELEMENT_COPY_LIMIT) {
+    throw new ElementCopyRefused('content-too-large', `Element capture copies at most ${ELEMENT_COPY_LIMIT} elements, and this one holds more. Capture a smaller element, or exclude part of it.`)
   }
   for (;;) {
     signal?.throwIfAborted()

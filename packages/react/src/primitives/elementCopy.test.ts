@@ -86,6 +86,17 @@ it('refuses content past the element limit before copying any of it', async () =
   expect((await refusal(buildElementCopy(source))).code).toBe('content-too-large')
 })
 
+it('counts only the elements a copy holds toward the limit, leaving out excluded subtrees', async () => {
+  const source = placed(document.createElement('div'), { left: 0, top: 0, width: 320, height: 180 })
+  const preview = document.createElement('aside')
+  preview.className = 'preview'
+  preview.append(...Array.from({ length: ELEMENT_COPY_LIMIT }, () => document.createElement('span')))
+  source.append(document.createElement('p'), preview)
+  const copied = await buildElementCopy(source, { exclude: '.preview' })
+  expect(copied.root.querySelectorAll('span')).toHaveLength(0)
+  expect((await refusal(buildElementCopy(source))).code).toBe('content-too-large')
+})
+
 it('numbers a copied list item as the page does', async () => {
   const list = document.createElement('ol')
   list.start = 3
