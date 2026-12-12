@@ -29,7 +29,7 @@ import {
   createPreallocatedTube,
   updateCableTubeGeometry,
 } from './frontierPatchbayNodes'
-import { stepCordSprings, type CordSprings } from './frontierPatchbayLaw'
+import { stepCordPlugs, type CordSprings } from './frontierPatchbayLaw'
 import {
   FrontierCanvasTelemetry,
   FrontierPixelCamera,
@@ -75,22 +75,7 @@ function stepCordSpring(
     return false
   }
 
-  let active = false
-  const d0 = Math.hypot(tx0 - p.pos0.x, ty0 - p.pos0.y)
-  const d1 = Math.hypot(tx1 - p.pos1.x, ty1 - p.pos1.y)
-  if (d0 > 0.35 || d1 > 0.35) {
-    p.pos0.x = THREE.MathUtils.damp(p.pos0.x, tx0, 20, dt)
-    p.pos0.y = THREE.MathUtils.damp(p.pos0.y, ty0, 20, dt)
-    p.pos1.x = THREE.MathUtils.damp(p.pos1.x, tx1, 20, dt)
-    p.pos1.y = THREE.MathUtils.damp(p.pos1.y, ty1, 20, dt)
-    p.sagVel += Math.min(60, (d0 + d1) * 1.1)
-    active = true
-  } else {
-    p.pos0.set(tx0, ty0, 16)
-    p.pos1.set(tx1, ty1, 16)
-  }
-
-  stepCordSprings(p, dt)
+  const active = stepCordPlugs(p, tx0, ty0, tx1, ty1, dt)
 
   const movingSpring =
     Math.abs(p.sagOffset) > 0.18 ||
