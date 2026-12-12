@@ -1,7 +1,7 @@
 {
   "advancedKernel": {
     "loaded": {
-      "recordedBytes": 4310,
+      "recordedBytes": 4382,
       "headroomBytes": 153
     },
     "deferred": {
@@ -11,27 +11,27 @@
   },
   "dynamicDriver": {
     "loaded": {
-      "recordedBytes": 88985,
+      "recordedBytes": 89725,
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 99040,
+      "recordedBytes": 99133,
       "headroomBytes": 0
     }
   },
   "dynamicVideo": {
     "loaded": {
-      "recordedBytes": 88994,
+      "recordedBytes": 89731,
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 99112,
+      "recordedBytes": 99110,
       "headroomBytes": 0
     }
   },
   "elementCapture": {
     "loaded": {
-      "recordedBytes": 94510,
+      "recordedBytes": 94835,
       "headroomBytes": 419
     },
     "deferred": {
@@ -41,11 +41,11 @@
   },
   "elementSurface": {
     "loaded": {
-      "recordedBytes": 85156,
+      "recordedBytes": 86068,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 106391,
+      "recordedBytes": 106356,
       "headroomBytes": 0
     }
   },
@@ -61,17 +61,17 @@
   },
   "gpuSurface": {
     "loaded": {
-      "recordedBytes": 81028,
+      "recordedBytes": 81763,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 103977,
+      "recordedBytes": 103978,
       "headroomBytes": 0
     }
   },
   "lazyCanvas": {
     "loaded": {
-      "recordedBytes": 197704,
+      "recordedBytes": 197842,
       "headroomBytes": 112
     },
     "deferred": {
@@ -81,21 +81,21 @@
   },
   "snapdomDefault": {
     "loaded": {
-      "recordedBytes": 126634,
+      "recordedBytes": 126691,
       "headroomBytes": 176
     },
     "deferred": {
-      "recordedBytes": 9369,
+      "recordedBytes": 9368,
       "headroomBytes": 0
     }
   },
   "surface": {
     "loaded": {
-      "recordedBytes": 553700,
+      "recordedBytes": 553864,
       "headroomBytes": 85
     },
     "deferred": {
-      "recordedBytes": 31197,
+      "recordedBytes": 31185,
       "headroomBytes": 0
     }
   }
