@@ -56,6 +56,14 @@ const CHROME = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+// The first scrub lifts both documents into the scene. Until the lift ends the
+// page holds a copy of each document beside the live one, so the document list
+// reads I, I, II, II and the leaving slot is still on the page. The lift took
+// 83 to 110 ms in 8 loads (m2, 2026-12-11), and a fixed 500 ms wait read the
+// lift itself in 1 of 5 runs. The gate waits for the lift to end instead, and
+// a scene that never presents still fails at this limit.
+const LIFT_LIMIT_MS = 5000
+
 function skip(reason) {
   const msg = `refraction-arriving gate SKIPPED: ${reason}`
   console.warn(process.env.GITHUB_ACTIONS ? `::warning::${msg}` : msg)
@@ -247,10 +255,13 @@ try {
 
   // ── both documents are live, and the scene presents the sheet ────────
   check((await presentation()) === 'page', 'the leaving document is on the page at rest')
-  await scrub(0.5)
+  await scrub(0.5, 0)
+  const liftStart = Date.now()
+  while ((await presentation()) !== 'scene' && Date.now() - liftStart < LIFT_LIMIT_MS) await sleep(16)
+  const liftMs = Date.now() - liftStart
+  check((await presentation()) === 'scene', `the scene presents the sheet once the crossing is open (${liftMs} ms after the scrub, limit ${LIFT_LIMIT_MS} ms)`)
   const named = (await page.evaluate(documents)).sort()
   check(named.join() === 'I,II', `both documents are live while the crossing is open (${named.join(', ')})`)
-  check((await presentation()) === 'scene', 'the scene presents the sheet once the crossing is open')
 
   const midPixels = await grab()
   // The sheet is read back at the holder's live box, so a stylesheet that
