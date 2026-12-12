@@ -302,6 +302,9 @@ describe('chromeEquals', () => {
     b.cornersCarried = false
     expect(chromeEquals(a, b)).toBe(false)
     b.cornersCarried = true
+    b.boxAlpha = 0.5
+    expect(chromeEquals(a, b)).toBe(false)
+    b.boxAlpha = 1
     b.radii[2] = 12
     expect(chromeEquals(a, b)).toBe(false)
     b.radii[2] = 14

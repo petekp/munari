@@ -2,8 +2,8 @@
 // matchMotion copies numeric timeline times while ignoring non-mutable ScrollTimeline
 // percentage values that throw on assignment in Chromium.
 
-import { describe, expect, it } from 'vitest'
-import { matchMotion } from '@munari/core'
+import { afterEach, describe, expect, it } from 'vitest'
+import { holdMotion, matchMotion, releaseMotion, rewindMotion } from '@munari/core'
 
 interface ScrollProgressStub {
   readonly unit: string
@@ -65,5 +65,151 @@ describe('matchMotion scroll-driven timeline safety', () => {
     expect(() => matchMotion(from, to)).not.toThrow()
     expect(pulseTime).toBe(420)
     expect(pulsePaused).toBe(true)
+  })
+})
+
+interface FakeAnimationInit {
+  readonly name?: string
+  readonly playState: AnimationPlayState
+  readonly currentTime: number
+  readonly playbackRate?: number
+  readonly endTime?: number
+  readonly timeline?: { currentTime: number }
+}
+
+const pageTimeline = { currentTime: 1000 }
+
+function fakeAnimation(init: FakeAnimationInit) {
+  const calls: string[] = []
+  const animation = {
+    animationName: init.name ?? 'spin',
+    playState: init.playState,
+    currentTime: init.currentTime,
+    playbackRate: init.playbackRate ?? 1,
+    pending: false,
+    startTime: null,
+    timeline: init.timeline ?? pageTimeline,
+    effect: { getComputedTiming: () => ({ endTime: init.endTime ?? Infinity }) },
+    calls,
+    pause() {
+      calls.push('pause')
+      animation.playState = 'paused'
+    },
+    play() {
+      calls.push('play')
+      animation.playState = 'running'
+    },
+  }
+  return animation
+}
+
+type FakeAnimation = ReturnType<typeof fakeAnimation>
+
+function rootWith(...animations: FakeAnimation[]): HTMLElement {
+  const root = document.createElement('div')
+  document.body.append(root)
+  Object.defineProperty(root, 'getAnimations', { value: () => animations })
+  return root
+}
+
+afterEach(() => {
+  document.body.replaceChildren()
+})
+
+describe('holdMotion and releaseMotion', () => {
+  it('stops only the running animations and returns exactly those', () => {
+    const running = fakeAnimation({ playState: 'running', currentTime: 200 })
+    const consumerPaused = fakeAnimation({ playState: 'paused', currentTime: 80 })
+    const finished = fakeAnimation({ playState: 'finished', currentTime: 400 })
+    const held = holdMotion(rootWith(running, consumerPaused, finished))
+    expect(held).toEqual([running])
+    expect(running.playState).toBe('paused')
+    expect(consumerPaused.calls).toEqual([])
+    expect(finished.calls).toEqual([])
+  })
+
+  it('resumes what it held and leaves an animation the consumer paused still paused', () => {
+    const running = fakeAnimation({ playState: 'running', currentTime: 200 })
+    const consumerPaused = fakeAnimation({ playState: 'paused', currentTime: 80 })
+    releaseMotion(holdMotion(rootWith(running, consumerPaused)))
+    expect(running.playState).toBe('running')
+    expect(consumerPaused.playState).toBe('paused')
+    expect(consumerPaused.calls).toEqual([])
+  })
+
+  it('does not restart an animation that finished or was cancelled during the hold', () => {
+    const finishes = fakeAnimation({ playState: 'running', currentTime: 200 })
+    const cancelled = fakeAnimation({ playState: 'running', currentTime: 300 })
+    const held = holdMotion(rootWith(finishes, cancelled))
+    finishes.playState = 'finished'
+    cancelled.playState = 'idle'
+    releaseMotion(held)
+    expect(finishes.calls).toEqual(['pause'])
+    expect(cancelled.calls).toEqual(['pause'])
+  })
+
+  it('resumes a copy matched during the hold together with its original', () => {
+    const original = fakeAnimation({ name: 'pulse', playState: 'running', currentTime: 1917 })
+    const copy = fakeAnimation({ name: 'pulse', playState: 'running', currentTime: 8 })
+    const page = rootWith(original)
+    const held = holdMotion(page)
+    matchMotion(page, rootWith(copy))
+    expect(copy.playState).toBe('paused')
+    expect(copy.currentTime).toBe(1917)
+    releaseMotion(held)
+    expect(original.playState).toBe('running')
+    expect(copy.playState).toBe('running')
+  })
+})
+
+describe('rewindMotion', () => {
+  const rewound = (init: FakeAnimationInit, at: number) => {
+    const animation = fakeAnimation(init)
+    Object.defineProperty(document, 'timeline', { value: pageTimeline, configurable: true })
+    try {
+      rewindMotion(rootWith(animation), at)
+    } finally {
+      Reflect.deleteProperty(document, 'timeline')
+    }
+    return animation
+  }
+
+  it('puts a running animation at the pose it had at the given timeline time, still running', () => {
+    const animation = rewound({ playState: 'running', currentTime: 500 }, 900)
+    expect(animation.currentTime).toBe(400)
+    expect(animation.playState).toBe('running')
+  })
+
+  it('scales the rewind by the playback rate', () => {
+    expect(rewound({ playState: 'running', currentTime: 500, playbackRate: 2 }, 900).currentTime).toBe(300)
+    expect(rewound({ playState: 'running', currentTime: 500, playbackRate: -1, endTime: 1000 }, 900).currentTime).toBe(600)
+  })
+
+  it('leaves paused animations and a time not yet reached alone', () => {
+    const paused = rewound({ playState: 'paused', currentTime: 500 }, 900)
+    expect(paused.currentTime).toBe(500)
+    expect(paused.calls).toEqual([])
+    const future = rewound({ playState: 'running', currentTime: 500 }, 1200)
+    expect(future.currentTime).toBe(500)
+    expect(future.calls).toEqual([])
+  })
+
+  it('leaves an animation on another timeline alone', () => {
+    const animation = rewound({ playState: 'running', currentTime: 500, timeline: { currentTime: 1000 } }, 900)
+    expect(animation.currentTime).toBe(500)
+    expect(animation.calls).toEqual([])
+  })
+
+  it('does not pause a reversed animation whose effect never ends', () => {
+    const animation = rewound({ playState: 'running', currentTime: 500, playbackRate: -1 }, 900)
+    expect(animation.currentTime).toBe(600)
+    expect(animation.calls).toEqual([])
+  })
+
+  it('runs an animation on from a pose before its start without pausing it', () => {
+    const animation = rewound({ playState: 'running', currentTime: 50 }, 900)
+    expect(animation.currentTime).toBe(-50)
+    expect(animation.calls).toEqual([])
+    expect(animation.playState).toBe('running')
   })
 })

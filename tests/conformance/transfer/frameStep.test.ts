@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FRAME_STEP_CEILING_MS, IDLE_RESUME_STEP_MS, frameStepMs } from '@munari/core'
+import { frameStepMs } from '@munari/core'
 
 /** Wall ms from an animation's first frame to the frame its canvas clock reaches `durationMs`. */
 function wallToFinish(durationMs: number, frameMs: number, idleGapMs: number): number {
@@ -19,11 +19,11 @@ describe('frame step', () => {
   })
 
   it('caps a frame the loop asked for at the ceiling', () => {
-    expect(frameStepMs(5000, false)).toBe(FRAME_STEP_CEILING_MS)
+    expect(frameStepMs(5000, false)).toBe(100)
   })
 
   it('steps the first frame after an idle gap by at most one 30 Hz frame', () => {
-    expect(frameStepMs(60_000, true)).toBe(IDLE_RESUME_STEP_MS)
+    expect(frameStepMs(60_000, true)).toBeCloseTo(33.3, 1)
     expect(frameStepMs(10, true)).toBe(10)
   })
 
