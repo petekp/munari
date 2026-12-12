@@ -1,9 +1,9 @@
 // Startup profile source patches — the observation points the shared-light-layout
 // fixture inserts to record Safari's material startup on the navigation clock.
 // The diagnostic build must fail when a stage changes, so each marker is exact
-// and sourcePatches.test.ts checks it against the built package it patches.
-// dist-relative files below live under packages/react/dist; run `npm run build`
-// before the test. startupProfile.mjs maps a staged MUNARI_DIST onto that path.
+// and sourcePatches.test.ts checks it against a fresh build of the package it
+// patches. The files below live under packages/react/dist, and
+// startupProfile.mjs maps a staged MUNARI_DIST onto that path.
 // Context: { preloadTrial }.
 const DIST = 'packages/react/dist/'
 const FIXTURE = 'instruments/shared-light-layout/'

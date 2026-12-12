@@ -1,12 +1,16 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { build } from 'tsdown'
 import { transformWithOxc } from 'vite'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { applySourcePatches, patchProblems, type SourcePatch } from './sourcePatches.mjs'
 
 const REPO = join(import.meta.dirname, '..')
 const INSTRUMENTS = import.meta.dirname
+const PACKAGE_DIST = 'packages/react/dist/'
+const PACKAGE_BUILD_TIMEOUT_MS = 180_000
 const importedModules = { completeDrawModule: '/@fs/completeDraw.ts', surfaceHandleModule: '/@fs/surfaceHandle.ts' }
 
 const probeFolders = readdirSync(INSTRUMENTS, { withFileTypes: true })
@@ -26,8 +30,20 @@ async function declaredPatches() {
   return declared
 }
 
+let freshBuild: string | null = null
+
+async function buildPackageInto(outDir: string) {
+  await build({ config: join(REPO, 'packages/react/tsdown.config.ts'), cwd: join(REPO, 'packages/react'), outDir, dts: false, logLevel: 'error' })
+}
+
+function patchPath(patch: SourcePatch): string {
+  if (!patch.file.startsWith(PACKAGE_DIST)) return join(REPO, patch.file)
+  if (freshBuild === null) throw new Error(`${patch.probe}: ${patch.file} needs the package build, which did not run`)
+  return join(freshBuild, patch.file.slice(PACKAGE_DIST.length))
+}
+
 async function currentText(patch: SourcePatch) {
-  const path = join(REPO, patch.file)
+  const path = patchPath(patch)
   if (!existsSync(path)) return null
   const source = readFileSync(path, 'utf8')
   if (!patch.served) return source
@@ -35,6 +51,19 @@ async function currentText(patch: SourcePatch) {
 }
 
 describe('probe source patches', () => {
+  beforeAll(async () => {
+    const declared = await declaredPatches()
+    const patchesBuild = declared.some(({ patches }) => patches.some(patch => patch.file.startsWith(PACKAGE_DIST)))
+    if (!patchesBuild) return
+    const outDir = mkdtempSync(join(tmpdir(), 'munari-source-patches-'))
+    freshBuild = outDir
+    await buildPackageInto(outDir)
+  }, PACKAGE_BUILD_TIMEOUT_MS)
+
+  afterAll(() => {
+    if (freshBuild) rmSync(freshBuild, { recursive: true, force: true })
+  })
+
   it('finds the probes that declare source patches', async () => {
     const declared = await declaredPatches()
     expect(declared.length).toBeGreaterThan(0)
@@ -76,7 +105,7 @@ describe('probe source patches', () => {
           const { text: patched, problems } = patchProblems(run.patch, text, context, { ignoreWhen: run.ignoreWhen })
           if (run.markersHold) failures.push(...problems.map(problem => `${run.label}: ${problem}`))
           try {
-            await transformWithOxc(patched, join(REPO, patch.file))
+            await transformWithOxc(patched, patchPath(patch))
           } catch (error) {
             failures.push(`${patch.probe} ${patch.file}, ${run.label}: ${error instanceof Error ? error.message.split('\n').slice(0, 2).join(' ') : String(error)}`)
           }
