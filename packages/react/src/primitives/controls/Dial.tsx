@@ -13,6 +13,7 @@ import * as THREE from 'three'
 import type { ThreeElements } from '@react-three/fiber'
 import { composeFields, damping, detentField, hopImpulse } from '@munari/core'
 import { use1DOF, wrapAngle } from './use1DOF'
+import { useLatest } from '../useLatest'
 import { FocusGroupContext, type LeafHandle } from '../focusContext'
 
 export interface DialProps extends Omit<ThreeElements['group'], 'children'> {
@@ -83,10 +84,8 @@ export function Dial({
   })
 
   // Latest physics handles for the leaf key handler, which registers once.
-  const keyRefs = useRef({ kick, impulse, stepAngle, detents })
-  keyRefs.current = { kick, impulse, stepAngle, detents }
-  const valueTextRef = useRef(valueText)
-  valueTextRef.current = valueText
+  const keyRefs = useLatest({ kick, impulse, stepAngle, detents })
+  const valueTextRef = useLatest(valueText)
 
   const group = use(FocusGroupContext)
   useEffect(() => {

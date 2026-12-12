@@ -14,9 +14,11 @@ const server = await createServer({
   plugins: [{
     name: 'surface-status-fixture',
     configureServer(vite) {
-      vite.middlewares.use('/surface-status', (_req, res) => {
+      vite.middlewares.use('/surface-status', (req, res) => {
+        const kind = new URL(req.url ?? '/', 'http://fixture').searchParams.get('kind') ?? ''
+        const fixture = kind.startsWith('root-') ? 'surfaceStatusRootFixture.tsx' : 'surfaceStatusFixture.tsx'
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
-        res.end('<!doctype html><div id="root"></div><script type="module" src="/instruments/gpu-flight-handoff/surfaceStatusFixture.tsx"></script>')
+        res.end(`<!doctype html><div id="root"></div><script type="module" src="/instruments/gpu-flight-handoff/${fixture}"></script>`)
       })
     },
   }],
@@ -247,13 +249,35 @@ async function checkSuspendedStatus(page, held) {
   assert.ok(await page.$('[data-status-draft="false"]'), 'the committed Surface still owns the page')
 }
 
+// The root binding's callbacks under the same discarded render: the canvas
+// mounts after the draft suspends, so the lift reports its presentation with
+// no render of the Surface in between.
+async function checkRootSuspendedPresentation(page) {
+  await page.focus('#target')
+  await page.keyboard.type('Committed input')
+  await page.evaluate(() => window.surfaceStatusProof.request(true))
+  await page.waitForFunction(() => window.observedSuspendedStatus.draftRendered)
+  assert.ok(await page.$('[data-status-draft="false"]'), 'the draft did not commit')
+  await page.evaluate(() => window.surfaceStatusProof.mountCanvas())
+  const heard = await page.waitForFunction(() => {
+    const { committed, draft } = window.observedSuspendedStatus
+    return committed.includes('scene') || draft.includes('scene')
+  }, { timeout: 10_000 }).then(() => true, () => false)
+  const observed = await page.evaluate(() => window.observedSuspendedStatus)
+  assert.ok(heard, `the root Surface never reported the scene: ${JSON.stringify(observed)}`)
+  assert.deepEqual(observed.draft, [], 'the suspended callback must not receive the presentation')
+  assert.deepEqual(observed.committed, ['page', 'scene'])
+  assert.ok(await page.$('[data-status-draft="false"]'), 'the committed Surface still owns the page')
+  assert.equal(await page.$eval('#target', input => input.value), 'Committed input')
+}
+
 const fallbacks = new Map([
   ['status-video-cors', 'video-cross-origin'],
   ['status-video-controls', 'video-controls'],
   ['status-snapdom', 'live-fallback'],
   ['status-adapter', 'adapter-unavailable'],
 ])
-const known = ['surface-status', 'surface-status-throw', 'surface-status-material', 'status-startup', 'status-suspended', 'status-suspended-material', ...fallbacks.keys()]
+const known = ['surface-status', 'surface-status-throw', 'surface-status-material', 'status-startup', 'status-suspended', 'status-suspended-material', 'root-status-suspended', ...fallbacks.keys()]
 const scenarios = process.argv.length > 2 ? process.argv.slice(2) : known
 
 try {
@@ -277,7 +301,7 @@ try {
       await page.goto(`http://127.0.0.1:${port}/surface-status?kind=${scenario}`, { waitUntil: 'domcontentloaded' })
       await page.waitForSelector('#target')
       assert.equal(await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype), true)
-      if (!held && scenario !== 'surface-status-throw' && scenario !== 'status-adapter') {
+      if (!held && scenario !== 'surface-status-throw' && scenario !== 'status-adapter' && scenario !== 'root-status-suspended') {
         await page.waitForFunction(() => window.surfaceStatusProof.ready)
       }
 
@@ -299,6 +323,8 @@ try {
           // A refusal is reported at rest too (gpu/surfaceStatus.ts).
           assert.deepEqual(facts(await page.evaluate(() => window.observedFallback.at(-1))), status(false, 'page', { reason: 'live-fallback' }))
         }
+      } else if (scenario === 'root-status-suspended') {
+        await checkRootSuspendedPresentation(page)
       } else if (scenario === 'status-suspended' || scenario === 'status-suspended-material') {
         await checkSuspendedStatus(page, held)
       } else if (held) {

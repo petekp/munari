@@ -460,6 +460,7 @@ export function SurfacePresenter({
   // Surface's last pixels in the buffer, to be exposed later as a duplicate.
   useEffect(() => () => invalidate(), [invalidate])
 
+  const elementRef = useLatest<HTMLElement | null>(runtime?.element ?? null)
   const { radii: radiiRef, uniforms: radiusUniforms, cut } = useSurfaceMeshRadius(radius, width, height, chrome, alpha, materialRef)
 
   // Installed unconditionally and reading refs, never swapped for
@@ -478,11 +479,8 @@ export function SurfacePresenter({
         size: () => [widthRef.current, heightRef.current],
       }),
     // Stable identities — this memo never re-runs.
-    [storeRef, pointerEventsRef, widthRef, heightRef, authoredRaycastRef, routeCtl, radiiRef],
+    [storeRef, pointerEventsRef, widthRef, heightRef, authoredRaycastRef, routeCtl, radiiRef, elementRef],
   )
-
-  const elementRef = useRef<HTMLElement | null>(null)
-  elementRef.current = runtime?.element ?? null
 
   // A presenter that takes input keeps its source's parked root hittable
   // (`surfacePointerOwnership.ts` covers `'content'`).
@@ -1059,7 +1057,7 @@ export function SurfacePresenter({
       if (pendingEnd) window.clearTimeout(pendingEnd)
       cancelActive()
     }
-  }, [endPress, controls])
+  }, [endPress, controls, elementRef])
 
   // The edge bursts (decisions.md #33). crossingPointer routes the NEXT
   // event; it says nothing about state either side holds ACROSS the flip,
