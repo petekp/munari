@@ -242,7 +242,7 @@ export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>
   const { host, surface } = params
   if (!host.renderer) return
   if (!surface.gpu.tex) prepareSurfaceSlots(params, host.renderer)
-  const next = crossingRequest(surface.crossing, surface.inScene)
+  const next = crossingRequest(surface.crossing, surface.headedToScene())
   if (next !== surface.crossing) surface.enterCrossing(next)
   host.invalidate()
 }

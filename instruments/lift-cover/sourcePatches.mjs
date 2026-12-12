@@ -117,11 +117,9 @@ export const sourcePatches = [
         when: ({ fault }) => fault === 'offscreen-glass-unseen',
       },
       {
-        marker: '  const cannotLand = draw.material === slot?.material && materialFailed(slot, surface.props.finishUnavailable)\n',
-        replacementFor: ({ fault }) => fault === 'failed-glass-holds'
-          ? '  const cannotLand = false\n'
-          : `  const cannotLand = surface.crossing.phase === 'lifting' && surface.crossing.liftStartMs !== null && performance.now() - surface.crossing.liftStartMs >= ${LANDING_WAIT_MS}\n`,
-        when: ({ fault }) => fault === 'failed-glass-holds' || fault === 'lift-age-release',
+        marker: '  const { frame, surface } = tick\n  if (!surface.pageHeld) {\n',
+        replacement: `  const { frame, surface } = tick\n  if (!surface.pageHeld || (surface.crossing.phase === 'lifting' && surface.crossing.liftStartMs !== null && performance.now() - surface.crossing.liftStartMs >= ${LANDING_WAIT_MS})) {\n`,
+        when: ({ fault }) => fault === 'lift-age-release',
       },
     ],
   },

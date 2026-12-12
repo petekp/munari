@@ -25,7 +25,7 @@ import {
 import { applyStorePixelSnap, snapStorePose, storeContent } from './surfacePixelSnap'
 import { landingCover, landingPageBox, landingShown } from './surfaceLanding'
 import type { RevealSection } from './surfaceRevealContext'
-import { crossingStatusChanged, materialFailed } from './surfaceStatus'
+import { crossingStatusChanged } from './surfaceStatus'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
 import { footprintRect } from '../primitives/elementFootprint'
 import type { SurfaceRuntime } from './surfaceRuntime'
@@ -249,7 +249,8 @@ function appendSurfaceDraw<T>(
 }
 
 // A Surface whose page copy still shows lands by the landing law (decisions.md #111); a reveal section's member takes
-// part while its section may open on the submission (surfaceLanding.ts). One that would draw a material that failed never lands, so no Surface waits for it.
+// part while its section may open on the submission (surfaceLanding.ts). A Surface whose material failed never lifts
+// (SurfaceRuntime.headedToScene), so no Surface waits for it.
 function recordLanding<T>(
   tick: SurfaceTick<T>,
   draw: {
@@ -257,9 +258,7 @@ function recordLanding<T>(
   },
 ): void {
   const { frame, surface } = tick
-  const slot = surface.gpu.materialSlot
-  const cannotLand = draw.material === slot?.material && materialFailed(slot, surface.props.finishUnavailable)
-  if (!surface.pageHeld || cannotLand) {
+  if (!surface.pageHeld) {
     surface.landingWait.clear()
     return
   }
