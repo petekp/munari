@@ -11,35 +11,10 @@
 
 import { LANDING_WAIT_MS, landingGroupUnready, landingWithheld, projectedCover, type ClipCorner, type LandingCandidate, type LandingRect } from '@munari/core'
 import type { GpuDrawItem } from './gpuDrawTypes'
+import type { LandingWait } from './landingWait'
 import type { ViewportState } from './host'
 import type { RevealAdmission, RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
-
-export interface LandingWait {
-  /** When the landing law first withheld the Surface while every member of its group could land, or null until then. It returns to null while a member of its group cannot land, and when the Surface lands, lifts again, or leaves the canvas with its page copy. */
-  since: number | null
-  /** The law withheld it on its last submission. A submission on which it could not draw for another reason leaves this as it was. */
-  held: boolean
-  /** Called when the law changes `held`. A held Surface claims frames, because only a frame can see its wait reach the bound. */
-  readonly changed: () => void
-  /** Ends the wait of a Surface that pushes no landing this submission: one that lands, lifts again, leaves the canvas, or draws nowhere in the scene. */
-  readonly clear: () => void
-}
-
-export function createLandingWait(changed: () => void): LandingWait {
-  const wait: LandingWait = {
-    since: null,
-    held: false,
-    changed,
-    clear() {
-      wait.since = null
-      if (!wait.held) return
-      wait.held = false
-      changed()
-    },
-  }
-  return wait
-}
 
 export type LandingDraw = DrawnLanding | PageHoldLanding
 

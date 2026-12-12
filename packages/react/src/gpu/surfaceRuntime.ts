@@ -29,7 +29,7 @@ import {
 } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { RevealMember } from './surfaceRevealContext'
-import { createLandingWait, type LandingWait } from './surfaceLanding'
+import { createLandingWait, type LandingWait } from './landingWait'
 import { materialFailed } from './surfaceStatus'
 import type { GpuPassReceipt } from './webgpu'
 import { createSurfaceGpuState, createSurfaceHoldState, releaseHeldPage, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
