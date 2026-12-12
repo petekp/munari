@@ -52,7 +52,7 @@ export const sourcePatches = [
   },
   {
     probe: 'lift-cover',
-    file: 'packages/react/src/primitives/surface/SurfaceCanvas.tsx',
+    file: 'packages/react/src/primitives/surface/surfaceHostBridge.tsx',
     edits: [{
       marker: '          drawReport.drew(compiler.holding())\n',
       replacement: '          drawReport.drew(compiler.holding())\n          ;(globalThis as any).__liftCoverRootFrame?.(gl.domElement)\n',

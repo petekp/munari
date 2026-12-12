@@ -5,6 +5,7 @@
 import { useEffect } from 'react'
 import type { CanvasProps } from '@react-three/fiber'
 import { watchSurfacePlacement } from './surfacePlacement'
+import { layoutScale } from '../../lib/layoutScale'
 import type { RectLike } from '@munari/core'
 import type { SurfaceSize } from './surfaceSourceRuntime'
 
@@ -68,11 +69,8 @@ export function counterSurfaceCanvasScale(canvas:HTMLCanvasElement) {
  const update=()=>{
   const parent=canvas.parentElement
   if(!parent||!parent.clientWidth||!parent.clientHeight||(transform&&transform!=='none'))return
-  const rect=parent.getBoundingClientRect(),style=getComputedStyle(parent)
-  const width=parseFloat(style.width)||parent.clientWidth,height=parseFloat(style.height)||parent.clientHeight
-  const x=rect.width/width,y=rect.height/height
-  if(x<=0||y<=0)return
-  const next=Math.abs(x-1)<1e-6&&Math.abs(y-1)<1e-6?transform:`scale(${1/x}, ${1/y})`
+  const [x,y]=layoutScale(parent,parent.getBoundingClientRect())
+  const next=x===1&&y===1?transform:`scale(${1/x}, ${1/y})`
   if(canvas.style.transform===next)return
   canvas.style.transform=next;canvas.style.transformOrigin='0 0';written=true
  }
@@ -108,16 +106,17 @@ export function snapSurfaceCanvasBox(box: HTMLElement, canvasPixelRatio: number)
 /**
  * Runs the canvas's display-scale and box-snapping effects while it is mounted:
  * `onDisplayScale` hears the display scale whenever the canvas's placement changes,
- * and the canvas's box is sized to whole canvas pixels at `canvasPixelRatio`.
+ * `onPlacement` hears each placement change, and the canvas's
+ * box is sized to whole canvas pixels at `canvasPixelRatio`.
  */
-export function useSurfaceCanvasDensity(canvas: HTMLCanvasElement, canvasPixelRatio: number, displaySized: boolean, onDisplayScale: (scale: number) => void): void {
+export function useSurfaceCanvasDensity(canvas: HTMLCanvasElement, canvasPixelRatio: number, displaySized: boolean, onDisplayScale: (scale: number) => void, onPlacement: () => void): void {
   useEffect(() => {
     const counter=counterSurfaceCanvasScale(canvas)
     const update = () => { if(displaySized)counter.update(); onDisplayScale(displaySized?1:surfaceCanvasDisplayScale(canvas)) }
     update()
-    const stop=watchSurfacePlacement([() => canvas.parentElement], update)
+    const stop=watchSurfacePlacement([() => canvas.parentElement], () => { update(); onPlacement() })
     return()=>{stop();counter.dispose()}
-  }, [canvas, onDisplayScale, displaySized])
+  }, [canvas, onDisplayScale, displaySized, onPlacement])
   useEffect(() => {
     const box = canvas.parentElement
     return box ? snapSurfaceCanvasBox(box, canvasPixelRatio) : undefined
