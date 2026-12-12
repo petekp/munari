@@ -37,7 +37,7 @@ import {
   type GpuRenderer,
   type ShadowLight,
 } from './webgpu'
-import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 import { createUniformWriter } from './gpuUniformWriter'
 import { buildPlanarShadowMatrix, computeCropBounds, writeOrthoZeroToOne } from './surfaceSilhouetteProjection'
 
@@ -125,9 +125,9 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
 
   const blurLayout = device.createBindGroupLayout({
     entries: [
-      { binding: 0, visibility: 2, buffer: { type: 'uniform' } },
-      { binding: 1, visibility: 2, sampler: { type: 'filtering' } },
-      { binding: 2, visibility: 2, texture: { sampleType: 'float', viewDimension: '2d' } },
+      { binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: GPU_SHADER_STAGE_FRAGMENT, sampler: { type: 'filtering' } },
+      { binding: 2, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
     ],
   })
   const blurHGroup = device.createBindGroup({

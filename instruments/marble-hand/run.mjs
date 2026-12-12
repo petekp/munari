@@ -40,7 +40,7 @@ import { findChrome } from '../findChrome.mjs'
 import { installShaderProbes } from './shaderProbes.mjs'
 import { installFrameReader } from './frameReader.mjs'
 import { tapFrame } from './tapFrame.mjs'
-import { readHand } from './handPose.mjs'
+import { checkHand, readHand, shiftCanvas } from './handPose.mjs'
 import { afterRootFrame, installCanvasDrawClock } from '../canvasDraw.mjs'
 
 // Node 24 strips type declarations. Heights come from authored settings, never
@@ -444,21 +444,6 @@ async function verifyMobileLayout(page) {
   await nextPaint(page)
   await selectTheme(page, 'waves')
   return layouts
-}
-
-function checkHand(sample, point, label) {
-  requireThat(sample, `${label}: no loaded marble-hand-sculpture`)
-  const error = Math.hypot(sample.tip.x - point.x, sample.tip.y - point.y)
-  requireThat(error <= 1, `${label}: projected tip missed the pointer by ${error.toFixed(3)}px`)
-  requireThat(sample.wrist.x > 0 && sample.wrist.y > 0,
-    `${label}: wrist did not trail down/right: ${JSON.stringify(sample.wrist)}`)
-  requireThat(sample.minWorldZ > 0, `${label}: stone crossed the page at z=${sample.minWorldZ}`)
-  requireThat(sample.cursor === 'none', `${label}: native page cursor became ${sample.cursor}`)
-  requireThat(sample.pointerAttribute, `${label}: loaded native sheet did not own cursor suppression`)
-  requireThat(sample.canvasPointerEvents === 'none',
-    `${label}: decorative canvas intercepted the page with pointer-events:${sample.canvasPointerEvents}`)
-  requireThat(sample.shaderFailures === 0, `${label}: ${sample.shaderFailures} shaders failed to build, compile or link`)
-  return error
 }
 
 // The panel is page chrome above a decorative canvas. A control that
@@ -2225,6 +2210,11 @@ async function run() {
     worstTipError = Math.max(worstTipError, checkHand(sample, { x, y }, `move ${x},${y}`))
     lowestStone = Math.min(lowestStone, sample.minWorldZ)
   }
+  const restoreCanvas = await shiftCanvas(page, 23, 37)
+  await page.mouse.move(640, 480)
+  await afterRootFrame(page)
+  worstTipError = Math.max(worstTipError, checkHand(await readHand(page), { x: 640, y: 480 }, 'move 640,480 on a canvas moved 23,37 px'))
+  await restoreCanvas()
 
   const waves = await readTheme(page, 'waves')
   const wavesClicks = await readThemeClickCount(page)

@@ -15,8 +15,15 @@
 // page. Two `<SurfaceCanvas id="x">` shared one host, and no unmounted
 // named host was ever freed (review G5, 2026-12-11).
 //
-// Ownership: this module owns names, mounts, the duplicate-id report and
-// resolution. Each binding's host says when it is idle, and calls `retain`
+// A Surface that waits on a name no mounted canvas has never lifts, and
+// nothing said so: Gravity's Surfaces waited on a canvas that was not there
+// (#236, 2026-12-12). In development the table warns once per name when a
+// registration waits on an unmounted name while another canvas is mounted. A
+// Surface that registers before its own canvas mounts, with no other canvas
+// mounted, is the normal order and stays quiet.
+//
+// Ownership: this module owns names, mounts, the duplicate-id and unmatched-id
+// reports and resolution. Each binding's host says when it is idle, and calls `retain`
 // when something registers with it and `retireWhenIdle` when something
 // leaves.
 
@@ -86,9 +93,27 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
   const mounts = new Map<H, number>()
   // Reported once per id while the duplicate stands, not once per canvas.
   const faulted = new Set<string>()
+  // Reported once per id until a canvas mounts under it. Absent in production,
+  // where the report is compiled out.
+  const unmatched = process.env.NODE_ENV === 'production' ? undefined : new Set<string>()
   const retiring = new Set<H>()
 
   const mountedFor = (key: string) => Array.from(mounts.keys()).filter((host) => keyOf(host.id) === key)
+
+  // Deferred a microtask, like the duplicate report, so canvases and
+  // Surfaces committed together are all counted.
+  const reportUnmatched = () => {
+    if (process.env.NODE_ENV === 'production' || !unmatched) return
+    queueMicrotask(() => {
+      const live = registry.mounted()
+      if (live.length === 0) return
+      for (const [key, host] of hosts) {
+        if (unmatched.has(key) || mounts.has(host) || mountedFor(key).length > 0 || options.idle(host)) continue
+        unmatched.add(key)
+        console.warn(unmatchedCanvasMessage(host.id, live.map((mounted) => mounted.id)))
+      }
+    })
+  }
 
   const registry: CanvasHostRegistry<H> = {
     pending(id) {
@@ -107,6 +132,10 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
       if (!hosts.has(key)) hosts.set(key, host)
       mounts.set(host, (mounts.get(host) ?? 0) + 1)
       options.mountChanged?.(host, true)
+      if (process.env.NODE_ENV !== 'production') {
+        unmatched?.delete(key)
+        reportUnmatched()
+      }
       if (mountedFor(key).length > 1 && !faulted.has(key)) {
         queueMicrotask(() => {
           if (mountedFor(key).length < 2 || faulted.has(key)) return
@@ -153,6 +182,7 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
     retain(host) {
       const key = keyOf(host.id)
       if (key !== '' && !hosts.has(key)) hosts.set(key, host)
+      if (process.env.NODE_ENV !== 'production' && mounts.size > 0 && !mounts.has(host) && !unmatched?.has(key)) reportUnmatched()
     },
     retireWhenIdle(host) {
       if (keyOf(host.id) === '' || retiring.has(host)) return
@@ -168,6 +198,7 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
       hosts.clear()
       mounts.clear()
       faulted.clear()
+      unmatched?.clear()
       retiring.clear()
     },
   }
@@ -180,6 +211,14 @@ export function duplicateCanvasMessage(id: string | undefined): string {
     'mounted under the same id. Each Canvas keeps its own renderer, but page-side ' +
     'Surfaces cannot choose between them. Give each Canvas its own id and name it ' +
     'from `<Surface canvasId="…">`.'
+  )
+}
+
+export function unmatchedCanvasMessage(id: string | undefined, mountedIds: readonly (string | undefined)[]): string {
+  const named = (canvasId: string | undefined) => (canvasId ? `<SurfaceCanvas id="${canvasId}">` : 'a <SurfaceCanvas> with no id')
+  return (
+    `[munari] a Surface is waiting for ${named(id)}, and none is mounted, so it stays on the page. ` +
+    `Mounted: ${mountedIds.map(named).join(', ')}. Check the Surface's \`canvasId\` against the canvas's \`id\`.`
   )
 }
 

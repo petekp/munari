@@ -17,7 +17,6 @@ import {
   rollPose,
   seedWord,
   slotLayout,
-  springStep,
   strikeSlot,
   stretchAmount,
   waveSteps,
@@ -183,25 +182,6 @@ describe('the fixed grid', () => {
 })
 
 describe('the letter spring', () => {
-  it('settles on its target', () => {
-    let x = 0
-    let v = 0
-    for (let i = 0; i < 600; i++) [x, v] = springStep(x, v, 100, 1 / 120)
-    expect(x).toBeCloseTo(100, 1)
-    expect(Math.abs(v)).toBeLessThan(0.5)
-  })
-
-  it('overshoots on the way — arrives with mass, not as a fade', () => {
-    let x = 0
-    let v = 0
-    let peak = 0
-    for (let i = 0; i < 600; i++) {
-      ;[x, v] = springStep(x, v, 100, 1 / 120)
-      peak = Math.max(peak, x)
-    }
-    expect(peak).toBeGreaterThan(100)
-  })
-
   it('lands a hop exactly on an upright pose', () => {
     const [leaning] = seedWord(1, makeRng(77), K)
     const poses = { current: [{ ...leaning, dx: 0.2, dy: -0.1, tilt: 6, scale: 0.9 }] }

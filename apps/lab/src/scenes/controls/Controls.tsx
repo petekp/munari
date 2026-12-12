@@ -29,10 +29,7 @@ import {
 import { RoundedBox } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
-import { Discard, Fn, texture as textureNode, uv } from 'three/tsl'
 import {
-  encodedOutput,
   SurfaceCanvas,
   useCaptureSupport,
   useSurfaceAnchorBox,
@@ -50,6 +47,7 @@ import {
   type ControlStyle,
   type ControlValues,
 } from './controlsTuning'
+import { useCaptureCapMaterial } from './controlsCapNodes'
 import './controls.css'
 
 interface ControlsProof { frames: {t:number;amount:number;presented:SurfacePresentation;requested:boolean}[]; holds: {t:number;presentation:SurfacePresentation;progress:number}[]; actions:{t:number;trusted:boolean;saves:number}[];status:ReturnType<typeof useSurfaceStatus>|null;sceneResolved:boolean;request:(value:boolean)=>void }
@@ -346,32 +344,6 @@ function useHardwareMaterials(): HardwareMaterials {
     [materials],
   )
   return materials
-}
-
-// The capture is premultiplied, so the cap returns it through
-// encodedOutput. A stock material with `premultipliedAlpha` multiplies
-// it by alpha again: half-transparent white lands at 64, not the page's 128
-// (decisions.md #72).
-function useCaptureCapMaterial(texture: THREE.Texture) {
-  const [map] = useState(() => textureNode(texture))
-  const material = useMemo(() => {
-    const created = new MeshBasicNodeMaterial({
-      transparent: true,
-      premultipliedAlpha: true,
-    })
-    created.outputNode = Fn(() => {
-      // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-      const sample = map.sample(uv()) as Node<'vec4'>
-      Discard(sample.a.lessThan(0.003))
-      return encodedOutput(sample)
-    })()
-    return created
-  }, [map])
-  useLayoutEffect(() => {
-    map.value = texture
-  }, [map, texture])
-  useEffect(() => () => material.dispose(), [material])
-  return material
 }
 
 function roundedRectGeometry(width: number, height: number, radius: number) {

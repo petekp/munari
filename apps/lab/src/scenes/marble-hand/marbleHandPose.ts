@@ -62,6 +62,17 @@ export const TAP_FADE_IN_MS = 300
 export const TAP_FADE_OUT_MS = 120
 
 /** Whether a press at client (x, y) lands on visible text — starting a selection pinch. */
+/** Where the parked hand rests, in canvas px. */
+export function parkedPoint(width: number, height: number) {
+  const mobilePreview = width <= 700
+  return {
+    x: mobilePreview ? width * 0.4 : Math.min(width * 0.48, width - 520),
+    // Short in-app panes leave only the upper 40% above the mobile panel.
+    // Keep the parked fragment's wrist in that space, not behind the controls.
+    y: mobilePreview ? Math.max(20, Math.min(height * 0.2, height * 0.4 - 140)) : height * 0.4,
+  }
+}
+
 export function pressOnText(x: number, y: number): boolean {
   const caret = document.caretPositionFromPoint?.(x, y)
   const node = caret?.offsetNode

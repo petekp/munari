@@ -33,6 +33,19 @@ describe('lazyModule', () => {
     expect(load).toHaveBeenCalledTimes(2)
   })
 
+  it('runs each wake once per load however often it was passed while loading', async () => {
+    let resolve: (mod: { name: string }) => void = () => {}
+    const get = lazyModule(() => new Promise<{ name: string }>((done) => { resolve = done }), 'test')
+    const wake = vi.fn()
+    const other = vi.fn()
+    for (let call = 0; call < 50; call++) expect(get(wake)).toBeNull()
+    get(other)
+    resolve({ name: 'pad draw' })
+    await settle()
+    expect(wake).toHaveBeenCalledTimes(1)
+    expect(other).toHaveBeenCalledTimes(1)
+  })
+
   it('waits longer after each failure before it loads again', async () => {
     vi.useFakeTimers({ toFake: ['performance'] })
     vi.spyOn(console, 'error').mockImplementation(() => {})

@@ -88,6 +88,14 @@ describe('r3f require-frame-step (confirmed contracts)', () => {
       'export const sample = { x: 0 }',
       'export function useSample() { onFrame((_, delta) => { sample.x += delta }) }',
     ].join('\n'),
+    hook('const onFrame = useFrame\nonFrame((_, delta) => { sample.x += delta })'),
+    hook('onFrame((_, delta) => { sample.x += delta })', 'const alias = useFrame\nconst onFrame = alias'),
+    [
+      'import * as fiber from "@react-three/fiber"',
+      'const onFrame = fiber.useFrame',
+      'export const sample = { x: 0 }',
+      'export function useSample() { onFrame((_, delta) => { sample.x += delta }) }',
+    ].join('\n'),
   ]
 
   it.each(rejected)("rejects any read of useFrame's delta, capped or not: %s", (source) => {

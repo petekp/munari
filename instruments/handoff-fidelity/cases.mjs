@@ -88,6 +88,11 @@ const fixtureSteps = [
 // 23 levels off the page there. translated-quarter moves an ancestor of the
 // Surface by a quarter pixel with a transform, which only the page slot's
 // device-grid offset puts back on the grid (surfacePageSlotDeviceGrid.ts).
+// shadowed pads a soft drop shadow inside the Surface, whose tail stores alpha
+// 1/255, the faintest the alpha discard floor keeps (decisions.md #119). It
+// runs the plain handoff alone: at DPR 2 a 14.5 px form, as resize sets,
+// differs on 2 shadow px by one level, also when set before the lift (root,
+// both engines, 2026-12-12; cause not diagnosed).
 // translated-inexact shifts it by 0.3 px, which no float holds exactly, so
 // the probes that measure the block read its scale a few parts in 10^8 off 1;
 // a slot size divided out of a rect then cut the resized form a row short
@@ -103,6 +108,7 @@ const fixtureLayouts = [
   { name: 'canvas-fractional-height', query: { canvasHeight: '461.7' } },
   { name: 'rounded', query: { radius: '12' } },
   { name: 'rounded-dark', query: { radius: '6', border: '#111', fit: '1' } },
+  { name: 'shadowed', query: { shadow: '1' }, steps: fixtureSteps.filter(step => step.name === 'plain') },
 ]
 
 // A bar that slides forever, captured once or live. Its motion runs through

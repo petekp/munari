@@ -1,6 +1,7 @@
 // External video probe media work — video element setup, the copied reference
 // frame, and the separately scheduled reflection pass the caller owns.
 import { importExternalVideoTexture, requestGpuFrame } from '@petepetrash/munari/gpu'
+import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from '../../packages/react/src/gpu/gpuConstants'
 import { ATLAS_DOWNSAMPLE_WGSL } from './externalVideoManifests'
 import { counters, getCurrentVideo, probeState } from './externalVideoState'
 
@@ -55,7 +56,7 @@ export function syncCopyReferenceTexture() {
     probeState.copyTex = renderer.device.createTexture({
       size: [source.videoWidth, source.videoHeight],
       format: 'rgba8unorm',
-      usage: 2 | 4 | 16,
+      usage: GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
     })
     probeState.copyView = probeState.copyTex.createView()
   }
@@ -75,7 +76,7 @@ export async function runScheduledReflectionPass(): Promise<boolean> {
     probeState.atlasTex = device.createTexture({
       size: [320, 180],
       format: 'rgba8unorm',
-      usage: 2 | 4 | 16,
+      usage: GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
     })
     probeState.atlasView = probeState.atlasTex.createView()
     probeState.atlasSampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear' })
