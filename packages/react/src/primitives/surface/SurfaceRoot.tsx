@@ -153,6 +153,20 @@ export function SurfaceRoot({
     return () => { releaseWork(); releaseTick(); claim?.() }
   }, [host, store, canControl])
 
+  // A part whose presenter has not mounted, such as one in a suspended subtree,
+  // still shows its page copy and will lift, so the landing pass keeps a Surface
+  // below from drawing over it (decisions.md #122).
+  useEffect(() => {
+    if (!host || !canControl()) return
+    return host.registerPageHold({
+      surface: store,
+      parts: () => {
+        const lifting = store.getState().requested === 'canvas' && store.holdsPage() && store.canPrepareCanvas()
+        return lifting ? store.partsAwaitingPresenter().flatMap((id) => store.part(id) ?? []) : []
+      },
+    })
+  }, [host, store, canControl])
+
   // Minted per root instance, never derived from `name`. Two unnamed
   // Surfaces are two identities and their cross-tree registrations have to
   // say so; a Strict Mode remount mints a second one, which is correct —

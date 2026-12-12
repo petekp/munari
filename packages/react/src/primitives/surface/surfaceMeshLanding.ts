@@ -11,22 +11,23 @@
 // the page and its page copy keeps showing (decisions.md #25).
 //
 // Ownership: SurfaceMesh registers one `MeshLanding` per presenter and reads its
-// `withheld` flag when it borrows write flags. SurfaceCanvas runs
+// `withheld` flag when it borrows write flags. SurfaceRoot registers a page hold for
+// the parts of its Surface that have no mounted presenter. SurfaceCanvas runs
 // `withholdMeshLandings` once per canvas draw, after the compiler's hold, so a
 // presenter whose pipelines are not built counts as one that cannot land yet, and
 // passes it the materials read before the hold, which the ranking reads. SurfaceRoot
 // holds a withheld Surface's ramp at its next tick.
 
 import { useEffect, useMemo, type RefObject } from 'react'
-import { Frustum, Group, Matrix4, MeshPhysicalMaterial, Sphere, Vector4, type Camera, type Material, type Mesh, type Object3D } from 'three'
+import { Frustum, Group, Matrix4, MeshPhysicalMaterial, Sphere, Vector3, Vector4, type Camera, type Material, type Mesh, type Object3D } from 'three'
 import { MeshPhysicalNodeMaterial, NodeMaterial } from 'three/webgpu'
-import { LANDING_WAIT_MS, landingWithheld, type LandingCandidate, type LandingRect } from '@munari/core'
+import { LANDING_WAIT_MS, landingGroupUnready, landingWithheld, projectedCover, type ClipCorner, type LandingCandidate, type LandingRect } from '@munari/core'
 import { surfaceBelongsToScene } from './surfaceFrame'
 import { markedReadsBackdrop } from './surfaceBackdropReaders'
 import { useLatest } from '../useLatest'
 import { pageBoxOf, type SurfacePartPublication } from './surfaceSourceRuntime'
 import type { SurfaceStore } from './surfaceHandle'
-import type { SurfaceHost } from './surfaceHostTypes'
+import type { SurfaceHost, SurfacePageHold } from './surfaceHostTypes'
 
 /** One presenter as the landing law reads it. */
 export interface MeshLanding {
@@ -40,7 +41,14 @@ export interface MeshLanding {
   readonly pageBox: () => Element | null | undefined
   /** Whether the law holds this presenter's color back on the current draw. */
   withheld: boolean
-  /** When the law first withheld the presenter, or null while it is not waiting. */
+  /**
+   * Whether this canvas draw keeps the presenter write-free: the law holds it back, or it
+   * could not land when the pass ran. Readiness read later in the same draw, such as a
+   * raster that turns ready, must not let one presenter of a Surface write while the pass
+   * withheld another (decisions.md #122).
+   */
+  drawWriteFree: boolean
+  /** When the law first withheld the presenter while every presenter of its Surface could land, or null while it is not waiting or one of them cannot land. */
   waitSince: number | null
 }
 
@@ -80,34 +88,64 @@ function drawsOnThisDraw(mesh: Mesh, camera: Camera, frustum: Frustum): boolean 
   return inView && mesh.layers.test(camera.layers) && materialsOf(mesh).some(material => material.visible)
 }
 
-function onCanvas(box: LandingRect, width: number, height: number): LandingRect | null {
-  const clipped = { left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(width, box.right), bottom: Math.min(height, box.bottom) }
+// The part of the canvas inside the window, in canvas CSS pixels, or null when the window
+// shows none of it. The law compares only what the window shows: a canvas can reach past
+// it, and a cover there hides a page copy no one sees, as on the /gpu binding
+// (decisions.md #111).
+function shownArea(canvasBox: DOMRect): LandingRect | null {
+  return within({ left: 0, top: 0, right: canvasBox.width, bottom: canvasBox.height }, {
+    left: -canvasBox.left,
+    top: -canvasBox.top,
+    right: window.innerWidth - canvasBox.left,
+    bottom: window.innerHeight - canvasBox.top,
+  })
+}
+
+function within(box: LandingRect, area: LandingRect): LandingRect | null {
+  const clipped = { left: Math.max(area.left, box.left), top: Math.max(area.top, box.top), right: Math.min(area.right, box.right), bottom: Math.min(area.bottom, box.bottom) }
   return clipped.right > clipped.left && clipped.bottom > clipped.top ? clipped : null
 }
 
+function pageBoxIn(element: Element | null | undefined, canvasBox: DOMRect, shown: LandingRect): LandingRect | null {
+  const page = element?.getBoundingClientRect()
+  if (!page) return null
+  return within({ left: page.left - canvasBox.left, top: page.top - canvasBox.top, right: page.right - canvasBox.left, bottom: page.bottom - canvasBox.top }, shown)
+}
+
 // The canvas area the geometry's bounding box covers, in canvas CSS pixels.
-function coverOf(mesh: Mesh, projectScreen: Matrix4, width: number, height: number): LandingRect | null {
+function coverOf(mesh: Mesh, projectScreen: Matrix4, width: number, height: number, shown: LandingRect): LandingRect | null {
   const { geometry } = mesh
   if (!geometry.boundingBox) geometry.computeBoundingBox()
   const box = geometry.boundingBox
   if (!box) return null
   const modelViewProjection = new Matrix4().multiplyMatrices(projectScreen, mesh.matrixWorld)
-  const corner = new Vector4()
-  let left = Infinity
-  let top = Infinity
-  let right = -Infinity
-  let bottom = -Infinity
-  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
-    corner.set(x, y, z, 1).applyMatrix4(modelViewProjection)
-    if (corner.w <= 0) return onCanvas({ left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }, width, height)
-    const px = (corner.x / corner.w + 1) * 0.5 * width
-    const py = (1 - corner.y / corner.w) * 0.5 * height
-    left = Math.min(left, px)
-    right = Math.max(right, px)
-    top = Math.min(top, py)
-    bottom = Math.max(bottom, py)
+  const corners: ClipCorner[] = []
+  for (let i = 0; i < 8; i++) {
+    const corner = new Vector4(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z, 1).applyMatrix4(modelViewProjection)
+    corners.push([corner.x, corner.y, corner.w])
   }
-  return onCanvas({ left, top, right, bottom }, width, height)
+  const cover = projectedCover(corners, width, height)
+  return cover && within(cover, shown)
+}
+
+function centerOf(mesh: Mesh): Vector3 {
+  const { geometry } = mesh
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+  return (geometry.boundingSphere ?? new Sphere()).center.clone().applyMatrix4(mesh.matrixWorld)
+}
+
+// Three's sort key: the bounding sphere's center in clip space, before the divide by w
+// (Renderer._projectObject, three r186).
+function sortDepthOf(mesh: Mesh, projectScreen: Matrix4): number {
+  const center = centerOf(mesh)
+  return new Vector4(center.x, center.y, center.z, 1).applyMatrix4(projectScreen).z
+}
+
+// How far in front of the camera the center lies. The depth test keeps the nearer
+// fragment with a standard or a reversed depth buffer, and projected depth runs the other
+// way under a reversed one.
+function distanceOf(mesh: Mesh, camera: Camera): number {
+  return -centerOf(mesh).applyMatrix4(camera.matrixWorldInverse).z
 }
 
 // The renderOrder of the nearest Group above the mesh that the camera's layers see,
@@ -117,13 +155,6 @@ function groupOrder(mesh: Mesh, camera: Camera): number {
     if (object instanceof Group && object.layers.test(camera.layers)) return object.renderOrder
   }
   return 0
-}
-
-function depthOf(mesh: Mesh, projectScreen: Matrix4): number {
-  const { geometry } = mesh
-  if (!geometry.boundingSphere) geometry.computeBoundingSphere()
-  const center = (geometry.boundingSphere ?? new Sphere()).center.clone()
-  return center.applyMatrix4(mesh.matrixWorld).applyMatrix4(projectScreen).z
 }
 
 // Three's render order (Renderer._projectObject and RenderList, three r186): the opaque
@@ -136,20 +167,22 @@ function drawOrder(a: Mesh, b: Mesh, own: (mesh: Mesh) => readonly Material[], c
   const gb = groupOrder(b, camera)
   if (ga !== gb) return ga - gb
   if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder
-  const za = depthOf(a, projectScreen)
-  const zb = depthOf(b, projectScreen)
+  const za = sortDepthOf(a, projectScreen)
+  const zb = sortDepthOf(b, projectScreen)
   if (za !== zb) return ta ? zb - za : za - zb
   return a.id - b.id
 }
 
 // Which of two overlapping meshes ends on top: the later draw, unless it tests depth
-// that the earlier one wrote, and then the nearer one; at equal depth three's default
-// LessEqual test lets the later draw through. Positive when `a` ends on top.
+// that the earlier one wrote, and then the one whose center is nearer; at equal distance
+// three's default LessEqual test lets the later draw through. Two meshes that intersect
+// each show in front where they are nearer; the law treats the one with the nearer
+// center as on top of the other everywhere. Positive when `a` ends on top.
 function stacking(a: Mesh, b: Mesh, own: (mesh: Mesh) => readonly Material[], camera: Camera, projectScreen: Matrix4): number {
   const aFirst = drawOrder(a, b, own, camera, projectScreen) < 0
   const [first, second] = aFirst ? [a, b] : [b, a]
   const depthDecides = own(first).some(one => one.depthWrite) && own(second).some(one => one.depthTest)
-  const firstOnTop = depthDecides && depthOf(first, projectScreen) < depthOf(second, projectScreen)
+  const firstOnTop = depthDecides && distanceOf(first, camera) < distanceOf(second, camera)
   return firstOnTop === aFirst ? 1 : -1
 }
 
@@ -158,53 +191,71 @@ function stacking(a: Mesh, b: Mesh, own: (mesh: Mesh) => readonly Material[], ca
  * starts or clears each one's wait clock. A lifting presenter in another scene keeps
  * both until its bound, so a draw of a scene that holds no presenter, such as a HUD
  * drawn after the main scene, ends no wait, and a presenter that leaves the canvas's
- * scenes mid-wait is not withheld past the bound.
+ * scenes mid-wait is not withheld past the bound. Each part in `holds`, and each
+ * lifting presenter whose mesh has not mounted, shows its page copy and draws nothing,
+ * so it cannot land, and it ranks above every presenter because where it will draw is
+ * unknown until it does.
  */
-export function withholdMeshLandings(landings: readonly MeshLanding[], scene: Object3D, camera: Camera, canvas: HTMLCanvasElement, now: number, authored: AuthoredMaterials): void {
+export function withholdMeshLandings(landings: readonly MeshLanding[], holds: readonly SurfacePageHold[], scene: Object3D, camera: Camera, canvas: HTMLCanvasElement, now: number, authored: AuthoredMaterials): void {
   const live: { landing: MeshLanding; mesh: Mesh }[] = []
+  const unmounted: { surface: object; pageBox: Element | null | undefined }[] = []
   for (const landing of landings) {
     const mesh = landing.mesh()
-    if (!mesh || !landing.lifting()) {
+    const lifting = landing.lifting()
+    if (!mesh || !lifting) {
       landing.withheld = false
       landing.waitSince = null
+      if (lifting) unmounted.push({ surface: landing.surface, pageBox: landing.pageBox() })
     } else if (surfaceBelongsToScene(mesh, scene)) {
       landing.withheld = false
       live.push({ landing, mesh })
     } else if (landing.waitSince !== null && now - landing.waitSince >= LANDING_WAIT_MS) landing.withheld = false
+    landing.drawWriteFree = landing.withheld
   }
-  if (live.length < 2) {
+  const held = live.length > 0 ? [...unmounted, ...holds.flatMap(hold => hold.parts().map(part => ({ surface: hold.surface, pageBox: pageBoxOf(part) })))] : []
+  const canvasBox = canvas.getBoundingClientRect()
+  const shown = shownArea(canvasBox)
+  if (live.length + held.length < 2 || !shown) {
     for (const { landing } of live) landing.waitSince = null
     return
   }
-  const canvasBox = canvas.getBoundingClientRect()
   const projectScreen = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
   const frustum = new Frustum().setFromProjectionMatrix(projectScreen, camera.coordinateSystem, camera.reversedDepth)
   const own = (mesh: Mesh) => authored.get(mesh) ?? materialsOf(mesh)
-  const rank = new Map([...live].sort((a, b) => stacking(a.mesh, b.mesh, own, camera, projectScreen)).map((entry, position) => [entry, position]))
   const groups = new Map<object, number>()
-  const candidates = live.map((entry, i): LandingCandidate => {
-    const { landing, mesh } = entry
-    const page = landing.pageBox()?.getBoundingClientRect()
-    const pageBox = page
-      ? onCanvas({ left: page.left - canvasBox.left, top: page.top - canvasBox.top, right: page.right - canvasBox.left, bottom: page.bottom - canvasBox.top }, canvasBox.width, canvasBox.height)
-      : null
-    if (!groups.has(landing.surface)) groups.set(landing.surface, groups.size)
-    return {
-      rank: rank.get(entry) ?? i,
-      canLand: drawsOnThisDraw(mesh, camera, frustum) && landing.writesColor(),
-      readsBackdrop: readsBackdrop(own(mesh)),
-      cover: coverOf(mesh, projectScreen, canvasBox.width, canvasBox.height),
-      pageBox,
-      waitedMs: landing.waitSince === null ? 0 : now - landing.waitSince,
-      group: groups.get(landing.surface),
-    }
-  })
-  landingWithheld(candidates, LANDING_WAIT_MS).forEach((held, i) => {
+  for (const { surface } of [...live.map(({ landing }) => landing), ...held]) if (!groups.has(surface)) groups.set(surface, groups.size)
+  const drawn = live.map(({ landing, mesh }): LandingCandidate => ({
+    canLand: drawsOnThisDraw(mesh, camera, frustum) && landing.writesColor(),
+    readsBackdrop: readsBackdrop(own(mesh)),
+    cover: coverOf(mesh, projectScreen, canvasBox.width, canvasBox.height, shown),
+    pageBox: pageBoxIn(landing.pageBox(), canvasBox, shown),
+    waitedMs: landing.waitSince === null ? 0 : now - landing.waitSince,
+    group: groups.get(landing.surface),
+  }))
+  const waiting = held.map(({ surface, pageBox }): LandingCandidate => ({
+    canLand: false,
+    readsBackdrop: false,
+    cover: null,
+    pageBox: pageBoxIn(pageBox, canvasBox, shown),
+    waitedMs: 0,
+    group: groups.get(surface),
+  }))
+  const candidates = [...drawn, ...waiting]
+  const above = (i: number, j: number) => {
+    const a = live[i]
+    const b = live[j]
+    if (!a || !b) return !a && Boolean(b)
+    return stacking(a.mesh, b.mesh, own, camera, projectScreen) > 0
+  }
+  landingWithheld(candidates, above, LANDING_WAIT_MS).forEach((withheld, i) => {
     const landing = live[i]?.landing
-    if (!landing) return
-    landing.withheld = held
-    if (held) landing.waitSince ??= now
-    else if (candidates[i]?.canLand) landing.waitSince = null
+    const candidate = candidates[i]
+    if (!landing || !candidate) return
+    landing.withheld = withheld
+    landing.drawWriteFree = withheld || !candidate.canLand
+    if (landingGroupUnready(candidates, candidate)) landing.waitSince = null
+    else if (withheld) landing.waitSince ??= now
+    else if (candidate.canLand) landing.waitSince = null
   })
 }
 
@@ -227,6 +278,7 @@ export function useMeshLanding(
     writesColor: () => store.canvasPresents() && (store.canvasHearsPointer() || paintReady.current()),
     pageBox: () => pageBoxOf(partRef.current),
     withheld: false,
+    drawWriteFree: false,
     waitSince: null,
   }), [store, meshRef, paintReady, partRef])
   useEffect(() => {
@@ -235,6 +287,7 @@ export function useMeshLanding(
     return () => {
       unregister()
       landing.withheld = false
+      landing.drawWriteFree = false
       landing.waitSince = null
     }
   }, [host, landing])

@@ -43,7 +43,8 @@ import { FOLD_PX, faults } from './faults.mjs'
 import { installLiftCoverRecorder } from './pageRecorder.mjs'
 import { installLiftCoverRootRecorder } from './rootRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
-import { LAND_DEADLINE_MS, PAIR, judgeRootSwitch, judgeSwitch, mustLand } from './switchVerdict.mjs'
+import { LAND_DEADLINE_MS, PAIR, SPLIT_PARTS, judgeRootSplit, judgeRootSwitch, judgeSwitch, mustLand } from './switchVerdict.mjs'
+import { pixelChange, shotOf, shotWhileRightHeld } from './splitShots.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const MODE = process.env.MODE ?? 'survey'
@@ -104,12 +105,16 @@ const drain = async (page) => {
 const readRecorder = (page) => page.evaluate(() => {
   const recorder = window.__liftCover
   globalThis.__liftCoverFlushWaits()
+  const partsDrawn = [...(recorder.partsDrawn ?? [])]
+  recorder.partsDrawn?.clear()
   const out = {
     frames: recorder.frame,
     times: recorder.times,
     endT: performance.now(),
     unranked: recorder.instances.filter((i) => i.above === null).map((i) => `${i.hiddenLabel} under ${i.coverLabel}`),
     instances: recorder.instances.splice(0),
+    selfCovers: recorder.selfCovers?.splice(0) ?? [],
+    partsDrawn,
     overlaps: [...recorder.overlaps],
     geometry: [...recorder.geometry.values()],
     lawMs: globalThis.__liftCoverLawMs.splice(0),
@@ -130,7 +135,7 @@ async function openPage(scene, engine, dpr) {
   const hold = spec?.hold ? { ...spec.hold, below: PAIR.cover } : null
   if (BINDING === 'root') await page.evaluateOnNewDocument(installLiftCoverRootRecorder, spec?.rootHold ?? null)
   else await page.evaluateOnNewDocument(installLiftCoverRecorder, hold, spec?.stall ?? null, waitStall)
-  const query = `${scene ? `scene=${scene}&bare` : ''}${engine === 'snapdom' ? '&capture=snapdom' : ''}${FRONT ? `&front=${FRONT}` : ''}`
+  const query = `${scene ? `scene=${scene}&bare` : ''}${engine === 'snapdom' ? '&capture=snapdom' : ''}${FRONT ? `&front=${FRONT}` : ''}${spec?.rootQuery ? `&${spec.rootQuery}` : ''}`
   await page.goto(new URL(`/?${query}`, base).href, { waitUntil: 'load' })
   if (engine === 'native') {
     const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
@@ -217,8 +222,10 @@ try {
           await sleep(2500)
           await drain(page)
           for (let visit = 0; visit < 2; visit++) {
+            const splitBefore = spec?.split ? await shotOf(page, SPLIT_PARTS.left) : null
             await page.evaluate(() => globalThis.__liftCoverVisit())
             await page.evaluate(() => window.__rootFixture.lift(true))
+            const splitDuring = spec?.split ? await shotWhileRightHeld(page) : null
             await sleep(SWITCH_MS)
             const result = await drain(page)
             const label = `${fault ?? 'control'} ${engine} dpr${dpr} load ${load} switch ${visit}`
@@ -226,6 +233,12 @@ try {
             loads.push({ label, frames: result.frames, episodes: verdict.episodes, errors })
             console.log(verdict.line + (errors.length ? `; ${errors.length} page errors` : ''))
             failures.push(...verdict.failures)
+            if (spec?.split) {
+              const pixels = splitDuring ? await pixelChange(page, splitBefore, splitDuring) : null
+              const split = judgeRootSplit({ label, fault, result, pixels })
+              console.log(split.line)
+              failures.push(...split.failures)
+            }
             await page.evaluate(() => window.__rootFixture.lift(false))
             await sleep(1500)
             await drain(page)

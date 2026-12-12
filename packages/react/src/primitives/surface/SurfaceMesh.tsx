@@ -844,19 +844,19 @@ export function SurfacePresenter({
 
   // Whether this presenter's pixels may be SEEN this frame. A resident
   // Surface always presents — there is no page holding anything back. An
-  // exclusive one presents only once the page has let go, and draws
-  // write-free until then.
+  // exclusive one presents only once the page has let go and the landing
+  // pass allows it, and draws write-free until then.
   const handleBeforeRender = useCallback<THREE.Object3D['onBeforeRender']>(
     function (this: THREE.Object3D, renderer, scene, _cam, renderedGeometry, renderedMaterial) {
       if (drawnByOverride(scene, renderedMaterial)) return
       // Read live from the store, never from a render-time value. The
       // crossing gives the canvas presentation authority at the top of this
       // frame and the page lets go in the post-draw callback below, so the
-      // two happen inside one draw — and a value captured at render would
-      // be one commit stale exactly where the protocol is decided.
+      // two happen inside one draw; a value captured at render would be
+      // one commit stale.
       const rasterReady=paintReadyRef.current()
       rasterReadyRef.current=rasterReady
-      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.withheld
+      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.drawWriteFree
       // Borrow color, depth, and stencil together so a warm-up never writes
       // invisible depth holes; handleAfterRender restores authored flags.
       applyPassWrites(authoredRef.current, renderedMaterial, writing)

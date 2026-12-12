@@ -104,6 +104,29 @@ export function judgeRootSwitch({ label, fault, result }) {
   return { line, episodes, failures }
 }
 
+// The root fixture's Split Card, one Surface with two parts. Under a fault that declares
+// `splitCase`, Split Left draws over its own page copy while Split Right cannot draw yet.
+export const SPLIT_PARTS = { left: 'Split Left', right: 'Split Right' }
+
+/**
+ * One switch of the root fixture with Split Card. Without such a fault, no draw may write a
+ * part of Split Card while the Surface still shows its page copy, and both parts must have
+ * drawn color by the time the switch is drained. `pixels` is Split Left's change from its
+ * page copy, taken just after Split Card could first present; it is reported, not judged.
+ */
+export function judgeRootSplit({ label, fault, result, pixels }) {
+  const expected = Boolean(fault && faults[fault]?.splitCase)
+  const covers = result.selfCovers.filter((cover) => cover.parts.some((part) => part.startsWith('Split')))
+  const seen = pixels ? `Split Left changed by up to ${pixels.max} levels at ${pixels.count} pixels` : 'Split Card never presented while Split Right was held'
+  const line = `${label}: Split Card drew over its own page copy on ${covers.length} submissions; ${seen}`
+  const failures = []
+  for (const part of Object.values(SPLIT_PARTS)) if (!result.partsDrawn.some((drawn) => drawn.startsWith(part))) failures.push(`${label}: ${part} never drew color, so the switch checked nothing`)
+  if (!pixels) failures.push(`${label}: Split Card never presented while Split Right was held, so the switch checked nothing`)
+  if (expected && covers.length === 0) failures.push(`${label}: FAULT=${fault} did not draw Split Left over its own page copy`)
+  if (!expected && covers.length > 0) failures.push(`${label}: Split Card drew ${covers[0].parts.join(', ')} over its own page copy on ${covers.length} submissions`)
+  return { line, failures }
+}
+
 export function judgeSwitch({ label, fault, spec, landed, result }) {
   const instances = result.instances.filter((i) => i.hiddenLabel.startsWith(PAIR.hidden) && i.coverLabel.startsWith(PAIR.cover))
   const episodes = coverEpisodes(instances, result.times, result.endT)

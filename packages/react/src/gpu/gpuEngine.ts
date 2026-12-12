@@ -123,9 +123,9 @@ export function drawSurfaceFrame(
   if (internal) {
     const surfaces = [...internal.surfaces.values()]
     const rects = surfaces.map(surface => surface.pageEl()?.getBoundingClientRect() ?? null)
-    const holds = [...internal.pageHolds].map(hold => ({ rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))
+    const holds = [...internal.pageHolds].map(hold => ({ hold, rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))
     surfaces.forEach((surface, index) => surface.tick(frame, rects[index]))
-    recordPageHolds(frame.items, holds, frame.viewport)
+    recordPageHolds(frame.items, holds.filter(({ hold }) => hold.holding()), frame.viewport)
     if (internal.reveals.size) {
       frame.items.sections ??= new Set()
       for (const section of internal.reveals) frame.items.sections.add(section)

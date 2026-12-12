@@ -9,14 +9,14 @@
 // Ownership: `./surfaceTick` records one `LandingDraw` per Surface that holds the
 // page; `./webgpuDraws` ranks them in draw order and withholds what the law names.
 
-import { LANDING_WAIT_MS, landingWithheld, type LandingRect } from '@munari/core'
+import { LANDING_WAIT_MS, landingGroupUnready, landingWithheld, projectedCover, type ClipCorner, type LandingCandidate, type LandingRect } from '@munari/core'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import type { ViewportState } from './host'
 import type { RevealAdmission, RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
 
 export interface LandingWait {
-  /** When the landing law first withheld the Surface, or null until it does. It returns to null when the Surface lands, lifts again, or leaves the canvas with its page copy. */
+  /** When the landing law first withheld the Surface while every member of its group could land, or null until then. It returns to null while a member of its group cannot land, and when the Surface lands, lifts again, or leaves the canvas with its page copy. */
   since: number | null
   /** The law withheld it on its last submission. A submission on which it could not draw for another reason leaves this as it was. */
   held: boolean
@@ -68,21 +68,13 @@ export function recordPageHolds(items: FrameDrawItems, holds: readonly PageHoldR
 
 /** The canvas area, in canvas CSS pixels, that a card quad of this size covers through `mvp`, or null when it covers none of the canvas. */
 export function landingCover(mvp: Float32Array, width: number, height: number, viewport: ViewportState): LandingRect | null {
-  let left = Infinity
-  let top = Infinity
-  let right = -Infinity
-  let bottom = -Infinity
-  for (const [x, y] of [[-width / 2, -height / 2], [width / 2, -height / 2], [-width / 2, height / 2], [width / 2, height / 2]] as const) {
-    const w = (mvp[3] ?? 0) * x + (mvp[7] ?? 0) * y + (mvp[15] ?? 0)
-    if (w <= 0) return onCanvas({ left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }, viewport)
-    const px = (((mvp[0] ?? 0) * x + (mvp[4] ?? 0) * y + (mvp[12] ?? 0)) / w + 1) * 0.5 * viewport.width
-    const py = (1 - ((mvp[1] ?? 0) * x + (mvp[5] ?? 0) * y + (mvp[13] ?? 0)) / w) * 0.5 * viewport.height
-    left = Math.min(left, px)
-    right = Math.max(right, px)
-    top = Math.min(top, py)
-    bottom = Math.max(bottom, py)
-  }
-  return onCanvas({ left, top, right, bottom }, viewport)
+  const corners = [[-width / 2, -height / 2], [width / 2, -height / 2], [-width / 2, height / 2], [width / 2, height / 2]].map(([x = 0, y = 0]): ClipCorner => [
+    (mvp[0] ?? 0) * x + (mvp[4] ?? 0) * y + (mvp[12] ?? 0),
+    (mvp[1] ?? 0) * x + (mvp[5] ?? 0) * y + (mvp[13] ?? 0),
+    (mvp[3] ?? 0) * x + (mvp[7] ?? 0) * y + (mvp[15] ?? 0),
+  ])
+  const cover = projectedCover(corners, viewport.width, viewport.height)
+  return cover && onCanvas(cover, viewport)
 }
 
 /** The part of a page box the canvas lies over, in canvas CSS pixels, or null when the canvas covers none of it. */
@@ -126,8 +118,9 @@ function onCanvas(box: LandingRect, viewport: ViewportState): LandingRect | null
 
 // A member of a section that may open on this submission takes part, drawn or held on the
 // page; one whose section waits or retired is left to its section, whose page copies stay
-// hidden until it opens. A ready section's drawn members share a group, so they hide no
-// page copy below them. A released section opens whatever the law decides, so its members
+// hidden until it opens. The drawn members a ready section waited for share a group, so
+// they hide no page copy below them. A member it did not wait for, such as one outside
+// the window, takes part alone: grouped, one still lifting held the section shut. A released section opens whatever the law decides, so its members
 // take part alone, and a member still preparing holds its page box from the submission
 // that opens it.
 function takesPart(landing: LandingDraw, admissions: ReadonlyMap<RevealSection, RevealAdmission | null>): boolean {
@@ -153,8 +146,12 @@ export function withholdLandings(
 ): Set<RevealSection> {
   const landings = allLandings.filter(landing => takesPart(landing, admissions))
   const groups = new Map<RevealSection, number>()
-  for (const landing of landings) {
-    if (landing.kind === 'drawn' && landing.section && admissions.get(landing.section) === 'ready' && !groups.has(landing.section)) groups.set(landing.section, groups.size)
+  const groupOf = (landing: DrawnLanding) => {
+    const { section } = landing
+    const card = items[landing.end - 1]
+    if (!section || !card || admissions.get(section) !== 'ready' || !section.requires(items, card)) return undefined
+    if (!groups.has(section)) groups.set(section, groups.size)
+    return groups.get(section)
   }
   const heldSections = new Set<RevealSection>()
   const order = landings.map((_, i) => i).sort((a, b) => {
@@ -164,15 +161,15 @@ export function withholdLandings(
     return drawsBefore(left.end - 1, right.end - 1)
   })
   const rank = new Map(order.map((landing, position) => [landing, position]))
-  const candidates = landings.map((landing, i) => {
+  const above = (i: number, j: number) => (rank.get(i) ?? i) > (rank.get(j) ?? j)
+  const candidates = landings.map((landing): LandingCandidate => {
     if (landing.kind === 'page') {
-      return { rank: rank.get(i) ?? i, canLand: false, readsBackdrop: false, cover: null, pageBox: landing.pageBox, waitedMs: 0 }
+      return { canLand: false, readsBackdrop: false, cover: null, pageBox: landing.pageBox, waitedMs: 0 }
     }
     const card = items[landing.end - 1]
     const canLand = Boolean(card?.colorWrite && !withheld.has(card) && canDraw(card))
-    const group = landing.section ? groups.get(landing.section) : undefined
+    const group = groupOf(landing)
     return {
-      rank: rank.get(i) ?? i,
       canLand,
       readsBackdrop: Boolean(card?.material.needsBackdrop),
       cover: landing.cover,
@@ -181,17 +178,18 @@ export function withholdLandings(
       group,
     }
   })
-  landingWithheld(candidates, LANDING_WAIT_MS).forEach((held, i) => {
+  landingWithheld(candidates, above, LANDING_WAIT_MS).forEach((held, i) => {
     const landing = landings[i]
     const candidate = candidates[i]
     if (landing?.kind !== 'drawn' || !candidate) return
     const blockedElsewhere = Boolean(items[landing.end - 1]?.colorWrite) && !candidate.canLand
     if (!blockedElsewhere) landing.wait.held = held
+    if (landingGroupUnready(candidates, candidate)) landing.wait.since = null
     if (!held) {
       if (candidate.canLand) landing.wait.since = null
       return
     }
-    landing.wait.since ??= now
+    if (!landingGroupUnready(candidates, candidate)) landing.wait.since ??= now
     if (candidate.group !== undefined && landing.section) heldSections.add(landing.section)
     for (let k = landing.start; k < landing.end; k++) {
       const item = items[k]

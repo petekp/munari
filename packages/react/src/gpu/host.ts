@@ -108,6 +108,8 @@ export function rendererFallback(status: GpuRendererStatus): GpuRendererFallback
  * so no Surface lands over its page copy (decisions.md #111).
  */
 export interface PageHold {
+  /** It holds its page box on this submission. Read after the Surfaces tick, which can hand the page back. */
+  readonly holding: () => boolean
   readonly pageEl: () => HTMLElement | null
   /** Its reveal section while that section still decides when it shows. */
   readonly section: () => RevealSection | undefined

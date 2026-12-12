@@ -10,9 +10,11 @@
       .slot { position: absolute; }
       .slot.back { left: 0; top: 0; z-index: 1; }
       .slot.front { left: 160px; top: 120px; z-index: 2; }
+      .slot.split { left: 640px; top: 0; display: flex; gap: 12px; }
       .card { box-sizing: border-box; width: 320px; height: 220px; padding: 18px; border-radius: 14px; font: 15px/1.45 system-ui, sans-serif; }
       .back .card { background: #24344d; color: #f4f1ec; }
       .front .card { background: #fffdf8; color: #1f2328; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12); }
+      .split .card { width: 150px; background: #24344d; color: #f4f1ec; }
     </style>
   </head>
   <body>

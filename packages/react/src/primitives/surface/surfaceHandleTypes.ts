@@ -112,6 +112,8 @@ export interface SurfaceStore {
   expectPart(id: SurfacePartId): () => void
   /** A presenter arrived covering a part; the return withdraws it. */
   registerPartPresenter(id: SurfacePartId): () => void
+  /** The declared parts no presenter covers yet, such as one whose presenter is suspended. */
+  partsAwaitingPresenter(): readonly SurfacePartId[]
   /**
    * Stage one: one presenter completed an eligible draw of uploaded pixels.
    * A write-free warm-up qualifies — it compiled the program and sampled the

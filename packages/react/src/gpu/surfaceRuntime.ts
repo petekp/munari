@@ -136,6 +136,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     const pageHolds = host && hostInternals.get(host)?.pageHolds
     if (!host || !pageHolds) return
     const hold: PageHold = {
+      holding: holdsPageWhilePreparing,
       pageEl: () => surface.props.pageEl,
       section: () => surface.props.member?.deciding(),
     }
@@ -146,10 +147,11 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
 
   // An exclusive Surface whose content is still preparing shows its page copy and will lift, so it holds its place in
   // the landing law until it draws. One whose material failed will never land, so it holds nothing, as its draws
-  // take no part either (decisions.md #111).
+  // take no part either (decisions.md #111). Read on each submission: a material can fail, and a teardown can drop
+  // the failed one, while the content still prepares and nothing asks for presentation again.
   const holdsPageWhilePreparing = () => {
     const { props } = surface.inputs
-    return props.exclusive && props.drawInScene && surface.pageHeld && surface.mounted && captureAvailable() &&
+    return surface.pageHeld && surface.mounted && captureAvailable() &&
       !materialFailed(surface.gpu.materialSlot, props.finishUnavailable)
   }
 
@@ -371,7 +373,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const captureRequested = activeInScene && refusal === null
       if (observesStatus) surface.refusal = refusal
       surface.inScene = captureRequested
-      syncPageHold(activeInScene && refusal === 'preparing' && holdsPageWhilePreparing() ? host : null)
+      syncPageHold(activeInScene && refusal === 'preparing' && props.exclusive && props.drawInScene ? host : null)
       if (captureRequested) ensureResources()
       const source = surface.source
       if (!source) {

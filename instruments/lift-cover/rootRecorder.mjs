@@ -12,17 +12,25 @@
 // Coverage is the mesh geometry's bounding box projected to the canvas, as a
 // box. Stacking: the higher renderOrder is above, then the mesh nearer the
 // camera; a tie is unranked. A held Surface that drew nothing this draw is
-// ranked by the last draw it made; one that never drew is unranked. A Surface
-// is seen only once one of its meshes has drawn, so a Surface that stays out of
-// the scene for the whole load is not recorded. Landing waits are recorded on the /gpu
+// ranked by the last draw it made; one that never drew is ranked by
+// `__rootFixture.stack`, the order the fixture gives both the page and the scene,
+// or unranked when the page names none. A Surface is seen once one of its meshes
+// has drawn or the landing pass holds its page box for a part with no presenter,
+// so a Surface that stays out of the scene for the whole load is not recorded.
+// `selfCovers` lists each draw on which a Surface wrote color while it still held
+// its page copy, by the labels of the parts that wrote: those pixels composite the
+// part over its own page copy. `partsDrawn` names each part that wrote color since the
+// last read. Landing waits are recorded on the /gpu
 // binding only; the landing pass's cost is recorded on both.
 //
-// `rootHold` keeps the raster of the Surface it names as `hidden` from counting as
+// `rootHold` keeps the raster of the part it names as `hidden` from counting as
 // ready until `ms` after each lift starts, then wakes that Surface's canvas, as a
-// raster that arrives does; without the wake an idle canvas never draws it.
+// raster that arrives does; without the wake an idle canvas never draws it. With
+// `fromGl` the raster counts as ready until the Surface may present, so every part
+// proves and only the named one cannot write color.
 
 export function installLiftCoverRootRecorder(rootHold) {
-  const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
+  const recorder = { frame: 0, times: [], instances: [], selfCovers: [], partsDrawn: new Set(), tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set() }
   window.__liftCover = recorder
   globalThis.__liftCoverLawMs = []
   globalThis.__liftCoverWaits = []
@@ -33,11 +41,12 @@ export function installLiftCoverRootRecorder(rootHold) {
   let draws = new Map()
   let visitAt = null
   let wakeScheduled = false
-  globalThis.__liftCoverVisit = () => { visitAt = performance.now(); wakeScheduled = false }
-  const storeLabel = (store) => labelOf(known.get(store)?.pageBox?.())
+  globalThis.__liftCoverVisit = () => { visitAt = performance.now(); wakeScheduled = false; recorder.heldInGlAt = null }
   if (rootHold) {
-    globalThis.__liftCoverRootWithhold = (store, invalidate) => {
-      const held = storeLabel(store).startsWith(rootHold.hidden) && visitAt !== null && performance.now() - visitAt < rootHold.ms
+    globalThis.__liftCoverRootWithhold = (store, invalidate, pageBox) => {
+      const named = labelOf(pageBox()).startsWith(rootHold.hidden) && (!rootHold.fromGl || store.canvasPresents())
+      const held = named && visitAt !== null && performance.now() - visitAt < rootHold.ms
+      if (held && rootHold.fromGl) recorder.heldInGlAt ??= performance.now()
       if (held && !wakeScheduled) {
         wakeScheduled = true
         setTimeout(invalidate, visitAt + rootHold.ms - performance.now())
@@ -98,14 +107,31 @@ export function installLiftCoverRootRecorder(rootHold) {
     const entry = draws.get(store) ?? { store, wroteColor: false, meshes: [] }
     entry.wroteColor ||= writing
     entry.pageBox = pageBox
-    if (projected) entry.meshes.push({ ...projected, color: writing, renderOrder: mesh.renderOrder ?? 0 })
+    if (writing) recorder.partsDrawn.add(labelOf(pageBox()))
+    if (projected) entry.meshes.push({ ...projected, color: writing, renderOrder: mesh.renderOrder ?? 0, part: labelOf(pageBox()) })
     draws.set(store, entry)
     known.set(store, entry)
   }
 
+  globalThis.__liftCoverRootHeld = (holds) => {
+    for (const hold of holds) {
+      for (const part of hold.parts()) {
+        if (known.has(hold.surface)) continue
+        known.set(hold.surface, { store: hold.surface, wroteColor: false, meshes: [], pageBox: () => part.pageContent?.() ?? part.pageRoot })
+      }
+    }
+  }
+
+  const declaredAbove = (held, cover) => {
+    const stack = window.__rootFixture?.stack ?? []
+    const at = (label) => stack.findIndex((name) => label.startsWith(name))
+    const [h, c] = [at(held.label), at(cover.label)]
+    return h < 0 || c < 0 ? null : h > c
+  }
+
   const order = (held, cover, coverMesh) => {
-    const heldMesh = held.lastMeshes?.[0]
-    if (!heldMesh) return null
+    const heldMesh = held.entry.lastMeshes?.[0]
+    if (!heldMesh) return declaredAbove(held, cover)
     const byOrder = heldMesh.renderOrder - coverMesh.renderOrder
     if (byOrder !== 0) return byOrder > 0
     if (Math.abs(heldMesh.depth - coverMesh.depth) < 1e-6) return null
@@ -153,7 +179,7 @@ export function installLiftCoverRootRecorder(rootHold) {
           frame, t: now,
           hidden: held.id, hiddenLabel: held.label, phase: held.phase, liftFrame: held.track.liftFrame,
           cover: cover.id, coverLabel: cover.label, coverColorFrame: cover.track.colorFrame,
-          above: order(held.entry, cover, mesh),
+          above: order(held, cover, mesh),
           area, boxArea,
         })
       }
@@ -183,6 +209,7 @@ export function installLiftCoverRootRecorder(rootHold) {
     }
     for (const held of surfaces) {
       if (held.pageHeld && !held.drewColor && held.box) recordCovers(held, surfaces, frame, now)
+      if (held.pageHeld && held.drewColor) recorder.selfCovers.push({ frame, t: now, parts: held.meshes.filter((mesh) => mesh.color).map((mesh) => mesh.part) })
     }
   }
 }

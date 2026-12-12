@@ -4,7 +4,21 @@
 import type { ReactElement, ReactNode } from 'react'
 import type { Camera, Object3D, RenderTarget } from 'three'
 import type { MeshLanding } from './surfaceMeshLanding'
+import type { SurfacePartPublication } from './surfaceSourceRuntime'
 import type { SurfaceRefusalCode } from './surfaceStatus'
+
+/**
+ * A Surface that asks for the canvas while parts of it have no mounted presenter,
+ * such as one whose presenter sits in a suspended subtree. Each such part still
+ * shows its page copy and will lift, so the landing pass keeps every Surface below
+ * from drawing over it (decisions.md #122).
+ */
+export interface SurfacePageHold {
+  /** The Surface; it lands with its presenters as one group. */
+  readonly surface: object
+  /** Its parts that no presenter covers yet, read on each canvas draw. */
+  readonly parts: () => readonly SurfacePartPublication[]
+}
 
 /** A Canvas host's public name. One unnamed host needs no id. */
 export type SurfaceCanvasId = string
@@ -82,6 +96,9 @@ export interface SurfaceHost {
   /** Enter a presenter in the landing law each canvas draw runs (surfaceMeshLanding.ts). */
   registerLanding(landing: MeshLanding): () => void
   landings(): readonly MeshLanding[]
+  /** Enter a Surface's parts that have no mounted presenter in the same pass. */
+  registerPageHold(hold: SurfacePageHold): () => void
+  pageHolds(): readonly SurfacePageHold[]
   /** Request continuous frames until the returned release is called. */
   claimWork(): () => void
   /** Live claims — the count the busy decision is made from. */

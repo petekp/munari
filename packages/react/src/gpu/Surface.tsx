@@ -195,7 +195,7 @@ export function Surface<TUniforms = Record<string, never>>({
 
   useIsoEffect(() => {
     surface.requestPresentation()
-  }, [surface, activeInScene, exclusive, drawInScene, liveRoot, host, captureRoot, observesStatus, publishStatus, resolution, sizeW, sizeH, finishUnavailable])
+  }, [surface, activeInScene, exclusive, drawInScene, liveRoot, host, captureRoot, observesStatus, publishStatus, resolution, sizeW, sizeH])
 
   useIsoEffect(() => {
     if (!exclusive || !activeInScene || !liveRoot || !captureRoot || !captureAvailable()) return

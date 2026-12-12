@@ -147,9 +147,8 @@ function SurfaceHostBridge({
   }, [host, frameloop, get])
 
   // One frame callback for every Surface on this host. It runs at the
-  // default priority, so capture and protocol both land before the render,
-  // which is what lets a paint uploaded this frame be drawn this frame
-  // rather than next.
+  // default priority, so capture and the handoff both run before the
+  // render, and a paint uploaded this frame is drawn this frame.
   useCanvasFrame((_, delta) => {
     // Discard unfinished tail deferrals from the previous frame at frame start,
     // since a post-processed frame's final presenting draw is only known as it runs.
@@ -194,7 +193,7 @@ function SurfaceHostBridge({
     const holdAndLand = (scene: Object3D, camera: Camera) => {
       const authored = authoredMaterials(host.landings())
       const restore = compiler.hold(scene, camera)
-      withholdMeshLandings(host.landings(), scene, camera, gl.domElement, performance.now(), authored)
+      withholdMeshLandings(host.landings(), host.pageHolds(), scene, camera, gl.domElement, performance.now(), authored)
       return restore
     }
     gl.render = (scene, camera) => {

@@ -329,6 +329,49 @@ it('lands a Surface at once when it overlaps a page hold or a lifting Surface ab
   }
 })
 
+it('holds the page box of an exclusive Surface that starts preparing after its material failed, once the failed material is dropped', async () => {
+  const host = getOrCreateGpuHost('landing-preparing-failed')
+  const internal = hostInternals.get(host)
+  if (!internal) throw new Error('The host has no internals')
+  host.renderer = asGpu<NonNullable<typeof host.renderer>>({})
+  sizeViewport(host)
+  let refusal: 'preparing' | null = null
+  let contentChanged: (() => void) | null = null
+  const base = makeCrossingTestEngine()
+  internal.setEngine({
+    ...base,
+    exclusiveContentRefusal: () => refusal,
+    observeExclusiveContent: (...[, , onChange]: Parameters<typeof base.observeExclusiveContent>) => {
+      contentChanged = onChange
+      return () => { contentChanged = null }
+    },
+  })
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  roots.push(root)
+  const material = unreadyMaterial(Promise.reject(new Error('pipeline rejected')))
+  const holding = () => [...internal.pageHolds].filter((hold) => hold.holding()).length
+  try {
+    flushSync(() => root.render(createElement(Surface, {
+      canvasId: 'landing-preparing-failed', exclusive: true, inScene: true, size: [200, 120], materialFactory: { create: () => material },
+    }, createElement('div', null, 'video'))))
+    const [surface] = [...internal.surfaces.values()]
+    if (!surface) throw new Error('The Surface must register')
+    const rect = new DOMRect(100, 100, 200, 120)
+    for (let frame = 1; frame <= 3; frame++) submit(host, [[surface, rect]], frame * 16)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    submit(host, [[surface, rect]], 64)
+    refusal = 'preparing'
+    flushSync(() => contentChanged?.())
+    submit(host, [[surface, rect]], 80)
+    expect(holding()).toBe(1)
+  } finally {
+    host.renderer = null
+    internal.setEngine(null)
+  }
+})
+
 it('keeps an exclusive Surface in the landing law while its content prepares, and drops it when the content is ready or it unmounts', () => {
   const host = getOrCreateGpuHost('landing-preparing')
   const internal = hostInternals.get(host)

@@ -30,6 +30,7 @@ import type {
   RasterListener,
   SurfaceCanvasId,
   SurfaceHost,
+  SurfacePageHold,
   SurfacePresenterEntry,
   SurfaceSourceEntry,
 } from './surfaceHostTypes'
@@ -61,6 +62,8 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
   let objectSnapshot: readonly Object3D[] = NO_OBJECTS
   const landingSet = new Set<MeshLanding>()
   let landingSnapshot: readonly MeshLanding[] = []
+  const pageHoldSet = new Set<SurfacePageHold>()
+  let pageHoldSnapshot: readonly SurfacePageHold[] = []
   let sourceSnapshot: readonly SurfaceSourceEntry[] = NO_SOURCES
   let presenterSnapshot: readonly SurfacePresenterEntry[] = NO_PRESENTERS
   // Snapshotted rather than iterated live: a tick may unregister itself (a
@@ -81,7 +84,7 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
   const idle = () =>
     claims === 0 && deferred.length === 0 &&
     sourceMap.size + presenterMap.size + sourceListeners.size + presenterListeners.size +
-    runtimeListeners.size + tickSet.size + beforeDraw.size + rasterListeners.size + objectSet.size + landingSet.size === 0
+    runtimeListeners.size + tickSet.size + beforeDraw.size + rasterListeners.size + objectSet.size + landingSet.size + pageHoldSet.size === 0
 
   const host: SurfaceHost = {
     id,
@@ -219,6 +222,17 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
       }
     },
     landings: () => landingSnapshot,
+    registerPageHold(hold) {
+      reclaim()
+      pageHoldSet.add(hold)
+      pageHoldSnapshot = Array.from(pageHoldSet)
+      return () => {
+        if (!pageHoldSet.delete(hold)) return
+        pageHoldSnapshot = Array.from(pageHoldSet)
+        retireIfIdle()
+      }
+    },
+    pageHolds: () => pageHoldSnapshot,
     claimWork() {
       reclaim()
       claims += 1

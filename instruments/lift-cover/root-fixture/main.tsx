@@ -4,8 +4,12 @@
 // the scene in one commit and `lift(false)` returns both to the page, so the probe can
 // see which lands first. `?capture=snapdom` captures through snapDOM, and
 // `?front=physical` draws Front Card with a physical transmission material, so the
-// two cards build different pipelines.
-import { useEffect, useMemo, useState } from 'react'
+// two cards build different pipelines. `?suspend=<ms>` keeps Front Card's presenter
+// suspended for that long after each lift, so the Surface has no mounted presenter
+// while its page copy shows. `?split=1` adds Split Card, one Surface with a left and a
+// right part, apart from the other two. `__rootFixture.stack` names the cards from
+// bottom to top as both the page and the scene stack them.
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Surface, SurfaceCanvas, applyCornerMask, createSurface, useSurfaceNodes, type SurfaceHandle } from '@petepetrash/munari'
 import { uv } from 'three/tsl'
@@ -18,9 +22,28 @@ if (new URLSearchParams(location.search).get('capture') === 'snapdom') {
 }
 
 const CARD: [number, number] = [320, 220]
-const physicalFront = new URLSearchParams(location.search).get('front') === 'physical'
+const SPLIT_PART: [number, number] = [150, 220]
+const query = new URLSearchParams(location.search)
+const physicalFront = query.get('front') === 'physical'
+const suspendMs = Number(query.get('suspend') ?? 0)
+const withSplit = query.get('split') === '1'
 const back = createSurface('back')
 const front = createSurface('front')
+const split = createSurface('split')
+
+// Suspends its children for `ms` after the first render of each `lift`.
+const pending = new Map<number, { done: boolean; promise: Promise<void> }>()
+function AfterLift({ lift, ms, children }: { lift: number; ms: number; children: ReactNode }) {
+  let entry = pending.get(lift)
+  if (!entry) {
+    const created = { done: false, promise: new Promise<void>((resolve) => setTimeout(resolve, ms)) }
+    created.promise = created.promise.then(() => { created.done = true })
+    pending.set(lift, created)
+    entry = created
+  }
+  if (!entry.done) throw entry.promise
+  return children
+}
 
 function Card({ surface, canvasId, inScene, slot, title }: { surface: SurfaceHandle; canvasId: string; inScene: boolean; slot: string; title: string }) {
   return (
@@ -51,10 +74,33 @@ function PhysicalFront() {
   return <primitive object={material} attach="material" />
 }
 
+function SplitCard({ canvasId, inScene }: { canvasId: string; inScene: boolean }) {
+  return (
+    <div className="slot split">
+      <Surface.Root surface={split} canvasId={canvasId} inScene={inScene}>
+        {(['left', 'right'] as const).map((part) => (
+          <Surface.HTML key={part} part={part} size={SPLIT_PART}>
+            <div className={`card half ${part}`}>
+              <strong>{part === 'left' ? 'Split Left' : 'Split Right'}</strong>
+              <p>One part of a Surface with two.</p>
+            </div>
+          </Surface.HTML>
+        ))}
+      </Surface.Root>
+    </div>
+  )
+}
+
 function App() {
   const [inScene, setInScene] = useState(false)
-  Object.assign(window, { __rootFixture: { lift: setInScene } })
+  const [lifts, setLifts] = useState(0)
+  const lift = (next: boolean) => {
+    setInScene(next)
+    if (next) setLifts((count) => count + 1)
+  }
+  Object.assign(window, { __rootFixture: { lift, stack: ['Back Card', 'Front Card'] } })
   const canvasId = 'lift-cover-root'
+  const frontMesh = <Surface.Mesh surface={front} placement="match-dom" renderOrder={1} material={physicalFront ? <PhysicalFront /> : undefined} />
   return (
     <main>
       <SurfaceCanvas id={canvasId} style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
@@ -62,12 +108,21 @@ function App() {
           <Surface.Mesh surface={back} placement="match-dom" renderOrder={0} />
         </Surface.Scene>
         <Surface.Scene surface={front}>
-          <Surface.Mesh surface={front} placement="match-dom" renderOrder={1} material={physicalFront ? <PhysicalFront /> : undefined} />
+          {suspendMs > 0 && lifts > 0
+            ? <Suspense fallback={null}><AfterLift key={lifts} lift={lifts} ms={suspendMs}>{frontMesh}</AfterLift></Suspense>
+            : frontMesh}
         </Surface.Scene>
+        {withSplit && (
+          <Surface.Scene surface={split}>
+            <Surface.Mesh surface={split} part="left" placement="match-dom" />
+            <Surface.Mesh surface={split} part="right" placement="match-dom" />
+          </Surface.Scene>
+        )}
       </SurfaceCanvas>
       <div className="stack">
         <Card surface={back} canvasId={canvasId} inScene={inScene} slot="back" title="Back Card" />
         <Card surface={front} canvasId={canvasId} inScene={inScene} slot="front" title="Front Card" />
+        {withSplit && <SplitCard canvasId={canvasId} inScene={inScene} />}
       </div>
     </main>
   )

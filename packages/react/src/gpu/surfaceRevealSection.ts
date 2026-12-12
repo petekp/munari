@@ -60,6 +60,10 @@ export function createRevealSection(open: () => void, host: GpuHost | null, repl
   let fallback = 0
   const reveals = host ? hostInternals.get(host)?.reveals : undefined
 
+  function waitsFor(member: MemberState) {
+    return member.required && member.visible !== false
+  }
+
   function hasExternalSlot() {
     for (const slot of slots.keys()) if (boundary && !boundary.contains(slot)) return true
     return false
@@ -99,9 +103,11 @@ export function createRevealSection(open: () => void, host: GpuHost | null, repl
       if (retired) return 'retired'
       if (!pending) return null
       if (released || hasExternalSlot()) return 'released'
-      const required = Array.from(members).filter(m => m.required && m.visible !== false)
-      const cards = required.map(m => (m.items === items ? m.card : undefined))
+      const cards = Array.from(members).filter(waitsFor).map(m => (m.items === items ? m.card : undefined))
       return cards.every(card => card?.colorWrite) && cards.every(card => card && prepare(card)) ? 'ready' : 'waiting'
+    },
+    requires(items, card) {
+      return Array.from(members).some(m => waitsFor(m) && m.items === items && m.card === card)
     },
     withhold(items, withheld) {
       withholdMembers(items, withheld, retired)

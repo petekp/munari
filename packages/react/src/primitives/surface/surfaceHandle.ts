@@ -425,8 +425,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
 
   // The snapshot is rebuilt only when a semantic field actually changes, so
   // `useSyncExternalStore` can compare by reference. Rebuilding
-  // unconditionally would re-render every subscriber on every frame the
-  // protocol advanced, which is the cost this whole split exists to avoid.
+  // unconditionally would re-render every subscriber on every frame of a
+  // handoff.
   const publish = (wake = true) => {
     const next = observation()
     const nextMounted = nextCanvasPresence(canvasUsable())
@@ -524,6 +524,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     },
     expectPart: counted(expectCounts),
     registerPartPresenter: counted(presenterCounts),
+    partsAwaitingPresenter: missingParts,
     present(key, epoch) {
       if (!rendererAvailable || !surfaceEpochCurrent(identity, epoch)) return
       if (requested !== 'canvas') return

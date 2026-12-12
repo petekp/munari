@@ -16,6 +16,8 @@ export type RevealAdmission = 'waiting' | 'ready' | 'released' | 'retired'
 export interface RevealSection {
   /** Null once the section is open and no longer decides. */
   admission(items: readonly GpuDrawItem[], prepare: (item: GpuDrawItem) => boolean): RevealAdmission | null
+  /** Whether its admission waits for this card: a required member's, inside the window. */
+  requires(items: readonly GpuDrawItem[], card: GpuDrawItem): boolean
   /** Withholds what a section that does not open on this submission must not draw. */
   withhold(items: readonly GpuDrawItem[], withheld: Set<GpuDrawItem>): void
   /** Opens the section with this submission, which withholds the content it replaces. */

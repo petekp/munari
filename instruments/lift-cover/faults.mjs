@@ -123,7 +123,20 @@ const STALLED_SWITCH_MS = STALLED_GLASS.liftMs + 2000
 // than the card below it would, so the landing law must hold Back Card until then.
 const ROOT_LATE_FRONT_MS = 750
 
+// `root-suspended-front` suspends Front Card's presenter for 750 ms after each lift, so the
+// Surface asks for the canvas with no presenter mounted while its page copy shows.
+// `root-split` keeps Split Right from writing color until 1,000 ms after the lift once
+// Split Card may present, so Split Left could draw while its Surface still shows its page
+// copy. The lift reaches that point well inside the 1,000 ms.
+const ROOT_SUSPEND_MS = 750
+const ROOT_SPLIT_MS = 1000
+const rootSplitHold = { ms: ROOT_SPLIT_MS, hidden: 'Split Right', fromGl: true }
+
 export const faults = {
+  'root-suspended-front': { caseId: null, bindings: ['root'], rootQuery: `suspend=${ROOT_SUSPEND_MS}`, description: `Front Card's presenter is suspended for ${ROOT_SUSPEND_MS} ms after each lift` },
+  'root-suspended-front-unseen': { caseId: 'landed-first', bindings: ['root'], rootQuery: `suspend=${ROOT_SUSPEND_MS}`, dropsPageHolds: true, description: 'root-suspended-front with page holds left out of the landing pass, so Back Card lands while Front Card has no presenter' },
+  'root-split': { caseId: null, bindings: ['root'], rootQuery: 'split=1', split: true, rootHold: rootSplitHold, description: `Split Right cannot write color until ${ROOT_SPLIT_MS} ms after the lift` },
+  'root-split-unseen': { caseId: null, splitCase: true, bindings: ['root'], rootQuery: 'split=1', split: true, rootHold: rootSplitHold, description: 'root-split with the landing law letting a group member land while another member cannot' },
   'root-late-front': { caseId: null, bindings: ['root'], rootHold: { ms: ROOT_LATE_FRONT_MS, hidden: 'Front Card' }, description: `Front Card's raster is held ${ROOT_LATE_FRONT_MS} ms past the lift` },
   'root-late-front-unseen': { caseId: 'landed-first', bindings: ['root'], rootHold: { ms: ROOT_LATE_FRONT_MS, hidden: 'Front Card', unseen: true }, description: 'root-late-front with the landing pass switched off, so Back Card lands while Front Card still lifts' },
   'late-glass': { caseId: null, hold: lateGlass, description: 'the glass keeps its page copy until 750 ms after the card below first could draw, so the landing law must hold the card below until the glass can land' },

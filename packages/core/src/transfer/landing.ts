@@ -17,13 +17,19 @@
 //     waiting to land.
 // Surfaces that satisfy each other land on the same submission. Candidates that share a
 // group land on the same submission or not at all, as a reveal section's members open
-// together (decisions.md #108). The rest keep their page copies, until a Surface has
-// waited `maxWaitMs`, after which it lands as before.
+// together (decisions.md #108). So a group waits while any member cannot land, however
+// long: a part of one three.js Surface that drew while another part still waited drew
+// over its own page copy, which the Surface keeps until every part presents. A pixel of
+// alpha a then showed a(1-a) of the difference between content and page background a
+// second time (decisions.md #122). The rest keep their page copies, until a group has
+// waited `maxWaitMs`, after which it lands as before. The bound belongs to the group, as
+// the landing does, so no member lands alone at its own bound.
 // Candidates are the Surfaces whose page copy still shows: a Surface that already
 // landed no longer holds the page, so it constrains nothing.
 //
 // Ownership: the binding measures each candidate (where it covers the canvas, where
-// its page copy shows, its stacking rank) and withholds the draws this law names.
+// its page copy shows, which candidates it ends above) and withholds the draws this law
+// names.
 // See decisions.md #111.
 
 /** A box in canvas CSS pixels. */
@@ -36,8 +42,6 @@ export interface LandingRect {
 
 /** A Surface whose page copy still shows: it has not drawn color since its lift began. */
 export interface LandingCandidate {
-  /** Stacking order on the canvas: a higher rank draws later, on top. Ranks are distinct. */
-  readonly rank: number
   /** It would write color on this submission if nothing withheld it. */
   readonly canLand: boolean
   readonly readsBackdrop: boolean
@@ -45,10 +49,78 @@ export interface LandingCandidate {
   readonly cover: LandingRect | null
   /** Where its page copy shows, or null when it has no box on the page. */
   readonly pageBox: LandingRect | null
-  /** How long this law has already withheld it. */
+  /** How long this law has withheld it, counted only while every member of its group could land. */
   readonly waitedMs: number
-  /** Candidates with the same group land together: when this law withholds one, it withholds them all. */
+  /** Candidates with the same group land together: one that cannot land, or that this law withholds, holds the rest. */
   readonly group?: number
+}
+
+/**
+ * Whether candidate `i` ends stacked above candidate `j` where the two overlap on the
+ * canvas. A candidate that cannot land yet may rank above every other, since where it
+ * will draw is unknown.
+ */
+export type LandingAbove = (i: number, j: number) => boolean
+
+/** A corner in clip space: x, y and w, before the divide by w. */
+export type ClipCorner = readonly [x: number, y: number, w: number]
+
+// A point on the camera plane (w = 0) projects to infinity. Cutting edges a little in
+// front of it keeps every bound finite and still contains each point the camera draws.
+const CAMERA_PLANE_W = 1e-6
+
+/**
+ * The canvas area, in canvas CSS pixels, that a box's corners bound once projected, or
+ * null when no part of it lies in front of the camera. Corners are indexed by bit: two
+ * corners whose indices differ in one bit share an edge, as the 4 corners of a quad or
+ * the 8 of a box do. An edge that crosses behind the camera is cut where it does, so a
+ * box reaching past the camera covers the canvas on the side it reaches toward and keeps
+ * its bounds on the others. The result is not clipped to the canvas.
+ */
+export function projectedCover(corners: readonly ClipCorner[], width: number, height: number): LandingRect | null {
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  const add = (x: number, y: number, w: number) => {
+    const px = (x / w + 1) * 0.5 * width
+    const py = (1 - y / w) * 0.5 * height
+    left = Math.min(left, px)
+    right = Math.max(right, px)
+    top = Math.min(top, py)
+    bottom = Math.max(bottom, py)
+  }
+  corners.forEach(([x, y, w], i) => {
+    if (w >= CAMERA_PLANE_W) add(x, y, w)
+    for (let bit = 1; bit < corners.length; bit <<= 1) {
+      const other = corners[i ^ bit]
+      if (!other || (i & bit) !== 0) continue
+      const [ox, oy, ow] = other
+      if ((w >= CAMERA_PLANE_W) === (ow >= CAMERA_PLANE_W)) continue
+      const t = (CAMERA_PLANE_W - w) / (ow - w)
+      add(x + (ox - x) * t, y + (oy - y) * t, CAMERA_PLANE_W)
+    }
+  })
+  return left <= right ? { left, top, right, bottom } : null
+}
+
+/** The members of the candidate's group, or only the candidate when it has none. */
+function membersOf(candidates: readonly LandingCandidate[], candidate: LandingCandidate): readonly LandingCandidate[] {
+  return candidate.group === undefined ? [candidate] : candidates.filter(other => other.group === candidate.group)
+}
+
+function groupReady(candidates: readonly LandingCandidate[], candidate: LandingCandidate): boolean {
+  return membersOf(candidates, candidate).every(member => member.canLand)
+}
+
+/**
+ * Whether the candidate shares its group with another candidate and some member cannot
+ * land on this submission. The group then waits on its own readiness rather than on this
+ * law, so a binding restarts the wait clock of every member.
+ */
+export function landingGroupUnready(candidates: readonly LandingCandidate[], candidate: LandingCandidate): boolean {
+  const members = membersOf(candidates, candidate)
+  return members.length > 1 && members.some(member => !member.canLand)
 }
 
 // A withheld Surface still shows its page copy, so waiting delays only scene looks,
@@ -69,9 +141,9 @@ function overlaps(a: LandingRect | null, b: LandingRect | null): boolean {
   return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
 }
 
-function blocks(lander: LandingCandidate, waiting: LandingCandidate): boolean {
-  if (waiting.rank > lander.rank) return overlaps(lander.cover, waiting.pageBox)
-  return lander.readsBackdrop && overlaps(lander.cover, waiting.cover)
+function blocks(lander: LandingCandidate, waiting: LandingCandidate, landerAbove: boolean, waitingAbove: boolean): boolean {
+  return (waitingAbove && overlaps(lander.cover, waiting.pageBox)) ||
+    (landerAbove && lander.readsBackdrop && overlaps(lander.cover, waiting.cover))
 }
 
 /**
@@ -79,15 +151,16 @@ function blocks(lander: LandingCandidate, waiting: LandingCandidate): boolean {
  * land but another overlapping Surface, or a member of its group, is not landing
  * with it. Runs to the largest set of candidates that can land together.
  */
-export function landingWithheld(candidates: readonly LandingCandidate[], maxWaitMs: number): boolean[] {
-  const lands = candidates.map(c => c.canLand)
+export function landingWithheld(candidates: readonly LandingCandidate[], above: LandingAbove, maxWaitMs: number): boolean[] {
   if (candidates.length < 2) return candidates.map(() => false)
+  const underBound = (c: LandingCandidate) => membersOf(candidates, c).every(member => member.waitedMs < maxWaitMs)
+  const lands = candidates.map(c => groupReady(candidates, c))
   let changed = true
   while (changed) {
     changed = false
     candidates.forEach((lander, i) => {
-      if (!lands[i] || lander.waitedMs >= maxWaitMs) return
-      const blocked = candidates.some((waiting, j) => j !== i && !lands[j] && blocks(lander, waiting))
+      if (!lands[i] || !underBound(lander)) return
+      const blocked = candidates.some((waiting, j) => j !== i && !lands[j] && blocks(lander, waiting, above(i, j), above(j, i)))
       if (!blocked) return
       changed = true
       candidates.forEach((other, k) => {

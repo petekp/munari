@@ -40,11 +40,11 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
     edits: [{
-      marker: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.withheld\n',
-      replacement: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.withheld\n      ;(globalThis as any).__liftCoverRootDraw?.(store, this, _cam, writing, () => pageBoxOf(part))\n',
+      marker: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.drawWriteFree\n',
+      replacement: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.drawWriteFree\n      ;(globalThis as any).__liftCoverRootDraw?.(store, this, _cam, writing, () => pageBoxOf(part))\n',
     }, {
       marker: '  const paintReady = () => !!runtime&&paintFillsStore(runtime.currentPaint(),runtime.source.rasterScale(),runtime.source.canvas)\n',
-      replacement: '  const paintReady = () => !!runtime&&paintFillsStore(runtime.currentPaint(),runtime.source.rasterScale(),runtime.source.canvas)&&!(globalThis as any).__liftCoverRootWithhold?.(store, invalidate)\n',
+      replacement: '  const paintReady = () => !!runtime&&paintFillsStore(runtime.currentPaint(),runtime.source.rasterScale(),runtime.source.canvas)&&!(globalThis as any).__liftCoverRootWithhold?.(store, invalidate, () => pageBoxOf(part))\n',
       when: ({ fault }) => Boolean(faults[fault]?.rootHold),
     }],
   },
@@ -55,10 +55,10 @@ export const sourcePatches = [
       marker: '          drawReport.drew(compiler.holding())\n',
       replacement: '          drawReport.drew(compiler.holding())\n          ;(globalThis as any).__liftCoverRootFrame?.(gl.domElement)\n',
     }, {
-      marker: '      withholdMeshLandings(host.landings(), scene, camera, gl.domElement, performance.now(), authored)\n',
+      marker: '      withholdMeshLandings(host.landings(), host.pageHolds(), scene, camera, gl.domElement, performance.now(), authored)\n',
       replacementFor: ({ fault }) => faults[fault]?.rootHold?.unseen
         ? '      // lift-cover: the landing pass is off\n'
-        : '      const liftCoverStart = performance.now(); withholdMeshLandings(host.landings(), scene, camera, gl.domElement, liftCoverStart, authored); (globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart)\n',
+        : `      ;(globalThis as any).__liftCoverRootHeld?.(host.pageHolds()); const liftCoverStart = performance.now(); withholdMeshLandings(host.landings(), ${faults[fault]?.dropsPageHolds ? '[]' : 'host.pageHolds()'}, scene, camera, gl.domElement, liftCoverStart, authored); (globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart)\n`,
     }],
   },
   {
@@ -110,10 +110,10 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/gpu/gpuEngine.ts',
     edits: [{
-      marker: '    const holds = [...internal.pageHolds].map(hold => ({ rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))\n',
+      marker: '    recordPageHolds(frame.items, holds.filter(({ hold }) => hold.holding()), frame.viewport)\n',
       replacementFor: ({ fault }) => fault === 'late-video-glass-unseen'
-        ? '    const holds: never[] = []\n'
-        : '    const holds = [...internal.pageHolds].filter(hold => !hold.section()).map(hold => ({ rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))\n',
+        ? '    // lift-cover: page holds are off\n'
+        : '    recordPageHolds(frame.items, holds.filter(({ hold }) => hold.holding() && !hold.section()), frame.viewport)\n',
       when: ({ fault }) => fault === 'late-video-glass-unseen' || fault === 'reveal-video-glass-unseen',
     }],
   },
@@ -124,6 +124,10 @@ export const sourcePatches = [
       marker: `export const LANDING_WAIT_MS = ${LANDING_WAIT_MS}\n`,
       replacement: 'export const LANDING_WAIT_MS = 250\n',
       when: ({ fault }) => fault === 'short-landing-wait',
+    }, {
+      marker: '  const lands = candidates.map(c => groupReady(candidates, c))\n',
+      replacement: '  const lands = candidates.map(c => c.canLand)\n',
+      when: ({ fault }) => fault === 'root-split-unseen',
     }],
   },
   {
@@ -138,9 +142,9 @@ export const sourcePatches = [
       replacement: '  return false\n',
       when: ({ fault }) => fault === 'reveal-signal-unseen',
     }, {
-      marker: '    landing.wait.since ??= now\n',
-      replacement: '    if (landing.wait.since === null) (globalThis as any).__liftCoverWaitStarted?.(landing.wait, (items[landing.end - 1] as any)?.__liftCoverOwner)\n' +
-        '    landing.wait.since ??= now\n    ;(globalThis as any).__liftCoverHeld?.(landing.wait)\n',
+      marker: '    if (!landingGroupUnready(candidates, candidate)) landing.wait.since ??= now\n',
+      replacement: '    if (landing.wait.since === null && !landingGroupUnready(candidates, candidate)) (globalThis as any).__liftCoverWaitStarted?.(landing.wait, (items[landing.end - 1] as any)?.__liftCoverOwner)\n' +
+        '    if (!landingGroupUnready(candidates, candidate)) landing.wait.since ??= now\n    ;(globalThis as any).__liftCoverHeld?.(landing.wait)\n',
     }],
   },
   {

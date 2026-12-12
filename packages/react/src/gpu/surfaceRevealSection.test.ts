@@ -7,6 +7,7 @@ import { getOrCreateGpuHost, hostInternals } from './host'
 import { admitDraws, type DrawBindings, type FrameDrawItems } from './webgpuDraws'
 import { createRevealSection, type RevealSectionHandle } from './surfaceRevealSection'
 import { recordPageHolds } from './surfaceLanding'
+import type { SurfaceStatus } from '../primitives/surface/surfaceStatus'
 
 const host = getOrCreateGpuHost('reveal-section-test')
 const draw = (colorWrite = true) => asGpu<GpuDrawItem>({ colorWrite, modelWorld: new Float32Array(16), material: asGpu<GpuMaterial>({ needsBackdrop: false }) })
@@ -58,6 +59,26 @@ describe('createRevealSection', () => {
     expect(next.opened).toEqual([])
     items.landings = items.landings.slice(0, 1)
     expect(submit(items).size).toBe(0)
+    expect(next.opened).toEqual(['open'])
+  })
+
+  it('opens a ready section whose member outside what it waits for cannot land yet', () => {
+    const items: FrameDrawItems = []
+    const next = content(items)
+    const outside = next.section.member(host)
+    if (!outside) throw new Error('The section refused a member on its own host')
+    outside.attach(null)
+    outside.status(asGpu<SurfaceStatus>({ requestedInScene: true, presentation: 'scene', waitingFor: null }))
+    const warming = draw(false)
+    items.push(warming)
+    const outsideSection = outside.collect(items, 2, warming)
+    const box = { left: 0, top: 0, right: 100, bottom: 100 }
+    const apart = { left: 200, top: 0, right: 300, bottom: 100 }
+    items.landings = [
+      { kind: 'drawn', start: 0, end: 2, cover: box, pageBox: box, wait: { since: null, held: false }, section: next.deciding },
+      { kind: 'drawn', start: 2, end: 3, cover: apart, pageBox: apart, wait: { since: null, held: false }, section: outsideSection },
+    ]
+    expect(submit(items).has(next.card)).toBe(false)
     expect(next.opened).toEqual(['open'])
   })
 
