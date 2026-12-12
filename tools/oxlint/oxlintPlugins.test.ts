@@ -1,7 +1,7 @@
 // Confirmed contracts of tools/oxlint custom plugins (anti-slop and no-tautological-absence).
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { RAW_SCREENCAST_ALLOWED } from './instrument-capture/rules/no-raw-screencast'
 import { lintSnippet, lintSnippetAt, repoRoot } from './lintSnippet'
 import {
@@ -239,10 +239,10 @@ describe('instrument-capture no-raw-screencast (confirmed contracts)', () => {
     expect(codesFor('instruments/new-probe/run.mjs', other)).toEqual([])
   })
 
-  it('lists only files that still start a raw screencast', () => {
+  it('lists only files that the rule would reject off the allowlist', () => {
     const stale = [...RAW_SCREENCAST_ALLOWED.keys()].filter((file) => {
       const full = join(repoRoot, file)
-      return !existsSync(full) || !readFileSync(full, 'utf8').includes('Page.startScreencast')
+      return !existsSync(full) || codesFor(`instruments/new-probe/run${extname(file)}`, readFileSync(full, 'utf8')).length === 0
     })
     expect(stale).toEqual([])
   })
