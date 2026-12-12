@@ -95,7 +95,7 @@ export interface SurfaceFrameContext<TUniforms = never> {
   readonly progress: number
   readonly easedProgress: number
   readonly phase: CrossingPhase
-  readonly presentation: 'page' | 'scene' | 'none'
+  readonly presentation: SurfaceViewDestination
   readonly size: readonly [number, number]
   readonly chrome: SurfaceChrome
   readonly geometry: GpuGeometry

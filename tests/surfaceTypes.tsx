@@ -7,7 +7,7 @@ import {
   type SurfaceHandle, type SurfacePresentation, type SurfaceDestination, type SurfaceProps,
   type SurfaceStatus, type SurfaceStatusCode, type SurfaceQuality, type SurfaceQualityLevel, type SurfaceQualitySettings, type CaptureContentProps, type SurfaceFinish, type SurfaceLighting, createSurfaceLight, type SurfaceChromeState,
   type FocusSceneProps, type FocusGroupProps, type Viewport, type Dir, type SurfacePartId, type PointerRouteRequest,
-  type LoadingEntry, type SurfaceRefusalCode,
+  type LoadingEntry, type SurfaceRefusalCode, type SurfaceControls,
 } from '@petepetrash/munari'
 import { FrameSurface, type FrameSource, type PresentationRequirement } from '@petepetrash/munari/advanced'
 import {
@@ -27,6 +27,9 @@ import {
   type SurfacePresentation as GpuSurfacePresentation,
   type SurfaceStatusCode as GpuSurfaceStatusCode,
   type SurfaceSoftwareRendering,
+  type SurfaceFrameContext as GpuSurfaceFrameContext,
+  type SurfaceDestination as GpuSurfaceDestination,
+  type SurfaceProps as GpuSurfaceProps,
 } from '@petepetrash/munari/gpu'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
@@ -34,6 +37,11 @@ declare const frame: FrameSource
 type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 const bothEntriesShareStatus: [Same<SurfaceStatus, GpuSurfaceStatus>, Same<SurfacePresentation, GpuSurfacePresentation>, Same<SurfaceStatusCode, GpuSurfaceStatusCode>] = [true, true, true]
 void bothEntriesShareStatus
+const gpuFrameNamesAView: Same<GpuSurfaceFrameContext['presentation'], GpuSurfaceDestination> = true
+void gpuFrameNamesAView
+declare const rootPresentationCallback: NonNullable<SurfaceControls['onPresentationChange']>
+const gpuTakesRootCallback: GpuSurfaceProps['onPresentationChange'] = rootPresentationCallback
+void gpuTakesRootCallback
 declare const anyStatus: SurfaceStatus
 if (!anyStatus.supported) void formatSurfaceStatusReason(anyStatus.reason)
 // @ts-expect-error A supported status names no refusal.
