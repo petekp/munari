@@ -19,6 +19,7 @@ jobs:
       - run: npm run build
       - run: npm run build -w @munari/lab
       - run: npm run lint
+      - run: npm run knip
       - run: npm test
       - run: npm run gate:consumer:pack
 
