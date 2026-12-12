@@ -75,8 +75,8 @@ four bars:
   has to be re-derived by whoever needs it next, so every probe is a
   runnable script.
 - `tools/oxlint/` — the local lint plugins (`anti-slop`,
-  `no-tautological-absence`, `instrument-capture`, `r3f`,
-  `surface-texture` and `tsl`) that `npm run lint`
+  `no-tautological-absence`, `instrument-capture`, `lab-scenes`,
+  `r3f`, `surface-texture` and `tsl`) that `npm run lint`
   enforces as hard errors.
 
 `tests/boundary.test.ts` enforces every seam above. Each area's README

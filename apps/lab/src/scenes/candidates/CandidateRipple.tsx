@@ -31,7 +31,7 @@ import {
   type RippleField,
 } from './candidateRippleNodes'
 import { useSceneClockRuns } from '../../lib/sceneClock'
-import { useNodeMaterial, type WorldBox } from './candidateStage'
+import { PlaceAtBox, useNodeMaterial, type ClientBox } from './candidateStage'
 import { rippleTuning } from './candidateTuning'
 
 // The press's tuned numbers live in rippleTuning; the committed defaults
@@ -160,7 +160,7 @@ export function RippleTarget({ name, content }: { name: string; content: React.R
   const waves = useRef<RippleWave[]>([])
   const down = useRef<{ x: number; y: number } | null>(null)
   const [size, setSize] = useState<[number, number] | null>(null)
-  const [box, setBox] = useState<WorldBox | null>(null)
+  const [box, setBox] = useState<ClientBox | null>(null)
   const runId = useRef(0)
 
   // Measured rather than authored, then quantized: text sizes these
@@ -206,12 +206,7 @@ export function RippleTarget({ name, content }: { name: string; content: React.R
         const h = Math.ceil(r.height)
         const left = snap(r.left)
         const top = snap(r.top)
-        setBox({
-          x: left + w / 2 - window.innerWidth / 2,
-          y: window.innerHeight / 2 - (top + h / 2),
-          w,
-          h,
-        })
+        setBox({ left, top, width: w, height: h })
         runId.current += 1
       } else if (waves.current.length >= RIPPLE_MAX_WAVES) {
         waves.current.shift()
@@ -273,7 +268,6 @@ export function RippleTarget({ name, content }: { name: string; content: React.R
               key={runId.current}
               placement="manual"
               frustumCulled={false}
-              position={[box.x, box.y, 0]}
               pointerEvents="content"
               // Mid-flight presses arrive on the mesh, not the holder — the
               // kernel relays them to the parked copy (that press still
@@ -287,6 +281,7 @@ export function RippleTarget({ name, content }: { name: string; content: React.R
               geometry={<planeGeometry args={[size[0], size[1], 64, 32]} />}
               material={<RippleMaterial waves={waves} />}
             >
+              <PlaceAtBox box={box} />
               <RippleShadow waves={waves} size={size} />
               <WaveDrive waves={waves} onDone={() => setInScene(false)} />
             </Surface.Mesh>

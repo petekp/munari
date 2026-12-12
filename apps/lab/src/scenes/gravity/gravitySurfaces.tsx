@@ -19,16 +19,23 @@ interface GravitySceneState {
   wake: () => void
   held: number | null
   reduced: boolean
+  /** The overlay canvas's client rect, read now; null until the canvas exists. */
+  canvasRect: () => DOMRect | null
 }
 
 function GravityWorld({ state }: { state: GravitySceneState }) {
   const invalidate = useThree(root => root.invalidate)
   const camera = useThree(root => root.camera)
+  const canvas = useThree(root => root.gl.domElement)
   const size = useThree(root => root.size)
   useEffect(() => {
     state.wake = invalidate
     return () => { state.wake = () => {} }
   }, [state, invalidate])
+  useEffect(() => {
+    state.canvasRect = () => canvas.getBoundingClientRect()
+    return () => { state.canvasRect = () => null }
+  }, [state, canvas])
   useEffect(() => {
     if ('isOrthographicCamera' in camera) {
       Object.assign(camera, { left: 0, right: size.width, top: 0, bottom: size.height })
@@ -72,7 +79,7 @@ function FallingWord({ flight }: { flight: WordFlight }) {
 }
 
 export function GravitySurfaces({ words }: { words: readonly string[] }) {
-  const state = useMemo<GravitySceneState>(() => ({ flights: new Map(), wake: () => {}, held: null, reduced: false }), [])
+  const state = useMemo<GravitySceneState>(() => ({ flights: new Map(), wake: () => {}, held: null, reduced: false, canvasRect: () => null }), [])
   const [requested, setRequested] = useState<ReadonlySet<number>>(() => new Set())
   const elements = useRef(new Map<number, HTMLSpanElement>())
   const pointer = useRef({ x: 0, y: 0, vx: 0, vy: 0, t: 0, dx: 0, dy: 0 })
@@ -96,8 +103,9 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
       }
       p.x = event.clientX; p.y = event.clientY; p.t = now
       const flight = state.held === null ? null : state.flights.get(state.held)
-      if (!flight) return
-      flight.body.x = event.clientX - p.dx; flight.body.y = event.clientY - p.dy
+      const canvas = state.canvasRect()
+      if (!flight || !canvas) return
+      flight.body.x = event.clientX - canvas.left - p.dx; flight.body.y = event.clientY - canvas.top - p.dy
       flight.body.vx = p.vx; flight.body.vy = p.vy
       state.wake()
     }
@@ -115,9 +123,11 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
     const click = (event: MouseEvent) => {
       const skip = justPulled.current
       justPulled.current = null
+      const canvas = state.canvasRect()
+      if (!canvas) return
       for (const [id, flight] of state.flights) {
         if (id === skip || !flight.body.asleep || !flight.presented || flight.returning) continue
-        if (!hitTestBody(flight.body, event.clientX, event.clientY)) continue
+        if (!hitTestBody(flight.body, event.clientX - canvas.left, event.clientY - canvas.top)) continue
         event.preventDefault(); event.stopPropagation()
         flight.returning = true
         setRequested(current => { const next = new Set(current); next.delete(id); return next })
@@ -134,10 +144,12 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
     if (state.flights.has(id)) return
     const element = elements.current.get(id)
     if (!element) return
+    const canvas = state.canvasRect()
+    if (!canvas) return
     const rect = element.getBoundingClientRect()
-    const body = spawnBody(id, { x: rect.left, y: rect.top, w: rect.width, h: rect.height }, { vx: 0, vy: 0 }, 0)
-    if (state.reduced) settleInstant(body, boundsFromViewport(innerWidth, innerHeight), [...state.flights.values()].map(flight => flight.body))
-    else { body.held = true; state.held = id; pointer.current.dx = event.clientX - body.x; pointer.current.dy = event.clientY - body.y; event.preventDefault() }
+    const body = spawnBody(id, { x: rect.left - canvas.left, y: rect.top - canvas.top, w: rect.width, h: rect.height }, { vx: 0, vy: 0 }, 0)
+    if (state.reduced) settleInstant(body, boundsFromViewport(canvas.width, canvas.height), [...state.flights.values()].map(flight => flight.body))
+    else { body.held = true; state.held = id; pointer.current.dx = event.clientX - canvas.left - body.x; pointer.current.dy = event.clientY - canvas.top - body.y; event.preventDefault() }
     state.flights.set(id, { body, width: rect.width, height: rect.height, presented: false, returning: false })
     justPulled.current = id
     setRequested(current => new Set([...current, id]))

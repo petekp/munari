@@ -54,7 +54,8 @@ import {
   useRestClock,
   useCanvasFrame,
 } from '@petepetrash/munari'
-import { cameraDistance } from '@petepetrash/munari/advanced'
+import { cameraDistance, screenToPlane } from '@petepetrash/munari/advanced'
+import { PixelPerfect, RenderScale } from './knobsCamera'
 import { KnobsArt } from './KnobsArt'
 import { useSharedCaptureMaterial } from './knobsCaptureMaterial'
 import { knobsRestClock } from './knobsRest'
@@ -156,58 +157,6 @@ const backlight = { level: 0, x: 0, y: 0, w: 0, h: 0 }
  *  each other's faces — so the glints rake the slab's rim and the
  *  hardware's silhouettes, and never dance on the captured face. */
 const ART_LIGHT_Z = -(SLAB_DEPTH + 34)
-
-// ── the camera: z = 0 is the viewport, 1 world unit = 1 CSS px ──────────
-
-function PixelPerfect() {
-  // SAFETY: r3f types the store's camera as the base class and hands back a
-  // PerspectiveCamera unless the Canvas asks for `orthographic`. This one
-  // does not, and could not: fitting the frustum to the viewport is what
-  // makes a CSS pixel a world unit, and orthographic has no fov to fit.
-  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
-  const size = useThree((s) => s.size)
-  useLayoutEffect(() => {
-    camera.fov = FOV
-    camera.position.set(0, 0, cameraDistance(size.height, FOV))
-    // Everything drawn lives within ~200 units of z = 0, and the knob
-    // bases sit 0.2 units above the captured face — a near plane of 1
-    // would spend nearly all the depth buffer's precision between 1 and
-    // 50 and leave the panel z-fighting itself under tilt. Clamping the
-    // frustum tight around the scene keeps depth steps far smaller than
-    // the tightest mesh separation.
-    camera.near = Math.max(1, camera.position.z - 400)
-    camera.far = camera.position.z + 400
-    camera.lookAt(0, 0, 0)
-    camera.updateProjectionMatrix()
-  }, [camera, size.width, size.height])
-  return null
-}
-
-/**
- * The render-scale dial, applied. Every other tuning number is either
- * dripped into a uniform or rebuilt as geometry; this one resizes the
- * drawing buffer, so it goes through r3f's own setDpr — which updates
- * the store, resizes the renderer, and re-fits the camera in one step.
- * Reaching for gl.setPixelRatio directly would move the buffer and
- * leave viewport.dpr lying about it.
- *
- * The dial is a CEILING, not a scale: `[1, n]` keeps the old clamp, so
- * a 1x display stays at 1 until the dial goes under 1. Polled rather
- * than subscribed because the tuning bag is deliberately mutable with
- * no notifier, and the comparison is one number against another.
- */
-function RenderScale() {
-  const setDpr = useThree((s) => s.setDpr)
-  const current = useThree((s) => s.viewport.dpr)
-  useFrame(() => {
-    // Mirrors r3f's own calculateDpr for the [1, n] form. It has to
-    // agree to the digit: if this resolved differently, the guard would
-    // never settle and the scene would re-render every frame.
-    const want = Math.min(Math.max(1, window.devicePixelRatio), knobsTuning.dpr)
-    if (Math.abs(want - current) > 1e-3) setDpr([1, knobsTuning.dpr])
-  })
-  return null
-}
 
 // ── the art as illuminant ───────────────────────────────────────────────
 
@@ -479,7 +428,7 @@ function ArtLightRig() {
   const fill = useRef<THREE.DirectionalLight>(null)
   const color = useMemo(() => new THREE.Color(), [])
 
-  useFrame(() => {
+  useFrame((state) => {
     const sources = artGlow(knobsValues, artClock.t)
     // The picture's life: everything the artwork casts dies with it.
     const lit = artClock.lit
@@ -490,7 +439,7 @@ function ArtLightRig() {
       // the slab. A glint the slab's footprint covers is a hidden
       // light: it dies here. A glint swinging out past the edge is
       // visible again, and its light comes back.
-      const p = glowPoint(src, window.innerWidth)
+      const p = glowPoint(src, state.size.width)
       const hidden = slabOcclusion(p.x, p.y, backlight)
       light.position.set(p.x, p.y, ART_LIGHT_Z)
       color.setHSL(src.hue / 360, 0.85, 0.6)
@@ -548,11 +497,15 @@ function ArtLightRig() {
 
 // ── the slab and its hardware ───────────────────────────────────────────
 
-interface RailRect {
+/** The slab's measured size and vertical berth; its horizontal berth follows the canvas width. */
+interface RailBox {
   w: number
   h: number
-  worldX: number
   worldY: number
+}
+
+interface RailRect extends RailBox {
+  worldX: number
 }
 
 interface PanelViewportState {
@@ -1135,7 +1088,7 @@ function BacklightCorona({ rect }: { rect: RailRect }) {
     [assets],
   )
 
-  useFrame(() => {
+  useFrame((state) => {
     // Rebake the little picture only when the picture changed — the
     // same key discipline as ArtEnvironment, so a still artwork costs
     // no canvas work and no texture upload.
@@ -1143,8 +1096,7 @@ function BacklightCorona({ rect }: { rect: RailRect }) {
     const key = `${artClock.t}|${v.hue}|${v.palette}|${v.chroma}|${v.layers}|${v.complexity}|${v.speed}|${v.spread}|${v.mirror}`
     if (key !== assets.key) {
       assets.key = key
-      const vw = window.innerWidth
-      const vh = window.innerHeight
+      const { width: vw, height: vh } = state.size
       const { ctx } = assets
       const art = generateArt(v, artClock.t)
       // The page's backdrop: linear-gradient(165deg, from, to) — CSS
@@ -1194,7 +1146,7 @@ function BacklightCorona({ rect }: { rect: RailRect }) {
 
     const u = assets.uniforms
     u.half.value.set(backlight.w / 2, backlight.h / 2)
-    u.view.value.set(window.innerWidth, window.innerHeight)
+    u.view.value.set(state.size.width, state.size.height)
     u.center.value.set(backlight.x, backlight.y)
     u.lit.value = artClock.lit
     // The tuned numbers, dripped from knobsTuning each frame. The defaults
@@ -1623,6 +1575,7 @@ function settlePanel(
   pose: PanelPose,
   view: PanelViewportState,
   rect: RailRect,
+  size: { readonly width: number; readonly height: number },
   dt: number,
 ) {
   const scroller = view.scroller
@@ -1661,13 +1614,13 @@ function settlePanel(
 
   if (view.overflowX && scroller) {
     pose.x.x =
-      PANEL_EDGE_INSET + rect.w / 2 - scroller.scrollLeft - window.innerWidth / 2
+      PANEL_EDGE_INSET + rect.w / 2 - scroller.scrollLeft - size.width / 2
     pose.x.v = 0
     m.target.x = pose.x.x
   }
   if (view.overflowY && scroller) {
     pose.y.x =
-      window.innerHeight / 2 - PANEL_EDGE_INSET - rect.h / 2 + scroller.scrollTop
+      size.height / 2 - PANEL_EDGE_INSET - rect.h / 2 + scroller.scrollTop
     pose.y.v = 0
     m.target.y = pose.y.x
   }
@@ -1722,6 +1675,8 @@ function PanelRig({
   children: React.ReactNode
 }) {
   const group = useRef<THREE.Group>(null)
+  const get = useThree((s) => s.get)
+  const pointerScene = useMemo(() => new THREE.Vector3(), [])
   const motion = useRef<PanelMotion>({
     rx: { x: 0, v: 0 },
     ry: { x: 0, v: 0 },
@@ -1753,8 +1708,9 @@ function PanelRig({
       const m = motion.current
       m.client.x = e.clientX
       m.client.y = e.clientY
-      m.px = (e.clientX / window.innerWidth) * 2 - 1
-      m.py = (e.clientY / window.innerHeight) * 2 - 1
+      const { left, top, width, height } = get().size
+      m.px = ((e.clientX - left) / width) * 2 - 1
+      m.py = ((e.clientY - top) / height) * 2 - 1
       if (panelDrag.active && panelDrag.pointerId === e.pointerId && e.buttons === 0) {
         finishCarry()
       }
@@ -1782,7 +1738,7 @@ function PanelRig({
       kick.current = null
       finishCarry()
     }
-  }, [kick])
+  }, [kick, get])
 
   useEffect(() => {
     const moveBy = (dx: number, dy: number) => {
@@ -1830,9 +1786,10 @@ function PanelRig({
     }
   }, [rect])
 
-  useCanvasFrame((_, dt) => {
+  useCanvasFrame((state, dt) => {
     const m = motion.current
     const view = viewport.current
+    const size = state.size
     if (!m.pose) {
       m.pose = {
         x: { x: rect.worldX, v: 0 },
@@ -1841,8 +1798,16 @@ function PanelRig({
       m.target = { x: rect.worldX, y: rect.worldY }
     }
     const pose = m.pose
-    const pointerX = m.client.x - window.innerWidth / 2
-    const pointerY = window.innerHeight / 2 - m.client.y
+    const cameraViewport = {
+      left: size.left,
+      top: size.top,
+      width: size.width,
+      height: size.height,
+      cameraZ: cameraDistance(size.height, FOV),
+    }
+    const pointer = screenToPlane(m.client.x, m.client.y, cameraViewport, 0, pointerScene)
+    const pointerX = pointer.x
+    const pointerY = pointer.y
     if (m.overflowX && !view.overflowX) {
       m.target.x = rect.worldX
       m.pose.x.x = rect.worldX
@@ -1856,7 +1821,7 @@ function PanelRig({
     m.overflowX = view.overflowX
     m.overflowY = view.overflowY
     carryPanel(m, pose, view, pointerX, pointerY)
-    settlePanel(m, pose, view, rect, dt)
+    settlePanel(m, pose, view, rect, size, dt)
 
     // The viewport's edges are walls: a thrown slab bumps and keeps
     // most of its speed; a held one is pressed dead against the glass
@@ -1868,10 +1833,10 @@ function PanelRig({
     const clampKick = (n: number) => Math.max(-BOUNCE_TILT_MAX, Math.min(BOUNCE_TILT_MAX, n))
     const hitX = view.overflowX
       ? 0
-      : reflect(m.pose.x, exW - window.innerWidth / 2, window.innerWidth / 2 - exW, e)
+      : reflect(m.pose.x, exW - size.width / 2, size.width / 2 - exW, e)
     const hitY = view.overflowY
       ? 0
-      : reflect(m.pose.y, exH - window.innerHeight / 2, window.innerHeight / 2 - exH, e)
+      : reflect(m.pose.y, exH - size.height / 2, size.height / 2 - exH, e)
     if (hitX) m.ry.v += clampKick(hitX * BOUNCE_TILT)
     if (hitY) m.rx.v += clampKick(hitY * BOUNCE_TILT)
 
@@ -1882,7 +1847,7 @@ function PanelRig({
     const leanX = clampTilt(-m.pose.y.v * DRAG_TILT)
     // The slab faces the middle of the glass from wherever it stands,
     // through the sway spring, so a carry re-aims it instead of snapping.
-    const facing = centerFacingYaw(m.pose.x.x, window.innerWidth / 2)
+    const facing = centerFacingYaw(m.pose.x.x, size.width / 2)
     stepSpring(m.ry, facing + m.px * 0.055 + leanY, PANEL_SPRING, dt)
     stepSpring(m.rx, -m.py * 0.04 + leanX, PANEL_SPRING, dt)
 
@@ -1894,7 +1859,7 @@ function PanelRig({
     backlight.y = m.pose.y.x
     backlight.w = rect.w + BEZEL_LIP * 2
     backlight.h = rect.h + BEZEL_LIP * 2
-    backlight.level = backlightAmount(backlight, knobsValues, artClock.t, window.innerWidth) * artClock.lit
+    backlight.level = backlightAmount(backlight, knobsValues, artClock.t, size.width) * artClock.lit
 
     const g = group.current
     if (!g) return
@@ -1911,7 +1876,7 @@ function PanelRig({
 }
 
 interface StageHandle {
-  setRect: Dispatch<SetStateAction<RailRect | null>>
+  setBox: Dispatch<SetStateAction<RailBox | null>>
 }
 
 /**
@@ -2002,30 +1967,29 @@ function PanelStage({
   viewport: RefObject<PanelViewportState>
   liveAnchors: LiveKnobsAnchorLayout
 }) {
-  const [rect, setRect] = useState<RailRect | null>(null)
+  const [box, setBox] = useState<RailBox | null>(null)
+  const getThree = useThree((s) => s.get)
+  const canvasWidth = useThree((s) => s.size.width)
+  const rect = useMemo<RailRect | null>(
+    () => (box ? { ...box, worldX: canvasWidth / 2 - PANEL_EDGE_INSET - box.w / 2 } : null),
+    [box, canvasWidth],
+  )
   // Published during render, not from an effect: the drag's very first
   // measurement can arrive before any effect in this tree has run, and a
   // setter's identity never changes, so there is nothing to keep in sync.
-  handle.current = { setRect }
+  handle.current = { setBox }
 
-  // Seed the box, and follow the window. A DRAG does not come through
-  // here — it measures the arrangement it produced and sets the whole
-  // rect, worldX included. This is the other two ways the box changes:
-  // first paint, and a viewport that resized under a panel of fixed width.
+  // Seed the box on first paint. A DRAG does not come through here: it
+  // measures the arrangement it produced and sets the whole box. The rail's
+  // horizontal berth follows the canvas width, so a resize needs no seeding.
   useLayoutEffect(() => {
-    const place = () => {
-      const w = widthNow.current
-      setRect((prev) => ({
-        w,
-        h: prev?.h ?? Math.max(430, window.innerHeight - PANEL_EDGE_INSET * 2),
-        worldX: window.innerWidth / 2 - PANEL_EDGE_INSET - w / 2,
-        worldY: 0,
-      }))
-    }
-    place()
-    window.addEventListener('resize', place)
-    return () => window.removeEventListener('resize', place)
-  }, [widthNow])
+    const w = widthNow.current
+    setBox((prev) => ({
+      w,
+      h: prev?.h ?? Math.max(430, getThree().size.height - PANEL_EDGE_INSET * 2),
+      worldY: 0,
+    }))
+  }, [widthNow, getThree])
 
   // DOM light, held to a low floor: enough for the lamp halos and
   // engravings to keep a breath of life when the room dims, low enough that
@@ -2141,15 +2105,16 @@ export function KnobsApp() {
 
     const wasOverflowX = view.overflowX
     const wasOverflowY = view.overflowY
-    const extentWidth = Math.max(window.innerWidth, panelWidth + PANEL_EDGE_INSET * 2)
-    const extentHeight = Math.max(window.innerHeight, panelHeight + PANEL_EDGE_INSET * 2)
+    const { clientWidth: scrollerWidth, clientHeight: scrollerHeight } = scroller
+    const extentWidth = Math.max(scrollerWidth, panelWidth + PANEL_EDGE_INSET * 2)
+    const extentHeight = Math.max(scrollerHeight, panelHeight + PANEL_EDGE_INSET * 2)
     extent.style.width = `${extentWidth}px`
     extent.style.height = `${extentHeight}px`
-    view.overflowX = extentWidth > window.innerWidth
-    view.overflowY = extentHeight > window.innerHeight
+    view.overflowX = extentWidth > scrollerWidth
+    view.overflowY = extentHeight > scrollerHeight
 
-    const maxX = Math.max(0, extentWidth - window.innerWidth)
-    const maxY = Math.max(0, extentHeight - window.innerHeight)
+    const maxX = Math.max(0, extentWidth - scrollerWidth)
+    const maxY = Math.max(0, extentHeight - scrollerHeight)
     if (!view.overflowX) scroller.scrollLeft = 0
     else if (!wasOverflowX || panelResize.active || pinRight) scroller.scrollLeft = maxX
     else scroller.scrollLeft = Math.min(maxX, Math.max(0, scroller.scrollLeft))
@@ -2173,12 +2138,13 @@ export function KnobsApp() {
       const scroller = view.scroller
       const anchor = anchorMap.current?.[key]
       if (!scroller || !anchor) return
+      const { clientWidth: scrollerWidth, clientHeight: scrollerHeight } = scroller
       const panelLeft = view.overflowX
         ? PANEL_EDGE_INSET
-        : window.innerWidth - PANEL_EDGE_INSET - view.panelWidth
+        : scrollerWidth - PANEL_EDGE_INSET - view.panelWidth
       const panelTop = view.overflowY
         ? PANEL_EDGE_INSET
-        : (window.innerHeight - view.panelHeight) / 2
+        : (scrollerHeight - view.panelHeight) / 2
       const left = panelLeft + anchor.uMin * view.panelWidth
       const right = panelLeft + anchor.uMax * view.panelWidth
       const top = panelTop + (1 - anchor.vMax) * view.panelHeight
@@ -2186,14 +2152,14 @@ export function KnobsApp() {
       if (view.overflowX) {
         if (left - scroller.scrollLeft < PANEL_EDGE_INSET)
           scroller.scrollLeft = left - PANEL_EDGE_INSET
-        else if (right - scroller.scrollLeft > window.innerWidth - PANEL_EDGE_INSET)
-          scroller.scrollLeft = right - window.innerWidth + PANEL_EDGE_INSET
+        else if (right - scroller.scrollLeft > scrollerWidth - PANEL_EDGE_INSET)
+          scroller.scrollLeft = right - scrollerWidth + PANEL_EDGE_INSET
       }
       if (view.overflowY) {
         if (top - scroller.scrollTop < PANEL_EDGE_INSET)
           scroller.scrollTop = top - PANEL_EDGE_INSET
-        else if (bottom - scroller.scrollTop > window.innerHeight - PANEL_EDGE_INSET)
-          scroller.scrollTop = bottom - window.innerHeight + PANEL_EDGE_INSET
+        else if (bottom - scroller.scrollTop > scrollerHeight - PANEL_EDGE_INSET)
+          scroller.scrollTop = bottom - scrollerHeight + PANEL_EDGE_INSET
       }
     }
     panelCommands.revealAnchor = revealAnchor
@@ -2397,15 +2363,10 @@ export function KnobsApp() {
       const commit = stage.current
       if (!commit) return
       flushThree(() => {
-        commit.setRect((prev) =>
+        commit.setBox((prev) =>
           prev && prev.w === w && Math.abs(prev.h - h) < 1
             ? prev
-            : {
-                w,
-                h,
-                worldX: window.innerWidth / 2 - PANEL_EDGE_INSET - w / 2,
-                worldY: prev?.worldY ?? 0,
-              },
+            : { w, h, worldY: prev?.worldY ?? 0 },
         )
       })
     }

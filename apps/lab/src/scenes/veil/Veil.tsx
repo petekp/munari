@@ -136,6 +136,7 @@ export function VeilApp() {
     const sheet = sheetRef.current
     const dpr = Math.max(1, window.devicePixelRatio || 1)
     const st = scroller?.scrollTop ?? 0
+    // oxlint-disable-next-line lab-scenes/no-window-size -- the fallback before the scroller mounts; the scroller fills the window
     const viewH = scroller?.clientHeight ?? window.innerHeight
     const contentH = sheet?.offsetHeight ?? WINDOW_H
     const ty = Math.max(0, Math.min(Math.round((st + viewH - BAND_H) * dpr) / dpr, contentH - WINDOW_H))

@@ -79,7 +79,9 @@ function keyDelta(key: string): readonly [number, number] | null {
 /** Stand the key over a client point, kept inside the viewport. */
 export function moveKey(x: number, y: number): void {
   keyLight.set({
+    // oxlint-disable-next-line lab-scenes/no-window-size -- the key's handle is `position: fixed`, so it is kept inside the window
     x: Math.min(Math.max(x, 0), window.innerWidth),
+    // oxlint-disable-next-line lab-scenes/no-window-size -- the key's handle is `position: fixed`, so it is kept inside the window
     y: Math.min(Math.max(y, 0), window.innerHeight),
   })
 }
@@ -128,6 +130,7 @@ function LightHandle() {
     const { x, y } = keyLight.get()
     if (!delta || x === null || y === null) return
     event.preventDefault()
+    // oxlint-disable-next-line lab-scenes/no-window-size -- an arrow step is a fraction of the window the fixed handle moves in
     moveKey(x + delta[0] * window.innerWidth, y + delta[1] * window.innerHeight)
   }
   return (

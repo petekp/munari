@@ -45,9 +45,11 @@ import {
   PhaseDrive,
   useNodeMaterial,
   usePhase,
-  worldBoxOf,
+  clientBoxOf,
+  PlaceAtBox,
+  useExitDistance,
   type Phase,
-  type WorldBox,
+  type ClientBox,
 } from './candidateStage'
 import { deleteTuning } from './candidateTuning'
 
@@ -74,12 +76,13 @@ const ROWS = [
 
 // ── melt ─────────────────────────────────────────────────────────────────
 
-function MeltMaterial({ phase, exit }: { phase: React.RefObject<Phase>; exit: number }) {
+function MeltMaterial({ phase, launch }: { phase: React.RefObject<Phase>; launch: ClientBox | null }) {
+  const exit = useExitDistance(launch)
   const surface = useSurfaceNodes()
   const { width, height } = useSurfaceChrome()
   const { material, values } = useNodeMaterial(() => createMeltMaterial(surface), [surface])
   values.size.value.set(width, height)
-  // Overwritten every render from the prop; the node is born at 0.
+  // Overwritten every render from the exit distance; the node is born at 0.
   values.exit.value = exit
   useFrame(() => {
     values.t.value = phase.current.t
@@ -95,12 +98,13 @@ function MeltMaterial({ phase, exit }: { phase: React.RefObject<Phase>; exit: nu
 function ShatterMaterial({
   phase,
   origin,
-  exit,
+  launch,
 }: {
   phase: React.RefObject<Phase>
   origin: React.RefObject<THREE.Vector2>
-  exit: number
+  launch: ClientBox | null
 }) {
+  const exit = useExitDistance(launch)
   const surface = useSurfaceNodes()
   const { width, height } = useSurfaceChrome()
   const { material, values } = useNodeMaterial(() => createShatterMaterial(surface), [surface])
@@ -160,14 +164,15 @@ function PeelDrive({
   geoRef,
   width,
   height,
-  exit,
+  launch,
 }: {
   phase: React.RefObject<Phase>
   geoRef: React.RefObject<THREE.PlaneGeometry | null>
   width: number
   height: number
-  exit: number
+  launch: ClientBox | null
 }) {
+  const exit = useExitDistance(launch)
   useFrame(() => {
     const geometry = geoRef.current
     if (!geometry) return
@@ -234,11 +239,10 @@ function DeleteRow({
   const origin = useRef(new THREE.Vector2())
   const geoRef = useRef<THREE.PlaneGeometry>(null)
   const [size, setSize] = useState<[number, number] | null>(null)
-  const [box, setBox] = useState<WorldBox | null>(null)
+  const [box, setBox] = useState<ClientBox | null>(null)
   const [dying, setDying] = useState(false)
-  // How far this row has to travel to be off the bottom of the window,
-  // from its own position at the moment it was clicked.
-  const [exit, setExit] = useState(1200)
+  // The row's box at the moment it was clicked, which is where it travels from.
+  const [launch, setLaunch] = useState<ClientBox | null>(null)
 
   useLayoutEffect(() => {
     const el = holder.current
@@ -247,7 +251,7 @@ function DeleteRow({
       const r = el.getBoundingClientRect()
       if (r.width > 0) {
         setSize([r.width, r.height])
-        setBox(worldBoxOf(el))
+        setBox(clientBoxOf(el))
       }
     }
     void document.fonts.ready.then(measure)
@@ -266,10 +270,8 @@ function DeleteRow({
       // The break starts where the hand was. In local mesh px, which is
       // what the shard shader compares its centres against.
       origin.current.set(e.clientX - (r.left + r.width / 2), r.top + r.height / 2 - e.clientY)
-      setBox(worldBoxOf(el))
-      // A margin of one row past the edge, so a shard that is still
-      // tumbling has cleared the window rather than grazed it.
-      setExit(window.innerHeight - r.top + r.height * 2)
+      setBox(clientBoxOf(el))
+      setLaunch(clientBoxOf(el))
       phase.current.t = 0
       phase.current.running = true
       setDying(true)
@@ -305,7 +307,6 @@ function DeleteRow({
               placement="manual"
               frustumCulled={false}
               pointerEvents="none"
-              position={[box.x, box.y, 0]}
               geometry={
                 variant === 'shatter' ? (
                   <ShardGeometry width={w} height={h} />
@@ -324,17 +325,18 @@ function DeleteRow({
               }
               material={
                 variant === 'shatter' ? (
-                  <ShatterMaterial phase={phase} origin={origin} exit={exit} />
+                  <ShatterMaterial phase={phase} origin={origin} launch={launch} />
                 ) : variant === 'peel' ? (
                   <PeelMaterial />
                 ) : (
-                  <MeltMaterial phase={phase} exit={exit} />
+                  <MeltMaterial phase={phase} launch={launch} />
                 )
               }
             >
               {variant === 'peel' && (
-                <PeelDrive phase={phase} geoRef={geoRef} width={w} height={h} exit={exit} />
+                <PeelDrive phase={phase} geoRef={geoRef} width={w} height={h} launch={launch} />
               )}
+              <PlaceAtBox box={box} />
               <PhaseDrive phase={phase} durationMs={deleteTuning[DURATION_KEY[variant]]} onDone={done} />
             </Surface.Mesh>
           )}

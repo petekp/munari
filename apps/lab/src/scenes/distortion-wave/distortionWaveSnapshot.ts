@@ -30,9 +30,11 @@ export function waveTargetBounds(
   const left = pageTarget ? Math.max(0, rect.left) : rect.left
   const top = pageTarget ? Math.max(0, rect.top) : rect.top
   const width = pageTarget
+    // oxlint-disable-next-line lab-scenes/no-window-size -- a page wave covers the visible window; it is clipped to it, not mapped onto a canvas
     ? Math.min(innerWidth, rect.right) - left
     : rect.width
   const height = pageTarget
+    // oxlint-disable-next-line lab-scenes/no-window-size -- a page wave covers the visible window; it is clipped to it, not mapped onto a canvas
     ? Math.min(innerHeight, rect.bottom) - top
     : rect.height
   if (width <= 0 || height <= 0) return null

@@ -47,8 +47,6 @@ export function CrystalMaterial({
   frame,
   eye,
   tune,
-  stageW,
-  stageH,
 }: {
   drive: React.RefObject<CrystalDrive>
   /** Filled every frame with the pose just drawn, for the pointer to read. */
@@ -56,12 +54,12 @@ export function CrystalMaterial({
   /** Filled every frame with the camera in sheet px, likewise. */
   eye: React.RefObject<[number, number, number]>
   tune: CrystalTuning
-  stageW: number
-  stageH: number
 }) {
   const surface = useSurfaceNodes()
   const camera = useThree((s) => s.camera)
-  const pose = useRef(makePose(drive.current.x, drive.current.y))
+  const size = useThree((s) => s.size)
+  // `drive` carries client points; the law speaks sheet px from the canvas's top left.
+  const pose = useRef(makePose(drive.current.x - size.left, drive.current.y - size.top))
 
   // The panel mutates the bag in place, so the frame loop re-reads whatever
   // the caller holds rather than this render's capture.
@@ -69,13 +67,15 @@ export function CrystalMaterial({
   cfg.current = tune
 
   // Mutated rather than replaced: a window drag writes this every frame.
-  const box = useRef({ w: stageW, h: stageH })
-  box.current.w = stageW
-  box.current.h = stageH
+  const box = useRef({ w: size.width, h: size.height, left: size.left, top: size.top })
+  box.current.w = size.width
+  box.current.h = size.height
+  box.current.left = size.left
+  box.current.top = size.top
 
   // Initial values only. The material reads these uniform nodes, so the
   // frame loop writes `.value` below and nothing here rebuilds the shader.
-  const [values] = useState(() => createCrystalValues(tune, stageW, stageH))
+  const [values] = useState(() => createCrystalValues(tune, size.width, size.height))
   const material = useMemo(() => createCrystalMaterial(surface, values), [surface, values])
   useLayoutEffect(() => () => material.dispose(), [material])
 
@@ -95,7 +95,7 @@ export function CrystalMaterial({
     eye.current[1] = e[1]
     eye.current[2] = e[2]
 
-    stepCrystal(pose.current, drive.current.x, drive.current.y, delta, t)
+    stepCrystal(pose.current, drive.current.x - box.current.left, drive.current.y - box.current.top, delta, t)
     const f = frameOf(pose.current, t, e)
     // Copied field by field rather than swapped: the raycast holds this
     // object, and handing it a new one would leave the pointer reading a

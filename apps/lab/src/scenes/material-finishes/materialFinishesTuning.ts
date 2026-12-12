@@ -121,11 +121,18 @@ export const keyLight = createSurfaceLight()
 /** The key when it follows the pointer. It rests where keyLight stands, which is also where it stays under reduced motion. */
 export const pointerLight = createSurfaceLight({ follow: 'pointer' })
 
+/** The window's size: the key light is a client-space light and its handle is `position: fixed`, so the studio's fractions are fractions of the window. */
+export function windowSize() {
+  // oxlint-disable-next-line lab-scenes/no-window-size -- a client-space light, dragged by a fixed handle, spans the window, not the canvas
+  return { width: window.innerWidth, height: window.innerHeight }
+}
+
 /** Stand the key where the studio says, in the rig's kind. */
 export function placeKey(rig: LightRig): void {
+  const { width, height } = windowSize()
   const key = {
-    x: studio.keyX * window.innerWidth,
-    y: studio.keyY * window.innerHeight,
+    x: studio.keyX * width,
+    y: studio.keyY * height,
     z: studio.keyHeight,
     brightness: studio.keyBrightness,
     size: rig === 'softbox' ? ([studio.softboxWidth, studio.softboxHeight] as const) : undefined,

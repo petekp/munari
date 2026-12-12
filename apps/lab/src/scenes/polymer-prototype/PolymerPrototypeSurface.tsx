@@ -134,7 +134,9 @@ function PolymerShadowSkirt({
 
 function studioLightCss() {
   const stageEl = document.querySelector<HTMLElement>('.poly-stage-root')
+  // oxlint-disable-next-line lab-scenes/no-window-size -- the fallback before the stage element exists; the light is a client-space light over the stage
   const sw = Math.max(stageEl?.clientWidth ?? window.innerWidth, 1)
+  // oxlint-disable-next-line lab-scenes/no-window-size -- the fallback before the stage element exists; the light is a client-space light over the stage
   const sh = Math.max(stageEl?.clientHeight ?? window.innerHeight, 1)
   return { x: polymerTuning.lightU * sw, y: polymerTuning.lightV * sh, z: polymerTuning.lightHeight }
 }

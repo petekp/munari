@@ -5,6 +5,7 @@
     { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
     { "name": "no-tautological-absence", "specifier": "./tools/oxlint/no-tautological-absence/index.mjs" },
     { "name": "instrument-capture", "specifier": "./tools/oxlint/instrument-capture/index.ts" },
+    { "name": "lab-scenes", "specifier": "./tools/oxlint/lab-scenes/index.ts" },
     { "name": "r3f", "specifier": "./tools/oxlint/r3f/index.ts" },
     { "name": "surface-texture", "specifier": "./tools/oxlint/surface-texture/index.ts" },
     { "name": "tsl", "specifier": "./tools/oxlint/tsl/index.ts" }
@@ -62,6 +63,12 @@
       }
     },
     {
+      "files": ["apps/lab/src/scenes/**", "registry/**"],
+      "rules": {
+        "lab-scenes/no-window-size": "error"
+      }
+    },
+    {
       "files": ["**/tests/**", "**/__tests__/**/*", "**/*.test.*", "**/*.spec.*"],
       "rules": {
         "eslint/no-restricted-imports": "off",
@@ -89,6 +96,7 @@
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
     "tools/oxlint/instrument-capture/**",
+    "tools/oxlint/lab-scenes/**",
     "tools/oxlint/no-tautological-absence/**",
     "tools/oxlint/r3f/**",
     "tools/oxlint/shared/**",

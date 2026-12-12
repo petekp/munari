@@ -20,7 +20,9 @@ function visibleHeading(heading:HTMLElement,solid:HTMLElement,shaded:HTMLElement
   const solidBox=solid.getBoundingClientRect(),word=shaded.getBoundingClientRect(),bounds=page.getBoundingClientRect()
   const x=Math.max(Math.min(solidBox.left,word.left)-PADDING,(viewport?.offsetLeft??0)-left,bounds.left)
   const y=Math.max(Math.min(solidBox.top,word.top)-PADDING,(viewport?.offsetTop??0)-top,bounds.top)
+  // oxlint-disable-next-line lab-scenes/no-window-size -- the fallback when no visual viewport exists; the crop is to the visible window, not a canvas
   const right=Math.min(Math.max(solidBox.right,word.right)+PADDING,(viewport?.offsetLeft??0)+(viewport?.width??innerWidth)-left,bounds.right)
+  // oxlint-disable-next-line lab-scenes/no-window-size -- the fallback when no visual viewport exists; the crop is to the visible window, not a canvas
   const bottom=Math.min(Math.max(solidBox.bottom,word.bottom)+PADDING,(viewport?.offsetTop??0)+(viewport?.height??innerHeight)-top,bounds.bottom)
   return {box,solidBox,word,x,y,right,bottom}
 }

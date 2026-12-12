@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Surface, useSurfaceChrome, useSurfaceHandle, useSurfaceNodes, useCanvasFrame } from '@petepetrash/munari'
 import { createPrismMaterial } from './candidatePrismNodes'
-import { useNodeMaterial, worldBoxOf, type WorldBox } from './candidateStage'
+import { clientBoxOf, PlaceAtBox, useNodeMaterial, type ClientBox } from './candidateStage'
 import { analyzeTuning } from './candidateTuning'
 
 const BLOCKS = [
@@ -110,7 +110,7 @@ function AnalyzedBlock({
   const [inScene, setInScene] = useState(false)
   const holder = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<[number, number] | null>(null)
-  const [box, setBox] = useState<WorldBox | null>(null)
+  const [box, setBox] = useState<ClientBox | null>(null)
 
   useLayoutEffect(() => {
     const el = holder.current
@@ -119,7 +119,7 @@ function AnalyzedBlock({
       const r = el.getBoundingClientRect()
       if (r.width > 0) {
         setSize([r.width, r.height])
-        setBox(worldBoxOf(el))
+        setBox(clientBoxOf(el))
       }
     }
     void document.fonts.ready.then(measure)
@@ -151,14 +151,15 @@ function AnalyzedBlock({
             <Surface.Mesh
               placement="manual"
               frustumCulled={false}
-              position={[box.x, box.y, 0]}
               pointerEvents="content"
               // The sheet's curvature is the effect, so the vertex spacing
               // is the effect's resolution: 64×40 puts one every ~7px on a
               // 430px block, comfortably inside the wave's period.
               geometry={<planeGeometry args={[size[0], size[1], 64, 40]} />}
               material={<PrismMaterial on={active} onFaded={() => setInScene(false)} />}
-            />
+            >
+              <PlaceAtBox box={box} />
+            </Surface.Mesh>
           )}
         </Surface.Root>
       ) : (

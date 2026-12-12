@@ -13,7 +13,6 @@
 // plumeNodes owns their motion.
 
 import {
-  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -33,9 +32,10 @@ import {
   type SourceUvRect,
   useCanvasFrame,
 } from '@petepetrash/munari'
-import { cameraDistance } from '@petepetrash/munari/advanced'
+import { cameraDistance, screenToPlane } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
 import { buildPlumeGrid, stampPlumeReleases, type PlumeGrid } from './plumeCloud'
+import { PlumeCopy, type PlumeStyle } from './plumeCopy'
 import { PlumeFrames } from './plumeFrames'
 import {
   nextTimelineBoundary,
@@ -61,8 +61,6 @@ import {
 } from './plumeTuning'
 import './plume.css'
 
-type PlumeStyle = React.CSSProperties & { [key: `--plume-${string}`]: string | number }
-
 interface TextLedger {
   readonly value: string
   readonly units: readonly TimedUnit[]
@@ -72,53 +70,8 @@ interface TextLedger {
 interface StageBox {
   readonly width: number
   readonly height: number
-  readonly worldX: number
-  readonly worldY: number
-}
-
-interface PlumeCopyProps {
-  readonly value: string
-  readonly units: readonly TimedUnit[]
-  readonly scrollTop: number
-  readonly capture: boolean
-  readonly phaseOf: (unit: TimedUnit) => UnitPhase
-  readonly typeStyle: PlumeStyle
-}
-
-function PlumeCopy({ value, units, scrollTop, capture, phaseOf, typeStyle }: PlumeCopyProps) {
-  const pieces: React.ReactNode[] = []
-  let cursor = 0
-  for (const unit of units) {
-    if (unit.start > cursor) {
-      pieces.push(
-        <Fragment key={`space-${cursor}`}>
-          {value.slice(cursor, unit.start)}
-        </Fragment>,
-      )
-    }
-    pieces.push(
-      <span
-        key={unit.id}
-        className="plume-word"
-        data-munari-anchor={capture ? unit.id : undefined}
-        data-phase={capture ? undefined : phaseOf(unit)}
-      >
-        {unit.text}
-      </span>,
-    )
-    cursor = unit.end
-  }
-  if (cursor < value.length) {
-    pieces.push(<Fragment key={`space-${cursor}`}>{value.slice(cursor)}</Fragment>)
-  }
-
-  return (
-    <div className={capture ? 'plume-capture plume-copy' : 'plume-mirror plume-copy'} style={typeStyle} aria-hidden>
-      <div className="plume-copy__flow" style={{ transform: `translateY(${-scrollTop}px)` }}>
-        {pieces}
-      </div>
-    </div>
-  )
+  readonly left: number
+  readonly top: number
 }
 
 function useReducedMotion(): boolean {
@@ -160,11 +113,11 @@ function useStageBox(ref: React.RefObject<HTMLElement | null>): StageBox | null 
       const next = {
         width: rect.width,
         height: rect.height,
-        worldX: rect.left + rect.width / 2 - window.innerWidth / 2,
-        worldY: window.innerHeight / 2 - (rect.top + rect.height / 2),
+        left: rect.left,
+        top: rect.top,
       }
       setBox((current) => current && current.width === next.width && current.height === next.height &&
-        current.worldX === next.worldX && current.worldY === next.worldY ? current : next)
+        current.left === next.left && current.top === next.top ? current : next)
     }
     measure()
     void document.fonts.ready.then(measure)
@@ -278,9 +231,18 @@ function PlumeParticles({ capture, box, ids, onAnchors, ...material }: Omit<Plum
   onAnchors: (anchors: Readonly<Record<string, SourceUvRect>>) => void
 }) {
   const frames = useCaptureFrame(capture)
+  const size = useThree((state) => state.size)
   const frame = frames.get()
   if (!frame) return null
-  return <mesh frustumCulled={false} position={[box.worldX, box.worldY, 0]} raycast={() => {}}>
+  const viewport = {
+    left: size.left,
+    top: size.top,
+    width: size.width,
+    height: size.height,
+    cameraZ: cameraDistance(size.height, FOV),
+  }
+  const at = screenToPlane(box.left + box.width / 2, box.top + box.height / 2, viewport, 0, new THREE.Vector3())
+  return <mesh frustumCulled={false} position={at} raycast={() => {}}>
     <primitive object={material.grid.geometry} attach="geometry" />
     <PlumeMaterial {...material} texture={frame.texture} />
     <PlumeReleaseBridge capture={capture} ids={ids} onAnchors={onAnchors} />

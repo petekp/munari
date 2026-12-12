@@ -29,7 +29,7 @@ import { SceneSurface, useCaptureSupport, useSurfaceHandle, useSurfaceNodes, use
 import { curlSample, unrolledLength } from './candidateCurlLaw'
 import { createSheetMaterial } from './candidateSheetNodes'
 import { plainAttribute } from '../../lib/geometry'
-import { useNodeMaterial, type WorldBox } from './candidateStage'
+import { PlaceAtBox, useNodeMaterial, type ClientBox } from './candidateStage'
 import { unrollTuning } from './candidateTuning'
 import { unrollStep, type RollDrive } from './candidateUnrollLaw'
 
@@ -130,7 +130,7 @@ export function CandidateUnroll() {
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [chosen, setChosen] = useState<string | null>(null)
-  const [box, setBox] = useState<WorldBox | null>(null)
+  const [box, setBox] = useState<ClientBox | null>(null)
   const geoRef = useRef<THREE.PlaneGeometry>(null)
   const drive = useRef<RollDrive>({ open: false, target: 0, t: 0 })
   const sheetOpacity = useMemo(() => uniform(1), [])
@@ -150,12 +150,7 @@ export function CandidateUnroll() {
     const el = anchor.current
     if (!el) return
     const r = el.getBoundingClientRect()
-    setBox({
-      x: r.left + MENU_W / 2 - window.innerWidth / 2,
-      y: window.innerHeight / 2 - (r.bottom + 6 + MENU_H / 2),
-      w: MENU_W,
-      h: MENU_H,
-    })
+    setBox({ left: r.left, top: r.bottom + 6, width: MENU_W, height: MENU_H })
   }, [])
 
   useLayoutEffect(() => {
@@ -209,18 +204,18 @@ export function CandidateUnroll() {
         </button>
       </div>
 
-      {!supported && open && box && <div style={{position:'fixed',left:innerWidth/2+box.x-MENU_W/2,top:innerHeight/2-box.y-MENU_H/2,zIndex:50}}>{menu}</div>}
+      {!supported && open && box && <div style={{position:'fixed',left:box.left,top:box.top,zIndex:50}}>{menu}</div>}
       {supported && presenting && <SceneSurface.Root surface={surface}>
           <SceneSurface.HTML size={[MENU_W, MENU_H]}>{menu}</SceneSurface.HTML>
           {box && (
             <SceneSurface.Mesh
               placement="manual"
               frustumCulled={false}
-              position={[box.x, box.y, 0]}
               pointerEvents="geometry"
               geometry={<planeGeometry ref={geoRef} args={[MENU_W, MENU_H, GRID_X, GRID_Y]} />}
               material={<SheetMaterial opacity={sheetOpacity} />}
             >
+              <PlaceAtBox box={box} />
               <RollSheet drive={drive} geoRef={geoRef} opacity={sheetOpacity} onClosed={() => setPresenting(false)} />
             </SceneSurface.Mesh>
           )}

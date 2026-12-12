@@ -32,7 +32,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { type RootState } from '@react-three/fiber'
+import { useThree, type RootState } from '@react-three/fiber'
 import { flushSync } from 'react-dom'
 import * as THREE from 'three'
 import type { MeshBasicNodeMaterial } from 'three/webgpu'
@@ -57,14 +57,14 @@ import {
   useCanvasFrame,
 } from '@petepetrash/munari'
 import {
+  cameraDistance,
   FrameSurface,
   paintStats,
   presentationReceiptSatisfies,
+  screenToPlane,
   surfaceManualPresenter,
   type FrameDrawReceipt,
   type FrameId,
-  type FrameSource,
-  type PresentationRequirement,
   type SurfaceManualPresenter,
 } from '@petepetrash/munari/advanced'
 import { filmPageSheet, probeFilm, REORDER_PROBE } from './genieFilmProbe'
@@ -98,6 +98,7 @@ import {
   SLOW,
   genieTuning,
 } from './genieTuning'
+import { type GenieFlight } from './genieFlight'
 import { GenieTweakPanel } from './GenieTweaks'
 import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
 import { CANVAS_DPR, FOV, PixelPerfect, useCanvasScale } from './GenieCamera'
@@ -130,35 +131,6 @@ const POUR_END_SLOPE = (pourOut(1) - pourOut(1 - 1e-3)) / 1e-3
 // not worth a listener. The swell still tracks progress either way —
 // it is state synchronized to the user's own gesture, not decoration.
 const REDUCE_MOTION = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-
-interface GenieFlight {
-  /** Window rect as a world pose (z = 0 is the viewport — camera below). */
-  w: number
-  h: number
-  wx: number
-  wy: number
-  /** The law's params, dock mouth already window-local. */
-  params: GenieParams
-  /** Untransformed half-height of the visible SVG mark, in CSS pixels. */
-  markHalf: number
-  duration: number
-  /** Where the window ends and its shade begins, as a fraction of the
-   *  capture root: (windowW / rootW, windowH / rootH). Measured off the
-   *  live boxes at press time like everything else here, so the drop is
-   *  never a number this file knows — and (1, 1) for a window with no
-   *  shade at all, which switches the shader's fade off by arithmetic
-   *  rather than by a branch. */
-  shade: [number, number]
-  /** Present only for the one window whose pixels come from the shared film source. */
-  film?: {
-    source: FrameSource
-    required: FrameId
-    token: number
-    presentation: PresentationRequirement
-    /** Bottom corner radius in source CSS pixels. */
-    radius: number
-  }
-}
 
 // ── the desk's four windows ─────────────────────────────────────────────
 //
@@ -854,6 +826,14 @@ function Flight({
   // So a landed flight computes no more drive state.
   const landed = useRef(false)
   const f = air.f
+  const size = useThree((s) => s.size)
+  const at = screenToPlane(
+    f.clientX,
+    f.clientY,
+    { left: size.left, top: size.top, width: size.width, height: size.height, cameraZ: cameraDistance(size.height, FOV) },
+    0,
+    new THREE.Vector3(),
+  )
 
   // The pour driver. The ramp is how far the sheet stands from the pose
   // the page copy is in, which is the desk in BOTH directions — a
@@ -986,7 +966,7 @@ function Flight({
     // the desk's own. depthWrite is off in the material for the same
     // reason: at equal depth the buffer has no opinion worth having, and
     // a sheet must never reject the one behind it.
-    <group ref={groupRef} renderOrder={stack} position={[f.wx, f.wy, 0]}>
+    <group ref={groupRef} renderOrder={stack} position={at}>
       <Surface.Mesh
         surface={store.handle}
         // The page declares this window's source in its own slot; the
@@ -1366,15 +1346,15 @@ export function GenieApp() {
     // boxes IS the shade's band, so the drop stays stated once, in CSS.
     const innerEl = winRefs.current[id]?.querySelector<HTMLElement>('.gen-window')
     const inner = innerEl?.getBoundingClientRect()
-    const wx = win.left + win.width / 2 - window.innerWidth / 2
-    const wy = window.innerHeight / 2 - (win.top + win.height / 2)
-    const mx = slot.left + slot.width / 2 - window.innerWidth / 2
-    const my = window.innerHeight / 2 - (slot.top + slot.height / 2)
+    const clientX = win.left + win.width / 2
+    const clientY = win.top + win.height / 2
+    const dockX = slot.left + slot.width / 2 - clientX
+    const dockY = clientY - (slot.top + slot.height / 2)
     const measured: GenieFlight = {
       w: win.width,
       h: win.height,
-      wx,
-      wy,
+      clientX,
+      clientY,
       markHalf,
       shade: inner
         ? [inner.width / win.width, inner.height / win.height]
@@ -1385,8 +1365,8 @@ export function GenieApp() {
         // Both read off the live centre, which stays fixed while the icon
         // grows from 50% 50%. The narrow neck ends inside the solid mark,
         // not at the old button-box edge.
-        dockX: mx - wx,
-        dockY: my - wy,
+        dockX,
+        dockY,
         ...GENIE_DEFAULTS,
         slotHalf: mouth / 2,
         // The working window gets the deliberate easter egg. Signed radius

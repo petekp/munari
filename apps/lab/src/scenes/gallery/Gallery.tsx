@@ -214,12 +214,13 @@ export function GalleryApp() {
   // box: a Surface that mounts at 0x0 rasterizes an empty card, and the
   // layout effect's correction arrives a frame later.
   const holderRef = useRef<HTMLDivElement>(null)
-  const [stage, setStage] = useState(() => ({
-    w: window.innerWidth,
-    h: window.innerHeight,
-    centerX: window.innerWidth / 2,
-    centerY: window.innerHeight / 2,
-  }))
+  const [stage, setStage] = useState(() => {
+    // oxlint-disable-next-line lab-scenes/no-window-size -- the holder does not exist on the first render; the layout effect below replaces this seed with its measured rect
+    const w = window.innerWidth
+    // oxlint-disable-next-line lab-scenes/no-window-size -- the holder does not exist on the first render; the layout effect below replaces this seed with its measured rect
+    const h = window.innerHeight
+    return { w, h, centerX: w / 2, centerY: h / 2 }
+  })
   useLayoutEffect(() => {
     const el = holderRef.current
     if (!el) return

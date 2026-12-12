@@ -188,6 +188,7 @@ export function PolymerPrototypeApp({ onReady }: { readonly onReady?: () => void
   const canvasId = useId()
   const [variant, setVariant] = useState<PolymerVariantId>(readVariant)
   const [polymerEnabled, setPolymerEnabled] = useState(true)
+  // oxlint-disable-next-line lab-scenes/no-window-size -- a phone-width breakpoint for the pixel-ratio cap, a page concern
   const [maxDpr, setMaxDpr] = useState(() => (window.innerWidth < 680 ? 1.5 : polymerTuning.maxDpr))
   const [announcement, setAnnouncement] = useState('')
 

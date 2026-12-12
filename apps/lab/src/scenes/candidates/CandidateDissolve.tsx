@@ -38,9 +38,10 @@ import {
   easeInOutCubic,
   useNodeMaterial,
   usePhase,
-  worldBoxOf,
+  clientBoxOf,
+  PlaceAtBox,
   type Phase,
-  type WorldBox,
+  type ClientBox,
 } from './candidateStage'
 import { dissolveTuning } from './candidateTuning'
 
@@ -116,14 +117,14 @@ export function CandidateDissolve() {
   const phase = usePhase()
   const runId = useRef(0)
   const holders = useRef<Record<Slot, HTMLDivElement | null>>({ left: null, right: null })
-  const [boxes, setBoxes] = useState<Record<Slot, WorldBox | null>>({ left: null, right: null })
+  const [boxes, setBoxes] = useState<Record<Slot, ClientBox | null>>({ left: null, right: null })
 
   // Both presenters are placed manually, so both need a pose. Measured from
   // the slots themselves: the layout centers them and the gap the cloud
   // crosses is whatever the viewport made it, not a number written here.
   useLayoutEffect(() => {
     const measure = () =>
-      setBoxes({ left: worldBoxOf(holders.current.left), right: worldBoxOf(holders.current.right) })
+      setBoxes({ left: clientBoxOf(holders.current.left), right: clientBoxOf(holders.current.right) })
     void document.fonts.ready.then(measure)
     measure()
     window.addEventListener('resize', measure)
@@ -187,7 +188,7 @@ export function CandidateDissolve() {
 
   // Origin → destination, in world px. Zero until both slots are measured,
   // which is also the condition the meshes are gated on.
-  const gap = boxes.left && boxes.right ? boxes.right.x - boxes.left.x : 0
+  const gap = boxes.left && boxes.right ? boxes.right.left + boxes.right.width / 2 - (boxes.left.left + boxes.left.width / 2) : 0
   const travel = transitionFrom.current === 'left' ? gap : -gap
 
   return (
@@ -233,7 +234,6 @@ export function CandidateDissolve() {
                       placement="manual"
                       frustumCulled={false}
                       pointerEvents="none"
-                      position={[box.x, box.y, 0]}
                       geometry={<CloudGeometry />}
                       material={
                         <CloudMaterial
@@ -244,6 +244,7 @@ export function CandidateDissolve() {
                         />
                       }
                     >
+                      <PlaceAtBox box={box} />
                       {/* One clock for both clouds, hung on the origin so a
                           second `PhaseDrive` cannot double-advance it. */}
                       {isOrigin && (

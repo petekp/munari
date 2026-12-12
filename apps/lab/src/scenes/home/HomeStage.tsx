@@ -22,12 +22,14 @@ const NARROW_STAGE = 560
 export function HomeStage({ demo, ref }: { demo: Demo; ref?: Ref<HTMLElement> }) {
   const panelRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
+  // oxlint-disable-next-line lab-scenes/no-window-size -- the stage is capped to the window's height, which is the page's, not a canvas's
   const [windowHeight, setWindowHeight] = useState(() => window.innerHeight)
   const [loaded, setLoaded] = useState('')
   const frame = useRef<HTMLIFrameElement>(null)
   useFramePageReady(frame, () => setLoaded(demo.id))
 
   useLayoutEffect(() => {
+    // oxlint-disable-next-line lab-scenes/no-window-size -- the stage is capped to the window's height, which is the page's, not a canvas's
     const measure = () => setWindowHeight(window.innerHeight)
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)

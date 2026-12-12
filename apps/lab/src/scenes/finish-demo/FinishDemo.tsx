@@ -42,6 +42,7 @@ const HIGHLIGHT_Y = 0.41
  * (744, 618) put lacquer's highlight at (732, 534)).
  */
 function keyFor(targetX: number, targetY: number): readonly [number, number] {
+  // oxlint-disable-next-line lab-scenes/no-window-size -- the stage canvas is `position: fixed; inset: 0` (finishDemoRecipe), so the window centre is the canvas centre
   return [2 * targetX - window.innerWidth / 2, 2 * targetY - window.innerHeight / 2]
 }
 

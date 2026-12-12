@@ -93,7 +93,8 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
     const topHit = (e: PointerEvent) => {
       const state = renderer.current
       if (!state) return
-      ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
+      const { left, top, width, height } = state.size
+      ndc.set(((e.clientX - left) / width) * 2 - 1, -((e.clientY - top) / height) * 2 + 1)
       ray.setFromCamera(ndc, state.camera)
       return ray
         .intersectObjects(state.scene.children, true)

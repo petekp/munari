@@ -79,21 +79,27 @@ const RAIN_STREAK_WIDTH_PX = 1.1
 const RAIN_MAX_FRAME_DT = 0.1
 const RAIN_STEP_DT = 1 / 60
 
-function measureLedges(article: HTMLElement): Ledge[] {
+/** The canvas's client-space top-left, where the field's own origin sits. */
+interface CanvasOrigin {
+  left: number
+  top: number
+}
+
+function measureLedges(article: HTMLElement, origin: CanvasOrigin): Ledge[] {
   const ledges: Ledge[] = []
   for (const el of article.querySelectorAll(RAIN_LEDGE_SELECTOR)) {
     const rect = el.getBoundingClientRect()
-    const x0 = rect.left + RAIN_LEDGE_INSET_PX
-    const x1 = rect.right - RAIN_LEDGE_INSET_PX
+    const x0 = rect.left - origin.left + RAIN_LEDGE_INSET_PX
+    const x1 = rect.right - origin.left - RAIN_LEDGE_INSET_PX
     if (x1 <= x0) continue
-    ledges.push({ x0, x1, y: rect.top })
+    ledges.push({ x0, x1, y: rect.top - origin.top })
   }
   return ledges
 }
 
-function measureH1Terrain(article: HTMLElement): GlyphTerrain | null {
+function measureH1Terrain(article: HTMLElement, origin: CanvasOrigin): GlyphTerrain | null {
   const h1 = article.querySelector('h1')
-  return h1 ? buildGlyphTerrain(h1) : null
+  return h1 ? buildGlyphTerrain(h1, origin) : null
 }
 
 function fallingStretch(vy: number): number {
@@ -309,8 +315,9 @@ export function RainField({ articleRef, reducedMotion }: {
 
     const remeasure = () => {
       const article = articleRef.current
-      state.ledges = article ? measureLedges(article) : []
-      state.h1Terrain = article ? measureH1Terrain(article) : null
+      const origin = canvas.getBoundingClientRect()
+      state.ledges = article ? measureLedges(article, origin) : []
+      state.h1Terrain = article ? measureH1Terrain(article, origin) : null
       if (state.reducedMotion) {
         state.world = {
           drops: staticDew(state.ledges, state.rng),
@@ -351,8 +358,9 @@ export function RainField({ articleRef, reducedMotion }: {
     }
 
     const resize = () => {
-      const width = Math.max(1, Math.round(window.innerWidth))
-      const height = Math.max(1, Math.round(window.innerHeight))
+      const rect = canvas.getBoundingClientRect()
+      const width = Math.max(1, Math.round(rect.width))
+      const height = Math.max(1, Math.round(rect.height))
       state.viewport = { width, height }
       field.renderer.setPixelRatio(Math.min(window.devicePixelRatio, RAIN_PIXEL_RATIO_CAP))
       field.renderer.setSize(width, height, false)

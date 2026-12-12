@@ -41,7 +41,6 @@ import { MARBLE_HAND_THEMES, type MarbleHandThemeId } from './marbleHandThemes'
 import { MarbleHandPageCapture, createMarblePageCaptureState, type MarblePageCaptureState } from './marbleHandPageCapture'
 import {
   FOV,
-  PAGE_SHADOW_OPACITY,
   buildMarbleHandSupport,
   settleMarbleHandPose,
   marbleHandSafeHeight,
@@ -49,11 +48,11 @@ import {
 } from './marbleHandPose'
 import { driveMarbleHandTap, marbleHandGestures, type MarbleHandTapState } from './marbleHandTapDrive'
 import { createMarbleHandTapUniforms, type MarbleHandTapUniforms } from './marbleHandTapNodes'
+import { IGNORE_RAYCAST, MarbleLighting, ShadowReceiver } from './marbleHandLighting'
 import { MarbleHandTweaks } from './marbleHandTweaks'
 import { marbleHandTuning, type MarbleHandTuning } from './marbleHandTuning'
 import './marbleHand.css'
 
-const IGNORE_RAYCAST: THREE.Object3D['raycast'] = () => {}
 const PIXEL_CAMERA = { fov: FOV, position: new THREE.Vector3(0, 0, 1000) }
 
 interface PointerDrive {
@@ -199,8 +198,8 @@ function MarblePointer({
     ry: 0,
     rz: 0,
     z: tuning.heightPx,
-    x: drive.current.x,
-    y: drive.current.y,
+    x: drive.current.x - size.left,
+    y: drive.current.y - size.top,
   })
   // The drum keeps its own clock rather than reading the frame clock, so a
   // tap always begins on the first finger's rest rather than mid-roll.
@@ -217,13 +216,13 @@ function MarblePointer({
     const state = pose.current
     const mobilePreview = size.width <= 700
     const previewX = mobilePreview ? size.width * 0.4 : Math.min(size.width * 0.48, size.width - 520)
-    const x = parked ? previewX : pointer.x
+    const x = parked ? previewX : pointer.x - size.left
     // Short in-app panes leave only the upper 40% above the mobile panel.
     // Keep the parked fragment's wrist in that space, not behind the controls.
     const previewY = mobilePreview
       ? Math.max(20, Math.min(size.height * 0.2, size.height * 0.4 - 140))
       : size.height * 0.4
-    const y = parked ? previewY : pointer.y
+    const y = parked ? previewY : pointer.y - size.top
     const pressed = previewPressed || (!parked && pointer.pressed)
     const dx = x - state.x
     const dy = y - state.y
@@ -315,55 +314,6 @@ class MarbleOverlayBoundary extends Component<{
   render() { return this.state.failed ? null : this.props.children }
 }
 
-function MarbleLighting({ tuning, width, height }: {
-  tuning: MarbleHandTuning
-  width: number
-  height: number
-}) {
-  const light = useRef<THREE.DirectionalLight>(null)
-  const renderer = useThree((state) => state.gl)
-  const shadowFar = Math.max(1400,
-    Math.hypot(tuning.lightX, tuning.lightY, tuning.lightZ) + Math.hypot(width, height))
-  useLayoutEffect(() => {
-    // Only the hand's materials read this, through their own tone map; the
-    // renderer stays at NoToneMapping so HTML keeps its colours.
-    renderer.toneMappingExposure = tuning.exposure
-    renderer.shadowMap.enabled = tuning.shadowsEnabled
-    renderer.shadowMap.needsUpdate = true
-  }, [renderer, tuning.exposure, tuning.shadowsEnabled])
-  useLayoutEffect(() => {
-    light.current?.shadow.camera.updateProjectionMatrix()
-  }, [width, height, shadowFar])
-  return (
-    <>
-      <ambientLight intensity={tuning.ambientIntensity} />
-      {/* Always casting: renderer.shadowMap.enabled turns shadows off. A light
-          that stops casting disposes its shadow node, but the receiver, hidden
-          while shadows were off, keeps a render object that still draws it.
-          Turning shadows back on then threw on the null map (three.js#34942). */}
-      <directionalLight
-        ref={light}
-        name="marble-hand-key-light"
-        castShadow
-        color={tuning.lightColor}
-        intensity={tuning.keyIntensity}
-        position={[tuning.lightX, tuning.lightY, tuning.lightZ]}
-        shadow-mapSize-width={tuning.shadowMapSize}
-        shadow-mapSize-height={tuning.shadowMapSize}
-        shadow-intensity={tuning.shadowIntensity}
-        shadow-radius={tuning.shadowRadius}
-        shadow-camera-left={-width * 0.55}
-        shadow-camera-right={width * 0.55}
-        shadow-camera-top={height * 0.58}
-        shadow-camera-bottom={-height * 0.58}
-        shadow-camera-near={20}
-        shadow-camera-far={shadowFar}
-        shadow-normalBias={0.8}
-      />
-    </>
-  )
-}
-
 // ── scene ─────────────────────────────────────────────────────────────
 
 export function MarbleHandApp() {
@@ -382,16 +332,20 @@ export function MarbleHandApp() {
   const [colorPaused, setColorPaused] = useState(false)
   const toggleColorMotion = useCallback(() => setColorPaused((paused) => !paused), [])
   const colorMotion = !reducedMotion && !colorPaused
+  // oxlint-disable-next-line lab-scenes/no-window-size -- the catalogue sheet is sized to the window; the scene reads its own canvas size
   const [box, setBox] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }))
   const [selected, setSelected] = useState<MarbleHandThemeId>('waves')
   const tap = useMemo(createMarbleHandTapUniforms, [])
   const drive = useRef<PointerDrive>({
+    // oxlint-disable-next-line lab-scenes/no-window-size -- a client-space seed for the pointer before the first move
     x: window.innerWidth * 0.7,
+    // oxlint-disable-next-line lab-scenes/no-window-size -- a client-space seed for the pointer before the first move
     y: window.innerHeight * 0.48,
     pressed: false,
     pinching: false,
     movedAt: performance.now(),
   })
+  // oxlint-disable-next-line lab-scenes/no-window-size -- a client-space seed for the pointer before the first move
   const lastPointer = useRef({ x: window.innerWidth * 0.7, y: window.innerHeight * 0.48 })
   // The overlay draws on demand, so every write to the drive asks it for a frame.
   const wakeOverlay = useRef(() => {})
@@ -408,6 +362,7 @@ export function MarbleHandApp() {
   }, [])
 
   useLayoutEffect(() => {
+    // oxlint-disable-next-line lab-scenes/no-window-size -- the catalogue sheet is sized to the window
     const measure = () => setBox({ width: window.innerWidth, height: window.innerHeight })
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
@@ -533,17 +488,9 @@ export function MarbleHandApp() {
         <PixelPerfect />
         <MarbleHandPageCapture page={page} target={capture} />
         <ReflectionStatus capture={capture} onStatus={setReflection} />
-        <MarbleLighting tuning={tuning} width={box.width} height={box.height} />
+        <MarbleLighting tuning={tuning} />
         <MarbleHandEnvironment page={page} origin={origin} tuning={tuning} capture={capture} theme={selected} />
-        <mesh
-          name="marble-hand-shadow-receiver"
-          visible={tuning.shadowsEnabled}
-          receiveShadow
-          raycast={IGNORE_RAYCAST}
-        >
-          <planeGeometry args={[box.width, box.height]} />
-          <shadowMaterial transparent opacity={PAGE_SHADOW_OPACITY} depthWrite={false} />
-        </mesh>
+        <ShadowReceiver visible={tuning.shadowsEnabled} />
         <Suspense fallback={null}>
             <MarblePointer
               drive={drive}

@@ -7,20 +7,20 @@
 // runs, ordinary DOM again afterwards.
 //
 // The law is the one flight states: the world unit is a CSS pixel. The
-// camera is fitted so the plane z = 0 IS the viewport, which means a
-// `getBoundingClientRect()` is already a world pose and no candidate
-// carries a conversion function. Every displacement below is therefore
-// written in pixels and means pixels.
+// camera is fitted so the plane z = 0 IS the canvas, which means a
+// `getBoundingClientRect()` maps to a world pose through the canvas's own
+// rect (decisions.md #121) and every displacement below is written in
+// pixels and means pixels.
 //
 // Each candidate owns its Surface intent and scene lifetime. This module
-// supplies camera fitting, page-to-world measurements, and 0-to-1 clocks.
+// supplies camera fitting, page measurements, and 0-to-1 clocks.
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useCanvasFrame } from '@petepetrash/munari'
 import { useSceneClockRuns } from '../../lib/sceneClock'
 import * as THREE from 'three'
-import { cameraDistance } from '@petepetrash/munari/advanced'
+import { cameraDistance, screenToPlane } from '@petepetrash/munari/advanced'
 
 /** Shared by every candidate so a mesh can move between them unchanged. */
 export const FOV = 42
@@ -58,27 +58,57 @@ export function PixelPerfect() {
   return null
 }
 
-// ── page boxes, read as world poses ─────────────────────────────────────
+// ── page boxes, placed in the canvas's scene ────────────────────────────
 
-export interface WorldBox {
-  /** Center, in world units (= CSS px), origin at the viewport center. */
-  x: number
-  y: number
-  w: number
-  h: number
+/** A rectangle in client (viewport) coordinates, CSS px. */
+export interface ClientBox {
+  left: number
+  top: number
+  width: number
+  height: number
 }
 
-/** Where an element stands, in the scene's coordinates. */
-export function worldBoxOf(el: HTMLElement | null): WorldBox | null {
+/** Where an element stands on the page. */
+export function clientBoxOf(el: HTMLElement | null): ClientBox | null {
   if (!el) return null
   const r = el.getBoundingClientRect()
   if (r.width === 0 && r.height === 0) return null
-  return {
-    x: r.left + r.width / 2 - window.innerWidth / 2,
-    y: window.innerHeight / 2 - (r.top + r.height / 2),
-    w: r.width,
-    h: r.height,
-  }
+  return { left: r.left, top: r.top, width: r.width, height: r.height }
+}
+
+/**
+ * How far a box has to travel to be off the bottom of the canvas, with a
+ * margin of one box past the edge so a piece still tumbling has cleared it
+ * rather than grazed it. Called under the canvas; the fallback applies
+ * before the box is known.
+ */
+export function useExitDistance(from: ClientBox | null): number {
+  const size = useThree((s) => s.size)
+  if (!from) return 1200
+  return size.top + size.height - from.top + from.height * 2
+}
+
+/**
+ * Stands the mesh it is a child of on a client box, mapped through the rect
+ * of the canvas the mesh draws in. The box stays in client coordinates on
+ * the page side, so a box measured before the canvas exists still lands.
+ */
+export function PlaceAtBox({ box }: { box: ClientBox }) {
+  const anchor = useRef<THREE.Object3D>(null)
+  const size = useThree((s) => s.size)
+  useLayoutEffect(() => {
+    const mesh = anchor.current?.parent
+    if (!mesh) return
+    const viewport = {
+      left: size.left,
+      top: size.top,
+      width: size.width,
+      height: size.height,
+      cameraZ: cameraDistance(size.height, FOV),
+    }
+    screenToPlane(box.left + box.width / 2, box.top + box.height / 2, viewport, 0, mesh.position)
+  }, [box, size])
+  return <object3D ref={anchor} />
 }
 
 // ── node materials ──────────────────────────────────────────────────────

@@ -32,7 +32,7 @@
 // the eye and the hand cannot disagree. Shape and physics are
 // `crystalLaw.ts`, pixels `crystalNodes.ts`, numbers `crystalTuning.ts`.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { SceneSurface, SurfaceCanvas, useSurfaceHandle } from '@petepetrash/munari'
@@ -133,18 +133,51 @@ function PixelPerfect() {
   return null
 }
 
+// The sheet covers its canvas, so its size and its origin are the canvas's own.
+function CrystalSheet({
+  page,
+  source,
+  raycast,
+  policy,
+  drive,
+  frame,
+  eye,
+}: {
+  page: ReturnType<typeof useSurfaceHandle>
+  source: ReactNode
+  raycast: THREE.Object3D['raycast']
+  policy: React.RefObject<{ w: number; h: number }>
+  drive: React.RefObject<CrystalDrive>
+  frame: React.RefObject<CrystalFrame>
+  eye: React.RefObject<[number, number, number]>
+}) {
+  const size = useThree((s) => s.size)
+  policy.current.w = size.width
+  policy.current.h = size.height
+  return (
+    <SceneSurface.Root surface={page}>
+      {/* The pad's clock ticks on a timer, not on the user's input. */}
+      <SceneSurface.HTML size={[size.width, size.height]} live>{source}</SceneSurface.HTML>
+      <SceneSurface.Mesh
+        surface={page}
+        placement="manual"
+        frustumCulled={false}
+        raycast={raycast}
+        geometry={<planeGeometry args={[size.width, size.height]} />}
+        material={<CrystalMaterial drive={drive} frame={frame} eye={eye} tune={tune} />}
+      />
+    </SceneSurface.Root>
+  )
+}
+
 // ── the scene ──────────────────────────────────────────────────────────
 
 export function CrystalApp() {
   const page = useSurfaceHandle('crystal-page')
 
-  const [box, setBox] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
-  useLayoutEffect(() => {
-    const measure = () => setBox({ w: window.innerWidth, h: window.innerHeight })
-    measure()
-    window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
-  }, [])
+  // The hand's client point before its first move; the sheet itself is sized from its canvas.
+  // oxlint-disable-next-line lab-scenes/no-window-size -- a client-space seed, not a mapping into the canvas
+  const [seed] = useState(() => ({ x: window.innerWidth / 2, y: window.innerHeight / 2 }))
 
   const [corrected, setCorrected] = useState(true)
 
@@ -171,18 +204,16 @@ export function CrystalApp() {
   // pointer listener writes `drive` and `hand`, the frame loop writes `frame`
   // and `eye`, and `policy` mirrors this render's state for the listener and
   // the raycast, which are both built once and read it later.
-  const drive = useRef<CrystalDrive>({ x: box.w / 2, y: box.h / 2 })
+  const drive = useRef<CrystalDrive>({ x: seed.x, y: seed.y })
   // Where the hand actually is, recorded even while parked — otherwise
   // unparking leaves the crystal sitting where it was until the next
   // pointermove, which on a hand already holding still never comes.
-  const hand = useRef({ x: box.w / 2, y: box.h / 2 })
+  const hand = useRef({ x: seed.x, y: seed.y })
   const frame = useRef<CrystalFrame>({ ...REST_FRAME, rot: [...REST_FRAME.rot] })
-  const eye = useRef<[number, number, number]>([box.w / 2, box.h / 2, 1000])
-  const policy = useRef({ corrected: true, parked: false, w: box.w, h: box.h })
+  const eye = useRef<[number, number, number]>([seed.x, seed.y, 1000])
+  const policy = useRef({ corrected: true, parked: false, w: seed.x * 2, h: seed.y * 2 })
   policy.current.corrected = corrected
   policy.current.parked = parked
-  policy.current.w = box.w
-  policy.current.h = box.h
 
   // Capture phase, and on `window` rather than on the canvas: the sheet
   // covers the viewport, so the trusted move is consumed over the scene geometry
@@ -280,27 +311,15 @@ export function CrystalApp() {
         }}
       >
         <PixelPerfect />
-        <SceneSurface.Root surface={page}>
-          {/* The pad's clock ticks on a timer, not on the user's input. */}
-          <SceneSurface.HTML size={[box.w, box.h]} live>{source}</SceneSurface.HTML>
-          <SceneSurface.Mesh
-            surface={page}
-            placement="manual"
-            frustumCulled={false}
-            raycast={raycast}
-            geometry={<planeGeometry args={[box.w, box.h]} />}
-            material={
-              <CrystalMaterial
-                drive={drive}
-                frame={frame}
-                eye={eye}
-                tune={tune}
-                stageW={box.w}
-                stageH={box.h}
-              />
-            }
-          />
-        </SceneSurface.Root>
+        <CrystalSheet
+          page={page}
+          source={source}
+          raycast={raycast}
+          policy={policy}
+          drive={drive}
+          frame={frame}
+          eye={eye}
+        />
       </SurfaceCanvas>
 
       {/* After the canvas, because the sheet is the whole viewport: with

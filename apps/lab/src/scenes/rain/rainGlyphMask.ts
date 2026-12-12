@@ -4,10 +4,10 @@
 //
 // The law: this rasterizes the h1's rendered text to an offscreen canvas at
 // its own computed font and position, then for each CSS-px column across
-// its rect keeps only the topmost opaque pixel's viewport y. It never
-// appears on screen and never touches rainLaw's drop state — it only turns
-// live DOM ink into the plain numbers rainWater.ts already knows how to
-// hold water on.
+// its rect keeps only the topmost opaque pixel's y, measured from the
+// canvas the drops fall in. It never appears on screen and never touches
+// rainLaw's drop state — it only turns live DOM ink into the plain numbers
+// rainWater.ts already knows how to hold water on.
 //
 // Ownership: this module owns the offscreen canvas and the column
 // reduction. rainField.tsx owns when to rebuild it (fonts.ready, resize).
@@ -21,7 +21,7 @@ const MASK_PIXEL_RATIO_CAP = 2
 const INK_ALPHA_THRESHOLD = 128
 
 /** Rasterize a single-line heading and reduce it to a per-column ink terrain. */
-export function buildGlyphTerrain(h1: HTMLElement): GlyphTerrain | null {
+export function buildGlyphTerrain(h1: HTMLElement, origin: { left: number; top: number }): GlyphTerrain | null {
   const rect = h1.getBoundingClientRect()
   const width = Math.round(rect.width)
   const height = Math.round(rect.height)
@@ -52,10 +52,10 @@ export function buildGlyphTerrain(h1: HTMLElement): GlyphTerrain | null {
     for (let deviceY = 0; deviceY < deviceHeight; deviceY++) {
       const alpha = pixels[(deviceY * deviceWidth + deviceX) * 4 + 3]
       if (alpha <= INK_ALPHA_THRESHOLD) continue
-      topInk[x] = rect.top + deviceY / pixelRatio
+      topInk[x] = rect.top - origin.top + deviceY / pixelRatio
       break
     }
   }
 
-  return { left: rect.left, topInk }
+  return { left: rect.left - origin.left, topInk }
 }

@@ -23,7 +23,7 @@ import {
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
 import { finishes, inks, type FinishPreset } from './recipe/finishes'
-import { keyLight, lightingOf, startStudio, studio } from './materialFinishesTuning'
+import { keyLight, lightingOf, startStudio, studio, windowSize } from './materialFinishesTuning'
 
 interface GlassLook {
   readonly preset: FinishPreset
@@ -186,13 +186,16 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
   const moveLight = (x: number, y: number) => {
     studio.keyX = Math.min(Math.max(x, 0), 1)
     studio.keyY = Math.min(Math.max(y, 0), 1)
-    keyLight.set({ x: studio.keyX * window.innerWidth, y: studio.keyY * window.innerHeight })
+    const { width, height } = windowSize()
+    keyLight.set({ x: studio.keyX * width, y: studio.keyY * height })
   }
   const onHandlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId)
   }
   const onHandlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) moveLight(event.clientX / window.innerWidth, event.clientY / window.innerHeight)
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+    const { width, height } = windowSize()
+    moveLight(event.clientX / width, event.clientY / height)
   }
   const onHandleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const delta = keyDelta(event.key)
