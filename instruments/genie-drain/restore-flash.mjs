@@ -37,6 +37,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { coverageGap } from './arrivalCoverage.mjs'
+import { includeCleanupFailure } from './cleanupFailure.mjs'
 import { addSwatch, createDeskScorer, judgeSheetFreshness, readTakeoverFrame, watchTakeoverFrame } from './sheetFreshness.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -68,21 +69,6 @@ if (CAPTURE_FORMAT === 'jpeg') captureOptions.quality = 100
 const SHOWN_PCT = 50
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const includeCleanupFailure = (failure, cleanupError) => {
-  const errors = failure?.cleanupErrors === undefined
-    ? (failure === null ? [cleanupError] : [failure.error, cleanupError])
-    : [...failure.cleanupErrors, cleanupError]
-  const cleanupOnly = failure === null || failure.cleanupOnly === true
-  return {
-    error: new AggregateError(
-      errors,
-      cleanupOnly ? `Cleanup failed: ${errors.map(String).join('; ')}` : `${String(errors[0])}; cleanup failed: ${errors.slice(1).map(String).join('; ')}`,
-      { cause: errors[0] },
-    ),
-    cleanupErrors: errors,
-    cleanupOnly,
-  }
-}
 
 let server
 let browser

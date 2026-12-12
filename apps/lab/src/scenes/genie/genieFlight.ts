@@ -4,12 +4,15 @@ import type { FrameId, FrameSource, PresentationRequirement } from '@petepetrash
 import { type GenieParams } from './genieLaw'
 
 export interface GenieFlight {
-  /** Window size, and its centre as a client point; the flight maps that
-   *  centre into the canvas's scene from the canvas's own rect. */
+  /** Window size, and its centre as an offset from the desk's centre. The
+   *  windows are placed against the desk's centre, so each frame adds the
+   *  desk's live centre and maps that client point into the canvas's scene
+   *  from the canvas's own rect, and a page scrolled mid-flight carries the
+   *  sheet with it. */
   w: number
   h: number
-  clientX: number
-  clientY: number
+  fromDeskX: number
+  fromDeskY: number
   /** The law's params, dock mouth already window-local. */
   params: GenieParams
   /** Untransformed half-height of the visible SVG mark, in CSS pixels. */

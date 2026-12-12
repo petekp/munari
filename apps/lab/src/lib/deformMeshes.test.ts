@@ -27,7 +27,7 @@ const LOOP_RADIUS_LIMITS = [loopKnob.min, -loopKnob.step, loopKnob.step, loopKno
 const MESH_SIZING = {
   'scenes/beyond-prototype/BeyondDieline.tsx': 'createDielineCrossGeometry',
   'scenes/fisheye/Fisheye.tsx': 'fisheyeMeshSegments',
-  'scenes/genie/Genie.tsx': 'genieMeshSegments',
+  'scenes/genie/genieSheetDeform.ts': 'genieMeshSegments',
   'scenes/frontier-prototype/FrontierPeel.tsx': 'peelMeshSegments',
   'scenes/gpu-studio/gpuStudioFisheye.tsx': 'fisheyeMeshSegments',
   'scenes/gpu-studio/gpuStudioGenie.tsx': 'genieMeshSegments',

@@ -38,7 +38,6 @@ import * as THREE from 'three'
 import type { MeshBasicNodeMaterial } from 'three/webgpu'
 import {
   createSurface,
-  deformSurfaceGeometry,
   Surface,
   type SurfaceHandle,
   SurfaceCanvas,
@@ -74,7 +73,6 @@ import {
   genieRestBottomVelocity,
   genieSettle,
   genieSettleDone,
-  genieMeshSegments,
   genieWarp,
   type GenieParams,
 } from './genieLaw'
@@ -99,6 +97,8 @@ import {
   genieTuning,
 } from './genieTuning'
 import { type GenieFlight } from './genieFlight'
+import { centreOf, useDeskCentre, type DeskCentre } from './genieDeskCentre'
+import { deformSheets, sheetSegments } from './genieSheetDeform'
 import { GenieTweakPanel } from './GenieTweaks'
 import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
 import { CANVAS_DPR, FOV, GENIE_CANVAS_ID, PixelPerfect, useCanvasScale } from './GenieCamera'
@@ -120,7 +120,6 @@ import {
 // build error rather than a 404 in front of a visitor.
 import filmUrl from './film.mp4'
 import { closestFrom } from '../../lib/dom'
-import { plainAttribute } from '../../lib/geometry'
 import './genie.css'
 
 // The restore ease's end slope (~0.8 of linear), measured off the law —
@@ -537,7 +536,7 @@ function FilmComposite({
       presentation={film.presentation}
       onPresented={onPresented}
     >
-      <planeGeometry ref={geometry} args={[f.w, f.h, ...genieMeshSegments(f.w, f.h, f.params.loopRadius)]} />
+      <planeGeometry ref={geometry} args={[f.w, f.h, ...sheetSegments(f)]} />
       <FilmCompositeMaterial
         ref={material}
         chromeTexture={chromeTexture}
@@ -607,6 +606,8 @@ interface FlightProps {
    *  tie-break the hand's raycast uses to pick between two of them. */
   stack: number
   slotOf: (win: WinId) => HTMLButtonElement | null
+  /** The desk's centre as a live client point (GenieFlight.fromDeskX). */
+  deskCentre: { readonly current: DeskCentre }
   kickRing: (win: WinId, vPxPerS: number) => void
   freezeFilm: () => FrameId | null
   onFramed: (win: WinId, token: number, receipt: FrameDrawReceipt) => void
@@ -752,42 +753,6 @@ function writeSlot(
 
 /** Rewrites every vertex of the sheet and its film twin from the same warp
  *  sample. A missing squeeze attribute is allocated on first use. */
-function deformSheets(
-  geometries: readonly (THREE.PlaneGeometry | null)[],
-  f: GenieFlight,
-  params: GenieParams,
-  visibleT: number,
-  wobble: number,
-) {
-  for (const geometry of geometries) {
-    if (!geometry) continue
-    const pos = plainAttribute(geometry, 'position')
-    if (!pos) continue
-    // Allocated on first use rather than at construction: the geometry
-    // is the library's, its vertex count is the LOD tier's to choose,
-    // and this is the only code that knows the attribute exists.
-    let sq = plainAttribute(geometry, 'squeeze')
-    if (!sq || sq.count !== pos.count) {
-      sq = new THREE.BufferAttribute(new Float32Array(pos.count), 1)
-      geometry.setAttribute('squeeze', sq)
-    }
-    const squeeze = sq
-    // genieWarp speaks the mesh's own centered y-up space; the deform
-    // seam speaks content px, top-down — the arithmetic on both sides
-    // of the call is that adapter. The wobble weights by v so the
-    // landing spring moves the bottom edge while the already-arrived
-    // top edge stays put.
-    deformSurfaceGeometry(geometry, [f.w, f.h], (x, y, i) => {
-      const v = y / f.h
-      const p2 = genieWarp(x / f.w, v, visibleT, params)
-      squeeze.setX(i, p2.k)
-      return { x: p2.x + f.w / 2, y: f.h / 2 - (p2.y + wobble * v) }
-    })
-    squeeze.needsUpdate = true
-  }
-}
-
-
 function Flight({
   win,
   dir,
@@ -797,6 +762,7 @@ function Flight({
   ringing,
   stack,
   slotOf,
+  deskCentre,
   kickRing,
   freezeFilm,
   onFramed,
@@ -895,7 +861,7 @@ function Flight({
     // R3F's size lags a canvas move; take off from the live rect.
     const view = getCanvasViewport(GENIE_CANVAS_ID)
     if (!geo || !group || !view) return
-    screenToPlane(f.clientX, f.clientY, view, 0, group.position)
+    screenToPlane(deskCentre.current.x + f.fromDeskX, deskCentre.current.y + f.fromDeskY, view, 0, group.position)
 
     // Has the sheet taken the pixels? One question now, asked of the
     // crossing: the page holds until every presenter of this window has
@@ -988,7 +954,7 @@ function Flight({
         // apart: the raycast returns them all at the same distance, and
         // only the paint order can break that tie.
         userData={{ isGenieSheet: true, win, stack }}
-        geometry={<planeGeometry ref={geoRef} args={[f.w, f.h, ...genieMeshSegments(f.w, f.h, f.params.loopRadius)]} />}
+        geometry={<planeGeometry ref={geoRef} args={[f.w, f.h, ...sheetSegments(f)]} />}
         material={
           f.film ? (
             // Draws no pixels of its own. The window's picture is the
@@ -1158,6 +1124,7 @@ export function GenieApp() {
   const [checked, setChecked] = useState(true)
 
   const deskRef = useRef<HTMLDivElement | null>(null)
+  const deskCentre = useDeskCentre(deskRef)
   const winRefs = useRef<Partial<Record<WinId, HTMLDivElement | null>>>({})
   const slotRefs = useRef<Partial<Record<WinId, HTMLButtonElement | null>>>({})
   // The live flights, by window. A ref and not state: a DriveBox is
@@ -1331,7 +1298,8 @@ export function GenieApp() {
     const win = winRefs.current[id]?.getBoundingClientRect()
     const slotEl = slotRefs.current[id]
     const slot = slotEl?.getBoundingClientRect()
-    if (!win || !slotEl || !slot) return null
+    const desk = deskRef.current?.getBoundingClientRect()
+    if (!win || !slotEl || !slot || !desk) return null
     const mouth = Number.parseFloat(
       getComputedStyle(slotEl).getPropertyValue('--gen-mouth'),
     )
@@ -1346,11 +1314,12 @@ export function GenieApp() {
     const clientY = win.top + win.height / 2
     const dockX = slot.left + slot.width / 2 - clientX
     const dockY = clientY - (slot.top + slot.height / 2)
+    deskCentre.current = centreOf(desk)
     const measured: GenieFlight = {
       w: win.width,
       h: win.height,
-      clientX,
-      clientY,
+      fromDeskX: clientX - deskCentre.current.x,
+      fromDeskY: clientY - deskCentre.current.y,
       markHalf,
       shade: inner
         ? [inner.width / win.width, inner.height / win.height]
@@ -1889,6 +1858,7 @@ export function GenieApp() {
                   ringing={ringing.includes(win)}
                   stack={order.indexOf(win)}
                   slotOf={slotOf}
+                  deskCentre={deskCentre}
                   kickRing={kickRing}
                   freezeFilm={() => filmController.freeze()}
                   onFramed={tellFilmReady}

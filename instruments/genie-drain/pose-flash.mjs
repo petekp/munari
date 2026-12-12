@@ -26,6 +26,8 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { hideOtherWindows } from './hideOtherWindows.mjs'
+import { includeCleanupFailure } from './cleanupFailure.mjs'
+import { checkScrollMidFlight, letDocumentScroll } from './scrollMidFlight.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.POSE_OUTPUT??path.join(tmpdir(),'munari-genie-pose')
 const rounds=Number(process.env.ROUNDS??1)
@@ -37,11 +39,6 @@ const chrome=findChrome()
 assert.ok(chrome,'Chrome is required')
 const inspect=sourcePatchPlugin('stationary-genie-pose',sourcePatches,()=>({surfaceHandleModule:'/@fs'+path.join(root,'packages/react/src/primitives/surface/surfaceHandle.ts')}))
 let server,browser,failure=null,caseFailure=null
-const includeCleanupFailure=(failure,cleanupError)=>{
- const errors=failure?.cleanupErrors===undefined?(failure===null?[cleanupError]:[failure.error,cleanupError]):[...failure.cleanupErrors,cleanupError]
- const cleanupOnly=failure===null||failure.cleanupOnly===true
- return{error:new AggregateError(errors,cleanupOnly?`Cleanup failed: ${errors.map(String).join('; ')}`:`${String(errors[0])}; cleanup failed: ${errors.slice(1).map(String).join('; ')}`,{cause:errors[0]}),cleanupErrors:errors,cleanupOnly}
-}
 const results=[],deadline=setTimeout(()=>{console.error('Stationary pose exceeded 300s');process.exit(1)},300000)
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 // Bounds a page that never draws; the assertions below then name what is missing.
@@ -55,7 +52,7 @@ try{
  server=await createServer({root:path.join(root,'apps/lab'),plugins:[inspect],cacheDir:path.join(output,'.vite'),server:{host:'127.0.0.1',port:0,fs:{allow:[root]}},logLevel:'warn'})
  await server.listen()
  browser=await launchChrome({executablePath:chrome,headless:process.env.HEADED!=='1',args:[...WEBGPU_CHROME_ARGS,'--enable-unsafe-swiftshader','--enable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',...(process.env.CI?['--no-sandbox']:[])]})
- for(let round=0;round<rounds;round++)for(const mode of modes)for(const win of windows)for(const control of ['current','stale','blank','late-blank']){
+ for(let round=0;round<rounds;round++)for(const mode of modes)for(const win of windows)for(const control of ['current','stale','blank','late-blank','scrolled']){
   for(let attempt=0;attempt<3;attempt++){
   const name=`${mode}-${win}-${control}${rounds>1?`-${round+1}`:''}`,directory=path.join(output,name,`recording-${attempt+1}`),page=await browser.newPage(),errors=[]
   let observation=null,retry=false,recorder,attemptFailure=null,result
@@ -70,6 +67,7 @@ try{
    await assertEngine(page,mode==='snapdom')
    recorder=await createScreencastRecorder(page,{format:'png',everyNthFrame:1,maxWidth:1100,maxHeight:800})
    await hideOtherWindows(page,win)
+   if(control==='scrolled')await letDocumentScroll(page)
    const box=await page.evaluate(async({win,control})=>{
     const store=window.__poseStore(win),part=store.parts().find(part=>part.runtime),runtime=part.runtime
     const native=document.querySelector(`.gen-slot[data-win="${win}"] .gen-math-pattern`)
@@ -96,7 +94,7 @@ try{
     pin(2400);await tick()
     const animations=native.getAnimations({subtree:true})
     if(animations.length!==(win==='cerchio'?9:7)||animations.some(a=>a.pending||a.playState!=='paused'||a.currentTime!==2400))throw Error('The native reference pose did not pin')
-    const r=native.getBoundingClientRect(),box={x:r.x,y:r.y,width:r.width,height:r.height}
+    const r=native.getBoundingClientRect(),box={x:r.x,y:r.y,width:r.width,height:r.height,scrollX:window.scrollX,scrollY:window.scrollY}
     const marker=document.createElement('canvas');marker.width=80;marker.height=4;marker.style.cssText='position:fixed;left:2px;top:2px;width:80px;height:4px;z-index:2147483647;pointer-events:none';document.body.append(marker)
     const ink=marker.getContext('2d'),draws=[],watched=new WeakMap()
     const mark=id=>{const bits=[1,0,1,0,1,1,0,0];for(let i=0;i<24;i++)bits.push((id>>>i)&1);const check=(id^(id>>>8)^(id>>>16)^165)&255;for(let i=0;i<8;i++)bits.push((check>>>i)&1);bits.forEach((bit,i)=>{ink.fillStyle=bit?'#fff':'#000';ink.fillRect(i*2,0,2,4)})};mark(0)
@@ -114,7 +112,8 @@ try{
      }
      const u0=(b.x-a.x)/a.width,v0=(b.y-a.y)/a.height,u1=(b.right-a.x)/a.width,v1=(b.bottom-a.y)/a.height
      const points=[point(u0,v0),point(u1,v0),point(u1,v1),point(u0,v1),point((u0+u1)/2,(v0+v1)/2)]
-     const expected=[[box.x,box.y],[box.x+box.width,box.y],[box.x+box.width,box.y+box.height],[box.x,box.y+box.height],[box.x+box.width/2,box.y+box.height/2]]
+     const x=box.x+box.scrollX-window.scrollX,y=box.y+box.scrollY-window.scrollY
+     const expected=[[x,y],[x+box.width,y],[x+box.width,y+box.height],[x,y+box.height],[x+box.width/2,y+box.height/2]]
      return Math.max(...points.map((point,i)=>Math.hypot(point.x-expected[i][0],point.y-expected[i][1])))
     }
     const cadence={firstAt:null,blocked:0,renderer:null,canvasPass:false}
@@ -150,6 +149,10 @@ try{
    await recorder.start();await sleep(100)
    const pressAt=await page.evaluate(()=>performance.timeOrigin+performance.now())
    await page.mouse.down();await sleep(50);await page.mouse.up()
+   if(control==='scrolled'){
+    result={name,passed:true,recordings:attempt+1,...await checkScrollMidFlight(page,{deadlineMs:DRAW_DEADLINE_MS,limitPx:.25})}
+    assert.deepEqual(errors,[])
+   }else{
    await page.waitForFunction(()=>{const draws=window.__fixedPose.draws,first=draws.findIndex(draw=>draw.writing&&!draw.pageHeld);return first>=0&&draws.length>first+1},{timeout:DRAW_DEADLINE_MS}).catch(error=>{if(error.name!=='TimeoutError')throw error})
    await sleep(SCREENCAST_DELIVERY_MS)
    const collectionEnd=await page.evaluate(()=>performance.timeOrigin+performance.now())
@@ -216,6 +219,7 @@ try{
    if(second===undefined)throw new IncompleteScreencastError('No second distinct known draw marker was recorded after the first presentation')
    if(end>start+80)requirePageFrameCoverage(clock,start,end)
    result={name,passed:true,recordings:attempt+1,timing:observation.timing,seedTime:state.seedTime,blockedDraws:state.blockedDraws,nativeInk:scored.summary.nativeInk,frames:observed,controlRejected:control==='current'?null:true,recording:{collectionEnd:capture.collectionEnd,...capture.diagnostics,scoring:scored.diagnostics}}
+   }
   }catch(error){
    attemptFailure={error}
   }finally{
