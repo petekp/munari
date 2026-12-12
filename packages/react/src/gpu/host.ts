@@ -135,8 +135,11 @@ export interface HostInternal {
   subscribeRendererStatus(listener: () => void): () => void
   setOverscan(overscan: number): void
   observeProximity(el: HTMLElement, onChange: (near: boolean) => void): () => void
-  /** `framePending` says whether a frame was asked for and is not drawn yet. */
-  setScheduler(schedule: () => void, framePending?: () => boolean): () => void
+  /**
+   * `framePending` says whether a frame was asked for and is not drawn yet;
+   * `drawBeforePaint` draws one before the browser next paints.
+   */
+  setScheduler(schedule: () => void, framePending?: () => boolean, drawBeforePaint?: () => void): () => void
   framePending(): boolean
   setEngine(engine: GpuEngine | null): void
   setManualStepper(fn: ((dtMs: number) => boolean) | null): void
@@ -171,6 +174,7 @@ function createHost(id = ''): GpuHost {
   let claims = 0
   let onInvalidate: (() => void) | null = null
   let pendingFrame: (() => boolean) | null = null
+  let onDrawBeforePaint: (() => void) | null = null
 
   const viewport: ViewportState = {
     left: 0,
@@ -201,7 +205,10 @@ function createHost(id = ''): GpuHost {
       host.invalidate()
       return () => {
         surfaces.delete(surface.id)
-        host.invalidate()
+        // A Surface unmounts outside a frame and gives its page back at once, so
+        // the canvas must drop it before that same paint (decisions.md #126).
+        if (onDrawBeforePaint) onDrawBeforePaint()
+        else host.invalidate()
         gpuCanvasHosts.retireWhenIdle(host)
       }
     },
@@ -286,13 +293,15 @@ function createHost(id = ''): GpuHost {
         gpuCanvasHosts.retireWhenIdle(host)
       }
     },
-    setScheduler(schedule, framePending) {
+    setScheduler(schedule, framePending, drawBeforePaint) {
       onInvalidate = schedule
       pendingFrame = framePending ?? null
+      onDrawBeforePaint = drawBeforePaint ?? null
       return () => {
         if (onInvalidate !== schedule) return
         onInvalidate = null
         pendingFrame = null
+        onDrawBeforePaint = null
       }
     },
     framePending: () => pendingFrame?.() ?? false,

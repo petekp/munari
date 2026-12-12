@@ -34,6 +34,9 @@ const REPEATED_LOSS_MS = 10_000
 // Frames of GPU work the loop lets queue before it waits for one to finish
 // (decisions.md #116).
 const MAX_FRAMES_IN_FLIGHT = 2
+// A removal's draw may queue one frame past that, so the paint that drops a
+// Surface from the page drops it from the scene too (decisions.md #126).
+const MAX_FRAMES_IN_FLIGHT_FOR_REMOVAL = MAX_FRAMES_IN_FLIGHT + 1
 
 export interface SurfaceCanvasProps {
   readonly id?: string
@@ -209,7 +212,25 @@ export function SurfaceCanvas({
       requestFrame()
     }
 
-    const releaseScheduler = internal?.setScheduler(schedule, () => scheduled)
+    // A microtask runs before the paint that shows the page change that asked
+    // for it, even one made after this frame's draw.
+    let drawQueued = false
+    const drawBeforePaint = () => {
+      if (drawQueued || disposed) return
+      if (!renderer || frameloopRef.current === 'manual') return schedule()
+      drawQueued = true
+      queueMicrotask(() => {
+        drawQueued = false
+        if (disposed || !renderer) return
+        if (renderer.framesInFlight() >= MAX_FRAMES_IN_FLIGHT_FOR_REMOVAL) {
+          schedule()
+          return
+        }
+        cancelFrame()
+        renderFrame()
+      })
+    }
+    const releaseScheduler = internal?.setScheduler(schedule, () => scheduled, drawBeforePaint)
     internal?.setManualStepper((dtMs) => (frameloopRef.current === 'manual' ? renderFrame(dtMs) : false))
     cancelPendingRef.current = () => {
       cancelFrame()

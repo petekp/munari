@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #126, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #127, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -163,3 +163,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="123"></a>[#123](decisions/element-copy.md#123) | Element capture draws a copy laid out at the element's sub-pixel phase |
 | <a id="124"></a>[#124](decisions/element-copy.md#124) | ElementSurface draws an element's copy on a /gpu canvas, placed by the element |
 | <a id="125"></a>[#125](decisions/element-copy.md#125) | An exclusive ElementSurface hides its element while the scene draws the copy |
+| <a id="126"></a>[#126](decisions/canvas-frames.md#126) | Removing a Surface redraws the `/gpu` canvas before the next paint |

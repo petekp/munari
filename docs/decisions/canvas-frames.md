@@ -49,3 +49,18 @@ Only ambient motion reads the clock. An animation that answers input, such as a 
 The clock belongs to the scene, not to the canvas. Knobs' drift moves page DOM and canvas lights from one handle, and the lab's room stage shares one canvas among three scenes. A canvas prop would need a canvas lookup from page DOM for the first and a per-scene switch for the second. An app that switches `frameloop` itself overrides the developer's own mode, while a work claim composes with every other claim. A page that does not import the clock pays nothing for it.
 
 Knobs at rest cost 936, 1005 and 1054 GPU ms/s with `frameloop="always"`, and 0 in three rounds once its drift followed the clock. A Glass conversion measured the same way went from 705–748 to 0. Most of the cost came with the moving drift, not the frame rate. With the drift resting but every frame drawn (the probe's `all-always` mode), Knobs cost 160 to 184 GPU ms/s at 64 queue submits a second; with the drift moving it made about 425 submits a second. The page still ran 120 to 180 animation-frame callbacks a second at rest. These numbers come from `npm run probe:idle-render` in cost mode: m2, headless Chrome 159, 1440 × 900 at ratio 2, 5 s measured 8 s after load, 2026-12-03. The rest timer fires once, when the rate reaches 0. A timer that re-armed itself at 0 ms after rest kept Knobs' main thread busy for 26 to 30 ms of tasks a second and Glass's for 31 to 33. Firing once took them to 14 to 18 and 13 to 15, against 1.4 to 1.6 for about:blank (`probe:idle-render` cost mode, authored, three rounds each, before and after measured in separate runs, m2, 2026-12-03). `restClock.test.ts` checks the integral, the window's edges, a held pointer, synthetic input, reduced motion, listening, and that no timer runs at rest. A subscriber hears only changes after it subscribes, and reads `active()` for where it starts. No browser gate counts rest frames yet.
+
+<a id="126"></a>
+
+## #126 — Removing a Surface redraws the `/gpu` canvas before the next paint
+
+A Surface that unmounts changes the page at once, in the React commit: an ElementSurface's element shows again, and a Surface's content leaves the document. The `/gpu` canvas used to drop the Surface's card only at its next animation frame. When the commit came after that frame's draw, the next paint showed the page and the scene out of step for one frame: the element beside its card, or a card for content the page had removed. A timer, a network response or a Surface's own `onFrame` can each start such a commit.
+
+The host's unregister now asks `SurfaceCanvas` to draw in a microtask, which runs before that paint. Several Surfaces removed in one task share one draw. A `frameloop="manual"` canvas draws when its author steps it.
+
+This draw may queue a third frame of GPU work, one past the limit of #116. The draw comes right after a frame's draw, so on a slow GPU two frames are usually still queued. Holding it to the limit left the defect in place there: CI run 49043959865 (SwiftShader) failed the check below with "draws 10 -> 10". The extra frame is bounded: a removal finds three frames queued only when the GPU is more than two frames behind, and then the draw waits for the next frame like any other.
+
+On a demand canvas, the early draw replaces the frame the unregister would have asked for, so the canvas draws the same number of frames. A canvas with `frameloop="always"` draws one extra frame per task that removes Surfaces.
+
+`gate:gpu` removes a lifted Surface from its own `onFrame`, after the draw, on both engines. It requires the content to be gone from the document and the canvas to draw again before the next paint. It counts draws, not composited pixels.
+

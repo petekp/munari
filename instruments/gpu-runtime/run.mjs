@@ -4,6 +4,7 @@
 // & filter typing; Materials `--munari-body`, exact `#e85d04`, & `@group(2)` backdrop;
 // single-retry `device.lost` recovery; a text selection kept across land and lift;
 // a Surface back on the page in the frame its sibling canvas unmounts;
+// a Surface removed after a frame's draw gone from the canvas before the next paint;
 // frame steps on both bindings at a busy frame rate and after an idle gap;
 // at most two frames of GPU work queued by a /gpu canvas on a slow GPU;
 // scene-copy capture fidelity; capture stores at the exact device scale; a
