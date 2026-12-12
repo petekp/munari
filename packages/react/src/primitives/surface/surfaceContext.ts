@@ -119,6 +119,13 @@ export interface SurfaceMaterialValue {
    * presenter that has drawn ignores it.
    */
   readonly holdDraw: () => () => void
+  /**
+   * Report, until the returned release, that the material cannot be built,
+   * such as a finish whose code failed to load. The Surface then reports
+   * 'material-unavailable', and the landing law leaves the presenter out, so
+   * no Surface waits for it.
+   */
+  readonly fail: () => () => void
   /** True when the mesh is placed over its DOM box (`placement="match-dom"`), so it shares the camera's rotation. */
   readonly facesCamera: boolean
   /** The Surface's finish, or null when it has none. */

@@ -38,6 +38,8 @@ export interface MeshLanding {
   readonly lifting: () => boolean
   /** The presenter's next draw would write color if the law let it. */
   readonly writesColor: () => boolean
+  /** The presenter's material cannot be built, so it never lands and no Surface waits for it. */
+  readonly failed: () => boolean
   readonly pageBox: () => Element | null | undefined
   /** Whether the law holds this presenter's color back on the current draw. */
   withheld: boolean
@@ -201,7 +203,7 @@ export function withholdMeshLandings(landings: readonly MeshLanding[], holds: re
   const unmounted: { surface: object; pageBox: Element | null | undefined }[] = []
   for (const landing of landings) {
     const mesh = landing.mesh()
-    const lifting = landing.lifting()
+    const lifting = landing.lifting() && !landing.failed()
     if (!mesh || !lifting) {
       landing.withheld = false
       landing.waitSince = null
@@ -213,9 +215,10 @@ export function withholdMeshLandings(landings: readonly MeshLanding[], holds: re
     landing.drawWriteFree = landing.withheld
   }
   const held = live.length > 0 ? [...unmounted, ...holds.flatMap(hold => hold.parts().map(part => ({ surface: hold.surface, pageBox: pageBoxOf(part) })))] : []
-  const canvasBox = canvas.getBoundingClientRect()
-  const shown = shownArea(canvasBox)
-  if (live.length + held.length < 2 || !shown) {
+  const alone = live.length + held.length < 2
+  const canvasBox = alone ? null : canvas.getBoundingClientRect()
+  const shown = canvasBox && shownArea(canvasBox)
+  if (!canvasBox || !shown) {
     for (const { landing } of live) landing.waitSince = null
     return
   }
@@ -268,6 +271,7 @@ export function useMeshLanding(
   meshRef: RefObject<Mesh | null>,
   part: SurfacePartPublication | null,
   paintReady: RefObject<() => boolean>,
+  materialFailed: RefObject<boolean>,
   host: SurfaceHost | null,
 ): MeshLanding {
   const partRef = useLatest(part)
@@ -276,11 +280,12 @@ export function useMeshLanding(
     surface: store,
     lifting: () => store.holdsPage() && store.getState().requested === 'canvas',
     writesColor: () => store.canvasPresents() && (store.canvasHearsPointer() || paintReady.current()),
+    failed: () => materialFailed.current,
     pageBox: () => pageBoxOf(partRef.current),
     withheld: false,
     drawWriteFree: false,
     waitSince: null,
-  }), [store, meshRef, paintReady, partRef])
+  }), [store, meshRef, paintReady, materialFailed, partRef])
   useEffect(() => {
     if (!host) return
     const unregister = host.registerLanding(landing)

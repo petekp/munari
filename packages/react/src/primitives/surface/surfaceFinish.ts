@@ -123,6 +123,15 @@ export function resolveFinish(finish: SurfaceFinish): FinishValues {
   return { ...NEUTRAL_FINISH, ...withoutUndefined(finish) }
 }
 
+/**
+ * Whether a finish draws blended, writing no depth. An opaque mesh writes depth and
+ * blends nothing, as its default material does. Glass blends on any mesh, because
+ * where the canvas behind it is empty the page shows through it (decisions.md #80).
+ */
+export function finishBlends(finish: FinishValues, meshTransparent: boolean): boolean {
+  return meshTransparent || finish.transmission !== null
+}
+
 function withoutUndefined(finish: SurfaceFinish): SurfaceFinish {
   const defined: { -readonly [K in keyof FinishValues]?: FinishValues[K] } = {}
   // SAFETY: SurfaceFinish's keys are FinishValues' keys, and a caller's
