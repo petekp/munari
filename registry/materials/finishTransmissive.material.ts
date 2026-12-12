@@ -5,6 +5,7 @@ import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import {
+  ALPHA_DISCARD_FLOOR,
   LTC_STATIC_TEXTURES,
   backdropLayout,
   createLtcMaterialLayout,
@@ -236,7 +237,7 @@ const fragment = tgpu.fragmentFn({
     const straight = lit.add(glassLight.mul(uncovered)).div(std.max(alphaNoMask, d.f32(1e-4)))
     const enc = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
     const covered = applyCornerMask(d.vec4f(enc.mul(alphaNoMask), alphaNoMask), mask)
-    if (covered.w < 0.004) std.discard()
+    if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
     return covered
   }
 
@@ -246,7 +247,7 @@ const fragment = tgpu.fragmentFn({
     const straight = rolled.add(glassLight.mul(uncovered)).div(std.max(alphaNoMask, d.f32(1e-4)))
     const enc = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
     const covered = applyCornerMask(d.vec4f(enc.mul(alphaNoMask), alphaNoMask), mask)
-    if (covered.w < 0.004) std.discard()
+    if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
     return covered
   }
 
@@ -255,7 +256,7 @@ const fragment = tgpu.fragmentFn({
   const glassEnc = srgbOetf(std.clamp(glassLin, d.vec3f(0.0), d.vec3f(1.0)))
   const outRgb = cap.rgb.add(glassEnc.mul(coverage * uncovered))
   const covered = applyCornerMask(d.vec4f(outRgb, cap.a + coverage * uncovered), mask)
-  if (covered.w < 0.004) std.discard()
+  if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
   return covered
 })
 

@@ -24,6 +24,7 @@
 // the content and holds the first draw; this module builds its material.
 
 import * as THREE from 'three'
+import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import { MeshBasicNodeMaterial, type Node, type UniformNode } from 'three/webgpu'
 import { Discard, Fn, float, materialOpacity, positionLocal, step, texture as textureNode, uniform, uv, vec3, vec4 } from 'three/tsl'
 import { encodedOutput } from '../../lib/surfaceOutput'
@@ -77,7 +78,7 @@ export function createPadMaterial(
   const alpha = raster.a.sub(content.a).div(float(1).sub(content.a).max(1e-4))
   const pad = vec4(raster.rgb.sub(content.rgb.mul(alpha.oneMinus())).max(0), alpha)
   material.opacityNode = Fn(() => {
-    Discard(pad.a.max(pad.r).max(pad.g).max(pad.b).lessThan(0.004))
+    Discard(pad.a.max(pad.r).max(pad.g).max(pad.b).lessThan(ALPHA_DISCARD_FLOOR))
     return float(1)
   })()
   material.outputNode = encodedOutput(pad)

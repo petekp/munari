@@ -6,6 +6,7 @@ import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import {
+  ALPHA_DISCARD_FLOOR,
   createMaterialUniformLayout,
   defineManifestMaterial,
   srgbEotf,
@@ -214,7 +215,7 @@ const fragment = tgpu.fragmentFn({
     const extAlpha = u.shadeA.x * tOn * shadow * carve
     const residue = caustic * band * 0.25
     const gleam = residue * residue * tOn
-    if (extAlpha < 0.002 && gleam < 0.001) std.discard()
+    if (extAlpha < ALPHA_DISCARD_FLOOR && gleam < 0.001) std.discard()
     const gleamRgb = srgbOetf(std.clamp(d.vec3f(1.0, 0.97, 0.88).mul(gleam), d.vec3f(0.0), d.vec3f(1.0)))
     return d.vec4f(gleamRgb, extAlpha)
   }
@@ -311,7 +312,7 @@ const fragment = tgpu.fragmentFn({
   const fade = (1.0 - std.smoothstep(-aa, aa, dist)) * std.min(tOn * 3.0, 1.0)
   const encoded = srgbOetf(std.clamp(rgb, d.vec3f(0.0), d.vec3f(1.0)))
   const outAlpha = alpha * fade
-  if (outAlpha < 0.002) std.discard()
+  if (outAlpha < ALPHA_DISCARD_FLOOR) std.discard()
   return d.vec4f(encoded.mul(fade), outAlpha)
 })
 

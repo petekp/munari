@@ -78,6 +78,7 @@ export { useRestClock } from './primitives/surface/useRestClock'
 // node material that samples a second capture with its own size and radii.
 export { applyCornerMask, surfaceRadiusMask } from './lib/surfaceRadius'
 export { decodeSurfaceColor, encodeSurfaceColor, encodedOutput, premultipliedOutput } from './lib/surfaceOutput'
+export { ALPHA_DISCARD_FLOOR } from '@munari/core'
 // The one sanctioned way to bend a presented Surface. Vertices move, so the
 // raycast hits the shape the eye sees and relayed input stays correct on any
 // deformation; a vertex-shader warp bends only pixels and silently gets

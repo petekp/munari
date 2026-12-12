@@ -11,7 +11,7 @@
 // GPU geometry & surface texture wrappers; `webgpu.ts` owns the device & pass loop.
 
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
-import { uploadNeedsRealloc, type DomTextureSource } from '@munari/core'
+import { ALPHA_DISCARD_FLOOR, uploadNeedsRealloc, type DomTextureSource } from '@munari/core'
 import {
   KEY_HEIGHT_PX,
   KEY_REST_Y,
@@ -213,7 +213,7 @@ fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
   let c = samplePlane(tex, samp, uv, frame._r1.zw, frame.paintOrigin.xy);
   let mask = select(max(surfaceRadiusMask(uv, frame.size, frame.radii), frame._r1.y * c.a), 1.0, any(frame.paintOrigin.xy > vec2f(0.0)));
   let outCol = applyCornerMask(c, mask);
-  if (outCol.a < 0.004) {
+  if (outCol.a < ${ALPHA_DISCARD_FLOOR}) {
     discard;
   }
   return outCol;

@@ -52,6 +52,12 @@ export const sourcePatches = [
   },
   {
     probe: 'handoff-fidelity',
+    file: 'packages/core/src/paint/alphaDiscard.ts',
+    served: true,
+    edits: [{ marker: 'export const ALPHA_DISCARD_FLOOR =', replacement: 'export const ALPHA_DISCARD_FLOOR = 0.004 ||', when: context => context.fault === 'discard-floor' }],
+  },
+  {
+    probe: 'handoff-fidelity',
     file: 'apps/lab/src/scenes/logo/logoNodes.ts',
     served: true,
     edits: [{ marker: 'Discard(outC.a.lessThan(', replacement: 'Discard(outC.a.lessThan(0.004)); Discard(outC.a.lessThan(', when: context => context.fault === 'logo-edge-alpha' }],

@@ -71,6 +71,7 @@ export {
 } from './paint/domTextureSource'
 export type { PaintPlacement } from './paint/rasterCarry'
 export { PARKED_HOST_ATTRIBUTE, setParkedHittable } from './paint/parking'
+export { ALPHA_DISCARD_FLOOR } from './paint/alphaDiscard'
 export {
   captureAvailable,
   captureEngine,

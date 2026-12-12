@@ -46,6 +46,7 @@
 // capture view and the writes before each draw; finishRig places the lights.
 
 import { type Node, type TextureNode } from 'three/webgpu'
+import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import {
   abs,
   clamp,
@@ -94,8 +95,6 @@ import type { CardAxes, Transmitted } from './finishTransmission'
 import type { FinishLayers, FinishUniforms } from './finishUniforms'
 import type { SurfaceDetailKind } from './surfaceFinish'
 
-// Below this coverage a fragment writes nothing visible.
-const DISCARD_ALPHA = 0.004
 // Screen-print ink dries semi-matte. By eye, unmeasured.
 const INK_ROUGHNESS = 0.5
 // A quarter-round edge is vertical at the rim. Capping 1 − u² here holds
@@ -302,7 +301,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     material.outputNode = Fn(() => {
       // Glass fills the capture's empty area with its own coverage.
       const covered = applyCornerMask(withGlass(output.rgb, glass ? output.a.add(uncovered) : output.a, glass, uncovered), cornerMask)
-      Discard(covered.a.lessThan(DISCARD_ALPHA))
+      Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
       return covered
     })()
     return material
@@ -320,7 +319,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     material.emissiveNode = keyEmission.add(albedo.mul(uniforms.emission))
     material.outputNode = Fn(() => {
       const covered = applyCornerMask(encodeSurfaceColor(withGlass(rollOff(output.rgb), output.a, glass, uncovered)), cornerMask)
-      Discard(covered.a.lessThan(DISCARD_ALPHA))
+      Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
       return encodedOutput(covered)
     })()
     return material
@@ -333,7 +332,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     // before the composite rather than bleeding into the text's antialiased
     // edge.
     const covered = applyCornerMask(underPage(page, rollOff(output.rgb), glass, uncovered), cornerMask)
-    Discard(covered.a.lessThan(DISCARD_ALPHA))
+    Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
     return encodedOutput(covered)
   })()
   return material

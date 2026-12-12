@@ -18,7 +18,7 @@ munari add <name>      # vendor a starter shader (e.g. foil, flight-card, glass-
 
 ## 2. Author a `*.material.ts` Shader
 
-Default-export `defineGpuMaterial(...)` (or `defineManifestMaterial({ name, vertex, fragment, uniforms?, needsBackdrop?, deformsVertices? })` when writing custom vertex/fragment passes outside `[0,1]` into `bleed`, setting `deformsVertices: true` if your vertex shader displaces positions). Inside `defineGpuMaterial`, `shade(ctx)` takes and returns **straight linear RGB + alpha** while Munari applies `sampleSurfaceLinear`, `surfaceCornerMask`, `srgbOetf`, premultiply, and discard (`alpha < 0.004`).
+Default-export `defineGpuMaterial(...)` (or `defineManifestMaterial({ name, vertex, fragment, uniforms?, needsBackdrop?, deformsVertices? })` when writing custom vertex/fragment passes outside `[0,1]` into `bleed`, setting `deformsVertices: true` if your vertex shader displaces positions). Inside `defineGpuMaterial`, `shade(ctx)` takes and returns **straight linear RGB + alpha** while Munari applies `sampleSurfaceLinear`, `surfaceCornerMask`, `srgbOetf`, premultiply, and discard (`alpha < ALPHA_DISCARD_FLOOR`, half an 8-bit level; a custom pass that discards imports it from `@petepetrash/munari-cli/author`).
 
 ```ts
 import tgpu from 'typegpu'

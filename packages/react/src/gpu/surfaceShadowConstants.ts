@@ -1,6 +1,7 @@
 // Shadow constants and WGSL shared by the cast shadow and the silhouette
 // shadow, so `surfaceSilhouetteShadow.ts` never imports from `surfaceShadow.ts`.
 
+import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 
 export const SHADOW_Z = -0.5
@@ -153,7 +154,7 @@ fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
     let a = clamp(cov * col.a, 0.0, 1.0);
     acc = vec4f(acc.rgb + (1.0 - acc.a) * (col.rgb * a), acc.a + (1.0 - acc.a) * a);
   }
-  if (acc.a < 0.002) {
+  if (acc.a < ${ALPHA_DISCARD_FLOOR}) {
     discard;
   }
   return acc;

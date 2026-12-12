@@ -5,6 +5,7 @@ import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import {
+  ALPHA_DISCARD_FLOOR,
   LTC_STATIC_TEXTURES,
   createLtcMaterialLayout,
   defineManifestMaterial,
@@ -179,7 +180,7 @@ const fragment = tgpu.fragmentFn({
   if (!hasBody) {
     const enc = srgbOetf(std.clamp(lit, d.vec3f(0.0), d.vec3f(1.0)))
     const covered = applyCornerMask(d.vec4f(enc.mul(cap.a), cap.a), mask)
-    if (covered.w < 0.004) std.discard()
+    if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
     return covered
   }
 
@@ -187,12 +188,12 @@ const fragment = tgpu.fragmentFn({
   const encodedBody = srgbOetf(rolled)
   if (isLitText) {
     const covered = applyCornerMask(d.vec4f(encodedBody, 1.0), mask)
-    if (covered.w < 0.004) std.discard()
+    if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
     return covered
   }
   const composited = cap.rgb.add(encodedBody.mul(uncovered))
   const covered = applyCornerMask(d.vec4f(composited, 1.0), mask)
-  if (covered.w < 0.004) std.discard()
+  if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
   return covered
 })
 

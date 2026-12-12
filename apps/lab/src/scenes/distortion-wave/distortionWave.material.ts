@@ -5,7 +5,7 @@
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
-import { srgbOetf, surfaceLayout, surfaceTextureUv } from '@petepetrash/munari-cli/author'
+import { ALPHA_DISCARD_FLOOR, srgbOetf, surfaceLayout, surfaceTextureUv } from '@petepetrash/munari-cli/author'
 
 export const WaveUniformsSchema = d.struct({
   // [width, height, originX, originY]
@@ -327,7 +327,7 @@ const fragment = tgpu.fragmentFn({
   const straight = std.select(d.vec3f(0.0), finalRgb.div(std.max(unvisAlpha, d.f32(1e-4))), unvisAlpha > 0.002)
   const encoded = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
   const outAlpha = unvisAlpha * visibility
-  if (outAlpha < 0.004) std.discard()
+  if (outAlpha < ALPHA_DISCARD_FLOOR) std.discard()
   return d.vec4f(encoded.mul(outAlpha), outAlpha)
 })
 

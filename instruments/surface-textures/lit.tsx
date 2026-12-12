@@ -7,7 +7,7 @@ import {useThree} from '@react-three/fiber'
 import {MeshBasicNodeMaterial} from 'three/webgpu'
 import {Discard,Fn,diffuseColor,float} from 'three/tsl'
 import {gpuErrors,snapshotCanvas} from '../canvasPixels'
-import {SceneSurface,SurfaceCanvas,applyCornerMask,encodedOutput,useSurfaceHandle,useSurfaceNodes,useSurfaceStatus} from '@petepetrash/munari'
+import {ALPHA_DISCARD_FLOOR,SceneSurface,SurfaceCanvas,applyCornerMask,encodedOutput,useSurfaceHandle,useSurfaceNodes,useSurfaceStatus} from '@petepetrash/munari'
 import '@petepetrash/munari/style.css'
 
 const statuses:Record<string,string|null>={}
@@ -32,7 +32,7 @@ function Unlit() {
     const created=new MeshBasicNodeMaterial({premultipliedAlpha:true})
     const covered=applyCornerMask(diffuseColor,radiusMask())
     created.colorNode=map
-    created.opacityNode=Fn(()=>{Discard(covered.a.lessThan(0.004));return float(1)})()
+    created.opacityNode=Fn(()=>{Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR));return float(1)})()
     created.outputNode=encodedOutput(covered)
     return created
   },[map,radiusMask])

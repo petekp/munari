@@ -43,6 +43,7 @@ import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node, type TextureNode, type UniformNode } from 'three/webgpu'
 import { Discard, Fn, attribute, float, mix, smoothstep, step, texture, uniform, uv, varying, vec2, vec4 } from 'three/tsl'
 import {
+  ALPHA_DISCARD_FLOOR,
   applyCornerMask,
   decodeSurfaceColor,
   encodedOutput,
@@ -135,7 +136,7 @@ function withoutSqueezedBottomBorder(
 function finish(color: Node<'vec4'>, mask: Node<'float'>): Node<'vec4'> {
   return Fn(() => {
     const covered = applyCornerMask(encodeSurfaceColor(color), mask)
-    Discard(covered.a.lessThan(0.004))
+    Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
     return encodedOutput(covered)
   })()
 }

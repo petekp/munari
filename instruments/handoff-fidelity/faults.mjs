@@ -68,9 +68,9 @@
 // postcard's lift on its stamp. logo-dodge stands beside it:
 // the pointer dodge chases a lean the crossing already scaled, so the letters
 // land still leaning, and the gate must fail every landing on them.
-// flight-shade bounds the one level allowed on gpu-studio's flight card
-// (decisions.md #107): it moves the fully covered pixels two levels, and must
-// fail every handoff of the card's flight, note and card-selection steps.
+// discard-floor raises the shared alpha discard floor to 0.004 (decisions.md
+// #107), so the scene drops fragments whose alpha stores as 1/255 and the page
+// keeps, and must fail every handoff of gpu-studio's flight card.
 // selection-edge stands beside the levels accepted on a selected line's
 // first and last device column (decisions.md #98): the /gpu lifting copy
 // draws its selection's line boxes one device pixel right of native, and the
@@ -140,14 +140,12 @@ export const faults = {
     levels: 1,
     about: 'the scene copy draws its fully covered pixels one level off',
   },
-  'flight-shade': {
+  'discard-floor': {
     entries: ['gpu'],
     engines: ['native', 'snapdom'],
     steps: ['flight', 'note', 'card-selection'],
     directions: ['page-to-scene', 'scene-to-page'],
-    acts: 'interior',
-    levels: 2,
-    about: 'the scene copy draws its fully covered pixels two levels off, past the one accepted on gpu-studio\'s flight card',
+    about: 'the library discards a fragment whose alpha stores as 1/255, so the scene drops the faint pixels the page keeps',
   },
   'caret-shade': {
     entries: ['gpu', 'root'],

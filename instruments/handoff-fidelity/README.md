@@ -120,11 +120,10 @@ anywhere else. The report counts the excepted pixels.
 
 A case's `allowed` list names the residual difference a decision accepts on
 one step's handoffs, narrowed by engine, device scale and direction where the
-decision names them (`allowance.ts`, decisions.md #106 and #107). A handoff it
+decision names them (`allowance.ts`, decisions.md #106). A handoff it
 names passes when no frame has more differing pixels than its count and no
 pixel moves more levels than its bound. genie's snapDOM landing at DPR 2 may
-differ at one pixel by 19 levels, and gpu-studio's flight by one level
-anywhere. The log line names the allowance it applied.
+differ at one pixel by 19 levels. The log line names the allowance it applied.
 
 A case's `engines` list narrows the capture engines it records on.
 `scene/logo-upright` records on html-in-canvas alone: its snapDOM copy draws
@@ -219,10 +218,9 @@ pointer drag, are not covered.
   (the same two levels) must fail the gallery's crossings on its scaled
   photographs. `transformed-shade` (three levels) must fail the logo's handoffs on
   its letters and the postcard's lift on its stamp; while the logo's DPR 2 lifts fail clean, the run cannot
-  report it caught, so read report.json. `flight-shade` (two levels, `/gpu`)
-  must fail gpu-studio's flight past its one-level allowance; a shade fault is
-  not asked to fail a handoff whose allowance accepts its levels everywhere,
-  so `interior-shade` skips that flight. `logo-dodge` (the logo's pointer dodge chasing a lean the
+  report it caught, so read report.json. `discard-floor` (the shared alpha
+  discard floor raised to 0.004, `/gpu`) must fail every handoff of gpu-studio's
+  flight card; run it with `HANDOFF_FIDELITY_ONLY='^scene/gpu-studio '`. `logo-dodge` (the logo's pointer dodge chasing a lean the
   crossing already scaled, so the letters land leaning) must fail each logo
   landing on its letters. `logo-boot-lean` (the letters boot leaning and never
   land upright) and `logo-edge-alpha` (the letter material drops edge pixels

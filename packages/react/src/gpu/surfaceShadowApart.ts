@@ -40,7 +40,7 @@
 // twins directly, in the way `surfacePadDraw.ts` binds its terms, so this lazy
 // chunk does not carry the dynamic-texture driver (`tests/boundary.test.ts`).
 
-import { createDomTextureSource, setParkedHittable, type DomTextureSource, type SurfaceChrome, type SurfaceOutline, type SurfaceShadowLayer } from '@munari/core'
+import { ALPHA_DISCARD_FLOOR, createDomTextureSource, setParkedHittable, type DomTextureSource, type SurfaceChrome, type SurfaceOutline, type SurfaceShadowLayer } from '@munari/core'
 import {
   createGpuSurfaceTexture,
   DEFAULT_UNLIT_SURFACE_WGSL,
@@ -74,7 +74,7 @@ fn fsShadowApart(@location(0) uv: vec2f) -> @location(0) vec4f {
   let shadow = samplePlane(shadowedTex, twinSamp, uv, apart.twinShare, apart.twinOrigin)
     - samplePlane(unshadowedTex, twinSamp, uv, apart.twinShare, apart.twinOrigin);
   let c = max(p - (1.0 - apart.weight) * shadow, vec4f(0.0));
-  if (c.a < 0.004) { discard; }
+  if (c.a < ${ALPHA_DISCARD_FLOOR}) { discard; }
   return c;
 }
 `

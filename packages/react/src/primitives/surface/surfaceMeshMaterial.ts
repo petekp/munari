@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, t
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type UniformNode } from 'three/webgpu'
 import { Discard, Fn, diffuseColor, float, mix, positionLocal, step, texture as textureNode, uniform, uv, vec2, vec3 } from 'three/tsl'
-import { resolveRadii, type SurfaceChrome } from '@munari/core'
+import { ALPHA_DISCARD_FLOOR, resolveRadii, type SurfaceChrome } from '@munari/core'
 import type { SurfaceRadius } from './SurfaceMesh'
 import { encodedOutput } from '../../lib/surfaceOutput'
 import { applyCornerMask, surfaceRadiusMask } from '../../lib/surfaceRadius'
@@ -76,7 +76,7 @@ export function useDefaultSurfaceMaterial(
     const mask = surfaceRadiusMask(at, size, radii).max(step(0.5, off.x.max(off.y))).max(cut.oneMinus())
     const covered = applyCornerMask(diffuseColor, mask)
     created.opacityNode = Fn(() => {
-      Discard(covered.a.lessThan(0.004))
+      Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
       return float(1)
     })()
     created.outputNode = encodedOutput(covered)

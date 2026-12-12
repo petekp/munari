@@ -4,6 +4,7 @@ import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import {
+  ALPHA_DISCARD_FLOOR,
   createMaterialUniformLayout,
   defineManifestMaterial,
   surfaceLayout,
@@ -44,7 +45,7 @@ const fragment = tgpu.fragmentFn({
   const px = d.vec2f(input.uv.x * u.size.x, input.uv.y * u.size.y)
   const edge = std.min(std.min(px.x, u.size.x - px.x), std.min(px.y, u.size.y - px.y))
   const alpha = std.smoothstep(0.0, std.max(u.blur, 0.5), edge) * u.strength
-  if (alpha < 0.002) std.discard()
+  if (alpha < ALPHA_DISCARD_FLOOR) std.discard()
   return d.vec4f(0.0, 0.0, 0.0, alpha)
 })
 

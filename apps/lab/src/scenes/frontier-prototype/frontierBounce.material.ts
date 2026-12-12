@@ -6,6 +6,7 @@ import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import {
+  ALPHA_DISCARD_FLOOR,
   sampleSurfaceLinear,
   srgbOetf,
   surfaceLayout,
@@ -234,7 +235,7 @@ const fragment = tgpu.fragmentFn({
   const fg = sampleSurfaceLinear(st)
   const compositeLinear = std.mix(glassRgb, fg.rgb, fg.a)
   const encoded = srgbOetf(std.clamp(compositeLinear, d.vec3f(0.0), d.vec3f(1.0)))
-  if (mask < 0.004) std.discard()
+  if (mask < ALPHA_DISCARD_FLOOR) std.discard()
   return d.vec4f(encoded.mul(mask), mask)
 })
 

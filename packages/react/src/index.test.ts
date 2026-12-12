@@ -46,6 +46,7 @@ const ROOT_ENTRY = [
   'supportsCapture',
   'surfaceRadiusMask',
   'applyCornerMask',
+  'ALPHA_DISCARD_FLOOR',
   'useFocusNavPolicy',
   'useFocusReframe',
   'useFocusScene',

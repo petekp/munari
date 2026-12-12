@@ -6,6 +6,7 @@ import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import {
+  ALPHA_DISCARD_FLOOR,
   createMaterialUniformLayout,
   defineManifestMaterial,
   sampleSurface,
@@ -64,7 +65,7 @@ const fragment = tgpu.fragmentFn({
   const covered = applyCornerMask(cap, mask)
   const outRgb = covered.xyz.add(auraEnc.mul(auraAlpha))
   const outAlpha = std.clamp(covered.w + auraAlpha, d.f32(0.0), d.f32(1.0))
-  if (outAlpha < 0.004) std.discard()
+  if (outAlpha < ALPHA_DISCARD_FLOOR) std.discard()
   return d.vec4f(outRgb, outAlpha)
 })
 

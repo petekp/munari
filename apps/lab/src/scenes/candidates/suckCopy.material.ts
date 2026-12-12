@@ -6,6 +6,7 @@ import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import {
+  ALPHA_DISCARD_FLOOR,
   createMaterialUniformLayout,
   defineManifestMaterial,
   sampleSurfaceLinear,
@@ -106,7 +107,7 @@ const fragment = tgpu.fragmentFn({
   const encoded = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
   const covered = applyCornerMask(d.vec4f(encoded.mul(c.a), c.a), mask)
   const exit = d.f32(1.0) - std.smoothstep(d.f32(0.72), d.f32(1.0), u.paramsA.x)
-  if (covered.w * exit < 0.004) std.discard()
+  if (covered.w * exit < ALPHA_DISCARD_FLOOR) std.discard()
   return covered.mul(exit)
 })
 

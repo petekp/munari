@@ -93,8 +93,6 @@ import {
   dot,
   exp,
   float,
-  floor,
-  fract,
   length,
   max,
   min,
@@ -113,8 +111,9 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { decodeSurfaceColor, premultipliedOutput } from '@petepetrash/munari'
+import { ALPHA_DISCARD_FLOOR, decodeSurfaceColor, premultipliedOutput } from '@petepetrash/munari'
 import { RIPPLE } from './logoLaw'
+import { vnoise } from './logoNoiseNodes'
 
 
 /** Scene lighting, relief and extrusion share this progress window.
@@ -597,23 +596,6 @@ function qrot(q: Node<'vec4'>, v: Node<'vec3'>): Node<'vec3'> {
   return v.add(cross(q.xyz, cross(q.xyz, v).add(q.w.mul(v))).mul(2))
 }
 
-function h21(p0: Node<'vec2'>): Node<'float'> {
-  const p1 = fract(p0.mul(vec2(123.34, 456.21)))
-  const p = p1.add(dot(p1, p1.add(45.32)))
-  return fract(p.x.mul(p.y))
-}
-
-function vnoise(p: Node<'vec2'>): Node<'float'> {
-  const i = floor(p)
-  const f0 = fract(p)
-  const f = f0.mul(f0).mul(float(3).sub(f0.mul(2)))
-  return mix(
-    mix(h21(i), h21(i.add(vec2(1, 0))), f.x),
-    mix(h21(i.add(vec2(0, 1))), h21(i.add(vec2(1, 1))), f.x),
-    f.y,
-  )
-}
-
 // One softbox: a Gaussian lobe around a direction, widened by
 // roughness — the cheap stand-in for prefiltered-mip convolution.
 function softbox(
@@ -1039,7 +1021,7 @@ export function createLetterMaterial(t: LetterTextures, u: LetterUniforms): Mesh
       },
     )
 
-    Discard(outC.a.lessThan(1e-3))
+    Discard(outC.a.lessThan(ALPHA_DISCARD_FLOOR))
     // Linear in from decodeSurfaceColor, sRGB out to the canvas (flightNodes'
     // rule for any material sampling a Surface capture).
     return premultipliedOutput(outC)

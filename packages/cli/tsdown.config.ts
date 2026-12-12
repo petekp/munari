@@ -16,6 +16,7 @@ export default defineConfig({
   tsconfig: './tsconfig.json',
   plugins: [typegpu({ exclude: [/\.d\.[cm]?ts$/] })],
   deps: {
+    alwaysBundle: ['@munari/core'],
     neverBundle: ['typegpu', /^typegpu\//],
   },
 })

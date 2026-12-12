@@ -1,6 +1,7 @@
 // Silhouette shadow shaders — separable mask blur and premultiplied composite.
 // Both shaders load with the deformed shadow; analytic shadows use their own pass.
 
+import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import { FRAME_UNIFORMS_WGSL } from './surfaceShadowConstants'
 
 export const BLUR_WGSL = /* wgsl */ `
@@ -71,7 +72,7 @@ fn vsComp(@location(0) position: vec3f, @location(1) uv: vec2f) -> VsOut {
 fn fsComp(@location(0) uv: vec2f) -> @location(0) vec4f {
   let m = textureSample(maskTex, samp, uv).r;
   let a = clamp(m * u.colorAlpha.a, 0.0, 1.0);
-  if (a < 0.002) {
+  if (a < ${ALPHA_DISCARD_FLOOR}) {
     discard;
   }
   return vec4f(u.colorAlpha.rgb * a, a);

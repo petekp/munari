@@ -25,7 +25,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { applyCornerMask, decodeSurfaceColor, encodedOutput, encodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { ALPHA_DISCARD_FLOOR, applyCornerMask, decodeSurfaceColor, encodedOutput, encodeSurfaceColor, premultipliedOutput, type SurfaceNodes } from '@petepetrash/munari'
 
 export const PEEL_SHADOW_PAD = 44
 
@@ -109,7 +109,7 @@ export function createPeelCardMaterial(
 
     const chosen = frontFacing.select(vec4(frontRgb, frontAlpha), vec4(backRgb, 1))
     const covered = applyCornerMask(encodeSurfaceColor(chosen), cornerMask)
-    Discard(covered.a.lessThan(0.004))
+    Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
     return encodedOutput(covered)
   })()
 

@@ -24,6 +24,7 @@
 // the box alone over a padded store; `surfaceTick.ts` appends its draw before
 // the card's.
 
+import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
   frameBindGroups,
@@ -55,7 +56,7 @@ fn fsPad(@location(0) uv: vec2f) -> @location(0) vec4f {
   let onBox = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
   let content = select(vec4f(0.0), applyCornerMask(p, surfaceRadiusMask(uv, frame.size, frame.radii)), onBox);
   let c = max(raster - content, vec4f(0.0)) / max(1.0 - content.a, 1e-4);
-  if (max(max(c.a, c.r), max(c.g, c.b)) < 0.004) {
+  if (max(max(c.a, c.r), max(c.g, c.b)) < ${ALPHA_DISCARD_FLOOR}) {
     discard;
   }
   return c;

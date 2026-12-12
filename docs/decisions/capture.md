@@ -121,3 +121,13 @@ The input-region probe compares the source canvas with a fresh full snapDOM capt
 On GitHub's hosted Ubuntu runner (Linux x86_64, Chrome 158), in the GPU storage pass, `group-opacity-first-edit` puts the field's parent at opacity 0.5. Its region capture differed from the full capture on 48,210 of the field's 53,120 px, each by one level, with the region darker on balance in R, G and B. All four runs that reached the case measured the same count (CI runs 48116779031, 48119191764, 48121304680 and 48125517969). On the M2 the case matches exactly. Crops of the same page differ or match depending on what part of the page the SVG covers, and size and origin changed together across the crops tried, so no rule was found that region capture could follow. The data does not say whether the region or the full capture moved. The CPU storage pass did not reach the case on the runner.
 
 The deliberate one-pixel placement fault (`REGION_SHIFT_PATCH=1`) still fails, at the first typing case, before any translucent case.
+
+<a id="107"></a>
+
+## #107 — Surface shaders discard only alpha an 8-bit target stores as zero
+
+Every Surface shader discards a fragment only below `ALPHA_DISCARD_FLOOR`, half an 8-bit level (0.5 / 255). Core owns the value. The library's WGSL and TSL read it, the root entry exports it for node materials, and `@petepetrash/munari-cli/author` re-exports it to TypeGPU materials, which `munari compile` inlines. A fragment whose alpha the canvas stores as one level or more draws, so the scene keeps the faint pixels the page's copy keeps. `gate:handoff-fidelity` accepts no difference on gpu-studio's flight card.
+
+The floors used to be separate literals: 0.004 in the library's plane, pad and finish materials and most compiled materials, 0.002 in the shadow and silhouette passes and three lab materials, and 0.001 in the logo. Alpha 1/255 is 0.0039, so 0.004 discarded pixels the page stores at one level. With custom materials drawing the pad on `/gpu` (#97), gpu-studio's flight, note and card-selection handoffs differed by exactly one level on 7,316 px at DPR 1 and 29,372 px at DPR 2, on both engines and in both directions, all on fully covered pixels (m2, 2026-12-08 and 2026-12-11). The gate accepted that difference until every floor was lowered to 0.002, which took all 24 rows to 0 px (m2, 2026-12-11).
+
+The fault `discard-floor` raises the floor to 0.004 and must fail every handoff of the three steps. `interior-shade` must fail them too.

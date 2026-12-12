@@ -281,7 +281,7 @@ const labScenes = [
   // The site's home page. Its seam hands the form to the scene when it comes
   // within reach of the form's right edge, while the form is still flat.
   { scene: 'home', entry: 'gpu', inScene: true, exclude: ['.home-seam-handle'], ready: '.home-seam-handle', steps: [{ name: 'seam', startsInScene: true, prepare: (page) => focusInView(page, '.home-seam-handle'), toPage: sliding('.home-seam-handle', 'ArrowRight'), toScene: sliding('.home-seam-handle', 'ArrowLeft') }] },
-  { scene: 'gpu-studio', entry: 'gpu', inScene: true, motion: true, allowed: ['flight', 'note', 'card-selection'].map((step) => ({ step, levels: 1, decision: 107 })), steps: [toggle('flight', '[data-testid=flight-toggle]', 'Lift card', 'Land card', { startsInScene: true }), {
+  { scene: 'gpu-studio', entry: 'gpu', inScene: true, motion: true, steps: [toggle('flight', '[data-testid=flight-toggle]', 'Lift card', 'Land card', { startsInScene: true }), {
     name: 'note',
     startsInScene: true,
     control: { selector: '[data-testid=flight-toggle]', text: 'Land card' },

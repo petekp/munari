@@ -27,6 +27,14 @@ import tgpu, {
 } from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
+import { ALPHA_DISCARD_FLOOR as CORE_ALPHA_DISCARD_FLOOR } from '@munari/core'
+
+/**
+ * The alpha below which a Surface fragment is discarded: half an 8-bit level,
+ * which the canvas stores as zero (decisions.md #107). Typed here so the
+ * published declarations name no private package.
+ */
+export const ALPHA_DISCARD_FLOOR: number = CORE_ALPHA_DISCARD_FLOOR
 
 export {
   ltcClippedSphereFormFactor,
@@ -192,7 +200,7 @@ export const encodeSurfaceOutput = tgpu.fn([d.vec3f, d.f32, d.vec2f], d.vec4f)((
   const mask = surfaceCornerMask(uv)
   const encoded = srgbOetf(std.clamp(linearRgb, d.vec3f(0.0), d.vec3f(1.0)))
   const covered = applyCornerMask(d.vec4f(encoded.mul(alpha), alpha), mask)
-  if (covered.w < 0.004) std.discard()
+  if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
   return covered
 })
 
