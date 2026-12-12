@@ -39,7 +39,7 @@ import { requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { COVER_CASES, caseTotals, coverEpisodes } from './coverCases.ts'
-import { faults } from './faults.mjs'
+import { FOLD_PX, faults } from './faults.mjs'
 import { installLiftCoverRecorder } from './pageRecorder.mjs'
 import { installLiftCoverRootRecorder } from './rootRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -168,6 +168,26 @@ async function exercise(page) {
   }
 }
 
+// A fault that declares `fold` ends the window FOLD_PX below Backdrop Signal's top, read
+// from the materials tab at full height, so the glass, 14 px lower, lies below the window.
+async function foldAboveGlass(page, dpr) {
+  await page.click('[data-testid="tab-materials"]')
+  await sleep(1500)
+  const top = await page.evaluate(() => document.querySelector('.gpu-backdrop-back').getBoundingClientRect().top)
+  await page.click('[data-testid="tab-flight"]')
+  await sleep(1500)
+  await page.setViewport({ width: 1300, height: Math.round(top) + FOLD_PX, deviceScaleFactor: dpr })
+  await sleep(1000)
+  await drain(page)
+}
+
+const foldMissed = (page) => page.evaluate(() => {
+  const back = document.querySelector('.gpu-backdrop-back')?.getBoundingClientRect()
+  const front = document.querySelector('.gpu-backdrop-front')?.getBoundingClientRect()
+  if (back && front && back.top < innerHeight && front.top >= innerHeight) return null
+  return `the window ends at ${innerHeight} px, not between Backdrop Signal's top at ${back?.top} px and the glass's at ${front?.top} px`
+})
+
 const loads = []
 const failures = []
 try {
@@ -219,12 +239,14 @@ try {
         const { page, errors } = await openPage(`gpu-studio&tab=flight&entry=${spec?.entry ?? 'page'}`, engine, dpr)
         await sleep(2500)
         await drain(page)
+        if (spec?.fold) await foldAboveGlass(page, dpr)
         const geometry = []
         const caseId = fault ? faults[fault].caseId : null
         for (let visit = 0; visit < (spec?.switches ?? 2); visit++) {
           await page.evaluate(() => globalThis.__liftCoverVisit())
           await page.click('[data-testid="tab-materials"]')
           await sleep(spec?.switchMs ?? SWITCH_MS)
+          const missed = spec?.fold ? await foldMissed(page) : null
           const landed = await page.waitForFunction(
             (labels) => labels.every((label) => [...window.__liftCover.landed].some((drawn) => drawn.startsWith(label))),
             { polling: 100, timeout: LAND_DEADLINE_MS }, mustLand(caseId),
@@ -236,6 +258,7 @@ try {
           loads.push({ label, frames: result.frames, episodes: verdict.episodes, waits: result.waits, errors })
           console.log(verdict.line + (errors.length ? `; ${errors.length} page errors` : ''))
           failures.push(...verdict.failures)
+          if (missed) failures.push(`${label}: ${missed}`)
           await page.click('[data-testid="tab-flight"]')
           await sleep(1500)
           await drain(page)

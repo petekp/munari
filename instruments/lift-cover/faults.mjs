@@ -88,6 +88,21 @@ export const SLOW_FINISH_FAULTS = ['slow-finish', 'slow-finish-unseen']
 // `late-video-glass` sets the video's source late, as a slow network would. Only the
 // native engine prepares a video, so both run on it alone.
 const LATE_VIDEO_MS = 750
+// `failed-finish-video-glass` gives the glass the lab's frosted glass finish and a video whose
+// source never comes within the switch, and fails the finish module's load, as a network
+// error would. The glass will never land, so its page hold must not hold back the card below
+// (#111); the card lands at once over the glass's page copy. `failed-finish-video-glass-holds`
+// keeps the hold of a Surface whose material failed, so the card waits out the bound.
+const NEVER_MS = 60000
+// `fold-video-glass` opens the materials tab as one reveal section in a window that ends
+// FOLD_PX below Backdrop Signal's top, so the glass, 14 px lower, and the part of its page box
+// the card would cover lie in the canvas's overscan band, outside the window. Its video source
+// comes 2.5 s in. The glass is not in view, so its section does not wait for it; the card below
+// must land at once, since a cover there hides nothing anyone sees (#111).
+// `fold-video-glass-unseen` compares the whole canvas, overscan included, so the card waits out
+// the bound and its section stays shut until its deadline.
+export const FOLD_PX = 7
+
 // The landing law's bound (decisions.md #111). The `short-landing-wait` marker is built from
 // it, so sourcePatches.test.ts fails when surfaceLanding.ts changes the bound and this copy
 // does not. switchVerdict.mjs tells a cover after it from an early one, and the wait bounds below
@@ -130,6 +145,10 @@ export const faults = {
   'slow-finish-unseen': { caseId: 'landed-first', switches: 1, hold: slowFinish, description: 'slow-finish with no stand-in for the loading finish, so the glass has no material and the landing law never sees it' },
   'reveal-video-glass': { caseId: null, engines: ['native'], video: { lateMs: REVEAL_VIDEO_LATE_MS }, entry: 'together', description: `the materials tab opens as one reveal section, and the glass's video source is set ${REVEAL_VIDEO_LATE_MS} ms in, past the section's deadline; Backdrop Signal must not land over the glass's page copy on the submission that opens the section` },
   'reveal-video-glass-unseen': { caseId: 'held-on-page', alsoShows: ['landed-before-lift'], engines: ['native'], video: { lateMs: REVEAL_VIDEO_LATE_MS }, entry: 'together', description: 'reveal-video-glass with the page holds of members whose section still decides left out of the landing law, so the card below lands over the glass while its video prepares' },
+  'failed-finish-video-glass': { caseId: 'held-on-page', engines: ['native'], video: { lateMs: NEVER_MS }, failedFinish: true, waitUnderMs: SHORT_WAIT_MS, description: 'the glass prepares a video while its finish module fails to load, so it will never land; the card below must land at once over its page copy' },
+  'failed-finish-video-glass-holds': { caseId: 'held-on-page', showsAtBound: true, engines: ['native'], video: { lateMs: NEVER_MS }, failedFinish: true, waitOverMs: BOUND_WAIT_MS.over, description: 'failed-finish-video-glass with the page hold kept for a Surface whose material failed, so the card below waits out the bound' },
+  'fold-video-glass': { caseId: null, engines: ['native'], video: { lateMs: REVEAL_VIDEO_LATE_MS }, entry: 'together', fold: true, waitUnderMs: SHORT_WAIT_MS, description: 'the window ends between Backdrop Signal\'s top and the glass, which prepares its video below the window; the card below must land at once, as its cover over the glass lies outside the window' },
+  'fold-video-glass-unseen': { caseId: null, engines: ['native'], video: { lateMs: REVEAL_VIDEO_LATE_MS }, entry: 'together', fold: true, waitOverMs: BOUND_WAIT_MS.over, description: 'fold-video-glass with the landing law comparing the whole canvas, overscan included, so the card below waits out the bound for a cover no one sees' },
   'reveal-signal': { caseId: null, stall: REVEAL_GLASS, reveal: true, description: 'the card below mounts 500 ms in inside its own reveal section while the glass, outside the section, lifts for 1.5 s; the section must not open over the glass\'s page copy' },
   'reveal-signal-unseen': { caseId: 'landed-first', stall: REVEAL_GLASS, reveal: true, description: 'reveal-signal with every reveal section member left out of the landing law, so the section opens over the glass\'s page copy' },
   'frame-clock-wait': { caseId: null, stall: SLOW_STALLED_GLASS, minFrameMs: 200, heldOverMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'slow-stalled-glass with the card below timed by the frame clock, so its 2 s wait outlasts the 8 s stall and it lands with the glass' },

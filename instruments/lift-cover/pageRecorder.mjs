@@ -15,11 +15,15 @@
 // it is ranked where its card would sort at rest: its material's pass, its
 // renderOrder, card layer, z 0, then registration order, which the renderer's list
 // follows. A Surface that never registered has no registration order, so a tie
-// there is kept unranked and counted apart. A material that is not loaded yet
+// there falls to document order, the order the page paints them in without a
+// z-index; when one Surface's element holds the other's, it stays unranked and is
+// counted apart. A material that is not loaded yet
 // counts as the base pass. Resting order is a proxy: for a Surface that never
 // lifts, the page's own stacking is what a reader sees.
 //
-// Coverage is the card quad, ±size/2 through the card draw's mvp, as a bounding box.
+// Coverage is the card quad, ±size/2 through the card draw's mvp, as a bounding box,
+// where it overlaps the part of the page box inside the window: a cover in the
+// canvas's overscan band hides a page copy no one sees.
 // Shadow and pad draws, a bleed apron and a deformed mesh that spreads past the quad
 // are not counted; transparent corners and translucent material are counted as cover.
 // `geometry` keeps, per Surface, the smallest gap between that quad and the page
@@ -151,6 +155,7 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
     }
     return [left, top, right, bottom]
   }
+  const inWindow = (box) => [Math.max(0, box[0]), Math.max(0, box[1]), Math.min(innerWidth, box[2]), Math.min(innerHeight, box[3])]
   const overlap = (a, b) =>
     Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
   const sceneOrder = (a, b) =>
@@ -158,6 +163,10 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
     (a.item.renderOrder ?? 0) - (b.item.renderOrder ?? 0) || (a.item.layer ?? 0) - (b.item.layer ?? 0) ||
     (a.item.modelWorld[14] ?? 0) - (b.item.modelWorld[14] ?? 0) || a.index - b.index
   const finite = (value) => (Number.isFinite(value) ? value : 0)
+  const laterInDocument = (a, b) => {
+    if (!a || !b || a.contains(b) || b.contains(a)) return null
+    return Boolean(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING)
+  }
   const restingAbove = (held, cover, draw) => {
     const { runtime } = held
     const readsBackdrop = runtime.gpu?.materialSlot?.material?.needsBackdrop ?? runtime.props.materialProp?.needsBackdrop
@@ -165,7 +174,7 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
       finite(runtime.props.renderOrder ?? 0) - finite(draw.item.renderOrder ?? 0) ||
       -(draw.item.layer ?? 0) || -(draw.item.modelWorld[14] ?? 0)
     if (order !== 0) return order > 0
-    if (held.registeredAt === null || cover.registeredAt === null) return null
+    if (held.registeredAt === null || cover.registeredAt === null) return laterInDocument(held.el, cover.el)
     return held.registeredAt > cover.registeredAt
   }
   const labelOf = (el) => (el?.querySelector('strong')?.textContent ?? el?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)
@@ -242,7 +251,7 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
     const boxArea = (held.box[2] - held.box[0]) * (held.box[3] - held.box[1])
     for (const draw of cover.draws) {
       if (!draw.color || !draw.card || !draw.item.mvp || !draw.item.size) continue
-      const area = overlap(quadRect(draw.item.mvp, draw.item.size, canvasRect), held.box)
+      const area = overlap(quadRect(draw.item.mvp, draw.item.size, canvasRect), inWindow(held.box))
       if (area < 1) continue
       recorder.instances.push({
         frame, t: now,

@@ -187,8 +187,28 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/surfaceModuleLoaders.ts',
     edits: [{
       marker: "  finishLoadPromise ??= import('./finishLookup').then(\n",
-      replacement: "  finishLoadPromise ??= (globalThis as any).__liftCoverFinishGate().then(() => import('./finishLookup')).then(\n",
-      when: ({ fault }) => SLOW_FINISH_FAULTS.includes(fault),
+      replacementFor: ({ fault }) => faults[fault]?.failedFinish
+        ? "  finishLoadPromise ??= Promise.reject(new Error('lift-cover failed-finish')).then(\n"
+        : "  finishLoadPromise ??= (globalThis as any).__liftCoverFinishGate().then(() => import('./finishLookup')).then(\n",
+      when: ({ fault }) => SLOW_FINISH_FAULTS.includes(fault) || Boolean(faults[fault]?.failedFinish),
+    }],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/gpu/surfaceRuntime.ts',
+    edits: [{
+      marker: '      !materialFailed(surface.gpu.materialSlot, props.finishUnavailable)\n',
+      replacement: '      true\n',
+      when: ({ fault }) => fault === 'failed-finish-video-glass-holds',
+    }],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/gpu/surfaceLanding.ts',
+    edits: [{
+      marker: '  const { shown } = viewport\n',
+      replacement: '  const shown = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }\n',
+      when: ({ fault }) => fault === 'fold-video-glass-unseen',
     }],
   },
   {
@@ -235,7 +255,7 @@ export const sourcePatches = [
       // A later spread wins over the attributes before it, so the glass draws the finish alone.
       marker: '            onFrame={handleGlassFrame}\n',
       replacement: '            onFrame={handleGlassFrame}\n            {...{ material: undefined, uniforms: undefined, finish: GLASS_FINISH }}\n',
-      when: ({ fault }) => SLOW_FINISH_FAULTS.includes(fault),
+      when: ({ fault }) => SLOW_FINISH_FAULTS.includes(fault) || Boolean(faults[fault]?.failedFinish),
     }, {
       marker: glassFrame,
       replacement: '    if ((globalThis as any).__liftCoverOffscreen?.(ctx.phase)) {\n' +
