@@ -80,7 +80,12 @@
 // (surfacePageSlotDeviceGrid.ts), so a Surface under an ancestor translated
 // between device pixels composites off the grid the scene draws on. It must
 // fail the plain and resize handoffs of the translated-quarter layout on both
-// entries; run it with HANDOFF_FIDELITY_ONLY on that layout.
+// entries, and the renderer handoffs of scene/logo-upright, whose scene adds
+// the same offset itself (logoPaintLaw.ts, decisions.md #115). Run it with
+// HANDOFF_FIDELITY_ONLY on
+// `^(fixture/(gpu|root)/translated-quarter|scene/logo-upright) `:
+// scene/logo-still has a renderer step too, and its tilted letters carry no
+// offset.
 // logo-edge-alpha and logo-boot-lean break the logo's upright pose, where a
 // letter is only translated and the scene must match the page to 0 px
 // (decisions.md #115). Run them with HANDOFF_FIDELITY_ONLY on
@@ -261,7 +266,7 @@ export const faults = {
   'page-grid': {
     entries: ['gpu', 'root'],
     engines: ['native', 'snapdom'],
-    steps: ['plain', 'resize'],
+    steps: ['plain', 'resize', 'renderer'],
     directions: ['page-to-scene', 'scene-to-page'],
     about: 'the page slot drops its device-grid offset, so it composites off the grid the scene draws on',
   },

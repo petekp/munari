@@ -46,6 +46,8 @@ The case records on html-in-canvas alone. Its snapDOM copy draws the first lette
 
 The `logo-boot-lean` fault boots the letters leaning and removes the landing. The `logo-edge-alpha` fault restores the 0.004 discard. `logoLaw.test.ts` fails if a hop toward an upright pose stops short of it.
 
+The scene computes the slot's offset itself, from the same hop and float the page writes to the letter's transform in that frame (`logoPaintLaw.ts`), and the library does not expose the offset it writes. The library reads the slot's ancestors when their style changes and writes the offset in a microtask, so a scene that read it could place a letter from the previous frame's value. The page's own rounding of each layer's offset (`paintedOffset`) also stays in the scene, so exposing the slot's part would leave the law split. The logo is the only scene that places a Surface by hand under translated ancestors. The `page-grid` fault drops the slot's offset, and this case's renderer handoffs then differ on 718 px at DPR 1 and 1,890 px at DPR 2, by up to 112 levels, against 0 px without it (m2, Chrome 159, 2026-12-11). So a change to #113 that the scene does not follow fails the gate. The case does not cover a letter that moves or floats at the handoff, or a translated ancestor above the word, which the library counts and the scene does not.
+
 <a id="91"></a>
 
 ## #91 — A snapDOM copy draws no selection highlight
