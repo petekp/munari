@@ -257,3 +257,50 @@ jobs:
         run: npm run probe:lift-cover
         env:
           FAULT: slow-finish-unseen
+
+  # The lift-cover cases the lift-cover job leaves out, each stress with the fault that must
+  # show its case (decisions.md #111): the three.js fixture's, the reveal and video cases, and
+  # the glass stalled past the landing bound. Three runners beside lift-cover keep each
+  # group shorter than that job. A group runs every case before it fails, so one red step
+  # names each case that failed.
+  lift-cover-cases:
+    needs: checks
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: root
+            binding: root
+            faults: root-late-front root-late-front-unseen root-suspended-front root-suspended-front-unseen root-split root-split-unseen root-slow-finish root-slow-finish-unseen
+          - group: reveal
+            binding: gpu
+            faults: reveal-video-glass reveal-video-glass-unseen failed-finish-video-glass failed-finish-video-glass-holds fold-video-glass fold-video-glass-unseen reveal-signal reveal-signal-unseen
+          - group: stalled
+            binding: gpu
+            faults: stalled-glass lift-age-release slow-stalled-glass frame-clock-wait
+    name: lift-cover-cases (${{ matrix.group }})
+    env:
+      STRICT_CAPABILITY: '1'
+      MODE: fixture
+      LOADS: '1'
+      DPRS: '1,2'
+      BINDING: ${{ matrix.binding }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: probe:lift-cover under each case of the group
+        env:
+          FAULTS: ${{ matrix.faults }}
+        run: |
+          failed=''
+          for fault in $FAULTS; do
+            echo "::group::FAULT=$fault"
+            FAULT="$fault" npm run probe:lift-cover || failed="$failed $fault"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then echo "::error::probe:lift-cover failed under:$failed"; exit 1; fi
