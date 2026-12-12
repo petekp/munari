@@ -573,7 +573,8 @@ interface FeatureBox {
 }
 
 interface KnobsResizeProbeState {
-  projectedHue: { x: number; y: number } | null
+  /** `performance.now()` at the start of the last frame the canvas drew. */
+  drawnAt: number
 }
 
 interface LiveKnobsAnchorMap {
@@ -961,20 +962,8 @@ function KnobsAudioPan() {
 }
 
 function KnobsResizeProbeTracker({ state }: { state: RefObject<KnobsResizeProbeState> }) {
-  const { scene, camera, gl } = useThree()
-  const point = useMemo(() => new THREE.Vector3(), [])
   useFrame(() => {
-    const hue = scene.getObjectByName('probe:knob:hue')
-    if (!hue) {
-      state.current.projectedHue = null
-      return
-    }
-    hue.getWorldPosition(point).project(camera)
-    const canvas = gl.domElement.getBoundingClientRect()
-    state.current.projectedHue = {
-      x: canvas.left + ((point.x + 1) / 2) * canvas.width,
-      y: canvas.top + ((1 - point.y) / 2) * canvas.height,
-    }
+    state.current.drawnAt = performance.now()
   })
   return null
 }
@@ -2154,7 +2143,7 @@ export function KnobsApp() {
   const probeEnabled =
     'window' in globalThis &&
     new URLSearchParams(window.location.search).get('probe') === 'knobs-resize'
-  const probeState = useRef<KnobsResizeProbeState>({ projectedHue: null })
+  const probeState = useRef<KnobsResizeProbeState>({ drawnAt: -Infinity })
 
   const onAnchors = useCallback((anchors: Readonly<Record<string, SourceUvRect>> | null) => {
     anchorMap.current = anchors

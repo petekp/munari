@@ -5,7 +5,9 @@ each resize step, including the one-column to two-column breakpoint. Run
 `npm run gate:knobs-resize`. It compares the slab geometry with the measured
 panel box and projects both the DOM hue marker and the matching marker in the
 Three.js scene. The allowed offset is fixed depth parallax; an anchor from the prior layout is a
-large jump and fails the gate.
+large jump and fails the gate. Each sample waits for the first frame the canvas
+draws after the change, not a fixed number of animation frames: a canvas on a
+slow GPU skips frames while two are unfinished (decisions.md #116).
 
 After resize, the gate changes UV coordinates, triangle indices, and position
 attributes. Anchors must follow in-place updates and replacement attributes

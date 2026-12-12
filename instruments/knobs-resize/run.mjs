@@ -34,10 +34,16 @@ async function checkAnchorGeometry(page) {
     const anchors = mesh.children.filter(child => child.type === 'Group' && child.children.length)
     if (!anchors.length) throw new Error('No Surface anchors were mounted')
     const original = mesh.geometry
-    const frame = () => new Promise(resolve => {
+    // A canvas on a slow GPU skips frames while two are unfinished
+    // (decisions.md #116), so each change waits for a frame the canvas drew.
+    const frame = async () => {
+      const after = performance.now()
       window.__r3f.invalidate()
-      requestAnimationFrame(() => requestAnimationFrame(resolve))
-    })
+      for (let waited = 0; window.__knobsResizeProbe.snapshot().drawnAt <= after; waited++) {
+        if (waited > 600) throw new Error('the canvas drew no frame in 600 animation frames')
+        await new Promise(resolve => requestAnimationFrame(resolve))
+      }
+    }
     const positions = () => anchors.map(anchor => anchor.position.toArray())
     const rows = []
     const record = (name, expected) => {
@@ -194,10 +200,10 @@ try {
       const host = document.querySelector('[data-munari-surface="knobs-panel"]')
       const marker = host?.querySelector('[data-knobs-resize-marker="source"]')
       const mesh = window.__r3f.scene.getObjectByName('knobs-panel-surface')
-      const glMarker = window.__knobsResizeProbe.snapshot().projectedHue
+      const hue = window.__r3f.scene.getObjectByName('probe:knob:hue')
       const readout = window.__r3f.scene.getObjectByName('knobs-readout-hue')
       const readoutSource = host?.querySelector('[data-munari-anchor="readout:hue"]')
-      if (!host || !marker || !mesh || !glMarker || !readout || !readoutSource) return null
+      if (!host || !marker || !mesh || !hue || !readout || !readoutSource) return null
       mesh.geometry.computeBoundingBox()
       const box = mesh.geometry.boundingBox
       if (!box) return null
@@ -212,6 +218,12 @@ try {
       )
       mesh.localToWorld(point).project(window.__r3f.camera)
       const canvas = window.__r3f.gl.domElement.getBoundingClientRect()
+      // Projected here, after the drawn frame's callbacks have placed it.
+      const huePoint = hue.getWorldPosition(hue.position.clone()).project(window.__r3f.camera)
+      const glMarker = {
+        x: canvas.left + ((huePoint.x + 1) / 2) * canvas.width,
+        y: canvas.top + ((1 - huePoint.y) / 2) * canvas.height,
+      }
       const expected = {
         x: canvas.left + ((point.x + 1) / 2) * canvas.width,
         y: canvas.top + ((1 - point.y) / 2) * canvas.height,
@@ -246,9 +258,16 @@ try {
   for (const dx of [-70, -50, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190]) {
     await page.mouse.move(resizePoint.x + dx, resizePoint.y)
     // The first frame coalesces the pointer stream and commits one complete
-    // layout. The second is the R3F frame that can present that commit.
-    await page.evaluate(
-      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    // layout. The sample waits for the first canvas frame after that commit,
+    // which need not be the next one: a canvas on a slow GPU skips frames
+    // while two are unfinished (decisions.md #116).
+    const committedAt = await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => resolve(performance.now()))),
+    )
+    await page.waitForFunction(
+      (after) => window.__knobsResizeProbe.snapshot().drawnAt > after,
+      { polling: 'raf', timeout: 10_000 },
+      committedAt,
     )
     const next = await sample()
     if (!next) throw new Error(`knobs-resize: missing geometry or anchor observation at drag offset ${dx}`)
