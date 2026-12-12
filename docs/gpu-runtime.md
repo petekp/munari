@@ -40,6 +40,8 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
   cells as fractions of the box side, so short cells go only where a bend is
   tight ([decision #109](decisions/surface-mesh.md#109)). `ctx.deform` takes
   points in content pixels ([decision #35](decisions/input.md#35)).
+- An `onFrame` that throws costs only its own Surface that frame. The error
+  goes to `reportError`, and the canvas's other Surfaces still draw.
 - `<SurfaceReveal maxWaitMs={ms} contentKey={key} keepPrevious>` shows a
   section's HTML on the frame its Surfaces first draw. With `keepPrevious`, the
   content it replaces stays on screen until then

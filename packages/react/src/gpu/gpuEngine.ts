@@ -131,10 +131,22 @@ export function syncScrollViewport(params: {
   return moved && scroll.redrawOnMove
 }
 
+// One Surface's failure stays its own. When an `onFrame` threw out of this
+// loop, the Surfaces after it never ticked, the frame never rendered, and the
+// loop never rescheduled, so their work claims held a loop that had stopped.
+function isolated<T>(run: () => T): T | null {
+  try {
+    return run()
+  } catch (error) {
+    queueMicrotask(() => globalThis.reportError(error))
+    return null
+  }
+}
+
 // Every upload runs before any tick: the law is in surfaceUpload.ts.
 export function tickSurfaces(frame: SurfaceFrame, surfaces: readonly RegisteredSurface[], pageRects?: readonly (DOMRect | null)[]): void {
-  const captures = surfaces.map(surface => surface.upload(frame))
-  surfaces.forEach((surface, index) => surface.tick(frame, captures[index] ?? null, pageRects?.[index]))
+  const captures = surfaces.map(surface => isolated(() => surface.upload(frame)))
+  surfaces.forEach((surface, index) => isolated(() => surface.tick(frame, captures[index] ?? null, pageRects?.[index])))
 }
 
 export function drawSurfaceFrame(
@@ -150,6 +162,9 @@ export function drawSurfaceFrame(
     const rects = surfaces.map(surface => surface.placeEl()?.getBoundingClientRect() ?? null)
     const holds = [...internal.pageHolds].map(hold => ({ hold, rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))
     tickSurfaces(frame, surfaces, rects)
+    // An `onFrame` can end the renderer, as a synchronous unmount of its
+    // canvas does; the frame then has nowhere to go.
+    if (host.renderer !== renderer) return false
     recordPageHolds(frame.items, holds.filter(({ hold }) => hold.holding()), frame.viewport)
     if (internal.reveals.size) {
       frame.items.sections ??= new Set()
