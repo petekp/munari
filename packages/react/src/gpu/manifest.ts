@@ -191,6 +191,8 @@ export interface ManifestPipelines {
   readonly pipelineFor: (colorWrite: boolean) => GPURenderPipeline | null
   /** The program's vertex stage drawing coverage into the shadow mask; null until it compiles, then `onReady` runs. */
   readonly shadowMaskPipeline: (onReady?: () => void) => GPURenderPipeline | null
+  /** Whether the shadow mask's compile failed, after which `shadowMaskPipeline` stays null. */
+  readonly shadowMaskFailed: () => boolean
   readonly vertexStage: () => SurfaceVertexStage | null | undefined
   readonly dispose: () => void
 }
@@ -310,6 +312,7 @@ export function compileManifestPipelines<TValues>(
     ready,
     pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
     shadowMaskPipeline,
+    shadowMaskFailed: () => shadowMaskFailed,
     vertexStage: () => (disposed ? null : recordedVertexStage(renderer, cacheKey)),
     dispose() {
       disposed = true
@@ -392,7 +395,7 @@ function buildManifestMaterial<TValues>(
     },
     extraBindGroups,
     pipelineFor: (colorWrite) => (built ? pipelines.pipelineFor(colorWrite) : null),
-    shadowMask: { pipeline: pipelines.shadowMaskPipeline, bindGroups: () => extraBindGroups?.() ?? [] },
+    shadowMask: { pipeline: pipelines.shadowMaskPipeline, failed: pipelines.shadowMaskFailed, bindGroups: () => extraBindGroups?.() ?? [] },
     vertexStage: pipelines.vertexStage,
     dispose() {
       if (disposed) return

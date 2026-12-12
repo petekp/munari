@@ -408,7 +408,7 @@ export function createGpuSurfaceShadow(
       const handle = ensureSilhouetteHandle(prewarmMat, prewarmGeo)
       if (!handle || !handle.isReady()) return false
       const shaderMask = shaderShadowMask(prewarmMat)
-      if (shaderMask && !shaderMask.pipeline(invalidate)) return false
+      if (shaderMask && !shaderMask.pipeline(invalidate) && !shaderMask.failed()) return false
       return true
     },
     updateOptions(nextOptions) {

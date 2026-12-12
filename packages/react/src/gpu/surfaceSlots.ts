@@ -337,14 +337,17 @@ export function needsSurfaceWorkClaim<TUniforms>(
   crossing: CrossingState,
   state: SurfaceGpuState<TUniforms>,
   drawsInScene: boolean,
-  hasShadow: boolean,
   finishUnavailable: boolean,
+  revealPending: boolean,
 ): boolean {
   if (!crossingDraws(crossing.phase).gl) return false
   if (crossing.phase === 'lifting') return liftNeedsWork(crossing, state, drawsInScene, finishUnavailable)
-  const { materialSlot, shadow, upload, bodyCapture, padCapture } = state
-  if (crossing.phase === 'landing' || crossing.ramp < 1) return true
+  const { materialSlot, upload, bodyCapture, padCapture } = state
+  if (crossing.phase === 'landing') return true
+  // A ramp held behind a reveal section that has not opened waits for the section, and opening wakes the host.
+  if (crossing.ramp < 1 && !revealPending) return true
   const material = materialSlot?.material
   const compiling = material && (!material.isReady() || material.isPending?.())
-  return Boolean(bodyCapture?.nativeFrame || padCapture?.nativeFrame || upload.extraUploads > 0 || compiling || (hasShadow && !shadow?.isReady()))
+  // A shadow claims nothing: each of its loads and compiles invalidates the host when it settles, either way.
+  return Boolean(bodyCapture?.nativeFrame || padCapture?.nativeFrame || upload.extraUploads > 0 || compiling)
 }

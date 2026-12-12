@@ -1,20 +1,17 @@
 // @vitest-environment happy-dom
 
-import { Fragment, createElement, type ComponentProps } from 'react'
+import { createElement } from 'react'
 import { flushSync } from 'react-dom'
-import { createRoot, type Root } from 'react-dom/client'
+import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { FRAME_STEP_CEILING_MS, LANDING_WAIT_MS, setCaptureEngine, type CrossingPhase } from '@munari/core'
-import { syncScrollViewport, tickSurfaces } from './gpuEngine'
-import { getOrCreateGpuHost, hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
+import { FRAME_STEP_CEILING_MS, LANDING_WAIT_MS, setCaptureEngine } from '@munari/core'
+import { getOrCreateGpuHost, hostInternals, type RegisteredSurface } from './host'
 import { asGpu } from './gpuTestDoubles'
-import type { GpuDrawItem, GpuMaterial, GpuMaterialFactory } from './webgpu'
+import type { GpuDrawItem } from './webgpu'
 import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
-import { recordPageHolds } from './surfaceLanding'
-import { admitDraws, type DrawBindings } from './webgpuDraws'
-
-const roots: Root[] = []
+import { createRevealSection } from './surfaceRevealSection'
+import { sizeViewport, mountHost, mountPair, submit, unreadyMaterial, mountUnreadyPair, roots } from './surfaceLandingTestHost'
 
 beforeEach(() => {
   setCaptureEngine(makeCrossingTestCapture(vi.fn()).engine)
@@ -26,77 +23,6 @@ afterEach(() => {
   vi.restoreAllMocks()
   document.body.replaceChildren()
 })
-
-function sizeViewport(host: GpuHost, page = new DOMRect(0, 0, 800, 600), overscan = 0) {
-  const hostEl = document.createElement('div')
-  hostEl.getBoundingClientRect = () => page
-  syncScrollViewport({
-    hostEl, canvasEl: document.createElement('canvas'), host, renderer: null, overscan, fov: 42,
-    scroll: { appliedWindow: null, redrawOnMove: false }, applyStyle: false,
-  })
-}
-
-interface Shown { readonly phase: CrossingPhase; readonly progress: number }
-type FrameContext = Parameters<NonNullable<ComponentProps<typeof Surface>['onFrame']>>[0]
-
-function mountHost(
-  canvasId: string, textureReady: (made: number) => () => boolean, upperMaterial?: GpuMaterialFactory, upperFrame?: (frame: FrameContext) => void,
-) {
-  const host = getOrCreateGpuHost(canvasId)
-  const internal = hostInternals.get(host)
-  if (!internal) throw new Error('The host has no internals')
-  host.renderer = asGpu<NonNullable<typeof host.renderer>>({})
-  sizeViewport(host)
-  const base = makeCrossingTestEngine()
-  let made = 0
-  internal.setEngine({
-    ...base,
-    createGpuSurfaceTexture: (...args: Parameters<typeof base.createGpuSurfaceTexture>) => {
-      const texture = base.createGpuSurfaceTexture(...args)
-      return { ...texture, uploaded: textureReady(made++) }
-    },
-  })
-  const shown = new Map<string, Shown[]>([['lower', []], ['upper', []]])
-  const container = document.createElement('div')
-  document.body.append(container)
-  const root = createRoot(container)
-  roots.push(root)
-  const surface = (name: 'lower' | 'upper', renderOrder: number, inScene: boolean) =>
-    createElement(Surface, {
-      key: name, canvasId, inScene, size: [200, 120], renderOrder, materialFactory: name === 'upper' ? upperMaterial : undefined,
-      onFrame: (frame) => {
-        shown.get(name)?.push({ phase: frame.phase, progress: frame.progress })
-        if (name === 'upper') upperFrame?.(frame)
-      },
-    }, createElement('div', null, name))
-  const show = (names: readonly ('lower' | 'upper')[], outOfScene: readonly ('lower' | 'upper')[] = []) => {
-    const surfaces = names.map((name) => surface(name, name === 'lower' ? 0 : 1, !outOfScene.includes(name)))
-    flushSync(() => root.render(createElement(Fragment, null, ...surfaces)))
-    return [...internal.surfaces.values()]
-  }
-  return { host, internal, show, shown }
-}
-
-function mountPair(canvasId: string, upperReady: () => boolean) {
-  const mounted = mountHost(canvasId, (made) => (made === 0 ? () => true : upperReady))
-  const [lower, upper] = mounted.show(['lower', 'upper'])
-  if (!lower || !upper) throw new Error('Both Surfaces must register')
-  return { ...mounted, lower, upper }
-}
-
-function submit(
-  host: GpuHost, surfaces: readonly [RegisteredSurface, DOMRect][], elapsedMs: number, dtMs = 16, binds: (item: GpuDrawItem) => boolean = () => true,
-  pageHolds: readonly DOMRect[] = [],
-) {
-  const frame: SurfaceFrame = { dtMs, elapsedMs, nowMs: elapsedMs, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
-  tickSurfaces(frame, surfaces.map(([surface]) => surface), surfaces.map(([, rect]) => rect))
-  recordPageHolds(frame.items, pageHolds.map((rect) => ({ rect, section: undefined })), host.viewport)
-  const bindings = asGpu<DrawBindings>({})
-  const { withheld } = admitDraws(frame.items, false, (item) => (binds(item) ? bindings : null), elapsedMs)
-  const encoded = frame.items.filter((item) => !withheld.has(item) && binds(item))
-  for (const item of encoded) item.onPassComplete?.({ colorWritten: item.colorWrite, triangles: 2 })
-  return encoded.filter((item) => item.colorWrite).map((item) => item.size[0] === 200 && item.renderOrder)
-}
 
 it('holds a Surface on the page while it would cover one still lifting above it, then lands both together at zero progress', () => {
   let upperReady = false
@@ -121,6 +47,53 @@ it('holds a Surface on the page while it would cover one still lifting above it,
   }
 })
 
+it('lands a released reveal member that covers a page hold within the bound, ramping from zero on its first color draw', () => {
+  const host = getOrCreateGpuHost('landing-reveal')
+  const section = createRevealSection(() => undefined, host)
+  const absent = section.member(host)
+  if (!absent) throw new Error('The section refused a member on its own host')
+  absent.attach(null)
+  const { internal, show, shown } = mountHost('landing-reveal', () => () => true, undefined, undefined, section)
+  const [lower] = show(['lower'])
+  if (!lower) throw new Error('The lower Surface must register')
+  const lowerRect = new DOMRect(100, 100, 200, 120)
+  const preparing = [new DOMRect(200, 160, 200, 120)]
+  try {
+    let now = 0
+    for (let frame = 0; frame < 30; frame++) expect(submit(host, [[lower, lowerRect]], (now += 16), 16, () => true, preparing)).toEqual([])
+    expect(shown.get('lower')?.at(-1)).toEqual({ phase: 'gl', progress: 0 })
+    expect(host.workClaims()).toBe(0)
+    section.release()
+    const releasedAt = now
+    let landedAt: number | null = null
+    while (landedAt === null && now < releasedAt + LANDING_WAIT_MS * 2) {
+      if (submit(host, [[lower, lowerRect]], (now += 16), 16, () => true, preparing).length > 0) landedAt = now
+      else expect(host.workClaims()).toBeGreaterThan(0)
+    }
+    if (landedAt === null) throw new Error('The released member must land')
+    expect(landedAt - releasedAt).toBeLessThanOrEqual(LANDING_WAIT_MS + 32)
+    expect(shown.get('lower')?.at(-1)).toEqual({ phase: 'gl', progress: 0 })
+  } finally {
+    host.renderer = null
+    internal.setEngine(null)
+  }
+})
+
+it('stops claiming frames for a held Surface once it draws nowhere in the scene', () => {
+  const { host, internal, lower, upper, show } = mountPair('landing-undrawn', () => false)
+  const lowerRect = new DOMRect(100, 100, 200, 120)
+  try {
+    let now = 0
+    for (let frame = 0; frame < 10; frame++) expect(submit(host, [[lower, lowerRect], [upper, new DOMRect(200, 160, 200, 120)]], (now += 16))).toEqual([])
+    show(['lower'], [], ['lower'])
+    for (let frame = 0; frame < 30; frame++) submit(host, [[lower, lowerRect]], (now += 16))
+    expect(host.workClaims()).toBe(0)
+  } finally {
+    host.renderer = null
+    internal.setEngine(null)
+  }
+})
+
 it('lands a Surface at once when the one lifting beside it does not overlap it', () => {
   const { host, internal, lower, upper } = mountPair('landing-apart', () => false)
   const apart: [RegisteredSurface, DOMRect][] = [[lower, new DOMRect(20, 20, 200, 120)], [upper, new DOMRect(500, 400, 200, 120)]]
@@ -134,30 +107,6 @@ it('lands a Surface at once when the one lifting beside it does not overlap it',
     internal.setEngine(null)
   }
 })
-
-function unreadyMaterial(ready: Promise<void>) {
-  return asGpu<GpuMaterial>({
-    ready,
-    isReady: () => false,
-    isPending: () => false,
-    usesDynamicFrameOffset: true,
-    ensureBindGroup: () => null,
-    pipelineFor: () => null,
-    writeCustomUniforms() {},
-    updateFrameUniforms() {},
-    dispose() {},
-  })
-}
-
-async function mountUnreadyPair(canvasId: string, ready: Promise<void>) {
-  const material = unreadyMaterial(ready)
-  const mounted = mountHost(canvasId, () => () => true, { create: () => material })
-  const [lower, upper] = mounted.show(['lower', 'upper'])
-  if (!lower || !upper) throw new Error('Both Surfaces must register')
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  const pair: [RegisteredSurface, DOMRect][] = [[lower, new DOMRect(100, 100, 200, 120)], [upper, new DOMRect(200, 160, 200, 120)]]
-  return { ...mounted, lower, upper, pair }
-}
 
 it('lands a Surface at once beside an overlapping lift whose material failed', async () => {
   const { host, internal, lower, upper, pair } = await mountUnreadyPair('landing-failed', Promise.reject(new Error('pipeline rejected')))

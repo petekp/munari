@@ -229,7 +229,7 @@ it("redraws a bent card's shadow mask only after its light or positions change",
   const size = [116, 64] as const
   const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
   const cardMaterial = asGpu<GpuMaterial>({
-    shadowMask: { pipeline: () => asGpu<GPURenderPipeline>({}), bindGroups: () => [] },
+    shadowMask: { pipeline: () => asGpu<GPURenderPipeline>({}), failed: () => false, bindGroups: () => [] },
   })
   const bend = (depth: number) => deformGpuGeometry(cardGeo, size, (x, y) => ({ x, y, z: depth * Math.sin(x / 20) }))
   bend(14)
@@ -319,6 +319,23 @@ it('casts the plane shadow for a card whose shader moves vertices but offers no 
     const parts = draw()
     expect(parts).not.toBeNull()
     expect(parts?.some((part) => part.prePass)).toBe(false)
+  } finally {
+    shadow.dispose()
+    cardGeo.dispose()
+  }
+})
+
+it('settles a bent card\'s shadow whose mask pipeline failed to compile', async () => {
+  const { renderer } = stubRenderer()
+  const shadow = createGpuSurfaceShadow(renderer, true)
+  const cardGeo = createPlaneGeometry(renderer.device, 116, 64, 4, 4)
+  const cardMaterial = asGpu<GpuMaterial>({ deformsVertices: true, shadowMask: { pipeline: () => null, failed: () => true, bindGroups: () => [] } })
+  shadow.prewarmDeformed(cardMaterial, cardGeo)
+  try {
+    await vi.waitFor(() => {
+      if (!shadow.isReady()) throw new Error('The shadow never settled')
+    })
+    expect(shadow.isReady()).toBe(true)
   } finally {
     shadow.dispose()
     cardGeo.dispose()

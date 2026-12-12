@@ -149,9 +149,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
       capture.paintCount = 2
       if (trailsPaint) {
         expect(draw()?.material.pipelineFor(true)).toBe(finishPipeline)
-        expect(draw()?.material.pipelineFor(true)).toBe(finishPipeline)
         expect(uploadedRead).toBe(1)
-        await new Promise(requestAnimationFrame)
       }
       expect(draw()?.material.pipelineFor(true)).toBe(unlit.pipelineFor(true))
       expect(uploadedRead).toBe(2)

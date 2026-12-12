@@ -35,11 +35,15 @@ export function admitDraws(items: DrawList, hasBackdrop: boolean, bindDraw: Bind
   const bindings = new Map<GpuDrawItem, DrawBindings>()
   const withheld = new Set<GpuDrawItem>()
   const admitted: RevealSection[] = []
+  // Once per item: a reveal section and the landing law can both ask about one card.
+  const prepared = new Map<GpuDrawItem, boolean>()
   const prepare = (item: GpuDrawItem) => {
-    if (item.material.needsBackdrop && !hasBackdrop) return false
-    const draw = bindDraw(item)
+    const known = prepared.get(item)
+    if (known !== undefined) return known
+    const draw = item.material.needsBackdrop && !hasBackdrop ? null : bindDraw(item)
     if (draw) bindings.set(item, draw)
-    return Boolean(draw)
+    prepared.set(item, draw !== null)
+    return draw !== null
   }
   const admissions = new Map<RevealSection, RevealAdmission | null>()
   for (const section of items.sections ?? []) {
