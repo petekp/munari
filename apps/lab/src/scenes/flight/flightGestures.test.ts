@@ -15,18 +15,15 @@
 // window in one short drag.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { Quat, Vec3, cameraDistance, carryToPlane, planeScale } from './flightMath'
+import { cameraDistance, carryToPlane, planeToScreen } from '@petepetrash/munari/gpu'
+import { Quat, Vec3 } from './flightMath'
 import { makePlate } from './flightPhysicsLaw'
 import { attachFlightGestures, type GestureFlight } from './flightGestures'
-
-const planeToScreen = (p: { x: number; y: number; z: number }, w: number, h: number, camZ: number) => {
-  const s = planeScale(camZ, p.z)
-  return { x: w / 2 + p.x * s, y: h / 2 - p.y * s }
-}
 
 // The lab's calibration at the reference viewport — the tests hand the
 // gesture the same lift-plane carry the Board does.
 const CAM_Z = cameraDistance(720, 42)
+const VIEWPORT = { left: 0, top: 0, width: 1280, height: 720, cameraZ: CAM_Z }
 const LIFT_Z = 96
 
 function makeFlight(
@@ -198,8 +195,8 @@ describe('the hand is the only pointer that moves a held card', () => {
     // carry preserves the SCREEN position: the card climbs in place instead
     // of sliding sideways, and it does not hang minified at tap height.
     expect(flight.current.anchor.z).toBe(LIFT_Z)
-    const before = planeToScreen(grab, 1280, 720, CAM_Z)
-    const after = planeToScreen(flight.current.anchor, 1280, 720, CAM_Z)
+    const before = planeToScreen(grab, VIEWPORT)
+    const after = planeToScreen(flight.current.anchor, VIEWPORT)
     expect(after.x).toBeCloseTo(before.x, 10)
     expect(after.y).toBeCloseTo(before.y, 10)
   })

@@ -49,6 +49,7 @@ export {
 export { loadLtcTable } from './gpu/ltc'
 export {
   getGpuHostStats,
+  getGpuViewport,
   requestGpuFrame,
   settleGpuFrames,
   simulateGpuDeviceLoss,
@@ -68,4 +69,17 @@ export type { GpuGeometry, GpuMaterial, GpuMaterialFactory, GpuRenderer } from '
 export type { SurfaceDeformPoint } from './primitives/surface/surfaceDeformLaw'
 export { createSurfaceLight, type KeyLight, type LightPosition, type PointerKind, type SurfaceLight, type SurfaceLightOptions, type SurfaceLighting } from './primitives/surface/surfaceLight'
 export type { FinishValues, SurfaceDetailKind, SurfaceFinish } from './primitives/surface/surfaceFinish'
-export { captureEngine, paintStats, pixelGridSnap, type PixelGridInput, type PixelGridSnap } from '@munari/core'
+export {
+  cameraDistance,
+  captureEngine,
+  carryToPlane,
+  paintStats,
+  pixelGridSnap,
+  planeScale,
+  planeToScreen,
+  screenToPlane,
+  texelDemand,
+  type CameraViewport,
+  type PixelGridInput,
+  type PixelGridSnap,
+} from '@munari/core'

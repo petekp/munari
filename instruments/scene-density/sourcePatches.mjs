@@ -16,8 +16,8 @@ export const sourcePatches = [
     probe: 'scene-density',
     file: 'apps/lab/src/scenes/flight/FlightCardSurface.tsx',
     edits: [{
-      marker: 'densitySupply(atAltitude, useSurfaceDevicePixelRatio(),',
-      replacement: 'densitySupply(atAltitude, window.devicePixelRatio,',
+      marker: '  const dpr = useSurfaceDevicePixelRatio()',
+      replacement: '  const dpr = window.devicePixelRatio',
       when: context => context.fault === 'render-read',
     }, {
       marker: '  const handleFrame = useCallback(',

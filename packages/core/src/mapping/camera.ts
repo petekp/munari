@@ -9,6 +9,20 @@
 import type { Vec3Like } from '../math/vec3'
 
 /**
+ * The canvas a camera draws into: its client rect, and the camera distance
+ * that makes z = 0 that rect pixel for pixel (`cameraDistance` of its
+ * height). The scene's origin is the centre of this rect, which is the
+ * viewport's centre only when the canvas covers the viewport (decisions.md #121).
+ */
+export interface CameraViewport {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+  readonly cameraZ: number
+}
+
+/**
  * How far back the camera has to sit for the plane z = 0 to be the
  * viewport, pixel for pixel. Half the viewport height subtends half
  * the vertical fov.
@@ -44,7 +58,7 @@ export function texelDemand(dpr: number, camZ: number, z: number): number {
  * This is "intersect the ray with the drag plane, never take the hit
  * point" in its cheapest possible form. Because the
  * camera is calibrated and looking down −z, the ray intersection is a
- * single division: a client offset from the screen centre is a z = 0
+ * single division: a client offset from the canvas centre is a z = 0
  * world offset by construction, and on any other plane it shrinks by
  * the same similar-triangle ratio that makes things on that plane
  * look bigger.
@@ -56,19 +70,26 @@ export function texelDemand(dpr: number, camZ: number, z: number): number {
 export function screenToPlane<V extends Vec3Like>(
   clientX: number,
   clientY: number,
-  viewportWidth: number,
-  viewportHeight: number,
-  camZ: number,
+  viewport: CameraViewport,
   z: number,
   out: V,
 ): V {
-  const k = 1 / planeScale(camZ, z)
+  const k = 1 / planeScale(viewport.cameraZ, z)
   out.set(
-    (clientX - viewportWidth / 2) * k,
-    (viewportHeight / 2 - clientY) * k,
+    (clientX - viewport.left - viewport.width / 2) * k,
+    (viewport.top + viewport.height / 2 - clientY) * k,
     z,
   )
   return out
+}
+
+/** The client point that the world point `p` projects to: the inverse of `screenToPlane` on `p`'s own plane. */
+export function planeToScreen(p: { readonly x: number; readonly y: number; readonly z: number }, viewport: CameraViewport) {
+  const s = planeScale(viewport.cameraZ, p.z)
+  return {
+    x: viewport.left + viewport.width / 2 + p.x * s,
+    y: viewport.top + viewport.height / 2 - p.y * s,
+  }
 }
 
 /**

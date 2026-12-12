@@ -51,6 +51,12 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
 - `<Surface resolution="auto">`, the default, captures at the device scale and
   follows zoom and display changes. `useSurfaceDevicePixelRatio()` reads that
   scale in a component.
+- `screenToPlane(clientX, clientY, viewport, z, out)` maps a client point onto
+  the scene plane `z`, and `planeToScreen(point, viewport)` maps back. The
+  scene's origin is the centre of the canvas, so both take the canvas's client
+  rect: `ctx.viewport` in `onFrame`, or `getGpuViewport(canvasId)` in a pointer
+  handler, which is `null` until the canvas has a renderer
+  ([decision #121](decisions/density.md#121)).
 - `createDynamicManifestDriver(manifest, slots, options?)` binds runtime dynamic DOM,
   data, or external video textures (`kind: 'external-texture'` via
   `device.importExternalTexture()`, imported per draw task for

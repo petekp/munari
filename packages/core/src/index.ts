@@ -8,7 +8,9 @@ export {
   planeScale,
   texelDemand,
   screenToPlane,
+  planeToScreen,
   carryToPlane,
+  type CameraViewport,
 } from './mapping/camera'
 export {
   deviceGridOffset,

@@ -4,10 +4,10 @@
 // Ownership: `flightPhysicsLaw.ts` owns pure rigid-body & bend math; this
 // module drives one `Flight` per GPU frame inside `Surface.onFrame`.
 
-import type { SurfaceFrameContext } from '@petepetrash/munari/gpu'
+import { planeScale, planeToScreen, screenToPlane, type CameraViewport, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
 import type { FlightCardAeroUniforms } from './flightCard.material.gen'
 import { densityScheduleStep } from './flightDensityLaw'
-import { Quat, Vec3, planeScale, quatToEulerZyx, screenToPlane } from './flightMath'
+import { Quat, Vec3, quatToEulerZyx } from './flightMath'
 import {
   CRUMPLE_RISE_T,
   type AeroFollow,
@@ -61,11 +61,11 @@ export interface Flight {
   done: boolean
 }
 
-export function createHeldFlight(id: string, rect: DOMRect, x: number, y: number, timeStamp: number): Flight {
+export function createHeldFlight(id: string, rect: DOMRect, x: number, y: number, timeStamp: number, viewport: CameraViewport): Flight {
   const plate = makePlate(rect.width, rect.height)
   const centerX = rect.left + rect.width / 2
   const centerY = rect.top + rect.height / 2
-  plate.p.set(centerX - window.innerWidth / 2, window.innerHeight / 2 - centerY, 0)
+  screenToPlane(centerX, centerY, viewport, 0, plate.p)
   return {
     id,
     w: rect.width,
@@ -123,12 +123,10 @@ export function resetReleaseSample(f: Flight, x: number, y: number, at: number):
   f.releaseSeeded = false
 }
 
-export function sampleRelease(f: Flight, e: PointerEvent, camZ: number): void {
-  const viewW = window.innerWidth
-  const viewH = window.innerHeight
+export function sampleRelease(f: Flight, e: PointerEvent, viewport: CameraViewport): void {
   const z = releasePlaneZ(f)
-  screenToPlane(f.releaseX, f.releaseY, viewW, viewH, camZ, z, _releaseFrom)
-  screenToPlane(e.clientX, e.clientY, viewW, viewH, camZ, z, _releaseTo)
+  screenToPlane(f.releaseX, f.releaseY, viewport, z, _releaseFrom)
+  screenToPlane(e.clientX, e.clientY, viewport, z, _releaseTo)
 
   const dt = Math.max((e.timeStamp - f.releaseAt) / 1000, 0.001)
   _releaseRaw.copy(_releaseTo).sub(_releaseFrom).divideScalar(dt)
@@ -158,9 +156,7 @@ function trackHand(f: Flight, dt: number, target: Vec3): void {
 function stepCrumple(
   f: Flight,
   dt: number,
-  vw: number,
-  vh: number,
-  camZ: number,
+  viewport: CameraViewport,
   firstOwnedFrame: boolean,
   onCrumpled: () => void,
 ): number {
@@ -169,7 +165,7 @@ function stepCrumple(
   if (f.crumpleHeld) {
     f.lift = Math.min(1, f.lift + dt / LIFT_T)
     const e = 1 - Math.pow(1 - f.lift, 3)
-    screenToPlane(f.px, f.py, vw, vh, camZ, CRUMPLE_Z * e, _target)
+    screenToPlane(f.px, f.py, viewport, CRUMPLE_Z * e, _target)
     if (firstOwnedFrame) f.prevTarget.copy(_target)
     trackHand(f, dt, _target)
     stepHeld(f.plate, dt, _target, f.hold, FLAT, f.handVel)
@@ -189,9 +185,9 @@ function stepCrumple(
     }
   }
   if (!f.done && !f.crumpleHeld && f.crumpleT > CRUMPLE_RISE_T) {
-    const wm = planeScale(camZ, f.plate.p.z)
+    const wm = planeScale(viewport.cameraZ, f.plate.p.z)
     const wr = (Math.hypot(f.w, f.h) / 2 + 240) * wm
-    if (wadOffscreen(f.plate.p.x * wm, f.plate.p.y * wm, wr, vw, vh)) {
+    if (wadOffscreen(f.plate.p.x * wm, f.plate.p.y * wm, wr, viewport.width, viewport.height)) {
       f.done = true
       onCrumpled()
     }
@@ -202,9 +198,7 @@ function stepCrumple(
 function stepFlightMode(
   f: Flight,
   dt: number,
-  vw: number,
-  vh: number,
-  camZ: number,
+  viewport: CameraViewport,
   crossing: number,
   firstOwnedFrame: boolean,
   slotRect: (id: string) => DOMRect | null,
@@ -215,13 +209,13 @@ function stepFlightMode(
   let crush = 0
   if (crossing <= 0) {
     if (f.mode === 'held' || (f.mode === 'crumple' && f.crumpleHeld)) {
-      screenToPlane(f.px, f.py, vw, vh, camZ, 0, _target)
+      screenToPlane(f.px, f.py, viewport, 0, _target)
       trackHand(f, dt, _target)
     }
   } else if (f.mode === 'held') {
     f.lift = Math.min(1, f.lift + dt / LIFT_T)
     const e = 1 - Math.pow(1 - f.lift, 3)
-    screenToPlane(f.px, f.py, vw, vh, camZ, LIFT_Z * e, _target)
+    screenToPlane(f.px, f.py, viewport, LIFT_Z * e, _target)
     if (firstOwnedFrame) f.prevTarget.copy(_target)
     trackHand(f, dt, _target)
     stepHeld(f.plate, dt, _target, f.hold, FLAT, f.handVel)
@@ -232,10 +226,10 @@ function stepFlightMode(
     trackHand(f, dt, _target)
     stepHeld(f.plate, dt, _target, f.hold, FLAT, f.handVel)
   } else if (f.mode === 'crumple') {
-    crush = stepCrumple(f, dt, vw, vh, camZ, firstOwnedFrame, onCrumpled)
+    crush = stepCrumple(f, dt, viewport, firstOwnedFrame, onCrumpled)
   } else {
     const r = slotRect(f.id)
-    if (r) _target.set(r.left + r.width / 2 - vw / 2, vh / 2 - (r.top + r.height / 2), 0)
+    if (r) screenToPlane(r.left + r.width / 2, r.top + r.height / 2, viewport, 0, _target)
     else _target.set(f.plate.p.x, f.plate.p.y, 0)
     stepFree(f.plate, dt, _target, FLAT)
     if (!f.done && atRest(f.plate, _target)) {
@@ -250,7 +244,7 @@ export function crumpleInFlight(
   f: Flight,
   e: React.PointerEvent<HTMLButtonElement> | undefined,
   cardEl: HTMLElement | null,
-  camZ: number,
+  viewport: CameraViewport,
 ): void {
   f.mode = 'crumple'
   f.crumpleT = 0
@@ -265,9 +259,9 @@ export function crumpleInFlight(
     f.spin.set(0, 0, 0)
     f.handSeeded = false
     _pressWorld.copy(f.hold).applyQuaternion(f.plate.q).add(f.plate.p)
-    const m = planeScale(camZ, _pressWorld.z)
-    f.px = window.innerWidth / 2 + _pressWorld.x * m
-    f.py = window.innerHeight / 2 - _pressWorld.y * m
+    const press = planeToScreen(_pressWorld, viewport)
+    f.px = press.x
+    f.py = press.y
     f.handVel.set(0, 0, 0)
     resetReleaseSample(f, f.px, f.py, performance.now())
   } else {
@@ -300,18 +294,13 @@ export function stepFlightFrame(params: {
   const firstOwnedFrame = crossing > 0 && !ownedLastFrame.current
   ownedLastFrame.current = crossing > 0
   const dt = Math.max(ctx.dtMs, 1) / 1000
-  const vw = ctx.viewport.width
-  const vh = ctx.viewport.height
-  const camZ = ctx.viewport.cameraZ
 
   const crush = reduced
     ? 0
     : stepFlightMode(
         f,
         dt,
-        vw,
-        vh,
-        camZ,
+        ctx.viewport,
         crossing,
         firstOwnedFrame,
         params.slotRect,
@@ -338,7 +327,7 @@ export function stepFlightFrame(params: {
   let sx = 1
   let sy = 1
 
-  const mag = planeScale(camZ, pz)
+  const mag = planeScale(ctx.viewport.cameraZ, pz)
   const supply = density / Math.max(ctx.viewport.dpr || 1, 1)
   if (f.mode !== 'crumple' && Math.abs(mag - supply) < supply * 0.02) {
     const edge = Math.hypot(f.w, f.h) / 2

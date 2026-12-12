@@ -22,6 +22,7 @@ import type { GpuEngine } from './gpuEngine'
 import type { ProximityTracker } from './proximity'
 import { DEFAULT_OVERSCAN_PX, isElementNearViewport, resolveProximityMargins } from './overscan'
 import type { GpuGeometry, GpuRenderer } from './webgpu'
+import type { GpuViewport } from './surfaceDom'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type { RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
@@ -372,6 +373,19 @@ export function getGpuHostStats(canvasId = ''): GpuHostStats {
     elapsedMs: host?.elapsedMs ?? 0,
     framePending: host ? (hostInternals.get(host)?.framePending() ?? false) : false,
   }
+}
+
+/**
+ * The canvas rect and camera distance of a mounted `canvasId` host, as its
+ * last sync measured them, or null while it has no renderer. A pointer handler
+ * maps a client point into that canvas's scene with `screenToPlane` and this
+ * viewport, as `onFrame` does with `ctx.viewport`.
+ */
+export function getGpuViewport(canvasId = ''): GpuViewport | null {
+  const host = registry.named(canvasId)
+  if (!host?.renderer) return null
+  const { left, top, width, height, dpr, cameraZ } = host.viewport
+  return { left, top, width, height, dpr, cameraZ }
 }
 
 /** Triggers a test device loss on a mounted `canvasId` host; returns false if none is active. */

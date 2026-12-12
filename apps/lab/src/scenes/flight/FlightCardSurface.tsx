@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   Surface,
+  getGpuViewport,
   type PageTarget,
   type SurfaceFrameContext,
   type SurfacePresentation,
@@ -18,9 +19,9 @@ import {
 import { closestFrom } from '../../lib/dom'
 import { CardBody, type Card, type CardBodyProps, type ColId } from './FlightCardBody'
 import { flightCardAeroManifest, type FlightCardAeroUniforms } from './flightCard.material.gen'
-import { FOV, LIFT_Z, stepFlightFrame, type Flight } from './flightDriver'
+import { LIFT_Z, stepFlightFrame, type Flight } from './flightDriver'
 import { densitySupply } from './flightDensityLaw'
-import { cameraDistance, type Quat, type Vec3 } from './flightMath'
+import { type Quat, type Vec3 } from './flightMath'
 import { type AeroFollow } from './flightPhysicsLaw'
 
 export const CANVAS_ID = 'flight'
@@ -85,7 +86,9 @@ export function CardSurface({
   const wadSeed = useMemo(() => Math.random() * 10, [])
   const aeroSmRef = useRef<AeroFollow>({ amt: 0, dirX: 1, dirY: 0 })
   const ownedLastFrame = useRef(false)
-  const density = densitySupply(atAltitude, useSurfaceDevicePixelRatio(), cameraDistance(window.innerHeight, FOV), LIFT_Z)
+  const dpr = useSurfaceDevicePixelRatio()
+  const viewport = getGpuViewport(CANVAS_ID)
+  const density = viewport ? densitySupply(atAltitude, dpr, viewport.cameraZ, LIFT_Z) : dpr
 
   useEffect(() => {
     if (!isFlying) return

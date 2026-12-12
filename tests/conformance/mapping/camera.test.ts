@@ -7,19 +7,17 @@ import {
   cameraDistance,
   carryToPlane,
   planeScale,
+  planeToScreen,
   screenToPlane,
 } from '@munari/core'
-
-const planeToScreen = (p: { x: number; y: number; z: number }, w: number, h: number, camZ: number) => {
-  const s = planeScale(camZ, p.z)
-  return { x: w / 2 + p.x * s, y: h / 2 - p.y * s }
-}
 
 const VW = 1600
 const VH = 1000
 const FOV = 42
 const CAM = cameraDistance(VH, FOV)
 const RAISED_Z = 96
+const VIEWPORT = { left: 0, top: 0, width: VW, height: VH, cameraZ: CAM }
+const OFFSET_VIEWPORT = { ...VIEWPORT, left: 73, top: 41 }
 
 const _v = new THREE.Vector3()
 
@@ -44,7 +42,7 @@ describe('screenToPlane', () => {
       [1500, 800],
       [12, 990],
     ] as const) {
-      const s = planeToScreen(screenToPlane(x, y, VW, VH, CAM, 0, _v), VW, VH, CAM)
+      const s = planeToScreen(screenToPlane(x, y, VIEWPORT, 0, _v), VIEWPORT)
       expect(s.x).toBeCloseTo(x, 9)
       expect(s.y).toBeCloseTo(y, 9)
     }
@@ -60,7 +58,7 @@ describe('screenToPlane', () => {
       [1500, 800],
       [12, 990],
     ] as const) {
-      const s = planeToScreen(screenToPlane(x, y, VW, VH, CAM, RAISED_Z, _v), VW, VH, CAM)
+      const s = planeToScreen(screenToPlane(x, y, VIEWPORT, RAISED_Z, _v), VIEWPORT)
       expect(s.x).toBeCloseTo(x, 9)
       expect(s.y).toBeCloseTo(y, 9)
     }
@@ -76,9 +74,9 @@ describe('screenToPlane', () => {
       [700, 480, 96],
     ] as const) {
       const p = _v.set(x, y, z).clone()
-      const before = planeToScreen(p, VW, VH, CAM)
+      const before = planeToScreen(p, VIEWPORT)
       carryToPlane(p, CAM, RAISED_Z)
-      const after = planeToScreen(p, VW, VH, CAM)
+      const after = planeToScreen(p, VIEWPORT)
       expect(p.z).toBe(RAISED_Z)
       expect(after.x).toBeCloseTo(before.x, 9)
       expect(after.y).toBeCloseTo(before.y, 9)
@@ -106,10 +104,34 @@ describe('screenToPlane', () => {
         cam,
       )
       const hit = ray.ray.intersectPlane(plane, new THREE.Vector3())!
-      const ours = screenToPlane(x, y, VW, VH, CAM, RAISED_Z, _v)
+      const ours = screenToPlane(x, y, VIEWPORT, RAISED_Z, _v)
       expect(ours.x).toBeCloseTo(hit.x, 6)
       expect(ours.y).toBeCloseTo(hit.y, 6)
       expect(ours.z).toBeCloseTo(hit.z, 6)
+    }
+  })
+
+  it('measures from the canvas, not the viewport, when the canvas is offset', () => {
+    const cam = new THREE.PerspectiveCamera(FOV, VW / VH, 1, 4000)
+    cam.position.set(0, 0, CAM)
+    cam.updateMatrixWorld(true)
+    cam.updateProjectionMatrix()
+    for (const p of [
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(-420, 260, 0),
+      new THREE.Vector3(510, -330, RAISED_Z),
+    ]) {
+      const ndc = p.clone().project(cam)
+      const client = {
+        x: OFFSET_VIEWPORT.left + ((ndc.x + 1) / 2) * VW,
+        y: OFFSET_VIEWPORT.top + ((1 - ndc.y) / 2) * VH,
+      }
+      const back = screenToPlane(client.x, client.y, OFFSET_VIEWPORT, p.z, _v)
+      expect(back.x).toBeCloseTo(p.x, 6)
+      expect(back.y).toBeCloseTo(p.y, 6)
+      const drawn = planeToScreen(p, OFFSET_VIEWPORT)
+      expect(drawn.x).toBeCloseTo(client.x, 6)
+      expect(drawn.y).toBeCloseTo(client.y, 6)
     }
   })
 })

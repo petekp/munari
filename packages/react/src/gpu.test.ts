@@ -30,6 +30,13 @@ const GPU_ENTRY = [
   'pixelGridSnap',
   'useGpuDomTexture',
   'usePageTarget',
+  'cameraDistance',
+  'carryToPlane',
+  'getGpuViewport',
+  'planeScale',
+  'planeToScreen',
+  'screenToPlane',
+  'texelDemand',
 ]
 
 describe('@petepetrash/munari/gpu', () => {

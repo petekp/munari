@@ -1,4 +1,4 @@
-// Flight vector, quaternion, and camera-plane math for `@petepetrash/munari/gpu`.
+// Flight vector and quaternion math for `@petepetrash/munari/gpu`.
 //
 // The law: Euler extraction (`quatToEulerZyx`) matches `mat4FromPositionEulerScale`
 // (`Rz * Ry * Rx` in `@petepetrash/munari/gpu/math`) so rigid-body orientation round-trips
@@ -331,37 +331,4 @@ export function quatToEulerZyx(q: Quat): readonly [number, number, number] {
     return [Math.atan2(m21, m22), ry, Math.atan2(m10, m00)]
   }
   return [0, ry, Math.atan2(-2 * (x * y - w * z), 1 - 2 * (x * x + z * z))]
-}
-
-export function cameraDistance(viewportHeight: number, fovDeg: number): number {
-  return viewportHeight / 2 / Math.tan((fovDeg * Math.PI) / 360)
-}
-
-export function planeScale(camZ: number, z: number): number {
-  return camZ / (camZ - z)
-}
-
-export function texelDemand(dpr: number, camZ: number, z: number): number {
-  return dpr * planeScale(camZ, z)
-}
-
-export function screenToPlane(
-  clientX: number,
-  clientY: number,
-  viewportWidth: number,
-  viewportHeight: number,
-  camZ: number,
-  z: number,
-  out: Vec3,
-): Vec3 {
-  const k = 1 / planeScale(camZ, z)
-  return out.set((clientX - viewportWidth / 2) * k, (viewportHeight / 2 - clientY) * k, z)
-}
-
-export function carryToPlane(p: Vec3, camZ: number, z: number): Vec3 {
-  const k = planeScale(camZ, p.z) / planeScale(camZ, z)
-  p.x *= k
-  p.y *= k
-  p.z = z
-  return p
 }

@@ -35,7 +35,6 @@
 // `galleryTuning.ts`.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import {
@@ -43,7 +42,6 @@ import {
   SurfaceCanvas,
   useSurfaceHandle,
 } from '@petepetrash/munari'
-import { cameraDistance } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
 import { sceneUrl } from '../../captureMode'
 import { apertureEdge, approachUv, refractionStage } from '../refraction/refractionLaw'
@@ -54,9 +52,8 @@ import {
 import { useGalleryCrossing } from './galleryCrossing'
 import { GalleryTweaks } from './GalleryTweaks'
 import { galleryTuning as tune, GALLERY_REF_H, GALLERY_REF_W } from './galleryTuning'
+import { FOV, PixelPerfect, StageGroup } from './GalleryCamera'
 import './gallery.css'
-
-const FOV = 42
 
 // ── the items ──────────────────────────────────────────────────────────
 
@@ -197,25 +194,6 @@ function Card({
   )
 }
 
-// ── the camera: 1 world unit = 1 CSS px ────────────────────────────────
-
-function PixelPerfect() {
-  // SAFETY: r3f types the store's camera as the base class and hands back a
-  // PerspectiveCamera unless the Canvas asks for `orthographic`, which this
-  // one does not — fitting the frustum to the viewport is what makes a CSS
-  // pixel a world unit, and orthographic has no fov to fit.
-  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
-  const size = useThree((s) => s.size)
-  useEffect(() => {
-    camera.fov = FOV
-    camera.position.set(0, 0, cameraDistance(size.height, FOV))
-    camera.near = 1
-    camera.far = camera.position.z * 3
-    camera.updateProjectionMatrix()
-  }, [camera, size.height])
-  return null
-}
-
 // ── the page ───────────────────────────────────────────────────────────
 
 export function GalleryApp() {
@@ -239,8 +217,8 @@ export function GalleryApp() {
   const [stage, setStage] = useState(() => ({
     w: window.innerWidth,
     h: window.innerHeight,
-    wx: 0,
-    wy: 0,
+    centerX: window.innerWidth / 2,
+    centerY: window.innerHeight / 2,
   }))
   useLayoutEffect(() => {
     const el = holderRef.current
@@ -252,12 +230,12 @@ export function GalleryApp() {
         const next = {
           w: Math.round(r.width),
           h: Math.round(r.height),
-          wx: r.left + r.width / 2 - window.innerWidth / 2,
-          wy: window.innerHeight / 2 - (r.top + r.height / 2),
+          centerX: r.left + r.width / 2,
+          centerY: r.top + r.height / 2,
         }
         // A resize fires this a lot, and every new object here re-renders
         // both parts and re-rasterizes both cards.
-        return prev.w === next.w && prev.h === next.h && prev.wx === next.wx && prev.wy === next.wy
+        return prev.w === next.w && prev.h === next.h && prev.centerX === next.centerX && prev.centerY === next.centerY
           ? prev
           : next
       })
@@ -437,7 +415,7 @@ export function GalleryApp() {
         {/* The gallery controls this custom subtree from its interaction
             state; each declared mesh manages its own presenter lifetime. */}
         <Surface.Scene surface={surface}>
-          <group position={[stage.wx, stage.wy, 0]}>
+          <StageGroup centerX={stage.centerX} centerY={stage.centerY}>
             <Surface.Mesh
               surface={surface}
               part={`item-${origin}`}
@@ -475,7 +453,7 @@ export function GalleryApp() {
               geometry={<planeGeometry args={[stage.w, stage.h]} />}
               material={<meshBasicMaterial colorWrite={false} depthWrite={false} />}
             />
-          </group>
+          </StageGroup>
           </Surface.Scene>
       </SurfaceCanvas>
 

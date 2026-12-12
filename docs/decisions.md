@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #121, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #122, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -155,3 +155,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="118"></a>[#118](decisions/chrome.md#118) | A corner the capture carries is drawn with the capture's own coverage |
 | <a id="119"></a>[#119](decisions/capture.md#119) | Surface shaders discard only alpha an 8-bit target stores as zero |
 | <a id="120"></a>[#120](decisions/selection-copy-tolerances.md#120) | probe:selection-copy accepts the glyph ink Chrome's own highlight painting clips |
+| <a id="121"></a>[#121](decisions/density.md#121) | A client point maps onto the scene from the canvas's own rect |

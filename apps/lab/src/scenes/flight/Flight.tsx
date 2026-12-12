@@ -14,8 +14,12 @@ import {
 } from 'react'
 import {
   SurfaceCanvas,
+  carryToPlane,
   createPageTarget,
+  getGpuViewport,
+  planeToScreen,
   requestGpuFrame,
+  screenToPlane,
   supportsCapture,
   type PageTarget,
   type SurfacePresentation,
@@ -38,13 +42,11 @@ import {
 } from './flightGestures'
 import {
   Vec3,
-  cameraDistance,
-  carryToPlane,
-  planeScale,
   reducedMotion,
   reducedMotionOnServer,
   subscribeMotion,
 } from './flightMath'
+import { captureRects, playFlip } from './flightFlip'
 import './flight.css'
 
 type PendingTap = { id: string; x: number; y: number }
@@ -60,27 +62,7 @@ interface Carry {
 }
 
 const _pressWorld = new Vec3()
-
-function captureRects(root: HTMLElement) {
-  const out = new Map<Element, DOMRect>()
-  root.querySelectorAll('.l14-slot').forEach((el) => out.set(el, el.getBoundingClientRect()))
-  return out
-}
-
-function playFlip(root: HTMLElement, before: Map<Element, DOMRect>) {
-  root.querySelectorAll('.l14-slot').forEach((el) => {
-    const b = before.get(el)
-    if (!b) return
-    const a = el.getBoundingClientRect()
-    const dx = b.left - a.left
-    const dy = b.top - a.top
-    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return
-    el.animate(
-      [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
-      { duration: 230, easing: 'cubic-bezier(.22,.61,.36,1)' },
-    )
-  })
-}
+const _home = new Vec3()
 
 export function FlightApp() {
   const reduced = useSyncExternalStore(subscribeMotion, reducedMotion, reducedMotionOnServer)
@@ -267,10 +249,10 @@ export function FlightApp() {
     [dropTarget, snapshot, moveTo],
   )
 
-  const toLiftPlane = useCallback(
-    (anchor: Vec3) => carryToPlane(anchor, cameraDistance(window.innerHeight, FOV), LIFT_Z),
-    [],
-  )
+  const toLiftPlane = useCallback((anchor: Vec3) => {
+    const viewport = getGpuViewport(CANVAS_ID)
+    if (viewport) carryToPlane(anchor, viewport.cameraZ, LIFT_Z)
+  }, [])
 
   const lift = useCallback((next: Flight) => {
     flight.current = next
@@ -288,8 +270,9 @@ export function FlightApp() {
       return
     }
     const rect = slotRect(tap.id)
-    if (!rect || flight.current || carry.current) return
-    const next = createHeldFlight(tap.id, rect, rect.left + tap.x, rect.top + tap.y, performance.now())
+    const viewport = getGpuViewport(CANVAS_ID)
+    if (!rect || !viewport || flight.current || carry.current) return
+    const next = createHeldFlight(tap.id, rect, rect.left + tap.x, rect.top + tap.y, performance.now(), viewport)
     floatFlight(next, toLiftPlane, scrollTop())
     lift(next)
   }, [supported, slotRect, toLiftPlane, scrollTop, lift])
@@ -354,9 +337,10 @@ export function FlightApp() {
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
       if (flight.current || carry.current) return
-      if (!canAnimate()) return carryPlainly(id, e)
+      const viewport = getGpuViewport(CANVAS_ID)
+      if (!canAnimate() || !viewport) return carryPlainly(id, e)
       e.preventDefault()
-      lift(createHeldFlight(id, e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY, e.timeStamp))
+      lift(createHeldFlight(id, e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY, e.timeStamp, viewport))
     },
     [lift, canAnimate, carryPlainly],
   )
@@ -389,7 +373,8 @@ export function FlightApp() {
   const deleteCard = useCallback(
     (id: string, e?: React.PointerEvent<HTMLButtonElement>) => {
       if (ending.current) return
-      if (!canAnimate()) {
+      const viewport = getGpuViewport(CANVAS_ID)
+      if (!canAnimate() || !viewport) {
         if (e) e.preventDefault()
         snapshot()
         commitDelete(id)
@@ -399,7 +384,7 @@ export function FlightApp() {
       const f = flight.current
       if (f) {
         if (f.id !== id || f.mode === 'crumple') return
-        crumpleInFlight(f, e, cardEl, cameraDistance(window.innerHeight, FOV))
+        crumpleInFlight(f, e, cardEl, viewport)
         requestGpuFrame(CANVAS_ID)
         return
       }
@@ -408,7 +393,7 @@ export function FlightApp() {
       const r = el.getBoundingClientRect()
       if (e) e.preventDefault()
       const held = !!e
-      const next = createHeldFlight(id, r, e?.clientX ?? 0, e?.clientY ?? 0, e?.timeStamp ?? performance.now())
+      const next = createHeldFlight(id, r, e?.clientX ?? 0, e?.clientY ?? 0, e?.timeStamp ?? performance.now(), viewport)
       next.mode = 'crumple'
       next.crumpleHeld = held
       if (!held) {
@@ -430,7 +415,8 @@ export function FlightApp() {
 
   const regrab = useCallback((localX: number, localY: number) => {
     const f = flight.current
-    if (!f || f.mode === 'crumple') return
+    const viewport = getGpuViewport(CANVAS_ID)
+    if (!f || !viewport || f.mode === 'crumple') return
     f.hold.set(localX, localY, 0)
     f.mode = 'held'
     f.lift = Math.max(f.lift, 0.35)
@@ -438,9 +424,9 @@ export function FlightApp() {
     f.handSeeded = false
     f.handVel.set(0, 0, 0)
     _pressWorld.copy(f.hold).applyQuaternion(f.plate.q).add(f.plate.p)
-    const m = planeScale(cameraDistance(window.innerHeight, FOV), _pressWorld.z)
-    f.px = window.innerWidth / 2 + _pressWorld.x * m
-    f.py = window.innerHeight / 2 - _pressWorld.y * m
+    const press = planeToScreen(_pressWorld, viewport)
+    f.px = press.x
+    f.py = press.y
     resetReleaseSample(f, f.px, f.py, performance.now())
     f.downAt = performance.now()
     f.downX = f.px
@@ -457,8 +443,9 @@ export function FlightApp() {
     const onReleaseSample = (event: PointerEvent) => {
       if (!event.isTrusted) return
       const f = flight.current
-      if (!f || (f.mode !== 'held' && !(f.mode === 'crumple' && f.crumpleHeld))) return
-      sampleRelease(f, event, cameraDistance(window.innerHeight, FOV))
+      const viewport = getGpuViewport(CANVAS_ID)
+      if (!f || !viewport || (f.mode !== 'held' && !(f.mode === 'crumple' && f.crumpleHeld))) return
+      sampleRelease(f, event, viewport)
       if (event.type !== 'pointermove') f.handVel.copy(f.releaseVel)
       requestGpuFrame(CANVAS_ID)
     }
@@ -595,13 +582,8 @@ export function FlightApp() {
     if (f.mode === 'crumple') pendingDelete.current = f.id
     ending.current = true
     const rect = slotRect(f.id)
-    if (rect) {
-      f.plate.p.set(
-        rect.left + rect.width / 2 - window.innerWidth / 2,
-        window.innerHeight / 2 - rect.top - rect.height / 2,
-        0,
-      )
-    }
+    const viewport = getGpuViewport(CANVAS_ID)
+    if (rect && viewport) screenToPlane(rect.left + rect.width / 2, rect.top + rect.height / 2, viewport, 0, f.plate.p)
     f.plate.q.copy(FLAT)
     f.plate.v.set(0, 0, 0)
     f.plate.w.set(0, 0, 0)
@@ -652,15 +634,13 @@ export function FlightApp() {
       if (f) {
         const r = slotRect(f.id)
         const el = slots.current.get(f.id)
-        if (r && el) {
+        const viewport = getGpuViewport(CANVAS_ID)
+        if (r && el && viewport) {
           if (f.mode === 'crumple') {
             el.style.removeProperty('--l14-near')
           } else {
-            const d = Math.hypot(
-              f.plate.p.x - (r.left + r.width / 2 - window.innerWidth / 2),
-              f.plate.p.y - (window.innerHeight / 2 - (r.top + r.height / 2)),
-              f.plate.p.z,
-            )
+            const home = screenToPlane(r.left + r.width / 2, r.top + r.height / 2, viewport, 0, _home)
+            const d = Math.hypot(f.plate.p.x - home.x, f.plate.p.y - home.y, f.plate.p.z)
             el.style.setProperty('--l14-near', String(Math.max(0, 1 - d / 260).toFixed(3)))
           }
         }
