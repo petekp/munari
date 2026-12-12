@@ -131,7 +131,12 @@ async function openPage(scene, engine, dpr) {
   const errors = []
   const consoleErrors = []
   page.on('pageerror', (error) => errors.push(String(error)))
-  page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return
+    const where = message.location()?.url ?? ''
+    void Promise.all(message.args().map((arg) => arg.evaluate((value) => (value instanceof Error ? value.stack ?? String(value) : JSON.stringify(value) ?? String(value))).catch(() => '?')))
+      .then((parts) => consoleErrors.push(`${parts.join(' ') || message.text()}${where ? ` (${where})` : ''}`))
+  })
   await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
   const waitStall = spec?.waitStallMs ? { ms: spec.waitStallMs, label: PAIR.cover } : null
   const hold = spec?.hold ? { ...spec.hold, below: PAIR.cover } : null
