@@ -54,7 +54,8 @@ OUT=.scratch/out/frame MODE=frame ROUNDS=3 npm run probe:idle-render
   placement loop stopped after its first read (a served patch that prices
   decision #42's loop), and with the pointer moving over the cards. It
   records animation-frame callbacks, frames, main-thread task and script time
-  per second, script time per drawn frame and renderer CPU time, then profiles
+  per second, script time per drawn frame, renderer CPU time and GPU-process
+  CPU time, then profiles
   a separate window (`PROFILE_MS`, 0 skips it). `STATES` and `SHADOWS`
   narrow it. It does not measure GPU time or a display's compositor.
 - It uses the same launch flags as `idle-zero`, plus

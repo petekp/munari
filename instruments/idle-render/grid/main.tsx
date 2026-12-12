@@ -8,8 +8,8 @@
 // anyway, so the fixture also times the commit through to the second
 // animation frame after it, by which the first frame has been produced.
 // `?shadow=` gives each /gpu card a shadow (frameMode.mjs): `fade` casts one
-// and fades the card's CSS shadow, and `bent` casts one from a card whose
-// mesh is bent, which the silhouette shadow draws. `?frameloop=always` has the
+// and fades the card's CSS shadow, and `bent` lifts a card whose mesh is
+// bent, so the silhouette shadow draws its cast shadow. `?frameloop=always` has the
 // /gpu canvas draw every frame. `?placement=once` stops the shared placement
 // loop after its first read (sourcePatches.mjs).
 import { useId, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
@@ -25,6 +25,9 @@ const shadow = query.get('shadow') ?? 'none'
 const frameloop = query.get('frameloop') === 'always' ? 'always' : 'demand'
 Object.assign(globalThis, { __idleRenderGrid: query.get('grid'), __idleRenderPlacement: query.get('placement') })
 const CARDS = 12
+// A cast shadow needs altitude: it fades in over the first 36 px
+// (ALT_CROSSFADE_PX in surfaceShadow.ts), so a card at rest on the page casts none.
+const BENT_ALTITUDE_PX = 40
 
 interface EntryParts {
   Surface: (props: { canvasId: string; inScene: boolean; children: ReactNode }) => ReactNode
@@ -34,7 +37,10 @@ interface EntryParts {
 async function load(): Promise<EntryParts> {
   if (entry === 'gpu') {
     const gpu = await import('@petepetrash/munari/gpu')
-    const bend: ComponentProps<typeof gpu.Surface>['onFrame'] = (ctx) => ctx.deform((x, y) => ({ x, y, z: 6 * Math.sin(x / 40) }))
+    const bend: ComponentProps<typeof gpu.Surface>['onFrame'] = (ctx) => {
+      ctx.setPose({ ...ctx.pose, z: BENT_ALTITUDE_PX })
+      ctx.deform((x, y) => ({ x, y, z: 6 * Math.sin(x / 40) }))
+    }
     const shadowProps: Partial<ComponentProps<typeof gpu.Surface>> = shadow === 'fade'
       ? { shadow: { fadeCssShadow: true } }
       : shadow === 'bent' ? { shadow: true, segments: [8, 4], onFrame: bend } : {}

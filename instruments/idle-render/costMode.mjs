@@ -60,7 +60,7 @@ export async function costMode() {
               errors,
             }
             rows.push(row)
-            console.log([round, target.id, mode, row.framesPerSecond.toFixed(1) + ' fps', row.submitsPerSecond.toFixed(1) + ' submit/s', row.rafPerSecond.toFixed(0) + ' raf/s', row.mainTaskMsPerSecond.toFixed(1) + ' main ms/s', 'gpu-proc ' + (cpu.GPU ?? cpu.gpu ?? 0).toFixed(1) + ' ms/s', 'renderer ' + (cpu.renderer ?? 0).toFixed(1) + ' ms/s', 'gpu ' + row.gpuMsPerSecond.toFixed(2) + ' ms/s (' + (row.gpuMsPerFrame?.toFixed(3) ?? '-') + ' ms/frame, ' + row.surfaceRenderers + ' renderers)', errors.length ? 'errors=' + errors.length : ''].join('  '))
+            console.log([round, target.id, mode, row.framesPerSecond.toFixed(1) + ' fps', row.submitsPerSecond.toFixed(1) + ' submit/s', row.rafPerSecond.toFixed(0) + ' raf/s', row.mainTaskMsPerSecond.toFixed(1) + ' main ms/s', 'gpu-proc ' + (cpu.GPU ?? 0).toFixed(1) + ' ms/s', 'renderer ' + (cpu.renderer ?? 0).toFixed(1) + ' ms/s', 'gpu ' + row.gpuMsPerSecond.toFixed(2) + ' ms/s (' + (row.gpuMsPerFrame?.toFixed(3) ?? '-') + ' ms/frame, ' + row.surfaceRenderers + ' renderers)', errors.length ? 'errors=' + errors.length : ''].join('  '))
           } catch (error) {
             rows.push({ round, page: target.id, mode, failed: String(error) })
             console.log(round + ' ' + target.id + ' ' + mode + ' FAILED ' + error)

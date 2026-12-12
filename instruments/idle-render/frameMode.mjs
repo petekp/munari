@@ -13,8 +13,8 @@
 //            so the main-thread time per frame is what each drawn frame costs
 //   hover    the canvas draws on demand while the pointer moves over the
 //            cards, whose background changes on :hover. A bent card takes
-//            the pointer through forwarded events, which do not set :hover,
-//            so its page draws no frame for it.
+//            the pointer through forwarded events, which set its
+//            `[data-hover]` twin, so its page draws a frame for each change.
 // Rounds interleave states and shadows, each load in a new browser context.
 // After the measured window, a separate PROFILE_MS window records a CPU
 // profile and reports the functions with the most self time; it does not
@@ -63,6 +63,7 @@ async function measure(page, session, browserSession, hover, ms) {
     mainScriptMsPerSecond: scriptMs / seconds,
     scriptMsPerFrame: frames > 0 ? scriptMs / frames : null,
     rendererCpuMsPerSecond: (((after.cpu.renderer ?? 0) - (before.cpu.renderer ?? 0)) * 1000) / seconds,
+    gpuProcessCpuMsPerSecond: (((after.cpu.GPU ?? 0) - (before.cpu.GPU ?? 0)) * 1000) / seconds,
   }
 }
 
@@ -104,7 +105,7 @@ export async function frameMode() {
             }
             row.errors = errors
             rows.push(row)
-            console.log([round, state.id, 'shadow=' + shadow, slots + ' slots', row.rafPerSecond.toFixed(1) + ' raf/s', row.framesPerSecond.toFixed(1) + ' fps', row.mainTaskMsPerSecond.toFixed(2) + ' main ms/s', row.mainScriptMsPerSecond.toFixed(2) + ' script ms/s', (row.scriptMsPerFrame?.toFixed(3) ?? '-') + ' script ms/frame', row.rendererCpuMsPerSecond.toFixed(1) + ' renderer ms/s', errors.length ? 'errors=' + errors.length : ''].join('  '))
+            console.log([round, state.id, 'shadow=' + shadow, slots + ' slots', row.rafPerSecond.toFixed(1) + ' raf/s', row.framesPerSecond.toFixed(1) + ' fps', row.mainTaskMsPerSecond.toFixed(2) + ' main ms/s', row.mainScriptMsPerSecond.toFixed(2) + ' script ms/s', (row.scriptMsPerFrame?.toFixed(3) ?? '-') + ' script ms/frame', row.rendererCpuMsPerSecond.toFixed(1) + ' renderer ms/s', row.gpuProcessCpuMsPerSecond.toFixed(1) + ' gpu-process ms/s', errors.length ? 'errors=' + errors.length : ''].join('  '))
           } catch (error) {
             rows.push({ ...config, failed: String(error) })
             console.log(JSON.stringify(config) + ' FAILED ' + error)
