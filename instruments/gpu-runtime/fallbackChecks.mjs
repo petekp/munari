@@ -21,7 +21,7 @@ async function withFallbackPage(chromePath, chromeArgs, url, dpr, run) {
     ],
   })
   try {
-    const { page, errors } = await openGatePage(browser, url, { width: 1200, height: 900, deviceScaleFactor: dpr })
+    const { page, errors } = await openGatePage(browser, url, { width: 1200, height: 900, deviceScaleFactor: dpr, nativeCapture: false })
     await page.waitForFunction(() => Boolean(window.__gpuStudio), { timeout: 10_000 })
     return await run(page, errors)
   } finally {

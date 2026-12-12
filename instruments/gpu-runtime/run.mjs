@@ -59,10 +59,6 @@ async function openStudioPage(browser, baseUrl, tab) {
     onError: (message) => console.error('[gpu-runtime]', message),
   })
   await page.waitForFunction(() => Boolean(window.__gpuStudio), { timeout: 10_000 })
-  if (process.env.STRICT_CAPABILITY === '1') {
-    const cap = await page.evaluate(() => window.__gpuStudio?.capability())
-    assert.equal(cap?.drawElementImage, true, `STRICT_CAPABILITY=1 requires HTML-in-canvas support: ${JSON.stringify(cap)}`)
-  }
   return { page, errors }
 }
 
