@@ -305,21 +305,26 @@ export async function checkRefraction(browser, baseUrl) {
     )
 
     const beforeLiftRenders = await page.evaluate(() => window.__munari.gpuStats('refraction').renderCount)
-    await waitForGpuFrameAfter(
+    await page.evaluate(() => {
+      const input = document.querySelector('.refraction-scrub')
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      setter.call(input, '0.45')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    // A crossing parked mid-way may keep drawing (CI Linux, 2026-12-12: 2 work
+    // claims, 63 frames in 6 s), so this wait asks for a frame drawn after the
+    // scrub, not a settled canvas.
+    await waitForGpuCanvas(
       page,
       'refraction',
       'Refraction lift',
-      () => page.evaluate(() => {
-        const input = document.querySelector('.refraction-scrub')
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-        setter.call(input, '0.45')
-        input.dispatchEvent(new Event('input', { bubbles: true }))
-        input.dispatchEvent(new Event('change', { bubbles: true }))
-      }),
-      () => {
+      (prev) => {
+        const s = window.__munari?.gpuStats?.('refraction')
         const slot = document.querySelector('[data-gpu-page-slot]')
-        return Boolean(slot && getComputedStyle(slot).visibility === 'hidden')
+        return Boolean(s && s.renderCount > prev && slot && getComputedStyle(slot).visibility === 'hidden')
       },
+      { args: [beforeLiftRenders] },
     )
     const midCrossingRenders = await page.evaluate(() => window.__munari.gpuStats('refraction').renderCount)
 
