@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { copyFootprint } from './elementSurfaceCopy'
+import { copyFootprint } from './elementFootprint'
 
 it('rounds a box whose bottom edge ends partway through a pixel out to that whole pixel', () => {
   const element = { x: 1, y: 1.25, width: 200, height: 111.5 }

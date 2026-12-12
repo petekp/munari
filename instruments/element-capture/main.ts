@@ -65,13 +65,16 @@ async function capture(id: string, law: Law, heldInner: boolean) {
   // The store's top left stands at the element's rect less the box offset, on a whole device pixel.
   const rect = target.getBoundingClientRect()
   const origin = [Math.round((rect.left - built.box.x) * scale), Math.round((rect.top - built.box.y) * scale)] as const
+  const { frame, box } = built
+  const shown = [(rect.left + frame.x - box.x) * scale, (rect.top + frame.y - box.y) * scale] as const
   held = {
     source, pixels, origin,
+    frame: [shown[0], shown[1], shown[0] + frame.width * scale, shown[1] + frame.height * scale],
     store: [source.canvas.width, source.canvas.height],
     boxStore: source.boxStore(),
     rasterScale: source.rasterScale(),
   }
-  return { buildMs, size: built.size, box: built.box, store: held.store, boxStore: held.boxStore, paints: source.paintCount() }
+  return { buildMs, size: built.size, box: built.box, frame, store: held.store, boxStore: held.boxStore, paints: source.paintCount() }
 }
 
 /** The status code buildElementCopy refuses a target with, or null when it builds. */

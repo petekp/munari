@@ -54,6 +54,7 @@ const FAULTS = [
   { target: 'width-213.5', law: 'fault-rounded-width', heldInner: false },
   { target: 'cms-visible', law: 'fault-precision', heldInner: false },
   { target: 'nested-outer', law: 'fault-held-inner', heldInner: true },
+  { target: 'edge-half', law: 'fault-frame-at-box', heldInner: false },
 ]
 
 // snapDOM clones and restyles the copy it is given, so these differ under
@@ -91,7 +92,7 @@ async function measure(page, name, engine, scale, run) {
       writeFileSync(path.join(outDir, entry.evidence), Buffer.from(evidence, 'base64'))
     }
     report.rows.push(entry)
-    console.log(`  ${label}: ${entry.verdict}${entry.verdict === 'differs' ? ` (${row.pixels} px, max Δ${row.maxDelta}, ${row.translucent} translucent, ${row.edge} edge max Δ${row.edgeMaxDelta}${row.boxMismatch ? `, store ${row.boxStore} from ${row.phase} vs box ${row.expectedBox}` : ''})` : ''}; built in ${meta.buildMs.toFixed(1)} ms`)
+    console.log(`  ${label}: ${entry.verdict}${entry.verdict === 'differs' ? ` (${row.pixels} px, max Δ${row.maxDelta}, ${row.translucent} translucent, ${row.edge} edge max Δ${row.edgeMaxDelta}${row.boxMismatch ? `, store ${row.boxStore} from ${row.phase} vs box ${row.expectedBox}` : ''}${row.unshown ? `, ${row.unshown} page px outside the frame` : ''})` : ''}; built in ${meta.buildMs.toFixed(1)} ms`)
   } catch (error) {
     report.rows.push({ name, engine, scale, ...run, error: String(error.message ?? error) })
     failures.push(`${name} ${label}: ${error.message ?? error}`)
@@ -116,7 +117,7 @@ await server.listen()
 const base = server.resolvedUrls?.local[0]
 assert(base, 'Vite did not start')
 
-const verdict = (row) => row.otherDensity ? 'other density' : row.clipped ? 'clipped' : row.pixels === 0 && row.translucent === 0 && !row.boxMismatch ? 'match' : 'differs'
+const verdict = (row) => row.otherDensity ? 'other density' : row.clipped ? 'clipped' : row.pixels === 0 && row.translucent === 0 && !row.boxMismatch && row.unshown === 0 ? 'match' : 'differs'
 
 try {
   for (const scale of SCALES) {

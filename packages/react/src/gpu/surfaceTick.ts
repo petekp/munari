@@ -27,7 +27,8 @@ import { landingCover, landingPageBox, landingShown } from './surfaceLanding'
 import type { RevealSection } from './surfaceRevealContext'
 import { crossingStatusChanged, materialFailed } from './surfaceStatus'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
-import type { CopyFootprint, SurfaceRuntime } from './surfaceRuntime'
+import { footprintRect } from '../primitives/elementFootprint'
+import type { SurfaceRuntime } from './surfaceRuntime'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
 import type { GpuEngine } from './gpuEngine'
@@ -138,14 +139,6 @@ function updateSurfacePose<TUniforms>(
   const pose = authored ?? initial
   const showsPagePlacement = matchesDom && coincidesWith(pose, basePose)
   return { pose: applyStorePixelSnap(pose, pixelSnap || showsPagePlacement, size, content, viewport, source), pageRect }
-}
-
-/** Where the page draws `drawn`: `rect`, the element's client rect, carried out to the footprint around its box. */
-export function footprintRect(rect: DOMRectReadOnly, drawn: CopyFootprint): DOMRect {
-  const { element } = drawn
-  const sx = rect.width / element.width
-  const sy = rect.height / element.height
-  return new DOMRect(rect.x + (drawn.x - element.x) * sx, rect.y + (drawn.y - element.y) * sy, drawn.width * sx, drawn.height * sy)
 }
 
 // Only an exclusive Surface has a page copy that shows while it is held; the rect that places any other is not one.

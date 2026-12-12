@@ -34,7 +34,8 @@ import { materialFailed } from './surfaceStatus'
 import type { GpuPassReceipt } from './webgpu'
 import { createSurfaceGpuState, createSurfaceHoldState, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
 import type { SurfaceRefusalCode, SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
-import type { ContentBoxHistory, SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
+import type { ContentBoxHistory } from '../primitives/surface/surfaceContentBoxes'
+import type { CopyFootprint } from '../primitives/elementFootprint'
 
 type DefaultedProps<T> = Required<Pick<SurfaceProps<T>,
   'exclusive' | 'resolution' | 'pointerEvents' | 'pointerRoute' | 'placement' | 'segments' | 'pixelSnap' | 'drawInScene' | 'renderOrder'>>
@@ -126,16 +127,6 @@ export interface SurfaceCopyState {
   refusal: SurfaceRefusalCode | 'preparing' | null
   store: readonly [number, number] | null
   readonly boxes: ContentBoxHistory<CopyFootprint>
-}
-
-/**
- * The store texels a copy's plane draws: the element's box rounded out to
- * whole device pixels, with the box inside it. The page paints an edge that
- * ends partway through a pixel into that whole pixel, so a plane cut at the
- * box drops it (decisions.md #124).
- */
-export interface CopyFootprint extends SurfaceContentBox {
-  readonly element: SurfaceContentBox
 }
 
 let tokenSeq = 1

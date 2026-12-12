@@ -1,7 +1,8 @@
 // Element capture keeps native content in place while a kept copy of it
 // supplies pixels (elementCopy.ts). Callback refs report attachment and
-// removal; a frame's size is the element's box, and the store around it
-// keeps the copy on the page's device-pixel phase.
+// removal; a frame's size is the element's footprint, its box rounded out to
+// whole device pixels (elementFootprint.ts), and the store around it keeps the
+// copy on the page's device-pixel phase.
 import { use, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { context as threeRootContext } from '@react-three/fiber'
@@ -12,6 +13,7 @@ import {
 } from './capture'
 import { applyCopyScrolls } from './domSnapshot'
 import { followElementCopy } from './elementCopyFollow'
+import { copyFootprint, footprintRect, type CopyFootprint } from './elementFootprint'
 import type { SurfaceResolution, SurfaceSize } from './surface/surfaceSourceRuntime'
 import { useLatest } from './useLatest'
 
@@ -42,7 +44,11 @@ export interface ElementCapture extends CaptureHandle {
    * makes that change. Usable directly as an event handler.
    */
   refresh(): void
-  /** Current viewport position, independent of the last painted frame's dimensions. */
+  /**
+   * The viewport rect the frame shows: the attached element's current client
+   * rect, carried out to the frame's footprint once a copy has landed. Null
+   * when no element is attached.
+   */
   getBounds(): DOMRect | null
 }
 
@@ -57,12 +63,16 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
   const liveRef = useLatest(live)
   const resolutionKey = Array.isArray(resolution) ? resolution.join(':') : resolution
   const activeConnection = useRef<CaptureConnection | null>(null)
+  const footprint = useRef<CopyFootprint | null>(null)
   const ref = useCallback((next: HTMLElement | null) => {
     attached.current = next
     setElement(next)
   }, [])
   const result = useMemo(() => Object.assign(capture, {
-    ref, refresh: () => refresh.current(), getBounds: () => attached.current?.getBoundingClientRect() ?? null,
+    ref, refresh: () => refresh.current(), getBounds: () => {
+      const rect = attached.current?.getBoundingClientRect() ?? null
+      return rect && footprint.current ? footprintRect(rect, footprint.current) : rect
+    },
   }), [capture, ref])
 
   useLayoutEffect(() => {
@@ -86,8 +96,10 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
         wrapper.replaceChildren(copied.root)
         wrapper.style.width = `${copied.size[0]}px`
         wrapper.style.height = `${copied.size[1]}px`
-        if (!connection) connection = connectCapture(capture, wrapper, copied.size, { box: copied.box, resolution: resolutionRef.current, onError: error => errorRef.current?.(error) })
-        else connection.setSize(copied.size, copied.box)
+        const box = copyFootprint(copied.box, window.devicePixelRatio || 1)
+        if (!connection) connection = connectCapture(capture, wrapper, copied.size, { box, resolution: resolutionRef.current, onError: error => errorRef.current?.(error) })
+        else connection.setSize(copied.size, box)
+        footprint.current = box
         applyCopyScrolls(copied.scrolls)
         activeConnection.current = connection
         connection.repaint()
@@ -96,6 +108,7 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
       onFailure(error, copying) {
         connection?.dispose()
         connection = null
+        footprint.current = null
         activeConnection.current = null
         if (copying && error instanceof copying.ElementCopyUnmeasured) setCaptureUnavailable(capture, 'waiting', error.message)
         else if (copying && error instanceof copying.ElementCopyRefused) setCaptureUnavailable(capture, 'unsupported', error.message, error.code)
@@ -112,6 +125,7 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
       refresh.current = () => {}
       connection?.dispose()
       activeConnection.current = null
+      footprint.current = null
       if (!connection) setCaptureUnavailable(capture, 'waiting')
     }
   }, [capture, element, exclude, errorRef, resolutionRef, liveRef])

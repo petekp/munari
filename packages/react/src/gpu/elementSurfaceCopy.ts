@@ -16,9 +16,10 @@ import type { RefObject } from 'react'
 import { applyCopyScrolls } from '../primitives/domSnapshot'
 import { followElementCopy, type ElementCopyFollow, type ElementCopyFollowing } from '../primitives/elementCopyFollow'
 import { elementPlacementRefusal } from '../primitives/elementPlacement'
-import { createContentBoxHistory, type SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
+import { createContentBoxHistory } from '../primitives/surface/surfaceContentBoxes'
 import type { SurfaceRefreshMode } from './surfaceDom'
-import type { CopyFootprint, SurfaceCopyState, SurfaceRuntime } from './surfaceRuntime'
+import { copyFootprint, type CopyFootprint } from '../primitives/elementFootprint'
+import type { SurfaceCopyState, SurfaceRuntime } from './surfaceRuntime'
 
 /** What an ElementSurface's `refresh` follows of what the element does on its own, as a Surface's `refresh` does for its children. */
 const FOLLOWING = { live: 'live', auto: 'mutations', manual: 'input' } as const satisfies Record<SurfaceRefreshMode, ElementCopyFollowing>
@@ -94,17 +95,4 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
     surface.gpu.upload.contentBoxes = null
     liveRoot.replaceChildren()
   }
-}
-
-// A box edge within this many device pixels of a whole pixel lies on it: CSS
-// layout snaps to 1/64 px, so float error stays far below it.
-const ON_PIXEL = 1 / 1024
-
-/** `box` rounded out to the whole device pixels of a store at `dpr`. */
-export function copyFootprint(box: SurfaceContentBox, dpr: number): CopyFootprint {
-  const left = Math.floor(box.x * dpr + ON_PIXEL) / dpr
-  const top = Math.floor(box.y * dpr + ON_PIXEL) / dpr
-  const right = Math.ceil((box.x + box.width) * dpr - ON_PIXEL) / dpr
-  const bottom = Math.ceil((box.y + box.height) * dpr - ON_PIXEL) / dpr
-  return { x: left, y: top, width: right - left, height: bottom - top, element: box }
 }
