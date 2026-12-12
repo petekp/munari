@@ -57,6 +57,7 @@ async function checkHold(browser, baseUrl, { engine, dpr, ending }) {
     const released = (await page.evaluate(() => window.elementSurfaceProof.holdChanges))[releasedBefore]
     assert.equal(released.held, false, `${name}: the hold changed but did not release`)
     assert.deepEqual(released.state, before, `${name}: the release did not give back the form's own state`)
+    assert.equal(released.visibility, 'visible', `${name}: the released form still computed visibility ${released.visibility}`)
 
     if (ending === 'land' || ending === 'transition') {
       await page.mouse.click(input.x, input.y)

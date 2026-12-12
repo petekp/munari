@@ -29,7 +29,7 @@ const pageHeight = Number(params.get('pageHeight') ?? '0')
 const shifted = params.get('fault') === 'shift'
 // The author's own inline visibility and aria-hidden, which the hold must give back exactly.
 const authorState = params.get('author') === '1'
-// A form that transitions every property, so a hold must not wait out a visibility transition.
+// A form that transitions every property, so neither a hold nor a release may wait out a visibility transition.
 const transitioned = params.get('transition') === '1'
 
 interface FormState { readonly style: string; readonly inert: boolean; readonly ariaHidden: string | null }

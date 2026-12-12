@@ -6,9 +6,10 @@
 // layout reflows around it), makes it inert and removes it from the
 // accessibility tree, and names what it hid in HELD_PAGE_ATTRIBUTE. It
 // writes visibility and display !important, so an author's !important rule
-// cannot show the content, and finishes the visibility and display
-// transitions its own write starts, which would keep `transition: all`
-// content visible for the transition's length. Each owner holds and
+// cannot show the content. A hold and a release each finish the
+// visibility and display transitions their own writes start: held
+// `transition: all` content would stay visible for the transition's
+// length, and released content would stay hidden until its clock moved. Each owner holds and
 // releases on its own; the content stays held while any owner holds it.
 // The last release puts back what the element had before the hold: each
 // inline visibility, display, inert and aria-hidden the hold replaced,
@@ -25,7 +26,10 @@
 // 2026-12-12). A hold that only ever held the library's own page slot
 // released by clearing all four properties, which would have erased a
 // developer's own inline visibility, inert or aria-hidden once an
-// ElementSurface held their element (decisions.md #124).
+// ElementSurface held their element (decisions.md #124). A release that
+// left its transition running kept a landed `transition: all 1s` form
+// computing hidden, and a click just after landing missed it (gate:gpu,
+// hosted CI, 2026-12-12).
 //
 // Ownership: the root binding's page slot (SurfacePageBinding.tsx), the /gpu
 // page slot (surfaceDom.ts) and an exclusive ElementSurface's element hold
@@ -155,6 +159,7 @@ function release(element: HTMLElement, owner: PageHoldOwner): void {
     writeHeldPaint(element, state)
     element.setAttribute(HELD_PAGE_ATTRIBUTE, hidesLayout(state) ? 'layout' : 'paint')
     remember(element)
+    settleTransitions(element)
     return
   }
   holds.delete(element)
@@ -167,6 +172,7 @@ function release(element: HTMLElement, owner: PageHoldOwner): void {
   }
   element.removeAttribute(HELD_PAGE_ATTRIBUTE)
   remember(element)
+  settleTransitions(element)
   const focus = state.focus
   const active = element.ownerDocument.activeElement
   const focusIsFree = active === null || active === element.ownerDocument.body

@@ -6,8 +6,8 @@
 
 export const faults = {
   'hold-undrawn': {
-    about: 'an exclusive ElementSurface hides its element before any copy drew, and when none can',
-    cases: /^(hold |no-flag refusal)/,
+    about: 'an exclusive ElementSurface hides its element before any copy drew',
+    cases: /^hold /,
   },
   'hold-reachable': {
     about: 'the hold leaves the element visible and not inert, so a click at it reaches the element under the copy',
@@ -22,11 +22,15 @@ export const faults = {
     cases: /^hold detach /,
   },
   'loss-keeps-hold': {
-    about: 'a lost renderer leaves the element hidden',
+    about: 'a lost renderer does not give the page back, so the element stays hidden',
     cases: /^hold loss /,
   },
   'transition-shown': {
     about: "the hold waits out the element's visibility transition, so the page shows it under the copy",
+    cases: /^hold transition /,
+  },
+  'release-transition-shown': {
+    about: "the release waits out the element's visibility transition, so the landed element stays hidden",
     cases: /^hold transition /,
   },
 }
@@ -69,6 +73,11 @@ export const sourcePatches = [
         replacement: '',
         when: when('transition-shown'),
       },
+      {
+        marker: 'remember(element);\n\tsettleTransitions(element);\n\tconst focus = state.focus;',
+        replacement: 'remember(element);\n\tconst focus = state.focus;',
+        when: when('release-transition-shown'),
+      },
     ],
   },
   {
@@ -82,8 +91,8 @@ export const sourcePatches = [
         when: when('detach-keeps-hold'),
       },
       {
-        marker: 'surface.pageHeld = true;\n\t\t\t\tsurface.syncDomHold();',
-        replacement: 'surface.pageHeld = true;',
+        marker: 'surface.pageHeld = true;\n\t\t\t\tsurface.syncDomHold();\n\t\t\t\treleasePageResources();',
+        replacement: 'releasePageResources();',
         when: when('loss-keeps-hold'),
       },
     ],
