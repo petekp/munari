@@ -30,6 +30,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Surface meshes on `/gpu` | [decisions/surface-mesh.md](decisions/surface-mesh.md) |
 | Section reveals on `/gpu` | [decisions/reveal.md](decisions/reveal.md) |
 | Landing order of overlapping Surfaces | [decisions/landing.md](decisions/landing.md) |
+| Landing order on the /gpu binding | [decisions/landing-gpu.md](decisions/landing-gpu.md) |
 | Landing order on the three.js binding | [decisions/landing-three.md](decisions/landing-three.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
 | Lab and demos | [decisions/lab.md](decisions/lab.md) |
