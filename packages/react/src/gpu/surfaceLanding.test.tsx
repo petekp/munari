@@ -11,7 +11,9 @@ import type { GpuDrawItem } from './webgpu'
 import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 import { createRevealSection } from './surfaceRevealSection'
-import { sizeViewport, mountHost, mountPair, submit, unreadyMaterial, mountUnreadyPair, roots } from './surfaceLandingTestHost'
+import { landingHarness, roots, sizeViewport, submit, unreadyMaterial } from './surfaceLandingTestHost'
+
+const { mountHost, mountPair, mountUnreadyPair } = landingHarness(flushSync)
 
 beforeEach(() => {
   setCaptureEngine(makeCrossingTestCapture(vi.fn()).engine)
