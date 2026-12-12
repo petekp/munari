@@ -129,7 +129,9 @@ const readRecorder = (page) => page.evaluate(() => {
 async function openPage(scene, engine, dpr) {
   const page = await browser.newPage()
   const errors = []
+  const consoleErrors = []
   page.on('pageerror', (error) => errors.push(String(error)))
+  page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()) })
   await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
   const waitStall = spec?.waitStallMs ? { ms: spec.waitStallMs, label: PAIR.cover } : null
   const hold = spec?.hold ? { ...spec.hold, below: PAIR.cover } : null
@@ -141,7 +143,7 @@ async function openPage(scene, engine, dpr) {
     const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
     assert.equal(capable, true, 'The native engine needs html-in-canvas (CanvasDrawElement)')
   }
-  return { page, errors }
+  return { page, errors, consoleErrors }
 }
 
 async function exercise(page) {
@@ -218,7 +220,7 @@ try {
       }
       if (ROOT_FIXTURE) {
         for (let load = 0; load < LOADS; load++) {
-          const { page, errors } = await openPage(null, engine, dpr)
+          const { page, errors, consoleErrors } = await openPage(null, engine, dpr)
           await sleep(2500)
           await drain(page)
           for (let visit = 0; visit < (spec?.switches ?? 2); visit++) {
@@ -233,6 +235,7 @@ try {
             loads.push({ label, frames: result.frames, episodes: verdict.episodes, errors })
             console.log(verdict.line + (errors.length ? `; ${errors.length} page errors` : ''))
             failures.push(...verdict.failures)
+            if (result.frames === 0 && consoleErrors.length) console.log(`  console errors: ${[...new Set(consoleErrors)].slice(0, 5).join(' | ')}`)
             if (spec?.split) {
               const pixels = splitDuring ? await pixelChange(page, splitBefore, splitDuring) : null
               const split = judgeRootSplit({ label, fault, result, pixels })
