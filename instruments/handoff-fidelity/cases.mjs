@@ -25,7 +25,7 @@ export function fixtureCases() {
       await settleFrames(page, 10)
     },
     exclude: [],
-    include: ['#below'],
+    include: layout.include ?? ['#below'],
     allowed: [],
     engines: layout.engines,
     steps: layout.steps ?? fixtureSteps,

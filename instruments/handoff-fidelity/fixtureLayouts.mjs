@@ -86,9 +86,10 @@ export const fixtureSteps = [
 // device-grid offset puts back on the grid (surfacePageSlotDeviceGrid.ts).
 // shadowed pads a soft drop shadow inside the Surface, whose tail stores alpha
 // 1/255, the faintest the alpha discard floor keeps (decisions.md #119). It
-// runs the plain handoff alone: at DPR 2 a 14.5 px form, as resize sets,
-// differs on 2 shadow px by one level, also when set before the lift (root,
-// both engines, 2026-12-12; cause not diagnosed).
+// runs the plain handoff alone. At DPR 2, when the form is 0.5, 14.5 or 15 px
+// taller, Chrome's page raster moves 2 to 4 shadow px by one level, while the
+// capture keeps the values the page shows at its original height (root,
+// native, M2, 2026-12-12).
 // translated-inexact shifts it by 0.3 px, which no float holds exactly, so
 // the probes that measure the block read its scale a few parts in 10^8 off 1;
 // a slot size divided out of a rect then cut the resized form a row short
@@ -105,6 +106,13 @@ export const fixtureLayouts = [
   { name: 'rounded', query: { radius: '12' } },
   { name: 'rounded-dark', query: { radius: '6', border: '#111', fit: '1' } },
   { name: 'shadowed', query: { shadow: '1' }, steps: fixtureSteps.filter(step => step.name === 'plain') },
+  // The Surface among page siblings. list wraps one item of an ordered list:
+  // its outside marker paints outside the Surface's box, and a copy of it
+  // that the page counts renumbers the items after it. rows wraps one of four
+  // rows striped by their position among the list's children, so the scene
+  // must draw the row under the same ancestors the page does.
+  { name: 'list', query: { structure: 'list' }, include: ['#list'], steps: fixtureSteps.filter(step => step.name === 'plain') },
+  { name: 'rows', query: { structure: 'rows' }, include: ['#list'], steps: fixtureSteps.filter(step => step.name === 'plain') },
 ]
 
 // A bar that slides forever, captured once or live. Its motion runs through
