@@ -32,6 +32,11 @@ export interface ViewportState {
   top: number
   width: number
   height: number
+  /**
+   * The part of the canvas inside the window, in canvas CSS pixels. The rest is the
+   * overscan band, drawn ahead of a scroll where no one sees it (decisions.md #86).
+   */
+  shown: { left: number; top: number; right: number; bottom: number }
   dpr: number
   fov: number
   cameraZ: number
@@ -163,6 +168,7 @@ function createHost(id = ''): GpuHost {
     top: 0,
     width: 1,
     height: 1,
+    shown: { left: 0, top: 0, right: 1, bottom: 1 },
     dpr: 1,
     fov: 42,
     cameraZ: 1000,

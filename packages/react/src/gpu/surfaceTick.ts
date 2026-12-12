@@ -28,7 +28,7 @@ import {
 } from './surfaceDom'
 import { applyPixelSnap, snapSurfacePose } from './surfacePixelSnap'
 import { usesUnlitSurfaceShader } from './manifest'
-import { landingCover, landingPageBox } from './surfaceLanding'
+import { landingCover, landingPageBox, landingShown } from './surfaceLanding'
 import type { RevealSection } from './surfaceRevealContext'
 import { crossingStatusChanged, materialFailed } from './surfaceStatus'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
@@ -265,8 +265,8 @@ function recordLanding<T>(
     kind: 'drawn',
     start: draw.start,
     end: frame.items.length,
-    cover: draw.cover,
-    pageBox: landingPageBox(draw.pageRect, frame.viewport),
+    cover: landingShown(draw.cover, frame.viewport),
+    pageBox: landingShown(landingPageBox(draw.pageRect, frame.viewport), frame.viewport),
     wait: surface.landingWait,
     section: draw.section,
   })

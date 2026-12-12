@@ -27,11 +27,11 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-function sizeViewport(host: GpuHost) {
+function sizeViewport(host: GpuHost, page = new DOMRect(0, 0, 800, 600), overscan = 0) {
   const hostEl = document.createElement('div')
-  hostEl.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+  hostEl.getBoundingClientRect = () => page
   syncScrollViewport({
-    hostEl, canvasEl: document.createElement('canvas'), host, renderer: null, overscan: 0, fov: 42,
+    hostEl, canvasEl: document.createElement('canvas'), host, renderer: null, overscan, fov: 42,
     scroll: { appliedWindow: null, redrawOnMove: false }, applyStyle: false,
   })
 }
@@ -295,6 +295,37 @@ it('holds a Surface back while it would cover the page copy of a Surface that dr
   } finally {
     apart.host.renderer = null
     apart.internal.setEngine(null)
+  }
+})
+
+it('lands a Surface at once when it overlaps a page hold or a lifting Surface above it only below the window', () => {
+  const acrossFold = new DOMRect(100, window.innerHeight - 60, 200, 120)
+  const belowWindow = new DOMRect(150, window.innerHeight + 10, 200, 120)
+  const tallPage = new DOMRect(0, 0, 800, window.innerHeight * 3)
+  const held = mountHost('landing-below-page-hold', () => () => true)
+  sizeViewport(held.host, tallPage, 320)
+  const [lower] = held.show(['lower'])
+  if (!lower) throw new Error('The lower Surface must register')
+  try {
+    expect(held.host.viewport.height).toBeGreaterThan(window.innerHeight + 130)
+    let landed: (number | false | undefined)[] = []
+    for (let frame = 1; landed.length === 0 && frame < 8; frame++) landed = submit(held.host, [[lower, acrossFold]], frame * 16, 16, () => true, [belowWindow])
+    expect(landed).toEqual([0])
+  } finally {
+    held.host.renderer = null
+    held.internal.setEngine(null)
+  }
+  const lifting = mountHost('landing-below-lift', (made) => (made === 0 ? () => true : () => false))
+  sizeViewport(lifting.host, tallPage, 320)
+  const [first, second] = lifting.show(['lower', 'upper'])
+  if (!first || !second) throw new Error('Both Surfaces must register')
+  try {
+    let landed: (number | false | undefined)[] = []
+    for (let frame = 1; landed.length === 0 && frame < 8; frame++) landed = submit(lifting.host, [[first, acrossFold], [second, belowWindow]], frame * 16)
+    expect(landed).toEqual([0])
+  } finally {
+    lifting.host.renderer = null
+    lifting.internal.setEngine(null)
   }
 })
 

@@ -92,6 +92,11 @@ export function syncScrollViewport(params: {
   viewport.top = wrapperRect.top + hostEl.clientTop + win.y
   viewport.width = width
   viewport.height = height
+  const { shown } = viewport
+  shown.left = Math.min(width, Math.max(0, -viewport.left))
+  shown.top = Math.min(height, Math.max(0, -viewport.top))
+  shown.right = Math.max(shown.left, Math.min(width, window.innerWidth - viewport.left))
+  shown.bottom = Math.max(shown.top, Math.min(height, window.innerHeight - viewport.top))
   viewport.dpr = dpr
   viewport.fov = fov
   viewport.cameraZ = camZ

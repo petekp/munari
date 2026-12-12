@@ -50,16 +50,16 @@ export interface PageHoldLanding {
   readonly section: RevealSection | undefined
 }
 
-/** A held page box as the binding reads it, before it is clipped to the canvas. */
+/** A held page box as the binding reads it, before it is clipped to the window. */
 export interface PageHoldRect {
   readonly rect: DOMRect | null
   readonly section: RevealSection | undefined
 }
 
-/** Adds a page hold to the landing law for each held page box the canvas lies over. */
+/** Adds a page hold to the landing law for each held page box the window shows on the canvas. */
 export function recordPageHolds(items: FrameDrawItems, holds: readonly PageHoldRect[], viewport: ViewportState): void {
   for (const { rect, section } of holds) {
-    const pageBox = landingPageBox(rect, viewport)
+    const pageBox = landingShown(landingPageBox(rect, viewport), viewport)
     if (!pageBox) continue
     items.landings ??= []
     items.landings.push({ kind: 'page', pageBox, section })
@@ -96,7 +96,24 @@ export function landingPageBox(rect: DOMRect | null, viewport: ViewportState): L
   }, viewport)
 }
 
-// Only the canvas can hide a page copy or show a draw, so each box the law compares is clipped to it.
+/**
+ * The part of a box on the canvas that the window shows, or null when it shows none.
+ * The law compares only these parts: a cover in the overscan band hides a page copy no
+ * one sees, and withholding it there kept a ready reveal section shut until its deadline.
+ */
+export function landingShown(box: LandingRect | null, viewport: ViewportState): LandingRect | null {
+  if (!box) return null
+  const { shown } = viewport
+  const clipped = {
+    left: Math.max(shown.left, box.left),
+    top: Math.max(shown.top, box.top),
+    right: Math.min(shown.right, box.right),
+    bottom: Math.min(shown.bottom, box.bottom),
+  }
+  return clipped.right > clipped.left && clipped.bottom > clipped.top ? clipped : null
+}
+
+// Only the canvas can hide a page copy or show a draw, so each box is clipped to it.
 function onCanvas(box: LandingRect, viewport: ViewportState): LandingRect | null {
   const clipped = {
     left: Math.max(0, box.left),
