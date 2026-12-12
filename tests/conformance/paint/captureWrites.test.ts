@@ -40,12 +40,12 @@ const drain = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve()
 }
 
-function watched(root: Node) {
+function watched(root: Node, followed = true) {
   const delivered: MutationRecord[] = []
   let lateChanges = 0
   const withoutCaptureWrites = captureWritesFilter(() => { lateChanges++ })
   const observer = new MutationObserver((records) => {
-    delivered.push(...withoutCaptureWrites(records))
+    delivered.push(...withoutCaptureWrites(records, followed))
   })
   observer.observe(root, { subtree: true, attributes: true, attributeOldValue: true, characterData: true, characterDataOldValue: true })
   return { delivered, lateChanges: () => lateChanges, stop: () => observer.disconnect() }
@@ -95,6 +95,47 @@ describe('capture writes', () => {
     title.style.cssText = 'color: red;'
     await drain()
     end()
+    await drain()
+    expect(watch.delivered).toEqual([])
+    expect(watch.lateChanges()).toBe(0)
+    watch.stop()
+  })
+
+  it('drops a style forced on an element that had no style attribute', async () => {
+    const { root, title } = titled('Title')
+    const watch = watched(root)
+    const end = openCaptureWrites(root)
+    title.style.setProperty('display', 'block', 'important')
+    await drain()
+    title.style.cssText = ''
+    end()
+    await drain()
+    expect(watch.delivered).toEqual([])
+    expect(watch.lateChanges()).toBe(0)
+    watch.stop()
+  })
+
+  it('holds a write made in the same task that ends the capture', async () => {
+    const { root, text } = titled('Draft')
+    const watch = watched(root)
+    const end = openCaptureWrites(root)
+    text.data = 'X'
+    text.data = 'Draft'
+    end()
+    await drain()
+    expect(watch.delivered).toEqual([])
+    expect(watch.lateChanges()).toBe(0)
+    watch.stop()
+  })
+
+  it('reports nothing for a change that arrived while the observer was not following', async () => {
+    const { root, text } = titled('Draft')
+    const watch = watched(root, false)
+    const end = openCaptureWrites(root)
+    text.data = 'Saved'
+    await drain()
+    end()
+    await drain()
     expect(watch.delivered).toEqual([])
     expect(watch.lateChanges()).toBe(0)
     watch.stop()
@@ -110,6 +151,7 @@ describe('capture writes', () => {
     await drain()
     expect(watch.lateChanges()).toBe(0)
     end()
+    await drain()
     expect(watch.delivered).toEqual([])
     expect(watch.lateChanges()).toBe(1)
     watch.stop()

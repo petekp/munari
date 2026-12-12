@@ -446,18 +446,15 @@ export function observeSurfaceMutations(
 ): (() => void) | undefined {
   const Observer = globalThis.MutationObserver
   if (!target || !Observer) return
-  const contentChanged = () => {
-    if (shouldRepaint()) repaint()
-  }
-  const withoutCaptureWrites = captureWritesFilter(contentChanged)
+  const withoutCaptureWrites = captureWritesFilter(repaint)
   const observer = new Observer((all) => {
-    const records = withoutCaptureWrites(all)
+    const records = withoutCaptureWrites(all, shouldRepaint())
     if (records.length === 0) return
     // Twin hover/active attributes (`decisions.md #39`) follow pointer routing, not React commits.
     const twinOnly = records.every(
       (r) => r.type === 'attributes' && (r.attributeName === 'data-hover' || r.attributeName === 'data-active'),
     )
-    if (!twinOnly) contentChanged()
+    if (!twinOnly && shouldRepaint()) repaint()
   })
   observer.observe(target, {
     subtree: true,
