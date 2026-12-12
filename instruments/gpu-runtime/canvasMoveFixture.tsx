@@ -15,7 +15,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getCanvasViewport as getSceneViewport, SurfaceCanvas as SceneCanvas, useCanvasFrame } from '@petepetrash/munari'
-import { getCanvasViewport, getGpuHostStats, Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
+import { getCanvasViewport, getGpuHostStats, Surface, SurfaceCanvas, type SurfacePresentation } from '@petepetrash/munari/gpu'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
 const W = 320
@@ -26,10 +26,12 @@ if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const MOVE_CANVASES = ['move-a', 'move-b'] as const
 const clicks: boolean[] = []
 let statsCanvas: string = params.has('move') ? MOVE_CANVASES[0] : ''
+// What onPresentationChange last reported: the page until the Surface reports.
+let presentation: SurfacePresentation = 'page'
 const proof = {
   ready: false,
-  // SAFETY: widens the starting value to what onPresentationChange reports.
-  presentation: 'page' as string | null,
+  get presentation() { return presentation },
+  set presentation(next: SurfacePresentation) { presentation = next },
   clicks,
   lift: () => {},
   remove: () => {},

@@ -9,18 +9,21 @@
 // instead of lifting the content there.
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, type SurfacePresentation } from '@petepetrash/munari/gpu'
 
 const W = 320
 const H = 200
 
 const covered = new URLSearchParams(location.search).has('covered')
 
+// What onPresentationChange last reported: the page until the Surface reports.
+let presentation: SurfacePresentation = 'page'
+
 const probe = {
   ready: false,
   clicks: 0,
-  // SAFETY: widens the starting value to what onPresentationChange reports.
-  presentation: 'page' as string | null,
+  get presentation() { return presentation },
+  set presentation(next: SurfacePresentation) { presentation = next },
   lift: () => {},
   riding() {
     const canvas = document.getElementById('btn')?.closest('canvas')
