@@ -42,34 +42,22 @@ interface CanvasFrameTracker {
   readonly stop: () => void
 }
 
+interface FrameFence {
+  readonly gl: WebGL2RenderingContext
+  readonly sync: WebGLSync
+}
+
 const trackers = new WeakMap<() => RootState, CanvasFrameTracker>()
 
-// Settles once the GPU has run the work the root submitted so far. WebGL updates
-// a fence's status only between tasks, so its fence is read once per animation frame.
-function submittedWorkDone(state: RootState): Promise<void> | null {
+// How the GPU reports that it has run the work a root submitted so far: a
+// promise on WebGPU, a fence the tracker reads on WebGL 2.
+function gpuProgress(state: RootState): { readonly device: GPUDevice } | { readonly gl: WebGL2RenderingContext } | null {
   const { gl } = state
   if (!(gl instanceof WebGPURenderer)) return null
   const { backend } = gl
-  if ('device' in backend && backend.device instanceof GPUDevice) return backend.device.queue.onSubmittedWorkDone()
-  if ('gl' in backend && backend.gl instanceof WebGL2RenderingContext) return fenceDone(backend.gl)
+  if ('device' in backend && backend.device instanceof GPUDevice) return { device: backend.device }
+  if ('gl' in backend && backend.gl instanceof WebGL2RenderingContext) return { gl: backend.gl }
   return null
-}
-
-function fenceDone(gl: WebGL2RenderingContext): Promise<void> {
-  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-  if (!fence) return Promise.resolve()
-  gl.flush()
-  return new Promise((resolve) => {
-    const poll = () => {
-      if (!gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
-        requestAnimationFrame(poll)
-        return
-      }
-      gl.deleteSync(fence)
-      resolve()
-    }
-    requestAnimationFrame(poll)
-  })
 }
 
 function retainTracker(get: () => RootState): CanvasFrameTracker {
@@ -88,9 +76,42 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
     tracker.framesInFlight -= 1
     if (tracker.heldForGpu && tracker.framesInFlight < MAX_FRAMES_IN_FLIGHT) release()
   }
+  // WebGL changes a fence's status only between tasks, so every read in one
+  // animation frame agrees. The GPU runs a context's work in order, so the
+  // oldest fence finishes first.
+  const fences: FrameFence[] = []
+  let fencePoll = 0
+  const readFences = () => {
+    for (let oldest = fences[0]; oldest; oldest = fences[0]) {
+      const { gl, sync } = oldest
+      if (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) break
+      fences.shift()
+      gl.deleteSync(sync)
+      frameFinished()
+    }
+  }
+  // While R3F's loop stops for a held or idle root, nothing else reads the
+  // fences.
+  const pollFences = () => {
+    fencePoll = 0
+    readFences()
+    if (fences.length > 0) fencePoll = requestAnimationFrame(pollFences)
+  }
+  const fenceFrame = (gl: WebGL2RenderingContext) => {
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (!sync) return
+    gl.flush()
+    fences.push({ gl, sync })
+    tracker.framesInFlight += 1
+    if (fencePoll === 0) fencePoll = requestAnimationFrame(pollFences)
+  }
   // R3F skips a root whose `internal.active` is false and drops its
-  // invalidations, so the release asks for the frame again.
+  // invalidations, so the release asks for the frame again. R3F's loop runs
+  // before the fence poll in each animation frame, so the hold reads the
+  // fences itself: a frame the GPU finished before this animation frame
+  // started does not hold the root for another refresh.
   const stopHold = addEffect(() => {
+    if (tracker.framesInFlight >= MAX_FRAMES_IN_FLIGHT) readFences()
     if (tracker.framesInFlight < MAX_FRAMES_IN_FLIGHT) return
     const state = get()
     const asksForFrame = state.frameloop === 'always' || state.internal.frames > 0
@@ -104,10 +125,12 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
     if (tracker.heldForGpu) return
     const state = get()
     if (tracker.drewThisLoop) {
-      const done = submittedWorkDone(state)
-      if (done) {
+      const progress = gpuProgress(state)
+      if (progress && 'device' in progress) {
         tracker.framesInFlight += 1
-        done.then(frameFinished, frameFinished)
+        progress.device.queue.onSubmittedWorkDone().then(frameFinished, frameFinished)
+      } else if (progress) {
+        fenceFrame(progress.gl)
       }
     }
     const asksForNext = state.frameloop === 'always' || state.internal.frames > 0
@@ -123,6 +146,8 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
     stop: () => {
       stopHold()
       stopCount()
+      cancelAnimationFrame(fencePoll)
+      for (const { gl, sync } of fences.splice(0)) gl.deleteSync(sync)
     },
   }
   trackers.set(get, tracker)
@@ -135,7 +160,9 @@ function releaseTracker(get: () => RootState, tracker: CanvasFrameTracker): void
   tracker.stop()
   if (tracker.heldForGpu) {
     tracker.heldForGpu = false
-    get().internal.active = true
+    const state = get()
+    state.internal.active = true
+    state.invalidate()
   }
   if (trackers.get(get) === tracker) trackers.delete(get)
 }
