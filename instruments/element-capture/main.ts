@@ -44,13 +44,14 @@ async function capture(id: string, law: Law, heldInner: boolean) {
   const target = targetOf(id)
   const inner = heldInner ? target.querySelector<HTMLElement>('[data-ec-inner]') : null
   if (heldInner && !inner) throw new Error(`${id} has no inner target to hold`)
-  if (inner) setPageHeld(inner, true)
+  const holder = {}
+  if (inner) setPageHeld(inner, holder, true)
   const started = performance.now()
   let built: Awaited<ReturnType<typeof build>>
   try {
     built = await build(target, law)
   } finally {
-    if (inner) setPageHeld(inner, false)
+    if (inner) setPageHeld(inner, holder, false)
   }
   const buildMs = performance.now() - started
   const scale = devicePixelRatio

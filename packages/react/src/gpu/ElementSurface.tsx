@@ -1,12 +1,17 @@
 // ElementSurface — a /gpu Surface that draws a kept copy of an element where
-// the page draws it, while the element itself stays on the page, visible and
+// the page draws it. An exclusive one replaces the element while the scene
+// draws: the element is hidden and inert from the scene's first qualified
+// draw until the Surface lands, is lost or detaches, and gets back what it
+// had. A non-exclusive one leaves the element on the page, visible and
 // interactive.
 //
 // The law: the element places the Surface. Its client rect is read in the
 // frame that draws, the copy's store lands on the device pixel grid, the
 // element's box keeps its sub-pixel phase inside it, and the plane is the
 // box rounded out to whole device pixels (decisions.md #123, #124). The Surface draws only while the canvas can draw the copy where the
-// page draws the element; otherwise its status names why.
+// page draws the element; otherwise its status names why. The element's own
+// chrome (radii, shadow, outline) sizes the store's pad, so its outer ink is
+// drawn at the handoff.
 //
 // The fault: the lab's Selection scene wrote its prose twice, once on the
 // page and once inside a manual Surface placed from a holder's rect in
@@ -25,11 +30,15 @@ import { useSurfaceView, type SurfaceCopyBinding } from './Surface'
 import type { SurfaceProps } from './surfaceDom'
 
 export type ElementSurfaceProps<TUniforms = Record<string, never>> = Omit<SurfaceProps<TUniforms>,
-  'children' | 'target' | 'size' | 'exclusive' | 'pointerEvents' | 'pointerRoute' | 'liveFallback'> & {
+  'children' | 'target' | 'size' | 'pointerEvents' | 'pointerRoute' | 'liveFallback'> & {
   /**
-   * The element to draw. It stays on the page and keeps its input; the
-   * Surface draws a kept copy of it where the page draws it. Each new element
-   * starts a new Surface.
+   * The element to draw. The Surface draws a kept copy of it where the page
+   * draws it. With `exclusive` (the default) the copy replaces the element
+   * while the scene draws it: the element keeps its layout but is hidden,
+   * inert and hidden from assistive technology, and gets its own visibility,
+   * inert, aria-hidden and focus back when the Surface lands. With
+   * `exclusive={false}` the element stays visible and keeps its input. Each
+   * new element starts a new Surface.
    */
   readonly element: HTMLElement | null
   /** Subtrees left out of the copy, as a CSS selector. */
@@ -51,12 +60,13 @@ function keyOf(element: HTMLElement): number {
  * Draws a kept copy of `element` in the scene, at the element's place on the
  * page. Takes a Surface's props except those about its own content: the
  * plane is the element's border box rounded out to whole device pixels,
- * input stays with the element, and
+ * input stays with the element, `exclusive` says whether the copy replaces
+ * the element while the scene draws it, and
  * `refresh` says what the copy follows of what the element does on its own.
  */
-export function ElementSurface<TUniforms = Record<string, never>>({ element, ...props }: ElementSurfaceProps<TUniforms>) {
+export function ElementSurface<TUniforms = Record<string, never>>({ element, exclusive = true, ...props }: ElementSurfaceProps<TUniforms>) {
   if (!element) return null
-  return <ElementSurfaceView key={keyOf(element)} element={element} {...props} />
+  return <ElementSurfaceView key={keyOf(element)} element={element} exclusive={exclusive} {...props} />
 }
 
 function ElementSurfaceView<TUniforms>({
@@ -84,5 +94,5 @@ function ElementSurfaceView<TUniforms>({
     if (refresh === 'live' && !wasLive.current) follow.current?.refresh()
     wasLive.current = refresh === 'live'
   }, [refresh])
-  return useSurfaceView({ ...props, size, exclusive: false, pointerEvents: 'none', refresh: 'manual' }, copy)
+  return useSurfaceView({ ...props, size, pointerEvents: 'none', refresh: 'manual' }, copy)
 }

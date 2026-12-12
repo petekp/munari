@@ -101,7 +101,7 @@ export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceCh
  * chrome the hold awaits, since the paint after it measures the chrome again.
  */
 function heldChrome<T>(surface: SurfaceRuntime<T>, source: DomTextureSource): SurfaceChrome {
-  return surface.gpu.padCapture?.chrome ?? measureSurfaceChrome(surface.props.liveRoot ?? source.element)
+  return surface.gpu.padCapture?.chrome ?? measureSurfaceChrome(surface.props.chromeEl ?? source.element)
 }
 
 /** Moves the store's pad; a Surface drawn in the scene then waits for the source's next read (decisions.md #97). */
@@ -116,7 +116,7 @@ function warnOutlineUndrawn<T>(surface: SurfaceRuntime<T>, pad: number): void {
   if (process.env.NODE_ENV === 'production' || pad > 0) return
   const { props, source, gpu } = surface
   const drawn = gpu.materialSlot?.material !== undefined && props.drawInScene
-  if (source && drawn) warnOutlineOutside(props.liveRoot ?? source.element)
+  if (source && drawn) warnOutlineOutside(props.chromeEl ?? source.element)
 }
 
 function cutsCorners(chrome: SurfaceChrome): boolean {

@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom'
 import type { buildSurfaceSlotStyle, SurfaceProps } from './surfaceDom'
 
 export function renderSurfacePortal(p: {
-  readonly exclusive: boolean
+  /** The live HTML has a page slot to return to: an exclusive Surface's own content. */
+  readonly pageSlot: boolean
   readonly target: SurfaceProps['target']
   readonly captureRoot: HTMLElement | null
   readonly pageSlotStyle: ReturnType<typeof buildSurfaceSlotStyle>
@@ -15,7 +16,7 @@ export function renderSurfacePortal(p: {
   readonly setBoundaryEl: (el: HTMLDivElement | null) => void
 }) {
   const dockNode = <div ref={p.setDockEl} style={{ display: 'contents', pointerEvents: 'none' }} />
-  if (!p.exclusive) {
+  if (!p.pageSlot) {
     return (
       <>
         {dockNode}

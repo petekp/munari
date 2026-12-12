@@ -43,7 +43,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
   surface.copy = copy
   surface.gpu.upload.contentBoxes = copy.boxes
   const wrapper = document.createElement('div')
-  wrapper.style.cssText = 'display:block;position:relative;margin:0;padding:0;border:0;overflow:hidden;'
+  wrapper.style.cssText = 'display:block;position:relative;margin:0;padding:0;border:0;'
   liveRoot.replaceChildren(wrapper)
   const settle = (refusal: SurfaceCopyState['refusal']) => {
     if (copy.refusal === refusal) return

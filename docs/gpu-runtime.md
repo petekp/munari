@@ -96,8 +96,12 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
 ## ElementSurface
 
 `ElementSurface` draws a copy of an element you already render, in the
-element's own place, through a `/gpu` material. The element stays on the
-page, visible and interactive; the canvas draws over it.
+element's own place, through a `/gpu` material. By default it is exclusive:
+once the scene draws the copy, the element keeps its layout but is hidden,
+inert and hidden from assistive technology. When the Surface lands, is lost
+or unmounts, the element gets back its own visibility, inert, aria-hidden
+and focus. With `exclusive={false}` the element stays visible and
+interactive, and the canvas draws over it.
 
 ```tsx
 import { useState } from 'react'
@@ -115,8 +119,8 @@ export function Article() {
 }
 ```
 
-It takes the `/gpu` Surface props except `children`, `size`, `exclusive`
-and the pointer props. The plane is the element's border box rounded out to
+It takes the `/gpu` Surface props except `children`, `size` and the
+pointer props. The copy takes no input, and neither does a hidden element. The plane is the element's border box rounded out to
 whole device pixels, so `ctx.size` in `onFrame` can exceed the box by up to
 one device pixel, and `ctx.pageRect` is where that plane lies on the page.
 `refresh` says what the copy follows: every mutation by default, only user

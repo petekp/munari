@@ -15,7 +15,6 @@ import {
   clampScale,
   maxTier,
   measureSurfaceChrome,
-  setPageHeld,
   type CrossingPhase,
   type DomTextureSource,
   type PixelGridSnap,
@@ -206,10 +205,6 @@ export function resolveSurfaceScale(resolution: 'auto' | 'max' | number, size: r
   return clampScale(resolution === 'auto' ? devicePixelRatio : resolution, size[0], size[1])
 }
 
-export function updatePageVisibility(pageEl: HTMLElement | null, hidePage: boolean): void {
-  if (pageEl) setPageHeld(pageEl, hidePage)
-}
-
 export const IDENTITY_POSE: SurfacePose = {
   x: 0,
   y: 0,
@@ -323,11 +318,11 @@ export function syncUploadIfNeeded(
   src: DomTextureSource,
   tex: GpuSurfaceTexture,
   resolution: 'auto' | 'max' | number,
-  liveRoot: HTMLElement | null,
+  chromeEl: HTMLElement | null,
   refs: PaintUploadState & { chrome: SurfaceChrome },
 ): boolean {
   if (!uploadNewPaint(src, tex, refs, storeUploadsMips(resolution, src.scale()))) return false
-  const nextChrome = measureSurfaceChrome(liveRoot ?? src.element)
+  const nextChrome = measureSurfaceChrome(chromeEl ?? src.element)
   if (chromeEquals(refs.chrome, nextChrome)) return false
   refs.chrome = nextChrome
   return true
@@ -355,7 +350,7 @@ export function useSurfaceResidency(
   inScene: boolean,
   exclusive: boolean,
   placement: 'match-dom' | 'manual',
-  pageEl: HTMLElement | null,
+  placeEl: HTMLElement | null,
   refresh: SurfaceRefreshMode,
   liveFallback: SurfaceLiveFallback,
   observeStatus: boolean,
@@ -384,7 +379,7 @@ export function useSurfaceResidency(
       setNear(true)
       return
     }
-    if (!pageEl) {
+    if (!placeEl) {
       setNear(null)
       return
     }
@@ -393,8 +388,8 @@ export function useSurfaceResidency(
       setNear(true)
       return
     }
-    return internal.observeProximity(pageEl, setNear)
-  }, [host, enabled, pageEl])
+    return internal.observeProximity(placeEl, setNear)
+  }, [host, enabled, placeEl])
   const residencyReason: SurfaceStatusCode = rendererRefusal ?? (
     keepsLiveOnPage ? 'live-fallback' : enabled && near === false ? 'offscreen' :
       rendererStatus === 'canvas-missing' ? 'canvas-missing' : 'preparing'

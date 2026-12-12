@@ -107,7 +107,7 @@ try {
   })
   await studioPage.close()
 
-  // 3. Non-exclusive re-lift latency on CandidateCopy (1st vs 2nd copy).
+  // 3. Re-lift latency on CandidateCopy (1st vs 2nd copy).
   const copyPage = await browser.newPage()
   await copyPage.setViewport({ width: 1280, height: 900, deviceScaleFactor: 2 })
   await copyPage.goto(`${baseUrl}/?scene=candidates&candidate=copy&bare=1`, { waitUntil: 'load' })
@@ -116,9 +116,9 @@ try {
   const clickReliftMs = async () => {
     const t0 = await copyPage.evaluate(() => performance.now())
     await copyPage.click('.cand-btn')
-    await copyPage.waitForFunction(() => Boolean(document.querySelector('.cand-code-holder[data-gone="true"]')), { timeout: 10_000 })
+    await copyPage.waitForFunction(() => Boolean(document.querySelector('.cand-code-holder[data-munari-held]')), { timeout: 10_000 })
     const dt = (await copyPage.evaluate(() => performance.now())) - t0
-    await copyPage.waitForFunction(() => !document.querySelector('.cand-code-holder[data-gone="true"]'), { timeout: 10_000 })
+    await copyPage.waitForFunction(() => !document.querySelector('.cand-code-holder[data-munari-held]'), { timeout: 10_000 })
     await sleep(100)
     return Number(dt.toFixed(1))
   }

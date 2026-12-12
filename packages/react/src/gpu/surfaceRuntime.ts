@@ -32,7 +32,7 @@ import type { RevealMember } from './surfaceRevealContext'
 import type { LandingWait } from './surfaceLanding'
 import { materialFailed } from './surfaceStatus'
 import type { GpuPassReceipt } from './webgpu'
-import { createSurfaceGpuState, createSurfaceHoldState, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
+import { createSurfaceGpuState, createSurfaceHoldState, releaseHeldPage, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
 import type { SurfaceRefusalCode, SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
 import type { ContentBoxHistory, SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
 
@@ -51,6 +51,14 @@ export type SurfaceRenderProps<T> = DefaultedProps<T> &
     readonly pageEl: HTMLDivElement | null
     /** The element whose client rect places a `'match-dom'` Surface: its page slot, or an ElementSurface's element. */
     readonly placeEl: HTMLElement | null
+    /**
+     * The page node the scene's draw replaces while it holds the Surface: an
+     * exclusive Surface's page slot or an exclusive ElementSurface's element.
+     * Null when the page keeps showing (`exclusive={false}`).
+     */
+    readonly holdEl: HTMLElement | null
+    /** The element whose border, radii, shadow and outline the plane draws: the live root, or an ElementSurface's element. */
+    readonly chromeEl: HTMLElement | null
     readonly dockEl: HTMLDivElement | null
     readonly liveRoot: HTMLDivElement | null
     readonly materialProp: SurfaceProps<T>['material']
@@ -178,7 +186,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     if (!host || !pageHolds) return
     const hold: PageHold = {
       holding: holdsPageWhilePreparing,
-      pageEl: () => surface.props.pageEl,
+      pageEl: () => surface.props.holdEl,
       section: () => surface.props.member?.deciding(),
     }
     pageHolds.add(hold)
@@ -354,7 +362,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     syncCaptureBody() {
       const { props } = surface.inputs
       // A lifting copy in the capture root feeds only the scene, so it takes the scene's body (decisions/gpu.md #84).
-      const standsInForPage = props.exclusive && surface.pageHeld && !surface.hold.captureSnapshot
+      const standsInForPage = props.exclusive && surface.copy === null && surface.pageHeld && !surface.hold.captureSnapshot
       const wrote = surface.engine?.syncMaterialBody(surface.gpu, surface.source, finishBody(props.finish), standsInForPage)
       if (wrote && surface.source && surface.crossing.phase === 'lifting') surface.askRead = Math.max(surface.askRead, surface.source.nextRead())
     },
@@ -379,6 +387,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         explicitSize: props.explicitSize,
         contentSize: props.size,
         pageNode: props.pageEl,
+        holdNode: props.holdEl,
         placeNode: props.placeEl,
         liveNode: props.liveRoot,
         captureRoot,
@@ -419,9 +428,10 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     requestPresentation() {
       const { host, activeInScene, observesStatus, props } = surface.inputs
       const engine = hostInternals.get(host)?.engine
-      const refusal = (activeInScene && engine
+      // A copy's refusal is its own: the copy module refuses what it cannot copy.
+      const refusal = surface.copy ? surface.copy.refusal : activeInScene && engine
         ? engine.exclusiveContentRefusal(props.liveRoot, surface.hold, surface.pageHeld, props)
-        : props.exclusive ? 'preparing' : null) ?? surface.copy?.refusal ?? null
+        : props.exclusive ? 'preparing' : null
       const captureRequested = activeInScene && refusal === null
       if (observesStatus) surface.refusal = refusal
       surface.inScene = captureRequested
@@ -454,6 +464,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       if (!surface.mounted) syncPageHold(null)
       surface.crossing = crossingAtRest()
       surface.pageHeld = true
+      releaseHeldPage(surface.hold)
       surface.hold.video?.enterPage()
       const release = cleanup
       cleanup = null

@@ -34,7 +34,7 @@ export function PageBinding({page,marker,layout,inScene,pageContent}:{page:HTMLE
     return()=>{observer.disconnect();mutations.disconnect();subscriptions.abort()}
   },[page,marker,setMeasuredSize,root.host,pageContent])
   useEffect(()=>{
-    const apply=()=>{const released=!root.store.pagePresents();setPageHeld(page,released,layout==='reflow'&&inScene)}
+    const apply=()=>{const released=!root.store.pagePresents();setPageHeld(page,root.store,released,layout==='reflow'&&inScene)}
     apply();return root.store.subscribeHold(apply)
   },[page,root.store,layout,inScene])
   return null

@@ -54,7 +54,7 @@ async function formGeometry(page) {
 
 const clipAround = ({ slot }) => ({ x: Math.floor(slot.x) - 6, y: Math.floor(slot.y) - 6, width: Math.ceil(slot.w) + 12, height: Math.ceil(slot.h) + 12 })
 
-async function drawnCopy(page, label) {
+export async function drawnCopy(page, label) {
   await waitForElementSurface(page, `${label} first draw`, () => window.elementSurfaceProof.presentations.at(-1) === 'scene')
   await waitForElementSurface(page, `${label} settle`, () => window.elementSurfaceProof.settled())
 }

@@ -75,6 +75,16 @@ border on a Surface as wide as the form (`rounded-dark`), and with a soft drop
 shadow inside the Surface whose tail stores alpha 1/255 (`shadowed`, plain
 handoff only).
 
+The `element` entry hands the same form to an exclusive `ElementSurface` on
+`/gpu` ([decision #125](../../docs/decisions/element-copy.md#125)). The form
+stays where it is, and the hold hides it while the scene draws its copy. It
+runs every step at whole pixels, the plain and resize steps at a top of
+0.25 px, and the plain step on `rounded-dark` and on `shadowed`, where the
+form's own shadow draws outside its box. A copy draws no selection highlight,
+so its selection step compares the scene with the page without one. The
+motion and translated layouts do not apply: a copy holds motion still by
+copying it once, and a transformed ancestor is refused.
+
 Each exception below is one entry in `exceptionRules.ts`, tried in that order.
 A pixel near the arc of a rounded edge inside the Surface may differ by one
 level per channel (decisions.md #92). That covers the Surface's own corners
@@ -251,6 +261,13 @@ pointer drag, are not covered.
   edge exception. While no rounded recording passes clean on every step, the run
   cannot report them caught; read report.json instead, where each handoff
   that passed clean must fail under the fault.
+  `element-hold-early` (the element hidden while the Surface lifts, before
+  the scene draws; both engines, page to scene) and `element-release-late`
+  (the element shown two frames after the landing; both engines, scene to
+  page) must fail every `element` step. `element-pad` (the copy's chrome
+  measured from the Surface's own empty content instead of the element, so
+  its shadow is cut at the box; both engines, both directions) must fail the
+  `shadowed` handoffs; run it with `HANDOFF_FIDELITY_ONLY='^fixture/element/shadowed '`.
 - `HANDOFF_FIDELITY_CLEAN=<report.json>` is required with a fault: the report
   of a run of the same cases without it, or the directory that holds it. A fault run fails when a handoff it
   names did not pass in that report, because a handoff that already fails

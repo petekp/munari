@@ -16,15 +16,14 @@
 // The runtime decides the phase and supplies `live` and the upload's read
 // time; this module owns where the content is and the animations it paused.
 
-import { crossingDraws, holdMotion, matchMotion, releaseMotion, rewindMotion, type CrossingPhase, type DomTextureSource } from '@munari/core'
+import { crossingDraws, holdMotion, matchMotion, releaseMotion, rewindMotion, setPageHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
 import { applyCopyScrolls, cloneVisualSnapshot, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
 import type { GpuHost } from './host'
 import { syncScenePlacement } from './scenePlacement'
 import { HTML_BODY, writeBodyProperties, type SurfaceBody } from '../primitives/surface/surfaceBody'
-import { updatePageVisibility } from './surfaceDom'
 import { mirrorSelectionOnCopy } from './surfaceSelectionCopy'
-import type { SurfaceGpuState, SurfaceHoldState } from './surfaceResources'
+import { releaseHeldPage, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
 
 export interface PointerLifecycleBridge {
   readonly onEnterCapture: (liveNode: HTMLElement) => void
@@ -200,6 +199,8 @@ export function syncSurfaceDomHold(params: {
   readonly explicitSize: readonly [number, number] | undefined
   readonly contentSize: readonly [number, number]
   readonly pageNode: HTMLElement | null
+  /** The page node the scene's draw replaces (`SurfaceRenderProps.holdEl`). */
+  readonly holdNode: HTMLElement | null
   /** The element whose box the scene placement follows (`RegisteredSurface.placeEl`). */
   readonly placeNode: HTMLElement | null
   readonly liveNode: HTMLElement | null
@@ -212,14 +213,15 @@ export function syncSurfaceDomHold(params: {
   const hidePage = Boolean(params.exclusive && !params.pageHeld)
   const autoSizedSlot = params.explicitSize ? null : params.pageNode
   if (hidePage && autoSizedSlot) pinPageSlot(autoSizedSlot, params.contentSize)
-  if (!hidePage) updatePageVisibility(params.pageNode, false)
+  if (!hidePage || params.state.heldPage !== params.holdNode) releaseHeldPage(params.state)
   reparentLiveDom(
     params.liveNode, params.pageNode, params.captureRoot, params.exclusive,
     draws, params.pageHeld, params.state, params.source, params.motion,
   )
-  // Hide & inert pageNode AFTER seeding `:hover`/`:active` and moving `liveNode` out.
+  // Hide & inert the held node AFTER seeding `:hover`/`:active` and moving `liveNode` out.
   if (hidePage) {
-    updatePageVisibility(params.pageNode, true)
+    if (params.holdNode) setPageHeld(params.holdNode, params.state, true)
+    params.state.heldPage = params.holdNode
   } else if (autoSizedSlot) {
     // The returned content must size the slot before an ancestor can anchor scrolling to it.
     autoSizedSlot.style.width = ''

@@ -8,8 +8,9 @@
 // end of a motion. What the element does on its own is followed as the
 // binding asks: every mutation and every running animation ('live'), every
 // mutation ('mutations'), or only mutations that answer the user's input
-// ('input'). One build runs at a time; a change during it starts the next
-// one after it.
+// ('input'). What a page hold writes on the element or an ancestor is not
+// followed: the copy reads the page without its holds. One build runs at a
+// time; a change during it starts the next one after it.
 //
 // The fault: the root binding held this law inside its React hook, so the
 // /gpu ElementSurface would have needed a second copy of it, and the two
@@ -18,7 +19,7 @@
 // Ownership: this module decides when to build. elementCopy.ts builds, and
 // each binding places the copy it is handed.
 
-import { createInputWindow, hasRunningMotion } from '@munari/core'
+import { createInputWindow, hasRunningMotion, isPageHoldWrite, pageHoldWriting } from '@munari/core'
 import { FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
 import type { ElementCopy } from './elementCopy'
 
@@ -78,7 +79,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   }
   const schedule = () => { if (alive && !frame) frame = requestAnimationFrame(() => void update()) }
   const onEvent = (event: Event) => {
-    if (!foreign(event.target)) schedule()
+    if (!foreign(event.target) && !pageHoldWriting()) schedule()
   }
   const resize = new ResizeObserver(schedule)
   const subscriptions = new AbortController()
@@ -89,12 +90,15 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     const mode = following()
     if (mode === 'input' && !input.isOpen()) return
     if (records.some(record => {
+      if (isPageHoldWrite(record)) return false
       const target = record.target instanceof Element ? record.target : record.target.parentElement
       return !foreign(target)
     })) schedule()
   })
   mutations.observe(element, { subtree: true, childList: true, attributes: true, characterData: true })
-  const styles = new MutationObserver(schedule)
+  const styles = new MutationObserver(records => {
+    if (!records.every(isPageHoldWrite)) schedule()
+  })
   styles.observe(document.head, { subtree: true, childList: true, attributes: true, characterData: true })
   for (let parent = element.parentElement; parent; parent = parent.parentElement) styles.observe(parent, { attributes: true })
   for (const event of EVENTS) element.addEventListener(event, onEvent, { capture: true, signal: subscriptions.signal })

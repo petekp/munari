@@ -312,7 +312,7 @@ covers its Surface options, dynamic and video textures, and the CLI.
 ### Draw a shader over an element that stays on the page
 
 `ElementSurface` draws a copy of an element you render, in its place, through
-a `/gpu` material, while the element stays interactive. The
+a `/gpu` material, and hides the element until the effect lands. The
 [`/gpu` guide](https://github.com/petekp/munari/blob/main/docs/gpu-runtime.md#elementsurface)
 shows its use.
 

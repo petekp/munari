@@ -2,6 +2,7 @@
 
 import {
   EMPTY_CHROME,
+  setPageHeld,
   type SurfaceChrome,
 } from '@munari/core'
 import type { MaterialManifest } from './manifest'
@@ -56,13 +57,23 @@ export interface SurfaceGpuState<TUniforms> {
 
 export interface SurfaceHoldState {
   captureSnapshot: HTMLElement | null
+  /** The page node the hold hid while the scene draws in its place. */
+  heldPage: HTMLElement | null
   heldMotion: Animation[]
   video: VideoPreparation | null
   videoLoadFailed: boolean
 }
 
 export function createSurfaceHoldState(): SurfaceHoldState {
-  return { captureSnapshot: null, heldMotion: [], video: null, videoLoadFailed: false }
+  return { captureSnapshot: null, heldPage: null, heldMotion: [], video: null, videoLoadFailed: false }
+}
+
+/** Gives the page back the node the hold hid, if any. */
+export function releaseHeldPage(state: SurfaceHoldState): void {
+  const page = state.heldPage
+  if (!page) return
+  state.heldPage = null
+  setPageHeld(page, state, false)
 }
 
 export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {

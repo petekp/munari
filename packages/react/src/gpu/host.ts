@@ -162,8 +162,9 @@ function createHost(id = ''): GpuHost {
   const statusListeners = new Set<() => void>()
   const postRenderQueue: (() => void)[] = []
   const disposeQueue: (() => void)[] = []
-  const proximityWatchers = new Map<HTMLElement, (near: boolean) => void>()
-  const activeSubs = new Map<HTMLElement, () => void>()
+  // Keyed per watcher, not per element: two ElementSurfaces can watch one element.
+  const proximityWatchers = new Map<object, { readonly el: HTMLElement; readonly cb: (near: boolean) => void }>()
+  const activeSubs = new Map<object, () => void>()
   let tracker: ProximityTracker | null = null
   let rendering = false
   let claims = 0
@@ -237,7 +238,7 @@ function createHost(id = ''): GpuHost {
     tracker?.dispose()
     tracker = internal.engine ? internal.engine.createProximityTracker(internal.overscan) : null
     if (!tracker) return
-    for (const [el, cb] of proximityWatchers) activeSubs.set(el, tracker.observe(el, cb))
+    for (const [watcher, { el, cb }] of proximityWatchers) activeSubs.set(watcher, tracker.observe(el, cb))
   }
 
   const internal: HostInternal = {
@@ -269,17 +270,18 @@ function createHost(id = ''): GpuHost {
     },
     observeProximity(el, cb) {
       registry.retain(host)
-      proximityWatchers.set(el, cb)
+      const watcher = {}
+      proximityWatchers.set(watcher, { el, cb })
       if (tracker) {
-        activeSubs.set(el, tracker.observe(el, cb))
+        activeSubs.set(watcher, tracker.observe(el, cb))
       } else {
         const { enabled, wake } = resolveProximityMargins(internal.overscan)
         cb(!enabled || isElementNearViewport(el, wake))
       }
       return () => {
-        proximityWatchers.delete(el)
-        activeSubs.get(el)?.()
-        activeSubs.delete(el)
+        proximityWatchers.delete(watcher)
+        activeSubs.get(watcher)?.()
+        activeSubs.delete(watcher)
         registry.retireWhenIdle(host)
       }
     },

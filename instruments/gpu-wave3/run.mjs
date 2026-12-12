@@ -19,6 +19,7 @@ assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 import { openGatePage } from '../gpuGatePage.mjs'
 import { DPR, assertZeroIdle, clickSlotTarget, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas } from './helpers.mjs'
+import { checkCandidateCopy } from './candidateCopy.mjs'
 import { checkSelectionOnOffsetCanvas } from './selectionOffset.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
 import { findChrome } from '../findChrome.mjs'
@@ -169,36 +170,6 @@ async function checkMaterialFinishesGlass(browser, baseUrl) {
     assert.deepEqual(threeUrls, [], `material-finishes compare=glass unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `material-finishes compare=glass errors: ${errors.join('; ')}`)
     return { glassCards: 8, btnText, idleInitial, zeroThreeModules: true }
-  } finally {
-    await page.close()
-  }
-}
-
-async function checkCandidateCopy(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=candidates&candidate=copy&bare=1`)
-  try {
-    await page.waitForSelector('.cand-code-bar .cand-btn', { timeout: 10_000 })
-    await sleep(150)
-
-    await page.click('.cand-code-bar .cand-btn')
-    await waitForGpuCanvas(page, 'candidate-copy', 'Copy button lift', () => {
-      const gone = document.querySelector('.cand-code-holder')?.hasAttribute('data-gone')
-      const s = window.__munari?.gpuStats?.('candidate-copy')
-      return Boolean(gone && s && s.renderCount > 0)
-    })
-    await waitForGpuCanvas(
-      page,
-      'candidate-copy',
-      'Copy button landing',
-      () => !document.querySelector('.cand-code-holder')?.hasAttribute('data-gone'),
-    )
-    const hintText = await page.$eval('.cand-hint', (el) => el.textContent)
-    assert.ok(hintText?.includes('Copied 1 time'), `Expected Copied 1 time, got ${hintText}`)
-
-    const idleAfter = await assertZeroIdle(page, 'CandidateCopy settled', 'candidate-copy')
-    assert.deepEqual(threeUrls, [], `candidates&candidate=copy unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
-    assert.deepEqual(errors, [], `candidates&candidate=copy errors: ${errors.join('; ')}`)
-    return { copied: 1, idleAfter, zeroThreeModules: true }
   } finally {
     await page.close()
   }

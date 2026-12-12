@@ -177,7 +177,7 @@ sceneCase('candidate-analyze', 'candidates', async page => {
 for (const native of [false, true]) sceneCase(`${native ? 'native-' : 'candidate-'}copy`, 'candidates', async page => {
   await page.click('.cand-code-bar button')
   await page.waitForFunction(() => document.querySelector('.cand-hint')?.textContent.includes('Copied 1'))
-  await page.waitForFunction(() => document.querySelector('.cand-code-holder').dataset.gone !== 'true')
+  await page.waitForFunction(() => !document.querySelector('.cand-code-holder').hasAttribute('data-munari-held'))
   if (native) assert.equal(await page.$$eval('canvas', elements => elements.filter(element => element.layoutSubtree).length), 0)
   return { oneCopyEffect: true, nativeBlockRestored: true, input: 'browser click', limit: 'Clipboard contents are not read.' }
 }, { candidate: 'copy', native })

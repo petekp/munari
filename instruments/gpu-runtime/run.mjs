@@ -8,6 +8,9 @@
 // at most two frames of GPU work queued by a /gpu canvas on a slow GPU;
 // scene-copy capture fidelity; capture stores at the exact device scale; a
 // canvas under a scaled ancestor; and serial no-WebGPU HTML fallback.
+//
+// GPU_RUNTIME_FAULT=<name> serves a deliberate fault from sourcePatches.mjs
+// and runs only the ElementSurface hold cases, which must catch it.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -22,8 +25,12 @@ import {
   checkNoWebGpuFallback,
 } from './fallbackChecks.mjs'
 import { checkFlightSelectionRetained, scenePointerEvents, waitForStudio, waitForStudioIdle } from './helpers.mjs'
+import { checkDeviceLostRecovery } from './deviceLostCheck.mjs'
 import { checkFixtures, fixturePlugins } from './fixtureChecks.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { checkElementSurfaceHold, checkHoldFault } from './elementSurfaceHold.mjs'
+import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -34,6 +41,8 @@ const chromePath = findChrome()
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 const DPR = 2
+const fault = process.env.GPU_RUNTIME_FAULT || null
+if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function launchChrome(extraArgs = WEBGPU_CHROME_ARGS) {
@@ -331,90 +340,31 @@ async function checkMaterialsAndBackdrop(browser, baseUrl) {
   }
 }
 
-async function checkDeviceLostRecovery(browser, baseUrl) {
-  const { page, errors } = await openStudioPage(browser, baseUrl, 'flight')
-  try {
-    await waitForStudio(page, 'Device loss card in the scene', () => window.__gpuStudio?.presentation() === 'scene')
-    await page.evaluate(() => {
-      const input = document.querySelector('[data-testid="flight-note"]')
-      if (input instanceof HTMLInputElement) {
-        input.focus()
-        input.value = ''
-      }
-    })
-    await page.focus('[data-testid="flight-note"]')
-    await page.keyboard.type('Device loss kept')
-    await sleep(100)
-
-    await page.evaluate(() => {
-      window.__canvasesBeforeLoss = [...document.querySelectorAll('canvas')]
-      window.__rendersBeforeLoss = window.__gpuStudio?.stats().renderCount ?? 0
-    })
-    assert.equal(await page.evaluate(() => window.__gpuStudio?.simulateLoss()), true)
-    await waitForStudio(
-      page,
-      'Device recovery',
-      () => {
-        const cur = [...document.querySelectorAll('canvas')]
-        const prev = window.__canvasesBeforeLoss ?? []
-        const canvasReplaced =
-          cur.length === prev.length && cur.some((el, i) => el !== prev[i])
-        const stats = window.__gpuStudio?.stats()
-        return Boolean(
-          canvasReplaced &&
-            stats &&
-            stats.renderCount > (window.__rendersBeforeLoss ?? 0) &&
-            stats.workClaims === 0 &&
-            window.__gpuStudio?.presentation() === 'scene',
-        )
-      },
-    )
-    const noteAfterFirst = await page.$eval('[data-testid="flight-note"]', (el) => el.value)
-    assert.equal(noteAfterFirst, 'Device loss kept', 'Note lost after first device recovery')
-
-    assert.equal(await page.evaluate(() => window.__gpuStudio?.simulateLoss()), true)
-    await page.waitForFunction(() => window.__gpuStudio?.presentation() === 'page', { timeout: 10_000 })
-    await sleep(450)
-    const presAfterSecond = await page.evaluate(() => window.__gpuStudio?.presentation())
-    assert.equal(presAfterSecond, 'page', `Expected permanent page fallback, got ${presAfterSecond}`)
-
-    await page.click('[data-testid="flight-note"]')
-    await page.keyboard.type(' + editable')
-    const finalNote = await page.$eval('[data-testid="flight-note"]', (el) => el.value)
-    assert.equal(finalNote, 'Device loss kept + editable')
-    assert.deepEqual(errors, [], `Device recovery errors: ${errors.join('; ')}`)
-    return { noteAfterFirst, presAfterSecond, finalNote }
-  } finally {
-    await page.close()
-  }
-}
-
 const server = await createServer({
   configFile: path.join(labRoot, 'vite.config.ts'),
   root: labRoot,
   logLevel: 'silent',
   server: { host: '127.0.0.1', port: 0, strictPort: false },
-  plugins: fixturePlugins,
+  plugins: [...fixturePlugins, sourcePatchPlugin('gpu-runtime', sourcePatches, () => ({ fault }))],
 })
 await server.listen()
 const address = server.httpServer.address()
 const baseUrl = `http://127.0.0.1:${address && 'port' in address ? address.port : 0}`
 
-let browser = await launchChrome()
-let results
-try {
+async function checkAll() {
   const flight = await checkFlight(browser, baseUrl)
   const fisheye = await checkFisheye(browser, baseUrl)
   const materials = await checkMaterialsAndBackdrop(browser, baseUrl)
-  const deviceLost = await checkDeviceLostRecovery(browser, baseUrl)
+  const deviceLost = await checkDeviceLostRecovery(await openStudioPage(browser, baseUrl, 'flight'))
   const fixtures = await checkFixtures(browser, baseUrl, DPR)
+  const elementSurfaceHold = await checkElementSurfaceHold(browser, chromePath, baseUrl)
   await browser.close()
   browser = null
   const fallbackCtx = { chromePath, baseUrl, dpr: DPR, sleep }
   const noWebGpuFallback = await checkNoWebGpuFallback(fallbackCtx)
   const noNativeSnapdomFallback = await checkNoNativeCaptureWithSnapdom(fallbackCtx)
   const noNativeNoCaptureFallback = await checkNoNativeCaptureNoSnapdom(fallbackCtx)
-  results = {
+  return {
     gate: 'gpu-runtime',
     dpr: DPR,
     flight,
@@ -422,10 +372,18 @@ try {
     materials,
     deviceLost,
     ...fixtures,
+    elementSurfaceHold,
     noWebGpuFallback,
     noNativeSnapdomFallback,
     noNativeNoCaptureFallback,
   }
+}
+
+let browser = await launchChrome()
+try {
+  const results = fault
+    ? { gate: 'gpu-runtime', fault, caught: await checkHoldFault(browser, chromePath, baseUrl, fault, faults[fault]) }
+    : await checkAll()
   console.log(JSON.stringify(results, null, 2))
 } finally {
   if (browser) await browser.close()

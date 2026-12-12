@@ -96,6 +96,15 @@
 // block's probed scale, as the upright branch once did; the resize step must
 // then land a row short. Run it with HANDOFF_FIDELITY_ONLY on
 // `^fixture/root/translated-inexact `, where the probes carry float error.
+// element-hold-early hides an exclusive ElementSurface's element as the lift
+// starts, before the scene has drawn its copy, so the frame after the hold
+// shows neither, and the gate must fail every lift on the element entry.
+// element-release-late shows the element two frames after the scene stops
+// drawing its copy, and the gate must fail every landing there. element-pad
+// measures the copy's chrome from the store around it rather than from the
+// element, so the store keeps no pad for the form's shadow; the gate must
+// fail the shadowed layout's plain handoffs. Run it with
+// HANDOFF_FIDELITY_ONLY on `^fixture/element/shadowed `.
 // field-selection removes the text field selection that the /gpu lifting copy
 // draws (decisions.md #110), and the gate must fail the note and
 // card-selection lifts.
@@ -271,6 +280,27 @@ export const faults = {
     steps: ['plain', 'resize', 'renderer'],
     directions: ['page-to-scene', 'scene-to-page'],
     about: 'the page slot drops its device-grid offset, so it composites off the grid the scene draws on',
+  },
+  'element-hold-early': {
+    entries: ['element'],
+    engines: ['native', 'snapdom'],
+    steps: 'every',
+    directions: ['page-to-scene'],
+    about: 'an exclusive ElementSurface hides its element when the lift starts, before the scene draws the copy',
+  },
+  'element-release-late': {
+    entries: ['element'],
+    engines: ['native', 'snapdom'],
+    steps: 'every',
+    directions: ['scene-to-page'],
+    about: 'an exclusive ElementSurface shows its element two frames after the scene stops drawing the copy',
+  },
+  'element-pad': {
+    entries: ['element'],
+    engines: ['native', 'snapdom'],
+    steps: ['plain'],
+    directions: ['page-to-scene', 'scene-to-page'],
+    about: "an ElementSurface measures its chrome from the copy's store, so the form's shadow gets no pad",
   },
   'selection-clear': {
     entries: ['gpu', 'root'],

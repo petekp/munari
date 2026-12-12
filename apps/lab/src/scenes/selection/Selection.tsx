@@ -233,6 +233,7 @@ export function SelectionApp() {
           <ElementSurface
             canvasId={CANVAS_ID}
             element={proseEl}
+            exclusive={false}
             inScene={active}
             resolution={4}
             material={selectionBeadManifest}

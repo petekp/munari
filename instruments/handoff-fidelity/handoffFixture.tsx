@@ -6,7 +6,9 @@
 // a placeholder, a button label, a focus ring, and a paragraph that wraps to
 // three lines, so a selection can cover part of a line, a whole line, and a
 // line break. URL parameters:
-//   entry       gpu | root      which published entry renders the Surface
+//   entry       gpu | root | element   which published entry renders the Surface; element
+//                               draws an exclusive /gpu ElementSurface of the form, which
+//                               stays on the page and is hidden while the scene draws it
 //   engine      snapdom         forces snapDOM capture; omitted: html-in-canvas
 //   left        CSS px          the form's horizontal offset past 40 px
 //   top         CSS px          the form's vertical offset past 40 px
@@ -21,7 +23,7 @@
 //   motion      1               adds a bar that slides across the form forever
 //   live        1               captures the Surface live (`refresh="live"` on gpu, `live` on root)
 
-import { useState, type FunctionComponent, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type FunctionComponent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
@@ -33,7 +35,7 @@ interface EntryParts {
 
 const params = new URLSearchParams(location.search)
 const entry = params.get('entry') ?? 'gpu'
-if (entry !== 'gpu' && entry !== 'root') throw new Error(`Unknown entry ${entry}`)
+if (entry !== 'gpu' && entry !== 'root' && entry !== 'element') throw new Error(`Unknown entry ${entry}`)
 if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const offsetLeft = Number(params.get('left') ?? '0')
 const offsetTop = Number(params.get('top') ?? '0')
@@ -69,6 +71,7 @@ const css = `
   .hf-shadow { padding: 24px 32px 48px; }
   .hf-shadow .hf-form { box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12); }
   .hf-below { width: 340px; margin: 8px 0 0; font: 13px sans-serif; color: #444; }
+  ${entry === 'element' ? '#form { will-change: transform; }' : ''}
 `
 
 const form = (
@@ -108,6 +111,16 @@ type SurfaceProps = Parameters<EntryParts['Surface']>[0]
 type SurfaceCanvasProps = Parameters<EntryParts['SurfaceCanvas']>[0]
 
 async function load(): Promise<EntryParts> {
+  if (entry === 'element') {
+    const gpu = await import('@petepetrash/munari/gpu')
+    // The form stays on the page, where the ElementSurface copies it from.
+    const ElementEntry = ({ live: isLive, children, ...props }: SurfaceProps) => {
+      const [form, setForm] = useState<HTMLElement | null>(null)
+      useLayoutEffect(() => { setForm(document.getElementById('form')) }, [])
+      return <>{children}<gpu.ElementSurface {...props} element={form} refresh={isLive ? 'live' : 'auto'} /></>
+    }
+    return { Surface: ElementEntry, SurfaceCanvas: (props: SurfaceCanvasProps) => <gpu.SurfaceCanvas {...props} /> }
+  }
   if (entry === 'gpu') {
     const gpu = await import('@petepetrash/munari/gpu')
     return { Surface: ({ live: isLive, ...props }: SurfaceProps) => <gpu.Surface {...props} refresh={isLive ? 'live' : 'auto'} />, SurfaceCanvas: (props: SurfaceCanvasProps) => <gpu.SurfaceCanvas {...props} /> }

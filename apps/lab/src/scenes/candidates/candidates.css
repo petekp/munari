@@ -604,23 +604,10 @@
   background: var(--screen-hi);
 }
 
-/* The hole the copy leaves behind, and the regeneration that fills it.
- *
- * Out fast, back slow and out of focus — the asymmetry is the whole read:
- * something was taken in one motion and had to be rebuilt.
- *
- * On the HOLDER, not on the `<pre>`. Animating a drawn element's own
- * opacity does not invalidate its paint record, so the texture would
- * freeze; the holder is outside the captured subtree and safe. */
+/* The element the copy replaces in flight. CandidateCopy.tsx grows it back
+ * when the flight lands. */
 .cand-code-holder {
   padding: 0;
-  transition: opacity 360ms ease, filter 360ms ease;
-}
-
-.cand-code-holder[data-gone] {
-  opacity: 0;
-  filter: blur(5px);
-  transition-duration: 100ms;
 }
 
 /* Five colours, from candidateTokens. Chosen against --screen rather than

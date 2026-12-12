@@ -64,7 +64,7 @@ it('copies a held element inside the subtree as the page shows it without the ho
   const source = placed(document.createElement('div'), { left: 0, top: 0, width: 320, height: 180 })
   const inner = document.createElement('p')
   source.append(inner)
-  setPageHeld(inner, true)
+  setPageHeld(inner, {}, true)
   const copied = await buildElementCopy(source)
   const copiedInner = query(copied.root, 'p', HTMLParagraphElement)
   expect(copiedInner.style.visibility).not.toBe('hidden')

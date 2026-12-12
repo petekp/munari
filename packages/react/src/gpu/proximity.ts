@@ -15,8 +15,9 @@ export interface ProximityTracker {
   dispose(): void
 }
 
+/** One element's residency, shared by every Surface watching it. */
 interface WatchedEntry {
-  readonly onChange: (near: boolean) => void
+  readonly listeners: Set<(near: boolean) => void>
   resident: boolean
 }
 
@@ -60,7 +61,7 @@ export function createProximityTracker(overscan: number): ProximityTracker {
         const rec = entries.get(entry.target)
         if (rec && !rec.resident) {
           rec.resident = true
-          rec.onChange(true)
+          for (const listener of rec.listeners) listener(true)
         }
       }
     },
@@ -74,7 +75,7 @@ export function createProximityTracker(overscan: number): ProximityTracker {
         const rec = entries.get(entry.target)
         if (rec && rec.resident) {
           rec.resident = false
-          rec.onChange(false)
+          for (const listener of rec.listeners) listener(false)
         }
       }
     },
@@ -83,12 +84,18 @@ export function createProximityTracker(overscan: number): ProximityTracker {
 
   return {
     observe(el, onChange) {
-      const resident = isElementNearViewport(el, wake)
-      entries.set(el, { onChange, resident })
-      onChange(resident)
-      wakeIo.observe(el)
-      keepIo.observe(el)
+      const known = entries.get(el)
+      const entry = known ?? { listeners: new Set<(near: boolean) => void>(), resident: isElementNearViewport(el, wake) }
+      entry.listeners.add(onChange)
+      onChange(entry.resident)
+      if (!known) {
+        entries.set(el, entry)
+        wakeIo.observe(el)
+        keepIo.observe(el)
+      }
       return () => {
+        entry.listeners.delete(onChange)
+        if (entry.listeners.size || entries.get(el) !== entry) return
         entries.delete(el)
         wakeIo.unobserve(el)
         keepIo.unobserve(el)

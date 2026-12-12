@@ -41,7 +41,7 @@ function materialForCapture<T>(
     const newPaint = source.painted() && source.paintCount() !== state.upload.lastPaint
     // A chrome change after the hold began lands in its paint, so the frame
     // after a hold reads the chrome again rather than trust the awaited one.
-    const chrome = newPaint || state.upload.chromeDue ? measureSurfaceChrome(props.liveRoot ?? source.element) : state.upload.chrome
+    const chrome = newPaint || state.upload.chromeDue ? measureSurfaceChrome(props.chromeEl ?? source.element) : state.upload.chrome
     const chromeMoved = !chromeEquals(chrome, state.upload.chrome)
     if (chromeMoved && tick.engine.holdsPaintForChrome(surface, chrome)) return held
     state.upload.chromeDue = false
@@ -93,12 +93,12 @@ export function captureStepCurrent<T>(surface: SurfaceRuntime<T>, step: SurfaceC
 export function uploadSurfaceCapture<T>(tick: SurfaceTick<T>): SurfaceCaptureStep | null {
   const { surface } = tick
   const { tex, materialSlot } = surface.gpu
-  const { drawInScene, resolution, liveRoot } = surface.props
+  const { drawInScene, resolution, chromeEl } = surface.props
   if (!tex || !surface.gpu.geo || (drawInScene && !materialSlot)) return null
   const presentation = drawInScene && materialSlot ? materialForCapture(tick, tex, materialSlot) : null
   if (!presentation) {
     dropPadHold(surface, tick.engine)
-    syncUploadIfNeeded(tick.source, tex, resolution, liveRoot, surface.gpu.upload)
+    syncUploadIfNeeded(tick.source, tex, resolution, chromeEl, surface.gpu.upload)
   }
   return { presentation, tex, materialSlot, drawInScene }
 }

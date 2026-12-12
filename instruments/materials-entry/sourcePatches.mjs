@@ -39,8 +39,8 @@ export const sourcePatches = [
     probe: 'materials-entry',
     file: 'packages/react/src/gpu/surfaceRuntime.ts',
     edits: [{
-      marker: 'const standsInForPage = props.exclusive && surface.pageHeld && !surface.hold.captureSnapshot',
-      replacement: 'const standsInForPage = props.exclusive && surface.pageHeld',
+      marker: 'const standsInForPage = props.exclusive && surface.copy === null && surface.pageHeld && !surface.hold.captureSnapshot',
+      replacement: 'const standsInForPage = props.exclusive && surface.copy === null && surface.pageHeld',
       when: ({ fault }) => fault === 'page-body-lift',
     }],
   },

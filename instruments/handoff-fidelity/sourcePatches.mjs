@@ -250,4 +250,34 @@ export const sourcePatches = [
       when: context => context.fault === 'selection-clear',
     }],
   },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/gpu/surfaceDomHold.ts',
+    served: true,
+    edits: [{
+      marker: 'const hidePage = Boolean(params.exclusive && !params.pageHeld)',
+      replacement: 'const hidePage = Boolean(params.exclusive && (!params.pageHeld || (params.holdNode !== params.pageNode && params.phase === "lifting")))',
+      when: context => context.fault === 'element-hold-early',
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/gpu/surfaceResources.ts',
+    served: true,
+    edits: [{
+      marker: 'setPageHeld(page, state, false)',
+      replacement: 'requestAnimationFrame(() => requestAnimationFrame(() => setPageHeld(page, state, false)))',
+      when: context => context.fault === 'element-release-late',
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
+    file: 'packages/react/src/gpu/Surface.tsx',
+    served: true,
+    edits: [{
+      marker: 'holdEl: exclusive ? copy.element : null,\n\t\tchromeEl: copy.element\n',
+      replacement: 'holdEl: exclusive ? copy.element : null,\n\t\tchromeEl: liveRoot\n',
+      when: context => context.fault === 'element-pad',
+    }],
+  },
 ]

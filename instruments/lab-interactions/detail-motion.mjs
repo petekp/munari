@@ -164,7 +164,7 @@ async function checkCopy(page) {
   await shot(page, '53-copy-flight')
   const sample = await page.evaluate(() => window.__detailCopy)
   await page.evaluate(() => window.__r3f.setFrameloop('always'))
-  await page.waitForFunction(() => document.querySelector('.cand-code-holder') && !document.querySelector('.cand-code-holder').hasAttribute('data-gone'))
+  await page.waitForFunction(() => document.querySelector('.cand-code-holder') && !document.querySelector('.cand-code-holder').hasAttribute('data-munari-held'))
   return { issues: [53], sample, unmeasured: ['Pixel lighting is captured for review; no unit test pins the normals against the displaced tangents.'] }
 }
 

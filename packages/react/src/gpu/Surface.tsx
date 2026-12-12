@@ -52,6 +52,17 @@ export interface SurfaceCopyBinding {
   start<T>(surface: SurfaceRuntime<T>, liveRoot: HTMLDivElement, captureRoot: HTMLDivElement): () => void
 }
 
+/**
+ * The page nodes a Surface's runtime reads: where it is placed, what its draw
+ * hides on the page, and whose chrome the plane draws. An element's copy is
+ * placed by the element and hides it only when exclusive; a Surface's own
+ * content does all three through its page slot.
+ */
+function pageNodes(copy: SurfaceCopyBinding | undefined, exclusive: boolean, pageEl: HTMLDivElement | null, liveRoot: HTMLDivElement | null) {
+  if (!copy) return { placeEl: pageEl, holdEl: pageEl, chromeEl: liveRoot }
+  return { placeEl: copy.element, holdEl: exclusive ? copy.element : null, chromeEl: copy.element }
+}
+
 export function Surface<TUniforms = Record<string, never>>(props: SurfaceProps<TUniforms>) {
   return useSurfaceView(props)
 }
@@ -82,15 +93,16 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const renderOrder = resolveRenderOrder(renderOrderProp)
   const [measured, setMeasured] = useState<readonly [number, number]>(() => size ?? [320, 180])
   const effectiveSize: readonly [number, number] = size ?? measured
-  const [member, notifyStatus] = useRevealMember(host, pageEl, onStatusChange, drawInScene)
+  const { placeEl, holdEl, chromeEl } = pageNodes(copy, exclusive, pageEl, liveRoot)
+  const [member, notifyStatus] = useRevealMember(host, placeEl, onStatusChange, drawInScene)
   const observesStatus = Boolean(notifyStatus)
   const { effectiveLive, activeInScene, residencyReason } = useSurfaceResidency(
-    host, inScene, exclusive, placement, pageEl, refresh, liveFallback, observesStatus,
+    host, inScene, exclusive, placement, placeEl, refresh, liveFallback, observesStatus,
   )
   const props: SurfaceRenderProps<TUniforms> = {
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
-    shadow, shadowMod, resolution, pageEl, placeEl: copy?.element ?? pageEl, dockEl, liveRoot, materialFactory, materialProp,
+    shadow, shadowMod, resolution, pageEl, placeEl, holdEl, chromeEl, dockEl, liveRoot, materialFactory, materialProp,
     effectiveLive, segments: heldSegments, member, drawInScene, renderOrder,
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
@@ -127,6 +139,10 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     if (!copy || !liveRoot || !captureRoot) return
     return copy.start(surface, liveRoot, captureRoot)
   }, [copy, surface, liveRoot, captureRoot])
+
+  useIsoEffect(() => {
+    surface.syncDomHold()
+  }, [surface, holdEl])
 
   useIsoEffect(() => {
     if (Object.is(prevRefreshKeyRef.current, refreshKey)) return
@@ -218,7 +234,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   }, [surface, activeInScene, exclusive, drawInScene, liveRoot, host, captureRoot, observesStatus, publishStatus, resolution, sizeW, sizeH])
 
   useIsoEffect(() => {
-    if (!exclusive || !activeInScene || !liveRoot || !captureRoot || !captureAvailable()) return
+    if (copy || !exclusive || !activeInScene || !liveRoot || !captureRoot || !captureAvailable()) return
     let unobserve: (() => void) | undefined
     const start = () => {
       unobserve?.()
@@ -229,7 +245,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     start()
     const stop = host.onReady(start)
     return () => { stop(); unobserve?.() }
-  }, [surface, exclusive, activeInScene, liveRoot, captureRoot, host])
+  }, [surface, copy, exclusive, activeInScene, liveRoot, captureRoot, host])
 
   useIsoEffect(() => {
     if (prevRenderOrderRef.current === renderOrder) return
@@ -253,7 +269,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const pageSlotStyle = useMemo(() => buildSurfaceSlotStyle(size, finishBody(finish)), [finish, size])
   const rootBoxStyle = useMemo(() => liveRootStyle(size), [size])
   return renderSurfacePortal({
-    exclusive, target, captureRoot, pageSlotStyle,
+    pageSlot: exclusive && !copy, target, captureRoot, pageSlotStyle,
     liveNode: <div ref={setLiveRoot} style={rootBoxStyle}>{children}</div>,
     setDockEl, setPageEl, setBoundaryEl,
   })

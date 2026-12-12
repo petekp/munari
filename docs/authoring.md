@@ -143,6 +143,16 @@ which a canvas copy cannot reproduce, and the text loses its colour fringes
 when the Surface draws over it ([platform #41](platform/capture.md#item-41)).
 The layer brings the two layout rules above to the element.
 
+An exclusive `ElementSurface`, the default, hides its element while the
+scene draws the copy. It writes `visibility: hidden !important` inline, sets
+`inert` and `aria-hidden="true"`, and marks the element
+`data-munari-held`. When the Surface lands it gives back the inline
+visibility, inert and aria-hidden the element had. A descendant styled
+`visibility: visible` stays visible through the hold, over the copy, though
+inert still keeps input from it; leave visibility unset on descendants. A
+`visibility` transition on the element is finished when the hold starts,
+so it cannot show the element under the copy.
+
 The layer costs little on a page with a few Surfaces and grows with their
 count. `npm run probe:page-layer-cost` measures it;
 [its guide](../instruments/page-layer-cost/README.md) has the numbers.

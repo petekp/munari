@@ -1,6 +1,8 @@
 // ElementSurface fixture — a /gpu ElementSurface drawing a copy of a small
 // form in place, with an opaque cover between the form and the canvas so a
 // check sees the canvas's copy alone, at offsets and in a scroller the URL sets.
+// The ElementSurface is exclusive, so the form is held hidden while the copy
+// stands in for it; the proof logs each hold change with the form's state.
 //
 // The form carries `will-change: transform`, as docs/authoring.md asks of an
 // ElementSurface's element: without the layer, Chrome on Linux paints its text
@@ -11,7 +13,7 @@
 
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ElementSurface, getGpuHostStats, SurfaceCanvas, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
+import { ElementSurface, getGpuHostStats, simulateGpuDeviceLoss, SurfaceCanvas, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
 
@@ -25,13 +27,28 @@ const ownScroller = params.get('scroller') === 'own'
 const pageHeight = Number(params.get('pageHeight') ?? '0')
 // A deliberate fault: the copy drawn one CSS pixel right of the form.
 const shifted = params.get('fault') === 'shift'
+// The author's own inline visibility and aria-hidden, which the hold must give back exactly.
+const authorState = params.get('author') === '1'
+// A form that transitions every property, so a hold must not wait out a visibility transition.
+const transitioned = params.get('transition') === '1'
+
+interface FormState { readonly style: string; readonly inert: boolean; readonly ariaHidden: string | null }
+interface HoldChange { readonly held: boolean; readonly at: number; readonly presentation: string | undefined; readonly visibility: string; readonly state: FormState }
+
+const formState = (form: HTMLElement): FormState => ({ style: form.style.cssText, inert: form.inert, ariaHidden: form.getAttribute('aria-hidden') })
 
 const statuses: SurfaceStatus[] = []
 const presentations: string[] = []
+const holdChanges: HoldChange[] = []
 const proof = {
   ready: false,
   statuses,
   presentations,
+  holdChanges,
+  formPointerDowns: 0,
+  formState: () => { const form = document.getElementById('form'); return form ? formState(form) : null },
+  loseDevice: () => simulateGpuDeviceLoss(id),
+  land() {},
   attachedAt: 0,
   firstSceneAt: 0,
   attach() {},
@@ -48,6 +65,7 @@ const shiftRight = (ctx: SurfaceFrameContext) => ctx.setPose({ ...ctx.pose, x: c
 function ElementSurfaceFixture() {
   const [attached, attach] = useState(params.get('attach') !== 'later')
   const [covered, cover] = useState(false)
+  const [inScene, setInScene] = useState(true)
   const [form, setForm] = useState<HTMLElement | null>(null)
   proof.attach = () => {
     if (attached) return
@@ -56,8 +74,30 @@ function ElementSurfaceFixture() {
     attach(true)
   }
   proof.detach = () => attach(false)
+  proof.land = () => setInScene(false)
   proof.cover = cover
-  useEffect(() => { setForm(document.getElementById('form')) }, [])
+  useEffect(() => {
+    const element = document.getElementById('form')
+    if (!element) throw new Error('The ElementSurface fixture renders no #form')
+    if (authorState) {
+      element.style.visibility = 'visible'
+      element.setAttribute('aria-hidden', 'false')
+    }
+    if (transitioned) element.style.transition = 'all 1s'
+    const onPointerDown = () => { proof.formPointerDowns += 1 }
+    element.addEventListener('pointerdown', onPointerDown)
+    const observer = new MutationObserver(() => {
+      const held = element.hasAttribute('data-munari-held')
+      if (held === (holdChanges.at(-1)?.held ?? false)) return
+      holdChanges.push({ held, at: performance.now(), presentation: presentations.at(-1), visibility: getComputedStyle(element).visibility, state: formState(element) })
+    })
+    observer.observe(element, { attributes: true, attributeFilter: ['data-munari-held'] })
+    setForm(element)
+    return () => {
+      observer.disconnect()
+      element.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [])
   const content = <FidelityForm />
   return (
     <div id="scroller" style={{ position: 'fixed', inset: 0, overflowY: 'auto' }}>
@@ -70,7 +110,7 @@ function ElementSurfaceFixture() {
         {covered && <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: '#fff' }} />}
       </SurfaceCanvas>
       {attached && (
-        <ElementSurface canvasId={id} element={form} inScene onFrame={shifted ? shiftRight : undefined}
+        <ElementSurface canvasId={id} element={form} inScene={inScene} onFrame={shifted ? shiftRight : undefined}
           onStatusChange={(status) => proof.statuses.push(status)}
           onPresentationChange={(presentation) => {
             proof.presentations.push(presentation)
