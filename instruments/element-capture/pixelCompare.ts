@@ -1,19 +1,15 @@
 // element-capture comparison — probe:capture-copy's method, on a capture
 // the page holds: the capture canvas against a page screenshot over the
-// target's box, under each page condition the screenshot was taken in.
-
-import { deviceGridOffset } from '@munari/core'
+// target's box.
 
 export interface HeldPixels {
-  /** For a copy laid out at the page's sub-pixel phase in a store one CSS px larger: device px from the store's box origin to where the page's box starts. */
-  readonly phase: readonly [number, number] | null
+  /** Where the store's top left stands on the page, in whole device px. */
+  readonly origin: readonly [number, number]
   readonly pixels: ImageData
   readonly store: readonly [number, number]
   readonly boxStore: readonly [number, number]
   readonly rasterScale: readonly [number, number]
 }
-
-export type PageCondition = 'plain' | 'layer' | 'grid'
 
 interface Truth {
   readonly screen: CanvasRenderingContext2D
@@ -21,7 +17,7 @@ interface Truth {
   readonly placements: ReadonlyMap<string, ReturnType<typeof placement>>
 }
 
-const truths = new Map<PageCondition, Truth>()
+let truth: Truth | null = null
 
 async function decode(shot: string): Promise<CanvasRenderingContext2D> {
   const image = new Image()
@@ -36,7 +32,6 @@ async function decode(shot: string): Promise<CanvasRenderingContext2D> {
   return context
 }
 
-/** Where a target lies on the page, in device px, and how far off the device grid. */
 /** The device pixels Chrome paints a box over: each edge snaps to its nearest device pixel. */
 function placement(element: HTMLElement, dpr: number) {
   const rect = element.getBoundingClientRect()
@@ -51,51 +46,14 @@ function placement(element: HTMLElement, dpr: number) {
   }
 }
 
-/**
- * The page conditions a truth screenshot is taken under. `layer` is the
- * will-change: transform /gpu puts on a page slot (decisions.md #89);
- * `grid` adds the translate #113 writes, which moves the summed
- * translation of the element's ancestors' transforms onto whole device
- * pixels. Both are writes to the developer's element, which the plan leaves
- * to the owner, so the probe measures whether a copy needs them. The
- * fixture's ancestors carry only `transform` translations; readDeviceGrid
- * in surfacePageSlotDeviceGrid.ts also reads `translate` and refuses turns.
- */
-export function setPageCondition(condition: PageCondition): void {
-  const targets = [...document.querySelectorAll<HTMLElement>('[data-ec-target]')]
-  for (const target of targets) {
-    target.style.removeProperty('will-change')
-    target.style.removeProperty('translate')
-  }
-  if (condition === 'plain') return
-  const offsets = targets.map((target) => {
-    let x = 0
-    let y = 0
-    for (let element: Element | null = target; element; element = element.parentElement) {
-      const { transform } = getComputedStyle(element)
-      if (transform === 'none') continue
-      const matrix = new DOMMatrix(transform)
-      x += matrix.e
-      y += matrix.f
-    }
-    return [deviceGridOffset(x, devicePixelRatio), deviceGridOffset(y, devicePixelRatio)] as const
-  })
-  // Every offset is read before any is written, as surfacePageSlotDeviceGrid.ts batches them.
-  targets.forEach((target, i) => {
-    target.style.willChange = 'transform'
-    const [dx, dy] = offsets[i] ?? [0, 0]
-    if (condition === 'grid' && (dx || dy)) target.style.translate = `${dx}px ${dy}px`
-  })
-}
-
-export async function storeTruth(condition: PageCondition, shot: string) {
+export async function storeTruth(shot: string) {
   const screen = await decode(shot)
   const dpr = screen.canvas.width / innerWidth
   const placements = new Map<string, ReturnType<typeof placement>>()
   for (const element of document.querySelectorAll<HTMLElement>('[data-ec-target]')) {
     placements.set(element.getAttribute('data-ec-target') ?? '', placement(element, dpr))
   }
-  truths.set(condition, { screen, dpr, placements })
+  truth = { screen, dpr, placements }
   return { dpr, offGrid: Object.fromEntries([...placements].map(([id, where]) => [id, where.offGrid])) }
 }
 
@@ -111,23 +69,50 @@ function storeWindow(held: HeldPixels, padX: number, padY: number, width: number
   return window
 }
 
-/** Per-pixel comparison: a capture pixel that is not opaque, or whose color differs in any channel, is a miss. */
-function differences(copy: Uint8ClampedArray, seen: Uint8ClampedArray, width: number, height: number) {
+/**
+ * Per-pixel comparison. A box edge between device pixels leaves its outer
+ * row or column partly covered: the page blends that pixel with what lies
+ * behind the box, the capture keeps it translucent. Those pixels count
+ * apart as `edge`, with the largest difference once the capture pixel is
+ * drawn over the page pixel just outside the box (12 levels at the rounded
+ * corners of ancestor-translate-0.25 at DPR 1, 2026-12-12, where the two
+ * rasterizers cover a curve differently). Every other capture pixel must be
+ * opaque and equal to the page's.
+ */
+function differences(copy: Uint8ClampedArray, seen: Uint8ClampedArray, behind: (x: number, y: number) => readonly number[] | null, width: number, height: number) {
   let pixels = 0
   let translucent = 0
+  let edge = 0
+  let edgeMaxDelta = 0
   let maxDelta = 0
   const mask = new ImageData(width, height)
   for (let i = 0; i < width * height; i++) {
     const o = i * 4
-    const opaque = copy[o + 3] === 255
+    const x = i % width
+    const y = Math.floor(i / width)
+    const alpha = (copy[o + 3] ?? 0) / 255
+    const onEdge = x === 0 || y === 0 || x === width - 1 || y === height - 1
+    const under = alpha < 1 && onEdge ? behind(x, y) : null
     let delta = 0
-    for (let channel = 0; channel < 3; channel++) delta = Math.max(delta, Math.abs((copy[o + channel] ?? 0) - (seen[o + channel] ?? 0)))
-    if (!opaque) translucent++
-    else if (delta) { pixels++; maxDelta = Math.max(maxDelta, delta) }
-    const bad = !opaque || delta > 0
+    for (let channel = 0; channel < 3; channel++) {
+      const drawn = under ? Math.round((copy[o + channel] ?? 0) * alpha + (under[channel] ?? 0) * (1 - alpha)) : copy[o + channel] ?? 0
+      delta = Math.max(delta, Math.abs(drawn - (seen[o + channel] ?? 0)))
+    }
+    let bad = false
+    if (alpha < 1 && onEdge) {
+      edge++
+      edgeMaxDelta = Math.max(edgeMaxDelta, delta)
+    } else if (alpha < 1) {
+      translucent++
+      bad = true
+    } else if (delta > 0) {
+      pixels++
+      maxDelta = Math.max(maxDelta, delta)
+      bad = true
+    }
     mask.data.set([255, bad ? 0 : 255, bad ? 0 : 255, 255], o)
   }
-  return { pixels, translucent, maxDelta, mask }
+  return { pixels, translucent, edge, edgeMaxDelta, maxDelta, mask }
 }
 
 /** The page, the capture and the mask of misses side by side, as base64 PNG. */
@@ -144,50 +129,56 @@ function evidenceSheet(screen: HTMLCanvasElement, where: { x: number; y: number 
 }
 
 /**
- * Compare the held capture with the page over the target's box, under one
- * page condition. Every fixture target paints an opaque background of its
- * own, so a capture pixel left translucent is counted as a defect rather
- * than skipped.
+ * Compare the held capture with the page over the target's box. Every
+ * fixture target paints an opaque background of its own, so a capture pixel
+ * left translucent is counted as a defect rather than skipped.
  */
-export function compare(held: HeldPixels | null, id: string, condition: PageCondition) {
+export function compare(held: HeldPixels | null, id: string) {
   if (!held) throw new Error('Nothing is held to compare')
-  const truth = truths.get(condition)
   const where = truth?.placements.get(id)
-  if (!truth || !where) throw new Error(`No ${condition} screenshot holds ${id}`)
+  if (!truth || !where) throw new Error(`No screenshot holds ${id}`)
   const { screen, dpr } = truth
   const [boxX, boxY] = held.boxStore
   const [storeX, storeY] = held.store
-  // A phased copy's store origin stands at the floor of the page's box, so the box starts phase px into it.
-  const [phaseX, phaseY] = held.phase ?? [0, 0]
-  const padX = Math.round((storeX - boxX) / 2) + phaseX
-  const padY = Math.round((storeY - boxY) / 2) + phaseY
+  // The page's box starts this many device px into the store.
+  const phase = [where.x - held.origin[0], where.y - held.origin[1]] as const
+  const padX = Math.round((storeX - boxX) / 2) + phase[0]
+  const padY = Math.round((storeY - boxY) / 2) + phase[1]
   const expected = [where.width, where.height] as const
   const row = {
-    box: where.rect, offGrid: where.offGrid, store: held.store, boxStore: held.boxStore,
+    box: where.rect, offGrid: where.offGrid, phase, store: held.store, boxStore: held.boxStore,
     rasterScale: held.rasterScale, expectedBox: expected,
   }
   if (held.rasterScale[0] !== dpr || held.rasterScale[1] !== dpr) return { ...row, otherDensity: true }
-  // The larger of the two boxes is compared, so a copy cut short shows as translucent pixels.
-  // A phased store is 2 CSS px larger by construction; only the page's box is compared.
-  const wanted = held.phase ? expected : [Math.max(boxX, expected[0]), Math.max(boxY, expected[1])] as const
-  const width = Math.min(wanted[0], screen.canvas.width - where.x)
-  const height = Math.min(wanted[1], screen.canvas.height - where.y)
+  const width = Math.min(expected[0], screen.canvas.width - where.x)
+  const height = Math.min(expected[1], screen.canvas.height - where.y)
   // A box the screenshot cuts off is reported, never judged on its visible part.
-  const clipped = width < wanted[0] || height < wanted[1]
+  const clipped = width < expected[0] || height < expected[1]
   const seen = screen.getImageData(where.x, where.y, width, height).data
   const copy = storeWindow(held, padX, padY, width, height)
-  const { pixels, translucent, maxDelta, mask } = differences(copy, seen, width, height)
-  const boxMismatch = held.phase ? boxX - phaseX < expected[0] || boxY - phaseY < expected[1] : boxX !== expected[0] || boxY !== expected[1]
-  const result = { ...row, compared: [width, height], clipped, pixels, translucent, maxDelta, boxMismatch, evidence: '' }
+  const page = screen.getImageData(0, 0, screen.canvas.width, screen.canvas.height).data
+  const behind = (x: number, y: number) => {
+    const outX = x === 0 ? -1 : x === width - 1 ? width : x
+    const outY = y === 0 ? -1 : y === height - 1 ? height : y
+    if (outX === x && outY === y) return null
+    const px = where.x + outX
+    const py = where.y + outY
+    if (px < 0 || py < 0 || px >= screen.canvas.width || py >= screen.canvas.height) return null
+    const o = (py * screen.canvas.width + px) * 4
+    return [page[o] ?? 0, page[o + 1] ?? 0, page[o + 2] ?? 0]
+  }
+  const { pixels, translucent, edge, edgeMaxDelta, maxDelta, mask } = differences(copy, seen, behind, width, height)
+  // A store that does not reach past the page's box, or starts after it, is cut short.
+  const boxMismatch = phase[0] < 0 || phase[1] < 0 || boxX - phase[0] < expected[0] || boxY - phase[1] < expected[1]
+  const result = { ...row, compared: [width, height], clipped, pixels, translucent, edge, edgeMaxDelta, maxDelta, boxMismatch, evidence: '' }
   if (pixels > 0 || translucent > 0 || boxMismatch) result.evidence = evidenceSheet(screen.canvas, where, copy, mask, width, height)
   return result
 }
 
 /** Pixels of the target's box that differ from the plain page while a copy is held: the copy disturbed the page. */
 export async function pageChanged(id: string, shot: string) {
-  const truth = truths.get('plain')
   const where = truth?.placements.get(id)
-  if (!truth || !where) throw new Error(`No plain screenshot holds ${id}`)
+  if (!truth || !where) throw new Error(`No screenshot holds ${id}`)
   const now = await decode(shot)
   const width = Math.min(where.width, now.canvas.width - where.x)
   const height = Math.min(where.height, now.canvas.height - where.y)

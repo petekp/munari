@@ -1,150 +1,70 @@
-// element-capture copy laws — the candidate ways to build a kept copy of a
-// page element, each returning the root a capture source adopts, its box,
-// and where its host docks. Holds are what /gpu's slot path writes on
-// content it draws elsewhere; a nested target's copy must not show them.
+// element-capture copy laws — the shipped kept copy of a page element
+// (elementCopy.ts buildElementCopy), and deliberate faults on it, each
+// returning the root a capture source adopts, the store's size, and where
+// the element's box lies in it.
 
-import { copyElementForCapture } from '../../packages/react/src/primitives/elementCapture'
-import { applyCopyScrolls, cloneVisualSnapshot } from '../../packages/react/src/primitives/domSnapshot'
-import { untransformedBox } from '../../packages/react/src/primitives/surface/untransformedBox'
-import { makeCaptureRoot } from '../../packages/react/src/gpu/surfaceDom'
+import { buildElementCopy, type ElementCopy } from '../../packages/react/src/primitives/elementCopy'
 
 /**
- * `copy` is the root binding's law with its box taken from untransformedBox.
- * `copy-integer` is that law as it ships, boxed by offsetWidth/offsetHeight.
- * `copy-phased` lays the copy out at the page box's sub-pixel offset from the
- * device pixel below it, in a store one CSS px larger, so a scene that draws
- * the store at that whole device pixel shows the page's own text phase
- * without writing to the page element.
- * `clone` is the /gpu structural clone, docked beside the element.
- * The `fault-*` laws are deliberate faults that must fail.
- * A `+strip` suffix lifts holds in the subtree while the copy is read.
+ * `shipped` is buildElementCopy as useElementCapture adopts it. Each fault
+ * breaks one property the law depends on and must differ from the page:
+ * `fault-drop-property` drops the inlined letter-spacing, `fault-shift-1px`
+ * moves the copy 1 CSS px right in its store, `fault-rounded-width` rounds
+ * the box's width to whole px, `fault-precision` inlines getComputedStyle's
+ * resolved values, whose lengths it rounds to 6 significant digits, and
+ * `fault-held-inner` shows a held inner element as hidden, as a copy that
+ * read it without lifting the hold would.
  */
-export type Law = 'copy' | 'copy-integer' | 'copy-phased' | 'clone' | 'fault-drop-letter-spacing' | 'fault-shift-1px'
+export type Law = 'shipped' | 'fault-drop-property' | 'fault-shift-1px' | 'fault-rounded-width' | 'fault-precision' | 'fault-held-inner'
 
-export interface Built {
-  readonly root: HTMLElement
-  readonly size: readonly [number, number]
-  readonly scrolls: Parameters<typeof applyCopyScrolls>[0]
-  readonly dockBeside: HTMLElement | null
-  readonly buildMs: number
-  /** The copy of the target itself, for comparing its layout with the page's. */
-  readonly copyRoot: Element
-  /** Device px from the store's box origin to the page box's rounded origin; null for a copy laid out at the store's origin. */
-  readonly phase: readonly [number, number] | null
+export interface Built extends ElementCopy {
+  /** The wrapper useElementCapture adopts: the store's size, the copy inside. */
+  readonly wrapper: HTMLElement
 }
 
-const HOLD = 'data-ec-hold'
+const copies = (root: HTMLElement) => [root, ...root.querySelectorAll<HTMLElement>('[data-api-snapshot]')]
 
-/** What /gpu's slot path writes on content it is drawing elsewhere (surfaceDom.ts updatePageVisibility). */
-export function applyHold(element: HTMLElement): void {
-  element.setAttribute(HOLD, '')
-  element.style.visibility = 'hidden'
-  element.inert = true
-  element.setAttribute('aria-hidden', 'true')
+/** The target's elements in the order buildElementCopy numbers its copies: breadth first. */
+function breadthFirst(target: Element): Element[] {
+  const order = [target]
+  for (let i = 0; i < order.length; i++) order.push(...(order[i]?.children ?? []))
+  return order
 }
 
-export function releaseHold(element: HTMLElement): void {
-  element.removeAttribute(HOLD)
-  element.style.removeProperty('visibility')
-  element.inert = false
-  element.removeAttribute('aria-hidden')
-}
-
-/** Reads the subtree as the page shows it without holds, inside one task, so no frame sees the holds lifted. */
-function withHoldsLifted<T>(root: HTMLElement, read: () => T): T {
-  const held = [...root.querySelectorAll<HTMLElement>(`[${HOLD}]`)]
-  for (const element of held) releaseHold(element)
-  try {
-    return read()
-  } finally {
-    for (const element of held) applyHold(element)
+/**
+ * Restyles each copied element below the root from its page element's
+ * getComputedStyle declarations, the law before Typed OM: resolved values,
+ * each length rounded to 6 significant digits.
+ */
+function restyleFromResolvedValues(target: Element, root: HTMLElement): void {
+  const sources = breadthFirst(target)
+  for (const element of copies(root).slice(1)) {
+    const index = Number(element.getAttribute('data-api-snapshot')?.split('-').at(-1))
+    const source = sources[index]
+    if (!source) throw new Error(`No page element for copy ${index}`)
+    const css = getComputedStyle(source)
+    element.setAttribute('style', `${Array.from(css, name => `${name}:${css.getPropertyValue(name)};`).join('')}animation:none!important;transition:none!important;`)
   }
 }
 
-function buildCopy(target: HTMLElement, law: Law): Built {
-  const t0 = performance.now()
-  const copied = copyElementForCapture(target)
-  const size: readonly [number, number] = law === 'copy-integer' ? copied.size : untransformedBox(target)
-  const root = copied.element
-  root.style.width = `${size[0]}px`
-  root.style.height = `${size[1]}px`
-  // copyElementForCapture resets transform but not the individual transform
-  // properties, so a translate the page writes (#113) would move the copy.
-  Object.assign(root.style, { translate: 'none', rotate: 'none', scale: 'none' })
-  if (law === 'fault-shift-1px') root.style.left = '1px'
-  let phase: readonly [number, number] | null = null
-  let box = size
-  if (law === 'copy-phased') {
-    // The page paints the box at its layout offset, then moves it by its
-    // ancestors' transforms; Chrome snaps the two differently, so the copy
-    // takes each fraction the way the page does.
-    const dpr = devicePixelRatio
-    const rect = target.getBoundingClientRect()
-    let transformX = 0
-    let transformY = 0
-    for (let element = target.parentElement; element; element = element.parentElement) {
-      const { transform } = getComputedStyle(element)
-      if (transform === 'none') continue
-      const matrix = new DOMMatrix(transform)
-      transformX += matrix.e
-      transformY += matrix.f
-    }
-    const fraction = (device: number) => device - Math.floor(device)
-    const split = (edge: number, moved: number) => {
-      const total = fraction(edge * dpr)
-      const byTransform = fraction(moved * dpr)
-      const byLayout = fraction(total - byTransform)
-      // Both fractions together may pass one device pixel; the store's origin then sits one further left.
-      return { byLayout, byTransform, carry: byLayout + byTransform >= 1 ? 1 : 0, origin: Math.floor(edge * dpr) }
-    }
-    const x = split(rect.left, transformX)
-    const y = split(rect.top, transformY)
-    root.style.left = `${x.byLayout / dpr}px`
-    root.style.top = `${y.byLayout / dpr}px`
-    root.style.translate = `${x.byTransform / dpr}px ${y.byTransform / dpr}px`
-    phase = [Math.round(rect.left * dpr) - x.origin + x.carry, Math.round(rect.top * dpr) - y.origin + y.carry]
-    box = [size[0] + 2, size[1] + 2]
+export async function build(target: HTMLElement, law: Law): Promise<Built> {
+  const copied = await buildElementCopy(target)
+  let { size, box } = copied
+  const { root } = copied
+  if (law === 'fault-drop-property') for (const element of copies(root)) element.style.removeProperty('letter-spacing')
+  if (law === 'fault-shift-1px') root.style.left = `${Number.parseFloat(root.style.left) + 1}px`
+  if (law === 'fault-rounded-width') {
+    const width = Math.round(box.width)
+    root.style.width = `${width}px`
+    box = { ...box, width }
+    size = [width + (size[0] - copied.box.width), size[1]]
   }
-  if (law === 'fault-drop-letter-spacing') {
-    for (const element of [root, ...root.querySelectorAll<HTMLElement>('[data-api-snapshot]')]) element.style.removeProperty('letter-spacing')
-  }
-  // useElementCapture's wrapper, as it builds it.
+  if (law === 'fault-precision') restyleFromResolvedValues(target, root)
+  if (law === 'fault-held-inner') root.querySelector<HTMLElement>('.inner')?.style.setProperty('visibility', 'hidden')
   const wrapper = document.createElement('div')
   wrapper.style.cssText = 'display:block;position:relative;margin:0;padding:0;border:0;overflow:hidden;'
-  wrapper.style.width = `${box[0]}px`
-  wrapper.style.height = `${box[1]}px`
+  wrapper.style.width = `${size[0]}px`
+  wrapper.style.height = `${size[1]}px`
   wrapper.append(root)
-  return { root: wrapper, size: box, scrolls: copied.scrolls, dockBeside: null, buildMs: performance.now() - t0, phase, copyRoot: root }
+  return { ...copied, root, size, box, wrapper }
 }
-
-function buildClone(target: HTMLElement): Built {
-  const t0 = performance.now()
-  const size = untransformedBox(target)
-  const snap = cloneVisualSnapshot(target)
-  if (!snap) throw new Error('cloneVisualSnapshot returned nothing')
-  const captureRoot = makeCaptureRoot()
-  captureRoot.style.width = `${size[0]}px`
-  captureRoot.style.height = `${size[1]}px`
-  // The resets copyElementForCapture puts on its root: author placement
-  // would otherwise move the clone inside the capture root.
-  if (snap.node instanceof HTMLElement) {
-    Object.assign(snap.node.style, { position: 'relative', inset: 'auto', margin: '0', transform: 'none', translate: 'none', rotate: 'none', scale: 'none', boxSizing: 'border-box', width: `${size[0]}px`, height: `${size[1]}px` })
-  }
-  captureRoot.replaceChildren(snap.node)
-  return { root: captureRoot, size, scrolls: snap.scrolls, dockBeside: target, buildMs: performance.now() - t0, phase: null, copyRoot: snap.node }
-}
-
-export function build(target: HTMLElement, law: Law, strip: boolean): Built {
-  const make = () => law === 'clone' ? buildClone(target) : buildCopy(target, law)
-  const built = strip ? withHoldsLifted(target, make) : make()
-  if (strip && law === 'clone') {
-    // A structural clone carries the hold as markup; take it off the copy.
-    for (const element of [built.root, ...built.root.querySelectorAll<HTMLElement>(`[${HOLD}]`)]) {
-      if (!element.hasAttribute(HOLD)) continue
-      element.removeAttribute(HOLD)
-      element.style.removeProperty('visibility')
-    }
-  }
-  return built
-}
-

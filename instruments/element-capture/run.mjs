@@ -1,17 +1,22 @@
-// probe:element-capture — can a kept copy of a page element match the page?
+// probe:element-capture — does the shipped kept copy of a page element
+// match the page, and does it refuse what it cannot match?
 //
 // Drives main.ts once per engine and device scale: takes the page's own
-// pixels under each page condition, then, with the page in each condition,
-// builds and captures every hostile target's copy by every copy law and
-// compares the capture canvas with the page. On the plain page it also checks
-// that the page did not change while the copy was held. Deliberate faults run beside the laws and
-// must fail, or the run fails. Copy build time is measured once per scale.
+// pixels, then builds and captures every hostile target's copy with the
+// shipped law (elementCopy.ts buildElementCopy) and compares the capture
+// canvas with the page. It also checks that the page did not change while
+// the copy was held. Deliberate faults run beside the law and must fail.
+// The targets the law cannot match must be refused with their status codes.
+// Copy build time, and the longest frame while a build runs, are measured
+// once per scale. ENGINE_LIMITS lists the targets an engine itself draws
+// differently from the page, whatever copy it is given.
 //
-// A probe, not a gate: which targets a law matches is the measurement, so a
-// target that differs is reported, not failed. The run fails when a fault
-// goes undetected, when the screenshot cuts off a target, when the native
-// engine is missing under STRICT_CAPABILITY=1, or when the fixture's faces
-// or image did not load.
+// The run fails when a target the law builds differs from the page outside
+// ENGINE_LIMITS, or matches inside it, when a refusal target builds or is
+// refused with another code, when a fault goes undetected, when a build
+// holds a frame past LONGEST_FRAME_MS, when the screenshot cuts off a target, when the native engine
+// is missing under STRICT_CAPABILITY=1, or when the fixture's faces or image
+// did not load.
 //
 // ELEMENT_CAPTURE_SCALES=1,2  ELEMENT_CAPTURE_ENGINES=html-in-canvas,snapdom
 // ELEMENT_CAPTURE_NO_FLAG=1 launches Chrome without CanvasDrawElement, to see
@@ -36,47 +41,60 @@ const only = process.env.ELEMENT_CAPTURE_ONLY ? new RegExp(process.env.ELEMENT_C
 const outDir = process.env.ELEMENT_CAPTURE_OUT || path.join(os.tmpdir(), `element-capture-${Date.now()}`)
 mkdirSync(outDir, { recursive: true })
 
-const CONDITIONS = ['plain', 'layer', 'grid']
-const LAWS = ['copy', 'copy-integer', 'copy-phased', 'clone']
-// A nested target's inner element is held, as /gpu's slot path holds content
-// it draws elsewhere; the outer copy must still show it.
-const NESTED = [
-  { law: 'copy', heldInner: true, strip: false },
-  { law: 'copy', heldInner: true, strip: true },
-  { law: 'clone', heldInner: true, strip: false },
-  { law: 'clone', heldInner: true, strip: true },
+// Targets no kept copy can match, and the code each is refused with.
+const REFUSALS = [
+  { target: 'zebra-row', code: 'table-part' },
+  { target: 'list-item', code: 'counter-outside' },
+  { target: 'cms-512', code: 'content-too-large' },
 ]
-// Each must differ from the page wherever its unfaulted law matched it.
+// Each must differ from the page wherever the shipped law matched it.
 const FAULTS = [
-  { target: 'webfonts', law: 'fault-drop-letter-spacing', base: 'copy' },
-  { target: 'candidate-code', law: 'fault-shift-1px', base: 'copy' },
-  { target: 'width-213.5', law: 'copy-integer', base: 'copy' },
+  { target: 'webfonts', law: 'fault-drop-property', heldInner: false },
+  { target: 'candidate-code', law: 'fault-shift-1px', heldInner: false },
+  { target: 'width-213.5', law: 'fault-rounded-width', heldInner: false },
+  { target: 'cms-visible', law: 'fault-precision', heldInner: false },
+  { target: 'nested-outer', law: 'fault-held-inner', heldInner: true },
 ]
 
-/** Builds one copy with the page in one condition, captures it, and compares it with that condition's screenshot. */
-async function measure(page, name, engine, scale, condition, run) {
-  const label = `${run.target} ${run.law}${run.heldInner ? ' inner-held' : ''}${run.strip ? '+strip' : ''}`
+// snapDOM clones and restyles the copy it is given, so these differ under
+// snapDOM with every copy law (2026-12-12, snapDOM 3.8.2).
+const ENGINE_LIMITS = {
+  snapdom: {
+    'first-line-letter': 'snapDOM applies ::first-line to the ::first-letter and drops its color',
+    'list-ordinal': 'snapDOM draws the list marker without its ::marker color',
+    'counter-own': 'snapDOM numbers a counter its own items start from 4 where the page shows 1',
+    'cms-visible': 'snapDOM inlines getComputedStyle values rounded to 6 significant digits; it differs on the same pixels as fault-precision',
+  },
+}
+// Headless Chrome draws at 60 Hz, and a slice adds at most SLICE_MS (4 ms)
+// to a frame, so a sliced build holds no frame past two intervals. Measured
+// 16.8 ms at most on cms-128; slices yielded through scheduler.yield() held
+// frames 83–117 ms, which this catches (2026-12-12).
+const LONGEST_FRAME_MS = 33.4
+
+/** Builds one copy/ with the page in one condition, captures it, and compares it with that condition's screenshot. */
+async function measure(page, name, engine, scale, run) {
+  const label = `${run.target} ${run.law}${run.heldInner ? ' inner-held' : ''}`
   if (only && !only.test(`${name} ${label}`)) return
   try {
-    const meta = await page.evaluate((r) => globalThis.__elementCapture.capture(r.target, r.law, r.strip, r.heldInner), run)
-    if (condition === 'plain') {
-      await settleFrames(page, 4)
-      const shot = await page.screenshot({ encoding: 'base64' })
-      const changed = await page.evaluate((id, s) => globalThis.__elementCapture.pageChanged(id, s), run.target, shot)
-      report.pageChanges.push({ name, label, docked: meta.docked, changed })
-      if (changed > 0) console.log(`  ${label}: holding the copy changed ${changed} page px in the target's box`)
-    }
-    const row = await page.evaluate((id, c) => globalThis.__elementCapture.compare(id, c), run.target, condition)
+    const meta = await page.evaluate((r) => globalThis.__elementCapture.capture(r.target, r.law, r.heldInner), run)
+    await settleFrames(page, 4)
+    const shot = await page.screenshot({ encoding: 'base64' })
+    const changed = await page.evaluate((id, s) => globalThis.__elementCapture.pageChanged(id, s), run.target, shot)
+    report.pageChanges.push({ name, label, changed })
+    if (changed > 0) failures.push(`${name} ${label}: holding the copy changed ${changed} page px in the target's box`)
+    const row = await page.evaluate((id) => globalThis.__elementCapture.compare(id), run.target)
     const { evidence, ...rest } = row
-    const entry = { name, engine, scale, ...run, condition, buildMs: meta.buildMs, paints: meta.paints, drift: meta.drift, driftAt: meta.worst, ...rest, verdict: verdict(row) }
+    const entry = { name, engine, scale, ...run, buildMs: meta.buildMs, paints: meta.paints, copyBox: meta.box, ...rest, verdict: verdict(row) }
     if (evidence) {
-      entry.evidence = `${name}-${label}-${condition}`.replaceAll(/[^a-z0-9.]+/gi, '-') + '.png'
+      entry.evidence = `${name}-${label}`.replaceAll(/[^a-z0-9.]+/gi, '-') + '.png'
       writeFileSync(path.join(outDir, entry.evidence), Buffer.from(evidence, 'base64'))
     }
     report.rows.push(entry)
-    console.log(`  ${label} [${condition}]: ${entry.verdict}${entry.verdict === 'differs' ? ` (${row.pixels} px, max Δ${row.maxDelta}, ${row.translucent} translucent${row.boxMismatch ? `, box ${row.boxStore} vs ${row.expectedBox}` : ''})` : ''}; layout drift ${Number(meta.drift).toFixed(3)} px at ${meta.worst}`)
+    console.log(`  ${label}: ${entry.verdict}${entry.verdict === 'differs' ? ` (${row.pixels} px, max Δ${row.maxDelta}, ${row.translucent} translucent, ${row.edge} edge max Δ${row.edgeMaxDelta}${row.boxMismatch ? `, store ${row.boxStore} from ${row.phase} vs box ${row.expectedBox}` : ''})` : ''}; built in ${meta.buildMs.toFixed(1)} ms`)
   } catch (error) {
     report.rows.push({ name, engine, scale, ...run, error: String(error.message ?? error) })
+    failures.push(`${name} ${label}: ${error.message ?? error}`)
     console.log(`  ${label}: ${error.message ?? error}`)
   } finally {
     await page.evaluate(() => globalThis.__elementCapture.release())
@@ -84,7 +102,7 @@ async function measure(page, name, engine, scale, condition, run) {
 }
 
 const failures = []
-const report = { host: os.hostname(), chrome: '', scales: SCALES, engines: ENGINES, noFlag, rows: [], pageChanges: [], timing: {}, faults: [], capability: [] }
+const report = { host: os.hostname(), chrome: '', scales: SCALES, engines: ENGINES, noFlag, rows: [], pageChanges: [], refusals: [], timing: {}, faults: [], capability: [] }
 
 const server = await createServer({
   configFile: false,
@@ -109,7 +127,7 @@ try {
       protocolTimeout: 600_000,
       args: [
         ...(noFlag ? [] : ['--enable-features=CanvasDrawElement']),
-        `--force-device-scale-factor=${scale}`, '--window-size=1200,2000', '--hide-scrollbars',
+        `--force-device-scale-factor=${scale}`, '--window-size=1200,2400', '--hide-scrollbars',
         '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
         ...(process.env.CI ? ['--no-sandbox'] : []),
       ],
@@ -137,37 +155,32 @@ try {
           }
           if (!state.facesLoaded || !state.imageDecoded) failures.push(`${name}: the fixture's faces or image did not load, so those targets prove nothing`)
 
-          for (const condition of CONDITIONS) {
-            await page.evaluate((c) => globalThis.__elementCapture.setPageCondition(c), condition)
-            await settleFrames(page, 4)
-            const shot = await page.screenshot({ encoding: 'base64' })
-            const truth = await page.evaluate((c, s) => globalThis.__elementCapture.storeTruth(c, s), condition, shot)
-            if (condition === 'plain') report.offGrid = { ...report.offGrid, [scale]: truth.offGrid }
+          await settleFrames(page, 4)
+          const truth = await page.evaluate((s) => globalThis.__elementCapture.storeTruth(s), await page.screenshot({ encoding: 'base64' }))
+          report.offGrid = { ...report.offGrid, [scale]: truth.offGrid }
+
+          for (const { target, code } of REFUSALS) {
+            const refused = await page.evaluate((id) => globalThis.__elementCapture.refusal(id), target)
+            report.refusals.push({ name, target, expected: code, ...refused })
+            console.log(`  ${target}: refused ${refused.code ?? 'nothing'}`)
+            if (refused.code !== code) failures.push(`${name} ${target}: expected the refusal ${code}, got ${refused.code ?? 'a copy'}`)
           }
 
-          const targets = await page.evaluate(() => globalThis.__elementCapture.targets())
-          const runs = []
-          for (const target of targets) {
-            for (const law of LAWS) runs.push({ target, law, heldInner: false, strip: false })
-            if (target === 'nested-outer') for (const variant of NESTED) runs.push({ target, ...variant })
-          }
-          for (const fault of FAULTS) if (!fault.law.startsWith('copy')) runs.push({ target: fault.target, law: fault.law, heldInner: false, strip: false })
-
-          // Each copy is built with the page in the condition it is compared under,
-          // since the copy inlines what the page computes at that moment.
-          for (const condition of CONDITIONS) {
-            await page.evaluate((c) => globalThis.__elementCapture.setPageCondition(c), condition)
-            await settleFrames(page, 4)
-            for (const run of runs) await measure(page, name, engine, scale, condition, run)
-          }
-          await page.evaluate(() => globalThis.__elementCapture.setPageCondition('plain'))
+          const refused = new Set(REFUSALS.map((r) => r.target))
+          const targets = (await page.evaluate(() => globalThis.__elementCapture.targets())).filter((t) => !refused.has(t))
+          const runs = targets.map((target) => ({ target, law: 'shipped', heldInner: false }))
+          runs.push({ target: 'nested-outer', law: 'shipped', heldInner: true }, ...FAULTS)
+          for (const run of runs) await measure(page, name, engine, scale, run)
 
 
           if (!timed) {
             timed = true
             report.timing[scale] = await page.evaluate(() => globalThis.__elementCapture.timing())
             for (const t of report.timing[scale]) {
-              console.log(`  build ${t.id} (${t.elements} el): copy p50 ${t.copy.p50.toFixed(2)} p95 ${t.copy.p95.toFixed(2)} max ${t.copy.max.toFixed(2)} ms; computed reads p50 ${t.read.p50.toFixed(2)} ms; clone p50 ${t.clone.p50.toFixed(2)} p95 ${t.clone.p95.toFixed(2)} max ${t.clone.max.toFixed(2)} ms`)
+              const reads = t.reads ? `reads p50: getComputedStyle ${t.reads.resolved.p50.toFixed(2)} ms, Typed OM ${t.reads.typed.p50.toFixed(2)} ms` : ''
+              if (!t.build) { console.log(`  ${t.id} (${t.elements} el): ${t.refused ?? 'over the limit'}; ${reads}`); continue }
+              if (t.longestFrame.max > LONGEST_FRAME_MS) failures.push(`${name} build ${t.id}: held a frame for ${t.longestFrame.max.toFixed(1)} ms`)
+              console.log(`  build ${t.id} (${t.elements} el): p50 ${t.build.p50.toFixed(2)} p95 ${t.build.p95.toFixed(2)} max ${t.build.max.toFixed(2)} ms; longest frame p50 ${t.longestFrame.p50.toFixed(1)} max ${t.longestFrame.max.toFixed(1)} ms; ${reads}`)
             }
           }
           if (problems.length) console.log(`  page errors: ${problems.join(' | ')}`)
@@ -183,15 +196,24 @@ try {
   await server.close()
 }
 
-// A fault is detected when it differs under every condition where its base law matched.
+// A fault is detected when it differs wherever the shipped law matched.
 for (const fault of FAULTS) {
-  for (const row of report.rows.filter((r) => r.target === fault.target && r.law === fault.law && !r.heldInner && !r.error)) {
-    const baseRow = report.rows.find((r) => r.name === row.name && r.target === fault.target && r.law === fault.base && !r.heldInner && r.condition === row.condition)
+  for (const row of report.rows.filter((r) => r.target === fault.target && r.law === fault.law && !r.error)) {
+    const baseRow = report.rows.find((r) => r.name === row.name && r.target === fault.target && r.law === 'shipped' && r.heldInner === fault.heldInner)
     if (baseRow?.verdict !== 'match') continue
     const detected = row.verdict === 'differs'
-    report.faults.push({ name: row.name, condition: row.condition, ...fault, detected })
-    if (!detected) failures.push(`${row.name} [${row.condition}]: the deliberate fault ${fault.law} on ${fault.target} matched the page`)
+    report.faults.push({ name: row.name, ...fault, detected })
+    if (!detected) failures.push(`${row.name}: the deliberate fault ${fault.law} on ${fault.target} matched the page`)
   }
+}
+for (const row of report.rows.filter((r) => r.law === 'shipped' && !r.error)) {
+  const limit = ENGINE_LIMITS[row.engine]?.[row.target]
+  const where = `${row.name} ${row.target}${row.heldInner ? ' inner-held' : ''}`
+  if (limit && !row.heldInner) {
+    report.engineLimits = [...(report.engineLimits ?? []), { name: row.name, target: row.target, pixels: row.pixels, limit }]
+    if (row.verdict === 'match') failures.push(`${where}: matches now; remove it from ENGINE_LIMITS`)
+    else console.log(`  engine limit ${where}: ${row.pixels} px; ${limit}`)
+  } else if (row.verdict === 'differs') failures.push(`${where}: the shipped copy differs from the page on ${row.pixels} px`)
 }
 const clipped = report.rows.filter((r) => r.verdict === 'clipped')
 if (clipped.length) failures.push(`${clipped.length} rows cut off by the screenshot, starting with ${clipped[0].name} ${clipped[0].target}`)
