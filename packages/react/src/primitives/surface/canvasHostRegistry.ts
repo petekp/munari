@@ -93,8 +93,9 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
   const mounts = new Map<H, number>()
   // Reported once per id while the duplicate stands, not once per canvas.
   const faulted = new Set<string>()
-  // Reported once per id until a canvas mounts under it.
-  const unmatched = new Set<string>()
+  // Reported once per id until a canvas mounts under it. Absent in production,
+  // where the report is compiled out.
+  const unmatched = process.env.NODE_ENV === 'production' ? undefined : new Set<string>()
   const retiring = new Set<H>()
 
   const mountedFor = (key: string) => Array.from(mounts.keys()).filter((host) => keyOf(host.id) === key)
@@ -102,7 +103,7 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
   // Deferred a microtask, like the duplicate report, so canvases and
   // Surfaces committed together are all counted.
   const reportUnmatched = () => {
-    if (process.env.NODE_ENV === 'production') return
+    if (process.env.NODE_ENV === 'production' || !unmatched) return
     queueMicrotask(() => {
       const live = registry.mounted()
       if (live.length === 0) return
@@ -130,9 +131,11 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
       const host = mountedFor(key).length === 0 && pending && !mounts.has(candidate) ? pending : candidate
       if (!hosts.has(key)) hosts.set(key, host)
       mounts.set(host, (mounts.get(host) ?? 0) + 1)
-      unmatched.delete(key)
       options.mountChanged?.(host, true)
-      reportUnmatched()
+      if (process.env.NODE_ENV !== 'production') {
+        unmatched?.delete(key)
+        reportUnmatched()
+      }
       if (mountedFor(key).length > 1 && !faulted.has(key)) {
         queueMicrotask(() => {
           if (mountedFor(key).length < 2 || faulted.has(key)) return
@@ -179,7 +182,7 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
     retain(host) {
       const key = keyOf(host.id)
       if (key !== '' && !hosts.has(key)) hosts.set(key, host)
-      if (process.env.NODE_ENV !== 'production' && mounts.size > 0 && !mounts.has(host) && !unmatched.has(key)) reportUnmatched()
+      if (process.env.NODE_ENV !== 'production' && mounts.size > 0 && !mounts.has(host) && !unmatched?.has(key)) reportUnmatched()
     },
     retireWhenIdle(host) {
       if (keyOf(host.id) === '' || retiring.has(host)) return
@@ -195,7 +198,7 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
       hosts.clear()
       mounts.clear()
       faulted.clear()
-      unmatched.clear()
+      unmatched?.clear()
       retiring.clear()
     },
   }
