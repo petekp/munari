@@ -4,6 +4,12 @@
 // The scene's canvas wraps the centred prose, so it starts well inside the
 // viewport. A pose that forgot the canvas's own offset drew the bead that far
 // from its words (70.8, 35.5 px at offset 73, 41; m2, 2026-12-11).
+//
+// The bead's centre is the centroid of the pixels it changes, each counted
+// once. Weighting each pixel by how much its colour changed let the text the
+// bead refracts decide the centre: a layer on the prose changed glyph
+// rasterisation and moved that centre 23 px while the bead's own pixels moved
+// under 0.3 px (m2 and CI, 2026-12-12).
 
 import assert from 'node:assert/strict'
 import { DPR, assertZeroIdle, waitForGpuCanvas } from './helpers.mjs'
@@ -11,7 +17,7 @@ import { DPR, assertZeroIdle, waitForGpuCanvas } from './helpers.mjs'
 // The canvas must start at least this far from the viewport origin on each
 // axis, so a pose that forgot its offset would miss the words by more than
 // MAX_BEAD_DRIFT_PX. The bead's shadow and caustic move the drawn centre by
-// under 10 px.
+// about 1 px (m2 and CI, 2026-12-12).
 const MIN_CANVAS_OFFSET_PX = 40
 const MAX_BEAD_DRIFT_PX = 16
 
@@ -91,22 +97,21 @@ export async function checkSelectionOnOffsetCanvas(page) {
       return ctx.getImageData(0, 0, c.width, c.height)
     }
     const [before, after] = await Promise.all([decode(a), decode(b)])
-    let weight = 0
+    let changed = 0
     let sx = 0
     let sy = 0
     for (let i = 0; i < before.data.length; i += 4) {
       const d = Math.abs(after.data[i] - before.data[i]) + Math.abs(after.data[i + 1] - before.data[i + 1]) + Math.abs(after.data[i + 2] - before.data[i + 2])
       if (d < 24) continue
       const p = i / 4
-      weight += d
-      sx += (p % before.width) * d
-      sy += Math.floor(p / before.width) * d
+      changed += 1
+      sx += p % before.width
+      sy += Math.floor(p / before.width)
     }
-    return weight === 0 ? null : { cx: sx / weight / dpr, cy: sy / weight / dpr, weight }
+    return changed === 0 ? null : { cx: sx / changed / dpr, cy: sy / changed / dpr, changed }
   }, { a: unselected, b: selected, dpr: DPR })
   assert.ok(drawn, 'The bead changed no pixels on the offset canvas')
   const drift = { x: clip.x + drawn.cx - words.cx, y: clip.y + drawn.cy - words.cy }
-  if (process.env.CI && Math.abs(drift.x) > MAX_BEAD_DRIFT_PX) console.log(`SELECTION_PNG ${JSON.stringify({ clip, words })} ${unselected} ${selected}`)
   assert.ok(
     Math.abs(drift.x) <= MAX_BEAD_DRIFT_PX && Math.abs(drift.y) <= MAX_BEAD_DRIFT_PX,
     `Selection bead must sit on the selected words when the canvas is offset by ${JSON.stringify(canvasOffset)}; it is off by ${JSON.stringify(drift)} px`,
