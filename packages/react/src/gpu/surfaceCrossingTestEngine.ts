@@ -24,6 +24,7 @@ export function makeCrossingTestEngine(
     isReady: () => true,
     isPending: () => false,
     usesDynamicFrameOffset: true,
+    readsKeyLightPosition: false,
     ensureBindGroup: () => null,
     pipelineFor: () => null,
     writeCustomUniforms() {},

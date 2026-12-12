@@ -81,16 +81,30 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
   `kind: 'video-copy'` instead: the slot copies each new video frame once into
   an `rgba8unorm` texture and binds it as `texture_2d<f32>`, read with
   `textureSampleLevel()`, with the same colors, orientation and fallbacks.
+  A `kind: 'surface-texture'` slot binds a Surface's lent capture (below) and,
+  with `boxUniform`, writes the capture's `boxRect()` into that 4-float custom
+  uniform each time it builds the bindings. The driver's values then leave that
+  field out, so `onFrame` needs no box bookkeeping.
 - `<Surface textureRef={ref} drawInScene={false}>` shows one Surface's capture
   inside another material's draw. `ref.current.getView(renderer)` returns the
-  capture's texture view, or `null` before its first upload, so it can fill a
-  `createDynamicManifestDriver` slot's `getView`. `ref.current.boxRect()`
-  says where the box lies in that texture, since a pad or an earlier paint can
-  make the texture larger than the box. With `drawInScene={false}`
+  capture's texture view, or `null` before its first upload.
+  `ref.current.boxRect()` says where the box lies in that texture, since a pad
+  or an earlier paint can make the texture larger than the box. A
+  `createDynamicManifestDriver` slot of `kind: 'surface-texture'` takes the
+  ref and binds both. With `drawInScene={false}`
   the Surface draws nothing itself: the draws that sample its texture present
   it. The sampling material must keep drawing the texture until the Surface
   lands, and must not write color while it lifts
   ([decision #95](decisions/sampled-surfaces.md#95)).
+- A scroll moves a `/gpu` canvas without a draw. A Surface redraws on scroll
+  only when its draw reads the canvas's position. The only frame uniform that
+  changes then is `keyPos`, the key light's position relative to the canvas.
+  `munari compile` records whether a shader reads it as
+  `readsKeyLightPosition`, and a manifest or material without the flag counts
+  as reading it. An `onFrame` reads the position through `ctx.viewport.left`
+  or `top`, `ctx.pageRect` or `ctx.snapPose`. `ctx.basePose` and `ctx.pose`
+  are measured from the canvas, so a scroll leaves them unchanged.
+  `gate:gpu-scroll-sync` counts the frames each kind draws.
 - `npx munari init`, `munari list`, `munari add <name>`, `munari compile`, and
   `munari check --deep` vendor any of the 14 starter shaders (`foil`,
   `flight-card`, `fisheye-lens`, `glass-refract`, `lacquer-ltc`, `veil-band`,

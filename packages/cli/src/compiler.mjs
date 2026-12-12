@@ -355,6 +355,13 @@ function verifyStaticTextureBindings(def, wgsl) {
   }
 }
 
+// The frame's `keyPos` moves with the canvas on screen, so a shader that reads
+// it redraws on scroll (MaterialManifest.readsKeyLightPosition). The frame
+// struct declares the field without a `.`, so only a member access counts.
+function readsKeyLightPosition(wgsl) {
+  return /\.\s*keyPos\b/.test(wgsl.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''))
+}
+
 function verifyColorSpaceContract(def, wgsl) {
   if (def.sampleViewFormat === 'rgba8unorm-srgb' && /\bsampleSurfaceLinear\s*\(/.test(wgsl)) {
     throw new Error(
@@ -415,7 +422,8 @@ export const ${camelName(def.name)}Manifest: MaterialManifest<${valuesTypeRef}> 
   depthWrite: ${Boolean(def.depthWrite)},
   depthTest: ${def.depthTest ?? true},
   needsBackdrop: ${Boolean(def.needsBackdrop)},
-  animated: ${Boolean(def.animated)},${def.deformsVertices ? `\n  deformsVertices: true,` : ''}
+  animated: ${Boolean(def.animated)},
+  readsKeyLightPosition: ${readsKeyLightPosition(wgsl)},${def.deformsVertices ? `\n  deformsVertices: true,` : ''}
 }
 `
   const code = formatManifestFile(path.basename(absPath), bodyCode)

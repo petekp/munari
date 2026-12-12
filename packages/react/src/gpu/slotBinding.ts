@@ -15,11 +15,11 @@
 
 import type {
   DynamicExternalTextureSlot,
-  DynamicTextureSlot,
+  DynamicBoundSlot,
   ExternalVideoSource,
 } from './externalTexture'
 
-export function isExternalTextureSlot(slot: DynamicTextureSlot): slot is DynamicExternalTextureSlot {
+export function isExternalTextureSlot(slot: DynamicBoundSlot): slot is DynamicExternalTextureSlot {
   return slot.kind === 'external-texture'
 }
 
@@ -76,7 +76,7 @@ export function importExternalVideoTexture(
 }
 
 export function buildGroup1Entries(
-  slots: readonly DynamicTextureSlot[],
+  slots: readonly DynamicBoundSlot[],
   samplers: readonly (GPUSampler | null)[],
   resources: readonly (GPUTextureView | GPUExternalTexture)[],
   customBuffer: GPUBuffer | null,

@@ -8,6 +8,7 @@ import { setCaptureEngine } from '@munari/core'
 import { getOrCreateGpuHost, hostInternals, type SurfaceFrame } from './host'
 import { asGpu } from './gpuTestDoubles'
 import { Surface } from './Surface'
+import type { SurfaceFrameContext } from './surfaceDom'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 import { orderDraws } from './webgpuDraws'
 import { drawSurfaceFrame, tickSurfaces } from './gpuEngine'
@@ -93,6 +94,38 @@ it('draws the later Surfaces when an earlier onFrame throws, and reports the err
     host.renderer = null
     internal.setEngine(null)
     vi.unstubAllGlobals()
+  }
+})
+
+it('marks the frame as reading the canvas position only when an onFrame reads it', () => {
+  const canvasId = 'frame-viewport-read-test'
+  const host = getOrCreateGpuHost(canvasId)
+  const internal = hostInternals.get(host)
+  if (!internal) throw new Error('The host has no internals')
+  host.renderer = asGpu<NonNullable<typeof host.renderer>>({})
+  internal.setEngine(makeCrossingTestEngine())
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  roots.push(root)
+  const usesViewportWith = (onFrame: (ctx: SurfaceFrameContext) => void) => {
+    flushSync(() => {
+      root.render(createElement(Surface, { canvasId, size: [200, 120], onFrame }, createElement('div', null, 'Reads')))
+    })
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+    tickSurfaces(frame, [...internal.surfaces.values()])
+    return frame.usesViewport
+  }
+
+  try {
+    expect(usesViewportWith((ctx) => { void ctx.viewport.width; void ctx.basePose; void ctx.pose })).toBe(false)
+    expect(usesViewportWith((ctx) => { void ctx.viewport.left })).toBe(true)
+    expect(usesViewportWith((ctx) => { void ctx.viewport.top })).toBe(true)
+    expect(usesViewportWith((ctx) => { void ctx.pageRect })).toBe(true)
+    expect(usesViewportWith((ctx) => { ctx.snapPose(0, 0) })).toBe(true)
+  } finally {
+    host.renderer = null
+    internal.setEngine(null)
   }
 })
 

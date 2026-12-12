@@ -20,7 +20,7 @@
 // dynamic `import()` only for a material with a video slot, so a page without one never
 // fetches it or `videoCopy.ts`; `decisions.md #85`).
 
-import type { DynamicTextureSlot } from './externalTexture'
+import type { DynamicBoundSlot } from './externalTexture'
 import { buildGroup1Entries, importExternalVideoTexture, isExternalTextureSlot } from './slotBinding'
 import type { GpuRenderer } from './gpuGeometry'
 import type { GpuMaterial } from './gpuDrawTypes'
@@ -64,7 +64,7 @@ export interface VideoDrawCoordinator {
 
 export function createVideoDrawCoordinator(params: {
   readonly renderer: GpuRenderer
-  readonly slots: readonly DynamicTextureSlot[]
+  readonly slots: readonly DynamicBoundSlot[]
   readonly samplers: readonly (GPUSampler | null)[]
   readonly group1Layout: GPUBindGroupLayout
   readonly customBuffer: GPUBuffer | null
@@ -100,7 +100,7 @@ export function createVideoDrawCoordinator(params: {
 
   // Video slots resolve first: a 2D slot's `getView` claims the draw samples
   // its texture (`decisions.md #95`), so it runs only once the primary draw is chosen.
-  const isVideoSlot = (s: DynamicTextureSlot) => isExternalTextureSlot(s) || s.kind === 'video-copy'
+  const isVideoSlot = (s: DynamicBoundSlot) => isExternalTextureSlot(s) || s.kind === 'video-copy'
   const resolveOrder = [...slots.keys()].sort((a, b) => Number(isVideoSlot(slots[b]!)) - Number(isVideoSlot(slots[a]!)))
 
   const resolveVideoDraw = (): VideoDrawState => {

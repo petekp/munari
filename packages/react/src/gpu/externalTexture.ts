@@ -15,6 +15,7 @@
 
 import type { GpuRenderer } from './gpuGeometry'
 import type { GpuMaterial } from './gpuDrawTypes'
+import type { SurfaceTexture } from './surfaceTextureHandle'
 import {
   createManifestDriver,
   getManifestDriverMeta,
@@ -63,7 +64,28 @@ export interface DynamicVideoCopySlot {
 
 export type DynamicVideoSlot = DynamicExternalTextureSlot | DynamicVideoCopySlot
 
-export type DynamicTextureSlot = DynamicTexture2DSlot | DynamicVideoSlot
+/** A slot as the bind code sees it: a `surface-texture` slot binds as a `texture-2d` slot that reads its texture. */
+export type DynamicBoundSlot = DynamicTexture2DSlot | DynamicVideoSlot
+
+/**
+ * Binds another Surface's capture, lent through its `textureRef`, as WGSL
+ * `texture_2d<f32>`. The capture can hold more than the Surface's box, so
+ * `boxUniform` names a 4-float custom uniform that receives
+ * `SurfaceTexture.boxRect()` at each bind, or the field's initial value before
+ * the first upload. The driver owns that field: its `writeUniforms` values leave it out.
+ */
+export interface DynamicSurfaceTextureSlot<TBoxField extends string = string> {
+  readonly kind: 'surface-texture'
+  readonly textureBinding: number
+  readonly samplerBinding?: number
+  readonly filter?: 'linear' | 'nearest'
+  readonly mipmapFilter?: 'linear' | 'nearest'
+  readonly addressMode?: 'clamp-to-edge' | 'repeat' | 'mirror-repeat'
+  readonly texture: { readonly current: SurfaceTexture | null }
+  readonly boxUniform?: TBoxField
+}
+
+export type DynamicTextureSlot<TBoxField extends string = string> = DynamicBoundSlot | DynamicSurfaceTextureSlot<TBoxField>
 
 export type DynamicManifestFallback<TValues> =
   | ManifestDriver<TValues>
@@ -75,13 +97,13 @@ export interface CreateDynamicManifestDriverOptions<TValues> {
   readonly fallback?: DynamicManifestFallback<TValues>
 }
 
-export function isVideoSlot(slot: DynamicTextureSlot): slot is DynamicVideoSlot {
+export function isVideoSlot(slot: DynamicBoundSlot): slot is DynamicVideoSlot {
   return slot.kind === 'external-texture' || slot.kind === 'video-copy'
 }
 
 // Keyed by WGSL binding type, not slot kind: a `video-copy` slot binds the same
 // `texture_2d<f32>` as a 2D slot, so the two share layouts and pipelines.
-export function slotSignature(slot: DynamicTextureSlot): string {
+export function slotSignature(slot: DynamicBoundSlot): string {
   return `${isExternalTextureSlot(slot) ? 'ext' : '2d'}:${slot.textureBinding}:${slot.samplerBinding ?? ''}`
 }
 
@@ -145,7 +167,7 @@ export function getOrCreateGroup1Layout(
   renderer: GpuRenderer,
   cache: DeviceDynamicCache,
   hasUniforms: boolean,
-  slots: readonly DynamicTextureSlot[],
+  slots: readonly DynamicBoundSlot[],
 ): GPUBindGroupLayout {
   const key = `${hasUniforms}|${slots.map(slotSignature).join(',')}`
   let layout = cache.layouts.get(key)
@@ -174,7 +196,7 @@ export function getOrCreateGroup1Layout(
   return layout
 }
 
-export function getOrCreateSampler(renderer: GpuRenderer, cache: DeviceDynamicCache, slot: DynamicTextureSlot): GPUSampler {
+export function getOrCreateSampler(renderer: GpuRenderer, cache: DeviceDynamicCache, slot: DynamicBoundSlot): GPUSampler {
   const filter = slot.filter ?? 'linear'
   const mipmapFilter = isVideoSlot(slot) ? 'linear' : (slot.mipmapFilter ?? 'linear')
   const addr = isVideoSlot(slot) ? 'clamp-to-edge' : (slot.addressMode ?? 'clamp-to-edge')

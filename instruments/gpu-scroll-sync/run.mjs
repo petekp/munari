@@ -5,6 +5,10 @@
 // residency must still wake Surfaces before they enter view (decisions.md #86).
 // The recording ends at a page frame and must show every page frame of the
 // scroll, so a recorder that skipped the worst frame cannot pass the lag check.
+// `?effects=` counts the frames a short scroll draws: a custom material and an
+// onFrame that read nothing of the canvas's position must draw no more than
+// plain Surfaces, and the two that do must draw on the scroll's steps
+// (decisions/renderer.md, scroll redraws).
 // scrollRecorders.mjs says which recorder each platform uses and why.
 
 import assert from 'node:assert/strict'
@@ -12,6 +16,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { IncompleteScreencastError, requirePageFrameSpan } from '../screencastCoverage.ts'
 import { scoreScreencast } from '../screencastRecording.ts'
+import { waitForCanvasSettle } from '../gpuSettle.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { platformScrollRecorder } from './scrollRecorders.mjs'
 import { createStripeLagScorer, verifyStripeFrames } from './stripeScore.ts'
@@ -167,6 +172,43 @@ async function runMode(browser, baseUrl, mode) {
   }
 }
 
+const REDRAW_SCROLL_STEPS = 8
+const REDRAW_SCROLL_STEP_PX = 25
+// The rows run no animation, so a canvas still drawing after 60 frames at the
+// 100 ms frame step cap (decisions.md #114) never settles.
+const REDRAW_SETTLE_BUDGET_MS = 6000
+
+async function countScrollRedraws(browser, baseUrl, effects) {
+  // The recorder's page, because under BeginFrame control a page draws only
+  // when it is sent BeginFrames, and the recorder's pump sends them.
+  const recording = await recorder.openPage(browser)
+  const { page } = recording
+  const errors = []
+  page.on('pageerror', (e) => errors.push(`pageerror: ${String(e)}`))
+  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console: ${msg.text()}`) })
+  await page.setViewport(VIEWPORT)
+  await page.goto(`${baseUrl}/__scroll-probe__.html?mode=window&effects=${effects}`, { waitUntil: 'load' })
+  await page.waitForFunction(() => {
+    const slots = document.querySelectorAll('[data-gpu-page-slot]')
+    return slots.length === 3 && [...slots].every((slot) => getComputedStyle(slot).visibility === 'hidden')
+  }, { timeout: 10_000 })
+  const readHost = () => page.evaluate(() => window.__scrollProbeHost())
+  await waitForCanvasSettle(page, readHost, `effects=${effects} before the scroll`, REDRAW_SETTLE_BUDGET_MS)
+  const before = (await readHost()).renderCount
+  for (let i = 0; i < REDRAW_SCROLL_STEPS; i++) {
+    await page.evaluate(async (dy) => {
+      window.scrollBy(0, dy)
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    }, REDRAW_SCROLL_STEP_PX)
+  }
+  await waitForCanvasSettle(page, readHost, `effects=${effects} after the scroll`, REDRAW_SETTLE_BUDGET_MS)
+  const after = { renders: (await readHost()).renderCount, scrollY: await page.evaluate(() => window.scrollY) }
+  await recording.close()
+  assert.deepEqual(errors, [], `effects=${effects}: unexpected browser errors: ${errors.join('; ')}`)
+  assert.equal(after.scrollY, REDRAW_SCROLL_STEPS * REDRAW_SCROLL_STEP_PX, `effects=${effects}: the page did not scroll`)
+  return after.renders - before
+}
+
 // A recording that missed page frames is missing evidence, not a lag
 // measurement: it is retried on a fresh page, and fails after the last attempt.
 const RECORDING_ATTEMPTS = 3
@@ -266,7 +308,18 @@ try {
     `deliberate fault check failed: fixed lag ${fixed.maxLagPx}px vs window ${windowed.maxLagPx}px`,
   )
 
-  console.log(JSON.stringify({ gate: 'gpu-scroll-sync', recorder: recorder.name, windowed, nested, fixed }, null, 2))
+  const scrollRedraws = {
+    plain: await countScrollRedraws(browser, baseUrl, 'plain'),
+    quiet: await countScrollRedraws(browser, baseUrl, 'quiet'),
+    viewport: await countScrollRedraws(browser, baseUrl, 'viewport'),
+    keylit: await countScrollRedraws(browser, baseUrl, 'keylit'),
+  }
+  console.log(`gpu-scroll-sync: frames drawn by a ${REDRAW_SCROLL_STEPS * REDRAW_SCROLL_STEP_PX} px scroll: ${JSON.stringify(scrollRedraws)}`)
+  assert.equal(scrollRedraws.quiet, scrollRedraws.plain, `a scroll redrew a canvas whose material and onFrame read nothing of its position: ${scrollRedraws.quiet} frames against ${scrollRedraws.plain} for plain Surfaces`)
+  assert.ok(scrollRedraws.viewport >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for an onFrame that reads ctx.viewport.top: ${scrollRedraws.viewport} frames`)
+  assert.ok(scrollRedraws.keylit >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for a material that reads the key light position: ${scrollRedraws.keylit} frames`)
+
+  console.log(JSON.stringify({ gate: 'gpu-scroll-sync', recorder: recorder.name, windowed, nested, fixed, scrollRedraws }, null, 2))
 } finally {
   await browser.close()
   await server.close()

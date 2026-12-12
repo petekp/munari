@@ -19,6 +19,7 @@ import {
   unlitSurfaceManifest,
   type CreateDynamicManifestDriverOptions,
   type DynamicExternalTextureSlot,
+  type DynamicSurfaceTextureSlot,
   type DynamicTexture2DSlot,
   type DynamicVideoCopySlot,
   type DynamicTextureSlot,
@@ -29,6 +30,9 @@ import {
   type SurfaceSoftwareRendering,
   type SurfaceFrameContext as GpuSurfaceFrameContext,
   type SurfaceProps as GpuSurfaceProps,
+  type GpuMaterial,
+  type MaterialManifest as GpuMaterialManifest,
+  type SurfaceTexture as GpuSurfaceTexture,
 } from '@petepetrash/munari/gpu'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
@@ -296,3 +300,15 @@ const bad2dSlot: DynamicTexture2DSlot = { textureBinding: 5, getSource: () => vi
 // @ts-expect-error Video copy slots read sources via getSource, not 2D getView.
 const badCopySlot: DynamicVideoCopySlot = { kind: 'video-copy', textureBinding: 6, getView: () => null }
 void [badExtSlot, badExtMip, bad2dSlot, badCopySlot]
+
+type LensUniforms = { readonly tint: number; readonly incomingBox: readonly [number, number, number, number] }
+declare const lensManifest: GpuMaterialManifest<LensUniforms>
+declare const lensMaterial: GpuMaterial
+declare const lentTexture: { readonly current: GpuSurfaceTexture | null }
+const lentSlot: DynamicSurfaceTextureSlot<'incomingBox'> = { kind: 'surface-texture', textureBinding: 2, samplerBinding: 1, texture: lentTexture, boxUniform: 'incomingBox' }
+const lensDriver = createDynamicManifestDriver(lensManifest, [lentSlot])
+lensDriver.writeUniforms(lensMaterial, { tint: 1 })
+// @ts-expect-error The slot writes incomingBox itself.
+lensDriver.writeUniforms(lensMaterial, { tint: 1, incomingBox: [0, 0, 1, 1] })
+// @ts-expect-error A box goes into a 4-float uniform, and tint is one float.
+void createDynamicManifestDriver(lensManifest, [{ kind: 'surface-texture', textureBinding: 2, texture: lentTexture, boxUniform: 'tint' }])

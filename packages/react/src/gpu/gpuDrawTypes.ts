@@ -37,6 +37,12 @@ export interface GpuMaterial {
   readonly usesDynamicFrameOffset?: boolean
   readonly needsBackdrop?: boolean
   readonly deformsVertices?: boolean
+  /**
+   * Whether the shader reads the frame's `keyPos`, which moves when the page
+   * scrolls the canvas. Undefined counts as true, so a Surface drawing a
+   * custom material that leaves it out redraws on each scroll of a windowed canvas.
+   */
+  readonly readsKeyLightPosition?: boolean
   readonly extraLocations?: readonly number[]
   readonly writeCustomUniforms: (data: Float32Array<ArrayBuffer>) => void
   readonly ensureBindGroup: (view: GPUTextureView, sampler: GPUSampler) => GPUBindGroup | null

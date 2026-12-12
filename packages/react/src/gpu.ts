@@ -36,7 +36,9 @@ export {
   useGpuDomTexture,
   type CreateDynamicManifestDriverOptions,
   type DynamicExternalTextureSlot,
+  type DynamicDriverValues,
   type DynamicManifestFallback,
+  type DynamicSurfaceTextureSlot,
   type DynamicTexture2DSlot,
   type DynamicTextureSlot,
   type DynamicVideoCopySlot,
@@ -44,6 +46,7 @@ export {
   type ExternalVideoSource,
   type GpuDataTexture,
   type GpuDomTextureHandle,
+  type SurfaceBoxField,
   type UseGpuDomTextureOptions,
 } from './gpu/dynamicTextures'
 export { loadLtcTable } from './gpu/ltc'

@@ -296,6 +296,7 @@ export default defineGpuMaterial({ name: 'stacked-card', shades: [tint, boost] }
     expect(genText).toContain('// munari-body-sha256:')
     expect(genText).toContain('sourceHash:')
     expect(genText).toContain('encodeSurfaceOutput')
+    expect(genText).toContain('readsKeyLightPosition: false')
 
     expect(runCli(dir, ['check', stackedPath]).status).toBe(0)
     expect(runCli(dir, ['check', stackedPath, '--deep']).status).toBe(0)
@@ -334,7 +335,7 @@ export default defineGpuMaterial({ name: 'stacked-card', shades: [tint, boost] }
       }
     }
     expect(info.manifestVersion).toBe(2)
-    expect(info.compilerAbi).toMatch(/^v2\.1-[0-9a-f]{16}$/)
+    expect(info.compilerAbi).toMatch(/^v2\.2-[0-9a-f]{16}$/)
     expect(info.frameUniforms.byteSize).toBe(272)
     expect(info.clock.frameloopModes).toEqual(['demand', 'always', 'manual'])
     expect(info.skillPath).toBeTruthy()
@@ -398,6 +399,34 @@ export default defineManifestMaterial({ name: 'double-eotf', sampleViewFormat: '
     const doubleEotfCompile = runCli(dir, ['compile', doubleEotfPath])
     expect(doubleEotfCompile.status).toBe(1)
     expect(doubleEotfCompile.stderr).toContain("sampleViewFormat 'rgba8unorm-srgb'")
+  })
+
+  it('records whether a material reads the key light position, which moves when the page scrolls', () => {
+    const dir = makeTempWorkspace()
+    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'), 'dir')
+    const keyLitPath = join(dir, 'keyLit.material.ts')
+    writeFileSync(
+      keyLitPath,
+      `import tgpu from 'typegpu'
+import * as d from 'typegpu/data'
+import { defineManifestMaterial, encodeSurfaceOutput, sampleSurface, surfaceLayout } from '@petepetrash/munari-cli/author'
+const vertex = tgpu.vertexFn({ in: { position: d.location(0, d.vec3f), uv: d.location(1, d.vec2f) }, out: { pos: d.builtin.position, uv: d.vec2f } })((input) => {
+  'use gpu'
+  return { pos: surfaceLayout.$.frame.mvp.mul(d.vec4f(input.position, 1.0)), uv: input.uv }
+})
+const fragment = tgpu.fragmentFn({ in: { uv: d.vec2f }, out: d.vec4f })((input) => {
+  'use gpu'
+  const c = sampleSurface(input.uv)
+  return encodeSurfaceOutput(c.rgb.mul(surfaceLayout.$.frame.keyPos.w), c.a, input.uv)
+})
+export default defineManifestMaterial({ name: 'key-lit', vertex, fragment })
+`,
+      'utf8',
+    )
+    const compileRes = runCli(dir, ['compile', keyLitPath])
+    expect(compileRes.stderr).toBe('')
+    expect(compileRes.status).toBe(0)
+    expect(readFileSync(join(dir, 'keyLit.material.gen.ts'), 'utf8')).toContain('readsKeyLightPosition: true')
   })
 
   it('fails check on a capture texture read that skips surfaceTextureUv, and passes every repo material', () => {

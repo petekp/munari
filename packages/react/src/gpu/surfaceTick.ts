@@ -31,6 +31,7 @@ import { footprintRect } from '../primitives/elementFootprint'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
+import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { GpuEngine } from './gpuEngine'
 import { captureStepCurrent, padReady, uploadSurfaceCapture, type SurfaceCaptureStep } from './surfaceUpload'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
@@ -74,6 +75,33 @@ function isOffscreenPose(
   )
 }
 
+// The canvas's rect for an `onFrame`. Its left and top change when the page
+// scrolls a windowed canvas, which moves the canvas without a draw, so reading
+// either marks the frame, and the canvas redraws on the next scroll. Its size,
+// pixel ratio and camera do not change on scroll.
+function canvasViewportReads(viewport: ViewportState, onPositionRead: () => void): CanvasViewport {
+  return {
+    get left() {
+      onPositionRead()
+      return viewport.left
+    },
+    get top() {
+      onPositionRead()
+      return viewport.top
+    },
+    width: viewport.width,
+    height: viewport.height,
+    dpr: viewport.dpr,
+    cameraZ: viewport.cameraZ,
+  }
+}
+
+// `keyPos` is the only frame uniform a scroll changes; a custom material
+// without the compiler's flag counts as reading it.
+function customMaterialReadsKeyPos(shown: SurfaceMaterialPresentation['shown']): boolean {
+  return shown.kind === 'custom' && shown.material.readsKeyLightPosition !== false
+}
+
 function updateSurfacePose<TUniforms>(
   tick: SurfaceTick<TUniforms>, geo: GpuGeometry, mat: GpuMaterial, crossing: CrossingState,
 ) {
@@ -92,7 +120,9 @@ function updateSurfacePose<TUniforms>(
 
   const progress = crossing.ramp
   const easedProgress = crossingProgress(progress)
-  if (onFrame) frame.usesViewport = true
+  const readsCanvasPosition = () => {
+    frame.usesViewport = true
+  }
   const keepGoing = onFrame?.({
     dtMs,
     elapsedMs,
@@ -104,8 +134,11 @@ function updateSurfacePose<TUniforms>(
     chrome: surface.gpu.upload.chrome,
     geometry: geo,
     material: mat,
-    viewport,
-    pageRect,
+    viewport: canvasViewportReads(viewport, readsCanvasPosition),
+    get pageRect() {
+      readsCanvasPosition()
+      return pageRect
+    },
     basePose,
     get pose() {
       return authored ?? basePose
@@ -114,7 +147,10 @@ function updateSurfacePose<TUniforms>(
       authored = p
       surface.pose = p
     },
-    snapPose: (x, y, mag) => snapStorePose(x, y, size, content, viewport, source, mag),
+    snapPose: (x, y, mag) => {
+      readsCanvasPosition()
+      return snapStorePose(x, y, size, content, viewport, source, mag)
+    },
     deform: (place) => {
       surface.gpu.planeShape.place = place
       tick.engine.deformGpuGeometry(geo, size, place)
@@ -187,7 +223,7 @@ function appendSurfaceDraw<T>(
   }
   const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, tex.padded())
   surface.gpu.cssShadowFading = cssShadowFades(surface, poseToDraw.z)
-  frame.usesViewport ||= shown.kind === 'custom'
+  frame.usesViewport ||= customMaterialReadsKeyPos(shown)
   frame.usesKeyLight ||= shown.kind === 'finish' || shadow !== null
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
   const { cover, heldOffCanvas } = heldCover(surface, mvp, apron, viewport)

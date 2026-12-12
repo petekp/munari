@@ -38,6 +38,7 @@ import {
   type DynamicVideoCopySlot,
   type DynamicVideoSlot,
   type ExternalVideoSource,
+  type DynamicSurfaceTextureSlot,
 } from './externalTexture'
 import { retainGpuMaterial } from './materialLifetime'
 import { buildGroup1Entries, importExternalVideoTexture } from './slotBinding'
@@ -59,7 +60,16 @@ import {
   type MaterialManifest,
 } from './manifest'
 import { dockSourceHost, uploadNewPaint, useCaptureRoot, useIsoLayoutEffect, type PaintUploadState } from './surfaceDom'
-import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
+import {
+  boundSlot,
+  createSurfaceBoxWriter,
+  surfaceBoxBindings,
+  type DynamicDriverValues,
+  type SurfaceBoxField,
+} from './surfaceBoxUniforms'
+
+export { createGpuDataTexture, type GpuDataTexture } from './gpuDataTexture'
+export type { DynamicDriverValues, SurfaceBoxField } from './surfaceBoxUniforms'
 
 export {
   importExternalVideoTexture,
@@ -69,6 +79,7 @@ export {
   type DynamicTexture2DSlot,
   type DynamicTextureSlot,
   type DynamicVideoCopySlot,
+  type DynamicSurfaceTextureSlot,
   type DynamicVideoSlot,
   type ExternalVideoSource,
 }
@@ -87,15 +98,20 @@ function loadVideoDrawModule(): Promise<typeof import('./videoDrawCoordinator')>
   return loading
 }
 
-/** Builds a dynamic `@group(1)` ManifestDriver that rebinds runtime views, per-draw external video imports and per-frame video copies. */
-export function createDynamicManifestDriver<TValues>(
+/**
+ * Builds a dynamic `@group(1)` ManifestDriver that rebinds runtime views, per-draw external video imports and per-frame video copies.
+ * A `surface-texture` slot's `boxUniform` leaves the driver's values: the driver writes that field itself.
+ */
+export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBoxField<TValues> = never>(
   manifest: MaterialManifest<TValues>,
-  slots: readonly DynamicTextureSlot[],
+  slotSpecs: readonly DynamicTextureSlot<TBoxField>[],
   options?: CreateDynamicManifestDriverOptions<TValues>,
-): ManifestDriver<TValues> {
-  const writers = new WeakMap<GpuMaterial, (values: TValues) => void>()
+): ManifestDriver<DynamicDriverValues<TValues, TBoxField>> {
+  const writers = new WeakMap<GpuMaterial, (values: DynamicDriverValues<TValues, TBoxField>) => void>()
+  const slots = slotSpecs.map(boundSlot)
+  const boxes = surfaceBoxBindings(manifest, slotSpecs)
   const hasVideoSlots = slots.some(isVideoSlot)
-  // SAFETY: a slot list with no video slot holds only `DynamicTexture2DSlot`s.
+  // SAFETY: a bound slot list with no video slot holds only `DynamicTexture2DSlot`s.
   const slots2D = hasVideoSlots ? null : (slots as readonly DynamicTexture2DSlot[])
   const fallbackDriver = resolveFallbackDriver(manifest, hasVideoSlots, options?.fallback)
   const primaryMeta = manifestDriverMeta(manifest)
@@ -166,20 +182,26 @@ export function createDynamicManifestDriver<TValues>(
         return cachedGroup1 ? [cachedGroup1] : []
       }
 
-      const writeUniformValues = (values: TValues) => {
+      const writeAll = (values: TValues) => {
         if (disposed) return
         uniforms?.write(values)
         if (fallbackMat && fallbackDriver) fallbackDriver.writeUniforms(fallbackMat, values)
       }
+      const boxWriter = createSurfaceBoxWriter<TValues, TBoxField>(boxes, manifest.customUniforms?.initial, writeAll)
+      const bindGroups = () => {
+        boxWriter.sync()
+        return slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.consumeExtraBindGroups() ?? [])
+      }
 
-      const mat: GpuMaterial & { setUniforms(values: TValues): void } = {
+      const mat: GpuMaterial & { setUniforms(values: DynamicDriverValues<TValues, TBoxField>): void } = {
         ready,
         isReady: () => built && (!fallbackMat || fallbackMat.isReady()),
         usesDynamicFrameOffset: true,
         needsBackdrop: Boolean(manifest.needsBackdrop),
         deformsVertices: Boolean(manifest.deformsVertices),
+        readsKeyLightPosition: (manifest.readsKeyLightPosition ?? true) || (fallbackMat?.readsKeyLightPosition ?? false),
         extraLocations,
-        setUniforms: writeUniformValues,
+        setUniforms: boxWriter.write,
         writeCustomUniforms() {},
         updateFrameUniforms() {},
         ensureBindGroup(view, sampler) {
@@ -188,12 +210,15 @@ export function createDynamicManifestDriver<TValues>(
           }
           return built ? frameGroup(view, sampler) : null
         },
-        extraBindGroups: () => (slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.consumeExtraBindGroups() ?? [])),
+        extraBindGroups: bindGroups,
         vertexStage: () => (hasVideoSlots ? null : pipelines.vertexStage()),
         shadowMask: {
           pipeline: pipelines.shadowMaskPipeline,
           failed: pipelines.shadowMaskFailed,
-          bindGroups: () => (slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.maskBindGroups() ?? null)),
+          bindGroups: () => {
+            boxWriter.sync()
+            return slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.maskBindGroups() ?? null)
+          },
         },
         pipelineFor(colorWrite) {
           if (!built) return null
@@ -214,7 +239,7 @@ export function createDynamicManifestDriver<TValues>(
           videoCoordinator?.clear()
         },
       }
-      writers.set(mat, writeUniformValues)
+      writers.set(mat, boxWriter.write)
       return mat
     } catch (error) {
       void fallbackMat?.ready.catch(() => {})
@@ -227,15 +252,13 @@ export function createDynamicManifestDriver<TValues>(
     sampleViewFormat: manifest.sampleViewFormat,
     create: renderer => withManifestUniforms(renderer.device, manifest.customUniforms, uniforms => buildMaterial(renderer, uniforms)),
   }
-  return registerManifestDriverMeta(
-    {
-      factory,
-      writeUniforms(material, values) {
-        writers.get(material)?.(values)
-      },
+  const driver: ManifestDriver<DynamicDriverValues<TValues, TBoxField>> = {
+    factory,
+    writeUniforms(material, values) {
+      writers.get(material)?.(values)
     },
-    manifest,
-  )
+  }
+  return registerManifestDriverMeta(driver, manifest)
 }
 
 export interface GpuDomTextureHandle {
@@ -369,68 +392,4 @@ export function useGpuDomTexture({
     () => ({ portal, dockRef: setDockEl, getView, ready, refresh }),
     [portal, getView, ready, refresh],
   )
-}
-
-export interface GpuDataTexture {
-  readonly update: (width: number, height: number, data: Uint8Array<ArrayBuffer>) => void
-  readonly getView: (renderer: GpuRenderer) => GPUTextureView | null
-  readonly dispose: () => void
-}
-
-/** Allocates a per-renderer byte texture (`r8unorm` or `rgba8unorm`) updated from CPU arrays. */
-export function createGpuDataTexture(format: 'r8unorm' | 'rgba8unorm' = 'rgba8unorm'): GpuDataTexture {
-  let latest: { readonly width: number; readonly height: number; readonly data: Uint8Array<ArrayBuffer>; readonly version: number } | null =
-    null
-  let versionSeq = 0
-  const perRenderer = new Map<
-    GpuRenderer,
-    { texture: GPUTexture; view: GPUTextureView; width: number; height: number; uploadedVersion: number; release: () => void }
-  >()
-
-  const bpp = format === 'r8unorm' ? 1 : 4
-
-  return {
-    update(width, height, data) {
-      versionSeq += 1
-      latest = { width: Math.max(1, width), height: Math.max(1, height), data, version: versionSeq }
-    },
-    getView(renderer) {
-      const spec = latest
-      if (!spec) return null
-      let slot = perRenderer.get(renderer)
-      if (!slot || slot.width !== spec.width || slot.height !== spec.height) {
-        slot?.texture.destroy()
-        const texture = renderer.device.createTexture({
-          size: [spec.width, spec.height],
-          format,
-          usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST,
-        })
-        const release =
-          slot?.release ??
-          renderer.onDispose(() => {
-            perRenderer.get(renderer)?.texture.destroy()
-            perRenderer.delete(renderer)
-          })
-        slot = { texture, view: texture.createView(), width: spec.width, height: spec.height, uploadedVersion: -1, release }
-        perRenderer.set(renderer, slot)
-      }
-      if (slot.uploadedVersion !== spec.version) {
-        renderer.device.queue.writeTexture(
-          { texture: slot.texture },
-          spec.data,
-          { bytesPerRow: spec.width * bpp, rowsPerImage: spec.height },
-          [spec.width, spec.height],
-        )
-        slot.uploadedVersion = spec.version
-      }
-      return slot.view
-    },
-    dispose() {
-      for (const slot of perRenderer.values()) {
-        slot.release()
-        slot.texture.destroy()
-      }
-      perRenderer.clear()
-    },
-  }
 }

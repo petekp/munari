@@ -23,6 +23,13 @@ extra 3 CSS px past those margins so an in-tolerance shift does not hide a
 stripe that clips the margin. The fixed fault still measures pairs that can be
 matched as its stripes drift past the margins.
 
+It then counts the frames a 200 px scroll in 8 steps draws on three Surfaces
+that stay resident (`?effects=`). Surfaces with a custom material and an
+`onFrame` that read nothing of the canvas's position must draw no more frames
+than plain Surfaces. An `onFrame` that reads `ctx.viewport.top`, and a
+material marked as reading the key light position, must each draw at least
+one more frame per step.
+
 In `window` and `nested`, between 4 and 23 Surfaces must be resident at load,
 no frame may show bare page HTML, and a 240 px scroll reversal must free or
 rebuild no Surface.

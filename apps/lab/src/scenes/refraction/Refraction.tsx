@@ -195,10 +195,12 @@ export function RefractionApp() {
     () =>
       createDynamicManifestDriver(refractionSheetManifest, [
         {
+          kind: 'surface-texture',
           textureBinding: 2,
           samplerBinding: 1,
           filter: 'linear',
-          getView: (r) => arrivingTexture.current?.getView(r) ?? null,
+          texture: arrivingTexture,
+          boxUniform: 'incomingBox',
         },
         {
           textureBinding: 4,
@@ -270,7 +272,6 @@ export function RefractionApp() {
         roomA: [tune.refractPx, tune.reflect, tune.roomBand, tune.roomWidth],
         roomB: [tune.rim, tune.rimPow, tune.mirrorFalloff, 0],
         texels: [1 / STAGE_W, 1 / STAGE_H, 1 / Math.max(1, sw), 1 / Math.max(1, sh)],
-        incomingBox: arrivingTexture.current?.boxRect() ?? [0, 0, 1, 1],
       })
       return runningRef.current
     },

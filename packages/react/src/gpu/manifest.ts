@@ -117,6 +117,13 @@ export interface MaterialManifest<TValues = Record<string, never>> {
   readonly needsBackdrop?: boolean
   readonly animated?: boolean
   readonly deformsVertices?: boolean
+  /**
+   * Whether the WGSL reads the frame's `keyPos`, the key light's position
+   * relative to the canvas, which changes when the page scrolls the canvas.
+   * `munari compile` records it. A manifest that leaves it out counts as
+   * reading it, so its Surface redraws on each scroll of a windowed canvas.
+   */
+  readonly readsKeyLightPosition?: boolean
 }
 
 export interface ManifestMaterial<TValues = Record<string, never>> extends GpuMaterial {
@@ -380,6 +387,7 @@ function buildManifestMaterial<TValues>(
     usesDynamicFrameOffset: true,
     needsBackdrop: Boolean(manifest.needsBackdrop),
     deformsVertices: Boolean(manifest.deformsVertices),
+    readsKeyLightPosition: manifest.readsKeyLightPosition ?? true,
     extraLocations,
     setUniforms(values: TValues) {
       if (!disposed) uniforms?.write(values)
@@ -429,7 +437,7 @@ export function manifestDriverMeta(manifest: ManifestMetaSource): ManifestDriver
 
 export function registerManifestDriverMeta<TValues>(
   driver: ManifestDriver<TValues>,
-  manifest: MaterialManifest<TValues>,
+  manifest: ManifestMetaSource,
 ): ManifestDriver<TValues> {
   manifestDriverMetaMap.set(driver.factory, manifestDriverMeta(manifest))
   return driver

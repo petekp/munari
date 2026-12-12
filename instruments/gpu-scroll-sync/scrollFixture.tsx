@@ -1,10 +1,12 @@
 // Scroll-sync probe fixture — compares WebGPU `<Surface>` vertical position
 // against an adjacent native DOM reference stripe across a 4200px scrolling grid.
 import { createRoot } from 'react-dom/client'
-import { Surface, SurfaceCanvas, paintStats } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, getGpuHostStats, paintStats, type MaterialManifest, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
+import { vignetteManifest, type VignetteUniforms } from '../../registry/materials/vignette.material.gen'
 import '@petepetrash/munari/style.css'
 
 Object.assign(window, {
+  __scrollProbeHost: () => getGpuHostStats('scroll-sync'),
   __scrollProbeStats() {
     const vh = window.innerHeight
     let visibleCards = 0
@@ -25,11 +27,24 @@ Object.assign(window, {
   },
 })
 
-const ROWS = 24
 const ROW_H = 160
 const GAP = 16
 const params = new URLSearchParams(window.location.search)
 const mode = params.get('mode') ?? 'window'
+
+// `?effects=` puts three rows that stay resident through a short scroll on
+// the page. `plain` gives their Surfaces nothing more. The others give each a
+// custom material and an onFrame: `quiet` reads nothing of the canvas's
+// position, `viewport` reads `ctx.viewport.top` in onFrame, and `keylit`
+// marks the material as reading the key light position, as a manifest
+// compiled before the flag existed does.
+const effects = params.get('effects')
+const ROWS = effects ? 3 : 24
+const effectsMaterial: MaterialManifest<VignetteUniforms> = effects === 'keylit' ? { ...vignetteManifest, readsKeyLightPosition: true } : vignetteManifest
+const effectsFrame = (ctx: SurfaceFrameContext<VignetteUniforms>) => {
+  void ctx.pose
+  if (effects === 'viewport') void ctx.viewport.top
+}
 
 function Card({ index }: { readonly index: number }) {
   return (
@@ -64,11 +79,12 @@ function GridRows() {
             data-dom-stripe={i}
             style={{ width: 140, height: 24, background: '#ff2a6d', borderRadius: 4, flex: 'none' }}
           />
-          <Surface canvasId="scroll-sync" inScene>
+          <Surface canvasId="scroll-sync" inScene {...(effects && effects !== 'plain' ? { material: effectsMaterial, onFrame: effectsFrame } : {})}>
             <Card index={i} />
           </Surface>
         </div>
       ))}
+      {effects ? <div style={{ height: 2400 }} /> : null}
     </div>
   )
 }

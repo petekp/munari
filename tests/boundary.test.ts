@@ -265,7 +265,7 @@ describe('status messages', () => {
 })
 
 describe('shadow-apart chunk', () => {
-  const heavyModules = ['dynamicTextures', 'externalTexture', 'slotBinding', 'videoDrawCoordinator', 'videoCopy']
+  const heavyModules = ['dynamicTextures', 'surfaceBoxUniforms', 'externalTexture', 'slotBinding', 'videoDrawCoordinator', 'videoCopy']
 
   it('binds its twins directly, so the lazy chunk carries no dynamic-texture driver', () => {
     const seen = new Set<string>()
