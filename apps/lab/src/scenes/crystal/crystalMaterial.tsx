@@ -29,7 +29,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useThree } from '@react-three/fiber'
-import { useCanvasFrame, useSurfaceNodes } from '@petepetrash/munari'
+import { getCanvasViewport, useCanvasFrame, useSurfaceNodes } from '@petepetrash/munari'
 import { createCrystalMaterial } from './crystalNodes'
 import { createCrystalValues, writeTuned } from './crystalValues'
 import { frameOf, lightDirOf, type CrystalFrame, type Vec3 } from './crystalLaw'
@@ -41,6 +41,8 @@ export interface CrystalDrive {
   x: number
   y: number
 }
+
+export const CRYSTAL_CANVAS_ID = 'crystal'
 
 export function CrystalMaterial({
   drive,
@@ -66,13 +68,6 @@ export function CrystalMaterial({
   const cfg = useRef(tune)
   cfg.current = tune
 
-  // Mutated rather than replaced: a window drag writes this every frame.
-  const box = useRef({ w: size.width, h: size.height, left: size.left, top: size.top })
-  box.current.w = size.width
-  box.current.h = size.height
-  box.current.left = size.left
-  box.current.top = size.top
-
   // Initial values only. The material reads these uniform nodes, so the
   // frame loop writes `.value` below and nothing here rebuilds the shader.
   const [values] = useState(() => createCrystalValues(tune, size.width, size.height))
@@ -80,9 +75,13 @@ export function CrystalMaterial({
   useLayoutEffect(() => () => material.dispose(), [material])
 
   useCanvasFrame((_, delta) => {
+    // Read live: R3F's size moves only on a resize or a scroll, and the
+    // pointer law needs the canvas's left and top as they stand.
+    const view = getCanvasViewport(CRYSTAL_CANVAS_ID)
+    if (!view) return
     const t = cfg.current
-    const w = box.current.w
-    const h = box.current.h
+    const w = view.width
+    const h = view.height
 
     // World is centred on the sheet with y up; the law and the pointer both
     // speak sheet px with y down and the origin at the top left corner.
@@ -95,7 +94,7 @@ export function CrystalMaterial({
     eye.current[1] = e[1]
     eye.current[2] = e[2]
 
-    stepCrystal(pose.current, drive.current.x - box.current.left, drive.current.y - box.current.top, delta, t)
+    stepCrystal(pose.current, drive.current.x - view.left, drive.current.y - view.top, delta, t)
     const f = frameOf(pose.current, t, e)
     // Copied field by field rather than swapped: the raycast holds this
     // object, and handing it a new one would leave the pointer reading a

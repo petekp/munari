@@ -29,7 +29,7 @@ import {
 } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SurfaceCanvas, useCanvasFrame } from '@petepetrash/munari'
+import { getCanvasViewport, SurfaceCanvas, useCanvasFrame } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
 import { useMarbleHandGeometry } from './marbleHandGeometry'
@@ -44,6 +44,7 @@ import {
   buildMarbleHandSupport,
   settleMarbleHandPose,
   marbleHandSafeHeight,
+  parkedPoint,
   pressOnText,
 } from './marbleHandPose'
 import { driveMarbleHandTap, marbleHandGestures, type MarbleHandTapState } from './marbleHandTapDrive'
@@ -138,6 +139,8 @@ function CataloguePage({
   )
 }
 
+const OVERLAY_CANVAS_ID = 'marble-hand-overlay'
+
 // ── pixel camera and sculptural pointer ───────────────────────────────
 
 function PixelPerfect() {
@@ -211,18 +214,15 @@ function MarblePointer({
 
   useCanvasFrame((_, delta) => {
     const node = group.current
-    if (!node) return
+    // Read live: R3F's size moves only on a resize or a scroll, and the
+    // fingertip must sit on the client point as the canvas stands now.
+    const view = getCanvasViewport(OVERLAY_CANVAS_ID)
+    if (!node || !view) return
     const pointer = drive.current
     const state = pose.current
-    const mobilePreview = size.width <= 700
-    const previewX = mobilePreview ? size.width * 0.4 : Math.min(size.width * 0.48, size.width - 520)
-    const x = parked ? previewX : pointer.x - size.left
-    // Short in-app panes leave only the upper 40% above the mobile panel.
-    // Keep the parked fragment's wrist in that space, not behind the controls.
-    const previewY = mobilePreview
-      ? Math.max(20, Math.min(size.height * 0.2, size.height * 0.4 - 140))
-      : size.height * 0.4
-    const y = parked ? previewY : pointer.y - size.top
+    const preview = parkedPoint(view.width, view.height)
+    const x = parked ? preview.x : pointer.x - view.left
+    const y = parked ? preview.y : pointer.y - view.top
     const pressed = previewPressed || (!parked && pointer.pressed)
     const dx = x - state.x
     const dy = y - state.y
@@ -260,8 +260,8 @@ function MarblePointer({
     // tip stays on the trusted pointer rather than merely near it.
     const pageToDepth = (camera.position.z - height) / camera.position.z
     node.position.set(
-      (x - size.width / 2) * pageToDepth,
-      (size.height / 2 - y) * pageToDepth,
+      (x - view.width / 2) * pageToDepth,
+      (view.height / 2 - y) * pageToDepth,
       height,
     )
     origin.copy(node.position)
@@ -466,7 +466,7 @@ export function MarbleHandApp() {
       <MarbleOverlayBoundary onFailure={failOverlay}>
       <SurfaceCanvas
         softwareRendering="allow"
-        id="marble-hand-overlay"
+        id={OVERLAY_CANVAS_ID}
         aria-hidden="true"
         pointerMode="surfaces"
         shadows={tuning.shadowsEnabled ? 'percentage' : false}

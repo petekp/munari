@@ -1,6 +1,10 @@
 // The marble-hand pose sample — the drawn hand's projected index tip, wrist
 // direction, press height and lowest world z, with the sheet's pointer state,
-// for the gate's hand checks.
+// for the gate's hand checks, and the checks themselves.
+
+function requireThat(condition, message) {
+  if (!condition) throw new Error(message)
+}
 
 export function readHand(page) {
   return page.evaluate(() => {
@@ -46,5 +50,40 @@ export function readHand(page) {
       canvasPointerEvents: getComputedStyle(state.gl.domElement).pointerEvents,
       shaderFailures: window.__marbleShaderFailures(),
     }
+  })
+}
+
+export function checkHand(sample, point, label) {
+  requireThat(sample, `${label}: no loaded marble-hand-sculpture`)
+  const error = Math.hypot(sample.tip.x - point.x, sample.tip.y - point.y)
+  requireThat(error <= 1, `${label}: projected tip missed the pointer by ${error.toFixed(3)}px`)
+  requireThat(sample.wrist.x > 0 && sample.wrist.y > 0,
+    `${label}: wrist did not trail down/right: ${JSON.stringify(sample.wrist)}`)
+  requireThat(sample.minWorldZ > 0, `${label}: stone crossed the page at z=${sample.minWorldZ}`)
+  requireThat(sample.cursor === 'none', `${label}: native page cursor became ${sample.cursor}`)
+  requireThat(sample.pointerAttribute, `${label}: loaded native sheet did not own cursor suppression`)
+  requireThat(sample.canvasPointerEvents === 'none',
+    `${label}: decorative canvas intercepted the page with pointer-events:${sample.canvasPointerEvents}`)
+  requireThat(sample.shaderFailures === 0, `${label}: ${sample.shaderFailures} shaders failed to build, compile or link`)
+  return error
+}
+
+// Moves the fixed frame that holds the overlay canvas by a transform. That
+// raises no resize and no scroll, so R3F's size keeps its old left and top,
+// and a hand mapped through it misses the pointer by the move. Resolves a
+// function that puts the frame back.
+export async function shiftCanvas(page, x, y) {
+  const moved = await page.evaluate((transform) => {
+    let frame = window.__r3f.gl.domElement
+    while (frame && getComputedStyle(frame).position !== 'fixed') frame = frame.parentElement
+    if (!frame) return false
+    frame.style.transform = transform
+    return true
+  }, `translate(${x}px, ${y}px)`)
+  requireThat(moved, 'moved canvas: no fixed frame holds the overlay canvas')
+  return () => page.evaluate(() => {
+    let frame = window.__r3f.gl.domElement
+    while (frame && getComputedStyle(frame).position !== 'fixed') frame = frame.parentElement
+    frame.style.transform = ''
   })
 }

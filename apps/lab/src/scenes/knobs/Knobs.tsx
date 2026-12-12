@@ -53,8 +53,9 @@ import {
   useSurfaceTexture,
   useRestClock,
   useCanvasFrame,
+  getCanvasViewport,
 } from '@petepetrash/munari'
-import { cameraDistance, screenToPlane } from '@petepetrash/munari/advanced'
+import { screenToPlane } from '@petepetrash/munari/advanced'
 import { PixelPerfect, RenderScale } from './knobsCamera'
 import { KnobsArt } from './KnobsArt'
 import { useSharedCaptureMaterial } from './knobsCaptureMaterial'
@@ -150,6 +151,7 @@ import './knobs.css'
  *  artwork backlights it right now. PanelRig writes it each frame; the
  *  light rig occludes its glints against the footprint, the corona
  *  traces its edge, and the face shade reads the level. */
+const KNOBS_CANVAS_ID = 'knobs'
 const backlight = { level: 0, x: 0, y: 0, w: 0, h: 0 }
 
 /** Where the art's emitters stand in depth: AT the artwork, behind the
@@ -1786,10 +1788,11 @@ function PanelRig({
     }
   }, [rect])
 
-  useCanvasFrame((state, dt) => {
+  useCanvasFrame((_, dt) => {
     const m = motion.current
     const view = viewport.current
-    const size = state.size
+    const size = getCanvasViewport(KNOBS_CANVAS_ID)
+    if (!size) return
     if (!m.pose) {
       m.pose = {
         x: { x: rect.worldX, v: 0 },
@@ -1798,14 +1801,7 @@ function PanelRig({
       m.target = { x: rect.worldX, y: rect.worldY }
     }
     const pose = m.pose
-    const cameraViewport = {
-      left: size.left,
-      top: size.top,
-      width: size.width,
-      height: size.height,
-      cameraZ: cameraDistance(size.height, FOV),
-    }
-    const pointer = screenToPlane(m.client.x, m.client.y, cameraViewport, 0, pointerScene)
+    const pointer = screenToPlane(m.client.x, m.client.y, size, 0, pointerScene)
     const pointerX = pointer.x
     const pointerY = pointer.y
     if (m.overflowX && !view.overflowX) {
@@ -2462,7 +2458,7 @@ export function KnobsApp() {
           when. The rest of the overlay's box is ordinary CSS. */}
       <SurfaceCanvas
         softwareRendering="allow"
-        id="knobs"
+        id={KNOBS_CANVAS_ID}
         lighting="none"
         fallback={
           <div style={{ position: 'fixed', inset: 0, overflow: 'auto', zIndex: OVERLAY_Z }}>

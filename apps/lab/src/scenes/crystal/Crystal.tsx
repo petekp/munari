@@ -39,7 +39,7 @@ import { SceneSurface, SurfaceCanvas, useSurfaceHandle } from '@petepetrash/muna
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
 import { CrystalTweaks } from './CrystalTweaks'
-import { CrystalMaterial, type CrystalDrive } from './crystalMaterial'
+import { CRYSTAL_CANVAS_ID, CrystalMaterial, type CrystalDrive } from './crystalMaterial'
 import { bendAt, tipScreenPoint, REST_FRAME, type CrystalFrame } from './crystalLaw'
 import { crystalTuning as tune } from './crystalTuning'
 import './crystal.css'
@@ -296,6 +296,7 @@ export function CrystalApp() {
 
 
       <SurfaceCanvas
+        id={CRYSTAL_CANVAS_ID}
         // The sheet follows the camera and pointer in useFrame without
         // requesting frames, so it draws on every display refresh.
         frameloop="always"
