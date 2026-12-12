@@ -29,10 +29,11 @@ afterEach(() => {
 })
 
 describe('page hold', () => {
-  it('hides the element and puts back the author\'s visibility, display, inert and aria-hidden exactly at release', () => {
+  it('hides the element and puts back the author\'s visibility, display, clip-path, inert and aria-hidden exactly at release', () => {
     const element = placed()
     element.style.setProperty('visibility', 'visible', 'important')
     element.style.setProperty('display', 'grid')
+    element.style.setProperty('clip-path', 'inset(2px)')
     element.setAttribute('aria-hidden', 'false')
     element.style.setProperty('color', 'red')
     const before = element.getAttribute('style')
@@ -41,6 +42,8 @@ describe('page hold', () => {
     expect(element.style.visibility).toBe('hidden')
     expect(element.style.getPropertyPriority('visibility')).toBe('important')
     expect(element.style.display).toBe('grid')
+    expect(element.style.clipPath).toBe('inset(50%)')
+    expect(element.style.getPropertyPriority('clip-path')).toBe('important')
     expect(element.inert).toBe(true)
     expect(element.getAttribute('aria-hidden')).toBe('true')
     expect(element.getAttribute(HELD_PAGE_ATTRIBUTE)).toBe('paint')
@@ -50,6 +53,7 @@ describe('page hold', () => {
     expect(element.style.getPropertyPriority('visibility')).toBe('important')
     expect(element.style.display).toBe('grid')
     expect(element.style.color).toBe('red')
+    expect(element.style.clipPath).toBe('inset(2px)')
     expect(element.inert).toBe(false)
     expect(element.getAttribute('aria-hidden')).toBe('false')
     expect(element.hasAttribute(HELD_PAGE_ATTRIBUTE)).toBe(false)
@@ -94,6 +98,46 @@ describe('page hold', () => {
     expect(element.inert).toBe(false)
   })
 
+  it('keeps a write made during the hold that repeats the hold\'s own value', async () => {
+    const element = placed()
+    setPageHeld(element, owner, true)
+    element.style.visibility = 'hidden'
+    element.setAttribute('aria-hidden', 'true')
+    element.inert = true
+    await Promise.resolve()
+    setPageHeld(element, owner, false)
+    expect(element.style.visibility).toBe('hidden')
+    expect(element.getAttribute('aria-hidden')).toBe('true')
+    expect(element.inert).toBe(true)
+  })
+
+  it('keeps what the page wrote while a second owner joins and leaves', () => {
+    const element = placed()
+    const other = {}
+    setPageHeld(element, owner, true)
+    element.style.visibility = 'hidden'
+    element.style.display = 'grid'
+    setPageHeld(element, other, true, true)
+    expect(element.style.display).toBe('none')
+    setPageHeld(element, other, false)
+    expect(element.style.display).toBe('grid')
+    setPageHeld(element, owner, false)
+    expect(element.style.visibility).toBe('hidden')
+    expect(element.style.getPropertyPriority('visibility')).toBe('')
+    expect(element.style.display).toBe('grid')
+  })
+
+  it('keeps what a focusout listener writes as the hold moves focus off the element', () => {
+    const element = placed()
+    const field = document.createElement('input')
+    element.append(field)
+    field.focus()
+    field.addEventListener('focusout', () => element.setAttribute('aria-hidden', 'true'))
+    setPageHeld(element, owner, true)
+    setPageHeld(element, owner, false)
+    expect(element.getAttribute('aria-hidden')).toBe('true')
+  })
+
   it('saves the author\'s state once when held again, and moves display with the layout choice', () => {
     const element = placed()
     element.style.display = 'flex'
@@ -116,10 +160,11 @@ describe('page hold', () => {
     inner.style.display = 'inline'
     outer.append(inner)
     setPageHeld(inner, owner, true, true)
-    const seen = withPageHoldsLifted(outer, () => [inner.style.visibility, inner.style.display])
-    expect(seen).toEqual(['visible', 'inline'])
+    const seen = withPageHoldsLifted(outer, () => [inner.style.visibility, inner.style.display, inner.style.clipPath])
+    expect(seen).toEqual(['visible', 'inline', ''])
     expect(inner.style.visibility).toBe('hidden')
     expect(inner.style.display).toBe('none')
+    expect(inner.style.clipPath).toBe('inset(50%)')
   })
 
   it('keeps what the page wrote during the hold through a lift', () => {

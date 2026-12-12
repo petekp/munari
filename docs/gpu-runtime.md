@@ -117,8 +117,8 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
 element's own place, through a `/gpu` material. By default it is exclusive:
 once the scene draws the copy, the element keeps its layout but is hidden,
 inert and hidden from assistive technology. When the Surface lands, is lost
-or unmounts, the element gets back its own visibility, inert, aria-hidden
-and focus. With `exclusive={false}` the element stays visible and
+or unmounts, the element gets back its own visibility, clip-path, inert,
+aria-hidden and focus. With `exclusive={false}` the element stays visible and
 interactive, and the canvas draws over it.
 
 ```tsx

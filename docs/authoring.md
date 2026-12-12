@@ -144,14 +144,17 @@ when the Surface draws over it ([platform #41](platform/capture.md#item-41)).
 The layer brings the two layout rules above to the element.
 
 An exclusive `ElementSurface`, the default, hides its element while the
-scene draws the copy. It writes `visibility: hidden !important` inline, sets
-`inert` and `aria-hidden="true"`, and marks the element
-`data-munari-held`. When the Surface lands it gives back the inline
-visibility, inert and aria-hidden the element had. A descendant styled
-`visibility: visible` stays visible through the hold, over the copy, though
-inert still keeps input from it; leave visibility unset on descendants. A
-`visibility` transition on the element is finished when the hold starts,
-so it cannot show the element under the copy.
+scene draws the copy. It writes `visibility: hidden` and
+`clip-path: inset(50%)` inline, both `!important`, sets `inert` and
+`aria-hidden="true"`, and marks the element `data-munari-held`. The clip
+hides a descendant styled `visibility: visible`, except one in the top layer,
+such as an open modal `<dialog>` or a popover. When the Surface lands it
+gives back the inline visibility, clip-path, inert and aria-hidden the
+element had, and keeps any of them your code wrote during the hold. A
+`visibility` or `clip-path` transition on the element is finished when the
+hold starts, so it cannot show the element under the copy. A CSS animation on
+the element keeps running under the copy, so the landing shows its current
+pose ([#125](decisions/element-copy.md#125)).
 
 The layer costs little on a page with a few Surfaces and grows with their
 count. `npm run probe:page-layer-cost` measures it;
