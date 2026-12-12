@@ -86,7 +86,7 @@ function fakeAnimation(init: FakeAnimationInit) {
     playState: init.playState,
     currentTime: init.currentTime,
     playbackRate: init.playbackRate ?? 1,
-    pending: false,
+    pending: false as boolean,
     startTime: null,
     timeline: init.timeline ?? pageTimeline,
     effect: { getComputedTiming: () => ({ endTime: init.endTime ?? Infinity }) },
@@ -97,6 +97,7 @@ function fakeAnimation(init: FakeAnimationInit) {
     },
     play() {
       calls.push('play')
+      if (animation.playState === 'paused') animation.pending = true
       animation.playState = 'running'
     },
   }
@@ -174,15 +175,18 @@ describe('rewindMotion', () => {
     return animation
   }
 
-  it('puts a running animation at the pose it had at the given timeline time, still running', () => {
+  it('puts a running animation at the pose it had at the given timeline time, with its play pending from that pose', () => {
     const animation = rewound({ playState: 'running', currentTime: 500 }, 900)
     expect(animation.currentTime).toBe(400)
     expect(animation.playState).toBe('running')
+    expect(animation.pending).toBe(true)
   })
 
   it('scales the rewind by the playback rate', () => {
     expect(rewound({ playState: 'running', currentTime: 500, playbackRate: 2 }, 900).currentTime).toBe(300)
-    expect(rewound({ playState: 'running', currentTime: 500, playbackRate: -1, endTime: 1000 }, 900).currentTime).toBe(600)
+    const reversed = rewound({ playState: 'running', currentTime: 500, playbackRate: -1, endTime: 1000 }, 900)
+    expect(reversed.currentTime).toBe(600)
+    expect(reversed.pending).toBe(true)
   })
 
   it('leaves paused animations and a time not yet reached alone', () => {
