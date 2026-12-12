@@ -100,7 +100,9 @@ differ by one level (decisions.md #93). Chrome moves that content into the
 caret's overlap layer, which the copy does not have (platform.md #42). The
 gate takes it from the page at each hold change (`pageInk.ts`): the
 field's focus ring and the ink box of every element after the field in tree
-order inside its nearest stacking context. The field's own interior keeps zero
+order inside its nearest stacking context. A hold that blurs the field, as
+an exclusive ElementSurface's does, keeps the boxes measured in the page
+frame before it, since that frame still showed the caret's layer. The field's own interior keeps zero
 tolerance. A delta of two there fails, and so does a delta of one anywhere
 else. The report counts the excepted pixels.
 
@@ -227,7 +229,8 @@ pointer drag, are not covered.
   reach compiled materials too, and must fail every step a recording runs,
   so they judge a scene case's own steps. Run the last two on the `rounded`
   and `rounded-dark` layouts, or on a scene with rounded corners. `caret-shade` (the scene's fully covered pixels two levels off)
-  must fail the focus step on content painted after the field. `image-shade`
+  must fail the focus step on content painted after the field, on the
+  element entry too. `image-shade`
   (the same two levels) must fail the gallery's crossings on its scaled
   photographs. `transformed-shade` (three levels) must fail the logo's handoffs on
   its letters and the postcard's lift on its stamp; while the logo's DPR 2 lifts fail clean, the run cannot

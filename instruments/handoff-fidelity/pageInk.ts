@@ -16,6 +16,16 @@
 // stacking context. Content inside a canvas is left out, since Chrome
 // composites a canvas as its own layer, and so is a parked snapDOM host
 // ([data-munari-parked], domTextureSource.ts), which stands far off screen.
+// A field that lost focus in the task that is still running keeps the boxes
+// last measured while it had focus: no frame has shown it without focus yet,
+// so the last page frame before a hold change made in that task still has
+// the overlap layer, and its ring no longer shows in its computed style. An
+// exclusive ElementSurface's hold blurs the focused field it hides in the
+// same task as it hides it (pageHold.ts), before the gate records the change.
+// Measured only at the change, the element entry's focus lifts got no caret
+// boxes, and their first scene frame differed from the focused page in 1 to
+// 5 px of paragraph text by one level, on both engines at DPR 1 and 2
+// (gate:handoff-fidelity, m2, 2026-12-12).
 //
 // The fault: the first rule took every later element in the document, which
 // on the fixture covered 167,960 px of a 168,000 px region at DPR 1, so the
@@ -50,7 +60,7 @@ export interface PageInk {
   readonly px: (value: string) => number
   /** How far the element's outline or outer box-shadow reaches past its border box, in CSS px. */
   readonly inkReach: (element: Element) => number
-  /** The boxes the caret's overlap layer can cover; a field moved out of its holder keeps the boxes it had there. */
+  /** The boxes the caret's overlap layer can cover, beside the focused field or one that lost focus in this task; a field moved out of its holder keeps the boxes it had there. */
   readonly afterCaret: (inHolderOf: (field: Element) => boolean) => HoldRect[]
   /** Each outer box-shadow layer's x, y, blur and spread, in CSS px. */
   readonly shadowLayers: (shadow: string) => (readonly [number, number, number, number])[]
@@ -98,11 +108,22 @@ export function installPageInk(): void {
       /auto|hidden/.test(style.contentVisibility) || element.matches(':modal, :popover-open') ||
       /transform|translate|rotate|scale|opacity|filter|perspective|z-index|clip-path|mask|contain/.test(style.willChange)
   }
+  const isTextField = (field: EventTarget | null): field is HTMLElement =>
+    field instanceof HTMLTextAreaElement || (field instanceof HTMLInputElement && !notText.includes(field.type)) ||
+    (field instanceof HTMLElement && field.isContentEditable)
+  // The text field that lost focus in the running task. A message is a task
+  // of its own, so it clears this before any later task runs.
+  let blurredThisTask: HTMLElement | null = null
+  const clearBlurred = new MessageChannel()
+  clearBlurred.port1.onmessage = () => { blurredThisTask = null }
+  document.addEventListener('focusout', (event) => {
+    if (!isTextField(event.target)) return
+    blurredThisTask = event.target
+    clearBlurred.port2.postMessage(null)
+  }, true)
   const focusedTextField = () => {
     const field = document.activeElement
-    const isText = field instanceof HTMLTextAreaElement || (field instanceof HTMLInputElement && !notText.includes(field.type)) ||
-      (field instanceof HTMLElement && field.isContentEditable)
-    return isText ? field : null
+    return isTextField(field) ? field : null
   }
   const ringAround = (field: Element): HoldRect[] => {
     const own = field.getBoundingClientRect()
@@ -116,7 +137,8 @@ export function installPageInk(): void {
   }
   const afterCaret = (inHolderOf: (field: Element) => boolean): HoldRect[] => {
     const field = focusedTextField()
-    if (!field) return []
+    // Its ring is gone from the computed style, so it keeps the boxes last measured while it had focus.
+    if (!field) return blurredThisTask ? lastAfterCaret.get(blurredThisTask)?.boxes ?? [] : []
     const inHolder = inHolderOf(field)
     const last = lastAfterCaret.get(field)
     if (last?.inHolder && !inHolder) return last.boxes

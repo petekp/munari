@@ -148,7 +148,7 @@ export const faults = {
     about: 'the scene copy draws its rounded corners two levels off',
   },
   'interior-shade': {
-    entries: ['gpu', 'root'],
+    entries: ['gpu', 'root', 'element'],
     engines: ['native', 'snapdom'],
     steps: 'every',
     directions: ['page-to-scene', 'scene-to-page'],
@@ -164,7 +164,7 @@ export const faults = {
     about: 'the library discards a fragment whose alpha stores as 1/255, so the scene drops the faint pixels the page keeps',
   },
   'caret-shade': {
-    entries: ['gpu', 'root'],
+    entries: ['gpu', 'root', 'element'],
     engines: ['native', 'snapdom'],
     steps: ['focus'],
     directions: ['page-to-scene', 'scene-to-page'],

@@ -305,15 +305,17 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
     }
   })
   // A lift can take moving or transformed content out of its holder before
-  // the change is recorded, so the box kept for it is measured at every page
-  // frame. Kept from the last change alone, fixture/gpu/motion-live's bar was
-  // measured 106 px from where the frames showed it (2026-12-08).
+  // the change is recorded, and a hold can blur the focused field, so the
+  // boxes kept for them are measured at every page frame. Kept from the last
+  // change alone, fixture/gpu/motion-live's bar was measured 106 px from
+  // where the frames showed it (2026-12-08).
   let tracking = true
   const track = () => {
     if (!tracking) return
     moving()
     transformedBoxes()
     scaledBoxes()
+    afterCaret()
     realRaf(track)
   }
   realRaf(track)
