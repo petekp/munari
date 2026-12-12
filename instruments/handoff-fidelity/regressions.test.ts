@@ -60,7 +60,7 @@ describe('findRegressions', () => {
   })
 
   it('names the run-on, not the pixels, when an allowance accepts the pixels', () => {
-    const landing = (measured: number) => report([{ name: 'a', entry: 'root', engine: 'native', steps: ['plain'], captureStorage: 'gpu', handoffs: [{ label: 'plain scene-to-page', worst: { pixels: 4, maxDelta: 2, interior: 0 }, maxDelta: 2, allowance: { step: 'plain', levels: 2, decision: 92 }, runOn: [{ expected: 3.42, measured, tolerance: 1.71 }] }] }])
+    const landing = (measured: number) => report([{ name: 'a', entry: 'root', engine: 'native', steps: ['plain'], captureStorage: 'gpu', handoffs: [{ label: 'plain scene-to-page', worst: { pixels: 4, maxDelta: 2, interior: 0 }, maxDelta: 2, allowance: { step: 'plain', pixels: 4, levels: 2, decision: 106 }, runOn: [{ expected: 3.42, measured, tolerance: 1.71 }] }] }])
     expect(findRegressions(landing(3.4), landing(0)).regressions[0]?.failure).toBe('run-on')
   })
 

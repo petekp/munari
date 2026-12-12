@@ -15,13 +15,10 @@
 // stop only by a lift whose content does not stop one frame of travel forward
 // (runOn.ts). One that acts off every rule is caught by failing pixels on no
 // rule's mask, including outside the Surface, so only the
-// clean pass of the same handoff rules out an unrelated cause. A fault that
-// shades every covered pixel is not asked to fail a handoff whose allowance
-// accepts that shade (allowance.ts).
+// clean pass of the same handoff rules out an unrelated cause.
 //
 // run.mjs records and writes the reports; this module only reads them.
 
-import { acceptsShade } from './allowance.ts'
 import type { ExceptionRuleName } from './exceptionRules.ts'
 import { handoffPassed, type Report, type ReportHandoff, type ReportRow } from './report.ts'
 import { runOnHolds } from './runOn.ts'
@@ -34,8 +31,6 @@ export interface FaultDefinition {
   readonly directions: readonly string[]
   /** Where the fault changes pixels: on an exception rule's mask, off every rule's mask, on how far moving content travels as a lift stops it, or on how far it runs on after it lands. */
   readonly acts?: ExceptionRuleName | 'interior' | 'stop' | 'run-on'
-  /** The levels a shade fault moves each pixel it covers. */
-  readonly levels?: number
 }
 
 export interface FaultVerdict {
@@ -82,7 +77,6 @@ export function judgeFault(definition: FaultDefinition, faulted: Report, clean: 
     for (const [step, direction] of judged.flatMap((step) => directions.map((direction) => [step, direction] as const))) {
       const where = `${row.name} ${step} ${direction}`
       const faulted = named(row, step, direction)
-      if (faulted.length > 0 && faulted.every((handoff) => acceptsShade(handoff.allowance, definition.levels))) continue
       if (!faulted.some((handoff) => failsWhereFaultActs(handoff, definition.acts))) missed.push(where)
       const before = named(cleanRow, step, direction)
       const cleanPassed = !cleanRow?.error && before.length > 0 && before.every(handoffPassed)

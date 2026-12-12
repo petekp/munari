@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { acceptsShade, allowanceFor, type Allowance } from './allowance.ts'
+import { allowanceFor, type Allowance } from './allowance.ts'
 import { handoffPassed, type ReportHandoff } from './report.ts'
 
 const onePixel: Allowance = { step: 'minimize', engine: 'snapdom', density: 2, direction: 'scene-to-page', occurrence: 2, pixels: 1, levels: 19, decision: 106 }
-const oneLevel: Allowance = { step: 'flight', levels: 1, decision: 107 }
+const everyFlight: Allowance = { step: 'flight', pixels: 1, levels: 19, decision: 106 }
 const handoff = (pixels: number, maxDelta: number, allowance?: Allowance): ReportHandoff => ({ label: 'minimize scene-to-page (2 of 2)', worst: { pixels, maxDelta, interior: pixels }, maxDelta, allowance })
 
 const row = (engine: string, density: number, ...labels: string[]) => ({ engine, density, handoffs: labels.map((label) => ({ label })) })
@@ -20,8 +20,8 @@ describe('allowanceFor', () => {
   })
 
   it('names every engine, scale, direction and occurrence its decision leaves open', () => {
-    expect(allowanceFor([oneLevel], row('native', 1, 'flight page-to-scene', 'flight scene-to-page'), 0)).toBe(oneLevel)
-    expect(allowanceFor([oneLevel], row('snapdom', 2, 'flight page-to-scene', 'flight scene-to-page'), 1)).toBe(oneLevel)
+    expect(allowanceFor([everyFlight], row('native', 1, 'flight page-to-scene', 'flight scene-to-page'), 0)).toBe(everyFlight)
+    expect(allowanceFor([everyFlight], row('snapdom', 2, 'flight page-to-scene', 'flight scene-to-page'), 1)).toBe(everyFlight)
   })
 })
 
@@ -35,16 +35,5 @@ describe('handoffPassed under an allowance', () => {
 
   it('judges the largest delta of any frame, not only the frame with the most differing pixels', () => {
     expect(handoffPassed({ ...handoff(1, 19, onePixel), maxDelta: 40 })).toBe(false)
-  })
-
-  it('passes any number of one-level pixels and fails two levels', () => {
-    expect(handoffPassed(handoff(29_372, 1, oneLevel))).toBe(true)
-    expect(handoffPassed(handoff(1, 2, oneLevel))).toBe(false)
-  })
-})
-
-describe('acceptsShade', () => {
-  it('accepts a shade on every pixel only without a pixel count and at or below its levels', () => {
-    expect([acceptsShade(oneLevel, 1), acceptsShade(oneLevel, 2), acceptsShade(onePixel, 1), acceptsShade(undefined, 1), acceptsShade(oneLevel, undefined)]).toEqual([true, false, false, false, false])
   })
 })

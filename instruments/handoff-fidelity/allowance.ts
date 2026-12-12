@@ -3,11 +3,8 @@
 // and occurrence where the decision names them.
 //
 // The law: a handoff an allowance names passes when no recorded frame has
-// more differing pixels than `pixels` (any number when it is unset) and no
-// differing pixel moves a channel more than `levels`. Everything else the
-// gate judges as before. A fault is not asked to fail a handoff whose
-// allowance accepts its shade on every pixel: no pixel count, and `levels` at
-// or above the fault's.
+// more differing pixels than `pixels` and no differing pixel moves a channel
+// more than `levels`. Everything else the gate judges as before.
 //
 // One case carries one (2026-12-09). genie's second snapDOM landing at DPR 2,
 // on the desk, differs at one pixel by 19 levels, which Chrome's raster of
@@ -24,8 +21,8 @@ export interface Allowance {
   readonly direction?: string
   /** The handoff's place, from 1, among the row's handoffs with its label; any when unset. */
   readonly occurrence?: number
-  /** The most differing pixels in any one frame; any number when unset. */
-  readonly pixels?: number
+  /** The most differing pixels in any one frame. */
+  readonly pixels: number
   /** The most levels any differing pixel may move a channel. */
   readonly levels: number
   /** The decisions.md entry that accepts it. */
@@ -49,7 +46,3 @@ export function allowanceFor(allowed: readonly Allowance[], row: AllowanceRow, i
     (allowance.direction === undefined || allowance.direction === direction) &&
     (allowance.occurrence === undefined || allowance.occurrence === occurrence))
 }
-
-/** Whether the allowance accepts a fault that moves every covered pixel `levels`. */
-export const acceptsShade = (allowance: Allowance | undefined, levels: number | undefined): boolean =>
-  allowance !== undefined && levels !== undefined && allowance.pixels === undefined && allowance.levels >= levels

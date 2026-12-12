@@ -41,7 +41,7 @@ export interface ReportRow {
 }
 
 const withinAllowance = ({ allowance, worst, maxDelta }: ReportHandoff): boolean =>
-  allowance !== undefined && worst.pixels <= (allowance.pixels ?? Infinity) && (maxDelta ?? Infinity) <= allowance.levels
+  allowance !== undefined && worst.pixels <= allowance.pixels && (maxDelta ?? Infinity) <= allowance.levels
 
 /** Whether no pixel differs, or the handoff's allowance accepts every frame. */
 export const pixelsPassed = (handoff: ReportHandoff): boolean => handoff.worst.pixels === 0 || withinAllowance(handoff)
