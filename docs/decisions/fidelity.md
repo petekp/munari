@@ -79,7 +79,7 @@ Measured 2026-12-09 with probe:selection-copy and gate:handoff-fidelity. Roundin
 
 Measured 2026-12-07 in Chrome on an Apple M2 with probe:selection-copy, over six fonts and colours, four sub-pixel phases, and DPR 1 and 2:
 
-- 38 of 48 cases matched native selection exactly. Seven differed by 1 or 2 px at 3 or 4 levels, in the first or last selected device column. In three monospace cases the copy changed 1 or 2 px of unselected glyph ink left of the line start, by up to 16 levels, where native leaves it as it is.
+- 38 of 48 cases matched native selection exactly. Seven differed by 1 or 2 px at 3 or 4 levels, in the first or last selected device column. In three monospace cases the copy changed 1 or 2 px of unselected glyph ink left of the line start, by up to 16 levels, where native leaves it as it is. Chrome's own highlight painting clips that ink ([platform.md #50](../platform/chrome-faults.md#item-50)), and probe:selection-copy accepts it (#120).
 - In gate:handoff-fidelity, the `/gpu` selection rows went from 12 failing, by up to 8,612 px at 76 levels, to 6 failing. Each of the 6 is a DPR 1 native row that differs by 2 px at 3 levels in the first selected column. #98 accepts those pixels.
 - Mirroring the selection took a median 2.9 ms and at most 12.5 ms. It runs when a lift starts with a selection and on each content change while lifting. Without a selection it returns before measuring.
 

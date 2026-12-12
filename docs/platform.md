@@ -27,7 +27,7 @@ topic's file with the next free number, and add it to the list.
 - [Hit-testing and geometry of canvas children](platform/hit-testing.md): items 18–21, 33 and 36.
 - [snapDOM](platform/snapdom.md): items 22–28, 34, 43 and 48.
 - [Safari and WebKit](platform/webkit.md): items 29–31.
-- [Chrome faults](platform/chrome-faults.md): items 13, 35, 38, 39, 46, 47 and 49.
+- [Chrome faults](platform/chrome-faults.md): items 13, 35, 38, 39, 46, 47, 49 and 50.
 
 ## Items
 
@@ -79,4 +79,5 @@ topic's file with the next free number, and add it to the list.
 - [46](platform/chrome-faults.md#item-46). Blink rounds each transformed element's layout offset on its own, before the transforms
 - [47](platform/chrome-faults.md#item-47). Chrome paints three pixels of the logo's 'm' serif in one of two states, on the page and in a capture
 - [49](platform/chrome-faults.md#item-49). Chrome over Metal does not repeat a multisampled WebGPU pass bit for bit
+- [50](platform/chrome-faults.md#item-50). A Custom Highlight clips the glyph ink of each text fragment it touches; a selection alone does not
 - [48](platform/snapdom.md#item-48). Chrome rasterizes snapDOM's SVG, decoded as an image, one pixel away from the same markup painted inline

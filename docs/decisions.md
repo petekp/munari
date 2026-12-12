@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #120, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #121, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -21,6 +21,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Motion while a canvas holds the content | [decisions/motion.md](decisions/motion.md) |
 | What a handoff keeps identical on screen | [decisions/fidelity.md](decisions/fidelity.md) |
 | Differences gate:handoff-fidelity accepts | [decisions/fidelity-tolerances.md](decisions/fidelity-tolerances.md) |
+| Differences probe:selection-copy accepts | [decisions/selection-copy-tolerances.md](decisions/selection-copy-tolerances.md) |
 | Rows gate:handoff-fidelity allows | [decisions/fidelity-allowances.md](decisions/fidelity-allowances.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
@@ -153,3 +154,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="117"></a>[#117](decisions/status.md#117) | Both entries report one SurfaceStatus |
 | <a id="118"></a>[#118](decisions/chrome.md#118) | A corner the capture carries is drawn with the capture's own coverage |
 | <a id="119"></a>[#119](decisions/capture.md#119) | Surface shaders discard only alpha an 8-bit target stores as zero |
+| <a id="120"></a>[#120](decisions/selection-copy-tolerances.md#120) | probe:selection-copy accepts the glyph ink Chrome's own highlight painting clips |

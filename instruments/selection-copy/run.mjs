@@ -8,7 +8,16 @@
 // over the hidden original, and screenshots again. Any differing pixel fails,
 // except a delta of up to SELECTION_EDGE_LEVELS on a selected line's first and
 // last device column, taken from the native selection's Range boxes as
-// gate:handoff-fidelity takes them (selectionEdge.ts, decisions.md #98).
+// gate:handoff-fidelity takes them (selectionEdge.ts, decisions.md #98), and
+// a pixel where the copy shows exactly what Chrome paints on the live block
+// under a style-less Custom Highlight over the same range, while native shows
+// exactly the unselected block (decisions.md #120). The copy paints its font
+// box with a highlight, and Chrome clips glyph ink in a text fragment a
+// highlight touches (platform.md #50). On 2026-12-11 that clip alone failed
+// five monospace cases on m2, by 1 px at 4 levels at DPR 1 and 2 px at 16
+// levels at DPR 2; a case that accepts more fails. SELECTION_COPY_FAULT=copy-clip
+// clips the copy to its box, which mono-from-line-2 must catch, and
+// no-highlight-clip turns the exception off.
 //
 // The faults it catches, measured 2026-12-07 in Chrome on an Apple M2:
 // zero-size inline-blocks used to measure the line box add a line-break
@@ -32,6 +41,7 @@ import { requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { handoffFixturePlugin } from '../handoff-fidelity/fixturePlugin.mjs'
 import { SELECTION_EDGE_LEVELS, selectionEdgeMask } from '../handoff-fidelity/selectionEdge.ts'
+import { compare, highlightClipTooWide, pixelDelta } from './compare.mjs'
 import { FIELD_CASES, FIELD_RESIDUAL_ALLOWED, leftUndrawn } from './fieldCases.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
@@ -64,9 +74,15 @@ const CASES = [
   ]),
   { name: 'bidi', spec: { html: '<div data-from data-to>Flight MN-204 to תל אביב leaves from gate B14 at noon, then שער ראשי and the lounge</div>', indent: 0, left: 1, top: 1 } },
   { name: 'blank-line', spec: { html: '<div data-from data-to style="white-space:pre-wrap">First line of the note\n\nThird line after a blank one</div>', indent: 0, left: 1, top: 1 } },
+  // Selected from line 2, so no highlight touches line 1: its leading 'W' draws
+  // ink left of the block, which the copy must keep (decisions.md #120).
+  { name: 'mono-from-line-2', spec: { ...FONTS.mono, indent: 0, left: 1, top: 1, start: 50, belowFirstLine: true } },
   { name: 'padding-clip', spec: { css: 'border: 6px solid rgba(15, 23, 42, 0.35); background-color: #dbeafe; background-clip: padding-box', indent: 0, left: 1, top: 1 } },
 ]
 const ONLY = process.env.SELECTION_COPY_ONLY ? new RegExp(process.env.SELECTION_COPY_ONLY) : null
+const FAULTS = ['no-highlight-clip', 'copy-clip']
+const FAULT = process.env.SELECTION_COPY_FAULT
+if (FAULT && !FAULTS.includes(FAULT)) throw new Error(`selection-copy: unknown SELECTION_COPY_FAULT ${FAULT}; known: ${FAULTS.join(', ')}`)
 
 const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 }, plugins: [handoffFixturePlugin] })
 await server.listen()
@@ -90,25 +106,6 @@ async function pixels(page, clip) {
     context.drawImage(img, 0, 0)
     return { width: img.width, data: [...context.getImageData(0, 0, img.width, img.height).data] }
   }, shot)
-}
-
-function compare(a, b, edge) {
-  let count = 0
-  let max = 0
-  let excepted = 0
-  const at = []
-  for (let i = 0; i < a.data.length; i += 4) {
-    const delta = Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2]))
-    if (!delta) continue
-    if (delta <= SELECTION_EDGE_LEVELS && edge[i / 4]) {
-      excepted++
-      continue
-    }
-    count++
-    max = Math.max(max, delta)
-    if (at.length < 4) at.push([(i / 4) % a.width, Math.floor(i / 4 / a.width)])
-  }
-  return { count, max, excepted, at }
 }
 
 async function runField(page, spec, dpr) {
@@ -183,7 +180,7 @@ async function runField(page, spec, dpr) {
   const loss = compare(native, plain, none)
   let over4 = 0
   for (let i = 0; i < native.data.length; i += 4) {
-    const delta = Math.max(Math.abs(native.data[i] - mirrored.data[i]), Math.abs(native.data[i + 1] - mirrored.data[i + 1]), Math.abs(native.data[i + 2] - mirrored.data[i + 2]))
+    const delta = pixelDelta(native, mirrored, i)
     if (delta > SELECTION_EDGE_LEVELS) over4++
     if (delta && insideContent(i / 4)) inside++
   }
@@ -231,17 +228,39 @@ try {
           const text = note.firstChild
           const from = note.querySelector('[data-from]')?.firstChild
           const to = note.querySelector('[data-to]')?.firstChild
-          if (from && to) getSelection().setBaseAndExtent(from, 4, to, to.length)
-          else getSelection().setBaseAndExtent(text, text.length - 12, text, 4)
+          window.__select = () => {
+            if (from && to) getSelection().setBaseAndExtent(from, 4, to, to.length)
+            else getSelection().setBaseAndExtent(text, text.length - 12, text, style.start ?? 4)
+          }
+          window.__select()
           const selected = [...getSelection().getRangeAt(0).getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)
             .map((rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }))
+          const firstChar = document.createRange()
+          firstChar.setStart(text, 0)
+          firstChar.setEnd(text, 1)
+          if (style.belowFirstLine && !(selected[0]?.top > firstChar.getBoundingClientRect().bottom)) throw new Error('selection-copy: the selection starts on the first line')
           return { x: Math.floor(box.left) - 4, y: Math.floor(box.top) - 4, width: Math.ceil(box.width) + 8, height: Math.ceil(box.height) + 8, selected }
         }, spec)
         await settle(page, 5)
         const { selected, ...clip } = measured
         const native = await pixels(page, clip)
+        await page.evaluate(() => {
+          window.__range = getSelection().getRangeAt(0).cloneRange()
+          getSelection().removeAllRanges()
+        })
+        await settle(page, 5)
+        const unselected = await pixels(page, clip)
+        await page.evaluate(() => CSS.highlights.set('selection-copy-probe', new Highlight(window.__range)))
+        await settle(page, 5)
+        const highlighted = await pixels(page, clip)
+        await page.evaluate(() => {
+          CSS.highlights.delete('selection-copy-probe')
+          window.__select()
+        })
+        await settle(page, 5)
+        const highlightClip = FAULT === 'no-highlight-clip' ? null : { unselected, highlighted }
         const edge = selectionEdgeMask(selected, { left: clip.x * dpr, top: clip.y * dpr, width: native.width, height: native.data.length / 4 / native.width }, dpr, dpr)
-        const mirrorMs = await page.evaluate(async (url) => {
+        const mirrorMs = await page.evaluate(async ({ url, fault }) => {
           const { mirrorSelectionOnCopy } = await import(url)
           const note = document.getElementById('note')
           const holder = note.offsetParent ?? document.body
@@ -255,18 +274,21 @@ try {
           copy.style.width = getComputedStyle(note).width
           copy.style.boxSizing = getComputedStyle(note).boxSizing
           note.after(copy)
+          if (fault === 'copy-clip') copy.style.overflow = 'hidden'
           const start = performance.now()
           mirrorSelectionOnCopy(note, copy)
           const elapsed = performance.now() - start
           getSelection().removeAllRanges()
           note.style.visibility = 'hidden'
           return elapsed
-        }, MODULE)
+        }, { url: MODULE, fault: FAULT })
         await settle(page, 5)
         const mirrored = await pixels(page, clip)
-        const diff = compare(native, mirrored, edge)
-        results.push({ name, dpr, ...diff, mirrorMs })
-        console.log(`${diff.count ? 'FAIL' : 'ok  '} ${name} dpr${dpr}: ${diff.count} px differ (max channel delta ${diff.max})${diff.count ? ` at ${JSON.stringify(diff.at)}` : ''}; ${diff.excepted} selection edge px excepted; mirror ${mirrorMs.toFixed(2)} ms`)
+        const diff = compare(native, mirrored, edge, highlightClip)
+        const clipTooWide = highlightClipTooWide(diff, dpr)
+        const fails = diff.count > 0 || clipTooWide
+        results.push({ name, dpr, ...diff, fails, mirrorMs })
+        console.log(`${fails ? 'FAIL' : 'ok  '} ${name} dpr${dpr}: ${diff.count} px differ (max channel delta ${diff.max})${diff.count ? ` at ${JSON.stringify(diff.at)}` : ''}; ${diff.excepted} selection edge px and ${diff.clipped} highlight clip px excepted${clipTooWide ? ` (over the bound: max delta ${diff.clippedMax})` : ''}; mirror ${mirrorMs.toFixed(2)} ms`)
         await page.close()
       }
     } finally {
@@ -277,7 +299,7 @@ try {
   await server.close()
 }
 
-const failing = results.filter((result) => result.count > 0)
+const failing = results.filter((result) => result.fails)
 const times = results.map((result) => result.mirrorMs).sort((a, b) => a - b)
 console.log(`[selection-copy] ${results.length} cases, ${failing.length} failing; mirror median ${times[times.length >> 1]?.toFixed(2)} ms, max ${times.at(-1)?.toFixed(2)} ms`)
 const fieldTimes = fieldResults.map((result) => result.mirrorMs).sort((a, b) => a - b)
