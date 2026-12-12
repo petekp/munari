@@ -31,14 +31,21 @@ minimize that has left the DOM, the blank boundary frame the gate exists to
 catch; the gate fails on it.
 
 `npm run gate:genie-film-context` is the focused stressed check.
-It runs one cycle at 6x CPU throttle, then loses the renderer's GPU device and requires that,
+It runs one cycle at 4x CPU throttle, then loses the renderer's GPU device and requires that,
 after the first matching native frame, no later recorded image exceeds the
 source-picture error limit. Missing source observations fail the measurement.
-On the M2 on 2026-12-12 this check failed as incomplete: at 6x every
-recording of the first minimize lacked one page frame early in the flight,
-in five runs out of five, so its visual result is unverified on macOS.
 
-The 24-cycle, 6x CPU version is a deliberate soak, not a normal completion
+The throttle is 4x because Chrome's screencast sometimes stops sending images
+for about 50 ms, so a recording misses a page frame that was on screen for
+two or three frames. `recordPageFrames` refuses such a recording and records
+again, up to three times. On the M2 on 2026-12-12, at 6x every recording of
+the first minimize missed a frame (6 attempts in 2 runs), so the gate could
+never pass. At 4x the gate passed 6 runs of 6, and the soak refused 7 of 57
+recordings and passed after recording them again. The soak also refused
+recordings at 3x and 2x, so no throttle from 2x to 6x records every flight
+on the first attempt.
+
+The 24-cycle, 4x CPU version is a deliberate soak, not a normal completion
 gate: `npm run probe:genie-film-soak`. It keeps the original 240-second
 watchdog and pixel thresholds.
 

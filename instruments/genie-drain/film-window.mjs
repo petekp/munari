@@ -51,7 +51,7 @@ import { handoff, minimizeLamp, openFilmPage, pressKey, setPhase, WIN } from './
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.join(here, '..', '..', 'apps', 'lab')
 
-// The ordinary gate is a short deterministic contract. The 24-round, 6x CPU
+// The ordinary gate is a short deterministic contract. The 24-round, 4x CPU
 // stress run lives in film-window-soak.mjs so a soak does not sit on every
 // implementation's critical path.
 const ROUNDS = Number(process.env.ROUNDS || 2)
