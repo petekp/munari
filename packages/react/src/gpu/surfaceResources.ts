@@ -20,7 +20,7 @@ export type PlaneGeometryParameters = readonly [
 /** A paint the scene waits for: its read, and on a source whose draw trails its paint, the frame that commits it (decisions.md #60). */
 export interface AwaitedCapture {
   readonly read: number
-  nativeFrame?: 'scheduled' | 'ready'
+  nativeFrame?: 'counting' | 'ready'
 }
 
 export interface SurfaceGpuState<TUniforms> {

@@ -114,6 +114,21 @@ export interface SurfaceRuntime<T> {
 
 let tokenSeq = 1
 
+function createLandingWait(changed: () => void): LandingWait {
+  const wait: LandingWait = {
+    since: null,
+    held: false,
+    changed,
+    clear() {
+      wait.since = null
+      if (!wait.held) return
+      wait.held = false
+      changed()
+    },
+  }
+  return wait
+}
+
 export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<T>): SurfaceRuntime<T> {
   // The host the capture source is registered with; claims go to it until the source is released.
   let resourceHost: GpuHost | null = null
@@ -277,7 +292,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     publishStatus: () => {},
     crossing: crossingAtRest(),
     pageHeld: true,
-    landingWait: { since: null, held: false },
+    landingWait: createLandingWait(() => { if (surface.mounted) surface.reconcileWorkClaim() }),
     identity: surfaceUnclaimed(),
     readiness: readinessAtBirth(),
     askRead: 0,
@@ -300,7 +315,9 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
 
     reconcileWorkClaim() {
       const { props } = surface.inputs
-      const needsWork = surface.source && surface.engine?.needsSurfaceWorkClaim(surface.crossing, surface.gpu, props.drawInScene, Boolean(props.shadow), props.finishUnavailable)
+      const revealPending = props.member?.deciding() !== undefined
+      const needsWork = surface.source && surface.engine && (surface.landingWait.held ||
+        surface.engine.needsSurfaceWorkClaim(surface.crossing, surface.gpu, props.drawInScene, props.finishUnavailable, revealPending))
       if (needsWork && !workClaim && resourceHost) workClaim = resourceHost.claimWork()
       else if (!needsWork && workClaim) releaseWorkClaim()
     },
@@ -357,8 +374,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       surface.crossing = next
       const { source } = surface
       if (next.phase === 'lifting' || next.phase === 'gl') {
-        surface.landingWait.since = null
-        surface.landingWait.held = false
+        surface.landingWait.clear()
         if (source) {
           surface.askRead = source.nextRead()
           surface.gpu.samplesPending = null
