@@ -2,8 +2,8 @@
 
 `npm run gate:payload` measures what each public import costs a consumer, in
 gzip bytes. Run `npm run build` first: it measures `packages/react/dist`, the
-package that is published. Eight small apps in `instruments/payload/entries/`
-import it through the published specifiers and Vite builds each in production
+package that is published. Each small app in `instruments/payload/entries/`
+imports it through the published specifiers and Vite builds each in production
 mode. Each entry has two sizes. The loaded size is the entry chunk plus every
 chunk it imports statically. The deferred size is the sum of the chunks reached
 only through a dynamic `import()`, which a page downloads when it first uses

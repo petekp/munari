@@ -82,7 +82,8 @@ const FRAMES_AFTER = 4
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // Runs in the page: serialized, so it reads no module scope. Keeps the sampled
-// strip pixels of every image that names a page frame; once all are in, finds
+// strip pixels of the first image of each page frame, because a second image of
+// a spiked frame zeroes the spike measure; once all are in, finds
 // each handoff's neighbouring images by page frame and compares them.
 function createStripScorer(_reference, { box, exclude, holds, clearY }) {
   const samples = []
@@ -115,10 +116,12 @@ function createStripScorer(_reference, { box, exclude, holds, clearY }) {
         indices = sampledOffsets(image, scale)
         size = image.width + 'x' + image.height
       } else if (size !== image.width + 'x' + image.height) throw new Error('Recorded images changed size from ' + size + ' to ' + image.width + 'x' + image.height)
-      const rgba = image.ctx.getImageData(0, 0, image.width, image.height).data
-      const bytes = new Uint8Array(indices.length * 3)
-      indices.forEach((offset, i) => bytes.set(rgba.subarray(offset, offset + 3), i * 3))
-      samples.push({ pageFrame: frame.pageFrame, bytes })
+      if (samples.at(-1)?.pageFrame !== frame.pageFrame) {
+        const rgba = image.ctx.getImageData(0, 0, image.width, image.height).data
+        const bytes = new Uint8Array(indices.length * 3)
+        indices.forEach((offset, i) => bytes.set(rgba.subarray(offset, offset + 3), i * 3))
+        samples.push({ pageFrame: frame.pageFrame, bytes })
+      }
       return { time: window.__screencastClock.timeOf(frame.pageFrame), width: image.width }
     },
     summarize() {

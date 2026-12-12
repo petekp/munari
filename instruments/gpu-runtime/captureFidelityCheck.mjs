@@ -223,33 +223,6 @@ async function checkResizeInScene(browser, helper, baseUrl, engine) {
   }
 }
 
-/**
- * Each screencast frame cropped to `clip`, as base64 PNG. A frame is the whole
- * viewport; a frame of another size would shift the crop, so it is null.
- */
-export function cropFrames(helper, frames, clip, viewport) {
-  return helper.evaluate(async ({ frames, clip, viewport }) => {
-    const out = []
-    for (const data of frames) {
-      const image = new Image()
-      image.src = `data:image/png;base64,${data}`
-      await image.decode()
-      if (image.width !== viewport.width || image.height !== viewport.height) {
-        out.push(null)
-        continue
-      }
-      const canvas = new OffscreenCanvas(clip.width, clip.height)
-      canvas.getContext('2d').drawImage(image, -clip.x, -clip.y)
-      const blob = await canvas.convertToBlob({ type: 'image/png' })
-      const bytes = new Uint8Array(await blob.arrayBuffer())
-      let text = ''
-      for (const b of bytes) text += String.fromCharCode(b)
-      out.push(btoa(text))
-    }
-    return out
-  }, { frames, clip, viewport })
-}
-
 /** Placement on both engines at scale 1 and 2, on both bindings, in the gate's browser. */
 export async function checkCaptureFidelity(browser, baseUrl) {
   const helper = await browser.newPage()

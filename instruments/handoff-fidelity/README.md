@@ -92,14 +92,6 @@ order inside its nearest stacking context. The field's own interior keeps zero
 tolerance. A delta of two there fails, and so does a delta of one anywhere
 else. The report counts the excepted pixels.
 
-A pixel in the first or last selected device column of a selected line may
-differ by up to four levels (decisions.md #98). The /gpu lifting copy and
-Chrome's native selection both repaint those pixels and land a few levels
-apart. The gate takes the columns from the document selection's Range boxes
-at each hold change (`holdMarker.ts`, `selectionEdge.ts`), over the rows of
-those boxes. A delta of five there fails. The report counts the excepted
-pixels.
-
 On an image a case names in `scaled`, a pixel may differ by one level when
 the image draws at a size other than its natural size (decisions.md #100).
 Chrome resamples it once for the page and once for the capture, and the two
@@ -108,6 +100,14 @@ from the page at each page frame and hold change (`pageInk.ts`), only where `obj
 is `cover` or `fill` and the scale in device pixels is not 1. Only the
 gallery names its photographs. A delta of two there fails, and so does a
 delta of one anywhere else. The report counts the excepted pixels.
+
+A pixel in the first or last selected device column of a selected line may
+differ by up to four levels (decisions.md #98). The /gpu lifting copy and
+Chrome's native selection both repaint those pixels and land a few levels
+apart. The gate takes the columns from the document selection's Range boxes
+at each hold change (`holdMarker.ts`, `selectionEdge.ts`), over the rows of
+those boxes. A delta of five there fails. The report counts the excepted
+pixels.
 
 On content a case names in `transformed`, a pixel may differ by two levels
 where the content or an ancestor rotates or scales (decisions.md #104). Chrome
@@ -184,8 +184,9 @@ pointer drag, are not covered.
 
 ## Settings
 
-- `STRICT_CAPABILITY=1` fails when html-in-canvas is unavailable, instead of
-  skipping the native engine.
+- `STRICT_CAPABILITY=1` fails a native case when html-in-canvas is
+  unavailable. Without it, a native case still runs, on the engine the lab
+  falls back to.
 - `HANDOFF_FIDELITY_ONLY=<regular expression>` runs the cases whose name
   matches, such as `'^fixture/root/whole native dpr1'`.
 - `HANDOFF_FIDELITY_SHARD=<k>/<n>` runs every nth recording, starting at the
