@@ -80,8 +80,8 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
   // nothing ever proves and the crossing hangs in 'lifting' forever.
   let deferred: { target: RenderTarget; close: () => void }[] = []
 
-  const reclaim = () => registry.retain(host)
-  const retireIfIdle = () => registry.retireWhenIdle(host)
+  const reclaim = () => surfaceCanvasHosts.retain(host)
+  const retireIfIdle = () => surfaceCanvasHosts.retireWhenIdle(host)
   const idle = () =>
     claims === 0 && deferred.length === 0 &&
     sourceMap.size + presenterMap.size + sourceListeners.size + presenterListeners.size +
@@ -103,8 +103,8 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
         retireIfIdle()
       }
     },
-    mounted: () => registry.isMounted(host),
-    available: () => registry.isMounted(host) && host.runtime !== null && !rendererLost && unavailableReason === null,
+    mounted: () => surfaceCanvasHosts.isMounted(host),
+    available: () => surfaceCanvasHosts.isMounted(host) && host.runtime !== null && !rendererLost && unavailableReason === null,
     unavailableReason: () => unavailableReason,
     setUnavailableReason(reason) {
       if (unavailableReason === reason) return
@@ -287,7 +287,8 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
 
 const hostIdle = new WeakMap<SurfaceHost, () => boolean>()
 
-const registry = /* @__PURE__ */ createCanvasHostRegistry<SurfaceHost>({
+/** The table the three.js binding's page-side Surfaces and canvases meet through. */
+export const surfaceCanvasHosts = /* @__PURE__ */ createCanvasHostRegistry<SurfaceHost>({
   create: createHost,
   idle: (host) => hostIdle.get(host)?.() ?? true,
   mountChanged(host, mounted) {
@@ -312,23 +313,23 @@ export function createSurfaceHost(id?: SurfaceCanvasId): SurfaceHost {
 
 /** The host for `id`, created on first ask. Registration may precede the Canvas. */
 export function surfaceHost(id?: SurfaceCanvasId): SurfaceHost {
-  return registry.pending(id)
+  return surfaceCanvasHosts.pending(id)
 }
 
 export type SurfaceHostMount = CanvasHostMount<SurfaceHost>
 
 /** Mark a host as backed by a live Canvas (`createCanvasHostRegistry` states the law). */
 export function mountSurfaceHost(candidate: SurfaceHost): SurfaceHostMount {
-  return registry.mount(candidate)
+  return surfaceCanvasHosts.mount(candidate)
 }
 
 export function mountedSurfaceHosts(): readonly SurfaceHost[] {
-  return registry.mounted()
+  return surfaceCanvasHosts.mounted()
 }
 
 /** The host a page-side declaration should register with; null is the ambiguity fault. */
 export function resolveSurfaceHost(id?: SurfaceCanvasId): SurfaceHost | null {
-  return registry.resolve(id)
+  return surfaceCanvasHosts.resolve(id)
 }
 
 /**
@@ -341,11 +342,11 @@ export function resolveSurfaceHost(id?: SurfaceCanvasId): SurfaceHost | null {
  * holds for a camera at (0, 0, cameraZ) looking down −z.
  */
 export function getCanvasViewport(canvasId?: SurfaceCanvasId): CanvasViewport | null {
-  const host = registry.live(canvasId)
+  const host = surfaceCanvasHosts.live(canvasId)
   return host?.available() ? host.runtime?.viewport() ?? null : null
 }
 
 /** Test seam: forget every host. Never called by the library itself. */
 export function resetSurfaceHosts(): void {
-  registry.reset()
+  surfaceCanvasHosts.reset()
 }

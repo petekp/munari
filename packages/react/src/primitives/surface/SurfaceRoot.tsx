@@ -38,7 +38,8 @@ import {
   type SurfaceRootValue,
   type SurfaceWiring,
 } from './surfaceContext'
-import { resolveSurfaceHost, type SurfaceCanvasId, type SurfaceHost } from './surfaceHostRegistry'
+import { surfaceCanvasHosts, type SurfaceCanvasId, type SurfaceHost } from './surfaceHostRegistry'
+import { usePageCanvasHost } from './usePageCanvasHost'
 import { useSurfaceHostContext } from './surfaceHostContext'
 import { watchSurfaceValidation } from './surfaceValidation'
 import { warnCaptureUnavailableOnce } from './surfaceSupport'
@@ -234,16 +235,8 @@ function useResolvedHost(
   canvasId: SurfaceCanvasId | undefined,
   canControl: () => boolean,
 ): SurfaceHost | null {
-  // Resolve once per authored id. A page declaration that arrives first
-  // gets the pending host the first Canvas adopts. If a duplicate Canvas
-  // appears later, this Surface must keep its existing association rather
-  // than unregister from a healthy renderer because the public id became
-  // ambiguous after the fact. A Surface born while the duplicate stands
-  // resolves null and reports the fault below.
-  const pageHost = useMemo(
-    () => (wiring === 'page' ? resolveSurfaceHost(canvasId) : null),
-    [wiring, canvasId],
-  )
+  // A Surface born while a duplicate Canvas stands resolves null and reports the fault below.
+  const pageHost = usePageCanvasHost(surfaceCanvasHosts, canvasId, wiring === 'page')
   const conflict = wiring === 'canvas' && canvasId !== undefined && canvasId !== contextHost?.id
   const resolved = conflict ? null : wiring === 'canvas' ? contextHost : pageHost
   useEffect(() => {

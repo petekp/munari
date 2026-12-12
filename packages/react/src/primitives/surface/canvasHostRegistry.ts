@@ -17,9 +17,11 @@
 //
 // A Surface that waits on a name no mounted canvas has never lifts, and
 // nothing said so: Gravity's Surfaces waited on a canvas that was not there
-// (#236, 2026-12-12). A Surface that names no canvas and registers before the
-// only canvas, which has an id, waits on the unnamed host for good; the
-// warning skipped it while any canvas was mounted (Gallery, 2026-12-12). In development the table warns once per name when a
+// (#236, 2026-12-12). A Surface that names no canvas and registered before the
+// only canvas, which had an id, waited on the unnamed host for good, while one
+// registered after it bound to it (Gallery, 2026-12-12). Such a Surface now
+// resolves again when a canvas mounts while its host has none
+// (`usePageCanvasHost`). In development the table warns once per name when a
 // registration still waits after UNMATCHED_CANVAS_GRACE_MS, whether or not
 // another canvas is mounted. A Surface that registers before its own canvas
 // mounts is the normal order, and only time tells it from a typo: a check at
@@ -73,6 +75,8 @@ export interface CanvasHostRegistry<H extends NamedCanvasHost> {
   retain(host: H): void
   /** Something left `host`: drop it from the table a microtask later if it is then idle. */
   retireWhenIdle(host: H): void
+  /** Calls `listener` after each canvas mount while `host` has no canvas of its own, until the returned call. */
+  rebindOnMount(host: H, listener: () => void): () => void
   /** Test seam: forget every host. Never called by the library itself. */
   reset(): void
 }
@@ -108,6 +112,7 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
   const unmatched = process.env.NODE_ENV === 'production' ? undefined : new Set<string>()
   const waiting = new Map<string, ReturnType<typeof setTimeout>>()
   const retiring = new Set<H>()
+  const rebinders = new Set<{ readonly host: H; readonly listener: () => void }>()
 
   const mountedFor = (key: string) => Array.from(mounts.keys()).filter((host) => keyOf(host.id) === key)
 
@@ -150,6 +155,9 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
           faulted.add(key)
           console.error(duplicateCanvasMessage(host.id))
         })
+      }
+      for (const rebinder of rebinders) {
+        if (!mounts.has(rebinder.host)) rebinder.listener()
       }
       let released = false
       return {
@@ -202,6 +210,11 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
         hosts.delete(key)
       })
     },
+    rebindOnMount(host, listener) {
+      const rebinder = { host, listener }
+      rebinders.add(rebinder)
+      return () => rebinders.delete(rebinder)
+    },
     reset() {
       hosts.clear()
       mounts.clear()
@@ -210,6 +223,7 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
       for (const timer of waiting.values()) clearTimeout(timer)
       waiting.clear()
       retiring.clear()
+      rebinders.clear()
     },
   }
   return registry

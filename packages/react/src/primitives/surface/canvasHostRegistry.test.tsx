@@ -4,9 +4,10 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SurfaceCanvas as GpuSurfaceCanvas } from '../../gpu/SurfaceCanvas'
-import { GpuHostContext, getOrCreateGpuHost, type GpuHost } from '../../gpu/host'
-import { UNMATCHED_CANVAS_GRACE_MS } from './canvasHostRegistry'
-import { createSurfaceHost, mountSurfaceHost, surfaceHost } from './surfaceHostRegistry'
+import { GpuHostContext, getOrCreateGpuHost, gpuCanvasHosts, type GpuHost } from '../../gpu/host'
+import { UNMATCHED_CANVAS_GRACE_MS, type CanvasHostRegistry, type NamedCanvasHost } from './canvasHostRegistry'
+import { createSurfaceHost, mountSurfaceHost, surfaceCanvasHosts, surfaceHost } from './surfaceHostRegistry'
+import { usePageCanvasHost } from './usePageCanvasHost'
 
 interface CanvasPair {
   readonly hosts: readonly [object, object]
@@ -19,6 +20,20 @@ interface Binding {
   pending(id: string): object
   registerPending(id: string): () => void
   mountOne(id: string): { readonly host: object; unmount(): void }
+  renderPageSurface(): { current(): object | null | undefined; unmount(): void }
+}
+
+function renderPageSurface<H extends NamedCanvasHost>(hosts: CanvasHostRegistry<H>, unnamedId: string | undefined) {
+  const seen: (H | null)[] = []
+  function PageSurface(): null {
+    seen.push(usePageCanvasHost(hosts, unnamedId, true))
+    return null
+  }
+  const container = document.createElement('div')
+  document.body.append(container)
+  const reactRoot = createRoot(container)
+  flushSync(() => reactRoot.render(createElement(PageSurface)))
+  return { current: () => seen.at(-1), unmount: () => flushSync(() => reactRoot.unmount()) }
 }
 
 const root: Binding = {
@@ -33,6 +48,7 @@ const root: Binding = {
     const mount = mountSurfaceHost(createSurfaceHost(id))
     return { host: mount.host, unmount: mount.release }
   },
+  renderPageSurface: () => renderPageSurface(surfaceCanvasHosts, undefined),
 }
 
 function renderGpuCanvases(id: string, count: number) {
@@ -73,6 +89,7 @@ const gpu: Binding = {
     if (!host) throw new Error('the /gpu canvas provided no host')
     return { host, unmount: rendered.unmount }
   },
+  renderPageSurface: () => renderPageSurface(gpuCanvasHosts, ''),
 }
 
 afterEach(() => {
@@ -185,6 +202,32 @@ describe.each([['root', root], ['gpu', gpu]] as const)('%s binding canvas hosts'
     expect(reports[0]).toContain('with no id')
     canvas.unmount()
     release()
+  })
+
+  it('binds a Surface that names no canvas to the only canvas, which has an id, when that canvas mounts after it', async () => {
+    vi.stubGlobal('navigator', {})
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const page = binding.renderPageSurface()
+    const canvas = binding.mountOne('mounted-after')
+    await vi.waitFor(() => expect(page.current()).toBe(canvas.host))
+    page.unmount()
+    canvas.unmount()
+  })
+
+  it('keeps a Surface that names no canvas on its canvas when a second canvas mounts', async () => {
+    vi.stubGlobal('navigator', {})
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const first = binding.mountOne('first-of-two')
+    const page = binding.renderPageSurface()
+    expect(page.current()).toBe(first.host)
+    const second = binding.mountOne('second-of-two')
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(page.current()).toBe(first.host)
+    page.unmount()
+    second.unmount()
+    first.unmount()
   })
 
   it('leaves the unmatched canvas warning out of production', () => {

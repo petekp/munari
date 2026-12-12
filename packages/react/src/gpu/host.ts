@@ -23,6 +23,7 @@ import type { ProximityTracker } from './proximity'
 import { DEFAULT_OVERSCAN_PX, isElementNearViewport, resolveProximityMargins } from './overscan'
 import type { GpuGeometry, GpuRenderer } from './webgpu'
 import { measureCanvasViewport, type CanvasViewport } from '../primitives/surface/canvasViewport'
+import { usePageCanvasHost } from '../primitives/surface/usePageCanvasHost'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type { RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
@@ -194,17 +195,17 @@ function createHost(id = ''): GpuHost {
     renderCount: 0,
     elapsedMs: 0,
     registerSurface(surface) {
-      registry.retain(host)
+      gpuCanvasHosts.retain(host)
       surfaces.set(surface.id, surface)
       host.invalidate()
       return () => {
         surfaces.delete(surface.id)
         host.invalidate()
-        registry.retireWhenIdle(host)
+        gpuCanvasHosts.retireWhenIdle(host)
       }
     },
     claimWork() {
-      registry.retain(host)
+      gpuCanvasHosts.retain(host)
       claims += 1
       host.invalidate()
       let released = false
@@ -213,7 +214,7 @@ function createHost(id = ''): GpuHost {
         released = true
         claims = Math.max(0, claims - 1)
         host.invalidate()
-        registry.retireWhenIdle(host)
+        gpuCanvasHosts.retireWhenIdle(host)
       }
     },
     workClaims: () => claims,
@@ -221,11 +222,11 @@ function createHost(id = ''): GpuHost {
       onInvalidate?.()
     },
     onReady(listener) {
-      registry.retain(host)
+      gpuCanvasHosts.retain(host)
       readyListeners.add(listener)
       return () => {
         readyListeners.delete(listener)
-        registry.retireWhenIdle(host)
+        gpuCanvasHosts.retireWhenIdle(host)
       }
     },
     getRenderCount: () => host.renderCount,
@@ -255,11 +256,11 @@ function createHost(id = ''): GpuHost {
       for (const listener of statusListeners) listener()
     },
     subscribeRendererStatus(listener) {
-      registry.retain(host)
+      gpuCanvasHosts.retain(host)
       statusListeners.add(listener)
       return () => {
         statusListeners.delete(listener)
-        registry.retireWhenIdle(host)
+        gpuCanvasHosts.retireWhenIdle(host)
       }
     },
     setOverscan(next) {
@@ -268,7 +269,7 @@ function createHost(id = ''): GpuHost {
       rebuildTracker()
     },
     observeProximity(el, cb) {
-      registry.retain(host)
+      gpuCanvasHosts.retain(host)
       proximityWatchers.set(el, cb)
       if (tracker) {
         activeSubs.set(el, tracker.observe(el, cb))
@@ -280,7 +281,7 @@ function createHost(id = ''): GpuHost {
         proximityWatchers.delete(el)
         activeSubs.get(el)?.()
         activeSubs.delete(el)
-        registry.retireWhenIdle(host)
+        gpuCanvasHosts.retireWhenIdle(host)
       }
     },
     setScheduler(schedule, framePending) {
@@ -326,7 +327,8 @@ function createHost(id = ''): GpuHost {
 
 const hostIdle = new WeakMap<GpuHost, () => boolean>()
 
-const registry = /* @__PURE__ */ createCanvasHostRegistry<GpuHost>({
+/** The table /gpu's page-side Surfaces and canvases meet through. */
+export const gpuCanvasHosts = /* @__PURE__ */ createCanvasHostRegistry<GpuHost>({
   create: createHost,
   idle: (host) => hostIdle.get(host)?.() ?? true,
 })
@@ -338,16 +340,11 @@ export function createGpuHost(id = ''): GpuHost {
 
 /** The pending host for `id`, created on first ask: what a Surface declared before its canvas registers with. */
 export function getOrCreateGpuHost(id = ''): GpuHost {
-  return registry.pending(id)
+  return gpuCanvasHosts.pending(id)
 }
 
 export function mountGpuHost(candidate: GpuHost): CanvasHostMount<GpuHost> {
-  return registry.mount(candidate)
-}
-
-/** The host a Surface outside any canvas registers with; null is the ambiguity fault. */
-export function resolveGpuHost(id = ''): GpuHost | null {
-  return registry.resolve(id)
+  return gpuCanvasHosts.mount(candidate)
 }
 
 export interface GpuHostStats {
@@ -379,7 +376,7 @@ export interface GpuSettleResult {
 
 /** Frame and work counters for a mounted `@petepetrash/munari/gpu` host. */
 export function getGpuHostStats(canvasId = ''): GpuHostStats {
-  const host = registry.named(canvasId)
+  const host = gpuCanvasHosts.named(canvasId)
   return {
     renderCount: host?.renderCount ?? 0,
     workClaims: host?.workClaims() ?? 0,
@@ -399,14 +396,14 @@ export function getGpuHostStats(canvasId = ''): GpuHostStats {
  * that moved since its last draw is read where it stands.
  */
 export function getCanvasViewport(canvasId = ''): CanvasViewport | null {
-  const host = registry.live(canvasId)
+  const host = gpuCanvasHosts.live(canvasId)
   if (!host?.renderer || !host.canvas) return null
   return measureCanvasViewport(host.canvas, host.viewport.fov, host.viewport.dpr)
 }
 
 /** Triggers a test device loss on a mounted `canvasId` host; returns false if none is active. */
 export function simulateGpuDeviceLoss(canvasId = ''): boolean {
-  const renderer = registry.named(canvasId)?.renderer
+  const renderer = gpuCanvasHosts.named(canvasId)?.renderer
   if (!renderer) return false
   renderer.simulateDeviceLoss()
   return true
@@ -414,7 +411,7 @@ export function simulateGpuDeviceLoss(canvasId = ''): boolean {
 
 /** Schedules a render frame for an idle `demand` host (e.g. when external state wakes `onFrame`). */
 export function requestGpuFrame(canvasId = ''): void {
-  registry.named(canvasId)?.invalidate()
+  gpuCanvasHosts.named(canvasId)?.invalidate()
 }
 
 function finiteNonNegative(value: number | undefined, fallback: number): number {
@@ -437,7 +434,7 @@ function buildSettleResult(steps: number, settled: boolean, host?: GpuHost): Gpu
 
 /** Advances a `frameloop="manual"` host synchronously by `dtMs` milliseconds. */
 export function stepGpuFrame(canvasId = '', dtMs = 1000 / 60): GpuStepResult {
-  const host = registry.named(canvasId)
+  const host = gpuCanvasHosts.named(canvasId)
   const internal = host ? hostInternals.get(host) : undefined
   const stepped = Boolean(internal?.manualStepper?.(finiteNonNegative(dtMs, 0)))
   return {
@@ -453,7 +450,7 @@ export function settleGpuFrames(
   canvasId = '',
   options?: { readonly dtMs?: number; readonly maxSteps?: number },
 ): GpuSettleResult {
-  const host = registry.named(canvasId)
+  const host = gpuCanvasHosts.named(canvasId)
   const stepper = host ? hostInternals.get(host)?.manualStepper : undefined
   if (!host || !stepper) return buildSettleResult(0, false, host)
   const dtMs = finiteNonNegative(options?.dtMs, 16)
@@ -472,15 +469,14 @@ export const GpuHostContext = createContext<GpuHost | null>(null)
 
 /**
  * The host a Surface registers with: its enclosing canvas, or else the canvas
- * its `canvasId` names (`resolveGpuHost`). Resolved once per id, so a
- * duplicate canvas that appears later does not move a Surface off a healthy
- * renderer. A Surface whose canvas cannot be resolved reports why and stays
+ * its `canvasId` names (`usePageCanvasHost` states how it resolves). A
+ * Surface whose canvas cannot be resolved reports why and stays
  * on the page through a host no canvas mounts.
  */
 export function useSurfaceGpuHost(canvasId: string): GpuHost {
   const contextHost = use(GpuHostContext)
   const conflict = contextHost !== null && canvasId !== '' && canvasId !== contextHost.id
-  const pageHost = useMemo(() => (contextHost ? null : resolveGpuHost(canvasId)), [contextHost, canvasId])
+  const pageHost = usePageCanvasHost(gpuCanvasHosts, canvasId, contextHost === null)
   const resolved = conflict ? null : (contextHost ?? pageHost)
   const unresolved = resolved === null
   const detached = useMemo(() => (unresolved ? createHost(canvasId) : null), [unresolved, canvasId])
