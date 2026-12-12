@@ -109,7 +109,7 @@ async function checkSurfaceStatus(page) {
   assert.equal(native.form.at(-1).presentation, 'page')
   assert.deepEqual(native.legacy, ['scene', 'page'])
   assert.equal(await page.evaluate(() => window.surfaceStatusProof.sources()), 0)
-  assertStatusShape(Object.values(native).filter(Array.isArray).flat().filter(entry => typeof entry === 'object'))
+  assertStatusShape([...native.form, ...native.video, ...native.missing, ...native.offscreen, ...native.sourceOnly])
 }
 
 async function checkStatusEdges(page, scenario) {

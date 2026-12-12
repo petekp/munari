@@ -73,6 +73,7 @@ interface FakeAnimationInit {
   readonly playState: AnimationPlayState
   readonly currentTime: number
   readonly playbackRate?: number
+  readonly pending?: boolean
   readonly endTime?: number
   readonly timeline?: { currentTime: number }
 }
@@ -86,7 +87,7 @@ function fakeAnimation(init: FakeAnimationInit) {
     playState: init.playState,
     currentTime: init.currentTime,
     playbackRate: init.playbackRate ?? 1,
-    pending: false as boolean,
+    pending: init.pending ?? false,
     startTime: null,
     timeline: init.timeline ?? pageTimeline,
     effect: { getComputedTiming: () => ({ endTime: init.endTime ?? Infinity }) },
