@@ -90,9 +90,9 @@ const fixtureSteps = [
 // device-grid offset puts back on the grid (surfacePageSlotDeviceGrid.ts).
 // shadowed pads a soft drop shadow inside the Surface, whose tail stores alpha
 // 1/255, the faintest the alpha discard floor keeps (decisions.md #119). It
-// runs the plain handoff alone: its resize landing differs from the page on
-// 2 shadow px by one level at DPR 2, on both entries and engines (2026-12-12,
-// not diagnosed).
+// runs the plain handoff alone: at DPR 2 a 14.5 px form, as resize sets,
+// differs on 2 shadow px by one level, also when set before the lift (root,
+// both engines, 2026-12-12; cause not diagnosed).
 // translated-inexact shifts it by 0.3 px, which no float holds exactly, so
 // the probes that measure the block read its scale a few parts in 10^8 off 1;
 // a slot size divided out of a rect then cut the resized form a row short
