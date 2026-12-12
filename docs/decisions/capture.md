@@ -122,9 +122,9 @@ On GitHub's hosted Ubuntu runner (Linux x86_64, Chrome 158), in the GPU storage 
 
 The deliberate one-pixel placement fault (`REGION_SHIFT_PATCH=1`) still fails, at the first typing case, before any translucent case.
 
-<a id="107"></a>
+<a id="119"></a>
 
-## #107 — Surface shaders discard only alpha an 8-bit target stores as zero
+## #119 — Surface shaders discard only alpha an 8-bit target stores as zero
 
 Every Surface shader discards a fragment only below `ALPHA_DISCARD_FLOOR`, half an 8-bit level (0.5 / 255). Core owns the value. The library's WGSL and TSL read it, the root entry exports it for node materials, and `@petepetrash/munari-cli/author` re-exports it to TypeGPU materials, which `munari compile` inlines. A fragment whose alpha the canvas stores as one level or more draws, so the scene keeps the faint pixels the page's copy keeps. `gate:handoff-fidelity` accepts no difference on gpu-studio's flight card.
 

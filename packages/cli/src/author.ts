@@ -31,7 +31,7 @@ import { ALPHA_DISCARD_FLOOR as CORE_ALPHA_DISCARD_FLOOR } from '@munari/core'
 
 /**
  * The alpha below which a Surface fragment is discarded: half an 8-bit level,
- * which the canvas stores as zero (decisions.md #107). Typed here so the
+ * which the canvas stores as zero (decisions.md #119). Typed here so the
  * published declarations name no private package.
  */
 export const ALPHA_DISCARD_FLOOR: number = CORE_ALPHA_DISCARD_FLOOR

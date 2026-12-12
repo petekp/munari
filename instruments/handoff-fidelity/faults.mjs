@@ -69,7 +69,7 @@
 // the pointer dodge chases a lean the crossing already scaled, so the letters
 // land still leaning, and the gate must fail every landing on them.
 // discard-floor raises the shared alpha discard floor to 0.004 (decisions.md
-// #107), so the scene drops fragments whose alpha stores as 1/255 and the page
+// #119), so the scene drops fragments whose alpha stores as 1/255 and the page
 // keeps, and must fail every handoff of gpu-studio's flight card.
 // selection-edge stands beside the levels accepted on a selected line's
 // first and last device column (decisions.md #98): the /gpu lifting copy
