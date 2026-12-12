@@ -40,7 +40,7 @@ On `?probe=upright` the logo's tilt, squish and float are zero, so each letter o
 
 The letters booted in the default lean and sprang toward upright. The spring's decay never arrives: a letter still carried a 1e-13° tilt 6 s after boot and 1e-54° at 20 s. The scene's `tilt === 0` stayed false, so it never applied the offset. The letters now boot in the pose the knobs set. A hop spring also lands exactly once it is within a bound that moves a 600 px letter's edge by under 0.001 px (`logoMotion.ts`), so a hop toward an upright pose ends upright. With the landing alone, the gate handed off while the letters still settled, and 2 to 3 of 8 handoffs failed by up to 84 levels.
 
-The letter material discarded fragments with alpha below 0.004. The page draws an edge pixel whose alpha stores as 1/255 (0.0039), and the scene dropped it: 4 px at DPR 1 and 12 px at DPR 2, on every handoff. The material now discards below 0.001.
+The letter material discarded fragments with alpha below 0.004. The page draws an edge pixel whose alpha stores as 1/255 (0.0039), and the scene dropped it: 4 px at DPR 1 and 12 px at DPR 2, on every handoff. The material now discards below `ALPHA_DISCARD_FLOOR`, half an 8-bit level, as every Surface shader does (#119).
 
 The case records on html-in-canvas alone. Its snapDOM copy draws the first letter's antialiasing two ways from run to run: in 3 of 11 runs it differed on 259 px by up to 33 levels at DPR 2, and once on 79 px by 2 levels at DPR 1. The page frame and the native copy matched in every run.
 

@@ -58,6 +58,11 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
   pointer handler, which reads the rect when called and is `null` until the
   canvas has a renderer. The root entry exports the same function
   ([decision #121](decisions/density.md#121)).
+- `matchDomPose(rect, viewport, size)` returns the pose that draws a Surface
+  of `size` CSS px exactly over `rect`, any element's client rect, on the
+  canvas that `viewport` describes. `placement="match-dom"` poses a Surface
+  over its own page slot with it. A manual placement, or a Surface with no page
+  slot, passes the rect of the element it stands in for.
 - `createDynamicManifestDriver(manifest, slots, options?)` binds runtime dynamic DOM,
   data, or external video textures (`kind: 'external-texture'` via
   `device.importExternalTexture()`, imported per draw task for
