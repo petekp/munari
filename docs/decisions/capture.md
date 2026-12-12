@@ -130,4 +130,4 @@ Every Surface shader discards a fragment only below `ALPHA_DISCARD_FLOOR`, half 
 
 The floors used to be separate literals: 0.004 in the library's plane, pad and finish materials and most compiled materials, 0.002 in the shadow and silhouette passes and three lab materials, and 0.001 in the logo. Alpha 1/255 is 0.0039, so 0.004 discarded pixels the page stores at one level. With custom materials drawing the pad on `/gpu` (#97), gpu-studio's flight, note and card-selection handoffs differed by exactly one level on 7,316 px at DPR 1 and 29,372 px at DPR 2, on both engines and in both directions, all on fully covered pixels (m2, 2026-12-08 and 2026-12-11). The gate accepted that difference until every floor was lowered to 0.002, which took all 24 rows to 0 px (m2, 2026-12-11).
 
-The fault `discard-floor` raises the floor to 0.004 and must fail every handoff of the three steps. `interior-shade` must fail them too.
+The fault `discard-floor` raises the floor to 0.004 and must fail every handoff of the three steps. `interior-shade` must fail them too. Each failed all 24, on both engines, device scales and directions (m2, 2026-12-11).
