@@ -96,7 +96,6 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
   const [surface] = useState(() => createSurfaceRuntime(`gpu-surface-${surfaceSeq++}`, inputs))
-  surface.inputs = inputs
   const prevLiveRef = useRef(effectiveLive)
   const prevRenderOrderRef = useRef(renderOrder)
   const prevRefreshKeyRef = useRef(refreshKey)
@@ -114,7 +113,11 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     }
   }, [surface, exclusive, host, inScene, residencyReason, finishUnavailable])
   const publishStatus = useSurfaceStatusReporter(readStatus, notifyStatus)
-  surface.publishStatus = publishStatus
+  // A render React discards, such as a suspended transition's, must not reach the runtime.
+  useIsoEffect(() => {
+    surface.inputs = inputs
+    surface.publishStatus = publishStatus
+  })
 
   useIsoEffect(() => {
     surface.mounted = true
