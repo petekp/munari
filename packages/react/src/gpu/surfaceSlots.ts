@@ -11,6 +11,7 @@ import { reshapePlane } from './surfacePlane'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { materialFailed } from './surfaceStatus'
 import type { GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
+import { lazyModule } from './lazyModule'
 
 interface SlotEnvironment<TUniforms> {
   readonly engine: GpuEngine
@@ -120,27 +121,6 @@ function warnOutlineUndrawn<T>(surface: SurfaceRuntime<T>, pad: number): void {
 
 function cutsCorners(chrome: SurfaceChrome): boolean {
   return !chrome.cornersCarried && chrome.radii.some((r) => r > 0)
-}
-
-/** A module only some Surfaces need, loaded on first use; null until it has loaded, then `onLoad` runs. `failed` says whether the last load failed. */
-function lazyModule<M>(load: () => Promise<M>, what: string): ((onLoad: () => void) => M | null) & { failed: () => boolean } {
-  let loaded: M | null = null
-  let pending: Promise<void> | null = null
-  let failed = false
-  const get = (onLoad: () => void) => {
-    if (loaded) return loaded
-    pending ??= load().then(
-      (mod) => { loaded = mod },
-      (error) => {
-        pending = null
-        failed = true
-        if (process.env.NODE_ENV !== 'production') console.error(`[munari/gpu] failed to load the ${what} module.`, error)
-      },
-    )
-    void pending.then(() => { if (loaded) onLoad() })
-    return null
-  }
-  return Object.assign(get, { failed: () => failed })
 }
 
 const loadShadowApart = lazyModule(() => import('./surfaceShadowApart'), 'shadow capture')
