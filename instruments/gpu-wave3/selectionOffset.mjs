@@ -1,0 +1,120 @@
+// Selection bead on an offset canvas — the bead must land on the selected words
+// when the selection canvas does not sit at the viewport origin.
+//
+// `matchDomPose` subtracts the canvas's left and top from each client rect.
+// Without that subtraction the bead draws the canvas offset away from its
+// words (70.8, 35.5 px at offset 73, 41; m2, 2026-12-11).
+
+import assert from 'node:assert/strict'
+import { DPR, assertZeroIdle, waitForGpuCanvas } from './helpers.mjs'
+
+// The canvas moves this far from the viewport origin. A pose that forgets the
+// canvas's own offset (`matchDomPose` without its viewport subtraction) draws
+// the bead this far from the words, while the bead's shadow and caustic move
+// the drawn centre by under 10 px.
+const CANVAS_OFFSET = { x: 73, y: 41 }
+const MAX_BEAD_DRIFT_PX = 16
+
+/**
+ * Moves the selection canvas off the viewport origin, selects words, and
+ * measures where the bead lands: the centre of the pixels the bead changes
+ * must sit on the centre of the selected words.
+ */
+export async function checkSelectionOnOffsetCanvas(page) {
+  const started = performance.now()
+  const moved = await page.evaluate(({ x, y }) => {
+    const wrapper = [...document.querySelectorAll('canvas')].map((c) => c.parentElement).find((el) => el && getComputedStyle(el).position === 'fixed')
+    if (!wrapper) return null
+    wrapper.style.inset = `${y}px 0 0 ${x}px`
+    const r = wrapper.getBoundingClientRect()
+    return { left: r.left, top: r.top }
+  }, CANVAS_OFFSET)
+  assert.deepEqual(moved, { left: CANVAS_OFFSET.x, top: CANVAS_OFFSET.y }, 'Selection canvas did not move off the viewport origin')
+  await assertZeroIdle(page, 'Selection canvas moved', 'selection')
+
+  const words = await page.evaluate(() => {
+    const text = document.querySelector('.sel-prose-holder .sel-prose p')?.firstChild
+    if (!text || text.nodeType !== Node.TEXT_NODE) return null
+    const range = document.createRange()
+    range.setStart(text, 4)
+    range.setEnd(text, 40)
+    const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1)
+    if (rects.length === 0) return null
+    let area = 0
+    let cx = 0
+    let cy = 0
+    const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+    for (const r of rects) {
+      const a = r.width * r.height
+      area += a
+      cx += (r.left + r.width / 2) * a
+      cy += (r.top + r.height / 2) * a
+      box.left = Math.min(box.left, r.left)
+      box.top = Math.min(box.top, r.top)
+      box.right = Math.max(box.right, r.right)
+      box.bottom = Math.max(box.bottom, r.bottom)
+    }
+    return { cx: cx / area, cy: cy / area, box }
+  })
+  assert.ok(words, 'Missing the first selection paragraph text')
+  const pad = 120
+  const clip = {
+    x: Math.max(0, Math.floor(words.box.left - pad)),
+    y: Math.max(0, Math.floor(words.box.top - pad)),
+    width: Math.ceil(words.box.right - words.box.left + pad * 2),
+    height: Math.ceil(words.box.bottom - words.box.top + pad * 2),
+  }
+  const grab = async () => Buffer.from(await page.screenshot({ clip, captureBeyondViewport: false })).toString('base64')
+  const unselected = await grab()
+  await page.evaluate(() => {
+    const text = document.querySelector('.sel-prose-holder .sel-prose p').firstChild
+    const range = document.createRange()
+    range.setStart(text, 4)
+    range.setEnd(text, 40)
+    const selection = window.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+  })
+  await waitForGpuCanvas(page, 'selection', 'Selection bead on the moved canvas', () => (window.getSelection()?.toString().length ?? 0) > 30)
+  await assertZeroIdle(page, 'Selection bead on the moved canvas', 'selection')
+  const selected = await grab()
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+
+  const drawn = await page.evaluate(async ({ a, b, dpr }) => {
+    const decode = async (b64) => {
+      const img = new Image()
+      img.src = `data:image/png;base64,${b64}`
+      await img.decode()
+      const c = document.createElement('canvas')
+      c.width = img.naturalWidth
+      c.height = img.naturalHeight
+      const ctx = c.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      return ctx.getImageData(0, 0, c.width, c.height)
+    }
+    const [before, after] = await Promise.all([decode(a), decode(b)])
+    let weight = 0
+    let sx = 0
+    let sy = 0
+    for (let i = 0; i < before.data.length; i += 4) {
+      const d = Math.abs(after.data[i] - before.data[i]) + Math.abs(after.data[i + 1] - before.data[i + 1]) + Math.abs(after.data[i + 2] - before.data[i + 2])
+      if (d < 24) continue
+      const p = i / 4
+      weight += d
+      sx += (p % before.width) * d
+      sy += Math.floor(p / before.width) * d
+    }
+    return weight === 0 ? null : { cx: sx / weight / dpr, cy: sy / weight / dpr, weight }
+  }, { a: unselected, b: selected, dpr: DPR })
+  assert.ok(drawn, 'The bead changed no pixels on the moved canvas')
+  const drift = { x: clip.x + drawn.cx - words.cx, y: clip.y + drawn.cy - words.cy }
+  assert.ok(
+    Math.abs(drift.x) <= MAX_BEAD_DRIFT_PX && Math.abs(drift.y) <= MAX_BEAD_DRIFT_PX,
+    `Selection bead must sit on the selected words when the canvas is offset by ${JSON.stringify(CANVAS_OFFSET)}; it is off by ${JSON.stringify(drift)} px`,
+  )
+  return {
+    canvasOffset: CANVAS_OFFSET,
+    drift: { x: Number(drift.x.toFixed(1)), y: Number(drift.y.toFixed(1)) },
+    elapsedMs: Math.round(performance.now() - started),
+  }
+}

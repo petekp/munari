@@ -19,6 +19,7 @@ assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 import { openGatePage } from '../gpuGatePage.mjs'
 import { DPR, assertZeroIdle, clickSlotTarget, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas } from './helpers.mjs'
+import { checkSelectionOnOffsetCanvas } from './selectionOffset.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
 import { findChrome } from '../findChrome.mjs'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
@@ -232,9 +233,10 @@ async function checkSelection(browser, baseUrl) {
     // Clear selection and confirm fade-out returns to 0 idle renders.
     await page.evaluate(() => window.getSelection()?.removeAllRanges())
     const idleCleared = await assertZeroIdle(page, 'Selection cleared', 'selection')
+    const offsetCanvas = await checkSelectionOnOffsetCanvas(page)
     assert.deepEqual(threeUrls, [], `selection unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `selection wave3 errors: ${errors.join('; ')}`)
-    return { selectedLen, idleSelected, idleCleared, zeroThreeModules: true }
+    return { selectedLen, idleSelected, idleCleared, offsetCanvas, zeroThreeModules: true }
   } finally {
     await page.close()
   }
