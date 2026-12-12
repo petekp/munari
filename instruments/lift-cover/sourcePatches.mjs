@@ -85,6 +85,10 @@ export const sourcePatches = [
     }, {
       marker: '    mounted: true,\n',
       replacement: '    mounted: true,\n    liftCoverListed: (globalThis as any).__liftCoverListed?.(() => surface),\n',
+    }, {
+      marker: '      return surface.inScene && !(drawInScene && materialFailed(surface.gpu.materialSlot, finishUnavailable))\n',
+      replacement: '      void drawInScene; void finishUnavailable\n      return surface.inScene\n',
+      when: ({ fault }) => fault === 'failed-glass-holds',
     }],
   },
   {
