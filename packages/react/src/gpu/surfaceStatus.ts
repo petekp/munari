@@ -2,7 +2,9 @@
 // status both entries share (`primitives/surface/surfaceStatus.ts`).
 //
 // The law: a refusal is reported whenever it is known, at rest too, in this
-// order: capture, renderer, content, residency, material. A wait is named only
+// order: capture, renderer, residency, content, material. Residency's refusal
+// is `liveFallback` holding the Surface on the page, which outranks a content
+// refusal on both bindings (docs/observing-a-surface.md). A wait is named only
 // while the Surface is asked into the scene and still shows its page.
 
 import { useCallback, useRef } from 'react'
@@ -77,7 +79,7 @@ export function resolveGpuSurfaceStatus(observed: SurfaceStatusObservation): Sur
     engine: captureReady ? captureEngine().name : null,
     refusal: !captureReady
       ? 'capture-unavailable'
-      : rendererFallback(renderer) ?? contentRefusal ?? residencyRefusal ?? (observed.materialFailed ? 'material-unavailable' : null),
+      : rendererFallback(renderer) ?? residencyRefusal ?? contentRefusal ?? (observed.materialFailed ? 'material-unavailable' : null),
     wait: residency === 'offscreen' ? 'offscreen' : renderer === 'canvas-missing' ? 'canvas-missing' : null,
   })
 }

@@ -59,7 +59,11 @@ export const SurfaceContentContext = createContext<{
   reportNear(): void
 } | null>(null)
 
-/** The first refusal any part reports, and the reporter each part calls; `undefined` withdraws a part. */
+/**
+ * The Surface's content refusal, and the reporter each part calls; `undefined`
+ * withdraws a part. A part held on the page for `liveFallback` outranks another
+ * part's content refusal, as on /gpu, whatever order the parts registered in.
+ */
 export function usePartRefusals(): readonly [SurfaceRefusalCode | null, (part: SurfacePartId, reason: SurfaceRefusalCode | null | undefined) => void] {
   const [reasons, setReasons] = useState<ReadonlyMap<SurfacePartId, SurfaceRefusalCode | null>>(() => new Map())
   const reportSupport = useCallback((part: SurfacePartId, reason: SurfaceRefusalCode | null | undefined) => {
@@ -71,7 +75,8 @@ export function usePartRefusals(): readonly [SurfaceRefusalCode | null, (part: S
       return next
     })
   }, [])
-  return [[...reasons.values()].find(value => value !== null) ?? null, reportSupport]
+  const reported = [...reasons.values()]
+  return [reported.find(value => value === 'live-fallback') ?? reported.find(value => value !== null) ?? null, reportSupport]
 }
 
 export function usePartSupport(
