@@ -271,6 +271,10 @@ pointer drag, are not covered.
   measured from the Surface's own empty content instead of the element, so
   its shadow is cut at the box; both engines, both directions) must fail the
   `shadowed` handoffs; run it with `HANDOFF_FIDELITY_ONLY='^fixture/element/shadowed '`.
+  `element-layer-phase` (the copy laid out at the element's layout phase,
+  ignoring the rounding its `will-change` layer gets; html-in-canvas, both
+  directions) must fail the plain handoffs of `offset-quarter` at DPR 2 and
+  `offset-three-quarter`; run it with `HANDOFF_FIDELITY_ONLY='^fixture/element/offset-(quarter .* dpr2|three-quarter )'`.
 - `HANDOFF_FIDELITY_CLEAN=<report.json>` is required with a fault: the report
   of a run of the same cases without it, or the directory that holds it. A fault run fails when a handoff it
   names did not pass in that report, because a handoff that already fails

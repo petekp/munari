@@ -219,6 +219,17 @@ one (`page.setViewport({ deviceScaleFactor })`). Run
 platform.md #39 records the result. A gate that checks device-row placement at
 scale 2 needs a real device scale.
 
+## layer-phase
+
+Which styles make Chrome paint an element's content at its layout position
+rounded to a device pixel, rather than at the layout's sub-pixel phase, at a
+real device scale of 1 and 2. Run `npm run probe:layer-phase`. It places a box
+with text and an input at quarter device pixel phases under each style, and
+prints the plain box each one matches pixel for pixel. It asserts nothing.
+platform.md #51 records the result, and the element copy's placement follows
+it (decisions.md #123); `probe:element-capture`'s `layer-*` targets check the
+copy against it.
+
 ## canvas-rect-read
 
 What a scene pays to read its canvas's client rect once a frame, the read

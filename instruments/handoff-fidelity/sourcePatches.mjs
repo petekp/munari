@@ -272,6 +272,16 @@ export const sourcePatches = [
   },
   {
     probe: 'handoff-fidelity',
+    file: 'packages/react/src/primitives/elementCopyPlacement.ts',
+    served: true,
+    edits: [{
+      marker: 'const shift = paintShiftOf(element, dpr);',
+      replacement: 'const shift = [0, 0];',
+      when: context => context.fault === 'element-layer-phase',
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
     file: 'packages/react/src/gpu/Surface.tsx',
     served: true,
     edits: [{

@@ -63,10 +63,12 @@ export interface ElementCopy {
   readonly size: readonly [number, number]
   /**
    * The element's border box inside the store, CSS px. A store drawn with
-   * its top left at the element's rect less (x, y) starts on a device
-   * pixel, so the copy's text lands where the page's does.
+   * its top left at the element's rect moved by `paintShift`, less (x, y),
+   * starts on a device pixel, so the copy's text lands where the page's does.
    */
   readonly box: SurfaceContentBox
+  /** How far from its client rect the page paints the box, CSS px: nonzero where a layer rounds it to a device pixel (platform.md #51). */
+  readonly paintShift: readonly [number, number]
   readonly scrolls: ScrollOffsets
   readonly looks: CopyLooks
 }
@@ -280,7 +282,7 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
       }
       const x = placement.layout[0] + placement.transform[0]
       const y = placement.layout[1] + placement.transform[1]
-      return { root, size: [width + STORE_MARGIN, height + STORE_MARGIN], box: { x, y, width, height }, scrolls, looks }
+      return { root, size: [width + STORE_MARGIN, height + STORE_MARGIN], box: { x, y, width, height }, paintShift: placement.paintShift, scrolls, looks }
     },
   }
 }

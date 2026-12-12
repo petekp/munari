@@ -105,6 +105,17 @@
 // element, so the store keeps no pad for the form's shadow; the gate must
 // fail the shadowed layout's plain handoffs. Run it with
 // HANDOFF_FIDELITY_ONLY on `^fixture/element/shadowed `.
+// element-layer-phase lays the copy out at the form's layout phase, as if its
+// will-change layer did not round where the page paints it (platform.md #51),
+// and the gate must fail the plain handoffs of the offset layouts the
+// rounding moves: offset-quarter at DPR 2 and offset-three-quarter at both.
+// At DPR 1 offset-quarter's vertical quarter pixel changed no pixel under the
+// fault.
+// It reaches html-in-canvas only: the copy carries the form's own
+// will-change, and snapDOM's raster rounds it as the page does
+// (probe:element-capture checks a layered ancestor on both engines).
+// Run it with HANDOFF_FIDELITY_ONLY on
+// `^fixture/element/offset-(quarter .* dpr2|three-quarter )`.
 // field-selection removes the text field selection that the /gpu lifting copy
 // draws (decisions.md #110), and the gate must fail the note and
 // card-selection lifts.
@@ -294,6 +305,13 @@ export const faults = {
     steps: 'every',
     directions: ['scene-to-page'],
     about: 'an exclusive ElementSurface shows its element two frames after the scene stops drawing the copy',
+  },
+  'element-layer-phase': {
+    entries: ['element'],
+    engines: ['native'],
+    steps: ['plain'],
+    directions: ['page-to-scene', 'scene-to-page'],
+    about: "an ElementSurface lays its copy out at the element's layout phase, not the device pixel the element's layer rounds it to",
   },
   'element-pad': {
     entries: ['element'],

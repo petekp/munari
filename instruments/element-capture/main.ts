@@ -63,11 +63,12 @@ async function capture(id: string, law: Law, heldInner: boolean) {
   const context = source.canvas.getContext('2d')
   if (!context) throw new Error('The capture canvas has no 2D context')
   const pixels = context.getImageData(0, 0, source.canvas.width, source.canvas.height)
-  // The store's top left stands at the element's rect less the box offset, on a whole device pixel.
+  // The store's top left stands where the page paints the box, less the box offset, on a whole device pixel.
   const rect = target.getBoundingClientRect()
-  const origin = [Math.round((rect.left - built.box.x) * scale), Math.round((rect.top - built.box.y) * scale)] as const
-  const { frame, box } = built
-  const shown = [(rect.left + frame.x - box.x) * scale, (rect.top + frame.y - box.y) * scale] as const
+  const { frame, box, paintShift } = built
+  const painted = [rect.left + paintShift[0], rect.top + paintShift[1]] as const
+  const origin = [Math.round((painted[0] - box.x) * scale), Math.round((painted[1] - box.y) * scale)] as const
+  const shown = [(painted[0] + frame.x - box.x) * scale, (painted[1] + frame.y - box.y) * scale] as const
   held = {
     source, pixels, origin,
     frame: [shown[0], shown[1], shown[0] + frame.width * scale, shown[1] + frame.height * scale],
@@ -75,7 +76,7 @@ async function capture(id: string, law: Law, heldInner: boolean) {
     boxStore: source.boxStore(),
     rasterScale: source.rasterScale(),
   }
-  return { buildMs, size: built.size, box: built.box, frame, store: held.store, boxStore: held.boxStore, paints: source.paintCount() }
+  return { buildMs, size: built.size, box: built.box, paintShift, frame, store: held.store, boxStore: held.boxStore, paints: source.paintCount() }
 }
 
 /** The status code buildElementCopy refuses a target with, or null when it builds. */

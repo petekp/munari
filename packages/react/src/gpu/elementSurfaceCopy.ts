@@ -68,7 +68,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
       captureRoot.style.height = `${height}px`
       copy.store = copied.size
       const source = surface.source
-      const footprint = copyFootprint(copied.box, window.devicePixelRatio || 1)
+      const footprint = copyFootprint(copied, window.devicePixelRatio || 1)
       copy.boxes.set(source?.nextRead() ?? 0, surface.gpu.tex?.uploadedRead() ?? -1, footprint)
       source?.setSize(width, height)
       onBox(footprint.width, footprint.height)

@@ -17,8 +17,10 @@ import type { SurfaceContentBox } from '../../packages/react/src/primitives/surf
  * `fault-held-inner` shows a held inner element as hidden, as a copy that
  * read it without lifting the hold would. `fault-frame-at-box` cuts the frame
  * at the element's box instead of its footprint (elementFootprint.ts).
+ * `fault-layer-phase` lays the copy out at the element's layout phase, as if
+ * no layer rounded where the page paints it (platform.md #51).
  */
-export type Law = 'shipped' | 'fault-drop-property' | 'fault-shift-1px' | 'fault-rounded-width' | 'fault-precision' | 'fault-held-inner' | 'fault-frame-at-box'
+export type Law = 'shipped' | 'fault-drop-property' | 'fault-shift-1px' | 'fault-rounded-width' | 'fault-precision' | 'fault-held-inner' | 'fault-frame-at-box' | 'fault-layer-phase'
 
 export interface Built extends ElementCopy {
   /** The wrapper useElementCapture adopts: the store's size, the copy inside. */
@@ -54,7 +56,7 @@ function restyleFromResolvedValues(target: Element, root: HTMLElement): void {
 
 export async function build(target: HTMLElement, law: Law): Promise<Built> {
   const copied = await buildElementCopy(target)
-  let { size, box } = copied
+  let { size, box, paintShift } = copied
   const { root } = copied
   if (law === 'fault-drop-property') for (const element of copies(root)) element.style.removeProperty('letter-spacing')
   if (law === 'fault-shift-1px') root.style.left = `${Number.parseFloat(root.style.left) + 1}px`
@@ -66,11 +68,21 @@ export async function build(target: HTMLElement, law: Law): Promise<Built> {
   }
   if (law === 'fault-precision') restyleFromResolvedValues(target, root)
   if (law === 'fault-held-inner') root.querySelector<HTMLElement>('.inner')?.style.setProperty('visibility', 'hidden')
+  if (law === 'fault-layer-phase') {
+    const dpr = devicePixelRatio
+    const phase = (value: number) => (((value * dpr) % 1) + 1) % 1 / dpr
+    const x = phase(box.x - paintShift[0])
+    const y = phase(box.y - paintShift[1])
+    root.style.left = `${Number.parseFloat(root.style.left) + x - box.x}px`
+    root.style.top = `${Number.parseFloat(root.style.top) + y - box.y}px`
+    box = { ...box, x, y }
+    paintShift = [0, 0]
+  }
   const wrapper = document.createElement('div')
   wrapper.style.cssText = 'display:block;position:relative;margin:0;padding:0;border:0;overflow:hidden;'
   wrapper.style.width = `${size[0]}px`
   wrapper.style.height = `${size[1]}px`
   wrapper.append(root)
-  const frame = law === 'fault-frame-at-box' ? box : copyFootprint(box, devicePixelRatio)
-  return { ...copied, root, size, box, wrapper, frame }
+  const frame = law === 'fault-frame-at-box' ? box : copyFootprint({ box, paintShift }, devicePixelRatio)
+  return { ...copied, root, size, box, paintShift, wrapper, frame }
 }

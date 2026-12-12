@@ -125,10 +125,14 @@ export const motionLayouts = [
 // motion still only by copying it once, so the motion layouts do not apply,
 // and its placement refuses a transformed ancestor, so the translated ones do
 // not either. shadowed draws the form's own shadow, outside its box, through
-// the store's pad.
+// the store's pad. The form carries the author's will-change: transform, so
+// Chrome paints it at its layout position rounded to the device pixel
+// (platform.md #51): offset-quarter rounds it half a device pixel at DPR 2,
+// and offset-three-quarter a quarter CSS px on both axes at DPR 1 and 2.
 export const elementLayouts = [
   { name: 'whole', query: { left: '1', top: '1' }, steps: fixtureSteps.map(step => step.name === 'selection' ? { ...step, highlightExcepted: { engines: ['native', 'snapdom'], without: 'plain' } } : step) },
   { name: 'offset-quarter', query: { top: '0.25' }, steps: fixtureSteps.filter(step => step.name === 'plain' || step.name === 'resize') },
+  { name: 'offset-three-quarter', query: { left: '0.75', top: '0.75' }, steps: fixtureSteps.filter(step => step.name === 'plain') },
   { name: 'rounded-dark', query: { radius: '6', border: '#111' }, steps: fixtureSteps.filter(step => step.name === 'plain') },
   { name: 'shadowed', query: { shadow: '1' }, steps: fixtureSteps.filter(step => step.name === 'plain') },
 ]

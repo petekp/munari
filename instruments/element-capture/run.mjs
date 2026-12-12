@@ -54,6 +54,12 @@ const FAULTS = [
   { target: 'cms-visible', law: 'fault-precision', heldInner: false },
   { target: 'nested-outer', law: 'fault-held-inner', heldInner: true },
   { target: 'edge-half', law: 'fault-frame-at-box', heldInner: false },
+  // The copy carries its root's own will-change and containment. snapDOM's
+  // raster rounds them as the page does, as html-in-canvas does containment,
+  // so only a layer on an ancestor checks the placement there.
+  { target: 'layer-0.25', law: 'fault-layer-phase', heldInner: false, engines: ['html-in-canvas'] },
+  { target: 'layer-0.75', law: 'fault-layer-phase', heldInner: false, engines: ['html-in-canvas'] },
+  { target: 'layer-ancestor-0.25', law: 'fault-layer-phase', heldInner: false },
 ]
 
 // snapDOM clones and restyles the copy it is given, so these differ under
@@ -169,7 +175,7 @@ try {
           const refused = new Set(REFUSALS.map((r) => r.target))
           const targets = (await page.evaluate(() => globalThis.__elementCapture.targets())).filter((t) => !refused.has(t))
           const runs = targets.map((target) => ({ target, law: 'shipped', heldInner: false }))
-          runs.push({ target: 'nested-outer', law: 'shipped', heldInner: true }, ...FAULTS)
+          runs.push({ target: 'nested-outer', law: 'shipped', heldInner: true }, ...FAULTS.filter((fault) => !fault.engines || fault.engines.includes(engine)))
           for (const run of runs) await measure(page, name, engine, scale, run)
 
 

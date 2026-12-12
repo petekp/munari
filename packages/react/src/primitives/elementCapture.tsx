@@ -96,7 +96,7 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
         wrapper.replaceChildren(copied.root)
         wrapper.style.width = `${copied.size[0]}px`
         wrapper.style.height = `${copied.size[1]}px`
-        const box = copyFootprint(copied.box, window.devicePixelRatio || 1)
+        const box = copyFootprint(copied, window.devicePixelRatio || 1)
         if (!connection) connection = connectCapture(capture, wrapper, copied.size, { box, resolution: resolutionRef.current, onError: error => errorRef.current?.(error) })
         else connection.setSize(copied.size, box)
         footprint.current = box

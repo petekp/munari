@@ -12,8 +12,11 @@ list items with `::marker` and counters, a container-query card,
 edges end half a device pixel past a whole one, a box under a 0.25 px translated
 ancestor, a flex row whose items end on and off whole 1/8 px, a grid with
 space-separated `grid-auto-rows`, a list numbered by a counter its own items
-start, webfonts, a lazy image, an outer target holding an inner one, and CMS
-articles of 53 to 6,657 elements.
+start, webfonts, a lazy image, an outer target holding an inner one, CMS
+articles of 53 to 6,657 elements, and boxes with text and an input that Chrome
+paints at their position rounded to a device pixel (platform.md #51):
+`will-change: transform` at 0.25, 0.5 and 0.75 px, a plain box half a pixel
+inside such a layer at 0.25 px, and `contain: paint` at 0.75 px.
 
 Each run launches Chrome once per device scale (`ELEMENT_CAPTURE_SCALES`,
 default `1,2`). For each capture engine (`ELEMENT_CAPTURE_ENGINES`, default
@@ -57,6 +60,12 @@ fails:
   element's hold.
 - `fault-frame-at-box` cuts the frame of the half-pixel target at its box
   instead of its footprint, dropping its right column and bottom row.
+- `fault-layer-phase` lays the copies of `layer-0.25`, `layer-0.75` and
+  `layer-ancestor-0.25` out at their layout phase, as if the page did not
+  round where it paints them. The copy carries its root's own `will-change`
+  and containment, and snapDOM's raster rounds them as the page does, so on
+  snapDOM only `layer-ancestor-0.25` runs it. html-in-canvas rounds the copy's
+  containment too, so no fault runs on `contain-paint-0.75`.
 
 ## Failures
 

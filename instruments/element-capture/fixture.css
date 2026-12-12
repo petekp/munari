@@ -67,6 +67,20 @@ html, body { margin: 0; background: #fafaf7; color: var(--ink); font: 14px/1.4 v
 .edge-half { left: 240px; top: 8px; width: 200.5px; height: 40.5px; }
 @media (min-resolution: 2dppx) { .edge-half { width: 200.25px; height: 40.25px; } }
 
+/* Layered and paint-contained boxes off the device grid: Chrome paints their
+   content at the rounded device pixel, not their layout phase (platform.md #51).
+   Whole-pixel sizes, so the page's box edges follow from its rounded corner. */
+.ec-layers { position: relative; height: 300px; }
+.ec-layers .box { height: 56px; }
+.layer { will-change: transform; }
+.lay-field { display: block; margin-top: 4px; width: 170px; box-sizing: border-box; border: 1px solid #999; padding: 2px 4px; font: 13px var(--body); background: #fffdf5; }
+.lay-25 { left: 8.25px; top: 8.25px; }
+.lay-50 { left: 8.5px; top: 78.5px; }
+.lay-75 { left: 8.75px; top: 148.75px; }
+.lay-outer { position: absolute; left: 240.25px; top: 8.25px; width: 204px; height: 60px; }
+.lay-outer .box { left: 0.5px; top: 0.5px; }
+.lay-contain { contain: paint; left: 240.75px; top: 78.75px; }
+
 .faces { background: #fff; padding: 8px 10px; width: 400px; }
 .faces h3 { margin: 0; font: 900 26px/1.2 'Bodoni Moda', serif; }
 /* Scoped to the cell, so a copy parked at <body> keeps the spacing only through its inlined value. */
