@@ -118,6 +118,7 @@ async function checkCopy(browser, helper, baseUrl, { engine, dpr, offsets = '', 
     }
     assert.ok(cover.differing > 0.02 * cover.pixels, `${name}: the cover hides only ${cover.differing} of ${cover.pixels} pixels, so a blank canvas would pass`)
     assert.deepEqual(errors, [], `${name} errors: ${errors.join('; ')}`)
+    if (copy.differing > 0 && process.env.CI) for (const [kind, png] of [['page', pagePng], ['copy', copyPng]]) console.log(`ELEMENT_SURFACE_PNG ${name.replace(/\s+/g, '_')} ${kind} ${png}`)
     const where = copy.differing > 0 ? `form at ${JSON.stringify(geometry.slot)}, clip ${JSON.stringify(clip)}, ${await diffSummary(helper, pagePng, copyPng)}` : null
     return { differing: copy.differing, pixels: copy.pixels, offset: copy.offset, everyPixel, coverDiffering: cover.differing, where }
   } finally {
