@@ -47,9 +47,15 @@ and reach the dock instead of inheriting the prior flight's landed state. Use
 
 Checks that translucent window shadows keep the same opacity while
 presentation moves between DOM and the scene renderer. `npm run gate:genie-shadow`
-measures the fixed shadow strip in recorded compositor frames around both
-handoff directions. It also checks that the shadow travels with the
+measures the fixed shadow strip in every page frame around both handoff
+directions. It also checks that the shadow travels with the
 sheet and fades only where the funnel has squeezed it past legibility.
+It records on the platform recorder (`instruments/recordPageFrames.mjs`),
+which on Linux uses BeginFrame control in chrome-headless-shell: set
+`CHROME_HEADLESS_SHELL` to its executable. A recording that skips a page
+frame is made again, up to three times, then the gate fails.
+`GENIE_SHADOW_FAULT=drop-flight-frame` and `GENIE_SHADOW_FAULT=drop-reverse-frame`
+each drop one page frame's images in that handoff only, to check that.
 
 ## genie pose flash
 

@@ -4,7 +4,6 @@ import path from "node:path";
 import { defineRule } from "@oxlint/plugins";
 
 const VERIFIED_RECORDER = "the verified recorder itself";
-const NOT_YET_MOVED = "not yet moved to recordPageFrames.mjs";
 
 /** Repo-relative files that may call `Page.startScreencast` directly, each with its reason. */
 export const RAW_SCREENCAST_ALLOWED: ReadonlyMap<string, string> = new Map([
@@ -13,7 +12,6 @@ export const RAW_SCREENCAST_ALLOWED: ReadonlyMap<string, string> = new Map([
   ["instruments/genie-drain/film-window.mjs", "samples everyNthFrame with its own capture options"],
   ["instruments/light-opening/run.mjs", "records a loading page, where the clock strip cannot be trusted yet"],
   ["instruments/genie-drain/no-duplicate-drag.mjs", "caps maxWidth and maxHeight"],
-  ["instruments/genie-drain/shadow-travels.mjs", NOT_YET_MOVED],
 ]);
 
 // npm run lint runs oxlint from the repo root. Both paths are resolved, because

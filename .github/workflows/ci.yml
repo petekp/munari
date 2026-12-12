@@ -69,6 +69,13 @@ jobs:
       - run: npm run gate:genie-film-reorder
       - run: npm run gate:genie-restore-flash
       - run: npm run gate:genie-pose-flash
+      # gate:genie-shadow records with BeginFrame control on Linux, which only
+      # chrome-headless-shell offers. It installs the runner's Chrome version.
+      - name: Install chrome-headless-shell for gate:genie-shadow
+        run: |
+          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
+          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
+          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:genie-shadow
       - run: npm run gate:dom-surface-demand
       - run: npm run gate:lifting-pointer

@@ -14,17 +14,17 @@ export function watchPageCopyHide(page, win) {
     const slot = document.querySelector(`.gen-slot[data-win="${id}"]`)
     new MutationObserver((_, observer) => {
       if (slot.dataset.away !== 'true') return
-      window.__pageCopyHiddenAt = (performance.timeOrigin + performance.now()) / 1000
+      window.__pageCopyHiddenAt = performance.now()
       observer.disconnect()
     }).observe(slot, { attributes: true, attributeFilter: ['data-away'] })
   }, win)
 }
 
-/** Ms from `clickAt` (epoch seconds) to the hide, or Infinity when it has not come within `deadlineMs`. */
+/** Ms from `clickAt` (the page's performance.now()) to the hide, or Infinity when it has not come within `deadlineMs`. */
 export async function pageCopyHideMs(page, clickAt, deadlineMs) {
   const hidden = await page
     .waitForFunction(() => window.__pageCopyHiddenAt !== null, { timeout: deadlineMs })
     .then(() => true, () => false)
   if (!hidden) return Number.POSITIVE_INFINITY
-  return ((await page.evaluate(() => window.__pageCopyHiddenAt)) - clickAt) * 1000
+  return (await page.evaluate(() => window.__pageCopyHiddenAt)) - clickAt
 }
