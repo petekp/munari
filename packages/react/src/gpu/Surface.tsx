@@ -26,7 +26,8 @@ import { useSurfaceTextureHandle } from './surfaceTextureHandle'
 import { createSurfaceRuntime, type SurfaceRenderInputs, type SurfaceRenderProps } from './surfaceRuntime'
 import type { SurfaceSegmentAxis } from './surfacePlane'
 
-export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfaceProps, SurfaceRefreshMode, SurfaceTexture } from './surfaceDom'
+export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfaceProps, SurfaceRefreshMode } from './surfaceDom'
+export type { SurfaceTexture } from './surfaceTextureHandle'
 
 let surfaceSeq = 0
 
@@ -75,7 +76,7 @@ export function Surface<TUniforms = Record<string, never>>({
     size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
     shadow, shadowMod, resolution, pageEl, dockEl, liveRoot, materialFactory, materialProp,
-    effectiveLive, segments: heldSegments, member, drawInScene, renderOrder, lendsTexture: Boolean(textureRef),
+    effectiveLive, segments: heldSegments, member, drawInScene, renderOrder,
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
   const [surface] = useState(() => createSurfaceRuntime(`gpu-surface-${surfaceSeq++}`, inputs))
@@ -225,8 +226,9 @@ export function Surface<TUniforms = Record<string, never>>({
   }, [surface, pointerEvents])
 
   const readTexture = useCallback(() => surface.gpu.tex, [surface])
+  const readSize = useCallback(() => surface.source?.size() ?? null, [surface])
   const presentedBySampling = useCallback(() => (surface.props.drawInScene ? null : surface.recordSampledDraw), [surface])
-  useSurfaceTextureHandle(textureRef, host, readTexture, presentedBySampling)
+  useSurfaceTextureHandle(textureRef, host, readTexture, readSize, presentedBySampling)
 
   const pageSlotStyle = useMemo(() => buildSurfaceSlotStyle(size, finishBody(finish)), [finish, size])
   const rootBoxStyle = useMemo(() => liveRootStyle(size), [size])

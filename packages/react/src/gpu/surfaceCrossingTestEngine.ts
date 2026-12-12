@@ -10,6 +10,8 @@ export function makeCrossingTestEngine(
     readonly uploadedGen: () => number
     readonly uploadedRead: () => number
     readonly uploadedReadAt?: () => number | null
+    readonly share?: (size: readonly [number, number]) => readonly [number, number]
+    readonly origin?: () => readonly [number, number]
     readonly dispose?: () => void
   },
   geoDispose?: () => void,
@@ -41,8 +43,8 @@ export function makeCrossingTestEngine(
       uploadedGeneration: () => texSpy?.uploadedGen() ?? 1,
       uploadedRead: () => texSpy?.uploadedRead() ?? 1,
       uploadedReadAt: () => texSpy?.uploadedReadAt?.() ?? null,
-      share: () => [1, 1] as const,
-      origin: () => [0, 0] as const,
+      share: (size: readonly [number, number]) => texSpy?.share?.(size) ?? [1, 1] as const,
+      origin: () => texSpy?.origin?.() ?? [0, 0] as const,
       view: () => asGpu<GPUTextureView>({}),
       dispose: texSpy?.dispose ?? (() => {}),
     }),

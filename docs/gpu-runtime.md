@@ -68,7 +68,9 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
 - `<Surface textureRef={ref} drawInScene={false}>` shows one Surface's capture
   inside another material's draw. `ref.current.getView(renderer)` returns the
   capture's texture view, or `null` before its first upload, so it can fill a
-  `createDynamicManifestDriver` slot's `getView`. With `drawInScene={false}`
+  `createDynamicManifestDriver` slot's `getView`. `ref.current.boxRect()`
+  says where the box lies in that texture, since a pad or an earlier paint can
+  make the texture larger than the box. With `drawInScene={false}`
   the Surface draws nothing itself: the draws that sample its texture present
   it. The sampling material must keep drawing the texture until the Surface
   lands, and must not write color while it lifts

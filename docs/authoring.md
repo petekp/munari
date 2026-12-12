@@ -76,8 +76,8 @@ the root then shows on the page and is missing in the scene, and every
 handoff shows the difference. These paths draw no pad:
 
 - A `/gpu` Surface whose material binds a video or shares no vertex stage,
-  one that lends its texture (`textureRef`), or one whose rounded root has an
-  element above it that paints inside the box. Its `shadow` prop draws the root's outer
+  or one whose rounded root has an element above it that paints inside the
+  box. Its `shadow` prop draws the root's outer
   shadow from the computed layers, and nothing draws the outline.
 - `useElementCapture`.
 - A Surface.Mesh with `alpha="opaque"`.

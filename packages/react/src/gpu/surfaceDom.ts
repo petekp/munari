@@ -27,6 +27,7 @@ import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import type { SurfaceLiveFallback } from '../primitives/surface/surfaceSupport'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
 import type { SurfaceSegmentAxis } from './surfacePlane'
+import type { SurfaceTexture } from './surfaceTextureHandle'
 import type { SurfaceShadowOptions } from './surfaceShadow'
 import type { SurfaceStatus, SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
 import {
@@ -40,7 +41,6 @@ import type {
   GpuGeometry,
   GpuMaterial,
   GpuMaterialFactory,
-  GpuRenderer,
   GpuSurfaceTexture,
 } from './webgpu'
 import { hostInternals, rendererFallback, type GpuHost, type GpuRendererStatus, type ViewportState } from './host'
@@ -117,19 +117,6 @@ export interface SurfaceFrameContext<TUniforms = never> {
   setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>): void
   setUniforms(values: TUniforms): void
   setCustomUniforms(data: Float32Array<ArrayBuffer>): void
-}
-
-/** A Surface's capture texture, for a material that is not the Surface's own to sample. */
-export interface SurfaceTexture {
-  /**
-   * The capture on `renderer`, in the stored sRGB encoding a Surface's own
-   * material samples, or null before its first upload. A draw that samples it
-   * calls this each frame, which is how a Surface with `drawInScene={false}`
-   * learns that a draw shows it.
-   */
-  readonly getView: (renderer: GpuRenderer) => GPUTextureView | null
-  /** Whether the capture has uploaded, so `getView` returns a view. */
-  readonly ready: () => boolean
 }
 
 /** When a WebGPU Surface repaints its retained DOM capture. */

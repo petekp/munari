@@ -74,9 +74,7 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
  * Pads the capture for the root's outer ink while the Surface's own draws
  * show the pad, in the scene, where the capture carries any rounded corners
  * (decisions.md #97). The default plane draws it; beside any other material
- * that names its vertex stage, the pad draw does. A draw that samples a lent
- * texture (`textureRef`) reads uv 0..1 as the whole store, so a Surface that
- * lends one keeps its store to the box.
+ * that names its vertex stage, the pad draw does.
  */
 export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceChrome): boolean {
   const { source, props, gpu } = surface
@@ -84,7 +82,7 @@ export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceCh
   const material = gpu.materialSlot?.material
   const unlit = material !== undefined && usesUnlitSurfaceShader(material)
   const drawsUnder = !unlit && material?.vertexStage !== undefined && material.vertexStage() !== null
-  const inScene = props.drawInScene && !props.lendsTexture && (unlit || drawsUnder)
+  const inScene = props.drawInScene && (unlit || drawsUnder)
   const measured = inScene ? chrome ?? heldChrome(surface, source) : EMPTY_CHROME
   const outset = cutsCorners(measured) ? 0 : measured.outset
   const padDraw = syncPadDraw(surface, drawsUnder && outset > 0)
@@ -115,7 +113,7 @@ function repad<T>(surface: SurfaceRuntime<T>, source: DomTextureSource, pad: num
 function warnOutlineUndrawn<T>(surface: SurfaceRuntime<T>, pad: number): void {
   if (process.env.NODE_ENV === 'production' || pad > 0) return
   const { props, source, gpu } = surface
-  const drawn = gpu.materialSlot?.material !== undefined && props.drawInScene && !props.lendsTexture
+  const drawn = gpu.materialSlot?.material !== undefined && props.drawInScene
   if (source && drawn) warnOutlineOutside(props.liveRoot ?? source.element)
 }
 

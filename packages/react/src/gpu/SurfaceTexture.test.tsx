@@ -165,7 +165,7 @@ describe('/gpu Surface texture handle', () => {
     }
   })
 
-  it('lends the capture of a drawn Surface to another material without making that material its presenter', () => {
+  it('lends the capture of a drawn Surface to another material, placing its box in the texture, without making that material its presenter', () => {
     const canvasId = 'lent-capture-surface'
     const host = getOrCreateGpuHost(canvasId)
     const internal = hostInternals.get(host)
@@ -176,6 +176,7 @@ describe('/gpu Surface texture handle', () => {
     let uploaded = false
     internal.setEngine(makeCrossingTestEngine({
       onUpload() { uploaded = true }, uploaded: () => uploaded, uploadedGen: () => 1, uploadedRead: () => 1,
+      share: ([w, h]) => [w / 250, h / 160], origin: () => [0.1, 0.125],
     }))
     capture.painted = true
     capture.paintCount = 1
@@ -192,10 +193,12 @@ describe('/gpu Surface texture handle', () => {
       if (!surface || !texture.current) throw new Error('Missing registered Surface or its texture handle')
       expect(texture.current.ready()).toBe(false)
       expect(texture.current.getView(renderer)).toBeNull()
+      expect(texture.current.boxRect()).toBeNull()
 
       expect(drawItemsAt(surface, host.viewport, 16)).toHaveLength(1)
       expect(texture.current.ready()).toBe(true)
       expect(texture.current.getView(renderer)).not.toBeNull()
+      expect(texture.current.boxRect()).toEqual([0.1, 0.125, 0.8, 0.75])
       expect(texture.current.getView(other)).toBeNull()
       expect(samplingDraws).toHaveLength(0)
     } finally {
