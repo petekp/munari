@@ -117,6 +117,7 @@ try {
           },knob.label)
           await setRange(page,'#detail-tuning-input',next)
           await page.waitForFunction(({key,next})=>Math.abs(window.__inkFieldProof.config.current[key]-next)<1e-8,{timeout:5000}, {key,next})
+          await afterRootFrame(page)
           const after=await read(page)
           assert.equal(after.identity,before.identity)
           assert.deepEqual(after.size,after.stage.map(n=>Math.max(4,Math.round(n/after.config.fieldPx))))
