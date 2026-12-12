@@ -31,7 +31,14 @@
 //
 // `rootHold` keeps the raster of the part it names as `hidden` from counting as
 // ready until `ms` after each lift starts, then wakes that Surface's canvas, as a
-// raster that arrives does; without the wake an idle canvas never draws it. With
+// raster that arrives does; without the wake an idle canvas never draws it. The
+// wake reads the clock itself and waits again until the hold has passed, so the
+// draw it asks for never finds the part held: setTimeout truncates its delay to
+// whole ms, and in headless Chrome 23 of 400 timers fired up to 0.78 ms before
+// their target and 6 of 200 frames they asked for ran before it (m2,
+// 2026-12-12). A wake that asked for a draw on its first firing then left Front
+// Card held on an idle canvas under root-late-front-unseen, which draws nothing
+// else, and the switch failed as checking nothing (CI job 150792531626). With
 // `fromGl` the raster counts as ready until the Surface may present, so every part
 // proves and only the named one cannot write color.
 //
@@ -49,10 +56,10 @@ export function installLiftCoverRootRecorder(rootHold, finishHoldMs) {
   const known = new Map()
   let draws = new Map()
   let visitAt = null
-  let wakeScheduled = false
+  let wake = null
   let visitFrame = null
   const releasedWaits = new Map()
-  globalThis.__liftCoverVisit = () => { visitAt = performance.now(); wakeScheduled = false; recorder.heldInGlAt = null; visitFrame = recorder.frame + 1; releasedWaits.clear() }
+  globalThis.__liftCoverVisit = () => { visitAt = performance.now(); clearTimeout(wake); wake = null; recorder.heldInGlAt = null; visitFrame = recorder.frame + 1; releasedWaits.clear() }
   globalThis.__liftCoverRootWaits = (before, lawNow) => {
     for (const [landing, since] of before) {
       if (since !== null && landing.waitSince === null && !landing.withheld) releasedWaits.set(idOf(landing.surface), lawNow - since)
@@ -69,9 +76,17 @@ export function installLiftCoverRootRecorder(rootHold, finishHoldMs) {
       const named = labelOf(pageBox()).startsWith(rootHold.hidden) && (!rootHold.fromGl || store.canvasPresents())
       const held = named && visitAt !== null && performance.now() - visitAt < rootHold.ms
       if (held && rootHold.fromGl) recorder.heldInGlAt ??= performance.now()
-      if (held && !wakeScheduled) {
-        wakeScheduled = true
-        setTimeout(invalidate, visitAt + rootHold.ms - performance.now())
+      if (held && wake === null) {
+        const wakeAfterHold = () => {
+          const left = visitAt + rootHold.ms - performance.now()
+          if (left > 0) {
+            wake = setTimeout(wakeAfterHold, Math.ceil(left))
+            return
+          }
+          wake = null
+          invalidate()
+        }
+        wakeAfterHold()
       }
       return held
     }
