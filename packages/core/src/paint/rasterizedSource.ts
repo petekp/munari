@@ -53,7 +53,8 @@ import { HOVER_ATTR } from '../pointer/twins'
 import { storePitch } from './storePitch'
 import { systemClock, type CaptureClock } from './captureClock'
 import { drawRaster } from './rasterDraw'
-import type { ElementRasterizer } from './rasterizer'
+import { captureWritesFilter, openCaptureWrites } from './captureWrites'
+import type { ElementRasterizer, RasterImage } from './rasterizer'
 import {
   adoptContent,
   captureMemoryChosen,
@@ -206,7 +207,13 @@ export function createRasterizedSource(
     let pixelsRetained = true
     let drawn: ReturnType<typeof drawRaster> | undefined
     try {
-      const image = await rasterize(body.frame, scaleX, scaleY)
+      const endCaptureWrites = openCaptureWrites(body.frame)
+      let image: RasterImage
+      try {
+        image = await rasterize(body.frame, scaleX, scaleY)
+      } finally {
+        endCaptureWrites()
+      }
       // The store's storage is fixed by its first draw (domTextureSource.ts).
       await captureMemoryChosen()
       if (disposed) return
@@ -323,18 +330,26 @@ export function createRasterizedSource(
   // acted on it and this is the answer. Anything else is the content moving
   // on its own, which this engine leaves as it was. The hover twin moving
   // is the hover path's business, whichever route stamped it.
-  const observer = new MutationObserver((records) => {
+  const contentChanged = () => {
+    if (live || input.isOpen()) request()
+  }
+  const withoutCaptureWrites = captureWritesFilter(contentChanged)
+  const observer = new MutationObserver((all) => {
+    const records = withoutCaptureWrites(all)
+    if (records.length === 0) return
     if (records.every(isHoverSwap)) {
       hoverChanged()
       return
     }
-    if (live || input.isOpen()) request()
+    contentChanged()
   })
   observer.observe(element, {
     subtree: true,
     childList: true,
     attributes: true,
+    attributeOldValue: true,
     characterData: true,
+    characterDataOldValue: true,
   })
   const listeners = new AbortController()
   listenForRepaintSignals(element, request, listeners.signal)

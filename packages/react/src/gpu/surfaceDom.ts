@@ -16,6 +16,7 @@ import {
   maxTier,
   measureSurfaceChrome,
   setPageHeld,
+  captureWritesFilter,
   type CrossingPhase,
   type DomTextureSource,
   type PixelGridSnap,
@@ -445,14 +446,27 @@ export function observeSurfaceMutations(
 ): (() => void) | undefined {
   const Observer = globalThis.MutationObserver
   if (!target || !Observer) return
-  const observer = new Observer((records) => {
+  const contentChanged = () => {
+    if (shouldRepaint()) repaint()
+  }
+  const withoutCaptureWrites = captureWritesFilter(contentChanged)
+  const observer = new Observer((all) => {
+    const records = withoutCaptureWrites(all)
+    if (records.length === 0) return
     // Twin hover/active attributes (`decisions.md #39`) follow pointer routing, not React commits.
     const twinOnly = records.every(
       (r) => r.type === 'attributes' && (r.attributeName === 'data-hover' || r.attributeName === 'data-active'),
     )
-    if (!twinOnly && shouldRepaint()) repaint()
+    if (!twinOnly) contentChanged()
   })
-  observer.observe(target, { subtree: true, childList: true, attributes: true, characterData: true })
+  observer.observe(target, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeOldValue: true,
+    characterData: true,
+    characterDataOldValue: true,
+  })
   const onEvent = () => {
     if (shouldRepaint()) onLiveInput?.()
   }
