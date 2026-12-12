@@ -29,6 +29,7 @@ import {
   createPreallocatedTube,
   updateCableTubeGeometry,
 } from './frontierPatchbayNodes'
+import { stepCordSprings, type CordSprings } from './frontierPatchbayLaw'
 import {
   FrontierCanvasTelemetry,
   FrontierPixelCamera,
@@ -48,14 +49,10 @@ const DEFAULT_PATCHES: readonly PatchView[] = [
   { id: 'cord-emerald', from: 'port:anchor-uv', to: 'port:sdf-bevel', color: '#0a6e46' },
 ]
 
-interface CordPhysics {
+interface CordPhysics extends CordSprings {
   pos0: THREE.Vector3
   pos1: THREE.Vector3
   initialized: boolean
-  sagOffset: number
-  sagVel: number
-  swayOffset: number
-  swayVel: number
 }
 
 function stepCordSpring(
@@ -93,10 +90,7 @@ function stepCordSpring(
     p.pos1.set(tx1, ty1, 16)
   }
 
-  p.sagVel += (-125 * p.sagOffset - 12.5 * p.sagVel) * dt
-  p.sagOffset += p.sagVel * dt
-  p.swayVel += (-105 * p.swayOffset - 11.5 * p.swayVel) * dt
-  p.swayOffset += p.swayVel * dt
+  stepCordSprings(p, dt)
 
   const movingSpring =
     Math.abs(p.sagOffset) > 0.18 ||

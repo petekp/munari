@@ -28,12 +28,12 @@ import {
   WEAVE,
   lightDir,
   slotLayout,
-  springStep,
   strikeSlot,
   stretchAmount,
   type LetterPose,
   type LogoKnobs,
 } from './logoLaw'
+import { stepSpring, type Spring } from './logoSpringLaw'
 import {
   MATERIAL_GATE,
   MATERIAL_PARAMS,
@@ -119,17 +119,6 @@ function PixelCam({ center }: { center: { x: number; y: number } }) {
     camera.updateProjectionMatrix()
   }, [camera, size.width, size.height, center.x, center.y])
   return null
-}
-
-interface Spring {
-  x: number
-  v: number
-}
-
-function step(s: Spring, target: number, dt: number) {
-  const [x, v] = springStep(s.x, s.v, target, dt)
-  s.x = x
-  s.v = v
 }
 
 // ── the substance driver ────────────────────────────────────────────────
@@ -801,8 +790,8 @@ function LetterDrive({
     // optical trim sizes only the glyph inside it.
     const sample = carried()
     const hop = sample.hops[i] ?? p
-    step(dodge.x, lx, dt)
-    step(dodge.y, ly, dt)
+    stepSpring(dodge.x, lx, dt)
+    stepSpring(dodge.y, ly, dt)
     const hopX = hop.dx * fontPx + dodge.x.x * amp
     const hopY = hop.dy * fontPx + dodge.y.x * amp
     const tilt = (-hop.tilt * Math.PI) / 180

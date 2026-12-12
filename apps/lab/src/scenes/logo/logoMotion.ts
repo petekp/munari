@@ -11,7 +11,8 @@
 // into its ease, and the swap frame changed up to 1.8 points more of the word
 // than a crossing at rest (decisions.md #68).
 
-import { springStep, type LetterPose } from './logoLaw'
+import type { LetterPose } from './logoLaw'
+import { SPRING_MAX_STEP_S, springStep } from './logoSpringLaw'
 
 /** A letter's hop, in the pose's own units: em, em, degrees, scale. */
 export interface LetterHop {
@@ -33,10 +34,6 @@ interface Spring {
 }
 
 type HopSprings = Record<keyof LetterHop, Spring>
-
-// The spring is integrated in steps no longer than this. `springStep` is
-// explicit, and the carrier's clock can hand it a 100 ms frame.
-const MAX_STEP_S = 1 / 60
 
 const HOP_KEYS = ['dx', 'dy', 'tilt', 'scale'] as const
 
@@ -82,12 +79,10 @@ export function logoMotionProgram({
           spring.v = 0
           continue
         }
-        for (let left = dt / 1000; left > 0; left -= MAX_STEP_S) {
-          const [x, v] = springStep(spring.x, spring.v, pose[key], Math.min(left, MAX_STEP_S))
-          spring.x = x
-          spring.v = v
-        }
-        const atRest = Math.abs(spring.x - pose[key]) < REST[key] && Math.abs(spring.v) * MAX_STEP_S < REST[key]
+        const [x, v] = springStep(spring.x, spring.v, pose[key], dt / 1000)
+        spring.x = x
+        spring.v = v
+        const atRest = Math.abs(spring.x - pose[key]) < REST[key] && Math.abs(spring.v) * SPRING_MAX_STEP_S < REST[key]
         if (atRest) {
           spring.x = pose[key]
           spring.v = 0

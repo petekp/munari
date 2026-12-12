@@ -485,21 +485,3 @@ export const STRETCH = { ref: 480, max: 0.35 } as const
 export function stretchAmount(speed: number): number {
   return (STRETCH.max * speed) / (speed + STRETCH.ref)
 }
-
-// ── the letter spring ───────────────────────────────────────────────────
-
-/** One integration step of the underdamped spring scene-mode letters
- *  ride toward each new pose. Damping sits below critical
- *  (2·√stiffness ≈ 19) on purpose: a letter should overshoot and
- *  settle — arrive like a thing with mass, not fade like a tween. */
-export function springStep(
-  x: number,
-  v: number,
-  target: number,
-  dt: number,
-  stiffness = 90,
-  damping = 12,
-): [number, number] {
-  const nv = v + (-stiffness * (x - target) - damping * v) * dt
-  return [x + nv * dt, nv]
-}
