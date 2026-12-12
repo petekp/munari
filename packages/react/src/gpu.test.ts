@@ -15,6 +15,7 @@ const GPU_ENTRY = [
   'formatSurfaceStatusReason',
   'importExternalVideoTexture',
   'loadLtcTable',
+  'matchDomPose',
   'unlitSurfaceManifest',
   'getGpuHostStats',
   'requestGpuFrame',

@@ -245,7 +245,14 @@ export const IDENTITY_POSE: SurfacePose = {
   sz: 1,
 }
 
-export function matchDomPose(rect: DOMRect, viewport: ViewportState, size: readonly [number, number]): SurfacePose {
+/**
+ * The pose that draws a Surface of `size` CSS px exactly over `rect`, a
+ * `getBoundingClientRect()` of any element, on the canvas `viewport`
+ * describes. `placement="match-dom"` poses a Surface over its own page slot
+ * with it. A Surface with no page slot (`exclusive={false}`) or a manual
+ * placement passes the rect of the element it stands in for.
+ */
+export function matchDomPose(rect: DOMRectReadOnly, viewport: Pick<GpuViewport, 'left' | 'top' | 'width' | 'height'>, size: readonly [number, number]): SurfacePose {
   return {
     x: rect.left - viewport.left + rect.width / 2 - viewport.width / 2,
     y: viewport.height / 2 - (rect.top - viewport.top + rect.height / 2),

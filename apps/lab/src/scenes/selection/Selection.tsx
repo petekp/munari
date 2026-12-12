@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import {
   Surface,
   SurfaceCanvas,
+  matchDomPose,
   requestGpuFrame,
   supportsCapture,
   type SurfaceFrameContext,
@@ -48,7 +49,6 @@ export function SelectionApp() {
   const [supported] = useState(() => supportsCapture())
   const holder = useRef<HTMLDivElement>(null)
   const live = useRef<HTMLDivElement>(null)
-  const poseRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const activeRef = useRef(false)
   const finishingRef = useRef(false)
   const [active, setActive] = useState(false)
@@ -71,10 +71,6 @@ export function SelectionApp() {
     const r = el.getBoundingClientRect()
     if (r.width <= 0) return
     setSize((cur) => (cur && cur[0] === r.width && cur[1] === r.height ? cur : [r.width, r.height]))
-    poseRef.current = {
-      x: r.left + r.width / 2 - window.innerWidth / 2,
-      y: window.innerHeight / 2 - (r.top + r.height / 2),
-    }
   }, [])
 
   useLayoutEffect(() => {
@@ -193,7 +189,8 @@ export function SelectionApp() {
       const az = (k2.lightAz * Math.PI) / 180
       const el = (k2.lightEl * Math.PI) / 180
 
-      ctx.setPose({ x: poseRef.current.x, y: poseRef.current.y, z: 0 })
+      const holderEl = holder.current
+      if (holderEl) ctx.setPose(matchDomPose(holderEl.getBoundingClientRect(), ctx.viewport, ctx.size))
       ctx.setUniforms({
         rect0: slotRect(b.rects, 0),
         rect1: slotRect(b.rects, 1),

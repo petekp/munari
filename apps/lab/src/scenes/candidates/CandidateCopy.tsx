@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEv
 import {
   Surface,
   SurfaceCanvas,
+  matchDomPose,
   requestGpuFrame,
   supportsCapture,
   type SurfaceFrameContext,
@@ -45,7 +46,6 @@ export function CandidateCopy() {
   const [supported] = useState(() => supportsCapture())
   const holder = useRef<HTMLDivElement>(null)
   const cursorRef = useRef<[number, number]>([0, 0])
-  const poseRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const shapeRef = useRef<FlightShape>({ twist: 1, arc: 1, swayX: 1, swayY: 0 })
   const elapsedRef = useRef(0)
   const finishingRef = useRef(false)
@@ -60,10 +60,6 @@ export function CandidateCopy() {
     const r = el.getBoundingClientRect()
     if (r.width <= 0) return
     setSize((cur) => (cur && cur[0] === r.width && cur[1] === r.height ? cur : [r.width, r.height]))
-    poseRef.current = {
-      x: r.left + r.width / 2 - window.innerWidth / 2,
-      y: window.innerHeight / 2 - (r.top + r.height / 2),
-    }
   }, [])
 
   useLayoutEffect(() => {
@@ -120,7 +116,8 @@ export function CandidateCopy() {
       const t = Math.min(1, elapsedRef.current / durationMs)
       const shape = shapeRef.current
       const span = Math.hypot(ctx.size[0], ctx.size[1])
-      ctx.setPose({ x: poseRef.current.x, y: poseRef.current.y, z: 0 })
+      const holderEl = holder.current
+      if (holderEl) ctx.setPose(matchDomPose(holderEl.getBoundingClientRect(), ctx.viewport, ctx.size))
       ctx.setUniforms({
         cursor: cursorRef.current,
         sway: [shape.swayX * copyTuning.sway, shape.swayY * copyTuning.sway],

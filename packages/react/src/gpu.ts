@@ -13,6 +13,7 @@ export {
   type SurfaceRefreshMode,
   type SurfaceTexture,
 } from './gpu/Surface'
+export { matchDomPose } from './gpu/surfaceDom'
 export { SurfaceReveal, type SurfaceRevealProps } from './gpu/SurfaceReveal'
 export type {
   SurfaceRefusalCode,
