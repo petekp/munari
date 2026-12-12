@@ -221,9 +221,14 @@ async function checkFisheye(browser, baseUrl) {
   const { page, errors } = await openStudioPage(browser, baseUrl, 'fisheye')
   try {
     await waitForStudio(page, 'Fisheye in the scene', () => window.__gpuStudio?.presentation() === 'scene')
+    // The focus moves by spring, and work claims read 0 until its first frame
+    // draws: the points below wait for a frame that drew the lens at rest.
+    // The focus stays pinned, so the clicks' hover cannot move it.
     await page.evaluate(() => window.__gpuStudio?.setFisheyeFocus(12))
-    await waitForStudio(page, 'Fisheye focus work', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
-    await sleep(150)
+    await waitForStudio(page, 'Fisheye lens at rest on row 12', () => {
+      const lens = window.__gpuStudio?.fisheyeState()
+      return lens?.resting === true && lens.focusRow === 12
+    })
 
     if (process.env.M3_DEMO_DIR) {
       mkdirSync(process.env.M3_DEMO_DIR, { recursive: true })
