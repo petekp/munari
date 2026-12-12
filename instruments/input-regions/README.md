@@ -41,6 +41,14 @@ with no upstream capture or SVG value decode. Trusted complete-value edits cover
 punctuation after a different seed has passed the pixel check. Failed direct
 drawing must leave the published source intact. Refresh and disposal during
 held preparation must abort it, remove its attached canvas and clear its buffers.
+Typing beside an ellipsized label and a two-line clamped label must reuse the
+cached field paint after one warmup capture. snapDOM 3.8 shortens such text in
+place while it captures, then restores it. The case requires at least one
+such write to the labels, so it fails if snapDOM stops making them. Without
+the capture-write filter in `snapdomInputRegions.ts`, those writes drop the
+cache and the warmup takes a full capture. The probe's reference capture
+opens a capture window as the library's captures do (`captureWrites.ts`), so
+its writes do not reach the rasterizer either.
 Group opacity, clipping paths, restrictive ancestor overflow and unsupported
 typography must fall back to SVG. GPU storage must retain SVG reuse without
 preparing a direct painter. A held SVG decode also checks that discarded

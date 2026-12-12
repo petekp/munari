@@ -7,6 +7,8 @@ import {sourcePatchPlugin} from '../sourcePatches.mjs'
 import {sourcePatches} from './sourcePatches.mjs'
 import {installSourceReader} from './sourceReader.mjs'
 import {installProofHelpers} from './proofHelpers.mjs'
+import {checkClampedText} from './clampedTextCase.mjs'
+import {checkStyleValidity} from './styleValidityCase.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.REGION_OUTPUT??'/tmp/munari-input-regions')
@@ -27,7 +29,7 @@ const patches=sourcePatchPlugin('region-quality',sourcePatches,()=>({
 }))
 const appendedSource=[
  ['/apps/lab/src/scenes/controls/Controls.tsx','\nexport function ControlsApp(){return <div className="controls-page"><ControlBoard /></div>}\n'],
- ['/packages/react/src/snapdom.ts','\nwindow.regionProofFull=async(root,sx,sy)=>{window.regionProofReference=true;try{return await rasterize(root,sx,sy,{invalidate:true})}finally{window.regionProofReference=false}}\n'],
+ ['/packages/react/src/snapdom.ts','\nimport{openCaptureWrites as regionProofCaptureWrites}from"@munari/core"\nwindow.regionProofFull=async(root,sx,sy)=>{window.regionProofReference=true;const endWrites=regionProofCaptureWrites(root);try{return await rasterize(root,sx,sy,{invalidate:true})}finally{endWrites();window.regionProofReference=false}}\n'],
 ]
 const plugin={
  ...patches,
@@ -270,23 +272,8 @@ try{
  await page.keyboard.press('Backspace');await compare('backspace',true)
  await page.evaluate(()=>{window.regionProofForceSvg=false;window.regionProof.source.repaint({immediate:true})});await compare('direct-path-seed')
  await seedShort();await compare('direct-warmup',true);await page.keyboard.type('a');const direct=await compare('direct-text',true);if(directTextSupported){assert.ok(direct.textHits>0,'Repeated eligible CPU input must draw text without an SVG value decode');assert.equal(direct.svgHits,0)}else{assert.equal(direct.textHits,0);assert.equal(direct.textPreparations,0);assert.ok(direct.svgHits>0,'GPU input must retain the SVG path')}assert.deepEqual(direct.calls,[]);assert.equal(direct.focused,true);assert.ok(direct.styleCacheHits>0,'Steady input must reuse validated serialized styles');assert.equal(direct.styleSerializations,0,'Unchanged input styles must not be serialized again')
- await page.evaluate(()=>{
-  const {input,source}=window.regionProof
-  const style=document.createElement('style')
-  style.textContent='label[data-region-style-proof]:has(input:valid){background:rgb(212,237,211)}label[data-region-style-proof]:has(input:invalid){background:rgb(247,211,217)}'
-  document.head.append(style);window.regionProofStyleFixture={style,pattern:input.getAttribute('pattern')}
-  input.parentElement.dataset.regionStyleProof='';input.pattern='a+';input.value='aa';input.setSelectionRange(0,0);input.scrollLeft=0;source.repaint({immediate:true})
- });await compare('style-validity-seed')
- await page.keyboard.type('a');await compare('style-validity-warmup',true)
- const validBefore=await page.evaluate(()=>({valid:window.regionProof.input.validity.valid,background:getComputedStyle(window.regionProof.input.parentElement).backgroundColor}))
- assert.equal(validBefore.valid,true)
- await page.keyboard.type('x')
- const invalidAfter=await page.evaluate(()=>({valid:window.regionProof.input.validity.valid,background:getComputedStyle(window.regionProof.input.parentElement).backgroundColor}))
- assert.equal(invalidAfter.valid,false);assert.notEqual(invalidAfter.background,validBefore.background)
- const invalidPixels=await compare('style-validity-invalid');assert.ok(invalidPixels.calls.some(call=>!call.clip));assert.equal(invalidPixels.focused,true)
- await page.keyboard.press('Backspace')
- const validPixels=await compare('style-validity-valid');assert.ok(validPixels.calls.some(call=>!call.clip));assert.equal(validPixels.focused,true)
- await page.evaluate(()=>{const {input,source}=window.regionProof,fixture=window.regionProofStyleFixture;fixture.style.remove();delete input.parentElement.dataset.regionStyleProof;if(fixture.pattern===null)input.removeAttribute('pattern');else input.setAttribute('pattern',fixture.pattern);source.repaint({immediate:true})});await compare('style-validity-restored')
+ await checkClampedText(page,compare)
+ await checkStyleValidity(page,compare)
  await page.emulateMediaFeatures([{name:'prefers-color-scheme',value:'light'}])
  await page.evaluate(()=>{
   const {source}=window.regionProof

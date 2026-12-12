@@ -3,12 +3,13 @@
 // Full root clipping preserved Controls pixels in the 2026-10-13 probe; the
 // adapter owns this cache, while core owns capture scheduling and publication.
 
-import { captureContext, captureMemoryChosen, listenForRepaintSignals } from '@munari/core'
+import { captureContext, captureMemoryChosen, captureWritesFilter, listenForRepaintSignals } from '@munari/core'
 import { createInputSvgTemplate } from './snapdomInputSvg'
 import { prepareInputTextPainter, type InputTextPainter } from './snapdomInputText'
 import { createFullBackgroundCache } from './snapdomFullBackground'
 import { hasOnlyInsetShadows } from './snapdomInsetShadows'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
+import { readRegionMutations } from './snapdomRegionMutations'
 
 interface SerializedStyle {
   readonly names: readonly string[]
@@ -88,33 +89,20 @@ export function createInputRegionRasterizer(
     }
     return field
   }
-  const mutate = (records: MutationRecord[]) => {
-    const attributes = new Map<Element, Map<string, string | null>>()
-    let changed = false
-    for (const record of records) {
-      if (document.head?.contains(record.target)) refreshPending = true
-      if (record.type !== 'attributes' || !(record.target instanceof Element) || !record.attributeName) {
-        changed = true
-        continue
-      }
-      let target = attributes.get(record.target)
-      if (!target) {
-        target = new Map()
-        attributes.set(record.target, target)
-      }
-      if (!target.has(record.attributeName)) target.set(record.attributeName, record.oldValue)
-    }
-    for (const [target, values] of attributes) {
-      for (const [name, before] of values) {
-        if (target.getAttribute(name) === before) continue
-        if (target !== currentField || name !== 'value') changed = true
-      }
-    }
+  // snapDOM shortens clamped and ellipsized text and forces inline styles
+  // while it captures, then restores both; read as changes, those writes
+  // dropped this cache after every capture of such a root (captureWrites.ts).
+  const withoutCaptureWrites = captureWritesFilter(() => invalidated())
+  const mutate = (all: MutationRecord[], captureMayWrite = true) => {
+    const records = captureMayWrite ? withoutCaptureWrites(all, true) : all
+    const { changed, headChanged } = readRegionMutations(records, document, currentField)
+    if (headChanged) refreshPending = true
     if (changed) invalidated()
   }
-  const observer = new MutationObserver(mutate)
-  observer.observe(root, { subtree: true, attributes: true, attributeOldValue: true, childList: true, characterData: true })
-  if (document.head) observer.observe(document.head, { subtree: true, attributes: true, attributeOldValue: true, childList: true, characterData: true })
+  const observer = new MutationObserver((records) => mutate(records))
+  const observed = { subtree: true, attributes: true, attributeOldValue: true, childList: true, characterData: true, characterDataOldValue: true }
+  observer.observe(root, observed)
+  if (document.head) observer.observe(document.head, observed)
   document.defaultView?.addEventListener('resize', invalidate, { signal: listeners.signal })
   // Document capture runs before core's root listener can queue the DOM read.
   listenForRepaintSignals(document, (event) => {
@@ -423,7 +411,8 @@ export function createInputRegionRasterizer(
   return {
     async rasterize(sx: number, sy: number) {
       if (disposed) throw new Error('munari: input region rasterizer is disposed')
-      mutate(observer.takeRecords())
+      // Taken before this rasterizer calls snapDOM, so none is a capture's write.
+      mutate(observer.takeRecords(), false)
       if (!regionSupported) {
         const invalidate = refreshPending
         refreshPending = false
