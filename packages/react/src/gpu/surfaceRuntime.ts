@@ -30,6 +30,7 @@ import {
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { RevealMember } from './surfaceRevealContext'
 import type { LandingWait } from './surfaceLanding'
+import { materialFailed } from './surfaceStatus'
 import type { GpuPassReceipt } from './webgpu'
 import { createSurfaceGpuState, createSurfaceHoldState, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
 import type { SurfaceStatusCode, SurfaceViewDestination } from '../primitives/surface/surfaceStatus'
@@ -144,10 +145,12 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
   }
 
   // An exclusive Surface whose content is still preparing shows its page copy and will lift, so it holds its place in
-  // the landing law until it draws (decisions.md #111).
+  // the landing law until it draws. One whose material failed will never land, so it holds nothing, as its draws
+  // take no part either (decisions.md #111).
   const holdsPageWhilePreparing = () => {
     const { props } = surface.inputs
-    return props.exclusive && props.drawInScene && surface.pageHeld && surface.mounted && captureAvailable()
+    return props.exclusive && props.drawInScene && surface.pageHeld && surface.mounted && captureAvailable() &&
+      !materialFailed(surface.gpu.materialSlot, props.finishUnavailable)
   }
 
   const releasePageResources = () => {
