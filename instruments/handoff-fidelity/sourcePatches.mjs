@@ -38,8 +38,8 @@ export const sourcePatches = [
     file: 'apps/lab/src/scenes/logo/logoScene.tsx',
     served: true,
     edits: [
-      ['step(dodge.x, lx, dt)', 'step(dodge.x, px, dt)'],
-      ['step(dodge.y, ly, dt)', 'step(dodge.y, py, dt)'],
+      ['stepSpring(dodge.x, lx, dt)', 'stepSpring(dodge.x, px, dt)'],
+      ['stepSpring(dodge.y, ly, dt)', 'stepSpring(dodge.y, py, dt)'],
       ['dodge.x.x * amp', 'dodge.x.x'],
       ['dodge.y.x * amp', 'dodge.y.x'],
     ].map(([marker, replacement]) => ({ marker, replacement, when: context => context.fault === 'logo-dodge' })),
