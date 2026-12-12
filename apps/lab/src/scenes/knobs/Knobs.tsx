@@ -572,11 +572,6 @@ interface FeatureBox {
   h: number
 }
 
-interface KnobsResizeProbeState {
-  /** `performance.now()` at the start of the last frame the canvas drew. */
-  drawnAt: number
-}
-
 interface LiveKnobsAnchorMap {
   readonly [key: string]: SourceUvRect
 }
@@ -591,10 +586,6 @@ interface LiveKnobsAnchorLayout {
 // Chrome completes the next paint: physical hardware must follow the live
 // wells instead of waiting at its previous receipt.
 const LiveKnobsAnchorContext = createContext<LiveKnobsAnchorLayout | null>(null)
-
-export interface KnobsResizeProbeApi {
-  snapshot(): KnobsResizeProbeState
-}
 
 const SCREW_KEYS = ['tl', 'tr', 'bl', 'br'] as const
 const READOUT_ANCHORS = KNOBS_ROTARY.map((def) => `readout:${def.key}`)
@@ -957,13 +948,6 @@ function KnobsAudioPan() {
   useFrame(() => {
     const surface = scene.getObjectByName('knobs-panel-surface')
     if (surface) setPanelPan(surface.getWorldPosition(point).project(camera).x)
-  })
-  return null
-}
-
-function KnobsResizeProbeTracker({ state }: { state: RefObject<KnobsResizeProbeState> }) {
-  useFrame(() => {
-    state.current.drawnAt = performance.now()
   })
   return null
 }
@@ -2143,8 +2127,6 @@ export function KnobsApp() {
   const probeEnabled =
     'window' in globalThis &&
     new URLSearchParams(window.location.search).get('probe') === 'knobs-resize'
-  const probeState = useRef<KnobsResizeProbeState>({ drawnAt: -Infinity })
-
   const onAnchors = useCallback((anchors: Readonly<Record<string, SourceUvRect>> | null) => {
     anchorMap.current = anchors
   }, [])
@@ -2251,17 +2233,6 @@ export function KnobsApp() {
     panelResize.startW = 0
     resizingNow.current?.(false)
   }, [])
-
-  useEffect(() => {
-    if (!probeEnabled) return
-    const target = window
-    target.__knobsResizeProbe = {
-      snapshot: () => ({ ...probeState.current }),
-    }
-    return () => {
-      delete target.__knobsResizeProbe
-    }
-  }, [probeEnabled])
 
   // The corner grip armed the gesture; the geometry happens here, on the
   // real screen pointer, for the same reason the carry does — the
@@ -2558,7 +2529,6 @@ export function KnobsApp() {
         <ArtLightRig />
         <TuningDrip assets={assets} />
         <KnobsAudioPan />
-        {probeEnabled && <KnobsResizeProbeTracker state={probeState} />}
         <PanelStage
           handle={stage}
           widthNow={widthNow}

@@ -18,7 +18,6 @@
 import type { captureEngine, getGpuHostStats, paintStats } from '@petepetrash/munari/gpu'
 import type { FisheyeProbeApi } from '../scenes/fisheye/Fisheye'
 import type { SliderProbeApi } from '../scenes/slider/Slider'
-import type { KnobsResizeProbeApi } from '../scenes/knobs/Knobs'
 import type { GenieFilmProbeEvent } from '../scenes/genie/genieFilmProbe'
 import type { LogoProbeApi } from '../scenes/logo/Logo'
 import type { MarbleBackgroundProbe } from '../scenes/marble-hand/marbleHandBackground'
@@ -56,8 +55,6 @@ declare global {
     __workspace?: unknown
     __workspaceHud?: unknown
     __domSurfaceDemand?: DemandProbeRecord
-    /** The knobs resize probe: a snapshot an instrument parses. */
-    __knobsResizeProbe?: KnobsResizeProbeApi
     /** Installed by a watcher: every step of the film's handoff, in order. */
     __genieFilmProbe?: (event: GenieFilmProbeEvent) => void
     /** The logo scene's knob driver, for the shader gate's material walk. */

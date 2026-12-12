@@ -15,6 +15,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { afterRootFrame, installCanvasDrawClock } from '../canvasDraw.mjs'
 
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/detail-tuning')
@@ -39,7 +40,7 @@ async function setRange(page,selector,value) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,String(value))
     node.dispatchEvent(new Event('input',{bubbles:true}))
   },value)
-  await frames(page)
+  await afterRootFrame(page)
 }
 const deadline=setTimeout(()=>{console.error('Detail tuning exceeded 180 seconds');process.exit(1)},180000)
 try {
@@ -49,6 +50,7 @@ try {
   for(const scene of ['gallery','glass','crystal']) {
     const page=await browser.newPage(),errors=[]
     page.on('pageerror',error=>errors.push(String(error)))
+    await page.evaluateOnNewDocument(installCanvasDrawClock)
     page.on('response', response => { if (response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico') errors.push(`HTTP ${response.status()} ${response.url()}`) })
     page.on('requestfailed', request => { if (new URL(request.url()).pathname !== '/favicon.ico') errors.push(`${request.failure()?.errorText} ${request.url()}`) })
     page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text()) })
@@ -82,9 +84,9 @@ try {
         await setRange(page,'input[aria-label="crossing position"]',.5)
         await page.waitForFunction(()=>{const rig=window.__inkFieldProof?.rig;return rig&&rig.fieldPass.source.value!==rig.target.texture})
         await page.evaluate(()=>document.fonts.ready)
-        await frames(page)
+        await afterRootFrame(page)
         const quiet=[]
-        for(let i=0;i<6;i++){await frames(page);await frames(page);quiet.push((await read(page)).samples)}
+        for(let i=0;i<6;i++){await afterRootFrame(page);await afterRootFrame(page);quiet.push((await read(page)).samples)}
         for(const samples of quiet.slice(2))assert.deepEqual(samples,quiet[2],'The field must hold still before a knob can be said to change it')
         const before=await read(page)
         // Open the actual native tweak controls; each input must reach the

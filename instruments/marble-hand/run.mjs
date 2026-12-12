@@ -40,6 +40,8 @@ import { findChrome } from '../findChrome.mjs'
 import { installShaderProbes } from './shaderProbes.mjs'
 import { installFrameReader } from './frameReader.mjs'
 import { tapFrame } from './tapFrame.mjs'
+import { readHand } from './handPose.mjs'
+import { afterRootFrame, installCanvasDrawClock } from '../canvasDraw.mjs'
 
 // Node 24 strips type declarations. Heights come from authored settings, never
 // from the object under test, so a stuck press cannot pass as its own reference.
@@ -108,7 +110,6 @@ function watchEnvironmentRequests(page) {
 const nextPaint = (page) => page.evaluate(() => new Promise((resolve) => {
   requestAnimationFrame(() => requestAnimationFrame(resolve))
 }))
-
 
 function readColorMotion(page) {
   return page.evaluate(() => {
@@ -380,7 +381,7 @@ async function verifyColorMotion(page) {
     if (!artifactDirectory) continue
     await mkdir(artifactDirectory, { recursive: true })
     await page.mouse.move(viewport.width * 0.53, viewport.height * 0.42)
-    await nextPaint(page)
+    await afterRootFrame(page)
     await page.screenshot({ path: path.join(artifactDirectory, `theme-${result.id}-desktop.png`) })
   }
 
@@ -443,53 +444,6 @@ async function verifyMobileLayout(page) {
   await nextPaint(page)
   await selectTheme(page, 'waves')
   return layouts
-}
-
-function readHand(page) {
-  return page.evaluate(() => {
-    const state = window.__r3f
-    const hand = state?.scene.getObjectByName('marble-hand-sculpture')
-    const group = state?.scene.getObjectByName('marble-hand-pointer')
-    const sheet = document.querySelector('.mh-app > .mh-sheet')
-    if (!hand?.geometry || !group) return null
-    const positions = hand.geometry.getAttribute('position')
-    const wristX = hand.geometry.boundingBox.min.x
-    const point = hand.position.clone()
-    const wrist = hand.position.clone().set(0, 0, 0)
-    let wristCount = 0
-    let tip = null
-    let minWorldZ = Infinity
-    for (let index = 0; index < positions.count; index++) {
-      point.fromBufferAttribute(positions, index)
-      if (point.x === 0 && point.y === 0 && point.z === 0) tip = point.clone()
-      if (Math.abs(point.x - wristX) < 0.0001) {
-        wrist.add(point)
-        wristCount++
-      }
-      minWorldZ = Math.min(minWorldZ, point.applyMatrix4(hand.matrixWorld).z)
-    }
-    if (!tip || wristCount === 0) throw new Error('loaded mesh has no real tip or wrist boundary')
-    const rect = state.gl.domElement.getBoundingClientRect()
-    const project = (vertex) => {
-      vertex.applyMatrix4(hand.matrixWorld).project(state.camera)
-      return {
-        x: rect.left + (vertex.x + 1) * rect.width / 2,
-        y: rect.top + (1 - vertex.y) * rect.height / 2,
-      }
-    }
-    const indexTip = project(tip)
-    const cutWrist = project(wrist.divideScalar(wristCount))
-    return {
-      tip: indexTip,
-      wrist: { x: cutWrist.x - indexTip.x, y: cutWrist.y - indexTip.y },
-      height: group.position.z,
-      minWorldZ,
-      cursor: getComputedStyle(sheet).cursor,
-      pointerAttribute: sheet.hasAttribute('data-marble-hand-pointer'),
-      canvasPointerEvents: getComputedStyle(state.gl.domElement).pointerEvents,
-      shaderFailures: window.__marbleShaderFailures(),
-    }
-  })
 }
 
 function checkHand(sample, point, label) {
@@ -1193,7 +1147,7 @@ async function verifyIdleTap(page) {
     .getObjectByName('marble-hand-sculpture').userData.marbleHandTap.uTapBend.value
     .every((bend) => bend === 0), { timeout: 3_000 })
   await page.mouse.move(at.x, at.y)
-  await nextPaint(page)
+  await afterRootFrame(page)
   const moving = await readTapBend(page)
   requireThat(moving.length === 5 && moving.every((bend) => bend === 0),
     `tap: the hand was still bent right after a pointer move: ${JSON.stringify(moving)}`)
@@ -1836,6 +1790,7 @@ async function verifyPanel(port) {
     await browser.defaultBrowserContext().overridePermissions(origin,
       ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
     await page.evaluateOnNewDocument(installShaderProbes)
+    await page.evaluateOnNewDocument(installCanvasDrawClock)
     await page.goto(`${origin}/?scene=marble-hand&framed`, { waitUntil: 'domcontentloaded' })
     await page.waitForSelector(panelSelector, { visible: true, timeout: 30_000 })
     await page.waitForSelector('.mh-app[data-live]', { timeout: 30_000 })
@@ -1915,7 +1870,7 @@ async function verifyPanel(port) {
     let parkedDrift = 0
     for (const point of points) {
       await page.mouse.move(point.x, point.y)
-      await nextPaint(page)
+      await afterRootFrame(page)
       const sample = await readHand(page)
       requireThat(sample, 'controls: parked sculpture disappeared over the panel')
       parkedDrift = Math.max(parkedDrift,
@@ -2209,6 +2164,7 @@ async function run() {
     else void request.continue().catch((error) => problems.push(String(error)))
   })
   await page.evaluateOnNewDocument(installShaderProbes)
+  await page.evaluateOnNewDocument(installCanvasDrawClock)
   await Promise.all([
     page.waitForRequest((request) => new URL(request.url()).pathname === assetPath),
     page.goto(`http://127.0.0.1:${port}/?scene=marble-hand&framed`, { waitUntil: 'domcontentloaded' }),
@@ -2264,7 +2220,7 @@ async function run() {
   let lowestStone = Infinity
   for (const [x, y] of [[240, 220], [980, 280], [760, 610], [360, 690]]) {
     await page.mouse.move(x, y)
-    await nextPaint(page)
+    await afterRootFrame(page)
     const sample = await readHand(page)
     worstTipError = Math.max(worstTipError, checkHand(sample, { x, y }, `move ${x},${y}`))
     lowestStone = Math.min(lowestStone, sample.minWorldZ)
@@ -2281,7 +2237,7 @@ async function run() {
   await page.waitForFunction((height) => Math.abs(
     window.__r3f.scene.getObjectByName('marble-hand-pointer').position.z - height,
   ) < 0.1, undefined, authoredTuning.pressHeightPx)
-  await nextPaint(page)
+  await afterRootFrame(page)
   const pressed = await readHand(page)
   checkHand(pressed, waves, 'press')
   lowestStone = Math.min(lowestStone, pressed.minWorldZ)
@@ -2290,7 +2246,7 @@ async function run() {
   await page.waitForFunction((height) => Math.abs(
     window.__r3f.scene.getObjectByName('marble-hand-pointer').position.z - height,
   ) < 0.1, undefined, authoredTuning.heightPx)
-  await nextPaint(page)
+  await afterRootFrame(page)
   const released = await readHand(page)
   checkHand(released, waves, 'click release')
   const after = await page.$eval('.mh-app > .mh-sheet', (sheet) => {
@@ -2308,7 +2264,7 @@ async function run() {
   if (artifactDirectory) {
     await mkdir(artifactDirectory, { recursive: true })
     await page.mouse.move(viewport.width * 0.53, viewport.height * 0.42)
-    await nextPaint(page)
+    await afterRootFrame(page)
     await page.screenshot({ path: path.join(artifactDirectory, 'poster-desktop.png') })
   }
   const mobile = await verifyMobileLayout(page)

@@ -10,6 +10,7 @@ import { createServer } from 'vite'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { afterRootFrame, installCanvasDrawClock } from '../canvasDraw.mjs'
 
 const sourceRoot = path.resolve(process.env.DETAIL_SOURCE_ROOT ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'))
 const output = process.env.DETAIL_OUTPUT ?? path.join(tmpdir(), 'munari-detail-focus')
@@ -34,7 +35,6 @@ const server = await createServer({
 let browser
 const rows = []
 const deadline = setTimeout(() => { console.error('detail-focus exceeded 240 seconds'); process.exit(1) }, 240_000)
-const twoFrames = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 const camera = page => page.evaluate(() => window.__r3f.get().camera.matrixWorld.toArray())
 const cameraSettled = page => page.waitForFunction(() => {
   const state = window.__r3f.get()
@@ -132,7 +132,7 @@ async function firstOrbit(page, base) {
   await page.mouse.wheel({ deltaY: 100 })
   const wheelInterrupted = await page.evaluate(() => window.__workspaceRig())
   assert.ok(!wheelInterrupted.tweening && wheelInterrupted.enabled, 'The wheel must stop the tween before distance is measured')
-  await twoFrames(page)
+  await afterRootFrame(page)
   const wheelDistance = await page.evaluate(() => window.__r3f.get().controls.getDistance())
   assert.notEqual(wheelDistance, wheel.distance, 'The first wheel event must reach OrbitControls')
   return { armed, interrupted, grabbed, moved, wheel, wheelInterrupted, wheelDistance }
@@ -160,7 +160,7 @@ async function panelPose(page, base) {
   assert.notDeepEqual(dragged.position, start.position, 'The real panel handle must move its group')
   await page.mouse.move(50, 850)
   await page.focus('[data-munari-surface="workspace-notes"] [contenteditable]')
-  await twoFrames(page)
+  await afterRootFrame(page)
   const focused = await page.evaluate(() => ({ position: window.__detailPanel.position.toArray(), quaternion: window.__detailPanel.quaternion.toArray(), controls: window.__r3f.get().controls.enabled }))
   assert.deepEqual(focused.position, dragged.position, 'Focus must preserve the dragged position')
   assert.deepEqual(focused.quaternion, dragged.quaternion, 'Hover/focus commits must preserve the dragged rotation')
@@ -213,6 +213,7 @@ try {
     if (!selected.has(number)) continue
     const page = await browser.newPage()
     const errors = []
+    await page.evaluateOnNewDocument(installCanvasDrawClock)
     page.on('pageerror', error => errors.push(String(error)))
     page.on('response', response => { if (response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico') errors.push(`HTTP ${response.status()} ${response.url()}`) })
     page.on('requestfailed', request => { if (new URL(request.url()).pathname !== '/favicon.ico') errors.push(`${request.failure()?.errorText} ${request.url()}`) })

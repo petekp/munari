@@ -12,6 +12,7 @@ import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome } from '../findChrome.mjs'
+import { installCanvasDrawClock } from '../canvasDraw.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -39,10 +40,7 @@ async function checkAnchorGeometry(page) {
     const frame = async () => {
       const after = performance.now()
       window.__r3f.invalidate()
-      for (let waited = 0; window.__knobsResizeProbe.snapshot().drawnAt <= after; waited++) {
-        if (waited > 600) throw new Error('the canvas drew no frame in 600 animation frames')
-        await new Promise(resolve => requestAnimationFrame(resolve))
-      }
+      await globalThis.__canvasDrawn.after(after)
     }
     const positions = () => anchors.map(anchor => anchor.position.toArray())
     const rows = []
@@ -160,11 +158,12 @@ try {
       errors.push(message.text())
   })
 
+  await page.evaluateOnNewDocument(installCanvasDrawClock)
   await page.goto(`http://localhost:${port}/?scene=knobs&probe=knobs-resize&bare`, {
     waitUntil: 'load',
   })
   await page.waitForFunction(
-    () => Boolean(window.__knobsResizeProbe && window.__r3f?.scene),
+    () => Boolean(window.__r3f?.scene),
     { timeout: 20_000 },
   )
 
@@ -264,11 +263,7 @@ try {
     const committedAt = await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => resolve(performance.now()))),
     )
-    await page.waitForFunction(
-      (after) => window.__knobsResizeProbe.snapshot().drawnAt > after,
-      { polling: 'raf', timeout: 10_000 },
-      committedAt,
-    )
+    await page.evaluate((after) => globalThis.__canvasDrawn.after(after), committedAt)
     const next = await sample()
     if (!next) throw new Error(`knobs-resize: missing geometry or anchor observation at drag offset ${dx}`)
     const values = [next.width, next.height, next.geometry.width, next.geometry.height, next.markerError, next.readoutError]
