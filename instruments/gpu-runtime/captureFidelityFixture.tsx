@@ -16,17 +16,23 @@ if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const offsetTop = Number(params.get('top') ?? '0')
 const offsetLeft = Number(params.get('left') ?? '0')
 const pixelSnap = params.get('snap') === '1'
-// The Surface's root must fill with the form for the form's outline to pad
-// its store (decisions.md #97), so that case shrinks the column to the form.
-const columnWidth = params.get('ink') === 'outline' ? 'fit-content' : undefined
 const canvasTop = Number(params.get('canvasTop') ?? '0')
 // An ancestor scaled by `transform: scale()` around the whole page, canvas
 // included, as an app that shrinks a preview pane does. The fixed canvas
-// fills the transformed ancestor, so `ancestorHeight` (in vh) taller than
-// the viewport turns the canvas's scroll window on.
+// fills the transformed ancestor, so `ancestorHeight` (in vh) or
+// `ancestorWidth` (in vw) larger than the viewport turns the canvas's scroll
+// window on along that axis.
 const ancestorScale = Number(params.get('ancestorScale') ?? '1')
 const ancestorHeight = Number(params.get('ancestorHeight') ?? '100')
-const ancestorStyle = { transform: `scale(${ancestorScale})`, transformOrigin: '0 0', width: '100vw', height: `${ancestorHeight}vh` } as const
+const ancestorWidth = Number(params.get('ancestorWidth') ?? '100')
+const ancestorStyle = { transform: `scale(${ancestorScale})`, transformOrigin: '0 0', width: `${ancestorWidth}vw`, height: `${ancestorHeight}vh` } as const
+// The Surface's root must fill with the form for the form's outline to pad
+// its store (decisions.md #97), so that case shrinks the column to the form.
+// A column as wide as a 500 vw ancestor holds a 2800 px form, whose store
+// `clampScale` holds to 4096 texels across, below the density the case
+// checks, so a wide ancestor shrinks the column too.
+const columnWidth = params.get('ink') === 'outline' || ancestorWidth > 100 ? 'fit-content' : undefined
+
 function Scaled({ children }: { children: ReactNode }) {
   return ancestorScale === 1 ? children : <div style={ancestorStyle}>{children}</div>
 }

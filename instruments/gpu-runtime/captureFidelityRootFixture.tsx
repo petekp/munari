@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useFrame, useThree, type RootState } from '@react-three/fiber'
 import { Surface, SurfaceCanvas, useSurfaceHandle, useSurfaceStatus } from '@petepetrash/munari'
+import { paintStats } from '@petepetrash/munari/advanced'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import '@petepetrash/munari/style.css'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
@@ -57,6 +58,7 @@ const proof = {
   setNote(lineHeight: string) { document.documentElement.style.setProperty('--note', lineHeight) },
   slot: () => inline ? document.getElementById('form') : document.querySelector('.fidelity-slot'),
   stats: () => ({ renderCount: drawCount, workClaims: transitioning ? 1 : 0, elapsedMs: drawnMs, framePending: framePending() }),
+  storeScales: () => paintStats().map((source) => source.scale),
   settled: () => !transitioning && !framePending() && performance.now() - lastDrawAt > QUIET_MS,
   // Owes the canvas a frame and holds it, as the tracker does for the GPU.
   holdFrame(held: boolean) {
