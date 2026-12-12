@@ -13,9 +13,6 @@
 import { mat4Identity, mat4Multiply, type Mat4 } from './math'
 import { BLUR_WGSL, COMPOSITE_WGSL } from './surfaceSilhouetteShaders'
 import {
-  GPU_BUFFER_USAGE,
-  GPU_COLOR_WRITE_ALL,
-  GPU_TEXTURE_USAGE,
   SHADOW_MASK_FALLBACK_VERT_WGSL,
   SHADOW_MASK_FRAG_WGSL,
   SHADOW_MASK_TARGET,
@@ -30,6 +27,7 @@ import {
   type GpuRenderer,
   type ShadowLight,
 } from './webgpu'
+import { GPU_BUFFER_USAGE, GPU_TEXTURE_USAGE, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 const MASK_SIZE = 128
 // Conservative displacement pad outside card bounds when manifest `displace`

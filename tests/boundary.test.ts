@@ -159,6 +159,17 @@ describe('the hourglass', () => {
     expect(bad).toEqual([])
   })
 
+  it('gpu runtime reads WebGPU flag values only from gpuConstants.ts', () => {
+    const gpuDir = join(ROOT, 'packages/react/src/gpu')
+    const owner = join(gpuDir, 'gpuConstants.ts')
+    const flagTable = /\bconst\s+GPU_[A-Z_]+\s*=|\b[A-Z_]*(USAGE|STAGE)[A-Z_]*\s*=\s*0x|\b(usage|writeMask|visibility):\s*0x/
+    const offenders = sourceFiles(gpuDir)
+      .filter((file) => file !== owner && !/\.test\.tsx?$/.test(file))
+      .filter((file) => flagTable.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(ROOT, file))
+    expect(offenders).toEqual([])
+  })
+
   it('gpu runtime never uses flushSync outside tests', () => {
     const gpuDir = join(ROOT, 'packages/react/src/gpu')
     const offenders = sourceFiles(gpuDir)

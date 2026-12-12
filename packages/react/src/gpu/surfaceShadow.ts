@@ -17,8 +17,6 @@
 
 import type { SurfaceShadowLayer } from '@munari/core'
 import {
-  GPU_BUFFER_USAGE,
-  GPU_COLOR_WRITE_ALL,
   MAX_SHADOW_LAYERS,
   SHADOW_UNIFORM_BYTES,
   SHADOW_WGSL,
@@ -36,6 +34,7 @@ import {
 } from './webgpu'
 import type { SurfacePose } from './surfaceDom'
 import { frameBindGroups } from './gpuGeometry'
+import { GPU_BUFFER_USAGE, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 export interface SurfaceShadowOptions {
   readonly opacity?: number

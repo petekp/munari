@@ -45,8 +45,6 @@ import {
   createGpuSurfaceTexture,
   DEFAULT_UNLIT_SURFACE_WGSL,
   frameBindGroups,
-  GPU_BUFFER_USAGE,
-  GPU_SHADER_STAGE,
   type GpuRenderer,
   type GpuSurfaceTexture,
 } from './gpuGeometry'
@@ -55,6 +53,7 @@ import { recordedVertexStage, recordPipelineMeta, unlitSurfaceManifest } from '.
 import { dockSourceHost, uploadNewPaint, type PaintUploadState } from './surfaceDom'
 import { cssShadowWeight } from './surfaceShadow'
 import { createSurfacePipeline } from './surfacePipelineDepth'
+import { GPU_BUFFER_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
 
 const SHADOW_APART_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
 struct ShadowApart {

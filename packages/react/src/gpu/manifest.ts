@@ -22,13 +22,8 @@ import {
 } from './webgpu'
 import type { SurfaceVertexStage } from './gpuDrawTypes'
 import { frameBindGroups } from './gpuGeometry'
+import { GPU_BUFFER_USAGE, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
-const GPU_BUFFER_USAGE = {
-  UNIFORM: 0x0040,
-  COPY_DST: 0x0008,
-} as const
-
-const GPU_COLOR_WRITE_ALL = 0xf
 const maskFragCache = new WeakMap<GPUDevice, GPUShaderModule>()
 function getMaskFragmentModule(device: GPUDevice): GPUShaderModule {
   let mod = maskFragCache.get(device)

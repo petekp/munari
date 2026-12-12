@@ -13,7 +13,7 @@
 //
 // Ownership: `@petepetrash/munari/gpu`. `dynamicTextures.ts` is its only runtime consumer.
 
-import { GPU_TEXTURE_USAGE, type GpuRenderer } from './gpuGeometry'
+import type { GpuRenderer } from './gpuGeometry'
 import type { GpuMaterial } from './gpuDrawTypes'
 import {
   createManifestDriver,
@@ -24,8 +24,7 @@ import {
   type MaterialManifest,
 } from './manifest'
 import { isExternalTextureSlot } from './slotBinding'
-
-const GPU_SHADER_STAGE_VF = 0x3
+import { GPU_TEXTURE_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
 
 export type ExternalVideoSource = HTMLVideoElement | VideoFrame
 
@@ -153,18 +152,18 @@ export function getOrCreateGroup1Layout(
   if (!layout) {
     const entries: GPUBindGroupLayoutEntry[] = []
     if (hasUniforms) {
-      entries.push({ binding: 0, visibility: GPU_SHADER_STAGE_VF, buffer: { type: 'uniform', hasDynamicOffset: false } })
+      entries.push({ binding: 0, visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: false } })
     }
     for (const s of slots) {
       if (s.samplerBinding !== undefined) {
-        entries.push({ binding: s.samplerBinding, visibility: GPU_SHADER_STAGE_VF, sampler: { type: 'filtering' } })
+        entries.push({ binding: s.samplerBinding, visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT, sampler: { type: 'filtering' } })
       }
       if (isExternalTextureSlot(s)) {
-        entries.push({ binding: s.textureBinding, visibility: GPU_SHADER_STAGE_VF, externalTexture: {} })
+        entries.push({ binding: s.textureBinding, visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT, externalTexture: {} })
       } else {
         entries.push({
           binding: s.textureBinding,
-          visibility: GPU_SHADER_STAGE_VF,
+          visibility: GPU_SHADER_STAGE.VERTEX | GPU_SHADER_STAGE.FRAGMENT,
           texture: { sampleType: 'float', viewDimension: '2d' },
         })
       }

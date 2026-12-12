@@ -23,7 +23,7 @@
 
 import type { ExternalVideoSource } from './externalTexture'
 import { isImportableExternalSource, warnVideoFailure } from './slotBinding'
-import { GPU_TEXTURE_USAGE } from './gpuGeometry'
+import { GPU_TEXTURE_USAGE } from './gpuConstants'
 
 export function videoSize(source: ExternalVideoSource): readonly [number, number] {
   return 'videoWidth' in source ? [source.videoWidth, source.videoHeight] : [source.displayWidth, source.displayHeight]

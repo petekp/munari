@@ -19,25 +19,7 @@ import {
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
-
-export const GPU_BUFFER_USAGE = {
-  INDEX: 0x0010,
-  VERTEX: 0x0020,
-  UNIFORM: 0x0040,
-  COPY_DST: 0x0008,
-} as const
-
-export const GPU_TEXTURE_USAGE = {
-  COPY_SRC: 0x0001,
-  COPY_DST: 0x0002,
-  TEXTURE_BINDING: 0x0004,
-  RENDER_ATTACHMENT: 0x0010,
-} as const
-
-export const GPU_SHADER_STAGE = {
-  VERTEX: 0x1,
-  FRAGMENT: 0x2,
-} as const
+import { GPU_TEXTURE_USAGE } from './gpuConstants'
 
 // The authored frame (`SurfaceFrameUniforms`, packages/cli/src/author.ts) is
 // 272 B, so one ring stride is 512 B.

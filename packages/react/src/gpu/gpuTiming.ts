@@ -13,8 +13,10 @@ export interface GpuTimestampTimer {
   dispose(): void
 }
 
-const TIMESTAMP_BUF_USAGE = 0x0001 | 0x0008 // MAP_READ | COPY_DST
-const QUERY_RESOLVE_USAGE = 0x0200 | 0x0004 // QUERY_RESOLVE | COPY_SRC
+import { GPU_BUFFER_USAGE } from './gpuConstants'
+
+const TIMESTAMP_BUF_USAGE = GPU_BUFFER_USAGE.MAP_READ | GPU_BUFFER_USAGE.COPY_DST
+const QUERY_RESOLVE_USAGE = GPU_BUFFER_USAGE.QUERY_RESOLVE | GPU_BUFFER_USAGE.COPY_SRC
 
 /** Creates an optional non-blocking 2-slot timestamp-query timer for GPU pass duration. */
 export function createGpuTimestampTimer(device: GPUDevice, enabled: boolean): GpuTimestampTimer {

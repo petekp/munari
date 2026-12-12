@@ -8,8 +8,9 @@
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
-import { GPU_BUFFER_USAGE, GPU_SHADER_STAGE, GPU_TEXTURE_USAGE, SURFACE_WGSL_COMMON } from './gpuGeometry'
+import { SURFACE_WGSL_COMMON } from './gpuGeometry'
 import type { GpuDrawItem } from './gpuDrawTypes'
+import { GPU_BUFFER_USAGE, GPU_TEXTURE_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
 
 // Covers mip LODs 0..5 (up to ~32 CSS px radius at DPR 2) matching finishTransmissive clamp(lod, 0, 4.5).
 const MAX_BACKDROP_MIPS = 6

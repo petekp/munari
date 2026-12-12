@@ -15,7 +15,7 @@
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 97688,
+      "recordedBytes": 97920,
       "headroomBytes": 0
     }
   },
@@ -25,7 +25,7 @@
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 97688,
+      "recordedBytes": 97928,
       "headroomBytes": 0
     }
   },
@@ -51,11 +51,11 @@
   },
   "gpuSurface": {
     "loaded": {
-      "recordedBytes": 79601,
+      "recordedBytes": 79603,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 102526,
+      "recordedBytes": 102718,
       "headroomBytes": 0
     }
   },

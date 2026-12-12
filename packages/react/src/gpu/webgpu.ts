@@ -15,14 +15,12 @@ import { isFallbackGpuAdapter } from '../primitives/surface/surfaceSupport'
 import { type Mat4 } from './math'
 import {
   FRAME_UNIFORM_BYTES,
-  GPU_BUFFER_USAGE,
-  GPU_SHADER_STAGE,
-  GPU_TEXTURE_USAGE,
   type CachedPipelines,
   type GpuFrameContext,
   type GpuRenderer,
 } from './gpuGeometry'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
+import { GPU_BUFFER_USAGE, GPU_TEXTURE_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
 
 export {
   DEFAULT_UNLIT_SURFACE_WGSL,

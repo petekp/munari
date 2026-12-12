@@ -44,7 +44,6 @@ import { retainGpuMaterial } from './materialLifetime'
 import { buildGroup1Entries, importExternalVideoTexture } from './slotBinding'
 import type { VideoDrawCoordinator } from './videoDrawCoordinator'
 import {
-  GPU_TEXTURE_USAGE,
   createGpuSurfaceTexture,
   frameBindGroups,
   type GpuRenderer,
@@ -62,6 +61,7 @@ import {
   type MaterialManifest,
 } from './manifest'
 import { dockSourceHost, uploadNewPaint, useCaptureRoot, useIsoLayoutEffect, type PaintUploadState } from './surfaceDom'
+import { GPU_COLOR_WRITE_ALL, GPU_TEXTURE_USAGE } from './gpuConstants'
 
 export {
   importExternalVideoTexture,
@@ -74,8 +74,6 @@ export {
   type DynamicVideoSlot,
   type ExternalVideoSource,
 }
-
-const GPU_COLOR_WRITE_ALL = 0xf
 
 // The video draw code loads only for a material with a video slot, so a page that
 // binds 2D slots never fetches it (`decisions.md #85`). A failed load is not cached,

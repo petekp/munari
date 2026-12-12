@@ -26,13 +26,12 @@
 
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
-  GPU_BUFFER_USAGE,
-  GPU_SHADER_STAGE,
   frameBindGroups,
   type GpuRenderer,
 } from './gpuGeometry'
 import type { GpuDrawItem, GpuMaterial, SurfaceVertexStage } from './gpuDrawTypes'
 import type { ShadowApartTerms } from './surfaceShadowApart'
+import { GPU_BUFFER_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
 
 const PAD_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
 struct PadTerms {

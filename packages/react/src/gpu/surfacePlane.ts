@@ -24,8 +24,8 @@
 // rebuild the plane; surfaceSlots.ts builds and reshapes it.
 
 import { computeAabb, type Aabb } from './math'
-import { GPU_BUFFER_USAGE } from './gpuGeometry'
 import { FLAT_TOLERANCE_PX, deformPlanePositions, type SurfaceDeformPlace } from '../primitives/surface/surfaceDeformLaw'
+import { GPU_BUFFER_USAGE } from './gpuConstants'
 
 /** One axis of a Surface's mesh: a count of equal cells, or the cuts between cells. */
 export type SurfaceSegmentAxis = number | readonly number[]
