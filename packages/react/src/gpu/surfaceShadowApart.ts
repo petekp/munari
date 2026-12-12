@@ -54,6 +54,7 @@ import { dockSourceHost, uploadNewPaint, type PaintUploadState } from './surface
 import { cssShadowWeight } from './surfaceShadow'
 import { createSurfacePipeline } from './surfacePipelineDepth'
 import { GPU_BUFFER_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
+import { createUniformWriter } from './gpuUniformWriter'
 
 const SHADOW_APART_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
 struct ShadowApart {
@@ -125,14 +126,13 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
   const { module, termsLayout } = shadowApartDevice(device)
   const manifest = unlitSurfaceManifest
   const termsBuffer = device.createBuffer({ label: 'munari-shadow-apart-terms', size: TERMS_BYTES, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
-  const termsData = new Float32Array(TERMS_BYTES / 4)
+  const termsUniforms = createUniformWriter(device, termsBuffer, new Float32Array(TERMS_BYTES / 4))
   const cacheKey = `${PIPELINE_KEY_PREFIX}|${format}`
   const frameGroup = frameBindGroups(renderer)
   let colorPipe: GPURenderPipeline | null = null
   let warmPipe: GPURenderPipeline | null = null
   let built = false
   let disposed = false
-  let written = ''
   let group: GPUBindGroup | null = null
   let groupViews: readonly [GPUTextureView, GPUTextureView, GPUSampler] | null = null
 
@@ -194,15 +194,13 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
     material,
     apply({ weight, twinShare, twinOrigin, shadowed, unshadowed, sampler }) {
       if (disposed) return
-      const next = [weight, ...twinShare, ...twinOrigin].join(' ')
-      if (next !== written) {
-        written = next
-        termsData.set([weight, 0, twinShare[0], twinShare[1], twinOrigin[0], twinOrigin[1]])
-        device.queue.writeBuffer(termsBuffer, 0, termsData)
-      }
-      const views = [shadowed, unshadowed, sampler] as const
-      if (group && groupViews && views.every((view, i) => view === groupViews?.[i])) return
-      groupViews = views
+      termsUniforms.data[0] = weight
+      termsUniforms.data.set(twinShare, 2)
+      termsUniforms.data.set(twinOrigin, 4)
+      termsUniforms.flush()
+      const boundViews = group !== null && groupViews !== null && groupViews[0] === shadowed && groupViews[1] === unshadowed && groupViews[2] === sampler
+      if (boundViews) return
+      groupViews = [shadowed, unshadowed, sampler]
       group = device.createBindGroup({
         layout: termsLayout,
         entries: [
@@ -305,6 +303,14 @@ export interface ShadowApart {
   dispose(): void
 }
 
+interface ChromeKeyInputs {
+  chrome: SurfaceChrome | null
+  width: number
+  height: number
+  scale: number
+  key: string
+}
+
 export function createShadowApart(renderer: GpuRenderer, invalidate: () => void, dock: () => HTMLElement | null): ShadowApart {
   const shadowed = createTwin(renderer, 'shadow-apart', invalidate)
   const unshadowed = createTwin(renderer, 'shadow-apart-base', invalidate)
@@ -324,13 +330,17 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
     repaintTwin(twin, `${styled}|${sized}`)
   }
   const sizeTo = ([width, height]: readonly [number, number], scale: number) => {
-    const nextSized = `${width} ${height} ${scale}`
-    if (nextSized === sized) return
-    sized = nextSized
+    if (sized && width === box.width && height === box.height && scale === box.scale) return
+    sized = `${width} ${height} ${scale}`
     Object.assign(box, { width, height, scale })
     for (const twin of twins) layout(twin)
   }
-  const keyOf = (chrome: SurfaceChrome, [width, height]: readonly [number, number], scale: number) => `${chromeKey(chrome)}|${width} ${height} ${scale}`
+  const keyed: ChromeKeyInputs = { chrome: null, width: NaN, height: NaN, scale: NaN, key: '' }
+  const keyOf = (chrome: SurfaceChrome, [width, height]: readonly [number, number], scale: number) => {
+    const sameInputs = keyed.chrome === chrome && keyed.width === width && keyed.height === height && keyed.scale === scale
+    if (!sameInputs) Object.assign(keyed, { chrome, width, height, scale, key: `${chromeKey(chrome)}|${width} ${height} ${scale}` })
+    return keyed.key
+  }
   return {
     sync(chrome, nextPad) {
       const next = chromeKey(chrome)

@@ -28,6 +28,7 @@ import {
   type ShadowLight,
 } from './webgpu'
 import { GPU_BUFFER_USAGE, GPU_TEXTURE_USAGE, GPU_COLOR_WRITE_ALL } from './gpuConstants'
+import { createUniformWriter } from './gpuUniformWriter'
 
 const MASK_SIZE = 128
 // Conservative displacement pad outside card bounds when manifest `displace`
@@ -197,13 +198,15 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
   let cachedMaskBg: GPUBindGroup | null = null
   let lastCardView: GPUTextureView | null = null
   let lastCardSamp: GPUSampler | null = null
-  const maskFrameData = new Float32Array(FRAME_UNIFORM_BYTES / 4)
+  const maskFrame = createUniformWriter(device, maskFrameBuf, new Float32Array(FRAME_UNIFORM_BYTES / 4))
+  const maskFrameData = maskFrame.data
   const planarMat = new Float32Array(16)
   const orthoMat = new Float32Array(16)
   const planarWorld = new Float32Array(16)
-  const compColorArr = new Float32Array(4)
-  const blurHData = new Float32Array([1, 0, 0, 0])
-  const blurVData = new Float32Array([0, 1, 0, 0])
+  const compColor = createUniformWriter(device, compUniformBuf, new Float32Array(4))
+  const blurH = createUniformWriter(device, blurHUniformBuf, new Float32Array([1, 0, 0, 0]))
+  const blurV = createUniformWriter(device, blurVUniformBuf, new Float32Array([0, 1, 0, 0]))
+  const compBox = [NaN, NaN, NaN, NaN]
   const shadowWorld = mat4Identity()
 
   const ensureFallbackMaskPipe = (): GPURenderPipeline | null => {
@@ -383,27 +386,29 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
       maskFrameData[59] = 1
       maskFrameData[62] = params.surfaceShare[0]
       maskFrameData[63] = params.surfaceShare[1]
-      device.queue.writeBuffer(maskFrameBuf, 0, maskFrameData)
+      maskFrame.flush()
 
       const boxW = Math.max(1, maxX - minX)
       const boxH = Math.max(1, maxY - minY)
-      blurHData[2] = (params.sigma * 3) / boxW
-      blurVData[2] = (params.sigma * 3) / boxH
-      device.queue.writeBuffer(blurHUniformBuf, 0, blurHData)
-      device.queue.writeBuffer(blurVUniformBuf, 0, blurVData)
+      blurH.data[2] = (params.sigma * 3) / boxW
+      blurV.data[2] = (params.sigma * 3) / boxH
+      blurH.flush()
+      blurV.flush()
 
-      compColorArr[0] = params.color[0]
-      compColorArr[1] = params.color[1]
-      compColorArr[2] = params.color[2]
-      compColorArr[3] = params.alpha
-      device.queue.writeBuffer(compUniformBuf, 0, compColorArr)
+      compColor.data.set(params.color)
+      compColor.data[3] = params.alpha
+      compColor.flush()
 
-      const pos = compGeo.positions
-      pos[0] = minX; pos[1] = maxY; pos[2] = SHADOW_Z
-      pos[3] = maxX; pos[4] = maxY; pos[5] = SHADOW_Z
-      pos[6] = minX; pos[7] = minY; pos[8] = SHADOW_Z
-      pos[9] = maxX; pos[10] = minY; pos[11] = SHADOW_Z
-      compGeo.updatePositions()
+      const compBoxMoved = compBox[0] !== minX || compBox[1] !== maxX || compBox[2] !== minY || compBox[3] !== maxY
+      if (compBoxMoved) {
+        compBox.splice(0, 4, minX, maxX, minY, maxY)
+        const pos = compGeo.positions
+        pos[0] = minX; pos[1] = maxY; pos[2] = SHADOW_Z
+        pos[3] = maxX; pos[4] = maxY; pos[5] = SHADOW_Z
+        pos[6] = minX; pos[7] = minY; pos[8] = SHADOW_Z
+        pos[9] = maxX; pos[10] = minY; pos[11] = SHADOW_Z
+        compGeo.updatePositions()
+      }
 
       if (!cachedMaskBg || lastCardView !== params.cardView || lastCardSamp !== params.cardSampler) {
         lastCardView = params.cardView

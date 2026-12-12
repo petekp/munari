@@ -32,6 +32,7 @@ import {
 import type { GpuDrawItem, GpuMaterial, SurfaceVertexStage } from './gpuDrawTypes'
 import type { ShadowApartTerms } from './surfaceShadowApart'
 import { GPU_BUFFER_USAGE, GPU_SHADER_STAGE } from './gpuConstants'
+import { createUniformWriter } from './gpuUniformWriter'
 
 const PAD_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
 struct PadTerms {
@@ -118,8 +119,7 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
   const { module, termsLayout } = padDevice(device)
   const built = new Map<string, PadPipelines | null>()
   const termsBuffer = device.createBuffer({ label: 'munari-surface-pad-terms', size: TERMS_BYTES, usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST })
-  const termsData = new Float32Array(TERMS_BYTES / 4)
-  let written = ''
+  const termsUniforms = createUniformWriter(device, termsBuffer, new Float32Array(TERMS_BYTES / 4))
   let group: GPUBindGroup | null = null
   let groupViews: readonly [GPUTextureView, GPUTextureView, GPUSampler] | null = null
   let disposed = false
@@ -189,15 +189,10 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
     item(card, raw, terms) {
       const pipes = pipelinesFor(card.material)
       if (!pipes || !raw) return null
-      const weight = terms?.weight ?? 1
-      const share = terms?.twinShare ?? [1, 1]
-      const origin = terms?.twinOrigin ?? [0, 0]
-      const next = `${weight} ${share.join(' ')} ${origin.join(' ')}`
-      if (next !== written) {
-        written = next
-        termsData.set([weight, 0, share[0], share[1], origin[0], origin[1]])
-        device.queue.writeBuffer(termsBuffer, 0, termsData)
-      }
+      termsUniforms.data[0] = terms?.weight ?? 1
+      termsUniforms.data.set(terms?.twinShare ?? [1, 1], 2)
+      termsUniforms.data.set(terms?.twinOrigin ?? [0, 0], 4)
+      termsUniforms.flush()
       const termsGroup = bind(terms ? [terms.shadowed, terms.unshadowed, terms.sampler] : [raw, raw, card.sampler])
       const cardMaterial = card.material
       if (drawn?.card !== cardMaterial || drawn.pipes !== pipes || drawn.group !== termsGroup) {

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { asGpu, stubRenderer } from './gpuTestDoubles'
+import type { GpuDrawItem, SurfaceVertexStage } from './gpuDrawTypes'
+import { createSurfacePad } from './surfacePadDraw'
+import type { ShadowApartTerms } from './surfaceShadowApart'
 import { mat4Identity } from './math'
 import { createPlaneGeometry, deformGpuGeometry, resolveShadowLight, type GpuMaterial } from './webgpu'
 import { computeShadowProjection, createGpuSurfaceShadow } from './surfaceShadow'
@@ -179,6 +182,47 @@ it.each([
   }
 })
 
+it.each(['flat', 'deformed'] as const)('queues no buffer writes for a %s shadow on a frame that changes nothing', async (shape) => {
+  const { renderer } = stubRenderer()
+  const shadow = createGpuSurfaceShadow(renderer, true)
+  const size = [116, 64] as const
+  const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
+  const cardMaterial = asGpu<GpuMaterial>({})
+  const deformed = shape === 'deformed'
+  if (deformed) deformGpuGeometry(cardGeo, size, (x, y) => ({ x, y, z: 14 * Math.sin(x / 20) }))
+  shadow.prewarmDeformed(cardMaterial, cardGeo)
+  const draw = (z: number) => shadow.updateDrawItem({
+    size,
+    viewportSize: [800, 600],
+    camera: [600, 1, 0, 0],
+    radii: [4, 4, 4, 4],
+    pose: { x: 0, y: 0, z },
+    light: [-180, 108, 400],
+    viewProj: mat4Identity(),
+    view: asGpu<GPUTextureView>({}),
+    sampler: asGpu<GPUSampler>({}),
+    surfaceShare: [1, 1],
+    colorWrite: true,
+    renderOrder: 0,
+    cardMaterial,
+    cardGeo,
+    worldMat: mat4Identity(),
+  })
+  try {
+    await vi.waitFor(() => {
+      if (!draw(72)?.some((part) => Boolean(part.prePass) === deformed)) throw new Error(`The ${shape} shadow is not ready to draw`)
+    })
+    const writeBuffer = vi.spyOn(renderer.device.queue, 'writeBuffer')
+    draw(72)
+    expect(writeBuffer).not.toHaveBeenCalled()
+    draw(80)
+    expect(writeBuffer).toHaveBeenCalled()
+  } finally {
+    shadow.dispose()
+    cardGeo.dispose()
+  }
+})
+
 it('casts the plane shadow for a card whose shader moves vertices but offers no mask pipeline', async () => {
   const { renderer } = stubRenderer()
   const shadow = createGpuSurfaceShadow(renderer, true)
@@ -215,4 +259,26 @@ it('casts the plane shadow for a card whose shader moves vertices but offers no 
     shadow.dispose()
     cardGeo.dispose()
   }
+})
+
+it('queues no pad buffer write for fade terms that did not change', async () => {
+  const view = asGpu<GPUTextureView>({})
+  const sampler = asGpu<GPUSampler>({})
+  const terms: ShadowApartTerms = { weight: 0.5, twinShare: [1, 1], twinOrigin: [0, 0], shadowed: view, unshadowed: view, sampler }
+  const { renderer } = stubRenderer()
+  const pad = createSurfacePad(renderer, () => {})
+  const stage = asGpu<SurfaceVertexStage>({ key: 'pad-stage', bindGroupLayouts: [], pipeline: async () => asGpu<GPURenderPipeline>({}) })
+  const material = asGpu<GpuMaterial>({ vertexStage: () => stage })
+  const card = asGpu<GpuDrawItem>({ material, sampler })
+  await vi.waitFor(() => {
+    if (!pad.drawsUnder(material)) throw new Error('The pad pipelines have not built')
+  })
+  const writes = vi.spyOn(renderer.device.queue, 'writeBuffer')
+  pad.item(card, view, terms)
+  expect(writes).toHaveBeenCalledTimes(1)
+  pad.item(card, view, terms)
+  expect(writes).toHaveBeenCalledTimes(1)
+  pad.item(card, view, { ...terms, weight: 0.25 })
+  expect(writes).toHaveBeenCalledTimes(2)
+  pad.dispose()
 })
