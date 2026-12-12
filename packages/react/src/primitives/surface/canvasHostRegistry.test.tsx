@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SurfaceCanvas as GpuSurfaceCanvas } from '../../gpu/SurfaceCanvas'
 import { GpuHostContext, getOrCreateGpuHost, type GpuHost } from '../../gpu/host'
+import { UNMATCHED_CANVAS_GRACE_MS } from './canvasHostRegistry'
 import { createSurfaceHost, mountSurfaceHost, surfaceHost } from './surfaceHostRegistry'
 
 interface CanvasPair {
@@ -75,6 +76,7 @@ const gpu: Binding = {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   document.body.innerHTML = ''
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -120,43 +122,80 @@ describe.each([['root', root], ['gpu', gpu]] as const)('%s binding canvas hosts'
     release()
   })
 
-  it('warns once in development when a Surface waits on a canvas id that no mounted canvas has', async () => {
+  it('warns once in development when a Surface still waits for a canvas id after the grace period', () => {
     vi.stubGlobal('navigator', {})
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.useFakeTimers()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const canvas = binding.mountOne('present')
     const release = binding.registerPending('absent')
     const again = binding.registerPending('absent')
-    await Promise.resolve()
-    const reports = warn.mock.calls.map((call) => String(call[0])).filter((text) => text.includes('id="absent"'))
-    expect(reports).toHaveLength(1)
-    expect(reports[0]).toContain('id="present"')
+    const reports = () => warn.mock.calls.map((call) => String(call[0])).filter((text) => text.includes('id="absent"'))
+    vi.advanceTimersByTime(UNMATCHED_CANVAS_GRACE_MS - 1)
+    expect(reports()).toEqual([])
+    vi.advanceTimersByTime(1)
+    expect(reports()).toHaveLength(1)
+    expect(reports()[0]).toContain('id="present"')
+    vi.advanceTimersByTime(UNMATCHED_CANVAS_GRACE_MS)
+    expect(reports()).toHaveLength(1)
     release()
     again()
     canvas.unmount()
   })
 
-  it('stays quiet when a Surface registers before its own canvas mounts', async () => {
+  it('warns when a Surface waits for a canvas id and no canvas is mounted at all', () => {
     vi.stubGlobal('navigator', {})
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.useFakeTimers()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const release = binding.registerPending('alone')
+    vi.advanceTimersByTime(UNMATCHED_CANVAS_GRACE_MS)
+    const reports = warn.mock.calls.map((call) => String(call[0])).filter((text) => text.includes('id="alone"'))
+    expect(reports).toHaveLength(1)
+    expect(reports[0]).toContain('No <SurfaceCanvas> is mounted')
+    release()
+  })
+
+  it('stays quiet when a Surface registers before its own canvas mounts, beside another canvas', () => {
+    vi.stubGlobal('navigator', {})
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const other = binding.mountOne('other')
     const release = binding.registerPending('later')
-    await Promise.resolve()
+    vi.advanceTimersByTime(UNMATCHED_CANVAS_GRACE_MS - 1)
     const canvas = binding.mountOne('later')
-    await Promise.resolve()
+    vi.advanceTimersByTime(UNMATCHED_CANVAS_GRACE_MS)
     expect(warn.mock.calls.filter((call) => String(call[0]).includes('id="later"'))).toEqual([])
+    canvas.unmount()
+    other.unmount()
+    release()
+  })
+
+  it('warns when a Surface that names no canvas registered before the only canvas, which has an id', () => {
+    vi.stubGlobal('navigator', {})
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const release = binding.registerPending('')
+    const canvas = binding.mountOne('named')
+    vi.advanceTimersByTime(UNMATCHED_CANVAS_GRACE_MS)
+    const reports = warn.mock.calls.map((call) => String(call[0])).filter((text) => text.includes('id="named"'))
+    expect(reports).toHaveLength(1)
+    expect(reports[0]).toContain('with no id')
     canvas.unmount()
     release()
   })
 
-  it('leaves the unmatched canvas warning out of production', async () => {
+  it('leaves the unmatched canvas warning out of production', () => {
     vi.stubGlobal('navigator', {})
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     vi.stubEnv('NODE_ENV', 'production')
+    vi.useFakeTimers()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const canvas = binding.mountOne('shipped')
     const release = binding.registerPending('typo')
-    await Promise.resolve()
+    vi.advanceTimersByTime(UNMATCHED_CANVAS_GRACE_MS)
     expect(warn.mock.calls.filter((call) => String(call[0]).includes('id="typo"'))).toEqual([])
     release()
     canvas.unmount()
