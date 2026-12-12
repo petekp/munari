@@ -1,25 +1,64 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lazyModule } from './lazyModule'
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
 describe('lazyModule', () => {
-  it('reports a failed load until a retry loads the module', async () => {
+  it('wakes its callers when a load fails, and reports the failure until a retry loads the module', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const mod = { name: 'pad draw' }
     const load = vi.fn<() => Promise<typeof mod>>()
       .mockRejectedValueOnce(new Error('chunk fetch failed'))
       .mockResolvedValueOnce(mod)
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     const get = lazyModule(load, 'test')
-    const onLoad = vi.fn()
+    const wake = vi.fn()
 
-    expect(get(onLoad)).toBeNull()
-    await vi.waitFor(() => expect(get.failed()).toBe(true))
-    expect(onLoad).not.toHaveBeenCalled()
+    expect(get(wake)).toBeNull()
+    await settle()
+    expect(get.failed()).toBe(true)
+    expect(wake).toHaveBeenCalledTimes(1)
 
-    expect(get(onLoad)).toBeNull()
-    await vi.waitFor(() => expect(onLoad).toHaveBeenCalledTimes(1))
+    vi.advanceTimersByTime(1000)
+    expect(get(wake)).toBeNull()
+    await settle()
+    expect(wake).toHaveBeenCalledTimes(2)
     expect(get.failed()).toBe(false)
-    expect(get(onLoad)).toBe(mod)
+    expect(get(wake)).toBe(mod)
     expect(load).toHaveBeenCalledTimes(2)
-    errors.mockRestore()
+  })
+
+  it('waits longer after each failure before it loads again', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const load = vi.fn<() => Promise<never>>().mockRejectedValue(new Error('offline'))
+    const get = lazyModule(load, 'test')
+    const wake = vi.fn(() => get(wake))
+
+    get(wake)
+    await settle()
+    expect(load).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(999)
+    get(wake)
+    await settle()
+    expect(load).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(1)
+    get(wake)
+    await settle()
+    expect(load).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(1999)
+    get(wake)
+    await settle()
+    expect(load).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(1)
+    get(wake)
+    await settle()
+    expect(load).toHaveBeenCalledTimes(3)
   })
 })

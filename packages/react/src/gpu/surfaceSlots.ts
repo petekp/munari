@@ -10,7 +10,8 @@ import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResource
 import { reshapePlane } from './surfacePlane'
 import type { SurfaceRuntime } from './surfaceRuntime'
 import { materialFailed } from './surfaceStatus'
-import type { GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
+import type { GpuMaterial, GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
+import type { SurfacePad } from './surfacePadDraw'
 import { lazyModule } from './lazyModule'
 
 interface SlotEnvironment<TUniforms> {
@@ -85,8 +86,9 @@ export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceCh
   const inScene = props.drawInScene && (unlit || drawsUnder)
   const measured = inScene ? chrome ?? heldChrome(surface, source) : EMPTY_CHROME
   const outset = cutsCorners(measured) ? 0 : measured.outset
-  const padDraw = syncPadDraw(surface, drawsUnder && outset > 0)
-  const drawn = unlit || (material !== undefined && padDraw?.drawsUnder(material) !== false)
+  const padNeeded = drawsUnder && outset > 0
+  const padDraw = syncPadDraw(surface, padNeeded)
+  const drawn = unlit || (material !== undefined && padDrawsUnder(padDraw, material, padNeeded))
   const pad = drawn ? outset : 0
   warnOutlineUndrawn(surface, pad)
   repad(surface, source, pad, measured)
@@ -124,6 +126,12 @@ function cutsCorners(chrome: SurfaceChrome): boolean {
 const loadShadowApart = lazyModule(() => import('./surfaceShadowApart'), 'shadow capture')
 const loadPadDraw = lazyModule(() => import('./surfacePadDraw'), 'pad draw')
 
+/** Whether the pad draws under `material`: true while its module or pipelines load, false once either cannot. */
+function padDrawsUnder(padDraw: SurfacePad | null, material: GpuMaterial, needed: boolean): boolean {
+  if (!padDraw) return !(needed && loadPadDraw.failed())
+  return padDraw.drawsUnder(material) !== false
+}
+
 /** Keeps the pad's own draw while the store pads under a material that draws the box alone. */
 function syncPadDraw<T>(surface: SurfaceRuntime<T>, needed: boolean) {
   const { gpu, source, inputs: { host } } = surface
@@ -137,7 +145,7 @@ function syncPadDraw<T>(surface: SurfaceRuntime<T>, needed: boolean) {
     return null
   }
   const resync = () => { if (surface.source === source) syncSurfacePad(surface) }
-  const mod = loadPadDraw(resync)
+  const mod = loadPadDraw(() => { resync(); host.invalidate() })
   if (mod) gpu.padDraw ??= mod.createSurfacePad(renderer, () => { resync(); host.invalidate() })
   return gpu.padDraw
 }
@@ -161,7 +169,11 @@ function syncShadowApart<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrome, p
     }
     return false
   }
-  const mod = loadShadowApart(() => { if (surface.source === source) syncSurfacePad(surface) })
+  const mod = loadShadowApart(() => {
+    if (surface.source !== source) return
+    syncSurfacePad(surface)
+    host.invalidate()
+  })
   if (!mod) return true
   gpu.shadowApart ??= mod.createShadowApart(renderer, () => host.invalidate(), () => surface.props.dockEl)
   gpu.shadowApart.sync(chrome, pad)
