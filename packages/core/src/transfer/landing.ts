@@ -15,8 +15,10 @@
 //     area it covers, and
 //   - if it reads the backdrop, no overlapping Surface stacked below it is still
 //     waiting to land.
-// Surfaces that satisfy each other land on the same submission. The rest keep their
-// page copies, until a Surface has waited `maxWaitMs`, after which it lands as before.
+// Surfaces that satisfy each other land on the same submission. Candidates that share a
+// group land on the same submission or not at all, as a reveal section's members open
+// together (decisions.md #108). The rest keep their page copies, until a Surface has
+// waited `maxWaitMs`, after which it lands as before.
 // Candidates are the Surfaces whose page copy still shows: a Surface that already
 // landed no longer holds the page, so it constrains nothing.
 //
@@ -45,6 +47,8 @@ export interface LandingCandidate {
   readonly pageBox: LandingRect | null
   /** How long this law has already withheld it. */
   readonly waitedMs: number
+  /** Candidates with the same group land together: when this law withholds one, it withholds them all. */
+  readonly group?: number
 }
 
 function overlaps(a: LandingRect | null, b: LandingRect | null): boolean {
@@ -59,8 +63,8 @@ function blocks(lander: LandingCandidate, waiting: LandingCandidate): boolean {
 
 /**
  * For each candidate, whether this submission must withhold its draws: it could
- * land but another overlapping Surface is not landing with it. Runs to the largest
- * set of candidates that can land together.
+ * land but another overlapping Surface, or a member of its group, is not landing
+ * with it. Runs to the largest set of candidates that can land together.
  */
 export function landingWithheld(candidates: readonly LandingCandidate[], maxWaitMs: number): boolean[] {
   const lands = candidates.map(c => c.canLand)
@@ -71,10 +75,11 @@ export function landingWithheld(candidates: readonly LandingCandidate[], maxWait
     candidates.forEach((lander, i) => {
       if (!lands[i] || lander.waitedMs >= maxWaitMs) return
       const blocked = candidates.some((waiting, j) => j !== i && !lands[j] && blocks(lander, waiting))
-      if (blocked) {
-        lands[i] = false
-        changed = true
-      }
+      if (!blocked) return
+      changed = true
+      candidates.forEach((other, k) => {
+        if (k === i || (lander.group !== undefined && other.group === lander.group)) lands[k] = false
+      })
     })
   }
   return candidates.map((c, i) => c.canLand && !lands[i])

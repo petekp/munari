@@ -2,13 +2,13 @@
 
 import { describe, expect, it } from 'vitest'
 import { asGpu } from './gpuTestDoubles'
-import type { GpuDrawItem } from './gpuDrawTypes'
+import type { GpuDrawItem, GpuMaterial } from './gpuDrawTypes'
 import { getOrCreateGpuHost, hostInternals } from './host'
-import type { FrameDrawItems } from './webgpuDraws'
+import { admitDraws, type DrawBindings, type FrameDrawItems } from './webgpuDraws'
 import { createRevealSection, type RevealSectionHandle } from './surfaceRevealSection'
 
 const host = getOrCreateGpuHost('reveal-section-test')
-const draw = (colorWrite = true) => asGpu<GpuDrawItem>({ colorWrite })
+const draw = (colorWrite = true) => asGpu<GpuDrawItem>({ colorWrite, modelWorld: new Float32Array(16), material: asGpu<GpuMaterial>({ needsBackdrop: false }) })
 
 function content(items: FrameDrawItems, replaced: () => RevealSectionHandle | null = () => null) {
   const opened: string[] = []
@@ -20,31 +20,72 @@ function content(items: FrameDrawItems, replaced: () => RevealSectionHandle | nu
   const card = draw()
   const start = items.length
   items.push(shadow, card)
-  member.collect(items, start, card)
-  return { section, member, shadow, card, opened }
+  const deciding = member.collect(items, start, card)
+  return { section, member, shadow, card, opened, deciding }
 }
 
-function admitAll(items: FrameDrawItems, prepare = () => true) {
-  const withheld = new Set<GpuDrawItem>()
-  const admitted = [...(items.sections ?? [])].filter(s => s.admit(items, prepare, withheld))
-  return { admitted, withheld }
+function submit(items: FrameDrawItems, prepare = () => true) {
+  const { withheld, submitted } = admitDraws(items, false, () => (prepare() ? asGpu<DrawBindings>({}) : null), 0)
+  submitted()
+  return withheld
 }
 
 describe('createRevealSection', () => {
   it('withholds every draw of a waiting section whose card cannot be prepared', () => {
     const items: FrameDrawItems = []
     const next = content(items)
-    const { admitted, withheld } = admitAll(items, () => false)
-    expect(admitted).toEqual([])
-    expect(withheld).toEqual(new Set([next.shadow, next.card]))
+    expect(submit(items, () => false)).toEqual(new Set([next.shadow, next.card]))
+    expect(next.opened).toEqual([])
   })
 
   it('admits a section whose cards are prepared and draws all of it', () => {
     const items: FrameDrawItems = []
-    content(items)
-    const { admitted, withheld } = admitAll(items)
-    expect(admitted).toHaveLength(1)
-    expect(withheld.size).toBe(0)
+    const next = content(items)
+    expect(submit(items).size).toBe(0)
+    expect(next.opened).toEqual(['open'])
+  })
+
+  it('keeps a ready section closed while a member would cover the page copy of a Surface lifting above it', () => {
+    const items: FrameDrawItems = []
+    const next = content(items)
+    const box = { left: 0, top: 0, right: 100, bottom: 100 }
+    items.landings = [
+      { kind: 'drawn', start: 0, end: 2, cover: box, pageBox: box, wait: { since: null, held: false }, section: next.deciding },
+      { kind: 'page', pageBox: box },
+    ]
+    expect(submit(items)).toEqual(new Set([next.shadow, next.card]))
+    expect(next.opened).toEqual([])
+    items.landings = items.landings.slice(0, 1)
+    expect(submit(items).size).toBe(0)
+    expect(next.opened).toEqual(['open'])
+  })
+
+  it('holds a Surface below a closed section member that would cover the member\'s page copy', () => {
+    const items: FrameDrawItems = []
+    const below = draw()
+    items.push(below)
+    const next = content(items)
+    const box = { left: 0, top: 0, right: 100, bottom: 100 }
+    items.landings = [
+      { kind: 'drawn', start: 0, end: 1, cover: box, pageBox: { left: 200, top: 0, right: 300, bottom: 100 }, wait: { since: null, held: false }, section: undefined },
+      { kind: 'drawn', start: 1, end: 3, cover: box, pageBox: box, wait: { since: null, held: false }, section: next.deciding },
+      { kind: 'page', pageBox: box },
+    ]
+    expect(submit(items)).toEqual(new Set([below, next.shadow, next.card]))
+    expect(next.opened).toEqual([])
+  })
+
+  it('opens a released section over a Surface lifting above it and leaves its member on the page', () => {
+    const items: FrameDrawItems = []
+    const next = content(items)
+    next.section.release()
+    const box = { left: 0, top: 0, right: 100, bottom: 100 }
+    items.landings = [
+      { kind: 'drawn', start: 0, end: 2, cover: box, pageBox: box, wait: { since: null, held: false }, section: next.deciding },
+      { kind: 'page', pageBox: box },
+    ]
+    expect(submit(items)).toEqual(new Set([next.shadow, next.card]))
+    expect(next.opened).toEqual(['open'])
   })
 
   it('withholds the replaced section from the submission that admits its replacement', () => {
@@ -52,10 +93,8 @@ describe('createRevealSection', () => {
     const previous = content(items)
     previous.section.open()
     const next = content(items, () => previous.section)
-    const { admitted, withheld } = admitAll(items)
-    expect(admitted).toHaveLength(1)
-    expect(withheld).toEqual(new Set([previous.shadow, previous.card]))
-    expect(withheld.has(next.card)).toBe(false)
+    expect(submit(items)).toEqual(new Set([previous.shadow, previous.card]))
+    expect(next.opened).toEqual(['open'])
   })
 
   it('keeps drawing the replaced section while its replacement waits', () => {
@@ -63,8 +102,7 @@ describe('createRevealSection', () => {
     const previous = content(items)
     previous.section.open()
     const next = content(items, () => previous.section)
-    const { withheld } = admitAll(items, () => false)
-    expect(withheld).toEqual(new Set([next.shadow, next.card]))
+    expect(submit(items, () => false)).toEqual(new Set([next.shadow, next.card]))
   })
 
   it('withholds a retired section until its members unmount', () => {
@@ -72,7 +110,7 @@ describe('createRevealSection', () => {
     const previous = content(items)
     previous.section.open()
     previous.section.retire()
-    expect(admitAll(items).withheld).toEqual(new Set([previous.shadow, previous.card]))
+    expect(submit(items)).toEqual(new Set([previous.shadow, previous.card]))
   })
 
   it('offers a released section with no draws of its own to the next submission, which withholds what it replaces', () => {
@@ -85,10 +123,7 @@ describe('createRevealSection', () => {
     const reveals = hostInternals.get(host)?.reveals
     if (!reveals) throw new Error('The host has no reveal registry')
     items.sections = new Set(reveals)
-    const { admitted, withheld } = admitAll(items)
-    expect(admitted).toHaveLength(1)
-    expect(withheld).toEqual(new Set([previous.shadow, previous.card]))
-    for (const section of admitted) section.open()
+    expect(submit(items)).toEqual(new Set([previous.shadow, previous.card]))
     expect(opened).toEqual(['open'])
     expect(reveals.size).toBe(0)
   })
@@ -106,7 +141,7 @@ describe('createRevealSection', () => {
     next.section.open()
     next.section.open()
     expect(next.opened).toEqual(['open'])
-    expect(admitAll(items)).toEqual({ admitted: [], withheld: new Set() })
+    expect(submit(items)).toEqual(new Set())
     const nextFrame: FrameDrawItems = [next.card]
     next.member.collect(nextFrame, 0, next.card)
     expect(nextFrame.sections).toBeUndefined()

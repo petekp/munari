@@ -3,12 +3,13 @@
 // The law: the renderer builds a draw's bindings through its `BindDraw`, so it
 // knows which draw a texture's `getView` serves (`decisions.md #95`). A draw in
 // a withheld reveal section encodes nothing, and neither does a draw the landing
-// law holds back (`decisions.md #111`).
+// law holds back (`decisions.md #111`). A ready section opens only when the law
+// lands all its members.
 //
 // Ownership: `./webgpu` owns the device, the passes and submission; this
 // module owns what each draw item encodes into a pass.
 
-import type { RevealSection } from './surfaceRevealContext'
+import type { RevealAdmission, RevealSection } from './surfaceRevealContext'
 import { withholdLandings, type LandingDraw } from './surfaceLanding'
 import { submittedDepth } from './surfacePipelineDepth'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
@@ -40,10 +41,22 @@ export function admitDraws(items: DrawList, hasBackdrop: boolean, bindDraw: Bind
     if (draw) bindings.set(item, draw)
     return Boolean(draw)
   }
+  const admissions = new Map<RevealSection, RevealAdmission | null>()
   for (const section of items.sections ?? []) {
-    if (section.admit(items, prepare, withheld)) admitted.push(section)
+    const admission = section.admission(items, prepare)
+    admissions.set(section, admission)
+    if (admission === 'waiting' || admission === 'retired') section.withhold(items, withheld)
   }
-  if (items.landings) withholdLandings(items, items.landings, withheld, prepare, landingOrder(items), now)
+  const heldSections = items.landings ? withholdLandings(items, items.landings, withheld, prepare, landingOrder(items), now, admissions) : new Set()
+  for (const [section, admission] of admissions) {
+    const opens = admission === 'released' || (admission === 'ready' && !heldSections.has(section))
+    if (opens) {
+      section.admit(items, withheld)
+      admitted.push(section)
+    } else if (admission === 'ready') {
+      section.withhold(items, withheld)
+    }
+  }
   return {
     bindings, withheld,
     submitted() { for (const section of admitted) section.open() },

@@ -48,6 +48,15 @@ const WAIT_STALL_MS = 1000
 const STALLED_GLASS = { liftMs: 8000, frameMs: 0 }
 const SLOW_STALLED_GLASS = { liftMs: 8000, frameMs: 240 }
 export const LATE_SIGNAL_MS = 2500
+// `reveal-signal` mounts Backdrop Signal 500 ms after the tab opens, inside a
+// `SurfaceReveal` of its own, while Glass Refract lifts for 1.5 s above it. The
+// glass is outside that section, so the section opens only once the landing law
+// lands its member with the glass, which takes the glass's last 1 s, inside both
+// the section's 1.5 s deadline and the law's 2 s bound (decisions.md #111).
+// `reveal-signal-unseen` leaves section members out of the law and must show
+// landed-first.
+const REVEAL_GLASS = { liftMs: 1500, frameMs: 0 }
+export const REVEAL_SIGNAL_MS = 500
 export const FAULTS_WITH_FAILED_GLASS = ['failed-glass', 'failed-glass-holds']
 
 // `slow-finish` gives Glass Refract the lab's frosted glass finish in place of its manifest,
@@ -103,6 +112,7 @@ export const faults = {
   'slow-stalled-glass': { caseId: 'landed-first', showsAtBound: true, stall: SLOW_STALLED_GLASS, minFrameMs: 200, waitOverMs: BOUND_WAIT_MS.over, waitUnderMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'stalled-glass at about 4 frames a second' },
   'slow-finish': { caseId: null, switches: 1, hold: slowFinish, description: `Glass Refract draws a finish whose module loads ${SLOW_FINISH_MS} ms after the card below first could draw; the card below must wait for the glass while it loads` },
   'slow-finish-unseen': { caseId: 'landed-first', switches: 1, hold: slowFinish, description: 'slow-finish with no stand-in for the loading finish, so the glass has no material and the landing law never sees it' },
+  'reveal-signal': { caseId: null, stall: REVEAL_GLASS, reveal: true, description: 'the card below mounts 500 ms in inside its own reveal section while the glass, outside the section, lifts for 1.5 s; the section must not open over the glass\'s page copy' },
+  'reveal-signal-unseen': { caseId: 'landed-first', stall: REVEAL_GLASS, reveal: true, description: 'reveal-signal with every reveal section member left out of the landing law, so the section opens over the glass\'s page copy' },
   'frame-clock-wait': { caseId: null, stall: SLOW_STALLED_GLASS, minFrameMs: 200, heldOverMs: BOUND_WAIT_MS.under, switchMs: STALLED_SWITCH_MS, description: 'slow-stalled-glass with the card below timed by the frame clock, so its 2 s wait outlasts the 8 s stall and it lands with the glass' },
 }
-

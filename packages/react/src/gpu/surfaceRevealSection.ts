@@ -4,7 +4,10 @@
 // so its HTML and its first color draws appear on one frame. A release (the
 // deadline, focus, or no member left to wait for) puts the section on the
 // host, which offers it to every submission until one admits it as it
-// stands, members or none. Without a renderer the canvas draws nothing, and
+// stands, members or none. Before a release, a submission admits the section
+// only when the landing law lands all its members, so an opening member never
+// covers the page copy of a Surface outside the section lifting above it
+// (decisions.md #111). Without a renderer the canvas draws nothing, and
 // a released section opens on the second animation frame. A section that
 // admits also withholds the section it replaces from that submission, and a
 // retired section withholds its members until they unmount, so the replaced
@@ -13,7 +16,8 @@
 // decisions.md #108 states the three entries and why each exists.
 //
 // Ownership: SurfaceReveal owns the DOM and the content keys; the renderer
-// calls `admit` (webgpuDraws.ts) and, after submitting, `open` (webgpu.ts).
+// asks for each section's `admission` and calls `admit` or `withhold`
+// (webgpuDraws.ts), and, after submitting, `open` (webgpu.ts).
 
 import { hostInternals, type GpuHost } from './host'
 import type { GpuDrawItem } from './gpuDrawTypes'
@@ -91,21 +95,19 @@ export function createRevealSection(open: () => void, host: GpuHost | null, repl
       open()
       host?.invalidate()
     },
-    admit(items, prepare, withheld) {
-      if (retired) {
-        withholdMembers(items, withheld, true)
-        return false
-      }
-      if (!pending) return false
-      let admitted = released || hasExternalSlot()
-      if (!admitted) {
-        const required = Array.from(members).filter(m => m.required && m.visible !== false)
-        const cards = required.map(m => (m.items === items ? m.card : undefined))
-        admitted = cards.every(card => card?.colorWrite) && cards.every(card => card && prepare(card))
-      }
-      if (admitted) replaced()?.withholdFrom(items, withheld)
-      else withholdMembers(items, withheld, false)
-      return admitted
+    admission(items, prepare) {
+      if (retired) return 'retired'
+      if (!pending) return null
+      if (released || hasExternalSlot()) return 'released'
+      const required = Array.from(members).filter(m => m.required && m.visible !== false)
+      const cards = required.map(m => (m.items === items ? m.card : undefined))
+      return cards.every(card => card?.colorWrite) && cards.every(card => card && prepare(card)) ? 'ready' : 'waiting'
+    },
+    withhold(items, withheld) {
+      withholdMembers(items, withheld, retired)
+    },
+    admit(items, withheld) {
+      replaced()?.withholdFrom(items, withheld)
     },
   }
 
@@ -140,10 +142,10 @@ export function createRevealSection(open: () => void, host: GpuHost | null, repl
         state.card = card
         state.start = start
         state.end = items.length
-        if (!pending && !retired) return false
+        if (!pending && !retired) return undefined
         items.sections ??= new Set()
         items.sections.add(section)
-        return true
+        return section
       },
       decides: () => pending || retired,
     }

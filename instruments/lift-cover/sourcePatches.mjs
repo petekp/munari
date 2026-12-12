@@ -6,12 +6,17 @@
 // submission to the page's `__liftCoverFrame` (pageRecorder.mjs). It also times
 // the landing law on each submission that has landings, and tells the page recorder
 // when the law starts to withhold a Surface, so the recorder can time each wait.
+// On the R3F entry it hands each Surface mesh draw, and each canvas draw, to
+// rootRecorder.mjs.
 
-import { FAULTS_WITH_FAILED_GLASS, LANDING_WAIT_MS, LATE_SIGNAL_MS, SLOW_FINISH_FAULTS, faults } from './faults.mjs'
+import { FAULTS_WITH_FAILED_GLASS, LANDING_WAIT_MS, LATE_SIGNAL_MS, REVEAL_SIGNAL_MS, SLOW_FINISH_FAULTS, faults } from './faults.mjs'
 
 const gpuStudioMaterials = 'apps/lab/src/scenes/gpu-studio/gpuStudioMaterials.tsx'
 const glassInScene = '          <Surface\n            canvasId={canvasId}\n            inScene\n            size={[170, 120]}'
 const signalInScene = '          <Surface canvasId={canvasId} inScene size={[210, 120]}>'
+const signalOpen = '        <div className="gpu-backdrop-back">\n'
+const signalClose = '          </Surface>\n        </div>\n        <div className="gpu-backdrop-front">\n'
+const liftCoverReveal = "import { SurfaceReveal as LiftCoverReveal } from '@petepetrash/munari/gpu'\n"
 const glassTitle = '              <strong>Glass Refract</strong>\n'
 const glassFrame = '    const off = glassOffsetRef.current\n'
 const offCanvasCull = '  return !(surface.pageHeld && landingPageBox(pageRect, viewport))\n'
@@ -33,6 +38,22 @@ const liftCoverFailedGlass = "import { createManifestDriver as liftCoverDriver }
 export const sourcePatches = [
   {
     probe: 'lift-cover',
+    file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
+    edits: [{
+      marker: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady)\n',
+      replacement: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady)\n      ;(globalThis as any).__liftCoverRootDraw?.(store, this, _cam, writing, () => pageBoxOf(part))\n',
+    }],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/primitives/surface/SurfaceCanvas.tsx',
+    edits: [{
+      marker: '          drawReport.drew(compiler.holding())\n',
+      replacement: '          drawReport.drew(compiler.holding())\n          ;(globalThis as any).__liftCoverRootFrame?.(gl.domElement)\n',
+    }],
+  },
+  {
+    probe: 'lift-cover',
     file: 'packages/react/src/gpu/surfaceRuntime.ts',
     edits: [{
       marker: '      pageEl: () => surface.props.pageEl,\n      size: () => surface.props.size,\n',
@@ -47,10 +68,10 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/surfaceTick.ts',
     edits: [
       {
-        marker: '  const sectionDecides = surface.props.member?.collect(frame.items, firstItem, cardItem) === true\n',
+        marker: '  const section = surface.props.member?.collect(frame.items, firstItem, cardItem)\n',
         replacement: '  for (let i = firstItem; i < frame.items.length; i++) (frame.items[i] as any).__liftCoverOwner = surface.id\n' +
           '  ;(cardItem as any).__liftCoverCard = true\n' +
-          '  const sectionDecides = surface.props.member?.collect(frame.items, firstItem, cardItem) === true\n',
+          '  const section = surface.props.member?.collect(frame.items, firstItem, cardItem)\n',
       },
       {
         marker: '    const warmed = readinessSettled(surface.readiness) && ',
@@ -90,8 +111,12 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/surfaceLanding.ts',
     edits: [{
       marker: '  const order = landings.map(',
-      replacement: '  return\n  const order = landings.map(',
+      replacement: '  return heldSections\n  const order = landings.map(',
       when: ({ fault }) => fault === 'landed-first',
+    }, {
+      marker: "  return admission === 'ready' || admission === 'released'\n",
+      replacement: '  return false\n',
+      when: ({ fault }) => fault === 'reveal-signal-unseen',
     }, {
       marker: `export const LANDING_WAIT_MS = ${LANDING_WAIT_MS}\n`,
       replacement: 'export const LANDING_WAIT_MS = 250\n',
@@ -106,10 +131,10 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/gpu/webgpuDraws.ts',
     edits: [{
-      marker: '  if (items.landings) withholdLandings(items, items.landings, withheld, prepare, landingOrder(items), now)\n',
-      replacement: '  if (items.landings) {\n    const liftCoverStart = performance.now()\n' +
-        '    withholdLandings(items, items.landings, withheld, prepare, landingOrder(items), now)\n' +
-        '    ;(globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart)\n  }\n',
+      marker: '  const heldSections = items.landings ? withholdLandings(items, items.landings, withheld, prepare, landingOrder(items), now, admissions) : new Set()\n',
+      replacement: '  const liftCoverStart = performance.now()\n' +
+        '  const heldSections = items.landings ? withholdLandings(items, items.landings, withheld, prepare, landingOrder(items), now, admissions) : new Set()\n' +
+        '  if (items.landings) (globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart)\n',
     }],
   },
   {
@@ -168,7 +193,8 @@ export const sourcePatches = [
     file: gpuStudioMaterials,
     prefixFor: ({ fault }) => (fault === 'landed-before-lift' || faults[fault]?.stall || faults[fault]?.video?.lateMs ? liftCoverLateHook : '') +
       (FAULTS_WITH_FAILED_GLASS.includes(fault) ? liftCoverFailedGlass : '') +
-      (faults[fault]?.video ? "import liftCoverFilm from '../genie/film.mp4'\n" : ''),
+      (faults[fault]?.video ? "import liftCoverFilm from '../genie/film.mp4'\n" : '') +
+      (faults[fault]?.reveal ? liftCoverReveal : ''),
     edits: [{
       marker: glassInScene,
       replacementFor: ({ fault }) => glassInScene.replace('inScene', fault === 'held-on-page' ? 'inScene={false}' : 'inScene={useLiftCoverLate(1500)}'),
@@ -176,7 +202,15 @@ export const sourcePatches = [
     }, {
       marker: signalInScene,
       replacement: signalInScene.replace('inScene', `inScene={useLiftCoverLate(${LATE_SIGNAL_MS})}`),
-      when: ({ fault }) => Boolean(faults[fault]?.stall),
+      when: ({ fault }) => Boolean(faults[fault]?.stall) && !faults[fault]?.reveal,
+    }, {
+      marker: signalOpen,
+      replacement: `        <div className="gpu-backdrop-back">\n          {useLiftCoverLate(${REVEAL_SIGNAL_MS}) && <LiftCoverReveal>\n`,
+      when: ({ fault }) => Boolean(faults[fault]?.reveal),
+    }, {
+      marker: signalClose,
+      replacement: '          </Surface>\n          </LiftCoverReveal>}\n        </div>\n        <div className="gpu-backdrop-front">\n',
+      when: ({ fault }) => Boolean(faults[fault]?.reveal),
     }, {
       marker: '            material={glassRefractManifest}\n',
       replacement: '            materialFactory={liftCoverFailedGlass}\n',

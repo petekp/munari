@@ -29,6 +29,7 @@ import {
 import { applyPixelSnap, snapSurfacePose } from './surfacePixelSnap'
 import { usesUnlitSurfaceShader } from './manifest'
 import { landingCover, landingPageBox } from './surfaceLanding'
+import type { RevealSection } from './surfaceRevealContext'
 import { crossingStatusChanged, materialFailed } from './surfaceStatus'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
 import type { SurfaceRuntime } from './surfaceRuntime'
@@ -239,22 +240,22 @@ function appendSurfaceDraw<T>(
   const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, poseToDraw.z))
   if (padItem) frame.items.push(padItem)
   frame.items.push(cardItem)
-  const sectionDecides = surface.props.member?.collect(frame.items, firstItem, cardItem) === true
-  recordLanding(tick, { start: firstItem, sectionDecides, cover, pageRect, material: mat })
+  const section = surface.props.member?.collect(frame.items, firstItem, cardItem)
+  recordLanding(tick, { start: firstItem, section, cover, pageRect, material: mat })
 }
 
-// A Surface whose page copy still shows, and whose reveal section does not decide its draws, lands by the landing law
-// (decisions.md #111). One that would draw a material that failed never lands, so no Surface waits for it.
+// A Surface whose page copy still shows lands by the landing law (decisions.md #111); a reveal section's member takes
+// part while its section may open on the submission (surfaceLanding.ts). One that would draw a material that failed never lands, so no Surface waits for it.
 function recordLanding<T>(
   tick: SurfaceTick<T>,
   draw: {
-    start: number; sectionDecides: boolean; cover: LandingRect | null; pageRect: DOMRect | null; material: GpuMaterial
+    start: number; section: RevealSection | undefined; cover: LandingRect | null; pageRect: DOMRect | null; material: GpuMaterial
   },
 ): void {
   const { frame, surface } = tick
   const slot = surface.gpu.materialSlot
   const cannotLand = draw.material === slot?.material && materialFailed(slot, surface.props.finishUnavailable)
-  if (draw.sectionDecides || !surface.pageHeld || cannotLand) {
+  if (!surface.pageHeld || cannotLand) {
     surface.landingWait.since = null
     surface.landingWait.held = false
     return
@@ -267,6 +268,7 @@ function recordLanding<T>(
     cover: draw.cover,
     pageBox: landingPageBox(draw.pageRect, frame.viewport),
     wait: surface.landingWait,
+    section: draw.section,
   })
 }
 

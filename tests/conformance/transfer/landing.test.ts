@@ -48,6 +48,14 @@ describe('landingWithheld', () => {
     expect(landingWithheld([lower, glass], WAIT)).toEqual([false, true])
   })
 
+  it('holds back every member of a group when the law holds back one', () => {
+    const member = surface({ rank: 0, group: 0 })
+    const apartMember = surface({ rank: 1, group: 0, cover: APART, pageBox: null })
+    const upper = surface({ rank: 2, canLand: false, cover: ABOVE, pageBox: ABOVE })
+    expect(landingWithheld([member, apartMember, upper], WAIT)).toEqual([true, true, false])
+    expect(landingWithheld([member, { ...apartMember, group: 1 }, upper], WAIT)).toEqual([true, false, false])
+  })
+
   it('carries a hold down a stack', () => {
     const bottom = surface({ rank: 0 })
     const middle = surface({ rank: 1, cover: ABOVE, pageBox: ABOVE })

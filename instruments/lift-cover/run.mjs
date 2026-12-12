@@ -2,8 +2,9 @@
 // Surface stacked above it, across the lab scenes that draw through the /gpu entry.
 //
 // coverCases.ts states the three cases and why each is a fault; pageRecorder.mjs
-// says what one instance is and what its stacking and coverage leave out. The
-// R3F entry is not recorded.
+// says what one instance is and what its stacking and coverage leave out.
+// BINDING=root records the R3F entry's scenes instead, through rootRecorder.mjs,
+// in survey mode only.
 //
 // MODE=survey (default) loads each scene, waits for its entry, clicks each tab a
 // scene offers, hovers and clicks each Surface, and scrolls. It reports, per scene,
@@ -18,6 +19,7 @@
 //
 // Environment:
 //   MODE=survey|fixture
+//   BINDING=gpu|root  which entry's canvas draws are recorded (default gpu)
 //   SCENES=a,b        survey scenes, as the lab's scene query (default: every /gpu scene)
 //   ENGINES=native,snapdom   capture engines (default both)
 //   DPRS=2            device scales (default 2)
@@ -36,11 +38,15 @@ import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { COVER_CASES, caseTotals, coverEpisodes } from './coverCases.ts'
 import { faults } from './faults.mjs'
 import { installLiftCoverRecorder } from './pageRecorder.mjs'
+import { installLiftCoverRootRecorder } from './rootRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { LAND_DEADLINE_MS, PAIR, judgeSwitch, mustLand } from './switchVerdict.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const MODE = process.env.MODE ?? 'survey'
+const BINDING = process.env.BINDING ?? 'gpu'
+if (BINDING !== 'gpu' && BINDING !== 'root') throw new Error(`Unknown BINDING ${BINDING}; known: gpu, root`)
+if (BINDING === 'root' && MODE !== 'survey') throw new Error('BINDING=root runs in MODE=survey')
 const fault = process.env.FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown FAULT ${fault}; known: ${Object.keys(faults).join(', ')}`)
 const spec = fault ? faults[fault] : null
@@ -54,7 +60,11 @@ const SURVEY = [
   'gpu-studio&tab=flight', 'gpu-studio&tab=fisheye', 'gpu-studio&tab=genie',
   'gpu-studio&tab=materials&entry=together', 'gpu-studio&tab=materials&entry=page', 'gpu-studio&tab=materials&entry=previous',
 ]
-const SCENES = process.env.SCENES ? process.env.SCENES.split(',') : SURVEY
+const ROOT_SURVEY = [
+  'genie', 'plume', 'marble-hand', 'knobs', 'postcard', 'logo', 'review-notes', 'cutaway-prototype',
+  'glass', 'optics', 'gallery', 'crystal', 'controls', 'gravity', 'polymer-prototype', 'beyond-prototype',
+]
+const SCENES = process.env.SCENES ? process.env.SCENES.split(',') : BINDING === 'root' ? ROOT_SURVEY : SURVEY
 // A settled match-dom card draws exactly on its page box; a projection that is off by
 // more than a device pixel at DPR 1 would misplace every overlap this probe reports.
 const GEOMETRY_PX = 1.5
@@ -111,7 +121,8 @@ async function openPage(scene, engine, dpr) {
   await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
   const waitStall = spec?.waitStallMs ? { ms: spec.waitStallMs, label: PAIR.cover } : null
   const hold = spec?.hold ? { ...spec.hold, below: PAIR.cover } : null
-  await page.evaluateOnNewDocument(installLiftCoverRecorder, hold, spec?.stall ?? null, waitStall)
+  if (BINDING === 'root') await page.evaluateOnNewDocument(installLiftCoverRootRecorder)
+  else await page.evaluateOnNewDocument(installLiftCoverRecorder, hold, spec?.stall ?? null, waitStall)
   const query = `scene=${scene}${engine === 'snapdom' ? '&capture=snapdom' : ''}&bare`
   await page.goto(new URL(`/?${query}`, base).href, { waitUntil: 'load' })
   if (engine === 'native') {
@@ -217,7 +228,7 @@ console.log(`\nLanding law: ${costs.lawMs.length} submissions with landings, p50
 console.log(`Withheld Surfaces: ${costs.waits.length}; ${costs.waits.map((w) => `${w.label} ${w.ms.toFixed(0)} ms${w.open ? ' (open)' : ''}`).join(', ') || 'none'}`)
 if (MODE === 'survey') {
   const silent = [...new Set(loads.filter((l) => l.frames === 0).map((l) => `${l.scene} ${l.engine}`))]
-  if (silent.length) console.log(`No /gpu submissions recorded: ${silent.join(', ')}`)
+  if (silent.length) console.log(`No ${BINDING === 'root' ? 'R3F' : '/gpu'} submissions recorded: ${silent.join(', ')}`)
   const recorded = loads.filter((l) => l.frames > 0)
   assert(recorded.length > 0, 'The recorder saw no submissions in any scene')
   // Wilson score interval, 95 %, for the share of loads that show a case.

@@ -49,13 +49,13 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/surfaceRevealSection.ts',
     edits: [
       {
-        marker: 'let admitted = released || hasExternalSlot()',
-        replacement: 'let admitted = true',
+        marker: "if (released || hasExternalSlot()) return 'released'",
+        replacement: "return 'released'",
         when: ({ fault }) => fault === 'reveal-early',
       },
       {
-        marker: 'if (admitted) replaced()?.withholdFrom(items, withheld)',
-        replacement: 'if (admitted) void replaced',
+        marker: 'replaced()?.withholdFrom(items, withheld)',
+        replacement: 'void replaced',
         when: ({ fault }) => fault === 'previous-draws',
       },
     ],

@@ -12,6 +12,7 @@
 import { landingWithheld, type LandingRect } from '@munari/core'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import type { ViewportState } from './host'
+import type { RevealAdmission, RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
 
 // A withheld Surface still shows its page copy, so waiting delays only scene looks,
@@ -45,6 +46,8 @@ export interface DrawnLanding {
   readonly cover: LandingRect | null
   readonly pageBox: LandingRect | null
   readonly wait: LandingWait
+  /** The reveal section that still decides whether its draws encode. */
+  readonly section: RevealSection | undefined
 }
 
 /**
@@ -109,19 +112,37 @@ function onCanvas(box: LandingRect, viewport: ViewportState): LandingRect | null
   return clipped.right > clipped.left && clipped.bottom > clipped.top ? clipped : null
 }
 
+// A member of a section that may open on this submission takes part; one whose section
+// waits or retired is left to its section. A ready section's members share a group, and
+// their page copies stay hidden until it opens, so they hide no page copy below them.
+// A released section opens whatever the law decides, so its members take part alone.
+function takesPart(landing: LandingDraw, admissions: ReadonlyMap<RevealSection, RevealAdmission | null>): boolean {
+  if (landing.kind === 'page' || !landing.section) return true
+  const admission = admissions.get(landing.section)
+  return admission === 'ready' || admission === 'released'
+}
+
 /**
  * Adds to `withheld` every draw of a Surface the landing law holds back, and
  * starts or clears each Surface's wait clock. `drawsBefore` orders two cards as
  * the renderer submits them; `canDraw` says whether a card would encode now.
+ * Returns the ready sections the law withheld a member of, which stay closed.
  */
 export function withholdLandings(
   items: readonly GpuDrawItem[],
-  landings: readonly LandingDraw[],
+  allLandings: readonly LandingDraw[],
   withheld: Set<GpuDrawItem>,
   canDraw: (card: GpuDrawItem) => boolean,
   drawsBefore: (a: number, b: number) => number,
   now: number,
-): void {
+  admissions: ReadonlyMap<RevealSection, RevealAdmission | null> = new Map(),
+): Set<RevealSection> {
+  const landings = allLandings.filter(landing => takesPart(landing, admissions))
+  const groups = new Map<RevealSection, number>()
+  for (const landing of landings) {
+    if (landing.kind === 'drawn' && landing.section && admissions.get(landing.section) === 'ready' && !groups.has(landing.section)) groups.set(landing.section, groups.size)
+  }
+  const heldSections = new Set<RevealSection>()
   const order = landings.map((_, i) => i).sort((a, b) => {
     const left = landings[a]
     const right = landings[b]
@@ -135,6 +156,7 @@ export function withholdLandings(
     }
     const card = items[landing.end - 1]
     const canLand = Boolean(card?.colorWrite && !withheld.has(card) && canDraw(card))
+    const group = landing.section ? groups.get(landing.section) : undefined
     return {
       rank: rank.get(i) ?? i,
       canLand,
@@ -142,6 +164,7 @@ export function withholdLandings(
       cover: landing.cover,
       pageBox: landing.pageBox,
       waitedMs: landing.wait.since === null ? 0 : now - landing.wait.since,
+      group,
     }
   })
   landingWithheld(candidates, LANDING_WAIT_MS).forEach((held, i) => {
@@ -155,9 +178,11 @@ export function withholdLandings(
       return
     }
     landing.wait.since ??= now
+    if (candidate.group !== undefined && landing.section) heldSections.add(landing.section)
     for (let k = landing.start; k < landing.end; k++) {
       const item = items[k]
       if (item) withheld.add(item)
     }
   })
+  return heldSections
 }
