@@ -35,7 +35,7 @@ export function reportRow(row, allowed, outDir, verdict) {
     }).join('')
     const stop = handoff.stop ? `; stopped after ${handoff.stop.measured} device px, ${handoff.stop.expected} ± ${handoff.stop.tolerance} expected` : ''
     const runOn = handoff.runOn ? `; ran on ${handoff.runOn.map((pair) => pair.measured).join(', ')} device px in the ${handoff.runOn.length} frames after landing, ${handoff.runOn.map((pair) => `${pair.expected} ± ${pair.tolerance}`).join(', ')} expected` : ''
-    console.log(`${judged} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${notes}${stop}${runOn}${allowance ? `; allowed ${allowance.pixels ?? 'any'} px at delta ${allowance.levels} or less (decisions.md #${allowance.decision})` : ''}`)
+    console.log(`${judged} ${row.name} ${handoff.label}: worst frame ${worst.frame} of ${handoff.results.length}, ${worst.pixels} px differ (max channel delta ${worst.maxDelta})${excepted}${notes}${stop}${runOn}${allowance ? `; allowed ${allowance.pixels} px at delta ${allowance.levels} or less (decisions.md #${allowance.decision})` : ''}`)
     if (handoff.evidence) {
       // Numbered, because a case can repeat a step and its label.
       const file = path.join(outDir, `${row.name.replaceAll(/[^a-z0-9]+/gi, '-')}-${index + 1}-${handoff.label.replaceAll(' ', '-')}.png`)
