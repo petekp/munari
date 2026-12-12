@@ -262,7 +262,11 @@ jobs:
   # show its case (decisions.md #111): the three.js fixture's, the reveal and video cases, and
   # the glass stalled past the landing bound. Three runners beside lift-cover keep each
   # group shorter than that job. A group runs every case before it fails, so one red step
-  # names each case that failed.
+  # names each case that failed. A case written name@dprs runs at those device pixel ratios
+  # only: on this runner the reveal-signal page submits every 400 to 500 ms at DPR 2 (run
+  # 48977502355), so the glass lands before the section can open over it and
+  # reveal-signal-unseen has no frame to show its case in; at DPR 1 it shows landed-first in
+  # every switch.
   lift-cover-cases:
     needs: checks
     runs-on: ubuntu-latest
@@ -275,7 +279,7 @@ jobs:
             faults: root-late-front root-late-front-unseen root-suspended-front root-suspended-front-unseen root-split root-split-unseen root-slow-finish root-slow-finish-unseen
           - group: reveal
             binding: gpu
-            faults: reveal-video-glass reveal-video-glass-unseen failed-finish-video-glass failed-finish-video-glass-holds fold-video-glass fold-video-glass-unseen reveal-signal reveal-signal-unseen
+            faults: reveal-video-glass reveal-video-glass-unseen failed-finish-video-glass failed-finish-video-glass-holds fold-video-glass fold-video-glass-unseen reveal-signal reveal-signal-unseen@1
           - group: stalled
             binding: gpu
             faults: stalled-glass lift-age-release slow-stalled-glass frame-clock-wait
@@ -298,9 +302,12 @@ jobs:
           FAULTS: ${{ matrix.faults }}
         run: |
           failed=''
-          for fault in $FAULTS; do
-            echo "::group::FAULT=$fault"
-            FAULT="$fault" npm run probe:lift-cover || failed="$failed $fault"
+          for entry in $FAULTS; do
+            fault="${entry%@*}"
+            dprs="$DPRS"
+            case "$entry" in *@*) dprs="${entry#*@}" ;; esac
+            echo "::group::FAULT=$fault DPRS=$dprs"
+            FAULT="$fault" DPRS="$dprs" npm run probe:lift-cover || failed="$failed $fault"
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "::error::probe:lift-cover failed under:$failed"; exit 1; fi
