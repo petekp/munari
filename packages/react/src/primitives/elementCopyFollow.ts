@@ -12,7 +12,10 @@
 // binding asks: every mutation and every running animation ('live'), every
 // mutation ('mutations'), or only mutations that answer the user's input
 // ('input'). What a page hold writes on the element or an ancestor is not
-// followed: the copy reads the page without its holds. One build runs at a
+// followed: the copy reads the page without its holds. Focus a hold moves
+// off the element is one of those writes: one copy read blurred beside the
+// focused copy on show gives the look focus gave it, and each copy built
+// while the hold lasts keeps it where the page has not changed it. One build runs at a
 // time; a change during it starts the next one after it.
 //
 // The faults: the root binding held this law inside its React hook, so the
@@ -26,9 +29,9 @@
 // Ownership: this module decides when to build. elementCopy.ts builds, and
 // each binding places the copy it is handed.
 
-import { createInputWindow, hasRunningMotion, isPageHoldTransition, isPageHoldWrite, pageHoldWriting } from '@munari/core'
+import { createInputWindow, hasRunningMotion, HELD_PAGE_ATTRIBUTE, isPageHoldTransition, isPageHoldWrite, pageHoldWriting } from '@munari/core'
 import { FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
-import type { ElementCopy } from './elementCopy'
+import type { CopyLooks, ElementCopy, FocusLook } from './elementCopy'
 
 export type ElementCopyFollowing = 'live' | 'mutations' | 'input'
 
@@ -61,6 +64,18 @@ const EVENTS = ['input', 'change', 'pointerover', 'pointerout', 'pointerdown', '
 // makes the ancestor a containing block for fixed and absolute descendants,
 // or a stacking context that isolates their blending, so it rebuilds.
 const PLACEMENT_PROPERTIES = new Set(['translate', 'rotate', 'scale', 'transform', 'transform-origin', 'filter', 'opacity'])
+
+/**
+ * Focus a page hold took off the element. The copy on show was read focused;
+ * one read blurred at the same page gives the look focus gave it, and each
+ * copy built while the hold lasts keeps that look.
+ */
+interface HeldFocus {
+  readonly focused: CopyLooks
+  look: FocusLook | null
+  /** The page changed before the blurred read finished, so the two reads differ by more than focus. */
+  changed: boolean
+}
 
 function establishesContext(name: string, value: string | undefined): boolean {
   if (value === undefined || name === 'transform-origin') return false
@@ -97,6 +112,28 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   let alive = true
   let building: AbortController | null = null
   let again = false
+  let shown: ElementCopy | null = null
+  let heldFocus: HeldFocus | null = null
+  let readingBlurred = false
+  // Focus is still off the element only while a hold covers it and nothing else took focus.
+  const focusStillHeld = () => element.closest(`[${HELD_PAGE_ATTRIBUTE}]`) !== null &&
+    (document.activeElement === null || document.activeElement === document.body)
+  /** True when `blurred` measured the look focus gave the element; false when the page changed first. */
+  const measureFocusLook = (copying: typeof import('./elementCopy'), blurred: ElementCopy) => {
+    if (!heldFocus || heldFocus.changed) {
+      heldFocus = null
+      return false
+    }
+    heldFocus.look = copying.focusLookBetween(heldFocus.focused, blurred.looks)
+    return true
+  }
+  /** Whether the next build is the blurred read, and else the look it keeps. */
+  const nextRead = () => {
+    const blurredRead = readingBlurred
+    readingBlurred = false
+    if (heldFocus && !focusStillHeld()) heldFocus = null
+    return { blurredRead, focusLook: blurredRead ? null : heldFocus?.look ?? null }
+  }
   const update = async () => {
     frame = 0
     if (!alive) return
@@ -105,10 +142,14 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     const build = new AbortController()
     building = build
     let copying: typeof import('./elementCopy') | null = null
+    const { blurredRead, focusLook } = nextRead()
     try {
       copying = await import('./elementCopy')
-      const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal })
+      const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal, focusLook })
       if (!alive) return
+      // The copy on show already has the focused look; a blurred read only measures it.
+      if (blurredRead && measureFocusLook(copying, copied)) return
+      shown = copied
       onCopy(copied)
       // A running animation is the element moving on its own: followed
       // frame by frame only when live; its end is an event either way.
@@ -121,40 +162,59 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     }
   }
   const schedule = () => { if (alive && !frame) frame = requestAnimationFrame(() => void update()) }
-  const onEvent = (event: Event) => {
-    if (!foreign(event.target) && !pageHoldWriting() && !isPageHoldTransition(event)) schedule()
+  const changed = () => {
+    if (heldFocus && !heldFocus.look) heldFocus.changed = true
+    schedule()
   }
-  const resize = new ResizeObserver(schedule)
+  const holdBlurred = () => {
+    // Only a copy current at the blur was read at the page the blurred read sees.
+    if (!shown || frame || building) return
+    heldFocus = { focused: shown.looks, look: null, changed: false }
+    readingBlurred = true
+    schedule()
+  }
+  const onEvent = (event: Event) => {
+    if (foreign(event.target)) return
+    if (pageHoldWriting()) {
+      if (event.type === 'focusout') holdBlurred()
+      else if (event.type === 'focusin') heldFocus = null
+      return
+    }
+    if (!isPageHoldTransition(event)) changed()
+  }
+  const resize = new ResizeObserver(changed)
   const subscriptions = new AbortController()
   resize.observe(element)
   const input = createInputWindow(() => performance.now())
   const stopHearing = input.hear(element, { ignore: foreign })
   const mutations = new MutationObserver(records => {
-    const mode = following()
-    if (mode === 'input' && !input.isOpen()) return
-    if (records.some(record => {
+    const pageChanged = records.some(record => {
       if (isPageHoldWrite(record)) return false
       const target = record.target instanceof Element ? record.target : record.target.parentElement
       return !foreign(target)
-    })) schedule()
+    })
+    if (!pageChanged) return
+    if (heldFocus && !heldFocus.look) heldFocus.changed = true
+    if (following() === 'input' && !input.isOpen()) return
+    schedule()
   })
   mutations.observe(element, { subtree: true, childList: true, attributes: true, characterData: true })
   const styles = new MutationObserver(records => {
-    if (!records.every(isPageHoldWrite)) schedule()
+    if (!records.every(isPageHoldWrite)) changed()
   })
   styles.observe(document.head, { subtree: true, childList: true, attributes: true, characterData: true })
   const scratch = document.createElement('div').style
   const ancestors = new MutationObserver(records => {
     if (records.some(record => !isPageHoldWrite(record) && (record.attributeName !== 'style' || !(record.target instanceof Element)
-      || !placementOnly(scratch, record.oldValue, record.target.getAttribute('style'))))) schedule()
+      || !placementOnly(scratch, record.oldValue, record.target.getAttribute('style'))))) changed()
   })
   for (let parent = element.parentElement; parent; parent = parent.parentElement) ancestors.observe(parent, { attributes: true, attributeOldValue: true })
   for (const event of EVENTS) element.addEventListener(event, onEvent, { capture: true, signal: subscriptions.signal })
-  window.addEventListener('resize', schedule, { signal: subscriptions.signal })
-  document.fonts?.addEventListener('loadingdone', schedule, { signal: subscriptions.signal })
+  window.addEventListener('resize', changed, { signal: subscriptions.signal })
+  document.fonts?.addEventListener('loadingdone', changed, { signal: subscriptions.signal })
   void update()
   return {
-    refresh: schedule,
+    refresh: changed,
     stop() {
       alive = false
       building?.abort()

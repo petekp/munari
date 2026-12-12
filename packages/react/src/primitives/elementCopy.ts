@@ -39,6 +39,9 @@ import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 import { counterFromOutside, counterNames, counterNamesIn, listOrdinal } from './elementCopyCounters'
 import { autoHeight, placementOf } from './elementCopyPlacement'
 import { authorPseudoSelectors, declarationsOf, matchesAny, PSEUDOS, type Pseudo } from './elementCopyStyle'
+import { withFocusLook, type CopyLooks, type FocusLook } from './elementCopyFocusLook'
+
+export { focusLookBetween, type CopyLooks, type FocusLook } from './elementCopyFocusLook'
 
 export type ElementCopyRefusal = Extract<SurfaceRefusalCode, 'unsupported-content' | 'table-part' | 'counter-outside' | 'content-too-large' | 'no-single-box'>
 
@@ -65,11 +68,17 @@ export interface ElementCopy {
    */
   readonly box: SurfaceContentBox
   readonly scrolls: ScrollOffsets
+  readonly looks: CopyLooks
 }
 
 export interface ElementCopyOptions {
   /** Subtrees left out of the copy. */
   readonly exclude?: string
+  /**
+   * Focus taken off the element since the look was read: each value focus
+   * changed is written back wherever the node still has its blurred value.
+   */
+  readonly focusLook?: FocusLook | null
   /** Aborting rejects the build with the signal's reason. */
   readonly signal?: AbortSignal
 }
@@ -137,8 +146,15 @@ interface Job {
 /** The build a slice continues; null until the first slice starts it. */
 interface JobSlot { current: Job | null }
 
-function startCopy(element: HTMLElement, exclude: string | undefined): Job {
+function startCopy(element: HTMLElement, exclude: string | undefined, focusLook: FocusLook | null): Job {
   const snapshotId = snapshotSequence++
+  const looks = new Map<Element, Map<string, string>>()
+  const scratch = document.createElement('div').style
+  const lookOf = (source: Element) => {
+    let byPseudo = looks.get(source)
+    if (!byPseudo) looks.set(source, byPseudo = new Map())
+    return byPseudo
+  }
   const documentRoot = element === document.body || element === document.documentElement
   const pseudoSelectors = authorPseudoSelectors()
   const excluded = (node: Element) => omitted(node, exclude)
@@ -169,15 +185,23 @@ function startCopy(element: HTMLElement, exclude: string | undefined): Job {
   const resetCounters = new Set<string>()
 
   const pseudoRule = (source: Element, id: string, pseudo: Pseudo, listItem: boolean) => {
+    const focused = focusLook?.get(source)?.get(`::${pseudo}`)
+    const declared = pseudoDeclarations(source, pseudo, listItem)
+    if (declared !== null) lookOf(source).set(`::${pseudo}`, declared)
+    const shown = declared === null ? focused?.focusedOnly ?? null : withFocusLook(scratch, declared, focused)
+    if (shown !== null) pseudoRules.push(`[data-api-snapshot="${id}"]::${pseudo}{${shown}${FROZEN}}`)
+  }
+
+  const pseudoDeclarations = (source: Element, pseudo: Pseudo, listItem: boolean): string | null => {
     const selectors = pseudoSelectors.get(pseudo)
-    if (!selectors || !matchesAny(source, selectors)) return
-    if (pseudo === 'marker' && !listItem) return
-    if (pseudo === 'placeholder' && !(source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement)) return
+    if (!selectors || !matchesAny(source, selectors)) return null
+    if (pseudo === 'marker' && !listItem) return null
+    if (pseudo === 'placeholder' && !(source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement)) return null
     const computed = getComputedStyle(source, `::${pseudo}`)
     const content = computed.content
-    if ((pseudo === 'before' || pseudo === 'after') && (!content || content === 'none' || content === 'normal')) return
+    if ((pseudo === 'before' || pseudo === 'after') && (!content || content === 'none' || content === 'normal')) return null
     for (const name of counterNames(content)) shownCounters.add(name === 'list-item' && source === element ? ROOT_LIST_ITEM : name)
-    pseudoRules.push(`[data-api-snapshot="${id}"]::${pseudo}{${Array.from(computed, name => `${name}:${computed.getPropertyValue(name)};`).join('')}${FROZEN}}`)
+    return Array.from(computed, name => `${name}:${computed.getPropertyValue(name)};`).join('')
   }
 
   const copyOne = (source: Element, target: Element) => {
@@ -190,7 +214,9 @@ function startCopy(element: HTMLElement, exclude: string | undefined): Job {
     const css = getComputedStyle(source)
     if (css.maskImage && css.maskImage !== 'none') throw new ElementCopyRefused('unsupported-content', 'Element capture does not support CSS mask-image.')
     for (const name of counterNamesIn(css.counterReset)) resetCounters.add(name)
-    target.setAttribute('style', `${declarationsOf(source, css)}${FROZEN}caret-color:transparent!important;`)
+    const declared = declarationsOf(source, css)
+    lookOf(source).set('', declared)
+    target.setAttribute('style', `${withFocusLook(scratch, declared, focusLook?.get(source)?.get(''))}${FROZEN}caret-color:transparent!important;`)
     const listItem = css.display.includes('list-item')
     for (const pseudo of PSEUDOS) pseudoRule(source, id, pseudo, listItem)
     for (const child of source.childNodes) {
@@ -254,7 +280,7 @@ function startCopy(element: HTMLElement, exclude: string | undefined): Job {
       }
       const x = placement.layout[0] + placement.transform[0]
       const y = placement.layout[1] + placement.transform[1]
-      return { root, size: [width + STORE_MARGIN, height + STORE_MARGIN], box: { x, y, width, height }, scrolls }
+      return { root, size: [width + STORE_MARGIN, height + STORE_MARGIN], box: { x, y, width, height }, scrolls, looks }
     },
   }
 }
@@ -280,16 +306,16 @@ function yieldToBrowser(): Promise<void> {
  * One slice of a build, with the subtree's holds lifted: starts the copy on
  * the first slice and returns it from the slice that copies the last element.
  */
-function slice(element: HTMLElement, exclude: string | undefined, job: JobSlot, budget: number): ElementCopy | null {
+function slice(element: HTMLElement, options: ElementCopyOptions, job: JobSlot, budget: number): ElementCopy | null {
   const deadline = performance.now() + budget
   return withPageHoldsLifted(element, () => {
-    job.current ??= startCopy(element, exclude)
+    job.current ??= startCopy(element, options.exclude, options.focusLook ?? null)
     return job.current.run(deadline) ? job.current.finish() : null
   })
 }
 
 /** Builds the copy in one slice or across several; null when the page changed between them. */
-async function attempt(element: HTMLElement, exclude: string | undefined, signal: AbortSignal | undefined, budget: number): Promise<ElementCopy | null> {
+async function attempt(element: HTMLElement, options: ElementCopyOptions, budget: number): Promise<ElementCopy | null> {
   const job: JobSlot = { current: null }
   let watch: MutationObserver | null = null
   // The browser delivers records to the callback at the end of the task
@@ -299,7 +325,7 @@ async function attempt(element: HTMLElement, exclude: string | undefined, signal
   try {
     for (;;) {
       if (changed || watch?.takeRecords().length) return null
-      const copy = slice(element, exclude, job, budget)
+      const copy = slice(element, options, job, budget)
       // What lifting the holds wrote, taken before a callback can see it.
       watch?.takeRecords()
       if (copy) return copy
@@ -310,7 +336,7 @@ async function attempt(element: HTMLElement, exclude: string | undefined, signal
         for (let parent = element.parentElement; parent; parent = parent.parentElement) watch.observe(parent, { attributes: true })
       }
       await yieldToBrowser()
-      signal?.throwIfAborted()
+      options.signal?.throwIfAborted()
     }
   } finally {
     watch?.disconnect()
@@ -330,7 +356,7 @@ export async function buildElementCopy(element: HTMLElement, options: ElementCop
   }
   for (;;) {
     signal?.throwIfAborted()
-    const copy = await attempt(element, exclude, signal, SLICE_MS)
+    const copy = await attempt(element, options, SLICE_MS)
     if (copy) return copy
   }
 }

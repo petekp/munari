@@ -15,8 +15,8 @@ export const sourcePatches = [
     edits: [
       { marker: 'export async function buildElementCopy(', replacement: 'async function buildElementCopyMeasured(' },
       {
-        marker: 'const copy = slice(element, exclude, job, budget)',
-        replacement: 'const sliceStarted = performance.now(); const copy = slice(element, exclude, job, budget); (window.__captureSlices ??= []).push(performance.now() - sliceStarted)',
+        marker: 'const copy = slice(element, options, job, budget)',
+        replacement: 'const sliceStarted = performance.now(); const copy = slice(element, options, job, budget); (window.__captureSlices ??= []).push(performance.now() - sliceStarted)',
       },
     ],
   },
