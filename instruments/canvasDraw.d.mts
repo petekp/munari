@@ -1,6 +1,6 @@
 export interface CanvasDrawClock {
-  /** Resolves on the first animation frame after `canvas` (any canvas when it is null) drew a frame that started after `since`. */
-  after(since?: number, canvas?: HTMLCanvasElement | null, limitFrames?: number): Promise<void>
+  /** Resolves on the first animation frame after `canvas` drew a frame that started after `since`. */
+  after(since: number, canvas: HTMLCanvasElement, limitFrames?: number): Promise<void>
 }
 
 declare global {

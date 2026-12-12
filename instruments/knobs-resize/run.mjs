@@ -40,7 +40,7 @@ async function checkAnchorGeometry(page) {
     const frame = async () => {
       const after = performance.now()
       window.__r3f.invalidate()
-      await globalThis.__canvasDrawn.after(after)
+      await globalThis.__canvasDrawn.after(after, window.__r3f.gl.domElement)
     }
     const positions = () => anchors.map(anchor => anchor.position.toArray())
     const rows = []
@@ -263,7 +263,7 @@ try {
     const committedAt = await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => resolve(performance.now()))),
     )
-    await page.evaluate((after) => globalThis.__canvasDrawn.after(after), committedAt)
+    await page.evaluate((after) => globalThis.__canvasDrawn.after(after, window.__r3f.gl.domElement), committedAt)
     const next = await sample()
     if (!next) throw new Error(`knobs-resize: missing geometry or anchor observation at drag offset ${dx}`)
     const values = [next.width, next.height, next.geometry.width, next.geometry.height, next.markerError, next.readoutError]

@@ -10,39 +10,43 @@
 //
 // `installCanvasDrawClock` runs in the page, before any page script, through
 // `page.evaluateOnNewDocument`. It records when each canvas last took a WebGPU
-// texture to present or ran a WebGL draw call. A draw into an offscreen target counts
-// for the WebGL canvas that made it, which still means its frame ran. It cannot see a
+// texture to present or ran a WebGL draw call into its own framebuffer. A WebGL draw
+// into a framebuffer object, such as a PMREM bake or a render target, does not count:
+// it can run outside a frame, and it puts nothing on the canvas. It cannot see a
 // canvas drawn by a worker.
 
 /** Runs in the page; installs `globalThis.__canvasDrawn`. */
 export function installCanvasDrawClock() {
   const drawnAt = new WeakMap()
-  let lastAt = -Infinity
-  const mark = (canvas) => {
-    lastAt = performance.now()
-    if (canvas) drawnAt.set(canvas, lastAt)
-  }
-  const wrap = (prototype, name) => {
+  const offscreenTarget = new WeakSet()
+  // WebGL's FRAMEBUFFER and DRAW_FRAMEBUFFER targets; both set where draws land.
+  const DRAW_TARGETS = [0x8d40, 0x8ca9]
+  const wrap = (prototype, name, before) => {
     if (!prototype || !(name in prototype)) return
     const original = prototype[name]
     prototype[name] = function (...args) {
-      mark(this.canvas)
+      before(this, args)
       return original.apply(this, args)
     }
   }
-  wrap(globalThis.GPUCanvasContext?.prototype, 'getCurrentTexture')
-  for (const context of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
-    for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) wrap(context?.prototype, name)
+  const mark = (context) => {
+    if (context.canvas && !offscreenTarget.has(context)) drawnAt.set(context.canvas, performance.now())
   }
-  const drawnSince = (since, canvas) => (canvas ? drawnAt.get(canvas) ?? -Infinity : lastAt) > since
+  wrap(globalThis.GPUCanvasContext?.prototype, 'getCurrentTexture', mark)
+  for (const context of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
+    wrap(context?.prototype, 'bindFramebuffer', (gl, [target, framebuffer]) => {
+      if (!DRAW_TARGETS.includes(target)) return
+      if (framebuffer) offscreenTarget.add(gl)
+      else offscreenTarget.delete(gl)
+    })
+    for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) wrap(context?.prototype, name, mark)
+  }
   globalThis.__canvasDrawn = {
-    /**
-     * Resolves on the first animation frame after `canvas` (any canvas when it is
-     * omitted) drew a frame that started after `since`.
-     */
-    async after(since = performance.now(), canvas = null, limitFrames = 600) {
-      for (let waited = 0; !drawnSince(since, canvas); waited++) {
-        if (waited > limitFrames) throw new Error(`no canvas drew a frame in ${limitFrames} animation frames`)
+    /** Resolves on the first animation frame after `canvas` drew a frame that started after `since`. */
+    async after(since, canvas, limitFrames = 600) {
+      if (!canvas) throw new Error('__canvasDrawn.after needs the canvas whose frame it waits for')
+      for (let waited = 0; (drawnAt.get(canvas) ?? -Infinity) <= since; waited++) {
+        if (waited > limitFrames) throw new Error(`the canvas drew no frame in ${limitFrames} animation frames`)
         await new Promise((resolve) => requestAnimationFrame(resolve))
       }
     },
