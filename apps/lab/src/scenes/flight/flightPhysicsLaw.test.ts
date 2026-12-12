@@ -212,18 +212,17 @@ describe('plate — tracking a hand that is moving', () => {
 })
 
 describe('plate — stability', () => {
-  it('a stiff spring at 60 Hz does not walk itself apart', () => {
+  it.each([1 / 60, 0.1])('a stiff spring stepped at %f s does not walk itself apart', (dt) => {
     const plate = makePlate(320, 180)
     const target = new Vec3(600, -400, 0)
     const hold = new Vec3(-160, 90, 0)
 
     let peak = 0
-    run(1800, () => {
-      stepHeld(plate, 1 / 60, target, hold, FLAT, undefined, HAND)
+    run(Math.round(30 / dt), () => {
+      stepHeld(plate, dt, target, hold, FLAT, undefined, HAND)
       peak = Math.max(peak, plate.v.length(), plate.w.length() * 100)
     })
-    // Semi-implicit Euler conserves; explicit Euler would have diverged to
-    // Infinity long before 30 seconds of stiff spring at half the rate.
+    // 0.1 s is the longest frame step (#114); substeps keep each under 1/240 s.
     expect(Number.isFinite(peak)).toBe(true)
     expect(plate.v.length()).toBeLessThan(1)
     // The CENTRE settles one lever arm away from the hand — |hold| = 183.65
