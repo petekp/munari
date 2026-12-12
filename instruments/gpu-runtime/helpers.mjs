@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { waitForCanvasCondition, waitForCanvasSettle } from '../gpuSettle.mjs'
+import { waitForCanvasCondition, waitForCanvasFrameAfter, waitForCanvasSettle } from '../gpuSettle.mjs'
 
 const FLIGHT_HEADER_TEXT = '.gpu-flight-header span'
 // The renderer's canvas is the SurfaceCanvas wrapper's own child. Three
@@ -33,9 +33,14 @@ async function readFlightHeaderSelection(page) {
 }
 
 async function toggleFlight(page, presentation) {
-  // A scripted click: a pointer press would move the selection itself.
-  await page.$eval('[data-testid="flight-toggle"]', (button) => button.click())
-  await waitForStudio(page, `Flight card ${presentation === 'scene' ? 'lift' : 'landing'}`, (next) => window.__gpuStudio?.presentation() === next, { args: [presentation] })
+  await waitForFrameAfter(
+    page,
+    `Flight card ${presentation === 'scene' ? 'lift' : 'landing'}`,
+    // A scripted click: a pointer press would move the selection itself.
+    () => page.$eval('[data-testid="flight-toggle"]', (button) => button.click()),
+    (next) => window.__gpuStudio?.presentation() === next,
+    { args: [presentation] },
+  )
 }
 
 export function scenePointerEvents(page) {
@@ -66,6 +71,11 @@ const readStudioStats = (page) => () => page.evaluate(() => window.__gpuStudio?.
 /** Waits for `condition`, a page function, while the studio canvas keeps drawing. */
 export function waitForStudio(page, label, condition, options) {
   return waitForCanvasCondition(page, readStudioStats(page), label, condition, options)
+}
+
+/** Runs `request`, then waits for a studio frame drawn after it, no frame pending, and `condition` (see waitForCanvasFrameAfter). */
+export function waitForFrameAfter(page, label, request, condition, options) {
+  return waitForCanvasFrameAfter(page, readStudioStats(page), label, request, condition, options)
 }
 
 export async function waitForStudioIdle(page) {

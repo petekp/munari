@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { launchChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
-import { checkFlightSelectionRetained, waitForStudio, waitForStudioIdle } from './helpers.mjs'
+import { checkFlightSelectionRetained, waitForFrameAfter, waitForStudio, waitForStudioIdle } from './helpers.mjs'
 
 async function withFallbackPage(chromePath, chromeArgs, url, dpr, run) {
   const browser = await launchChrome({
@@ -67,12 +67,10 @@ export async function checkNoNativeCaptureWithSnapdom(ctx) {
       assert.equal(cap?.drawElementImage, false, `Expected CanvasDrawElement disabled: ${JSON.stringify(cap)}`)
       await waitForStudio(page, 'snapDOM fallback in the scene', () => window.__gpuStudio?.presentation() === 'scene')
       const selection = await checkFlightSelectionRetained(page)
-      await page.click('[data-testid="flight-toggle"]')
-      await waitForStudio(page, 'snapDOM fallback landing', () => window.__gpuStudio?.presentation() === 'page')
+      await waitForFrameAfter(page, 'snapDOM fallback landing', () => page.click('[data-testid="flight-toggle"]'), () => window.__gpuStudio?.presentation() === 'page')
       await page.click('[data-testid="flight-note"]')
       await page.keyboard.type(' + snapdom')
-      await page.click('[data-testid="flight-toggle"]')
-      await waitForStudio(page, 'snapDOM fallback lift', () => window.__gpuStudio?.presentation() === 'scene')
+      await waitForFrameAfter(page, 'snapDOM fallback lift', () => page.click('[data-testid="flight-toggle"]'), () => window.__gpuStudio?.presentation() === 'scene')
       await ctx.sleep(250)
       const pt = await page.evaluate(() => window.__gpuStudio?.flightActionPoint())
       assert.ok(pt, 'Missing flightActionPoint in snapDOM scene fallback')

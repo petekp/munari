@@ -20,7 +20,7 @@ import {
   checkNoNativeCaptureWithSnapdom,
   checkNoWebGpuFallback,
 } from './fallbackChecks.mjs'
-import { checkFlightSelectionRetained, scenePointerEvents, waitForStudio, waitForStudioIdle } from './helpers.mjs'
+import { checkFlightSelectionRetained, scenePointerEvents, waitForFrameAfter, waitForStudio, waitForStudioIdle } from './helpers.mjs'
 import { checkFixtures, fixturePlugins } from './fixtureChecks.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 
@@ -90,15 +90,13 @@ async function checkFlight(browser, baseUrl) {
     const selection = await checkFlightSelectionRetained(page)
 
     // Land card to test DOM -> GPU handoff with edited input text.
-    await page.click('[data-testid="flight-toggle"]')
-    await waitForStudio(page, 'Flight landing', () => window.__gpuStudio?.presentation() === 'page')
+    await waitForFrameAfter(page, 'Flight landing', () => page.click('[data-testid="flight-toggle"]'), () => window.__gpuStudio?.presentation() === 'page')
     await page.click('[data-testid="flight-note"]')
     await page.keyboard.type(' -> Seat 14A')
     const editedValue = await page.$eval('[data-testid="flight-note"]', (el) => el.value)
     assert.equal(editedValue, 'Check Gate B14 -> Seat 14A')
 
-    await page.click('[data-testid="flight-toggle"]')
-    await waitForStudio(page, 'Flight lift', () => window.__gpuStudio?.presentation() === 'scene')
+    await waitForFrameAfter(page, 'Flight lift', () => page.click('[data-testid="flight-toggle"]'), () => window.__gpuStudio?.presentation() === 'scene')
     await waitForStudio(page, 'Flight lift work', () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
     await sleep(150)
     const airborneNote = await page.$eval('[data-testid="flight-note"]', (el) => el.value)
@@ -220,14 +218,17 @@ async function checkFisheye(browser, baseUrl) {
   const { page, errors } = await openStudioPage(browser, baseUrl, 'fisheye')
   try {
     await waitForStudio(page, 'Fisheye in the scene', () => window.__gpuStudio?.presentation() === 'scene')
-    // The focus moves by spring, and work claims read 0 until its first frame
-    // draws: the points below wait for a frame that drew the lens at rest.
+    // The points below need a frame that drew the lens at rest on row 12.
     // The focus stays pinned, so the clicks' hover cannot move it.
-    await page.evaluate(() => window.__gpuStudio?.setFisheyeFocus(12))
-    await waitForStudio(page, 'Fisheye lens at rest on row 12', () => {
-      const lens = window.__gpuStudio?.fisheyeState()
-      return lens?.resting === true && lens.focusRow === 12
-    })
+    await waitForFrameAfter(
+      page,
+      'Fisheye lens at rest on row 12',
+      () => page.evaluate(() => window.__gpuStudio?.setFisheyeFocus(12)),
+      () => {
+        const lens = window.__gpuStudio?.fisheyeState()
+        return lens?.resting === true && lens.focusRow === 12
+      },
+    )
 
     if (process.env.M3_DEMO_DIR) {
       mkdirSync(process.env.M3_DEMO_DIR, { recursive: true })
@@ -347,25 +348,17 @@ async function checkDeviceLostRecovery(browser, baseUrl) {
 
     await page.evaluate(() => {
       window.__canvasesBeforeLoss = [...document.querySelectorAll('canvas')]
-      window.__rendersBeforeLoss = window.__gpuStudio?.stats().renderCount ?? 0
     })
-    assert.equal(await page.evaluate(() => window.__gpuStudio?.simulateLoss()), true)
-    await waitForStudio(
+    await waitForFrameAfter(
       page,
       'Device recovery',
+      async () => assert.equal(await page.evaluate(() => window.__gpuStudio?.simulateLoss()), true),
       () => {
         const cur = [...document.querySelectorAll('canvas')]
         const prev = window.__canvasesBeforeLoss ?? []
         const canvasReplaced =
           cur.length === prev.length && cur.some((el, i) => el !== prev[i])
-        const stats = window.__gpuStudio?.stats()
-        return Boolean(
-          canvasReplaced &&
-            stats &&
-            stats.renderCount > (window.__rendersBeforeLoss ?? 0) &&
-            stats.workClaims === 0 &&
-            window.__gpuStudio?.presentation() === 'scene',
-        )
+        return canvasReplaced && window.__gpuStudio?.stats().workClaims === 0 && window.__gpuStudio?.presentation() === 'scene'
       },
     )
     const noteAfterFirst = await page.$eval('[data-testid="flight-note"]', (el) => el.value)

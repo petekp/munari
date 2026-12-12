@@ -20,7 +20,7 @@
 // `canvasMoveFixture.tsx` holds the page; `run.mjs` owns the browser.
 
 import assert from 'node:assert/strict'
-import { waitForCanvasCondition } from '../gpuSettle.mjs'
+import { waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
 import { fixturePagePlugin } from './helpers.mjs'
 
 export const canvasMoveFixturePlugin = fixturePagePlugin('gpu-runtime-canvas-move', { '/__canvas-move.html': 'canvasMoveFixture.tsx' }, '#0b0d10')
@@ -31,8 +31,8 @@ const settle = (page, frames) => page.evaluate((count) => new Promise((resolve) 
   requestAnimationFrame(step)
 }), frames)
 
-const waitForMoveCanvas = (page, label, condition, args) =>
-  waitForCanvasCondition(page, () => page.evaluate(() => window.canvasMoveProof.stats()), label, condition, { args })
+const readMoveStats = (page) => () => page.evaluate(() => window.canvasMoveProof.stats())
+const waitForMoveCanvas = (page, label, condition, args) => waitForCanvasCondition(page, readMoveStats(page), label, condition, { args })
 
 const slotBox = (page) => page.$eval('#slot', (el) => {
   const r = el.getBoundingClientRect()
@@ -85,8 +85,14 @@ async function openLifted(browser, baseUrl, query, errors, beforeLoad, rides = t
   await page.goto(`${baseUrl}/__canvas-move.html${query}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.canvasMoveProof?.ready, { timeout: 20_000 })
   await page.mouse.move(5, 690)
-  await page.evaluate(() => window.canvasMoveProof.lift())
-  await waitForMoveCanvas(page, 'Canvas move lift', (rides) => window.canvasMoveProof.presentation === 'scene' && (!rides || window.canvasMoveProof.riding()), [rides])
+  await waitForCanvasFrameAfter(
+    page,
+    readMoveStats(page),
+    'Canvas move lift',
+    () => page.evaluate(() => window.canvasMoveProof.lift()),
+    (rides) => window.canvasMoveProof.presentation === 'scene' && (!rides || window.canvasMoveProof.riding()),
+    { args: [rides] },
+  )
   await settle(page, 30)
   return page
 }

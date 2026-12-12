@@ -24,7 +24,7 @@
 // scale 2 was compared pixel for pixel with --force-device-scale-factor=2.
 
 import assert from 'node:assert/strict'
-import { waitForCanvasCondition } from '../gpuSettle.mjs'
+import { waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
 import { fixturePagePlugin } from './helpers.mjs'
 
 // Each page holds the same form; the root page holds it in the root binding.
@@ -98,12 +98,22 @@ export function measure(page) {
   })
 }
 
+const readFidelityStats = (page) => () => page.evaluate(() => window.captureFidelityProof.stats())
+
 export const waitForFidelityCanvas = (page, label, condition, args) =>
-  waitForCanvasCondition(page, () => page.evaluate(() => window.captureFidelityProof.stats()), label, condition, { args })
+  waitForCanvasCondition(page, readFidelityStats(page), label, condition, { args })
+
+const waitForFidelityFrameAfter = (page, label, request, condition, args) =>
+  waitForCanvasFrameAfter(page, readFidelityStats(page), label, request, condition, { args })
 
 export async function enterScene(page, inScene) {
-  await page.evaluate((next) => window.captureFidelityProof.request(next), inScene)
-  await waitForFidelityCanvas(page, inScene ? 'Capture fidelity lift' : 'Capture fidelity landing', (want) => window.captureFidelityProof.presentations.at(-1) === want, [inScene ? 'scene' : 'page'])
+  await waitForFidelityFrameAfter(
+    page,
+    inScene ? 'Capture fidelity lift' : 'Capture fidelity landing',
+    () => page.evaluate((next) => window.captureFidelityProof.request(next), inScene),
+    (want) => window.captureFidelityProof.presentations.at(-1) === want,
+    [inScene ? 'scene' : 'page'],
+  )
   await waitForFidelityCanvas(page, 'Capture fidelity settle', () => window.captureFidelityProof.settled())
 }
 
@@ -198,10 +208,11 @@ async function checkResizeInScene(browser, helper, baseUrl, engine) {
   try {
     assert.equal(before.formHeight % 1, 0, `${name}: the form starts at ${before.formHeight} px, not a whole height`)
     await enterScene(page, true)
-    await page.evaluate((note) => window.captureFidelityProof.setNote(note), FRACTIONAL_NOTE[1])
-    await page.waitForFunction(() => document.getElementById('form').getBoundingClientRect().height % 1 !== 0, { timeout: 5_000 })
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_WAIT_MS))
-    await waitForFidelityCanvas(page, `${name} settle`, () => window.captureFidelityProof.settled())
+    await waitForFidelityFrameAfter(page, `${name} settle`, async () => {
+      await page.evaluate((note) => window.captureFidelityProof.setNote(note), FRACTIONAL_NOTE[1])
+      await page.waitForFunction(() => document.getElementById('form').getBoundingClientRect().height % 1 !== 0, { timeout: 5_000 })
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_WAIT_MS))
+    }, () => window.captureFidelityProof.settled())
     // In the scene the live form is parked off screen, so its field is
     // located from the page. It sits above the note and does not move.
     const geometry = { ...(await measure(page)), input: before.input }
