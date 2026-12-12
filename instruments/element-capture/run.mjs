@@ -214,7 +214,7 @@ for (const row of report.rows.filter((r) => r.law === 'shipped' && !r.error)) {
     report.engineLimits = [...(report.engineLimits ?? []), { name: row.name, target: row.target, pixels: row.pixels, limit }]
     if (row.verdict === 'match') failures.push(`${where}: matches now; remove it from ENGINE_LIMITS`)
     else console.log(`  engine limit ${where}: ${row.pixels} px; ${limit}`)
-  } else if (row.verdict === 'differs') failures.push(`${where}: the shipped copy differs from the page on ${row.pixels} px`)
+  } else if (row.verdict === 'differs') failures.push(`${where}: the shipped copy differs from the page on ${row.pixels} px${row.unshown ? ` and leaves ${row.unshown} page px outside its frame` : ''}`)
 }
 const clipped = report.rows.filter((r) => r.verdict === 'clipped')
 if (clipped.length) failures.push(`${clipped.length} rows cut off by the screenshot, starting with ${clipped[0].name} ${clipped[0].target}`)
