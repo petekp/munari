@@ -26,7 +26,7 @@ import { useSurfaceTextureHandle } from './surfaceTextureHandle'
 import { createSurfaceRuntime, type SurfaceRenderInputs, type SurfaceRenderProps } from './surfaceRuntime'
 import type { SurfaceSegmentAxis } from './surfacePlane'
 
-export type { GpuViewport, SurfaceFrameContext, SurfacePose, SurfaceProps, SurfaceRefreshMode } from './surfaceDom'
+export type { SurfaceFrameContext, SurfacePose, SurfaceProps, SurfaceRefreshMode } from './surfaceDom'
 export type { SurfaceTexture } from './surfaceTextureHandle'
 
 let surfaceSeq = 0

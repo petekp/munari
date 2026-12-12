@@ -5,6 +5,8 @@ import { createSurfaceStore } from './surfaceHandle'
 import { mountSurfaceHost, resetSurfaceHosts, surfaceHost } from './surfaceHostRegistry'
 import { watchSurfaceValidation } from './surfaceValidation'
 
+const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, viewport: () => null }
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubEnv('DEV', true)
@@ -37,7 +39,7 @@ describe('waiting diagnostics', () => {
     store.request('page'); store.request('canvas')
     await vi.advanceTimersByTimeAsync(9000)
     const mount = mountSurfaceHost(host)
-    mount.host.setRuntime({ invalidate() {}, setBusy() {} })
+    mount.host.setRuntime(IDLE_RUNTIME)
     store.setRendererAvailable(true)
     await vi.advanceTimersByTimeAsync(1000)
     expect(warning).toHaveBeenCalledTimes(1)
@@ -46,7 +48,7 @@ describe('waiting diagnostics', () => {
   })
   it('does not reset a preparation deadline on unrelated notifications and starts a new evidence episode', async () => {
     const store = waitingSurface(), mount = mountSurfaceHost(surfaceHost())
-    mount.host.setRuntime({ invalidate() {}, setBusy() {} })
+    mount.host.setRuntime(IDLE_RUNTIME)
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const stop = watchSurfaceValidation(store, mount.host)
     await vi.advanceTimersByTimeAsync(9000)

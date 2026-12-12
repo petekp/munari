@@ -111,6 +111,34 @@ describe('screenToPlane', () => {
     }
   })
 
+  it('maps through a calibrated orthographic camera at an infinite distance', () => {
+    const viewport = { ...OFFSET_VIEWPORT, cameraZ: cameraDistance(VH, 0) }
+    const cam = new THREE.OrthographicCamera(-VW / 2, VW / 2, VH / 2, -VH / 2, -1000, 1000)
+    cam.updateMatrixWorld(true)
+    cam.updateProjectionMatrix()
+    expect(viewport.cameraZ).toBe(Number.POSITIVE_INFINITY)
+    for (const p of [
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(-420, 260, 0),
+      new THREE.Vector3(510, -330, RAISED_Z),
+    ]) {
+      const ndc = p.clone().project(cam)
+      const client = {
+        x: viewport.left + ((ndc.x + 1) / 2) * VW,
+        y: viewport.top + ((1 - ndc.y) / 2) * VH,
+      }
+      const back = screenToPlane(client.x, client.y, viewport, p.z, _v)
+      expect(back.x).toBeCloseTo(p.x, 6)
+      expect(back.y).toBeCloseTo(p.y, 6)
+      const drawn = planeToScreen(p, viewport)
+      expect(drawn.x).toBeCloseTo(client.x, 6)
+      expect(drawn.y).toBeCloseTo(client.y, 6)
+      const carried = carryToPlane(p.clone(), viewport.cameraZ, 0)
+      expect(carried.x).toBeCloseTo(p.x, 6)
+      expect(carried.y).toBeCloseTo(p.y, 6)
+    }
+  })
+
   it('measures from the canvas, not the viewport, when the canvas is offset', () => {
     const cam = new THREE.PerspectiveCamera(FOV, VW / VH, 1, 4000)
     cam.position.set(0, 0, CAM)

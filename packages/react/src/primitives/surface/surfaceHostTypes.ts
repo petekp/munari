@@ -3,6 +3,7 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import type { Camera, Object3D, RenderTarget } from 'three'
+import type { CanvasViewport } from './canvasViewport'
 import type { MeshLanding } from './surfaceMeshLanding'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
 import type { SurfaceRefusalCode } from './surfaceStatus'
@@ -46,6 +47,8 @@ export type RasterListener = (scene: Object3D, camera: Camera, target: RenderTar
  */
 export interface SurfaceHostRuntime {
   invalidate(): void
+  /** The canvas's client rect as it stands now, its pixel ratio and its camera's calibrated distance. */
+  viewport(): CanvasViewport | null
   /** Promote to a continuous loop, or restore the caller's idle mode. */
   setBusy(busy: boolean): void
 }

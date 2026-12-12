@@ -53,7 +53,7 @@ export const noWindowSizeRule = defineRule({
     },
     messages: {
       windowSize:
-        "A lab scene maps client points through its canvas's own rect, not the window (decisions.md #121). Use getGpuViewport(canvasId) on /gpu, React Three Fiber's size inside the root binding's canvas tree, or the rect of the element the size belongs to. A genuinely window-sized need takes an oxlint-disable-next-line comment saying why.",
+        "A lab scene maps client points through its canvas's own rect, not the window (decisions.md #121). Use getCanvasViewport(canvasId) on either binding, or the rect of the element the size belongs to. A genuinely window-sized need takes an oxlint-disable-next-line comment saying why.",
     },
   },
   createOnce(context) {

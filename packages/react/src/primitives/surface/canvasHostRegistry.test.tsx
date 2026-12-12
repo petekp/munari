@@ -9,6 +9,7 @@ import { createSurfaceHost, mountSurfaceHost, surfaceHost } from './surfaceHostR
 
 interface CanvasPair {
   readonly hosts: readonly [object, object]
+  releaseFirst(): void
   unmount(): void
 }
 
@@ -23,7 +24,7 @@ const root: Binding = {
   mountTwo(id) {
     const first = mountSurfaceHost(createSurfaceHost(id))
     const second = mountSurfaceHost(createSurfaceHost(id))
-    return { hosts: [first.host, second.host], unmount: () => { first.release(); second.release() } }
+    return { hosts: [first.host, second.host], releaseFirst: first.release, unmount: () => { first.release(); second.release() } }
   },
   pending: (id) => surfaceHost(id),
   registerPending: (id) => surfaceHost(id).registerTick(() => {}),
@@ -48,7 +49,11 @@ function renderGpuCanvases(id: string, count: number) {
     canvases.push(createElement(GpuSurfaceCanvas, { key: index, id }, createElement(Capture)))
   }
   flushSync(() => reactRoot.render(canvases))
-  return { seen, unmount: () => flushSync(() => reactRoot.unmount()) }
+  return {
+    seen,
+    releaseFirst: () => flushSync(() => reactRoot.render(canvases.slice(1))),
+    unmount: () => flushSync(() => reactRoot.unmount()),
+  }
 }
 
 const gpu: Binding = {
@@ -57,7 +62,7 @@ const gpu: Binding = {
     const first = rendered.seen.at(-2)
     const second = rendered.seen.at(-1)
     if (!first || !second) throw new Error('the two /gpu canvases provided no host')
-    return { hosts: [first, second], unmount: rendered.unmount }
+    return { hosts: [first, second], releaseFirst: rendered.releaseFirst, unmount: rendered.unmount }
   },
   pending: (id) => getOrCreateGpuHost(id),
   registerPending: (id) => getOrCreateGpuHost(id).claimWork(),
@@ -86,6 +91,20 @@ describe.each([['root', root], ['gpu', gpu]] as const)('%s binding canvas hosts'
     expect(pair.hosts[0]).not.toBe(pair.hosts[1])
     const reports = fault.mock.calls.filter((call) => String(call[0]).includes('id="twin"'))
     expect(reports).toHaveLength(1)
+    pair.unmount()
+  })
+
+  it('hands the name to the canvas still mounted when the first of two unmounts', async () => {
+    vi.stubGlobal('navigator', {})
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const pair = binding.mountTwo('heir')
+    await Promise.resolve()
+    pair.releaseFirst()
+    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(binding.pending('heir')).toBe(pair.hosts[1])
     pair.unmount()
   })
 

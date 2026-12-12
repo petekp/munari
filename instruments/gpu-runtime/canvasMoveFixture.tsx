@@ -4,13 +4,16 @@
 // it with the page. `?move` lays two canvases over one box and declares the
 // Surface beside them, so a `canvasId` change moves it from one to the other.
 // `?engine=snapdom` captures with snapDOM instead of HTML-in-canvas.
+// `?viewport` stands an empty /gpu canvas and a three.js canvas in page flow
+// below the spacer, and reports what each binding's `getCanvasViewport` reads.
 //
 // `canvasMoveCheck.mjs` serves this page in `gate:gpu`, moves the canvas or
 // the slot without a draw, and clicks where the button is drawn.
 
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { getGpuHostStats, Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
+import { getCanvasViewport as getSceneViewport, SurfaceCanvas as SceneCanvas } from '@petepetrash/munari'
+import { getCanvasViewport, getGpuHostStats, Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
 const W = 320
@@ -66,6 +69,56 @@ function MoveApp() {
   )
 }
 
+const VIEWPORT_FOV = 40
+// Neither 1 nor the page's device pixel ratio of 2, so a viewport that reports
+// either instead of the renderer's ratio fails.
+const VIEWPORT_SCENE_DPR = 1.5
+const VIEWPORT_CANVASES = { gpu: 'viewport-gpu', three: 'viewport-three', ortho: 'viewport-ortho' } as const
+const viewportReady = { gpu: false, three: false, ortho: false }
+
+function readViewports() {
+  const read = (id: string, viewport: ReturnType<typeof getCanvasViewport>) => {
+    const canvas = document.querySelector(`[data-canvas="${id}"] canvas`)
+    if (!(canvas instanceof HTMLCanvasElement)) return null
+    const { left, top, width, height } = canvas.getBoundingClientRect()
+    // An orthographic camera's infinite distance would cross to the runner as null.
+    const sent = viewport && { ...viewport, cameraZ: String(viewport.cameraZ) }
+    return { viewport: sent, rect: { left, top, width, height }, backing: canvas.width / width }
+  }
+  return {
+    gpu: read(VIEWPORT_CANVASES.gpu, getCanvasViewport(VIEWPORT_CANVASES.gpu)),
+    three: read(VIEWPORT_CANVASES.three, getSceneViewport(VIEWPORT_CANVASES.three)),
+    ortho: read(VIEWPORT_CANVASES.ortho, getSceneViewport(VIEWPORT_CANVASES.ortho)),
+  }
+}
+
+function ViewportApp() {
+  useEffect(() => {
+    Object.assign(proof, { viewports: readViewports, viewportReady: () => Object.values(viewportReady).every(Boolean) })
+    proof.ready = true
+  }, [])
+  const box = { width: 360, height: 220, position: 'relative', marginBottom: 24 } as const
+  return (
+    <>
+      <div id="spacer" style={{ height: 0 }} />
+      <div id="shifted" style={{ margin: '40px 0 0 60px' }}>
+        <div data-canvas={VIEWPORT_CANVASES.gpu} style={box}>
+          <SurfaceCanvas id={VIEWPORT_CANVASES.gpu} fov={VIEWPORT_FOV} lighting="none" softwareRendering="allow" style={{ position: 'absolute', inset: 0 }}
+            onReady={() => { viewportReady.gpu = true }} />
+        </div>
+        <div data-canvas={VIEWPORT_CANVASES.three} style={box}>
+          <SceneCanvas id={VIEWPORT_CANVASES.three} lighting="none" softwareRendering="allow" camera={{ fov: VIEWPORT_FOV, position: [0, 0, 500] }}
+            dpr={VIEWPORT_SCENE_DPR} style={{ position: 'absolute', inset: 0 }} onCreated={() => { viewportReady.three = true }} />
+        </div>
+        <div data-canvas={VIEWPORT_CANVASES.ortho} style={box}>
+          <SceneCanvas id={VIEWPORT_CANVASES.ortho} lighting="none" softwareRendering="allow" orthographic camera={{ position: [0, 0, 500] }}
+            dpr={VIEWPORT_SCENE_DPR} style={{ position: 'absolute', inset: 0 }} onCreated={() => { viewportReady.ortho = true }} />
+        </div>
+      </div>
+    </>
+  )
+}
+
 function App() {
   const [inScene, setInScene] = useState(false)
   const [mounted, setMounted] = useState(true)
@@ -90,4 +143,4 @@ function App() {
 
 const mount = document.getElementById('root')
 if (!mount) throw new Error('Missing canvas-move root')
-createRoot(mount).render(params.has('move') ? <MoveApp /> : <App />)
+createRoot(mount).render(params.has('viewport') ? <ViewportApp /> : params.has('move') ? <MoveApp /> : <App />)

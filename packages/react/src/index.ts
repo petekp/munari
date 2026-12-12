@@ -27,6 +27,11 @@ export type { CaptureHandle, CaptureFrame, CaptureStatus } from './primitives/ca
 // effect that draws it is provisional and lives in /advanced.
 export { useCaptureTransition, type CaptureTransition } from './primitives/captureTransition'
 export { SurfaceCanvas, type SurfaceCanvasProps } from './primitives/surface/SurfaceCanvas'
+// Mapping a pointer event's client point into a canvas's scene, the same
+// names the /gpu entry exports.
+export { getCanvasViewport } from './primitives/surface/surfaceHostRegistry'
+export type { CanvasViewport } from './primitives/surface/canvasViewport'
+export { cameraDistance, carryToPlane, planeScale, planeToScreen, screenToPlane, texelDemand, type CameraViewport } from '@munari/core'
 export { useCanvasFrame } from './primitives/canvasFrame'
 export type { SurfaceQuality, SurfaceQualityLevel, SurfaceQualitySettings } from './primitives/surface/surfacePixelDensity'
 export { Loading, LoadingPending, useLoadingWait, useLoadingStatus } from './primitives/loading'

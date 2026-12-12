@@ -8,6 +8,8 @@ import { Surface } from './Surface'
 import { createSurfaceHost, mountSurfaceHost, resetSurfaceHosts } from './surface/surfaceHostRegistry'
 import { createSurface, surfaceStoreOf } from './surface/surfaceHandle'
 
+const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, viewport: () => null }
+
 afterEach(() => {
   for (const key of ['layoutSubtree', 'onpaint', 'requestPaint']) {
     Reflect.deleteProperty(HTMLCanvasElement.prototype, key)
@@ -98,7 +100,7 @@ it('removes the placeholder clone and restores the live root as first child acro
   vi.stubGlobal('CanvasRenderingContext2D', class Supported { drawElementImage() {} })
   Object.assign(HTMLCanvasElement.prototype, { layoutSubtree: false, onpaint: null, requestPaint() {} })
   const hostMount = mountSurfaceHost(createSurfaceHost())
-  hostMount.host.setRuntime({ invalidate() {}, setBusy() {} })
+  hostMount.host.setRuntime(IDLE_RUNTIME)
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)

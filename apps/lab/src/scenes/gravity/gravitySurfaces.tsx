@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { Group } from 'three'
-import { Surface, SurfaceCanvas, useSurfaceDriver, useSurfaceNodes, type SurfacePresentation, useCanvasFrame } from '@petepetrash/munari'
+import { Surface, SurfaceCanvas, getCanvasViewport, useSurfaceDriver, useSurfaceNodes, type SurfacePresentation, useCanvasFrame } from '@petepetrash/munari'
 import { createSurfaceWordMaterial } from './gravityNodes'
 import { boundsFromViewport, clampToBounds, hitTestBody, settleInstant, spawnBody, stepWorld, type GravityBody } from './gravityLaw'
 
@@ -22,10 +22,9 @@ interface GravitySceneState {
   wake: () => void
   held: number | null
   reduced: boolean
-  /** The overlay canvas's client rect, read now; null until the canvas exists. */
-  canvasRect: () => DOMRect | null
 }
 
+const CANVAS_ID = 'gravity'
 const CLIENT_ORIGIN = { left: 0, top: 0 }
 
 function GravityWorld({ state }: { state: GravitySceneState }) {
@@ -38,7 +37,6 @@ function GravityWorld({ state }: { state: GravitySceneState }) {
     return () => { state.wake = () => {} }
   }, [state, invalidate])
   useEffect(() => {
-    state.canvasRect = () => canvas.getBoundingClientRect()
     const rect = canvas.getBoundingClientRect()
     for (const flight of state.flights.values()) {
       if (!flight.clientSpace) continue
@@ -46,7 +44,6 @@ function GravityWorld({ state }: { state: GravitySceneState }) {
       flight.clientSpace = false
       if (state.reduced) settleInstant(flight.body, boundsFromViewport(rect.width, rect.height), [...state.flights.values()].filter(other => other !== flight).map(other => other.body))
     }
-    return () => { state.canvasRect = () => null }
   }, [state, canvas])
   useEffect(() => {
     if ('isOrthographicCamera' in camera) {
@@ -91,7 +88,7 @@ function FallingWord({ flight }: { flight: WordFlight }) {
 }
 
 export function GravitySurfaces({ words }: { words: readonly string[] }) {
-  const state = useMemo<GravitySceneState>(() => ({ flights: new Map(), wake: () => {}, held: null, reduced: false, canvasRect: () => null }), [])
+  const state = useMemo<GravitySceneState>(() => ({ flights: new Map(), wake: () => {}, held: null, reduced: false }), [])
   const [requested, setRequested] = useState<ReadonlySet<number>>(() => new Set())
   const elements = useRef(new Map<number, HTMLSpanElement>())
   const pointer = useRef({ x: 0, y: 0, vx: 0, vy: 0, t: 0, dx: 0, dy: 0 })
@@ -116,7 +113,7 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
       p.x = event.clientX; p.y = event.clientY; p.t = now
       const flight = state.held === null ? null : state.flights.get(state.held)
       if (!flight) return
-      const origin = flight.clientSpace ? CLIENT_ORIGIN : state.canvasRect()
+      const origin = flight.clientSpace ? CLIENT_ORIGIN : getCanvasViewport(CANVAS_ID)
       if (!origin) return
       flight.body.x = event.clientX - origin.left - p.dx; flight.body.y = event.clientY - origin.top - p.dy
       flight.body.vx = p.vx; flight.body.vy = p.vy
@@ -136,7 +133,7 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
     const click = (event: MouseEvent) => {
       const skip = justPulled.current
       justPulled.current = null
-      const canvas = state.canvasRect()
+      const canvas = getCanvasViewport(CANVAS_ID)
       if (!canvas) return
       for (const [id, flight] of state.flights) {
         if (id === skip || !flight.body.asleep || !flight.presented || flight.returning) continue
@@ -157,7 +154,7 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
     if (state.flights.has(id)) return
     const element = elements.current.get(id)
     if (!element) return
-    const canvas = state.canvasRect()
+    const canvas = getCanvasViewport(CANVAS_ID)
     const origin = canvas ?? CLIENT_ORIGIN
     const rect = element.getBoundingClientRect()
     const body = spawnBody(id, { x: rect.left - origin.left, y: rect.top - origin.top, w: rect.width, h: rect.height }, { vx: 0, vy: 0 }, 0)
@@ -182,7 +179,7 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
     <p className="gv-poem">
       {words.map((word, id) => <Fragment key={id}>
         {id > 0 ? ' ' : null}
-        <Surface.Root name={`gravity-word-${id}`} inScene={requested.has(id)} onPresentationChange={hold => presented(id, hold)}>
+        <Surface.Root name={`gravity-word-${id}`} canvasId={CANVAS_ID} inScene={requested.has(id)} onPresentationChange={hold => presented(id, hold)}>
           <Surface.HTML as="span" layout="reflow">
             <span ref={element => { if (element) elements.current.set(id, element); else elements.current.delete(id) }} className="gv-word" onMouseDown={event => pull(id, event)}>{word}</span>
           </Surface.HTML>
@@ -191,7 +188,7 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
       </Fragment>)}
     </p>
     <p className="gv-hint">Drag a word out and drop it. Click a fallen word to put it back.</p>
-    <SurfaceCanvas softwareRendering="allow" pointerMode="surfaces" className="gv-overlay" orthographic camera={{ position: [0, 0, 1], near: 0.01, far: 10 }} gl={{ alpha: true, antialias: false, depth: false }} frameloop="demand" dpr={[1, 2]} style={{ position: 'fixed', inset: 0 }}>
+    <SurfaceCanvas id={CANVAS_ID} softwareRendering="allow" pointerMode="surfaces" className="gv-overlay" orthographic camera={{ position: [0, 0, 1], near: 0.01, far: 10 }} gl={{ alpha: true, antialias: false, depth: false }} frameloop="demand" dpr={[1, 2]} style={{ position: 'fixed', inset: 0 }}>
       <GravityWorld state={state} />
     </SurfaceCanvas>
   </div>

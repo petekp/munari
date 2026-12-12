@@ -24,6 +24,7 @@
 
 import type { Camera, Object3D, RenderTarget } from 'three'
 import { createCanvasHostRegistry, type CanvasHostMount } from './canvasHostRegistry'
+import type { CanvasViewport } from './canvasViewport'
 import type { MeshLanding } from './surfaceMeshLanding'
 import type { SurfaceRefusalCode } from './surfaceStatus'
 import type {
@@ -328,6 +329,20 @@ export function mountedSurfaceHosts(): readonly SurfaceHost[] {
 /** The host a page-side declaration should register with; null is the ambiguity fault. */
 export function resolveSurfaceHost(id?: SurfaceCanvasId): SurfaceHost | null {
   return registry.resolve(id)
+}
+
+/**
+ * The `canvasId` canvas's client rect as it stands now, its renderer's pixel
+ * ratio and the calibrated distance for its camera. With no `canvasId`, the
+ * only mounted canvas. Null while that canvas has no working renderer or no
+ * area, when the name matches no mounted canvas or several, and for a camera
+ * that is neither perspective nor orthographic. A pointer handler maps a
+ * client point into the scene with `screenToPlane` and this viewport, which
+ * holds for a camera at (0, 0, cameraZ) looking down −z.
+ */
+export function getCanvasViewport(canvasId?: SurfaceCanvasId): CanvasViewport | null {
+  const host = registry.live(canvasId)
+  return host?.available() ? host.runtime?.viewport() ?? null : null
 }
 
 /** Test seam: forget every host. Never called by the library itself. */

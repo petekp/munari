@@ -255,6 +255,31 @@ The root entry's `useSurfaceStatus().reason` is then `'capture-unavailable'`, an
 using the unnamed default canvas. Several Surfaces can share the same canvas
 while their HTML stays in different parts of the page.
 
+### Map a pointer into the scene
+
+The scene's origin is the centre of its canvas. To place something under the
+pointer, map the event's client point through the canvas's viewport.
+`getCanvasViewport(canvasId)` reads the canvas's client rect when you call it,
+so the result stays correct after the canvas moves. It also returns the pixel
+ratio and the camera distance.
+
+```tsx
+import { getCanvasViewport, screenToPlane } from '@petepetrash/munari'
+import { Vector3 } from 'three'
+
+function onPointerMove(event: PointerEvent) {
+  const viewport = getCanvasViewport(canvasId)
+  if (!viewport) return // no canvas with that id, or it has no renderer yet
+  const point = screenToPlane(event.clientX, event.clientY, viewport, 0, new Vector3())
+  marker.position.copy(point)
+}
+```
+
+The mapping holds for a camera on the z axis looking down it. That is a
+perspective camera at `viewport.cameraZ`, or an orthographic camera one world
+unit per CSS pixel. For an orthographic camera, `cameraZ` is `Infinity`.
+`/gpu` exports the same `getCanvasViewport` and `screenToPlane`.
+
 ## Zero-Three WebGPU (`/gpu`) & `@petepetrash/munari-cli`
 
 Use `@petepetrash/munari/gpu` when your effects live on a WebGPU overlay

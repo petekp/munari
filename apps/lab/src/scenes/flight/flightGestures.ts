@@ -7,6 +7,20 @@
 import type { Vec3 } from './flightMath'
 import { tossSpin, type Plate } from './flightPhysicsLaw'
 
+/** A press on a resting card that becomes a float if it ends as a tap. */
+export type PendingTap = { id: string; x: number; y: number }
+
+/** A resting card dragged across the board by the pointer. */
+export interface Carry {
+  id: string
+  tapArmed: boolean
+  x: number
+  y: number
+  tx: number
+  ty: number
+  el: HTMLElement | null
+}
+
 /** The slice of `Flight` the window gesture actually touches. */
 export interface GestureFlight {
   id: string

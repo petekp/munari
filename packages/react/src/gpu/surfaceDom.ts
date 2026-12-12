@@ -21,6 +21,7 @@ import {
   type PixelGridSnap,
   type SurfaceChrome,
 } from '@munari/core'
+import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { PageTarget } from '../primitives/pageTarget'
 import { insertRetained } from '../primitives/retainedMove'
 import { pageBodyStyle, type SurfaceBody } from '../primitives/surface/surfaceBody'
@@ -87,15 +88,6 @@ export interface SurfacePose {
   sz?: number
 }
 
-export interface GpuViewport {
-  readonly left: number
-  readonly top: number
-  readonly width: number
-  readonly height: number
-  readonly dpr: number
-  readonly cameraZ: number
-}
-
 export interface SurfaceFrameContext<TUniforms = never> {
   /** Ms this frame advances the canvas clock: the time since the previous frame, up to 100 ms, and at most 33.3 ms on the first frame after the canvas was idle (decisions.md #114). */
   readonly dtMs: number
@@ -108,7 +100,7 @@ export interface SurfaceFrameContext<TUniforms = never> {
   readonly chrome: SurfaceChrome
   readonly geometry: GpuGeometry
   readonly material: GpuMaterial
-  readonly viewport: GpuViewport
+  readonly viewport: CanvasViewport
   readonly pageRect: DOMRect | null
   readonly basePose: SurfacePose
   readonly pose: SurfacePose
@@ -236,7 +228,7 @@ export const IDENTITY_POSE: SurfacePose = {
  * with it. A Surface with no page slot (`exclusive={false}`) or a manual
  * placement passes the rect of the element it stands in for.
  */
-export function matchDomPose(rect: DOMRectReadOnly, viewport: Pick<GpuViewport, 'left' | 'top' | 'width' | 'height'>, size: readonly [number, number]): SurfacePose {
+export function matchDomPose(rect: DOMRectReadOnly, viewport: Pick<CanvasViewport, 'left' | 'top' | 'width' | 'height'>, size: readonly [number, number]): SurfacePose {
   return {
     x: rect.left - viewport.left + rect.width / 2 - viewport.width / 2,
     y: viewport.height / 2 - (rect.top - viewport.top + rect.height / 2),

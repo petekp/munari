@@ -10,7 +10,7 @@
 // ends up released while a live component believes it holds the identity —
 // Strict Mode produces that ordering on every development mount.
 //
-import { StrictMode, createElement, use, useLayoutEffect } from 'react'
+import { StrictMode, createElement, use } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,22 +27,14 @@ import {
   type SurfacePresentation,
   type SurfaceStore,
 } from './surfaceHandle'
-import { mountSurfaceHost, surfaceHost, resetSurfaceHosts } from './surfaceHostRegistry'
-import { SurfaceRoot } from './SurfaceRoot'
+import { resetSurfaceHosts } from './surfaceHostRegistry'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
-import { SurfaceHandleContext, useSurfaceRoot } from './surfaceContext'
+import { SurfaceHandleContext } from './surfaceContext'
 import { Surface } from '../Surface'
 
 interface ObservedContext {
   store: SurfaceStore | null
   progress: ReturnType<typeof useSurfaceProgress> | null
-}
-
-// These tests exercise declaration timing, independent of HTML capture.
-function PageDeclaration() {
-  const { store } = useSurfaceRoot('PageDeclaration')
-  useLayoutEffect(() => store.declarePresentation('page'), [store])
-  return null
 }
 
 // React reads this global to decide whether renders must be wrapped in
@@ -125,67 +117,6 @@ describe('context-reading hooks', () => {
     expect(observed.store).toBe(surfaceStoreOf(handle))
     expect(observed.progress).toBe(handle.progress)
     flushSync(() => root.unmount())
-  })
-})
-
-describe('presentation declarations', () => {
-  const afterDeclarations = async () => {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
-  }
-
-  it('reports a missing page presentation without waiting for a renderer frame', async () => {
-    const errors: Error[] = []
-    const root = createRoot(container)
-    flushSync(() =>
-      root.render(createElement(SurfaceRoot, { renderIn: 'page', onError: (error) => errors.push(error) })),
-    )
-    await afterDeclarations()
-    expect(errors.map((error) => error.message)).toEqual([
-      'Surface requested page but declared no <Surface.HTML>.',
-    ])
-    flushSync(() => root.unmount())
-  })
-
-  it('accepts a page declaration committed in the same tree', async () => {
-    const errors: Error[] = []
-    const root = createRoot(container)
-    flushSync(() =>
-      root.render(
-        createElement(
-          SurfaceRoot,
-          { renderIn: 'page', onError: (error) => errors.push(error) },
-          createElement(PageDeclaration),
-        ),
-      ),
-    )
-    await afterDeclarations()
-    expect(errors).toEqual([])
-    flushSync(() => root.unmount())
-  })
-
-  it('reports a missing scene declaration after the host becomes available', async () => {
-    const errors: Error[] = []
-    const root = createRoot(container)
-    flushSync(() =>
-      root.render(
-        createElement(
-          SurfaceRoot,
-          { renderIn: 'canvas', onError: (error) => errors.push(error) },
-          createElement(PageDeclaration),
-        ),
-      ),
-    )
-    await afterDeclarations()
-    expect(errors).toEqual([])
-    const mount = mountSurfaceHost(surfaceHost())
-    mount.host.setRuntime({ invalidate() {}, setBusy() {} })
-    await afterDeclarations()
-    for (const tick of mount.host.ticks()) tick(16)
-    expect(errors.map((error) => error.message)).toEqual([
-      'Surface requested canvas but declared no <Surface.Mesh> or <Surface.Scene>.',
-    ])
-    flushSync(() => root.unmount())
-    mount.release()
   })
 })
 

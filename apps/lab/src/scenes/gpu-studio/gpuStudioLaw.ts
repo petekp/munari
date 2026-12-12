@@ -1,8 +1,8 @@
 // Pure projection and pose helpers for GpuStudio — zero framework imports.
 
-import type { GpuViewport, SurfacePose } from '@petepetrash/munari/gpu'
+import type { CanvasViewport, SurfacePose } from '@petepetrash/munari/gpu'
 
-export function domMatchPose(rect: DOMRect, viewport: GpuViewport): SurfacePose {
+export function domMatchPose(rect: DOMRect, viewport: CanvasViewport): SurfacePose {
   return {
     x: rect.left - viewport.left + rect.width / 2 - viewport.width / 2,
     y: viewport.height / 2 - (rect.top - viewport.top + rect.height / 2),
@@ -27,7 +27,7 @@ export function projectSurfaceLocalPoint(
   localX: number,
   localY: number,
   localZ: number,
-  viewport: GpuViewport,
+  viewport: CanvasViewport,
 ): ScreenPoint {
   const rx = pose.rx ?? 0
   const ry = pose.ry ?? 0

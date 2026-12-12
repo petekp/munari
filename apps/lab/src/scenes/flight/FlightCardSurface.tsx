@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   Surface,
-  getGpuViewport,
+  getCanvasViewport,
   type PageTarget,
   type SurfaceFrameContext,
   type SurfacePresentation,
@@ -87,7 +87,7 @@ export function CardSurface({
   const aeroSmRef = useRef<AeroFollow>({ amt: 0, dirX: 1, dirY: 0 })
   const ownedLastFrame = useRef(false)
   const dpr = useSurfaceDevicePixelRatio()
-  const viewport = getGpuViewport(CANVAS_ID)
+  const viewport = getCanvasViewport(CANVAS_ID)
   const density = viewport ? densitySupply(atAltitude, dpr, viewport.cameraZ, LIFT_Z) : dpr
 
   useEffect(() => {

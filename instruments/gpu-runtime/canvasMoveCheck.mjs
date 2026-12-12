@@ -12,6 +12,8 @@
 // it unmounted kept its placement watch, and the page's frame loop with it.
 // A lifted Surface whose canvasId moved it to another canvas had no watch
 // there: the page requested no frames, and a slot shift drew nothing.
+// `getCanvasViewport` on either binding, read by a pointer handler after an
+// idle in-flow canvas moved, must give the canvas's rect as it stands then.
 // `canvasMoveFixture.tsx` holds the page; `run.mjs` owns the browser.
 
 import assert from 'node:assert/strict'
@@ -226,6 +228,74 @@ async function removeHidden(browser, baseUrl, errors) {
   }
 }
 
+const VIEWPORT_SHIFT = { x: 40, y: 80 }
+// A page-relative viewport (one that adds the scroll offset) equals the
+// client rect until the page scrolls.
+const VIEWPORT_SCROLL = 50
+const near = (a, b) => Math.abs(a - b) < 0.01
+
+const VIEWPORT_FOV = { gpu: 40, three: 40, ortho: 0 }
+const VIEWPORT_CANVASES = Object.keys(VIEWPORT_FOV)
+
+/** Each canvas's viewport against its live rect, its backing store and its camera's field of view (0 for orthographic). */
+function assertViewport(label, read, fov) {
+  assert.ok(read?.viewport, `${label}: getCanvasViewport returned ${JSON.stringify(read?.viewport)} for a canvas with a renderer`)
+  const { viewport, rect, backing } = read
+  for (const key of ['left', 'top', 'width', 'height']) {
+    assert.ok(near(viewport[key], rect[key]), `${label}: the viewport's ${key} is ${viewport[key]}, but the canvas stands at ${rect[key]}`)
+  }
+  const cameraZ = fov === 0 ? Infinity : rect.height / 2 / Math.tan((fov * Math.PI) / 360)
+  assert.ok(fov === 0 ? viewport.cameraZ === 'Infinity' : near(Number(viewport.cameraZ), cameraZ), `${label}: cameraZ is ${viewport.cameraZ}, expected ${cameraZ} for a ${rect.height} px canvas at ${fov}°`)
+  assert.ok(near(viewport.dpr, backing), `${label}: dpr is ${viewport.dpr}, but the canvas holds ${backing} backing pixels per CSS pixel`)
+}
+
+/**
+ * Shift the page above idle in-flow canvases, a /gpu one and two root ones, with no
+ * scroll, resize or draw. A pointer handler reading `getCanvasViewport` in the
+ * same task, and five frames later, must get each canvas's new rect.
+ */
+async function viewportAfterShift(browser, baseUrl, errors) {
+  const page = await browser.newPage()
+  try {
+    await page.setViewport({ width: 900, height: 700, deviceScaleFactor: 2 })
+    page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
+    await page.goto(`${baseUrl}/__canvas-move.html?viewport`, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.canvasMoveProof?.ready && window.canvasMoveProof.viewportReady(), { timeout: 20_000 })
+    await settle(page, 30)
+    const before = await page.evaluate(() => window.canvasMoveProof.viewports())
+    for (const canvas of VIEWPORT_CANVASES) assertViewport(`viewport before the shift (${canvas})`, before[canvas], VIEWPORT_FOV[canvas])
+    const sameTask = await page.evaluate((shift) => {
+      document.getElementById('spacer').style.height = `${shift.y}px`
+      document.getElementById('shifted').style.marginLeft = `${60 + shift.x}px`
+      return window.canvasMoveProof.viewports()
+    }, VIEWPORT_SHIFT)
+    await settle(page, 5)
+    const later = await page.evaluate(() => window.canvasMoveProof.viewports())
+    for (const [when, read] of [['in the shift\'s task', sameTask], ['five frames after the shift', later]]) {
+      for (const canvas of VIEWPORT_CANVASES) {
+        const label = `viewport ${when} (${canvas})`
+        assertViewport(label, read[canvas], VIEWPORT_FOV[canvas])
+        const moved = { x: read[canvas].viewport.left - before[canvas].viewport.left, y: read[canvas].viewport.top - before[canvas].viewport.top }
+        assert.ok(near(moved.x, VIEWPORT_SHIFT.x) && near(moved.y, VIEWPORT_SHIFT.y), `${label}: the viewport moved ${JSON.stringify(moved)} for a ${JSON.stringify(VIEWPORT_SHIFT)} shift`)
+      }
+    }
+    const scrolled = await page.evaluate((dy) => {
+      window.scrollBy(0, dy)
+      return window.canvasMoveProof.viewports()
+    }, VIEWPORT_SCROLL)
+    for (const canvas of VIEWPORT_CANVASES) {
+      const label = `viewport in a scroll's task (${canvas})`
+      assertViewport(label, scrolled[canvas], VIEWPORT_FOV[canvas])
+      const moved = scrolled[canvas].viewport.top - later[canvas].viewport.top
+      assert.ok(near(moved, -VIEWPORT_SCROLL), `${label}: the viewport moved ${moved} px for a ${VIEWPORT_SCROLL} px scroll`)
+    }
+    const pick = (read) => Object.fromEntries(VIEWPORT_CANVASES.map((canvas) => [canvas, read[canvas].viewport]))
+    return { before: pick(before), sameTask: pick(sameTask), later: pick(later), scrolled: pick(scrolled) }
+  } finally {
+    await page.close()
+  }
+}
+
 export async function checkCanvasMove(browser, baseUrl) {
   const errors = []
   const shift = await clickAfterMove(browser, baseUrl, 'layout shift', '', () => { document.getElementById('spacer').style.height = '80px' }, null, errors)
@@ -235,6 +305,7 @@ export async function checkCanvasMove(browser, baseUrl) {
   const removed = await removeHidden(browser, baseUrl, errors)
   const moved = await moveBetweenCanvases(browser, baseUrl, 'native', errors)
   const movedSnapdom = await moveBetweenCanvases(browser, baseUrl, 'snapdom', errors)
+  const viewport = await viewportAfterShift(browser, baseUrl, errors)
   assert.deepEqual(errors, [], `canvas move errors: ${errors.join('; ')}`)
-  return { shift, scroll, slot, scale, removed, moved, movedSnapdom }
+  return { shift, scroll, slot, scale, removed, moved, movedSnapdom, viewport }
 }

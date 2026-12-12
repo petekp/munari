@@ -16,7 +16,7 @@ import {
   SurfaceCanvas,
   carryToPlane,
   createPageTarget,
-  getGpuViewport,
+  getCanvasViewport,
   planeToScreen,
   requestGpuFrame,
   screenToPlane,
@@ -38,7 +38,7 @@ import {
   type Flight,
 } from './flightDriver'
 import {
-  attachFlightGestures, FLIGHT_TAP_DISTANCE, floatFlight, isFlightTap,
+  attachFlightGestures, FLIGHT_TAP_DISTANCE, floatFlight, isFlightTap, type Carry, type PendingTap,
 } from './flightGestures'
 import {
   Vec3,
@@ -48,18 +48,6 @@ import {
 } from './flightMath'
 import { captureRects, playFlip } from './flightFlip'
 import './flight.css'
-
-type PendingTap = { id: string; x: number; y: number }
-
-interface Carry {
-  id: string
-  tapArmed: boolean
-  x: number
-  y: number
-  tx: number
-  ty: number
-  el: HTMLElement | null
-}
 
 const _pressWorld = new Vec3()
 const _home = new Vec3()
@@ -250,7 +238,7 @@ export function FlightApp() {
   )
 
   const toLiftPlane = useCallback((anchor: Vec3) => {
-    const viewport = getGpuViewport(CANVAS_ID)
+    const viewport = getCanvasViewport(CANVAS_ID)
     if (viewport) carryToPlane(anchor, viewport.cameraZ, LIFT_Z)
   }, [])
 
@@ -270,7 +258,7 @@ export function FlightApp() {
       return
     }
     const rect = slotRect(tap.id)
-    const viewport = getGpuViewport(CANVAS_ID)
+    const viewport = getCanvasViewport(CANVAS_ID)
     if (!rect || !viewport || flight.current || carry.current) return
     const next = createHeldFlight(tap.id, rect, rect.left + tap.x, rect.top + tap.y, performance.now(), viewport)
     floatFlight(next, toLiftPlane, scrollTop())
@@ -337,7 +325,7 @@ export function FlightApp() {
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
       if (flight.current || carry.current) return
-      const viewport = getGpuViewport(CANVAS_ID)
+      const viewport = getCanvasViewport(CANVAS_ID)
       if (!canAnimate() || !viewport) return carryPlainly(id, e)
       e.preventDefault()
       lift(createHeldFlight(id, e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY, e.timeStamp, viewport))
@@ -373,7 +361,7 @@ export function FlightApp() {
   const deleteCard = useCallback(
     (id: string, e?: React.PointerEvent<HTMLButtonElement>) => {
       if (ending.current) return
-      const viewport = getGpuViewport(CANVAS_ID)
+      const viewport = getCanvasViewport(CANVAS_ID)
       if (!canAnimate() || !viewport) {
         if (e) e.preventDefault()
         snapshot()
@@ -415,7 +403,7 @@ export function FlightApp() {
 
   const regrab = useCallback((localX: number, localY: number) => {
     const f = flight.current
-    const viewport = getGpuViewport(CANVAS_ID)
+    const viewport = getCanvasViewport(CANVAS_ID)
     if (!f || !viewport || f.mode === 'crumple') return
     f.hold.set(localX, localY, 0)
     f.mode = 'held'
@@ -443,7 +431,7 @@ export function FlightApp() {
     const onReleaseSample = (event: PointerEvent) => {
       if (!event.isTrusted) return
       const f = flight.current
-      const viewport = getGpuViewport(CANVAS_ID)
+      const viewport = getCanvasViewport(CANVAS_ID)
       if (!f || !viewport || (f.mode !== 'held' && !(f.mode === 'crumple' && f.crumpleHeld))) return
       sampleRelease(f, event, viewport)
       if (event.type !== 'pointermove') f.handVel.copy(f.releaseVel)
@@ -582,7 +570,7 @@ export function FlightApp() {
     if (f.mode === 'crumple') pendingDelete.current = f.id
     ending.current = true
     const rect = slotRect(f.id)
-    const viewport = getGpuViewport(CANVAS_ID)
+    const viewport = getCanvasViewport(CANVAS_ID)
     if (rect && viewport) screenToPlane(rect.left + rect.width / 2, rect.top + rect.height / 2, viewport, 0, f.plate.p)
     f.plate.q.copy(FLAT)
     f.plate.v.set(0, 0, 0)
@@ -634,7 +622,7 @@ export function FlightApp() {
       if (f) {
         const r = slotRect(f.id)
         const el = slots.current.get(f.id)
-        const viewport = getGpuViewport(CANVAS_ID)
+        const viewport = getCanvasViewport(CANVAS_ID)
         if (r && el && viewport) {
           if (f.mode === 'crumple') {
             el.style.removeProperty('--l14-near')

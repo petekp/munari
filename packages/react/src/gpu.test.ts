@@ -32,7 +32,7 @@ const GPU_ENTRY = [
   'usePageTarget',
   'cameraDistance',
   'carryToPlane',
-  'getGpuViewport',
+  'getCanvasViewport',
   'planeScale',
   'planeToScreen',
   'screenToPlane',

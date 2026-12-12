@@ -26,9 +26,8 @@ plugin's own source is in `ignorePatterns` and is typechecked by
   A local variable, a parameter, an object key, a type member and another
   object's `.innerWidth` are accepted.
 
-  Use `getGpuViewport(canvasId)` on `/gpu`, React Three Fiber's `size` inside
-  the root binding's canvas tree, or the rect of the element the size belongs
-  to. Code outside the canvas tree keeps client coordinates and converts them
+  Use `getCanvasViewport(canvasId)` on either binding, or the rect of the
+  element the size belongs to. Code outside the canvas tree keeps client coordinates and converts them
   inside it. A need that is the window's own size, such as a
   window-sized overlay, takes `// oxlint-disable-next-line lab-scenes/no-window-size`
   with the reason on the line above.

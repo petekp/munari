@@ -49,6 +49,7 @@ import {
   useSurfaceCanvasDensity,
 } from './surfacePixelDensity'
 import { useCanvasFrame } from '../canvasFrame'
+import { measureCameraViewport } from './canvasCameraViewport'
 import { useLatest } from '../useLatest'
 import { settleFrameloop } from './settleFrameloop'
 import { SurfaceHostScope } from './surfaceHostScope'
@@ -65,13 +66,8 @@ import { FinishRigProvider } from './finishLoader'
 import { useCanvasLoading, type CanvasDrawReport } from './surfaceCanvasLoading'
 import { renderWithObservedClear } from './surfaceObservedClear'
 import { authoredMaterials, withholdMeshLandings } from './surfaceMeshLanding'
-import type { SurfaceCanvasProps } from './surfaceCanvasProps'
+import { RESERVED_STYLE, type SurfaceCanvasProps } from './surfaceCanvasProps'
 export type { SurfaceCanvasProps, SurfaceCanvasStyle } from './surfaceCanvasProps'
-
-// The reserved style fields, as a runtime list for the development check.
-// The type above catches an authored literal; this catches a spread style
-// object, which is how a real application usually gets here.
-const RESERVED_STYLE = ['opacity', 'visibility', 'pointerEvents'] as const
 
 // A replacement renderer lost sooner than this after it was created is not
 // replaced again, so a GPU that fails on every frame stops after one retry
@@ -114,6 +110,10 @@ function SurfaceHostBridge({
   useEffect(() => {
     const runtime = {
       invalidate: () => invalidate(),
+      viewport: () => {
+        const { camera, gl } = get()
+        return measureCameraViewport(gl.domElement, camera, gl.getPixelRatio())
+      },
       setBusy: (busy: boolean) => {
         // Demoting an 'always' Canvas would silently stop a scene the
         // caller asked to run continuously, so idle returns the caller's mode.

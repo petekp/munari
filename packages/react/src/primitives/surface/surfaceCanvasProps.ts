@@ -25,6 +25,11 @@ export type SurfaceCanvasStyle = Omit<
   'opacity' | 'visibility' | 'pointerEvents'
 >
 
+// The reserved style fields, as a runtime list for the development check.
+// The type above catches an authored literal; this catches a spread style
+// object, which is how a real application usually gets here.
+export const RESERVED_STYLE = ['opacity', 'visibility', 'pointerEvents'] as const
+
 export interface SurfaceCanvasProps
   extends Omit<CanvasProps, 'children' | 'fallback' | 'style' | 'gl' | 'flat' | 'shadows'> {
   /** Names this host for a page-side `Surface canvasId={…}`. */

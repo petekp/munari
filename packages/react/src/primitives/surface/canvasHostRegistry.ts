@@ -129,9 +129,12 @@ export function createCanvasHostRegistry<H extends NamedCanvasHost>(
           const remainingForId = mountedFor(key)
           if (remainingForId.length < 2) faulted.delete(key)
           options.mountChanged?.(host, false)
+          // The name passes to a canvas still mounted under it, so the named
+          // helpers (`requestGpuFrame`, `getCanvasViewport`, …) keep reaching
+          // a live canvas after its duplicate unmounts.
+          const [heir] = remainingForId
+          if (heir && (!hosts.has(key) || hosts.get(key) === host)) hosts.set(key, heir)
           registry.retireWhenIdle(host)
-          const survivor = remainingForId.length === 1 ? remainingForId[0] : undefined
-          if (!hosts.has(key) && survivor) hosts.set(key, survivor)
         },
       }
     },

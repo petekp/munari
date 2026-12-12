@@ -6,7 +6,6 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   Surface,
   requestGpuFrame,
-  type GpuViewport,
   type SurfaceFrameContext,
   type SurfacePose,
   type SurfacePresentation,
@@ -47,7 +46,6 @@ export function fisheyeRow(domY: number, focusDomY: number, amp: number) {
 
 export interface FisheyeSnapshot {
   pose: SurfacePose
-  viewport: GpuViewport
   focusDomY: number
   amp: number
 }
@@ -87,7 +85,7 @@ export function FisheyePanel({ canvasId, onPresChange, focusRowRef, fisheyeRef }
       const aActive = ampSpring.step(ctx.dtMs)
       const focusDomY = focusSpring.get().value
       const amp = ampSpring.get().value
-      fisheyeRef.current = { pose: ctx.basePose, viewport: ctx.viewport, focusDomY, amp }
+      fisheyeRef.current = { pose: ctx.basePose, focusDomY, amp }
 
       const vCount = ctx.geometry.vertexCount
       let slopes = slopeRef.current

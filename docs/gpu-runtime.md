@@ -54,8 +54,9 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
 - `screenToPlane(clientX, clientY, viewport, z, out)` maps a client point onto
   the scene plane `z`, and `planeToScreen(point, viewport)` maps back. The
   scene's origin is the centre of the canvas, so both take the canvas's client
-  rect: `ctx.viewport` in `onFrame`, or `getGpuViewport(canvasId)` in a pointer
-  handler, which is `null` until the canvas has a renderer
+  rect: `ctx.viewport` in `onFrame`, or `getCanvasViewport(canvasId)` in a
+  pointer handler, which reads the rect when called and is `null` until the
+  canvas has a renderer. The root entry exports the same function
   ([decision #121](decisions/density.md#121)).
 - `createDynamicManifestDriver(manifest, slots, options?)` binds runtime dynamic DOM,
   data, or external video textures (`kind: 'external-texture'` via

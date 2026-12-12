@@ -34,9 +34,12 @@ export function cameraDistance(viewportHeight: number, fovDeg: number): number {
 /**
  * How much bigger something on the plane `z` appears than the same
  * thing on z = 0. Similar triangles from the eye: 1 at z = 0, > 1
- * nearer, < 1 further.
+ * nearer, < 1 further. An orthographic camera is the eye at an infinite
+ * distance (`cameraDistance` of a zero field of view), where every plane
+ * is 1; the ratio itself would be ∞/∞.
  */
 export function planeScale(camZ: number, z: number): number {
+  if (camZ === Number.POSITIVE_INFINITY) return 1
   return camZ / (camZ - z)
 }
 

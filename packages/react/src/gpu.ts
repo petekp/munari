@@ -6,7 +6,6 @@
 
 export {
   Surface,
-  type GpuViewport,
   type SurfaceFrameContext,
   type SurfacePose,
   type SurfaceProps,
@@ -47,9 +46,10 @@ export {
   type UseGpuDomTextureOptions,
 } from './gpu/dynamicTextures'
 export { loadLtcTable } from './gpu/ltc'
+export type { CanvasViewport } from './primitives/surface/canvasViewport'
 export {
   getGpuHostStats,
-  getGpuViewport,
+  getCanvasViewport,
   requestGpuFrame,
   settleGpuFrames,
   simulateGpuDeviceLoss,

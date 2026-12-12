@@ -13,6 +13,8 @@ import { SurfaceRootContext } from './surfaceContext'
 import { SurfaceHostContext } from './surfaceHostContext'
 import { createSurfaceHost, mountSurfaceHost, resetSurfaceHosts, type SurfaceHost } from './surfaceHostRegistry'
 
+const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, viewport: () => null }
+
 afterEach(()=>{resetSurfaceHosts();document.body.innerHTML='';vi.unstubAllGlobals()})
 it('accepts a matching host and refuses a conflicting host inside the scene',()=>{
  const enclosing=createSurfaceHost('one'),container=document.createElement('div');document.body.append(container)
@@ -55,7 +57,7 @@ function liveHost() {
   class WithTrial { drawElementImage() {} }
   vi.stubGlobal('CanvasRenderingContext2D', WithTrial)
   const mounted = mountSurfaceHost(createSurfaceHost())
-  mounted.host.setRuntime({ invalidate() {}, setBusy() {} })
+  mounted.host.setRuntime(IDLE_RUNTIME)
   return mounted
 }
 
@@ -233,7 +235,7 @@ it('preserves named host wiring across Strict Mode and Activity hide/show cycles
     render('visible')
     expect(resolved).not.toBeNull()
     firstCanvas = mountSurfaceHost(createSurfaceHost('card-77'))
-    firstCanvas.host.setRuntime({ invalidate() {}, setBusy() {} })
+    firstCanvas.host.setRuntime(IDLE_RUNTIME)
     expect(firstCanvas.host).toBe(resolved)
     expect(store.canPrepareCanvas()).toBe(true)
     expect(firstCanvas.host.ticks()).toHaveLength(1)
@@ -245,7 +247,7 @@ it('preserves named host wiring across Strict Mode and Activity hide/show cycles
 
     render('visible')
     wokenCanvas = mountSurfaceHost(createSurfaceHost('card-77'))
-    wokenCanvas.host.setRuntime({ invalidate() {}, setBusy() {} })
+    wokenCanvas.host.setRuntime(IDLE_RUNTIME)
     expect(wokenCanvas.host).toBe(resolved)
     expect(store.canPrepareCanvas()).toBe(true)
     expect(wokenCanvas.host.ticks()).toHaveLength(1)

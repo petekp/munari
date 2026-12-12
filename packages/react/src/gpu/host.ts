@@ -22,7 +22,7 @@ import type { GpuEngine } from './gpuEngine'
 import type { ProximityTracker } from './proximity'
 import { DEFAULT_OVERSCAN_PX, isElementNearViewport, resolveProximityMargins } from './overscan'
 import type { GpuGeometry, GpuRenderer } from './webgpu'
-import type { GpuViewport } from './surfaceDom'
+import { measureCanvasViewport, type CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type { RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
@@ -384,16 +384,19 @@ export function getGpuHostStats(canvasId = ''): GpuHostStats {
 }
 
 /**
- * The canvas rect and camera distance of a mounted `canvasId` host, as its
- * last sync measured them, or null while it has no renderer. A pointer handler
- * maps a client point into that canvas's scene with `screenToPlane` and this
- * viewport, as `onFrame` does with `ctx.viewport`.
+ * The `canvasId` canvas's client rect as it stands now, its device pixel
+ * ratio and its camera distance. With no `canvasId`, the only mounted canvas.
+ * Null while that canvas has no renderer or no area, or when the name matches
+ * no mounted canvas or several. A pointer
+ * handler maps a client point into that canvas's scene with `screenToPlane`
+ * and this viewport, as `onFrame` does with `ctx.viewport`. The rect is read
+ * from the canvas element, which the scroll window translates, so a canvas
+ * that moved since its last draw is read where it stands.
  */
-export function getGpuViewport(canvasId = ''): GpuViewport | null {
-  const host = registry.named(canvasId)
-  if (!host?.renderer) return null
-  const { left, top, width, height, dpr, cameraZ } = host.viewport
-  return { left, top, width, height, dpr, cameraZ }
+export function getCanvasViewport(canvasId = ''): CanvasViewport | null {
+  const host = registry.live(canvasId)
+  if (!host?.renderer || !host.canvas) return null
+  return measureCanvasViewport(host.canvas, host.viewport.fov, host.viewport.dpr)
 }
 
 /** Triggers a test device loss on a mounted `canvasId` host; returns false if none is active. */

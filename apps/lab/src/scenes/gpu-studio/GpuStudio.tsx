@@ -18,7 +18,7 @@ import {
   type GpuHostStats,
   type GpuSettleResult,
   type GpuStepResult,
-  type GpuViewport,
+  getCanvasViewport,
   type SurfaceFrameContext,
   type SurfacePose,
   type SurfacePresentation,
@@ -97,7 +97,7 @@ function readInitialFrameloop(): 'demand' | 'manual' {
 
 interface FlightPanelProps {
   readonly onPresChange: (p: SurfacePresentation) => void
-  readonly flightRef: React.MutableRefObject<{ pose: SurfacePose; viewport: GpuViewport } | null>
+  readonly flightRef: React.MutableRefObject<{ pose: SurfacePose } | null>
 }
 
 function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
@@ -174,7 +174,6 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
           rx: (ctx.basePose.rx ?? 0) + v.rx,
           ry: (ctx.basePose.ry ?? 0) + v.ry,
         },
-        viewport: ctx.viewport,
       }
       const anyActive = liftActive || aeroActive || glossActive
       if (!liftedRef.current && inSceneRef.current && !anyActive) {
@@ -248,18 +247,6 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
   )
 }
 
-// A frame's viewport holds the canvas's page position as of the host's last
-// sync, and a layout shift or a scroll moves the canvas before the next sync.
-// The pointer gate hit-tests against the canvas's live box, so a point read
-// between the two must project from that box too. Measured 2026-12-09 (m2,
-// strict, DPR 2): read right after gate:gpu's 40/120 px margin shift and
-// 40 px scroll, points from the frame's viewport landed 40,80 px off the
-// button and missed 4 of 4; points from the live box hit 4 of 4.
-function liveViewport(viewport: GpuViewport): GpuViewport {
-  const box = document.querySelector('.gpu-studio-root > div > canvas')?.getBoundingClientRect()
-  return box ? { ...viewport, left: box.left, top: box.top } : viewport
-}
-
 function localOffsetInCard(panelSelector: string, childSelector: string, size: readonly [number, number]) {
   const panel = document.querySelector(panelSelector)
   const child = document.querySelector(childSelector)
@@ -279,7 +266,7 @@ export function GpuStudioApp() {
   const [stats, setStats] = useState<GpuHostStats>(() => getGpuHostStats(CANVAS_ID))
   const light = useMemo(() => ({ key: createSurfaceLight({ follow: 'pointer' }) }), [])
 
-  const flightRef = useRef<{ pose: SurfacePose; viewport: GpuViewport } | null>(null)
+  const flightRef = useRef<{ pose: SurfacePose } | null>(null)
   const fisheyeFocusRef = useRef<number | null>(null)
   const fisheyeRef = useRef<FisheyeSnapshot | null>(null)
   const genieDebugRef = useRef<(() => GenieDebugSnapshot) | null>(null)
@@ -302,37 +289,41 @@ export function GpuStudioApp() {
       },
       flightCornerPoint: () => {
         const snap = flightRef.current
-        if (!snap) return null
-        return projectSurfaceLocalPoint(snap.pose, -FLIGHT_SIZE[0] / 2 + 2, FLIGHT_SIZE[1] / 2 - 2, 0, liveViewport(snap.viewport))
+        const viewport = getCanvasViewport(CANVAS_ID)
+        if (!snap || !viewport) return null
+        return projectSurfaceLocalPoint(snap.pose, -FLIGHT_SIZE[0] / 2 + 2, FLIGHT_SIZE[1] / 2 - 2, 0, viewport)
       },
       flightActionPoint: () => {
         const snap = flightRef.current
-        if (!snap) return null
+        const viewport = getCanvasViewport(CANVAS_ID)
+        if (!snap || !viewport) return null
         const off = localOffsetInCard('[data-testid="flight-card-root"]', '[data-testid="flight-action"]', FLIGHT_SIZE)
         if (!off) return null
-        return projectSurfaceLocalPoint(snap.pose, off.cx, off.cy, 0, liveViewport(snap.viewport))
+        return projectSurfaceLocalPoint(snap.pose, off.cx, off.cy, 0, viewport)
       },
       flightShadowSamplePoint: () => {
         const snap = flightRef.current
-        if (!snap) return null
+        const viewport = getCanvasViewport(CANVAS_ID)
+        if (!snap || !viewport) return null
         return projectSurfaceLocalPoint(
           { ...snap.pose, z: 0, rx: 0, ry: 0, rz: 0 },
           FLIGHT_SIZE[0] / 2 + 16,
           -FLIGHT_SIZE[1] / 2 + 24,
           -0.5,
-          liveViewport(snap.viewport),
+          viewport,
         )
       },
       fisheyePoint: (rowIndex, target = 'row') => {
         const snap = fisheyeRef.current
-        if (!snap) return null
+        const viewport = getCanvasViewport(CANVAS_ID)
+        if (!snap || !viewport) return null
         const sel = target === 'done' ? `[data-testid="fisheye-done-${rowIndex}"]` : `[data-testid="fisheye-row-${rowIndex}"]`
         const off = localOffsetInCard('.gpu-fisheye-panel', sel, FISHEYE_SIZE)
         const baseX = target === 'done' && off ? off.cx : -40
         const domY = off ? off.domY : FISHEYE_HEADER_H + (rowIndex + 0.5) * FISHEYE_ROW_H
         const row = fisheyeRow(domY, snap.focusDomY, snap.amp)
         const warpedX = fisheyeDisplaceX(baseX, domY, 0, snap.focusDomY, snap.amp, FISHEYE_DEFAULTS)
-        return projectSurfaceLocalPoint(snap.pose, warpedX, FISHEYE_SIZE[1] / 2 - row.warpedY, row.z, liveViewport(snap.viewport))
+        return projectSurfaceLocalPoint(snap.pose, warpedX, FISHEYE_SIZE[1] / 2 - row.warpedY, row.z, viewport)
       },
       fisheyeState: () => {
         const snap = fisheyeRef.current
