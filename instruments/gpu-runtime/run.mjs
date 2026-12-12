@@ -11,7 +11,7 @@
 // canvas under a scaled ancestor; and serial no-WebGPU HTML fallback.
 //
 // GPU_RUNTIME_FAULT=<name> serves a deliberate fault from sourcePatches.mjs
-// and runs only the ElementSurface hold cases, which must catch it.
+// and runs only the ElementSurface hold and tracking cases, which must catch it.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'

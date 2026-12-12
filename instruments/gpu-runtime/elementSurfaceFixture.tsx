@@ -8,8 +8,10 @@
 // ElementSurface's element: without the layer, Chrome on Linux paints its text
 // with LCD antialiasing, which no canvas copy can match (platform.md #41).
 //
-// `elementSurfaceCheck.mjs` serves this page in `gate:gpu` and scores it;
-// `instruments/element-surface-cost` measures its first frame and its frame cost.
+// `elementSurfaceCheck.mjs` serves this page in `gate:gpu` and scores it,
+// `elementSurfaceHold.mjs` checks its holds, and `elementSurfaceTracking.mjs`
+// its resizes and its rest; `instruments/element-surface-cost` measures its
+// first frame and its frame cost.
 
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -32,6 +34,18 @@ const shifted = params.get('fault') === 'shift'
 const authorState = params.get('author') === '1'
 // A form that transitions every property, so neither a hold nor a release may wait out a visibility transition.
 const transitioned = params.get('transition') === '1'
+// The form fills a row beside a spacer, so narrowing the spacer resizes the
+// form without a change inside it or on an ancestor: only a ResizeObserver
+// sees it. `grown=1` starts the spacer already narrowed.
+const resizer = params.get('resizer') === '1'
+const SPACER_WIDTH = 100
+// Half a CSS pixel: one device pixel at scale 2, and a partly covered one at scale 1.
+const GROWN_SPACER_WIDTH = SPACER_WIDTH - 0.5
+const startsGrown = params.get('grown') === '1'
+// The form's note styled `visibility: visible`, which a hold by visibility alone leaves showing.
+const visibleChild = params.get('visibleChild') === '1'
+// The copy drawn 400 px right of the form, so the page where the form stood shows what the hold left.
+const away = params.get('away') === '1'
 
 interface FormState { readonly style: string; readonly inert: boolean; readonly ariaHidden: string | null }
 interface HoldChange { readonly held: boolean; readonly at: number; readonly presentation: string | null | undefined; readonly visibility: string; readonly state: FormState }
@@ -71,12 +85,27 @@ const proof = {
   detach() {},
   cover(_on: boolean) {},
   scroller: () => document.getElementById('scroller'),
+  /** Narrows the spacer, so the form grows by half a CSS pixel. */
+  grow() {
+    const spacer = document.getElementById('spacer')
+    if (!spacer) throw new Error('grow() needs the resizer layout')
+    spacer.style.width = `${GROWN_SPACER_WIDTH}px`
+  },
+  /** Writes an attribute on the form that changes nothing it shows, so the copy rebuilds unchanged. */
+  touch() {
+    const form = document.getElementById('form')
+    if (!form) throw new Error('touch() needs the form')
+    form.dataset.touched = String(Number(form.dataset.touched ?? '0') + 1)
+  },
+  /** The ids of the copy roots in the page, which change with each build. */
+  copyBuilds: () => Array.from(document.querySelectorAll('[data-api-snapshot$="-0"]'), node => node.getAttribute('data-api-snapshot')).join(' '),
   stats: () => getGpuHostStats(id),
   settled: () => getGpuHostStats(id).workClaims === 0,
 }
 Object.assign(window, { elementSurfaceProof: proof })
 
 const shiftRight = (ctx: SurfaceFrameContext) => ctx.setPose({ ...ctx.pose, x: ctx.pose.x + 1 })
+const moveAway = (ctx: SurfaceFrameContext) => ctx.setPose({ ...ctx.pose, x: ctx.pose.x + 400 })
 
 function ElementSurfaceFixture() {
   const [attached, attach] = useState(params.get('attach') !== 'later')
@@ -100,6 +129,7 @@ function ElementSurfaceFixture() {
       element.setAttribute('aria-hidden', 'false')
     }
     if (transitioned) element.style.transition = 'all 1s'
+    if (visibleChild) element.querySelector('p')?.style.setProperty('visibility', 'visible')
     const onPointerDown = () => { proof.formPointerDowns += 1 }
     element.addEventListener('pointerdown', onPointerDown)
     const observer = new MutationObserver(() => {
@@ -114,10 +144,18 @@ function ElementSurfaceFixture() {
       element.removeEventListener('pointerdown', onPointerDown)
     }
   }, [])
-  const content = <FidelityForm />
+  const formElement = <FidelityForm />
+  const content = resizer
+    ? (
+      <div style={{ display: 'flex', width: 320 + SPACER_WIDTH }}>
+        {formElement}
+        <div id="spacer" style={{ flex: 'none', width: startsGrown ? GROWN_SPACER_WIDTH : SPACER_WIDTH }} />
+      </div>
+    )
+    : formElement
   return (
     <div id="scroller" style={{ position: 'fixed', inset: 0, overflowY: 'auto' }}>
-      <style>{`${fidelityCss} #form { will-change: transform; }`}</style>
+      <style>{`${fidelityCss} #form { will-change: transform; }${resizer ? ' #form { width: auto; flex: 1 1 0; }' : ''}`}</style>
       <SurfaceCanvas id={id} frameloop="demand" pointerMode="surfaces" softwareRendering="allow"
         style={{ minHeight: '100%', height: pageHeight || undefined }} onReady={() => { proof.ready = true }}>
         <div id="column" style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>
@@ -126,7 +164,7 @@ function ElementSurfaceFixture() {
         {covered && <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: '#fff' }} />}
       </SurfaceCanvas>
       {attached && (
-        <ElementSurface canvasId={id} element={form} inScene={inScene} onFrame={shifted ? shiftRight : undefined}
+        <ElementSurface canvasId={id} element={form} inScene={inScene} onFrame={shifted ? shiftRight : away ? moveAway : undefined}
           onStatusChange={(status) => proof.statuses.push(status)}
           onPresentationChange={(presentation) => {
             proof.presentations.push(presentation)

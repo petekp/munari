@@ -1,8 +1,9 @@
 // gate:gpu source patches — the served edits that make each deliberate fault
-// of an exclusive ElementSurface's hold on its element (decisions.md #124).
-// A run with GPU_RUNTIME_FAULT=<name> runs only the hold cases, and must see
-// every case the fault names fail, on both engines at scale 1 and 2 and in a
-// Chrome without CanvasDrawElement, while the others pass.
+// of an exclusive ElementSurface's hold on its element (decisions.md #125)
+// and of how an ElementSurface follows its element (decisions.md #124).
+// A run with GPU_RUNTIME_FAULT=<name> runs only the hold and tracking cases,
+// and must see every case the fault names fail, on both engines at scale 1
+// and 2 and in a Chrome without CanvasDrawElement, while the others pass.
 
 export const faults = {
   'hold-undrawn': {
@@ -37,11 +38,49 @@ export const faults = {
     about: "the hold's own visibility transitions count as content changes, so the native copy rebuilds every frame and never settles",
     cases: /^hold transition native /,
   },
+  'hold-unclipped': {
+    about: 'the hold hides the element by visibility alone, so a descendant styled visibility: visible shows where the element stands',
+    cases: /^hold visible-child /,
+  },
+  'focus-look-dropped': {
+    about: 'a copy rebuilt during a hold reads the held content as blurred, so the focus ring the hold moved off is gone',
+    cases: /^hold focus-rebuild /,
+  },
+  'idle-poll': {
+    about: 'the copy follower checks the element on every frame instead of waiting for an observer, so a page at rest keeps waking',
+    cases: /^idle /,
+  },
+  'resize-unfollowed': {
+    about: "the copy follower stops observing the element's size, so a copy keeps the size it was built at",
+    cases: /^resize /,
+  },
 }
 
 const when = name => context => context.fault === name
 
 export const sourcePatches = [
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/react/src/primitives/elementCopyFollow.ts',
+    served: true,
+    edits: [
+      {
+        marker: 'heldFocus.look = copying.focusLookBetween(heldFocus.focused, blurred.looks);',
+        replacement: 'heldFocus.look = new Map();',
+        when: when('focus-look-dropped'),
+      },
+      {
+        marker: 'resize.observe(element);',
+        replacement: 'const poll = () => { if (alive) requestAnimationFrame(poll); };\n\trequestAnimationFrame(poll);\n\tresize.observe(element);',
+        when: when('idle-poll'),
+      },
+      {
+        marker: 'resize.observe(element);',
+        replacement: '',
+        when: when('resize-unfollowed'),
+      },
+    ],
+  },
   {
     probe: 'gpu-runtime',
     file: 'packages/react/src/gpu/surfaceDomHold.ts',
@@ -58,14 +97,19 @@ export const sourcePatches = [
     served: true,
     edits: [
       {
-        marker: 'if (event.propertyName !== "visibility" && event.propertyName !== "display") return false;',
+        marker: 'if (!("propertyName" in event) || !(event.target instanceof Element)) return false;',
         replacement: 'return false;',
         when: when('hold-transition-rebuilds'),
       },
       {
-        marker: 'element.style.setProperty("visibility", "hidden", "important");\n\tif (hidesLayout(hold))',
-        replacement: 'if (hidesLayout(hold))',
+        marker: 'element.style.setProperty("visibility", "hidden", HELD_PRIORITY);\n\telement.style.setProperty("clip-path", HIDDEN_CLIP, HELD_PRIORITY);\n}',
+        replacement: '}',
         when: when('hold-reachable'),
+      },
+      {
+        marker: 'const HIDDEN_CLIP = "inset(50%)";',
+        replacement: 'const HIDDEN_CLIP = "none";',
+        when: when('hold-unclipped'),
       },
       {
         marker: 'element.inert = true;',
@@ -78,7 +122,7 @@ export const sourcePatches = [
         when: when('restore-inexact'),
       },
       {
-        marker: 'if (property === "visibility" || property === "display") animation.finish();',
+        marker: 'if (property === "visibility" || HOLD_TRANSITIONS.has(property) && target === element) animation.finish();',
         replacement: '',
         when: when('transition-shown'),
       },

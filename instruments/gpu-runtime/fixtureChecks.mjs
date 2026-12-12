@@ -10,6 +10,7 @@ import { captureFidelityFixturePlugin, checkCaptureFidelity } from './captureFid
 import { checkHandoffRing } from './captureFidelityHandoff.mjs'
 import { checkDeviceScale } from './deviceScaleCheck.mjs'
 import { checkElementSurface, elementSurfaceFixturePlugin } from './elementSurfaceCheck.mjs'
+import { checkElementSurfaceTracking } from './elementSurfaceTracking.mjs'
 import { checkFramePacing } from './framePacingCheck.mjs'
 import { checkScaledAncestor } from './scaledAncestorCheck.mjs'
 import { checkSurfaceUnmount } from './surfaceUnmountCheck.mjs'
@@ -23,11 +24,12 @@ export async function checkFixtures(browser, baseUrl, dpr) {
   const surfaceUnmount = await checkSurfaceUnmount(browser, baseUrl, dpr)
   const captureFidelity = { ...(await checkCaptureFidelity(browser, baseUrl)), ...(await checkHandoffRing(baseUrl)) }
   const elementSurface = await checkElementSurface(browser, baseUrl)
+  const elementSurfaceTracking = await checkElementSurfaceTracking(browser, baseUrl)
   const deviceScale = await checkDeviceScale(browser, baseUrl)
   const scaledAncestor = await checkScaledAncestor(browser, baseUrl)
   const touchRelease = await checkTouchRelease(browser, baseUrl)
   const canvasMove = await checkCanvasMove(browser, baseUrl)
   const frameStep = await checkFrameStep(browser, baseUrl)
   const framePacing = await checkFramePacing(browser, baseUrl)
-  return { canvasUnmount, surfaceUnmount, captureFidelity, elementSurface, deviceScale, scaledAncestor, touchRelease, canvasMove, frameStep, framePacing }
+  return { canvasUnmount, surfaceUnmount, captureFidelity, elementSurface, elementSurfaceTracking, deviceScale, scaledAncestor, touchRelease, canvasMove, frameStep, framePacing }
 }

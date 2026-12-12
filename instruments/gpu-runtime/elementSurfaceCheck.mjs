@@ -27,10 +27,11 @@ export const elementSurfaceFixturePlugin = fixturePagePlugin('gpu-runtime-elemen
   [ELEMENT_SURFACE_FIXTURE]: 'elementSurfaceFixture.tsx',
 })
 
-export async function openElementSurface(browser, baseUrl, dpr, query) {
+export async function openElementSurface(browser, baseUrl, dpr, query, { beforeLoad } = {}) {
   const page = await browser.newPage()
   await page.bringToFront()
   await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
+  if (beforeLoad) await beforeLoad(page)
   const errors = []
   page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
   page.on('console', (msg) => {
@@ -46,7 +47,7 @@ const readElementSurfaceStats = (page) => () => page.evaluate(() => window.eleme
 export const waitForElementSurface = (page, label, condition, args) =>
   waitForCanvasCondition(page, readElementSurfaceStats(page), label, condition, { args })
 
-async function formGeometry(page) {
+export async function formGeometry(page) {
   return page.evaluate(() => {
     const form = document.getElementById('form').getBoundingClientRect()
     const input = document.getElementById('email').getBoundingClientRect()
@@ -54,7 +55,7 @@ async function formGeometry(page) {
   })
 }
 
-const clipAround = ({ slot }) => ({ x: Math.floor(slot.x) - 6, y: Math.floor(slot.y) - 6, width: Math.ceil(slot.w) + 12, height: Math.ceil(slot.h) + 12 })
+export const clipAround = ({ slot }) => ({ x: Math.floor(slot.x) - 6, y: Math.floor(slot.y) - 6, width: Math.ceil(slot.w) + 12, height: Math.ceil(slot.h) + 12 })
 
 export async function attachDrawnCopy(page, label) {
   await waitForCanvasFrameAfter(

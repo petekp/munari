@@ -3,6 +3,9 @@
 // and re-anchoring, while fixed-canvas mode (`?mode=fixed`) fails the check.
 // `?mode=nested` puts the same grid in an `overflow: auto` scroller, where
 // residency must still wake Surfaces before they enter view (decisions.md #86).
+// The `element-` modes run the same three layouts with each card drawn by an
+// exclusive ElementSurface (decisions.md #124, #125); `element-fixed` lifts
+// the placement refusal through a served patch, so its copies must trail.
 // The recording ends at a page frame and must show every page frame of the
 // scroll, so a recorder that skipped the worst frame cannot pass the lag check.
 // `?effects=` counts the frames a short scroll draws: a custom material and an
@@ -18,7 +21,9 @@ import { IncompleteScreencastError, requirePageFrameSpan } from '../screencastCo
 import { scoreScreencast } from '../screencastRecording.ts'
 import { waitForCanvasSettle } from '../gpuSettle.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { platformScrollRecorder } from './scrollRecorders.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 import { createStripeLagScorer, verifyStripeFrames } from './stripeScore.ts'
 
 const here = import.meta.dirname
@@ -34,6 +39,8 @@ const MIN_FAULT_LAG_PX = 6
 const VIEWPORT = { width: 1280, height: 800, deviceScaleFactor: 2 }
 
 async function runMode(browser, baseUrl, mode) {
+  // A fixed canvas is the deliberate fault: its stripes are scored for lag, not required.
+  const faulted = mode.endsWith('fixed')
   const recording = await recorder.openPage(browser)
   const { page } = recording
   const errors = []
@@ -56,17 +63,17 @@ async function runMode(browser, baseUrl, mode) {
   const hasNative = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
   if (strict) assert.equal(hasNative, true, 'STRICT_CAPABILITY=1 requires HTML-in-canvas support')
 
-  // Wait until the first GPU frame finishes drawing and hides page slots cleanly.
+  // Wait until the first GPU frame finishes drawing and the page hides what it stands in for.
   await page.waitForFunction(
     () => {
-      const slots = document.querySelectorAll('[data-gpu-page-slot]')
-      return (
-        slots.length === 24 &&
-        getComputedStyle(slots[0]).visibility === 'hidden'
-      )
+      const stats = window.__scrollProbeStats()
+      return stats.heldNodes === 24 && stats.firstHidden
     },
     { timeout: 10_000 },
-  )
+  ).catch(async () => {
+    const stats = await page.evaluate(() => window.__scrollProbeStats())
+    assert.fail(`${mode}: the first card was not hidden behind its GPU copy within 10 s (${JSON.stringify({ heldNodes: stats.heldNodes, firstHidden: stats.firstHidden, elementStatuses: stats.elementStatuses })})`)
+  })
   await sleep(150)
 
   const initialState = await page.evaluate(() => {
@@ -93,7 +100,7 @@ async function runMode(browser, baseUrl, mode) {
     steps: 22,
     deltaY: 110,
     score: (capture) => scoreScreencast(page, capture, {
-      context: { width: VIEWPORT.width, height: VIEWPORT.height, edgeAllowance: mode === 'fixed' ? 0 : MAX_WINDOW_LAG_PX },
+      context: { width: VIEWPORT.width, height: VIEWPORT.height, edgeAllowance: faulted ? 0 : MAX_WINDOW_LAG_PX },
       createScorer: createStripeLagScorer,
     }),
   })
@@ -157,7 +164,7 @@ async function runMode(browser, baseUrl, mode) {
   assert.deepEqual(errors, [], `${mode}: unexpected browser errors: ${errors.join('; ')}`)
   assert.ok(endState.scrollY >= 2000, `${mode}: expected scrollY >= 2000, got ${endState.scrollY}`)
 
-  const stripes = verifyStripeFrames(scored.rows, mode, MAX_WINDOW_LAG_PX)
+  const stripes = verifyStripeFrames(scored.rows, faulted ? 'fixed' : mode, MAX_WINDOW_LAG_PX)
   await recording.close()
   return {
     mode,
@@ -228,6 +235,7 @@ const server = await createServer({
   logLevel: 'silent',
   server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } },
   plugins: [
+    sourcePatchPlugin('gpu-scroll-sync', sourcePatches),
     {
       name: 'scroll-probe-html',
       configureServer(vite) {
@@ -308,6 +316,22 @@ try {
     `deliberate fault check failed: fixed lag ${fixed.maxLagPx}px vs window ${windowed.maxLagPx}px`,
   )
 
+  const elementWindowed = await runModeVerified(browser, baseUrl, 'element-window')
+  const elementNested = await runModeVerified(browser, baseUrl, 'element-nested')
+  for (const [name, run] of [['element-window', elementWindowed], ['element-nested', elementNested]]) {
+    assert.ok(
+      run.initialActiveSources >= 4 && run.initialActiveSources < 24,
+      `${name} mode did not hibernate far-offscreen copies: initialActiveSources=${run.initialActiveSources}`,
+    )
+    assert.equal(run.barePopInFrames, 0, `${name} mode showed a card on the page in view: barePopInFrames=${run.barePopInFrames}`)
+    assert.equal(run.reversalTransitions, 0, `${name} mode thrashed sources on reversal: reversalTransitions=${run.reversalTransitions}`)
+  }
+  const elementFixed = await runModeVerified(browser, baseUrl, 'element-fixed')
+  assert.ok(
+    elementFixed.maxLagPx >= MIN_FAULT_LAG_PX && elementFixed.maxLagPx > elementWindowed.maxLagPx + 4,
+    `element deliberate fault check failed: fixed lag ${elementFixed.maxLagPx}px vs element-window ${elementWindowed.maxLagPx}px`,
+  )
+
   const scrollRedraws = {
     plain: await countScrollRedraws(browser, baseUrl, 'plain'),
     quiet: await countScrollRedraws(browser, baseUrl, 'quiet'),
@@ -319,7 +343,7 @@ try {
   assert.ok(scrollRedraws.viewport >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for an onFrame that reads ctx.viewport.top: ${scrollRedraws.viewport} frames`)
   assert.ok(scrollRedraws.keylit >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for a material that reads the key light position: ${scrollRedraws.keylit} frames`)
 
-  console.log(JSON.stringify({ gate: 'gpu-scroll-sync', recorder: recorder.name, windowed, nested, fixed, scrollRedraws }, null, 2))
+  console.log(JSON.stringify({ gate: 'gpu-scroll-sync', recorder: recorder.name, windowed, nested, fixed, elementWindowed, elementNested, elementFixed, scrollRedraws }, null, 2))
 } finally {
   await browser.close()
   await server.close()

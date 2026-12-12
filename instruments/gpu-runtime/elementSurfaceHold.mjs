@@ -1,6 +1,8 @@
 // ElementSurface hold check — what an exclusive ElementSurface does to its
 // element (decisions.md #125). The form is hidden, inert and aria-hidden only
-// once the scene draws the copy, a click where it stood reaches nothing of it,
+// once the scene draws the copy, nothing of it shows where it stood, even a
+// descendant styled `visibility: visible`, a click there reaches nothing of it,
+// a copy rebuilt while it is held keeps the focus ring the hold blurred,
 // and landing, removal and renderer loss each give back the author's inline
 // visibility, inert and aria-hidden exactly. A form that transitions every
 // property is hidden in the hold's own task, and a page hold released from
@@ -14,7 +16,9 @@
 import assert from 'node:assert/strict'
 import { launchChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { attachDrawnCopy, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
+import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
+import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
+import { runTrackingCases } from './elementSurfaceTracking.mjs'
 
 const formCenter = (page, selector) => page.evaluate((selector) => {
   const rect = document.querySelector(selector).getBoundingClientRect()
@@ -76,6 +80,82 @@ async function checkHold(browser, baseUrl, { engine, dpr, ending }) {
   }
 }
 
+// The source cuts its store exact 100 ms after the box last moved (decisions.md #15).
+const SETTLE_WAIT_MS = 500
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * A form whose field has focus when the copy draws: the hold moves focus off
+ * it, then a change that shows nothing rebuilds the copy. The rebuilt copy
+ * must still show the field's focus ring, pixel for pixel as the first copy.
+ */
+async function checkFocusRebuild(browser, baseUrl, { engine, dpr, label }) {
+  const helper = await browser.newPage()
+  const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&attach=later`)
+  try {
+    await page.focus('#email')
+    await page.evaluate(() => window.elementSurfaceProof.cover(true))
+    await attachDrawnCopy(page, label)
+    assert.equal(await focusInForm(page), false, `${label}: the hold left focus in the form`)
+    await sleep(SETTLE_WAIT_MS)
+    const geometry = await formGeometry(page)
+    const clip = clipAround(geometry)
+    const shot = () => page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
+    const first = await shot()
+    const firstBuild = await page.evaluate(() => window.elementSurfaceProof.copyBuilds())
+    await page.evaluate(() => window.elementSurfaceProof.touch())
+    await page.waitForFunction((build) => window.elementSurfaceProof.copyBuilds() !== build, { timeout: 10_000 }, firstBuild)
+      .catch(() => assert.fail(`${label}: the copy did not rebuild after the form changed`))
+    await waitForElementSurface(page, `${label} rebuild`, () => window.elementSurfaceProof.settled())
+    await sleep(SETTLE_WAIT_MS)
+    const [rebuilt] = await score(helper, [await shot()], geometry, clip, dpr, first)
+    assert.equal(rebuilt.differing, 0, `${label}: the copy rebuilt during the hold differs from the focused copy on ${rebuilt.differing} of ${rebuilt.pixels} pixels (channel delta over ${CHANNEL_DELTA})`)
+    assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
+    return { rebuiltDiffering: rebuilt.differing }
+  } finally {
+    await helper.close()
+    await page.close()
+  }
+}
+
+/** Pixels of a screenshot that are not the page's white, read in the helper page. */
+function inkedPixels(helper, png) {
+  return helper.evaluate(async (data) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${data}`
+    await image.decode()
+    const canvas = new OffscreenCanvas(image.width, image.height)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    const { data: pixels } = ctx.getImageData(0, 0, image.width, image.height)
+    let inked = 0
+    for (let i = 0; i < pixels.length; i += 4) if (Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) < 245) inked++
+    return inked
+  }, png)
+}
+
+/**
+ * A held form whose note sets its own `visibility: visible`, with the copy
+ * drawn 400 px away: where the form stood, the page must show nothing of it.
+ */
+async function checkVisibleChild(browser, baseUrl, { engine, dpr, label }) {
+  const helper = await browser.newPage()
+  const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&attach=later&visibleChild=1&away=1`)
+  try {
+    const clip = clipAround(await formGeometry(page))
+    const before = await inkedPixels(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }))
+    assert.ok(before > 0, `${label}: the form drew nothing before the hold, so the case tests nothing`)
+    await attachDrawnCopy(page, label)
+    const held = await inkedPixels(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }))
+    assert.equal(held, 0, `${label}: ${held} of the form's pixels still show where the held form stands (${before} before the hold)`)
+    assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
+    return { inkedBefore: before, inkedHeld: held }
+  } finally {
+    await helper.close()
+    await page.close()
+  }
+}
+
 /**
  * Without html-in-canvas and without snapDOM the copy cannot draw, so the
  * ElementSurface must refuse and never hide the form.
@@ -104,8 +184,11 @@ async function checkUndrawnHold(browser, baseUrl, { dpr, label }) {
   }
 }
 
-const flaggedHoldCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) =>
-  ['land', 'detach', 'loss', 'transition'].map((ending) => ({ label: `hold ${ending} ${engine} @${dpr}x`, engine, dpr, ending }))))
+const flaggedHoldCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
+  ...['land', 'detach', 'loss', 'transition'].map((ending) => ({ label: `hold ${ending} ${engine} @${dpr}x`, engine, dpr, ending })),
+  { label: `hold visible-child ${engine} @${dpr}x`, engine, dpr, visibleChild: true },
+  { label: `hold focus-rebuild ${engine} @${dpr}x`, engine, dpr, focusRebuild: true },
+]))
 
 /** The cases a Chrome without CanvasDrawElement runs: snapDOM still holds, and nothing holds when no engine can copy. */
 const noFlagHoldCases = [1, 2].flatMap((dpr) => [
@@ -113,7 +196,12 @@ const noFlagHoldCases = [1, 2].flatMap((dpr) => [
   { label: `no-flag refusal @${dpr}x`, dpr, undrawn: true },
 ])
 
-const runHoldCase = (browser, baseUrl, options) => (options.undrawn ? checkUndrawnHold(browser, baseUrl, options) : checkHold(browser, baseUrl, options))
+function runHoldCase(browser, baseUrl, options) {
+  if (options.undrawn) return checkUndrawnHold(browser, baseUrl, options)
+  if (options.visibleChild) return checkVisibleChild(browser, baseUrl, options)
+  if (options.focusRebuild) return checkFocusRebuild(browser, baseUrl, options)
+  return checkHold(browser, baseUrl, options)
+}
 
 async function withNoFlagChrome(chromePath, run) {
   const browser = await launchChrome({
@@ -155,8 +243,8 @@ export async function checkElementSurfaceHold(browser, chromePath, baseUrl) {
 }
 
 /**
- * Runs the hold cases with a fault served; each case the fault names must
- * fail and the others must pass, or the run throws.
+ * Runs the hold and tracking cases with a fault served; each case the fault
+ * names must fail and the others must pass, or the run throws.
  */
 export async function checkHoldFault(browser, chromePath, baseUrl, name, fault) {
   const outcomes = []
@@ -168,6 +256,7 @@ export async function checkHoldFault(browser, chromePath, baseUrl, name, fault) 
   await withNoFlagChrome(chromePath, async (noFlag) => {
     for (const options of noFlagHoldCases) await record(noFlag, options)
   })
+  for (const { label, failure } of await runTrackingCases(browser, baseUrl)) outcomes.push({ label, named: fault.cases.test(label), failure })
   const missed = outcomes.filter((outcome) => outcome.named && !outcome.failure).map((outcome) => outcome.label)
   const spilled = outcomes.filter((outcome) => !outcome.named && outcome.failure).map((outcome) => `${outcome.label}: ${outcome.failure}`)
   assert.deepEqual(missed, [], `fault ${name} (${fault.about}) passed cases it names`)

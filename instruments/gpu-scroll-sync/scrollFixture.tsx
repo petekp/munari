@@ -1,36 +1,24 @@
-// Scroll-sync probe fixture — compares WebGPU `<Surface>` vertical position
-// against an adjacent native DOM reference stripe across a 4200px scrolling grid.
+// Scroll-sync probe fixture — compares where the scene draws a `/gpu` Surface
+// against an adjacent native DOM reference stripe across a 4200px scrolling
+// grid. The `element-` layouts draw each card through an exclusive
+// ElementSurface instead, a copy of a card that stays on the page
+// (decisions.md #124, #125).
+import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Surface, SurfaceCanvas, getGpuHostStats, paintStats, type MaterialManifest, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
+import { ElementSurface, Surface, SurfaceCanvas, getGpuHostStats, paintStats, type MaterialManifest, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
 import { vignetteManifest, type VignetteUniforms } from '../../registry/materials/vignette.material.gen'
 import '@petepetrash/munari/style.css'
-
-Object.assign(window, {
-  __scrollProbeHost: () => getGpuHostStats('scroll-sync'),
-  __scrollProbeStats() {
-    const vh = window.innerHeight
-    let visibleCards = 0
-    let visibleBareDom = 0
-    for (const slot of document.querySelectorAll<HTMLElement>('[data-gpu-page-slot]')) {
-      const r = slot.getBoundingClientRect()
-      if (r.bottom <= 0 || r.top >= vh) continue
-      visibleCards++
-      if (getComputedStyle(slot).visibility !== 'hidden') visibleBareDom++
-    }
-    const active = paintStats()
-    return {
-      activeSources: active.length,
-      labels: active.map((s) => s.label),
-      visibleCards,
-      visibleBareDom,
-    }
-  },
-})
 
 const ROW_H = 160
 const GAP = 16
 const params = new URLSearchParams(window.location.search)
 const mode = params.get('mode') ?? 'window'
+const elementEntry = mode.startsWith('element-')
+const layout = elementEntry ? mode.slice('element-'.length) : mode
+// The deliberate fault of the element layouts: a canvas fixed over the page
+// draws the copies, which the placement refusal forbids. A served patch
+// (sourcePatches.mjs) lifts the refusal while this flag is set.
+if (elementEntry && layout === 'fixed') Object.assign(window, { __scrollSyncPlacementFault: true })
 
 // `?effects=` puts three rows that stay resident through a short scroll on
 // the page. `plain` gives their Surfaces nothing more. The others give each a
@@ -46,9 +34,42 @@ const effectsFrame = (ctx: SurfaceFrameContext<VignetteUniforms>) => {
   if (effects === 'viewport') void ctx.viewport.top
 }
 
-function Card({ index }: { readonly index: number }) {
+// What the scene stands in for on the page: a Surface's page slot, or the card an ElementSurface copies.
+/** Each ElementSurface's presentation and the reason it is not in the scene, so a wait that times out can name it. */
+const elementStatuses: string[] = []
+const HELD_SELECTOR = elementEntry ? '[data-element-card]' : '[data-gpu-page-slot]'
+
+Object.assign(window, {
+  __scrollProbeHost: () => getGpuHostStats('scroll-sync'),
+  __scrollProbeStats() {
+    const vh = window.innerHeight
+    const held = document.querySelectorAll<HTMLElement>(HELD_SELECTOR)
+    let visibleCards = 0
+    let visibleBareDom = 0
+    for (const node of held) {
+      const r = node.getBoundingClientRect()
+      if (r.bottom <= 0 || r.top >= vh) continue
+      visibleCards++
+      if (getComputedStyle(node).visibility !== 'hidden') visibleBareDom++
+    }
+    const active = paintStats()
+    return {
+      activeSources: active.length,
+      labels: active.map((s) => s.label),
+      heldNodes: held.length,
+      elementStatuses: elementStatuses.slice(0, 4),
+      firstHidden: held[0] ? getComputedStyle(held[0]).visibility === 'hidden' : false,
+      visibleCards,
+      visibleBareDom,
+    }
+  },
+})
+
+function Card({ index, cardRef }: { readonly index: number; readonly cardRef?: (node: HTMLDivElement | null) => void }) {
   return (
     <div
+      ref={cardRef}
+      data-element-card={elementEntry ? index : undefined}
       style={{
         width: 300,
         height: ROW_H,
@@ -60,6 +81,7 @@ function Card({ index }: { readonly index: number }) {
         flexDirection: 'column',
         justifyContent: 'center',
         alignItems: 'center',
+        flex: 'none',
       }}
     >
       <div
@@ -70,7 +92,7 @@ function Card({ index }: { readonly index: number }) {
   )
 }
 
-function GridRows() {
+function GridRows({ onCard }: { readonly onCard: (index: number, node: HTMLDivElement | null) => void }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: GAP, padding: '24px 60px' }}>
       {Array.from({ length: ROWS }, (_, i) => (
@@ -79,9 +101,13 @@ function GridRows() {
             data-dom-stripe={i}
             style={{ width: 140, height: 24, background: '#ff2a6d', borderRadius: 4, flex: 'none' }}
           />
-          <Surface canvasId="scroll-sync" inScene {...(effects && effects !== 'plain' ? { material: effectsMaterial, onFrame: effectsFrame } : {})}>
-            <Card index={i} />
-          </Surface>
+          {elementEntry ? (
+            <Card index={i} cardRef={(node) => onCard(i, node)} />
+          ) : (
+            <Surface canvasId="scroll-sync" inScene {...(effects && effects !== 'plain' ? { material: effectsMaterial, onFrame: effectsFrame } : {})}>
+              <Card index={i} />
+            </Surface>
+          )}
         </div>
       ))}
       {effects ? <div style={{ height: 2400 }} /> : null}
@@ -90,7 +116,14 @@ function GridRows() {
 }
 
 function App() {
-  if (mode === 'fixed') {
+  const [cards, setCards] = useState<readonly (HTMLDivElement | null)[]>(() => Array.from({ length: ROWS }, () => null))
+  const onCard = (index: number, node: HTMLDivElement | null) =>
+    setCards((current) => (current[index] === node ? current : current.map((card, i) => (i === index ? node : card))))
+  const copies = elementEntry
+    ? cards.map((card, i) => <ElementSurface key={i} canvasId="scroll-sync" element={card} inScene onStatusChange={(status) => { elementStatuses[i] = `${status.presentation} ${status.reason ?? status.waitingFor ?? 'ready'}` }} />)
+    : null
+
+  if (layout === 'fixed') {
     return (
       <div style={{ minHeight: '100vh', background: '#0b0d12', color: '#fff' }}>
         <SurfaceCanvas
@@ -100,17 +133,19 @@ function App() {
           softwareRendering="allow"
           style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}
         />
-        <GridRows />
+        <GridRows onCard={onCard} />
+        {copies}
       </div>
     )
   }
 
-  if (mode === 'nested') {
+  if (layout === 'nested') {
     return (
       <div data-scroll-root="" style={{ height: '100vh', overflow: 'auto', background: '#0b0d12', color: '#fff' }}>
         <SurfaceCanvas id="scroll-sync" frameloop="demand" pointerMode="surfaces" softwareRendering="allow">
-          <GridRows />
+          <GridRows onCard={onCard} />
         </SurfaceCanvas>
+        {copies}
       </div>
     )
   }
@@ -118,10 +153,13 @@ function App() {
   return (
     <div style={{ background: '#0b0d12', color: '#fff' }}>
       <SurfaceCanvas id="scroll-sync" frameloop="demand" pointerMode="surfaces" softwareRendering="allow">
-        <GridRows />
+        <GridRows onCard={onCard} />
       </SurfaceCanvas>
+      {copies}
     </div>
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+const root = document.getElementById('root')
+if (!root) throw new Error('The scroll-sync fixture needs a #root element')
+createRoot(root).render(<App />)
