@@ -36,7 +36,9 @@ function GravityWorld({ state }: { state: GravitySceneState }) {
     state.wake = invalidate
     return () => { state.wake = () => {} }
   }, [state, invalidate])
-  useEffect(() => {
+  // A layout effect, so words pulled before the canvas mounted leave client
+  // coordinates before R3F's first frame can draw or step them.
+  useLayoutEffect(() => {
     const rect = canvas.getBoundingClientRect()
     for (const flight of state.flights.values()) {
       if (!flight.clientSpace) continue
