@@ -158,25 +158,12 @@ describe('MaterialManifest runtime', () => {
     expect(new Float32Array(new Uint8Array(writes[1]!.bytes).buffer)[0]).toBe(4)
   })
 
-  it('subtracts viewport offset in matchDomPose when canvas does not sit at origin', () => {
-    const viewport: ViewportState = {
-      left: 40,
-      top: 120,
-      width: 800,
-      height: 600,
-      shown: { left: 0, top: 0, right: 800, bottom: 600 },
-      dpr: 2,
-      fov: 42,
-      cameraZ: 780,
-      proj: mat4Identity(),
-      view: mat4Identity(),
-      viewProj: mat4Identity(),
-      invViewProj: mat4Identity(),
-    }
+  it('subtracts viewport offset in matchDomPose and scales each axis', () => {
+    const viewport = { left: 40, top: 120, width: 800, height: 600 }
     const rect = asGpu<DOMRect>({ left: 340, top: 370, width: 200, height: 100 })
-    const pose = matchDomPose(rect, viewport, [200, 100])
-    expect(pose.x).toBe(0)
-    expect(pose.y).toBe(0)
+    expect(matchDomPose(rect, viewport, [200, 100])).toMatchObject({ x: 0, y: 0, sx: 1, sy: 1 })
+    expect(matchDomPose(rect, viewport, [100, 50])).toMatchObject({ x: 0, y: 0, sx: 2, sy: 2 })
+    expect(matchDomPose(rect, viewport, [50, 100])).toMatchObject({ sx: 4, sy: 1 })
   })
 
   it('rejects transparent rounded-corner ray hits while accepting interior hits', () => {
