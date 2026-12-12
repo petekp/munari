@@ -27,6 +27,15 @@ function idleRenderFrameloop(authored: CanvasProps["frameloop"]): NonNullable<Ca
 
 export const sourcePatches = [
   {
+    // frame mode prices the shared placement loop: `placement=once` stops it after its first read.
+    probe: 'idle-render',
+    file: 'packages/react/src/primitives/surface/surfacePlacement.ts',
+    edits: [{
+      marker: '  if (watches.size > 0 && frame === null) frame = requestAnimationFrame(sample)\n',
+      replacement: "  if (watches.size > 0 && frame === null && (globalThis as { __idleRenderPlacement?: string | null }).__idleRenderPlacement !== 'once') frame = requestAnimationFrame(sample)\n",
+    }],
+  },
+  {
     // grid mode loads each page with and without the page slot's device-grid hook.
     probe: 'idle-render',
     file: 'packages/react/src/primitives/surface/surfacePageSlotDeviceGrid.ts',

@@ -11,6 +11,7 @@ OUT=.scratch/out/cost MODE=cost PAGES=knobs MODES=authored,default-always npm ru
 OUT=.scratch/out/activity MODE=activity npm run probe:idle-render
 OUT=.scratch/out/fixture MODE=fixture npm run probe:idle-render
 OUT=.scratch/out/grid MODE=grid ROUNDS=3 npm run probe:idle-render
+OUT=.scratch/out/frame MODE=frame ROUNDS=3 npm run probe:idle-render
 ```
 
 - A Vite transform patches `SurfaceCanvas.tsx` in the served copy only. It
@@ -46,5 +47,15 @@ OUT=.scratch/out/grid MODE=grid ROUNDS=3 npm run probe:idle-render
   callbacks, frames, main-thread task time and renderer CPU time over the
   quiet window, the time of the first render's synchronous commit, and the
   time from that commit to the second animation frame after it. It does not measure a display's compositor or GPU time.
+- `frame` mounts the `grid/` fixture's twelve /gpu Surfaces in the scene with
+  no shadow, a cast shadow that fades the card's CSS shadow, or the silhouette
+  shadow of a bent card. Each loads at rest, drawing every frame with nothing
+  moving (the /gpu canvas's `frameloop="always"`), at rest with the shared
+  placement loop stopped after its first read (a served patch that prices
+  decision #42's loop), and with the pointer moving over the cards. It
+  records animation-frame callbacks, frames, main-thread task and script time
+  per second, script time per drawn frame and renderer CPU time, then profiles
+  a separate window (`PROFILE_MS`, 0 skips it). `STATES` and `SHADOWS`
+  narrow it. It does not measure GPU time or a display's compositor.
 - It uses the same launch flags as `idle-zero`, plus
   `--enable-webgpu-developer-features` for unquantized timestamps.

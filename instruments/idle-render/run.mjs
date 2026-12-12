@@ -43,6 +43,10 @@
 //   each loaded with and without the page slot's device-grid hook. Counts
 //   animation-frame callbacks, frames, main-thread task time and renderer
 //   CPU time in the quiet window.
+// - frame: the grid's twelve /gpu Surfaces with no shadow, a fading cast
+//   shadow, or a bent card's silhouette shadow, at rest, drawing every frame,
+//   and under a moving pointer. Counts animation-frame callbacks, frames and
+//   main-thread time per second and per drawn frame, then profiles the page.
 //
 // Limits: one machine (m2) and its GPU; headless Chrome at 60 Hz, which has
 // no display to present to; timestamp queries add a little GPU work of their
@@ -60,8 +64,9 @@ import { costMode } from './costMode.mjs'
 import { activityMode } from './activityMode.mjs'
 import { fixtureMode } from './fixtureMode.mjs'
 import { gridMode } from './gridMode.mjs'
+import { frameMode } from './frameMode.mjs'
 
-const modes = { cost: costMode, activity: activityMode, fixture: fixtureMode, grid: gridMode }
+const modes = { cost: costMode, activity: activityMode, fixture: fixtureMode, grid: gridMode, frame: frameMode }
 if (!modes[MODE]) throw new Error('Set MODE to one of ' + Object.keys(modes).join(', '))
 const result = await modes[MODE]()
 if (result.transformed === 0) throw new Error('idle-render: SurfaceCanvas was never transformed, so the idle mode did not reach the library')
