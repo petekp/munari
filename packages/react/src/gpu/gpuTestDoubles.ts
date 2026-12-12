@@ -31,6 +31,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
   const disposeHandlers: (() => void)[] = []
   const samplingDraws: ((receipt: GpuPassReceipt) => void)[] = []
   const currentExternal = new Map<unknown, GPUExternalTexture>()
+  const pipelineCache = new Map<string, Promise<CachedPipelines>>()
   let extSeq = 0
 
   const importExternalTexture = options.omitImportExternalTexture
@@ -76,7 +77,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     },
     createPipelineLayout: () => asGpu<GPUPipelineLayout>({ label: 'pl' }),
     createShaderModule: () => asGpu<GPUShaderModule>({}),
-    createRenderPipelineAsync: async () => asGpu<GPURenderPipeline>({}),
+    createRenderPipelineAsync: async (desc: GPURenderPipelineDescriptor) => asGpu<GPURenderPipeline>({ label: desc.label ?? '' }),
     queue: asGpu<GPUQueue>({
       copyExternalImageToTexture(source: GPUCopyExternalImageSourceInfo, destination: GPUCopyExternalImageDestInfo, size: GPUExtent3D | Iterable<number>) {
         if (options.shouldThrowCopy?.()) {
@@ -119,12 +120,14 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     emptyBindGroup: dummyBg,
     frameUniformBuffer: asGpu<GPUBuffer>({}),
     validationErrors: [],
-    getOrCreatePipelines: async (key) => {
+    getOrCreatePipelines(key, build) {
       pipelineCacheKeys.push(key)
-      return {
-        color: asGpu<GPURenderPipeline>({ label: `color:${key}` }),
-        warm: asGpu<GPURenderPipeline>({ label: `warm:${key}` }),
-      } satisfies CachedPipelines
+      let compiled = pipelineCache.get(key)
+      if (!compiled) {
+        compiled = build()
+        pipelineCache.set(key, compiled)
+      }
+      return compiled
     },
     prepareBackdropBlur: async () => {},
     onDispose(fn: () => void) {

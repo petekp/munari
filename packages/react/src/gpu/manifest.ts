@@ -184,26 +184,34 @@ export function createManifestMaterial<TValues>(
   return withManifestUniforms(renderer.device, manifest.customUniforms, uniforms => buildManifestMaterial(renderer, manifest, uniforms))
 }
 
-function buildManifestMaterial<TValues>(
-  renderer: GpuRenderer, manifest: MaterialManifest<TValues>, uniforms: ManifestUniformBuffer<TValues> | null,
-): ManifestMaterial<TValues> {
+/** A manifest program's pipelines: color, write-free warm-up and, on request, the shadow mask the silhouette shadow draws with. */
+export interface ManifestPipelines {
+  /** Settles once the color and warm-up pipelines, and the backdrop blur a backdrop material needs, exist. */
+  readonly ready: Promise<void>
+  readonly pipelineFor: (colorWrite: boolean) => GPURenderPipeline | null
+  /** The program's vertex stage drawing coverage into the shadow mask; null until it compiles, then `onReady` runs. */
+  readonly shadowMaskPipeline: (onReady?: () => void) => GPURenderPipeline | null
+  readonly vertexStage: () => SurfaceVertexStage | null | undefined
+  readonly dispose: () => void
+}
+
+export interface ManifestProgramSpec {
+  /** The renderer pipeline cache key; equal keys share one program. */
+  readonly cacheKey: string
+  readonly label: string
+  /** The layout bound at `@group(1)`, or null when the program binds nothing there. */
+  readonly group1Layout: GPUBindGroupLayout | null | Promise<GPUBindGroupLayout | null>
+}
+
+/** Compiles a manifest's pipelines once per program, for every material built from a manifest (`decisions.md #76`). */
+export function compileManifestPipelines<TValues>(
+  renderer: GpuRenderer, manifest: MaterialManifest<TValues>, { cacheKey, label, group1Layout }: ManifestProgramSpec,
+): ManifestPipelines {
   const { device, format } = renderer
-  const customBuffer = uniforms?.buffer ?? null
   const vertexBuffers: GPUVertexBufferLayout[] = manifest.attributes.map((attr) => ({
     arrayStride: attr.stride,
     attributes: [{ shaderLocation: attr.location, offset: 0, format: attr.format }],
   }))
-  const extraLocations = manifest.attributes
-    .filter((attr) => attr.location >= 2)
-    .map((attr) => attr.location)
-
-  const staticSpecs = manifest.staticTextures ?? []
-  const staticKey = staticSpecs
-    .map((s) => `${s.cacheKey}@${s.textureBinding}:${s.samplerBinding ?? ''}`)
-    .join(';')
-  const attrKey = manifest.attributes.map((a) => `${a.location}:${a.format}:${a.stride}`).join(',')
-  const cacheKey = `${manifest.name}|${manifest.vertexEntry ?? ''}|${manifest.fragmentEntry ?? ''}|${manifest.cullMode}|${String(manifest.depthWrite)}|${String(manifest.depthTest)}|${Boolean(customBuffer)}|${staticKey}|${Boolean(manifest.needsBackdrop)}|${attrKey}|${format}|${manifest.wgsl}`
-
   let colorPipe: GPURenderPipeline | null = null
   let warmPipe: GPURenderPipeline | null = null
   let shadowMaskPipe: GPURenderPipeline | null = null
@@ -211,39 +219,20 @@ function buildManifestMaterial<TValues>(
   let shadowMaskFailed = false
   let built = false
   let disposed = false
-  const frameGroup = frameBindGroups(renderer)
-  const deformsVertices = Boolean(manifest.deformsVertices)
 
-  const hasStatic = staticSpecs.length > 0
-  let customBindGroup: GPUBindGroup | null =
-    customBuffer && !hasStatic
-      ? device.createBindGroup({
-          layout: renderer.customBindGroupLayout,
-          entries: [{ binding: 0, resource: { buffer: customBuffer } }],
-        })
-      : null
-
-  const compilePipelines = (group1Layout: GPUBindGroupLayout | null) =>
+  const compile = (layout1: GPUBindGroupLayout | null) =>
     renderer.getOrCreatePipelines(cacheKey, async () => {
-      const module = device.createShaderModule({ label: `${manifest.name}-shader`, code: manifest.wgsl })
+      const module = device.createShaderModule({ label: `${label}-shader`, code: manifest.wgsl })
       const bindGroupLayouts: GPUBindGroupLayout[] = [renderer.surfaceBindGroupLayout]
-      if (group1Layout || manifest.needsBackdrop) {
-        bindGroupLayouts.push(group1Layout ?? renderer.emptyBindGroupLayout)
-      }
-      if (manifest.needsBackdrop) {
-        bindGroupLayouts.push(renderer.backdropBindGroupLayout)
-      }
-      const pipelineLayout = device.createPipelineLayout({
-        label: `${manifest.name}-layout`,
-        bindGroupLayouts,
-      })
-      const vertexDesc: GPUVertexState = manifest.vertexEntry
+      if (layout1 || manifest.needsBackdrop) bindGroupLayouts.push(layout1 ?? renderer.emptyBindGroupLayout)
+      if (manifest.needsBackdrop) bindGroupLayouts.push(renderer.backdropBindGroupLayout)
+      const layout = device.createPipelineLayout({ label: `${label}-layout`, bindGroupLayouts })
+      const vertex: GPUVertexState = manifest.vertexEntry
         ? { module, entryPoint: manifest.vertexEntry, buffers: vertexBuffers }
         : { module, buffers: vertexBuffers }
-      recordPipelineMeta(renderer, cacheKey, { module, layout: pipelineLayout, bindGroupLayouts, vertex: vertexDesc }, manifest)
+      recordPipelineMeta(renderer, cacheKey, { module, layout, bindGroupLayouts, vertex }, manifest)
 
       const makePipeline = (colorWrite: boolean) => {
-
         const targets: GPUColorTargetState[] = [
           {
             format,
@@ -254,15 +243,14 @@ function buildManifestMaterial<TValues>(
             },
           },
         ]
-        const fragmentDesc: GPUFragmentState = manifest.fragmentEntry
+        const fragment: GPUFragmentState = manifest.fragmentEntry
           ? { module, entryPoint: manifest.fragmentEntry, targets }
           : { module, targets }
-
         return createSurfacePipeline(device, manifest, colorWrite, {
-          label: `${manifest.name}-${colorWrite ? 'color' : 'warm'}`,
-          layout: pipelineLayout,
-          vertex: vertexDesc,
-          fragment: fragmentDesc,
+          label: `${label}-${colorWrite ? 'color' : 'warm'}`,
+          layout,
+          vertex,
+          fragment,
           primitive: { topology: 'triangle-list', cullMode: manifest.cullMode },
         })
       }
@@ -271,42 +259,27 @@ function buildManifestMaterial<TValues>(
       return { color, warm }
     })
 
-  const pipePromise = hasStatic
-    ? import('./staticTextures')
-        .then(({ resolveStaticGroup1 }) => resolveStaticGroup1(renderer, customBuffer, staticSpecs))
-        .then(async (group1) => {
-          customBindGroup = group1.bindGroup
-          return compilePipelines(group1.layout)
-        })
-    : compilePipelines(customBuffer ? renderer.customBindGroupLayout : null)
-
+  const pipes = group1Layout instanceof Promise ? group1Layout.then(compile) : compile(group1Layout)
   const ready = (
     manifest.needsBackdrop
-      ? Promise.all([pipePromise, renderer.prepareBackdropBlur()]).then(([pipes]) => pipes)
-      : pipePromise
-  ).then((pipes) => {
+      ? Promise.all([pipes, renderer.prepareBackdropBlur()]).then(([compiled]) => compiled)
+      : pipes
+  ).then((compiled) => {
     if (disposed) return
-    colorPipe = pipes.color
-    warmPipe = pipes.warm
+    colorPipe = compiled.color
+    warmPipe = compiled.warm
     built = true
   })
 
-  const extraBindGroups = (() => {
-    if (!customBuffer && !hasStatic && !manifest.needsBackdrop) return undefined
-    return () => [customBindGroup ?? renderer.emptyBindGroup]
-  })()
-
-  const builtMeta = () => (built ? manifestPipelineMeta.get(renderer)?.get(cacheKey) ?? null : null)
-
-  const ensureShadowMaskPipeline = (onReady?: () => void): GPURenderPipeline | null => {
+  const shadowMaskPipeline = (onReady?: () => void): GPURenderPipeline | null => {
     if (shadowMaskPipe) return shadowMaskPipe
-    const meta = builtMeta()
+    const meta = built ? manifestPipelineMeta.get(renderer)?.get(cacheKey) : undefined
     if (shadowMaskRequested || shadowMaskFailed || !meta) return null
     shadowMaskRequested = true
     void renderer
       .getOrCreatePipelines(`mask:${cacheKey}`, async () => {
         const pipe = await device.createRenderPipelineAsync({
-          label: `${manifest.name}-shadow-mask`,
+          label: `${label}-shadow-mask`,
           layout: meta.layout,
           vertex: meta.vertex,
           fragment: {
@@ -319,9 +292,9 @@ function buildManifestMaterial<TValues>(
         return { color: pipe, warm: pipe }
       })
       .then(
-        (pipes) => {
+        (masks) => {
           if (!disposed) {
-            shadowMaskPipe = pipes.color
+            shadowMaskPipe = masks.color
             onReady?.()
           }
         },
@@ -333,12 +306,77 @@ function buildManifestMaterial<TValues>(
     return null
   }
 
+  return {
+    ready,
+    pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
+    shadowMaskPipeline,
+    vertexStage: () => (disposed ? null : recordedVertexStage(renderer, cacheKey)),
+    dispose() {
+      disposed = true
+      built = false
+      colorPipe = null
+      warmPipe = null
+      shadowMaskPipe = null
+    },
+  }
+}
+
+function buildManifestMaterial<TValues>(
+  renderer: GpuRenderer, manifest: MaterialManifest<TValues>, uniforms: ManifestUniformBuffer<TValues> | null,
+): ManifestMaterial<TValues> {
+  const { device, format } = renderer
+  const customBuffer = uniforms?.buffer ?? null
+  const extraLocations = manifest.attributes
+    .filter((attr) => attr.location >= 2)
+    .map((attr) => attr.location)
+
+  const staticSpecs = manifest.staticTextures ?? []
+  const staticKey = staticSpecs
+    .map((s) => `${s.cacheKey}@${s.textureBinding}:${s.samplerBinding ?? ''}`)
+    .join(';')
+  const attrKey = manifest.attributes.map((a) => `${a.location}:${a.format}:${a.stride}`).join(',')
+  const cacheKey = `${manifest.name}|${manifest.vertexEntry ?? ''}|${manifest.fragmentEntry ?? ''}|${manifest.cullMode}|${String(manifest.depthWrite)}|${String(manifest.depthTest)}|${Boolean(customBuffer)}|${staticKey}|${Boolean(manifest.needsBackdrop)}|${attrKey}|${format}|${manifest.wgsl}`
+
+  let built = false
+  let disposed = false
+  const frameGroup = frameBindGroups(renderer)
+
+  const hasStatic = staticSpecs.length > 0
+  let customBindGroup: GPUBindGroup | null =
+    customBuffer && !hasStatic
+      ? device.createBindGroup({
+          layout: renderer.customBindGroupLayout,
+          entries: [{ binding: 0, resource: { buffer: customBuffer } }],
+        })
+      : null
+
+  const pipelines = compileManifestPipelines(renderer, manifest, {
+    cacheKey,
+    label: manifest.name,
+    group1Layout: hasStatic
+      ? import('./staticTextures')
+          .then(({ resolveStaticGroup1 }) => resolveStaticGroup1(renderer, customBuffer, staticSpecs))
+          .then((group1) => {
+            customBindGroup = group1.bindGroup
+            return group1.layout
+          })
+      : customBuffer ? renderer.customBindGroupLayout : null,
+  })
+  const ready = pipelines.ready.then(() => {
+    if (!disposed) built = true
+  })
+
+  const extraBindGroups = (() => {
+    if (!customBuffer && !hasStatic && !manifest.needsBackdrop) return undefined
+    return () => [customBindGroup ?? renderer.emptyBindGroup]
+  })()
+
   const material: ManifestMaterial<TValues> = {
     ready,
     isReady: () => built,
     usesDynamicFrameOffset: true,
     needsBackdrop: Boolean(manifest.needsBackdrop),
-    deformsVertices,
+    deformsVertices: Boolean(manifest.deformsVertices),
     extraLocations,
     setUniforms(values: TValues) {
       if (!disposed) uniforms?.write(values)
@@ -350,19 +388,17 @@ function buildManifestMaterial<TValues>(
       // Dynamic-offset frame uniforms are written per draw slot in renderer.render().
     },
     ensureBindGroup(view, sampler) {
-      return colorPipe ? frameGroup(view, sampler) : null
+      return built ? frameGroup(view, sampler) : null
     },
     extraBindGroups,
-    pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
-    getShadowMaskPipeline: ensureShadowMaskPipeline,
-    vertexStage: () => (disposed ? null : recordedVertexStage(renderer, cacheKey)),
+    pipelineFor: (colorWrite) => (built ? pipelines.pipelineFor(colorWrite) : null),
+    getShadowMaskPipeline: pipelines.shadowMaskPipeline,
+    vertexStage: pipelines.vertexStage,
     dispose() {
       if (disposed) return
       disposed = true
       built = false
-      colorPipe = null
-      warmPipe = null
-      shadowMaskPipe = null
+      pipelines.dispose()
       customBuffer?.destroy()
     },
   }

@@ -91,6 +91,15 @@ function elevationFade(altitude: number): number {
   return t * t * (3 - 2 * t)
 }
 
+// The silhouette shadow draws a card bent on the CPU, or one whose shader
+// moves its vertices through the mask pipeline that runs that shader. Without
+// that pipeline its fallback mask draws the flat mesh, so such a card casts
+// the plane's shadow instead.
+function castsSilhouette(material: GpuMaterial | null, geo: GpuGeometry | null): boolean {
+  const maskRunsShader = Boolean(material?.deformsVertices && material.getShadowMaskPipeline)
+  return Boolean(geo?.deformed) || maskRunsShader
+}
+
 /** The CSS box-shadow's weight at an altitude in CSS px: 1 unless it fades (`fadeCssShadow`). */
 export function cssShadowWeight(altitude: number, fades: boolean): number {
   return fades ? 1 - elevationFade(altitude) : 1
@@ -381,8 +390,7 @@ export function createGpuSurfaceShadow(
   }
 
   const ensureSilhouetteHandle = (cardMaterial: GpuMaterial | null, cardGeo: GpuGeometry | null) => {
-    const deformed = Boolean(cardMaterial?.deformsVertices || cardGeo?.deformed)
-    if (!deformed || silhouetteLoadFailed) return null
+    if (!castsSilhouette(cardMaterial, cardGeo) || silhouetteLoadFailed) return null
     const mod = requestSilhouetteModule(() => {
       if (!disposed && !silhouetteHandle && loadedSilhouetteMod) {
         silhouetteHandle = loadedSilhouetteMod.createSilhouetteShadow(renderer, invalidate)
@@ -428,8 +436,7 @@ export function createGpuSurfaceShadow(
     },
     isReady() {
       if (!readyState) return false
-      const deformed = Boolean(prewarmMat?.deformsVertices || prewarmGeo?.deformed)
-      if (!deformed || silhouetteLoadFailed) return true
+      if (!castsSilhouette(prewarmMat, prewarmGeo) || silhouetteLoadFailed) return true
       const handle = ensureSilhouetteHandle(prewarmMat, prewarmGeo)
       if (!handle || !handle.isReady()) return false
       if (prewarmMat?.getShadowMaskPipeline && !prewarmMat.getShadowMaskPipeline(invalidate)) return false

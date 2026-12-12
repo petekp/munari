@@ -73,7 +73,7 @@ export const sourcePatches = [
       trace + '?.pair(color,warm);',
     ),
     before(
-      'const pipePromise = hasStatic ?',
+      'const pipelines = compileManifestPipelines(renderer, manifest, {',
       note('material.prepare', '{manifest:manifest.name,buffer:window.materialStartup.id(customBuffer),hasStatic}'),
     ),
     before(

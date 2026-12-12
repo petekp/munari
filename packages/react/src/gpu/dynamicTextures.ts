@@ -19,7 +19,6 @@
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
-import { createSurfacePipeline } from './surfacePipelineDepth'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { captureAvailable, createDomTextureSource, setParkedHittable, type DomTextureSource } from '@munari/core'
@@ -53,15 +52,14 @@ import type { GpuMaterial, GpuMaterialFactory } from './gpuDrawTypes'
 import {
   withManifestUniforms,
   type ManifestUniformBuffer,
+  compileManifestPipelines,
   manifestDriverMeta,
-  recordPipelineMeta,
-  recordedVertexStage,
   registerManifestDriverMeta,
   type ManifestDriver,
   type MaterialManifest,
 } from './manifest'
 import { dockSourceHost, uploadNewPaint, useCaptureRoot, useIsoLayoutEffect, type PaintUploadState } from './surfaceDom'
-import { GPU_COLOR_WRITE_ALL, GPU_TEXTURE_USAGE } from './gpuConstants'
+import { GPU_TEXTURE_USAGE } from './gpuConstants'
 
 export {
   importExternalVideoTexture,
@@ -118,16 +116,10 @@ export function createDynamicManifestDriver<TValues>(
         s.samplerBinding !== undefined ? getOrCreateSampler(renderer, dynCache, s) : null,
       )
 
-      const vertexBuffers: GPUVertexBufferLayout[] = manifest.attributes.map((attr) => ({
-        arrayStride: attr.stride,
-        attributes: [{ shaderLocation: attr.location, offset: 0, format: attr.format }],
-      }))
       const slotKey = slots.map(slotSignature).join(';')
       const attrKey = primaryMeta.attributesKey
       const cacheKey = `dyn|${manifest.name}|${manifest.vertexEntry ?? ''}|${manifest.fragmentEntry ?? ''}|${manifest.cullMode}|${String(manifest.depthWrite)}|${String(manifest.depthTest)}|${Boolean(customBuffer)}|${slotKey}|${Boolean(manifest.needsBackdrop)}|${attrKey}|${format}|${manifest.wgsl}`
 
-      let colorPipe: GPURenderPipeline | null = null
-      let warmPipe: GPURenderPipeline | null = null
       let built = false
       let disposed = false
       const frameGroup = frameBindGroups(renderer)
@@ -136,47 +128,9 @@ export function createDynamicManifestDriver<TValues>(
       const videoModule = hasVideoSlots ? loadVideoDrawModule() : null
       let videoCoordinator: VideoDrawCoordinator | null = null
 
-      const pipePromise = renderer.getOrCreatePipelines(cacheKey, async () => {
-        const module = device.createShaderModule({ label: `${manifest.name}-dyn-shader`, code: manifest.wgsl })
-        const layouts: GPUBindGroupLayout[] = [renderer.surfaceBindGroupLayout, group1Layout]
-        if (manifest.needsBackdrop) layouts.push(renderer.backdropBindGroupLayout)
-        const layout = device.createPipelineLayout({ label: `${manifest.name}-dyn-layout`, bindGroupLayouts: layouts })
-        const vertex: GPUVertexState = manifest.vertexEntry ? { module, entryPoint: manifest.vertexEntry, buffers: vertexBuffers } : { module, buffers: vertexBuffers }
-        recordPipelineMeta(renderer, cacheKey, { module, layout, bindGroupLayouts: layouts, vertex }, manifest)
-        const makePipeline = (colorWrite: boolean) => {
-          const fragmentDesc: GPUFragmentState = {
-            module,
-            targets: [
-              {
-                format,
-                writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0,
-                blend: {
-                  color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-                  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-                },
-              },
-            ],
-          }
-          if (manifest.fragmentEntry) fragmentDesc.entryPoint = manifest.fragmentEntry
-          return createSurfacePipeline(device, manifest, colorWrite, {
-            label: `${manifest.name}-dyn-${colorWrite ? 'color' : 'warm'}`,
-            layout,
-            vertex,
-            fragment: fragmentDesc,
-            primitive: { topology: 'triangle-list', cullMode: manifest.cullMode },
-          })
-        }
-        const [color, warm] = await Promise.all([makePipeline(true), makePipeline(false)])
-        return { color, warm }
-      })
-
-      const baseReady = manifest.needsBackdrop
-        ? Promise.all([pipePromise, renderer.prepareBackdropBlur()]).then(([pipes]) => pipes)
-        : pipePromise
-      const ready = Promise.all([baseReady, fallbackMat?.ready, videoModule]).then(([pipes, , video]) => {
+      const pipelines = compileManifestPipelines(renderer, manifest, { cacheKey, label: `${manifest.name}-dyn`, group1Layout })
+      const ready = Promise.all([pipelines.ready, fallbackMat?.ready, videoModule]).then(([, , video]) => {
         if (disposed) return
-        colorPipe = pipes.color
-        warmPipe = pipes.warm
         if (video) {
           videoCoordinator = video.createVideoDrawCoordinator({
             renderer,
@@ -223,6 +177,7 @@ export function createDynamicManifestDriver<TValues>(
         isReady: () => built && (!fallbackMat || fallbackMat.isReady()),
         usesDynamicFrameOffset: true,
         needsBackdrop: Boolean(manifest.needsBackdrop),
+        deformsVertices: Boolean(manifest.deformsVertices),
         extraLocations,
         setUniforms: writeUniformValues,
         writeCustomUniforms() {},
@@ -231,24 +186,25 @@ export function createDynamicManifestDriver<TValues>(
           if (videoCoordinator?.activeState()?.mode === 'fallback') {
             return fallbackMat?.ensureBindGroup(view, sampler) ?? null
           }
-          return colorPipe ? frameGroup(view, sampler) : null
+          return built ? frameGroup(view, sampler) : null
         },
         extraBindGroups: () => (slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.consumeExtraBindGroups() ?? [])),
-        vertexStage: () => (hasVideoSlots || disposed ? null : recordedVertexStage(renderer, cacheKey)),
+        vertexStage: () => (hasVideoSlots ? null : pipelines.vertexStage()),
+        // A video slot's `@group(1)` is bound per draw, so no other pass can bind it for the shadow mask.
+        getShadowMaskPipeline: hasVideoSlots ? undefined : pipelines.shadowMaskPipeline,
         pipelineFor(colorWrite) {
-          if (disposed) return null
-          if (!videoCoordinator) return hasVideoSlots ? null : colorWrite ? colorPipe : warmPipe
+          if (!built) return null
+          if (!videoCoordinator) return hasVideoSlots ? null : pipelines.pipelineFor(colorWrite)
           const state = videoCoordinator.beginPipelineDraw()
           if (state.mode === 'fallback') return fallbackMat?.pipelineFor(colorWrite) ?? null
           if (state.mode === 'skip') return null
-          return colorWrite ? colorPipe : warmPipe
+          return pipelines.pipelineFor(colorWrite)
         },
         dispose() {
           if (disposed) return
           disposed = true
           built = false
-          colorPipe = null
-          warmPipe = null
+          pipelines.dispose()
           customBuffer?.destroy()
           releaseFallback?.()
           cachedGroup1 = null

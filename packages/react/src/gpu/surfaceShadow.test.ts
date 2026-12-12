@@ -178,3 +178,41 @@ it.each([
     shadow.dispose()
   }
 })
+
+it('casts the plane shadow for a card whose shader moves vertices but offers no mask pipeline', async () => {
+  const { renderer } = stubRenderer()
+  const shadow = createGpuSurfaceShadow(renderer, true)
+  const size = [116, 64] as const
+  const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
+  const cardMaterial = asGpu<GpuMaterial>({ deformsVertices: true })
+  shadow.prewarmDeformed(cardMaterial, cardGeo)
+  const draw = () => shadow.updateDrawItem({
+    size,
+    viewportSize: [800, 600],
+    camera: [600, 1, 0, 0],
+    radii: [4, 4, 4, 4],
+    pose: { x: 0, y: 0, z: 72 },
+    light: [-180, 108, 400],
+    viewProj: mat4Identity(),
+    view: asGpu<GPUTextureView>({}),
+    sampler: asGpu<GPUSampler>({}),
+    surfaceShare: [1, 1],
+    colorWrite: true,
+    renderOrder: 0,
+    cardMaterial,
+    cardGeo,
+    worldMat: mat4Identity(),
+  })
+  try {
+    await vi.waitFor(() => {
+      if (!shadow.isReady() || !draw()) throw new Error('The shadow is not ready to draw')
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const parts = draw()
+    expect(parts).not.toBeNull()
+    expect(parts?.some((part) => part.prePass)).toBe(false)
+  } finally {
+    shadow.dispose()
+    cardGeo.dispose()
+  }
+})

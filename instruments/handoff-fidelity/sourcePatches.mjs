@@ -144,16 +144,6 @@ export const sourcePatches = [
     }],
   },
   {
-    probe: 'handoff-fidelity',
-    file: 'packages/react/src/gpu/dynamicTextures.ts',
-    served: true,
-    edits: [{
-      marker: 'code: manifest.wgsl\n',
-      replacementFor: context => shadedCompiledWgsl(context.fault),
-      when: context => context.fault in shadeOf,
-    }],
-  },
-  {
     // Every root-binding material that lands its color through encodedOutput,
     // the default, the finishes and a custom node material such as the
     // gallery's refraction, takes the shade here.
