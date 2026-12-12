@@ -6,7 +6,8 @@
 // a Surface back on the page in the frame its sibling canvas unmounts;
 // frame steps on both bindings at a busy frame rate and after an idle gap;
 // at most two frames of GPU work queued by a /gpu canvas on a slow GPU;
-// scene-copy capture fidelity; and serial no-WebGPU HTML fallback.
+// scene-copy capture fidelity; capture stores at the exact device scale; a
+// canvas under a scaled ancestor; and serial no-WebGPU HTML fallback.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'

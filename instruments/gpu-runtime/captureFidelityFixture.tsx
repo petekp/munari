@@ -4,7 +4,7 @@
 //
 // `captureFidelityCheck.mjs` serves this page in `gate:gpu` and scores it.
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getGpuHostStats, Surface, SurfaceCanvas, type SurfacePresentation } from '@petepetrash/munari/gpu'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
@@ -20,6 +20,14 @@ const pixelSnap = params.get('snap') === '1'
 // its store (decisions.md #97), so that case shrinks the column to the form.
 const columnWidth = params.get('ink') === 'outline' ? 'fit-content' : undefined
 const canvasTop = Number(params.get('canvasTop') ?? '0')
+// An ancestor scaled by `transform: scale()` around the whole page, canvas
+// included, as an app that shrinks a preview pane does.
+const ancestorScale = Number(params.get('ancestorScale') ?? '1')
+const ancestorStyle = { transform: `scale(${ancestorScale})`, transformOrigin: '0 0', width: '100vw', height: '100vh' } as const
+function Scaled({ children }: { children: ReactNode }) {
+  return ancestorScale === 1 ? children : <div style={ancestorStyle}>{children}</div>
+}
+
 // A whole-pixel height, so only the canvas's offset is fractional.
 const canvasStyle = canvasTop === 0
   ? { position: 'fixed', inset: 0, pointerEvents: 'none' } as const
@@ -41,7 +49,7 @@ function CaptureFidelityFixture() {
   const [inScene, request] = useState(false)
   proof.request = request
   return (
-    <>
+    <Scaled>
       <style>{fidelityCss}</style>
       <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft, width: columnWidth }}>
         <Surface canvasId={id} inScene={inScene} pixelSnap={pixelSnap} onPresentationChange={(presentation) => proof.presentations.push(presentation)}>
@@ -50,7 +58,7 @@ function CaptureFidelityFixture() {
       </div>
       <SurfaceCanvas id={id} frameloop="demand" pointerMode="surfaces" softwareRendering="allow"
         style={canvasStyle} onReady={() => { proof.ready = true }} />
-    </>
+    </Scaled>
   )
 }
 

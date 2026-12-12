@@ -46,6 +46,24 @@ function wholeDevicePixels(length: number, dpr: number): number {
   return Math.max(1, Math.floor(length * dpr)) / dpr
 }
 
+// An ancestor's `transform: scale()` scales the canvas inside the host as well
+// as the host, so the canvas's box is laid out in the host's own px. Sized
+// from the host's client rect, a canvas under `scale(0.75)` took the scale
+// twice and drew its Surfaces at 56 % of their page boxes, offset toward the
+// origin: a form whose page box began 60 device px from the left drew from 45
+// (scaledAncestorCheck, m2, 2026-12-12). Root counters the same scale with
+// `counterSurfaceCanvasScale`.
+function layoutScale(hostEl: HTMLElement, rect: DOMRectReadOnly): readonly [number, number] {
+  const style = getComputedStyle(hostEl)
+  const px = (value: string) => Number.parseFloat(value) || 0
+  const contentBox = style.boxSizing !== 'border-box'
+  const width = px(style.width) + (contentBox ? px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth) : 0)
+  const height = px(style.height) + (contentBox ? px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth) : 0)
+  if (width <= 0 || height <= 0 || rect.width <= 0 || rect.height <= 0) return [1, 1]
+  const unscaled = (ratio: number) => (Math.abs(ratio - 1) < 1e-6 ? 1 : ratio)
+  return [unscaled(rect.width / width), unscaled(rect.height / height)]
+}
+
 function setCanvasCssSize(canvasEl: HTMLCanvasElement, width: number, height: number): void {
   const cssWidth = `${width}px`
   const cssHeight = `${height}px`
@@ -71,9 +89,10 @@ export function syncScrollViewport(params: {
   if (!applyStyle || !scroll.lastObservedBounds) scroll.lastObservedBounds = wrapperRect
   const next = computeScrollWindow(wrapperRect, window.innerWidth, window.innerHeight, overscan, scroll.appliedWindow)
   const win = applyStyle ? next.state : scroll.appliedWindow ?? next.state
+  const [scaleX, scaleY] = layoutScale(hostEl, wrapperRect)
   if (applyStyle && next.changed) {
     scroll.appliedWindow = next.state
-    canvasEl.style.transform = next.state.active ? `translate3d(${next.state.x}px, ${next.state.y}px, 0)` : ''
+    canvasEl.style.transform = next.state.active ? `translate3d(${next.state.x / scaleX}px, ${next.state.y / scaleY}px, 0)` : ''
     canvasEl.style.willChange = next.state.active ? 'transform' : ''
   }
   const dpr = window.devicePixelRatio || 1
@@ -84,12 +103,12 @@ export function syncScrollViewport(params: {
   // it from here and left the canvas blank until the next draw (m2, Chrome
   // 159, 2026-12-10).
   if (applyStyle) {
-    setCanvasCssSize(canvasEl, width, height)
+    setCanvasCssSize(canvasEl, width / scaleX, height / scaleY)
     renderer?.resize(width * dpr, height * dpr)
   }
   const camZ = cameraDistance(height, fov)
-  viewport.left = wrapperRect.left + hostEl.clientLeft + win.x
-  viewport.top = wrapperRect.top + hostEl.clientTop + win.y
+  viewport.left = wrapperRect.left + hostEl.clientLeft * scaleX + win.x
+  viewport.top = wrapperRect.top + hostEl.clientTop * scaleY + win.y
   viewport.width = width
   viewport.height = height
   const { shown } = viewport

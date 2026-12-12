@@ -4,7 +4,7 @@
 //
 // `captureFidelityCheck.mjs` serves this page in `gate:gpu` and scores it.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useFrame } from '@react-three/fiber'
 import { Surface, SurfaceCanvas, useSurfaceHandle, useSurfaceStatus } from '@petepetrash/munari'
@@ -19,6 +19,14 @@ const offsetTop = Number(params.get('top') ?? '0')
 const inline = params.get('as') === 'span'
 const inlineCss = '.fidelity-line { font: 15px sans-serif; color: #111; } .fidelity-line .fidelity-form { display: inline-block; vertical-align: top; }'
 const canvasTop = Number(params.get('canvasTop') ?? '0')
+// An ancestor scaled by `transform: scale()` around the whole page, canvas
+// included, as an app that shrinks a preview pane does.
+const ancestorScale = Number(params.get('ancestorScale') ?? '1')
+const ancestorStyle = { transform: `scale(${ancestorScale})`, transformOrigin: '0 0', width: '100vw', height: '100vh' } as const
+function Scaled({ children }: { children: ReactNode }) {
+  return ancestorScale === 1 ? children : <div style={ancestorStyle}>{children}</div>
+}
+
 // The root SurfaceCanvas owns its pointer-events style.
 const canvasStyle = canvasTop === 0
   ? { position: 'fixed', inset: 0 } as const
@@ -63,7 +71,7 @@ function CaptureFidelityRootFixture() {
   }, [presentation, isTransitioning])
   const html = <Surface.HTML as={inline ? 'span' : 'div'} pageClassName="fidelity-slot"><FidelityForm /></Surface.HTML>
   return (
-    <>
+    <Scaled>
       <style>{fidelityCss + inlineCss}</style>
       <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>
         <Surface.Root surface={surface} inScene={inScene}>
@@ -75,7 +83,7 @@ function CaptureFidelityRootFixture() {
         <DrawClock />
         <Surface.Scene surface={surface}><Surface.Mesh placement="match-dom" /></Surface.Scene>
       </SurfaceCanvas>
-    </>
+    </Scaled>
   )
 }
 
