@@ -198,6 +198,7 @@ describe('MaterialManifest runtime', () => {
       worldMat: () => mat4Identity(),
       invWorldMat: () => mat4Identity(),
       onRendererLost: vi.fn(),
+      upload: () => null,
       tick: () => null,
     }
     const cornerHit: RayHit = { distance: 100, u: 0.005, v: 0.995, point: [-99, 49.5, 0] }
@@ -410,6 +411,7 @@ describe('MaterialManifest runtime', () => {
       worldMat: mat4Identity,
       invWorldMat: mat4Identity,
       onRendererLost() {},
+      upload: () => null,
       tick: () => null,
     }
     const bleedHit: RayHit = { distance: 10, point: [-110, 0, 0], u: -0.05, v: 0.5 }

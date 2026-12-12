@@ -67,6 +67,7 @@ function makeTestSurface(
     worldMat: identity,
     invWorldMat: identity,
     onRendererLost() {},
+    upload: () => null,
     tick: () => null,
     ...overrides,
   }

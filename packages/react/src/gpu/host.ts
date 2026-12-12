@@ -26,6 +26,7 @@ import { measureCanvasViewport, type CanvasViewport } from '../primitives/surfac
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type { RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
+import type { SurfaceCaptureStep } from './surfaceUpload'
 
 export interface ViewportState {
   left: number
@@ -76,9 +77,11 @@ export interface RegisteredSurface {
   readonly worldMat: () => Mat4
   readonly invWorldMat: () => Mat4
   readonly onRendererLost: () => void
-  readonly tick: (frame: SurfaceFrame, pageRect?: DOMRect | null) => void
+  /** Uploads this frame's capture. Null: the Surface has no texture or material to draw with this frame. */
+  readonly upload: (frame: SurfaceFrame) => SurfaceCaptureStep | null
+  /** Steps the crossing, runs `onFrame` and emits the draw, from what `upload` returned this frame. */
+  readonly tick: (frame: SurfaceFrame, capture: SurfaceCaptureStep | null, pageRect?: DOMRect | null) => void
 }
-
 export interface GpuHost {
   readonly id: string
   renderer: GpuRenderer | null

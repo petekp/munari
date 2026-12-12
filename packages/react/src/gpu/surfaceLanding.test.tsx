@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { FRAME_STEP_CEILING_MS, LANDING_WAIT_MS, setCaptureEngine, type CrossingPhase } from '@munari/core'
-import { syncScrollViewport } from './gpuEngine'
+import { syncScrollViewport, tickSurfaces } from './gpuEngine'
 import { getOrCreateGpuHost, hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
 import { asGpu } from './gpuTestDoubles'
 import type { GpuDrawItem, GpuMaterial, GpuMaterialFactory } from './webgpu'
@@ -89,7 +89,7 @@ function submit(
   pageHolds: readonly DOMRect[] = [],
 ) {
   const frame: SurfaceFrame = { dtMs, elapsedMs, nowMs: elapsedMs, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
-  for (const [surface, rect] of surfaces) surface.tick(frame, rect)
+  tickSurfaces(frame, surfaces.map(([surface]) => surface), surfaces.map(([, rect]) => rect))
   recordPageHolds(frame.items, pageHolds.map((rect) => ({ rect, section: undefined })), host.viewport)
   const bindings = asGpu<DrawBindings>({})
   const { withheld } = admitDraws(frame.items, false, (item) => (binds(item) ? bindings : null), elapsedMs)

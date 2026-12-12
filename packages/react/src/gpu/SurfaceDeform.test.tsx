@@ -4,17 +4,12 @@ import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCaptureEngine } from '@munari/core'
-import { getOrCreateGpuHost, hostInternals, type RegisteredSurface, type SurfaceFrame, type ViewportState } from './host'
+import { getOrCreateGpuHost, hostInternals } from './host'
 import { stubRenderer } from './gpuTestDoubles'
 import { Surface } from './Surface'
-import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
+import { drawItemsAt, makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 import { createPlaneGeometry, deformGpuGeometry, type GpuGeometry } from './webgpu'
 
-function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
-  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
-  surface.tick(frame)
-  return frame.items
-}
 
 describe('WebGPU Surface deform', () => {
   const roots: Root[] = []

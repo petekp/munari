@@ -1,6 +1,7 @@
 import type { CaptureEngine, DomTextureSource } from '@munari/core'
 import * as realGpuEngine from './gpuEngine'
 import { asGpu } from './gpuTestDoubles'
+import type { RegisteredSurface, SurfaceFrame, ViewportState } from './host'
 import type { GpuMaterial } from './webgpu'
 
 export function makeCrossingTestEngine(
@@ -148,4 +149,10 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
     },
   }
   return { capture, engine }
+}
+
+export function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
+  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+  realGpuEngine.tickSurfaces(frame, [surface])
+  return frame.items
 }

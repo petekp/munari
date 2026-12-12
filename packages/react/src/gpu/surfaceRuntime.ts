@@ -193,14 +193,20 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         surface.syncDomHold()
         releasePageResources()
       },
-      tick(frame, preReadRect) {
+      upload(frame) {
+        const source = surface.source
+        const engine = internal?.engine
+        if (!source || !host.renderer || !engine || !internal) return null
+        return engine.uploadSurfaceCapture({ frame, source, surface, lighting: host.lighting, acquiredEpoch, engine, internal })
+      },
+      tick(frame, capture, preReadRect) {
         const source = surface.source
         const engine = internal?.engine
         if (!source || !host.renderer || !engine || !internal) {
           surface.setFrameClaim(false)
           return
         }
-        engine.advanceAndTickSurface({ frame, preReadRect, source, surface, lighting: host.lighting, acquiredEpoch, engine, internal })
+        engine.advanceAndTickSurface({ frame, preReadRect, source, surface, lighting: host.lighting, acquiredEpoch, engine, internal }, capture)
       },
     }
   }

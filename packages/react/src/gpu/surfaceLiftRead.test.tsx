@@ -9,6 +9,7 @@ import { getOrCreateGpuHost, hostInternals, type GpuHost, type SurfaceFrame } fr
 import { stubRenderer } from './gpuTestDoubles'
 import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
+import { tickSurfaces } from './gpuEngine'
 
 const roots: Root[] = []
 let capture: ReturnType<typeof makeCrossingTestCapture>['capture']
@@ -47,7 +48,7 @@ function mountSurface(canvasId: string) {
       elapsed += 16
       for (const surface of internal.surfaces.values()) {
         const frame: SurfaceFrame = { dtMs: 16, elapsedMs: elapsed, nowMs: elapsed, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
-        surface.tick(frame)
+        tickSurfaces(frame, [surface])
         for (const item of frame.items) item.onPassComplete?.({ colorWritten: item.colorWrite, triangles: 2 })
       }
     }

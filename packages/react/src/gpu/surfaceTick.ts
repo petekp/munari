@@ -5,12 +5,10 @@
 
 import {
   captureWaitOver,
-  chromeEquals,
   crossingDraws,
   crossingFrame,
   crossingProgress,
   readinessSettled,
-  measureSurfaceChrome,
   type CrossingState,
   type DomTextureSource,
   type LandingRect,
@@ -22,21 +20,18 @@ import {
   computeBleedUvRect,
   isManifestMaterial,
   storeUploadsMips,
-  syncUploadIfNeeded,
-  uploadNewPaint,
   type SurfacePose,
 } from './surfaceDom'
 import { applyPixelSnap, snapSurfacePose } from './surfacePixelSnap'
-import { usesUnlitSurfaceShader } from './manifest'
 import { landingCover, landingPageBox, landingShown } from './surfaceLanding'
 import type { RevealSection } from './surfaceRevealContext'
 import { crossingStatusChanged, materialFailed } from './surfaceStatus'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
 import type { SurfaceRuntime } from './surfaceRuntime'
-import { awaitsCapture, dropPadHold, landPadHold } from './surfacePadHold'
-import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
+import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
 import type { GpuEngine } from './gpuEngine'
+import { captureStepCurrent, padReady, uploadSurfaceCapture, type SurfaceCaptureStep } from './surfaceUpload'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type {
   GpuDrawItem,
@@ -46,7 +41,7 @@ import type {
   GpuSurfaceTexture,
 } from './webgpu'
 
-interface SurfaceTick<T> {
+export interface SurfaceTick<T> {
   readonly frame: SurfaceFrame
   readonly preReadRect?: DOMRect | null
   readonly source: DomTextureSource
@@ -299,12 +294,6 @@ function shadowTerms<T>(surface: SurfaceRuntime<T>, altitude: number) {
   return surface.gpu.shadowApart?.terms(altitude, surface.gpu.upload.chrome, surface.props.size, scale, storeUploadsMips(surface.props.resolution, scale)) ?? null
 }
 
-/** A material that draws the box alone over a padded store shows only once the pad can draw under it (decisions.md #97). */
-function padReady<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, tex: GpuSurfaceTexture): boolean {
-  const [x, y] = tex.origin()
-  return (x === 0 && y === 0) || usesUnlitSurfaceShader(mat) || surface.gpu.padDraw?.drawsUnder(mat) === true
-}
-
 // A Surface drawn nowhere in the scene has no material or shadow to wait on.
 function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | null, tex: GpuSurfaceTexture): CrossingState {
   const { surface } = tick
@@ -336,67 +325,15 @@ function recordPassEvidence<T>(tick: SurfaceTick<T>, tex: GpuSurfaceTexture, rec
   recordPresentation(surface, receipt)
 }
 
-function materialForCapture<T>(
-  tick: SurfaceTick<T>, tex: GpuSurfaceTexture, slot: SurfaceMaterialSlot,
-): SurfaceMaterialPresentation {
-  const { source, surface } = tick
-  const { gpu: state, props } = surface
-  const previous = state.uploadedMaterial
-  const capture = state.bodyCapture
-  if (previous && capture && awaitsCapture(surface, source, capture)) return previous
-  const held = previous ?? slot
-  const mips = storeUploadsMips(props.resolution, source.scale())
-  const padCapture = state.padCapture
-  if (padCapture) {
-    if (!landPadHold(surface, source, tick.engine, tex, padCapture, mips)) return held
-  } else {
-    const newPaint = source.painted() && source.paintCount() !== state.upload.lastPaint
-    // A chrome change after the hold began lands in its paint, so the frame
-    // after a hold reads the chrome again rather than trust the awaited one.
-    const chrome = newPaint || state.upload.chromeDue ? measureSurfaceChrome(props.liveRoot ?? source.element) : state.upload.chrome
-    const chromeMoved = !chromeEquals(chrome, state.upload.chrome)
-    if (chromeMoved && tick.engine.holdsPaintForChrome(surface, chrome)) return held
-    state.upload.chromeDue = false
-    if (uploadNewPaint(source, tex, state.upload, mips) || chromeMoved) state.upload.chrome = chrome
-  }
-  tick.engine.updateSurfaceGeometry(surface)
-  if (previous && capture && tex.uploadedRead() < capture.read) return previous
-  if (capture) {
-    state.bodyCapture = null
-    surface.reconcileWorkClaim()
-  }
-  return presentMaterial(surface, tex, slot)
-}
-
-// A material switch shows the new material once the store's pad can draw under it.
-function presentMaterial<T>(surface: SurfaceRuntime<T>, tex: GpuSurfaceTexture, slot: SurfaceMaterialSlot): SurfaceMaterialPresentation {
-  const { gpu: state } = surface
-  const previous = state.uploadedMaterial
-  const shown = slot.shown
-  if (shown === previous?.shown) return slot
-  const padShows = padReady(surface, shown.material, tex)
-  if (previous && !padShows) return previous
-  if (shown.material.isReady() && padShows) {
-    state.uploadedMaterial = retainSurfaceView(shown)
-    previous?.release()
-  }
-  return slot
-}
-
 /** Runs per-Surface crossing step, readiness proof, and GPU draw-item generation inside `Surface.tick`. */
-export function advanceAndTickSurface<T>(tick: SurfaceTick<T>): void {
+export function advanceAndTickSurface<T>(tick: SurfaceTick<T>, capture: SurfaceCaptureStep | null): void {
   const { surface } = tick
-  const { tex, materialSlot } = surface.gpu
-  const { drawInScene, resolution, liveRoot } = surface.props
-  if (!tex || !surface.gpu.geo || (drawInScene && !materialSlot)) {
+  const step = capture && captureStepCurrent(surface, capture) ? capture : uploadSurfaceCapture(tick)
+  if (!step) {
     surface.setFrameClaim(false)
     return
   }
-  const presentation = drawInScene && materialSlot ? materialForCapture(tick, tex, materialSlot) : null
-  if (!presentation) {
-    dropPadHold(surface, tick.engine)
-    syncUploadIfNeeded(tick.source, tex, resolution, liveRoot, surface.gpu.upload)
-  }
+  const { presentation, tex } = step
   const nextCrossing = stepCrossingAtFrameStart(tick, presentation?.material ?? null, tex)
   const crossed = nextCrossing !== surface.crossing
   if (crossed) {

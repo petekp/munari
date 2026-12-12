@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCaptureEngine } from '@munari/core'
 import { getOrCreateGpuHost, hostInternals, type RegisteredSurface, type SurfaceFrame, type ViewportState } from './host'
+import { drawSurfaceFrame, tickSurfaces } from './gpuEngine'
 import { stubRenderer } from './gpuTestDoubles'
 import { Surface, type SurfaceTexture } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
@@ -13,7 +14,7 @@ import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossi
 function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
   vi.spyOn(performance, 'now').mockReturnValue(elapsedMs)
   const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
-  surface.tick(frame)
+  tickSurfaces(frame, [surface])
   return frame.items
 }
 
@@ -204,6 +205,81 @@ describe('/gpu Surface texture handle', () => {
     } finally {
       host.renderer = null
       internal.setEngine(null)
+    }
+  })
+
+  function mountSamplingPair(canvasId: string) {
+    const host = getOrCreateGpuHost(canvasId)
+    const internal = hostInternals.get(host)
+    if (!internal) throw new Error('Missing test canvas')
+    const { renderer } = stubRenderer()
+    const drawing = Object.assign(renderer, { render() {} })
+    host.renderer = drawing
+    const engine = makeCrossingTestEngine()
+    internal.setEngine({
+      ...engine,
+      createGpuSurfaceTexture: (...args: Parameters<typeof engine.createGpuSurfaceTexture>) => {
+        const texture = engine.createGpuSurfaceTexture(...args)
+        let uploaded = false
+        return { ...texture, syncUpload() { uploaded = true }, uploaded: () => uploaded, origin: () => [0.1, 0.125] as const, share: ([w, h]: readonly [number, number]) => [w / 250, h / 160] as const }
+      },
+    })
+    capture.painted = true
+    capture.paintCount = 1
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    const draw = (elapsedMs: number) => {
+      vi.spyOn(performance, 'now').mockReturnValue(elapsedMs)
+      drawSurfaceFrame(host, drawing, 16, elapsedMs, new Float32Array(24))
+    }
+    const release = () => {
+      host.renderer = null
+      internal.setEngine(null)
+    }
+    return { host, internal, drawing, root, draw, release }
+  }
+
+  it.each([
+    { order: 'sampler first', lenderDrawn: true },
+    { order: 'lender first', lenderDrawn: true },
+    { order: 'sampler first', lenderDrawn: false },
+    { order: 'lender first', lenderDrawn: false },
+  ])("shows a sampler's onFrame the lender's texture as the frame's draws sample it ($order, lender drawn in scene: $lenderDrawn)", ({ order, lenderDrawn }) => {
+    const pair = mountSamplingPair(`sampling-${order}-${lenderDrawn}`)
+    const lent = createRef<SurfaceTexture>()
+    const seen: { ready: boolean; boxRect: readonly number[] | null }[] = []
+    const onFrame = () => { seen.push({ ready: lent.current?.ready() ?? false, boxRect: lent.current?.boxRect() ?? null }) }
+    const sampler = createElement(Surface, { key: 'sampler', canvasId: `sampling-${order}-${lenderDrawn}`, size: [100, 60], onFrame }, createElement('div', null, 'Sampler'))
+    const lender = createElement(Surface, { key: 'lender', canvasId: `sampling-${order}-${lenderDrawn}`, size: [200, 120], textureRef: lent, drawInScene: lenderDrawn }, createElement('div', null, 'Lender'))
+    try {
+      flushSync(() => { pair.root.render(order === 'sampler first' ? [sampler, lender] : [lender, sampler]) })
+      expect(pair.internal.surfaces.size).toBe(2)
+      pair.draw(16)
+      expect(lent.current?.getView(pair.drawing)).not.toBeNull()
+      expect(seen).toEqual([{ ready: true, boxRect: [0.1, 0.125, 0.8, 0.75] }])
+    } finally {
+      pair.release()
+    }
+  })
+
+  it('draws nothing for a Surface that an earlier onFrame took out of the scene within the frame', () => {
+    const canvasId = 'taken-out-mid-frame'
+    const pair = mountSamplingPair(canvasId)
+    const laterFrames: number[] = []
+    const render = (laterDrawn: boolean, onFrame?: () => void) => {
+      pair.root.render([
+        createElement(Surface, { key: 'earlier', canvasId, size: [100, 60], onFrame }, createElement('div', null, 'Earlier')),
+        createElement(Surface, { key: 'later', canvasId, size: [200, 120], drawInScene: laterDrawn, onFrame: () => { laterFrames.push(1) } }, createElement('div', null, 'Later')),
+      ])
+    }
+    try {
+      flushSync(() => { render(true, () => { flushSync(() => { render(false) }) }) })
+      pair.draw(16)
+      expect(laterFrames).toEqual([])
+    } finally {
+      pair.release()
     }
   })
 

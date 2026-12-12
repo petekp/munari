@@ -10,17 +10,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCaptureEngine } from '@munari/core'
 import { createPageTarget } from '../primitives/pageTarget'
-import { getOrCreateGpuHost, hostInternals, type RegisteredSurface, type SurfaceFrame, type ViewportState } from './host'
+import { getOrCreateGpuHost, hostInternals } from './host'
 import { stubRenderer } from './gpuTestDoubles'
 import { createManifestMaterial, unlitSurfaceManifest } from './manifest'
 import { Surface } from './Surface'
-import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
+import { drawItemsAt, makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 
-function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
-  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
-  surface.tick(frame)
-  return frame.items
-}
 
 describe('WebGPU Surface crossing & lazy lifecycle', () => {
   const roots: Root[] = []

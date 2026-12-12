@@ -11,7 +11,7 @@
 import { cameraDistance } from '@munari/core'
 import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZeroToOne } from './math'
 import { computeScrollWindow, type CanvasScrollState } from './scrollWindow'
-import { hostInternals, type GpuHost, type SurfaceFrame } from './host'
+import { hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
 import { FRAME_KEY_BRIGHTNESS, resolveFrameContext } from './gpuGeometry'
 import { surfaceDrawOrderFor } from './gpuPointerGate'
 import { recordPageHolds } from './surfaceLanding'
@@ -131,6 +131,12 @@ export function syncScrollViewport(params: {
   return moved && scroll.redrawOnMove
 }
 
+// Every upload runs before any tick: the law is in surfaceUpload.ts.
+export function tickSurfaces(frame: SurfaceFrame, surfaces: readonly RegisteredSurface[], pageRects?: readonly (DOMRect | null)[]): void {
+  const captures = surfaces.map(surface => surface.upload(frame))
+  surfaces.forEach((surface, index) => surface.tick(frame, captures[index] ?? null, pageRects?.[index]))
+}
+
 export function drawSurfaceFrame(
   host: GpuHost, renderer: GpuRenderer, dtMs: number, nowMs: number, frameTail: Float32Array<ArrayBuffer>,
 ): boolean {
@@ -143,7 +149,7 @@ export function drawSurfaceFrame(
     const surfaces = [...internal.surfaces.values()]
     const rects = surfaces.map(surface => surface.pageEl()?.getBoundingClientRect() ?? null)
     const holds = [...internal.pageHolds].map(hold => ({ hold, rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))
-    surfaces.forEach((surface, index) => surface.tick(frame, rects[index]))
+    tickSurfaces(frame, surfaces, rects)
     recordPageHolds(frame.items, holds.filter(({ hold }) => hold.holding()), frame.viewport)
     if (internal.reveals.size) {
       frame.items.sections ??= new Set()
@@ -157,6 +163,7 @@ export function drawSurfaceFrame(
 }
 export { clearCaptureHover, enterCaptureHover, installPointerGate, leaveCaptureToPage } from './gpuPointerGate'
 export { advanceAndTickSurface } from './surfaceTick'
+export { uploadSurfaceCapture } from './surfaceUpload'
 export { recordSampledDraw } from './surfacePassEvidence'
 export {
   createGpuRenderer,

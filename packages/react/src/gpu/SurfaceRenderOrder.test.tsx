@@ -10,6 +10,7 @@ import { asGpu } from './gpuTestDoubles'
 import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 import { orderDraws } from './webgpuDraws'
+import { tickSurfaces } from './gpuEngine'
 
 const roots: Root[] = []
 
@@ -44,7 +45,7 @@ it('draws Surfaces in renderOrder and asks for a frame when it changes', () => {
   })
   const drawnWidths = () => {
     const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
-    for (const surface of internal.surfaces.values()) surface.tick(frame)
+    tickSurfaces(frame, [...internal.surfaces.values()])
     return orderDraws(frame.items).baseIndices.map((index) => frame.items[index]?.size[0])
   }
 
