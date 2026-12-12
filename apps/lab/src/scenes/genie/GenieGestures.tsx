@@ -3,8 +3,10 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type { RootState } from '@react-three/fiber'
 import * as THREE from 'three'
+import { getCanvasViewport } from '@petepetrash/munari'
 import { closestFrom } from '../../lib/dom'
 import { DRIVE_DEFAULTS, driveCommit, type DriveBox } from './genieDrive'
+import { GENIE_CANVAS_ID } from './GenieCamera'
 import { genieGrabSolve, genieWarp, type GenieParams } from './genieLaw'
 import { CLAIM_PX, KEEP, POUR_CONE, TITLEBAR_V } from './genieTuning'
 
@@ -92,9 +94,11 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
     // one the eye has already agreed to.
     const topHit = (e: PointerEvent) => {
       const state = renderer.current
-      if (!state) return
-      const { left, top, width, height } = state.size
-      ndc.set(((e.clientX - left) / width) * 2 - 1, -((e.clientY - top) / height) * 2 + 1)
+      // Read live: R3F's size moves only on a resize or a scroll, and the
+      // press must meet the sheet where the canvas stands now.
+      const view = getCanvasViewport(GENIE_CANVAS_ID)
+      if (!state || !view) return
+      ndc.set(((e.clientX - view.left) / view.width) * 2 - 1, -((e.clientY - view.top) / view.height) * 2 + 1)
       ray.setFromCamera(ndc, state.camera)
       return ray
         .intersectObjects(state.scene.children, true)

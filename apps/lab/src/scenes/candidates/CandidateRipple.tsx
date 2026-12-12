@@ -31,7 +31,7 @@ import {
   type RippleField,
 } from './candidateRippleNodes'
 import { useSceneClockRuns } from '../../lib/sceneClock'
-import { PlaceAtBox, useNodeMaterial, type ClientBox } from './candidateStage'
+import { CANDIDATES_CANVAS_ID, PlaceAtBox, useNodeMaterial, type ClientBox } from './candidateStage'
 import { rippleTuning } from './candidateTuning'
 
 // The press's tuned numbers live in rippleTuning; the committed defaults
@@ -260,7 +260,7 @@ export function RippleTarget({ name, content }: { name: string; content: React.R
   return (
     <div ref={holder} className="cand-target" onPointerDown={onHolderDown} onPointerUp={onHolderUp}>
       {size ? (
-        <Surface.Root surface={surface} inScene={inScene}>
+        <Surface.Root surface={surface} canvasId={CANDIDATES_CANVAS_ID} inScene={inScene}>
 <Surface.HTML size={size}>{content}</Surface.HTML>
 
           {box && (

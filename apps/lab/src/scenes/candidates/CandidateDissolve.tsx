@@ -34,6 +34,7 @@ import { Surface, useCaptureSupport, useSurfaceHandle, useSurfaceNodes } from '@
 import { buildCloud, grainSize, type CloudSpec } from './candidateCloud'
 import { createCloudMaterial } from './candidateCloudNodes'
 import {
+  CANDIDATES_CANVAS_ID,
   PhaseDrive,
   easeInOutCubic,
   useNodeMaterial,
@@ -193,7 +194,7 @@ export function CandidateDissolve() {
 
   return (
     <div className="cand-page cand-page--center">
-      <Surface.Root surface={surface} inScene={flying}>
+      <Surface.Root surface={surface} canvasId={CANDIDATES_CANVAS_ID} inScene={flying}>
       <div className="cand-slots">
         {(['left', 'right'] as const).map((side) => {
           const holds = slot === side

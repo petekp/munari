@@ -52,7 +52,7 @@ import {
 import { useGalleryCrossing } from './galleryCrossing'
 import { GalleryTweaks } from './GalleryTweaks'
 import { galleryTuning as tune, GALLERY_REF_H, GALLERY_REF_W } from './galleryTuning'
-import { FOV, PixelPerfect, StageGroup } from './GalleryCamera'
+import { FOV, GALLERY_CANVAS_ID, PixelPerfect, StageGroup } from './GalleryCamera'
 import './gallery.css'
 
 // ── the items ──────────────────────────────────────────────────────────
@@ -392,13 +392,14 @@ export function GalleryApp() {
       </div>
 
       <div ref={holderRef} className="gallery-holder">
-        <Surface.Root surface={surface} inScene={lifted || pending}>
+        <Surface.Root surface={surface} canvasId={GALLERY_CANVAS_ID} inScene={lifted || pending}>
           {/* Each card carries the tenth-second clock: content that moves on its own. */}
           {([0, 1] as const).map(i => <Surface.HTML key={i} part={`item-${i}`} hidden={landedAt !== i && !(lifted && origin === i)} size={[stage.w, stage.h]} live>{cards[i]}</Surface.HTML>)}
         </Surface.Root>
       </div>
 
       <SurfaceCanvas
+        id={GALLERY_CANVAS_ID}
         softwareRendering="allow"
         pointerMode="surfaces"
         style={{ position: 'fixed', inset: 0 }}

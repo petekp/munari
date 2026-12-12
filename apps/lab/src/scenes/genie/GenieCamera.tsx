@@ -11,6 +11,8 @@ import { cameraDistance } from '@petepetrash/munari/advanced'
 
 export const FOV = 42
 
+export const GENIE_CANVAS_ID = 'genie'
+
 export const CANVAS_DPR: [number, number] = [1, 2]
 
 /** The device scale the canvas draws at, for this display, following it when the display changes. */
