@@ -4,9 +4,9 @@
 // The runtime creates it with the Surface; the deferred landing pass
 // (`surfaceLanding.ts`) reads and writes it each submission. It lives apart
 // from that pass so the always-loaded runtime does not pull the landing law
-// into a page's first chunk: importing it from `surfaceLanding.ts` grew
-// elementSurface's loaded entry by 1,817 B gzip and shrank its deferred
-// entry by 1,355 B (CI payload-budget, 2026-12-12).
+// into a page's first chunk: importing it from `surfaceLanding.ts` moved
+// 1,282 B gzip of elementSurface's deferred entry into its loaded entry
+// (CI payload-budget, 2026-12-12).
 
 export interface LandingWait {
   /** When the landing law first withheld the Surface while every member of its group could land, or null until then. It returns to null while a member of its group cannot land, and when the Surface lands, lifts again, or leaves the canvas with its page copy. */
