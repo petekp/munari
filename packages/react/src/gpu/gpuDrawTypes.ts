@@ -16,6 +16,18 @@ export interface SurfaceVertexStage {
   readonly pipeline: (layout: GPUPipelineLayout, fragment: GPUFragmentState, colorWrite: boolean, label: string) => Promise<GPURenderPipeline>
 }
 
+/** The silhouette shadow's mask draw of a material's own vertex stage. */
+export interface ShadowMaskDraw {
+  /** The vertex stage drawing coverage into the mask; null until it compiles, then `onReady` runs. */
+  readonly pipeline: (onReady?: () => void) => GPURenderPipeline | null
+  /**
+   * The groups after `@group(0)` the mask pass binds, resolved in the task that
+   * encodes and submits the frame, since an imported video texture expires in a
+   * later task; null while the mask cannot draw in this task.
+   */
+  readonly bindGroups: () => readonly GPUBindGroup[] | null
+}
+
 export interface GpuMaterial {
   readonly ready: Promise<void>
   readonly isReady: () => boolean
@@ -28,7 +40,8 @@ export interface GpuMaterial {
   readonly ensureBindGroup: (view: GPUTextureView, sampler: GPUSampler) => GPUBindGroup | null
   readonly extraBindGroups?: () => readonly GPUBindGroup[]
   readonly pipelineFor: (colorWrite: boolean) => GPURenderPipeline | null
-  readonly getShadowMaskPipeline?: (onReady?: () => void) => GPURenderPipeline | null
+  /** Present on a material whose shader moves its vertices, so the silhouette shadow's mask runs that shader. */
+  readonly shadowMask?: ShadowMaskDraw
   /**
    * The material's vertex stage, so another draw can place the same vertices: undefined until
    * its shader module exists, null when no other draw can share it.

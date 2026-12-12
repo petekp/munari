@@ -223,6 +223,70 @@ it.each(['flat', 'deformed'] as const)('queues no buffer writes for a %s shadow 
   }
 })
 
+it("redraws a bent card's shadow mask only after its light or positions change", async () => {
+  const { renderer } = stubRenderer()
+  const shadow = createGpuSurfaceShadow(renderer, true)
+  const size = [116, 64] as const
+  const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
+  const cardMaterial = asGpu<GpuMaterial>({
+    shadowMask: { pipeline: () => asGpu<GPURenderPipeline>({}), bindGroups: () => [] },
+  })
+  const bend = (depth: number) => deformGpuGeometry(cardGeo, size, (x, y) => ({ x, y, z: depth * Math.sin(x / 20) }))
+  bend(14)
+  shadow.prewarmDeformed(cardMaterial, cardGeo)
+  const state = {
+    size,
+    viewportSize: [800, 600],
+    camera: [600, 1, 0, 0],
+    radii: [4, 4, 4, 4],
+    pose: { x: 0, y: 0, z: 72 },
+    light: [-180, 108, 400],
+    viewProj: mat4Identity(),
+    view: asGpu<GPUTextureView>({}),
+    sampler: asGpu<GPUSampler>({}),
+    surfaceShare: [1, 1],
+    colorWrite: true,
+    renderOrder: 0,
+    cardMaterial,
+    cardGeo,
+    worldMat: mat4Identity(),
+  } as const
+  const pass = asGpu<GPURenderPassEncoder>({ setPipeline() {}, setBindGroup() {}, setVertexBuffer() {}, setIndexBuffer() {}, drawIndexed() {}, draw() {}, end() {} })
+  const encoder = asGpu<GPUCommandEncoder>({ beginRenderPass: () => pass })
+  let frame = 0
+  const maskPass = (input: Parameters<typeof shadow.updateDrawItem>[0] = state) => {
+    frame += 1
+    const clocked = { ...input, camera: [600, 1, frame / 60, 1 / 60] as const }
+    return shadow.updateDrawItem(clocked)?.find((part) => part.prePass)?.prePass
+  }
+
+  try {
+    const first = await vi.waitFor(() => {
+      const prePass = maskPass()
+      if (!prePass) throw new Error('The silhouette shadow is not ready to draw')
+      return prePass
+    })
+    expect(maskPass()).toBeDefined()
+    first(encoder)
+    expect(maskPass()).toBeUndefined()
+
+    const moved = { ...state, light: [-160, 108, 400] as const }
+    const relit = maskPass(moved)
+    expect(relit).toBeDefined()
+    relit?.(encoder)
+    expect(maskPass(moved)).toBeUndefined()
+
+    bend(10)
+    const rebent = maskPass(moved)
+    expect(rebent).toBeDefined()
+    rebent?.(encoder)
+    expect(maskPass(moved)).toBeUndefined()
+  } finally {
+    shadow.dispose()
+    cardGeo.dispose()
+  }
+})
+
 it('casts the plane shadow for a card whose shader moves vertices but offers no mask pipeline', async () => {
   const { renderer } = stubRenderer()
   const shadow = createGpuSurfaceShadow(renderer, true)

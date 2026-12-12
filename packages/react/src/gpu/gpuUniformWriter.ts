@@ -14,8 +14,8 @@
 export interface UniformWriter {
   /** The values the next `flush` writes; fill it in place. */
   readonly data: Float32Array
-  /** Writes `data` when it differs from the last write, or when nothing was written yet. */
-  flush(): void
+  /** Writes `data` when it differs from the last write, or when nothing was written yet, and returns whether it wrote. */
+  flush(): boolean
 }
 
 export function createUniformWriter(device: GPUDevice, buffer: GPUBuffer, data: Float32Array): UniformWriter {
@@ -28,10 +28,11 @@ export function createUniformWriter(device: GPUDevice, buffer: GPUBuffer, data: 
   return {
     data,
     flush() {
-      if (hasWritten && unchanged()) return
+      if (hasWritten && unchanged()) return false
       written.set(data)
       hasWritten = true
       device.queue.writeBuffer(buffer, 0, data)
+      return true
     },
   }
 }

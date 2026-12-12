@@ -3,6 +3,8 @@
 // sampled `taps` times per pixel, with the device and renderer wrapped to count
 // imports, copies, group-1 bind groups and render() CPU time. `slot=compare`
 // alternates the two kinds over shared videos so a probe can compare their pixels.
+// `shadow=bent` bends each card in its vertex shader and gives it a cast shadow,
+// and counts the draws through the manifest's shadow-mask pipeline.
 import { createRoot } from 'react-dom/client'
 import { useEffect, useMemo } from 'react'
 import {
@@ -20,6 +22,8 @@ const filmUrl = params.get('film') ?? ''
 const cardCount = Number(params.get('n') ?? '6')
 const slotMode = params.get('slot') ?? 'external'
 const taps = Number(params.get('taps') ?? '1')
+const bent = params.get('shadow') === 'bent'
+const BENT_ALTITUDE_PX = 40
 const isCompare = slotMode === 'compare'
 const videoCount = isCompare ? Math.ceil(cardCount / 2) : cardCount
 const MEDIA_FILTER: GPUFilterMode = params.get('filter') === 'nearest' ? 'nearest' : 'linear'
@@ -54,6 +58,7 @@ interface CadenceCounts {
   group1BindGroups: number
   videoFramesPresented: number
   animationFrames: number
+  shadowMaskDraws: number
 }
 
 const counts: CadenceCounts = {
@@ -70,6 +75,7 @@ const counts: CadenceCounts = {
   group1BindGroups: 0,
   videoFramesPresented: 0,
   animationFrames: 0,
+  shadowMaskDraws: 0,
 }
 const seenExternal = new WeakSet<GPUExternalTexture>()
 const videos: HTMLVideoElement[] = []
@@ -111,6 +117,18 @@ function instrument(r: GpuRenderer) {
     }
     return createBindGroup(desc)
   }
+  const maskPipelines = new WeakSet<GPURenderPipeline>()
+  const createRenderPipelineAsync = device.createRenderPipelineAsync.bind(device)
+  device.createRenderPipelineAsync = async (desc) => {
+    const pipeline = await createRenderPipelineAsync(desc)
+    if (desc.label?.endsWith('-shadow-mask')) maskPipelines.add(pipeline)
+    return pipeline
+  }
+  const setPipeline = GPURenderPassEncoder.prototype.setPipeline
+  GPURenderPassEncoder.prototype.setPipeline = function (pipeline) {
+    if (maskPipelines.has(pipeline)) counts.shadowMaskDraws += 1
+    setPipeline.call(this, pipeline)
+  }
   const render = r.render.bind(r)
   r.render = (items, frameCtx) => {
     const t0 = performance.now()
@@ -138,7 +156,7 @@ function countAnimationFrames() {
 
 function ProbeApp() {
   const drivers = useMemo(() => {
-    const manifests = { external: videoManifest('external', taps), copy: videoManifest('copy', taps) }
+    const manifests = { external: videoManifest('external', taps, bent), copy: videoManifest('copy', taps, bent) }
     return Array.from({ length: cardCount }, (_, i) => {
       const kind = cardKind(i)
       const getSource = () => cardVideo(i)
@@ -160,7 +178,7 @@ function ProbeApp() {
         id="import-cadence"
         frameloop="always"
         softwareRendering="page"
-        lighting="none"
+        lighting={bent ? 'studio' : 'none'}
         style={{ position: 'absolute', inset: 0 }}
         onReady={(r) => {
           instrument(r)
@@ -178,7 +196,7 @@ function ProbeApp() {
               height: CARD_H,
             }}
           >
-            <Surface canvasId="import-cadence" inScene size={[CARD_W, CARD_H]} materialFactory={driver.factory}>
+            <Surface canvasId="import-cadence" inScene size={[CARD_W, CARD_H]} materialFactory={driver.factory} shadow={bent} segments={bent ? [16, 4] : undefined} onFrame={bent ? (ctx) => ctx.setPose({ ...ctx.pose, z: BENT_ALTITUDE_PX }) : undefined}>
               <div style={{ width: CARD_W, height: CARD_H, background: '#111' }} />
             </Surface>
           </div>
@@ -234,6 +252,7 @@ function summarize() {
   return {
     cards: cardCount,
     animationFrames: counts.animationFrames,
+    shadowMaskDraws: counts.shadowMaskDraws,
     renders: counts.renders,
     importCalls: counts.importCalls,
     newExternalTextures: counts.newExternalTextures,
@@ -350,6 +369,7 @@ Object.assign(window, {
       counts.group1BindGroups = 0
       counts.videoFramesPresented = 0
       counts.animationFrames = 0
+      counts.shadowMaskDraws = 0
     },
     summarize,
     pauseAll: () => videos.forEach((v) => v.pause()),

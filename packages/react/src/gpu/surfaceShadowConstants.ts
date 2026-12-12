@@ -2,11 +2,20 @@
 // shadow, so `surfaceSilhouetteShadow.ts` never imports from `surfaceShadow.ts`.
 
 import { ALPHA_DISCARD_FLOOR } from '@munari/core'
+import type { GpuMaterial, ShadowMaskDraw } from './gpuDrawTypes'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 
 export const SHADOW_Z = -0.5
 export const MAX_SHADOW_LAYERS = 5
 export const SHADOW_UNIFORM_BYTES = 208
+
+/**
+ * The mask draw that runs a card's own vertex shader, for a material whose
+ * shader moves its vertices. Every other card's mask draws the CPU geometry.
+ */
+export function shaderShadowMask(material: GpuMaterial | null | undefined): ShadowMaskDraw | undefined {
+  return material?.deformsVertices ? material.shadowMask : undefined
+}
 
 export const FRAME_UNIFORMS_WGSL = /* wgsl */ `
 struct FrameUniforms {

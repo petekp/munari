@@ -392,7 +392,7 @@ function buildManifestMaterial<TValues>(
     },
     extraBindGroups,
     pipelineFor: (colorWrite) => (built ? pipelines.pipelineFor(colorWrite) : null),
-    getShadowMaskPipeline: pipelines.shadowMaskPipeline,
+    shadowMask: { pipeline: pipelines.shadowMaskPipeline, bindGroups: () => extraBindGroups?.() ?? [] },
     vertexStage: pipelines.vertexStage,
     dispose() {
       if (disposed) return

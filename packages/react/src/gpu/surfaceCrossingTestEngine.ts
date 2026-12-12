@@ -60,6 +60,7 @@ export function makeCrossingTestEngine(
       extraBuffers: new Map(),
       bounds: { minX: -100, minY: -60, minZ: 0, maxX: 100, maxY: 60, maxZ: 0 },
       deformed: false,
+      positionsVersion: 0,
       updatePositions() {},
       setExtraAttribute() {},
       dispose: geoDispose ?? (() => {}),

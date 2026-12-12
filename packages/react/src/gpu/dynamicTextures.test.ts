@@ -121,16 +121,16 @@ describe('dynamicTextures', () => {
     stub.renderer.dispose()
   })
 
-  it('gives a dynamic manifest that moves vertices the silhouette shadow mask a static manifest gets', async () => {
+  it('gives a dynamic manifest that moves vertices the silhouette shadow mask a static manifest gets, video slots included', async () => {
     const stub = stubRenderer()
     const manifest = { ...makeTestManifest('dyn-deform'), deformsVertices: true }
     const mat = createDynamicManifestDriver(manifest, [{ textureBinding: 2, samplerBinding: 1, getView: () => null }]).factory.create(stub.renderer)
     await mat.ready
     expect(mat.deformsVertices).toBe(true)
     const onMaskReady = vi.fn()
-    expect(mat.getShadowMaskPipeline?.(onMaskReady)).toBeNull()
+    expect(mat.shadowMask?.pipeline(onMaskReady)).toBeNull()
     await vi.waitFor(() => expect(onMaskReady).toHaveBeenCalled())
-    expect(mat.getShadowMaskPipeline?.()).not.toBeNull()
+    expect(mat.shadowMask?.pipeline()).not.toBeNull()
     expect(stub.pipelineCacheKeys.filter((key) => key.startsWith('mask:dyn|dyn-deform'))).toHaveLength(1)
 
     const video = makeVideoDouble(4)
@@ -139,7 +139,14 @@ describe('dynamicTextures', () => {
     ]).factory.create(stub.renderer)
     await videoMat.ready
     expect(videoMat.deformsVertices).toBe(true)
-    expect(videoMat.getShadowMaskPipeline).toBeUndefined()
+    const onVideoMaskReady = vi.fn()
+    expect(videoMat.shadowMask?.pipeline(onVideoMaskReady)).toBeNull()
+    await vi.waitFor(() => expect(onVideoMaskReady).toHaveBeenCalled())
+    expect(videoMat.shadowMask?.pipeline()).not.toBeNull()
+    const maskGroups = videoMat.shadowMask?.bindGroups()
+    expect(maskGroups).toHaveLength(1)
+    videoMat.pipelineFor(true)
+    expect(videoMat.extraBindGroups?.()).toEqual(maskGroups)
     mat.dispose()
     videoMat.dispose()
     stub.renderer.dispose()

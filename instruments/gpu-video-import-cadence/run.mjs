@@ -99,7 +99,7 @@ function watchErrors(page) {
 
 const GAP = 16
 
-async function openFixture(browser, { slot, taps = 1, faults = [], cards = CARDS, cardW = 240, cardH = 135, filter = 'linear' }) {
+async function openFixture(browser, { slot, taps = 1, faults = [], cards = CARDS, cardW = 240, cardH = 135, filter = 'linear', shadow = 'none' }) {
   const { server, baseUrl } = await startServer(faults)
   const page = await browser.newPage()
   const errors = watchErrors(page)
@@ -108,7 +108,7 @@ async function openFixture(browser, { slot, taps = 1, faults = [], cards = CARDS
   const height = Math.max(460, GAP + Math.ceil(cards / columns) * (cardH + GAP))
   await page.setViewport({ width, height, deviceScaleFactor: 1 })
   const film = encodeURIComponent(`/@fs/${filmFsPath}`)
-  const query = `n=${cards}&slot=${slot}&taps=${taps}&cardW=${cardW}&cardH=${cardH}&filter=${filter}&film=${film}`
+  const query = `n=${cards}&slot=${slot}&taps=${taps}&cardW=${cardW}&cardH=${cardH}&filter=${filter}&shadow=${shadow}&film=${film}`
   await page.goto(`${baseUrl}/__import-cadence__.html?${query}`, { waitUntil: 'load' })
   return { server, page, errors }
 }
@@ -253,6 +253,8 @@ try {
     rounds.push(results)
   }
   const copyFault = await measureCadence(browser, { name: 'copyEveryDrawFault', slot: 'copy', taps: 1, faults: ['copyEveryDraw'] })
+  const bentShadow = await measureCadence(browser, { name: 'externalBentShadow', slot: 'external', taps: 1, shadow: 'bent' })
+  const bentShadowFault = await measureCadence(browser, { name: 'externalBentShadowNoMaskFault', slot: 'external', taps: 1, shadow: 'bent', faults: ['noVideoMask'] })
   const parity = await measureParity(browser, 'exact', [])
   const flippedParity = await measureParity(browser, 'exact', ['copyFlip'])
   const colorSpaceParity = await measureParity(browser, 'exact', ['copyColorSpace'])
@@ -300,6 +302,8 @@ try {
         expiry,
         tapCost,
         copyFault,
+        bentShadow,
+        bentShadowFault,
         rounds,
       },
       null,
@@ -308,6 +312,17 @@ try {
   )
 
   assert.deepEqual(expiry.errors, [], `expiry page browser errors: ${expiry.errors.join('; ')}`)
+  for (const run of [bentShadow, bentShadowFault]) {
+    assert.deepEqual(run.errors, [], `${run.variant.name} browser errors: ${run.errors.join('; ')}`)
+    assert.deepEqual(run.validationErrors, [], `${run.variant.name} WebGPU validation errors: ${run.validationErrors.join('; ')}`)
+    assert.ok(run.playing.renders >= 60, `${run.variant.name}: expected at least 60 renders in ${MEASURE_MS} ms, got ${run.playing.renders}`)
+  }
+  assert.ok(bentShadow.pixelsChanged, 'externalBentShadow: expected the cards to show new video frames while playing')
+  assert.ok(
+    bentShadow.playing.shadowMaskDraws >= bentShadow.playing.renders * CARDS,
+    `externalBentShadow: ${bentShadow.playing.shadowMaskDraws} shadow-mask draws for ${bentShadow.playing.renders} renders of ${CARDS} cards; each card should draw its mask every render`,
+  )
+  assert.equal(bentShadowFault.playing.shadowMaskDraws, 0, 'noVideoMask fault: the shadow-mask count must fall to zero when video cards offer no mask bind group')
   assert.equal(expiry.reimportedSubmitError, null, `a bind group failed after its external texture was imported again: ${expiry.reimportedSubmitError}`)
   if (expiry.staleSubmitError === null) {
     console.log('NOTE: an external texture stayed valid in a later task without a new import; decisions.md #85 says imports cannot be skipped, so re-measure.')

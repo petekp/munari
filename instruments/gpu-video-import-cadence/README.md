@@ -44,6 +44,13 @@ two faults (a copy into `display-p3`, a flipped copy) exceed it. With linear
 filtering, at native size and at 240×135, the two paths filter in a different
 order (YUV planes against 8-bit RGB); those differences are report only.
 
+Two runs give each external card a cast shadow and bend it in its vertex
+shader, so the silhouette shadow draws its mask through the manifest's
+mask pipeline, which samples the same imported video frame in its own passes
+before the card pass. The run asserts zero WebGPU validation errors and one
+mask draw per card per render. A fault that withholds the video bind group
+from the mask must bring the mask draws to zero.
+
 A raw WebGPU page checks the two platform rules the slot relies on, on a paused
 video. A bind group built in an earlier task must submit cleanly once its
 external texture is imported again (asserted). An import submitted in a later

@@ -105,6 +105,8 @@ export interface GpuGeometry {
   bounds: Aabb
   /** True while the positions differ from the flat plane the geometry was built as. */
   deformed: boolean
+  /** Counts the writes of `positions` to `posBuffer`, so a pass that keeps its output knows when they changed. */
+  positionsVersion: number
   updatePositions(): void
   setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>): void
   dispose(): void
@@ -146,8 +148,10 @@ export function createPlaneGeometry(
     extraBuffers,
     bounds: computeAabb(positions),
     deformed: false,
+    positionsVersion: 0,
     updatePositions() {
       device.queue.writeBuffer(posBuffer, 0, positions)
+      geo.positionsVersion += 1
       geo.bounds = computeAabb(positions)
       geo.deformed = positions.some((p, i) => Math.abs(p - (flat[i] ?? 0)) > FLAT_TOLERANCE_PX)
     },

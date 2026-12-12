@@ -190,8 +190,10 @@ export function createDynamicManifestDriver<TValues>(
         },
         extraBindGroups: () => (slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.consumeExtraBindGroups() ?? [])),
         vertexStage: () => (hasVideoSlots ? null : pipelines.vertexStage()),
-        // A video slot's `@group(1)` is bound per draw, so no other pass can bind it for the shadow mask.
-        getShadowMaskPipeline: hasVideoSlots ? undefined : pipelines.shadowMaskPipeline,
+        shadowMask: {
+          pipeline: pipelines.shadowMaskPipeline,
+          bindGroups: () => (slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.maskBindGroups() ?? null)),
+        },
         pipelineFor(colorWrite) {
           if (!built) return null
           if (!videoCoordinator) return hasVideoSlots ? null : pipelines.pipelineFor(colorWrite)

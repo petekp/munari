@@ -132,6 +132,7 @@ function waitForReplacement<T>(displayed: MaterialView, next: SurfaceMaterialSlo
     get usesDynamicFrameOffset() { return active.material.usesDynamicFrameOffset },
     get needsBackdrop() { return active.material.needsBackdrop },
     get deformsVertices() { return active.material.deformsVertices },
+    get shadowMask() { return active.material.shadowMask },
     get extraLocations() { return active.material.extraLocations },
     setUniforms(values) {
       if (pending) queuedUniforms = values
@@ -141,7 +142,6 @@ function waitForReplacement<T>(displayed: MaterialView, next: SurfaceMaterialSlo
     ensureBindGroup: (view, sampler) => active.material.ensureBindGroup(view, sampler),
     extraBindGroups: () => active.material.extraBindGroups?.() ?? [],
     pipelineFor: colorWrite => active.material.pipelineFor(colorWrite),
-    getShadowMaskPipeline: onReady => active.material.getShadowMaskPipeline?.(onReady) ?? null,
     vertexStage: () => (active.material.vertexStage ? active.material.vertexStage() : null),
     updateFrameUniforms: (mvp, modelWorld, size, radii) => active.material.updateFrameUniforms(mvp, modelWorld, size, radii),
     dispose() {

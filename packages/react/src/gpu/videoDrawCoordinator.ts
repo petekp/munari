@@ -57,6 +57,8 @@ export interface VideoDrawCoordinator {
   readonly beginPipelineDraw: () => VideoDrawState
   readonly activeState: () => VideoDrawState | null
   readonly consumeExtraBindGroups: () => readonly GPUBindGroup[]
+  /** The primary draw's `@group(1)` for another pass in this task, such as the shadow mask; null on a fallback or skipped draw. */
+  readonly maskBindGroups: () => readonly GPUBindGroup[] | null
   readonly clear: () => void
 }
 
@@ -139,6 +141,11 @@ export function createVideoDrawCoordinator(params: {
       return currentDraw
     },
     activeState: () => currentDraw,
+    maskBindGroups() {
+      currentDraw ??= resolveVideoDraw()
+      scheduleClearDraw()
+      return currentDraw.mode === 'primary' ? [currentDraw.group1] : null
+    },
     consumeExtraBindGroups() {
       if (!drawFromPipeline || !currentDraw) return []
       drawFromPipeline = false

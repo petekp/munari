@@ -21,6 +21,7 @@ import {
   SHADOW_UNIFORM_BYTES,
   SHADOW_WGSL,
   SHADOW_Z,
+  shaderShadowMask,
 } from './surfaceShadowConstants'
 import type { SilhouetteShadowHandle } from './surfaceSilhouetteShadow'
 import { mat4FromPositionEulerScale, mat4Identity, type Mat4 } from './math'
@@ -34,6 +35,7 @@ import {
 } from './webgpu'
 import type { SurfacePose } from './surfaceDom'
 import { frameBindGroups } from './gpuGeometry'
+import { lazyModule } from './lazyModule'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 export interface SurfaceShadowOptions {
@@ -96,7 +98,7 @@ function elevationFade(altitude: number): number {
 // that pipeline its fallback mask draws the flat mesh, so such a card casts
 // the plane's shadow instead.
 function castsSilhouette(material: GpuMaterial | null, geo: GpuGeometry | null): boolean {
-  const maskRunsShader = Boolean(material?.deformsVertices && material.getShadowMaskPipeline)
+  const maskRunsShader = shaderShadowMask(material) !== undefined
   return Boolean(geo?.deformed) || maskRunsShader
 }
 
@@ -105,34 +107,7 @@ export function cssShadowWeight(altitude: number, fades: boolean): number {
   return fades ? 1 - elevationFade(altitude) : 1
 }
 
-type SilhouetteModule = typeof import('./surfaceSilhouetteShadow')
-let silhouetteLoadPromise: Promise<SilhouetteModule> | null = null
-let loadedSilhouetteMod: SilhouetteModule | null = null
-let silhouetteLoadFailed = false
-const silhouetteWaiters = new Set<() => void>()
-
-function requestSilhouetteModule(wake: () => void): SilhouetteModule | null {
-  if (loadedSilhouetteMod || silhouetteLoadFailed) return loadedSilhouetteMod
-  silhouetteWaiters.add(wake)
-  if (!silhouetteLoadPromise) {
-    silhouetteLoadPromise = import('./surfaceSilhouetteShadow').then(
-      (mod) => {
-        loadedSilhouetteMod = mod
-        for (const fn of [...silhouetteWaiters]) fn()
-        silhouetteWaiters.clear()
-        return mod
-      },
-      (err) => {
-        silhouetteLoadPromise = null
-        silhouetteLoadFailed = true
-        for (const fn of [...silhouetteWaiters]) fn()
-        silhouetteWaiters.clear()
-        throw err
-      },
-    )
-  }
-  return null
-}
+const loadSilhouette = lazyModule(() => import('./surfaceSilhouetteShadow'), 'silhouette shadow')
 
 function hexToSrgb(hex: string): readonly [number, number, number] {
   const raw = hex.startsWith('#') ? hex.slice(1).trim() : hex.trim()
@@ -381,7 +356,6 @@ export function createGpuSurfaceShadow(
     pipelineFor: (colorWrite) => (colorWrite ? colorPipe : null),
     dispose() {
       disposed = true
-      silhouetteWaiters.delete(invalidate)
       silhouetteHandle?.dispose()
       silhouetteHandle = null
       geo.dispose()
@@ -390,14 +364,8 @@ export function createGpuSurfaceShadow(
   }
 
   const ensureSilhouetteHandle = (cardMaterial: GpuMaterial | null, cardGeo: GpuGeometry | null) => {
-    if (!castsSilhouette(cardMaterial, cardGeo) || silhouetteLoadFailed) return null
-    const mod = requestSilhouetteModule(() => {
-      if (!disposed && !silhouetteHandle && loadedSilhouetteMod) {
-        silhouetteHandle = loadedSilhouetteMod.createSilhouetteShadow(renderer, invalidate)
-        silhouetteHandle.prewarm(prewarmMat, prewarmGeo)
-      }
-      invalidate()
-    })
+    if (!castsSilhouette(cardMaterial, cardGeo)) return null
+    const mod = loadSilhouette(() => { if (!disposed) invalidate() })
     if (!mod) return null
     silhouetteHandle ??= mod.createSilhouetteShadow(renderer, invalidate)
     silhouetteHandle.prewarm(cardMaterial, cardGeo)
@@ -436,10 +404,11 @@ export function createGpuSurfaceShadow(
     },
     isReady() {
       if (!readyState) return false
-      if (!castsSilhouette(prewarmMat, prewarmGeo) || silhouetteLoadFailed) return true
+      if (!castsSilhouette(prewarmMat, prewarmGeo) || loadSilhouette.failed()) return true
       const handle = ensureSilhouetteHandle(prewarmMat, prewarmGeo)
       if (!handle || !handle.isReady()) return false
-      if (prewarmMat?.getShadowMaskPipeline && !prewarmMat.getShadowMaskPipeline(invalidate)) return false
+      const shaderMask = shaderShadowMask(prewarmMat)
+      if (shaderMask && !shaderMask.pipeline(invalidate)) return false
       return true
     },
     updateOptions(nextOptions) {

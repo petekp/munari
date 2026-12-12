@@ -10,6 +10,10 @@ export const sourcePatches = [
       marker: '    if (changed || !boundGroup1) {',
       replacement: '    if (changed || !boundGroup1 || drawResources.length > 0) {',
       when: hasFault('rebuild'),
+    }, {
+      marker: "    return currentDraw.mode === 'primary' ? [currentDraw.group1] : null\n",
+      replacement: '    return null\n',
+      when: hasFault('noVideoMask'),
     }],
   },
   {

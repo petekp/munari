@@ -6,6 +6,15 @@
 // fallback vertex mask for CPU `ctx.deform()` geometry) onto `z = 0` into an
 // `r8unorm` mask (`128x128`), blurs it in two separable Gaussian passes, and
 // composites one quad at `layer: -1`, before its card at the card's `renderOrder`.
+// A card bent on the CPU keeps its blurred mask while its positions, the mask
+// and blur uniforms and the mask pipeline are unchanged, and composites the kept
+// mask without the three passes. A mask drawn by the card's own vertex shader
+// redraws every frame: that stage reads uniforms and slots this module does not see.
+//
+// Until 2026-12-11 the kept-mask case redrew too. Twelve elevated bent cards
+// drawing every frame spent 41 ms/s more GPU-process CPU than with the passes
+// skipped (mean of 8 paired rounds from two pre-fix builds, 95% CI 20–61, m2
+// headless, `probe:idle-render` frame mode).
 //
 // Ownership: `surfaceShadow.ts` owns analytic CSS layers & elevation crossfade;
 // this module owns deformed silhouette render targets & blur passes.
@@ -17,6 +26,7 @@ import {
   SHADOW_MASK_FRAG_WGSL,
   SHADOW_MASK_TARGET,
   SHADOW_Z,
+  shaderShadowMask,
 } from './surfaceShadowConstants'
 import {
   createPlaneGeometry,
@@ -29,13 +39,9 @@ import {
 } from './webgpu'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 import { createUniformWriter } from './gpuUniformWriter'
+import { buildPlanarShadowMatrix, computeCropBounds, writeOrthoZeroToOne } from './surfaceSilhouetteProjection'
 
 const MASK_SIZE = 128
-// Conservative displacement pad outside card bounds when manifest `displace`
-// runs on the GPU beyond static `cardGeo.bounds`, combined with `3.2 * sigma` blur tails.
-const MAX_SHADER_XY_PAD_PX = 48
-const MAX_SHADER_Z_PAD_PX = 96
-const BLUR_CROP_SIGMAS = 3.2
 
 export interface SilhouetteShadowHandle {
   readonly isReady: () => boolean
@@ -62,69 +68,29 @@ export interface SilhouetteShadowHandle {
   dispose(): void
 }
 
-function buildPlanarShadowMatrix(light: ShadowLight, out: Float32Array): void {
-  out.fill(0)
-  const [lx, ly, lz] = light
-  out[0] = lz
-  out[5] = lz
-  out[8] = -lx
-  out[9] = -ly
-  out[11] = -1
-  out[15] = lz
-}
-
-function writeOrthoZeroToOne(minX: number, maxX: number, minY: number, maxY: number, out: Float32Array): void {
-  out.fill(0)
-  const w = Math.max(1, maxX - minX)
-  const h = Math.max(1, maxY - minY)
-  out[0] = 2 / w
-  out[5] = 2 / h
-  out[10] = 1 / 1000
-  out[12] = -(maxX + minX) / w
-  out[13] = -(maxY + minY) / h
-  out[14] = 0.5
-  out[15] = 1
-}
-
-function computeCropBounds(
-  size: readonly [number, number],
-  cardGeo: GpuGeometry,
-  worldMat: Mat4,
-  light: ShadowLight,
-  sigma: number,
-): readonly [number, number, number, number] {
-  const hw = size[0] * 0.5 + MAX_SHADER_XY_PAD_PX
-  const hh = size[1] * 0.5 + MAX_SHADER_XY_PAD_PX
-  const minXBound = Math.min(-hw, cardGeo.bounds.minX)
-  const maxXBound = Math.max(hw, cardGeo.bounds.maxX)
-  const minYBound = Math.min(-hh, cardGeo.bounds.minY)
-  const maxYBound = Math.max(hh, cardGeo.bounds.maxY)
-  const minZBound = Math.min(-MAX_SHADER_Z_PAD_PX, cardGeo.bounds.minZ)
-  const maxZBound = Math.max(MAX_SHADER_Z_PAD_PX, cardGeo.bounds.maxZ)
-  const pad = Math.max(16, sigma * BLUR_CROP_SIGMAS)
-  let minX = Infinity
-  let maxX = -Infinity
-  let minY = Infinity
-  let maxY = -Infinity
-
-  for (const x of [minXBound, maxXBound]) {
-    for (const y of [minYBound, maxYBound]) {
-      for (const z of [minZBound, maxZBound]) {
-        const wx = worldMat[0]! * x + worldMat[4]! * y + worldMat[8]! * z + worldMat[12]!
-        const wy = worldMat[1]! * x + worldMat[5]! * y + worldMat[9]! * z + worldMat[13]!
-        const wz = worldMat[2]! * x + worldMat[6]! * y + worldMat[10]! * z + worldMat[14]!
-        const denom = Math.max(20, light[2] - wz)
-        const t = wz / denom
-        const px = wx + t * (wx - light[0])
-        const py = wy + t * (wy - light[1])
-        if (px < minX) minX = px
-        if (px > maxX) maxX = px
-        if (py < minY) minY = py
-        if (py > maxY) maxY = py
-      }
-    }
+/** The blurred mask a silhouette keeps, and whether it still shows the card this frame. */
+function createKeptMask() {
+  let kept = false
+  let pipeline: GPURenderPipeline | null = null
+  let geo: GpuGeometry | null = null
+  let positionsVersion = -1
+  return {
+    /** Records this frame's mask inputs; any change, or a mask that redraws every frame, discards the kept mask. */
+    update(nextPipeline: GPURenderPipeline, nextGeo: GpuGeometry, uniformsWritten: boolean, redrawsEveryFrame: boolean) {
+      const unchanged = nextPipeline === pipeline && nextGeo === geo && nextGeo.positionsVersion === positionsVersion
+      if (redrawsEveryFrame || uniformsWritten || !unchanged) kept = false
+      pipeline = nextPipeline
+      geo = nextGeo
+      positionsVersion = nextGeo.positionsVersion
+    },
+    /** The passes to run this frame: none while the kept mask still shows the card. */
+    passes(draw: (encoder: GPUCommandEncoder) => void) {
+      return kept ? undefined : draw
+    },
+    drawn() {
+      kept = true
+    },
   }
-  return [minX - pad, maxX + pad, minY - pad, maxY + pad]
 }
 
 export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => void = () => {}): SilhouetteShadowHandle {
@@ -133,6 +99,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
   let blurPipe: GPURenderPipeline | null = null
   let compPipe: GPURenderPipeline | null = null
   let fallbackMaskPipe: GPURenderPipeline | null = null
+  const keptMask = createKeptMask()
   let fallbackRequested = false
   let failed = false
 
@@ -344,16 +311,18 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
   return {
     isReady: () => failed || Boolean(blurPipe && compPipe),
     prewarm(cardMaterial, cardGeo) {
-      if (cardMaterial?.getShadowMaskPipeline) cardMaterial.getShadowMaskPipeline(invalidate)
+      const shaderMask = shaderShadowMask(cardMaterial)
+      if (shaderMask) shaderMask.pipeline(invalidate)
       else if (cardGeo?.deformed) ensureFallbackMaskPipe()
     },
     updateDrawItem(params) {
       if (disposed || failed || !blurPipe || !compPipe || !params.cardView) return null
-      const usingManifestMask = Boolean(params.cardMaterial.getShadowMaskPipeline)
-      const maskPipe = usingManifestMask
-        ? params.cardMaterial.getShadowMaskPipeline!(invalidate)
-        : ensureFallbackMaskPipe()
+      const shaderMask = shaderShadowMask(params.cardMaterial)
+      const usingManifestMask = shaderMask !== undefined
+      const maskPipe = shaderMask ? shaderMask.pipeline(invalidate) : ensureFallbackMaskPipe()
       if (!maskPipe) return null
+      const extras = shaderMask?.bindGroups()
+      if (extras === null) return null
 
       const [minX, maxX, minY, maxY] = computeCropBounds(
         params.size,
@@ -376,6 +345,10 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
       maskFrameData[35] = params.viewportSize[1]
       maskFrameData.set(params.radii, 36)
       maskFrameData.set(params.camera, 40)
+      // Only a card's own vertex shader reads the clock in camera.zw. Writing it
+      // for the fallback mask would change the uniform every frame and redraw a
+      // mask that has not moved.
+      if (!usingManifestMask) maskFrameData.fill(0, 42, 44)
       maskFrameData[44] = params.light[0]
       maskFrameData[45] = params.light[1]
       maskFrameData[46] = params.light[2]
@@ -386,14 +359,13 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
       maskFrameData[59] = 1
       maskFrameData[62] = params.surfaceShare[0]
       maskFrameData[63] = params.surfaceShare[1]
-      maskFrame.flush()
+      const maskFrameWritten = maskFrame.flush()
 
       const boxW = Math.max(1, maxX - minX)
       const boxH = Math.max(1, maxY - minY)
       blurH.data[2] = (params.sigma * 3) / boxW
       blurV.data[2] = (params.sigma * 3) / boxH
-      blurH.flush()
-      blurV.flush()
+      const uniformsWritten = [maskFrameWritten, blurH.flush(), blurV.flush()].includes(true)
 
       compColor.data.set(params.color)
       compColor.data[3] = params.alpha
@@ -425,9 +397,9 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
 
       const maskBg = cachedMaskBg
       const cardGeo = params.cardGeo
-      const extras = usingManifestMask ? params.cardMaterial.extraBindGroups?.() : undefined
       const locs = usingManifestMask ? params.cardMaterial.extraLocations : undefined
       const needsBackdrop = usingManifestMask && Boolean(params.cardMaterial.needsBackdrop)
+      keptMask.update(maskPipe, cardGeo, uniformsWritten, usingManifestMask)
 
       const prePass = (encoder: GPUCommandEncoder) => {
         const p0 = encoder.beginRenderPass({
@@ -467,6 +439,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
         p2.setBindGroup(0, blurVGroup)
         p2.draw(3)
         p2.end()
+        keptMask.drawn()
       }
 
       return {
@@ -481,7 +454,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
         colorWrite: params.colorWrite,
         renderOrder: params.renderOrder,
         layer: -1,
-        prePass,
+        prePass: keptMask.passes(prePass),
       }
     },
     dispose() {
