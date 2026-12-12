@@ -24,7 +24,10 @@
 // transformed element. Reading on every frame while any ancestor had a
 // transform woke an otherwise idle /gpu page 60 times a second and cost about
 // 17 ms of main thread per second for 12 Surfaces (probe:idle-render grid,
-// m2, 2026-12-10). Missed until the next wake: a Web Animations animation
+// m2, 2026-12-10). A page that writes an ancestor's style on every frame, as
+// the lab's logo does, wakes the hook on every frame: 360 reads a second at 240
+// frames a second, 0.093 ms each, about 0.14 ms of main thread per frame
+// (probe:idle-render logo, m2, 2026-12-11). Missed until the next wake: a Web Animations animation
 // started where none was running, and a transform that a pseudo-class or a
 // stylesheet change sets without a transition.
 //

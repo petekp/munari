@@ -47,6 +47,9 @@
 //   shadow, or a bent card's silhouette shadow, at rest, drawing every frame,
 //   and under a moving pointer. Counts animation-frame callbacks, frames and
 //   main-thread time per second and per drawn frame, then profiles the page.
+// - logo: the lab's logo page, on the page and in the scene, loaded with and
+//   without the page slot's device-grid hook. Counts the hook's reads and the
+//   time inside them, and main-thread task, script, style and layout time.
 //
 // Limits: one machine (m2) and its GPU; headless Chrome at 60 Hz, which has
 // no display to present to; timestamp queries add a little GPU work of their
@@ -65,8 +68,9 @@ import { activityMode } from './activityMode.mjs'
 import { fixtureMode } from './fixtureMode.mjs'
 import { gridMode } from './gridMode.mjs'
 import { frameMode } from './frameMode.mjs'
+import { logoMode } from './logoMode.mjs'
 
-const modes = { cost: costMode, activity: activityMode, fixture: fixtureMode, grid: gridMode, frame: frameMode }
+const modes = { cost: costMode, activity: activityMode, fixture: fixtureMode, grid: gridMode, frame: frameMode, logo: logoMode }
 if (!modes[MODE]) throw new Error('Set MODE to one of ' + Object.keys(modes).join(', '))
 const result = await modes[MODE]()
 if (result.transformed === 0) throw new Error('idle-render: SurfaceCanvas was never transformed, so the idle mode did not reach the library')

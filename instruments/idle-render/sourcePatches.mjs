@@ -42,6 +42,10 @@ export const sourcePatches = [
     edits: [{
       marker: '    if (!slot) return\n',
       replacement: "    if (!slot || (globalThis as { __idleRenderGrid?: string | null }).__idleRenderGrid === 'off') return\n",
+    }, {
+      // logo mode times each read of the slot's ancestors.
+      marker: '      const { offset, moving } = readDeviceGrid(slot, readSurfaceDevicePixelRatio())\n',
+      replacement: "      const readStart = performance.now()\n      const { offset, moving } = readDeviceGrid(slot, readSurfaceDevicePixelRatio())\n      const reads = ((globalThis as { __idleGridReads?: { calls: number; ms: number } }).__idleGridReads ??= { calls: 0, ms: 0 })\n      reads.calls++\n      reads.ms += performance.now() - readStart\n",
     }],
   },
   {

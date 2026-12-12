@@ -12,6 +12,7 @@ OUT=.scratch/out/activity MODE=activity npm run probe:idle-render
 OUT=.scratch/out/fixture MODE=fixture npm run probe:idle-render
 OUT=.scratch/out/grid MODE=grid ROUNDS=3 npm run probe:idle-render
 OUT=.scratch/out/frame MODE=frame ROUNDS=3 npm run probe:idle-render
+OUT=.scratch/out/logo MODE=logo ROUNDS=4 npm run probe:idle-render
 ```
 
 - A Vite transform patches `SurfaceCanvas.tsx` in the served copy only. It
@@ -58,5 +59,14 @@ OUT=.scratch/out/frame MODE=frame ROUNDS=3 npm run probe:idle-render
   CPU time, then profiles
   a separate window (`PROFILE_MS`, 0 skips it). `STATES` and `SHADOWS`
   narrow it. It does not measure GPU time or a display's compositor.
+- `logo` loads the lab's logo page (`?scene=logo&framed`) with the word on the
+  page and in the scene. Its carried motion writes ancestor styles on every
+  frame, which wakes the page slot's device-grid hook on every frame. Each
+  view loads with and without the hook (the `grid` mode's served patch),
+  alternating order by round, with the tuning panel open in every load. The
+  served copy also times each read the hook makes. It records
+  animation-frame callbacks, the hook's reads and their main-thread time,
+  and main-thread task, script, style and layout time per second. It does
+  not measure GPU time or a display's compositor.
 - It uses the same launch flags as `idle-zero`, plus
   `--enable-webgpu-developer-features` for unquantized timestamps.
