@@ -12,12 +12,10 @@ import {
   frameOf,
   hotspotDrop,
   lightDirOf,
-  makePose,
   normalAt,
   sdArrowPolygon,
   sdCrystal,
   sdInner2,
-  stepCrystal,
   tipPlanePoint,
   tipScreenPoint,
   toLocal,
@@ -26,6 +24,7 @@ import {
   type CrystalFrame,
   type Vec3,
 } from './crystalLaw'
+import { makePose } from './crystalFollowLaw'
 import { crystalTuning as tune } from './crystalTuning'
 
 const W = 1280
@@ -278,28 +277,6 @@ describe('the bend', () => {
 })
 
 describe('the hand', () => {
-  it('never lags the tip: the drawn point is the reported point', () => {
-
-    const pose = makePose(100, 100)
-    stepCrystal(pose, 500, 300, 1 / 60, tune)
-    expect(pose.tipX).toBe(500)
-    expect(pose.tipY).toBe(300)
-    expect(pose.bodyX).toBeLessThan(500)
-  })
-
-  it('settles a 400px jump by the seventeenth frame without overshooting', () => {
-    const pose = makePose(0, 0)
-    let frames = 0
-    for (; frames < 240; frames++) {
-      stepCrystal(pose, 400, 0, 1 / 60, tune)
-      if (Math.hypot(pose.tipX - pose.bodyX, pose.tipY - pose.bodyY) < 1) break
-    }
-
-    expect(frames).toBeLessThanOrEqual(16)
-    expect(tune.followD).toBeGreaterThan(2 * Math.sqrt(tune.followK))
-    expect(pose.bodyX).toBeLessThanOrEqual(400)
-  })
-
   it('tilts out of the page, and not at all when it is standing still', () => {
 
     expect(frameAt(400, 400).rot).toEqual(REST_FRAME.rot)

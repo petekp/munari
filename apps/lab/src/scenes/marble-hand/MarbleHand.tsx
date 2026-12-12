@@ -29,7 +29,7 @@ import {
 } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SurfaceCanvas } from '@petepetrash/munari'
+import { SurfaceCanvas, useCanvasFrame } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
 import { useMarbleHandGeometry } from './marbleHandGeometry'
@@ -210,11 +210,9 @@ function MarblePointer({
     springs: tap.uTapBend.value.map(() => ({ bend: 0, velocity: 0 })),
   })
 
-  useFrame((_, frameDelta) => {
+  useCanvasFrame((_, delta) => {
     const node = group.current
     if (!node) return
-    // The first frame after an idle gap carries the whole gap.
-    const delta = Math.min(frameDelta, 1 / 30)
     const pointer = drive.current
     const state = pose.current
     const mobilePreview = size.width <= 700

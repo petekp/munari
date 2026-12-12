@@ -5,7 +5,7 @@
 // on the display zone and dense carbon letterpress ink on body prose at 0 fps idle.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { texture } from 'three/tsl'
 import {
@@ -14,6 +14,7 @@ import {
   useElementCapture,
   useCaptureSupport,
   type ElementCapture,
+  useCanvasFrame,
 } from '@petepetrash/munari'
 import { Button, Tag } from '../../components/system'
 import {
@@ -87,7 +88,7 @@ function LetterpressOverlayMesh({
     invalidate()
   }, [finish, biteDepth, uniforms, invalidate])
 
-  useFrame((_, delta) => {
+  useCanvasFrame((_, delta) => {
     const mesh = meshRef.current
     const box = stageBoxOf(sheetRef.current, gl.domElement)
     const latest = frames.get()
@@ -102,7 +103,7 @@ function LetterpressOverlayMesh({
     uniforms.sheetSize.value.set(box.w, box.h)
 
     if (introSweepRef.current < 1) {
-      introSweepRef.current = Math.min(1, introSweepRef.current + Math.max(0.016, Math.min(delta, 1 / 30)) * 2.1)
+      introSweepRef.current = Math.min(1, introSweepRef.current + Math.max(0.016, delta) * 2.1)
       const t = introSweepRef.current
       const eased = 1 - Math.pow(1 - t, 3)
       lightRef.current.u = 0.10 + eased * 0.22

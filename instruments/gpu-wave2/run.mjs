@@ -21,11 +21,6 @@ const chromePath = findChrome()
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 const DPR = 2
-// TearPlanner's motion advances at most 1/30 s per frame (tearPlannerMotion.ts)
-// and the canvas clock up to 100 ms (decisions.md #114). A tear took 2.4 s of
-// motion on m2's Metal, so on frames 100 ms or more apart it spends about 7.2 s
-// of canvas clock. Under CPU load on SwiftShader it spent 7.0 s.
-const TEAR_BUDGET_MS = 12_000
 
 const readCanvasStats = (page, canvasId) => () => page.evaluate((id) => window.__munari?.gpuStats?.(id), canvasId)
 
@@ -114,7 +109,6 @@ async function checkTearPlanner(browser, baseUrl) {
         const btn = document.querySelector('.tp-tear')
         return Boolean(stmt?.includes('Tuesday') && btn instanceof HTMLButtonElement && !btn.disabled)
       },
-      { budgetMs: TEAR_BUDGET_MS },
     )
     const settledIdleRenders = await assertZeroIdle(page, 'munari-tear-planner', 'TearPlanner after tear')
     const carriedFound = await page.evaluate(() =>

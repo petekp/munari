@@ -12,9 +12,9 @@
 // note back to the thread.
 
 import { useMemo, useRef, useState } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { deformSurfaceGeometry, Surface, type SurfaceHandle } from '@petepetrash/munari'
+import { deformSurfaceGeometry, Surface, type SurfaceHandle, useCanvasFrame } from '@petepetrash/munari'
 import { readSurfaceFrameState, useSurfaceFinishMaterial } from '@petepetrash/munari/advanced'
 import { enterPhase, type Board, type NoteMotion } from './reviewNotesBoard'
 import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, PAPER_LIFT, PAPER_STACK, clampAnchor, easeInOut, easeOut, flatPoint, onBody, peeledPoint, wrappedPoint, type BodyAnchor, type CanvasRect } from './reviewNotesLaw'
@@ -115,13 +115,12 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
   const emissionShown = useRef(FLAT_EMISSION)
   const [emission, setEmission] = useState(FLAT_EMISSION)
 
-  useFrame((_, delta) => {
+  useCanvasFrame((_, dt) => {
     const note = board.notes.get(id)
     const m = mesh.current
     const slot = slotRef.current
     const turntable = board.turntable
     if (!note || !m || !slot || !turntable || !m.parent) return
-    const dt = Math.min(delta, 1 / 30)
     note.t += dt
     advancePhase(note, board, readSurfaceFrameState(surface).presentation === 'scene', dt, world, onStuck)
 

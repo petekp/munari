@@ -52,6 +52,7 @@ import {
   useSurfaceSourceRoot,
   useSurfaceTexture,
   useRestClock,
+  useCanvasFrame,
 } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { KnobsArt } from './KnobsArt'
@@ -892,11 +893,11 @@ function KnobHardware({
     v: 0,
   })
 
-  useFrame((_, dt) => {
+  useCanvasFrame((_, dt) => {
     // The DOM wrote the bag (via the relayed drag); the hardware chases
     // it with mass. CSS-clockwise degrees → three's CCW-positive z.
     const target = (knobAngle(def, knobsValues[def.key]) * Math.PI) / 180
-    stepSpring(spring.current, target, KNOB_SPRING, Math.min(dt, 1 / 30))
+    stepSpring(spring.current, target, KNOB_SPRING, dt)
     if (grip.current) grip.current.rotation.z = -spring.current.x
   })
 
@@ -996,7 +997,7 @@ function ToggleHardware({
   })
   const prev = useRef(knobsValues[tKey])
 
-  useFrame((_, dt) => {
+  useCanvasFrame((_, dt) => {
     const on = knobsValues[tKey]
     if (on !== prev.current) {
       prev.current = on
@@ -1005,7 +1006,7 @@ function ToggleHardware({
       spring.current.v += (on ? -1 : 1) * LEVER_THROW
       kick.current?.(on ? 1 : -1)
     }
-    stepSpring(spring.current, on ? -TOGGLE.throw : TOGGLE.throw, LEVER_SPRING, Math.min(dt, 1 / 30))
+    stepSpring(spring.current, on ? -TOGGLE.throw : TOGGLE.throw, LEVER_SPRING, dt)
     if (lever.current) lever.current.rotation.x = spring.current.x
   })
 
@@ -1062,10 +1063,10 @@ function LampHardware({ def, assets }: { def: LampDef; assets: HardwareAssets })
   const light = useRef<THREE.PointLight>(null)
   const level = useRef(0)
 
-  useFrame((_, dt) => {
+  useCanvasFrame((_, dt) => {
     const target = lampLit(def, knobsValues) ? 1 : 0
     const tau = target > level.current ? 0.035 : 0.12
-    level.current += (target - level.current) * (1 - Math.exp(-Math.min(dt, 1 / 30) / tau))
+    level.current += (target - level.current) * (1 - Math.exp(-dt / tau))
     coreMat.emissiveIntensity = LAMP_CORE_ON * level.current
     if (light.current) light.current.intensity = LAMP_LIGHT_ON * level.current
   })
@@ -1856,8 +1857,7 @@ function PanelRig({
     }
   }, [rect])
 
-  useFrame((_, delta) => {
-    const dt = Math.min(delta, 1 / 30)
+  useCanvasFrame((_, dt) => {
     const m = motion.current
     const view = viewport.current
     if (!m.pose) {

@@ -43,7 +43,7 @@ describe('r3f no-global-invalidate (confirmed contracts)', () => {
   })
 })
 
-describe('r3f require-delta-cap (confirmed contracts)', () => {
+describe('r3f require-frame-step (confirmed contracts)', () => {
   const hook = (body: string, prelude = '') =>
     [
       'import { useFrame, type RootState } from "@react-three/fiber"',
@@ -58,12 +58,8 @@ describe('r3f require-delta-cap (confirmed contracts)', () => {
 
   const rejected = [
     hook('useFrame((_, delta) => { sample.x += delta })'),
-    hook('useFrame((_, delta) => { sample.x += Math.min(delta, 1 / 20) })'),
-    hook('useFrame((_, delta) => { sample.x += Math.min(delta, CAP) })', 'const CAP = 0.05'),
-    hook('useFrame((_, delta) => { sample.x += Math.min(delta, CAP) })', 'let CAP = 1 / 30'),
-    hook('useFrame((_, delta) => { sample.x += Math.min(delta, CAP) })', 'import { CAP } from "./cap"'),
-    hook('useFrame((_, delta) => { sample.x += Math.max(delta, 1 / 30) })'),
-    hook('useFrame((_, delta) => { sample.x = Math.min(sample.x + delta, 1 / 30) })'),
+    hook('useFrame((_, delta) => { sample.x += Math.min(delta, 1 / 30) })'),
+    hook('useFrame((_, delta) => { sample.x += frameStepMs(delta * 1000, false) })', 'import { frameStepMs } from "@munari/core"'),
     hook('useFrame((_, delta) => { sample.x += step(delta) })', 'const step = (dt: number) => Math.min(dt, 1 / 30)'),
     hook('useFrame((_, delta = 0) => { sample.x += delta })'),
     hook('useFrame(function (_, delta) { sample.x += delta })'),
@@ -76,10 +72,6 @@ describe('r3f require-delta-cap (confirmed contracts)', () => {
     hook('useFrame((...args: number[]) => { sample.x += args.length })'),
     hook('useFrame((_, { length }: number[]) => { sample.x += length })'),
     hook('useFrame(function (_: RootState) { sample.x += Number(arguments[1]) })'),
-    hook('useFrame((_, delta) => { sample.x += Math.min(delta, 1 / 30) })', 'const Math = { min: (a: number, _b: number) => a }'),
-    hook('useFrame((_, delta) => { sample.x += frameStepMs(delta * 1000, false) })', 'const frameStepMs = (ms: number, _idle: boolean) => ms'),
-    hook('useFrame((_, delta) => { sample.x += frameStepMs(delta * 100, false) })', 'import { frameStepMs } from "@munari/core"'),
-    hook('useFrame((_, delta) => { sample.x += frameStepMs(16, delta > 0) })', 'import { frameStepMs } from "@munari/core"'),
     [
       'import { useFrame as onFrame } from "@react-three/fiber"',
       'export const sample = { x: 0 }',
@@ -98,46 +90,35 @@ describe('r3f require-delta-cap (confirmed contracts)', () => {
     ].join('\n'),
   ]
 
-  it.each(rejected)('rejects a delta read outside a cap of at most 1/30 s: %s', (source) => {
+  it.each(rejected)("rejects any read of useFrame's delta, capped or not: %s", (source) => {
     const codes = lintSnippetAt(sampleIn('apps/lab/src'), source).map((d) => d.code)
-    expect(codes).toEqual(['r3f(require-delta-cap)'])
+    expect(codes).toEqual(['r3f(require-frame-step)'])
   })
 
-  it('accepts a cap of at most 1/30 s as a literal or a file-local const, in either argument order', () => {
+  it('accepts a useFrame callback that never reads its delta', () => {
     const diagnostics = lintSnippetAt(
       sampleIn('apps/lab/src'),
       hook(
         [
-          'useFrame((_, delta) => { sample.x += Math.min(delta, 1 / 30) })',
-          'useFrame((_, delta) => { sample.x += Math.min(1 / 30, (delta)) })',
-          'useFrame((_, delta) => { sample.x += Math.min(delta, 0.02) })',
-          'useFrame((_, delta) => { sample.x += Math.min(delta, MAX_DT) + Math.min(delta, HALF) })',
-          'useFrame((_, delta) => { sample.x += Math.max(0.016, Math.min(delta, 1 / 30)) })',
-          'useFrame((_, delta) => { const dt = Math.min(delta, 1 / 30); sample.x += dt })',
           'useFrame((state) => { sample.x += state.clock.elapsedTime })',
           'useFrame(() => { sample.x += 1 })',
           'useFrame(tick)',
-          'const capped = useCallback((_: RootState, delta: number) => { sample.x += Math.min(delta, 1 / 30) }, [])',
-          'useFrame(capped)',
-          'useFrame(useCallback((_: RootState, delta: number) => { sample.x += Math.min(delta, 1 / 30) }, []))',
           'useFrame(useCallback(tick, []))',
-          'useFrame(function (this: Window, state: RootState, delta: number) { sample.x += state.clock.elapsedTime + Math.min(delta, 1 / 30) })',
+          'useFrame(function (this: Window, state: RootState) { sample.x += state.clock.elapsedTime })',
         ].join('\n'),
-        'import { useCallback } from "react"\nconst MAX_DT = 1 / 30\nconst HALF = MAX_DT / 2\nfunction tick(_: RootState, delta: number) { sample.x += Math.min(delta, MAX_DT) }',
+        'import { useCallback } from "react"\nfunction tick(state: RootState) { sample.x += state.clock.elapsedTime }',
       ),
     )
     expect(diagnostics).toEqual([])
   })
 
-  it("accepts a delta passed in ms as the first argument of core's frameStepMs", () => {
-    const source = hook(
-      [
-        'useFrame((_, delta) => { sample.x += frameStepMs(delta * 1000, false) })',
-        'useFrame((_, delta) => { sample.x += frameStepMs(1000 * (delta), true) })',
-      ].join('\n'),
-      'import { frameStepMs } from "@munari/core"',
-    )
-    expect(lintSnippetAt(sampleIn('packages/react/src'), source)).toEqual([])
+  it("accepts useCanvasFrame's delta, which is the canvas frame step", () => {
+    const source = [
+      'import { useCanvasFrame } from "@petepetrash/munari"',
+      'export const sample = { x: 0 }',
+      'export function useSample() { useCanvasFrame((_, delta) => { sample.x += delta }) }',
+    ].join('\n')
+    expect(lintSnippetAt(sampleIn('apps/lab/src'), source)).toEqual([])
   })
 
   it('leaves a useFrame from another module alone', () => {
@@ -152,7 +133,7 @@ describe('r3f require-delta-cap (confirmed contracts)', () => {
   it('checks packages, apps/lab and registry, and leaves instruments alone', () => {
     const source = hook('useFrame((_, delta) => { sample.x += delta })')
     for (const dir of ['packages/react/src', 'apps/lab/src', 'registry/sample']) {
-      expect(lintSnippetAt(sampleIn(dir), source).map((d) => d.code)).toEqual(['r3f(require-delta-cap)'])
+      expect(lintSnippetAt(sampleIn(dir), source).map((d) => d.code)).toEqual(['r3f(require-frame-step)'])
     }
     expect(lintSnippetAt(sampleIn('instruments/sample'), source)).toEqual([])
   })

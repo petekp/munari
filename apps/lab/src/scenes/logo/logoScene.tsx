@@ -15,6 +15,7 @@ import {
   type SurfacePresentation,
   useSurfaceDriver,
   useSurfaceTexture,
+  useCanvasFrame,
 } from '@petepetrash/munari'
 import { EXCURSION_MS, FOV, WORD, type LogoMotionSample } from './logoMotion'
 export { FOV, SEED0, WORD } from './logoMotion'
@@ -777,12 +778,9 @@ function LetterDrive({
   const size = useThree((s) => s.size)
   const dpr = useThree((s) => s.viewport.dpr)
 
-  useFrame((state, delta) => {
+  useCanvasFrame((state, dt) => {
     const el = mesh.current
     if (!el) return
-    // A backgrounded tab returns with a giant delta; an unclamped spring
-    // step that large explodes instead of settling.
-    const dt = Math.min(delta, 1 / 30)
     const k = knobs.current
     const p = poseRef.current
     const b = boxRef.current

@@ -249,9 +249,9 @@ function substep(bodies: GravityBody[], bounds: GravityBounds, dt: number): void
 }
 
 /** Advances the whole world by `dt` seconds, in fixed substeps. The caller
- *  caps `dt` at 1/30 s (decisions.md #87), so a stalled tab or a debugger
- *  pause is dropped rather than replayed and the pile doesn't tunnel through
- *  the floor catching up. */
+ *  passes the frame step, at most 100 ms (decisions.md #114), so a stalled tab
+ *  or a debugger pause is dropped rather than replayed and the pile doesn't
+ *  tunnel through the floor catching up. */
 export function stepWorld(bodies: GravityBody[], bounds: GravityBounds, dt: number): void {
   let remaining = dt
   while (remaining > 0) {

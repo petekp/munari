@@ -10,8 +10,8 @@ export const sourcePatches = [{
       replacement: '  window.__poseStore=(win:WinId)=>__poseStoreOf(storeOf(win).handle);\n  const api: GestureApi = {',
     },
     {
-      marker: '  useFrame(({ clock }, rawDt) => {',
-      replacement: '  useFrame(({ clock, scene, camera, gl }, rawDt) => {',
+      marker: '  useCanvasFrame(({ clock }, dt) => {',
+      replacement: '  useCanvasFrame(({ clock, scene, camera, gl }, dt) => {',
     },
     {
       marker: 'deformSheets([geo, filmGeoRef.current], f, params, visibleT, wobble)',

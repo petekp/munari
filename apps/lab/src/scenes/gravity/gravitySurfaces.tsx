@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { Group } from 'three'
-import { Surface, SurfaceCanvas, useSurfaceDriver, useSurfaceNodes, type SurfacePresentation } from '@petepetrash/munari'
+import { Surface, SurfaceCanvas, useSurfaceDriver, useSurfaceNodes, type SurfacePresentation, useCanvasFrame } from '@petepetrash/munari'
 import { createSurfaceWordMaterial } from './gravityNodes'
 import { boundsFromViewport, clampToBounds, hitTestBody, settleInstant, spawnBody, stepWorld, type GravityBody } from './gravityLaw'
 
@@ -37,9 +37,9 @@ function GravityWorld({ state }: { state: GravitySceneState }) {
     clampToBounds([...state.flights.values()].map(flight => flight.body), boundsFromViewport(size.width, size.height))
     invalidate()
   }, [camera, size, state, invalidate])
-  useFrame((_, dt) => {
+  useCanvasFrame((_, dt) => {
     const bodies = [...state.flights.values()].filter(flight => flight.presented && !flight.returning).map(flight => flight.body)
-    if (!state.reduced) stepWorld(bodies, boundsFromViewport(size.width, size.height), Math.min(dt, 1 / 30))
+    if (!state.reduced) stepWorld(bodies, boundsFromViewport(size.width, size.height), dt)
     if (bodies.some(body => !body.asleep)) invalidate()
   }, -2)
   return null

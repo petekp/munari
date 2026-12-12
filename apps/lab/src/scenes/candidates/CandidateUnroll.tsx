@@ -25,7 +25,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { uniform } from 'three/tsl'
 import type { UniformNode } from 'three/webgpu'
-import { SceneSurface, useCaptureSupport, useSurfaceHandle, useSurfaceNodes, useSurfaceStatus } from '@petepetrash/munari'
+import { SceneSurface, useCaptureSupport, useSurfaceHandle, useSurfaceNodes, useSurfaceStatus, useCanvasFrame } from '@petepetrash/munari'
 import { curlSample, unrolledLength } from './candidateCurlLaw'
 import { createSheetMaterial } from './candidateSheetNodes'
 import { plainAttribute } from '../../lib/geometry'
@@ -82,9 +82,9 @@ function RollSheet({
   opacity: UniformNode<'float', number>
   onClosed: () => void
 }) {
-  useFrame((_, delta) => {
+  useCanvasFrame((_, delta) => {
     const d = drive.current
-    const next = unrollStep(d, Math.min(delta, 1 / 30), unrollTuning.tau)
+    const next = unrollStep(d, delta, unrollTuning.tau)
     d.t = next.t
 
     // The last of the close: the wound coil tucks away behind the trigger

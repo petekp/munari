@@ -28,18 +28,12 @@
 // and physics are `crystalLaw.ts`; pixels are `crystalNodes.ts`.
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
-import { useSurfaceNodes } from '@petepetrash/munari'
+import { useThree } from '@react-three/fiber'
+import { useCanvasFrame, useSurfaceNodes } from '@petepetrash/munari'
 import { createCrystalMaterial } from './crystalNodes'
 import { createCrystalValues, writeTuned } from './crystalValues'
-import {
-  frameOf,
-  lightDirOf,
-  makePose,
-  stepCrystal,
-  type CrystalFrame,
-  type Vec3,
-} from './crystalLaw'
+import { frameOf, lightDirOf, type CrystalFrame, type Vec3 } from './crystalLaw'
+import { makePose, stepCrystal } from './crystalFollowLaw'
 import type { CrystalTuning } from './crystalTuning'
 
 /** Where the hand is, in sheet px with y down. Written by the page. */
@@ -85,7 +79,7 @@ export function CrystalMaterial({
   const material = useMemo(() => createCrystalMaterial(surface, values), [surface, values])
   useLayoutEffect(() => () => material.dispose(), [material])
 
-  useFrame((_, delta) => {
+  useCanvasFrame((_, delta) => {
     const t = cfg.current
     const w = box.current.w
     const h = box.current.h
@@ -101,7 +95,7 @@ export function CrystalMaterial({
     eye.current[1] = e[1]
     eye.current[2] = e[2]
 
-    stepCrystal(pose.current, drive.current.x, drive.current.y, Math.min(delta, 1 / 30), t)
+    stepCrystal(pose.current, drive.current.x, drive.current.y, delta, t)
     const f = frameOf(pose.current, t, e)
     // Copied field by field rather than swapped: the raycast holds this
     // object, and handing it a new one would leave the pointer reading a

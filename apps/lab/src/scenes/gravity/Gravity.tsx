@@ -15,6 +15,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer, type MeshBasicNodeMaterial } from 'three/webgpu'
 import { useCaptureSupport } from '@petepetrash/munari'
+import { frameStepMs } from '@petepetrash/munari/advanced'
 import { createNativeWordMaterial } from './gravityNodes'
 import { GravitySurfaces } from './gravitySurfaces'
 import { useRendererReplacement } from '../../lib/rendererReplacement'
@@ -245,8 +246,8 @@ function GravityNativeApp() {
     const loop = () => {
       const now = performance.now()
       // A hidden tab pauses requestAnimationFrame, so the first frame back
-      // carries the whole absence.
-      const dt = Math.min((now - state.lastTime) / 1000, 1 / 30)
+      // would carry the whole absence; the frame step stops at 100 ms.
+      const dt = frameStepMs(now - state.lastTime, false) / 1000
       state.lastTime = now
       if (!reducedMotionRef.current) stepWorld(state.bodies, state.bounds, dt)
       for (const body of state.bodies) {

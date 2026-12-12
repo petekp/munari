@@ -34,7 +34,7 @@
 // soon after it was created (decisions.md #73).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, addAfterEffect, useFrame, useThree, type CanvasProps } from '@react-three/fiber'
+import { Canvas, useThree, type CanvasProps } from '@react-three/fiber'
 import { NoToneMapping, PCFShadowMap } from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import {
@@ -51,7 +51,7 @@ import {
   snapSurfaceCanvasBox,
   surfaceQualityRenderScale,
 } from './surfacePixelDensity'
-import { frameStepMs } from '@munari/core'
+import { useCanvasFrame } from '../canvasFrame'
 import { useLatest } from '../useLatest'
 import { settleFrameloop } from './settleFrameloop'
 import { SurfaceHostScope } from './surfaceHostScope'
@@ -159,28 +159,15 @@ function SurfaceHostBridge({
     settleFrameloop(get(), host.workClaims() > 0 ? 'always' : frameloop)
   }, [host, frameloop, get])
 
-  // R3F reads a root's pending frames after every root has drawn, so this is
-  // where a drawn frame knows whether one was asked for before it ended. A
-  // frame asked for later resumes the loop after an idle gap (decisions.md #114).
-  const resumesFromIdle = useRef(true)
-  const drewThisLoop = useRef(false)
-  useEffect(() => addAfterEffect(() => {
-    if (!drewThisLoop.current) return
-    drewThisLoop.current = false
-    const state = get()
-    resumesFromIdle.current = state.frameloop !== 'always' && state.internal.frames === 0
-  }), [get])
-
   // One frame callback for every Surface on this host. It runs at the
   // default priority, so capture and protocol both land before the render,
   // which is what lets a paint uploaded this frame be drawn this frame
   // rather than next.
-  useFrame((_, delta) => {
+  useCanvasFrame((_, delta) => {
     // Discard unfinished tail deferrals from the previous frame at frame start,
     // since a post-processed frame's final presenting draw is only known as it runs.
     host.discardFrameTail()
-    const dtMs = frameStepMs(delta * 1000, resumesFromIdle.current)
-    drewThisLoop.current = true
+    const dtMs = delta * 1000
     for (const tick of [...host.ticks()]) {
       try {
         tick(dtMs)

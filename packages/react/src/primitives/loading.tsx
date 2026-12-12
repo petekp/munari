@@ -115,7 +115,8 @@ interface LoadingBoundary extends NestedLate {
 
 const LoadingContext = createContext<LoadingBoundary | null>(null)
 
-// The crossing clock's clamp (SurfaceCanvas.tsx), so a throttled frame adds little.
+// The most frame time one page frame adds, so a throttled frame adds little;
+// visible real time keeps a stated deadline on a slow device.
 const FRAME_CLAMP_MS = 1000 / 30
 // The development warning's delay, as surfaceValidation.ts's (decision #42).
 const WARN_AFTER_MS = 10_000

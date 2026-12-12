@@ -48,6 +48,12 @@ const FALL_TERMINAL = 1100
 const FALL_KEEPS_HAND = 0.35
 /** How far a falling sheet rocks either side, in radians (about 20°), and how fast. */
 const FALL_SWAY = { angle: 0.35, rate: 4.2 }
+/**
+ * The longest step the paper springs integrate in one go. Semi-implicit Euler
+ * is stable while ω·h < 2; the settle spring's ω is √340 = 18 rad/s, so a
+ * 100 ms frame step (decisions.md #114) taken whole sits at 1.8 and rings.
+ */
+const MAX_SPRING_STEP_S = 1 / 120
 const SPRINGS = {
   hover: { stiffness: 260, damping: 0.8 },
   settle: { stiffness: 340, damping: 0.5 },
@@ -231,9 +237,16 @@ export function createSheetMotion(width: number, height: number) {
       const spring = SPRINGS[m.mode === 'hover' || m.mode === 'fall' ? m.mode : 'settle']
       const stiffness = spring.stiffness
       const damping = 2 * spring.damping * Math.sqrt(stiffness)
-      m.shownVel.x += ((target.x - m.shown.x) * stiffness - m.shownVel.x * damping) * dt
-      m.shownVel.y += ((target.y - m.shown.y) * stiffness - m.shownVel.y * damping) * dt
-      m.shown = { x: m.shown.x + m.shownVel.x * dt, y: m.shown.y + m.shownVel.y * dt }
+      const substeps = Math.max(1, Math.ceil(dt / MAX_SPRING_STEP_S))
+      const h = dt / substeps
+      let { x, y } = m.shown
+      for (let i = 0; i < substeps; i++) {
+        m.shownVel.x += ((target.x - x) * stiffness - m.shownVel.x * damping) * h
+        m.shownVel.y += ((target.y - y) * stiffness - m.shownVel.y * damping) * h
+        x += m.shownVel.x * h
+        y += m.shownVel.y * h
+      }
+      m.shown = { x, y }
     }
     const vx = (m.shown.x - prev.x) / Math.max(dt, 1e-3)
     const vy = (m.shown.y - prev.y) / Math.max(dt, 1e-3)
@@ -259,10 +272,14 @@ export function createSheetMotion(width: number, height: number) {
     m.version++
   }
 
-  /** Steps the sheet to `time` (seconds). Returns whether it is still moving. */
-  function advance(time: number): boolean {
+  /**
+   * Steps the sheet by the canvas frame step `stepS` (seconds) for the frame
+   * drawn at `time`; a second call for the same frame does nothing. Returns
+   * whether it is still moving.
+   */
+  function advance(time: number, stepS: number): boolean {
     if (time === m.lastTime) return m.mode !== 'rest'
-    const dt = (m.lastTime < 0 ? 1 / 60 : Math.min(1 / 30, Math.max(0, time - m.lastTime))) * m.timeScale
+    const dt = Math.max(0, stepS) * m.timeScale
     m.lastTime = time
     m.clock += dt
     if (m.mode === 'rest') {

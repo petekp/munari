@@ -21,6 +21,7 @@ import {
   useSurfacePaintedSize,
   useSurfaceStatus,
   type SurfaceCanvasId,
+  useCanvasFrame,
 } from '@petepetrash/munari'
 import {
   createPhysicalPolymerBodyMaterial,
@@ -235,7 +236,7 @@ function PolymerMeshController({
     return undefined
   }, [status.presentation])
 
-  useFrame((_, delta) => {
+  useCanvasFrame((_, delta) => {
     const base = recessed ? 0 : polymerTuning.elevation * elevationScale
     const boost = pressable && hovered.current && !pressed.current ? 2.5 : 0
     const dip = pressable && pressed.current ? base * 0.62 : 0
@@ -244,7 +245,7 @@ function PolymerMeshController({
     if (reducedMotion.current) {
       currentElev.current = goal
     } else {
-      const next = THREE.MathUtils.damp(currentElev.current, goal, 18, Math.min(delta, 1 / 30))
+      const next = THREE.MathUtils.damp(currentElev.current, goal, 18, delta)
       if (Math.abs(next - goal) > 0.025) {
         currentElev.current = next
         invalidate()

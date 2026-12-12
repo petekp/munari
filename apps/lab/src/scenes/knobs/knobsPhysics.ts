@@ -3,8 +3,8 @@
 //
 // Same doctrine as every lab law: pure math a test can pin, read every
 // frame by the scene, never touching React. The scene owns the state
-// objects and calls `stepSpring` with the frame's dt, capped at 1/30 s
-// (decisions.md #87); determinism comes
+// objects and calls `stepSpring` with the canvas frame step, at most
+// 100 ms (decisions.md #114); determinism comes
 // from a fixed internal substep, so a 30Hz frame and a 120Hz frame
 // integrate the same trajectory.
 //
@@ -195,10 +195,6 @@ export const KNOB_FLICK_MIN = 1.1
  *  value stops moving and the loop may stop scheduling. */
 export const KNOB_SPIN_MIN = 0.02
 
-/** Longest frame gap a spin coasts through rather than skips — a background
- *  tab returning should not spend 10s of spin. */
-const MAX_SPIN_FRAME = 1 / 20
-
 /**
  * Advance a free spin by `dt`: returns the distance traveled this frame
  * and drains the velocity in place. Exponential decay integrated
@@ -206,8 +202,7 @@ const MAX_SPIN_FRAME = 1 / 20
  * with no substepping at all.
  */
 export function stepSpin(s: { v: number }, dt: number): number {
-  const clamped = Math.min(Math.max(dt, 0), MAX_SPIN_FRAME)
-  const decay = Math.exp(-clamped / KNOB_SPIN_TAU)
+  const decay = Math.exp(-Math.max(dt, 0) / KNOB_SPIN_TAU)
   const travel = s.v * KNOB_SPIN_TAU * (1 - decay)
   s.v *= decay
   return travel

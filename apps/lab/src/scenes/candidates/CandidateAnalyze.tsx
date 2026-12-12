@@ -19,8 +19,7 @@
 // layout never moves, because the page copy keeps its box the whole time.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useFrame } from '@react-three/fiber'
-import { Surface, useSurfaceChrome, useSurfaceHandle, useSurfaceNodes } from '@petepetrash/munari'
+import { Surface, useSurfaceChrome, useSurfaceHandle, useSurfaceNodes, useCanvasFrame } from '@petepetrash/munari'
 import { createPrismMaterial } from './candidatePrismNodes'
 import { useNodeMaterial, worldBoxOf, type WorldBox } from './candidateStage'
 import { analyzeTuning } from './candidateTuning'
@@ -62,8 +61,7 @@ function PrismMaterial({ on, onFaded }: { on: boolean; onFaded: () => void }) {
   values.texel.value.set(1 / Math.max(width, 1), 1 / Math.max(height, 1))
 
   const faded = useRef(false)
-  useFrame((_, delta) => {
-    const dt = Math.min(delta, 1 / 30)
+  useCanvasFrame((_, dt) => {
     values.time.value += dt
     values.lift.value = analyzeTuning.lift
     values.wave.value = analyzeTuning.wave

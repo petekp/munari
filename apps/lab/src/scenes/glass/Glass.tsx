@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SceneSurface, useRestClock } from '@petepetrash/munari'
+import { SceneSurface, useRestClock, useCanvasFrame } from '@petepetrash/munari'
 import { GlassOutput } from './GlassOutput'
 import { WallInk } from './GlassWallInk'
 import { usePressSpring } from './glassPress'
@@ -570,13 +570,13 @@ function WebAppFraming() {
   // the subject holds still and its surroundings give way, which is what
   // happens when you move your head.
   const eased = useRef(new THREE.Vector2())
-  useFrame((s, dt) => {
+  useCanvasFrame((s, dt) => {
     const k = glassTuning
     const tx = k.parallax > 0 ? s.pointer.x * k.parallax : 0
     const ty = k.parallax > 0 ? s.pointer.y * k.parallax : 0
     // Exponential approach in seconds, so the easing feels the same at 60 and
-    // 120 Hz. Clamped: the first frame after a pause carries the whole pause.
-    const a = 1 - Math.exp(-Math.min(dt, 1 / 30) / Math.max(k.parallaxEase, 1e-3))
+    // 120 Hz.
+    const a = 1 - Math.exp(-dt / Math.max(k.parallaxEase, 1e-3))
     eased.current.x += (tx - eased.current.x) * a
     eased.current.y += (ty - eased.current.y) * a
     s.camera.position.set(eased.current.x, eased.current.y, CAM_Z)

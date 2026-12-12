@@ -93,8 +93,8 @@ export interface Grip {
 // nothing in character, which is exactly the trade this lab wanted and could
 // not have while a phantom drag force was setting `F`.
 //
-// ω₀ = √1400 = 37 rad/s, and semi-implicit Euler is stable while ω₀·dt < 2 —
-// the driver clamps dt at 1/30, so the worst case is 1.25. `kd` is 2√ks: the
+// ω₀ = √1400 = 37 rad/s, and semi-implicit Euler is stable while ω₀·h < 2 —
+// a substep is at most 1/240 s, so the worst case is 0.16. `kd` is 2√ks: the
 // grip is critically damped, because a hand does not ring.
 export const HAND: Grip = { ks: 1400, kd: 75, grip: 0.3, wUp: 121, cUp: 22 }
 
@@ -106,8 +106,8 @@ const ZERO = new Vec3()
  * An explicit integrator's stability limit is a statement about `ω·dt`, so
  * leaving `dt` up to the display couples every gain in this file to whatever
  * hardware happens to be running it: the same numbers that are serene at
- * 120 Hz can walk themselves apart at 60, and the driver clamps a hitch at
- * 1/30, which is worse still. Stiffening the grip to `ks = 1400` is what made
+ * 120 Hz can walk themselves apart at 60, and a frame step reaches
+ * 100 ms (#114), which is worse still. Stiffening the grip to `ks = 1400` is what made
  * that concrete — it diverged at 60 Hz on the first try, because the lever
  * turns the grab point's damper into an angular damping rate of
  * `grip · kd · |r|² / I`, and THAT is the term that runs out of headroom
@@ -115,8 +115,8 @@ const ZERO = new Vec3()
  *
  * So the loop below fixes the timestep and lets the frame rate decide only
  * how many of them to take. Gains are now chosen for feel and nothing else,
- * which is the only reason they can be. Two substeps at 120 Hz, eight at the
- * clamp; the body of one is about thirty flops.
+ * which is the only reason they can be. Two substeps at 120 Hz, 24 at
+ * 100 ms; the body of one is about thirty flops.
  */
 const MAX_H = 1 / 240
 

@@ -12,9 +12,10 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
+import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { step, type Body1D, type Field } from '@munari/core'
 import { useLatest } from '../useLatest'
+import { useCanvasFrame } from '../canvasFrame'
 import { suspendCameraControls } from '../cameraControls'
 
 export interface Use1DOFOptions {
@@ -41,6 +42,12 @@ const SETTLE_FRAMES = 15
 // The existing sample filter also consumes missing samples as zero movement.
 // Elapsed time uses the pointer's observed cadence (decisions.md #48).
 const VELOCITY_BLEND = 0.35
+// The longest substep: at 60 frames a second a frame takes the two substeps
+// it always took. A frame step reaches 100 ms (decisions.md #114). In two
+// 50 ms substeps the Dial's detent well (ω = 20 rad/s) would run at ωh = 1,
+// half of semi-implicit Euler's limit, so a field four times as stiff would
+// diverge.
+const MAX_SUBSTEP_S = 1 / 120
 
 function velocityAfterPause(velocity: number, elapsedMs: number, sampleMs: number): number {
   return sampleMs > 0 ? velocity * Math.pow(1 - VELOCITY_BLEND, Math.max(0, elapsedMs) / sampleMs) : 0
@@ -151,10 +158,10 @@ export function use1DOF(opts: Use1DOFOptions) {
     disturb()
   }
 
-  useFrame((state, delta) => {
+  useCanvasFrame((state, delta) => {
     const b = body.current
     const d = drag.current
-    if (!d.active) step(b, optsRef.current.field, Math.min(delta, 1 / 30), 2)
+    if (!d.active) step(b, optsRef.current.field, delta, Math.max(2, Math.ceil(delta / MAX_SUBSTEP_S)))
     const r = rest.current
     if (!r.settled) {
       if (!d.active && Math.abs(b.v) < SETTLE_V) {

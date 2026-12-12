@@ -33,7 +33,8 @@ import {
   type RefObject,
 } from 'react'
 import * as THREE from 'three'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
+import { useCanvasFrame } from './canvasFrame'
 import {
   createFocusTree,
   createMemoryStack,
@@ -921,12 +922,11 @@ export function FocusScene({
 
   // The built-in fulfiller's consumer: a 0.32s smoothstep truck. Armed only
   // in rigless scenes — registering any app fulfiller disarms it for good.
-  // A demand canvas draws only while the truck asks for frames, and its first
-  // frame carries the idle gap since the last one, so the step is clamped.
-  useFrame((state, dt) => {
+  // A demand canvas draws only while the truck asks for frames.
+  useCanvasFrame((state, dt) => {
     const tw = defaultTweenRef.current
     if (!tw) return
-    tw.t = Math.min(1, tw.t + Math.min(dt, 1 / 30) / 0.32)
+    tw.t = Math.min(1, tw.t + dt / 0.32)
     const k = tw.t * tw.t * (3 - 2 * tw.t)
     camera.position.lerpVectors(tw.from, tw.to, k)
     if (tw.t >= 1) {

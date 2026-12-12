@@ -30,6 +30,7 @@ const ROOT_ENTRY = [
   'SURFACE_ANCHOR_ATTRIBUTE',
   'SURFACE_FOCUS_ATTRIBUTE',
   'SurfaceCanvas',
+  'useCanvasFrame',
   'Loading',
   'LoadingPending',
   'useLoadingWait',

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { deformSurfaceGeometry, Surface, useSurfaceBeforeRender, type SurfaceHandle } from '@petepetrash/munari'
+import { deformSurfaceGeometry, Surface, useSurfaceBeforeRender, type SurfaceHandle, useCanvasFrame } from '@petepetrash/munari'
 import { cameraDistance, readSurfaceFrameState } from '@petepetrash/munari/advanced'
 import type { HolderRef, LandRef } from './PostcardForm'
 import { PAPER_WIDTH as HERO_W, PAPER_HEIGHT as HERO_H, PAPER_COLUMNS, PAPER_ROWS, paperPoint, stepPaperSpring, type PaperInteraction, type PaperShape } from '../light/lightPaperLaw'
@@ -274,13 +274,11 @@ export function PostcardMesh({
     }
   },[holderRef,paper,viewportRef])
 
-  useFrame((_, frameDelta) => {
+  useCanvasFrame((_, delta) => {
     const group = groupRef.current
     const mesh = meshRef.current
     const holder = holderRef.current
     if (!group || !mesh || !holder) return
-    // The first frame after an idle gap carries the whole gap.
-    const delta = Math.min(frameDelta, 1 / 30)
 
     const frameState = readSurfaceFrameState(surface)
     if (lastRequest.current !== frameState.targetInScene) {

@@ -299,7 +299,7 @@ export function stepFlightFrame(params: {
   const crossing = ctx.presentation === 'scene' ? Math.max(ADMIT, Math.min(1, f.plate.p.z / LIFT_Z)) : 0
   const firstOwnedFrame = crossing > 0 && !ownedLastFrame.current
   ownedLastFrame.current = crossing > 0
-  const dt = Math.min(Math.max(ctx.dtMs, 1) / 1000, 1 / 30)
+  const dt = Math.max(ctx.dtMs, 1) / 1000
   const vw = ctx.viewport.width
   const vh = ctx.viewport.height
   const camZ = ctx.viewport.cameraZ

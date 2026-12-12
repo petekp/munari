@@ -1,10 +1,11 @@
-// Frame pacing check — the /gpu canvas keeps at most two frames of GPU work
-// queued, however slowly the GPU finishes them (decisions.md #116).
+// Frame pacing check — a canvas keeps at most two frames of GPU work queued,
+// however slowly the GPU finishes them, on both bindings (decisions.md #116).
 //
 // The fault, measured 2026-12-11 on m2's SwiftShader: the canvas asked for a
 // frame every display refresh whatever the GPU's progress. Veil queued up to
 // 14 frames that took the GPU up to 3.6 s to run, and the page's main thread
-// stalled until the queue drained.
+// stalled until the queue drained. The three.js canvas let R3F submit a frame
+// on every refresh: the logo scene had up to 109 submissions unfinished.
 //
 // The page makes its GPU look slow: every `onSubmittedWorkDone` resolves
 // SLOW_GPU_MS after the GPU finishes, which is the only completion signal a
@@ -43,8 +44,14 @@ function slowGpu() {
   }
 }
 
-/** A /gpu canvas drawing every frame on a slow GPU keeps at most two frames queued and keeps drawing. */
+/** A canvas drawing every frame on a slow GPU keeps at most two frames queued and keeps drawing, on both bindings. */
 export async function checkFramePacing(browser, baseUrl) {
+  const results = {}
+  for (const binding of ['gpu', 'three']) results[binding] = await checkBinding(browser, baseUrl, binding)
+  return results
+}
+
+async function checkBinding(browser, baseUrl, binding) {
   const page = await browser.newPage()
   await page.setViewport({ width: 800, height: 600, deviceScaleFactor: 1 })
   const errors = []
@@ -54,7 +61,7 @@ export async function checkFramePacing(browser, baseUrl) {
   })
   try {
     await page.evaluateOnNewDocument(slowGpu)
-    await page.goto(`${baseUrl}/__frame-step.html?binding=gpu`, { waitUntil: 'load' })
+    await page.goto(`${baseUrl}/__frame-step.html?binding=${binding}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.frameStepProof?.ready && window.frameStepProof.presentations.at(-1) === 'scene', { timeout: 20_000 })
     const run = await page.evaluate((slowMs, drawingMs) => new Promise((resolve) => {
       const proof = window.frameStepProof
@@ -69,9 +76,9 @@ export async function checkFramePacing(browser, baseUrl) {
         resolve({ frames: proof.frames.length - start, maxOutstanding: pacing.maxOutstanding })
       }, drawingMs)
     }), SLOW_GPU_MS, DRAWING_MS)
-    assert.ok(run.frames >= RESUMED_FRAMES, `the canvas drew ${run.frames} frames in ${DRAWING_MS} ms on a GPU that finishes each ${SLOW_GPU_MS} ms late`)
-    assert.ok(run.maxOutstanding <= MAX_FRAMES_IN_FLIGHT, `the canvas queued ${run.maxOutstanding} frames of GPU work on a GPU that finishes each ${SLOW_GPU_MS} ms late`)
-    assert.deepEqual(errors, [], `frame pacing errors: ${errors.join('; ')}`)
+    assert.ok(run.frames >= RESUMED_FRAMES, `${binding}: the canvas drew ${run.frames} frames in ${DRAWING_MS} ms on a GPU that finishes each ${SLOW_GPU_MS} ms late`)
+    assert.ok(run.maxOutstanding <= MAX_FRAMES_IN_FLIGHT, `${binding}: the canvas queued ${run.maxOutstanding} frames of GPU work on a GPU that finishes each ${SLOW_GPU_MS} ms late`)
+    assert.deepEqual(errors, [], `${binding}: frame pacing errors: ${errors.join('; ')}`)
     return run
   } finally {
     await page.close()

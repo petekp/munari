@@ -68,6 +68,8 @@ On the page-to-lifting edge, the store asks each part's source for an immediate 
 
 `CURRENT_CAPTURE_WAIT_MS` bounds the wait at 500 ms, about ten times a measured capture of 30 ms, so a source that stops answering cannot hold a crossing open. The wait is timed in `performance.now()` ms from the lift's first drawn frame (#114). Replacing one part's source resets only that part's read floor.
 
+On `/gpu` the same bound also ends a lift's wait for two other inputs: the Surface's shadow, a module loaded on demand, and the textures its draw samples (#95). Each arrives on its own schedule, and a shadow module that never loads or a sampled texture that never uploads would otherwise hold the lift in `lifting`, with the page still shown. Past the bound the scene draws the Surface without its shadow, or with the slot's placeholder, until the input arrives. Material compile, the pad draw (#97), the store upload and part readiness have no bound, because without them the scene would draw nothing or the wrong content (`stepCrossingAtFrameStart` in `gpu/surfaceTick.ts`). The root binding has neither wait: its lift counts parts whose draws were proven, and its bound covers content alone (`surfaceHandle.ts`).
+
 <a id="68"></a>
 
 ## #68 — A crossing waits for evidence, not for time

@@ -17,6 +17,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { useCanvasFrame } from '@petepetrash/munari'
 import { useSceneClockRuns } from '../../lib/sceneClock'
 import * as THREE from 'three'
 import { cameraDistance } from '@petepetrash/munari/advanced'
@@ -138,7 +139,7 @@ export function PhaseDrive({
   const fired = useRef(false)
   const clockRuns = useRef(false)
   clockRuns.current = useSceneClockRuns()
-  useFrame((_, delta) => {
+  useCanvasFrame((_, delta) => {
     const p = phase.current
     if (!p.running || fired.current || !clockRuns.current) return
     if (p.t >= 1) {
@@ -147,10 +148,7 @@ export function PhaseDrive({
       onDone()
       return
     }
-    // Clamped: a tab that was backgrounded hands back a delta of seconds,
-    // and an effect that "already finished" while nobody was looking is a
-    // piece of the page that vanishes on return.
-    p.t = Math.min(1, p.t + (Math.min(delta, 1 / 30) * 1000) / durationMs)
+    p.t = Math.min(1, p.t + (delta * 1000) / durationMs)
   })
   return null
 }

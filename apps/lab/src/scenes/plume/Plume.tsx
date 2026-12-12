@@ -31,10 +31,12 @@ import {
   SurfaceCanvas,
   useCaptureSupport,
   type SourceUvRect,
+  useCanvasFrame,
 } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
 import { buildPlumeGrid, stampPlumeReleases, type PlumeGrid } from './plumeCloud'
+import { PlumeFrames } from './plumeFrames'
 import {
   nextTimelineBoundary,
   rearmUnits,
@@ -199,26 +201,6 @@ function PlumeCamera() {
   return null
 }
 
-/** A scene-local animation claim for a demand canvas.
- *
- * SurfaceCanvas claims frames for capture and handoff work. Particle time is
- * scene work, so the scene invalidates the next frame until its last word is
- * gone. Keeping the Canvas prop at `demand` avoids a prop-change race across
- * r3f's separate reconciler: the active child arrives, invalidates once, and
- * every frame schedules its successor. */
-function PlumeFrames({ active }: { readonly active: boolean }) {
-  const invalidate = useThree((state) => state.invalidate)
-  useEffect(() => {
-    // Restore updates the particle buffer while stopping the animation.
-    // Draw that final buffer even when no successor frame is scheduled.
-    invalidate()
-  }, [active, invalidate])
-  useFrame(() => {
-    if (active) invalidate()
-  })
-  return null
-}
-
 interface PlumeMaterialProps {
   readonly texture: THREE.Texture
   readonly grid: PlumeGrid
@@ -275,9 +257,9 @@ function PlumeMaterial({ texture, grid, durationMs, reduced, effects, tuning, dr
     invalidate()
   }, [durationMs, effects, invalidate, material, reduced, tuning, values])
 
-  useFrame((_, dt) => {
+  useCanvasFrame((_, dt) => {
     values.time.value = performance.now() / 1000
-    values.draft.value.lerp(draft.current, 1 - Math.exp(-tuning.draftDamping * Math.min(dt, 1 / 30)))
+    values.draft.value.lerp(draft.current, 1 - Math.exp(-tuning.draftDamping * dt))
   })
 
   return <primitive object={material} attach="material" />

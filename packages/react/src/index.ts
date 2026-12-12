@@ -27,6 +27,7 @@ export type { CaptureHandle, CaptureFrame, CaptureStatus } from './primitives/ca
 // effect that draws it is provisional and lives in /advanced.
 export { useCaptureTransition, type CaptureTransition } from './primitives/captureTransition'
 export { SurfaceCanvas, type SurfaceCanvasProps } from './primitives/surface/SurfaceCanvas'
+export { useCanvasFrame } from './primitives/canvasFrame'
 export type { SurfaceQuality, SurfaceQualityLevel, SurfaceQualitySettings } from './primitives/surface/surfacePixelDensity'
 export { Loading, LoadingPending, useLoadingWait, useLoadingStatus } from './primitives/loading'
 export type { LoadingProps, LoadingStatus, LoadingReport, LoadingEntry, LoadingEntryKind, LoadingEntryState, LoadingWaitReason, LoadingFallbackReason } from './primitives/loading'

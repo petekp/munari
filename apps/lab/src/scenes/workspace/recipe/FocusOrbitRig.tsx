@@ -18,7 +18,7 @@
 // input cancels the tween where it stands — the user always wins.
 import { useEffect, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import {
   clampOrbitPose,
   clampViewElevation,
@@ -33,6 +33,7 @@ import {
   useFocusReframe,
   useFocusScene,
   useFocusSceneEvents,
+  useCanvasFrame,
 } from '@petepetrash/munari'
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0)
@@ -382,7 +383,7 @@ export function FocusOrbitRig({
     }
   }, [gl, controls, invalidate])
 
-  useFrame((state, delta) => {
+  useCanvasFrame((state, delta) => {
     const tw = tween.current
     if (!controls) return
     const orbit = orbitMotion.current
@@ -398,8 +399,7 @@ export function FocusOrbitRig({
       return
     }
     orbit.pending = orbit.changed = false
-    // The first frame after an idle gap carries the whole gap as delta.
-    tw.t = Math.min(1, tw.t + Math.min(delta, 1 / 30) / tw.dur)
+    tw.t = Math.min(1, tw.t + delta / tw.dur)
     const k = tw.t * tw.t * (3 - 2 * tw.t) // smoothstep
     camera.position.lerpVectors(tw.fromPos, tw.toPos, k)
     gazeAt(tw.gaze, camera.position, k, curTarget.current)

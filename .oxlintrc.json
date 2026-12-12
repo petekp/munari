@@ -58,7 +58,7 @@
     {
       "files": ["packages/**", "apps/lab/**", "registry/**"],
       "rules": {
-        "r3f/require-delta-cap": "error"
+        "r3f/require-frame-step": "error"
       }
     },
     {

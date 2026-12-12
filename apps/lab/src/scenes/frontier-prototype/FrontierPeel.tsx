@@ -15,7 +15,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
   Surface,
@@ -24,6 +24,7 @@ import {
   useSurfaceNodes,
   useSurfaceStatus,
   useCaptureSupport,
+  useCanvasFrame,
 } from '@petepetrash/munari'
 import { Button, Slider, Tag } from '../../components/system'
 import { evaluatePeelPoint, peelCreaseLine, peelMeshSegments, peelRadiusPx } from './frontierPeelLaw'
@@ -127,7 +128,7 @@ function PeelSceneRig({
     invalidate()
   }, [cardSize, invalidate])
 
-  useFrame((_, delta) => {
+  useCanvasFrame((_, dt) => {
     const group = groupRef.current
     const geo = geoRef.current
     const shadowMesh = shadowRef.current
@@ -138,7 +139,6 @@ function PeelSceneRig({
 
     const sizeKey = `${w}x${h}`
 
-    const dt = Math.min(delta, 1 / 30)
     const nextPeel = reducedMotion
       ? peelTargetRef.current
       : THREE.MathUtils.damp(currentPeelRef.current, peelTargetRef.current, 15, dt)

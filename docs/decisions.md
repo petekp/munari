@@ -149,6 +149,6 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="113"></a>[#113](decisions/fidelity.md#113) | The page slot stands on the device grid under a translated ancestor |
 | <a id="114"></a>[#114](decisions/motion.md#114) | Animations step by the time between frames, capped only after an idle canvas |
 | <a id="115"></a>[#115](decisions/fidelity.md#115) | An upright logo letter crosses with no pixel changed |
-| <a id="116"></a>[#116](decisions/gpu-pacing.md#116) | A `/gpu` canvas keeps at most two frames of GPU work queued |
+| <a id="116"></a>[#116](decisions/gpu-pacing.md#116) | A canvas keeps at most two frames of GPU work queued |
 | <a id="117"></a>[#117](decisions/status.md#117) | Both entries report one SurfaceStatus |
 | <a id="118"></a>[#118](decisions/chrome.md#118) | A corner the capture carries is drawn with the capture's own coverage |

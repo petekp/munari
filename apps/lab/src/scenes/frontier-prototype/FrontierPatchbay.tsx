@@ -2,7 +2,7 @@
 // tilted 3D anodized plug barrels, and paint-generation-locked reflow.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
   Surface,
@@ -11,6 +11,7 @@ import {
   useSurfacePaintedSize,
   useSurfaceStatus,
   useCaptureSupport,
+  useCanvasFrame,
 } from '@petepetrash/munari'
 import { Button, Tag } from '../../components/system'
 import {
@@ -188,7 +189,7 @@ function SinglePatchCord({
     invalidate()
   }, [rects, paintedW, paintedH, patch.from, patch.to, invalidate])
 
-  useFrame((_, delta) => {
+  useCanvasFrame((_, delta) => {
     if (!rects) return
     const fromRect = rects[patch.from]
     const toRect = rects[patch.to]
@@ -202,7 +203,7 @@ function SinglePatchCord({
     const ty1 = ((toRect.vMin + toRect.vMax) * 0.5 - 0.5) * bh
 
     const p = physRef.current
-    const active = stepCordSpring(p, tx0, ty0, tx1, ty1, Math.min(delta, 1 / 30), reducedMotion)
+    const active = stepCordSpring(p, tx0, ty0, tx1, ty1, delta, reducedMotion)
     built.pulseUniform.value = pulseRef.current
     const pulsing = pulseRef.current > 0
 
@@ -412,7 +413,7 @@ function PatchbaySceneRig({
     invalidate()
   }, [boardSize, invalidate])
 
-  useFrame((_, delta) => {
+  useCanvasFrame((_, delta) => {
     const group = groupRef.current
     const box = stageBoxOf(slotRef.current, gl.domElement)
     if (!group || !box) return
@@ -422,7 +423,7 @@ function PatchbaySceneRig({
       if (reducedMotion) {
         pulseRef.current = 0
       } else {
-        pulseRef.current += Math.min(delta, 1 / 30) * 1.55
+        pulseRef.current += delta * 1.55
         if (pulseRef.current >= 1.15) pulseRef.current = 0
         else invalidate()
       }

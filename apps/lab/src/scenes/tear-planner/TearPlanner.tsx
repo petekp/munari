@@ -74,7 +74,7 @@ function SheetSurface({
   const drawnRef = useRef({ version: -1, top: false })
   const onFrame = useCallback(
     (ctx: SurfaceFrameContext<TearPlannerSheetUniforms>) => {
-      const moving = motion.advance(ctx.elapsedMs * 0.001)
+      const moving = motion.advance(ctx.elapsedMs * 0.001, ctx.dtMs * 0.001)
       const m = motion.state
       const top = m.topIndex === index
       m.stageHeight = ctx.viewport.height

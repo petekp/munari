@@ -39,6 +39,7 @@
 // `crystalNodes.ts`, numbers are `crystalTuning.ts`, the mount is
 // `Crystal.tsx`.
 
+import type { CrystalPose } from './crystalFollowLaw'
 import type { CrystalTuning } from './crystalTuning'
 
 export type Vec3 = readonly [number, number, number]
@@ -658,47 +659,6 @@ export function tipScreenPoint(f: CrystalFrame, eye: Vec3): [number, number] {
 }
 
 // ── the hand ───────────────────────────────────────────────────────────
-
-/** The tip, plus the lagging mass that decides how the body is thrown. */
-export interface CrystalPose {
-  tipX: number
-  tipY: number
-  /** The mass, px. A spring-damper follower of the tip. */
-  bodyX: number
-  bodyY: number
-  /** Its velocity, px/s. */
-  vx: number
-  vy: number
-}
-
-export function makePose(x = 0, y = 0): CrystalPose {
-  return { tipX: x, tipY: y, bodyX: x, bodyY: y, vx: 0, vy: 0 }
-}
-
-/**
- * One step of the follower, semi-implicit Euler.
- *
- * The caller caps `dt` at 1/30 s (decisions.md #87): integrated over a whole
- * second in one step, this spring throws the mass off the screen and never
- * recovers.
- */
-export function stepCrystal(
-  pose: CrystalPose,
-  tipX: number,
-  tipY: number,
-  dt: number,
-  t: CrystalTuning,
-): void {
-  pose.tipX = tipX
-  pose.tipY = tipY
-  const h = dt
-  const ax = t.followK * (tipX - pose.bodyX) - t.followD * pose.vx
-  const ay = t.followK * (tipY - pose.bodyY) - t.followD * pose.vy
-  pose.vx += ax * h
-  pose.vy += ay * h
-  pose.bodyX += pose.vx * h
-  pose.bodyY += pose.vy * h
-}
 
 /**
  * The pose, read as the rotation and translation the solid is drawn with.

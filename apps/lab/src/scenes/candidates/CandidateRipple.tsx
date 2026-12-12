@@ -23,7 +23,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { Surface, useSurfaceChrome, useSurfaceHandle, useSurfaceNodes } from '@petepetrash/munari'
+import { Surface, useSurfaceChrome, useSurfaceHandle, useSurfaceNodes, useCanvasFrame } from '@petepetrash/munari'
 import {
   RIPPLE_MAX_WAVES,
   createRippleMaterial,
@@ -127,7 +127,7 @@ function WaveDrive({
   const landed = useRef(false)
   const clockRuns = useRef(false)
   clockRuns.current = useSceneClockRuns()
-  useFrame((_, delta) => {
+  useCanvasFrame((_, delta) => {
     if (done.current || !clockRuns.current) return
     if (landed.current) {
       done.current = true
@@ -136,10 +136,7 @@ function WaveDrive({
     }
     const list = waves.current
     if (list.length === 0) return
-    // Clamped: a tab that was backgrounded hands back a delta of seconds,
-    // and an effect that "already finished" while nobody was looking is a
-    // piece of the page that vanishes on return.
-    const step = (Math.min(delta, 1 / 30) * 1000) / rippleTuning.durationMs
+    const step = (delta * 1000) / rippleTuning.durationMs
     for (const wave of list) wave.t += step
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].t >= 1) list.splice(i, 1)

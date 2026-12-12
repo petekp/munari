@@ -32,7 +32,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useFrame, type RootState } from '@react-three/fiber'
+import { type RootState } from '@react-three/fiber'
 import { flushSync } from 'react-dom'
 import * as THREE from 'three'
 import type { MeshBasicNodeMaterial } from 'three/webgpu'
@@ -54,6 +54,7 @@ import {
   useSurfaceSourceRoot,
   useSurfaceTexture,
   useCaptureSupport,
+  useCanvasFrame,
 } from '@petepetrash/munari'
 import {
   FrameSurface,
@@ -903,7 +904,7 @@ function Flight({
     filmAnchored.current = uv !== null
   }, [])
 
-  useFrame(({ clock }, rawDt) => {
+  useCanvasFrame(({ clock }, dt) => {
     // The composite may be SEEN only where all three are true at once,
     // and each turns inside a frame: the crossing has handed the canvas
     // presentation authority, the frozen generation is on the geometry,
@@ -914,7 +915,6 @@ function Flight({
         filmFramed.current && filmAnchored.current && store.film.canvasPresents()
     }
     if (landed.current) return
-    const dt = Math.min(rawDt, 1 / 30)
     const d = air.drive
     const restoring = dir === 'restoring'
 
@@ -1068,8 +1068,7 @@ interface BaysProps {
 }
 
 function Bays({ slotOf, ringOf, ringing, held, docked, stopRing }: BaysProps) {
-  useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 1 / 30)
+  useCanvasFrame((_, dt) => {
     for (const win of ringing) {
       const r = ringOf(win)
       r.t += dt
