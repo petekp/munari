@@ -1,12 +1,11 @@
 // Mesh landing — which crossing Surfaces a three.js SurfaceCanvas draw lets write color.
 //
-// The law is `landingWithheld` (@munari/core, decisions.md #111): a Surface that still
-// shows its page copy and could draw color waits while it would hide the page copy of
-// an overlapping Surface stacked above it, or, when it reads the backdrop, while an
-// overlapping Surface below it has not landed. On the root fixture, with Front Card
-// drawn by a physical transmission material and Back Card by the default one, Back Card
-// covered Front Card's page copy on 1 of 16 cold switches before this pass existed
-// (probe:lift-cover BINDING=root FRONT=physical, m2, 2026-12-11).
+// The law is `landingWithheld` (@munari/core, decisions.md #111; #122 says how this
+// binding applies it): a Surface that still shows its page copy and could draw color
+// waits while it would hide the page copy of an overlapping Surface stacked above it,
+// or, when it reads the backdrop, while an overlapping Surface below it has not landed.
+// With this pass off, Back Card covered Front Card's page copy before Front Card landed
+// in 8 of 8 switches of probe:lift-cover's root-late-front stress (m2, 2026-12-11).
 //
 // A withheld presenter draws write-free, as a warm-up does, so its draw cannot release
 // the page and its page copy keeps showing (decisions.md #25).
@@ -14,11 +13,13 @@
 // Ownership: SurfaceMesh registers one `MeshLanding` per presenter and reads its
 // `withheld` flag when it borrows write flags. SurfaceCanvas runs
 // `withholdMeshLandings` once per canvas draw, after the compiler's hold, so a
-// presenter whose pipelines are not built counts as one that cannot land yet.
+// presenter whose pipelines are not built counts as one that cannot land yet, and
+// passes it the materials read before the hold, which the ranking reads. SurfaceRoot
+// holds a withheld Surface's ramp at its next tick.
 
 import { useEffect, useMemo, type RefObject } from 'react'
-import { Matrix4, MeshPhysicalMaterial, Vector3, Vector4, type Camera, type Material, type Mesh, type Object3D } from 'three'
-import { MeshPhysicalNodeMaterial } from 'three/webgpu'
+import { Frustum, Group, Matrix4, MeshPhysicalMaterial, Sphere, Vector4, type Camera, type Material, type Mesh, type Object3D } from 'three'
+import { MeshPhysicalNodeMaterial, NodeMaterial } from 'three/webgpu'
 import { LANDING_WAIT_MS, landingWithheld, type LandingCandidate, type LandingRect } from '@munari/core'
 import { surfaceBelongsToScene } from './surfaceFrame'
 import { markedReadsBackdrop } from './surfaceBackdropReaders'
@@ -43,18 +44,40 @@ export interface MeshLanding {
   waitSince: number | null
 }
 
-function readsBackdrop(material: Material | Material[]): boolean {
-  return (Array.isArray(material) ? material : [material]).some(one =>
-    markedReadsBackdrop(one) || ((one instanceof MeshPhysicalMaterial || one instanceof MeshPhysicalNodeMaterial) && one.transmission > 0))
+const materialsOf = (mesh: Mesh): readonly Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+
+/** Each presenter's own materials, read before the compiler's hold swaps in stand-ins. */
+export type AuthoredMaterials = ReadonlyMap<Mesh, readonly Material[]>
+
+export function authoredMaterials(landings: readonly MeshLanding[]): AuthoredMaterials {
+  const authored = new Map<Mesh, readonly Material[]>()
+  for (const landing of landings) {
+    const mesh = landing.mesh()
+    if (mesh) authored.set(mesh, materialsOf(mesh))
+  }
+  return authored
 }
 
-// After the compiler's hold, a mesh it held back carries an invisible material.
-function drawsOnThisDraw(mesh: Mesh, camera: Camera): boolean {
+// The materials three's render list sends to its transparent list for reading what
+// was drawn behind them (RenderList.push, three r186).
+function samplesBackdrop(material: Material): boolean {
+  const transmits = (material instanceof MeshPhysicalMaterial || material instanceof MeshPhysicalNodeMaterial) && material.transmission > 0
+  const transmissionNode = material instanceof MeshPhysicalNodeMaterial && material.transmissionNode?.isNode === true
+  const backdropNode = material instanceof NodeMaterial && material.backdropNode?.isNode === true
+  return transmits || transmissionNode || backdropNode
+}
+
+const readsBackdrop = (materials: readonly Material[]): boolean => materials.some(one => markedReadsBackdrop(one) || samplesBackdrop(one))
+const drawnTransparent = (materials: readonly Material[]): boolean => materials.some(one => one.transparent || samplesBackdrop(one))
+
+// After the compiler's hold, a mesh it held back carries an invisible material. Three
+// also skips a mesh outside the camera's frustum (Renderer._projectObject, r186).
+function drawsOnThisDraw(mesh: Mesh, camera: Camera, frustum: Frustum): boolean {
   for (let object: Object3D | null = mesh; object; object = object.parent) {
     if (!object.visible) return false
   }
-  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-  return mesh.layers.test(camera.layers) && materials.some(material => material.visible)
+  const inView = !mesh.frustumCulled || frustum.intersectsObject(mesh)
+  return inView && mesh.layers.test(camera.layers) && materialsOf(mesh).some(material => material.visible)
 }
 
 function onCanvas(box: LandingRect, width: number, height: number): LandingRect | null {
@@ -87,30 +110,67 @@ function coverOf(mesh: Mesh, projectScreen: Matrix4, width: number, height: numb
   return onCanvas({ left, top, right, bottom }, width, height)
 }
 
-// Three draws opaque objects before transparent ones, each list by renderOrder, the
-// opaque list nearest first and the transparent list farthest first.
-function drawOrder(a: Mesh, b: Mesh, projectScreen: Matrix4): number {
-  const transparent = (mesh: Mesh) => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some(material => material.transparent)
-  const ta = transparent(a)
-  if (ta !== transparent(b)) return ta ? 1 : -1
+// The renderOrder of the nearest Group above the mesh that the camera's layers see,
+// which three sorts by before the mesh's own renderOrder.
+function groupOrder(mesh: Mesh, camera: Camera): number {
+  for (let object = mesh.parent; object; object = object.parent) {
+    if (object instanceof Group && object.layers.test(camera.layers)) return object.renderOrder
+  }
+  return 0
+}
+
+function depthOf(mesh: Mesh, projectScreen: Matrix4): number {
+  const { geometry } = mesh
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+  const center = (geometry.boundingSphere ?? new Sphere()).center.clone()
+  return center.applyMatrix4(mesh.matrixWorld).applyMatrix4(projectScreen).z
+}
+
+// Three's render order (Renderer._projectObject and RenderList, three r186): the opaque
+// list before the transparent one, each by group order, then renderOrder, then depth,
+// nearest first for opaque and farthest first for transparent.
+function drawOrder(a: Mesh, b: Mesh, own: (mesh: Mesh) => readonly Material[], camera: Camera, projectScreen: Matrix4): number {
+  const ta = drawnTransparent(own(a))
+  if (ta !== drawnTransparent(own(b))) return ta ? 1 : -1
+  const ga = groupOrder(a, camera)
+  const gb = groupOrder(b, camera)
+  if (ga !== gb) return ga - gb
   if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder
-  const za = new Vector3().setFromMatrixPosition(a.matrixWorld).applyMatrix4(projectScreen).z
-  const zb = new Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(projectScreen).z
+  const za = depthOf(a, projectScreen)
+  const zb = depthOf(b, projectScreen)
   if (za !== zb) return ta ? zb - za : za - zb
   return a.id - b.id
 }
 
+// Which of two overlapping meshes ends on top: the later draw, unless it tests depth
+// that the earlier one wrote, and then the nearer one; at equal depth three's default
+// LessEqual test lets the later draw through. Positive when `a` ends on top.
+function stacking(a: Mesh, b: Mesh, own: (mesh: Mesh) => readonly Material[], camera: Camera, projectScreen: Matrix4): number {
+  const aFirst = drawOrder(a, b, own, camera, projectScreen) < 0
+  const [first, second] = aFirst ? [a, b] : [b, a]
+  const depthDecides = own(first).some(one => one.depthWrite) && own(second).some(one => one.depthTest)
+  const firstOnTop = depthDecides && depthOf(first, projectScreen) < depthOf(second, projectScreen)
+  return firstOnTop === aFirst ? 1 : -1
+}
+
 /**
- * Sets `withheld` on every registered presenter for this draw of `scene`, and
- * starts or clears each one's wait clock.
+ * Sets `withheld` on every registered presenter in `scene` for this canvas draw, and
+ * starts or clears each one's wait clock. A lifting presenter in another scene keeps
+ * both until its bound, so a draw of a scene that holds no presenter, such as a HUD
+ * drawn after the main scene, ends no wait, and a presenter that leaves the canvas's
+ * scenes mid-wait is not withheld past the bound.
  */
-export function withholdMeshLandings(landings: readonly MeshLanding[], scene: Object3D, camera: Camera, canvas: HTMLCanvasElement, now: number): void {
+export function withholdMeshLandings(landings: readonly MeshLanding[], scene: Object3D, camera: Camera, canvas: HTMLCanvasElement, now: number, authored: AuthoredMaterials): void {
   const live: { landing: MeshLanding; mesh: Mesh }[] = []
   for (const landing of landings) {
-    landing.withheld = false
     const mesh = landing.mesh()
-    if (mesh && landing.lifting() && surfaceBelongsToScene(mesh, scene)) live.push({ landing, mesh })
-    else landing.waitSince = null
+    if (!mesh || !landing.lifting()) {
+      landing.withheld = false
+      landing.waitSince = null
+    } else if (surfaceBelongsToScene(mesh, scene)) {
+      landing.withheld = false
+      live.push({ landing, mesh })
+    } else if (landing.waitSince !== null && now - landing.waitSince >= LANDING_WAIT_MS) landing.withheld = false
   }
   if (live.length < 2) {
     for (const { landing } of live) landing.waitSince = null
@@ -118,7 +178,9 @@ export function withholdMeshLandings(landings: readonly MeshLanding[], scene: Ob
   }
   const canvasBox = canvas.getBoundingClientRect()
   const projectScreen = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-  const rank = new Map([...live].sort((a, b) => drawOrder(a.mesh, b.mesh, projectScreen)).map((entry, position) => [entry, position]))
+  const frustum = new Frustum().setFromProjectionMatrix(projectScreen, camera.coordinateSystem, camera.reversedDepth)
+  const own = (mesh: Mesh) => authored.get(mesh) ?? materialsOf(mesh)
+  const rank = new Map([...live].sort((a, b) => stacking(a.mesh, b.mesh, own, camera, projectScreen)).map((entry, position) => [entry, position]))
   const groups = new Map<object, number>()
   const candidates = live.map((entry, i): LandingCandidate => {
     const { landing, mesh } = entry
@@ -129,8 +191,8 @@ export function withholdMeshLandings(landings: readonly MeshLanding[], scene: Ob
     if (!groups.has(landing.surface)) groups.set(landing.surface, groups.size)
     return {
       rank: rank.get(entry) ?? i,
-      canLand: drawsOnThisDraw(mesh, camera) && landing.writesColor(),
-      readsBackdrop: readsBackdrop(mesh.material),
+      canLand: drawsOnThisDraw(mesh, camera, frustum) && landing.writesColor(),
+      readsBackdrop: readsBackdrop(own(mesh)),
       cover: coverOf(mesh, projectScreen, canvasBox.width, canvasBox.height),
       pageBox,
       waitedMs: landing.waitSince === null ? 0 : now - landing.waitSince,
@@ -167,6 +229,14 @@ export function useMeshLanding(
     withheld: false,
     waitSince: null,
   }), [store, meshRef, paintReady, partRef])
-  useEffect(() => host?.registerLanding(landing), [host, landing])
+  useEffect(() => {
+    if (!host) return
+    const unregister = host.registerLanding(landing)
+    return () => {
+      unregister()
+      landing.withheld = false
+      landing.waitSince = null
+    }
+  }, [host, landing])
   return landing
 }

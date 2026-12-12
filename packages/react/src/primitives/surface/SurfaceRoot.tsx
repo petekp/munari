@@ -147,7 +147,8 @@ export function SurfaceRoot({
       else { claim?.(); claim = null }
     }
     const releaseWork = store.subscribeWork(() => { reconcile(); host.invalidate() })
-    const releaseTick = host.registerTick((dtMs) => { try { store.tick(dtMs) } finally { reconcile() } })
+    const landingHeld = () => host.landings().some((landing) => landing.surface === store && landing.withheld)
+    const releaseTick = host.registerTick((dtMs) => { try { store.tick(dtMs, landingHeld()) } finally { reconcile() } })
     reconcile()
     return () => { releaseWork(); releaseTick(); claim?.() }
   }, [host, store, canControl])

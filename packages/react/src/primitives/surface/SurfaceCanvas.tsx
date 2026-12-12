@@ -64,7 +64,7 @@ import { SOFTWARE_RENDERING_SKIPPED_REASON, type SurfaceSoftwareRendering } from
 import { FinishRigProvider } from './finishLoader'
 import { useCanvasLoading, type CanvasDrawReport } from './surfaceCanvasLoading'
 import { renderWithObservedClear } from './surfaceObservedClear'
-import { withholdMeshLandings } from './surfaceMeshLanding'
+import { authoredMaterials, withholdMeshLandings } from './surfaceMeshLanding'
 import type { SurfaceCanvasProps } from './surfaceCanvasProps'
 export type { SurfaceCanvasProps, SurfaceCanvasStyle } from './surfaceCanvasProps'
 
@@ -191,10 +191,10 @@ function SurfaceHostBridge({
     let notifying = false
     let warnedToneMapping = false
     let lastGlslScan = -Infinity
-    const land = (scene: Object3D, camera: Camera) => withholdMeshLandings(host.landings(), scene, camera, gl.domElement, performance.now())
     const holdAndLand = (scene: Object3D, camera: Camera) => {
+      const authored = authoredMaterials(host.landings())
       const restore = compiler.hold(scene, camera)
-      land(scene, camera)
+      withholdMeshLandings(host.landings(), scene, camera, gl.domElement, performance.now(), authored)
       return restore
     }
     gl.render = (scene, camera) => {
@@ -246,7 +246,6 @@ function SurfaceHostBridge({
           drawReport.drew(compiler.holding())
         } else {
           compiler.start(scene, camera)
-          land(scene, camera)
           renderWithObservedClear(host, gl, original, scene, camera)
         }
       } finally {

@@ -55,10 +55,10 @@ export const sourcePatches = [
       marker: '          drawReport.drew(compiler.holding())\n',
       replacement: '          drawReport.drew(compiler.holding())\n          ;(globalThis as any).__liftCoverRootFrame?.(gl.domElement)\n',
     }, {
-      marker: '    const land = (scene: Object3D, camera: Camera) => withholdMeshLandings(host.landings(), scene, camera, gl.domElement, performance.now())\n',
+      marker: '      withholdMeshLandings(host.landings(), scene, camera, gl.domElement, performance.now(), authored)\n',
       replacementFor: ({ fault }) => faults[fault]?.rootHold?.unseen
-        ? '    const land = (_scene: Object3D, _camera: Camera) => {}\n'
-        : '    const land = (scene: Object3D, camera: Camera) => { const liftCoverStart = performance.now(); withholdMeshLandings(host.landings(), scene, camera, gl.domElement, liftCoverStart); (globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart) }\n',
+        ? '      // lift-cover: the landing pass is off\n'
+        : '      const liftCoverStart = performance.now(); withholdMeshLandings(host.landings(), scene, camera, gl.domElement, liftCoverStart, authored); (globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart)\n',
     }],
   },
   {

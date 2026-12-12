@@ -172,8 +172,13 @@ export interface SurfaceStore {
   drive(step: SurfaceDriverStep | null): void
   /** The accepted raw motion value for a scene that owns the driver. */
   motionProgress(): number
-  /** Advance the protocol one renderer frame. */
-  tick(dtMs: number): void
+  /**
+   * Advance the protocol one renderer frame. While `landingHeld`, the landing law
+   * withheld the Surface's color draw on the last canvas draw, so a Surface in 'gl'
+   * keeps its ramp and its first color draw lines up with its page copy
+   * (decisions.md #111).
+   */
+  tick(dtMs: number, landingHeld?: boolean): void
   /** Private canvas presence, including the return linger. */
   canvasMounted(): boolean
   /** Private frame-work predicate for the shared Canvas scheduler. */

@@ -14,8 +14,8 @@
 // camera; a tie is unranked. A held Surface that drew nothing this draw is
 // ranked by the last draw it made; one that never drew is unranked. A Surface
 // is seen only once one of its meshes has drawn, so a Surface that stays out of
-// the scene for the whole load is not recorded. Landing waits and the landing law's
-// cost are recorded on the /gpu binding only.
+// the scene for the whole load is not recorded. Landing waits are recorded on the /gpu
+// binding only; the landing pass's cost is recorded on both.
 //
 // `rootHold` keeps the raster of the Surface it names as `hidden` from counting as
 // ready until `ms` after each lift starts, then wakes that Surface's canvas, as a

@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #122, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #123, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -26,10 +26,11 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
-| GPU work a `/gpu` canvas queues | [decisions/gpu-pacing.md](decisions/gpu-pacing.md) |
+| GPU work a canvas queues | [decisions/gpu-pacing.md](decisions/gpu-pacing.md) |
 | Surface meshes on `/gpu` | [decisions/surface-mesh.md](decisions/surface-mesh.md) |
 | Section reveals on `/gpu` | [decisions/reveal.md](decisions/reveal.md) |
 | Landing order of overlapping Surfaces | [decisions/landing.md](decisions/landing.md) |
+| Landing order on the three.js binding | [decisions/landing-three.md](decisions/landing-three.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
 | Lab and demos | [decisions/lab.md](decisions/lab.md) |
 
@@ -156,3 +157,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="119"></a>[#119](decisions/capture.md#119) | Surface shaders discard only alpha an 8-bit target stores as zero |
 | <a id="120"></a>[#120](decisions/selection-copy-tolerances.md#120) | probe:selection-copy accepts the glyph ink Chrome's own highlight painting clips |
 | <a id="121"></a>[#121](decisions/density.md#121) | A client point maps onto the scene from the canvas's own rect |
+| <a id="122"></a>[#122](decisions/landing-three.md#122) | The three.js binding runs the landing law in its canvas draw |

@@ -48,6 +48,20 @@ describe('the freeze signal', () => {
     expect(seen).toEqual([true, false])
   })
 
+  it('keeps the ramp at 0 while the landing law withholds the Surface in gl', () => {
+    const { store } = lifting(true)
+    store.expectPart('panel')
+    store.registerPartPresenter('panel')
+    store.registerPresenter('panel')
+    store.prove('panel', store.readinessLifetime(), store.epoch())
+    store.request('canvas')
+    store.tick(16)
+    store.tick(16, true)
+    expect(store.motionProgress()).toBe(0)
+    store.tick(16, false)
+    expect(store.motionProgress()).toBe(1)
+  })
+
   it('pauses before capture and preserves each part’s requested read across peer replacement', () => {
     const store = createSurfaceStore()
     store.acquire(1)

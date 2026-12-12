@@ -592,10 +592,10 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       driver = step
     },
     motionProgress: progressValue,
-    tick(dtMs) {
+    tick(dtMs, landingHeld) {
       elapsedMs += dtMs
       const before = crossing
-      crossing = advanceCrossing(before, dtMs)
+      crossing = landingHeld && before.phase === 'gl' ? before : advanceCrossing(before, dtMs)
       // The floor belongs to the lift that set it. Reaching 'gl' spends it;
       // abandoning back to 'page' drops it.
       if (crossing.phase !== 'lifting') contentFloor.clear()
@@ -604,12 +604,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       syncMotionHold()
       // Motion completes at the ramp endpoint, separate from hold handoff
       // (entering: hold precedes ramp=1; returning: ramp=0 precedes hold).
-      if (before.ramp < 1 && crossing.ramp >= 1 && callbacks.onMotionComplete) {
-        runCallback(() => callbacks.onMotionComplete?.('canvas'))
-      }
-      if (before.ramp > 0 && crossing.ramp <= 0 && callbacks.onMotionComplete) {
-        runCallback(() => callbacks.onMotionComplete?.('page'))
-      }
+      const arrived = before.ramp < 1 && crossing.ramp >= 1 ? 'canvas' : before.ramp > 0 && crossing.ramp <= 0 ? 'page' : null
+      if (arrived && callbacks.onMotionComplete) runCallback(() => callbacks.onMotionComplete?.(arrived))
       publish(false)
     },
     getState: () => state,
