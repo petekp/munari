@@ -71,7 +71,9 @@ scene and back three times:
 The layouts put the form at whole pixels, at a top of 0.25 px, at 0.5 px with
 an 18.5 px note, with the canvas starting at 0.5 px, with a canvas 461.7 px
 tall, with 12 px rounded corners, and with 6 px corners and a dark 1 px
-border on a Surface as wide as the form (`rounded-dark`).
+border on a Surface as wide as the form (`rounded-dark`), and with a soft drop
+shadow inside the Surface whose tail stores alpha 1/255 (`shadowed`, plain
+handoff only).
 
 Each exception below is one entry in `exceptionRules.ts`, tried in that order.
 A pixel near the arc of a rounded edge inside the Surface may differ by one
@@ -220,8 +222,9 @@ pointer drag, are not covered.
   photographs. `transformed-shade` (three levels) must fail the logo's handoffs on
   its letters and the postcard's lift on its stamp; while the logo's DPR 2 lifts fail clean, the run cannot
   report it caught, so read report.json. `discard-floor` (the shared alpha
-  discard floor raised to 0.004, `/gpu`) must fail every handoff of gpu-studio's
-  flight card; run it with `HANDOFF_FIDELITY_ONLY='^scene/gpu-studio '`. `logo-dodge` (the logo's pointer dodge chasing a lean the
+  discard floor raised to 0.004, both entries) must fail every handoff of gpu-studio's
+  flight card and the plain handoffs of the `shadowed` layout; run it with
+  `HANDOFF_FIDELITY_ONLY='^(fixture/(gpu|root)/shadowed|scene/gpu-studio) '`. `logo-dodge` (the logo's pointer dodge chasing a lean the
   crossing already scaled, so the letters land leaning) must fail each logo
   landing on its letters. `logo-boot-lean` (the letters boot leaning and never
   land upright) and `logo-edge-alpha` (the letter material drops edge pixels

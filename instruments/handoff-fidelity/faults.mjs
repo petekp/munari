@@ -70,7 +70,9 @@
 // land still leaning, and the gate must fail every landing on them.
 // discard-floor raises the shared alpha discard floor to 0.004 (decisions.md
 // #119), so the scene drops fragments whose alpha stores as 1/255 and the page
-// keeps, and must fail every handoff of gpu-studio's flight card.
+// keeps, and must fail every handoff of gpu-studio's flight card and the plain
+// handoffs of the shadowed layout on both entries. Run it with
+// HANDOFF_FIDELITY_ONLY on `^(fixture/(gpu|root)/shadowed|scene/gpu-studio) `.
 // selection-edge stands beside the levels accepted on a selected line's
 // first and last device column (decisions.md #98): the /gpu lifting copy
 // draws its selection's line boxes one device pixel right of native, and the
@@ -146,9 +148,9 @@ export const faults = {
     about: 'the scene copy draws its fully covered pixels one level off',
   },
   'discard-floor': {
-    entries: ['gpu'],
+    entries: ['gpu', 'root'],
     engines: ['native', 'snapdom'],
-    steps: ['flight', 'note', 'card-selection'],
+    steps: ['flight', 'note', 'card-selection', 'plain'],
     directions: ['page-to-scene', 'scene-to-page'],
     about: 'the library discards a fragment whose alpha stores as 1/255, so the scene drops the faint pixels the page keeps',
   },

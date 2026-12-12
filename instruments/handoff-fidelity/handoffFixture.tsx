@@ -17,6 +17,7 @@
 //   border      CSS colour      the form's 1 px border colour; omitted: #d4d4d4
 //   fit         1               makes the Surface as wide as the form, so the chrome walk reaches the form's corners
 //   backdrop    CSS colour      paints a square box of that colour around the form inside the Surface
+//   shadow      1               gives the form a soft drop shadow, padded inside the Surface, whose tail stores alpha 1/255
 //   motion      1               adds a bar that slides across the form forever
 //   live        1               captures the Surface live (`refresh="live"` on gpu, `live` on root)
 
@@ -43,6 +44,7 @@ const formRadius = Number(params.get('radius') ?? '0')
 const formBorder = params.get('border') ?? '#d4d4d4'
 const fitsForm = params.get('fit') === '1'
 const backdrop = params.get('backdrop')
+const shadowed = params.get('shadow') === '1'
 const motion = params.get('motion') === '1'
 const live = params.get('live') === '1'
 const ancestorShift = Number(params.get('shift') ?? '0')
@@ -64,6 +66,8 @@ const css = `
   .hf-track { position: relative; height: 24px; margin-top: 8px; overflow: hidden; background: #eee; }
   .hf-track span { position: absolute; left: 0; top: 0; width: 60px; height: 24px; background: #111; animation: hf-slide 1.2s linear infinite; }
   @keyframes hf-slide { from { transform: translateX(0); } to { transform: translateX(246px); } }
+  .hf-shadow { padding: 24px 32px 48px; }
+  .hf-shadow .hf-form { box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12); }
   .hf-below { width: 340px; margin: 8px 0 0; font: 13px sans-serif; color: #444; }
 `
 
@@ -78,6 +82,8 @@ const form = (
   </div>
 )
 
+const content = shadowed ? <div className="hf-shadow">{form}</div> : form
+
 function Fixture({ parts }: { parts: EntryParts }) {
   const [inScene, request] = useState(false)
   fixture.request = request
@@ -87,7 +93,7 @@ function Fixture({ parts }: { parts: EntryParts }) {
       <style>{css}</style>
       <div style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 + offsetLeft, width: fitsForm ? 340 : undefined, transform: ancestorShift ? `translate(${ancestorShift}px, ${ancestorShift}px)` : undefined }}>
         <Surface canvasId={canvasId} inScene={inScene} live={live} onPresentationChange={presentation => presentations.push(presentation)}>
-          {backdrop === null ? form : <div style={{ background: backdrop }}>{form}</div>}
+          {backdrop === null ? content : <div style={{ background: backdrop }}>{content}</div>}
         </Surface>
         <p className="hf-below" id="below">This line sits below the Surface, so a page slot of the wrong height moves it.</p>
       </div>
