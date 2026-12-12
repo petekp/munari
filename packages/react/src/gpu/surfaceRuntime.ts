@@ -95,6 +95,12 @@ export interface SurfaceRuntime<T> {
   syncCaptureBody(): void
   materialChanged(): void
   syncDomHold(): void
+  /**
+   * Moves the crossing to `next`, which must differ from the current state.
+   * A lift that begins, from the page or back from landing, waits for a
+   * capture read after it began (decisions.md #65).
+   */
+  enterCrossing(next: CrossingState): void
   requestPresentation(): void
   /** Records a draw that sampled this Surface's capture while it draws nowhere in the scene. */
   recordSampledDraw(receipt: GpuPassReceipt): void
@@ -338,6 +344,23 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       else notify()
     },
 
+    enterCrossing(next) {
+      surface.crossing = next
+      const { source } = surface
+      if (next.phase === 'lifting' || next.phase === 'gl') {
+        surface.landingWait.since = null
+        surface.landingWait.held = false
+        if (source) {
+          surface.askRead = source.nextRead()
+          surface.gpu.samplesPending = null
+          source.repaint({ immediate: true })
+        }
+      }
+      if (next.phase === 'page') surface.pageHeld = true
+      surface.syncDomHold()
+      surface.reconcileWorkClaim()
+    },
+
     requestPresentation() {
       const { host, activeInScene, observesStatus, props } = surface.inputs
       const engine = hostInternals.get(host)?.engine
@@ -358,17 +381,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const current = surface.crossing
       const next = engine?.requestGpuCrossing(current, wantGl, surface.hold) ?? crossingRequest(current, wantGl)
       if (next !== current) {
-        surface.crossing = next
-        if (next.phase === 'lifting' || next.phase === 'gl') {
-          surface.landingWait.since = null
-          surface.landingWait.held = false
-          surface.askRead = source.nextRead()
-          surface.gpu.samplesPending = null
-          source.repaint({ immediate: true })
-        }
-        if (next.phase === 'page') surface.pageHeld = true
-        surface.syncDomHold()
-        surface.reconcileWorkClaim()
+        surface.enterCrossing(next)
         host.invalidate()
       }
       releasePageResources()

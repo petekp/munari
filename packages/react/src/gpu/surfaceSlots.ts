@@ -220,24 +220,7 @@ export function startSurfaceSlots<TUniforms>(params: SurfaceSlotStart<TUniforms>
   if (!host.renderer) return
   if (!surface.gpu.tex) prepareSurfaceSlots(params, host.renderer)
   const next = crossingRequest(surface.crossing, surface.inScene)
-  const crossed = next !== surface.crossing
-  if (crossed) {
-    surface.crossing = next
-    const { source } = surface
-    if (next.phase === 'lifting') {
-      surface.landingWait.since = null
-      surface.landingWait.held = false
-    }
-    if (next.phase === 'lifting' && source) {
-      surface.askRead = source.nextRead()
-      surface.gpu.samplesPending = null
-      source.repaint({ immediate: true })
-    }
-  }
-  if (crossed) {
-    surface.syncDomHold()
-    surface.reconcileWorkClaim()
-  }
+  if (next !== surface.crossing) surface.enterCrossing(next)
   host.invalidate()
 }
 
