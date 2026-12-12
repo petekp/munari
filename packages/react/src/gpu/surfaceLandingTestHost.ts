@@ -1,5 +1,4 @@
 import { createElement, type ComponentProps } from 'react'
-import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import type { CrossingPhase } from '@munari/core'
 import { syncScrollViewport, tickSurfaces } from './gpuEngine'
@@ -21,55 +20,6 @@ export function sizeViewport(host: GpuHost, page = new DOMRect(0, 0, 800, 600), 
     hostEl, canvasEl: document.createElement('canvas'), host, renderer: null, overscan, fov: 42,
     scroll: { appliedWindow: null, redrawOnMove: false }, applyStyle: false,
   })
-}
-
-interface Shown { readonly phase: CrossingPhase; readonly progress: number }
-type FrameContext = Parameters<NonNullable<ComponentProps<typeof Surface>['onFrame']>>[0]
-
-export function mountHost(
-  canvasId: string, textureReady: (made: number) => () => boolean, upperMaterial?: GpuMaterialFactory, upperFrame?: (frame: FrameContext) => void,
-  scope: RevealScope | null = null,
-) {
-  const host = getOrCreateGpuHost(canvasId)
-  const internal = hostInternals.get(host)
-  if (!internal) throw new Error('The host has no internals')
-  host.renderer = asGpu<NonNullable<typeof host.renderer>>({})
-  sizeViewport(host)
-  const base = makeCrossingTestEngine()
-  let made = 0
-  internal.setEngine({
-    ...base,
-    createGpuSurfaceTexture: (...args: Parameters<typeof base.createGpuSurfaceTexture>) => {
-      const texture = base.createGpuSurfaceTexture(...args)
-      return { ...texture, uploaded: textureReady(made++) }
-    },
-  })
-  const shown = new Map<string, Shown[]>([['lower', []], ['upper', []]])
-  const container = document.createElement('div')
-  document.body.append(container)
-  const root = createRoot(container)
-  roots.push(root)
-  const surface = (name: 'lower' | 'upper', renderOrder: number, inScene: boolean, drawInScene: boolean) =>
-    createElement(Surface, {
-      key: name, canvasId, inScene, drawInScene, size: [200, 120], renderOrder, materialFactory: name === 'upper' ? upperMaterial : undefined,
-      onFrame: (frame) => {
-        shown.get(name)?.push({ phase: frame.phase, progress: frame.progress })
-        if (name === 'upper') upperFrame?.(frame)
-      },
-    }, createElement('div', null, name))
-  const show = (names: readonly ('lower' | 'upper')[], outOfScene: readonly ('lower' | 'upper')[] = [], undrawn: readonly ('lower' | 'upper')[] = []) => {
-    const surfaces = names.map((name) => surface(name, name === 'lower' ? 0 : 1, !outOfScene.includes(name), !undrawn.includes(name)))
-    flushSync(() => root.render(createElement(SurfaceRevealContext, { value: scope }, ...surfaces)))
-    return [...internal.surfaces.values()]
-  }
-  return { host, internal, show, shown }
-}
-
-export function mountPair(canvasId: string, upperReady: () => boolean) {
-  const mounted = mountHost(canvasId, (made) => (made === 0 ? () => true : upperReady))
-  const [lower, upper] = mounted.show(['lower', 'upper'])
-  if (!lower || !upper) throw new Error('Both Surfaces must register')
-  return { ...mounted, lower, upper }
 }
 
 export function submit(
@@ -100,12 +50,65 @@ export function unreadyMaterial(ready: Promise<void>) {
   })
 }
 
-export async function mountUnreadyPair(canvasId: string, ready: Promise<void>) {
-  const material = unreadyMaterial(ready)
-  const mounted = mountHost(canvasId, () => () => true, { create: () => material })
-  const [lower, upper] = mounted.show(['lower', 'upper'])
-  if (!lower || !upper) throw new Error('Both Surfaces must register')
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  const pair: [RegisteredSurface, DOMRect][] = [[lower, new DOMRect(100, 100, 200, 120)], [upper, new DOMRect(200, 160, 200, 120)]]
-  return { ...mounted, lower, upper, pair }
+interface Shown { readonly phase: CrossingPhase; readonly progress: number }
+type FrameContext = Parameters<NonNullable<ComponentProps<typeof Surface>['onFrame']>>[0]
+
+export function landingHarness(commit: (render: () => void) => void) {
+  function mountHost(
+    canvasId: string, textureReady: (made: number) => () => boolean, upperMaterial?: GpuMaterialFactory, upperFrame?: (frame: FrameContext) => void,
+    scope: RevealScope | null = null,
+  ) {
+    const host = getOrCreateGpuHost(canvasId)
+    const internal = hostInternals.get(host)
+    if (!internal) throw new Error('The host has no internals')
+    host.renderer = asGpu<NonNullable<typeof host.renderer>>({})
+    sizeViewport(host)
+    const base = makeCrossingTestEngine()
+    let made = 0
+    internal.setEngine({
+      ...base,
+      createGpuSurfaceTexture: (...args: Parameters<typeof base.createGpuSurfaceTexture>) => {
+        const texture = base.createGpuSurfaceTexture(...args)
+        return { ...texture, uploaded: textureReady(made++) }
+      },
+    })
+    const shown = new Map<string, Shown[]>([['lower', []], ['upper', []]])
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    const surface = (name: 'lower' | 'upper', renderOrder: number, inScene: boolean, drawInScene: boolean) =>
+      createElement(Surface, {
+        key: name, canvasId, inScene, drawInScene, size: [200, 120], renderOrder, materialFactory: name === 'upper' ? upperMaterial : undefined,
+        onFrame: (frame) => {
+          shown.get(name)?.push({ phase: frame.phase, progress: frame.progress })
+          if (name === 'upper') upperFrame?.(frame)
+        },
+      }, createElement('div', null, name))
+    const show = (names: readonly ('lower' | 'upper')[], outOfScene: readonly ('lower' | 'upper')[] = [], undrawn: readonly ('lower' | 'upper')[] = []) => {
+      const surfaces = names.map((name) => surface(name, name === 'lower' ? 0 : 1, !outOfScene.includes(name), !undrawn.includes(name)))
+      commit(() => root.render(createElement(SurfaceRevealContext, { value: scope }, ...surfaces)))
+      return [...internal.surfaces.values()]
+    }
+    return { host, internal, show, shown }
+  }
+
+  function mountPair(canvasId: string, upperReady: () => boolean) {
+    const mounted = mountHost(canvasId, (made) => (made === 0 ? () => true : upperReady))
+    const [lower, upper] = mounted.show(['lower', 'upper'])
+    if (!lower || !upper) throw new Error('Both Surfaces must register')
+    return { ...mounted, lower, upper }
+  }
+
+  async function mountUnreadyPair(canvasId: string, ready: Promise<void>) {
+    const material = unreadyMaterial(ready)
+    const mounted = mountHost(canvasId, () => () => true, { create: () => material })
+    const [lower, upper] = mounted.show(['lower', 'upper'])
+    if (!lower || !upper) throw new Error('Both Surfaces must register')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const pair: [RegisteredSurface, DOMRect][] = [[lower, new DOMRect(100, 100, 200, 120)], [upper, new DOMRect(200, 160, 200, 120)]]
+    return { ...mounted, lower, upper, pair }
+  }
+
+  return { mountHost, mountPair, mountUnreadyPair }
 }
