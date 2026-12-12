@@ -33,7 +33,7 @@ import { getCanvasViewport, useCanvasFrame, useSurfaceNodes } from '@petepetrash
 import { createCrystalMaterial } from './crystalNodes'
 import { createCrystalValues, writeTuned } from './crystalValues'
 import { frameOf, lightDirOf, type CrystalFrame, type Vec3 } from './crystalLaw'
-import { makePose, stepCrystal } from './crystalFollowLaw'
+import { makePose, stepCrystal, type CrystalPose } from './crystalFollowLaw'
 import type { CrystalTuning } from './crystalTuning'
 
 /** Where the hand is, in sheet px with y down. Written by the page. */
@@ -61,7 +61,8 @@ export function CrystalMaterial({
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
   // `drive` carries client points; the law speaks sheet px from the canvas's top left.
-  const pose = useRef(makePose(drive.current.x - size.left, drive.current.y - size.top))
+  // Made in the first frame, at the pointer as the canvas's live rect places it.
+  const pose = useRef<CrystalPose | null>(null)
 
   // The panel mutates the bag in place, so the frame loop re-reads whatever
   // the caller holds rather than this render's capture.
@@ -94,7 +95,10 @@ export function CrystalMaterial({
     eye.current[1] = e[1]
     eye.current[2] = e[2]
 
-    stepCrystal(pose.current, drive.current.x - view.left, drive.current.y - view.top, delta, t)
+    const pointerX = drive.current.x - view.left
+    const pointerY = drive.current.y - view.top
+    pose.current ??= makePose(pointerX, pointerY)
+    stepCrystal(pose.current, pointerX, pointerY, delta, t)
     const f = frameOf(pose.current, t, e)
     // Copied field by field rather than swapped: the raycast holds this
     // object, and handing it a new one would leave the pointer reading a

@@ -65,6 +65,7 @@
     {
       "files": ["apps/lab/src/scenes/**", "registry/**"],
       "rules": {
+        "lab-scenes/no-r3f-size-offset": "error",
         "lab-scenes/no-window-size": "error"
       }
     },

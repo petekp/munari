@@ -46,6 +46,7 @@ import {
   marbleHandSafeHeight,
   parkedPoint,
   pressOnText,
+  stepPointer,
 } from './marbleHandPose'
 import { driveMarbleHandTap, marbleHandGestures, type MarbleHandTapState } from './marbleHandTapDrive'
 import { createMarbleHandTapUniforms, type MarbleHandTapUniforms } from './marbleHandTapNodes'
@@ -201,8 +202,9 @@ function MarblePointer({
     ry: 0,
     rz: 0,
     z: tuning.heightPx,
-    x: drive.current.x - size.left,
-    y: drive.current.y - size.top,
+    // NaN until the first frame reads the live rect.
+    x: Number.NaN,
+    y: Number.NaN,
   })
   // The drum keeps its own clock rather than reading the frame clock, so a
   // tap always begins on the first finger's rest rather than mid-roll.
@@ -224,10 +226,7 @@ function MarblePointer({
     const x = parked ? preview.x : pointer.x - view.left
     const y = parked ? preview.y : pointer.y - view.top
     const pressed = previewPressed || (!parked && pointer.pressed)
-    const dx = x - state.x
-    const dy = y - state.y
-    state.x = x
-    state.y = y
+    const { dx, dy } = stepPointer(state, x, y)
     const motion = tuning.motionEnabled && !reducedMotion && !parked
 
     const targetRx = motion

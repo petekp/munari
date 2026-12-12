@@ -79,6 +79,16 @@ export function pressOnText(x: number, y: number): boolean {
   return node?.nodeType === Node.TEXT_NODE && /\S/.test(node.textContent ?? '')
 }
 
+/** The pointer's move since `last`, which then takes the new point. A `last`
+ *  still holding NaN is the first point, which makes no move. */
+export function stepPointer(last: { x: number; y: number }, x: number, y: number) {
+  const first = Number.isNaN(last.x)
+  const step = { dx: first ? 0 : x - last.x, dy: first ? 0 : y - last.y }
+  last.x = x
+  last.y = y
+  return step
+}
+
 export interface MarbleHandPoseAngles {
   rx: number
   ry: number

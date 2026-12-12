@@ -10,6 +10,16 @@ plugin's own source is in `ignorePatterns` and is typechecked by
 
 ## The rules
 
+- **`no-r3f-size-offset`**: a read of `left` or `top` from R3F's `size`.
+  R3F measures the canvas's left and top only on a resize or a scroll, so a
+  canvas moved any other way, such as by a transform or a layout shift, places
+  a scene from a stale rect (decisions.md #121). The rule rejects `.left` and
+  `.top`, as a member or destructured, on `<any>.size` (`state.size`,
+  `useThree().size`, a `useThree((s) => s.size.left)` selector) and on a
+  variable bound from `useThree((s) => s.size)` or `const { size } =
+  useThree()`. `width` and `height` are accepted. Read
+  `getCanvasViewport(canvasId)` in a `useCanvasFrame` callback instead, as
+  the Genie, Gallery and logo cameras do.
 - **`no-window-size`**: a read of the window's size. A canvas need not cover
   the window, so a size or a centre taken from the window puts a scene's
   content off its canvas by the canvas's offset (decisions.md #121). The rule

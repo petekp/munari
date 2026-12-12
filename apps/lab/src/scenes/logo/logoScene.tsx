@@ -40,7 +40,7 @@ import { paintedCorrection } from './logoPaintLaw'
 import { dodgeOffset } from './logoDodgeLaw'
 import { NO_TRACE, WORLD_LIGHT, useLetterMaterialSets, type LetterMaterialSet } from './logoLetterInputs'
 import { LogoPrewarm } from './logoPrewarm'
-import { PixelCam } from './logoPixelCam'
+import { LOGO_CANVAS_ID, PixelCam } from './logoPixelCam'
 import { strikeRing, writeMaterialEffects, type LetterFx, type Strike } from './logoLetterEffects'
 
 // The fixed grid: computed once, so a font swap can only ever repaint
@@ -83,8 +83,6 @@ export interface WordMetrics {
   fontPx: number
   boxes: LetterBox[]
 }
-
-const LOGO_CANVAS_ID = 'logo'
 
 // ── the substance driver ────────────────────────────────────────────────
 

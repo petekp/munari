@@ -1,11 +1,18 @@
 // Logo pixel camera — the perspective camera that makes one world unit one CSS
 // pixel at z = 0, with its projection axis through the word.
+//
+// The canvas's left and top come from `getCanvasViewport` in a frame callback:
+// R3F's `size` keeps the left and top of its last resize or scroll, so a canvas
+// moved by a transform put the axis off the word by the move.
 
-import { useEffect } from 'react'
+import { useRef } from 'react'
 import { useThree } from '@react-three/fiber'
 import type * as THREE from 'three'
+import { getCanvasViewport, useCanvasFrame } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { FOV } from './logoMotion'
+
+export const LOGO_CANVAS_ID = 'logo'
 
 /** 1 world unit = 1 CSS px, same rig as the veil — with the projection
  *  axis through the WORD, not the viewport center.
@@ -25,17 +32,22 @@ export function PixelCam({ center }: { center: { x: number; y: number } }) {
   // does not, and could not: fitting the frustum to the viewport is what
   // makes a CSS pixel a world unit, and orthographic has no fov to fit.
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
-  const size = useThree((s) => s.size)
-  useEffect(() => {
+  const placed = useRef('')
+  useCanvasFrame(() => {
+    const view = getCanvasViewport(LOGO_CANVAS_ID)
+    if (!view) return
+    const key = `${view.left},${view.top},${view.width},${view.height},${center.x},${center.y}`
+    if (key === placed.current) return
+    placed.current = key
     // The word center in world units (origin mid-screen, y up).
-    const wx = center.x - size.left - size.width / 2
-    const wy = size.height / 2 - (center.y - size.top)
+    const wx = center.x - view.left - view.width / 2
+    const wy = view.height / 2 - (center.y - view.top)
     camera.fov = FOV
-    camera.position.set(wx, wy, cameraDistance(size.height, FOV))
+    camera.position.set(wx, wy, cameraDistance(view.height, FOV))
     camera.near = 1
     camera.far = camera.position.z * 3
-    camera.setViewOffset(size.width, size.height, -wx, wy, size.width, size.height)
+    camera.setViewOffset(view.width, view.height, -wx, wy, view.width, view.height)
     camera.updateProjectionMatrix()
-  }, [camera, size.left, size.top, size.width, size.height, center.x, center.y])
+  })
   return null
 }

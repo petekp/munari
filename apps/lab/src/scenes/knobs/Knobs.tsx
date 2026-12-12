@@ -1647,9 +1647,8 @@ interface PanelMotion {
   /** Rake springs: x tilts about the horizontal, y about the vertical. */
   rx: SpringState
   ry: SpringState
-  /** Pointer position in slab space, the rake's input. */
-  px: number
-  py: number
+  /** Until a pointer moves, the rake rests at centre. */
+  pointerSeen: boolean
   /** Last REAL screen pointer, CSS px — the carry gesture's ruler. */
   client: { x: number; y: number }
   /** The carried pose, or null when the slab is at rest on its rail. */
@@ -1677,13 +1676,11 @@ function PanelRig({
   children: React.ReactNode
 }) {
   const group = useRef<THREE.Group>(null)
-  const get = useThree((s) => s.get)
   const pointerScene = useMemo(() => new THREE.Vector3(), [])
   const motion = useRef<PanelMotion>({
     rx: { x: 0, v: 0 },
     ry: { x: 0, v: 0 },
-    px: 0,
-    py: 0,
+    pointerSeen: false,
     client: { x: 0, y: 0 },
     pose: null,
     target: { x: 0, y: 0 },
@@ -1710,9 +1707,7 @@ function PanelRig({
       const m = motion.current
       m.client.x = e.clientX
       m.client.y = e.clientY
-      const { left, top, width, height } = get().size
-      m.px = ((e.clientX - left) / width) * 2 - 1
-      m.py = ((e.clientY - top) / height) * 2 - 1
+      m.pointerSeen = true
       if (panelDrag.active && panelDrag.pointerId === e.pointerId && e.buttons === 0) {
         finishCarry()
       }
@@ -1740,7 +1735,7 @@ function PanelRig({
       kick.current = null
       finishCarry()
     }
-  }, [kick, get])
+  }, [kick])
 
   useEffect(() => {
     const moveBy = (dx: number, dy: number) => {
@@ -1844,8 +1839,10 @@ function PanelRig({
     // The slab faces the middle of the glass from wherever it stands,
     // through the sway spring, so a carry re-aims it instead of snapping.
     const facing = centerFacingYaw(m.pose.x.x, size.width / 2)
-    stepSpring(m.ry, facing + m.px * 0.055 + leanY, PANEL_SPRING, dt)
-    stepSpring(m.rx, -m.py * 0.04 + leanX, PANEL_SPRING, dt)
+    const px = m.pointerSeen ? ((m.client.x - size.left) / size.width) * 2 - 1 : 0
+    const py = m.pointerSeen ? ((m.client.y - size.top) / size.height) * 2 - 1 : 0
+    stepSpring(m.ry, facing + px * 0.055 + leanY, PANEL_SPRING, dt)
+    stepSpring(m.rx, -py * 0.04 + leanX, PANEL_SPRING, dt)
 
     // Publish the slab's footprint on the art plane and the luminous
     // energy behind it: the light rig occludes each glint against it, the
