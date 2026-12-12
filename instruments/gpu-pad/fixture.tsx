@@ -26,12 +26,14 @@
 // bar is wide.
 // `gpuPad.afterNextCardPaint` makes a change in the first frame after the
 // card's next paint, once the engine has ticked for that paint.
-// `engine=snapdom` captures through snapDOM.
+// `engine=snapdom` captures through snapDOM. `stepper=N` runs the canvas on
+// `frameloop="manual"` and steps it N times in each page frame with
+// `stepGpuFrame`, so canvas frames outnumber page frames (decisions.md #60).
 
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { useState } from 'react'
-import { Surface, SurfaceCanvas, paintStats, requestGpuFrame, type GpuRenderer, type SurfaceFinish, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, paintStats, requestGpuFrame, stepGpuFrame, type GpuRenderer, type SurfaceFinish, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { vignetteManifest } from '../../registry/materials/vignette.material.gen'
 
@@ -42,6 +44,14 @@ const slides = query.get('slide') === '1'
 const cardClass = slides ? 'gp-card gp-slide' : INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
 const shadow = query.get('fade') === '1' ? { fadeCssShadow: true } : true
 const CANVAS_ID = 'gpu-pad'
+const stepsPerPageFrame = Number(query.get('stepper') ?? 0)
+if (stepsPerPageFrame > 0) {
+  const step = () => {
+    for (let i = 0; i < stepsPerPageFrame; i++) stepGpuFrame(CANVAS_ID, 1000 / 60 / stepsPerPageFrame)
+    requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
 
 const css = `
   body { margin: 0; background: #f4f4f4; }
@@ -129,7 +139,7 @@ function GpuPadFixture() {
   setInScene = set
   setMaterialKind = setKind
   return (
-    <SurfaceCanvas id={CANVAS_ID} softwareRendering="allow" onReady={(renderer) => { proof.renderer = renderer }} style={{ minHeight: '100vh' }}>
+    <SurfaceCanvas id={CANVAS_ID} softwareRendering="allow" frameloop={stepsPerPageFrame > 0 ? 'manual' : 'demand'} onReady={(renderer) => { proof.renderer = renderer }} style={{ minHeight: '100vh' }}>
       <style>{css}</style>
       <div style={{ padding: 120, width: 300 }}>
         <Surface canvasId={CANVAS_ID} inScene={inScene} segments={[16, 12]} shadow={shadow} onFrame={onFrame}

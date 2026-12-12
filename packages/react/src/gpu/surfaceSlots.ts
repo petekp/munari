@@ -126,6 +126,23 @@ function cutsCorners(chrome: SurfaceChrome): boolean {
 const loadShadowApart = lazyModule(() => import('./surfaceShadowApart'), 'shadow capture')
 const loadPadDraw = lazyModule(() => import('./surfacePadDraw'), 'pad draw')
 
+// lazyModule runs each distinct wake once per load, so a Surface passes the same
+// wake on every call: a closure made per call resynced and redrew it once for
+// every frame it asked while the module loaded.
+const moduleWakes = new WeakMap<object, () => void>()
+function moduleWake<T>(surface: SurfaceRuntime<T>): () => void {
+  let wake = moduleWakes.get(surface)
+  if (!wake) {
+    wake = () => {
+      if (!surface.mounted) return
+      syncSurfacePad(surface)
+      surface.inputs.host.invalidate()
+    }
+    moduleWakes.set(surface, wake)
+  }
+  return wake
+}
+
 /** Whether the pad draws under `material`: true while its module or pipelines load, false once either cannot. */
 function padDrawsUnder(padDraw: SurfacePad | null, material: GpuMaterial, needed: boolean): boolean {
   if (!padDraw) return !(needed && loadPadDraw.failed())
@@ -134,7 +151,7 @@ function padDrawsUnder(padDraw: SurfacePad | null, material: GpuMaterial, needed
 
 /** Keeps the pad's own draw while the store pads under a material that draws the box alone. */
 function syncPadDraw<T>(surface: SurfaceRuntime<T>, needed: boolean) {
-  const { gpu, source, inputs: { host } } = surface
+  const { gpu, inputs: { host } } = surface
   const renderer = host.renderer
   if (!needed || !renderer) {
     // The paint the scene keeps through a pad change may need this draw.
@@ -144,9 +161,9 @@ function syncPadDraw<T>(surface: SurfaceRuntime<T>, needed: boolean) {
     }
     return null
   }
-  const resync = () => { if (surface.source === source) syncSurfacePad(surface) }
-  const mod = loadPadDraw(() => { resync(); host.invalidate() })
-  if (mod) gpu.padDraw ??= mod.createSurfacePad(renderer, () => { resync(); host.invalidate() })
+  const wake = moduleWake(surface)
+  const mod = loadPadDraw(wake)
+  if (mod) gpu.padDraw ??= mod.createSurfacePad(renderer, wake)
   return gpu.padDraw
 }
 
@@ -157,7 +174,7 @@ function syncPadDraw<T>(surface: SurfaceRuntime<T>, needed: boolean) {
  * the twins, true while their module loads.
  */
 function syncShadowApart<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrome, pad: number): boolean {
-  const { gpu, props, source, inputs: { host } } = surface
+  const { gpu, props, inputs: { host } } = surface
   const renderer = host.renderer
   const shadowOptions = props.shadow === true || props.shadow === false ? undefined : props.shadow
   const fades = shadowOptions?.fadeCssShadow === true
@@ -169,11 +186,7 @@ function syncShadowApart<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrome, p
     }
     return false
   }
-  const mod = loadShadowApart(() => {
-    if (surface.source !== source) return
-    syncSurfacePad(surface)
-    host.invalidate()
-  })
+  const mod = loadShadowApart(moduleWake(surface))
   if (!mod) return true
   gpu.shadowApart ??= mod.createShadowApart(renderer, () => host.invalidate(), () => surface.props.dockEl)
   gpu.shadowApart.sync(chrome, pad)
@@ -337,14 +350,17 @@ export function needsSurfaceWorkClaim<TUniforms>(
   crossing: CrossingState,
   state: SurfaceGpuState<TUniforms>,
   drawsInScene: boolean,
-  hasShadow: boolean,
   finishUnavailable: boolean,
+  revealPending: boolean,
 ): boolean {
   if (!crossingDraws(crossing.phase).gl) return false
   if (crossing.phase === 'lifting') return liftNeedsWork(crossing, state, drawsInScene, finishUnavailable)
-  const { materialSlot, shadow, upload, bodyCapture, padCapture } = state
-  if (crossing.phase === 'landing' || crossing.ramp < 1) return true
+  const { materialSlot, upload, bodyCapture, padCapture } = state
+  if (crossing.phase === 'landing') return true
+  // A ramp held behind a reveal section that has not opened waits for the section, and opening wakes the host.
+  if (crossing.ramp < 1 && !revealPending) return true
   const material = materialSlot?.material
   const compiling = material && (!material.isReady() || material.isPending?.())
-  return Boolean(bodyCapture?.nativeFrame || padCapture?.nativeFrame || upload.extraUploads > 0 || compiling || (hasShadow && !shadow?.isReady()))
+  // A shadow claims nothing: each of its loads and compiles invalidates the host when it settles, either way.
+  return Boolean(bodyCapture?.nativeFrame || padCapture?.nativeFrame || upload.extraUploads > 0 || compiling)
 }

@@ -57,21 +57,19 @@ export function dropPadHold<T>(surface: SurfaceRuntime<T>, engine: GpuEngine): v
 /**
  * Whether the scene still waits for `capture`: for its read, then on a
  * source whose draw trails its paint, for the frame that commits its pixels
- * (decision #60).
+ * (decision #60). Called once per canvas frame, it counts canvas frames, as
+ * the root binding does, so a `frameloop="manual"` host settles the wait by
+ * stepping alone.
  */
 export function awaitsCapture<T>(surface: SurfaceRuntime<T>, source: DomTextureSource, capture: AwaitedCapture): boolean {
   const paint = source.currentPaint()
   if (!paint || paint.read < capture.read) return true
   if (!source.drawTrailsPaint || capture.nativeFrame === 'ready') return false
-  if (!capture.nativeFrame) {
-    capture.nativeFrame = 'scheduled'
-    requestAnimationFrame(() => {
-      const { gpu } = surface
-      if (gpu.bodyCapture !== capture && gpu.padCapture !== capture) return
-      capture.nativeFrame = 'ready'
-      surface.reconcileWorkClaim()
-    })
-    surface.reconcileWorkClaim()
+  if (capture.nativeFrame === 'counting') {
+    capture.nativeFrame = 'ready'
+    return false
   }
+  capture.nativeFrame = 'counting'
+  surface.reconcileWorkClaim()
   return true
 }

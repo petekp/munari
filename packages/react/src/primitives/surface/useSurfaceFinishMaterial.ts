@@ -23,5 +23,5 @@ import { useFinishMaterial, type SurfaceFinishMaterialInputs } from './SurfaceFi
  * or memoized.
  */
 export function useSurfaceFinishMaterial(inputs: SurfaceFinishMaterialInputs = {}): FinishPhysicalMaterial | null {
-  return useFinishMaterial(useFinishSources('useSurfaceFinishMaterial()'), inputs)
+  return useFinishMaterial(useFinishSources('useSurfaceFinishMaterial()'), inputs).material
 }

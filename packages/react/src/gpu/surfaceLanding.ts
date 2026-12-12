@@ -20,6 +20,10 @@ export interface LandingWait {
   since: number | null
   /** The law withheld it on its last submission. A submission on which it could not draw for another reason leaves this as it was. */
   held: boolean
+  /** Called when the law changes `held`. A held Surface claims frames, because only a frame can see its wait reach the bound. */
+  readonly changed: () => void
+  /** Ends the wait of a Surface that pushes no landing this submission: one that lands, lifts again, leaves the canvas, or draws nowhere in the scene. */
+  readonly clear: () => void
 }
 
 export type LandingDraw = DrawnLanding | PageHoldLanding
@@ -183,7 +187,10 @@ export function withholdLandings(
     const candidate = candidates[i]
     if (landing?.kind !== 'drawn' || !candidate) return
     const blockedElsewhere = Boolean(items[landing.end - 1]?.colorWrite) && !candidate.canLand
-    if (!blockedElsewhere) landing.wait.held = held
+    if (!blockedElsewhere && landing.wait.held !== held) {
+      landing.wait.held = held
+      landing.wait.changed()
+    }
     if (landingGroupUnready(candidates, candidate)) landing.wait.since = null
     if (!held) {
       if (candidate.canLand) landing.wait.since = null

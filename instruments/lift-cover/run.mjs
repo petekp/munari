@@ -43,7 +43,7 @@ import { FOLD_PX, faults } from './faults.mjs'
 import { installLiftCoverRecorder } from './pageRecorder.mjs'
 import { installLiftCoverRootRecorder } from './rootRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
-import { LAND_DEADLINE_MS, PAIR, SPLIT_PARTS, judgeRootSplit, judgeRootSwitch, judgeSwitch, mustLand } from './switchVerdict.mjs'
+import { LAND_DEADLINE_MS, PAIR, ROOT_PAIR, SPLIT_PARTS, judgeRootSplit, judgeRootSwitch, judgeSwitch, mustLand } from './switchVerdict.mjs'
 import { pixelChange, shotOf, shotWhileRightHeld } from './splitShots.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -129,11 +129,18 @@ const readRecorder = (page) => page.evaluate(() => {
 async function openPage(scene, engine, dpr) {
   const page = await browser.newPage()
   const errors = []
+  const consoleErrors = []
   page.on('pageerror', (error) => errors.push(String(error)))
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return
+    const where = message.location()?.url ?? ''
+    void Promise.all(message.args().map((arg) => arg.evaluate((value) => (value instanceof Error ? value.stack ?? String(value) : JSON.stringify(value) ?? String(value))).catch(() => '?')))
+      .then((parts) => consoleErrors.push(`${parts.join(' ') || message.text()}${where ? ` (${where})` : ''}`))
+  })
   await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
   const waitStall = spec?.waitStallMs ? { ms: spec.waitStallMs, label: PAIR.cover } : null
   const hold = spec?.hold ? { ...spec.hold, below: PAIR.cover } : null
-  if (BINDING === 'root') await page.evaluateOnNewDocument(installLiftCoverRootRecorder, spec?.rootHold ?? null)
+  if (BINDING === 'root') await page.evaluateOnNewDocument(installLiftCoverRootRecorder, spec?.rootHold ?? null, spec?.rootFinishHoldMs ?? null)
   else await page.evaluateOnNewDocument(installLiftCoverRecorder, hold, spec?.stall ?? null, waitStall)
   const query = `${scene ? `scene=${scene}&bare` : ''}${engine === 'snapdom' ? '&capture=snapdom' : ''}${FRONT ? `&front=${FRONT}` : ''}${spec?.rootQuery ? `&${spec.rootQuery}` : ''}`
   await page.goto(new URL(`/?${query}`, base).href, { waitUntil: 'load' })
@@ -141,7 +148,7 @@ async function openPage(scene, engine, dpr) {
     const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
     assert.equal(capable, true, 'The native engine needs html-in-canvas (CanvasDrawElement)')
   }
-  return { page, errors }
+  return { page, errors, consoleErrors }
 }
 
 async function exercise(page) {
@@ -218,21 +225,26 @@ try {
       }
       if (ROOT_FIXTURE) {
         for (let load = 0; load < LOADS; load++) {
-          const { page, errors } = await openPage(null, engine, dpr)
+          const { page, errors, consoleErrors } = await openPage(null, engine, dpr)
           await sleep(2500)
           await drain(page)
-          for (let visit = 0; visit < 2; visit++) {
+          for (let visit = 0; visit < (spec?.switches ?? 2); visit++) {
             const splitBefore = spec?.split ? await shotOf(page, SPLIT_PARTS.left) : null
             await page.evaluate(() => globalThis.__liftCoverVisit())
             await page.evaluate(() => window.__rootFixture.lift(true))
             const splitDuring = spec?.split ? await shotWhileRightHeld(page) : null
             await sleep(SWITCH_MS)
+            const landed = await page.waitForFunction(
+              (labels) => labels.every((label) => [...window.__liftCover.partsDrawn].some((drawn) => drawn.startsWith(label))),
+              { polling: 100, timeout: LAND_DEADLINE_MS }, Object.values(ROOT_PAIR),
+            ).then(() => true, (error) => { if (error.name === 'TimeoutError') return false; throw error })
             const result = await drain(page)
             const label = `${fault ?? 'control'} ${engine} dpr${dpr} load ${load} switch ${visit}`
-            const verdict = judgeRootSwitch({ label, fault, result })
+            const verdict = judgeRootSwitch({ label, fault, landed, result })
             loads.push({ label, frames: result.frames, episodes: verdict.episodes, errors })
             console.log(verdict.line + (errors.length ? `; ${errors.length} page errors` : ''))
             failures.push(...verdict.failures)
+            if (result.frames === 0 && consoleErrors.length) console.log(`  console errors: ${[...new Set(consoleErrors)].slice(0, 5).join(' | ')}`)
             if (spec?.split) {
               const pixels = splitDuring ? await pixelChange(page, splitBefore, splitDuring) : null
               const split = judgeRootSplit({ label, fault, result, pixels })

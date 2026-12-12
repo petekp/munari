@@ -104,6 +104,8 @@ export interface SurfaceStore {
    * presenter owes.
    */
   setPresenterInView(key: SurfacePresenterKey, inView: boolean): void
+  /** Does the presenter's material fail to build? While one does, the status reports 'material-unavailable'. */
+  setPresenterMaterialFailed(key: SurfacePresenterKey, failed: boolean): void
   /**
    * Declare a part id in the expected set; the return forgets it. The
    * all-or-none gates read this ledger — a declared part with no presenter

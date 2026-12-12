@@ -18,7 +18,7 @@
 // the identity ledger. This module owns React's commit order, the latest-
 // callback rule, and the development diagnostics.
 
-import { use, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { use, useState } from 'react'
 import {
   crossingAtRest,
   crossingCurve,
@@ -54,7 +54,6 @@ import {
   type SurfacePresenterKey,
   type SurfaceReadiness,
 } from '@munari/core'
-import { useLatest } from '../useLatest'
 import { listenerSet } from './listenerSet'
 import { retain } from './retain'
 import { surfaceStatus, surfaceViewPresentation, type SurfaceRefusalCode, type SurfaceStatus } from './surfaceStatus'
@@ -63,7 +62,6 @@ import type { SurfacePartPublication } from './surfaceSourceRuntime'
 import { createPartMotionHold, rewindLiveParts } from './surfaceMotionHold'
 import type {
   SurfaceCallbacks,
-  SurfaceControls,
   SurfaceDestination,
   SurfaceDriverStep,
   SurfaceHandle,
@@ -92,13 +90,6 @@ export type {
 // handoff it was promised to cross.
 const RECLAIM_LINGER_MS = 300
 
-let nextControllerToken = 0
-
-/** Mint a controller token. Distinct per component instance, never reused. */
-function mintControllerToken(): number {
-  return ++nextControllerToken
-}
-
 function runCallback(fn: (() => void) | undefined): void {
   if (!fn) return
   try {
@@ -120,6 +111,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
   let identity: SurfaceIdentity = surfaceUnclaimed()
   let readiness: SurfaceReadiness = readinessAtBirth()
   const outOfView = new Set<SurfacePresenterKey>()
+  const materialFailed = new Set<SurfacePresenterKey>()
   let crossing: CrossingState = crossingAtRest()
   let driver: SurfaceDriverStep | null = null
   let callbacks: SurfaceCallbacks = {}
@@ -517,6 +509,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       return () => {
         readiness = readinessUnregister(readiness, key)
         outOfView.delete(key)
+        if (materialFailed.delete(key)) statusSnapshot = null
         // A departed presenter's draw cannot count for a replacement that reuses its key.
         presenting.delete(key)
         publish()
@@ -582,6 +575,13 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       publish()
     },
     readinessLifetime: () => readiness.lifetime,
+    setPresenterMaterialFailed(key, failed) {
+      if (materialFailed.has(key) === failed) return
+      if (failed) materialFailed.add(key)
+      else materialFailed.delete(key)
+      statusSnapshot = null
+      listeners.emit()
+    },
     setPresenterInView(key, inView) {
       if (outOfView.has(key) !== inView) return
       if (inView) outOfView.delete(key)
@@ -634,7 +634,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
         sceneReady: rendererAvailable && state.ready,
         isTransitioning: state.isChanging,
         engine: captureReady ? captureEngine().name : null,
-        refusal: captureReady ? rendererRefusal ?? authorIntent?.reason ?? null : 'capture-unavailable',
+        refusal: captureReady ? rendererRefusal ?? authorIntent?.reason ?? (materialFailed.size > 0 ? 'material-unavailable' : null) : 'capture-unavailable',
         wait: rendererUnavailable === 'canvas-missing' ? 'canvas-missing' : null,
       })
       return statusSnapshot
@@ -785,51 +785,6 @@ export function useSurfaceStore(name?: string): SurfaceStore {
   return store
 }
 
-/**
- * Install the controlled half of a Surface: presentation and callbacks.
- *
- * Callbacks are installed in the layout phase. A handle can
- * advance a frame between a commit and its passive effects, so a passive
- * effect misses exactly the transition the caller just asked for. A layout
- * effect finishes before the renderer can draw and keeps render pure. The
- * request is installed in the layout phase for the same reason.
- */
-export function useSurfaceControls(store: SurfaceStore, controls: SurfaceControls, canControl?: () => boolean, requestActive = true): void {
-  const {
-    renderIn = 'page',
-    onPresentationChange,
-    onMotionComplete,
-    onFreezeChange,
-    onReady,
-    onError,
-  } = controls
-  useLayoutEffect(() => {
-    if (canControl && !canControl()) return
-    store.setCallbacks({
-      onPresentationChange,
-      onMotionComplete,
-      onFreezeChange,
-      onReady,
-      onError,
-    })
-    return () => store.setCallbacks({})
-  }, [
-    store,
-    canControl,
-    onPresentationChange,
-    onMotionComplete,
-    onFreezeChange,
-    onReady,
-    onError,
-  ])
-
-  useLayoutEffect(() => {
-    // Without the controlled page declaration, an exclusive Surface would start as resident.
-    if (!requestActive || (canControl && !canControl())) return
-    store.request(renderIn)
-  }, [store, renderIn, canControl, requestActive])
-}
-
 /** The excursion, for a presenter or a custom material. */
 export function useSurfaceProgress(handle?: SurfaceHandle): SurfaceProgress {
   const context = use(SurfaceHandleContext)
@@ -838,34 +793,4 @@ export function useSurfaceProgress(handle?: SurfaceHandle): SurfaceProgress {
     throw new Error('munari: useSurfaceProgress() needs a handle or an enclosing <Surface>.')
   }
   return selected.progress
-}
-
-/** Only the winning declaration may install controller effects. Native markup remains renderable during SSR. */
-export function useSurfaceController(store: SurfaceStore, onError?: (error: Error) => void) {
-  const [token] = useState(mintControllerToken)
-  const [controlledStore, setControlledStore] = useState<SurfaceStore | null>(null)
-  const claim = useRef<{ store: SurfaceStore; acquired: boolean } | null>(null)
-  const onErrorRef = useLatest(onError)
-  const canControl = useCallback(() => claim.current?.store === store && claim.current.acquired, [store])
-  useLayoutEffect(() => {
-    const acquired = store.acquire(token)
-    claim.current = { store, acquired }
-    setControlledStore(acquired ? store : null)
-    if (!acquired) {
-      const error = new Error(
-        `Surface${store.name ? ` "${store.name}"` : ''} already has a controller. ` +
-          'One handle is declared by exactly one <Surface>; pass the handle to ' +
-          '<Surface.Mesh surface={…}> for the other tree instead.',
-      )
-      if (onErrorRef.current) onErrorRef.current(error)
-      else store.reportError(error)
-      return
-    }
-    return () => {
-      claim.current = null
-      store.release(token)
-      setControlledStore(current => current === store ? null : current)
-    }
-  }, [store, token, onErrorRef])
-  return { canControl, controllerActive: controlledStore === store }
 }
