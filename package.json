@@ -22,7 +22,7 @@
     "gate:fisheye-pointer": "node instruments/fisheye-pointer/run.mjs",
     "gate:slider-drag": "node instruments/slider-drag/run.mjs",
     "gate:frame-surface": "node instruments/frame-surface/run.mjs",
-    "gate:gpu": "node instruments/gpu-runtime/run.mjs",
+    "gate:gpu": "MODE=fixed node instruments/gpu-runtime/fisheyeRepro.mjs",
     "gate:gpu-film": "node instruments/gpu-film/run.mjs",
     "gate:gpu-wave1": "node instruments/gpu-wave1/run.mjs",
     "gate:gpu-wave2": "node instruments/gpu-wave2/run.mjs",
