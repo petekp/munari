@@ -127,6 +127,12 @@ async function checkStatusEdges(page, scenario) {
   const before = await page.evaluate(() => window.observedStatusEdges.bad.at(-1))
   assert.equal(before.presentation, 'page')
   assert.equal(before.reason, refusal)
+  // A refused Surface's lift ends: it stays on the page and is no longer transitioning (decisions.md #111).
+  const settled = await page.waitForFunction(() => {
+    window.surfaceStatusProof.step()
+    return window.observedStatusEdges.bad.at(-1)?.isTransitioning === false
+  }, { timeout: 5_000 }).then(() => true, () => false)
+  assert.ok(settled, `the Surface refused with ${refusal} still reports isTransitioning after 5 s`)
   if (throws) return
 
   await request(page, true)
@@ -216,6 +222,8 @@ async function checkSuspendedStatus(page, held) {
     status(true, 'page', { waitingFor: 'preparing' }),
     status(true, 'page', { reason: rendererRequest ? 'renderer-unavailable' : 'material-unavailable' }),
   ])
+  const settled = await page.waitForFunction(() => window.observedSuspendedStatus.committed.at(-1)?.isTransitioning === false, { timeout: 5_000 }).then(() => true, () => false)
+  assert.ok(settled, 'the committed Surface refused while it lifted still reports isTransitioning after 5 s')
   assert.ok(await page.$('[data-status-draft="false"]'), 'the committed Surface still owns the page')
 }
 

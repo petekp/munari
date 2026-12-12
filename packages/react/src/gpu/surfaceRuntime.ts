@@ -87,6 +87,14 @@ export interface SurfaceRuntime<T> {
   copy: SurfaceCopyState | null
   /** Whether the last presentation request asked for the scene. */
   inScene: boolean
+  /**
+   * Whether the crossing heads for the scene: the last presentation request
+   * asked for it, and the material the Surface draws in the scene has not
+   * failed. A Surface whose material failed keeps its resources, so a
+   * replacement can lift it, but its lift ends and the page holds it
+   * (decisions.md #111).
+   */
+  headedToScene(): boolean
   mounted: boolean
   pose: SurfacePose
   source: DomTextureSource | null
@@ -350,9 +358,19 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       if (wrote && surface.source && surface.crossing.phase === 'lifting') surface.askRead = Math.max(surface.askRead, surface.source.nextRead())
     },
 
+    headedToScene() {
+      const { drawInScene, finishUnavailable } = surface.inputs.props
+      return surface.inScene && !(drawInScene && materialFailed(surface.gpu.materialSlot, finishUnavailable))
+    },
+
     materialChanged() {
       surface.engine?.syncSurfacePad(surface)
       surface.syncCaptureBody()
+      // Runs when a material is selected, turns ready or rejects: a rejection ends the lift, a replacement starts one.
+      if (surface.mounted && surface.source && surface.inputs.host.renderer) {
+        const next = crossingRequest(surface.crossing, surface.headedToScene())
+        if (next !== surface.crossing) surface.enterCrossing(next)
+      }
       surface.reconcileWorkClaim()
       surface.publishStatus()
     },
@@ -423,7 +441,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         surface.publishStatus()
         return
       }
-      const wantGl = captureRequested && Boolean(host.renderer)
+      const wantGl = surface.headedToScene() && Boolean(host.renderer)
       const current = surface.crossing
       const next = engine?.requestGpuCrossing(current, wantGl, surface.hold) ?? crossingRequest(current, wantGl)
       if (next !== current) {

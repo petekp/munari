@@ -105,7 +105,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
       requested: inScene,
       presentation: exclusive || surface.presented === 'scene' ? surface.presented : null,
       sceneReady: readinessSettled(surface.readiness),
-      isTransitioning: crossingUnsettled(surface, exclusive),
+      isTransitioning: crossingUnsettled({ inScene: surface.headedToScene(), pageHeld: surface.pageHeld, crossing: surface.crossing }, exclusive),
       refusal: surface.refusal,
       residency: residencyReason,
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',
