@@ -70,6 +70,9 @@
 //   GPT_ONLY=<regex over case names, such as material/native>
 //   GPT_DUMP=<folder> writes the pictures each case judged as PNG files
 //   GPT_FAULT=drop-frame  records no image of one page frame, which must fail the probe
+//   GPT_STEPPER=<n> runs each /gpu case on frameloop="manual", stepped n times
+//     in each page frame, so a wait counted in canvas frames ends sooner than
+//     one counted in page frames (decisions.md #60); the root case is skipped
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -80,6 +83,7 @@ import { BOX, openPadPage, PAD_PAGE, REGION, ROOT_PAD_PAGE } from './padPage.mjs
 
 const strict = process.env.STRICT_CAPABILITY === '1'
 const only = new RegExp(process.env.GPT_ONLY ?? '.')
+const stepper = Number(process.env.GPT_STEPPER ?? 0)
 const dumpDir = process.env.GPT_DUMP
 // The outline reaches 5 px outside the box (2 px wide at offset 3); the hover
 // shadow's pad reaches 64 px.
@@ -207,7 +211,7 @@ async function runCase(name, engine) {
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`))
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`) })
   try {
-    await page.goto(`${origin}${spec.root ? ROOT_PAD_PAGE : PAD_PAGE}?${spec.query}&engine=${engine}`, { waitUntil: 'load' })
+    await page.goto(`${origin}${spec.root ? ROOT_PAD_PAGE : PAD_PAGE}?${spec.query}&engine=${engine}${stepper > 0 ? `&stepper=${stepper}` : ''}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.gpuPad?.renderer !== null, { timeout: 30_000 })
     if (strict && engine === 'native') assert.ok(await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype), 'STRICT_CAPABILITY=1 requires drawElementImage')
     await sleep(SETTLE_MS)
@@ -276,7 +280,7 @@ try {
   }
   for (const name of Object.keys(CASES)) for (const engine of ['native', 'snapdom']) {
     const id = `${name}/${engine}`
-    if (!only.test(id)) continue
+    if (!only.test(id) || (stepper > 0 && CASES[name].root)) continue
     ran++
     const { value: result, refusals } = await recordWithRetries(id, () => runCase(name, engine))
     const spec = CASES[name]
