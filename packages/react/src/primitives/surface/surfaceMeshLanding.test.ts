@@ -24,6 +24,7 @@ function card(parent: Scene | Group, writesColor: boolean, renderOrder = 0, mate
     surface: {},
     lifting: () => true,
     writesColor: () => writesColor,
+    failed: () => false,
     pageBox: () => pageBox,
     withheld: false,
     drawWriteFree: false,
@@ -54,6 +55,20 @@ describe('withholdMeshLandings', () => {
     expect(below.withheld).toBe(true)
     draw([below, above], 2_100)
     expect(below.withheld).toBe(false)
+  })
+
+  it('reads no layout for a Surface that lifts alone', () => {
+    const { scene, camera } = stage()
+    const lone = card(scene, true)
+    let reads = 0
+    const canvas = document.createElement('canvas')
+    canvas.getBoundingClientRect = () => {
+      reads++
+      return DOMRect.fromRect({ x: 0, y: 0, width: 100, height: 100 })
+    }
+    scene.updateMatrixWorld()
+    withholdMeshLandings([lone], [], scene, camera, canvas, 0, authoredMaterials([lone]))
+    expect(reads).toBe(0)
   })
 
   it('keeps a wait running through a draw of a scene that holds no presenter', () => {
@@ -189,6 +204,32 @@ describe('withholdMeshLandings', () => {
     far.mesh().position.z = -1
     draw([far, near], 0)
     expect(far.withheld).toBe(true)
+  })
+
+  it('lets a Surface below land at once over a lift whose material failed', () => {
+    const { scene, draw } = stage()
+    const below = card(scene, true, 0)
+    const failed = { ...card(scene, false, 1), failed: () => true }
+    draw([below, failed], 0)
+    expect(below.withheld).toBe(false)
+  })
+
+  it("ranks blended presenters by three's clip-depth sort, which a reversed depth buffer inverts", () => {
+    for (const reversed of [false, true]) {
+      const { scene, camera, draw } = stage()
+      if (reversed) {
+        camera.coordinateSystem = WebGPUCoordinateSystem
+        camera.updateProjectionMatrix()
+        const e = camera.projectionMatrix.elements
+        for (let column = 0; column < 4; column++) e[column * 4 + 2] = (e[column * 4 + 3] ?? 0) - (e[column * 4 + 2] ?? 0)
+      }
+      const blended = () => new MeshBasicMaterial({ transparent: true, depthWrite: false })
+      const near = card(scene, true, 0, blended())
+      const far = card(scene, false, 0, blended())
+      far.mesh().position.z = -1
+      draw([near, far], 0)
+      expect(near.withheld).toBe(reversed)
+    }
   })
 
   it('holds a Surface below a lifting presenter whose mesh has not mounted', () => {

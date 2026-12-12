@@ -107,19 +107,22 @@ const counter = (set: Dispatch<SetStateAction<number>>) => () => {
  * (SurfaceMaterialValue.hold and holdDraw). The finish material holds the
  * compile for its environment bake. The pad mesh holds only the draw, so the
  * content's pipelines build beside the pad's. A hold placed after the first
- * draw does not take the mesh out of the render path again.
+ * draw does not take the mesh out of the render path again. `materialFailed`
+ * is true while the slot reports a material that cannot be built
+ * (SurfaceMaterialValue.fail).
  */
 export function useHeldCompile(mesh: THREE.Mesh | null) {
   const [compileHolds, setCompileHolds] = useState(0)
   const [drawHolds, setDrawHolds] = useState(0)
+  const [failures, setFailures] = useState(0)
   const drewOnce = useRef(false)
   const built = useSurfaceCompiled(compileHolds > 0 && !drewOnce.current ? null : mesh)
   const compiled = built && (drawHolds === 0 || drewOnce.current)
   useEffect(() => {
     if (compiled) drewOnce.current = true
   }, [compiled])
-  const holds = useMemo(() => ({ hold: counter(setCompileHolds), holdDraw: counter(setDrawHolds) }), [])
-  return { compiled, holds }
+  const holds = useMemo(() => ({ hold: counter(setCompileHolds), holdDraw: counter(setDrawHolds), fail: counter(setFailures) }), [])
+  return { compiled, holds, materialFailed: failures > 0 }
 }
 
 /**
