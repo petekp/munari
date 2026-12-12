@@ -43,7 +43,7 @@ import { FOLD_PX, faults } from './faults.mjs'
 import { installLiftCoverRecorder } from './pageRecorder.mjs'
 import { installLiftCoverRootRecorder } from './rootRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
-import { LAND_DEADLINE_MS, PAIR, SPLIT_PARTS, judgeRootSplit, judgeRootSwitch, judgeSwitch, mustLand } from './switchVerdict.mjs'
+import { LAND_DEADLINE_MS, PAIR, ROOT_PAIR, SPLIT_PARTS, judgeRootSplit, judgeRootSwitch, judgeSwitch, mustLand } from './switchVerdict.mjs'
 import { pixelChange, shotOf, shotWhileRightHeld } from './splitShots.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -234,9 +234,13 @@ try {
             await page.evaluate(() => window.__rootFixture.lift(true))
             const splitDuring = spec?.split ? await shotWhileRightHeld(page) : null
             await sleep(SWITCH_MS)
+            const landed = await page.waitForFunction(
+              (labels) => labels.every((label) => [...window.__liftCover.partsDrawn].some((drawn) => drawn.startsWith(label))),
+              { polling: 100, timeout: LAND_DEADLINE_MS }, Object.values(ROOT_PAIR),
+            ).then(() => true, (error) => { if (error.name === 'TimeoutError') return false; throw error })
             const result = await drain(page)
             const label = `${fault ?? 'control'} ${engine} dpr${dpr} load ${load} switch ${visit}`
-            const verdict = judgeRootSwitch({ label, fault, result })
+            const verdict = judgeRootSwitch({ label, fault, landed, result })
             loads.push({ label, frames: result.frames, episodes: verdict.episodes, errors })
             console.log(verdict.line + (errors.length ? `; ${errors.length} page errors` : ''))
             failures.push(...verdict.failures)

@@ -23,8 +23,11 @@
 // `selfCovers` lists each draw on which a Surface wrote color while it still held
 // its page copy, by the labels of the parts that wrote: those pixels composite the
 // part over its own page copy. `partsDrawn` names each part that wrote color since the
-// last read. Landing waits are recorded on the /gpu
-// binding only; the landing pass's cost is recorded on both.
+// last read. Each cover records how long the covering Surface's last landing wait ran
+// before the law released it (`coverWaitMs`, 0 when it never waited), read from the
+// wait clock before and after each landing pass, so switchVerdict.mjs can tell a cover
+// at the 2 s bound from an early one, as on /gpu. The landing pass's cost is recorded
+// on both bindings.
 //
 // `rootHold` keeps the raster of the part it names as `hidden` from counting as
 // ready until `ms` after each lift starts, then wakes that Surface's canvas, as a
@@ -48,7 +51,13 @@ export function installLiftCoverRootRecorder(rootHold, finishHoldMs) {
   let visitAt = null
   let wakeScheduled = false
   let visitFrame = null
-  globalThis.__liftCoverVisit = () => { visitAt = performance.now(); wakeScheduled = false; recorder.heldInGlAt = null; visitFrame = recorder.frame + 1 }
+  const releasedWaits = new Map()
+  globalThis.__liftCoverVisit = () => { visitAt = performance.now(); wakeScheduled = false; recorder.heldInGlAt = null; visitFrame = recorder.frame + 1; releasedWaits.clear() }
+  globalThis.__liftCoverRootWaits = (before, lawNow) => {
+    for (const [landing, since] of before) {
+      if (since !== null && landing.waitSince === null && !landing.withheld) releasedWaits.set(idOf(landing.surface), lawNow - since)
+    }
+  }
   if (finishHoldMs) {
     globalThis.__liftCoverFinishGate = () => new Promise((resolve) => {
       const check = () => (visitAt !== null && performance.now() - visitAt >= finishHoldMs ? resolve() : setTimeout(check, 10))
@@ -191,7 +200,7 @@ export function installLiftCoverRootRecorder(rootHold, finishHoldMs) {
         recorder.instances.push({
           frame, t: now,
           hidden: held.id, hiddenLabel: held.label, phase: held.phase, liftFrame: held.track.liftFrame,
-          cover: cover.id, coverLabel: cover.label, coverColorFrame: cover.track.colorFrame,
+          cover: cover.id, coverLabel: cover.label, coverColorFrame: cover.track.colorFrame, coverWaitMs: releasedWaits.get(cover.id) ?? 0,
           above: order(held, cover, mesh),
           area, boxArea,
         })

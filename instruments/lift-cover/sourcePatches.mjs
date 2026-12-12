@@ -60,7 +60,7 @@ export const sourcePatches = [
       marker: '      withholdMeshLandings(host.landings(), host.pageHolds(), scene, camera, gl.domElement, performance.now(), authored)\n',
       replacementFor: ({ fault }) => faults[fault]?.rootHold?.unseen
         ? '      // lift-cover: the landing pass is off\n'
-        : `      ;(globalThis as any).__liftCoverRootHeld?.(host.pageHolds()); const liftCoverStart = performance.now(); withholdMeshLandings(host.landings(), ${faults[fault]?.dropsPageHolds ? '[]' : 'host.pageHolds()'}, scene, camera, gl.domElement, liftCoverStart, authored); (globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart)\n`,
+        : `      ;(globalThis as any).__liftCoverRootHeld?.(host.pageHolds()); const liftCoverWaits = host.landings().map((landing) => [landing, landing.waitSince]); const liftCoverStart = performance.now(); withholdMeshLandings(host.landings(), ${faults[fault]?.dropsPageHolds ? '[]' : 'host.pageHolds()'}, scene, camera, gl.domElement, liftCoverStart, authored); (globalThis as any).__liftCoverLawMs?.push(performance.now() - liftCoverStart); (globalThis as any).__liftCoverRootWaits?.(liftCoverWaits, liftCoverStart)\n`,
     }],
   },
   {

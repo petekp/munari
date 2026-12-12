@@ -60,20 +60,20 @@ function timingFailures(label, spec, waits, frameMs) {
   return failures
 }
 
-function caseFailures(label, fault, spec, instances, times, endT) {
+function caseFailures(label, fault, spec, instances, times, endT, pair = PAIR) {
   const caseId = spec?.caseId ?? null
   const totals = caseTotals(coverEpisodes(instances, times, endT))
   const beforeBound = caseTotals(coverEpisodes(instances.filter((i) => !coverWaitedOut(i, LANDING_WAIT_MS)), times, endT))
   const boundEpisodes = coverEpisodes(instances.filter((i) => coverWaitedOut(i, LANDING_WAIT_MS)), times, endT)
   const failures = []
   if (caseId && spec.showsAtBound && totals[caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${caseId}`)
-  if (caseId && !spec.showsAtBound && beforeBound[caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${caseId} before ${PAIR.cover} waited out the ${LANDING_WAIT_MS} ms bound`)
+  if (caseId && !spec.showsAtBound && beforeBound[caseId].frames === 0) failures.push(`${label}: ${fault} did not show as ${caseId} before ${pair.cover} waited out the ${LANDING_WAIT_MS} ms bound`)
   const expected = caseId ? [caseId, ...(spec.alsoShows ?? [])] : []
   for (const other of COVER_CASES.filter((c) => !expected.includes(c))) {
-    if (beforeBound[other].frames > 0) failures.push(`${label}: showed ${other} before ${PAIR.cover} waited out the ${LANDING_WAIT_MS} ms bound`)
+    if (beforeBound[other].frames > 0) failures.push(`${label}: showed ${other} before ${pair.cover} waited out the ${LANDING_WAIT_MS} ms bound`)
   }
   for (const episode of overlongBoundCovers(boundEpisodes.filter((e) => !expected.includes(e.caseId)), times)) {
-    failures.push(`${label}: ${PAIR.cover} landed at its bound and covered ${PAIR.hidden} as ${episode.caseId} for ${submissionsPast(episode, times, BOUND_COVER_GRACE_MS)} submissions after its first ${BOUND_COVER_GRACE_MS} ms, over the ${BOUND_COVER_SUBMISSIONS} allowed`)
+    failures.push(`${label}: ${pair.cover} landed at its bound and covered ${pair.hidden} as ${episode.caseId} for ${submissionsPast(episode, times, BOUND_COVER_GRACE_MS)} submissions after its first ${BOUND_COVER_GRACE_MS} ms, over the ${BOUND_COVER_SUBMISSIONS} allowed`)
   }
   return { failures, atBound: boundEpisodes.reduce((sum, episode) => sum + episode.frames, 0) }
 }
@@ -83,24 +83,26 @@ export const ROOT_PAIR = { hidden: 'Front Card', cover: 'Back Card' }
 
 /**
  * One root-fixture switch: both cards lift in one commit. Without FAULT, Back Card's
- * color may not hide Front Card's page copy; a fault that names a case must show it.
- * Both cards must have drawn color by the time the switch is drained.
+ * color may not hide Front Card's page copy before Back Card waited out the landing
+ * bound, and a cover the bound released may not outlast Front Card's lift; a fault that
+ * names a case must show it before the bound, as on the /gpu fixture. `landed` says both
+ * cards drew color in this switch within LAND_DEADLINE_MS past its switch time.
  */
-export function judgeRootSwitch({ label, fault, result }) {
-  const caseId = fault ? faults[fault]?.caseId ?? null : null
+export function judgeRootSwitch({ label, fault, landed, result }) {
+  const spec = fault ? faults[fault] : null
   const instances = result.instances.filter((i) => i.hiddenLabel.startsWith(ROOT_PAIR.hidden) && i.coverLabel.startsWith(ROOT_PAIR.cover))
   const episodes = coverEpisodes(instances, result.times, result.endT)
   const totals = caseTotals(episodes)
   const frameMs = medianInterval(result.times)
-  const line = `${label}: ${result.frames} submissions, median ${frameMs.toFixed(0)} ms apart; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ')
+  const cases = caseFailures(label, fault, spec, instances, result.times, result.endT, ROOT_PAIR)
+  const line = `${label}: ${result.frames} submissions, median ${frameMs.toFixed(0)} ms apart; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ') +
+    (cases.atBound ? `; ${cases.atBound} submissions covered after ${ROOT_PAIR.cover} waited out the bound` : '')
   const failures = []
   if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
-  for (const name of Object.values(ROOT_PAIR)) if (!result.geometry.some((g) => g.label.startsWith(name))) failures.push(`${label}: ${name} never drew color, so the switch checked nothing`)
+  if (!landed) failures.push(`${label}: ${Object.values(ROOT_PAIR).join(' and ')} had not drawn color ${LAND_DEADLINE_MS} ms past the switch time, so the switch checked nothing`)
   const unranked = result.unranked.filter((pair) => pair.startsWith(ROOT_PAIR.hidden) && pair.includes(`under ${ROOT_PAIR.cover}`))
   if (unranked.length) failures.push(`${label}: ${unranked.length} covers of the pair could not be ranked`)
-  const shown = COVER_CASES.filter((c) => totals[c].episodes > 0)
-  if (caseId && !shown.includes(caseId)) failures.push(`${label}: FAULT=${fault} did not show ${caseId}`)
-  for (const c of shown) if (c !== caseId) failures.push(`${label}: ${ROOT_PAIR.cover} hid ${ROOT_PAIR.hidden} (${c}, ${totals[c].frames} submissions)`)
+  failures.push(...cases.failures)
   return { line, episodes, failures }
 }
 
