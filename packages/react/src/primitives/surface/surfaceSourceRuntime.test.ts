@@ -116,6 +116,16 @@ it('allocates mipmaps only for a far tier or a pinned resolution', () => {
   expect(pinned.texture()?.generateMipmaps).toBe(true)
   pinned.dispose()
 })
+it('cuts an unasked auto capture at the exact device scale and a range on its tier list',()=>{
+ const runtime=createSurfaceSourceRuntime({content:document.createElement('div'),size:[200,100],resolution:'auto',pixelRatio:1.25,onError:error=>{throw error}})
+ expect(runtime.source.rasterScale()).toEqual([1.25,1.25])
+ runtime.setPixelRatio(1.75)
+ expect(runtime.source.rasterScale()).toEqual([1.75,1.75])
+ runtime.dispose()
+ const ranged=createSurfaceSourceRuntime({content:document.createElement('div'),size:[200,100],resolution:[1,2],pixelRatio:1.25,onError:error=>{throw error}})
+ expect(ranged.source.rasterScale()).toEqual([1.5,1.5])
+ ranged.dispose()
+})
 it('keeps an explicit resolution pin when display density changes',()=>{
  const runtime=createSurfaceSourceRuntime({content:document.createElement('div'),size:[200,100],resolution:1,pixelRatio:2,onError:error=>{throw error}})
  runtime.proposeRaster(1,[3,2]);runtime.setPixelRatio(3)

@@ -184,12 +184,13 @@ export function createSurfaceSourceRuntime(
 
   let pinned = pinnedFor(resolution, size[0], size[1])
 
+  // With no presenter asking, 'auto' is the exact device scale (decisions.md #44).
+  const unaskedScale = () =>
+    resolution === 'auto' ? clampScale(pixelRatio, size[0], size[1]) : seedTier(ladderFor(resolution, size[0], size[1]), pixelRatio)
+
   const source = createDomTextureSource(content, size[0], size[1], {
     label,
-    // Pinned resolution starts at its final scale; auto/range starts at
-    // the ladder tier nearest the renderer's pixel ratio — density ≈ dpr is
-    // the right prior for a mesh that has never been projected.
-    scale: pinned ?? seedTier(ladderFor(resolution, size[0], size[1]), pixelRatio),
+    scale: pinned ?? unaskedScale(),
     live,
     onError,
   })
@@ -326,7 +327,7 @@ export function createSurfaceSourceRuntime(
     let x=0,y=0
     for(const proposal of proposals.values()){x=Math.max(x,proposal[0]);y=Math.max(y,proposal[1])}
     const ladder=ladderFor(resolution,size[0],size[1])
-    if(!proposals.size)x=y=seedTier(ladder,pixelRatio)
+    if(!proposals.size)x=y=unaskedScale()
     if(Array.isArray(resolution)){
       x=Math.min(ladder[ladder.length-1]!,Math.max(ladder[0]!,x))
       y=Math.min(ladder[ladder.length-1]!,Math.max(ladder[0]!,y))

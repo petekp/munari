@@ -31,6 +31,7 @@ import { fixturePagePlugin } from './helpers.mjs'
 export const captureFidelityFixturePlugin = fixturePagePlugin('gpu-runtime-capture-fidelity', {
   '/__capture-fidelity.html': 'captureFidelityFixture.tsx',
   '/__capture-fidelity-root.html': 'captureFidelityRootFixture.tsx',
+  '/__capture-fidelity-capture.html': 'captureFidelityCaptureFixture.tsx',
 })
 
 // A note line height that leaves the form a fractional height in device
@@ -57,6 +58,7 @@ export const HANDOFFS = 4
 const CANVAS_BETWEEN_PIXELS = '&top=0.25&canvasTop=0.5'
 export const GPU_FIXTURE = '/__capture-fidelity.html'
 export const ROOT_FIXTURE = '/__capture-fidelity-root.html'
+export const CAPTURE_FIXTURE = '/__capture-fidelity-capture.html'
 // A box half a pixel off the grid, on a canvas that starts on a pixel and on
 // one that starts between pixels. The page snaps the box's top and bottom
 // edges separately, so it paints a row fewer than the capture, which lays
@@ -65,14 +67,14 @@ export const ROOT_FIXTURE = '/__capture-fidelity-root.html'
 const BOX_HALF_DOWN = '&top=0.5'
 const BOX_AND_CANVAS_HALF_DOWN = '&top=0.5&canvasTop=0.5'
 
-export async function openFixture(browser, baseUrl, dpr, query, route = GPU_FIXTURE) {
+export async function openFixture(browser, baseUrl, dpr, query, route = GPU_FIXTURE, options) {
   const page = await browser.newPage()
   await page.bringToFront()
   await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
-  return { page, ...(await loadFixture(page, baseUrl, query, route)) }
+  return { page, ...(await loadFixture(page, baseUrl, query, route, options)) }
 }
 
-export async function loadFixture(page, baseUrl, query, route) {
+export async function loadFixture(page, baseUrl, query, route, { focus = true } = {}) {
   const errors = []
   page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
   page.on('console', (msg) => {
@@ -80,8 +82,10 @@ export async function loadFixture(page, baseUrl, query, route) {
   })
   await page.goto(`${baseUrl}${route}?${query}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.captureFidelityProof?.ready, { timeout: 20_000 })
-  await page.keyboard.press('Tab')
-  await page.waitForFunction(() => document.activeElement?.id === 'email', { timeout: 5_000 })
+  if (focus) {
+    await page.keyboard.press('Tab')
+    await page.waitForFunction(() => document.activeElement?.id === 'email', { timeout: 5_000 })
+  }
   return { errors, geometry: await measure(page) }
 }
 
