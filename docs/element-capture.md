@@ -43,7 +43,7 @@ Some content has no faithful copy. `useCaptureStatus(capture)` then reports
 | --- | --- |
 | `table-part` | A table row, cell or section. Capture the table. |
 | `counter-outside` | Content showing a CSS counter whose value comes from outside it, such as a list item with author `counter(list-item)` content. Capture the list. |
-| `content-too-large` | More than 2,000 elements, which take about a second to copy. |
+| `content-too-large` | More than 1,900 elements, which take about a second to copy. |
 | `no-single-box` | An inline element, which can break across lines, or a `display: contents` element, which has no box. Capture an element around it. |
 | `unsupported-content` | Embedded documents, media, canvases, custom elements and shadow roots. Exclude them with `exclude`. |
 `CaptureContent` requires explicit dimensions for either input. [Selection](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/selection/Selection.tsx)

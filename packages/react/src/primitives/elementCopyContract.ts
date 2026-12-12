@@ -7,12 +7,12 @@ import { PARKED_HOST_ATTRIBUTE } from '@munari/core'
 
 /**
  * The most elements a copy holds. It bounds how long a copy takes to
- * appear. A copy builds at about 0.48 ms per element (cms-128: 1,665
- * elements in 806 ms, m2 headless Chrome, 2026-12-12), so this many take
- * about 0.97 s across frames, under the 1 s a capture request waits for its
- * frame (decisions.md #77, #123).
+ * appear. A copy builds at up to 0.512 ms per element (cms-128: 1,665
+ * elements in 746–853 ms over three runs, m2 headless Chrome, 2026-12-12),
+ * so this many take at most about 0.97 s across frames, under the 1 s a
+ * capture request waits for its frame (decisions.md #77, #123).
  */
-export const ELEMENT_COPY_LIMIT = 2000
+export const ELEMENT_COPY_LIMIT = 1900
 
 /**
  * Another capture's canvas, a consumer's canvas, or an engine's parked
