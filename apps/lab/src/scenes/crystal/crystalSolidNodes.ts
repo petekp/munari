@@ -33,22 +33,11 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import { ARROW } from './crystalLaw'
 import type { CrystalValues } from './crystalValues'
 
 // ── the shape ──────────────────────────────────────────────────────────
 
-// The arrow, vertex for vertex from ARROW in crystalLaw.ts. No unit test
-// compares the two lists. `gate:crystal-pointer` compares them only through
-// the key drawn under the tip.
-const ARROW: readonly (readonly [number, number])[] = [
-  [0, 0],
-  [0, 24],
-  [5.5, 18.5],
-  [9, 26.5],
-  [12.5, 25],
-  [9, 17],
-  [16, 17],
-]
 export type Vec2 = Node<'vec2'>
 export type Vec3 = Node<'vec3'>
 export type Vec4 = Node<'vec4'>

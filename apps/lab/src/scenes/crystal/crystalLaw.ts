@@ -53,9 +53,7 @@ export type Vec3 = readonly [number, number, number]
  * notch, a tail kicked out to the right, a shoulder back to the tip. Sixteen
  * units wide and 26.5 tall.
  *
- * Transcribed vertex for vertex into `ARROW` in `crystalSolidNodes.ts`. The two
- * are one shape. No unit test compares them. `gate:crystal-pointer` compares
- * them only through the key drawn under the tip.
+ * `crystalSolidNodes.ts` builds the drawn solid from this list.
  */
 export const ARROW: readonly (readonly [number, number])[] = [
   [0, 0],
