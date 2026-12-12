@@ -123,6 +123,8 @@ one device pixel, and `ctx.pageRect` is where that plane lies on the page.
 input with `'manual'`, and running animations too with `'live'`. `refreshKey`
 rebuilds it. `exclude` leaves out a subtree by selector.
 
+Give the element `will-change: transform`, so Chrome paints its text the
+way the copy is drawn ([authoring](authoring.md#the-page-slot-is-a-layer)).
 Put the element and the canvas in the same scroll container. An element in a
 scroller the canvas does not scroll with, a rotated or skewed element, and an
 element under opacity, a filter, a blend, a mask or a clip the canvas does not

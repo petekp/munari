@@ -136,6 +136,13 @@ to half a device pixel from where layout alone puts it. A transform that
 rotates, scales or skews gets no offset, and its handoffs are not
 pixel-identical.
 
+An `ElementSurface` draws over an element you own, so the library adds no
+layer to it. Give the element `will-change: transform` yourself. Without the
+layer, Chrome on Linux and Windows paints its text with LCD antialiasing,
+which a canvas copy cannot reproduce, and the text loses its colour fringes
+when the Surface draws over it ([platform #41](platform/capture.md#item-41)).
+The layer brings the two layout rules above to the element.
+
 The layer costs little on a page with a few Surfaces and grows with their
 count. `npm run probe:page-layer-cost` measures it;
 [its guide](../instruments/page-layer-cost/README.md) has the numbers.

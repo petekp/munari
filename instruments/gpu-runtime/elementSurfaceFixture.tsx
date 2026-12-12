@@ -2,6 +2,10 @@
 // form in place, with an opaque cover between the form and the canvas so a
 // check sees the canvas's copy alone, at offsets and in a scroller the URL sets.
 //
+// The form carries `will-change: transform`, as docs/authoring.md asks of an
+// ElementSurface's element: without the layer, Chrome on Linux paints its text
+// with LCD antialiasing, which no canvas copy can match (platform.md #41).
+//
 // `elementSurfaceCheck.mjs` serves this page in `gate:gpu` and scores it;
 // `instruments/element-surface-cost` measures its first frame and its frame cost.
 
@@ -57,7 +61,7 @@ function ElementSurfaceFixture() {
   const content = <FidelityForm />
   return (
     <div id="scroller" style={{ position: 'fixed', inset: 0, overflowY: 'auto' }}>
-      <style>{fidelityCss}</style>
+      <style>{`${fidelityCss} #form { will-change: transform; }`}</style>
       <SurfaceCanvas id={id} frameloop="demand" pointerMode="surfaces" softwareRendering="allow"
         style={{ minHeight: '100%', height: pageHeight || undefined }} onReady={() => { proof.ready = true }}>
         <div id="column" style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>

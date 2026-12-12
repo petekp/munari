@@ -47,6 +47,9 @@
     var(--bench-hi);
   outline: 1px solid var(--bench-lo);
   padding: 28px 32px;
+  /* A layer makes Chrome paint the prose's text the way the ElementSurface
+   * copy draws it (docs/authoring.md, platform.md #41). */
+  will-change: transform;
 }
 
 .sel-prose h2 {
