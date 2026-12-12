@@ -11,6 +11,7 @@ import { useLayoutEffect, useMemo, useState } from 'react'
 import { useLoadingMember, type LoadingMember } from '../loading'
 import { useLatest } from '../useLatest'
 import type { SurfaceCanvasId } from './surfaceHostRegistry'
+import type { SurfaceRefusalCode } from './surfaceStatus'
 
 export interface CanvasDrawReport {
   /** After each canvas draw, with how many objects and builds it held back. */
@@ -49,7 +50,7 @@ export function useCanvasLoading(
   id: SurfaceCanvasId | undefined,
   created: boolean,
   rendererLost: boolean,
-  unavailableReason: string | null = null,
+  unavailableReason: SurfaceRefusalCode | null = null,
 ): CanvasDrawReport {
   const [drawReport] = useState(createCanvasDrawReport)
   const canvasState = useLatest({ created, rendererLost, unavailableReason })
@@ -58,7 +59,7 @@ export function useCanvasLoading(
     label: id ?? null,
     read: () => {
       if (canvasState.current.unavailableReason !== null) {
-        return { status: 'unavailable', reason: { cause: 'support', message: canvasState.current.unavailableReason } }
+        return { status: 'unavailable', reason: canvasState.current.unavailableReason }
       }
       if (!canvasState.current.created || canvasState.current.rendererLost) return { status: 'waiting', waitingFor: 'renderer' }
       if (!drawReport.complete()) return { status: 'waiting', waitingFor: 'presentation' }

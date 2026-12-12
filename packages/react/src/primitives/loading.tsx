@@ -38,6 +38,7 @@
 // Covering, fading and fallbacks are the app's.
 import { createContext, use, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { isDevelopmentRuntime } from '../lib/developmentRuntime'
+import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 
 export type LoadingEntryKind = 'surface' | 'scene-surface' | 'surface-canvas' | 'loading' | 'wait'
 
@@ -51,17 +52,15 @@ export type LoadingWaitReason =
   /** An app wait is false. */
   | 'app'
 
-/** Why a Surface shows its page presentation instead of the scene. */
-export type LoadingFallbackReason = { readonly cause: 'support'; readonly message: string }
-
 export type LoadingEntryState =
   | { readonly status: 'waiting'; readonly waitingFor: LoadingWaitReason }
   | { readonly status: 'shown'; readonly presentation: 'scene'; readonly engine: string | null }
-  | { readonly status: 'shown'; readonly presentation: 'page'; readonly reason: LoadingFallbackReason | null }
+  /** `reason` names the refusal that keeps the Surface on its page, as `SurfaceStatus.reason`; null when the scene was not requested. */
+  | { readonly status: 'shown'; readonly presentation: 'page'; readonly reason: SurfaceRefusalCode | null }
   /** A lazy Surface outside its viewport margin. It does not hold the load, as a lazy image does not hold `load`. */
   | { readonly status: 'deferred' }
   | { readonly status: 'done' }
-  | { readonly status: 'unavailable'; readonly reason: LoadingFallbackReason }
+  | { readonly status: 'unavailable'; readonly reason: SurfaceRefusalCode }
   | { readonly status: 'error'; readonly error: Error }
 
 export type LoadingEntry = {

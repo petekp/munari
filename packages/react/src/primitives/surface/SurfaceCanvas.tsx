@@ -60,7 +60,7 @@ import { RendererStartBoundary } from './surfaceRendererStart'
 export { surfaceTextureLimit } from './surfaceTextureLimit'
 import { createSurfaceRenderer, startSurfaceRenderer } from './surfaceRendererFactory'
 export { startSurfaceRenderer }
-import { SOFTWARE_RENDERING_SKIPPED_REASON, type SurfaceSoftwareRendering } from './surfaceSupport'
+import type { SurfaceSoftwareRendering } from './surfaceSupport'
 import { FinishRigProvider } from './finishLoader'
 import { useCanvasLoading, type CanvasDrawReport } from './surfaceCanvasLoading'
 import { renderWithObservedClear } from './surfaceObservedClear'
@@ -350,7 +350,7 @@ export function SurfaceCanvas({
     return () => host.setUnavailableReason(null)
   }, [host, softwareSkipped])
 
-  const drawReport = useCanvasLoading(id, created, rendererLost, softwareSkipped ? SOFTWARE_RENDERING_SKIPPED_REASON : null)
+  const drawReport = useCanvasLoading(id, created, rendererLost, softwareSkipped ? 'software-rendering' : null)
 
   useEffect(() => {
     const mount = mountSurfaceHost(candidate)

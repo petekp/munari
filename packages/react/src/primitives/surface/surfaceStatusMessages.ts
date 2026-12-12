@@ -1,5 +1,11 @@
 // Surface status messages — optional English for applications that display a
-// Surface status `reason` or `waitingFor`. Both entries export the same table.
+// Surface status `reason` or `waitingFor`, or a <Loading> entry's `reason`.
+// Both entries export the same table.
+//
+// The law: only the public entries import this module, so a page that never
+// calls `formatSurfaceStatusReason` ships none of it. Until 2026-12-12
+// <Loading> built each fallback reason's English here, which put the table
+// in every root page (tests/boundary.test.ts, gate:payload).
 
 import { CAPTURE_UNAVAILABLE_REASON, LIVE_FALLBACK_PAGE_REASON, SOFTWARE_RENDERING_SKIPPED_REASON } from './surfaceSupport'
 import { formOwnershipMessages } from '../domSnapshot'

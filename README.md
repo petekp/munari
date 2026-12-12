@@ -232,7 +232,10 @@ Time never finishes a load. Past `late.afterMs` of visible time the boundary cal
 once and keeps waiting. A boundary that is late calls `onLate` only after each nested boundary
 that is still loading has called its own, at its own `afterMs`, and in a later frame than
 theirs. `useLoadingStatus()` reads the nearest boundary's
-entries, and `<LoadingPending label="…" />` holds it while mounted, for a
+entries. An entry that settled on its page presentation carries `reason`, the
+same refusal code as `useSurfaceStatus().reason`, or null when it was not asked
+into the scene; `formatSurfaceStatusReason(reason)` turns a code into an
+English sentence. `<LoadingPending label="…" />` holds the boundary while mounted, for a
 Suspense fallback. A `Surface` with `loading="lazy"` prepares its scene
 presentation only when its page copy comes within half a viewport of the
 viewport, and does not hold the boundary until then. `<Loading>` is on the

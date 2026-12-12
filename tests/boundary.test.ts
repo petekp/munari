@@ -244,6 +244,26 @@ describe('video slot code', () => {
   })
 })
 
+describe('status messages', () => {
+  const entries = ['index.ts', 'gpu.ts'].map(name => join('packages', 'react', 'src', name))
+
+  it('are reached only from the public entries, so a page that never formats a reason never loads them', () => {
+    const statics: string[] = []
+    for (const file of sourceFiles(join(ROOT, 'packages/react/src')).filter(f => !f.includes('.test.'))) {
+      if (entries.includes(relative(ROOT, file))) continue
+      const visit = (spec: string) => {
+        if (spec.endsWith('/surfaceStatusMessages')) statics.push(`${relative(ROOT, file)} imports ${spec}`)
+      }
+      new Visitor({
+        ImportDeclaration: node => { if (node.importKind !== 'type') visit(node.source.value) },
+        ExportNamedDeclaration: node => { if (node.source && node.exportKind !== 'type') visit(node.source.value) },
+        ExportAllDeclaration: node => { visit(node.source.value) },
+      }).visit(parseSync(file, readFileSync(file, 'utf8')).program)
+    }
+    expect(statics).toEqual([])
+  })
+})
+
 describe('shadow-apart chunk', () => {
   const heavyModules = ['dynamicTextures', 'externalTexture', 'slotBinding', 'videoDrawCoordinator', 'videoCopy']
 

@@ -7,6 +7,7 @@ import {
   type SurfaceHandle, type SurfacePresentation, type SurfaceDestination, type SurfaceProps,
   type SurfaceStatus, type SurfaceStatusCode, type SurfaceQuality, type SurfaceQualityLevel, type SurfaceQualitySettings, type CaptureContentProps, type SurfaceFinish, type SurfaceLighting, createSurfaceLight, type SurfaceChromeState,
   type FocusSceneProps, type FocusGroupProps, type Viewport, type Dir, type SurfacePartId, type PointerRouteRequest,
+  type LoadingEntry, type SurfaceRefusalCode,
 } from '@petepetrash/munari'
 import { FrameSurface, type FrameSource, type PresentationRequirement } from '@petepetrash/munari/advanced'
 import {
@@ -37,6 +38,11 @@ declare const anyStatus: SurfaceStatus
 if (!anyStatus.supported) void formatSurfaceStatusReason(anyStatus.reason)
 // @ts-expect-error A supported status names no refusal.
 if (anyStatus.supported) void formatSurfaceStatusReason(anyStatus.reason)
+declare const loadingEntry: LoadingEntry
+if (loadingEntry.status === 'unavailable') { const refusal: SurfaceRefusalCode = loadingEntry.reason; void refusal }
+if (loadingEntry.status === 'shown' && loadingEntry.presentation === 'page' && loadingEntry.reason) void formatSurfaceStatusReason(loadingEntry.reason)
+// @ts-expect-error A page presentation that was not asked into the scene names no refusal.
+if (loadingEntry.status === 'shown' && loadingEntry.presentation === 'page') void formatSurfaceStatusReason(loadingEntry.reason)
 declare const presentation: PresentationRequirement
 declare const handle: SurfaceHandle
 declare const detached: HTMLElement
