@@ -25,6 +25,12 @@ const shadedCompiledWgsl = fault => `code: manifest.wgsl.replace(${JSON.stringif
 export const sourcePatches = [
   {
     probe: 'handoff-fidelity',
+    file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
+    served: true,
+    edits: [{ marker: ' || placedMesh.current !== mesh) {', replacement: ') {', when: context => context.fault === 'unplaced-raster-density' }],
+  },
+  {
+    probe: 'handoff-fidelity',
     file: 'packages/react/src/primitives/surface/surfacePageSlotDeviceGrid.ts',
     served: true,
     edits: [{

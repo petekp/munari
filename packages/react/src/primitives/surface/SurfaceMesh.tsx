@@ -36,7 +36,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import * as THREE from 'three'
-import { useFrame, useThree, type ThreeElements, type ThreeEvent } from '@react-three/fiber'
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import {
   bridgeHover,
   captureEngine,
@@ -47,7 +47,6 @@ import {
   type PointerPlace,
   pointerSampleOf,
   presentationRoute,
-  type PointerRouteRequest,
   rectIsMeasurable,
   releasedSample,
   selectLodTier,
@@ -94,7 +93,6 @@ import {
 import {
   paintFillsStore,
   surfaceTierLadder,
-  type SurfaceResolution,
   pageBoxOf,
   type SurfaceSourceRuntime,
 } from './surfaceSourceRuntime'
@@ -105,92 +103,14 @@ import {
   matchDomTransform,
   reportUnmatchableChain,
 } from './matchDom'
-import type { SurfaceHandle, SurfaceStore } from './surfaceHandle'
+import type { SurfaceStore } from './surfaceHandle'
 import { useSurfaceHostContext } from './surfaceHostContext'
 import { createSurfaceFrameChannel, readSurfaceFrameState, SurfaceFrameContext, surfaceBelongsToScene } from './surfaceFrame'
 import { useMeshLanding } from './surfaceMeshLanding'
 import { reportHostless } from './surfaceHostless'
+import type { SurfaceMeshProps } from './surfaceMeshProps'
 
-export type SurfaceRadius =
-  | 'auto'
-  | number
-  | readonly [number, number, number, number]
-
-export type SurfacePointerEvents = 'geometry' | 'content' | 'none'
-
-/**
- * The pointer props are restated rather than inherited. R3F wraps its mesh
- * props in `Readonly<…>`, which on a function type yields an object with no
- * call signature — the handler arrives typed but cannot be invoked, and the
- * relay below has to call it after forwarding to the DOM.
- */
-type SurfacePointerHandler = (event: ThreeEvent<PointerEvent>) => void
-
-interface SurfaceMeshBaseProps
-  extends Omit<
-    ThreeElements['mesh'],
-    | 'children'
-    | 'geometry'
-    | 'material'
-    | 'raycast'
-    | 'ref'
-    | 'onBeforeRender'
-    | 'onAfterRender'
-    | 'onPointerDown'
-    | 'onPointerUp'
-    | 'onPointerCancel'
-    | 'onPointerMove'
-    | 'onPointerOut'
-    | 'onClick'
-  > {
-  // No onClick: CanvasPointerGate swallows the browser's click after every
-  // press on a Surface, so r3f never sees one. Use onPointerUp.
-  // onDoubleClick and onContextMenu are not swallowed and still fire.
-  onPointerDown?: SurfacePointerHandler
-  onPointerUp?: SurfacePointerHandler
-  onPointerCancel?: SurfacePointerHandler
-  onPointerMove?: SurfacePointerHandler
-  onPointerOut?: SurfacePointerHandler
-  /** Scene-specific geometry mapping before Munari applies its hit policy. */
-  raycast?: THREE.Object3D['raycast']
-  /** Separated wiring: the handle whose source this presents. */
-  surface?: SurfaceHandle
-  /** Which part of a multi-part Surface. Omitted for a single-source root. */
-  part?: SurfacePartId
-  placement?: 'match-dom' | 'manual'
-  geometry?: React.ReactElement
-  /**
-   * A material element, or a material instance the caller owns and disposes.
-   * Only an element can call `useSurfaceNodes()`; an instance samples the
-   * capture through `useSurfaceTextureOf(handle)`.
-   */
-  material?: React.ReactElement | THREE.Material
-  children?: React.ReactNode
-  resolution?: SurfaceResolution
-  radius?: SurfaceRadius
-  /**
-   * `'source'` (default) blends the capture's own alpha. `'opaque'` draws a
-   * solid slab that writes depth.
-   */
-  alpha?: 'opaque' | 'source'
-  pointerEvents?: SurfacePointerEvents
-  /**
-   * `'auto'` (default) lets the browser deliver the pointer to the drawn
-   * element itself while the presented pose is a flat quad it can hit-test
-   * (decisions.md #39): real caret placement, real drag-selection, clicks
-   * that pass `isTrusted`. `'relay'` keeps every pointer event synthetic.
-   * While the browser owns the pointer this mesh is not a pointer target, so
-   * the scene-level `onPointer*` props below do not fire — a Surface that
-   * needs them keeps `'relay'`.
-   */
-  pointerRoute?: PointerRouteRequest
-  ref?: React.Ref<THREE.Mesh>
-}
-
-export type SurfaceMeshProps = SurfaceMeshBaseProps & (
-  | { presentation?: 'auto'; sampledParts?: readonly SurfacePartId[] }
-  | { presentation: 'manual'; sampledParts?: never }
-)
+export type { SurfacePointerEvents, SurfaceRadius, SurfaceMeshProps } from './surfaceMeshProps'
 
 // LOD evaluations run every Nth frame. Committed presenters use all phase
 // slots so a group of panels spreads its projection work across frames.
@@ -272,11 +192,19 @@ export function SurfacePresenter({
   const controls = useThree((s) => s.controls as { enabled?: boolean } | null)
 
   const meshRef = useRef<THREE.Mesh>(null)
+  // The bound mesh once a frame callback has placed it. A draw before that,
+  // such as drawBeforePaint's when a sibling mesh detaches in the same commit,
+  // shows the mesh at its default pose. Its projected size then proposed a
+  // raster density of 0.28 for a card drawn 1:1, and the first scene frame of
+  // the Controls lift sampled that low-resolution capture (35,459 px differed
+  // at DPR 1 and 136,055 at DPR 2, 2026-12-13).
+  const placedMesh = useRef<THREE.Mesh | null>(null)
   const [mountedMesh, setMountedMesh] = useState<THREE.Mesh | null>(null)
   // Scene removal is not presentation removal until the renderer draws the
   // scene without this mesh, before the paint that shows the page without it.
   const bindMesh = useCallback((mesh: THREE.Mesh | null) => {
     meshRef.current = mesh
+    placedMesh.current = null
     setMountedMesh(mesh)
     if (!mesh) drawBeforePaint(get)
   }, [get])
@@ -790,7 +718,7 @@ export function SurfacePresenter({
     const paint=runtime.currentPaint()
     const material=mesh.material,texture=runtime.texture()
     const drawnByOneMaterial=texture&&!Array.isArray(material)&&additionalParts.length===0
-    if(!paint||!drawnByOneMaterial){rasterAlignment.rememberPose(mesh);if(drawCamera===camera)stepRouteRef.current();return null}
+    if(!paint||!drawnByOneMaterial||placedMesh.current!==mesh){rasterAlignment.rememberPose(mesh);if(drawCamera===camera)stepRouteRef.current();return null}
     lodRef.current.aligned=false
     const release=rasterAlignment.prepare({mesh,camera:drawCamera,target,...drawViewport(gl,target),
       sourceWidth:width,sourceHeight:height,textureWidth:paint.boxStore[0],textureHeight:paint.boxStore[1],
@@ -817,6 +745,7 @@ export function SurfacePresenter({
     stepRoute()
     stepLod(mesh)
     reportView(mesh)
+    placedMesh.current = mesh
   })
 
   // Teardown consults no law — an unmounting presenter cannot leave the

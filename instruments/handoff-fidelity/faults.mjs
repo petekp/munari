@@ -320,6 +320,14 @@ export const faults = {
     directions: ['page-to-scene', 'scene-to-page'],
     about: "an ElementSurface measures its chrome from the copy's store, so the form's shadow gets no pad",
   },
+  // Run it with HANDOFF_FIDELITY_ONLY on `^scene/controls snapdom `.
+  'unplaced-raster-density': {
+    entries: ['root'],
+    engines: ['snapdom'],
+    steps: ['toggle'],
+    directions: ['page-to-scene'],
+    about: 'a Surface.Mesh no frame has placed yet proposes a raster density from its default pose, so the first scene frame samples a low-resolution capture',
+  },
   'selection-clear': {
     entries: ['gpu', 'root'],
     engines: ['snapdom'],
