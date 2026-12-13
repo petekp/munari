@@ -46,9 +46,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 /**
  * Waits for CHURN_MS in which no copy finished and no frame came more than
  * QUIET_FRAME_MS after the last: builds the first copy set off may still run
- * after it is drawn, and snapDOM's raster of the last copy holds the main
- * thread, which would delay the churn's frames and the restart that raises
- * the status.
+ * after it is drawn, and a page still working delays the churn's frames and
+ * the restart that raises the status. On m2 lag snapdom @2x once rose
+ * 1,637 ms after the churn began with only the build count settled, and in
+ * 10 of 10 runs under 100 ms with this wait.
  */
 async function copiesSettled(page, name, proof) {
   for (let tries = 0; tries < 10; tries++) {
