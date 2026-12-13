@@ -106,8 +106,8 @@ export const sourcePatches = [
     file: 'apps/lab/src/components/siteOpening.ts',
     prefix: helper,
     edits: [{
-      marker: 'export function announcePageReady() {',
-      replacement: "export function announcePageReady() {\nprofileMark('page-ready');",
+      marker: 'function markPageReady() {',
+      replacement: "function markPageReady() {\nprofileMark('page-ready');",
     }],
   },
   {

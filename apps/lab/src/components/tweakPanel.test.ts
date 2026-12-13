@@ -179,10 +179,12 @@ describe('SceneBoundary cold-load curtain reveal', () => {
   afterEach(() => {
     delete document.documentElement.dataset.opening
     document.body.replaceChildren()
+    Reflect.deleteProperty(document, 'fonts')
     vi.restoreAllMocks()
   })
 
-  it('lifts #site-opening and clears #root[inert] when a scene throws during mount', () => {
+  it('lifts #site-opening and clears #root[inert] once its fonts are ready when a scene throws during mount', async () => {
+    Object.defineProperty(document, 'fonts', { configurable: true, value: Object.assign([], { ready: Promise.resolve() }) })
     Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(window, 'matchMedia').mockReturnValue({
@@ -214,7 +216,7 @@ describe('SceneBoundary cold-load curtain reveal', () => {
       root.render(createElement(SceneBoundary, { scene: 'glass', children: createElement(Thrower) }))
     })
 
-    expect(document.getElementById('site-opening')).toBeNull()
+    await vi.waitFor(() => expect(document.getElementById('site-opening')).toBeNull())
     expect(appRoot.hasAttribute('inert')).toBe(false)
     expect(appRoot.querySelector('[role="alert"]')?.textContent).toContain('GPU explosion')
     act(() => root.unmount())

@@ -17,7 +17,7 @@ The finish API has since moved the finish rows from the lab into the library
 | The opening cover. A white cover with the logo shows before the bundle runs, unless the URL has `framed` or `bare`. After 10 s it offers a reload | Lab | Everything the visitor sees | `apps/lab/index.html:20-31`, `:71-78` |
 | The app bundle, and a top-level `await` of the snapDOM engine when the capture mode asks for it | Lab | The first React render | `apps/lab/src/main.tsx:19-20` |
 | The scene's code chunk, loaded by `React.lazy` | Lab | The scene's first render | `apps/lab/src/App.tsx:21-40`, `demoPages.ts` |
-| Web fonts: six `<link rel=preload>` faces with `font-display: block` | Lab | Text paint, and every capture of text | `apps/lab/index.html:62-67`, `public/fonts/fonts.css` |
+| Web fonts: two `<link rel=preload>` faces, the overview's, with `font-display: block`; every page's ready mark waits for its fonts | Lab | Text paint, and every capture of text | `apps/lab/index.html`, `public/fonts/fonts.css`, `components/siteOpening.ts` |
 | The scene components chunk. `SurfaceCanvas` imports `surfaceSceneComponents` on first use; a declaration outside a canvas suspends until it loads | Library | The canvas's first render | `surfaceSceneLookup.tsx:65` |
 
 ## Renderer

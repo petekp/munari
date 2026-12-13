@@ -58,15 +58,15 @@
       http-equiv="origin-trial"
       content="AkkQU0n2rGB60aXya1yFz57cMW26u3QlPOHhCt/a30ob1wfCLVgVr+Gd3sfbAsnpl3AOI81gbT1hu5JVCSfNDwgAAABXeyJvcmlnaW4iOiJodHRwczovL211bmFyaS52ZXJjZWwuYXBwOjQ0MyIsImZlYXR1cmUiOiJIVE1MSW5DYW52YXMiLCJleHBpcnkiOjE4MDM5NDU2MDB9"
     />
-    <!-- Fetch the first screen's faces with the document, before React mounts
-         either viewport. They are the same fonts used by captured HTML; block
-         avoids baking a temporary fallback face into its first texture. -->
+    <!-- Fetch the overview's faces with the document, before React mounts.
+         Archivo also sets the shell around every scene. Each other face starts
+         when a scene's text first uses it, and the scene's ready mark waits
+         for it (siteOpening.ts). Every preload competes with the scripts: on a
+         100 KB/s first visit, six preloads (200 KB) delayed the entry script
+         to 3.5 s (2026-12-13). Block avoids baking a temporary fallback face
+         into a captured texture. -->
     <link rel="preload" href="/fonts/archivo-400-900-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/bodoni-moda-400-900-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/courier-prime-400-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/courier-prime-700-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/archivo-narrow-500-700-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/playfair-display-900-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/fonts/fonts.css" />
   </head>
   <body>

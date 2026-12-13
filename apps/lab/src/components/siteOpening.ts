@@ -4,6 +4,12 @@
 // marks its document ready and tells the page that frames it, which reveals
 // the frame then. The frame's load event came 0.4-0.6 s in, while scenes
 // were still building for 1.6-3.3 s (docs/loading/measurements.md).
+//
+// A document is ready only once its text has its faces. index.html preloads
+// only the faces every first paint uses, so a scene's own faces start when its
+// text first lays out. Under font-display: block that text is invisible and
+// laid out in the fallback's metrics until its face arrives, so a reveal
+// before then would show blank text that then reflows.
 import { useEffect, useEffectEvent, type RefObject } from 'react'
 
 const PAGE_READY_MESSAGE = 'munari-lab:page-ready'
@@ -20,7 +26,12 @@ export function revealSite() {
   root.dataset.opening = 'revealing'
 }
 
+/** Mark this document ready once its fonts have loaded and drawn, and reveal it. */
 export function announcePageReady() {
+  void document.fonts.ready.then(() => requestAnimationFrame(markPageReady))
+}
+
+function markPageReady() {
   document.documentElement.dataset.pageReady = 'true'
   if (window.parent === window) revealSite()
   else window.parent.postMessage(PAGE_READY_MESSAGE, location.origin)
