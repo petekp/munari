@@ -8,7 +8,10 @@
 // value, and a pseudo-element present only while focused comes back whole.
 //
 // The fault (gate:gpu `hold focus-rebuild`, m2, Chrome 159, both engines at
-// DPR 1 and 2, 2026-12-12): FOCUS_FAULT_NUMBERS
+// DPR 1 and 2, 2026-12-12): a copy rebuilt during the hold without the
+// focus look differed from the focused copy the scene showed on 1,304 of
+// 39,840 pixels at DPR 1 and 5,216 of 159,360 at DPR 2, its focus ring
+// gone. With it, on none.
 //
 // Ownership: this module compares two copies' declarations and writes the
 // difference back into a third. The copy follower (elementCopyFollow.ts)
