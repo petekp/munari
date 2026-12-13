@@ -90,6 +90,27 @@ jobs:
       # Last because it walks five scenes.
       - run: npm run gate:degraded
 
+  # gate:genie-duplicate records the genie restore and a title-bar drag with
+  # BeginFrame control on Linux, which only chrome-headless-shell offers. It
+  # gets its own runner beside browser-gates, so it does not lengthen that job.
+  genie-duplicate:
+    runs-on: ubuntu-latest
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install chrome-headless-shell for gate:genie-duplicate
+        run: |
+          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
+          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
+          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
+      - run: npm run gate:genie-duplicate
+
   # The hosted runner renders in software, so this gate takes about 9 minutes.
   # It gets its own runner and does not wait for another job, so it reports alone.
   paired-capture:
