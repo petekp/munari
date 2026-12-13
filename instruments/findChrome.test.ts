@@ -23,6 +23,13 @@ function runnerWhoseChildLeavesAHolder(release: boolean): Promise<{ exited: bool
   })
 }
 
+describe('launchChrome', () => {
+  it('refuses a launch signal, which would close the browser whenever it aborts', async () => {
+    const { launchChrome } = await import(helper)
+    await expect(launchChrome({ signal: new AbortController().signal })).rejects.toThrow(/launch signal closes the browser/)
+  })
+})
+
 describe('releaseOutput', () => {
   it('lets the runner exit while a process its child started still holds the output pipes', async () => {
     const { exited, ms } = await runnerWhoseChildLeavesAHolder(true)

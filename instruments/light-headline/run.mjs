@@ -17,7 +17,7 @@ await mkdir(output,{recursive:true})
 const observer=sourcePatchPlugin('headline-observer',sourcePatches)
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),plugins:[observer],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()
-let browser=await launchChrome({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,signal:AbortSignal.timeout(30_000),args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
+let browser=await launchChrome({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,timeout:30_000,protocolTimeout:30_000,args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
 const frames=(frame,count=4)=>frame.evaluate(count=>new Promise(resolve=>{const next=()=>--count?requestAnimationFrame(next):resolve();requestAnimationFrame(next)}),count)
 const results={}
 try{
@@ -120,7 +120,7 @@ try{
   await browser.close();browser=null
   results.fallbacks=[]
   for(const disabled of [false,true]){
-    browser=await launchChrome({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,signal:AbortSignal.timeout(30_000),args:[...WEBGPU_CHROME_ARGS,'--disable-features=CanvasDrawElement',...(disabled?['--disable-webgl','--disable-webgl2']:[])]})
+    browser=await launchChrome({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,timeout:30_000,protocolTimeout:30_000,args:[...WEBGPU_CHROME_ARGS,'--disable-features=CanvasDrawElement',...(disabled?['--disable-webgl','--disable-webgl2']:[])]})
     const fallback=await browser.newPage();fallback.on('pageerror',error=>errors.push(String(error)))
     // Hiding navigator.gpu is a browser without WebGPU; Three then tries the disabled WebGL 2.
     if(disabled)await fallback.evaluateOnNewDocument(()=>Object.defineProperty(Navigator.prototype,'gpu',{get:()=>undefined}))

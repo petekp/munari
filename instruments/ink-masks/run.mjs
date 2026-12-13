@@ -39,7 +39,7 @@ const cases=[
 ]
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()
-const browser=await launchChrome({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,signal:AbortSignal.timeout(60_000)})
+const browser=await launchChrome({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,timeout:60_000,protocolTimeout:60_000})
 const results={}
 try{
   for(const item of cases){

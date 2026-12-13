@@ -42,8 +42,8 @@ Light has no raised elements, so it makes no shadow-worker request.
 `PROFILE_BASELINE` adds an alternating comparison against a directory holding a
 saved `light/` scene folder and `index.html`; the rest of the application stays
 current. `PROFILE_OUTPUT` chooses the local build and result directory.
-`PROFILE_PAIRS=2` or `3` repeats the comparison. Each browser closes within 15
-seconds even if a protocol call stalls. The profiler refuses another build or
+`PROFILE_PAIRS=2` or `3` repeats the comparison. A stalled protocol call, including
+closing the browser, fails after 15 seconds. The profiler refuses another build or
 launch when the one-minute host load reaches 75% of the logical CPU count. Run
 it alone, keep GPU checks serial, and do not treat overloaded-host timings as
 evidence. This is a local diagnostic, not a speed budget or a visual gate.
@@ -55,8 +55,8 @@ fractional overlapping boxes, clipped edges, empty kinds and saturated gaps,
 with both DOM Canvas2D and OffscreenCanvas. Light checks that an unchanged
 headline reuses its mask and that a same-width text change replaces it.
 `MASK_OUTPUT` chooses the evidence directory. The frozen `maskReference.mjs` is
-an independent test oracle. The readiness and mask checks bound each browser to
-30 seconds and close it afterward. See [decision #57](../../docs/decisions/lab.md#57)
+an independent test oracle. In the readiness and mask checks, a stalled protocol
+call fails after 30 seconds, and each browser closes afterward. See [decision #57](../../docs/decisions/lab.md#57)
 for the exactness requirements.
 
 `npm run probe:light-headline` checks Light's headline: monospace HTML,

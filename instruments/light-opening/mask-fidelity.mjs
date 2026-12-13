@@ -14,7 +14,7 @@ const output = process.env.MASK_OUTPUT ?? path.join(tmpdir(), 'munari-mask-fidel
 await mkdir(output, {recursive: true})
 const server = await createServer({root: path.resolve(import.meta.dirname, '../../apps/lab'), logLevel: 'warn', server: {host: '127.0.0.1', port: 0}})
 await server.listen()
-const browser = await launchChrome({executablePath: requireChrome(), headless: process.env.HEADED !== '1', defaultViewport: null, signal: AbortSignal.timeout(30_000), args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement']})
+const browser = await launchChrome({executablePath: requireChrome(), headless: process.env.HEADED !== '1', defaultViewport: null, timeout: 30_000, protocolTimeout: 30_000, args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement']})
 try {
   const open = async scene => {
     const page = await browser.newPage()

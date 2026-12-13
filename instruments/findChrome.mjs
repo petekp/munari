@@ -14,6 +14,15 @@
 // 159), the same hang gate:handoff-fidelity showed after writing report.json.
 // The Linux runner's Chrome has no updater, so CI never showed it.
 //
+// Puppeteer's launch `signal` closes the browser whenever it aborts. Six
+// runners passed AbortSignal.timeout(15-60 s) to bound a stalled run, which
+// also ended every healthy run longer than that, and the in-flight call
+// reported the closed browser as something else: on m2 (2026-12-13)
+// probe:light-opening on a 50 KB/s, 2 s latency network failed with
+// "waitForFunction failed: frame got detached" 27 s after navigation. So
+// launchChrome refuses `signal`: `timeout` bounds the launch, and
+// `protocolTimeout` fails a stalled protocol call with an error that says so.
+//
 // tests/browserLookup.test.ts fails when another file under instruments/ names
 // a Chrome install path or calls puppeteer.launch.
 
@@ -48,8 +57,9 @@ export function releaseOutput(child) {
   child?.stderr?.unref()
 }
 
-/** puppeteer.launch(options), with Chrome's output released so the runner exits once the browser closes. */
+/** puppeteer.launch(options), with Chrome's output released so the runner exits once the browser closes. Bound the launch with `timeout` and a stalled call with `protocolTimeout`; `signal` is refused. */
 export async function launchChrome(options) {
+  if (options?.signal) throw new Error('launchChrome: a launch signal closes the browser whenever it aborts, so it caps the whole run; pass timeout (ms) to bound the launch and protocolTimeout (ms) to bound a stalled call')
   const browser = await puppeteer.launch(options)
   releaseOutput(browser.process())
   return browser

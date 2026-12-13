@@ -58,9 +58,8 @@ try {
   for (let run = 0; run < pairs * variants.length; run++) {
     const hostLoad = requireHeadroom()
     const index = run % variants.length, variant = variants[index], server = servers[index]
-    // Puppeteer already closes its own process group on interruption. Its
-    // launch signal also bounds a stalled run, including protocol calls/close.
-    browser = await launchChrome({executablePath: requireChrome(), headless: false, defaultViewport: null, signal: AbortSignal.timeout(15_000), args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement']})
+    // Puppeteer already closes its own process group on interruption.
+    browser = await launchChrome({executablePath: requireChrome(), headless: false, defaultViewport: null, timeout: 15_000, protocolTimeout: 15_000, args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement']})
     const page = await browser.newPage(), errors = [], consoleErrors = []
     page.setDefaultTimeout(10_000)
     page.on('pageerror', error => errors.push(String(error)))
