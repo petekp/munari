@@ -37,6 +37,7 @@
     "probe:layer-phase": "node instruments/device-scale/layerPhase.mjs",
     "probe:canvas-rect-read": "node instruments/canvas-rect-read/run.mjs",
     "probe:lift-cover": "node instruments/lift-cover/run.mjs",
+    "probe:lift-latency": "node instruments/lift-latency/run.mjs",
     "probe:surface-status": "node instruments/gpu-flight-handoff/surface-status.mjs",
     "probe:lift-recuts": "node instruments/lift-recuts/run.mjs",
     "probe:placeholder-rebuild": "node instruments/placeholder-rebuild/run.mjs",

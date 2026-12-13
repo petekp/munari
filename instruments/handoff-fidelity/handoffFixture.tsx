@@ -22,6 +22,8 @@
 //   shadow      1               gives the form a soft drop shadow, padded inside the Surface, whose tail stores alpha 1/255
 //   motion      1               adds a bar that slides across the form forever
 //   live        1               captures the Surface live (`refresh="live"` on gpu, `live` on root)
+// `handoffFixture.animate(false)` removes the bar's animation and `animate(true)` restores it, so a
+// probe can lift the same content with and without an animation in one page (probe:lift-latency).
 
 import { useLayoutEffect, useState, type FunctionComponent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -53,7 +55,8 @@ const ancestorShift = Number(params.get('shift') ?? '0')
 const canvasId = 'handoff-fidelity'
 
 const presentations: Presentation[] = []
-const fixture = { presentations, request(_inScene: boolean) {} }
+const animate = (on: boolean) => document.querySelector<HTMLElement>('#motion span')?.style.setProperty('animation', on ? '' : 'none')
+const fixture = { presentations, request(_inScene: boolean) {}, animate }
 Object.assign(window, { handoffFixture: fixture })
 
 const css = `
