@@ -13,7 +13,7 @@
 // builds, and Surface.tsx draws what lands here.
 
 import type { RefObject } from 'react'
-import { documentTime, poseTimeAfterStops, stopMotionAt, type MotionStop } from '@munari/core'
+import { documentTime, poseTimeAfterStops, stopMotionAt, type MotionStop, type StoppedMotion } from '@munari/core'
 import { applyCopyScrolls } from '../primitives/domSnapshot'
 import { followElementCopy, type ElementCopyFollow, type ElementCopyFollowing } from '../primitives/elementCopyFollow'
 import { elementPlacementRefusal } from '../primitives/elementPlacement'
@@ -42,22 +42,39 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
   const { surface, element, exclude, refresh, liveRoot, captureRoot, follow, onBox } = params
   const { host } = surface.inputs
   const stops: MotionStop[] = []
-  const stopAtShownPose = (shown: ShownCopy) => () => {
+  let stopped: { read: number; at: number; readonly from: number; readonly motion: StoppedMotion } | null = null
+  const uploadedRead = () => surface.gpu.tex?.uploadedRead() ?? -1
+  const poseTime = (shown: ShownCopy) => {
     const live = stops.filter((stop) => stop.until > shown.readAt)
     stops.splice(0, stops.length, ...live)
-    const at = poseTimeAfterStops(shown.readAt, stops)
-    const from = documentTime()
-    const resume = stopMotionAt(element, at)
-    return () => {
-      resume()
-      stops.push({ at, from, until: documentTime() })
-    }
+    return poseTimeAfterStops(shown.readAt, stops)
   }
   const copy: SurfaceCopyState = {
     refusal: 'preparing', behind: false, store: null, boxes: createContentBoxHistory<ShownCopy>(),
     motionStop() {
-      const shown = refresh() === 'live' ? null : copy.boxes.at(surface.gpu.tex?.uploadedRead() ?? -1)
-      return shown ? stopAtShownPose(shown) : null
+      const read = uploadedRead()
+      const shown = refresh() === 'live' ? null : copy.boxes.at(read)
+      if (!shown) return null
+      return () => {
+        const at = poseTime(shown)
+        const held = { read, at, from: documentTime(), motion: stopMotionAt(element, at) }
+        stopped = held
+        return () => {
+          held.motion.resume()
+          stops.push({ at: held.at, from: held.from, until: documentTime() })
+          stopped = null
+        }
+      }
+    },
+    followShownCopy() {
+      const read = uploadedRead()
+      if (!stopped || read === stopped.read) return
+      const shown = copy.boxes.at(read)
+      stopped.read = read
+      // A copy read during the stop shows the stopped pose already.
+      if (!shown || shown.readAt >= stopped.from) return
+      stopped.at = poseTime(shown)
+      stopped.motion.moveTo(stopped.at)
     },
   }
   surface.copy = copy

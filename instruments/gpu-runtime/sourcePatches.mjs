@@ -59,7 +59,11 @@ export const faults = {
     cases: /^hold motion /,
   },
   'copy-motion-read-late': {
-    about: "a sliced copy build reads each animated element when its slice reaches it, so the copy shows motion ahead of its read time and the landing stands behind it",
+    about: 'a sliced copy build reads each animated element when its slice reaches it, so the copy shows its last bar ahead of its first',
+    cases: /^hold motion /,
+  },
+  'hold-motion-unfollowed': {
+    about: 'a copy read before the hold and uploaded during it leaves the stopped motion at the older copy\'s pose, so the landing stands behind what the scene drew',
     cases: /^hold motion snapdom /,
   },
   'idle-poll': {
@@ -163,9 +167,14 @@ export const sourcePatches = [
         when: when('behind-drops-copy'),
       },
       {
-        marker: 'const at = poseTimeAfterStops(shown.readAt, stops);',
-        replacement: 'const at = shown.readAt;',
+        marker: 'return poseTimeAfterStops(shown.readAt, stops);',
+        replacement: 'return shown.readAt;',
         when: when('hold-motion-unshifted'),
+      },
+      {
+        marker: 'stopped.motion.moveTo(stopped.at);',
+        replacement: '',
+        when: when('hold-motion-unfollowed'),
       },
     ],
   },
@@ -230,8 +239,8 @@ export const sourcePatches = [
         when: when('hold-motion-unrewound'),
       },
       {
-        marker: 'const held = holdMotion(root);\n\treturn () => releaseMotion(held);',
-        replacement: 'return () => {};',
+        marker: 'const held = holdMotion(root);\n\tlet pose = at;',
+        replacement: 'const held = [];\n\tlet pose = at;',
         when: when('hold-motion-running'),
       },
     ],

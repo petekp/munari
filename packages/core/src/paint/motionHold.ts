@@ -226,6 +226,14 @@ export function poseTimeAfterStops(readAt: number, stops: readonly MotionStop[])
   return time
 }
 
+/** Motion `stopMotionAt` keeps still. */
+export interface StoppedMotion {
+  /** Moves the stopped motion to its pose of document time `at`, ahead or back. */
+  moveTo(at: number): void
+  /** Runs the motion on from where it stands. */
+  resume(): void
+}
+
 /**
  * Rewinds the running animations in `root` to their pose at document-timeline
  * time `at` and stops them there; returns what runs them on from that pose.
@@ -233,10 +241,21 @@ export function poseTimeAfterStops(readAt: number, stops: readonly MotionStop[])
  * element lands where the scene's copy, read at `at`, showed it
  * (decisions.md #125).
  */
-export function stopMotionAt(root: HTMLElement, at: number): () => void {
+export function stopMotionAt(root: HTMLElement, at: number): StoppedMotion {
   rewindMotion(root, at)
   const held = holdMotion(root)
-  return () => releaseMotion(held)
+  let pose = at
+  return {
+    moveTo(next) {
+      for (const animation of held) {
+        if (animation.currentTime === null) continue
+        animation.currentTime = Number(animation.currentTime) + (next - pose) * animation.playbackRate
+        for (const copy of copiesOf.get(animation) ?? []) copy.currentTime = animation.currentTime
+      }
+      pose = next
+    },
+    resume: () => releaseMotion(held),
+  }
 }
 
 // A script's `element.animate()` has no name and is not cloned, so it has no

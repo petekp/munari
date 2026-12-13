@@ -12,8 +12,8 @@
 // `elementSurfaceHold.mjs` checks its holds, `elementSurfaceTracking.mjs`
 // its resizes and its rest, `copyLagCheck.mjs` a copy that falls behind, and
 // `elementSurfaceChangeCheck.mjs` a change of element after a frame's draw;
-// with `motion=1` a bar runs in the form, and each hold change records
-// where the page shows it for `elementSurfaceHold.mjs`'s motion case, which
+// with `motion=1` a magenta bar runs at the start of the form and a red one
+// at its end, and each hold change records where the page shows the red one for `elementSurfaceHold.mjs`'s motion case, which
 // lands the Surface and lifts it again with `land()` and `lift()`;
 // `instruments/element-surface-cost` measures its
 // first frame and its frame cost.
@@ -68,6 +68,11 @@ interface FormState { readonly style: string; readonly inert: boolean; readonly 
 interface HoldChange { readonly held: boolean; readonly at: number; readonly presentation: string | null | undefined; readonly visibility: string; readonly state: FormState; readonly barLeft: number | null }
 
 let bar: HTMLElement | null = null
+let firstBar: HTMLElement | null = null
+// Elements between the two bars, enough that a copy reads the second bar many slices after the first.
+const BAR_FILLER_COUNT = 400
+/** Where a bar would stand with no motion, in CSS px of the page. */
+const restingLeft = (moved: HTMLElement) => moved.getBoundingClientRect().left - new DOMMatrixReadOnly(getComputedStyle(moved).transform).m41
 
 const formState = (form: HTMLElement): FormState => ({ style: form.style.cssText, inert: form.inert, ariaHidden: form.getAttribute('aria-hidden') })
 
@@ -129,6 +134,8 @@ const proof = {
     if (!form) throw new Error('touch() needs the form')
     form.dataset.touched = String(Number(form.dataset.touched ?? '0') + 1)
   },
+  /** Where the magenta first bar and the red last bar would stand with no motion. */
+  barRests: () => ({ first: firstBar && restingLeft(firstBar), last: bar && restingLeft(bar) }),
   /** The ids of the copy roots in the page, which change with each build. */
   copyBuilds: () => Array.from(document.querySelectorAll('[data-api-snapshot$="-0"]'), node => node.getAttribute('data-api-snapshot')).join(' '),
   changeElement(_next: ElementChoice) {},
@@ -187,8 +194,15 @@ function ElementSurfaceFixture() {
     if (transitioned) element.style.transition = 'all 1s'
     if (visibleChild) element.querySelector('p')?.style.setProperty('visibility', 'visible')
     if (moving) {
+      const barStyle = `width:40px;height:6px;animation:element-surface-bar ${BAR_PERIOD_MS}ms linear infinite;`
+      firstBar = document.createElement('div')
+      firstBar.style.cssText = `${barStyle}background:#c2c`
+      const filler = document.createElement('div')
+      filler.style.cssText = 'height:0;overflow:hidden'
+      filler.append(...Array.from({ length: BAR_FILLER_COUNT }, () => document.createElement('i')))
       bar = document.createElement('div')
-      bar.style.cssText = `width:40px;height:6px;background:#c22;animation:element-surface-bar ${BAR_PERIOD_MS}ms linear infinite`
+      bar.style.cssText = `${barStyle}background:#c22`
+      element.prepend(firstBar, filler)
       element.append(bar)
     }
     const onPointerDown = () => { proof.formPointerDowns += 1 }

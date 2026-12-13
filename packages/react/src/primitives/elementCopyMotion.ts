@@ -3,11 +3,9 @@
 // The law: a copy shows every animated element and pseudo-element at the
 // pose of the document-timeline time it records as its read, which is the
 // time a hold rewinds the page's motion to (decisions.md #125). A build runs
-// in slices of a few milliseconds a frame, and an element visited in a later
-// slice would show a later pose. Measured 2026-12-13 by gate:gpu's hold
-// motion case in CI (snapdom @1x and @2x): the bar at the end of the form
-// was read 67 to 83 ms of motion after the copy's read time, so the landing
-// stood that far behind the copy the scene showed.
+// in slices of a few milliseconds a frame, so an element visited in a later
+// slice would show a later pose than one visited first. gate:gpu's hold
+// motion case draws two bars hundreds of elements apart and requires one pose.
 //
 // elementCopy.ts owns what a look is; this module owns when the animated
 // ones are read.

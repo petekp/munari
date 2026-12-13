@@ -141,6 +141,13 @@ export interface SurfaceCopyState {
    * ('live').
    */
   motionStop(): (() => () => void) | null
+  /**
+   * Called after each upload: a stopped motion moves to the pose of a copy
+   * read before the stop and uploaded during it, so the landing shows the
+   * pose the scene drew last. The held element is hidden, so the move is not
+   * seen.
+   */
+  followShownCopy(): void
 }
 
 /** Where a copy's paint lies in the store, and when the copy read the page. */

@@ -100,5 +100,6 @@ export function uploadSurfaceCapture<T>(tick: SurfaceTick<T>): SurfaceCaptureSte
     dropPadHold(surface, tick.engine)
     syncUploadIfNeeded(tick.source, tex, resolution, chromeEl, surface.gpu.upload)
   }
+  surface.copy?.followShownCopy()
   return { presentation, tex, materialSlot, drawInScene }
 }

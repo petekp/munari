@@ -1,0 +1,94 @@
+// ElementSurface hold motion check — CSS motion in a held element lands where
+// the scene's copy showed it (decisions.md #125), read from the scene's
+// pixels and the page's bar at each release. elementSurfaceHold.mjs runs it
+// with the other hold cases; sourcePatches.mjs serves its faults.
+
+import assert from 'node:assert/strict'
+import { clipAround, formGeometry, openElementSurface } from './elementSurfaceCheck.mjs'
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// The fixture's bar travels this far in one cycle of this many ms (elementSurfaceFixture.tsx).
+const BAR_TRAVEL_PX = 240
+const BAR_PERIOD_MS = 2000
+// A landed bar more than this from where the scene drew it: the pause lands
+// on the frame after the hold (decisions.md #66), and two more frames cover a
+// frame the headless compositor drops, 50 ms of the bar's travel. The faults
+// miss by the bar's travel in a held-still wait or in the copy's age.
+const BAR_SLACK_PX = (50 * BAR_TRAVEL_PX) / BAR_PERIOD_MS
+// The two bars of one copy run one animation, so they differ only by the
+// edge pixel each rounds to at the device's scale.
+const COPY_BARS_SLACK_PX = 1.5
+
+/** The left edges, in CSS px of the page, of the fixture's red and magenta bars in a screenshot of `clip`; null for one that does not show. */
+function barsIn(helper, png, clip, dpr) {
+  return helper.evaluate(async (data, clip, dpr) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${data}`
+    await image.decode()
+    const canvas = new OffscreenCanvas(image.width, image.height)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    const { data: pixels } = ctx.getImageData(0, 0, image.width, image.height)
+    let red = Infinity
+    let magenta = Infinity
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] < 150 || pixels[i + 1] > 100) continue
+      const column = (i / 4) % image.width
+      if (pixels[i + 2] < 100) red = Math.min(red, column)
+      else if (pixels[i + 2] > 150) magenta = Math.min(magenta, column)
+    }
+    const left = (column) => column === Infinity ? null : clip.x + column / dpr
+    return { red: left(red), magenta: left(magenta) }
+  }, png, clip, dpr)
+}
+
+/**
+ * A form with two bars sliding inside it, one at its start and one after
+ * hundreds of elements at its end, held once its copy draws in the scene,
+ * then landed, changed and lifted, and landed again twice, `heldStillMs`
+ * apart. The scene must draw both bars at one pose, though the copy reads
+ * them slices apart. Each landed bar must stand where the scene drew it
+ * during that hold, though the copy built for each lift can upload after the
+ * hold began, and not where the page's bar ran on to while held.
+ */
+export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, heldStillMs }) {
+  const helper = await browser.newPage()
+  const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1`)
+  try {
+    const clip = clipAround(await formGeometry(page))
+    const landings = []
+    for (const lift of [0, 1, 2]) {
+      if (lift > 0) {
+        await sleep(heldStillMs)
+        await page.evaluate(() => {
+          window.elementSurfaceProof.touch()
+          window.elementSurfaceProof.lift()
+        })
+      }
+      await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held, { timeout: 10_000 })
+        .catch(() => assert.fail(`${label}: the form was not held once the copy drew (lift ${lift})`))
+      await sleep(heldStillMs)
+      const bars = await barsIn(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }), clip, dpr)
+      assert.ok(bars.red !== null && bars.magenta !== null, `${label}: the scene drew ${bars.red === null ? 'no red' : 'no magenta'} bar during hold ${lift}`)
+      const rests = await page.evaluate(() => window.elementSurfaceProof.barRests())
+      const apart = (bars.red - rests.last) - (bars.magenta - rests.first)
+      assert.ok(Math.abs(apart) <= COPY_BARS_SLACK_PX, `${label}: hold ${lift} drew the last bar ${apart.toFixed(1)} px from the first, so the copy read them at different poses`)
+      const drawn = bars.red
+      await page.evaluate(() => window.elementSurfaceProof.land())
+      await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held === false, { timeout: 10_000 })
+        .catch(() => assert.fail(`${label}: the form stayed held after landing (lift ${lift})`))
+      const released = (await page.evaluate(() => window.elementSurfaceProof.holdChanges)).at(-1).barLeft
+      assert.notEqual(released, null, `${label}: the page had no bar at release ${lift}`)
+      const ahead = (((released - drawn) % BAR_TRAVEL_PX) + BAR_TRAVEL_PX) % BAR_TRAVEL_PX
+      const off = ahead > BAR_TRAVEL_PX / 2 ? ahead - BAR_TRAVEL_PX : ahead
+      assert.ok(Math.abs(off) <= BAR_SLACK_PX, `${label}: landing ${lift} put the bar ${off.toFixed(1)} px from where the scene drew it (${drawn.toFixed(1)} px)`)
+      landings.push(Number(off.toFixed(1)))
+    }
+    assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
+    return { landedOffPx: landings }
+  } finally {
+    await helper.close()
+    await page.close()
+  }
+}

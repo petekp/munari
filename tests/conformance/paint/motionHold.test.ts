@@ -3,7 +3,7 @@
 // percentage values that throw on assignment in Chromium.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { holdMotion, matchMotion, poseTimeAfterStops, releaseMotion, rewindMotion } from '@munari/core'
+import { holdMotion, matchMotion, poseTimeAfterStops, releaseMotion, rewindMotion, stopMotionAt } from '@munari/core'
 
 interface ScrollProgressStub {
   readonly unit: string
@@ -216,6 +216,31 @@ describe('rewindMotion', () => {
     expect(animation.currentTime).toBe(-50)
     expect(animation.calls).toEqual([])
     expect(animation.playState).toBe('running')
+  })
+})
+
+describe('stopMotionAt', () => {
+  const stoppedAt = (init: FakeAnimationInit, at: number) => {
+    const animation = fakeAnimation(init)
+    Object.defineProperty(document, 'timeline', { value: pageTimeline, configurable: true })
+    try {
+      return { animation, stopped: stopMotionAt(rootWith(animation), at) }
+    } finally {
+      Reflect.deleteProperty(document, 'timeline')
+    }
+  }
+
+  it('moves the stopped motion ahead or back to the pose of another time, scaled by the playback rate', () => {
+    const { animation, stopped } = stoppedAt({ playState: 'running', currentTime: 500, playbackRate: 2 }, 900)
+    expect(animation.currentTime).toBe(300)
+    stopped.moveTo(950)
+    expect(animation.currentTime).toBe(400)
+    stopped.moveTo(925)
+    expect(animation.currentTime).toBe(350)
+    expect(animation.playState).toBe('paused')
+    stopped.resume()
+    expect(animation.playState).toBe('running')
+    expect(animation.currentTime).toBe(350)
   })
 })
 
