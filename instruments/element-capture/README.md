@@ -103,5 +103,10 @@ Each target is compared at one page position. Of four page positions tried
 for `cms-visible`, its copy matched at both device scales at two, this one
 included. At the other two it missed on up to 11 px at DPR 1 and 156 px at
 DPR 2, on list markers and a few glyphs, while every element of the copy laid
-out at the page's offsets to 1/64 px (2026-12-12). Why the position matters is
-not known.
+out at the page's offsets to 1/64 px (2026-12-12). In a later sweep, every
+miss came from a shape drawn as a path that shared one of Chrome's GPU raster
+tiles with the article. The main one is the dashed border inside
+`nested-outer`. Such a path changes the page's antialiased edges in that
+tile and not the copy's
+([platform #52](../../docs/platform/gpu-raster.md#item-52)). The two
+earlier misses were not measured again.

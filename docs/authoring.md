@@ -143,7 +143,17 @@ Windows paints its text the way the scene's copy paints it, so the text looks
 the same before and after the Surface draws it. Without the layer, Chrome
 there paints the text with LCD antialiasing, which a canvas copy cannot
 reproduce, and the text loses its colour fringes when the Surface draws over
-it ([platform #41](platform/capture.md#item-41)). The layer costs what the
+it ([platform #41](platform/capture.md#item-41)). The layer also keeps other
+content from changing the element's edges. Chrome draws the page in tiles.
+Without the layer, a dashed border, an SVG shape or a border side in another
+color can share a tile with the element. On macOS it then changes the
+element's antialiased edges on the page but not in the copy
+([platform #52](platform/gpu-raster.md#item-52)). Which elements share a
+tile depends on the window height and the element's place in the page. The
+layer works while the element fits in one of the layer's own tiles. For an
+element wider than half the viewport, a tile is about a quarter of the
+viewport tall. A Surface's page slot already has the layer. The layer costs
+what the
 page slot's does: the two layout rules above apply to the element, and each
 layer takes memory. An element with a layer keeps its place at a fractional
 position, because the copy lays out where the layer paints it
