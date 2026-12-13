@@ -127,8 +127,7 @@ async function check(page,kind,engine){
     await page.waitForFunction(enhanced=>window.__apiRegression.status?.presentation===(enhanced?'scene':'page'),{},enhanced)
     // Without an engine the platform reason outranks any content reason,
     // because fixing the content would not let the Surface reach the scene.
-    const unavailable=reason=>String(reason).startsWith('No capture engine is available')
-    const expectReason=async()=>{const {reason}=(await read(page)).status;if(enhanced)assert.equal(reason,null);else assert.ok(unavailable(reason),`native reason: ${reason}`)}
+    const expectReason=async()=>{const {reason}=(await read(page)).status;assert.equal(reason,enhanced?null:'capture-unavailable',`reason: ${reason}`)}
     await expectReason()
     await page.evaluate(()=>window.__apiRegression.setAttribute('one'));await frameWait(page)
     await expectReason()
