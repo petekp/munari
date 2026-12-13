@@ -82,7 +82,7 @@ export const sourcePatches = [
     ),
   ]),
   patch(DIST + 'gpu/webgpu.js', [
-    after('render(items, frameCtx) {', trace + '?.frame();'),
+    after('render(items, frameCtx, onSubmitted) {', trace + '?.frame();'),
     [
       'gpuTimer.resolve(encoder);\n\t\t\tdevice.queue.submit([encoder.finish()]);',
       'gpuTimer.resolve(encoder);const commands=encoder.finish();window.materialStartup?.submit("begin");device.queue.submit([commands]);window.materialStartup?.submit("end");',

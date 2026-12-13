@@ -162,7 +162,7 @@ export function drawSurfaceFrame(
     }
   }
   const uniforms = resolveFrameContext(frame.viewport, host.lighting, frame.elapsedMs, dtMs, frameTail)
-  renderer.render(frame.items, uniforms)
+  renderer.render(frame.items, uniforms, () => internal?.frameSubmitted())
   drawOrder.commit()
   return frame.usesViewport || (frame.usesKeyLight && uniforms.tail[FRAME_KEY_BRIGHTNESS] !== 0)
 }

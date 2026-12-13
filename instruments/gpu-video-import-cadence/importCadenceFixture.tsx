@@ -130,9 +130,9 @@ function instrument(r: GpuRenderer) {
     setPipeline.call(this, pipeline)
   }
   const render = r.render.bind(r)
-  r.render = (items, frameCtx) => {
+  r.render = (items, frameCtx, onSubmitted) => {
     const t0 = performance.now()
-    const out = render(items, frameCtx)
+    const out = render(items, frameCtx, onSubmitted)
     counts.renderCpuMs.push(performance.now() - t0)
     counts.renders += 1
     return out

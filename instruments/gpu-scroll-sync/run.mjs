@@ -184,6 +184,10 @@ const REDRAW_SCROLL_STEP_PX = 25
 // The rows run no animation, so a canvas still drawing after 60 frames at the
 // 100 ms frame step cap (decisions.md #114) never settles.
 const REDRAW_SETTLE_BUDGET_MS = 6000
+// A scroll of plain Surfaces draws the paint the scroll caused and its trailing
+// upload (decisions.md #60); a third frame is a claim's end asking for a frame
+// the frame that ended it already drew (decisions.md #127).
+const PLAIN_SCROLL_FRAMES = 2
 
 async function countScrollRedraws(browser, baseUrl, effects) {
   // The recorder's page, because under BeginFrame control a page draws only
@@ -339,6 +343,7 @@ try {
     keylit: await countScrollRedraws(browser, baseUrl, 'keylit'),
   }
   console.log(`gpu-scroll-sync: frames drawn by a ${REDRAW_SCROLL_STEPS * REDRAW_SCROLL_STEP_PX} px scroll: ${JSON.stringify(scrollRedraws)}`)
+  assert.ok(scrollRedraws.plain <= PLAIN_SCROLL_FRAMES, `a scroll of plain Surfaces drew ${scrollRedraws.plain} frames, over ${PLAIN_SCROLL_FRAMES}`)
   assert.equal(scrollRedraws.quiet, scrollRedraws.plain, `a scroll redrew a canvas whose material and onFrame read nothing of its position: ${scrollRedraws.quiet} frames against ${scrollRedraws.plain} for plain Surfaces`)
   assert.ok(scrollRedraws.viewport >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for an onFrame that reads ctx.viewport.top: ${scrollRedraws.viewport} frames`)
   assert.ok(scrollRedraws.keylit >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for a material that reads the key light position: ${scrollRedraws.keylit} frames`)

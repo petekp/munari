@@ -166,7 +166,7 @@ export function SurfaceCanvas({
       if (explicitDtMs === undefined) prevTime = now
       host.elapsedMs += dtMs
       syncViewport(true)
-      internal?.beginRenderFrame()
+      internal?.beginRenderFrame(now)
       try {
         scroll.redrawOnMove = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, now, frameTail)
         host.renderCount += 1

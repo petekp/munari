@@ -419,7 +419,8 @@ export interface GpuRenderer {
   markSamplePending(): void
   resize(width: number, height: number): void
   generateMipmaps(texture: GPUTexture, mipCount: number): void
-  render(items: readonly GpuDrawItem[], frameCtx: GpuFrameContext): number
+  /** `onSubmitted` runs once the frame's draws are submitted, before their receipts. */
+  render(items: readonly GpuDrawItem[], frameCtx: GpuFrameContext, onSubmitted: () => void): number
   simulateDeviceLoss(): void
   dispose(): void
 }

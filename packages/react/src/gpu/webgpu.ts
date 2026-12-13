@@ -411,7 +411,7 @@ export async function createGpuRenderer(
       device.queue.submit([encoder.finish()])
       popDevScope(device, pushValidationError)
     },
-    render(items: DrawList, frameCtx) {
+    render(items: DrawList, frameCtx, onSubmitted) {
       pushDevScope(device)
       samplingReceipts.clear()
       pendingSamples.clear()
@@ -494,6 +494,7 @@ export async function createGpuRenderer(
 
       gpuTimer.resolve(encoder)
       device.queue.submit([encoder.finish()])
+      onSubmitted()
       framesInFlight += 1
       void device.queue.onSubmittedWorkDone().then(frameComplete, frameComplete)
       gpuTimer.readAfterSubmit()

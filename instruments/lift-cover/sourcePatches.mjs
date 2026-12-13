@@ -194,8 +194,8 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/gpu/gpuEngine.ts',
     edits: [{
-      marker: '  renderer.render(frame.items, uniforms)\n',
-      replacement: '  ;(globalThis as any).__liftCoverEncoded = null\n  renderer.render(frame.items, uniforms)\n' +
+      marker: '  renderer.render(frame.items, uniforms, () => internal?.frameSubmitted())\n',
+      replacement: '  ;(globalThis as any).__liftCoverEncoded = null\n  renderer.render(frame.items, uniforms, () => internal?.frameSubmitted())\n' +
         '  ;(globalThis as any).__liftCoverFrame?.(host, internal ? [...internal.surfaces.values()] : [], frame.items, (globalThis as any).__liftCoverEncoded)\n',
     }, {
       marker: '  ;(globalThis as any).__liftCoverEncoded = null\n',

@@ -135,7 +135,7 @@ window.__munariOracle = {
         0,
         0,
       )
-      renderer.render(items, ctx)
+      renderer.render(items, ctx, () => {})
       await renderer.device.queue.onSubmittedWorkDone()
       return {
         name: manifest.name,

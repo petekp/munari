@@ -66,3 +66,14 @@ On a demand canvas, the early draw replaces the frame the unregister would have 
 
 An ElementSurface pointed at another element, or at none, takes the same path. It starts a new Surface for each element, so the change unmounts the old element's Surface: its hold gives that element back in the React commit, and the unregister draws before the paint. `gate:gpu`'s `element swap` and `element unset` cases (`elementSurfaceChangeCheck.mjs`) make each change after a frame's draw, on both engines at DPR 1 and 2. Each requires the element to be given back and the canvas to draw before the next paint. The served fault `element-kept` keeps one Surface across elements and fails the swap cases. `unregister-undrawn` leaves the unregister on the next frame and fails the swap and unset cases.
 
+<a id="127"></a>
+
+## #127 — A work claim that ends inside a frame asks for no further frame
+
+A `/gpu` work claim keeps a demand canvas drawing (#87). Taking or ending one asked for a frame. When that happened while a frame was being built, before its draws went to the GPU, the frame being built already drew the state the change left, so the frame asked for drew nothing new. A plain Surface drew 3 frames after a scroll ended, where its paint and its trailing upload (#60) need 2 (gate:gpu-scroll-sync, Chrome 159, m2, 2026-12-12). Each crossing that settled and each `onFrame` that stopped drew the same extra frame.
+
+A claim taken or ended before the frame submits its draws now asks for nothing. After each frame, `SurfaceCanvas` schedules the next while any claim remains. A claim that ends after the submit, such as in a draw's receipt or the hover sync, or outside a frame, still asks for a frame.
+
+A lifting Surface drawn nowhere in the scene ends its claim when the capture wait ends (#65). That check reads the frame's clock, the one the frame's crossing step read. With the wall clock, the wait could end between the step and the check, and the Surface would stay lifting with no frame asked for.
+
+gate:gpu-scroll-sync fails when a scroll of plain Surfaces draws more than 2 frames.

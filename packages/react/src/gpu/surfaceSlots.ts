@@ -2,7 +2,7 @@
 
 import { captureWaitOver, crossingDraws, crossingRequest, EMPTY_CHROME, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type DomTextureSource, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
-import type { GpuHost, HostInternal } from './host'
+import { frameClockMs, type GpuHost, type HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
 import type { SurfaceProps } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
@@ -351,7 +351,7 @@ export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms
 function liftNeedsWork<TUniforms>(
   crossing: CrossingState, state: SurfaceGpuState<TUniforms>, drawsInScene: boolean, finishUnavailable: boolean,
 ): boolean {
-  if (!drawsInScene) return !state.tex?.uploaded() || !captureWaitOver(crossing, performance.now())
+  if (!drawsInScene) return !state.tex?.uploaded() || !captureWaitOver(crossing, frameClockMs())
   return !materialFailed(state.materialSlot, finishUnavailable)
 }
 

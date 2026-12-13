@@ -143,13 +143,21 @@ export interface HostInternal {
   framePending(): boolean
   setEngine(engine: GpuEngine | null): void
   setManualStepper(fn: ((dtMs: number) => boolean) | null): void
-  beginRenderFrame(): void
+  beginRenderFrame(nowMs: number): void
+  /** The frame's draws are submitted to the GPU. */
+  frameSubmitted(): void
   endRenderFrame(): void
   deferPostRender(fn: () => void): void
   deferDispose(fn: () => void): void
 }
 
 export const hostInternals = new WeakMap<GpuHost, HostInternal>()
+
+let frameNowMs: number | null = null
+/** The clock a work claim is judged by: the drawing frame's, so it agrees with that frame's crossing step. */
+export function frameClockMs(): number {
+  return frameNowMs ?? performance.now()
+}
 
 function createIdentityMat4(): Mat4 {
   const m = new Float32Array(16)
@@ -171,6 +179,7 @@ function createHost(id = ''): GpuHost {
   const activeSubs = new Map<object, () => void>()
   let tracker: ProximityTracker | null = null
   let rendering = false
+  let encoding = false
   let claims = 0
   let onInvalidate: (() => void) | null = null
   let pendingFrame: (() => boolean) | null = null
@@ -212,16 +221,20 @@ function createHost(id = ''): GpuHost {
         gpuCanvasHosts.retireWhenIdle(host)
       }
     },
+    // A claim taken or released before a frame submits asks for no frame: that
+    // frame draws the state the change leaves, and SurfaceCanvas schedules the
+    // next while any claim remains. Asking drew one more frame each time a paint
+    // or a crossing settled (decisions.md #127).
     claimWork() {
       gpuCanvasHosts.retain(host)
       claims += 1
-      host.invalidate()
+      if (!encoding) host.invalidate()
       let released = false
       return () => {
         if (released) return
         released = true
         claims = Math.max(0, claims - 1)
-        host.invalidate()
+        if (!encoding) host.invalidate()
         gpuCanvasHosts.retireWhenIdle(host)
       }
     },
@@ -312,11 +325,18 @@ function createHost(id = ''): GpuHost {
     setManualStepper(fn) {
       internal.manualStepper = fn
     },
-    beginRenderFrame() {
+    beginRenderFrame(nowMs) {
       rendering = true
+      encoding = true
+      frameNowMs = nowMs
+    },
+    frameSubmitted() {
+      encoding = false
     },
     endRenderFrame() {
       rendering = false
+      encoding = false
+      frameNowMs = null
       while (disposeQueue.length > 0) disposeQueue.shift()?.()
       while (postRenderQueue.length > 0) postRenderQueue.shift()?.()
     },

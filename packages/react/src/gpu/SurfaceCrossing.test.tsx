@@ -213,7 +213,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
       flushSync(() => {
         root.render(createElement(Surface, { canvasId, inScene: false, size: [200, 120] }, createElement('div', null, 'Landed')))
       })
-      internal.beginRenderFrame()
+      internal.beginRenderFrame(performance.now())
       drawItemsAt(surface, host.viewport, 48)
       internal.endRenderFrame()
       expect(slot.style.visibility).toBe('')
