@@ -75,10 +75,11 @@ check, not a pixel-quality verdict. `API_CASES=logo ROUTE_FORCE_HOME=1` must
 fail the route check. So must `API_CASES=home` against a dev server of
 `caf0518`, through `API_LAB_URL`.
 
-`npm run probe:api-gestures` checks Gravity, Explode, Selection, and
-Candidates. It preserves the unique interaction cases
-from the earlier drivers. Native Candidate, Selection, and Gravity outcomes
-run without capture capability. The postcard's input and visual contracts
+`npm run probe:api-gestures` checks Gravity, Explode and Candidates with real
+browser input: Ripple's button must still activate on the click that lifts it,
+and Dissolve must carry its figure both ways. Native Candidate and Gravity
+cases load with `capture=none`, so they run with no capture engine at all.
+Selection and Copy are checked by `gate:gpu-wave3`. The postcard's input and visual contracts
 remain in `probe:postcard`.
 
 ## Composition, controls, and capture

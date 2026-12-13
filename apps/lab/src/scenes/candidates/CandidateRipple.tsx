@@ -217,12 +217,11 @@ export function RippleTarget({ name, content }: { name: string; content: React.R
     [],
   )
 
-  // The lift fires on RELEASE, never on the down edge. A press that begins
-  // on the page copy has to finish there: lifting on pointerdown hid the
-  // copy one frame later, the up landed on the canvas with no open relay,
-  // and the click activated nothing — checkbox, segment and counter all
-  // went dead (2026-08-20). On release the native click completes on the
-  // still-visible page copy first; the swap happens frames later.
+  // The lift fires on the page copy's CLICK, after the browser has
+  // activated the control. A lift on pointerdown hid the copy before the up
+  // (2026-08-20); a lift on pointerup commits before the browser sends
+  // mouseup, which then lands on the cover, so no click reached the button
+  // (2026-12-12). Either way checkbox, segment and counter went dead.
   const onDown = useCallback((e: { clientX: number; clientY: number }) => {
     down.current = { x: e.clientX, y: e.clientY }
   }, [])
@@ -250,15 +249,15 @@ export function RippleTarget({ name, content }: { name: string; content: React.R
     },
     [onDown],
   )
-  const onHolderUp = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
+  const onHolderClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
       if (e.target instanceof Node && e.currentTarget.contains(e.target)) onUp(e)
     },
     [onUp],
   )
 
   return (
-    <div ref={holder} className="cand-target" onPointerDown={onHolderDown} onPointerUp={onHolderUp}>
+    <div ref={holder} className="cand-target" onPointerDown={onHolderDown} onClick={onHolderClick}>
       {size ? (
         <Surface.Root surface={surface} canvasId={CANDIDATES_CANVAS_ID} inScene={inScene}>
 <Surface.HTML size={size}>{content}</Surface.HTML>

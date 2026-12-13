@@ -7,7 +7,7 @@ const server = await fixtureServer('apps/lab', 'API_LAB_URL', output)
 const cases = []
 function sceneCase(id, scene, run, { candidate, native = false } = {}) {
   cases.push({ id, native, async run(page) {
-    await page.goto(`${server.url}/?scene=${scene}&framed${candidate ? `&candidate=${candidate}` : ''}`, { waitUntil: 'load' })
+    await page.goto(`${server.url}/?scene=${scene}&framed${candidate ? `&candidate=${candidate}` : ''}${native ? '&capture=none' : ''}`, { waitUntil: 'load' })
     await capability(page, !native)
     if (candidate) {
       await page.waitForSelector('.cand-app')
@@ -87,19 +87,6 @@ sceneCase('explode', 'explode', async page => {
   return { plates, nativeSubjectRetained: true, geometryCollapsedAndExpanded: true, input: 'scene API' }
 })
 
-sceneCase('selection', 'selection', async page => {
-  await page.waitForFunction(() => window.__r3f?.scene && document.querySelector('.sel-prose p'))
-  const box = await page.$eval('.sel-prose p', element => element.getBoundingClientRect().toJSON())
-  await page.mouse.move(box.x + 5, box.y + 12); await page.mouse.down(); await page.mouse.move(box.x + 260, box.y + 82, { steps: 12 }); await page.mouse.up()
-  await page.waitForFunction(() => getSelection().toString().length > 20)
-  await page.waitForFunction(() => {
-    let drawn = false
-    window.__r3f.scene.traverse(object => { const data = object.material?.userData; if (data?.bubble?.rectCount.value > 0 && data.bubble.t.value > 0.9 && data.bubbleMap.value) drawn = true })
-    return drawn
-  })
-  return { selectedCharacters: await page.evaluate(() => getSelection().toString().length), captureFeedsGlass: true, input: 'browser mouse selection' }
-})
-
 for (const candidate of ['ripple', 'billow']) sceneCase(`candidate-${candidate}`, 'candidates', async page => {
   const before = candidate === 'ripple' ? await page.$eval('.cand-readout strong', element => Number(element.textContent)) : null
   if (candidate === 'ripple') await page.evaluate(() => {
@@ -151,16 +138,23 @@ sceneCase('candidate-unroll', 'candidates', async page => {
 }, { candidate: 'unroll' })
 
 for (const native of [false, true]) sceneCase(`${native ? 'native-' : 'candidate-'}dissolve`, 'candidates', async page => {
-  await page.evaluate(() => { window.originalShapes = [...document.querySelectorAll('[data-api-live] .cand-shape')] })
+  await page.waitForSelector('.cand-slot__hit[role="button"]:not(canvas *)', { visible: true })
+  await page.evaluate(() => { window.originalShapes = [...document.querySelectorAll('.cand-shape:not(canvas *)')] })
   assert.ok(await page.evaluate(() => originalShapes.length > 0))
-  for (const origin of [1, 2]) {
-    await page.click(`.cand-slot:nth-child(${origin}) [data-api-live] .cand-slot__hit`)
+  const origins = []
+  for (let move = 0; move < 2; move++) {
+    const figure = '.cand-slot__hit[role="button"]:not(canvas *)'
+    await page.waitForSelector(figure, { visible: true })
+    const origin = await page.$eval(figure, element => [...document.querySelectorAll('.cand-slot')].indexOf(element.closest('.cand-slot')))
+    origins.push(origin)
+    await page.click(figure)
     await page.waitForFunction(origin => {
-      const arrived = document.querySelector(`.cand-slot:nth-child(${3 - origin}) [data-api-live] .cand-shape`)
-      return Boolean(document.querySelector(`.cand-slot:nth-child(${origin}) .cand-slot__empty`) && arrived && !arrived.closest('canvas'))
+      const slots = document.querySelectorAll('.cand-slot')
+      return Boolean(slots[origin].querySelector('.cand-slot__empty') && slots[1 - origin].querySelector('.cand-slot__hit[role="button"]:not(canvas *)'))
     }, {}, origin)
-    assert.ok(await page.evaluate(() => originalShapes.every((node, index) => node === [...document.querySelectorAll('[data-api-live] .cand-shape')][index])))
+    assert.ok(await page.evaluate(() => originalShapes.every((node, index) => node === [...document.querySelectorAll('.cand-shape:not(canvas *)')][index])))
   }
+  assert.deepEqual([...origins].sort(), [0, 1], 'the figure must travel both ways between the two slots')
   if (native) assert.equal(await page.$$eval('canvas', elements => elements.filter(element => element.layoutSubtree).length), 0)
   return { bothDirections: true, originalElementsRetained: true, input: 'browser clicks' }
 }, { candidate: 'dissolve', native })
@@ -174,13 +168,14 @@ sceneCase('candidate-analyze', 'candidates', async page => {
   return { analyzedBlocks: blocks, releasedScene: true, input: 'browser click' }
 }, { candidate: 'analyze' })
 
-for (const native of [false, true]) sceneCase(`${native ? 'native-' : 'candidate-'}copy`, 'candidates', async page => {
+sceneCase('native-copy', 'candidates', async page => {
+  await page.waitForSelector('.cand-code-bar button', { visible: true })
   await page.click('.cand-code-bar button')
   await page.waitForFunction(() => document.querySelector('.cand-hint')?.textContent.includes('Copied 1'))
   await page.waitForFunction(() => !document.querySelector('.cand-code-holder').hasAttribute('data-munari-held'))
-  if (native) assert.equal(await page.$$eval('canvas', elements => elements.filter(element => element.layoutSubtree).length), 0)
+  assert.equal(await page.$$eval('canvas', elements => elements.filter(element => element.layoutSubtree).length), 0)
   return { oneCopyEffect: true, nativeBlockRestored: true, input: 'browser click', limit: 'Clipboard contents are not read.' }
-}, { candidate: 'copy', native })
+}, { candidate: 'copy', native: true })
 
 for (const variant of ['melt', 'shatter', 'peel']) sceneCase(`candidate-delete-${variant}`, 'candidates', async page => {
   const buttons = await page.$$('[aria-label="delete style"] button')
@@ -197,27 +192,21 @@ for (const variant of ['melt', 'shatter', 'peel']) sceneCase(`candidate-delete-$
 }, { candidate: 'delete' })
 
 sceneCase('native-unroll', 'candidates', async page => {
+  await page.waitForSelector('button[aria-expanded]', { visible: true })
   await page.click('button[aria-expanded]'); await page.click('.cand-menu__item:first-child')
   await page.waitForFunction(() => document.querySelector('.cand-card--menu p').textContent.includes('Last action: Duplicate'))
   assert.equal(await page.$$eval('canvas', elements => elements.filter(element => element.layoutSubtree).length), 0)
   return { nativeMenuAction: true, captureCanvases: 0 }
 }, { candidate: 'unroll', native: true })
 sceneCase('native-delete', 'candidates', async page => {
+  await page.waitForSelector('.cand-row-holder')
   const count = await page.$$eval('.cand-row-holder', elements => elements.length)
   assert.ok(count > 0)
-  await page.click('.cand-row-holder:first-child [data-api-live] .cand-row__x')
+  await page.click('.cand-row-holder:first-child .cand-row__x:not(canvas *)')
   await page.waitForFunction(count => document.querySelectorAll('.cand-row-holder').length === count - 1, {}, count)
   assert.equal(await page.$$eval('canvas', elements => elements.filter(element => element.layoutSubtree).length), 0)
   return { rowRemoved: true, captureCanvases: 0 }
 }, { candidate: 'delete', native: true })
-sceneCase('native-selection', 'selection', async page => {
-  await page.waitForFunction(() => window.__r3f?.scene && document.querySelector('.sel-prose p'))
-  await page.evaluate(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('.sel-prose p')); getSelection().removeAllRanges(); getSelection().addRange(range); document.dispatchEvent(new Event('selectionchange')) })
-  assert.ok(await page.evaluate(() => getSelection().toString().length > 20))
-  const visible = await page.evaluate(() => { let count = 0; window.__r3f.scene.traverse(object => { if (object.isMesh && object.visible) count++ }); return count })
-  assert.equal(visible, 0)
-  return { nativeSelection: true, visibleCaptureMeshes: visible, input: 'DOM Range; enhanced case owns real mouse selection' }
-}, { native: true })
 sceneCase('native-gravity', 'gravity', async page => {
   await page.waitForSelector('.gv-canvas'); await page.click('.gv-word:first-child')
   await page.waitForFunction(() => document.querySelector('.gv-word').style.display === 'none')

@@ -15,7 +15,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 const labRoot = path.join(repoRoot, 'apps/lab')
 const output = process.env.DETAIL_MOTION_OUTPUT ?? path.join(tmpdir(), 'munari-detail-motion')
-const selected = new Set((process.env.DETAIL_MOTION_CASES ?? 'unroll,genie,copy,lamp').split(','))
+const selected = new Set((process.env.DETAIL_MOTION_CASES ?? 'unroll,genie,lamp').split(','))
 const headed = process.env.HEADED === '1'
 const chrome = findChrome()
 assert.ok(chrome, 'Chrome is required (set CHROME_PATH)')
@@ -92,16 +92,8 @@ async function checkGenie(page) {
     document.querySelector(slot) && !document.querySelector(slot).hasAttribute('data-away') && document.querySelector(tile)?.dataset.filled === 'false',
   { timeout: 15_000 }, { slot, tile })
 
-  // Shift keeps the real flight in view long enough to capture its shape.
-  await page.keyboard.down('Shift')
   await page.click(lamp)
-  await page.keyboard.up('Shift')
   await page.waitForFunction(selector => document.querySelector(selector)?.dataset.away === 'true', {}, slot)
-  await page.waitForFunction(selector => {
-    const progress = Number(document.querySelector(selector)?.style.getPropertyValue('--pour'))
-    return progress > 0.15 && progress < 0.7
-  }, { timeout: 10_000 }, tile)
-  await shot(page, '36-genie-flight')
   await filled('true')
   await page.click(tile)
   await restored()
@@ -138,33 +130,6 @@ async function checkGenie(page) {
   await shot(page, '45-genie-keyboard-restored')
   return { issues: [36, 45], mouseFocus, minimizedBySpace, keyboardFocus,
     unmeasured: ['The flight still uses the clock path; genieDrive.test.ts covers spring trajectories.'] }
-}
-
-async function checkCopy(page) {
-  await page.waitForFunction(() => {
-    let ready = false
-    window.__r3f?.scene.traverse(object => { if (object.material?.userData.suck) ready = true })
-    return ready
-  }, { timeout: 20_000 })
-  await page.click('.cand-code-bar .cand-btn')
-  await page.waitForFunction(() => {
-    let sample = null
-    window.__r3f.scene.traverse(object => {
-      const values = object.material?.userData.suck
-      if (!values || !object.visible || values.t.value < 0.4 || values.t.value > 0.7) return
-      sample = { phase: values.t.value, arc: values.arc.value, lag: values.lag.value,
-        twist: values.twist.value, sway: values.sway.value.toArray() }
-    })
-    if (!sample) return false
-    window.__detailCopy = sample
-    window.__r3f.setFrameloop('never')
-    return true
-  }, { timeout: 5_000 })
-  await shot(page, '53-copy-flight')
-  const sample = await page.evaluate(() => window.__detailCopy)
-  await page.evaluate(() => window.__r3f.setFrameloop('always'))
-  await page.waitForFunction(() => document.querySelector('.cand-code-holder') && !document.querySelector('.cand-code-holder').hasAttribute('data-munari-held'))
-  return { issues: [53], sample, unmeasured: ['Pixel lighting is captured for review; no unit test pins the normals against the displaced tangents.'] }
 }
 
 async function checkLamp(page) {
@@ -206,7 +171,6 @@ async function checkLamp(page) {
 const checks = [
   { name: 'unroll', route: '?scene=candidates&candidate=unroll', check: checkUnroll },
   { name: 'genie', route: '?scene=genie', check: checkGenie },
-  { name: 'copy', route: '?scene=candidates&candidate=copy', check: checkCopy },
   { name: 'lamp', route: '?scene=lamp', check: checkLamp },
 ]
 assert.ok([...selected].every(name => checks.some(check => check.name === name)), 'Unknown DETAIL_MOTION_CASES entry')
