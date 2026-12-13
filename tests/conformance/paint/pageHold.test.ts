@@ -138,6 +138,18 @@ describe('page hold', () => {
     expect(element.getAttribute('aria-hidden')).toBe('true')
   })
 
+  it('leaves the element unheld when a focusout listener releases the hold that blurs it', () => {
+    const element = placed()
+    const field = document.createElement('input')
+    element.append(field)
+    field.focus()
+    field.addEventListener('focusout', () => setPageHeld(element, owner, false))
+    setPageHeld(element, owner, true)
+    expect(element.hasAttribute(HELD_PAGE_ATTRIBUTE)).toBe(false)
+    expect(element.style.visibility).toBe('')
+    expect(element.inert).toBe(false)
+  })
+
   it('saves the author\'s state once when held again, and moves display with the layout choice', () => {
     const element = placed()
     element.style.display = 'flex'

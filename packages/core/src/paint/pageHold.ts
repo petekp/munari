@@ -87,6 +87,8 @@ interface HeldElement {
 }
 
 const holds = new WeakMap<HTMLElement, HeldElement>()
+/** The owner whose hold is blurring each element, until the blur returns; a release in a focusout listener takes it out. */
+const blurring = new WeakMap<HTMLElement, Set<PageHoldOwner>>()
 /** The hold attributes' values as the last hold, release or lift left them, per element. */
 const written = new WeakMap<Element, Map<string, string | null>>()
 let writing = 0
@@ -201,7 +203,17 @@ function hold(element: HTMLElement, owner: PageHoldOwner, hideLayout: boolean): 
   // style update and would reach a follower as the page's own focusout. It
   // runs before the element's state is read, so what a focusout listener
   // writes is the page's, and kept.
-  if (focused) blurSettled(element, focused)
+  if (focused) {
+    const holding = new Set([owner])
+    blurring.set(element, holding)
+    try {
+      blurSettled(element, focused)
+    } finally {
+      blurring.delete(element)
+    }
+    // A focusout listener released this hold before it took the element.
+    if (!holding.has(owner)) return
+  }
   // A focusout listener that held the element itself made this hold a second owner's.
   if (holds.has(element)) return hold(element, owner, hideLayout)
   const pageWrote = new Set<string>()
@@ -231,6 +243,7 @@ function hold(element: HTMLElement, owner: PageHoldOwner, hideLayout: boolean): 
 }
 
 function release(element: HTMLElement, owner: PageHoldOwner): void {
+  if (blurring.get(element)?.delete(owner)) return
   const state = holds.get(element)
   if (!state || !state.owners.has(owner)) return
   const hidden = hidesLayout(state)
