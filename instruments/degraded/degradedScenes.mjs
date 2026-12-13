@@ -1,4 +1,4 @@
-// Degraded-fallback checks for Genie, Knobs, Selection, and Logo.
+// Degraded-fallback checks for Genie, Knobs, Selection, Logo, and Gravity.
 
 export async function checkDegradedScenes({ go, currentPage, centre, dragSteps, settle, sleep, note }) {
   // ── genie: a window goes away, comes back, and can be moved ─────────────
@@ -118,4 +118,33 @@ export async function checkDegradedScenes({ go, currentPage, centre, dragSteps, 
     note(`logo: the panel still offers a renderer choice degraded (${offered.join(', ')})`)
   }
   await settle('logo')
+
+  await checkGravity({ go, currentPage, centre, dragSteps, settle, note })
+}
+
+// ── gravity: a renderer that cannot start leaves a plain poem ──────────
+// Gravity draws pulled words with its own renderer. With WebGPU and WebGL 2
+// both refused, init() rejects; the page must say so rather than keep
+// offering a drag that does nothing.
+async function checkGravity({ go, currentPage, centre, dragSteps, settle, note }) {
+  await go('gravity', '.gv-word', false, true)
+  const page = currentPage()
+  const marked = await page.waitForSelector('.gv-page[data-degraded]', { timeout: 4_000 }).then(() => true, () => false)
+  if (!marked) note('gravity: a renderer that could not start left the page unmarked')
+  const gravityState = await page.evaluate(() => ({
+    canvas: Boolean(document.querySelector('.gv-canvas')),
+    hint: document.querySelector('.gv-hint')?.checkVisibility() ?? false,
+    cursor: getComputedStyle(document.querySelector('.gv-word')).cursor,
+  }))
+  if (gravityState.canvas) note('gravity: a renderer that could not start still added its canvas')
+  if (gravityState.hint) note('gravity: the drag hint still shows without a renderer')
+  if (gravityState.cursor === 'grab') note('gravity: words still show a grab cursor without a renderer')
+  const wordAt = await centre('.gv-word')
+  if (!wordAt) note('gravity: no word found')
+  else {
+    await dragSteps(wordAt, { x: wordAt.x + 40, y: wordAt.y + 160 }, 6)
+    const hiddenWords = await page.$$eval('.gv-word', words => words.filter(word => !word.checkVisibility()).length)
+    if (hiddenWords) note(`gravity: a drag hid ${hiddenWords} word(s) with no renderer to draw them`)
+  }
+  await settle('gravity')
 }

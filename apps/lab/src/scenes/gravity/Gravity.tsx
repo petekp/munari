@@ -157,6 +157,9 @@ function GravityNativeApp() {
   const wordRefs = useRef<(HTMLSpanElement | null)[]>([])
   const state = useMemo(createGravityState, [])
   const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set())
+  // No renderer could start, or the GPU was lost: words cannot leave the
+  // poem, so the page drops the drag affordances until a renderer starts.
+  const [degraded, setDegraded] = useState(false)
   const { generation, lost } = useRendererReplacement()
 
   const reducedMotion = useReducedMotion()
@@ -300,6 +303,7 @@ function GravityNativeApp() {
       dragRef.current = null
       canvas.remove()
       setRemoved(new Set())
+      setDegraded(true)
       lost(generation)
     }
     // render() throws until init resolves. The canvas joins the page only
@@ -309,6 +313,7 @@ function GravityNativeApp() {
     void started.then(
       () => {
         if (cancelled) return
+        setDegraded(false)
         host.append(canvas)
         state.renderer = renderer
         state.draw = draw
@@ -316,7 +321,9 @@ function GravityNativeApp() {
         observer.observe(host)
         resize()
       },
-      () => {},
+      () => {
+        if (!cancelled) setDegraded(true)
+      },
     )
 
     return () => {
@@ -410,7 +417,7 @@ function GravityNativeApp() {
   }
 
   return (
-    <div className="gv-page">
+    <div className="gv-page" data-degraded={degraded || undefined}>
       <p className="gv-poem">
         {WORDS.map((word, index) => (
           <Fragment key={index}>

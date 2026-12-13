@@ -57,6 +57,20 @@
   pointer-events: none;
 }
 
+/* No renderer could start, so no word can leave the poem: it reads as
+   plain text, without the grab cursor or the hint that promises a drag. */
+.gv-page[data-degraded] .gv-word {
+  cursor: auto;
+}
+
+.gv-page[data-degraded] .gv-word:hover {
+  color: inherit;
+}
+
+.gv-page[data-degraded] .gv-hint {
+  display: none;
+}
+
 .gv-overlay {
   position: fixed;
   inset: 0;

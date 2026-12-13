@@ -1,4 +1,4 @@
-// Native fallback gestures in Flight, Genie, Knobs, Selection and Logo.
+// Native fallback gestures in Flight, Genie, Knobs, Selection, Logo and Gravity.
 //
 // A Surface without capture capability keeps its DOM and reports the reason,
 // so nothing throws from the outside. What breaks is a gesture that arms a
@@ -63,7 +63,7 @@ try {
 
   let page
   let errors = []
-  const go = async (scene, ready, delayRenderer = false) => {
+  const go = async (scene, ready, delayRenderer = false, refuseRenderer = rendererUnavailable) => {
     await page?.close()
     errors = []
     page = await browser.newPage()
@@ -90,7 +90,7 @@ try {
       if (text.startsWith('Failed to load resource')) return
       recordError(text)
     })
-    if (rendererUnavailable) {
+    if (refuseRenderer) {
       await page.evaluateOnNewDocument(delayed => {
         const gpu = navigator.gpu
         if (delayed && gpu) {
@@ -180,7 +180,7 @@ try {
   }
   console.log(rendererUnavailable
     ? 'degraded gate PASSED — native actions with capture available and renderer unavailable'
-    : 'degraded gate PASSED — native fallback gestures in five scenes')
+    : 'degraded gate PASSED — native fallback gestures in six scenes')
 } finally {
   clearTimeout(deadline)
   await browser?.close()
