@@ -16,10 +16,16 @@
 // after the next frame's draw and records into `window.__removedAfterDraw` how many
 // times the scene drew before the frame after it began. `?frame=1` adds Removed Frame,
 // a FrameSurface drawing a caller's canvas, whose `removeAfterDraw()` does the same.
-import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
+// `?mounted=1` adds Mounted Card, whose page root mounts with the page and which
+// `removedCard.removeAndMount()` asks into the scene, mounting its Surface.Mesh, in the
+// same commit as Removed Card's removal. `?resized=1` adds Resized Card, in the scene from
+// the start, which `removedCard.removeAndResize()` grows in the same commit as Removed
+// Card's removal. Every capture scale either card's capture takes is pushed to
+// `window.__captureScales[name]`.
+import { Suspense, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { Surface, SurfaceCanvas, applyCornerMask, createSurface, useSurfaceNodes, type SurfaceFinish, type SurfaceHandle } from '@petepetrash/munari'
+import { Surface, SurfaceCanvas, applyCornerMask, createSurface, useSurfaceCaptureScale, useSurfaceNodes, type SurfaceFinish, type SurfaceHandle } from '@petepetrash/munari'
 import { flushSync as flushThree, useFrame, useThree } from '@react-three/fiber'
 import { uv } from 'three/tsl'
 import { MeshPhysicalNodeMaterial } from 'three/webgpu'
@@ -41,10 +47,15 @@ const suspendMs = Number(query.get('suspend') ?? 0)
 const withSplit = query.get('split') === '1'
 const withRemoved = query.get('removed') === '1'
 const withFrame = query.get('frame') === '1'
+const withMounted = query.get('mounted') === '1'
+const withResized = query.get('resized') === '1'
 const back = createSurface('back')
 const front = createSurface('front')
 const split = createSurface('split')
 const removed = createSurface('removed')
+const mounted = createSurface('mounted')
+const resized = createSurface('resized')
+const RESIZED_CARD: [number, number] = [400, 260]
 
 // Suspends its children for `ms` after the first render of each `lift`.
 const pending = new Map<number, { done: boolean; promise: Promise<void> }>()
@@ -60,12 +71,12 @@ function AfterLift({ lift, ms, children }: { lift: number; ms: number; children:
   return children
 }
 
-function Card({ surface, canvasId, inScene, slot, title, finish }: { surface: SurfaceHandle; canvasId: string; inScene: boolean; slot: string; title: string; finish?: SurfaceFinish }) {
+function Card({ surface, canvasId, inScene, slot, title, finish, size = CARD }: { surface: SurfaceHandle; canvasId: string; inScene: boolean; slot: string; title: string; finish?: SurfaceFinish; size?: [number, number] }) {
   return (
     <div className={`slot ${slot}`}>
       <Surface.Root surface={surface} canvasId={canvasId} inScene={inScene} finish={finish}>
-        <Surface.HTML size={CARD}>
-          <div className="card">
+        <Surface.HTML size={size}>
+          <div className="card" style={{ width: size[0], height: size[1] }}>
             <strong>{title}</strong>
             <p>Retained HTML that crosses into the scene with the other card.</p>
           </div>
@@ -111,7 +122,18 @@ declare global {
     __rootFixtureFrames?: number
     __rootFixtureDraws?: number
     __removedAfterDraw?: { draws: number, nextFrameBegan: boolean }
+    __captureScales?: Record<string, { t: number; scale: readonly [number, number] | null }[]>
   }
+}
+
+// Pushes every capture scale `surface`'s capture takes to `window.__captureScales[name]`.
+function CaptureScaleLog({ surface, name }: { surface: SurfaceHandle; name: string }) {
+  const scale = useSurfaceCaptureScale(surface)
+  useLayoutEffect(() => {
+    const log = (window.__captureScales ??= {})
+    ;(log[name] ??= []).push({ t: performance.now(), scale })
+  }, [scale, name])
+  return null
 }
 
 // A green 16 px canvas, published once, as Removed Frame's caller-owned source.
@@ -189,9 +211,19 @@ function App() {
   }
   const [removedInScene, setRemovedInScene] = useState(false)
   const [removedMounted, setRemovedMounted] = useState(true)
+  const [mountedMesh, setMountedMesh] = useState(false)
+  const [grown, setGrown] = useState(false)
   const removedCard = {
     lift: () => setRemovedInScene(true),
     remove: () => setRemovedMounted(false),
+    removeAndMount: () => flushSync(() => {
+      setRemovedMounted(false)
+      setMountedMesh(true)
+    }),
+    removeAndResize: () => flushSync(() => {
+      setRemovedMounted(false)
+      setGrown(true)
+    }),
     removeAfterDraw: () => {
       afterDraw = () => removeAndCountDraws(() => setRemovedMounted(false))
       requestFrame()
@@ -223,6 +255,16 @@ function App() {
             <Surface.Mesh surface={removed} placement="manual" />
           </Surface.Scene>
         )}
+        {withMounted && mountedMesh && (
+          <Surface.Scene surface={mounted}>
+            <Surface.Mesh surface={mounted} placement="match-dom" />
+          </Surface.Scene>
+        )}
+        {withResized && (
+          <Surface.Scene surface={resized}>
+            <Surface.Mesh surface={resized} placement="match-dom" />
+          </Surface.Scene>
+        )}
         {frameSource && <RemovedFrame source={frameSource} />}
         {withSplit && (
           <Surface.Scene surface={split}>
@@ -237,6 +279,10 @@ function App() {
         {withSplit && <SplitCard canvasId={canvasId} inScene={inScene} />}
         {withRemoved && removedMounted && <Card surface={removed} canvasId={canvasId} inScene={removedInScene} slot="removed" title="Removed Card" />}
       </div>
+      {withMounted && <Card surface={mounted} canvasId={canvasId} inScene={mountedMesh} slot="mounted" title="Mounted Card" />}
+      {withResized && <Card surface={resized} canvasId={canvasId} inScene slot="resized" title="Resized Card" size={grown ? RESIZED_CARD : CARD} />}
+      {withMounted && <CaptureScaleLog surface={mounted} name="mounted" />}
+      {withResized && <CaptureScaleLog surface={resized} name="resized" />}
     </main>
   )
 }

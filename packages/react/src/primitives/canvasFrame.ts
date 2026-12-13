@@ -198,6 +198,17 @@ export function useCanvasFrame(callback: RenderCallback, renderPriority = 0): vo
 // ── drawing before paint ─────────────────────────────────────────────────
 
 const drawQueued = new WeakSet<() => RootState>()
+const drawing = new WeakSet<() => RootState>()
+
+/**
+ * Whether the root's scene is being drawn by `drawBeforePaint`. That draw runs
+ * no frame callbacks, so every mesh in it holds the pose the last frame placed,
+ * while React has already committed the sizes of the next. A pose and a size
+ * from different frames measure a wrong density (decisions.md #129).
+ */
+export function drawsBeforePaint(get: () => RootState): boolean {
+  return drawing.has(get)
+}
 
 /**
  * Draws the root's scene once, in a microtask, so the browser's next paint
@@ -220,7 +231,12 @@ export function drawBeforePaint(get: () => RootState): void {
       state.invalidate()
       return
     }
-    state.gl.render(state.scene, state.camera)
+    drawing.add(get)
+    try {
+      state.gl.render(state.scene, state.camera)
+    } finally {
+      drawing.delete(get)
+    }
     tracker?.countSubmitted(state)
   })
 }

@@ -1,12 +1,14 @@
 // lift-cover faults — the deliberate faults and stresses the fixture serves, and the timing
 // each needs. sourcePatches.mjs holds the edits that make each one; switchVerdict.mjs says
-// what each switch must show under it.
+// what each switch must show under it. The root fixture's faults live in rootFaults.mjs.
 //
 // Each fault acts on gpu-studio's backdrop pair, where Glass Refract sits over
 // Backdrop Signal, and forces one case on the glass. `late-glass` is a stress
 // with no case: it makes the glass land last, which the landing law
 // (decisions.md #111) must absorb.
-//
+
+import { rootFaults } from './rootFaults.mjs'
+
 // The stress is timed, not counted in frames, because the card below waits on a ms
 // clock. 20 frames took about 330 ms on m2, while on CI the card below waited 521 to
 // 849 ms before the 500 ms bound released it (2026-12-10). The 750 ms run from the
@@ -118,40 +120,9 @@ const SHORT_WAIT_MS = 500
 const BOUND_WAIT_MS = { over: LANDING_WAIT_MS - 200, under: LANDING_WAIT_MS + 100 }
 const STALLED_SWITCH_MS = STALLED_GLASS.liftMs + 2000
 
-// `root-late-front` runs on the three.js fixture (BINDING=root): Front Card's raster
-// counts as not ready until 750 ms after the lift, as a capture that finishes later
-// than the card below it would, so the landing law must hold Back Card until then.
-const ROOT_LATE_FRONT_MS = 750
-
-// `root-suspended-front` suspends Front Card's presenter for 750 ms after each lift, so the
-// Surface asks for the canvas with no presenter mounted while its page copy shows.
-// `root-split` keeps Split Right from writing color until 1,000 ms after the lift once
-// Split Card may present, so Split Left could draw while its Surface still shows its page
-// copy. The lift reaches that point well inside the 1,000 ms.
-const ROOT_SUSPEND_MS = 750
-const ROOT_SPLIT_MS = 1000
-const rootSplitHold = { ms: ROOT_SPLIT_MS, hidden: 'Split Right', fromGl: true }
-
-// `root-slow-finish` gives Front Card a glass finish and holds the finish code's first load
-// until 750 ms after the lift, so Front Card lifts on its finish's stand-in material, which
-// ranks it where the glass will draw: blended, over Back Card. The code loads once per page,
-// so one switch a load. `root-slow-finish-unseen` holds Front Card's compile without the stand-in
-// material, so Front Card keeps three's default opaque material, which the landing law ranks under the blended Back Card
-// (decisions.md #111).
-const ROOT_FINISH_HOLD_MS = 750
-export const ROOT_SLOW_FINISH_FAULTS = ['root-slow-finish', 'root-slow-finish-unseen']
 
 export const faults = {
-  'root-suspended-front': { caseId: null, bindings: ['root'], rootQuery: `suspend=${ROOT_SUSPEND_MS}`, description: `Front Card's presenter is suspended for ${ROOT_SUSPEND_MS} ms after each lift` },
-  'root-suspended-front-unseen': { caseId: 'landed-first', bindings: ['root'], rootQuery: `suspend=${ROOT_SUSPEND_MS}`, dropsPageHolds: true, description: 'root-suspended-front with page holds left out of the landing pass, so Back Card lands while Front Card has no presenter' },
-  'root-split': { caseId: null, bindings: ['root'], rootQuery: 'split=1', split: true, rootHold: rootSplitHold, description: `Split Right cannot write color until ${ROOT_SPLIT_MS} ms after the lift` },
-  'root-split-unseen': { caseId: null, splitCase: true, bindings: ['root'], rootQuery: 'split=1', split: true, rootHold: rootSplitHold, description: 'root-split with the landing law letting a group member land while another member cannot' },
-  'root-late-front': { caseId: null, bindings: ['root'], rootHold: { ms: ROOT_LATE_FRONT_MS, hidden: 'Front Card' }, description: `Front Card's raster is held ${ROOT_LATE_FRONT_MS} ms past the lift` },
-  'root-late-front-unseen': { caseId: 'landed-first', bindings: ['root'], rootHold: { ms: ROOT_LATE_FRONT_MS, hidden: 'Front Card', unseen: true }, description: 'root-late-front with the landing pass switched off, so Back Card lands while Front Card still lifts' },
-  'root-slow-finish': { caseId: null, bindings: ['root'], switches: 1, rootQuery: 'front=finish', rootFinishHoldMs: ROOT_FINISH_HOLD_MS, description: `Front Card's glass finish code loads ${ROOT_FINISH_HOLD_MS} ms after the lift; Back Card must wait for Front Card while it loads` },
-  'root-slow-finish-unseen': { caseId: 'landed-first', bindings: ['root'], switches: 1, rootQuery: 'front=finish', rootFinishHoldMs: ROOT_FINISH_HOLD_MS, description: 'root-slow-finish with the compile held but no stand-in material, so the landing law ranks Front Card as opaque, under Back Card' },
-  'root-removal-unseen': { caseId: null, bindings: ['root'], switches: 0, engines: ['native'], removalUnseen: true, description: 'Surface.Mesh draws no frame when its mesh leaves the scene, and SurfaceRoot asks for none when its Surface changes, so removing a lifted Surface leaves its last pixels on an idle canvas' },
-  'root-frame-removal-unseen': { caseId: null, bindings: ['root'], switches: 0, engines: ['native'], frameRemovalUnseen: true, description: 'FrameSurface asks for its next frame when it unmounts instead of drawing before the paint, so a removal after a draw leaves its mesh on screen for that paint' },
+  ...rootFaults,
   'late-glass': { caseId: null, hold: lateGlass, description: 'the glass keeps its page copy until 750 ms after the card below first could draw, so the landing law must hold the card below until the glass can land' },
   'landed-first': { caseId: 'landed-first', hold: lateGlass, description: 'late-glass with the landing law switched off, so the card below lands while the glass still lifts' },
   'offscreen-glass': { caseId: null, hold: offscreenGlass, description: 'the glass draws off the canvas until 750 ms after the card below first could draw, while its page box shows, so the landing law must hold the card below until the glass can land' },

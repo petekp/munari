@@ -47,6 +47,7 @@ import { sourcePatches } from './sourcePatches.mjs'
 import { LAND_DEADLINE_MS, PAIR, ROOT_PAIR, SPLIT_PARTS, judgeRootSplit, judgeRootSwitch, judgeSwitch, mustLand } from './switchVerdict.mjs'
 import { pixelChange, shotOf, shotWhileRightHeld } from './splitShots.mjs'
 import { checkRemovedAfterDraw, checkRemovedSurface } from './removedSurface.mjs'
+import { checkCaptureScale } from './captureScale.mjs'
 import { reportSurvey } from './surveyReport.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -217,6 +218,12 @@ try {
     const frameRemoved = await checkRemovedAfterDraw({ ...removalCheck, subject: 'frame', expectStale: Boolean(spec?.frameRemovalUnseen) })
     console.log(frameRemoved.line)
     failures.push(...frameRemoved.failures)
+    const scaleFaults = { mounted: Boolean(spec?.unplacedDensity), resized: Boolean(spec?.unplacedDensity || spec?.paintDrawDensity) }
+    for (const subject of ['mounted', 'resized']) {
+      const scale = await checkCaptureScale({ ...removalCheck, subject, expectOff: scaleFaults[subject] })
+      console.log(scale.line)
+      failures.push(...scale.failures)
+    }
   }
   for (const engine of ENGINES.filter((e) => !spec?.engines || spec.engines.includes(e))) {
     for (const dpr of DPRS) {

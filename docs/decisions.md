@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #129, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #130, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -167,3 +167,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="126"></a>[#126](decisions/canvas-frames.md#126) | Removing a Surface redraws the canvas before the next paint |
 | <a id="127"></a>[#127](decisions/canvas-frames.md#127) | A work claim that ends inside a frame asks for no further frame |
 | <a id="128"></a>[#128](decisions/surface.md#128) | A Surface adds one element to its parent, and a copy of its content counts for nothing |
+| <a id="129"></a>[#129](decisions/density.md#129) | A Surface's capture scale is a public read, and only a pose placed for the draw proposes one |

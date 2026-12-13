@@ -9,7 +9,8 @@
 // On the R3F entry it hands each Surface mesh draw, and each canvas draw, to
 // rootRecorder.mjs.
 
-import { FAULTS_WITH_FAILED_GLASS, LANDING_WAIT_MS, LATE_SIGNAL_MS, REVEAL_SIGNAL_MS, ROOT_SLOW_FINISH_FAULTS, SLOW_FINISH_FAULTS, faults } from './faults.mjs'
+import { FAULTS_WITH_FAILED_GLASS, LANDING_WAIT_MS, LATE_SIGNAL_MS, REVEAL_SIGNAL_MS, SLOW_FINISH_FAULTS, faults } from './faults.mjs'
+import { ROOT_SLOW_FINISH_FAULTS } from './rootFaults.mjs'
 
 const gpuStudioMaterials = 'apps/lab/src/scenes/gpu-studio/gpuStudioMaterials.tsx'
 const glassInScene = '          <Surface\n            canvasId={canvasId}\n            inScene\n            size={[170, 120]}'
@@ -299,6 +300,14 @@ export const sourcePatches = [
       marker: '    if (!mesh) drawBeforePaint(get)\n',
       replacement: '',
       when: ({ fault }) => Boolean(faults[fault]?.removalUnseen),
+    }, {
+      marker: '||placedMesh.current!==mesh){',
+      replacement: '){',
+      when: ({ fault }) => Boolean(faults[fault]?.unplacedDensity),
+    }, {
+      marker: "if(resolution!=='auto'||!framePlaced)return",
+      replacement: "if(resolution!=='auto')return",
+      when: ({ fault }) => Boolean(faults[fault]?.unplacedDensity || faults[fault]?.paintDrawDensity),
     }],
   },
   {

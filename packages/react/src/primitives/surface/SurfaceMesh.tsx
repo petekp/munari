@@ -64,7 +64,7 @@ import { FocusGroupContext } from '../focusContext'
 import { SurfaceAnchorContext, useSurfaceAnchorScope } from './surfaceAnchorScope'
 import { createSurfaceRasterAlignment, drawViewport } from './surfaceRasterAlignment'
 import { matchedSurfaceDensity } from './surfacePixelDensity'
-import { drawBeforePaint } from '../canvasFrame'
+import { drawBeforePaint, drawsBeforePaint } from '../canvasFrame'
 import { watchSurfacePlacement } from './surfacePlacement'
 import { registerSurfacePlane, createSurfaceRoute, type SurfaceRouteRelayDuties } from './surfaceNativeRoute'
 import { markSurfaceMesh, pointerIsWhereR3fHeardIt } from './surfaceOcclusion'
@@ -192,12 +192,9 @@ export function SurfacePresenter({
   const controls = useThree((s) => s.controls as { enabled?: boolean } | null)
 
   const meshRef = useRef<THREE.Mesh>(null)
-  // The bound mesh once a frame callback has placed it. A draw before that,
-  // such as drawBeforePaint's when a sibling mesh detaches in the same commit,
-  // shows the mesh at its default pose. Its projected size then proposed a
-  // raster density of 0.28 for a card drawn 1:1, and the first scene frame of
-  // the Controls lift sampled that low-resolution capture (35,459 px differed
-  // at DPR 1 and 136,055 at DPR 2, 2026-12-13).
+  // The bound mesh once a frame has placed it. A draw before that shows the
+  // mesh at its default pose, from which it must neither align nor propose a
+  // density (decisions.md #129).
   const placedMesh = useRef<THREE.Mesh | null>(null)
   const [mountedMesh, setMountedMesh] = useState<THREE.Mesh | null>(null)
   // Scene removal is not presentation removal until the renderer draws the
@@ -709,7 +706,8 @@ export function SurfacePresenter({
     // Align the main image, including equally sized composer targets. A reduced
     // intermediate target has its own authored sampling policy.
     const size=gl.getDrawingBufferSize(_drawingSize)
-    lodRef.current.aligned=false
+    const framePlaced=!drawsBeforePaint(get)
+    if(framePlaced)lodRef.current.aligned=false
     if(target&&(target.width!==size.x||target.height!==size.y)){
       rasterAlignment.rememberPose(mesh)
       if(drawCamera===camera)stepRouteRef.current()
@@ -719,11 +717,10 @@ export function SurfacePresenter({
     const material=mesh.material,texture=runtime.texture()
     const drawnByOneMaterial=texture&&!Array.isArray(material)&&additionalParts.length===0
     if(!paint||!drawnByOneMaterial||placedMesh.current!==mesh){rasterAlignment.rememberPose(mesh);if(drawCamera===camera)stepRouteRef.current();return null}
-    lodRef.current.aligned=false
     const release=rasterAlignment.prepare({mesh,camera:drawCamera,target,...drawViewport(gl,target),
       sourceWidth:width,sourceHeight:height,textureWidth:paint.boxStore[0],textureHeight:paint.boxStore[1],
       requestDensity(x,y){
-        if(resolution!=='auto')return
+        if(resolution!=='auto'||!framePlaced)return
         lodRef.current.aligned=true
         const current=runtime.source.rasterScale()
         if(Math.abs(x-current[0])*width<1&&Math.abs(y-current[1])*height<1)return
@@ -733,7 +730,7 @@ export function SurfacePresenter({
     })
     if(drawCamera===camera)stepRouteRef.current()
     return release
-  }),[presenterHost,gl,camera,rasterRef,rasterAlignment,lodKey,stepRouteRef,additionalParts])
+  }),[presenterHost,gl,get,camera,rasterRef,rasterAlignment,lodKey,stepRouteRef,additionalParts])
 
   useFrame(() => {
     const mesh = meshRef.current

@@ -27,7 +27,12 @@ export const sourcePatches = [
     probe: 'handoff-fidelity',
     file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
     served: true,
-    edits: [{ marker: ' || placedMesh.current !== mesh) {', replacement: ') {', when: context => context.fault === 'unplaced-raster-density' }],
+    // Two guards keep an unplaced mesh from proposing a density: placedMesh,
+    // and framePlaced in the draw before the paint. The fault removes both.
+    edits: [
+      { marker: ' || placedMesh.current !== mesh) {', replacement: ') {', when: context => context.fault === 'unplaced-raster-density' },
+      { marker: 'if (resolution !== "auto" || !framePlaced) return;', replacement: 'if (resolution !== "auto") return;', when: context => context.fault === 'unplaced-raster-density' },
+    ],
   },
   {
     probe: 'handoff-fidelity',
