@@ -25,7 +25,7 @@ function RetainedContent() {
       <section id="target-left">{attached && !right && <div ref={target.ref} />}</section>
       <section id="target-right">{attached && right && <div ref={target.ref} />}</section>
     </div>
-    <Surface.Root inScene={false}>
+    <Surface.Root canvasId="composed" inScene={false}>
       <Surface.HTML target={target}><Content /></Surface.HTML>
     </Surface.Root>
   </>

@@ -23,8 +23,8 @@
 //   motion      1               adds a bar that slides across the form forever
 //   live        1               captures the Surface live (`refresh="live"` on gpu, `live` on root)
 //   structure   list | rows     puts the Surface among siblings in place of the form: `list` wraps the second
-//                               item of an ordered list, whose outside marker and the numbers after it the
-//                               page draws; `rows` wraps the second of four rows striped by their position
+//                               item of an ordered list, which holds a nested list, whose outside marker and
+//                               the numbers after it the page draws; `rows` wraps the second of four rows striped by their position
 // `handoffFixture.animate(false)` removes the bar's animation and `animate(true)` restores it, so a
 // probe can lift the same content with and without an animation in one page (probe:lift-latency).
 
@@ -113,7 +113,7 @@ function Fixture({ parts }: { parts: EntryParts }) {
   const body = structure === 'list' ? (
     <ol className="hf-list" id="list">
       <li>Alpha, the first item</li>
-      {surface(<li id="form">Beta, the item the scene takes</li>)}
+      {surface(<li id="form">Beta, the item the scene takes<ul><li>its first point</li><li>its second point</li></ul></li>)}
       <li>Gamma, the third item</li>
       <li>Delta, the fourth item</li>
     </ol>

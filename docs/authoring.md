@@ -109,15 +109,14 @@ in it, so a trace of the shadow stays in its antialiased corners.
 
 ## A Surface adds one element to its parent
 
-An exclusive Surface adds one element where you declare it:
-`data-munari-surface` on the root binding and `data-gpu-surface` on `/gpu`.
-The page slot, the element `pageClassName` names, is that element's
-child, not a child of the element around the Surface. A selector such as
-`.window > .page` no longer reaches the slot. Use a descendant combinator,
-as in `.window .page`. Styles aimed at the parent's children, such as
-`.grid > *` or `:nth-child`, match the Surface's element, and it counts
-as one sibling whichever side shows the content
-([#127](decisions/surface.md#127)).
+An exclusive Surface adds one element where you declare it, its Surface
+element: `data-munari-surface-element` on the root binding and
+`data-gpu-surface-element` on `/gpu`. The page slot fills it.
+`pageClassName` and `pageStyle` style it, so a part's grid or flex
+placement applies in the parent's layout. `.grid > *` and `:nth-child`
+match it, and it counts as one sibling whichever side shows the
+content. A `hidden` part's Surface element becomes `display: contents`
+([#128](decisions/surface.md#128)).
 
 While the scene shows the content, the Surface's element is
 `visibility: hidden`, and with `layout="reflow"` also

@@ -51,7 +51,7 @@
 // layout its box (display: contents), but writes neither opacity, inert nor
 // aria-hidden: no descendant can undo those, and the dock's host shows the
 // scene's content and takes its input. The slot beside the dock takes the
-// full hold (decisions.md #127).
+// full hold (decisions.md #128).
 //
 // Ownership: the root binding's page slot (SurfacePageBinding.tsx), the /gpu
 // page slot (surfaceDom.ts) and an exclusive ElementSurface's element hold
@@ -348,8 +348,21 @@ export function isPageHoldTransition(event: Event): boolean {
     if (event.type === 'transitionend' || event.type === 'transitioncancel') finished.delete(property)
     return true
   }
-  if (property === 'visibility') return event.target.closest(`[${HELD_PAGE_ATTRIBUTE}]`) !== null
+  if (property === 'visibility') return isUnderPageHold(event.target)
   return HOLD_TRANSITIONS.has(property) && event.target.hasAttribute(HELD_PAGE_ATTRIBUTE)
+}
+
+/**
+ * True when a hold hides `element`: a content hold on it or an ancestor, or a
+ * box hold on the element itself. A box hold's descendants show the scene's
+ * content, so it does not cover them.
+ */
+export function isUnderPageHold(element: Element): boolean {
+  for (let at = element.closest(`[${HELD_PAGE_ATTRIBUTE}]`); at; at = at.parentElement?.closest(`[${HELD_PAGE_ATTRIBUTE}]`) ?? null) {
+    const box = at instanceof HTMLElement && holds.get(at)?.box === true
+    if (!box || at === element) return true
+  }
+  return false
 }
 
 /** Run `read` with every hold on `root` and inside it lifted, and put them back before returning. */

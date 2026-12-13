@@ -77,6 +77,19 @@ const cases = [
     assert.deepEqual(values, ['A keeps this', 'B keeps this', 'Count 1'])
     return { values, background, ...(await retainedViews(page)) }
   } },
+  { id: 'placed-parts', async run(page) {
+    await open(page)
+    const layout = await page.evaluate(() => {
+      const grid = document.getElementById('placed-grid').getBoundingClientRect()
+      const cell = name => {
+        const box = document.querySelector(`[data-placed="${name}"]`).getBoundingClientRect()
+        return { x: box.left - grid.left, y: box.top - grid.top }
+      }
+      return { placed: cell('placed'), auto: cell('auto'), height: grid.height }
+    })
+    assert.deepEqual(layout, { placed: { x: 150, y: 0 }, auto: { x: 0, y: 0 }, height: 90 }, 'pageStyle places a part in the parent grid, and a hidden part takes no cell')
+    return layout
+  } },
   { id: 'cancel-transition', async run(page) {
     await open(page); await rememberViews(page)
     await page.click('#transition-toggle')

@@ -226,6 +226,20 @@ function ElementCapture() {
     </div>
   </section>
 }
+const PLACED_CELL = {width:150,height:90,background:'#4a5d23'}
+function PlacedParts() {
+  const surface = useSurfaceHandle('placed-parts')
+  return <section>
+    <h2>Parts placed in the parent's grid</h2>
+    <Surface.Root surface={surface} canvasId="composed" inScene={false} onError={error => records.errors.push(error.message)}>
+      <div id="placed-grid" style={{display:'grid',gridTemplateColumns:'150px 150px',gridAutoRows:90,width:300}}>
+        <Surface.HTML part="placed" size={[150,90]} pageStyle={{gridArea:'1 / 2'}}><div data-placed="placed" style={PLACED_CELL}/></Surface.HTML>
+        <Surface.HTML part="hidden" hidden size={[150,90]}><div data-placed="hidden" style={PLACED_CELL}/></Surface.HTML>
+        <Surface.HTML part="auto" size={[150,90]}><div data-placed="auto" style={PLACED_CELL}/></Surface.HTML>
+      </div>
+    </Surface.Root>
+  </section>
+}
 function App() {
   return <>
     <style>{'body{margin:24px;background:#f1f0eb;font:15px system-ui;color:#222}section{margin-bottom:24px}h2{font-size:18px;margin:12px 0}button{padding:6px 10px;margin-right:8px}input{min-width:0}output{margin-left:8px}'}</style>
@@ -234,6 +248,7 @@ function App() {
     <DifferentContent/>
     <ElementCapture/>
     <PageTargets/>
+    <PlacedParts/>
     <SurfaceCanvas id="composed" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0,zIndex:10}}
       camera={{position:[0,0,1000],fov:45}}><PixelCamera/></SurfaceCanvas>
   </>

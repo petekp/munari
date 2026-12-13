@@ -9,7 +9,7 @@
 // 42,670 px at DPR 2 (gate:handoff-fidelity fixture/gpu/rows, M2, 2026-12-12).
 // The element is a box, so author styles aimed at the parent's children,
 // such as `.grid > *`, reach it; a box hold hides its paint while the scene
-// shows the content, and keeps the dock visible (decisions.md #127).
+// shows the content, and keeps the dock visible (decisions.md #128).
 
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'

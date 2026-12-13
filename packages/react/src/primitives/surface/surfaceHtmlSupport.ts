@@ -35,11 +35,13 @@ export type SurfaceHTMLProps = {
   liveFallback?: SurfaceLiveFallback
   onChrome?: (chrome: SurfaceChrome) => void
   target?: PageTarget
+  /** Class of the Surface element, the one element this part adds to its parent (decisions.md #128). */
   pageClassName?: string
   /** Use a span for content in a paragraph. The source remains one unbroken box. */
   as?: 'div' | 'span'
   /** Reflow removes the page slot only after a proven canvas draw. */
   layout?: 'preserve' | 'reflow'
+  /** Style of the Surface element; `hidden` takes it out of the parent's layout. */
   pageStyle?: Omit<CSSProperties, 'visibility' | 'pointerEvents' | 'display' | 'willChange' | 'translate'> & CustomProperties
 } & ({ hidden?: false; size?: SurfaceSize } | { hidden: boolean; size: SurfaceSize })
 

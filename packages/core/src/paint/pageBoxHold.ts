@@ -16,7 +16,7 @@
 // element, `:nth-child` counted the dock, and striped rows after a Surface
 // took the wrong stripe at every handoff: 10,964 px at DPR 1 and 42,670 px at
 // DPR 2 (gate:handoff-fidelity fixture/gpu/rows, M2, 2026-12-12). Holding
-// the element as content would make the dock's host inert (decisions.md #127).
+// the element as content would make the dock's host inert (decisions.md #128).
 //
 // Ownership: the /gpu hold (surfaceDomHold.ts) and the root binding's
 // PageBinding hold each Surface element here; pageHold.ts owns the records.

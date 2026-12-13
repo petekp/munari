@@ -92,6 +92,19 @@
   }
 }
 
+/* A Surface element (decisions.md #128) carries the author's page class and
+ * style, so its page slot fills it. A hidden part's element leaves the
+ * parent's layout but keeps its children, so the capture host it parks goes
+ * on drawing; important, so an author's display cannot hold its place. */
+@layer munari {
+  :where(div[data-munari-page]) {
+    height: 100%;
+  }
+  :where([data-munari-surface-element]:has(> [data-munari-page][hidden])) {
+    display: contents !important;
+  }
+}
+
 /* A renderer-only overlay can pass hits through its wrapper. */
 @layer munari {
   :where([data-munari-gpu-pass-through]) {

@@ -114,7 +114,7 @@ it('removes the placeholder clone and restores the live root as first child acro
   }
   try {
     await render('visible', true)
-    const slot = container.querySelector<HTMLElement>('.page-slot')!
+    const slot = container.querySelector<HTMLElement>('.page-slot [data-munari-page]')!
     const input = slot.querySelector<HTMLInputElement>('input')!
     await act(async () => {
       input.value = 'edited while focused'
@@ -125,7 +125,7 @@ it('removes the placeholder clone and restores the live root as first child acro
     expect(slot.querySelectorAll('[data-munari-snapshot]')).toHaveLength(1)
 
     await render('hidden', true)
-    expect(slot.closest<HTMLElement>('[data-munari-surface]')?.style.display).toBe('none')
+    expect(slot.closest<HTMLElement>('.page-slot')?.style.display).toBe('none')
     await render('visible', false)
 
     expect(slot.querySelectorAll('[data-munari-snapshot]')).toHaveLength(0)

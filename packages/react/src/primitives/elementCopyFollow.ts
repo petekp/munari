@@ -32,7 +32,7 @@
 // Ownership: this module decides when to build. elementCopy.ts builds, and
 // each binding places the copy it is handed.
 
-import { createInputWindow, hasRunningMotion, HELD_PAGE_ATTRIBUTE, isPageHoldTransition, isPageHoldWrite, pageHoldWriting } from '@munari/core'
+import { createInputWindow, hasRunningMotion, isPageHoldTransition, isUnderPageHold, isPageHoldWrite, pageHoldWriting } from '@munari/core'
 import { FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
 import type { CopyLooks, ElementCopy, FocusLook } from './elementCopy'
 
@@ -128,7 +128,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   }
   const restarted = () => { if (shown) setBehind(true) }
   // Focus is still off the element only while a hold covers it and nothing else took focus.
-  const focusStillHeld = () => element.closest(`[${HELD_PAGE_ATTRIBUTE}]`) !== null &&
+  const focusStillHeld = () => isUnderPageHold(element) &&
     (document.activeElement === null || document.activeElement === document.body)
   /** True when `blurred` measured the look focus gave the element; false when the page changed first. */
   const measureFocusLook = (copying: typeof import('./elementCopy'), blurred: ElementCopy) => {

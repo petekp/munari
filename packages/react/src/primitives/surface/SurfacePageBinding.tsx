@@ -10,11 +10,34 @@
 
 import { use, useEffect, useLayoutEffect, useRef } from 'react'
 import { setPageBoxHeld, setPageHeld } from '@munari/core'
+import type { SurfaceStore } from './surfaceHandleTypes'
 import { SurfacePartContext, SurfaceRootContext } from './surfaceContext'
 import { boxInHostSpace, markerSpace } from './surfaceHostSpace'
 import { usePageSlotDeviceGrid } from './surfacePageSlotDeviceGrid'
 
-export function PageBinding({page,box,marker,layout,inScene,pageContent}:{page:HTMLElement;box:HTMLElement|null;marker:HTMLElement;pageContent:()=>HTMLElement|null;layout:'preserve'|'reflow';inScene:boolean}) {
+type HoldRef={current:(()=>void)|null}
+
+/**
+ * Runs `move`, which takes the live content out of the page slot or returns
+ * it, at each hold change, ordered around the page holds as /gpu orders them
+ * (syncSurfaceDomHold): the holds release before the content returns and
+ * apply after it leaves. A field returned into the slot under the held
+ * Surface element read its selection as [0, 0] from then on
+ * (probe:api-regressions focus, M2, Chrome 159, 2026-12-13), and a hold
+ * applied while focus is still in the slot blurs it (pageHold.ts).
+ */
+export function usePageHoldOrder(store:SurfaceStore,move:{readonly current:()=>void}):HoldRef {
+  const hold=useRef<(()=>void)|null>(null)
+  useLayoutEffect(()=>store.subscribeHold(()=>{
+    const held=!store.pagePresents()
+    if(!held)hold.current?.()
+    move.current()
+    if(held)hold.current?.()
+  }),[store,move])
+  return hold
+}
+
+export function PageBinding({holdRef,page,box,marker,layout,inScene,pageContent}:{holdRef:HoldRef;page:HTMLElement;box:HTMLElement|null;marker:HTMLElement;pageContent:()=>HTMLElement|null;layout:'preserve'|'reflow';inScene:boolean}) {
   const root=use(SurfaceRootContext)!
   const part=use(SurfacePartContext)!
   const last=useRef<readonly[number,number]|null>(null)
@@ -34,13 +57,24 @@ export function PageBinding({page,box,marker,layout,inScene,pageContent}:{page:H
     window.addEventListener('scroll',read,{capture:true,passive:true,signal:subscriptions.signal});window.addEventListener('resize',read,{passive:true,signal:subscriptions.signal})
     return()=>{observer.disconnect();mutations.disconnect();subscriptions.abort()}
   },[page,marker,setMeasuredSize,root.host,pageContent])
+  // The hold lives exactly as long as this binding and its store. A
+  // binding that unmounted while held, as one does when its Surface switches
+  // handles in the scene, left its page hidden after the new store handed it
+  // back, and a field focused through the switch lost focus on its return
+  // (probe:api-regressions focus, M2, 2026-12-13).
+  const store=root.store
+  useLayoutEffect(()=>()=>{
+    setPageHeld(page,store,false)
+    if(box)setPageBoxHeld(box,store,false)
+  },[page,box,store])
   useEffect(()=>{
     const apply=()=>{
-      const released=!root.store.pagePresents(),reflow=layout==='reflow'&&inScene
-      setPageHeld(page,root.store,released,reflow)
-      if(box)setPageBoxHeld(box,root.store,released,reflow)
+      const held=!store.pagePresents(),reflow=layout==='reflow'&&inScene
+      setPageHeld(page,store,held,reflow)
+      if(box)setPageBoxHeld(box,store,held,reflow)
     }
-    apply();return root.store.subscribeHold(apply)
-  },[page,box,root.store,layout,inScene])
+    apply();holdRef.current=apply
+    return()=>{if(holdRef.current===apply)holdRef.current=null}
+  },[page,box,store,layout,inScene,holdRef])
   return null
 }

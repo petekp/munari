@@ -10,7 +10,14 @@
 // list-item boxes: a block with `counter-increment: list-item -1` changed no
 // number, so the balance is a list-item while it takes back list items.
 // Counters do not step in a `display: none` subtree or on a `display:
-// contents` element, so neither is counted.
+// contents` element, so neither is counted. A step inside a counter's
+// nested scope (after a `counter-reset` on an element, its descendants and
+// its following siblings) or inside style containment does not reach the
+// page's counter, so neither is counted either. An `<ol>`, `<ul>` or
+// `<menu>` nests `list-item` with no `counter-reset` in its computed style:
+// counted from that style alone, a nested `<ul>` in the list fixture's item
+// was taken back too, and the items after it numbered 2 low (235 px, M2,
+// Chrome 159, 2026-12-13).
 //
 // The fault: with a copy in the dock, the items after a Surface in an `<ol>`
 // renumbered, at rest on the root binding and through each lift's warm-up on
@@ -22,35 +29,50 @@
 // The limits: in a reversed list the start is the number of list items, which
 // the copy and the balance both raise, so the numbers stay wrong while a copy
 // is shown. A copy that resets or sets a counter cannot be balanced
-// (decisions.md #127).
+// (decisions.md #128).
 //
 // Ownership: each binding follows its own capture root with
 // followCopyCounters; this module only reads the copy and writes the balance.
 
 const STEPS = /([-\w]+)\s+(-?\d+)/g
+const NO_SCOPES: ReadonlySet<string> = new Set()
+const LIST = 'ol, ul, menu'
+
+const counterNames = (value: string) => value === 'none' ? [] : [...value.matchAll(STEPS)].map(([, name]) => name ?? '')
+const containsStyle = (css: CSSStyleDeclaration) =>
+  /\b(style|strict|content)\b/.test(css.contain) || css.contentVisibility === 'auto' || css.contentVisibility === 'hidden'
 
 /** Each counter's net step across `root` and its subtree, as the page applies them. */
 export function copyCounterSteps(root: Element): Map<string, number> {
   const steps = new Map<string, number>()
-  const add = (css: CSSStyleDeclaration) => {
+  const add = (css: CSSStyleDeclaration, nested: ReadonlySet<string>) => {
     const named = css.counterIncrement === 'none' ? [] : [...css.counterIncrement.matchAll(STEPS)]
-    for (const [, name, by] of named) if (name) steps.set(name, (steps.get(name) ?? 0) + Number(by))
+    for (const [, name, by] of named) if (name && !nested.has(name)) steps.set(name, (steps.get(name) ?? 0) + Number(by))
     const listItem = css.display.split(' ').includes('list-item')
-    if (listItem && !named.some(([, name]) => name === 'list-item')) steps.set('list-item', (steps.get('list-item') ?? 0) + 1)
+    if (listItem && !nested.has('list-item') && !named.some(([, name]) => name === 'list-item')) steps.set('list-item', (steps.get('list-item') ?? 0) + 1)
   }
-  const visit = (element: Element) => {
+  // Returns the counters nested for the element's following siblings.
+  const visit = (element: Element, nested: ReadonlySet<string>): ReadonlySet<string> => {
     const css = getComputedStyle(element)
-    if (css.display === 'none') return
-    if (css.display !== 'contents') {
-      add(css)
-      for (const pseudo of ['::before', '::after']) {
-        const generated = getComputedStyle(element, pseudo)
-        if (generated.content !== 'none' && generated.content !== 'normal') add(generated)
-      }
+    if (css.display === 'none' || containsStyle(css)) return nested
+    if (css.display === 'contents') {
+      let forChildren = nested
+      for (const child of element.children) forChildren = visit(child, forChildren)
+      return nested
     }
-    for (const child of element.children) visit(child)
+    const reset = counterNames(css.counterReset)
+    if (element.matches(LIST)) reset.push('list-item')
+    const inner = reset.length ? new Set([...nested, ...reset]) : nested
+    add(css, inner)
+    for (const pseudo of ['::before', '::after']) {
+      const generated = getComputedStyle(element, pseudo)
+      if (generated.content !== 'none' && generated.content !== 'normal') add(generated, inner)
+    }
+    let forChildren = inner
+    for (const child of element.children) forChildren = visit(child, forChildren)
+    return inner
   }
-  visit(root)
+  visit(root, NO_SCOPES)
   return steps
 }
 

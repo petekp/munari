@@ -1,5 +1,5 @@
 // Copy counter balance hook — keeps a binding's dock balancing the counters
-// of the copy in its capture root (copyCounterBalance.ts, decisions.md #127).
+// of the copy in its capture root (copyCounterBalance.ts, decisions.md #128).
 
 import { useIsoLayoutEffect } from '../useIsoLayoutEffect'
 import { followCopyCounters } from './copyCounterBalance'

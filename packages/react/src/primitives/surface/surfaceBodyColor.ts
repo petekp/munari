@@ -15,12 +15,10 @@
 // says when the capture root is shown as the page; the finish is the Root's
 // (surfaceFinish.ts), and the source runtime repaints the capture.
 
-import { use, useCallback, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { use, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { SurfaceFinishContext } from './surfaceFinish'
-import { pageBodyStyle, writeBodyProperties, type CustomProperties, type SurfaceBody } from './surfaceBody'
+import { pageBodyStyle, writeBodyProperties, type SurfaceBody } from './surfaceBody'
 import type { SurfaceSourceRuntime } from './surfaceSourceRuntime'
-
-type PageStyle = Omit<CSSProperties, 'visibility' | 'pointerEvents' | 'display' | 'willChange' | 'translate'> & CustomProperties
 
 // The page paints the slot's text with grayscale antialiasing, as the canvas
 // copy does; without a layer, Chrome on Linux paints it with LCD
@@ -33,8 +31,8 @@ function writeCaptureBody(captureRoot: HTMLElement, body: SurfaceBody, shownAsPa
 }
 
 export interface BodyColor {
-  /** The page element's style, with the finish's color and its text layer. It renders on the server. */
-  readonly style: PageStyle & { readonly willChange: 'transform' }
+  /** The page slot's style: the finish's color and its text layer. It renders on the server. */
+  readonly style: ReturnType<typeof pageBodyStyle> & { readonly willChange: 'transform' }
   /** Say whether the capture root stands in the page copy's place. */
   readonly asPage: (shown: boolean) => void
 }
@@ -43,7 +41,7 @@ export interface BodyColor {
  * The content inherits `--munari-body` from whichever element holds it, so
  * the value follows the live node through every handoff.
  */
-export function useBodyColor(pageStyle: PageStyle | undefined, captureRoot: HTMLElement | null, runtime: SurfaceSourceRuntime | null): BodyColor {
+export function useBodyColor(captureRoot: HTMLElement | null, runtime: SurfaceSourceRuntime | null): BodyColor {
   const finish = use(SurfaceFinishContext)
   const color = finish?.color ?? null
   const look = finish?.pageLook ?? null
@@ -59,6 +57,6 @@ export function useBodyColor(pageStyle: PageStyle | undefined, captureRoot: HTML
     },
     [captureRoot, body, runtime],
   )
-  const style = useMemo(() => ({ ...pageStyle, ...pageBodyStyle(body), ...PAGE_TEXT_LAYER }), [pageStyle, body])
+  const style = useMemo(() => ({ ...pageBodyStyle(body), ...PAGE_TEXT_LAYER }), [body])
   return { style, asPage }
 }

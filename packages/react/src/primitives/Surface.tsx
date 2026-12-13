@@ -10,7 +10,7 @@ import { SurfaceAnchor } from './surface/SurfaceAnchor'
 import { ScenePrewarm } from './surface/surfaceSceneLookup'
 import { SurfaceFinishContext } from './surface/surfaceFinish'
 import { useBodyColor } from './surface/surfaceBodyColor'
-import { PageBinding } from './surface/SurfacePageBinding'
+import { PageBinding, usePageHoldOrder } from './surface/SurfacePageBinding'
 import { SceneContribution } from './surface/SurfaceSceneContribution'
 import { SurfaceRootContext, DEFAULT_PART } from './surface/surfaceContext'
 import { surfaceStoreOf, useSurfaceHandle } from './surface/surfaceHandle'
@@ -87,15 +87,15 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     const content = page?.firstElementChild
     return content instanceof HTMLElement ? surfaceChromeElement(content, false) : page
   }, [page])
-  const [box, setBox] = useState<HTMLElement | null>(null)
-  usePageTargetAttachment(target, box, page, hidden)
+  const [box,setBox]=useState<HTMLElement|null>(null)
+  usePageTargetAttachment(target,box,page,hidden)
   const [dock,setDock]=useState<HTMLElement|null>(null)
   const [marker,setMarker]=useState<HTMLElement|null>(null)
   const publication = useSyncExternalStore(store.subscribeParts, () => store.part(partId) ?? null, () => null)
   const desired = root.canEnter && !blocked
   const pageRef = useLatest(page)
   const ownRuntime = matchingRuntime(publication, captureRoot)
-  const body=useBodyColor(pageStyle,captureRoot,ownRuntime)
+  const body=useBodyColor(captureRoot,ownRuntime)
   const placeholder = useRef<HTMLElement | null>(null)
   // What the capture root already holds, so an unchanged rebuild is dropped
   // before it reaches the source (`snapshot`).
@@ -218,7 +218,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     return ownRuntime.source.hearInput(liveRoot)
   }, [ownRuntime, liveRoot])
   useLayoutEffect(() => { moveRef.current() }, [page, desired, publication, moveRef,liveRoot,captureRoot])
-  useLayoutEffect(() => store.subscribeHold(() => moveRef.current()), [store, moveRef])
+  const holdRef = usePageHoldOrder(store, moveRef)
   // What `sourceNeedsLiveNode` reads changes without mutating the content, so
   // nothing already watching the subtree hears it.
   //
@@ -304,9 +304,9 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   useLayoutEffect(() => releaseContent, [releaseContent])
 
   const content = <>
-    <SurfaceElement as={Tag} box={setBox} page={setPage} liveRoot={setLiveRoot} dock={setDock} marker={setMarker} hidden={hidden} className={pageClassName} style={body.style}>{children}</SurfaceElement>
+    <SurfaceElement as={Tag} box={setBox} page={setPage} liveRoot={setLiveRoot} dock={setDock} marker={setMarker} {...{hidden,pageClassName,pageStyle}} slotStyle={body.style}>{children}</SurfaceElement>
     {!blocked && controllerActive && page && liveRoot && captureRoot && marker && <SurfacePart name={partId} adopt={captureRoot} size={size} resolution={resolution} live={live} onChrome={onChrome} pageContent={pageContent} refreshContent={refreshContent} releaseContent={releaseContent} chromeElement={() => surfaceChromeElement(liveRoot, false)}>
-      <PageBinding page={page} box={box} marker={marker} pageContent={pageContent} layout={layout} inScene={root.canEnter}/>
+      <PageBinding holdRef={holdRef} page={page} box={box} marker={marker} pageContent={pageContent} layout={layout} inScene={root.canEnter}/>
     </SurfacePart>}
   </>
   // React inserts and reorders the outer home. The moving boundary is its only

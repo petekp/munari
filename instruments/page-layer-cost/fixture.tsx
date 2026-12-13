@@ -19,7 +19,7 @@ const css = `
   .plc-card h2 { margin: 0 0 6px; font-size: 16px; }
   .plc-card p { margin: 0; font-size: 13px; color: #444; }
 `
-const LAYER_OFF = '.plc-slot { will-change: auto !important; }'
+const LAYER_OFF = '.plc-slot > [data-munari-page] { will-change: auto !important; }'
 
 const layerOff = document.createElement('style')
 layerOff.textContent = LAYER_OFF
