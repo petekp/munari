@@ -3,8 +3,7 @@
 // once the scene draws the copy, nothing of it shows where it stood, even a
 // descendant styled `visibility: visible`, a click there reaches nothing of it,
 // a copy rebuilt while it is held keeps the focus ring the hold blurred,
-// motion in the form stands at the pose the scene's copy shows from the hold
-// to the landing,
+// motion in the form lands where the scene's copy showed it,
 // and landing, removal and renderer loss each give back the author's inline
 // visibility, inert and aria-hidden exactly. A form that transitions every
 // property is hidden in the hold's own task without rebuilding its copy,
@@ -129,31 +128,44 @@ async function checkFocusRebuild(browser, baseUrl, { engine, dpr, label }) {
   }
 }
 
-// A bar pose more than this past its copy's: the pause lands on the frame
-// after the hold (decisions.md #66), and two more frames cover a frame the
-// headless compositor drops. The faults miss by HELD_STILL_MS or more.
-const POSE_SLACK_MS = 50
-// The fixture's bar runs one cycle in this many ms (elementSurfaceFixture.tsx).
+// The fixture's bar travels this far in one cycle of this many ms (elementSurfaceFixture.tsx).
+const BAR_TRAVEL_PX = 240
 const BAR_PERIOD_MS = 2000
+// A landed bar more than this from where the scene drew it: the pause lands
+// on the frame after the hold (decisions.md #66), and two more frames cover a
+// frame the headless compositor drops, 50 ms of the bar's travel. The faults
+// miss by the bar's travel in HELD_STILL_MS or in the copy's age.
+const BAR_SLACK_PX = (50 * BAR_TRAVEL_PX) / BAR_PERIOD_MS
 
-/** The signed distance from one bar pose to another, in ms within one cycle of the bar. */
-function poseDistance(pose, from) {
-  const ahead = (((pose - from) % BAR_PERIOD_MS) + BAR_PERIOD_MS) % BAR_PERIOD_MS
-  return ahead > BAR_PERIOD_MS / 2 ? ahead - BAR_PERIOD_MS : ahead
+/** The left edge, in CSS px of the page, of the fixture's red bar in a screenshot of `clip`; null when none shows. */
+function barLeftIn(helper, png, clip, dpr) {
+  return helper.evaluate(async (data, clip, dpr) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${data}`
+    await image.decode()
+    const canvas = new OffscreenCanvas(image.width, image.height)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    const { data: pixels } = ctx.getImageData(0, 0, image.width, image.height)
+    let left = Infinity
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] > 150 && pixels[i + 1] < 100 && pixels[i + 2] < 100) left = Math.min(left, (i / 4) % image.width)
+    }
+    return left === Infinity ? null : clip.x + left / dpr
+  }, png, clip, dpr)
 }
 
 /**
  * A form with a bar sliding inside it, held once its copy draws in the scene,
  * then landed, lifted and landed again twice, HELD_STILL_MS apart. Each landed
- * bar must start from the pose of the copy on the page before that hold, read
- * from the copy's own bar, not from where the page's bar ran on to while held.
+ * bar must stand where the scene drew it during that hold, not where the
+ * page's bar ran on to while held.
  */
 async function checkHoldMotion(browser, baseUrl, { engine, dpr, label }) {
+  const helper = await browser.newPage()
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1`)
   try {
-    await page.waitForFunction(() => window.elementSurfaceProof.copyPoses.length > 0, { timeout: 10_000 })
-      .catch(() => assert.fail(`${label}: no copy was built on the page`))
-    await waitForElementSurface(page, `${label} settle`, () => window.elementSurfaceProof.settled())
+    const clip = clipAround(await formGeometry(page))
     const landings = []
     for (const lift of [0, 1, 2]) {
       if (lift > 0) {
@@ -163,22 +175,22 @@ async function checkHoldMotion(browser, baseUrl, { engine, dpr, label }) {
       await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held, { timeout: 10_000 })
         .catch(() => assert.fail(`${label}: the form was not held once the copy drew (lift ${lift})`))
       await sleep(HELD_STILL_MS)
+      const drawn = await barLeftIn(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }), clip, dpr)
+      assert.notEqual(drawn, null, `${label}: the scene drew no bar during hold ${lift}`)
       await page.evaluate(() => window.elementSurfaceProof.land())
       await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held === false, { timeout: 10_000 })
         .catch(() => assert.fail(`${label}: the form stayed held after landing (lift ${lift})`))
-      const { holdChanges, copyPoses } = await page.evaluate(() => window.elementSurfaceProof)
-      const [hold, release] = holdChanges.slice(-2)
-      const shownIndex = copyPoses.findLastIndex((copy) => copy.at < hold.at)
-      const shown = copyPoses[shownIndex]?.shown
-      assert.ok(shown !== undefined && shown !== null, `${label}: no copy with the bar was on the page before hold ${lift}`)
-      assert.notEqual(release.barPose, null, `${label}: the bar had no animation at release ${lift}`)
-      const past = poseDistance(release.barPose, shown)
-      assert.ok(Math.abs(past) <= POSE_SLACK_MS, `${label}: landing ${lift} put the bar ${Math.round(past)} ms from the pose of the copy the scene showed (${Math.round(shown)} ms)`)
-      landings.push({ copy: shownIndex, pastCopyMs: Math.round(past) })
+      const released = (await page.evaluate(() => window.elementSurfaceProof.holdChanges)).at(-1).barLeft
+      assert.notEqual(released, null, `${label}: the page had no bar at release ${lift}`)
+      const ahead = (((released - drawn) % BAR_TRAVEL_PX) + BAR_TRAVEL_PX) % BAR_TRAVEL_PX
+      const off = ahead > BAR_TRAVEL_PX / 2 ? ahead - BAR_TRAVEL_PX : ahead
+      assert.ok(Math.abs(off) <= BAR_SLACK_PX, `${label}: landing ${lift} put the bar ${off.toFixed(1)} px from where the scene drew it (${drawn.toFixed(1)} px)`)
+      landings.push(Number(off.toFixed(1)))
     }
     assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
-    return { landings }
+    return { landedOffPx: landings }
   } finally {
+    await helper.close()
     await page.close()
   }
 }
