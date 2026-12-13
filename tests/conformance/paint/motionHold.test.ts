@@ -3,7 +3,7 @@
 // percentage values that throw on assignment in Chromium.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { holdMotion, matchMotion, releaseMotion, rewindMotion } from '@munari/core'
+import { holdMotion, matchMotion, poseTimeAfterStops, releaseMotion, rewindMotion } from '@munari/core'
 
 interface ScrollProgressStub {
   readonly unit: string
@@ -216,5 +216,28 @@ describe('rewindMotion', () => {
     expect(animation.currentTime).toBe(-50)
     expect(animation.calls).toEqual([])
     expect(animation.playState).toBe('running')
+  })
+})
+
+describe('poseTimeAfterStops', () => {
+  const stop = { at: 100, from: 600, until: 1100 }
+
+  it('leaves a read untouched when motion never stopped after it', () => {
+    expect(poseTimeAfterStops(300, [])).toBe(300)
+    expect(poseTimeAfterStops(1200, [stop])).toBe(1200)
+  })
+
+  it('moves a pose read before a stop on by the time the stop held it back', () => {
+    expect(poseTimeAfterStops(100, [stop])).toBe(1100)
+    expect(poseTimeAfterStops(300, [stop])).toBe(1300)
+  })
+
+  it('places a pose read during a stop where motion runs on from it', () => {
+    expect(poseTimeAfterStops(800, [stop])).toBe(1100)
+  })
+
+  it('carries a read through every later stop in order', () => {
+    expect(poseTimeAfterStops(100, [stop, { at: 1100, from: 1600, until: 2000 }])).toBe(2000)
+    expect(poseTimeAfterStops(800, [stop, { at: 1100, from: 1600, until: 2000 }])).toBe(2000)
   })
 })

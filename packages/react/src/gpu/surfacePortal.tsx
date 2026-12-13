@@ -14,7 +14,7 @@
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { buildSurfaceSlotStyle, SurfaceProps } from './surfaceDom'
-import { SURFACE_ATTRIBUTE } from './surfaceBox'
+import { SURFACE_DOCK_STYLE, SURFACE_ELEMENT_ATTRIBUTE } from '../primitives/surface/surfaceElementParts'
 
 export function renderSurfacePortal(p: {
   /** The live HTML has a page slot to return to: an exclusive Surface's own content. */
@@ -27,7 +27,7 @@ export function renderSurfacePortal(p: {
   readonly setPageEl: (el: HTMLDivElement | null) => void
   readonly setBoundaryEl: (el: HTMLDivElement | null) => void
 }) {
-  const dockNode = <div ref={p.setDockEl} style={{ display: 'contents', pointerEvents: 'none' }} />
+  const dockNode = <div ref={p.setDockEl} style={SURFACE_DOCK_STYLE} />
   if (!p.pageSlot) {
     return (
       <>
@@ -39,7 +39,7 @@ export function renderSurfacePortal(p: {
   // The dock moves with the slot, so the capture root inherits what the page
   // copy inherits when a target places the slot elsewhere.
   const surfaceNode = (
-    <div ref={p.target ? p.setBoundaryEl : undefined} {...{ [SURFACE_ATTRIBUTE]: '' }}>
+    <div ref={p.target ? p.setBoundaryEl : undefined} {...{ [SURFACE_ELEMENT_ATTRIBUTE]: '' }}>
       <div ref={p.setPageEl} data-gpu-page-slot="" style={p.pageSlotStyle}>{p.liveNode}</div>
       {dockNode}
     </div>

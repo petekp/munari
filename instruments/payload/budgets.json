@@ -11,7 +11,7 @@
   },
   "dynamicDriver": {
     "loaded": {
-      "recordedBytes": 92303,
+      "recordedBytes": 92396,
       "headroomBytes": 9
     },
     "deferred": {
@@ -21,7 +21,7 @@
   },
   "dynamicVideo": {
     "loaded": {
-      "recordedBytes": 92313,
+      "recordedBytes": 92406,
       "headroomBytes": 9
     },
     "deferred": {
@@ -31,21 +31,21 @@
   },
   "elementCapture": {
     "loaded": {
-      "recordedBytes": 95392,
+      "recordedBytes": 95864,
       "headroomBytes": 419
     },
     "deferred": {
-      "recordedBytes": 4833,
+      "recordedBytes": 4856,
       "headroomBytes": 0
     }
   },
   "elementSurface": {
     "loaded": {
-      "recordedBytes": 88509,
+      "recordedBytes": 88711,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 107332,
+      "recordedBytes": 107337,
       "headroomBytes": 0
     }
   },
@@ -61,7 +61,7 @@
   },
   "gpuSurface": {
     "loaded": {
-      "recordedBytes": 83833,
+      "recordedBytes": 83917,
       "headroomBytes": 0
     },
     "deferred": {

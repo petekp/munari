@@ -76,7 +76,7 @@ shadow inside the Surface whose tail stores alpha 1/255 (`shadowed`, plain
 handoff only).
 
 The `element` entry hands the same form to an exclusive `ElementSurface` on
-`/gpu` ([decision #125](../../docs/decisions/element-copy.md#125)). The form
+`/gpu` ([decision #125](../../docs/decisions/element-hold.md#125)). The form
 stays where it is, and the hold hides it while the scene draws its copy. It
 runs every step at whole pixels, the plain and resize steps at a top of
 0.25 px, and the plain step on `rounded-dark` and on `shadowed`, where the

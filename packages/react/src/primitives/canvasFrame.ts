@@ -23,16 +23,13 @@
 // unfinished frames. A root resumes from idle when it drew nothing in an
 // iteration, or drew and asked for no further frame. A root held for the GPU
 // keeps its state: the loop asked for the frame it has not drawn. A draw
-// outside the loop, before a paint, counts against the same limit.
+// outside the loop, before a paint, may queue one frame past that limit, as
+// on /gpu (framesInFlight.ts, decisions.md #126).
 
 import { useLayoutEffect, useRef } from 'react'
 import { addAfterEffect, addEffect, useFrame, useThree, type RenderCallback, type RootState } from '@react-three/fiber'
 import { WebGPURenderer } from 'three/webgpu'
-import { frameStepMs } from '@munari/core'
-
-// Frames of GPU work a root lets queue before it waits for one to finish
-// (decisions.md #116).
-const MAX_FRAMES_IN_FLIGHT = 2
+import { drawsBeforePaintWithinLimit, drawsWithinLimit, frameStepMs } from '@munari/core'
 
 interface CanvasFrameTracker {
   resumesFromIdle: boolean
@@ -76,7 +73,7 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
   }
   const frameFinished = () => {
     tracker.framesInFlight -= 1
-    if (tracker.heldForGpu && tracker.framesInFlight < MAX_FRAMES_IN_FLIGHT) release()
+    if (tracker.heldForGpu && drawsWithinLimit(tracker.framesInFlight)) release()
   }
   // WebGL changes a fence's status only between tasks, so every read in one
   // animation frame agrees. The GPU runs a context's work in order, so the
@@ -113,8 +110,8 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
   // fences itself: a frame the GPU finished before this animation frame
   // started does not hold the root for another refresh.
   const stopHold = addEffect(() => {
-    if (tracker.framesInFlight >= MAX_FRAMES_IN_FLIGHT) readFences()
-    if (tracker.framesInFlight < MAX_FRAMES_IN_FLIGHT) return
+    if (!drawsWithinLimit(tracker.framesInFlight)) readFences()
+    if (drawsWithinLimit(tracker.framesInFlight)) return
     const state = get()
     const asksForFrame = state.frameloop === 'always' || state.internal.frames > 0
     if (!asksForFrame || !state.internal.active) return
@@ -206,8 +203,9 @@ const drawQueued = new WeakSet<() => RootState>()
  * Draws the root's scene once, in a microtask, so the browser's next paint
  * shows it without a mesh removed after this frame's draw (decisions.md
  * #126). It runs no frame callbacks and leaves the root's pending frames
- * alone, so no clock or animation advances. A root at its limit of frames in
- * flight, or drawn by a frame callback of its own, asks for its next frame
+ * alone, so no clock or animation advances. It may queue one frame past the
+ * root's limit of frames in flight, as the /gpu canvas's does; a root past
+ * that, or drawn by a frame callback of its own, asks for its next frame
  * instead. A held, stopped or `never` root draws when it is next stepped.
  */
 export function drawBeforePaint(get: () => RootState): void {
@@ -218,7 +216,7 @@ export function drawBeforePaint(get: () => RootState): void {
     const state = get()
     if (!state.internal.active || state.frameloop === 'never' || state.gl.xr?.isPresenting) return
     const tracker = trackers.get(get)
-    if (state.internal.priority > 0 || (tracker && tracker.framesInFlight >= MAX_FRAMES_IN_FLIGHT)) {
+    if (state.internal.priority > 0 || (tracker && !drawsBeforePaintWithinLimit(tracker.framesInFlight))) {
       state.invalidate()
       return
     }

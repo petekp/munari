@@ -214,6 +214,9 @@ try {
       console.log(removed.line)
       failures.push(...removed.failures)
     }
+    const frameRemoved = await checkRemovedAfterDraw({ ...removalCheck, subject: 'frame', expectStale: Boolean(spec?.frameRemovalUnseen) })
+    console.log(frameRemoved.line)
+    failures.push(...frameRemoved.failures)
   }
   for (const engine of ENGINES.filter((e) => !spec?.engines || spec.engines.includes(e))) {
     for (const dpr of DPRS) {

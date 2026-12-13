@@ -21,6 +21,10 @@
 // held the canvas is already drawing. A removal in the same commit as a switch from
 // 'always' to 'demand' draws a frame of its own, so no fault of these three shows there.
 //
+// Removed Frame, a FrameSurface, takes the same draw when it unmounts: its caller may
+// show the page content it stood for in the same commit, so checkRemovedAfterDraw
+// removes it after a draw as well.
+//
 // Removed Card draws at the canvas centre, away from its page box, so a stale mesh pixel
 // cannot be mistaken for the page copy. Before the removal the canvas must have drawn
 // nothing for QUIET_MS, or a frame already on its way would clear the card and the check
@@ -85,28 +89,35 @@ async function magenta(page, scratch, slot, region) {
   }, url, slot, region ?? null, cssWidth)
 }
 
+const AFTER_DRAW_SUBJECTS = {
+  card: { query: 'removed=1', handle: 'removedCard', lifts: true },
+  frame: { query: 'frame=1', handle: 'removedFrame', lifts: false },
+}
+
 /**
- * Lifts Removed Card and removes it in a microtask after a frame's draw. The canvas must
- * draw before the next frame begins; under the fault, it must not.
+ * Lifts Removed Card, or mounts Removed Frame, and removes it in a microtask after a
+ * frame's draw. The canvas must draw before the next frame begins; under the fault, it
+ * must not.
  */
-export async function checkRemovedAfterDraw({ browser, base, engine, dpr, label, expectStale }) {
+export async function checkRemovedAfterDraw({ browser, base, engine, dpr, label, expectStale, subject = 'card' }) {
+  const { query, handle, lifts } = AFTER_DRAW_SUBJECTS[subject]
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
-  const name = `removed-after-draw ${label}`
+  const name = `removed-${subject}-after-draw ${label}`
   const failures = []
   try {
     await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
-    await page.goto(new URL(`/?removed=1${engine === 'snapdom' ? '&capture=snapdom' : ''}`, base).href, { waitUntil: 'load' })
-    await page.waitForFunction(() => window.__rootFixture?.removedCard, { timeout: SETTLE_DEADLINE_MS })
-    await page.evaluate(() => window.__rootFixture.removedCard.lift())
-    if (!await settle(page)) return { line: `${name}: the canvas never went idle after the lift`, failures: [`${name}: the canvas never went idle after the lift`] }
-    await page.evaluate(() => window.__rootFixture.removedCard.removeAfterDraw())
+    await page.goto(new URL(`/?${query}${engine === 'snapdom' ? '&capture=snapdom' : ''}`, base).href, { waitUntil: 'load' })
+    await page.waitForFunction((handle) => window.__rootFixture?.[handle], { timeout: SETTLE_DEADLINE_MS }, handle)
+    if (lifts) await page.evaluate((handle) => window.__rootFixture[handle].lift(), handle)
+    if (!await settle(page)) return { line: `${name}: the canvas never went idle`, failures: [`${name}: the canvas never went idle`] }
+    await page.evaluate((handle) => window.__rootFixture[handle].removeAfterDraw(), handle)
     const { draws, nextFrameBegan } = await (await page.waitForFunction(() => window.__removedAfterDraw, { timeout: SETTLE_DEADLINE_MS })).jsonValue()
     const line = `${name}: removed after a draw, the scene drew ${draws} times before the next frame`
     if (nextFrameBegan) failures.push(`${name}: the next frame began before the count was read, so the removal checked nothing`)
     else if (expectStale && draws > 0) failures.push(`${name}: under the fault the scene drew ${draws} times before the next frame, so this check cannot see the fault`)
-    else if (!expectStale && draws === 0) failures.push(`${name}: the scene did not draw between a removal after its draw and the next frame, so the paint between showed Removed Card over a page without it`)
+    else if (!expectStale && draws === 0) failures.push(`${name}: the scene did not draw between a removal after its draw and the next frame, so the paint between showed the removed mesh over a page without it`)
     if (errors.length) failures.push(`${name}: the page threw: ${errors.join(' | ')}`)
     return { line, failures }
   } finally {

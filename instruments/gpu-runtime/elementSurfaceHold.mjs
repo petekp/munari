@@ -3,6 +3,8 @@
 // once the scene draws the copy, nothing of it shows where it stood, even a
 // descendant styled `visibility: visible`, a click there reaches nothing of it,
 // a copy rebuilt while it is held keeps the focus ring the hold blurred,
+// motion in the form stands at the pose the scene's copy shows from the hold
+// to the landing,
 // and landing, removal and renderer loss each give back the author's inline
 // visibility, inert and aria-hidden exactly. A form that transitions every
 // property is hidden in the hold's own task without rebuilding its copy,
@@ -127,6 +129,50 @@ async function checkFocusRebuild(browser, baseUrl, { engine, dpr, label }) {
   }
 }
 
+// A bar pose more than this past its copy's: the pause lands on the frame
+// after the hold (decisions.md #66), and two more frames cover a frame the
+// headless compositor drops. The faults miss by HELD_STILL_MS or more.
+const POSE_SLACK_MS = 50
+
+/**
+ * A form with a bar sliding inside it, copied while the Surface is on the
+ * page and lifted HELD_STILL_MS later, then landed after as long again. The
+ * landed bar must start from the pose the copy shows, not from where the bar
+ * ran on to while held or before the lift.
+ */
+async function checkHoldMotion(browser, baseUrl, { engine, dpr, label }) {
+  const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1&lift=later`)
+  try {
+    await page.waitForFunction(() => window.elementSurfaceProof.copyPoses.length > 0, { timeout: 10_000 })
+      .catch(() => assert.fail(`${label}: no copy was built on the page`))
+    await waitForElementSurface(page, `${label} settle`, () => window.elementSurfaceProof.settled())
+    const copyPoses = await page.evaluate(() => window.elementSurfaceProof.copyPoses)
+    const shown = copyPoses.at(-1)
+    const landedPastCopyMs = []
+    for (const lift of [1, 2]) {
+      await sleep(HELD_STILL_MS)
+      await page.evaluate(() => window.elementSurfaceProof.lift())
+      await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held, { timeout: 10_000 })
+        .catch(() => assert.fail(`${label}: the form was not held once the copy drew (lift ${lift})`))
+      await sleep(HELD_STILL_MS)
+      await page.evaluate(() => window.elementSurfaceProof.land())
+      await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held === false, { timeout: 10_000 })
+        .catch(() => assert.fail(`${label}: the form stayed held after landing (lift ${lift})`))
+      const released = (await page.evaluate(() => window.elementSurfaceProof.holdChanges)).at(-1).barPose
+      assert.notEqual(released, null, `${label}: the bar had no animation at release ${lift}`)
+      const past = released - shown
+      assert.ok(Math.abs(past) <= POSE_SLACK_MS, `${label}: landing ${lift} put the bar ${Math.round(past)} ms from the pose of the copy the scene showed (${Math.round(shown)} ms)`)
+      landedPastCopyMs.push(Math.round(past))
+    }
+    const built = await page.evaluate(() => window.elementSurfaceProof.copyPoses.length)
+    assert.equal(built, copyPoses.length, `${label}: ${built - copyPoses.length} copies were built across the lifts, so the landings did not test the rewind`)
+    assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
+    return { copies: copyPoses.length, landedPastCopyMs }
+  } finally {
+    await page.close()
+  }
+}
+
 /** Pixels of a screenshot that are not the page's white, read in the helper page. */
 function inkedPixels(helper, png) {
   return helper.evaluate(async (data) => {
@@ -197,6 +243,7 @@ const flaggedHoldCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMa
   ...['land', 'detach', 'loss', 'transition'].map((ending) => ({ label: `hold ${ending} ${engine} @${dpr}x`, engine, dpr, ending })),
   { label: `hold visible-child ${engine} @${dpr}x`, engine, dpr, visibleChild: true },
   { label: `hold focus-rebuild ${engine} @${dpr}x`, engine, dpr, focusRebuild: true },
+  { label: `hold motion ${engine} @${dpr}x`, engine, dpr, motion: true },
 ]))
 
 /** The cases a Chrome without CanvasDrawElement runs: snapDOM still holds, and nothing holds when no engine can copy. */
@@ -209,6 +256,7 @@ function runHoldCase(browser, baseUrl, options) {
   if (options.undrawn) return checkUndrawnHold(browser, baseUrl, options)
   if (options.visibleChild) return checkVisibleChild(browser, baseUrl, options)
   if (options.focusRebuild) return checkFocusRebuild(browser, baseUrl, options)
+  if (options.motion) return checkHoldMotion(browser, baseUrl, options)
   return checkHold(browser, baseUrl, options)
 }
 

@@ -271,8 +271,8 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/surfaceResources.ts',
     served: true,
     edits: [{
-      marker: 'setPageHeld(page, state, false)',
-      replacement: 'requestAnimationFrame(() => requestAnimationFrame(() => setPageHeld(page, state, false)))',
+      marker: 'setSurfaceHeld(page, surfaceElementOf(page), state, false)',
+      replacement: 'requestAnimationFrame(() => requestAnimationFrame(() => setSurfaceHeld(page, surfaceElementOf(page), state, false)))',
       when: context => context.fault === 'element-release-late',
     }],
   },

@@ -73,8 +73,8 @@ export {
 } from './paint/domTextureSource'
 export type { PaintPlacement } from './paint/rasterCarry'
 export { PARKED_HOST_ATTRIBUTE, setParkedHittable } from './paint/parking'
-export { HELD_PAGE_ATTRIBUTE, isPageHoldTransition, isPageHoldWrite, isUnderPageHold, pageHoldWriting, setPageHeld, withPageHoldsLifted, type PageHoldOwner } from './paint/pageHold'
-export { setPageBoxHeld } from './paint/pageBoxHold'
+export { HELD_PAGE_ATTRIBUTE, isPageHoldTransition, isPageHoldWrite, isUnderPageHold, pageHoldWriting, setPageHeld, withPageHoldsLifted, type PageHoldOptions, type PageHoldOwner } from './paint/pageHold'
+export { setSurfaceHeld } from './paint/surfaceHold'
 export { ALPHA_DISCARD_FLOOR } from './paint/alphaDiscard'
 export {
   captureAvailable,
@@ -93,7 +93,7 @@ export { createRasterizedSource, type CaptureClock } from './paint/rasterizedSou
 export { captureWritesFilter, openCaptureWrites } from './paint/captureWrites'
 export type { ElementRasterizer, RasterImage } from './paint/rasterizer'
 export { createInputWindow, INPUT_EVENTS, INPUT_WINDOW_MS, restoreScroll, type HearOptions, type InputWindow } from './paint/inputWindow'
-export { hasRunningMotion, holdMotion, matchMotion, releaseMotion, rewindMotion } from './paint/motionHold'
+export { documentTime, hasRunningMotion, holdMotion, matchMotion, poseTimeAfterStops, releaseMotion, rewindMotion, stopMotionAt, type MotionStop } from './paint/motionHold'
 export {
   DENSITY_BAND,
   storeForBox,
@@ -212,6 +212,7 @@ export {
 export { LANDING_WAIT_MS, landingGroupUnready, landingWithheld, projectedCover, type ClipCorner, type LandingAbove, type LandingCandidate, type LandingRect } from './transfer/landing'
 export { captureWaitOver, CURRENT_CAPTURE_WAIT_MS } from './transfer/captureWait'
 export { frameStepMs, FRAME_STEP_CEILING_MS, IDLE_RESUME_STEP_MS } from './transfer/frameStep'
+export { drawsBeforePaintWithinLimit, drawsWithinLimit, MAX_FRAMES_IN_FLIGHT } from './transfer/framesInFlight'
 export { createMotionCarrier, type MotionCarrier } from './transfer/motionCarrier'
 
 // chrome — measurement

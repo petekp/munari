@@ -14,7 +14,8 @@
 // `__rootFixture.removedCard.lift()` asks it into the scene, and `remove()` unmounts its
 // page root and its mesh in one commit. `removeAfterDraw()` removes both in a microtask
 // after the next frame's draw and records into `window.__removedAfterDraw` how many
-// times the scene drew before the frame after it began.
+// times the scene drew before the frame after it began. `?frame=1` adds Removed Frame,
+// a FrameSurface drawing a caller's canvas, whose `removeAfterDraw()` does the same.
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -22,6 +23,7 @@ import { Surface, SurfaceCanvas, applyCornerMask, createSurface, useSurfaceNodes
 import { useFrame, useThree } from '@react-three/fiber'
 import { uv } from 'three/tsl'
 import { MeshPhysicalNodeMaterial } from 'three/webgpu'
+import { createCanvasFrameSource, FrameSurface } from '@petepetrash/munari/advanced'
 import '@petepetrash/munari/style.css'
 
 if (new URLSearchParams(location.search).get('capture') === 'snapdom') {
@@ -38,6 +40,7 @@ const frontFinish = query.get('front') === 'finish' ? FRONT_GLASS : undefined
 const suspendMs = Number(query.get('suspend') ?? 0)
 const withSplit = query.get('split') === '1'
 const withRemoved = query.get('removed') === '1'
+const withFrame = query.get('frame') === '1'
 const back = createSurface('back')
 const front = createSurface('front')
 const split = createSurface('split')
@@ -111,6 +114,20 @@ declare global {
   }
 }
 
+// A green 16 px canvas, published once, as Removed Frame's caller-owned source.
+function greenSource() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 16
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('lift-cover root fixture: no 2d context for Removed Frame')
+  context.fillStyle = '#00ff00'
+  context.fillRect(0, 0, 16, 16)
+  const source = createCanvasFrameSource(canvas, { premultiplyAlpha: false })
+  source.publish()
+  return source
+}
+const frameSource = withFrame ? greenSource() : null
+
 let afterDraw: (() => void) | null = null
 let requestFrame = () => {}
 
@@ -169,7 +186,14 @@ function App() {
       requestFrame()
     },
   }
-  Object.assign(window, { __rootFixture: { lift, stack: ['Back Card', 'Front Card'], removedCard } })
+  const [frameMounted, setFrameMounted] = useState(true)
+  const removedFrame = {
+    removeAfterDraw: () => {
+      afterDraw = () => removeAndCountDraws(() => setFrameMounted(false))
+      requestFrame()
+    },
+  }
+  Object.assign(window, { __rootFixture: { lift, stack: ['Back Card', 'Front Card'], removedCard, removedFrame } })
   const canvasId = 'lift-cover-root'
   const frontMesh = <Surface.Mesh surface={front} placement="match-dom" renderOrder={1} material={physicalFront ? <PhysicalFront /> : undefined} />
   return (
@@ -188,6 +212,9 @@ function App() {
           <Surface.Scene surface={removed}>
             <Surface.Mesh surface={removed} placement="manual" />
           </Surface.Scene>
+        )}
+        {frameSource && frameMounted && (
+          <FrameSurface frame={frameSource} raycast={() => {}}><planeGeometry args={[1, 1]} /></FrameSurface>
         )}
         {withSplit && (
           <Surface.Scene surface={split}>

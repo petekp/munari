@@ -13,13 +13,14 @@
 // builds, and Surface.tsx draws what lands here.
 
 import type { RefObject } from 'react'
+import { documentTime, poseTimeAfterStops, stopMotionAt, type MotionStop } from '@munari/core'
 import { applyCopyScrolls } from '../primitives/domSnapshot'
 import { followElementCopy, type ElementCopyFollow, type ElementCopyFollowing } from '../primitives/elementCopyFollow'
 import { elementPlacementRefusal } from '../primitives/elementPlacement'
 import { createContentBoxHistory } from '../primitives/surface/surfaceContentBoxes'
 import type { SurfaceRefreshMode } from './surfaceDom'
-import { copyFootprint, type CopyFootprint } from '../primitives/elementFootprint'
-import type { SurfaceCopyState, SurfaceRuntime } from './surfaceRuntimeTypes'
+import { copyFootprint } from '../primitives/elementFootprint'
+import type { ShownCopy, SurfaceCopyState, SurfaceRuntime } from './surfaceRuntimeTypes'
 
 /** What an ElementSurface's `refresh` follows of what the element does on its own, as a Surface's `refresh` does for its children. */
 const FOLLOWING = { live: 'live', auto: 'mutations', manual: 'input' } as const satisfies Record<SurfaceRefreshMode, ElementCopyFollowing>
@@ -40,7 +41,25 @@ export interface ElementSurfaceCopyParams<T> {
 export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>): () => void {
   const { surface, element, exclude, refresh, liveRoot, captureRoot, follow, onBox } = params
   const { host } = surface.inputs
-  const copy: SurfaceCopyState = { refusal: 'preparing', behind: false, store: null, boxes: createContentBoxHistory<CopyFootprint>() }
+  const stops: MotionStop[] = []
+  const stopAtShownPose = (shown: ShownCopy) => () => {
+    const live = stops.filter((stop) => stop.until > shown.readAt)
+    stops.splice(0, stops.length, ...live)
+    const at = poseTimeAfterStops(shown.readAt, stops)
+    const from = documentTime()
+    const resume = stopMotionAt(element, at)
+    return () => {
+      resume()
+      stops.push({ at, from, until: documentTime() })
+    }
+  }
+  const copy: SurfaceCopyState = {
+    refusal: 'preparing', behind: false, store: null, boxes: createContentBoxHistory<ShownCopy>(),
+    motionStop() {
+      const shown = refresh() === 'live' ? null : copy.boxes.at(surface.gpu.tex?.uploadedRead() ?? -1)
+      return shown ? stopAtShownPose(shown) : null
+    },
+  }
   surface.copy = copy
   surface.gpu.upload.contentBoxes = copy.boxes
   const wrapper = document.createElement('div')
@@ -69,7 +88,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
       copy.store = copied.size
       const source = surface.source
       const footprint = copyFootprint(copied, window.devicePixelRatio || 1)
-      copy.boxes.set(source?.nextRead() ?? 0, surface.gpu.tex?.uploadedRead() ?? -1, footprint)
+      copy.boxes.set(source?.nextRead() ?? 0, surface.gpu.tex?.uploadedRead() ?? -1, { ...footprint, readAt: copied.readAt })
       source?.setSize(width, height)
       onBox(footprint.width, footprint.height)
       applyCopyScrolls(copied.scrolls)

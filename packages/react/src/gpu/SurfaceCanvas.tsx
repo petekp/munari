@@ -12,6 +12,7 @@
 // owns its retained DOM source and GPU presenter.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { drawsBeforePaintWithinLimit, drawsWithinLimit } from '@munari/core'
 import { useIsoLayoutEffect } from './surfaceDom'
 import {
   attachSurfaceLight,
@@ -31,12 +32,6 @@ import { GpuHostContext, createGpuHost, hostInternals, mountGpuHost, type GpuHos
 
 // Same 10s guard window as Three SurfaceCanvas (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
-// Frames of GPU work the loop lets queue before it waits for one to finish
-// (decisions.md #116).
-const MAX_FRAMES_IN_FLIGHT = 2
-// A removal's draw may queue one frame past that, so the paint that drops a
-// Surface from the page drops it from the scene too (decisions.md #126).
-const MAX_FRAMES_IN_FLIGHT_FOR_REMOVAL = MAX_FRAMES_IN_FLIGHT + 1
 
 export interface SurfaceCanvasProps {
   readonly id?: string
@@ -187,7 +182,7 @@ export function SurfaceCanvas({
     // The limit is checked when the frame draws, because a frame asked for
     // while another draws sees the count from before that one's submission.
     const drawWithinLimit = () => {
-      if (renderer && renderer.framesInFlight() >= MAX_FRAMES_IN_FLIGHT) {
+      if (renderer && !drawsWithinLimit(renderer.framesInFlight())) {
         cancelGpuWait = renderer.onFrameComplete(() => {
           cancelGpuWait = null
           requestFrame()
@@ -222,7 +217,7 @@ export function SurfaceCanvas({
       queueMicrotask(() => {
         drawQueued = false
         if (disposed || !renderer) return
-        if (renderer.framesInFlight() >= MAX_FRAMES_IN_FLIGHT_FOR_REMOVAL) {
+        if (!drawsBeforePaintWithinLimit(renderer.framesInFlight())) {
           schedule()
           return
         }

@@ -110,8 +110,8 @@ in it, so a trace of the shadow stays in its antialiased corners.
 ## A Surface adds one element to its parent
 
 An exclusive Surface adds one element where you declare it, its Surface
-element: `data-munari-surface-element` on the root binding and
-`data-gpu-surface-element` on `/gpu`. The page slot fills it.
+element, marked `data-munari-surface-element` on both bindings. The
+page slot fills it.
 `pageClassName` and `pageStyle` style it, so a part's grid or flex
 placement applies in the parent's layout. `.grid > *` and `:nth-child`
 match it, and it counts as one sibling whichever side shows the
@@ -186,7 +186,7 @@ element had, and keeps any of them your code wrote during the hold. A
 `visibility` or `opacity` transition on the element is finished when the
 hold starts, so it cannot show the element under the copy. A CSS animation on
 the element keeps running under the copy, so the landing shows its current
-pose ([#125](decisions/element-copy.md#125)).
+pose ([#125](decisions/element-hold.md#125)).
 
 The layer costs little on a page with a few Surfaces and grows with their
 count. `npm run probe:page-layer-cost` measures it;

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { HELD_PAGE_ATTRIBUTE, isPageHoldWrite, pageHoldWriting, setPageBoxHeld, setPageHeld, withPageHoldsLifted } from '@munari/core'
+import { HELD_PAGE_ATTRIBUTE, isPageHoldWrite, pageHoldWriting, setPageHeld, setSurfaceHeld, stopMotionAt, withPageHoldsLifted } from '@munari/core'
 
 const owner = {}
 
@@ -64,7 +64,7 @@ describe('page hold', () => {
     const element = placed()
     const other = {}
     setPageHeld(element, owner, true)
-    setPageHeld(element, other, true, true)
+    setPageHeld(element, other, true, { hideLayout: true })
     expect(element.style.display).toBe('none')
     setPageHeld(element, {}, false)
     setPageHeld(element, other, false)
@@ -117,7 +117,7 @@ describe('page hold', () => {
     setPageHeld(element, owner, true)
     element.style.visibility = 'hidden'
     element.style.display = 'grid'
-    setPageHeld(element, other, true, true)
+    setPageHeld(element, other, true, { hideLayout: true })
     expect(element.style.display).toBe('none')
     setPageHeld(element, other, false)
     expect(element.style.display).toBe('grid')
@@ -154,12 +154,11 @@ describe('page hold', () => {
     const element = placed()
     element.style.display = 'flex'
     setPageHeld(element, owner, true)
-    setPageHeld(element, owner, true, true)
-    expect(element.style.display).toBe('none')
-    expect(element.getAttribute(HELD_PAGE_ATTRIBUTE)).toBe('paint')
+    setPageHeld(element, owner, true, { hideLayout: true })
+    expect([element.style.display, element.getAttribute(HELD_PAGE_ATTRIBUTE)]).toEqual(['none', 'layout'])
     setPageHeld(element, owner, true)
-    expect(element.style.display).toBe('flex')
-    setPageHeld(element, owner, true, true)
+    expect([element.style.display, element.getAttribute(HELD_PAGE_ATTRIBUTE)]).toEqual(['flex', 'paint'])
+    setPageHeld(element, owner, true, { hideLayout: true })
     setPageHeld(element, owner, false)
     expect(element.style.display).toBe('flex')
     expect(element.style.visibility).toBe('')
@@ -171,7 +170,7 @@ describe('page hold', () => {
     inner.style.visibility = 'visible'
     inner.style.display = 'inline'
     outer.append(inner)
-    setPageHeld(inner, owner, true, true)
+    setPageHeld(inner, owner, true, { hideLayout: true })
     const seen = withPageHoldsLifted(outer, () => [inner.style.visibility, inner.style.display, inner.style.opacity])
     expect(seen).toEqual(['visible', 'inline', ''])
     expect(inner.style.visibility).toBe('hidden')
@@ -215,32 +214,34 @@ describe('page hold', () => {
     expect(document.activeElement).toBe(field)
   })
 
-  it('hides a box without making its content transparent, inert or hidden from assistive technology', () => {
+  it('hides a Surface element\'s box without making its docked content transparent, inert or hidden from assistive technology', () => {
     const box = placed()
+    const slot = document.createElement('div')
     const field = document.createElement('input')
-    box.append(field)
+    box.append(slot, field)
     field.focus()
     box.style.display = 'flex'
-    setPageBoxHeld(box, owner, true)
+    setSurfaceHeld(slot, box, owner, true)
+    expect(slot.style.visibility).toBe('hidden')
     expect(box.style.visibility).toBe('hidden')
     expect(box.style.display).toBe('flex')
     expect(box.style.opacity).toBe('')
     expect(box.inert).toBe(false)
     expect(box.hasAttribute('aria-hidden')).toBe(false)
     expect(document.activeElement).toBe(field)
-    setPageBoxHeld(box, owner, true, true)
-    expect(box.style.display).toBe('contents')
+    setSurfaceHeld(slot, box, owner, true, { hideLayout: true })
+    expect([box.style.display, slot.style.display]).toEqual(['contents', 'none'])
     expect(withPageHoldsLifted(box, () => [box.style.visibility, box.style.display])).toEqual(['', 'flex'])
     expect(box.style.display).toBe('contents')
-    setPageBoxHeld(box, owner, false)
+    setSurfaceHeld(slot, box, owner, false)
     expect([box.style.visibility, box.style.display]).toEqual(['', 'flex'])
-    expect(box.hasAttribute(HELD_PAGE_ATTRIBUTE)).toBe(false)
+    expect([box.hasAttribute(HELD_PAGE_ATTRIBUTE), slot.hasAttribute(HELD_PAGE_ATTRIBUTE)]).toEqual([false, false])
   })
 
   it('refuses to hold one element both as a box and as content', () => {
     const element = placed()
     setPageHeld(element, owner, true)
-    expect(() => setPageBoxHeld(element, {}, true)).toThrow('either as a box')
+    expect(() => setSurfaceHeld(placed(), element, {}, true)).toThrow('either as a box')
   })
 
   it('leaves focus where the reader moved it during the hold', () => {
@@ -255,4 +256,75 @@ describe('page hold', () => {
     setPageHeld(element, owner, false)
     expect(document.activeElement).toBe(elsewhere)
   })
+})
+
+describe('page hold motion', () => {
+  const timeline = { currentTime: 1000 }
+  interface FakeAnimation {
+    readonly animationName: string
+    playState: AnimationPlayState
+    currentTime: number
+    readonly playbackRate: number
+    readonly timeline: typeof timeline
+    readonly effect: { getComputedTiming(): { endTime: number } }
+    pause(): void
+    play(): void
+  }
+  const animation = (currentTime: number) => {
+    const fake: FakeAnimation = {
+      animationName: 'slide',
+      playState: 'running',
+      currentTime,
+      playbackRate: 1,
+      timeline,
+      effect: { getComputedTiming: () => ({ endTime: Infinity }) },
+      pause() { fake.playState = 'paused' },
+      play() { fake.playState = 'running' },
+    }
+    return fake
+  }
+  const animated = (...animations: ReturnType<typeof animation>[]) => {
+    const element = placed()
+    Object.defineProperty(element, 'getAnimations', { value: () => animations })
+    return element
+  }
+  const withTimeline = (run: () => void) => {
+    Object.defineProperty(document, 'timeline', { value: timeline, configurable: true })
+    try {
+      run()
+    } finally {
+      Reflect.deleteProperty(document, 'timeline')
+    }
+  }
+
+  it('keeps the content\'s motion stopped at the pose an owner rewinds it to, and runs it on from there when the last owner that stops it lets go', () => withTimeline(() => {
+    const slide = animation(700)
+    const element = animated(slide)
+    const other = {}
+    setPageHeld(element, owner, true, { stopMotion: () => stopMotionAt(element, 900) })
+    expect(slide.playState).toBe('paused')
+    expect(slide.currentTime).toBe(600)
+    setPageHeld(element, other, true, { stopMotion: () => stopMotionAt(element, 950) })
+    setPageHeld(element, owner, false)
+    expect(slide.playState).toBe('paused')
+    expect(slide.currentTime).toBe(600)
+    setPageHeld(element, other, false)
+    expect(slide.playState).toBe('running')
+    expect(slide.currentTime).toBe(600)
+  }))
+
+  it('leaves motion running for an owner that does not stop it, and in a Surface element\'s box', () => withTimeline(() => {
+    const inContent = animation(700)
+    const content = animated(inContent)
+    setPageHeld(content, owner, true)
+    expect(inContent.playState).toBe('running')
+    setPageHeld(content, owner, false)
+
+    const inBox = animation(700)
+    const box = animated(inBox)
+    const slot = box.appendChild(document.createElement('div'))
+    setSurfaceHeld(slot, box, owner, true, { stopMotion: () => stopMotionAt(slot, 900) })
+    expect(inBox.playState).toBe('running')
+    setSurfaceHeld(slot, box, owner, false)
+  }))
 })

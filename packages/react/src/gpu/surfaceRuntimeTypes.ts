@@ -133,5 +133,17 @@ export interface SurfaceCopyState {
   /** The copy on show is older than the element (SurfaceStatus.copyBehind). */
   behind: boolean
   store: readonly [number, number] | null
-  readonly boxes: ContentBoxHistory<CopyFootprint>
+  readonly boxes: ContentBoxHistory<ShownCopy>
+  /**
+   * What an exclusive hold calls to stop the element's motion at the pose
+   * of the copy the scene draws, returning what runs it on; null while no
+   * copy is uploaded or the copy follows the element's running motion
+   * ('live').
+   */
+  motionStop(): (() => () => void) | null
+}
+
+/** Where a copy's paint lies in the store, and when the copy read the page. */
+export interface ShownCopy extends CopyFootprint {
+  readonly readAt: number
 }

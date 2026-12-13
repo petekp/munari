@@ -57,6 +57,7 @@ import { surfaceTextureLimit } from './surface/SurfaceCanvas'
 import { beginSurfacePass, drawnByOverride, type SurfaceObservedPass } from './surface/surfacePass'
 import { useSurfaceCompiled } from './surface/surfaceCompile'
 import { useLatest } from './useLatest'
+import { drawBeforePaint } from './canvasFrame'
 import { blankCanvas, canvasIsOriginClean } from './canvasOrigin'
 import { hearingGatedRaycast } from './hearingGatedRaycast'
 import { isDevelopmentRuntime } from '../lib/developmentRuntime'
@@ -387,6 +388,7 @@ export function FrameSurface({
   ...meshProps
 }: FrameSurfaceProps) {
   const invalidate = useThree((state) => state.invalidate)
+  const get = useThree((state) => state.get)
   const renderer = useThree((state) => state.gl)
   const runtimeRef = useRef<FrameSurfaceRuntime | null>(null)
   const [runtime, setRuntime] = useState<FrameSurfaceRuntime | null>(null)
@@ -444,12 +446,10 @@ export function FrameSurface({
       const current = runtimeRef.current
       runtimeRef.current = null
       current?.dispose()
-      // Runtime release stops future receipts; this draw also removes its
-      // last pixels from a demand-driven renderer. Without it, a transparent
-      // Canvas can keep the released frame after the mesh has gone.
-      invalidate()
+      // The page may change in this commit: draw before it paints (decisions.md #126).
+      drawBeforePaint(get)
     }
-  }, [invalidate])
+  }, [get])
 
   const context = useMemo<SurfaceContextValue>(
     () => ({ texture: runtime?.texture ?? null }),

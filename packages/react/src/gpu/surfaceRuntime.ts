@@ -220,8 +220,9 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     reconcileWorkClaim() {
       const { props } = surface.inputs
       const revealPending = props.member?.deciding() !== undefined
+      const nowMs = (resourceHost && hostInternals.get(resourceHost)?.frameClockMs()) ?? performance.now()
       const needsWork = surface.source && surface.engine && (surface.landingWait.held ||
-        surface.engine.needsSurfaceWorkClaim(surface.crossing, surface.gpu, props.drawInScene, props.finishUnavailable, revealPending))
+        surface.engine.needsSurfaceWorkClaim(surface.crossing, surface.gpu, props.drawInScene, props.finishUnavailable, revealPending, nowMs))
       if (needsWork && !workClaim && resourceHost) workClaim = resourceHost.claimWork()
       else if (!needsWork && workClaim) releaseWorkClaim()
     },
@@ -271,6 +272,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         state: surface.hold,
         source: surface.source,
         motion: { live: props.effectiveLive, shownReadAt: surface.gpu.shownReadAt },
+        stopMotion: surface.copy?.motionStop() ?? null,
         rescale: () => syncCaptureScale(surface.source, host, surface.props),
       })
       syncCaptureScale(surface.source, host, props)

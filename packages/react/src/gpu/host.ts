@@ -144,6 +144,8 @@ export interface HostInternal {
   setEngine(engine: GpuEngine | null): void
   setManualStepper(fn: ((dtMs: number) => boolean) | null): void
   beginRenderFrame(nowMs: number): void
+  /** The clock a work claim on this host is judged by: its drawing frame's, so it agrees with that frame's crossing step. */
+  frameClockMs(): number
   /** The frame's draws are submitted to the GPU. */
   frameSubmitted(): void
   endRenderFrame(): void
@@ -152,12 +154,6 @@ export interface HostInternal {
 }
 
 export const hostInternals = new WeakMap<GpuHost, HostInternal>()
-
-let frameNowMs: number | null = null
-/** The clock a work claim is judged by: the drawing frame's, so it agrees with that frame's crossing step. */
-export function frameClockMs(): number {
-  return frameNowMs ?? performance.now()
-}
 
 function createIdentityMat4(): Mat4 {
   const m = new Float32Array(16)
@@ -180,6 +176,7 @@ function createHost(id = ''): GpuHost {
   let tracker: ProximityTracker | null = null
   let rendering = false
   let encoding = false
+  let frameNowMs: number | null = null
   let claims = 0
   let onInvalidate: (() => void) | null = null
   let pendingFrame: (() => boolean) | null = null
@@ -325,6 +322,7 @@ function createHost(id = ''): GpuHost {
     setManualStepper(fn) {
       internal.manualStepper = fn
     },
+    frameClockMs: () => frameNowMs ?? performance.now(),
     beginRenderFrame(nowMs) {
       rendering = true
       encoding = true

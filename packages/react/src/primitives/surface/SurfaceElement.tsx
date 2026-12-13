@@ -7,6 +7,7 @@
 
 import type { CSSProperties, ReactNode } from 'react'
 import { HOST_SPACE_MARKER_STYLE } from './surfaceHostSpace'
+import { SURFACE_DOCK_STYLE, SURFACE_ELEMENT_ATTRIBUTE } from './surfaceElementParts'
 
 type ElementRef = (element: HTMLElement | null) => void
 
@@ -24,9 +25,9 @@ export function SurfaceElement({ as: Tag, box, page, liveRoot, dock, marker, hid
   slotStyle: CSSProperties
   children: ReactNode
 }) {
-  return <Tag ref={box} data-munari-surface-element="" className={pageClassName} style={pageStyle}>
+  return <Tag ref={box} {...{ [SURFACE_ELEMENT_ATTRIBUTE]: '' }} className={pageClassName} style={pageStyle}>
     <Tag ref={page} data-munari-page="" hidden={hidden} style={slotStyle}><Tag ref={liveRoot} data-api-live="">{children}</Tag></Tag>
-    <Tag ref={dock} style={{display:'contents',pointerEvents:'none'}}>
+    <Tag ref={dock} style={SURFACE_DOCK_STYLE}>
       <Tag ref={marker} style={HOST_SPACE_MARKER_STYLE}/>
     </Tag>
   </Tag>

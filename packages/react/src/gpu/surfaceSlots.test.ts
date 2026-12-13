@@ -12,7 +12,7 @@ it('claims no frames for a shadow that never readies once its Surface has landed
   const state = createSurfaceGpuState()
   state.shadow = asGpu<NonNullable<typeof state.shadow>>({ isReady: () => false })
   const landed = { ...crossingAtRest(), phase: 'gl' as const, ramp: 1 }
-  expect(needsSurfaceWorkClaim(landed, state, true, false, false)).toBe(false)
+  expect(needsSurfaceWorkClaim(landed, state, true, false, false, 0)).toBe(false)
 })
 
 it('redraws a Surface once when the pad draw loads, however often it asked while loading', async () => {

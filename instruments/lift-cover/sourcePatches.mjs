@@ -303,6 +303,15 @@ export const sourcePatches = [
   },
   {
     probe: 'lift-cover',
+    file: 'packages/react/src/primitives/FrameSurface.tsx',
+    edits: [{
+      marker: '      drawBeforePaint(get)\n',
+      replacement: '      get().invalidate()\n',
+      when: ({ fault }) => Boolean(faults[fault]?.frameRemovalUnseen),
+    }],
+  },
+  {
+    probe: 'lift-cover',
     file: 'packages/react/src/primitives/surface/SurfaceRoot.tsx',
     edits: [{
       marker: '    const releaseWork = store.subscribeWork(() => { reconcile(); host.invalidate() })\n',

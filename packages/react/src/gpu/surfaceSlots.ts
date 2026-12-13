@@ -2,7 +2,7 @@
 
 import { captureWaitOver, crossingDraws, crossingRequest, EMPTY_CHROME, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type DomTextureSource, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
-import { frameClockMs, type GpuHost, type HostInternal } from './host'
+import type { GpuHost, HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
 import type { SurfaceProps } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
@@ -349,9 +349,9 @@ export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms
 // A Surface drawn nowhere is proven by the draws that sample it. It claims frames for its first upload and the
 // current-capture wait (decisions.md #65); after that it lifts on the frames those draws ask for.
 function liftNeedsWork<TUniforms>(
-  crossing: CrossingState, state: SurfaceGpuState<TUniforms>, drawsInScene: boolean, finishUnavailable: boolean,
+  crossing: CrossingState, state: SurfaceGpuState<TUniforms>, drawsInScene: boolean, finishUnavailable: boolean, nowMs: number,
 ): boolean {
-  if (!drawsInScene) return !state.tex?.uploaded() || !captureWaitOver(crossing, frameClockMs())
+  if (!drawsInScene) return !state.tex?.uploaded() || !captureWaitOver(crossing, nowMs)
   return !materialFailed(state.materialSlot, finishUnavailable)
 }
 
@@ -362,9 +362,11 @@ export function needsSurfaceWorkClaim<TUniforms>(
   drawsInScene: boolean,
   finishUnavailable: boolean,
   revealPending: boolean,
+  /** The host's frame clock (HostInternal.frameClockMs). */
+  nowMs: number,
 ): boolean {
   if (!crossingDraws(crossing.phase).gl) return false
-  if (crossing.phase === 'lifting') return liftNeedsWork(crossing, state, drawsInScene, finishUnavailable)
+  if (crossing.phase === 'lifting') return liftNeedsWork(crossing, state, drawsInScene, finishUnavailable, nowMs)
   const { materialSlot, upload, bodyCapture, padCapture } = state
   if (crossing.phase === 'landing') return true
   // A ramp held behind a reveal section that has not opened waits for the section, and opening wakes the host.

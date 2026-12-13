@@ -16,12 +16,12 @@
 // The runtime decides the phase and supplies `live` and the upload's read
 // time; this module owns where the content is and the animations it paused.
 
-import { crossingDraws, holdMotion, matchMotion, releaseMotion, rewindMotion, setPageBoxHeld, setPageHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
+import { crossingDraws, holdMotion, matchMotion, releaseMotion, rewindMotion, setSurfaceHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
 import { applyCopyScrolls, cloneVisualSnapshot, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
 import type { GpuHost } from './host'
 import { syncScenePlacement } from './scenePlacement'
-import { surfaceElementOf } from './surfaceBox'
+import { surfaceElementOf } from '../primitives/surface/surfaceElementParts'
 import { HTML_BODY, writeBodyProperties, type SurfaceBody } from '../primitives/surface/surfaceBody'
 import { mirrorSelectionOnCopy } from './surfaceSelectionCopy'
 import { releaseHeldPage, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
@@ -209,6 +209,8 @@ export function syncSurfaceDomHold(params: {
   readonly state: SurfaceHoldState
   readonly source: DomTextureSource | null
   readonly motion: SurfaceMotionSource
+  /** Stops the motion in `holdNode` for the hold (SurfaceCopyState.motionStop); null to leave it running. */
+  readonly stopMotion: (() => () => void) | null
   /** Resolves the capture scale again after the slot's displayed size changed in the scene. */
   readonly rescale: () => void
 }): void {
@@ -223,11 +225,7 @@ export function syncSurfaceDomHold(params: {
   )
   // Hide & inert the held node AFTER seeding `:hover`/`:active` and moving `liveNode` out.
   if (hidePage) {
-    if (params.holdNode) {
-      setPageHeld(params.holdNode, params.state, true)
-      const surface = surfaceElementOf(params.holdNode)
-      if (surface) setPageBoxHeld(surface, params.state, true)
-    }
+    if (params.holdNode) setSurfaceHeld(params.holdNode, surfaceElementOf(params.holdNode), params.state, true, { stopMotion: params.stopMotion ?? undefined })
     params.state.heldPage = params.holdNode
   } else if (autoSizedSlot) {
     // The returned content must size the slot before an ancestor can anchor scrolling to it.

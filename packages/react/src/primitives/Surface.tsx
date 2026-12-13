@@ -128,7 +128,6 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   }, [warmOwner])
   const returnToHolder = useCallback((holder: HTMLElement) => {
     parkWarmRig()
-    holder.inert = false; holder.style.visibility = ''; holder.removeAttribute('aria-hidden')
     if (liveRoot && liveRoot.parentElement !== holder && (holder.isConnected || liveRoot.isConnected)) moveRetained(liveRoot, holder)
     placeholder.current?.remove(); placeholder.current = null
   }, [liveRoot, parkWarmRig])
@@ -304,7 +303,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   useLayoutEffect(() => releaseContent, [releaseContent])
 
   const content = <>
-    <SurfaceElement as={Tag} box={setBox} page={setPage} liveRoot={setLiveRoot} dock={setDock} marker={setMarker} {...{hidden,pageClassName,pageStyle}} slotStyle={body.style}>{children}</SurfaceElement>
+    <SurfaceElement as={Tag} box={setBox} page={setPage} liveRoot={setLiveRoot} dock={setDock} marker={setMarker} hidden={hidden} pageClassName={pageClassName} pageStyle={pageStyle} slotStyle={body.style}>{children}</SurfaceElement>
     {!blocked && controllerActive && page && liveRoot && captureRoot && marker && <SurfacePart name={partId} adopt={captureRoot} size={size} resolution={resolution} live={live} onChrome={onChrome} pageContent={pageContent} refreshContent={refreshContent} releaseContent={releaseContent} chromeElement={() => surfaceChromeElement(liveRoot, false)}>
       <PageBinding holdRef={holdRef} page={page} box={box} marker={marker} pageContent={pageContent} layout={layout} inScene={root.canEnter}/>
     </SurfacePart>}

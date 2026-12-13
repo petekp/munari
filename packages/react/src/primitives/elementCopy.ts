@@ -32,7 +32,7 @@
 // (SurfaceSourceRuntime.setContentBox). Loaded by import() on a binding's
 // first capture, so a page that captures nothing pays nothing for it.
 
-import { isPageHoldWrite, withPageHoldsLifted, HELD_PAGE_ATTRIBUTE } from '@munari/core'
+import { documentTime, isPageHoldWrite, withPageHoldsLifted, HELD_PAGE_ATTRIBUTE } from '@munari/core'
 import { copyFieldState } from './domSnapshot'
 import { ELEMENT_COPY_LIMIT, FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
 import type { ScrollOffsets } from './retainedMove'
@@ -73,6 +73,8 @@ export interface ElementCopy {
   readonly paintShift: readonly [number, number]
   readonly scrolls: ScrollOffsets
   readonly looks: CopyLooks
+  /** The document-timeline time the build began reading the page: the pose of the motion it copied. */
+  readonly readAt: number
 }
 
 export interface ElementCopyOptions {
@@ -154,6 +156,7 @@ interface JobSlot { current: Job | null }
 
 function startCopy(element: HTMLElement, exclude: string | undefined, focusLook: FocusLook | null): Job {
   const snapshotId = snapshotSequence++
+  const readAt = documentTime()
   const looks = new Map<Element, Map<string, string>>()
   const scratch = document.createElement('div').style
   const lookOf = (source: Element) => {
@@ -287,7 +290,7 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
       }
       const x = placement.layout[0] + placement.transform[0]
       const y = placement.layout[1] + placement.transform[1]
-      return { root, size: [width + STORE_MARGIN, height + STORE_MARGIN], box: { x, y, width, height }, paintShift: placement.paintShift, scrolls, looks }
+      return { root, size: [width + STORE_MARGIN, height + STORE_MARGIN], box: { x, y, width, height }, paintShift: placement.paintShift, scrolls, looks, readAt }
     },
   }
 }

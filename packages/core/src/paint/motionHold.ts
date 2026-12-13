@@ -191,6 +191,49 @@ export function rewindMotion(root: HTMLElement, at: number): void {
   }
 }
 
+/** The document timeline's time, the clock CSS animations and `rewindMotion` run on. */
+export function documentTime(): number {
+  return Number(document.timeline?.currentTime ?? performance.now())
+}
+
+/**
+ * A span in which a hold kept motion stopped at its pose of document time
+ * `at`: stopped at `from`, and running on from that pose at `until`.
+ */
+export interface MotionStop {
+  readonly at: number
+  readonly from: number
+  readonly until: number
+}
+
+/**
+ * The document time at which motion that has run on through `stops` (oldest
+ * first) passes the pose it stood at when read at `readAt`. A stop delays
+ * every pose after its `at` by the time it held, and a read during a stop
+ * saw the pose of `at`, which motion leaves at `until`.
+ */
+export function poseTimeAfterStops(readAt: number, stops: readonly MotionStop[]): number {
+  let time = readAt
+  for (const stop of stops) {
+    if (readAt >= stop.until) continue
+    time = readAt >= stop.from ? stop.until : time + stop.until - stop.at
+  }
+  return time
+}
+
+/**
+ * Rewinds the running animations in `root` to their pose at document-timeline
+ * time `at` and stops them there; returns what runs them on from that pose.
+ * An exclusive ElementSurface passes it to its element's page hold, so the
+ * element lands where the scene's copy, read at `at`, showed it
+ * (decisions.md #125).
+ */
+export function stopMotionAt(root: HTMLElement, at: number): () => void {
+  rewindMotion(root, at)
+  const held = holdMotion(root)
+  return () => releaseMotion(held)
+}
+
 // A script's `element.animate()` has no name and is not cloned, so it has no
 // counterpart in a copy.
 function motionKey(animation: Animation): string | undefined {

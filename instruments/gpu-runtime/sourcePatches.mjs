@@ -46,6 +46,18 @@ export const faults = {
     about: 'a copy rebuilt during a hold reads the held content as blurred, so the focus ring the hold moved off is gone',
     cases: /^hold focus-rebuild /,
   },
+  'hold-motion-running': {
+    about: 'the hold leaves the motion in the element running, so the landing shows it where it ran on to, not where the copy showed it',
+    cases: /^hold motion /,
+  },
+  'hold-motion-unrewound': {
+    about: "the hold stops the motion at the hold's own pose, so the landing shows it ahead of the older copy the scene drew",
+    cases: /^hold motion /,
+  },
+  'hold-motion-unshifted': {
+    about: "a later hold rewinds to the copy's read time on a clock the earlier hold delayed, so the second landing shows the motion behind the copy",
+    cases: /^hold motion /,
+  },
   'idle-poll': {
     about: 'the copy follower checks the element on every frame instead of waiting for an observer, so a page at rest keeps waking',
     cases: /^idle /,
@@ -140,11 +152,18 @@ export const sourcePatches = [
     probe: 'gpu-runtime',
     file: 'packages/react/src/gpu/elementSurfaceCopy.ts',
     served: true,
-    edits: [{
-      marker: 'copy.behind = behind;',
-      replacement: 'copy.behind = behind;\n\t\t\tif (behind) copy.refusal = "preparing";',
-      when: when('behind-drops-copy'),
-    }],
+    edits: [
+      {
+        marker: 'copy.behind = behind;',
+        replacement: 'copy.behind = behind;\n\t\t\tif (behind) copy.refusal = "preparing";',
+        when: when('behind-drops-copy'),
+      },
+      {
+        marker: 'const at = poseTimeAfterStops(shown.readAt, stops);',
+        replacement: 'const at = shown.readAt;',
+        when: when('hold-motion-unshifted'),
+      },
+    ],
   },
   {
     probe: 'gpu-runtime',
@@ -188,6 +207,33 @@ export const sourcePatches = [
   },
   {
     probe: 'gpu-runtime',
+    file: 'packages/core/src/paint/motionHold.ts',
+    served: true,
+    edits: [
+      {
+        marker: 'rewindMotion(root, at);\n\tconst held = holdMotion(root);',
+        replacement: 'const held = holdMotion(root);',
+        when: when('hold-motion-unrewound'),
+      },
+      {
+        marker: 'const held = holdMotion(root);\n\treturn () => releaseMotion(held);',
+        replacement: 'return () => {};',
+        when: when('hold-motion-running'),
+      },
+    ],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/core/src/paint/holdTransitions.ts',
+    served: true,
+    edits: [{
+      marker: 'if (property === "visibility" || HOLD_TRANSITIONS.has(property) && target === element) animation.finish();',
+      replacement: '',
+      when: when('transition-shown'),
+    }],
+  },
+  {
+    probe: 'gpu-runtime',
     file: 'packages/core/src/paint/pageHold.ts',
     served: true,
     edits: [
@@ -197,8 +243,8 @@ export const sourcePatches = [
         when: when('hold-transition-rebuilds'),
       },
       {
-        marker: 'element.style.setProperty("visibility", "hidden", HELD_PRIORITY);\n\telement.style.setProperty("opacity", HIDDEN_OPACITY, HELD_PRIORITY);\n}',
-        replacement: '}',
+        marker: 'content: [["visibility", "hidden"], ["opacity", HIDDEN_OPACITY]],',
+        replacement: 'content: [],',
         when: when('hold-reachable'),
       },
       {
@@ -217,13 +263,8 @@ export const sourcePatches = [
         when: when('restore-inexact'),
       },
       {
-        marker: 'if (property === "visibility" || HOLD_TRANSITIONS.has(property) && target === element) animation.finish();',
-        replacement: '',
-        when: when('transition-shown'),
-      },
-      {
-        marker: 'remember(element);\n\tsettleTransitions(element);\n\tconst focus = state.focus;',
-        replacement: 'remember(element);\n\tconst focus = state.focus;',
+        marker: 'element.removeAttribute(HELD_PAGE_ATTRIBUTE);\n\tsettle(element);',
+        replacement: 'element.removeAttribute(HELD_PAGE_ATTRIBUTE);\n\tremember(element);',
         when: when('release-transition-shown'),
       },
     ],

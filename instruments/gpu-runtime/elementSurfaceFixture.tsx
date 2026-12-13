@@ -12,6 +12,8 @@
 // `elementSurfaceHold.mjs` checks its holds, `elementSurfaceTracking.mjs`
 // its resizes and its rest, `copyLagCheck.mjs` a copy that falls behind, and
 // `elementSurfaceChangeCheck.mjs` a change of element after a frame's draw;
+// with `motion=1` a bar runs in the form, and each hold change and copy
+// records the bar's pose for `elementSurfaceHold.mjs`'s motion case;
 // `instruments/element-surface-cost` measures its
 // first frame and its frame cost.
 
@@ -54,19 +56,32 @@ const away = params.get('away') === '1'
 const lagging = params.get('lag') === '1'
 // A second element, `#other`, the ElementSurface can be pointed at in place of the form.
 const changing = params.get('change') === '1'
+// A bar sliding without end inside the form, so a copy holds one pose of it.
+const moving = params.get('motion') === '1'
+// The Surface starts on the page and enters the scene on `lift()`, so its copy can be older than the lift.
+const liftsLater = params.get('lift') === 'later'
 
 type ElementChoice = 'form' | 'other' | 'none'
 interface ElementChange { readonly drawsBefore: number; readonly drawsBeforePaint: number; readonly formHeld: boolean }
 let changeAfterDraw: { readonly next: ElementChoice; readonly resolve: (change: ElementChange) => void } | null = null
 
 interface FormState { readonly style: string; readonly inert: boolean; readonly ariaHidden: string | null }
-interface HoldChange { readonly held: boolean; readonly at: number; readonly presentation: string | null | undefined; readonly visibility: string; readonly state: FormState }
+interface HoldChange { readonly held: boolean; readonly at: number; readonly presentation: string | null | undefined; readonly visibility: string; readonly state: FormState; readonly barPose: number | null }
+
+let bar: HTMLElement | null = null
+/** The bar's animation time: its pose. */
+const barPose = (): number | null => {
+  const time = bar?.getAnimations()[0]?.currentTime
+  return time === null || time === undefined ? null : Number(time)
+}
 
 const formState = (form: HTMLElement): FormState => ({ style: form.style.cssText, inert: form.inert, ariaHidden: form.getAttribute('aria-hidden') })
 
 const statuses: SurfaceStatus[] = []
 const presentations: (string | null)[] = []
 const holdChanges: HoldChange[] = []
+/** The bar's pose in the page at each copy the ElementSurface built, recorded as the copy lands in the page. */
+const copyPoses: (number | null)[] = []
 const behindChanges: CopyBehindChange[] = []
 let stopChurn = () => {}
 
@@ -89,6 +104,8 @@ const proof = {
   presentations,
   holdChanges,
   behindChanges,
+  copyPoses,
+  lift() {},
   /** Starts or stops changing the lag grid on every frame. */
   churn(on: boolean) {
     stopChurn()
@@ -151,7 +168,7 @@ function changeElementAfterDraw(): boolean {
 function ElementSurfaceFixture() {
   const [attached, attach] = useState(params.get('attach') !== 'later')
   const [covered, cover] = useState(false)
-  const [inScene, setInScene] = useState(true)
+  const [inScene, setInScene] = useState(!liftsLater)
   const [form, setForm] = useState<HTMLElement | null>(null)
   const [other, setOther] = useState<HTMLElement | null>(null)
   const [choice, choose] = useState<ElementChoice>('form')
@@ -165,6 +182,7 @@ function ElementSurfaceFixture() {
   }
   proof.detach = () => attach(false)
   proof.land = () => setInScene(false)
+  proof.lift = () => setInScene(true)
   proof.cover = cover
   useEffect(() => {
     const element = document.getElementById('form')
@@ -175,17 +193,29 @@ function ElementSurfaceFixture() {
     }
     if (transitioned) element.style.transition = 'all 1s'
     if (visibleChild) element.querySelector('p')?.style.setProperty('visibility', 'visible')
+    if (moving) {
+      bar = document.createElement('div')
+      bar.style.cssText = 'width:40px;height:6px;background:#c22;animation:element-surface-bar 2s linear infinite'
+      element.append(bar)
+    }
+    const copies = new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof Element && node.matches('[data-api-snapshot$="-0"]')) copyPoses.push(barPose())
+      }
+    })
+    copies.observe(document.body, { childList: true, subtree: true })
     const onPointerDown = () => { proof.formPointerDowns += 1 }
     element.addEventListener('pointerdown', onPointerDown)
     const observer = new MutationObserver(() => {
       const held = element.hasAttribute('data-munari-held')
       if (held === (holdChanges.at(-1)?.held ?? false)) return
-      holdChanges.push({ held, at: performance.now(), presentation: presentations.at(-1), visibility: getComputedStyle(element).visibility, state: formState(element) })
+      holdChanges.push({ held, at: performance.now(), presentation: presentations.at(-1), visibility: getComputedStyle(element).visibility, state: formState(element), barPose: barPose() })
     })
     observer.observe(element, { attributes: true, attributeFilter: ['data-munari-held'] })
     setForm(element)
     return () => {
       observer.disconnect()
+      copies.disconnect()
       element.removeEventListener('pointerdown', onPointerDown)
     }
   }, [])
@@ -200,7 +230,7 @@ function ElementSurfaceFixture() {
     : formElement
   return (
     <div id="scroller" style={{ position: 'fixed', inset: 0, overflowY: 'auto' }}>
-      <style>{`${fidelityCss} #form { will-change: transform; }${resizer ? ' #form { width: auto; flex: 1 1 0; }' : ''}`}</style>
+      <style>{`${fidelityCss} #form { will-change: transform; } @keyframes element-surface-bar { to { transform: translateX(240px) } }${resizer ? ' #form { width: auto; flex: 1 1 0; }' : ''}`}</style>
       <SurfaceCanvas id={id} frameloop="demand" pointerMode="surfaces" softwareRendering="allow"
         style={{ minHeight: '100%', height: pageHeight || undefined }} onReady={() => { proof.ready = true }}>
         <div id="column" style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>

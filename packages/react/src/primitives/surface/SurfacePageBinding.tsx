@@ -9,7 +9,7 @@
 // size it reports, and the store owns the hold.
 
 import { use, useEffect, useLayoutEffect, useRef } from 'react'
-import { setPageBoxHeld, setPageHeld } from '@munari/core'
+import { setSurfaceHeld } from '@munari/core'
 import type { SurfaceStore } from './surfaceHandleTypes'
 import { SurfacePartContext, SurfaceRootContext } from './surfaceContext'
 import { boxInHostSpace, markerSpace } from './surfaceHostSpace'
@@ -63,15 +63,11 @@ export function PageBinding({holdRef,page,box,marker,layout,inScene,pageContent}
   // back, and a field focused through the switch lost focus on its return
   // (probe:api-regressions focus, M2, 2026-12-13).
   const store=root.store
-  useLayoutEffect(()=>()=>{
-    setPageHeld(page,store,false)
-    if(box)setPageBoxHeld(box,store,false)
-  },[page,box,store])
+  useLayoutEffect(()=>()=>setSurfaceHeld(page,box,store,false),[page,box,store])
   useEffect(()=>{
     const apply=()=>{
       const held=!store.pagePresents(),reflow=layout==='reflow'&&inScene
-      setPageHeld(page,store,held,reflow)
-      if(box)setPageBoxHeld(box,store,held,reflow)
+      setSurfaceHeld(page,box,store,held,{hideLayout:reflow})
     }
     apply();holdRef.current=apply
     return()=>{if(holdRef.current===apply)holdRef.current=null}
