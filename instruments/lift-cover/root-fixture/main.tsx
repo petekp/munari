@@ -20,7 +20,7 @@ import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { Surface, SurfaceCanvas, applyCornerMask, createSurface, useSurfaceNodes, type SurfaceFinish, type SurfaceHandle } from '@petepetrash/munari'
-import { useFrame, useThree } from '@react-three/fiber'
+import { flushSync as flushThree, useFrame, useThree } from '@react-three/fiber'
 import { uv } from 'three/tsl'
 import { MeshPhysicalNodeMaterial } from 'three/webgpu'
 import { createCanvasFrameSource, FrameSurface } from '@petepetrash/munari/advanced'
@@ -128,6 +128,17 @@ function greenSource() {
 }
 const frameSource = withFrame ? greenSource() : null
 
+let unmountFrame = () => {}
+
+// Removed Frame keeps its state in the canvas's own React root, and `removeAfterDraw`
+// commits that root synchronously, so the count starts at FrameSurface's own unmount.
+function RemovedFrame({ source }: { source: NonNullable<typeof frameSource> }) {
+  const [mounted, setMounted] = useState(true)
+  unmountFrame = () => setMounted(false)
+  if (!mounted) return null
+  return <FrameSurface frame={source} raycast={() => {}}><planeGeometry args={[1, 1]} /></FrameSurface>
+}
+
 let afterDraw: (() => void) | null = null
 let requestFrame = () => {}
 
@@ -186,10 +197,9 @@ function App() {
       requestFrame()
     },
   }
-  const [frameMounted, setFrameMounted] = useState(true)
   const removedFrame = {
     removeAfterDraw: () => {
-      afterDraw = () => removeAndCountDraws(() => setFrameMounted(false))
+      afterDraw = () => removeAndCountDraws(() => flushThree(() => unmountFrame()))
       requestFrame()
     },
   }
@@ -213,9 +223,7 @@ function App() {
             <Surface.Mesh surface={removed} placement="manual" />
           </Surface.Scene>
         )}
-        {frameSource && frameMounted && (
-          <FrameSurface frame={frameSource} raycast={() => {}}><planeGeometry args={[1, 1]} /></FrameSurface>
-        )}
+        {frameSource && <RemovedFrame source={frameSource} />}
         {withSplit && (
           <Surface.Scene surface={split}>
             <Surface.Mesh surface={split} part="left" placement="match-dom" />

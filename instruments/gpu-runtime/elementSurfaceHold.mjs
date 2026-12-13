@@ -133,12 +133,20 @@ async function checkFocusRebuild(browser, baseUrl, { engine, dpr, label }) {
 // after the hold (decisions.md #66), and two more frames cover a frame the
 // headless compositor drops. The faults miss by HELD_STILL_MS or more.
 const POSE_SLACK_MS = 50
+// The fixture's bar runs one cycle in this many ms (elementSurfaceFixture.tsx).
+const BAR_PERIOD_MS = 2000
+
+/** The signed distance from one bar pose to another, in ms within one cycle of the bar. */
+function poseDistance(pose, from) {
+  const ahead = (((pose - from) % BAR_PERIOD_MS) + BAR_PERIOD_MS) % BAR_PERIOD_MS
+  return ahead > BAR_PERIOD_MS / 2 ? ahead - BAR_PERIOD_MS : ahead
+}
 
 /**
- * A form with a bar sliding inside it, copied while the Surface is on the
- * page and lifted HELD_STILL_MS later, then landed after as long again. The
- * landed bar must start from the pose the copy shows, not from where the bar
- * ran on to while held or before the lift.
+ * A form with a bar sliding inside it, held once its copy draws in the scene,
+ * then landed, lifted and landed again twice, HELD_STILL_MS apart. Each landed
+ * bar must start from the pose of the copy on the page before that hold, read
+ * from the copy's own bar, not from where the page's bar ran on to while held.
  */
 async function checkHoldMotion(browser, baseUrl, { engine, dpr, label }) {
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1`)
@@ -146,9 +154,7 @@ async function checkHoldMotion(browser, baseUrl, { engine, dpr, label }) {
     await page.waitForFunction(() => window.elementSurfaceProof.copyPoses.length > 0, { timeout: 10_000 })
       .catch(() => assert.fail(`${label}: no copy was built on the page`))
     await waitForElementSurface(page, `${label} settle`, () => window.elementSurfaceProof.settled())
-    const copyPoses = await page.evaluate(() => window.elementSurfaceProof.copyPoses)
-    const shown = copyPoses.at(-1)
-    const landedPastCopyMs = []
+    const landings = []
     for (const lift of [0, 1, 2]) {
       if (lift > 0) {
         await sleep(HELD_STILL_MS)
@@ -160,16 +166,18 @@ async function checkHoldMotion(browser, baseUrl, { engine, dpr, label }) {
       await page.evaluate(() => window.elementSurfaceProof.land())
       await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held === false, { timeout: 10_000 })
         .catch(() => assert.fail(`${label}: the form stayed held after landing (lift ${lift})`))
-      const released = (await page.evaluate(() => window.elementSurfaceProof.holdChanges)).at(-1).barPose
-      assert.notEqual(released, null, `${label}: the bar had no animation at release ${lift}`)
-      const past = released - shown
+      const { holdChanges, copyPoses } = await page.evaluate(() => window.elementSurfaceProof)
+      const [hold, release] = holdChanges.slice(-2)
+      const shownIndex = copyPoses.findLastIndex((copy) => copy.at < hold.at)
+      const shown = copyPoses[shownIndex]?.shown
+      assert.ok(shown !== undefined && shown !== null, `${label}: no copy with the bar was on the page before hold ${lift}`)
+      assert.notEqual(release.barPose, null, `${label}: the bar had no animation at release ${lift}`)
+      const past = poseDistance(release.barPose, shown)
       assert.ok(Math.abs(past) <= POSE_SLACK_MS, `${label}: landing ${lift} put the bar ${Math.round(past)} ms from the pose of the copy the scene showed (${Math.round(shown)} ms)`)
-      landedPastCopyMs.push(Math.round(past))
+      landings.push({ copy: shownIndex, pastCopyMs: Math.round(past) })
     }
-    const built = await page.evaluate(() => window.elementSurfaceProof.copyPoses.length)
-    assert.equal(built, copyPoses.length, `${label}: ${built - copyPoses.length} copies were built across the lifts, so the landings did not test the rewind`)
     assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
-    return { copies: copyPoses.length, landedPastCopyMs }
+    return { landings }
   } finally {
     await page.close()
   }

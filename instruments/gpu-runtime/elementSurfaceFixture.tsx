@@ -79,8 +79,20 @@ const formState = (form: HTMLElement): FormState => ({ style: form.style.cssText
 const statuses: SurfaceStatus[] = []
 const presentations: (string | null)[] = []
 const holdChanges: HoldChange[] = []
-/** The bar's pose in the page at each copy the ElementSurface built, recorded as the copy lands in the page. */
-const copyPoses: (number | null)[] = []
+interface CopyPose { readonly at: number; readonly pose: number | null; readonly shown: number | null }
+/** Each copy the ElementSurface built, as it lands in the page: the bar's pose then, and the pose the copy shows. */
+const copyPoses: CopyPose[] = []
+const BAR_TRAVEL_PX = 240
+const BAR_PERIOD_MS = 2000
+
+/** The pose, in ms of the bar's period, that a copy's frozen bar stands at. */
+function shownPose(copy: Element): number | null {
+  const clone = copy.querySelector('.element-surface-bar')
+  if (!clone) return null
+  const transform = getComputedStyle(clone).transform
+  if (!transform || transform === 'none') return 0
+  return new DOMMatrixReadOnly(transform).m41 / BAR_TRAVEL_PX * BAR_PERIOD_MS
+}
 const behindChanges: CopyBehindChange[] = []
 let stopChurn = () => {}
 
@@ -194,12 +206,15 @@ function ElementSurfaceFixture() {
     if (visibleChild) element.querySelector('p')?.style.setProperty('visibility', 'visible')
     if (moving) {
       bar = document.createElement('div')
-      bar.style.cssText = 'width:40px;height:6px;background:#c22;animation:element-surface-bar 2s linear infinite'
+      bar.className = 'element-surface-bar'
+      bar.style.cssText = `width:40px;height:6px;background:#c22;animation:element-surface-bar ${BAR_PERIOD_MS}ms linear infinite`
       element.append(bar)
     }
     const copies = new MutationObserver(records => {
       for (const record of records) for (const node of record.addedNodes) {
-        if (node instanceof Element && (node.matches('[data-api-snapshot$="-0"]') || node.querySelector('[data-api-snapshot$="-0"]'))) copyPoses.push(barPose())
+        if (!(node instanceof Element)) continue
+        const copy = node.matches('[data-api-snapshot$="-0"]') ? node : node.querySelector('[data-api-snapshot$="-0"]')
+        if (copy) copyPoses.push({ at: performance.now(), pose: barPose(), shown: shownPose(copy) })
       }
     })
     copies.observe(document.body, { childList: true, subtree: true })
@@ -229,7 +244,7 @@ function ElementSurfaceFixture() {
     : formElement
   return (
     <div id="scroller" style={{ position: 'fixed', inset: 0, overflowY: 'auto' }}>
-      <style>{`${fidelityCss} #form { will-change: transform; } @keyframes element-surface-bar { to { transform: translateX(240px) } }${resizer ? ' #form { width: auto; flex: 1 1 0; }' : ''}`}</style>
+      <style>{`${fidelityCss} #form { will-change: transform; } @keyframes element-surface-bar { to { transform: translateX(${BAR_TRAVEL_PX}px) } }${resizer ? ' #form { width: auto; flex: 1 1 0; }' : ''}`}</style>
       <SurfaceCanvas id={id} frameloop="demand" pointerMode="surfaces" softwareRendering="allow"
         style={{ minHeight: '100%', height: pageHeight || undefined }} onReady={() => { proof.ready = true }}>
         <div id="column" style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>
