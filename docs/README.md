@@ -18,6 +18,7 @@ output. Preserve both distinctions when resolving a conflict.
 | Draw Surfaces through a custom compositor | [Custom compositor output](compositor-output.md) | Current usage |
 | Put HTML in a scene with no page slot | [HTML that belongs in a scene](scene-surface.md) | Current usage |
 | Check capture sharpness and density | [Sharpness](sharpness.md) | Current usage |
+| Know when a scene has loaded, and hold a reveal while code loads | [Know when a scene has loaded](loading-boundaries.md) | Current usage |
 | Read Surface status, progress and drivers | [Observe and animate a Surface](observing-a-surface.md) | Current usage |
 | Return content to different page layouts or use several canvases | [Page layouts and canvases](page-layouts-and-canvases.md) | Current usage |
 | Handle a browser with no capture engine | [When enhanced rendering is unavailable](native-fallback.md) | Current usage |

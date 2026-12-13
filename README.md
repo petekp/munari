@@ -227,11 +227,9 @@ suggested text color for each. Copy it into your project.
 ### Know when a scene has loaded
 
 `<Loading>` calls `onLoaded` once, from an animation frame, when everything
-inside it is complete. Each `Surface` must be shown in the scene or settled on
-its page presentation. Each `SurfaceCanvas` must have drawn a frame with every
-pipeline built. A canvas draws no object until that object's pipelines are
-built, so an object can appear a frame or more after it mounts. Keep your own
-cover over the scene until `onLoaded` runs.
+inside it is complete: each `Surface` shown or settled on its page, each
+`SurfaceCanvas` drawn with every pipeline built, and each of your waits
+done. Keep your own cover over the scene until `onLoaded` runs.
 
 ```tsx
 import { Loading, Surface, SurfaceCanvas, useLoadingWait } from '@petepetrash/munari'
@@ -251,18 +249,14 @@ function Model({ ready }: { ready: boolean }) {
 </Loading>
 ```
 
-Time never finishes a load. Past `late.afterMs` of visible time the boundary calls `onLate`
-once and keeps waiting. A boundary that is late calls `onLate` only after each nested boundary
-that is still loading has called its own, at its own `afterMs`, and in a later frame than
-theirs. `useLoadingStatus()` reads the nearest boundary's
-entries. An entry that settled on its page presentation carries `reason`, the
-same refusal code as `useSurfaceStatus().reason`, or null when it was not asked
-into the scene; `formatSurfaceStatusReason(reason)` turns a code into an
-English sentence. `<LoadingPending label="…" />` holds the boundary while mounted, for a
-Suspense fallback. A `Surface` with `loading="lazy"` prepares its scene
-presentation only when its page copy comes within half a viewport of the
-viewport, and does not hold the boundary until then. `<Loading>` is on the
-root entry only. On `/gpu`, wrap each section in `<SurfaceReveal>` inside its canvas.
+Time never finishes a load. Past `late.afterMs` of visible time the boundary
+calls `onLate` once and keeps waiting. `<LoadingPending label="…" />` holds the
+boundary from a Suspense fallback; add `holdLate` when the content it stands
+in for brings its own `<Loading late>`. The
+[loading guide](https://github.com/petekp/munari/blob/main/docs/loading-boundaries.md)
+covers nested deadlines, lazy Surfaces and `useLoadingStatus()`.
+`<Loading>` is on the root entry only. On `/gpu`, wrap each section in
+`<SurfaceReveal>` inside its canvas.
 
 ### If "Show in scene" stays disabled
 
@@ -324,6 +318,7 @@ shows its use.
 - [HTML that belongs in a scene](https://github.com/petekp/munari/blob/v0.7.1/docs/scene-surface.md) covers `SceneSurface`.
 - [Element capture](https://github.com/petekp/munari/blob/v0.7.1/docs/element-capture.md) covers `useElementCapture`, `CaptureContent` and `useCaptureTransition`, which capture an element that stays native, detached React children, and the state an update replaces.
 - [Sharpness](https://github.com/petekp/munari/blob/v0.7.1/docs/sharpness.md) covers pixel ratio, capture density and `quality`, which draws fewer pixels for a faster frame.
+- [Know when a scene has loaded](https://github.com/petekp/munari/blob/main/docs/loading-boundaries.md) covers `<Loading>`, late notices, `holdLate` and `useLoadingStatus()`.
 - [Observe and animate a Surface](https://github.com/petekp/munari/blob/main/docs/observing-a-surface.md) covers section reveals, status, progress and drivers.
 - [Page layouts and canvases](https://github.com/petekp/munari/blob/main/docs/page-layouts-and-canvases.md) covers scrolling panels, `usePageTarget()`, multiple canvases, and pointer routing around meshes.
 - [When enhanced rendering is unavailable](https://github.com/petekp/munari/blob/v0.7.1/docs/native-fallback.md) covers the native fallback.
