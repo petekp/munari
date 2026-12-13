@@ -11,8 +11,9 @@
 // - no copy finished while the grid changed, so the case tested lag at all;
 // - the canvas pixels where the copy draws unchanged, and the copy still on
 //   show (the ElementSurface stays in the scene, the capture stays 'ready');
-// - `copyBehind` cleared, with a new copy, within CLEAR_BOUND_MS of the last
-//   change.
+// - `copyBehind` cleared, with a new copy, after the last change. How long
+//   that takes is one build of the grid, which follows the runner's speed,
+//   so the check bounds only its wait.
 //
 // sourcePatches.mjs serves a deliberate fault for each: `behind-unreported`
 // drops the follower's restart signal, `behind-kept` never clears the status,
@@ -31,8 +32,9 @@ const RAISE_BOUND_MS = 500
 // Long enough for many build restarts: a copy finished in it means the grid
 // did not outrun the copy.
 const CHURN_MS = 1_000
-// One build of the lag grid, its upload and the status's microtask.
-const CLEAR_BOUND_MS = 2_000
+// One build of the lag grid on a slow runner: CI's SwiftShader runner took
+// 2.0–2.6 s on native and over 4 s on snapDOM (run 49057216513), m2 under 1.1 s.
+const CLEAR_WAIT_MS = 20_000
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -88,12 +90,11 @@ async function churnAndRecover(page, name, proof, clip) {
     await page.evaluate((proof) => window[proof].churn(false), proof)
   }
   const stoppedAt = await page.evaluate(() => performance.now())
-  const cleared = await page.waitForFunction((proof) => window[proof].behindChanges.at(-1)?.behind === false, { timeout: CLEAR_BOUND_MS * 2 }, proof)
+  const cleared = await page.waitForFunction((proof) => window[proof].behindChanges.at(-1)?.behind === false, { timeout: CLEAR_WAIT_MS }, proof)
     .then(() => true, () => false)
   assert.ok(cleared, `${name}: copyBehind stayed raised after the grid stopped changing`)
   const after = await read()
   const clearedIn = after.changes.at(-1).at - stoppedAt
-  assert.ok(clearedIn <= CLEAR_BOUND_MS, `${name}: copyBehind cleared ${Math.round(clearedIn)} ms after the grid stopped, over ${CLEAR_BOUND_MS} ms`)
   assert.notEqual(after.builds, before.builds, `${name}: copyBehind cleared with no new copy`)
   assert.ok(after.showing, `${name}: the copy was not on show after it caught up`)
   return { raisedInMs: Math.round(after.changes.find((change) => change.behind).at - startedAt), clearedInMs: Math.round(clearedIn) }
