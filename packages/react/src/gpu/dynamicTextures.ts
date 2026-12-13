@@ -102,6 +102,11 @@ function loadVideoDrawModule(): Promise<typeof import('./videoDrawCoordinator')>
  * Builds a dynamic `@group(1)` ManifestDriver that rebinds runtime views, per-draw external video imports and per-frame video copies.
  * A `surface-texture` slot's `boxUniform` leaves the driver's values: the driver writes that field itself.
  */
+/** A manifest that does not say reads the key light; a fallback material reads it only when it says so. */
+function readsLightInput(manifestReads: boolean | undefined, fallbackReads: boolean | undefined): boolean {
+  return (manifestReads ?? true) || (fallbackReads ?? false)
+}
+
 export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBoxField<TValues> = never>(
   manifest: MaterialManifest<TValues>,
   slotSpecs: readonly DynamicTextureSlot<TBoxField>[],
@@ -199,7 +204,8 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
         usesDynamicFrameOffset: true,
         needsBackdrop: Boolean(manifest.needsBackdrop),
         deformsVertices: Boolean(manifest.deformsVertices),
-        readsKeyLightPosition: (manifest.readsKeyLightPosition ?? true) || (fallbackMat?.readsKeyLightPosition ?? false),
+        readsKeyLightPosition: readsLightInput(manifest.readsKeyLightPosition, fallbackMat?.readsKeyLightPosition),
+        readsKeyLight: readsLightInput(manifest.readsKeyLight, fallbackMat?.readsKeyLight),
         extraLocations,
         setUniforms: boxWriter.write,
         writeCustomUniforms() {},

@@ -105,6 +105,12 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
   or `top`, `ctx.pageRect` or `ctx.snapPose`. `ctx.basePose` and `ctx.pose`
   are measured from the canvas, so a scroll leaves them unchanged.
   `gate:gpu-scroll-sync` counts the frames each kind draws.
+- Moving a `createSurfaceLight()` key redraws a canvas only when one of its
+  Surfaces draws with a shader that reads the key light: a finish, a shadow,
+  or a material whose WGSL reads the frame's `keyPos` or `keySize`.
+  `munari compile` records the last as `readsKeyLight`, and a manifest or
+  material without the flag counts as reading it. `onFrame` is not handed the
+  light, so an `onFrame` alone does not redraw on a light move.
 - `npx munari init`, `munari list`, `munari add <name>`, `munari compile`, and
   `munari check --deep` vendor any of the 14 starter shaders (`foil`,
   `flight-card`, `fisheye-lens`, `glass-refract`, `lacquer-ltc`, `veil-band`,

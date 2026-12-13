@@ -7,14 +7,28 @@ import { setCaptureEngine } from '@munari/core'
 import { attachSurfaceLight, createSurfaceLight } from '../primitives/surface/surfaceLight'
 import { invalidateForKeyLight, selectSurfaceMaterial } from './gpuEngine'
 import { getOrCreateGpuHost, hostInternals, requestGpuFrame } from './host'
-import { stubRenderer } from './gpuTestDoubles'
+import { asGpu, stubRenderer } from './gpuTestDoubles'
 import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
+import type { GpuMaterial } from './webgpu'
 
-it('wakes only the hosts observing a shared key and notices a newly registered callback', () => {
+const customMaterial = (readsKeyLight: boolean | undefined) => asGpu<GpuMaterial>({
+  ready: Promise.resolve(),
+  isReady: () => true,
+  usesDynamicFrameOffset: true,
+  readsKeyLightPosition: false,
+  readsKeyLight,
+  ensureBindGroup: () => null,
+  pipelineFor: () => null,
+  writeCustomUniforms() {},
+  updateFrameUniforms() {},
+  dispose() {},
+})
+
+it('wakes only the hosts whose draws read a shared key and notices a newly registered callback', () => {
   const { engine } = makeCrossingTestCapture(() => {})
   setCaptureEngine(engine)
-  const ids = ['shared-key-finish', 'shared-key-unlit'] as const
+  const ids = ['shared-key-finish', 'shared-key-unlit', 'shared-key-custom'] as const
   const key = createSurfaceLight({ x: 50 })
   const wakes: string[] = []
   const notices: (number | null)[] = []
@@ -33,26 +47,32 @@ it('wakes only the hosts observing a shared key and notices a newly registered c
   document.body.append(container)
   const root = createRoot(container)
   const finish = { color: '#1984c2' }
-  const show = (onFrame?: () => boolean) => flushSync(() => root.render(
+  const show = (custom: GpuMaterial, onFrame?: () => boolean) => flushSync(() => root.render(
     <>
       <Surface canvasId={ids[0]} size={[120, 80]} finish={finish}><div>Finish</div></Surface>
       <Surface canvasId={ids[1]} size={[120, 80]} onFrame={onFrame}><div>Unlit</div></Surface>
+      <Surface canvasId={ids[2]} size={[120, 80]} materialFactory={{ create: () => custom }}><div>Custom</div></Surface>
     </>,
   ))
+  const wakesForMove = (x: number) => {
+    wakes.length = 0
+    key.set({ x })
+    return [...wakes]
+  }
 
   try {
-    show()
-    wakes.length = 0
-    key.set({ x: 125 })
-    expect([...wakes]).toEqual([ids[0]])
+    show(customMaterial(false))
+    expect(wakesForMove(125)).toEqual([ids[0]])
     wakes.length = 0
     requestGpuFrame(ids[1])
     expect([...wakes]).toEqual([ids[1]])
-    show(() => false)
-    wakes.length = 0
-    key.set({ x: 175 })
-    expect([...wakes]).toEqual(ids)
-    expect(notices).toEqual([50, 125, 175])
+    show(customMaterial(false), () => false)
+    expect(wakesForMove(150)).toEqual([ids[0]])
+    show(customMaterial(true), () => false)
+    expect(wakesForMove(175)).toEqual([ids[0], ids[2]])
+    show(customMaterial(undefined))
+    expect(wakesForMove(200)).toEqual([ids[0], ids[2]])
+    expect(notices).toEqual([50, 125, 150, 175, 200])
   } finally {
     flushSync(() => root.unmount())
     container.remove()

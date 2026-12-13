@@ -10,6 +10,7 @@ import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResource
 import { reshapePlane } from './surfacePlane'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import { materialFailed } from './surfaceStatus'
+import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
 import type { SurfacePad } from './surfacePadDraw'
 import { lazyModule } from './lazyModule'
@@ -25,13 +26,22 @@ type MaterialInputs<TUniforms> = Pick<SurfaceProps<TUniforms>, 'finish' | 'mater
   readonly finishMod: FinishModule | null
 }
 
+// A key light move changes only the frame's key light, so it redraws a Surface
+// only when a draw of it reads that light: a finish, a shadow, or a custom
+// material whose shader reads it. `onFrame` is not handed the light. A material
+// still selecting draws with the light of its first frame.
 export function observesKeyLight<T>(
   state: SurfaceGpuState<T>,
-  props: MaterialInputs<T> & Pick<SurfaceProps<T>, 'shadow' | 'onFrame'>,
+  props: Pick<SurfaceProps<T>, 'finish' | 'shadow'>,
 ): boolean {
-  if (props.onFrame || props.finish || props.shadow || props.materialFactory || props.materialProp || state.shadow) return true
-  const presented = state.uploadedMaterial?.shown.kind ?? 'unlit'
-  return presented !== 'unlit' || state.materialSlot?.shown.kind !== 'unlit'
+  if (props.finish || props.shadow || state.shadow) return true
+  return presentationReadsKeyLight(state.uploadedMaterial) || presentationReadsKeyLight(state.materialSlot)
+}
+
+function presentationReadsKeyLight(presentation: SurfaceMaterialPresentation | null | undefined): boolean {
+  const shown = presentation?.shown
+  if (!shown) return false
+  return shown.kind === 'finish' || (shown.kind === 'custom' && shown.material.readsKeyLight !== false)
 }
 
 interface SurfaceSlotStart<TUniforms> {

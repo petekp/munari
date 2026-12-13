@@ -359,7 +359,18 @@ function verifyStaticTextureBindings(def, wgsl) {
 // it redraws on scroll (MaterialManifest.readsKeyLightPosition). The frame
 // struct declares the field without a `.`, so only a member access counts.
 function readsKeyLightPosition(wgsl) {
-  return /\.\s*keyPos\b/.test(wgsl.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''))
+  return /\.\s*keyPos\b/.test(stripWgslComments(wgsl))
+}
+
+// A `createSurfaceLight()` move changes the frame's `keyPos` and `keySize`, so
+// a shader that reads either redraws when the light moves
+// (MaterialManifest.readsKeyLight).
+function readsKeyLight(wgsl) {
+  return /\.\s*key(?:Pos|Size)\b/.test(stripWgslComments(wgsl))
+}
+
+function stripWgslComments(wgsl) {
+  return wgsl.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
 }
 
 function verifyColorSpaceContract(def, wgsl) {
@@ -423,7 +434,8 @@ export const ${camelName(def.name)}Manifest: MaterialManifest<${valuesTypeRef}> 
   depthTest: ${def.depthTest ?? true},
   needsBackdrop: ${Boolean(def.needsBackdrop)},
   animated: ${Boolean(def.animated)},
-  readsKeyLightPosition: ${readsKeyLightPosition(wgsl)},${def.deformsVertices ? `\n  deformsVertices: true,` : ''}
+  readsKeyLightPosition: ${readsKeyLightPosition(wgsl)},
+  readsKeyLight: ${readsKeyLight(wgsl)},${def.deformsVertices ? `\n  deformsVertices: true,` : ''}
 }
 `
   const code = formatManifestFile(path.basename(absPath), bodyCode)

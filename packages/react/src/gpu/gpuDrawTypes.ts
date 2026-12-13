@@ -43,6 +43,12 @@ export interface GpuMaterial {
    * custom material that leaves it out redraws on each scroll of a windowed canvas.
    */
   readonly readsKeyLightPosition?: boolean
+  /**
+   * Whether the shader reads the key light, which a `createSurfaceLight()`
+   * move changes. Undefined counts as true, so a Surface drawing a custom
+   * material that leaves it out redraws on each move of the key light.
+   */
+  readonly readsKeyLight?: boolean
   readonly extraLocations?: readonly number[]
   readonly writeCustomUniforms: (data: Float32Array<ArrayBuffer>) => void
   readonly ensureBindGroup: (view: GPUTextureView, sampler: GPUSampler) => GPUBindGroup | null

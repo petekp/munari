@@ -426,7 +426,7 @@ export default defineManifestMaterial({ name: 'key-lit', vertex, fragment })
     const compileRes = runCli(dir, ['compile', keyLitPath])
     expect(compileRes.stderr).toBe('')
     expect(compileRes.status).toBe(0)
-    expect(readFileSync(join(dir, 'keyLit.material.gen.ts'), 'utf8')).toContain('readsKeyLightPosition: true')
+    expect(readFileSync(join(dir, 'keyLit.material.gen.ts'), 'utf8')).toContain('readsKeyLightPosition: true,\n  readsKeyLight: true')
   })
 
   it('fails check on a capture texture read that skips surfaceTextureUv, and passes every repo material', () => {

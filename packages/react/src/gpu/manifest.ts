@@ -124,6 +124,13 @@ export interface MaterialManifest<TValues = Record<string, never>> {
    * reading it, so its Surface redraws on each scroll of a windowed canvas.
    */
   readonly readsKeyLightPosition?: boolean
+  /**
+   * Whether the WGSL reads the key light, the frame's `keyPos` or `keySize`,
+   * which a `createSurfaceLight()` move changes. `munari compile` records it.
+   * A manifest that leaves it out counts as reading it, so its Surface
+   * redraws on each move of the canvas's key light.
+   */
+  readonly readsKeyLight?: boolean
 }
 
 export interface ManifestMaterial<TValues = Record<string, never>> extends GpuMaterial {
@@ -388,6 +395,7 @@ function buildManifestMaterial<TValues>(
     needsBackdrop: Boolean(manifest.needsBackdrop),
     deformsVertices: Boolean(manifest.deformsVertices),
     readsKeyLightPosition: manifest.readsKeyLightPosition ?? true,
+    readsKeyLight: manifest.readsKeyLight ?? true,
     extraLocations,
     setUniforms(values: TValues) {
       if (!disposed) uniforms?.write(values)
