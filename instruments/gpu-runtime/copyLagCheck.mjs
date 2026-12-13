@@ -8,7 +8,9 @@
 // bindings (an ElementSurface in /gpu, and a live `useElementCapture` drawn
 // by a root canvas), the check asks for:
 // - `copyBehind` raised within RAISE_BOUND_MS of the first change;
-// - no copy finished while the grid changed, so the case tested lag at all;
+// - no copy finished in the CHURN_MS after it rose, so the case tested lag at
+//   all (a build already running when the grid began changing may finish
+//   before the first restart raises it);
 // - the canvas pixels where the copy draws unchanged, and the copy still on
 //   show (the ElementSurface stays in the scene, the capture stays 'ready');
 // - `copyBehind` cleared, with a new copy, after the last change. How long
@@ -71,7 +73,6 @@ async function churnAndRecover(page, name, proof, clip) {
   const before = await read()
   assert.deepEqual(before.changes, [], `${name}: copyBehind changed before the grid did`)
   assert.ok(before.showing, `${name}: the copy was not on show before the grid changed`)
-  const shownPng = await shot()
   const startedAt = await page.evaluate((proof) => { window[proof].churn(true); return performance.now() }, proof)
   const raised = await page.waitForFunction((proof) => window[proof].behindChanges.at(-1)?.behind === true, { timeout: RAISE_BOUND_MS * 4 }, proof)
     .then(() => true, () => false)
@@ -79,10 +80,12 @@ async function churnAndRecover(page, name, proof, clip) {
     assert.ok(raised, `${name}: copyBehind was never raised while the grid changed on every frame`)
     const raisedAt = await page.evaluate((proof) => window[proof].behindChanges.at(-1).at, proof)
     assert.ok(raisedAt - startedAt <= RAISE_BOUND_MS, `${name}: copyBehind was raised ${Math.round(raisedAt - startedAt)} ms after the grid began changing, over ${RAISE_BOUND_MS} ms`)
+    const atRaise = await read()
+    const shownPng = await shot()
     await sleep(CHURN_MS)
     const during = await read()
     const duringPng = await shot()
-    assert.equal(during.builds, before.builds, `${name}: a copy finished while the grid changed on every frame, so the grid did not outrun the copy and the case tests nothing`)
+    assert.equal(during.builds, atRaise.builds, `${name}: a copy finished while the grid changed on every frame, so the grid did not outrun the copy and the case tests nothing`)
     assert.ok(during.showing, `${name}: the copy left the scene while it was behind`)
     assert.equal(lastBehind(during.changes), true, `${name}: copyBehind cleared while no copy finished`)
     assert.ok(duringPng === shownPng, `${name}: the pixels where the copy draws changed while no copy finished`)
