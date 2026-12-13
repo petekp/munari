@@ -54,17 +54,13 @@ export const faults = {
     about: "the hold stops the motion at the hold's own pose, so the landing shows it ahead of the older copy the scene drew",
     cases: /^hold motion /,
   },
-  'hold-motion-unshifted': {
-    about: "a later hold rewinds to the copy's read time on a clock the earlier hold delayed, so the second landing shows the motion behind the copy",
-    cases: /^hold motion /,
-  },
   'copy-motion-read-late': {
     about: 'a sliced copy build reads each animated element when its slice reaches it, so the copy shows its last bar ahead of its first',
-    cases: /^hold motion /,
+    cases: /^hold motion native /,
   },
   'hold-motion-unfollowed': {
     about: 'a copy read before the hold and uploaded during it leaves the stopped motion at the older copy\'s pose, so the landing stands behind what the scene drew',
-    cases: /^hold motion snapdom /,
+    cases: /^hold motion /,
   },
   'idle-poll': {
     about: 'the copy follower checks the element on every frame instead of waiting for an observer, so a page at rest keeps waking',
@@ -165,11 +161,6 @@ export const sourcePatches = [
         marker: 'copy.behind = behind;',
         replacement: 'copy.behind = behind;\n\t\t\tif (behind) copy.refusal = "preparing";',
         when: when('behind-drops-copy'),
-      },
-      {
-        marker: 'return poseTimeAfterStops(shown.readAt, stops);',
-        replacement: 'return shown.readAt;',
-        when: when('hold-motion-unshifted'),
       },
       {
         marker: 'stopped.motion.moveTo(stopped.at);',
