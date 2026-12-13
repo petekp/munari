@@ -61,7 +61,6 @@ export const PAGE_SHADOW_OPACITY = 0.28
 export const TAP_FADE_IN_MS = 300
 export const TAP_FADE_OUT_MS = 120
 
-/** Whether a press at client (x, y) lands on visible text — starting a selection pinch. */
 /** Where the parked hand rests, in canvas px. */
 export function parkedPoint(width: number, height: number) {
   const mobilePreview = width <= 700
@@ -73,6 +72,7 @@ export function parkedPoint(width: number, height: number) {
   }
 }
 
+/** Whether a press at client (x, y) lands on visible text — starting a selection pinch. */
 export function pressOnText(x: number, y: number): boolean {
   const caret = document.caretPositionFromPoint?.(x, y)
   const node = caret?.offsetNode
