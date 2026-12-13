@@ -3,7 +3,7 @@
 // grid. The `element-` layouts draw each card through an exclusive
 // ElementSurface instead, a copy of a card that stays on the page
 // (decisions.md #124, #125).
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ElementSurface, Surface, SurfaceCanvas, getGpuHostStats, paintStats, type MaterialManifest, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
 import { vignetteManifest, type VignetteUniforms } from '../../registry/materials/vignette.material.gen'
@@ -37,7 +37,8 @@ const effectsFrame = (ctx: SurfaceFrameContext<VignetteUniforms>) => {
 // What the scene stands in for on the page: a Surface's page slot, or the card an ElementSurface copies.
 /** Each ElementSurface's presentation and the reason it is not in the scene, so a wait that times out can name it. */
 const elementStatuses: string[] = []
-const HELD_SELECTOR = elementEntry ? '[data-element-card]' : '[data-gpu-page-slot]'
+// A copy clones its card's attributes, so only the grid's own cards count.
+const HELD_SELECTOR = elementEntry ? '[data-scroll-grid] [data-element-card]' : '[data-gpu-page-slot]'
 
 Object.assign(window, {
   __scrollProbeHost: () => getGpuHostStats('scroll-sync'),
@@ -93,8 +94,11 @@ function Card({ index, cardRef }: { readonly index: number; readonly cardRef?: (
 }
 
 function GridRows({ onCard }: { readonly onCard: (index: number, node: HTMLDivElement | null) => void }) {
+  // One callback per card for the page's life: a new ref callback each render
+  // detaches the card and attaches it again, and each of those sets state.
+  const cardRefs = useMemo(() => Array.from({ length: ROWS }, (_, i) => (node: HTMLDivElement | null) => onCard(i, node)), [onCard])
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: GAP, padding: '24px 60px' }}>
+    <div data-scroll-grid="" style={{ display: 'flex', flexDirection: 'column', gap: GAP, padding: '24px 60px' }}>
       {Array.from({ length: ROWS }, (_, i) => (
         <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 40, height: ROW_H }}>
           <div
@@ -102,7 +106,7 @@ function GridRows({ onCard }: { readonly onCard: (index: number, node: HTMLDivEl
             style={{ width: 140, height: 24, background: '#ff2a6d', borderRadius: 4, flex: 'none' }}
           />
           {elementEntry ? (
-            <Card index={i} cardRef={(node) => onCard(i, node)} />
+            <Card index={i} cardRef={cardRefs[i]} />
           ) : (
             <Surface canvasId="scroll-sync" inScene {...(effects && effects !== 'plain' ? { material: effectsMaterial, onFrame: effectsFrame } : {})}>
               <Card index={i} />
@@ -117,8 +121,8 @@ function GridRows({ onCard }: { readonly onCard: (index: number, node: HTMLDivEl
 
 function App() {
   const [cards, setCards] = useState<readonly (HTMLDivElement | null)[]>(() => Array.from({ length: ROWS }, () => null))
-  const onCard = (index: number, node: HTMLDivElement | null) =>
-    setCards((current) => (current[index] === node ? current : current.map((card, i) => (i === index ? node : card))))
+  const onCard = useCallback((index: number, node: HTMLDivElement | null) =>
+    setCards((current) => (current[index] === node ? current : current.map((card, i) => (i === index ? node : card)))), [])
   const copies = elementEntry
     ? cards.map((card, i) => <ElementSurface key={i} canvasId="scroll-sync" element={card} inScene onStatusChange={(status) => { elementStatuses[i] = `${status.presentation} ${status.reason ?? status.waitingFor ?? 'ready'}` }} />)
     : null

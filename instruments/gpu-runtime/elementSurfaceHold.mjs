@@ -5,8 +5,9 @@
 // a copy rebuilt while it is held keeps the focus ring the hold blurred,
 // and landing, removal and renderer loss each give back the author's inline
 // visibility, inert and aria-hidden exactly. A form that transitions every
-// property is hidden in the hold's own task, and a page hold released from
-// such an element shows it in the release's own task. In a Chrome without
+// property is hidden in the hold's own task without rebuilding its copy,
+// and a page hold released from such an element shows it in the release's
+// own task. In a Chrome without
 // CanvasDrawElement, snapDOM still holds and releases, and with no engine to
 // copy the form, nothing hides it.
 //
@@ -27,6 +28,11 @@ const formCenter = (page, selector) => page.evaluate((selector) => {
 
 const focusInForm = (page) => page.evaluate(() => document.getElementById('form').contains(document.activeElement))
 
+// About 30 frames at 60 Hz: a copy that rebuilds on each frame's transitions
+// rebuilds many times in it, where a poll of the settled state can fall
+// between two builds and pass.
+const HELD_STILL_MS = 500
+
 const holdQuery = { land: 'author=1', detach: 'author=1', loss: 'author=1', transition: 'transition=1' }
 
 /**
@@ -43,6 +49,9 @@ async function checkHold(browser, baseUrl, { engine, dpr, ending }) {
     const [held] = await page.evaluate(() => window.elementSurfaceProof.holdChanges)
     assert.ok(held?.held, `${name}: the form was not held once the copy drew`)
     assert.equal(held.presentation, 'scene', `${name}: the form was hidden while the Surface presented ${held.presentation}, before the scene drew its copy`)
+    const heldBuild = await page.evaluate(() => window.elementSurfaceProof.copyBuilds())
+    await sleep(HELD_STILL_MS)
+    assert.equal(await page.evaluate(() => window.elementSurfaceProof.copyBuilds()), heldBuild, `${name}: the held copy rebuilt though the form did not change`)
 
     const input = await formCenter(page, '#email')
     await page.mouse.click(input.x, input.y)

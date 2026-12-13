@@ -15,6 +15,13 @@ layouts:
 - `fixed`: a `position: fixed` canvas, the deliberate fault. It must lag by at
   least 6 px, and by more than 4 px beyond the `window` layout.
 
+It runs the same three layouts again with each card left on the page and drawn
+by an exclusive `ElementSurface` (decisions.md #124, #125): `element-window`,
+`element-nested` and `element-fixed`. The scene draws a copy of each card,
+and the hold hides the card while the copy draws. In `element-fixed` a served
+patch lets the fixed canvas draw copies that its placement check would refuse,
+so the copies must trail the page by the same margins as `fixed`.
+
 In `window` and `nested`, every recorded image must show a matching GPU
 stripe for each visible native reference stripe. At least three native stripes
 must be readable in each image. A stripe is readable when it covers at least
@@ -30,9 +37,14 @@ than plain Surfaces. An `onFrame` that reads `ctx.viewport.top`, and a
 material marked as reading the key light position, must each draw at least
 one more frame per step.
 
-In `window` and `nested`, between 4 and 23 Surfaces must be resident at load,
-no frame may show bare page HTML, and a 240 px scroll reversal must free or
-rebuild no Surface.
+In `window`, `nested`, `element-window` and `element-nested`, between 4
+and 23 Surfaces must be resident at load, no frame may show bare page HTML, and
+a 240 px scroll reversal must free or rebuild no Surface.
+
+Residency watches the held node with IntersectionObserver, so a hold must not
+change the box that IntersectionObserver sees. A hold that clipped the node
+with `clip-path: inset(50%)` made `window` rebuild a Surface on reversal in 3
+of 3 runs (m2, Chrome 159, 2026-12-13).
 
 Before the nested-scroller fix, the `nested` layout showed 56 frames of bare
 page HTML and 6 residency changes on reversal (m2, Chrome 159, 2026-11-30). The gate

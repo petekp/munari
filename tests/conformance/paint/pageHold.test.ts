@@ -29,11 +29,11 @@ afterEach(() => {
 })
 
 describe('page hold', () => {
-  it('hides the element and puts back the author\'s visibility, display, clip-path, inert and aria-hidden exactly at release', () => {
+  it('hides the element and puts back the author\'s visibility, display, opacity, inert and aria-hidden exactly at release', () => {
     const element = placed()
     element.style.setProperty('visibility', 'visible', 'important')
     element.style.setProperty('display', 'grid')
-    element.style.setProperty('clip-path', 'inset(2px)')
+    element.style.setProperty('opacity', '0.5')
     element.setAttribute('aria-hidden', 'false')
     element.style.setProperty('color', 'red')
     const before = element.getAttribute('style')
@@ -42,8 +42,8 @@ describe('page hold', () => {
     expect(element.style.visibility).toBe('hidden')
     expect(element.style.getPropertyPriority('visibility')).toBe('important')
     expect(element.style.display).toBe('grid')
-    expect(element.style.clipPath).toBe('inset(50%)')
-    expect(element.style.getPropertyPriority('clip-path')).toBe('important')
+    expect(element.style.opacity).toBe('0')
+    expect(element.style.getPropertyPriority('opacity')).toBe('important')
     expect(element.inert).toBe(true)
     expect(element.getAttribute('aria-hidden')).toBe('true')
     expect(element.getAttribute(HELD_PAGE_ATTRIBUTE)).toBe('paint')
@@ -53,7 +53,7 @@ describe('page hold', () => {
     expect(element.style.getPropertyPriority('visibility')).toBe('important')
     expect(element.style.display).toBe('grid')
     expect(element.style.color).toBe('red')
-    expect(element.style.clipPath).toBe('inset(2px)')
+    expect(element.style.opacity).toBe('0.5')
     expect(element.inert).toBe(false)
     expect(element.getAttribute('aria-hidden')).toBe('false')
     expect(element.hasAttribute(HELD_PAGE_ATTRIBUTE)).toBe(false)
@@ -160,11 +160,11 @@ describe('page hold', () => {
     inner.style.display = 'inline'
     outer.append(inner)
     setPageHeld(inner, owner, true, true)
-    const seen = withPageHoldsLifted(outer, () => [inner.style.visibility, inner.style.display, inner.style.clipPath])
+    const seen = withPageHoldsLifted(outer, () => [inner.style.visibility, inner.style.display, inner.style.opacity])
     expect(seen).toEqual(['visible', 'inline', ''])
     expect(inner.style.visibility).toBe('hidden')
     expect(inner.style.display).toBe('none')
-    expect(inner.style.clipPath).toBe('inset(50%)')
+    expect(inner.style.opacity).toBe('0')
   })
 
   it('keeps what the page wrote during the hold through a lift', () => {

@@ -136,22 +136,28 @@ to half a device pixel from where layout alone puts it. A transform that
 rotates, scales or skews gets no offset, and its handoffs are not
 pixel-identical.
 
-An `ElementSurface` draws over an element you own, so the library adds no
-layer to it. Give the element `will-change: transform` yourself. Without the
-layer, Chrome on Linux and Windows paints its text with LCD antialiasing,
-which a canvas copy cannot reproduce, and the text loses its colour fringes
-when the Surface draws over it ([platform #41](platform/capture.md#item-41)).
-The layer brings the two layout rules above to the element.
+An `ElementSurface` draws over an element you own, and the library never
+writes a layer or an offset to it. Whether the element gets a layer is your
+choice. With `will-change: transform` on the element, Chrome on Linux and
+Windows paints its text the way the scene's copy paints it, so the text looks
+the same before and after the Surface draws it. Without the layer, Chrome
+there paints the text with LCD antialiasing, which a canvas copy cannot
+reproduce, and the text loses its colour fringes when the Surface draws over
+it ([platform #41](platform/capture.md#item-41)). The layer costs what the
+page slot's does: the two layout rules above apply to the element, and each
+layer takes memory. An element with a layer keeps its place at a fractional
+position, because the copy lays out where the layer paints it
+([#123](decisions/element-copy.md#123)).
 
 An exclusive `ElementSurface`, the default, hides its element while the
 scene draws the copy. It writes `visibility: hidden` and
-`clip-path: inset(50%)` inline, both `!important`, sets `inert` and
-`aria-hidden="true"`, and marks the element `data-munari-held`. The clip
+`opacity: 0` inline, both `!important`, sets `inert` and
+`aria-hidden="true"`, and marks the element `data-munari-held`. The opacity
 hides a descendant styled `visibility: visible`, except one in the top layer,
 such as an open modal `<dialog>` or a popover. When the Surface lands it
-gives back the inline visibility, clip-path, inert and aria-hidden the
+gives back the inline visibility, opacity, inert and aria-hidden the
 element had, and keeps any of them your code wrote during the hold. A
-`visibility` or `clip-path` transition on the element is finished when the
+`visibility` or `opacity` transition on the element is finished when the
 hold starts, so it cannot show the element under the copy. A CSS animation on
 the element keeps running under the copy, so the landing shows its current
 pose ([#125](decisions/element-copy.md#125)).

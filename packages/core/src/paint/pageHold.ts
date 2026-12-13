@@ -3,18 +3,19 @@
 // page as the reader sees it without the hold.
 //
 // The law: a hold hides the content (visibility, and display when the
-// layout reflows around it), clips away everything it paints, makes it
-// inert and removes it from the accessibility tree, and names what it hid
-// in HELD_PAGE_ATTRIBUTE. The clip hides a descendant that sets its own
-// `visibility: visible`, which visibility alone leaves showing. It writes
-// visibility, display and clip-path !important, so an author's !important
+// layout reflows around it), makes it fully transparent, makes it inert and
+// removes it from the accessibility tree, and names what it hid in
+// HELD_PAGE_ATTRIBUTE. Transparency hides a descendant that sets its own
+// `visibility: visible`, which visibility alone leaves showing, and leaves
+// the element's box as IntersectionObserver sees it. It writes visibility,
+// display and opacity !important, so an author's !important
 // rule cannot show the content. A hold and a release each finish the
 // visibility and display transitions their own writes start: held
 // `transition: all` content would stay visible for the transition's
 // length, and released content would stay hidden until its clock moved. Each owner holds and
 // releases on its own; the content stays held while any owner holds it.
 // The last release puts back what the element had before the hold: each
-// inline visibility, display, clip-path, inert and aria-hidden the hold
+// inline visibility, display, opacity, inert and aria-hidden the hold
 // replaced, unless something else wrote that property during the hold, and
 // focus on the element it moved focus off, with the same focus-visible
 // state. A page write is told from the hold's own by priority for inline
@@ -38,7 +39,11 @@
 // hosted CI, 2026-12-12). A paragraph styled `visibility: visible` inside
 // a held form stayed on the page while the scene moved the form's copy away,
 // and a React render that wrote the hold's own aria-hidden during the hold
-// lost it at the release (element capture stage 4, 2026-12-12).
+// lost it at the release (element capture stage 4, 2026-12-12). Hiding that
+// paragraph with `clip-path: inset(50%)` instead moved residency: Chrome's
+// IntersectionObserver applies a target's own clip-path, so a held 400 px
+// box intersected as its centre point (ratio 0.5 to 0, Chrome 159, m2,
+// 2026-12-13), and gate:gpu-scroll-sync's window mode thrashed on reversal.
 //
 // Ownership: the root binding's page slot (SurfacePageBinding.tsx), the /gpu
 // page slot (surfaceDom.ts) and an exclusive ElementSurface's element hold
@@ -53,10 +58,10 @@ export type PageHoldOwner = WeakKey
 const HOLD_ATTRIBUTES = ['style', 'inert', 'aria-hidden', HELD_PAGE_ATTRIBUTE] as const
 /** The inline properties a hold writes !important; a page write of one is told apart by its priority. */
 const HELD_PRIORITY = 'important'
-/** A clip that leaves nothing of the element's painting, its descendants' included. */
-const HIDDEN_CLIP = 'inset(50%)'
+/** An opacity that leaves nothing of the element's painting, its descendants' included. */
+const HIDDEN_OPACITY = '0'
 /** The properties whose transitions a hold, a release or a lift start, and so finish. */
-const HOLD_TRANSITIONS = new Set(['visibility', 'display', 'clip-path'])
+const HOLD_TRANSITIONS = new Set(['visibility', 'display', 'opacity'])
 
 interface InlineProperty {
   readonly value: string
@@ -68,7 +73,7 @@ interface HeldElement {
   readonly visibility: InlineProperty
   /** Read again each time the layout choice turns to hidden, so a page write made while it showed is kept. */
   display: InlineProperty
-  readonly clipPath: InlineProperty
+  readonly opacity: InlineProperty
   readonly inert: boolean
   readonly ariaHidden: string | null
   /** The element inside the held one that had focus, and whether it showed a focus ring. */
@@ -105,7 +110,7 @@ const hidesLayout = (hold: HeldElement) => [...hold.owners.values()].some(Boolea
 /**
  * Ends the transitions the hold's own writes start, so they show their end
  * value now: visibility in `element` and its subtree, since it inherits,
- * and display and clip-path on `element` alone, since neither does and a
+ * and display and opacity on `element` alone, since neither does and a
  * descendant's own transition of either is the page's.
  */
 function settleTransitions(element: HTMLElement): void {
@@ -139,7 +144,7 @@ function remember(element: HTMLElement): void {
 
 function writeHeldPaint(element: HTMLElement): void {
   element.style.setProperty('visibility', 'hidden', HELD_PRIORITY)
-  element.style.setProperty('clip-path', HIDDEN_CLIP, HELD_PRIORITY)
+  element.style.setProperty('opacity', HIDDEN_OPACITY, HELD_PRIORITY)
 }
 
 /** Writes or gives back display as the owners' layout choice now asks; true when it changed. */
@@ -203,7 +208,7 @@ function hold(element: HTMLElement, owner: PageHoldOwner, hideLayout: boolean): 
   const state: HeldElement = {
     visibility: inlineOf(element, 'visibility'),
     display: inlineOf(element, 'display'),
-    clipPath: inlineOf(element, 'clip-path'),
+    opacity: inlineOf(element, 'opacity'),
     inert: element.inert,
     ariaHidden: element.getAttribute('aria-hidden'),
     focus,
@@ -242,7 +247,7 @@ function release(element: HTMLElement, owner: PageHoldOwner): void {
   state.pageWrites.disconnect()
   restoreInline(element, 'visibility', state.visibility, 'hidden')
   restoreInline(element, 'display', state.display, 'none')
-  restoreInline(element, 'clip-path', state.clipPath, HIDDEN_CLIP)
+  restoreInline(element, 'opacity', state.opacity, HIDDEN_OPACITY)
   if (element.inert && !state.pageWrote.has('inert')) element.inert = state.inert
   if (element.getAttribute('aria-hidden') === 'true' && !state.pageWrote.has('aria-hidden')) {
     if (state.ariaHidden === null) element.removeAttribute('aria-hidden')
@@ -291,7 +296,7 @@ export function isPageHoldWrite(record: MutationRecord): boolean {
 
 /**
  * Whether `event` reports a transition a hold started: visibility inside a
- * held element, display or clip-path on one, or one its blur started and
+ * held element, display or opacity on one, or one its blur started and
  * finished. A hold and each lift's put-back start one on content that
  * transitions those properties, and finishing it still dispatches its events,
  * so a listener that rebuilt on them would lift again and never settle.
@@ -318,21 +323,21 @@ export function withPageHoldsLifted<T>(root: Element, read: () => T): T {
   if (root instanceof HTMLElement) collect(root)
   for (const element of root.querySelectorAll<HTMLElement>(`[${HELD_PAGE_ATTRIBUTE}]`)) collect(element)
   if (!held.length) return read()
-  const lifted: Array<{ readonly element: HTMLElement; readonly shown: boolean; readonly placed: boolean; readonly unclipped: boolean }> = []
+  const lifted: Array<{ readonly element: HTMLElement; readonly shown: boolean; readonly placed: boolean; readonly shownOpaque: boolean }> = []
   for (const [element, state] of held) {
     const shown = restoreInline(element, 'visibility', state.visibility, 'hidden')
     const placed = restoreInline(element, 'display', state.display, 'none')
-    const unclipped = restoreInline(element, 'clip-path', state.clipPath, HIDDEN_CLIP)
-    if (shown || placed || unclipped) lifted.push({ element, shown, placed, unclipped })
+    const shownOpaque = restoreInline(element, 'opacity', state.opacity, HIDDEN_OPACITY)
+    if (shown || placed || shownOpaque) lifted.push({ element, shown, placed, shownOpaque })
   }
   try {
     for (const { element } of lifted) settleTransitions(element)
     return read()
   } finally {
-    for (const { element, shown, placed, unclipped } of lifted) {
+    for (const { element, shown, placed, shownOpaque } of lifted) {
       if (shown) element.style.setProperty('visibility', 'hidden', HELD_PRIORITY)
       if (placed) element.style.setProperty('display', 'none', HELD_PRIORITY)
-      if (unclipped) element.style.setProperty('clip-path', HIDDEN_CLIP, HELD_PRIORITY)
+      if (shownOpaque) element.style.setProperty('opacity', HIDDEN_OPACITY, HELD_PRIORITY)
       remember(element)
       settleBeforePaint(element)
     }
