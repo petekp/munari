@@ -10,10 +10,13 @@
 //
 // `elementSurfaceCheck.mjs` serves this page in `gate:gpu` and scores it,
 // `elementSurfaceHold.mjs` checks its holds, `elementSurfaceTracking.mjs`
-// its resizes and its rest, and `copyLagCheck.mjs` a copy that falls behind; `instruments/element-surface-cost` measures its
+// its resizes and its rest, `copyLagCheck.mjs` a copy that falls behind, and
+// `elementSurfaceChangeCheck.mjs` a change of element after a frame's draw;
+// `instruments/element-surface-cost` measures its
 // first frame and its frame cost.
 
 import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { ElementSurface, getGpuHostStats, simulateGpuDeviceLoss, SurfaceCanvas, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
 import { setPageHeld } from '@petepetrash/munari/advanced'
@@ -49,6 +52,12 @@ const visibleChild = params.get('visibleChild') === '1'
 const away = params.get('away') === '1'
 // The lag grid in place of the form, so `churn` can change it faster than a copy finishes.
 const lagging = params.get('lag') === '1'
+// A second element, `#other`, the ElementSurface can be pointed at in place of the form.
+const changing = params.get('change') === '1'
+
+type ElementChoice = 'form' | 'other' | 'none'
+interface ElementChange { readonly drawsBefore: number; readonly drawsBeforePaint: number; readonly formHeld: boolean }
+let changeAfterDraw: { readonly next: ElementChoice; readonly resolve: (change: ElementChange) => void } | null = null
 
 interface FormState { readonly style: string; readonly inert: boolean; readonly ariaHidden: string | null }
 interface HoldChange { readonly held: boolean; readonly at: number; readonly presentation: string | null | undefined; readonly visibility: string; readonly state: FormState }
@@ -112,6 +121,9 @@ const proof = {
   },
   /** The ids of the copy roots in the page, which change with each build. */
   copyBuilds: () => Array.from(document.querySelectorAll('[data-api-snapshot$="-0"]'), node => node.getAttribute('data-api-snapshot')).join(' '),
+  changeElement(_next: ElementChoice) {},
+  /** Points the ElementSurface at `next` in a microtask after a frame's draw, as an onFrame-driven update does, and reports the canvas's draws before that paint. */
+  changeElementAfterDraw: (next: ElementChoice) => new Promise<ElementChange>((resolve) => { changeAfterDraw = { next, resolve } }),
   stats: () => getGpuHostStats(id),
   settled: () => getGpuHostStats(id).workClaims === 0,
 }
@@ -120,11 +132,31 @@ Object.assign(window, { elementSurfaceProof: proof })
 const shiftRight = (ctx: SurfaceFrameContext) => ctx.setPose({ ...ctx.pose, x: ctx.pose.x + 1 })
 const moveAway = (ctx: SurfaceFrameContext) => ctx.setPose({ ...ctx.pose, x: ctx.pose.x + 400 })
 
+function changeElementAfterDraw(): boolean {
+  const change = changeAfterDraw
+  if (!change) return false
+  changeAfterDraw = null
+  queueMicrotask(() => {
+    const drawsBefore = proof.stats().renderCount
+    proof.changeElement(change.next)
+    queueMicrotask(() => change.resolve({
+      drawsBefore,
+      drawsBeforePaint: proof.stats().renderCount,
+      formHeld: document.getElementById('form')?.hasAttribute('data-munari-held') ?? false,
+    }))
+  })
+  return true
+}
+
 function ElementSurfaceFixture() {
   const [attached, attach] = useState(params.get('attach') !== 'later')
   const [covered, cover] = useState(false)
   const [inScene, setInScene] = useState(true)
   const [form, setForm] = useState<HTMLElement | null>(null)
+  const [other, setOther] = useState<HTMLElement | null>(null)
+  const [choice, choose] = useState<ElementChoice>('form')
+  proof.changeElement = (next) => flushSync(() => choose(next))
+  const element = choice === 'form' ? form : choice === 'other' ? other : null
   proof.attach = () => {
     if (attached) return
     proof.attachedAt = performance.now()
@@ -173,11 +205,16 @@ function ElementSurfaceFixture() {
         style={{ minHeight: '100%', height: pageHeight || undefined }} onReady={() => { proof.ready = true }}>
         <div id="column" style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>
           {ownScroller ? <div style={{ overflowY: 'auto', height: 300 }}>{content}</div> : content}
+          {changing && (
+            <div id="other" ref={setOther} style={{ width: 320, height: 80, marginTop: 16, padding: 12, boxSizing: 'border-box', background: '#eef3ff', font: '16px/1.4 sans-serif', color: '#111' }}>
+              Another element the Surface can draw.
+            </div>
+          )}
         </div>
         {covered && <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: '#fff' }} />}
       </SurfaceCanvas>
       {attached && (
-        <ElementSurface canvasId={id} element={form} inScene={inScene} onFrame={shifted ? shiftRight : away ? moveAway : undefined}
+        <ElementSurface canvasId={id} element={element} inScene={inScene} onFrame={shifted ? shiftRight : away ? moveAway : changing ? changeElementAfterDraw : undefined}
           onStatusChange={(status) => {
             proof.statuses.push(status)
             recordCopyBehind(behindChanges, status.copyBehind)

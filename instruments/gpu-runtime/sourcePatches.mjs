@@ -70,6 +70,14 @@ export const faults = {
     about: "the hold's own writes on the element count as a page change, so a build in progress when the hold goes on starts over and reports the copy behind",
     cases: /^lag (native|snapdom) /,
   },
+  'element-kept': {
+    about: 'ElementSurface keeps one Surface across elements, so pointing it at another element after a draw leaves the old copy on the canvas while the page shows the old element',
+    cases: /^element swap /,
+  },
+  'unregister-undrawn': {
+    about: 'an unmounted Surface leaves the canvas only at its next frame, so the paint that gives the page its element back still draws the copy',
+    cases: /^element (swap|unset) /,
+  },
   'capture-behind-unwired': {
     about: "useElementCapture does not pass the follower's copyBehind to its status",
     cases: /^lag capture /,
@@ -136,6 +144,26 @@ export const sourcePatches = [
       marker: 'copy.behind = behind;',
       replacement: 'copy.behind = behind;\n\t\t\tif (behind) copy.refusal = "preparing";',
       when: when('behind-drops-copy'),
+    }],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/react/src/gpu/ElementSurface.tsx',
+    served: true,
+    edits: [{
+      marker: '\t\t...props\n\t}, keyOf(element));',
+      replacement: '\t\t...props\n\t});',
+      when: when('element-kept'),
+    }],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/react/src/gpu/host.ts',
+    served: true,
+    edits: [{
+      marker: 'if (onDrawBeforePaint) onDrawBeforePaint();\n\t\t\t\telse host.invalidate();',
+      replacement: 'host.invalidate();',
+      when: when('unregister-undrawn'),
     }],
   },
   {
