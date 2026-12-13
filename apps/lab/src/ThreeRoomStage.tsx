@@ -10,6 +10,9 @@ import { SceneLoading } from './components/SceneLoading'
 import { readLabQuality } from './lib/labQuality'
 import { SurfaceProviderProbe } from './lib/surfaceProvider'
 
+// A scene's code starts once the stage renders, not beside the stage's code as a
+// page's does: on a slow first visit that took bandwidth from the stage and
+// delayed the reveal by 0.35-0.6 s (instruments/light-opening/roomOpening.mjs).
 const Workspace = lazy(() => import('./scenes/workspace/Workspace').then((m) => ({ default: m.Workspace })))
 const WorkspaceHud = lazy(() => import('./scenes/workspace/Workspace').then((m) => ({ default: m.WorkspaceHud })))
 const Glass = lazy(() => import('./scenes/glass/Glass').then((m) => ({ default: m.Glass })))

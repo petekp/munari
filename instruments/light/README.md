@@ -34,6 +34,17 @@ frames, not a network-independent speed budget. Use `HEADED=1` for visible
 Chrome, `STARTUP_OUTPUT` for artifacts, and `STARTUP_CASES` for a
 comma-separated subset. See [decision #57](../../docs/decisions/lab.md#57).
 
+`npm run probe:room-opening` opens each framed room scene (Workspace, Glass,
+Explode) on a first visit at 100 KB/s with 300 ms latency. The room's 1.5 MB
+environment map cannot land in time, so the reveal must come at the late
+notice: 4.0-4.25 s after the stage's code has arrived. The case fails if the
+map landed first, if the throttle did not slow the scene's code, or if the page
+fetched another room scene's code. No reveal may come while a face is still
+loading, and the explode-late-fonts case delays every font past the late
+notice so the reveal must wait for them. `ROOM_BASELINE` adds another checkout's
+`apps/lab` as an alternating second arm, recorded without the checks.
+`ROOM_CASES` and `ROOM_BLOCKS` pick the cases and the number of blocks.
+
 `node instruments/light-opening/profile.mjs` times how the framed production
 Light page reaches readiness, without network delays or a screencast. It runs
 one fresh Chrome session by default. Timings cover the entry script, fonts,

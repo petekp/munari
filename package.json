@@ -92,6 +92,7 @@
     "probe:light-headline": "node instruments/light-headline/run.mjs",
     "probe:ink-masks": "node instruments/ink-masks/run.mjs",
     "probe:light-opening": "node instruments/light-opening/run.mjs",
+    "probe:room-opening": "node instruments/light-opening/roomOpening.mjs",
     "probe:heading-edges": "node instruments/light/text-edges.mjs",
     "probe:light-lamp": "node instruments/light-lamp/run.mjs",
     "probe:lamp-quality": "node instruments/light-lamp/quality.mjs",
