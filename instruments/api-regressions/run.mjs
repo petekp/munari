@@ -79,7 +79,11 @@ async function check(page,kind,engine){
       for(let width=201;width<=240;width+=3){p.setWidth(width);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));rows.push(sample())}
       await new Promise(resolve=>setTimeout(resolve,250));return {before,rows,settled:sample()}
     })
-    assert.ok(result.rows.some(row=>row.width>230&&row.storeWidth===result.before.storeWidth),'The sweep must exercise in-band drift')
+    // A resize from rest cuts the store exact at its first step, and the band
+    // then holds that store while the box keeps growing (decisions/density.md
+    // #15). A store shared with a narrower row is one the band held.
+    const heldPast230=result.rows.filter((row,index)=>row.width>230&&result.rows.slice(0,index).some(earlier=>earlier.storeWidth===row.storeWidth))
+    assert.ok(heldPast230.length>0,`The sweep must exercise in-band drift: ${JSON.stringify(result.rows.map(({width,storeWidth})=>[width,storeWidth]))}`)
     assert.ok(result.rows.every(row=>row.error<=1),JSON.stringify(result.rows))
     assert.ok(result.settled.error<1e-5)
   }else if(kind==='focus'){
