@@ -276,7 +276,7 @@ jobs:
         include:
           - group: root
             binding: root
-            faults: root-late-front root-late-front-unseen root-suspended-front root-suspended-front-unseen root-split root-split-unseen root-slow-finish root-slow-finish-unseen
+            faults: root-late-front root-late-front-unseen root-suspended-front root-suspended-front-unseen root-split root-split-unseen root-slow-finish root-slow-finish-unseen root-removal-unseen
           - group: reveal
             binding: gpu
             faults: reveal-video-glass reveal-video-glass-unseen failed-finish-video-glass failed-finish-video-glass-holds fold-video-glass fold-video-glass-unseen reveal-signal reveal-signal-unseen@1
