@@ -6,7 +6,9 @@
 // state the author has to change before the Surface can reach the scene.
 // `waitingFor` names a wait only while a supported Surface asked into the
 // scene still shows its page; it reaches the scene with no change from the
-// author. A refusal outranks any wait.
+// author. A refusal outranks any wait. `copyBehind` says the scene draws a
+// copy of an element older than the element; it is false under a refusal,
+// and a Surface that draws its own content never draws such a copy.
 //
 // The fault: the root and /gpu entries exported different types under the
 // name `SurfaceStatus`. Root reported `reason` as an English sentence and
@@ -70,6 +72,13 @@ interface SurfaceStatusFacts {
    * comparing them has no other way to tell which answered.
    */
   readonly engine: string | null
+  /**
+   * True while the scene draws a copy of an element that is older than the
+   * element, because the element changed before a newer copy finished. The
+   * scene keeps the last finished copy, and the next finished copy clears it.
+   * Only an ElementSurface draws a copy of an element.
+   */
+  readonly copyBehind: boolean
 }
 
 export type SurfaceStatus = SurfaceStatusFacts & (
@@ -92,18 +101,18 @@ export function isSurfaceWaitCode(code: SurfaceStatusCode): code is SurfaceWaitC
 export function surfaceStatus(observed: SurfaceStatusObservation): SurfaceStatus {
   const { requestedInScene, presentation, isTransitioning, engine, refusal } = observed
   if (refusal) {
-    return Object.freeze({ requestedInScene, presentation, sceneReady: false, isTransitioning, engine, supported: false, reason: refusal, waitingFor: null })
+    return Object.freeze({ requestedInScene, presentation, sceneReady: false, isTransitioning, engine, copyBehind: false, supported: false, reason: refusal, waitingFor: null })
   }
   const waiting = requestedInScene && presentation !== 'scene'
   return Object.freeze({
-    requestedInScene, presentation, sceneReady: observed.sceneReady, isTransitioning, engine,
+    requestedInScene, presentation, sceneReady: observed.sceneReady, isTransitioning, engine, copyBehind: observed.copyBehind,
     supported: true, reason: null, waitingFor: waiting ? observed.wait ?? 'preparing' : null,
   })
 }
 
 export function sameSurfaceStatus(a: SurfaceStatus, b: SurfaceStatus): boolean {
   return a.requestedInScene === b.requestedInScene && a.presentation === b.presentation &&
-    a.sceneReady === b.sceneReady && a.isTransitioning === b.isTransitioning && a.engine === b.engine &&
+    a.sceneReady === b.sceneReady && a.isTransitioning === b.isTransitioning && a.engine === b.engine && a.copyBehind === b.copyBehind &&
     a.reason === b.reason && a.waitingFor === b.waitingFor
 }
 

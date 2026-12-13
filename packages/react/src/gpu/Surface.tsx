@@ -123,6 +123,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
       residency: residencyReason,
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',
       materialFailed: materialFailed(surface.gpu.materialSlot, finishUnavailable),
+      copyBehind: surface.copy?.behind ?? false,
     }
   }, [surface, exclusive, host, inScene, residencyReason, finishUnavailable])
   const publishStatus = useSurfaceStatusReporter(readStatus, notifyStatus)

@@ -40,7 +40,7 @@ export interface ElementSurfaceCopyParams<T> {
 export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>): () => void {
   const { surface, element, exclude, refresh, liveRoot, captureRoot, follow, onBox } = params
   const { host } = surface.inputs
-  const copy: SurfaceCopyState = { refusal: 'preparing', store: null, boxes: createContentBoxHistory<CopyFootprint>() }
+  const copy: SurfaceCopyState = { refusal: 'preparing', behind: false, store: null, boxes: createContentBoxHistory<CopyFootprint>() }
   surface.copy = copy
   surface.gpu.upload.contentBoxes = copy.boxes
   const wrapper = document.createElement('div')
@@ -83,6 +83,10 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
       }
       settle('preparing')
       if (!(copying && error instanceof copying.ElementCopyUnmeasured)) reportError(error)
+    },
+    onBehind(behind) {
+      copy.behind = behind
+      surface.requestPresentation()
     },
   })
   follow.current = following

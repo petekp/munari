@@ -30,21 +30,28 @@ export type CaptureStatus = {
   readonly status:'waiting'|'ready'|'unsupported'|'error'; readonly error?:string; readonly reason?:string
   /** Why the capture is 'unsupported', as the code a Surface reports (decisions.md #117). */
   readonly code?:SurfaceRefusalCode
+  /**
+   * True while the frame shows a copy of the element that is older than the
+   * element, because the element changed before a newer copy finished. The
+   * frame keeps the last finished copy, and the next finished copy clears it.
+   * Only `useElementCapture` reports it, and only while 'ready'.
+   */
+  readonly copyBehind:boolean
 }
 interface CaptureModel {
-  frame:CaptureFrame|null; status:CaptureStatus; frameListeners:Set<()=>void>; statusListeners:Set<()=>void>; owner:object|null; consumers:number
+  frame:CaptureFrame|null; status:CaptureStatus; copyBehind:boolean; frameListeners:Set<()=>void>; statusListeners:Set<()=>void>; owner:object|null; consumers:number
 }
 const captures = new WeakMap<CaptureHandle,CaptureModel>()
 export interface CaptureHandle { readonly kind:'capture' }
 export function createCapture():CaptureHandle {
   const handle:CaptureHandle = { kind:'capture' }
-  captures.set(handle,{frame:null,status:{status:'waiting'},frameListeners:new Set(),statusListeners:new Set(),owner:null,consumers:0})
+  captures.set(handle,{frame:null,status:{status:'waiting',copyBehind:false},copyBehind:false,frameListeners:new Set(),statusListeners:new Set(),owner:null,consumers:0})
   return handle
 }
 export function useCaptureHandle() { return useMemo(createCapture,[]) }
 function modelOf(handle:CaptureHandle) { const value=captures.get(handle); if(!value)throw new Error('Unknown capture handle');return value }
 function captureStatus(model:CaptureModel,next:CaptureStatus) {
-  if(next.status===model.status.status && next.error===model.status.error && next.reason===model.status.reason && next.code===model.status.code)return
+  if(next.status===model.status.status && next.error===model.status.error && next.reason===model.status.reason && next.code===model.status.code && next.copyBehind===model.status.copyBehind)return
   model.status=next;for(const listener of model.statusListeners)listener()
 }
 export function useCaptureStatus(handle:CaptureHandle) {
@@ -86,8 +93,16 @@ export interface CaptureConnection {
 export function setCaptureUnavailable(handle: CaptureHandle, status: 'waiting' | 'unsupported' | 'error', error?: string, code?: SurfaceRefusalCode) {
   const model = modelOf(handle)
   model.frame = null
-  captureStatus(model, status === 'error' ? { status, error } : status === 'unsupported' ? { status, reason: error, code: code ?? 'capture-unavailable' } : { status, reason: error })
+  model.copyBehind = false
+  captureStatus(model, status === 'error' ? { status, error, copyBehind: false } : status === 'unsupported' ? { status, reason: error, code: code ?? 'capture-unavailable', copyBehind: false } : { status, reason: error, copyBehind: false })
   for (const listener of model.frameListeners) listener()
+}
+
+/** Whether the frame shows a copy older than its element; reported only while 'ready'. */
+export function setCaptureCopyBehind(handle: CaptureHandle, behind: boolean) {
+  const model = modelOf(handle)
+  model.copyBehind = behind
+  if (model.status.status === 'ready') captureStatus(model, { status: 'ready', copyBehind: behind })
 }
 
 // Both attached-element capture and authored React content publish through this owner.
@@ -134,7 +149,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
       revision: ++revision, texture, width: box?.width ?? receipt.paintedSize[0],
       height: box?.height ?? receipt.paintedSize[1], anchors: measuredAnchors,
     })
-    captureStatus(model, { status: 'ready' })
+    captureStatus(model, { status: 'ready', copyBehind: model.copyBehind })
     notify()
   }
   const tick = () => {

@@ -9,8 +9,8 @@
 // with LCD antialiasing, which no canvas copy can match (platform.md #41).
 //
 // `elementSurfaceCheck.mjs` serves this page in `gate:gpu` and scores it,
-// `elementSurfaceHold.mjs` checks its holds, and `elementSurfaceTracking.mjs`
-// its resizes and its rest; `instruments/element-surface-cost` measures its
+// `elementSurfaceHold.mjs` checks its holds, `elementSurfaceTracking.mjs`
+// its resizes and its rest, and `copyLagCheck.mjs` a copy that falls behind; `instruments/element-surface-cost` measures its
 // first frame and its frame cost.
 
 import { useEffect, useState } from 'react'
@@ -19,6 +19,7 @@ import { ElementSurface, getGpuHostStats, simulateGpuDeviceLoss, SurfaceCanvas, 
 import { setPageHeld } from '@petepetrash/munari/advanced'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
+import { churnEveryFrame, LagGrid, recordCopyBehind, type CopyBehindChange } from './copyLagGrid'
 
 const id = 'element-surface'
 const params = new URLSearchParams(location.search)
@@ -46,6 +47,8 @@ const startsGrown = params.get('grown') === '1'
 const visibleChild = params.get('visibleChild') === '1'
 // The copy drawn 400 px right of the form, so the page where the form stood shows what the hold left.
 const away = params.get('away') === '1'
+// The lag grid in place of the form, so `churn` can change it faster than a copy finishes.
+const lagging = params.get('lag') === '1'
 
 interface FormState { readonly style: string; readonly inert: boolean; readonly ariaHidden: string | null }
 interface HoldChange { readonly held: boolean; readonly at: number; readonly presentation: string | null | undefined; readonly visibility: string; readonly state: FormState }
@@ -55,6 +58,8 @@ const formState = (form: HTMLElement): FormState => ({ style: form.style.cssText
 const statuses: SurfaceStatus[] = []
 const presentations: (string | null)[] = []
 const holdChanges: HoldChange[] = []
+const behindChanges: CopyBehindChange[] = []
+let stopChurn = () => {}
 
 /** What a `transition: all` element computes in the task that releases its page hold. */
 function releasedVisibility(): string {
@@ -74,6 +79,14 @@ const proof = {
   statuses,
   presentations,
   holdChanges,
+  behindChanges,
+  /** Starts or stops changing the lag grid on every frame. */
+  churn(on: boolean) {
+    stopChurn()
+    stopChurn = () => {}
+    const grid = document.getElementById('form')
+    if (on && grid) stopChurn = churnEveryFrame(grid)
+  },
   formPointerDowns: 0,
   formState: () => { const form = document.getElementById('form'); return form ? formState(form) : null },
   loseDevice: () => simulateGpuDeviceLoss(id),
@@ -144,7 +157,7 @@ function ElementSurfaceFixture() {
       element.removeEventListener('pointerdown', onPointerDown)
     }
   }, [])
-  const formElement = <FidelityForm />
+  const formElement = lagging ? <LagGrid id="form" /> : <FidelityForm />
   const content = resizer
     ? (
       <div style={{ display: 'flex', width: 320 + SPACER_WIDTH }}>
@@ -165,7 +178,10 @@ function ElementSurfaceFixture() {
       </SurfaceCanvas>
       {attached && (
         <ElementSurface canvasId={id} element={form} inScene={inScene} onFrame={shifted ? shiftRight : away ? moveAway : undefined}
-          onStatusChange={(status) => proof.statuses.push(status)}
+          onStatusChange={(status) => {
+            proof.statuses.push(status)
+            recordCopyBehind(behindChanges, status.copyBehind)
+          }}
           onPresentationChange={(presentation) => {
             proof.presentations.push(presentation)
             if (presentation === 'scene' && !proof.firstSceneAt) proof.firstSceneAt = performance.now()

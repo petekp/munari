@@ -26,6 +26,7 @@ export interface SurfaceStatusObservation {
   readonly residency: SurfaceStatusCode
   readonly renderer: GpuRendererStatus
   readonly materialFailed: boolean
+  readonly copyBehind: boolean
 }
 
 /**
@@ -77,6 +78,7 @@ export function resolveGpuSurfaceStatus(observed: SurfaceStatusObservation): Sur
     sceneReady: renderer === 'ready' && observed.sceneReady,
     isTransitioning: renderer === 'ready' && observed.isTransitioning,
     engine: captureReady ? captureEngine().name : null,
+    copyBehind: observed.copyBehind,
     refusal: !captureReady
       ? 'capture-unavailable'
       : rendererFallback(renderer) ?? residencyRefusal ?? contentRefusal ?? (observed.materialFailed ? 'material-unavailable' : null),

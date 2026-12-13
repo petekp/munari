@@ -14,7 +14,9 @@
 // is read. A copy that takes longer than one slice builds across tasks
 // while the page keeps showing the element, and a change to the page
 // between slices discards it, because a copy read at two moments shows a
-// state the page never had.
+// state the page never had. A hold's own writes are not such a change: an
+// ElementSurface's hold going on mid-build restarted it and reported the copy
+// behind (gate:gpu lag cases, m2, 2026-12-13).
 //
 // The faults (probe:element-capture, M2, Chrome 159, both engines at DPR 1
 // and 2, 2026-12-12): sized by offsetWidth, the copy matched 1 of 15 hostile
@@ -30,7 +32,7 @@
 // (SurfaceSourceRuntime.setContentBox). Loaded by import() on a binding's
 // first capture, so a page that captures nothing pays nothing for it.
 
-import { withPageHoldsLifted, HELD_PAGE_ATTRIBUTE } from '@munari/core'
+import { isPageHoldWrite, withPageHoldsLifted, HELD_PAGE_ATTRIBUTE } from '@munari/core'
 import { copyFieldState } from './domSnapshot'
 import { ELEMENT_COPY_LIMIT, FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
 import type { ScrollOffsets } from './retainedMove'
@@ -83,6 +85,8 @@ export interface ElementCopyOptions {
   readonly focusLook?: FocusLook | null
   /** Aborting rejects the build with the signal's reason. */
   readonly signal?: AbortSignal
+  /** Called each time the page changed between two slices and the build starts over. */
+  readonly onRestart?: () => void
 }
 
 // ── constants ───────────────────────────────────────────────────────────
@@ -316,6 +320,12 @@ function slice(element: HTMLElement, options: ElementCopyOptions, job: JobSlot, 
   })
 }
 
+/**
+ * Whether a record changes what a slice reads. A hold's own writes do not:
+ * each slice lifts the holds before it reads.
+ */
+const changesContent = (record: MutationRecord) => !isPageHoldWrite(record)
+
 /** Builds the copy in one slice or across several; null when the page changed between them. */
 async function attempt(element: HTMLElement, options: ElementCopyOptions, budget: number): Promise<ElementCopy | null> {
   const job: JobSlot = { current: null }
@@ -326,13 +336,13 @@ async function attempt(element: HTMLElement, options: ElementCopyOptions, budget
   let changed = false
   try {
     for (;;) {
-      if (changed || watch?.takeRecords().length) return null
+      if (changed || watch?.takeRecords().some(changesContent)) return null
       const copy = slice(element, options, job, budget)
       // What lifting the holds wrote, taken before a callback can see it.
       watch?.takeRecords()
       if (copy) return copy
       if (!watch) {
-        watch = new MutationObserver(() => { changed = true })
+        watch = new MutationObserver(records => { if (records.some(changesContent)) changed = true })
         watch.observe(element, { subtree: true, childList: true, attributes: true, characterData: true })
         watch.observe(document.head, { subtree: true, childList: true, attributes: true, characterData: true })
         for (let parent = element.parentElement; parent; parent = parent.parentElement) watch.observe(parent, { attributes: true })
@@ -360,5 +370,6 @@ export async function buildElementCopy(element: HTMLElement, options: ElementCop
     signal?.throwIfAborted()
     const copy = await attempt(element, options, SLICE_MS)
     if (copy) return copy
+    options.onRestart?.()
   }
 }

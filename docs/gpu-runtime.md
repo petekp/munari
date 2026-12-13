@@ -117,7 +117,7 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
 element's own place, through a `/gpu` material. By default it is exclusive:
 once the scene draws the copy, the element keeps its layout but is hidden,
 inert and hidden from assistive technology. When the Surface lands, is lost
-or unmounts, the element gets back its own visibility, clip-path, inert,
+or unmounts, the element gets back its own visibility, opacity, inert,
 aria-hidden and focus. With `exclusive={false}` the element stays visible and
 interactive, and the canvas draws over it.
 
@@ -143,10 +143,13 @@ whole device pixels, so `ctx.size` in `onFrame` can exceed the box by up to
 one device pixel, and `ctx.pageRect` is where that plane lies on the page.
 `refresh` says what the copy follows: every mutation by default, only user
 input with `'manual'`, and running animations too with `'live'`. `refreshKey`
-rebuilds it. `exclude` leaves out a subtree by selector.
+rebuilds it. `exclude` leaves out a subtree by selector. When the element
+changes faster than a copy can finish, the scene keeps the last finished copy,
+and `status.copyBehind` is true until the next one lands.
 
-Give the element `will-change: transform`, so Chrome paints its text the
-way the copy is drawn ([authoring](authoring.md#the-page-slot-is-a-layer)).
+The library never gives the element a layer. With `will-change: transform`,
+Chrome on Linux and Windows paints its text the way the copy is drawn
+([authoring](authoring.md#the-page-slot-is-a-layer) says what the layer costs).
 Put the element and the canvas in the same scroll container. An element in a
 scroller the canvas does not scroll with, a rotated or skewed element, and an
 element under opacity, a filter, a blend, a mask or a clip the canvas does not

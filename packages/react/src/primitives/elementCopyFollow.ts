@@ -16,7 +16,10 @@
 // off the element is one of those writes: one copy read blurred beside the
 // focused copy on show gives the look focus gave it, and each copy built
 // while the hold lasts keeps it where the page has not changed it. One build runs at a
-// time; a change during it starts the next one after it.
+// time; a change during it starts the next one after it. A copy on show
+// is behind from the first build the page's changes start over until a
+// newer copy is shown, so content that changes faster than it can be copied
+// keeps its last copy and says so; no frame waits for the copy to catch up.
 //
 // The faults: the root binding held this law inside its React hook, so the
 // /gpu ElementSurface would have needed a second copy of it, and the two
@@ -44,6 +47,8 @@ export interface ElementCopyFollowOptions {
   readonly onCopy: (copied: ElementCopy) => void
   /** A build that failed, with the copy module when it loaded, so the error's class can be read. */
   readonly onFailure: (error: Error, copying: typeof import('./elementCopy') | null) => void
+  /** Whether the copy on show is older than the element: the page changed before a newer copy finished. */
+  readonly onBehind?: (behind: boolean) => void
 }
 
 export interface ElementCopyFollow {
@@ -107,7 +112,7 @@ function placementOnly(scratch: CSSStyleDeclaration, before: string | null, afte
 }
 
 export function followElementCopy(element: HTMLElement, options: ElementCopyFollowOptions): ElementCopyFollow {
-  const { exclude, following, admit, onCopy, onFailure } = options
+  const { exclude, following, admit, onCopy, onFailure, onBehind } = options
   let frame = 0
   let alive = true
   let building: AbortController | null = null
@@ -115,6 +120,13 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   let shown: ElementCopy | null = null
   let heldFocus: HeldFocus | null = null
   let readingBlurred = false
+  let behind = false
+  const setBehind = (next: boolean) => {
+    if (behind === next) return
+    behind = next
+    onBehind?.(next)
+  }
+  const restarted = () => { if (shown) setBehind(true) }
   // Focus is still off the element only while a hold covers it and nothing else took focus.
   const focusStillHeld = () => element.closest(`[${HELD_PAGE_ATTRIBUTE}]`) !== null &&
     (document.activeElement === null || document.activeElement === document.body)
@@ -145,17 +157,21 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     const { blurredRead, focusLook } = nextRead()
     try {
       copying = await import('./elementCopy')
-      const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal, focusLook })
+      const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal, focusLook, onRestart: restarted })
       if (!alive) return
       // The copy on show already has the focused look; a blurred read only measures it.
       if (blurredRead && measureFocusLook(copying, copied)) return
       shown = copied
       onCopy(copied)
+      setBehind(false)
       // A running animation is the element moving on its own: followed
       // frame by frame only when live; its end is an event either way.
       if (following() === 'live' && hasRunningMotion(element)) schedule()
     } catch (cause) {
-      if (alive && !build.signal.aborted) onFailure(cause instanceof Error ? cause : new Error(String(cause)), copying)
+      if (alive && !build.signal.aborted) {
+        setBehind(false)
+        onFailure(cause instanceof Error ? cause : new Error(String(cause)), copying)
+      }
     } finally {
       if (building === build) building = null
       if (again && alive) { again = false; schedule() }

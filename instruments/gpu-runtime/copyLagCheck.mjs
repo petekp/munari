@@ -1,0 +1,142 @@
+// Copy lag check — when an element changes faster than a copy of it can
+// finish, the scene keeps the last finished copy, the status says the copy is
+// behind, and the next finished copy clears it; no frame waits for a copy
+// (decisions/element-copy.md #123).
+//
+// The lag grid's copy takes longer than a frame to build, and `churn`
+// changes the grid on every frame, so each build starts over. On both
+// bindings (an ElementSurface in /gpu, and a live `useElementCapture` drawn
+// by a root canvas), the check asks for:
+// - `copyBehind` raised within RAISE_BOUND_MS of the first change;
+// - no copy finished while the grid changed, so the case tested lag at all;
+// - the canvas pixels where the copy draws unchanged, and the copy still on
+//   show (the ElementSurface stays in the scene, the capture stays 'ready');
+// - `copyBehind` cleared, with a new copy, within CLEAR_BOUND_MS of the last
+//   change.
+//
+// sourcePatches.mjs serves a deliberate fault for each: `behind-unreported`
+// drops the follower's restart signal, `behind-kept` never clears the status,
+// `behind-drops-copy` sends an ElementSurface back to its page while behind,
+// `capture-behind-unwired` leaves the root binding's status unwired, and
+// `hold-restarts-build` lets the hold's own writes start a build over, which
+// an ElementSurface's hold does while the copies its first copy set off build.
+
+import assert from 'node:assert/strict'
+import { CAPTURE_FIXTURE } from './captureFidelityCheck.mjs'
+import { attachDrawnCopy, clipAround, openElementSurface } from './elementSurfaceCheck.mjs'
+
+// The first build after a change starts over at the next frame's change, a
+// few frames in; 30 frames at 60 Hz leaves room for a busy headless runner.
+const RAISE_BOUND_MS = 500
+// Long enough for many build restarts: a copy finished in it means the grid
+// did not outrun the copy.
+const CHURN_MS = 1_000
+// One build of the lag grid, its upload and the status's microtask.
+const CLEAR_BOUND_MS = 2_000
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Waits until no copy has finished for CHURN_MS: builds the first copy set off may still run after it is drawn. */
+async function copiesSettled(page, name, proof) {
+  const builds = () => page.evaluate((proof) => window[proof].copyBuilds(), proof)
+  let last = await builds()
+  for (let tries = 0; tries < 10; tries++) {
+    await sleep(CHURN_MS)
+    const now = await builds()
+    if (now === last) return
+    last = now
+  }
+  throw new Error(`${name}: the copy kept rebuilding with nothing changing it`)
+}
+
+const lastBehind = (changes) => changes.at(-1)?.behind ?? false
+
+/**
+ * Runs the churn on `page` through `proof`, the fixture's global, and asserts
+ * the law. An ElementSurface's copy is on show while it is in the scene with
+ * no refusal; a capture's while its status is 'ready'.
+ */
+async function churnAndRecover(page, name, proof, clip) {
+  await copiesSettled(page, name, proof)
+  const read = () => page.evaluate((proof) => {
+    const p = window[proof]
+    const showing = proof === 'elementSurfaceProof'
+      ? p.presentations.at(-1) === 'scene' && p.statuses.at(-1)?.reason === null
+      : p.status?.status === 'ready'
+    return { changes: [...p.behindChanges], builds: p.copyBuilds(), showing }
+  }, proof)
+  const shot = () => page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
+  const before = await read()
+  assert.deepEqual(before.changes, [], `${name}: copyBehind changed before the grid did`)
+  assert.ok(before.showing, `${name}: the copy was not on show before the grid changed`)
+  const shownPng = await shot()
+  const startedAt = await page.evaluate((proof) => { window[proof].churn(true); return performance.now() }, proof)
+  const raised = await page.waitForFunction((proof) => window[proof].behindChanges.at(-1)?.behind === true, { timeout: RAISE_BOUND_MS * 4 }, proof)
+    .then(() => true, () => false)
+  try {
+    assert.ok(raised, `${name}: copyBehind was never raised while the grid changed on every frame`)
+    const raisedAt = await page.evaluate((proof) => window[proof].behindChanges.at(-1).at, proof)
+    assert.ok(raisedAt - startedAt <= RAISE_BOUND_MS, `${name}: copyBehind was raised ${Math.round(raisedAt - startedAt)} ms after the grid began changing, over ${RAISE_BOUND_MS} ms`)
+    await sleep(CHURN_MS)
+    const during = await read()
+    const duringPng = await shot()
+    assert.equal(during.builds, before.builds, `${name}: a copy finished while the grid changed on every frame, so the grid did not outrun the copy and the case tests nothing`)
+    assert.ok(during.showing, `${name}: the copy left the scene while it was behind`)
+    assert.equal(lastBehind(during.changes), true, `${name}: copyBehind cleared while no copy finished`)
+    assert.ok(duringPng === shownPng, `${name}: the pixels where the copy draws changed while no copy finished`)
+  } finally {
+    await page.evaluate((proof) => window[proof].churn(false), proof)
+  }
+  const stoppedAt = await page.evaluate(() => performance.now())
+  const cleared = await page.waitForFunction((proof) => window[proof].behindChanges.at(-1)?.behind === false, { timeout: CLEAR_BOUND_MS * 2 }, proof)
+    .then(() => true, () => false)
+  assert.ok(cleared, `${name}: copyBehind stayed raised after the grid stopped changing`)
+  const after = await read()
+  const clearedIn = after.changes.at(-1).at - stoppedAt
+  assert.ok(clearedIn <= CLEAR_BOUND_MS, `${name}: copyBehind cleared ${Math.round(clearedIn)} ms after the grid stopped, over ${CLEAR_BOUND_MS} ms`)
+  assert.notEqual(after.builds, before.builds, `${name}: copyBehind cleared with no new copy`)
+  assert.ok(after.showing, `${name}: the copy was not on show after it caught up`)
+  return { raisedInMs: Math.round(after.changes.find((change) => change.behind).at - startedAt), clearedInMs: Math.round(clearedIn) }
+}
+
+async function checkSurfaceLag(browser, baseUrl, { engine, dpr }) {
+  const name = `lag ${engine} @${dpr}x`
+  const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&attach=later&lag=1`)
+  try {
+    await page.evaluate(() => window.elementSurfaceProof.cover(true))
+    await attachDrawnCopy(page, name)
+    const slot = await page.evaluate(() => { const r = document.getElementById('form').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+    const result = await churnAndRecover(page, name, 'elementSurfaceProof', clipAround({ slot }))
+    assert.deepEqual(errors, [], `${name} errors: ${errors.join('; ')}`)
+    return result
+  } finally {
+    await page.close()
+  }
+}
+
+async function checkCaptureLag(browser, baseUrl, { engine, dpr }) {
+  const name = `lag capture ${engine} @${dpr}x`
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
+  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`) })
+  try {
+    await page.bringToFront()
+    await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
+    await page.goto(`${baseUrl}${CAPTURE_FIXTURE}?kind=lag&engine=${engine}`, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.copyLagProof?.status?.status === 'ready' && window.copyLagProof.drawnRevision > 0, { timeout: 20_000 })
+    await sleep(CHURN_MS)
+    const clip = await page.evaluate(() => { const r = document.getElementById('lag-view').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })
+    const result = await churnAndRecover(page, name, 'copyLagProof', clip)
+    assert.deepEqual(errors, [], `${name} errors: ${errors.join('; ')}`)
+    return result
+  } finally {
+    await page.close()
+  }
+}
+
+/** Lag on both bindings and engines at scale 1 and 2, each a case a served fault can name. */
+export const lagCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
+  { label: `lag ${engine} @${dpr}x`, run: (browser, baseUrl) => checkSurfaceLag(browser, baseUrl, { engine, dpr }) },
+  { label: `lag capture ${engine} @${dpr}x`, run: (browser, baseUrl) => checkCaptureLag(browser, baseUrl, { engine, dpr }) },
+]))

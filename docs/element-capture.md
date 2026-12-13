@@ -35,7 +35,9 @@ edge the page paints partway into a pixel keeps that pixel. The texture's
 `offset` and `repeat` select the footprint from a slightly larger store, and
 `getBounds()` returns the footprint's place on the page, so sample it with `texture(map)` or
 `map.sample(uv())` as below. The copy builds in short tasks between frames, and
-`get()` returns `null` until the first one is drawn.
+`get()` returns `null` until the first one is drawn. When the element changes
+faster than a copy can finish, the frame keeps the last finished copy, and
+`useCaptureStatus(capture).copyBehind` is true until the next one lands.
 
 Some content has no faithful copy. `useCaptureStatus(capture)` then reports
 `'unsupported'` with a `code` from the Surface status vocabulary, and

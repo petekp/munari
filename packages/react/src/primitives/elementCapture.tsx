@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom'
 import { context as threeRootContext } from '@react-three/fiber'
 import { captureAvailable } from '@munari/core'
 import {
-  CaptureSource, connectCapture, setCaptureUnavailable, useCaptureHandle,
+  CaptureSource, connectCapture, setCaptureCopyBehind, setCaptureUnavailable, useCaptureHandle,
   type CaptureConnection, type CaptureHandle,
 } from './capture'
 import { applyCopyScrolls } from './domSnapshot'
@@ -118,6 +118,7 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
         }
         lastReportedError = error.message
       },
+      onBehind: behind => setCaptureCopyBehind(capture, behind),
     })
     refresh.current = follow.refresh
     return () => {

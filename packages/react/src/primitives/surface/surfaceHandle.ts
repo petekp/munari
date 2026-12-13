@@ -18,7 +18,6 @@
 // the identity ledger. This module owns React's commit order, the latest-
 // callback rule, and the development diagnostics.
 
-import { use, useState } from 'react'
 import {
   crossingAtRest,
   crossingCurve,
@@ -59,7 +58,6 @@ import { runCallback } from './runCallback'
 import { linkSurfaceStore } from './surfaceStoreOf'
 import { retain } from './retain'
 import { surfaceStatus, surfaceViewPresentation, type SurfaceRefusalCode, type SurfaceStatus } from './surfaceStatus'
-import { SurfaceHandleContext } from './surfaceContext'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
 import { createPartMotionHold, rewindLiveParts } from './surfaceMotionHold'
 import type {
@@ -84,6 +82,7 @@ export type {
   SurfaceStore,
 } from './surfaceHandleTypes'
 export { surfaceStoreOf } from './surfaceStoreOf'
+export { useSurfaceHandle, useSurfaceProgress, useSurfaceStore } from './surfaceHandleHooks'
 
 // How long a landed canvas side stays mounted — invisible, at progress zero
 // — before its unmount commit. Tearing a renderer group down is heavy
@@ -634,6 +633,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
         sceneReady: rendererAvailable && state.ready,
         isTransitioning: state.isChanging,
         engine: captureReady ? captureEngine().name : null,
+        copyBehind: false,
         refusal: captureReady ? rendererRefusal ?? authorIntent?.reason ?? (materialFailed.size > 0 ? 'material-unavailable' : null) : 'capture-unavailable',
         wait: rendererUnavailable === 'canvas-missing' ? 'canvas-missing' : null,
       })
@@ -742,36 +742,4 @@ export function createSurfaceStore(name?: string): SurfaceStore {
  */
 export function createSurface(name?: string): SurfaceHandle {
   return createSurfaceStore(name).handle
-}
-
-/**
- * Create explicit identity for separated wiring.
- *
- * The returned handle is stable for the component's lifetime, and `name` is
- * read once at creation: it names the handle rather than describing its
- * state. Pass the handle to the `<Surface>` that owns its view and callbacks.
- */
-export function useSurfaceHandle(name?: string): SurfaceHandle {
-  return useSurfaceStore(name).handle
-}
-
-/**
- * `useSurfaceHandle`, keeping the private store. The compound components use this;
- * consumers get the handle.
- */
-export function useSurfaceStore(name?: string): SurfaceStore {
-  // `name` is birth-only: the initializer runs once, so a caller renaming a
-  // Surface does not rebuild the handle and drop every registration on it.
-  const [store] = useState(() => createSurfaceStore(name))
-  return store
-}
-
-/** The excursion, for a presenter or a custom material. */
-export function useSurfaceProgress(handle?: SurfaceHandle): SurfaceProgress {
-  const context = use(SurfaceHandleContext)
-  const selected = handle ?? context?.handle
-  if (!selected) {
-    throw new Error('munari: useSurfaceProgress() needs a handle or an enclosing <Surface>.')
-  }
-  return selected.progress
 }

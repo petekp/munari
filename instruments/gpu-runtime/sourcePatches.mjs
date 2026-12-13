@@ -8,11 +8,11 @@
 export const faults = {
   'hold-undrawn': {
     about: 'an exclusive ElementSurface hides its element before any copy drew',
-    cases: /^hold /,
+    cases: /^hold (land|detach|loss|transition) /,
   },
   'hold-reachable': {
     about: 'the hold leaves the element visible and not inert, so a click at it reaches the element under the copy',
-    cases: /^hold /,
+    cases: /^hold (land|detach|loss|transition|visible-child) /,
   },
   'restore-inexact': {
     about: "a release drops the author's aria-hidden instead of giving it back",
@@ -35,10 +35,10 @@ export const faults = {
     cases: /^hold transition /,
   },
   'hold-transition-rebuilds': {
-    about: "the hold's own visibility transitions count as content changes, so the native copy rebuilds every frame and never settles",
-    cases: /^hold transition native /,
+    about: "the hold's own visibility transitions count as content changes, so the copy rebuilds while nothing in the element changed",
+    cases: /^hold transition /,
   },
-  'hold-unclipped': {
+  'hold-opaque': {
     about: 'the hold hides the element by visibility alone, so a descendant styled visibility: visible shows where the element stands',
     cases: /^hold visible-child /,
   },
@@ -53,6 +53,26 @@ export const faults = {
   'resize-unfollowed': {
     about: "the copy follower stops observing the element's size, so a copy keeps the size it was built at",
     cases: /^resize /,
+  },
+  'behind-unreported': {
+    about: 'a build the page restarts does not mark the copy on show as behind, so the status never says it lags',
+    cases: /^lag /,
+  },
+  'behind-kept': {
+    about: 'a finished copy does not clear copyBehind, so the status says the copy lags after it caught up',
+    cases: /^lag /,
+  },
+  'behind-drops-copy': {
+    about: 'an ElementSurface whose copy is behind goes back to the page instead of keeping the last copy in the scene',
+    cases: /^lag (native|snapdom) /,
+  },
+  'hold-restarts-build': {
+    about: "the hold's own writes on the element count as a page change, so a build in progress when the hold goes on starts over and reports the copy behind",
+    cases: /^lag (native|snapdom) /,
+  },
+  'capture-behind-unwired': {
+    about: "useElementCapture does not pass the follower's copyBehind to its status",
+    cases: /^lag capture /,
   },
 }
 
@@ -79,7 +99,54 @@ export const sourcePatches = [
         replacement: '',
         when: when('resize-unfollowed'),
       },
+      {
+        marker: 'if (shown) setBehind(true);',
+        replacement: '',
+        when: when('behind-unreported'),
+      },
+      {
+        marker: 'onCopy(copied);\n\t\t\tsetBehind(false);',
+        replacement: 'onCopy(copied);',
+        when: when('behind-kept'),
+      },
     ],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/react/src/primitives/elementCopy.ts',
+    served: true,
+    edits: [
+      {
+        marker: 'watch?.takeRecords().some(changesContent)',
+        replacement: 'watch?.takeRecords().length',
+        when: when('hold-restarts-build'),
+      },
+      {
+        marker: 'if (records.some(changesContent)) changed = true;',
+        replacement: 'changed = true;',
+        when: when('hold-restarts-build'),
+      },
+    ],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/react/src/gpu/elementSurfaceCopy.ts',
+    served: true,
+    edits: [{
+      marker: 'copy.behind = behind;',
+      replacement: 'copy.behind = behind;\n\t\t\tif (behind) copy.refusal = "preparing";',
+      when: when('behind-drops-copy'),
+    }],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/react/src/primitives/elementCapture.tsx',
+    served: true,
+    edits: [{
+      marker: 'setCaptureCopyBehind(capture, behind)',
+      replacement: 'void behind',
+      when: when('capture-behind-unwired'),
+    }],
   },
   {
     probe: 'gpu-runtime',
@@ -102,14 +169,14 @@ export const sourcePatches = [
         when: when('hold-transition-rebuilds'),
       },
       {
-        marker: 'element.style.setProperty("visibility", "hidden", HELD_PRIORITY);\n\telement.style.setProperty("clip-path", HIDDEN_CLIP, HELD_PRIORITY);\n}',
+        marker: 'element.style.setProperty("visibility", "hidden", HELD_PRIORITY);\n\telement.style.setProperty("opacity", HIDDEN_OPACITY, HELD_PRIORITY);\n}',
         replacement: '}',
         when: when('hold-reachable'),
       },
       {
-        marker: 'const HIDDEN_CLIP = "inset(50%)";',
-        replacement: 'const HIDDEN_CLIP = "none";',
-        when: when('hold-unclipped'),
+        marker: 'const HIDDEN_OPACITY = "0";',
+        replacement: 'const HIDDEN_OPACITY = "1";',
+        when: when('hold-opaque'),
       },
       {
         marker: 'element.inert = true;',

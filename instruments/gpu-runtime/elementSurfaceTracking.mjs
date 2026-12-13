@@ -25,6 +25,7 @@
 
 import assert from 'node:assert/strict'
 import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
+import { lagCases } from './copyLagCheck.mjs'
 import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
 
 const IDLE_WINDOW_MS = 2_000
@@ -133,11 +134,14 @@ async function checkResize(browser, helper, baseUrl, { engine, dpr }) {
   return result
 }
 
-/** Idle and resize on both engines at scale 1 and 2, each a case a served fault can name. */
-export const trackingCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
-  { label: `idle ${engine} @${dpr}x`, run: (browser, baseUrl) => checkIdle(browser, baseUrl, { engine, dpr }) },
-  { label: `resize ${engine} @${dpr}x`, run: (browser, baseUrl, helper) => checkResize(browser, helper, baseUrl, { engine, dpr }) },
-]))
+/** Idle, resize and lag on both engines at scale 1 and 2, each a case a served fault can name. */
+export const trackingCases = [
+  ...['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
+    { label: `idle ${engine} @${dpr}x`, run: (browser, baseUrl) => checkIdle(browser, baseUrl, { engine, dpr }) },
+    { label: `resize ${engine} @${dpr}x`, run: (browser, baseUrl, helper) => checkResize(browser, helper, baseUrl, { engine, dpr }) },
+  ])),
+  ...lagCases,
+]
 
 /** Runs `cases` with one helper page for scoring; returns each case's result or failure message. */
 export async function runTrackingCases(browser, baseUrl, cases = trackingCases) {

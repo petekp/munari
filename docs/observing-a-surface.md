@@ -9,6 +9,7 @@
 | `supported`, `reason` | Whether the Surface can reach the scene; `reason` is the refusal code when it cannot, such as `'capture-unavailable'`, and null otherwise |
 | `waitingFor` | While a supported Surface asked into the scene still shows its page: `'canvas-missing'`, `'offscreen'` or `'preparing'`; null otherwise |
 | `engine` | `'html-in-canvas'` or `'snapdom'`; `null` when no engine can run |
+| `copyBehind` | An ElementSurface's element changed before a newer copy of it finished, so the scene still draws the last finished copy; false once the next copy lands, and always false for a Surface |
 | `useFreezeSurface()` | Content is frozen for the scene (any part without `live`, every part on snapDOM, and a `live` part until the scene's first frame); stop your own clocks |
 | `useSurfaceProgress().get()` | Raw 0..1 motion, identical to driver input |
 | `useSurfaceProgress().eased()` | The explicitly eased version of that motion |
