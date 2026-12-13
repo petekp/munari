@@ -11,6 +11,7 @@
 import { useImperativeHandle, type Ref } from 'react'
 import type { GpuHost } from './host'
 import type { GpuPassReceipt, GpuRenderer, GpuSurfaceTexture } from './webgpu'
+import type { SurfaceCaptureScale } from '../primitives/surface/surfaceCaptureScaleTypes'
 
 /** A Surface's capture texture, for a material that is not the Surface's own to sample. */
 export interface SurfaceTexture {
@@ -31,6 +32,16 @@ export interface SurfaceTexture {
    * `[left + uv.x * width, top + uv.y * height]`. Null before the first upload.
    */
   readonly boxRect: () => readonly [number, number, number, number] | null
+  /**
+   * The scale the capture is rasterized at: texture texels per CSS pixel of the
+   * Surface's box, on each axis. Null until the Surface has a source. Sharp
+   * content needs it to equal the canvas pixels one CSS pixel covers where the
+   * Surface is drawn: the canvas's pixel ratio for a Surface drawn 1:1.
+   * Lower means the draw enlarges the capture and softens it. It changes when
+   * the store is cut again, and after a rise the texture holds the old capture
+   * enlarged until the next capture lands. Read it in `onFrame`, not in render.
+   */
+  readonly captureScale: () => SurfaceCaptureScale | null
 }
 
 export function useSurfaceTextureHandle(
@@ -38,6 +49,7 @@ export function useSurfaceTextureHandle(
   host: GpuHost,
   readTexture: () => GpuSurfaceTexture | null,
   readSize: () => readonly [number, number] | null,
+  readScale: () => SurfaceCaptureScale | null,
   presentedBySampling: () => ((receipt: GpuPassReceipt) => void) | null,
 ): void {
   useImperativeHandle(textureRef, (): SurfaceTexture => ({
@@ -57,5 +69,6 @@ export function useSurfaceTextureHandle(
       const [width, height] = tex.share(size)
       return [left, top, width, height]
     },
-  }), [host, readTexture, readSize, presentedBySampling])
+    captureScale: readScale,
+  }), [host, readTexture, readSize, readScale, presentedBySampling])
 }

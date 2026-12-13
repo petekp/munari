@@ -157,6 +157,7 @@ export { Dial, type DialProps } from './primitives/controls/Dial'
 export { createPageTarget, usePageTarget, type PageTarget } from './primitives/pageTarget'
 export { useSurfaceBeforeRender, type SurfaceRenderFrame } from './primitives/surface/surfaceFrame'
 export { useSurfaceDevicePixelRatio } from './primitives/surface/surfaceDevicePixelRatio'
+export { useSurfaceCaptureScale, type SurfaceCaptureScale } from './primitives/surface/surfaceCaptureScale'
 export type {
   SurfaceRefusalCode,
   SurfaceStatus,

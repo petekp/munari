@@ -7,6 +7,37 @@ or warped content keeps its continuous pose. Explicit `dpr` or `resolution` limi
 remain available when you choose a rendering budget; large textures still obey the
 4096-pixel edge limit.
 
+## Finding why a Surface looks soft
+
+`useSurfaceCaptureScale(surface?, part?)` returns the scale a Surface's
+capture is rasterized at: how many texture texels cover one CSS pixel of its
+content, as `[x, y]`. It is `null` until the part has a source, and it
+re-renders only when the capture is cut at a new scale, not on each paint. On
+`/gpu`, `textureRef.current.captureScale()` reads the same value; call it in
+`onFrame`.
+
+```tsx
+import { useSurfaceCaptureScale, useSurfaceDevicePixelRatio, type SurfaceHandle } from '@petepetrash/munari'
+
+function CaptureScaleReadout({ surface }: { surface: SurfaceHandle }) {
+  const scale = useSurfaceCaptureScale(surface)
+  const deviceScale = useSurfaceDevicePixelRatio()
+  return <output>{scale ? `${scale[0]} x ${scale[1]} at device scale ${deviceScale}` : 'no capture yet'}</output>
+}
+```
+
+A Surface drawn 1:1 over its page box is sharp when its capture scale equals
+the canvas's pixel ratio: `useSurfaceDevicePixelRatio()` at the default
+`quality`, and a share of it at a lower level (below). A Surface drawn larger
+or smaller needs that ratio times its on-screen scale.
+
+- Below that, the scene enlarges a low-resolution capture. Check the
+  `resolution` prop, the canvas's `dpr`, and the 4096-pixel edge limit.
+- At that scale but still soft, the blur comes from the draw: a pose off the
+  pixel grid, or a material that filters the texture.
+- After the scale rises, the texture holds the old capture enlarged until the
+  next capture lands.
+
 ## Trading sharpness for frame time
 
 `quality` on `SurfaceCanvas` draws fewer pixels than the screen has:

@@ -33,6 +33,7 @@ describe('surface box uniforms', () => {
         getView: () => asGpu<GPUTextureView>({ label: 'surface' }),
         ready: () => box !== null,
         boxRect: () => box,
+        captureScale: () => null,
       },
     }
     const lastWrite = () => {

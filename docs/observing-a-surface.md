@@ -11,6 +11,7 @@
 | `engine` | `'html-in-canvas'` or `'snapdom'`; `null` when no engine can run |
 | `copyBehind` | An ElementSurface's element changed before a newer copy of it finished, so the scene still draws the last finished copy; false once the next copy lands, and always false for a Surface |
 | `useFreezeSurface()` | Content is frozen for the scene (any part without `live`, every part on snapDOM, and a `live` part until the scene's first frame); stop your own clocks |
+| `useSurfaceCaptureScale()` | Texels per CSS pixel the capture is cut at, `[x, y]`; the device scale for a Surface drawn 1:1. See [Finding why a Surface looks soft](sharpness.md#finding-why-a-surface-looks-soft) |
 | `useSurfaceProgress().get()` | Raw 0..1 motion, identical to driver input |
 | `useSurfaceProgress().eased()` | The explicitly eased version of that motion |
 

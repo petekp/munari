@@ -266,8 +266,9 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
 
   const readTexture = useCallback(() => surface.gpu.tex, [surface])
   const readSize = useCallback(() => surface.source?.size() ?? null, [surface])
+  const readScale = useCallback(() => surface.source?.rasterScale() ?? null, [surface])
   const presentedBySampling = useCallback(() => (surface.props.drawInScene ? null : surface.recordSampledDraw), [surface])
-  useSurfaceTextureHandle(textureRef, host, readTexture, readSize, presentedBySampling)
+  useSurfaceTextureHandle(textureRef, host, readTexture, readSize, readScale, presentedBySampling)
 
   const pageSlotStyle = useMemo(() => buildSurfaceSlotStyle(size, finishBody(finish)), [finish, size])
   const rootBoxStyle = useMemo(() => liveRootStyle(size), [size])

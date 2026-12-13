@@ -69,6 +69,7 @@ export {
   type SurfaceSoftwareRendering,
 } from './primitives/surface/surfaceSupport'
 export { useSurfaceDevicePixelRatio } from './primitives/surface/surfaceDevicePixelRatio'
+export type { SurfaceCaptureScale } from './primitives/surface/surfaceCaptureScaleTypes'
 export type { GpuGeometry, GpuMaterial, GpuMaterialFactory, GpuRenderer } from './gpu/webgpu'
 export type { SurfaceDeformPoint } from './primitives/surface/surfaceDeformLaw'
 export { createSurfaceLight, type KeyLight, type LightPosition, type PointerKind, type SurfaceLight, type SurfaceLightOptions, type SurfaceLighting } from './primitives/surface/surfaceLight'
