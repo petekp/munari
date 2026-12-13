@@ -30,7 +30,20 @@
 // falls back on return. The per-frame check stops at the later of
 // `late.afterMs` and 10 s of frame time, or once a due late notice is sent;
 // after that the boundary checks only on the frame after a change, and a
-// stalled boundary costs nothing.
+// stalled boundary costs nothing. A notice held past then is checked again
+// when what holds it settles or leaves: a nested notice sent, a held wait
+// done, a held wait unmounted.
+//
+// A wait with `holdLate` holds the notice like a nested boundary that owes
+// one. The lab's reveal mounts with the stage's code and Postcard with its
+// own code. A Suspense fallback holding nothing let the reveal's 4 s deadline
+// pass while the scene's code was still loading, so the reveal fired before
+// Postcard mounted and started its own 4 s. On m2 (2026-12-12,
+// probe:light-opening, Postcard's code delayed 5 s and its shadow worker
+// stalled) the reveal marked the page ready at 4.6 s, 0.7 s before that code
+// arrived. With `holdLate` on the fallback the mark came 4.1 s after the code
+// arrived, once Postcard's native fallback had built. The measurement is in
+// docs/loading/decisions.md D3.
 //
 // Ownership: this module owns membership, the check and the callbacks. Each
 // entry derives its status on read from state its owner keeps: a Surface's
@@ -108,6 +121,8 @@ interface LoadingBoundary extends NestedLate {
   join(member: LoadingMember): () => void
   /** An entry's state may have changed. */
   changed(): void
+  /** A nested late notice may have settled: check this boundary and each enclosing one on the next frame. */
+  wake(): void
   subscribe(listener: () => void): () => void
   getStatus(): LoadingStatus
 }
@@ -120,7 +135,7 @@ const FRAME_CLAMP_MS = 1000 / 30
 // The development warning's delay, as surfaceValidation.ts's (decision #42).
 const WARN_AFTER_MS = 10_000
 
-// A deadline that never comes due would hold every enclosing boundary's notice, and keep the check running every frame, until this one loads.
+// A deadline that never comes due would hold every enclosing boundary's notice until this one loads.
 function lateDeadline(afterMs: number | undefined): number | null {
   return afterMs !== undefined && Number.isFinite(afterMs) && afterMs >= 0 ? afterMs : null
 }
@@ -156,6 +171,7 @@ interface BoundaryCallbacks {
   onLoaded(report: LoadingReport): void
   onLate(report: LoadingReport): void
   lateAfterMs(): number | null
+  wakeEnclosing(): void
 }
 
 function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & { start(): () => void } {
@@ -171,6 +187,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
   let passedLastCheck = false
   let changedSinceCheck = true
   let lateSentAt: number | null = null
+  let heldLateLeft = false
   let warned = false
   let frame = 0
 
@@ -187,13 +204,22 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
   const nestedSettledBefore = (now: number) => [...members].every((member) => member.late?.settledBefore(now) ?? true)
   const settledBefore = (now: number) =>
     (lateSentAt === null ? loaded || callbacks.lateAfterMs() === null : lateSentAt < now) && nestedSettledBefore(now)
-  // Sends the late notice once it is due and every nested one is settled. True while it is due and unsent, so the check keeps running while nested notices are pending.
+  const wake = () => {
+    schedule()
+    callbacks.wakeEnclosing()
+  }
+  // Sends the late notice once it is due and every nested one is settled, one frame after a member holding it left, so content that replaces a held wait can mount its own late boundary from a passive effect first (as onLoaded's recheck, decision #57).
+  // True when the notice is due and can be sent on the next frame; a notice held longer is rechecked when what holds it wakes this boundary.
   const noticeLate = (entries: readonly LoadingEntry[], elapsed: number, now: number): boolean => {
     const late = callbacks.lateAfterMs()
     const owed = lateSentAt === null && late !== null && elapsed >= late
-    if (!owed || !nestedSettledBefore(now)) return owed
+    const afterHeldLeft = heldLateLeft
+    heldLateLeft = false
+    if (!owed) return false
+    if (afterHeldLeft || !nestedSettledBefore(now)) return afterHeldLeft || nestedSettledBefore(now + 1)
     lateSentAt = now
     callbacks.onLate({ entries, visibleMs: elapsed })
+    callbacks.wakeEnclosing()
     return false
   }
   const check = (now: number) => {
@@ -219,7 +245,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       return
     }
     // A frame where nothing blocks may be the one before the load: a notice sent then reports no blocker and can precede onLoaded in the same frame.
-    const owesLate = !passes && noticeLate(entries, elapsed, now)
+    const lateDueNextFrame = !passes && noticeLate(entries, elapsed, now)
     if (!passes && !warned && frameTime >= WARN_AFTER_MS && isDevelopmentRuntime()) {
       warned = true
       const waiting = entries.filter(blocks).map((entry) => entry.kind + (entry.label ? ' "' + entry.label + '"' : '') + ' (' + ('waitingFor' in entry ? entry.waitingFor : entry.status) + ')')
@@ -227,7 +253,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
     }
     passedLastCheck = passes
     changedSinceCheck = false
-    if (looping || passes || owesLate) schedule()
+    if (looping || passes || lateDueNextFrame) schedule()
   }
   return {
     join(member) {
@@ -241,7 +267,10 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       return () => {
         if (!members.delete(member) || loaded) return
         changedSinceCheck = true
-        schedule()
+        const heldLate = member.late?.settledBefore(Infinity) === false
+        heldLateLeft ||= heldLate
+        if (heldLate) wake()
+        else schedule()
       }
     },
     changed() {
@@ -249,6 +278,7 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
       changedSinceCheck = true
       schedule()
     },
+    wake,
     subscribe(listener) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
@@ -294,13 +324,15 @@ function useJoin(boundary: LoadingBoundary | null, member: LoadingMember | null)
 
 export function Loading({ children, onLoaded, late, independent = false }: LoadingProps): ReactNode {
   const parent = use(LoadingContext)
-  const latest = useRef({ onLoaded, late })
-  latest.current = { onLoaded, late }
+  const enclosing = independent ? null : parent
+  const latest = useRef({ onLoaded, late, enclosing })
+  latest.current = { onLoaded, late, enclosing }
   const [boundary] = useState(() =>
     createLoadingBoundary({
       onLoaded: (report) => latest.current.onLoaded?.(report),
       onLate: (report) => latest.current.late?.onLate(report),
       lateAfterMs: () => lateDeadline(latest.current.late?.afterMs),
+      wakeEnclosing: () => latest.current.enclosing?.wake(),
     }),
   )
   useLayoutEffect(() => boundary.start(), [boundary])
@@ -312,7 +344,7 @@ export function Loading({ children, onLoaded, late, independent = false }: Loadi
     read: () => (boundary.getStatus().status === 'loaded' ? { status: 'done' } : { status: 'waiting', waitingFor: 'loading' }),
     late: boundary,
   }))
-  const changed = useJoin(parent, independent ? null : member)
+  const changed = useJoin(enclosing, member)
   useLayoutEffect(() => boundary.subscribe(changed), [boundary, changed])
   return <LoadingContext value={boundary}>{children}</LoadingContext>
 }
@@ -324,32 +356,44 @@ function warnOutside(hook: string): void {
   console.warn('[munari] ' + hook + ' was called outside any <Loading> boundary, so it does nothing.')
 }
 
+export interface LoadingWaitOptions {
+  /** True: each enclosing boundary's `late` notice waits while this waits, for content it gates that holds its own `<Loading late>`, whose deadline then counts from its own mount. Default false, for a wait that a late notice itself may end. */
+  readonly holdLate?: boolean
+}
+
 /**
  * An app wait on the nearest Loading boundary. `false` waits, `true` is done,
  * an Error is an error, which holds the boundary until it changes or the
  * component unmounts. Registered in the layout phase.
  */
-export function useLoadingWait(label: string, state: boolean | Error): void {
+export function useLoadingWait(label: string, state: boolean | Error, { holdLate = false }: LoadingWaitOptions = {}): void {
   const boundary = use(LoadingContext)
   if (!boundary) warnOutside('useLoadingWait')
-  const value = useRef(state)
-  value.current = state
+  const value = useRef({ state, holdLate })
+  value.current = { state, holdLate }
   const [member] = useState<LoadingMember>(() => ({
     kind: 'wait',
     label,
     read: () => {
-      const current = value.current
+      const current = value.current.state
       if (current instanceof Error) return { status: 'error', error: current }
       return current ? { status: 'done' } : { status: 'waiting', waitingFor: 'app' }
     },
+    late: { settledBefore: () => !value.current.holdLate || value.current.state !== false },
   }))
   const changed = useJoin(boundary, member)
   useLayoutEffect(changed, [state, changed])
+  const holding = holdLate && state === false
+  const wasHolding = useRef(false)
+  useLayoutEffect(() => {
+    if (wasHolding.current && !holding) boundary?.wake()
+    wasHolding.current = holding
+  }, [holding, boundary])
 }
 
 /** Waits while mounted. Made for a Suspense fallback, whose subtree cannot hold state. */
-export function LoadingPending({ label }: { readonly label: string }): null {
-  useLoadingWait(label, false)
+export function LoadingPending({ label, holdLate = false }: { readonly label: string } & LoadingWaitOptions): null {
+  useLoadingWait(label, false, { holdLate })
   return null
 }
 

@@ -35,7 +35,7 @@ export { cameraDistance, carryToPlane, planeScale, planeToScreen, screenToPlane,
 export { useCanvasFrame } from './primitives/canvasFrame'
 export type { SurfaceQuality, SurfaceQualityLevel, SurfaceQualitySettings } from './primitives/surface/surfacePixelDensity'
 export { Loading, LoadingPending, useLoadingWait, useLoadingStatus } from './primitives/loading'
-export type { LoadingProps, LoadingStatus, LoadingReport, LoadingEntry, LoadingEntryKind, LoadingEntryState, LoadingWaitReason } from './primitives/loading'
+export type { LoadingProps, LoadingStatus, LoadingReport, LoadingEntry, LoadingEntryKind, LoadingEntryState, LoadingWaitOptions, LoadingWaitReason } from './primitives/loading'
 export type { SurfaceCanvasId } from './primitives/surface/surfaceHostRegistry'
 export type { SurfaceIdentityProps } from './primitives/surface/SurfaceRoot'
 export type { SurfacePointerEvents, SurfaceRadius, SurfaceMeshProps } from './primitives/surface/SurfaceMesh'

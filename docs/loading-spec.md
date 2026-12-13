@@ -113,14 +113,18 @@ export interface LoadingProps {
 }
 export function Loading(props: LoadingProps): ReactNode
 
-/** Waits while mounted. Made for a Suspense fallback, whose subtree cannot call hooks. */
-export function LoadingPending(props: { readonly label: string }): null
+/**
+ * Waits while mounted. Made for a Suspense fallback, whose subtree cannot call hooks.
+ * `holdLate` also holds each enclosing boundary's late notice until the replacing content mounts.
+ */
+export function LoadingPending(props: { readonly label: string; readonly holdLate?: boolean }): null
 
 /**
  * An app wait. `false` waits, `true` is done, an Error is an error.
  * Registered in the layout phase; unmounting removes it.
+ * `holdLate` also holds each enclosing boundary's late notice while it waits.
  */
-export function useLoadingWait(label: string, state: boolean | Error): void
+export function useLoadingWait(label: string, state: boolean | Error, options?: { readonly holdLate?: boolean }): void
 
 /** The nearest boundary's status. A stable snapshot, new only when something changed. */
 export function useLoadingStatus(): LoadingStatus
@@ -597,30 +601,7 @@ separate approval.
 
 ## Rejected alternatives
 
-- **Suspense.** A fallback unmounts the content that has to stay mounted,
-  laid out, and painted to prepare.
-- **A library-owned cover or fade.** Covering is app policy, and it touches
-  authoring rules: no opacity or transform on a content root.
-- **Library iframe messaging.** The shell and its origin checks are the app's.
-- **A name with "ready".** Readiness, `CaptureStatus`, and the proposed
-  renderer status already use it for three different facts.
-- **A per-canvas "complete" signal.** It misses `DegradedKnobs` and every
-  renderer an app creates itself.
-- **A latched `shown` field on `SurfaceStatus` or a per-Surface `onShown`.**
-  Beside the live `presentation`, it reads as live state, and no requirement
-  needs it.
-- **A module-scope handle or a document-global boundary.** It completes once
-  per document, so later client-side routes report nothing.
-- **"Out of view is not owed", a production frustum test, or forcing
-  `frustumCulled` off.** The first reveals before a fly-in. The second adds
-  per-frame work to make a guess. The third fights the reconciler.
-- **A document-wide font gate.** It would block an app's fallback during any
-  font load anywhere on the page.
-- **`texture.onUpdate` as capture evidence.** Three fires it during warm-ups
-  and offscreen bakes. Consumers that draw only after `captured` would
-  deadlock.
-- **A wall-clock timeout, or a timeout that becomes an error.** It downgrades
-  background loads and breaks the plan's rule.
+[loading-rejected-alternatives.md](loading-rejected-alternatives.md) lists them with their reasons.
 
 ## Settled policy
 

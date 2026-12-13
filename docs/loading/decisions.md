@@ -79,6 +79,32 @@ which the probe compares shadows. Waiting keeps each nested deadline, so
 the checks' longer `?lampDeadlineMs=` still holds the reveal on a
 software renderer.
 
+A nested boundary that is not mounted yet holds nothing. When the
+scene's code takes longer than the reveal's own deadline, the Suspense
+fallback in its place has to hold the notice instead:
+`<LoadingPending holdLate />`, or `useLoadingWait(label, state, { holdLate: true })`
+for a wait that gates content the same way. The hold ends when the
+fallback unmounts or the wait is done, and the enclosing notice waits one
+more frame, so content that replaces it can mount its own boundary from
+a passive effect. The hold is opt-in because a wait that the late notice
+itself ends, such as Light's and Postcard's `LoadingPending` before
+their native fallback, would otherwise wait for itself.
+
+Measured 2026-12-12 on m2 by probe:light-opening (Chrome 159, headless,
+reduced motion, one load per arm), in the case `postcard-late-scene-code`:
+Postcard's code delayed 5 s and its shadow worker stalled, so Postcard
+falls back to native shadows at its own 4 s deadline. Without the hold,
+the reveal marked the page ready at 4.6 s, with no content on the page,
+0.7 s before Postcard's code arrived at 5.3 s. Postcard drew from 5.3 s,
+and its button's shadow region then stayed up to 6.3% off its final
+pixels (the mean channel difference over the region) until its native
+fallback at 9.3 s. With the hold, the mark came at 9.3 s, 4.1 s after the
+code arrived, and the region did not change after it. The case fails
+without the hold. An earlier variant of the probe, not kept, throttled a
+first visit to 100 KB/s with 300 ms latency and did not reach this case:
+with and without the hold, the reveal came at 16.5 s, 4.8 s after
+Postcard's code arrived. Why the reveal waited there was not measured.
+
 ## D4. What the async hold covers
 
 Decision #76 holds a Surface presenter hidden until its first material's

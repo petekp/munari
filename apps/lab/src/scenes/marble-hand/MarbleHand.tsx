@@ -17,7 +17,6 @@
 
 import {
   Suspense,
-  Component,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -25,14 +24,14 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactNode,
 } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { getCanvasViewport, SurfaceCanvas, useCanvasFrame } from '@petepetrash/munari'
+import { getCanvasViewport, LoadingPending, SurfaceCanvas, useCanvasFrame } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
 import { useMarbleHandGeometry } from './marbleHandGeometry'
+import { MarbleOverlayBoundary } from './marbleHandOverlayBoundary'
 import { MarbleHandMaterial } from './marbleHandMaterial'
 import { MarbleHandEnvironment } from './marbleHandEnvironment'
 import { MarbleHandStroke } from './marbleHandStroke'
@@ -301,18 +300,6 @@ function MarblePointer({
   )
 }
 
-// A failed decorative renderer must not unmount a working HTML catalogue.
-class MarbleOverlayBoundary extends Component<{
-  children: ReactNode
-  onFailure: () => void
-}, { failed: boolean }> {
-  state = { failed: false }
-
-  static getDerivedStateFromError() { return { failed: true } }
-  componentDidCatch() { this.props.onFailure() }
-  render() { return this.state.failed ? null : this.props.children }
-}
-
 // ── scene ─────────────────────────────────────────────────────────────
 
 export function MarbleHandApp() {
@@ -490,7 +477,7 @@ export function MarbleHandApp() {
         <MarbleLighting tuning={tuning} />
         <MarbleHandEnvironment page={page} origin={origin} tuning={tuning} capture={capture} theme={selected} />
         <ShadowReceiver visible={tuning.shadowsEnabled} />
-        <Suspense fallback={null}>
+        <Suspense fallback={<LoadingPending label="hand model" />}>
             <MarblePointer
               drive={drive}
               reducedMotion={reducedMotion}

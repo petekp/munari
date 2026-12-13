@@ -7,6 +7,9 @@
 // shown, because the deadline counts only visible time. The stalled-worker
 // case also delays Postcard's code, so the lab's reveal deadline passes
 // before Postcard's own: the reveal must still wait for the native fallback.
+// The late-scene-code case delays Postcard's code past the reveal's own 4 s
+// deadline: the scene-code fallback's `holdLate` must hold the reveal for
+// Postcard's.
 import assert from 'node:assert/strict'
 import {mkdir, readFile, writeFile} from 'node:fs/promises'
 import path from 'node:path'
@@ -16,7 +19,7 @@ import {build, preview} from 'vite'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
-import {routeRequest} from './requestControls.mjs'
+import {assertSceneWait, routeRequest, sceneFiles} from './requestControls.mjs'
 
 const root = path.resolve(import.meta.dirname, '../../apps/lab')
 const output = process.env.STARTUP_OUTPUT ?? path.join(tmpdir(), 'munari-light-opening')
@@ -44,6 +47,7 @@ const cases = [
   {name: 'postcard-desktop', scene: 'postcard'},
   {name: 'postcard-mobile', scene: 'postcard', width: 390, height: 844},
   {name: 'postcard-stalled-shadow-worker', scene: 'postcard', stalledWorker: true, sceneDelay: 600},
+  {name: 'postcard-late-scene-code', scene: 'postcard', stalledWorker: true, sceneDelay: NATIVE_DEADLINE_MS + 1000},
   {name: 'postcard-early-ready-control', scene: 'postcard', early: true},
 ]
 const selected = process.env.STARTUP_CASES?.split(',').map(name=>name.trim())
@@ -59,7 +63,7 @@ assert.ok(Object.values(scenes).every(scene=>sceneChunks.some(chunk=>chunk.sourc
 const results = []
 let browser
 
-function assertControls(controls, states, announced, {scene, early, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay}) {
+function assertControls(controls, states, readyMark, {scene, early, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay}) {
   assert.ok(controls.entryDelayed>0,'The delayed entry control must intercept the actual entry script')
   if(early)assert.ok(controls.forcedReady,'The early-ready control must mark the document ready before the page does')
   if(early&&scene==='postcard')assert.ok(controls.workerDelayed>0,'The postcard control must delay the actual shadow worker')
@@ -67,14 +71,10 @@ function assertControls(controls, states, announced, {scene, early, stalledWorke
     assert.ok(controls.workerStalled>0,'The stalled-worker control must intercept the actual worker')
     // The deadline starts once the mounted page has its fonts.
     const start = Math.max(states.find(state => state.fonts === 'loaded')?.time ?? Infinity, states.find(state => state.content)?.time ?? Infinity)
-    assert.ok(announced[0].time - start <= NATIVE_DEADLINE_MS + NATIVE_SLACK_MS, 'A stalled worker must fall back to native content within the deadline')
+    assert.ok(readyMark.time - start <= NATIVE_DEADLINE_MS + NATIVE_SLACK_MS, 'A stalled worker must fall back to native content within the deadline')
   }
   if(fontDelay)assert.ok(controls.fontsDelayed>0,'The font-delay control must intercept a requested font')
-  if(sceneDelay){
-    assert.ok(controls.sceneDelayed>0,'The scene-delay control must intercept the scene entry')
-    // The reveal boundary mounts before the scene's code arrives, and Postcard's deadline starts after it arrives.
-    assert.ok(announced[0].time-controls.sceneArrivedMs>=NATIVE_DEADLINE_MS,'The reveal must wait for the deadline of the page inside it')
-  }
+  assertSceneWait(controls, readyMark.time, sceneDelay, NATIVE_DEADLINE_MS)
   if(brokenFonts)assert.ok(controls.fontsFailed>0,'The font-failure control must abort a requested font')
   if(hiddenMs)assert.ok(controls.hiddenThroughDeadline,'The background-tab control must keep the page hidden past the deadline')
 }
@@ -86,6 +86,8 @@ function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWork
   assert.ok(announced.length && pixels.length > 1, 'The ready mark and its visible aftermath must be observed')
   assert.ok(pixels.every(frame => Number.isFinite(frame.error)), 'Every sampled shadow region must contain valid pixels')
   assert.equal(announced.some(state => !state.ready), early, 'Only the control may mark an unfinished page ready')
+  const readyMark = states.find(state => state.announced)
+  if (!early) assert.ok(readyMark.content, 'The ready mark must not come before the page has content')
   if (reduced) assert.equal(maximumShadowChange > .01, early, 'Only the control may change its resting shadows after the ready mark')
   if (!early) for (const state of announced) for (const name of scenes[scene].boxes) for (const key of ['x', 'y', 'width', 'height']) {
     assert.ok(Math.abs(state[name][key] - complete[name][key]) <= 1, `${name}.${key} moved after the ready mark`)
@@ -95,7 +97,7 @@ function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWork
   assert.equal(content.overflow, false)
   const others = sceneChunks.filter(chunk => chunk.source !== scenes[scene].entry)
   assert.ok(!scripts.some(script => others.some(chunk=>script===chunk.file)), `${scene} must not fetch other demos`)
-  assertControls(controls, states, announced, {scene, early, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay})
+  assertControls(controls, states, readyMark, {scene, early, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay})
   if (!gpu || stalledWorker) {
     if (scene === 'light') assert.notEqual(content.colour, 'rgba(0, 0, 0, 0)', 'Native headline ink must be visible')
     else assert.notEqual(content.buttonShadow, 'none', 'The native depth shadow must replace the lighting')
@@ -122,7 +124,7 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
   await mkdir(directory, {recursive: true})
   browser = await launchStartupBrowser({capture, gpu})
   const page = await browser.newPage(), errors = [], requests = [], frames = []
-  const controls={entryDelayed:0,sceneDelayed:0,sceneArrivedMs:NaN,workerDelayed:0,workerStalled:0,fontsDelayed:0,fontsFailed:0,hiddenThroughDeadline:false}
+  const controls={entryDelayed:0,sceneDelayed:0,sceneRequestedMs:NaN,sceneArrivedMs:NaN,workerDelayed:0,workerStalled:0,fontsDelayed:0,fontsFailed:0,hiddenThroughDeadline:false}
   const sceneEntry=sceneChunks.find(chunk=>chunk.source===scenes[scene].entry).file
   await setChromeViewport(page, {width, height})
   await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference'}])
@@ -199,11 +201,11 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
   await client.send('Page.stopScreencast')
   await page.screenshot({path: path.join(directory, 'ready.png')})
   const [timing, content] = await Promise.all([
-    page.evaluate(sceneEntry => {
+    page.evaluate(([sceneEntry, files]) => {
       window.__stopStartup = true
-      return {origin: performance.timeOrigin, paint: performance.getEntriesByName('first-paint')[0].startTime, states: window.__startup, lastFrame: window.__frame, forcedReady: window.__forcedReady === true, width: innerWidth,
-        sceneArrivedMs: performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname === sceneEntry)?.responseEnd ?? NaN}
-    }, sceneEntry),
+      const resource = file => performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname === file)
+      return {sceneRequestedMs: resource(sceneEntry)?.startTime ?? NaN, sceneArrivedMs: Math.max(...files.map(file => resource(file)?.responseEnd ?? NaN)), origin: performance.timeOrigin, paint: performance.getEntriesByName('first-paint')[0].startTime, states: window.__startup, lastFrame: window.__frame, forcedReady: window.__forcedReady === true, width: innerWidth}
+    }, [sceneEntry, sceneFiles(manifest, scenes[scene].entry, 'src/ThreeRoomStage.tsx')]),
     page.evaluate(() => {
       const button = document.querySelector('.postcard-hero-row button')
       return {
@@ -216,13 +218,12 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
       }
     }),
   ])
-  controls.sceneArrivedMs = timing.sceneArrivedMs
+  Object.assign(controls, {sceneRequestedMs: timing.sceneRequestedMs, sceneArrivedMs: timing.sceneArrivedMs})
   const scripts = [...new Set(requests.filter(request => request.startsWith('/assets/') && request.endsWith('.js')))]
   const scriptBytes = (await Promise.all(scripts.map(script => readFile(path.join(root, 'dist', script))))).reduce((sum, file) => sum + file.length, 0)
   const visible = frames.filter(frame => frame.time >= timing.origin + timing.paint)
   assert.ok(visible.length>1&&visible.every(frame=>Number.isFinite(frame.time)),'The recorder must deliver timestamped compositor frames')
   await Promise.all(visible.map((frame, index) => writeFile(path.join(directory, `frame-${String(index).padStart(3, '0')}.jpg`), Buffer.from(frame.data, 'base64'))))
-  const announced = timing.states.filter(state => state.content && state.announced)
   const {pixels, stamps} = await page.evaluate(async ({frames, timing, region, bits, cell}) => {
     const decode = async (data, type) => {
       const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type}))
@@ -271,7 +272,7 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
   const result = {name, scene, content, scripts, scriptBytes, states: timing.states, pixels, maximumShadowChange, controls:{...controls,forcedReady:timing.forcedReady}, imageViewport: visible.at(-1)?.width, errors}
   await writeFile(path.join(directory, 'results.json'), JSON.stringify(result, null, 2))
   assertOpening(result, {scene, early, reduced, capture, gpu, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay})
-  console.log(JSON.stringify({name, readyMs: announced[0].time, maximumShadowChange, frames: pixels.length, scriptBytes}))
+  console.log(JSON.stringify({name, readyMs: timing.states.find(state => state.announced).time, maximumShadowChange, frames: pixels.length, scriptBytes}))
   results.push(result)
   await client.detach(); await browser.close(); browser = null
 }

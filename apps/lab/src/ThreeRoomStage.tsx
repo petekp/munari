@@ -14,7 +14,7 @@ import { SurfaceProviderProbe } from './lib/surfaceProvider'
 export function ThreePageLoading({ children }: { readonly children: ReactNode }) {
   return (
     <SceneLoading>
-      <Suspense fallback={<LoadingPending label="scene code" />}>{children}</Suspense>
+      <Suspense fallback={<LoadingPending label="scene code" holdLate />}>{children}</Suspense>
     </SceneLoading>
   )
 }
@@ -97,7 +97,7 @@ export function ThreeRoomStage({ scene, demand, showChrome, notice }: ThreeRoomS
           >
             <KeepDomFocus />
             <FocusScene>
-              <Suspense fallback={null}>
+              <Suspense fallback={<LoadingPending label="room" />}>
                 <Room scene={scene} />
               </Suspense>
             </FocusScene>

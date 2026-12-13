@@ -2,7 +2,7 @@
 import { act, createElement as h, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { Loading, useLoadingStatus, useLoadingWait, type LoadingReport, type LoadingStatus } from './loading'
+import { Loading, LoadingPending, useLoadingStatus, useLoadingWait, type LoadingReport, type LoadingStatus } from './loading'
 
 const frames = new Map<number, FrameRequestCallback>()
 let nextFrame = 0
@@ -144,6 +144,57 @@ it('holds its late notice until each nested boundary still loading has sent its 
   expect(notices).toEqual(['scene', 'outer'])
   runFrames(20)
   expect(notices).toEqual(['scene', 'outer'])
+})
+
+it('holds its late notice while a held pending waits past 10 s, checking no frame, then for the late notice of the content that replaces it', () => {
+  const notices: string[] = []
+  const outer = (scene: ReactNode) => h(Loading, { late: { afterMs: 100, onLate: () => notices.push('outer') } }, scene)
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  render(outer(h(LoadingPending, { label: 'scene code', holdLate: true })))
+  runFrames(700)
+  expect(notices).toEqual([])
+  expect(frames.size).toBe(0)
+  render(outer(h(Loading, { late: { afterMs: 200, onLate: () => notices.push('scene') } }, h(Wait, { label: 'scene', state: false }))))
+  runFrames(12)
+  expect(notices).toEqual([])
+  for (let frame = 0; frame < 10 && notices.length === 0; frame++) runFrames(1)
+  expect(notices).toEqual(['scene'])
+  runFrames(1)
+  expect(notices).toEqual(['scene', 'outer'])
+})
+
+it('waits one frame after a held pending leaves before sending its late notice', () => {
+  const notices: string[] = []
+  const outer = (scene: ReactNode) => h(Loading, { late: { afterMs: 100, onLate: () => notices.push('outer') } }, h(Wait, { label: 'page', state: false }), scene)
+  render(outer(h(LoadingPending, { label: 'scene code', holdLate: true })))
+  runFrames(20)
+  render(outer(null))
+  runFrames(1)
+  expect(notices).toEqual([])
+  runFrames(1)
+  expect(notices).toEqual(['outer'])
+})
+
+it('holds its late notice while a held app wait waits, and sends it once the wait is done', () => {
+  const notices: string[] = []
+  function Gate({ open }: { open: boolean }) {
+    useLoadingWait('route', open, { holdLate: true })
+    return null
+  }
+  const outer = (open: boolean) => h(Loading, { late: { afterMs: 100, onLate: () => notices.push('outer') } }, h(Wait, { label: 'page', state: false }), h(Gate, { open }))
+  render(outer(false))
+  runFrames(20)
+  expect(notices).toEqual([])
+  render(outer(true))
+  runFrames(2)
+  expect(notices).toEqual(['outer'])
+})
+
+it('sends its late notice at its deadline past a pending that does not hold it', () => {
+  const notices: string[] = []
+  render(h(Loading, { late: { afterMs: 100, onLate: () => notices.push('outer') } }, h(LoadingPending, { label: 'light' })))
+  runFrames(8)
+  expect(notices).toEqual(['outer'])
 })
 
 it('keeps checking past 10 s for a nested late notice, and never sends in the same frame as it', () => {
