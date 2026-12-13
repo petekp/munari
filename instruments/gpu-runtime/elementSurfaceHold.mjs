@@ -141,7 +141,7 @@ const POSE_SLACK_MS = 50
  * ran on to while held or before the lift.
  */
 async function checkHoldMotion(browser, baseUrl, { engine, dpr, label }) {
-  const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1&lift=later`)
+  const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1`)
   try {
     await page.waitForFunction(() => window.elementSurfaceProof.copyPoses.length > 0, { timeout: 10_000 })
       .catch(() => assert.fail(`${label}: no copy was built on the page`))
@@ -149,9 +149,11 @@ async function checkHoldMotion(browser, baseUrl, { engine, dpr, label }) {
     const copyPoses = await page.evaluate(() => window.elementSurfaceProof.copyPoses)
     const shown = copyPoses.at(-1)
     const landedPastCopyMs = []
-    for (const lift of [1, 2]) {
-      await sleep(HELD_STILL_MS)
-      await page.evaluate(() => window.elementSurfaceProof.lift())
+    for (const lift of [0, 1, 2]) {
+      if (lift > 0) {
+        await sleep(HELD_STILL_MS)
+        await page.evaluate(() => window.elementSurfaceProof.lift())
+      }
       await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held, { timeout: 10_000 })
         .catch(() => assert.fail(`${label}: the form was not held once the copy drew (lift ${lift})`))
       await sleep(HELD_STILL_MS)

@@ -13,7 +13,8 @@
 // its resizes and its rest, `copyLagCheck.mjs` a copy that falls behind, and
 // `elementSurfaceChangeCheck.mjs` a change of element after a frame's draw;
 // with `motion=1` a bar runs in the form, and each hold change and copy
-// records the bar's pose for `elementSurfaceHold.mjs`'s motion case;
+// records the bar's pose for `elementSurfaceHold.mjs`'s motion case, which
+// lands the Surface and lifts it again with `land()` and `lift()`;
 // `instruments/element-surface-cost` measures its
 // first frame and its frame cost.
 
@@ -58,8 +59,6 @@ const lagging = params.get('lag') === '1'
 const changing = params.get('change') === '1'
 // A bar sliding without end inside the form, so a copy holds one pose of it.
 const moving = params.get('motion') === '1'
-// The Surface starts on the page and enters the scene on `lift()`, so its copy can be older than the lift.
-const liftsLater = params.get('lift') === 'later'
 
 type ElementChoice = 'form' | 'other' | 'none'
 interface ElementChange { readonly drawsBefore: number; readonly drawsBeforePaint: number; readonly formHeld: boolean }
@@ -168,7 +167,7 @@ function changeElementAfterDraw(): boolean {
 function ElementSurfaceFixture() {
   const [attached, attach] = useState(params.get('attach') !== 'later')
   const [covered, cover] = useState(false)
-  const [inScene, setInScene] = useState(!liftsLater)
+  const [inScene, setInScene] = useState(true)
   const [form, setForm] = useState<HTMLElement | null>(null)
   const [other, setOther] = useState<HTMLElement | null>(null)
   const [choice, choose] = useState<ElementChoice>('form')
@@ -200,7 +199,7 @@ function ElementSurfaceFixture() {
     }
     const copies = new MutationObserver(records => {
       for (const record of records) for (const node of record.addedNodes) {
-        if (node instanceof Element && node.matches('[data-api-snapshot$="-0"]')) copyPoses.push(barPose())
+        if (node instanceof Element && (node.matches('[data-api-snapshot$="-0"]') || node.querySelector('[data-api-snapshot$="-0"]'))) copyPoses.push(barPose())
       }
     })
     copies.observe(document.body, { childList: true, subtree: true })
