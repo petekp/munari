@@ -29,6 +29,7 @@ function Preview({ capture }: { capture: CaptureHandle }) {
   const mesh = useRef<THREE.Mesh>(null)
   const kit = useRef<{node: ReturnType<typeof texture>; material: MeshBasicNodeMaterial} | null>(null)
   const current = useRef<CaptureFrame | null>(null)
+  const drewCapture = useRef(false)
   const gl = useThree(state => state.gl)
   const viewport = useThree(state => state.viewport)
   useFrame(() => {
@@ -43,12 +44,14 @@ function Preview({ capture }: { capture: CaptureHandle }) {
   // Read once render() returns: WebGPU cannot read the canvas mid-draw.
   useLayoutEffect(() => afterEachRender(gl, () => {
     const frame = current.current
-    if (!frame) return
+    const drew = drewCapture.current
+    drewCapture.current = false
+    if (!frame || !drew) return
     const size = gl.getDrawingBufferSize(new THREE.Vector2())
     const read = snapshotCanvas(gl.domElement)
     record.sample = {width:frame.width,height:frame.height,sourceId:frame.sourceId,top:read(Math.floor(size.x * 0.9), Math.floor(size.y * 0.9)),bottom:read(Math.floor(size.x * 0.9), Math.floor(size.y * 0.1))}
   }), [gl])
-  return <mesh ref={mesh} visible={false} scale={[viewport.width / 2, viewport.height / 2, 1]}><planeGeometry args={[2,2]}/></mesh>
+  return <mesh ref={mesh} visible={false} onAfterRender={() => { drewCapture.current = true }} scale={[viewport.width / 2, viewport.height / 2, 1]}><planeGeometry args={[2,2]}/></mesh>
 }
 function App() {
   const [kind, setKind] = useState<'html' | 'body'>('html')
