@@ -40,11 +40,13 @@ The zebra row, the list item that shows a counter from outside it, and the
 `content-too-large`.
 
 `ENGINE_LIMITS` in `run.mjs` lists the targets an engine draws differently
-from the page whatever copy it is given. snapDOM clones and restyles the copy
-itself: it numbers the copied list item 1, because it reads an item's
-`value` only under an `<ol>`; it numbers a counter its own items start from 4
-where the page shows 1, continuing the page's earlier count; and it inlines
-lengths rounded to 6 significant digits.
+from the page whatever copy it is given, and the device scales where it does.
+snapDOM clones and restyles the copy itself. It draws the copied list item's
+marker without its `::marker` color, and the paragraph's first line without
+its `::first-line` color. It inlines lengths rounded to 6 significant digits.
+At DPR 2 it draws one letter of the list numbered by its own counter
+differently, for a reason not yet known. The run fails where a listed target
+matches.
 
 ## Deliberate faults
 

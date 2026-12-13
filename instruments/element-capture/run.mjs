@@ -63,13 +63,14 @@ const FAULTS = [
 ]
 
 // snapDOM clones and restyles the copy it is given, so these differ under
-// snapDOM with every copy law (2026-12-12, snapDOM 3.10.0).
+// snapDOM with every copy law, at the device scales listed (2026-12-13,
+// snapDOM 3.10.1).
 const ENGINE_LIMITS = {
   snapdom: {
-    'list-ordinal': 'snapDOM numbers the copied item 1: it reads an item\'s value only under an <ol>, and the copy has none above it',
-    'counter-own': 'snapDOM numbers a counter its own items start from 4 where the page shows 1: it continues the page\'s earlier count',
-    'cms-visible': 'snapDOM inlines getComputedStyle values rounded to 6 significant digits; it differs on the same pixels as fault-precision',
-    'first-line-letter': 'snapDOM draws the copied paragraph\'s first line in the paragraph\'s color; it draws the same paragraph on a plain page in its ::first-line color',
+    'list-ordinal': { scales: [1, 2], reason: 'snapDOM draws the copied item\'s marker without its ::marker color; the number matches' },
+    'counter-own': { scales: [2], reason: 'snapDOM draws one letter of the last item\'s text differently; the numbers match, and the cause is not known' },
+    'cms-visible': { scales: [1, 2], reason: 'snapDOM inlines getComputedStyle values rounded to 6 significant digits; it differs on the same pixels as fault-precision' },
+    'first-line-letter': { scales: [1, 2], reason: 'snapDOM draws the copied paragraph\'s first line in the paragraph\'s color; it draws the same paragraph on a plain page in its ::first-line color' },
   },
 }
 // Headless Chrome draws at 60 Hz, and a slice adds at most SLICE_MS (4 ms)
@@ -212,7 +213,8 @@ for (const fault of FAULTS) {
   }
 }
 for (const row of report.rows.filter((r) => r.law === 'shipped' && !r.error)) {
-  const limit = ENGINE_LIMITS[row.engine]?.[row.target]
+  const engineLimit = ENGINE_LIMITS[row.engine]?.[row.target]
+  const limit = engineLimit?.scales.includes(row.scale) ? engineLimit.reason : undefined
   const where = `${row.name} ${row.target}${row.heldInner ? ' inner-held' : ''}`
   if (limit && !row.heldInner) {
     report.engineLimits = [...(report.engineLimits ?? []), { name: row.name, target: row.target, pixels: row.pixels, limit }]

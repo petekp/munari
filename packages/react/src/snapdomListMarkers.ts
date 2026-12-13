@@ -7,6 +7,12 @@
 // and 231 px at DPR 2, M2, Chrome 159, 2026-12-12). The native engine draws
 // the element in place and needs none of this.
 //
+// snapDOM 3.10.1 numbers a captured `<li>` itself, but only when that item is
+// the capture root and its parent is the list. A Surface's capture root is its
+// parking frame, so the item is a descendant. On 3.10.1 without this plugin
+// the same handoffs still differ on 70 px at DPR 1 and 229 px at DPR 2 (M2,
+// Chrome 159, 2026-12-13).
+//
 // The law: each copied list item gets `counter-set: list-item N`, where N is
 // the value the page's list-item counter holds at the original. No API reads
 // a counter's value, so N is counted here the way CSS counts it: in tree order
