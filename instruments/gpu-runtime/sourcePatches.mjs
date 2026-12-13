@@ -58,6 +58,10 @@ export const faults = {
     about: "a later hold rewinds to the copy's read time on a clock the earlier hold delayed, so the second landing shows the motion behind the copy",
     cases: /^hold motion /,
   },
+  'copy-motion-read-late': {
+    about: "a sliced copy build reads each animated element when its slice reaches it, so the copy shows motion ahead of its read time and the landing stands behind it",
+    cases: /^hold motion snapdom /,
+  },
   'idle-poll': {
     about: 'the copy follower checks the element on every frame instead of waiting for an observer, so a page at rest keeps waking',
     cases: /^idle /,
@@ -164,6 +168,16 @@ export const sourcePatches = [
         when: when('hold-motion-unshifted'),
       },
     ],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/react/src/primitives/elementCopyMotion.ts',
+    served: true,
+    edits: [{
+      marker: 'for (const animation of runningAnimations(element)) {',
+      replacement: 'for (const animation of []) {',
+      when: when('copy-motion-read-late'),
+    }],
   },
   {
     probe: 'gpu-runtime',

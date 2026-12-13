@@ -21,8 +21,16 @@
 // Core owns the primitive; the binding owns which roots a crossing covers
 // and when, `live` content included (decisions.md #66).
 
+/** Every animation running in `root`'s subtree. */
+export function runningAnimations(root: HTMLElement): Animation[] {
+  // Absent under a DOM stub (happy-dom, where the conformance suite runs),
+  // checked the same way the raster carry checks for a blitter.
+  if (!('getAnimations' in root)) return []
+  return root.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running')
+}
+
 export function hasRunningMotion(root: HTMLElement): boolean {
-  return root.getAnimations?.({ subtree: true }).some(animation => animation.playState === 'running') ?? false
+  return runningAnimations(root).length > 0
 }
 
 /**
@@ -43,10 +51,7 @@ export function hasRunningMotion(root: HTMLElement): boolean {
  * capture waits for `motionSettling`.
  */
 export function holdMotion(root: HTMLElement): Animation[] {
-  // Absent under a DOM stub (happy-dom, where the conformance suite runs),
-  // checked the same way the raster carry checks for a blitter.
-  if (!('getAnimations' in root)) return []
-  const held = root.getAnimations({ subtree: true }).filter((a) => a.playState === 'running')
+  const held = runningAnimations(root)
   for (const animation of held) {
     animation.pause()
     copiesOf.set(animation, [])

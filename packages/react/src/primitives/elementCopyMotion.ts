@@ -1,0 +1,66 @@
+// Animated looks read at once — the poses a copy's build reads at its start.
+//
+// The law: a copy shows every animated element and pseudo-element at the
+// pose of the document-timeline time it records as its read, which is the
+// time a hold rewinds the page's motion to (decisions.md #125). A build runs
+// in slices of a few milliseconds a frame, and an element visited in a later
+// slice would show a later pose. Measured 2026-12-13 by gate:gpu's hold
+// motion case in CI (snapdom @1x and @2x): the bar at the end of the form
+// was read 67 to 83 ms of motion after the copy's read time, so the landing
+// stood that far behind the copy the scene showed.
+//
+// elementCopy.ts owns what a look is; this module owns when the animated
+// ones are read.
+
+import { documentTime, runningAnimations } from '@munari/core'
+import { PSEUDOS, type Pseudo } from './elementCopyStyle'
+
+export interface MotionRead {
+  /** The document-timeline time the animated looks were read at. */
+  readonly readAt: number
+  /** An animated element's own look read at `readAt`, or else `read()`. */
+  ownLook(source: Element, read: () => string): string
+  /** An animated pseudo-element's look read at `readAt`, or else `read()`. */
+  pseudoLook(source: Element, pseudo: Pseudo, read: () => string | null): string | null
+}
+
+/**
+ * Reads now the look of every element and pseudo-element animating in
+ * `element`, outside the subtrees `omitted` leaves out.
+ */
+export function readMotionNow(
+  element: HTMLElement,
+  read: { readonly own: (target: Element) => string; readonly pseudo: (target: Element, pseudo: Pseudo) => string | null },
+  omitted: (node: Element) => boolean,
+): MotionRead {
+  const readAt = documentTime()
+  const own = new Map<Element, string>()
+  const pseudos = new Map<Element, Map<Pseudo, string | null>>()
+  const held = (target: Element) => {
+    for (let node: Element | null = target; node && node !== element; node = node.parentElement) if (omitted(node)) return false
+    return true
+  }
+  for (const animation of runningAnimations(element)) {
+    const effect = animation.effect
+    if (!(effect instanceof KeyframeEffect)) continue
+    const target = effect.target
+    if (!target || !held(target)) continue
+    if (!effect.pseudoElement) {
+      if (!own.has(target)) own.set(target, read.own(target))
+      continue
+    }
+    const pseudo = PSEUDOS.find((name) => effect.pseudoElement === `::${name}`)
+    if (!pseudo) continue
+    let byPseudo = pseudos.get(target)
+    if (!byPseudo) pseudos.set(target, byPseudo = new Map())
+    if (!byPseudo.has(pseudo)) byPseudo.set(pseudo, read.pseudo(target, pseudo))
+  }
+  return {
+    readAt,
+    ownLook: (source, readLater) => own.get(source) ?? readLater(),
+    pseudoLook(source, pseudo, readLater) {
+      const byPseudo = pseudos.get(source)
+      return byPseudo?.has(pseudo) ? byPseudo.get(pseudo) ?? null : readLater()
+    },
+  }
+}

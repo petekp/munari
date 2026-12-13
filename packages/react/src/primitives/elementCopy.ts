@@ -32,9 +32,11 @@
 // (SurfaceSourceRuntime.setContentBox). Loaded by import() on a binding's
 // first capture, so a page that captures nothing pays nothing for it.
 
-import { documentTime, isPageHoldWrite, withPageHoldsLifted, HELD_PAGE_ATTRIBUTE } from '@munari/core'
+import { isPageHoldWrite, withPageHoldsLifted, HELD_PAGE_ATTRIBUTE } from '@munari/core'
 import { copyFieldState } from './domSnapshot'
-import { ELEMENT_COPY_LIMIT, FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
+import { ELEMENT_COPY_LIMIT } from './elementCopyContract'
+import { readMotionNow } from './elementCopyMotion'
+import { copiedElements, omitted } from './elementCopyScope'
 import type { ScrollOffsets } from './retainedMove'
 import type { SurfaceContentBox } from './surface/surfaceContentBoxes'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
@@ -106,7 +108,6 @@ const STORE_MARGIN = 2
  */
 const SLICE_MS = 4
 
-const OMIT = `head,script,style,link,meta,title,${FOREIGN_CAPTURE_SELECTOR}`
 const OPAQUE = new Set(['canvas', 'video', 'audio', 'iframe', 'object', 'embed'])
 const TABLE_PART = new Set(['table-row', 'table-cell', 'table-row-group', 'table-header-group', 'table-footer-group', 'table-column', 'table-column-group', 'table-caption'])
 /** Inline elements that still lay out as one box with a width and height. */
@@ -123,26 +124,6 @@ const FROZEN = 'animation:none!important;transition:none!important;'
 
 let snapshotSequence = 0
 
-/** A subtree the copy leaves out: one no copy reads, or one the caller excludes. */
-function omitted(node: Element, exclude: string | undefined): boolean {
-  return node.matches(OMIT) || Boolean(exclude && node.matches(exclude))
-}
-
-/**
- * The elements a copy of `element` would hold, counted up to `limit` + 1.
- * Subtrees the copy leaves out are not counted: they take no time to build,
- * and a document capture that excludes a large preview would otherwise be
- * refused for elements it never copies (issue #240).
- */
-function copiedElements(element: HTMLElement, exclude: string | undefined, limit: number): number {
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: node => node instanceof Element && omitted(node, exclude) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-  })
-  let count = 1
-  while (count <= limit && walker.nextNode()) count++
-  return count
-}
-
 // ── one build ────────────────────────────────────────────────────────────
 
 interface Job {
@@ -156,7 +137,6 @@ interface JobSlot { current: Job | null }
 
 function startCopy(element: HTMLElement, exclude: string | undefined, focusLook: FocusLook | null): Job {
   const snapshotId = snapshotSequence++
-  const readAt = documentTime()
   const looks = new Map<Element, Map<string, string>>()
   const scratch = document.createElement('div').style
   const lookOf = (source: Element) => {
@@ -195,7 +175,7 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
 
   const pseudoRule = (source: Element, id: string, pseudo: Pseudo, listItem: boolean) => {
     const focused = focusLook?.get(source)?.get(`::${pseudo}`)
-    const declared = pseudoDeclarations(source, pseudo, listItem)
+    const declared = motion.pseudoLook(source, pseudo, () => pseudoDeclarations(source, pseudo, listItem))
     if (declared !== null) lookOf(source).set(`::${pseudo}`, declared)
     const shown = declared === null ? focused?.focusedOnly ?? null : withFocusLook(scratch, declared, focused)
     if (shown !== null) pseudoRules.push(`[data-api-snapshot="${id}"]::${pseudo}{${shown}${FROZEN}}`)
@@ -213,6 +193,11 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
     return Array.from(computed, name => `${name}:${computed.getPropertyValue(name)};`).join('')
   }
 
+  const motion = readMotionNow(element, {
+    own: (target) => declarationsOf(target, getComputedStyle(target)),
+    pseudo: (target, pseudo) => pseudoDeclarations(target, pseudo, getComputedStyle(target).display.includes('list-item')),
+  }, excluded)
+
   const copyOne = (source: Element, target: Element) => {
     const id = `capture-${snapshotId}-${index++}`
     target.setAttribute('data-api-snapshot', id)
@@ -223,7 +208,7 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
     const css = getComputedStyle(source)
     if (css.maskImage && css.maskImage !== 'none') throw new ElementCopyRefused('unsupported-content', 'Element capture does not support CSS mask-image.')
     for (const name of counterNamesIn(css.counterReset)) resetCounters.add(name)
-    const declared = declarationsOf(source, css)
+    const declared = motion.ownLook(source, () => declarationsOf(source, css))
     lookOf(source).set('', declared)
     target.setAttribute('style', `${withFocusLook(scratch, declared, focusLook?.get(source)?.get(''))}${FROZEN}caret-color:transparent!important;`)
     const listItem = css.display.includes('list-item')
@@ -290,7 +275,7 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
       }
       const x = placement.layout[0] + placement.transform[0]
       const y = placement.layout[1] + placement.transform[1]
-      return { root, size: [width + STORE_MARGIN, height + STORE_MARGIN], box: { x, y, width, height }, paintShift: placement.paintShift, scrolls, looks, readAt }
+      return { root, size: [width + STORE_MARGIN, height + STORE_MARGIN], box: { x, y, width, height }, paintShift: placement.paintShift, scrolls, looks, readAt: motion.readAt }
     },
   }
 }

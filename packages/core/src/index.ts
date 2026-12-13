@@ -93,7 +93,7 @@ export { createRasterizedSource, type CaptureClock } from './paint/rasterizedSou
 export { captureWritesFilter, openCaptureWrites } from './paint/captureWrites'
 export type { ElementRasterizer, RasterImage } from './paint/rasterizer'
 export { createInputWindow, INPUT_EVENTS, INPUT_WINDOW_MS, restoreScroll, type HearOptions, type InputWindow } from './paint/inputWindow'
-export { documentTime, hasRunningMotion, holdMotion, matchMotion, poseTimeAfterStops, releaseMotion, rewindMotion, stopMotionAt, type MotionStop } from './paint/motionHold'
+export { documentTime, hasRunningMotion, holdMotion, matchMotion, poseTimeAfterStops, releaseMotion, rewindMotion, runningAnimations, stopMotionAt, type MotionStop } from './paint/motionHold'
 export {
   DENSITY_BAND,
   storeForBox,
