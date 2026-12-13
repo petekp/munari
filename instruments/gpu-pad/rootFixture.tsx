@@ -5,8 +5,9 @@
 // The card lays out where `fixture.tsx` lays out its card (`padPage.mjs`
 // BOX). `gpuPad.enter` puts it in the scene, and `gpuPad.setChrome('slide')`
 // moves its shadow from 8 to 120 px right of the box and widens its red bar
-// from 8 to 120 px through one 300 ms linear transition. `engine=snapdom`
-// captures through snapDOM.
+// from 8 to 120 px through one 300 ms linear transition. `live=1` sets the
+// part's `live`, so it follows every paint. `engine=snapdom` captures through
+// snapDOM.
 
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -19,6 +20,7 @@ import '@petepetrash/munari/style.css'
 const query = new URLSearchParams(location.search)
 if (query.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const CANVAS_ID = 'gpu-pad-root'
+const live = query.get('live') === '1'
 
 const css = `
   body { margin: 0; background: #f4f4f4; }
@@ -73,7 +75,7 @@ function RootPadFixture() {
       <div style={{ padding: 120, width: 300 }}>
         <Surface.Root canvasId={CANVAS_ID} inScene={inScene}
           onPresentationChange={(presented) => { if (presented === 'scene' && proof.shownAt === null) proof.shownAt = performance.now() }}>
-          <Surface.HTML>
+          <Surface.HTML live={live}>
             <div className="gp-card" id="card">
               <b>Card</b>
               <p>One letter a month, and nothing else.</p>

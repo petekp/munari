@@ -59,6 +59,12 @@
 //   A part republished for its new chrome took the motion hold again, which
 //   paused the transition 33 ms in, and the card stayed at 20 px (m2,
 //   2026-12-11; decisions.md #66).
+// - "slide-live" runs "slide" with `refresh="live"`, and "slide-root-live"
+//   runs "slide-root" with the part's `live`. On native each must also move
+//   the bar on every page frame of the slide. A pad cut from the shadow's
+//   current value moved on every capture, and each move held the paint, so
+//   the bar stood still for two of every three frames and the shadow fell
+//   4 to 5 px short of it (m2, 2026-12-13; decisions.md #97).
 // A pixel differs past TOLERANCE levels, and a frame matches a picture when
 // at most MATCH_PX pixels differ. Times are page-clock ms from the change.
 //
@@ -70,6 +76,8 @@
 //   GPT_ONLY=<regex over case names, such as material/native>
 //   GPT_DUMP=<folder> writes the pictures each case judged as PNG files
 //   GPT_FAULT=drop-frame  records no image of one page frame, which must fail the probe
+//   GPT_FAULT=static-reach  pads for the shadow's current value only, not its
+//     transition's keyframes, which must fail slide-live and slide-root-live
 //   GPT_STEPPER=<n> runs each /gpu case on frameloop="manual", stepped n times
 //     in each page frame, so a wait counted in canvas frames ends sooner than
 //     one counted in page frames (decisions.md #60); the root case is skipped
@@ -79,7 +87,10 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { CLOCK_CLEAR_Y, recordPageFrames, recordWithRetries, requireClearOfClock } from '../recordPageFrames.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { BOX, openPadPage, PAD_PAGE, REGION, ROOT_PAD_PAGE } from './padPage.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
+import { createPictureScorer, createSlideScorer } from './transitionScorers.mjs'
 
 const strict = process.env.STRICT_CAPABILITY === '1'
 const only = new RegExp(process.env.GPT_ONLY ?? '.')
@@ -113,83 +124,9 @@ const SLIDE_FRAME_PX = ((SLIDE_TO - SLIDE_FROM) * (1000 / 60)) / SLIDE_MS
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const recorder = platformRecorder()
-const { server, origin, browser } = await openPadPage('gpu-pad-transitions-fixture', 1, (args) => recorder.launch(args))
-
-// Runs in the page: serialized, so it reads no module scope. Keeps the region of
-// every image and, once all are in, counts for each frame after the change the
-// pixels (all of the region, or only the shadow band) that differ from the
-// last image showing a page frame before the change and from the last image.
-// An image equal to the one before it shares its pixels.
-function createPictureScorer(_reference, { region, box, band, from, to, tolerance, changeFrame, changeTime }) {
-  const entries = []
-  const clock = () => window.__screencastClock
-  return {
-    inspect(image, frame) {
-      if (image.width !== innerWidth || image.height !== innerHeight) throw new Error(`A recorded image is ${image.width} x ${image.height} px on a ${innerWidth} x ${innerHeight} page`)
-      const { data } = image.ctx.getImageData(region.x, region.y, region.width, region.height)
-      const previous = entries.at(-1)
-      const repeated = previous !== undefined && previous.data.every((value, i) => value === data[i])
-      const time = frame.pageFrame === null ? null : clock().timeOf(frame.pageFrame)
-      entries.push({ index: frame.index, pageFrame: frame.pageFrame, time, data: repeated ? previous.data : data })
-      return null
-    },
-    summarize() {
-      const outside = (x, y) => Math.max(box.left - x - 0.5, x + 0.5 - box.right, box.top - y - 0.5, y + 0.5 - box.bottom)
-      const counted = (x, y) => !band || (outside(x, y) > from && outside(x, y) < to)
-      const differ = (a, b) => {
-        let n = 0
-        for (let y = 0; y < region.height; y++) for (let x = 0; x < region.width; x++) {
-          if (!counted(x + region.x, y + region.y)) continue
-          const i = (y * region.width + x) * 4
-          if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > tolerance) n++
-        }
-        return n
-      }
-      const prior = entries.findLast((entry) => entry.pageFrame !== null && entry.pageFrame <= changeFrame)
-      const last = entries.findLast((entry) => entry.pageFrame !== null)
-      if (prior === undefined || last === undefined) return null
-      const rows = entries
-        .filter((entry) => entry.pageFrame !== null && entry.pageFrame > changeFrame)
-        .map((entry) => ({ index: entry.index, pageFrame: entry.pageFrame, at: Math.round(entry.time - changeTime), fromBefore: differ(entry.data, prior.data), fromAfter: differ(entry.data, last.data) }))
-      return { priorIndex: prior.index, lastIndex: last.index, rows, settledApart: differ(prior.data, last.data) }
-    },
-  }
-}
-
-// Runs in the page: serialized, so it reads no module scope. Reads, in every
-// image, how far the slide card's shadow reaches right of its box and how wide
-// its bar is, in CSS px, each summed from the coverage of one row so a partly
-// covered pixel counts in part.
-function createSlideScorer(_reference, { box, changeFrame, changeTime }) {
-  const entries = []
-  const clock = () => window.__screencastClock
-  // The page is #f4f4f4 (green 244) and the shadow #111 (17); the card is
-  // white (255) and the bar #dc2626 (38).
-  const reach = (ctx, x, y, width, from, to) => {
-    const { data } = ctx.getImageData(x, y, width, 1)
-    let sum = 0
-    for (let i = 0; i < width; i++) sum += Math.min(1, Math.max(0, (from - data[i * 4 + 1]) / (from - to)))
-    return Math.round(sum * 10) / 10
-  }
-  return {
-    inspect(image, frame) {
-      if (image.width !== innerWidth || image.height !== innerHeight) throw new Error(`A recorded image is ${image.width} x ${image.height} px on a ${innerWidth} x ${innerHeight} page`)
-      const time = frame.pageFrame === null ? null : clock().timeOf(frame.pageFrame)
-      const shadow = reach(image.ctx, box.right, Math.round((box.top + box.bottom) / 2), 160, 244, 17)
-      const bar = reach(image.ctx, box.left + 8, box.bottom - 20, 152, 255, 38)
-      entries.push({ index: frame.index, pageFrame: frame.pageFrame, time, shadow, bar })
-      return null
-    },
-    summarize() {
-      const prior = entries.findLast((entry) => entry.pageFrame !== null && entry.pageFrame <= changeFrame)
-      if (prior === undefined) return null
-      const rows = entries
-        .filter((entry) => entry.pageFrame !== null && entry.pageFrame > changeFrame)
-        .map((entry) => ({ index: entry.index, pageFrame: entry.pageFrame, at: Math.round(entry.time - changeTime), shadow: entry.shadow, bar: entry.bar }))
-      return { priorIndex: prior.index, prior: { shadow: prior.shadow, bar: prior.bar }, rows }
-    },
-  }
-}
+const fault = process.env.GPT_FAULT
+assert.ok(fault === undefined || fault === 'drop-frame' || fault === 'static-reach', `GPT_FAULT=${fault} is not a fault this probe knows`)
+const { server, origin, browser } = await openPadPage('gpu-pad-transitions-fixture', 1, (args) => recorder.launch(args), [sourcePatchPlugin('gpu-pad-transitions', sourcePatches, () => ({ fault }))])
 
 const CASES = {
   material: { query: 'ink=1', lift: 0, band: false },
@@ -201,6 +138,8 @@ const CASES = {
   'hover-focus': { query: 'ink=outline-only&fade=1', lift: LIFT, band: false },
   slide: { query: 'slide=1', lift: 0, band: false, slide: true },
   'slide-root': { query: '', lift: 0, band: false, slide: true, root: true },
+  'slide-live': { query: 'slide=1&refresh=live', lift: 0, band: false, slide: true, everyFrame: true },
+  'slide-root-live': { query: 'live=1', lift: 0, band: false, slide: true, root: true, everyFrame: true },
 }
 
 async function runCase(name, engine) {
@@ -222,7 +161,7 @@ async function runCase(name, engine) {
     requireClearOfClock(JUDGED, `${name}/${engine}`)
     const recording = await recordPageFrames(opened, {
       framesAfter: FRAMES_AFTER,
-      dropMiddlePageFrame: process.env.GPT_FAULT === 'drop-frame',
+      dropMiddlePageFrame: fault === 'drop-frame',
       pageErrors: errors,
       async drive() {
         await sleep(CHANGE_AT_MS)
@@ -294,6 +233,12 @@ try {
       if (apart(prior, SLIDE_FROM)) failures.push(`${id}: before the change the shadow reaches ${prior.shadow} px and the bar is ${prior.bar} px, not ${SLIDE_FROM}`)
       if (apart(rows.at(-1), SLIDE_TO)) failures.push(`${id}: after the change the shadow reaches ${rows.at(-1).shadow} px and the bar is ${rows.at(-1).bar} px, not ${SLIDE_TO}`)
       if (short.length) failures.push(`${id}: in ${short.length} of ${rows.length} frames the shadow falls short of the bar, from ${short[0].at} to ${short.at(-1).at} ms`)
+      if (spec.everyFrame && engine === 'native') {
+        const sliding = rows.filter((row) => row.bar > SLIDE_FROM + SLIDE_PX && row.bar < SLIDE_TO - SLIDE_PX)
+        const stalled = sliding.filter((row, i) => i > 0 && row.bar === sliding[i - 1].bar)
+        if (sliding.length < 2) failures.push(`${id}: ${sliding.length} frames showed the bar between ${SLIDE_FROM} and ${SLIDE_TO} px, so the slide drew no motion`)
+        if (stalled.length) failures.push(`${id}: in ${stalled.length} of ${sliding.length} frames of the slide the bar did not move, from ${stalled[0].at} to ${stalled.at(-1).at} ms`)
+      }
       console.log(`${failures.length > before ? 'FAIL' : 'ok  '} ${id}: page frames ${span[0]} to ${span[1]}, ${refusals} refused recordings; ${rows.length} frames (shadow/bar px): ${rows.map((row) => `${row.at}ms ${row.shadow}/${row.bar}`).join(', ')}`)
       continue
     }

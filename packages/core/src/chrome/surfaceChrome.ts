@@ -37,18 +37,9 @@
 // walk, and one signed-distance formula. It does not decide how a consumer
 // draws the result.
 
-export interface SurfaceShadowLayer {
-  /** Horizontal offset, CSS px (positive = right, in DOM screen space). */
-  x: number
-  /** Vertical offset, CSS px (positive = DOWN — DOM screen space, not world). */
-  y: number
-  /** CSS blur radius, px. The Gaussian's σ is blur/2 (spec). */
-  blur: number
-  /** Spread, px — expands (or, negative, shrinks) the shadow rect. */
-  spread: number
-  /** sRGB 0–1 plus alpha, exactly as the page composites it. */
-  color: [number, number, number, number]
-}
+import { parseBoxShadow, parseColor, shadowReach, type SurfaceShadowLayer } from './boxShadow'
+
+export { parseBoxShadow, type SurfaceShadowLayer } from './boxShadow'
 
 /** One element's outline on the chain, as its computed style gives it. */
 export interface SurfaceOutline {
@@ -71,7 +62,7 @@ export interface SurfaceChrome {
   shadow: SurfaceShadowLayer[]
   /** The outlines on the chain, outermost element first. */
   outlines: SurfaceOutline[]
-  /** How far outlines and outer shadows reach past the box, CSS px. */
+  /** How far outlines and outer shadows reach past the box, CSS px, now or at any keyframe of an animation or transition running on them. */
   outset: number
   /** The alpha of the backgrounds that paint over the outer shadow at the box's antialiased edge: the casting element's and those inside it on the chain, a background image counted opaque. */
   boxAlpha: number
@@ -90,100 +81,6 @@ export const EMPTY_CHROME: SurfaceChrome = {
   outset: 0,
   boxAlpha: 0,
   cornersCarried: false,
-}
-
-// ── box-shadow ───────────────────────────────────────────────────────────
-
-/** Split on commas that are not inside parentheses — `rgba(a, b, …)` safe. */
-function splitLayers(text: string): string[] {
-  const out: string[] = []
-  let depth = 0
-  let start = 0
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]
-    if (ch === '(') depth++
-    else if (ch === ')') depth--
-    else if (ch === ',' && depth === 0) {
-      out.push(text.slice(start, i))
-      start = i + 1
-    }
-  }
-  out.push(text.slice(start))
-  return out.map((s) => s.trim()).filter(Boolean)
-}
-
-function parseColor(token: string): [number, number, number, number] | null {
-  // Computed style serializes sRGB colors as rgb()/rgba(); authored strings
-  // may also hand us hex. Wider-gamut serializations (oklch, color(srgb …))
-  // are not worth a color library here — the caller skips the layer.
-  const fn = /^rgba?\(([^)]+)\)$/.exec(token)
-  if (fn) {
-    const parts = fn[1]!.split(/[,/]/).map((s) => s.trim()).filter(Boolean)
-    if (parts.length < 3) return null
-    const num = (s: string, scale: number) =>
-      s.endsWith('%') ? parseFloat(s) / 100 : parseFloat(s) / scale
-    const r = num(parts[0]!, 255)
-    const g = num(parts[1]!, 255)
-    const b = num(parts[2]!, 255)
-    const a = parts[3] === undefined ? 1 : num(parts[3], 1)
-    if ([r, g, b, a].some((v) => Number.isNaN(v))) return null
-    return [r, g, b, a]
-  }
-  const hex = /^#([0-9a-f]{3,8})$/i.exec(token)
-  if (hex) {
-    let h = hex[1]!
-    if (h.length === 3 || h.length === 4) h = [...h].map((c) => c + c).join('')
-    if (h.length !== 6 && h.length !== 8) return null
-    const v = (i: number) => parseInt(h.slice(i, i + 2), 16) / 255
-    return [v(0), v(2), v(4), h.length === 8 ? v(6) : 1]
-  }
-  return null
-}
-
-/**
- * Parse a `box-shadow` value (computed or authored form) into layers.
- *
- * `inset` layers are dropped on purpose: an inset shadow paints INSIDE the
- * border box, so it is already in the rasterized texture — rendering it again
- * would double it. Layers whose color can't be read (exotic color-space
- * serializations) are dropped too, with a warning, rather than guessed at.
- */
-export function parseBoxShadow(text: string): SurfaceShadowLayer[] {
-  if (!text || text === 'none') return []
-  const layers: SurfaceShadowLayer[] = []
-  for (const seg of splitLayers(text)) {
-    const tokens = seg.split(/\s+(?![^(]*\))/).filter(Boolean)
-    if (tokens.some((t) => t === 'inset')) continue
-    const lengths: number[] = []
-    let color: [number, number, number, number] | null = null
-    let badColor = false
-    for (const t of tokens) {
-      if (/^-?[\d.]+(px)?$/.test(t)) lengths.push(parseFloat(t))
-      else {
-        const c = parseColor(t)
-        if (c) color = c
-        else badColor = true
-      }
-    }
-    if (lengths.length < 2) continue
-    if (!color) {
-      if (badColor) {
-        console.warn(`[munari] parseBoxShadow: unreadable color in "${seg}" — layer skipped.`)
-        continue
-      }
-      // No color token at all means currentColor; without an element to
-      // resolve it against, black is the CSS initial ink.
-      color = [0, 0, 0, 1]
-    }
-    layers.push({
-      x: lengths[0]!,
-      y: lengths[1]!,
-      blur: Math.max(lengths[2] ?? 0, 0),
-      spread: lengths[3] ?? 0,
-      color,
-    })
-  }
-  return layers
 }
 
 // ── border-radius ────────────────────────────────────────────────────────
@@ -267,7 +164,9 @@ const cssPx = (value: string) => Number.parseFloat(value) || 0
  * box: an outline's width plus its offset, a shadow's offset, spread and
  * blur, and an outside list marker's width past the padding before it. A blur
  * reaches 1.5 times its radius, three standard deviations of the Gaussian the
- * CSS spec names (half the radius).
+ * CSS spec names (half the radius). It also covers every keyframe of an
+ * animation or transition running on the shadow or outline, so a pad sized
+ * from it holds the ink through the motion (decisions.md #97).
  */
 export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
   let radii: [number, number, number, number] | null = null
@@ -288,7 +187,7 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
     const layers = parseBoxShadow(style.boxShadow)
     if (!shadow && layers.length) shadow = layers
     if (shadow) boxAlpha = 1 - (1 - boxAlpha) * (1 - backgroundAlpha(style))
-    for (const l of layers) outset = Math.max(outset, 1.5 * l.blur + l.spread + Math.max(Math.abs(l.x), Math.abs(l.y)))
+    outset = Math.max(outset, shadowReach(layers), animatedReach(el, style))
     outset = Math.max(outset, markerOverhang(el, style))
     if (style.outlineStyle !== 'none') {
       const outline = { width: cssPx(style.outlineWidth), offset: cssPx(style.outlineOffset), style: style.outlineStyle, color: style.outlineColor, radii: r }
@@ -314,6 +213,40 @@ function markerOverhang(el: HTMLElement, style: CSSStyleDeclaration): number {
   if (!style.display.split(' ').includes('list-item') || style.listStylePosition !== 'outside') return 0
   const width = cssPx(getComputedStyle(el, '::marker').width)
   return Math.max(0, width - cssPx(style.paddingInlineStart) - cssPx(style.borderInlineStartWidth))
+}
+
+// ── running animations ───────────────────────────────────────────────────
+
+/**
+ * How far the box-shadow and outline keyframes of the animations and
+ * transitions running on `el` reach past its box. Outline width and offset
+ * take their largest values separately, since each property's transition is
+ * its own animation. A pad cut from the current value alone moved on every
+ * frame of a growing shadow: each move held the paint until one read at the
+ * new pad landed, so a live native card showed every third frame, and each
+ * paint it showed had grown a frame past its pad, its shadow cut 4 to 5 px
+ * short in 18 of 105 frames, on both bindings (probe:gpu-pad-transitions
+ * slide-live and slide-root-live under GPT_FAULT=static-reach, m2,
+ * 2026-12-13).
+ */
+function animatedReach(el: HTMLElement, style: CSSStyleDeclaration): number {
+  let shadow = 0
+  let width = cssPx(style.outlineWidth)
+  let offset = cssPx(style.outlineOffset)
+  let outlined = style.outlineStyle !== 'none'
+  let outlineAnimated = false
+  for (const animation of el.getAnimations?.() ?? []) {
+    const effect = animation.effect
+    if (animation.playState === 'finished' || !(effect instanceof KeyframeEffect)) continue
+    for (const frame of effect.getKeyframes()) {
+      if (frame.boxShadow != null) shadow = Math.max(shadow, shadowReach(parseBoxShadow(String(frame.boxShadow))))
+      if (frame.outlineWidth != null) width = Math.max(width, cssPx(String(frame.outlineWidth)))
+      if (frame.outlineOffset != null) offset = Math.max(offset, cssPx(String(frame.outlineOffset)))
+      if (frame.outlineStyle != null && String(frame.outlineStyle) !== 'none') outlined = true
+      outlineAnimated ||= frame.outlineWidth != null || frame.outlineOffset != null || frame.outlineStyle != null
+    }
+  }
+  return Math.max(shadow, outlineAnimated && outlined ? width + offset : 0)
 }
 
 /** A colour this module cannot read counts as opaque. */

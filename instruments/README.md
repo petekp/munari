@@ -188,7 +188,9 @@ fails), and every frame after the change must match the picture before or
 after it. `GPT_FAULT=drop-frame` drops one page frame to check that.
 `GPT_STEPPER=3` runs the `/gpu` cases on `frameloop="manual"`, stepped
 three times in each page frame (decisions.md #60). Its slide
-cases check that a moving shadow never clips, on both bindings. Its method and
+cases check that a moving shadow never clips, on both bindings, and that a
+live native card moves on every page frame; `GPT_FAULT=static-reach` pads
+for the shadow's current value only, which must fail that. Its method and
 limits open `gpu-pad/transitions.mjs`. Local only.
 
 ## element-surface-cost

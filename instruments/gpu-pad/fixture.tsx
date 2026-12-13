@@ -26,6 +26,7 @@
 // bar is wide.
 // `gpuPad.afterNextCardPaint` makes a change in the first frame after the
 // card's next paint, once the engine has ticked for that paint.
+// `refresh=live` sets `refresh="live"`, so the card follows every paint.
 // `engine=snapdom` captures through snapDOM. `stepper=N` runs the canvas on
 // `frameloop="manual"` and steps it N times in each page frame with
 // `stepGpuFrame`, so canvas frames outnumber page frames (decisions.md #60).
@@ -44,6 +45,7 @@ const slides = query.get('slide') === '1'
 const cardClass = slides ? 'gp-card gp-slide' : INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
 const shadow = query.get('fade') === '1' ? { fadeCssShadow: true } : true
 const CANVAS_ID = 'gpu-pad'
+const refresh = query.get('refresh') === 'live' ? 'live' : 'auto'
 const stepsPerPageFrame = Number(query.get('stepper') ?? 0)
 if (stepsPerPageFrame > 0) {
   const step = () => {
@@ -142,7 +144,7 @@ function GpuPadFixture() {
     <SurfaceCanvas id={CANVAS_ID} softwareRendering="allow" frameloop={stepsPerPageFrame > 0 ? 'manual' : 'demand'} onReady={(renderer) => { proof.renderer = renderer }} style={{ minHeight: '100vh' }}>
       <style>{css}</style>
       <div style={{ padding: 120, width: 300 }}>
-        <Surface canvasId={CANVAS_ID} inScene={inScene} segments={[16, 12]} shadow={shadow} onFrame={onFrame}
+        <Surface canvasId={CANVAS_ID} inScene={inScene} refresh={refresh} segments={[16, 12]} shadow={shadow} onFrame={onFrame}
           material={materialKind === 'custom' ? vignetteManifest : undefined} finish={materialKind === 'finish' ? FINISH : undefined}
           onPresentationChange={(presented) => { if (presented === 'scene' && proof.shownAt === null) proof.shownAt = performance.now() }}>
           <div className={cardClass} id="card">

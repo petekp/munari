@@ -26,8 +26,8 @@ const padBrowserArgs = (dpr) => [...WEBGPU_CHROME_ARGS, '--enable-features=Canva
 
 const launchHeadless = (args) => launchChrome({ executablePath: requireChrome(), headless: true, defaultViewport: null, args })
 
-/** Starts the lab server with the fixture page at PAD_PAGE and a WebGPU browser at device scale `dpr`, launched by `launch(args)`. */
-export async function openPadPage(name, dpr, launch = launchHeadless) {
+/** Starts the lab server with the fixture page at PAD_PAGE, and any further Vite `plugins`, and a WebGPU browser at device scale `dpr`, launched by `launch(args)`. */
+export async function openPadPage(name, dpr, launch = launchHeadless, plugins = []) {
   const fixturePlugin = {
     name,
     configureServer(srv) {
@@ -41,7 +41,7 @@ export async function openPadPage(name, dpr, launch = launchHeadless) {
       })
     },
   }
-  const server = await createServer({ configFile: path.join(labRoot, 'vite.config.ts'), root: labRoot, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [fixturePlugin] })
+  const server = await createServer({ configFile: path.join(labRoot, 'vite.config.ts'), root: labRoot, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [fixturePlugin, ...plugins] })
   await server.listen()
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`
   const browser = await launch(padBrowserArgs(dpr))
