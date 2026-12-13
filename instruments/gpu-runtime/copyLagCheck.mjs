@@ -4,7 +4,7 @@
 // (decisions/element-copy.md #123).
 //
 // The lag grid's copy takes longer than a frame to build, and `churn`
-// changes the grid on every frame, so each build starts over. On both
+// changes one cell's color on every frame, so each build starts over. On both
 // bindings (an ElementSurface in /gpu, and a live `useElementCapture` drawn
 // by a root canvas), the check asks for:
 // - `copyBehind` raised within RAISE_BOUND_MS of the first change;
