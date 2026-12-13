@@ -8,6 +8,8 @@
 // Ownership: elementCopy.ts builds the copy and reads each element here.
 
 export const PSEUDOS = ['before', 'after', 'first-line', 'first-letter', 'placeholder', 'marker'] as const
+/** Marks the `<style>` holding a copy's pseudo-element rules (snapdomCopyRules.ts). */
+export const COPY_PSEUDO_RULES = 'data-munari-copy-pseudo-rules'
 export type Pseudo = (typeof PSEUDOS)[number]
 
 // ── exact computed styles ────────────────────────────────────────────────

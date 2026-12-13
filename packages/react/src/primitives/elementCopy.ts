@@ -40,7 +40,7 @@ import type { SurfaceContentBox } from './surface/surfaceContentBoxes'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 import { counterFromOutside, counterNames, counterNamesIn, listOrdinal } from './elementCopyCounters'
 import { autoHeight, placementOf } from './elementCopyPlacement'
-import { authorPseudoSelectors, declarationsOf, matchesAny, PSEUDOS, type Pseudo } from './elementCopyStyle'
+import { authorPseudoSelectors, COPY_PSEUDO_RULES, declarationsOf, matchesAny, PSEUDOS, type Pseudo } from './elementCopyStyle'
 import { withFocusLook, type CopyLooks, type FocusLook } from './elementCopyFocusLook'
 
 export { focusLookBetween, type CopyLooks, type FocusLook } from './elementCopyFocusLook'
@@ -281,6 +281,7 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
       }
       if (pseudoRules.length) {
         const style = document.createElement('style')
+        style.setAttribute(COPY_PSEUDO_RULES, '')
         style.textContent = pseudoRules.join('\n')
         root.append(style)
       }

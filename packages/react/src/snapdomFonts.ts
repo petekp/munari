@@ -271,9 +271,34 @@ function usedCodepoints(root: Element): Set<number> {
  * Families resolved by the live subtree or clip (`getComputedStyle` on the
  * live tree, never the clone's deduped classes: reading `clone.style.fontFamily`
  * matched zero faces — 41 KB vs snapDOM's 311 KB, 2026-09-11). Clips also read
- * active pseudos and intersecting ancestors.
+ * intersecting ancestors.
  */
 type FontClip = { x: number; y: number; width: number; height: number }
+
+/** The boxes `::first-letter` and `::first-line` apply to. */
+const BLOCK_CONTAINER = new Set(['block', 'flow-root', 'list-item', 'inline-block', 'table-cell', 'table-caption'])
+
+/**
+ * Adds the families of an element and each pseudo-element it draws. A
+ * pseudo-element can use a face no element does: a `::first-letter` drop cap
+ * drew in a fallback face (probe:element-capture, 2026-12-12).
+ */
+function addFamiliesOf(element: Element, view: Window, add: (value: string) => void): void {
+  const style = view.getComputedStyle(element)
+  add(style.fontFamily)
+  for (const pseudo of ['::before', '::after']) {
+    const generated = view.getComputedStyle(element, pseudo)
+    if (generated.content && generated.content !== 'none' && generated.content !== 'normal') add(generated.fontFamily)
+  }
+  if (BLOCK_CONTAINER.has(style.display)) {
+    add(view.getComputedStyle(element, '::first-letter').fontFamily)
+    add(view.getComputedStyle(element, '::first-line').fontFamily)
+  }
+  if (style.display === 'list-item') add(view.getComputedStyle(element, '::marker').fontFamily)
+  if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && element.placeholder) {
+    add(view.getComputedStyle(element, '::placeholder').fontFamily)
+  }
+}
 
 function usedFamilies(root: Element, clip?: FontClip | 'viewport' | null): Set<string> {
   const families = new Set<string>()
@@ -287,7 +312,7 @@ function usedFamilies(root: Element, clip?: FontClip | 'viewport' | null): Set<s
   }
   const nodes = [root, ...root.querySelectorAll('*')]
   if (!clip || clip === 'viewport') {
-    for (const element of nodes) add(view.getComputedStyle(element).fontFamily)
+    for (const element of nodes) addFamiliesOf(element, view, add)
     return families
   }
   const left = clip.x - view.scrollX, top = clip.y - view.scrollY
@@ -298,16 +323,7 @@ function usedFamilies(root: Element, clip?: FontClip | 'viewport' | null): Set<s
     if (rect.right <= left || rect.left >= right || rect.bottom <= top || rect.top >= bottom) continue
     for (let node: Element | null = element; node && root.contains(node); node = node.parentElement) selected.add(node)
   }
-  for (const element of selected) {
-    add(view.getComputedStyle(element).fontFamily)
-    for (const pseudo of ['::before', '::after']) {
-      const style = view.getComputedStyle(element, pseudo)
-      if (style.content && style.content !== 'none' && style.content !== 'normal') add(style.fontFamily)
-    }
-    if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && element.placeholder) {
-      add(view.getComputedStyle(element, '::placeholder').fontFamily)
-    }
-  }
+  for (const element of selected) addFamiliesOf(element, view, add)
   return families
 }
 

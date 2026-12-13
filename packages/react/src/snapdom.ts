@@ -37,6 +37,7 @@ import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snap
 import { snapdom, type CaptureMeta, type SnapdomPlugin } from '@zumer/snapdom'
 import { retainNormalizedSvg } from './snapdomInputSvg'
 import { fieldPseudoElementPlugin } from './snapdomFieldPseudoElements'
+import { copyPseudoRulesPlugin } from './snapdomCopyRules'
 import { autoInputHeightPlugin } from './snapdomInputHeight'
 import { fontEmbedPlugin, warmCaptureFonts } from './snapdomFonts'
 import {
@@ -112,7 +113,7 @@ const fontPlugin = fontEmbedPlugin((href) => {
   )
 })
 const inputHeightPlugin = autoInputHeightPlugin(announce)
-const capturePlugins = [fontPlugin, frameSplitPlugin, fieldPlugin, inputHeightPlugin]
+const capturePlugins = [copyPseudoRulesPlugin, fontPlugin, frameSplitPlugin, fieldPlugin, inputHeightPlugin]
 
 
 const parseRegionSvg = (url: string) => {

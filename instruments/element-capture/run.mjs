@@ -63,13 +63,13 @@ const FAULTS = [
 ]
 
 // snapDOM clones and restyles the copy it is given, so these differ under
-// snapDOM with every copy law (2026-12-12, snapDOM 3.8.2).
+// snapDOM with every copy law (2026-12-12, snapDOM 3.10.0).
 const ENGINE_LIMITS = {
   snapdom: {
-    'first-line-letter': 'snapDOM applies ::first-line to the ::first-letter and drops its color',
-    'list-ordinal': 'snapDOM draws the list marker without its ::marker color',
-    'counter-own': 'snapDOM numbers a counter its own items start from 4 where the page shows 1',
+    'list-ordinal': 'snapDOM numbers the copied item 1: it reads an item\'s value only under an <ol>, and the copy has none above it',
+    'counter-own': 'snapDOM numbers a counter its own items start from 4 where the page shows 1: it continues the page\'s earlier count',
     'cms-visible': 'snapDOM inlines getComputedStyle values rounded to 6 significant digits; it differs on the same pixels as fault-precision',
+    'first-line-letter': 'snapDOM draws the copied paragraph\'s first line in the paragraph\'s color; it draws the same paragraph on a plain page in its ::first-line color',
   },
 }
 // Headless Chrome draws at 60 Hz, and a slice adds at most SLICE_MS (4 ms)
