@@ -10,15 +10,6 @@ import { SceneLoading } from './components/SceneLoading'
 import { readLabQuality } from './lib/labQuality'
 import { SurfaceProviderProbe } from './lib/surfaceProvider'
 
-/** Shared `<Loading>` wrapper for Three.js page scenes, kept out of `App.tsx`'s static closure. */
-export function ThreePageLoading({ children }: { readonly children: ReactNode }) {
-  return (
-    <SceneLoading>
-      <Suspense fallback={<LoadingPending label="scene code" holdLate />}>{children}</Suspense>
-    </SceneLoading>
-  )
-}
-
 const Workspace = lazy(() => import('./scenes/workspace/Workspace').then((m) => ({ default: m.Workspace })))
 const WorkspaceHud = lazy(() => import('./scenes/workspace/Workspace').then((m) => ({ default: m.WorkspaceHud })))
 const Glass = lazy(() => import('./scenes/glass/Glass').then((m) => ({ default: m.Glass })))

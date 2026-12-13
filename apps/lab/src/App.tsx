@@ -10,34 +10,35 @@ import { announcePageReady, revealSite } from './components/siteOpening'
 import { sceneUrl } from './captureMode'
 import { DEMO_PAGES } from './demoPages'
 import type { LabEngineLabel } from './lib/devGlobals'
+import { lazyPage } from './lib/lazyPage'
 
 // Shared Three.js/R3F room stage and loader loaded lazily so `/gpu` pages fetch zero Three.js.
 const ThreeRoomStage = lazy(() => import('./ThreeRoomStage').then(m => ({ default: m.ThreeRoomStage })))
-const ThreePageLoading = lazy(() => import('./ThreeRoomStage').then(m => ({ default: m.ThreePageLoading })))
-const FisheyeApp = lazy(() => import('./scenes/fisheye/Fisheye').then(m => ({ default: m.FisheyeApp })))
-const SliderApp = lazy(() => import('./scenes/slider/Slider').then(m => ({ default: m.SliderApp })))
-const VeilApp = lazy(() => import('./scenes/veil/Veil').then(m => ({ default: m.VeilApp })))
-const OpticsApp = lazy(() => import('./scenes/optics/Optics').then(m => ({ default: m.OpticsApp })))
-const CandidatesApp = lazy(() => import('./scenes/candidates/Candidates').then(m => ({ default: m.CandidatesApp })))
-const RefractionApp = lazy(() => import('./scenes/refraction/Refraction').then(m => ({ default: m.RefractionApp })))
-const GalleryApp = lazy(() => import('./scenes/gallery/Gallery').then(m => ({ default: m.GalleryApp })))
-const CrystalApp = lazy(() => import('./scenes/crystal/Crystal').then(m => ({ default: m.CrystalApp })))
-const ControlsApp = lazy(() => import('./scenes/controls/Controls').then(m => ({ default: m.ControlsApp })))
-const GravityApp = lazy(() => import('./scenes/gravity/Gravity').then(m => ({ default: m.GravityApp })))
-const LampApp = lazy(() => import('./scenes/lamp/Lamp').then(m => ({ default: m.LampApp })))
-const DistortionWaveApp = lazy(() => import('./scenes/distortion-wave/DistortionWave').then(m => ({ default: m.DistortionWaveApp })))
-const RainApp = lazy(() => import('./scenes/rain/Rain').then(m => ({ default: m.RainApp })))
-const StyleApp = lazy(() => import('./scenes/style/Style').then(m => ({ default: m.StyleApp })))
-const WhyApp = lazy(() => import('./scenes/why/Why').then(m => ({ default: m.WhyApp })))
-const ArchitectureApp = lazy(() => import('./scenes/architecture/Architecture').then(m => ({ default: m.ArchitectureApp })))
-const PolymerPrototypeApp = lazy(() => import('./scenes/polymer-prototype/PolymerPrototype').then(m => ({ default: m.PolymerPrototypeApp })))
-const MaterialFinishesApp = lazy(() => import('./scenes/material-finishes/MaterialFinishes').then(m => ({ default: m.MaterialFinishesApp })))
-const FinishDemoApp = lazy(() => import('./scenes/finish-demo/FinishDemo').then(m => ({ default: m.FinishDemoApp })))
-const FrontierPrototypeApp = lazy(() => import('./scenes/frontier-prototype/FrontierPrototype').then(m => ({ default: m.FrontierPrototypeApp })))
-const BeyondPrototypeApp = lazy(() => import('./scenes/beyond-prototype/BeyondPrototype').then(m => ({ default: m.BeyondPrototypeApp })))
-const SignaturePrototypeApp = lazy(() => import('./scenes/signature-prototype/SignaturePrototype').then(m => ({ default: m.SignaturePrototypeApp })))
-const WordmarkApp = lazy(() => import('./scenes/wordmark/Wordmark').then(m => ({ default: m.WordmarkApp })))
-const GpuStudioApp = lazy(() => import('./scenes/gpu-studio/GpuStudio').then(m => ({ default: m.GpuStudioApp })))
+const ThreePageLoading = lazy(() => import('./components/ThreePageLoading').then(m => ({ default: m.ThreePageLoading })))
+const FisheyeApp = lazyPage(() => import('./scenes/fisheye/Fisheye').then(m => ({ default: m.FisheyeApp })))
+const SliderApp = lazyPage(() => import('./scenes/slider/Slider').then(m => ({ default: m.SliderApp })))
+const VeilApp = lazyPage(() => import('./scenes/veil/Veil').then(m => ({ default: m.VeilApp })))
+const OpticsApp = lazyPage(() => import('./scenes/optics/Optics').then(m => ({ default: m.OpticsApp })))
+const CandidatesApp = lazyPage(() => import('./scenes/candidates/Candidates').then(m => ({ default: m.CandidatesApp })))
+const RefractionApp = lazyPage(() => import('./scenes/refraction/Refraction').then(m => ({ default: m.RefractionApp })))
+const GalleryApp = lazyPage(() => import('./scenes/gallery/Gallery').then(m => ({ default: m.GalleryApp })))
+const CrystalApp = lazyPage(() => import('./scenes/crystal/Crystal').then(m => ({ default: m.CrystalApp })))
+const ControlsApp = lazyPage(() => import('./scenes/controls/Controls').then(m => ({ default: m.ControlsApp })))
+const GravityApp = lazyPage(() => import('./scenes/gravity/Gravity').then(m => ({ default: m.GravityApp })))
+const LampApp = lazyPage(() => import('./scenes/lamp/Lamp').then(m => ({ default: m.LampApp })))
+const DistortionWaveApp = lazyPage(() => import('./scenes/distortion-wave/DistortionWave').then(m => ({ default: m.DistortionWaveApp })))
+const RainApp = lazyPage(() => import('./scenes/rain/Rain').then(m => ({ default: m.RainApp })))
+const StyleApp = lazyPage(() => import('./scenes/style/Style').then(m => ({ default: m.StyleApp })))
+const WhyApp = lazyPage(() => import('./scenes/why/Why').then(m => ({ default: m.WhyApp })))
+const ArchitectureApp = lazyPage(() => import('./scenes/architecture/Architecture').then(m => ({ default: m.ArchitectureApp })))
+const PolymerPrototypeApp = lazyPage(() => import('./scenes/polymer-prototype/PolymerPrototype').then(m => ({ default: m.PolymerPrototypeApp })))
+const MaterialFinishesApp = lazyPage(() => import('./scenes/material-finishes/MaterialFinishes').then(m => ({ default: m.MaterialFinishesApp })))
+const FinishDemoApp = lazyPage(() => import('./scenes/finish-demo/FinishDemo').then(m => ({ default: m.FinishDemoApp })))
+const FrontierPrototypeApp = lazyPage(() => import('./scenes/frontier-prototype/FrontierPrototype').then(m => ({ default: m.FrontierPrototypeApp })))
+const BeyondPrototypeApp = lazyPage(() => import('./scenes/beyond-prototype/BeyondPrototype').then(m => ({ default: m.BeyondPrototypeApp })))
+const SignaturePrototypeApp = lazyPage(() => import('./scenes/signature-prototype/SignaturePrototype').then(m => ({ default: m.SignaturePrototypeApp })))
+const WordmarkApp = lazyPage(() => import('./scenes/wordmark/Wordmark').then(m => ({ default: m.WordmarkApp })))
+const GpuStudioApp = lazyPage(() => import('./scenes/gpu-studio/GpuStudio').then(m => ({ default: m.GpuStudioApp })))
 
 // The promoted scene roster is decisions.md #75. URL-only studies stay beside
 // it without claiming promotion: the candidates bench, refraction, gallery,
@@ -137,13 +138,17 @@ const PAGE_SCENES = {
  */
 function pageSceneFor(scene: SceneId) {
   if (scene === 'home') return <HomeApp />
+  // Each page's code starts here, beside ThreePageLoading's, which a Three.js
+  // page renders inside (lib/lazyPage.ts).
   if (isDemoId(scene)) {
     const DemoPage = DEMO_PAGES[scene]
+    DemoPage.preload()
     return <DemoPage />
   }
   if (scene in PAGE_SCENES) {
     // SAFETY: `in` narrows `scene` to a key of `PAGE_SCENES`.
     const StudyPage = PAGE_SCENES[scene as keyof typeof PAGE_SCENES]
+    StudyPage.preload()
     return <StudyPage />
   }
   return null

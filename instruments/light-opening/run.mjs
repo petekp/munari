@@ -9,7 +9,8 @@
 // before Postcard's own: the reveal must still wait for the native fallback.
 // The late-scene-code case delays Postcard's code past the reveal's own 4 s
 // deadline: the scene-code fallback's `holdLate` must hold the reveal for
-// Postcard's.
+// Postcard's. The slow-network case is a first visit at 100 KB/s with 300 ms
+// latency. In every case the scene's code must download beside its reveal's.
 import assert from 'node:assert/strict'
 import {mkdir, readFile, writeFile} from 'node:fs/promises'
 import path from 'node:path'
@@ -19,7 +20,7 @@ import {build, preview} from 'vite'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
-import {assertSceneWait, routeRequest, sceneFiles} from './requestControls.mjs'
+import {assertControls, codeFiles, routeRequest, throttleNetwork} from './requestControls.mjs'
 
 const root = path.resolve(import.meta.dirname, '../../apps/lab')
 const output = process.env.STARTUP_OUTPUT ?? path.join(tmpdir(), 'munari-light-opening')
@@ -49,6 +50,7 @@ const cases = [
   {name: 'postcard-stalled-shadow-worker', scene: 'postcard', stalledWorker: true, sceneDelay: 600},
   {name: 'postcard-late-scene-code', scene: 'postcard', stalledWorker: true, sceneDelay: NATIVE_DEADLINE_MS + 1000},
   {name: 'postcard-early-ready-control', scene: 'postcard', early: true},
+  {name: 'postcard-slow-network', scene: 'postcard', throttle: {kbps: 100, latencyMs: 300}},
 ]
 const selected = process.env.STARTUP_CASES?.split(',').map(name=>name.trim())
 if(selected)assert.ok(selected.length>0&&selected.every(name=>cases.some(scenario=>scenario.name===name)),'STARTUP_CASES must name existing cases')
@@ -63,23 +65,7 @@ assert.ok(Object.values(scenes).every(scene=>sceneChunks.some(chunk=>chunk.sourc
 const results = []
 let browser
 
-function assertControls(controls, states, readyMark, {scene, early, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay}) {
-  assert.ok(controls.entryDelayed>0,'The delayed entry control must intercept the actual entry script')
-  if(early)assert.ok(controls.forcedReady,'The early-ready control must mark the document ready before the page does')
-  if(early&&scene==='postcard')assert.ok(controls.workerDelayed>0,'The postcard control must delay the actual shadow worker')
-  if(stalledWorker){
-    assert.ok(controls.workerStalled>0,'The stalled-worker control must intercept the actual worker')
-    // The deadline starts once the mounted page has its fonts.
-    const start = Math.max(states.find(state => state.fonts === 'loaded')?.time ?? Infinity, states.find(state => state.content)?.time ?? Infinity)
-    assert.ok(readyMark.time - start <= NATIVE_DEADLINE_MS + NATIVE_SLACK_MS, 'A stalled worker must fall back to native content within the deadline')
-  }
-  if(fontDelay)assert.ok(controls.fontsDelayed>0,'The font-delay control must intercept a requested font')
-  assertSceneWait(controls, readyMark.time, sceneDelay, NATIVE_DEADLINE_MS)
-  if(brokenFonts)assert.ok(controls.fontsFailed>0,'The font-failure control must abort a requested font')
-  if(hiddenMs)assert.ok(controls.hiddenThroughDeadline,'The background-tab control must keep the page hidden past the deadline')
-}
-
-function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay}) {
+function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay, throttle}) {
   const {content, states, pixels, maximumShadowChange, scripts, errors, controls} = result
   const announced = states.filter(state => state.content && state.announced)
   const complete = states.findLast(state => state.content)
@@ -97,7 +83,7 @@ function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWork
   assert.equal(content.overflow, false)
   const others = sceneChunks.filter(chunk => chunk.source !== scenes[scene].entry)
   assert.ok(!scripts.some(script => others.some(chunk=>script===chunk.file)), `${scene} must not fetch other demos`)
-  assertControls(controls, states, readyMark, {scene, early, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay})
+  assertControls(controls, states, readyMark, {scene, early, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay, throttle}, {deadlineMs: NATIVE_DEADLINE_MS, slackMs: NATIVE_SLACK_MS})
   if (!gpu || stalledWorker) {
     if (scene === 'light') assert.notEqual(content.colour, 'rgba(0, 0, 0, 0)', 'Native headline ink must be visible')
     else assert.notEqual(content.buttonShadow, 'none', 'The native depth shadow must replace the lighting')
@@ -105,21 +91,22 @@ function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWork
   assert.deepEqual(errors, [])
 }
 
+function startupSceneUrl(baseUrl, scene, capture) {
+  return `${baseUrl}/?scene=${scene}&framed${capture ? '' : '&capture=none'}`
+}
+
 function launchStartupBrowser({capture, gpu}) {
   return launchChrome({
     executablePath: requireChrome(),
     headless: process.env.HEADED !== '1', defaultViewport: null,
-    signal: AbortSignal.timeout(30_000),
+    timeout: 30_000,
+    protocolTimeout: 30_000,
     args: [...WEBGPU_CHROME_ARGS,capture ? '--enable-features=CanvasDrawElement' : '--disable-features=CanvasDrawElement',
       '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(!gpu ? ['--disable-webgl', '--disable-webgl2'] : [])],
   })
 }
 
-function startupSceneUrl(baseUrl, scene, capture) {
-  return `${baseUrl}/?scene=${scene}&framed${capture ? '' : '&capture=none'}`
-}
-
-async function measure({name, scene, width = 1440, height = 1000, capture = true, gpu = true, early = false, fontDelay = 0, brokenFonts = false, stalledWorker = false, reduced = true, hiddenMs = 0, sceneDelay}) {
+async function measure({name, scene, width = 1440, height = 1000, capture = true, gpu = true, early = false, fontDelay = 0, brokenFonts = false, stalledWorker = false, reduced = true, hiddenMs = 0, sceneDelay, throttle}) {
   const directory = path.join(output, name)
   await mkdir(directory, {recursive: true})
   browser = await launchStartupBrowser({capture, gpu})
@@ -180,6 +167,7 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
     requestAnimationFrame(sample)
   }, {early, bits: STAMP_BITS, cell: STAMP_CELL})
   const client = await page.createCDPSession()
+  await throttleNetwork(client, throttle)
   client.on('Page.screencastFrame', event => {
     frames.push({time: event.metadata.timestamp * 1000, data: event.data, width: event.metadata.deviceWidth, height: event.metadata.deviceHeight})
     void client.send('Page.screencastFrameAck', {sessionId: event.sessionId}).catch(() => {})
@@ -201,11 +189,12 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
   await client.send('Page.stopScreencast')
   await page.screenshot({path: path.join(directory, 'ready.png')})
   const [timing, content] = await Promise.all([
-    page.evaluate(([sceneEntry, files]) => {
+    page.evaluate(([sceneEntry, files, reveal]) => {
       window.__stopStartup = true
       const resource = file => performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname === file)
-      return {sceneRequestedMs: resource(sceneEntry)?.startTime ?? NaN, sceneArrivedMs: Math.max(...files.map(file => resource(file)?.responseEnd ?? NaN)), origin: performance.timeOrigin, paint: performance.getEntriesByName('first-paint')[0].startTime, states: window.__startup, lastFrame: window.__frame, forcedReady: window.__forcedReady === true, width: innerWidth}
-    }, [sceneEntry, sceneFiles(manifest, scenes[scene].entry, 'src/ThreeRoomStage.tsx')]),
+      const arrived = list => Math.max(...list.map(file => resource(file)?.responseEnd ?? NaN))
+      return {sceneRequestedMs: resource(sceneEntry)?.startTime ?? NaN, sceneArrivedMs: arrived(files), revealArrivedMs: arrived(reveal), origin: performance.timeOrigin, paint: performance.getEntriesByName('first-paint')[0].startTime, states: window.__startup, lastFrame: window.__frame, forcedReady: window.__forcedReady === true, width: innerWidth}
+    }, [sceneEntry, ...codeFiles(manifest, scenes[scene].entry)]),
     page.evaluate(() => {
       const button = document.querySelector('.postcard-hero-row button')
       return {
@@ -218,7 +207,7 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
       }
     }),
   ])
-  Object.assign(controls, {sceneRequestedMs: timing.sceneRequestedMs, sceneArrivedMs: timing.sceneArrivedMs})
+  Object.assign(controls, {sceneRequestedMs: timing.sceneRequestedMs, sceneArrivedMs: timing.sceneArrivedMs, revealArrivedMs: timing.revealArrivedMs})
   const scripts = [...new Set(requests.filter(request => request.startsWith('/assets/') && request.endsWith('.js')))]
   const scriptBytes = (await Promise.all(scripts.map(script => readFile(path.join(root, 'dist', script))))).reduce((sum, file) => sum + file.length, 0)
   const visible = frames.filter(frame => frame.time >= timing.origin + timing.paint)
@@ -271,7 +260,7 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
   const maximumShadowChange = Math.max(...pixels.map(frame => frame.error))
   const result = {name, scene, content, scripts, scriptBytes, states: timing.states, pixels, maximumShadowChange, controls:{...controls,forcedReady:timing.forcedReady}, imageViewport: visible.at(-1)?.width, errors}
   await writeFile(path.join(directory, 'results.json'), JSON.stringify(result, null, 2))
-  assertOpening(result, {scene, early, reduced, capture, gpu, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay})
+  assertOpening(result, {scene, early, reduced, capture, gpu, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay, throttle})
   console.log(JSON.stringify({name, readyMs: timing.states.find(state => state.announced).time, maximumShadowChange, frames: pixels.length, scriptBytes}))
   results.push(result)
   await client.detach(); await browser.close(); browser = null

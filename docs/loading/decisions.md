@@ -100,10 +100,25 @@ and its button's shadow region then stayed up to 6.3% off its final
 pixels (the mean channel difference over the region) until its native
 fallback at 9.3 s. With the hold, the mark came at 9.3 s, 4.1 s after the
 code arrived, and the region did not change after it. The case fails
-without the hold. An earlier variant of the probe, not kept, throttled a
-first visit to 100 KB/s with 300 ms latency and did not reach this case:
-with and without the hold, the reveal came at 16.5 s, 4.8 s after
-Postcard's code arrived. Why the reveal waited there was not measured.
+without the hold.
+
+A first visit at 100 KB/s with 300 ms latency does not reach this case.
+An earlier variant of the probe measured the reveal there at 16.5 s,
+4.8 s after Postcard's code arrived, but it also stalled Postcard's shadow
+worker. Measured again on 2026-12-13 the same way, Postcard's own
+deadline fired 4.0 s after its code arrived, and the reveal correctly
+waited for that notice. Without the stall, the page was ready 0.8 s after
+the code arrived. The reveal had mounted only 1.3 s before the code
+arrived, so the hold never engaged.
+
+That visit was slow because of the order of requests. The reveal lived in
+the room stage's chunk, so React asked for Postcard's code only after the
+stage's 31 files had arrived. The reveal now has its own 5 KB module, and
+App starts a page's code beside it (`apps/lab/src/lib/lazyPage.ts`). In
+three interleaved blocks, the page was ready at 11.9 to 12.0 s, against
+12.7 to 13.0 s before. Starting the code beside the reveal saved 0.2 to
+0.4 s of that. The case `postcard-slow-network` fails when the page's code
+is requested after the reveal's code has arrived.
 
 ## D4. What the async hold covers
 
@@ -175,6 +190,10 @@ Two controls a browser offers have no measured need yet.
   could change that.
 - A `priority` prop, like `fetchpriority`. No measurement showed two
   Surfaces competing.
+
+A throttled first visit did not show the need for `preload` either.
+At 100 KB/s with 300 ms latency (m2, 2026-12-13), Postcard was ready
+0.5 s after its code arrived, and the code took 11.4 s to arrive.
 
 Recommendation: build neither until a measurement on a real network or a
 long page shows the need.
