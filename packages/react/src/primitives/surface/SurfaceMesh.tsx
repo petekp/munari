@@ -65,6 +65,7 @@ import { FocusGroupContext } from '../focusContext'
 import { SurfaceAnchorContext, useSurfaceAnchorScope } from './surfaceAnchorScope'
 import { createSurfaceRasterAlignment, drawViewport } from './surfaceRasterAlignment'
 import { matchedSurfaceDensity } from './surfacePixelDensity'
+import { drawBeforePaint } from '../canvasFrame'
 import { watchSurfacePlacement } from './surfacePlacement'
 import { registerSurfacePlane, createSurfaceRoute, type SurfaceRouteRelayDuties } from './surfaceNativeRoute'
 import { markSurfaceMesh, pointerIsWhereR3fHeardIt } from './surfaceOcclusion'
@@ -272,7 +273,13 @@ export function SurfacePresenter({
 
   const meshRef = useRef<THREE.Mesh>(null)
   const [mountedMesh, setMountedMesh] = useState<THREE.Mesh | null>(null)
-  const bindMesh = useCallback((mesh: THREE.Mesh | null) => { meshRef.current = mesh; setMountedMesh(mesh) }, [])
+  // Scene removal is not presentation removal until the renderer draws the
+  // scene without this mesh, before the paint that shows the page without it.
+  const bindMesh = useCallback((mesh: THREE.Mesh | null) => {
+    meshRef.current = mesh
+    setMountedMesh(mesh)
+    if (!mesh) drawBeforePaint(get)
+  }, [get])
   // SAFETY: the handle is computed after the commit that assigns `ref` on
   // the mesh below, so the current value is the instance. A caller reading
   // it during its own render — before either commit — is the case the cast
@@ -453,12 +460,6 @@ export function SurfacePresenter({
     },
     [gl],
   )
-
-  // Scene removal is not presentation removal until the renderer draws the
-  // scene without this mesh. A consumer that switches an active Canvas from
-  // `always` to `demand` in the same commit would otherwise leave this
-  // Surface's last pixels in the buffer, to be exposed later as a duplicate.
-  useEffect(() => () => invalidate(), [invalidate])
 
   const elementRef = useLatest<HTMLElement | null>(runtime?.element ?? null)
   const { radii: radiiRef, uniforms: radiusUniforms, cut } = useSurfaceMeshRadius(radius, width, height, chrome, alpha, materialRef)

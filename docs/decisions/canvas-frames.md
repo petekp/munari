@@ -52,7 +52,7 @@ Knobs at rest cost 936, 1005 and 1054 GPU ms/s with `frameloop="always"`, and 0 
 
 <a id="126"></a>
 
-## #126 — Removing a Surface redraws the `/gpu` canvas before the next paint
+## #126 — Removing a Surface redraws the canvas before the next paint
 
 A Surface that unmounts changes the page at once, in the React commit: an ElementSurface's element shows again, and a Surface's content leaves the document. The `/gpu` canvas used to drop the Surface's card only at its next animation frame. When the commit came after that frame's draw, the next paint showed the page and the scene out of step for one frame: the element beside its card, or a card for content the page had removed. A timer, a network response or a Surface's own `onFrame` can each start such a commit.
 
@@ -65,6 +65,12 @@ On a demand canvas, the early draw replaces the frame the unregister would have 
 `gate:gpu` removes a lifted Surface from its own `onFrame`, after the draw, on both engines. It requires the content to be gone from the document and the canvas to draw again before the next paint. It counts draws, not composited pixels.
 
 An ElementSurface pointed at another element, or at none, takes the same path. It starts a new Surface for each element, so the change unmounts the old element's Surface: its hold gives that element back in the React commit, and the unregister draws before the paint. `gate:gpu`'s `element swap` and `element unset` cases (`elementSurfaceChangeCheck.mjs`) make each change after a frame's draw, on both engines at DPR 1 and 2. Each requires the element to be given back and the canvas to draw before the next paint. The served fault `element-kept` keeps one Surface across elements and fails the swap cases. `unregister-undrawn` leaves the unregister on the next frame and fails the swap and unset cases.
+
+The root binding had the same defect. Its `Surface.Mesh` asked R3F for a frame when it unmounted, and that frame drew at the next animation frame. A recording of the lift-cover root fixture showed the removed card for one frame over the page without it, 3 of 3 times on each capture engine (Chrome 159, m2, 2026-12-12). A removal in a later task showed it in no frame. `Surface.Mesh` now renders its canvas's scene once in a microtask when its mesh leaves the scene, as it unmounts or loses its texture. Meshes removed in one task share that render. The render runs no frame callbacks, so no clock or animation advances, and R3F's pending frames stay as they were. It counts against the root's limit of frames in flight (#116). A root at that limit, or one whose frame callbacks render it themselves, asks for its next frame instead. A held, stopped or `frameloop="never"` root draws when it is next stepped. Every canvas draws one extra frame per task that removes meshes. With the render, the same recording showed the card in no frame, 3 of 3 times on each engine.
+
+Running a whole R3F frame there with `advance` was rejected. An `invalidate()` from a frame callback inside `advance` asks for 1 frame where R3F's own loop asks for 2, and `advance` then uses it up, so a demand canvas could stop mid-animation. It also bypassed the in-flight limit.
+
+probe:lift-cover's root fixture removes a lifted Surface in a microtask after a draw. It fails when the scene draws no frame before the next frame begins. Like `gate:gpu`, it counts draws, because the recorder that saw the stale frame needs chrome-headless-shell on Linux.
 
 <a id="127"></a>
 

@@ -12,11 +12,14 @@
 // bottom to top as both the page and the scene stack them. `?removed=1` adds Removed Card,
 // whose mesh draws at the canvas centre, away from its page box:
 // `__rootFixture.removedCard.lift()` asks it into the scene, and `remove()` unmounts its
-// page root and its mesh in one commit.
+// page root and its mesh in one commit. `removeAfterDraw()` removes both in a microtask
+// after the next frame's draw and records into `window.__removedAfterDraw` how many
+// times the scene drew before the frame after it began.
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { Surface, SurfaceCanvas, applyCornerMask, createSurface, useSurfaceNodes, type SurfaceFinish, type SurfaceHandle } from '@petepetrash/munari'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { uv } from 'three/tsl'
 import { MeshPhysicalNodeMaterial } from 'three/webgpu'
 import '@petepetrash/munari/style.css'
@@ -103,15 +106,50 @@ function SplitCard({ canvasId, inScene }: { canvasId: string; inScene: boolean }
 declare global {
   interface Window {
     __rootFixtureFrames?: number
+    __rootFixtureDraws?: number
+    __removedAfterDraw?: { draws: number, nextFrameBegan: boolean }
   }
 }
 
-// Counts the canvas's frames into `window.__rootFixtureFrames`.
+let afterDraw: (() => void) | null = null
+let requestFrame = () => {}
+
+// Counts the canvas's frames into `window.__rootFixtureFrames` and its scene draws,
+// inside or outside a frame, into `window.__rootFixtureDraws`. Runs a removal armed by
+// `removeAfterDraw()` once this frame has drawn.
 function FrameCount() {
+  const invalidate = useThree((state) => state.invalidate)
+  const scene = useThree((state) => state.scene)
+  useEffect(() => { requestFrame = invalidate }, [invalidate])
+  useEffect(() => {
+    const counted = scene.onAfterRender
+    scene.onAfterRender = (...args) => {
+      window.__rootFixtureDraws = (window.__rootFixtureDraws ?? 0) + 1
+      counted.apply(scene, args)
+    }
+    return () => { scene.onAfterRender = counted }
+  }, [scene])
   useFrame(() => {
     window.__rootFixtureFrames = (window.__rootFixtureFrames ?? 0) + 1
+    const removal = afterDraw
+    afterDraw = null
+    if (removal) queueMicrotask(removal)
   })
   return null
+}
+
+// A message runs after the removal's task and its microtasks, and before the next
+// frame unless a frame began first; `nextFrameBegan` says whether one did.
+function removeAndCountDraws(remove: () => void) {
+  const drawsBefore = window.__rootFixtureDraws ?? 0
+  flushSync(remove)
+  let nextFrameBegan = false
+  requestAnimationFrame(() => { nextFrameBegan = true })
+  const channel = new MessageChannel()
+  channel.port1.onmessage = () => {
+    window.__removedAfterDraw = { draws: (window.__rootFixtureDraws ?? 0) - drawsBefore, nextFrameBegan }
+  }
+  channel.port2.postMessage(null)
 }
 
 function App() {
@@ -123,7 +161,14 @@ function App() {
   }
   const [removedInScene, setRemovedInScene] = useState(false)
   const [removedMounted, setRemovedMounted] = useState(true)
-  const removedCard = { lift: () => setRemovedInScene(true), remove: () => setRemovedMounted(false) }
+  const removedCard = {
+    lift: () => setRemovedInScene(true),
+    remove: () => setRemovedMounted(false),
+    removeAfterDraw: () => {
+      afterDraw = () => removeAndCountDraws(() => setRemovedMounted(false))
+      requestFrame()
+    },
+  }
   Object.assign(window, { __rootFixture: { lift, stack: ['Back Card', 'Front Card'], removedCard } })
   const canvasId = 'lift-cover-root'
   const frontMesh = <Surface.Mesh surface={front} placement="match-dom" renderOrder={1} material={physicalFront ? <PhysicalFront /> : undefined} />

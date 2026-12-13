@@ -6,10 +6,17 @@
 // frame, so if the library does not, the mesh's last pixels stay on screen with no page
 // copy left to explain them. State and draw records cannot see this; the screenshot can.
 //
-// Two requests guard it: Surface.Mesh asks for a frame when it unmounts, and SurfaceRoot
+// Two requests guard it: Surface.Mesh draws a frame when it unmounts, and SurfaceRoot
 // asks for one when its Surface's work changes. Either alone clears the card, whichever of
 // the page root and the canvas comes first in the tree. With both removed, all 13,653 px of
-// the card stayed and no frame drew (m2, 2026-12-12). The last work claim's own frame
+// the card stayed and no frame drew (m2, 2026-12-12).
+//
+// A removal after a frame's draw must also be drawn out before the paint that shows the
+// page without the card (decisions.md #126). A frame asked for then draws at the next
+// animation frame, a paint too late: recorded, the card showed for one frame over the
+// page without it, 3 of 3 times on each engine (m2, 2026-12-12). The recorder that saw
+// it needs chrome-headless-shell on Linux, so checkRemovedAfterDraw counts the scene's
+// draws between such a removal and the next frame instead of judging pixels. The last work claim's own frame
 // request never decided the outcome: on an idle canvas no claim is held, and while one is
 // held the canvas is already drawing. A removal in the same commit as a switch from
 // 'always' to 'demand' draws a frame of its own, so no fault of these three shows there.
@@ -76,6 +83,35 @@ async function magenta(page, scratch, slot, region) {
     }
     return { count, box, scale }
   }, url, slot, region ?? null, cssWidth)
+}
+
+/**
+ * Lifts Removed Card and removes it in a microtask after a frame's draw. The canvas must
+ * draw before the next frame begins; under the fault, it must not.
+ */
+export async function checkRemovedAfterDraw({ browser, base, engine, dpr, label, expectStale }) {
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  const name = `removed-after-draw ${label}`
+  const failures = []
+  try {
+    await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
+    await page.goto(new URL(`/?removed=1${engine === 'snapdom' ? '&capture=snapdom' : ''}`, base).href, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__rootFixture?.removedCard, { timeout: SETTLE_DEADLINE_MS })
+    await page.evaluate(() => window.__rootFixture.removedCard.lift())
+    if (!await settle(page)) return { line: `${name}: the canvas never went idle after the lift`, failures: [`${name}: the canvas never went idle after the lift`] }
+    await page.evaluate(() => window.__rootFixture.removedCard.removeAfterDraw())
+    const { draws, nextFrameBegan } = await (await page.waitForFunction(() => window.__removedAfterDraw, { timeout: SETTLE_DEADLINE_MS })).jsonValue()
+    const line = `${name}: removed after a draw, the scene drew ${draws} times before the next frame`
+    if (nextFrameBegan) failures.push(`${name}: the next frame began before the count was read, so the removal checked nothing`)
+    else if (expectStale && draws > 0) failures.push(`${name}: under the fault the scene drew ${draws} times before the next frame, so this check cannot see the fault`)
+    else if (!expectStale && draws === 0) failures.push(`${name}: the scene did not draw between a removal after its draw and the next frame, so the paint between showed Removed Card over a page without it`)
+    if (errors.length) failures.push(`${name}: the page threw: ${errors.join(' | ')}`)
+    return { line, failures }
+  } finally {
+    await page.close()
+  }
 }
 
 /**

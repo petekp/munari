@@ -46,7 +46,7 @@ import { installLiftCoverRootRecorder } from './rootRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { LAND_DEADLINE_MS, PAIR, ROOT_PAIR, SPLIT_PARTS, judgeRootSplit, judgeRootSwitch, judgeSwitch, mustLand } from './switchVerdict.mjs'
 import { pixelChange, shotOf, shotWhileRightHeld } from './splitShots.mjs'
-import { checkRemovedSurface } from './removedSurface.mjs'
+import { checkRemovedAfterDraw, checkRemovedSurface } from './removedSurface.mjs'
 import { reportSurvey } from './surveyReport.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -208,9 +208,12 @@ const failures = []
 try {
   if (ROOT_FIXTURE) {
     const engine = ENGINES.find((e) => !spec?.engines || spec.engines.includes(e))
-    const removed = await checkRemovedSurface({ browser, base, engine, dpr: DPRS[0], label: `${fault ?? 'control'} ${engine} dpr${DPRS[0]}`, expectStale: Boolean(spec?.removalUnseen) })
-    console.log(removed.line)
-    failures.push(...removed.failures)
+    const removalCheck = { browser, base, engine, dpr: DPRS[0], label: `${fault ?? 'control'} ${engine} dpr${DPRS[0]}`, expectStale: Boolean(spec?.removalUnseen) }
+    for (const check of [checkRemovedSurface, checkRemovedAfterDraw]) {
+      const removed = await check(removalCheck)
+      console.log(removed.line)
+      failures.push(...removed.failures)
+    }
   }
   for (const engine of ENGINES.filter((e) => !spec?.engines || spec.engines.includes(e))) {
     for (const dpr of DPRS) {

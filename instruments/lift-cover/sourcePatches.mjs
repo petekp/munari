@@ -296,7 +296,7 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
     edits: [{
-      marker: '  useEffect(() => () => invalidate(), [invalidate])\n',
+      marker: '    if (!mesh) drawBeforePaint(get)\n',
       replacement: '',
       when: ({ fault }) => Boolean(faults[fault]?.removalUnseen),
     }],

@@ -163,5 +163,5 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="123"></a>[#123](decisions/element-copy.md#123) | Element capture draws a copy laid out at the element's sub-pixel phase |
 | <a id="124"></a>[#124](decisions/element-copy.md#124) | ElementSurface draws an element's copy on a /gpu canvas, placed by the element |
 | <a id="125"></a>[#125](decisions/element-copy.md#125) | An exclusive ElementSurface hides its element while the scene draws the copy |
-| <a id="126"></a>[#126](decisions/canvas-frames.md#126) | Removing a Surface redraws the `/gpu` canvas before the next paint |
+| <a id="126"></a>[#126](decisions/canvas-frames.md#126) | Removing a Surface redraws the canvas before the next paint |
 | <a id="127"></a>[#127](decisions/canvas-frames.md#127) | A work claim that ends inside a frame asks for no further frame |

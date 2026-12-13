@@ -22,7 +22,8 @@
 // whether the root's next frame resumes from idle, and counts the root's
 // unfinished frames. A root resumes from idle when it drew nothing in an
 // iteration, or drew and asked for no further frame. A root held for the GPU
-// keeps its state: the loop asked for the frame it has not drawn.
+// keeps its state: the loop asked for the frame it has not drawn. A draw
+// outside the loop, before a paint, counts against the same limit.
 
 import { useLayoutEffect, useRef } from 'react'
 import { addAfterEffect, addEffect, useFrame, useThree, type RenderCallback, type RootState } from '@react-three/fiber'
@@ -39,6 +40,7 @@ interface CanvasFrameTracker {
   framesInFlight: number
   heldForGpu: boolean
   users: number
+  readonly countSubmitted: (state: RootState) => void
   readonly stop: () => void
 }
 
@@ -121,18 +123,19 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
   })
   // R3F reads a root's pending frames after every root has drawn, so this is
   // where a drawn frame knows whether one was asked for before it ended.
+  const countSubmitted = (state: RootState) => {
+    const progress = gpuProgress(state)
+    if (progress && 'device' in progress) {
+      tracker.framesInFlight += 1
+      progress.device.queue.onSubmittedWorkDone().then(frameFinished, frameFinished)
+    } else if (progress) {
+      fenceFrame(progress.gl)
+    }
+  }
   const stopCount = addAfterEffect(() => {
     if (tracker.heldForGpu) return
     const state = get()
-    if (tracker.drewThisLoop) {
-      const progress = gpuProgress(state)
-      if (progress && 'device' in progress) {
-        tracker.framesInFlight += 1
-        progress.device.queue.onSubmittedWorkDone().then(frameFinished, frameFinished)
-      } else if (progress) {
-        fenceFrame(progress.gl)
-      }
-    }
+    if (tracker.drewThisLoop) countSubmitted(state)
     const asksForNext = state.frameloop === 'always' || state.internal.frames > 0
     tracker.resumesFromIdle = !(tracker.drewThisLoop && asksForNext)
     tracker.drewThisLoop = false
@@ -143,6 +146,7 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
     framesInFlight: 0,
     heldForGpu: false,
     users: 1,
+    countSubmitted,
     stop: () => {
       stopHold()
       stopCount()
@@ -192,4 +196,33 @@ export function useCanvasFrame(callback: RenderCallback, renderPriority = 0): vo
     // oxlint-disable-next-line r3f/require-frame-step
     callback(state, frameStepMs(delta * 1000, resumesFromIdle) / 1000, frame)
   }, renderPriority)
+}
+
+// ── drawing before paint ─────────────────────────────────────────────────
+
+const drawQueued = new WeakSet<() => RootState>()
+
+/**
+ * Draws the root's scene once, in a microtask, so the browser's next paint
+ * shows it without a mesh removed after this frame's draw (decisions.md
+ * #126). It runs no frame callbacks and leaves the root's pending frames
+ * alone, so no clock or animation advances. A root at its limit of frames in
+ * flight, or drawn by a frame callback of its own, asks for its next frame
+ * instead. A held, stopped or `never` root draws when it is next stepped.
+ */
+export function drawBeforePaint(get: () => RootState): void {
+  if (drawQueued.has(get)) return
+  drawQueued.add(get)
+  queueMicrotask(() => {
+    drawQueued.delete(get)
+    const state = get()
+    if (!state.internal.active || state.frameloop === 'never' || state.gl.xr?.isPresenting) return
+    const tracker = trackers.get(get)
+    if (state.internal.priority > 0 || (tracker && tracker.framesInFlight >= MAX_FRAMES_IN_FLIGHT)) {
+      state.invalidate()
+      return
+    }
+    state.gl.render(state.scene, state.camera)
+    tracker?.countSubmitted(state)
+  })
 }
