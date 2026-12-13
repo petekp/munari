@@ -151,8 +151,8 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/ElementSurface.tsx',
     served: true,
     edits: [{
-      marker: '\t\t...props\n\t}, keyOf(element));',
-      replacement: '\t\t...props\n\t});',
+      marker: '\t\t...props\n\t}, keyOf(element), false, {',
+      replacement: '\t\t...props\n\t}, undefined, false, {',
       when: when('element-kept'),
     }],
   },

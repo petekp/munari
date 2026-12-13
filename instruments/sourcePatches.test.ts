@@ -7,6 +7,8 @@ import { transformWithOxc } from 'vite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { applySourcePatches, patchProblems, type SourcePatch } from './sourcePatches.mjs'
 
+const DEV_SERVER_TRANSFORM = { jsx: { development: true } } as const
+
 const REPO = join(import.meta.dirname, '..')
 const INSTRUMENTS = import.meta.dirname
 const PACKAGE_DIST = 'packages/react/dist/'
@@ -47,7 +49,7 @@ async function currentText(patch: SourcePatch) {
   if (!existsSync(path)) return null
   const source = readFileSync(path, 'utf8')
   if (!patch.served) return source
-  return (await transformWithOxc(source, path)).code
+  return (await transformWithOxc(source, path, DEV_SERVER_TRANSFORM)).code
 }
 
 describe('probe source patches', () => {
