@@ -6,6 +6,8 @@
 // in slices of a few milliseconds a frame, so an element visited in a later
 // slice would show a later pose than one visited first. gate:gpu's hold
 // motion case draws two bars hundreds of elements apart and requires one pose.
+// Reading each element when the build reached it put a native landing 30 to
+// 34 px from the scene's bar (m2, Chrome 159, 2026-12-13).
 //
 // elementCopy.ts owns what a look is; this module owns when the animated
 // ones are read.

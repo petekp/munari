@@ -55,7 +55,7 @@ export const faults = {
     cases: /^hold motion /,
   },
   'copy-motion-read-late': {
-    about: 'a sliced copy build reads each animated element when its slice reaches it, so the copy shows its last bar ahead of its first',
+    about: 'a sliced copy build reads each animated element when its slice reaches it, after the read time the copy records, so the landing and the scene show different poses',
     cases: /^hold motion native /,
   },
   'hold-motion-unfollowed': {
