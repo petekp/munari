@@ -114,14 +114,6 @@ const fontPlugin = fontEmbedPlugin((href) => {
 const inputHeightPlugin = autoInputHeightPlugin(announce)
 const capturePlugins = [fontPlugin, frameSplitPlugin, fieldPlugin, inputHeightPlugin]
 
-// Keep each image's own bytes. By default snapDOM redraws an image at its
-// displayed size and re-encodes it: the gallery's 1280×720 JPEG came back as
-// 912×513, and its photo differed from the page on 93,292 px, Δ57, at dpr 1
-// (2026-12-05, snapDOM 3.8.2). SAFETY: `compress` is outside
-// `SnapdomOptions`; a spread skips the excess-property check. 3.8.2 reads
-// it; its README calls it unsupported. If it stops working, the gallery's
-// first snapDOM dpr 1 handoff in gate:handoff-fidelity goes from 0 to 55,093 px.
-const keepImageBytes = { compress: false }
 
 const parseRegionSvg = (url: string) => {
   const comma = url.indexOf(',')
@@ -269,7 +261,12 @@ const rasterize = async (
     // Flight's nine cards: 8-21 ms per capture either way, no separable cost.
     reconcile: true,
     plugins: capturePlugins,
-    ...keepImageBytes,
+    // Keep each image's own bytes. By default snapDOM redraws an image at its
+    // displayed size and re-encodes it: the gallery's 1280×720 JPEG came back
+    // as 912×513, and its photo differed from the page on 93,292 px, Δ57, at
+    // dpr 1 (2026-12-05, snapDOM 3.8.2). Without it the gallery's first
+    // snapDOM dpr 1 handoff in gate:handoff-fidelity goes from 0 to 55,093 px.
+    compress: false,
   })
   for (const warning of capture.warnings ?? []) announce(warning.code, warning.message)
 
