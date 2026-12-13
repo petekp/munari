@@ -45,7 +45,7 @@ async function visit(browser, url, params, run) {
     await page.setViewport({ width: 640, height: 480, deviceScaleFactor: 1 })
     await page.goto(url + '?' + new URLSearchParams(params))
     await page.waitForFunction(() => window.foldCheck?.ready())
-    await page.evaluate(() => foldCheck.settle())
+    await page.evaluate(() => window.foldCheck.settle())
     const result = await run(page)
     assert.deepEqual(errors, [])
     return result
@@ -71,7 +71,7 @@ function difference(a, b, box) {
 function pixels(browser, url, params, arm) {
   return visit(browser, url, params, async (page) => {
     async function shot(shape, lamp) {
-      await page.evaluate(([s, a, l]) => foldCheck.display(s, a, l), [shape, params.angle, lamp])
+      await page.evaluate(([s, a, l]) => window.foldCheck.display(s, a, l), [shape, params.angle, lamp])
       const png = Buffer.from(await page.screenshot({ captureBeyondViewport: false }))
       if (params.preset === 'paper' && shape === 'fold' && lamp === -1)
         await writeFile(path.join(output, arm + '-paper.png'), png)
@@ -154,7 +154,7 @@ try {
     }
   }
   await visit(browser, candidate, { preset: 'opaque', axis: 'y', angle: 122, frontOnly: '' }, async (page) => {
-    await page.evaluate(() => foldCheck.display('fold', 122, -1))
+    await page.evaluate(() => window.foldCheck.display('fold', 122, -1))
     const rear = decodePng(Buffer.from(await page.screenshot({ captureBeyondViewport: false })))
     const background = rear.data.subarray(0, 4)
     for (const col of [278, 362]) {
@@ -171,7 +171,7 @@ try {
           if (shape === 'fold') query.startFolded = ''
           for (const arm of block % 2 ? ['after', 'before'] : ['before', 'after']) {
             pair[arm] = await visit(browser, arm === 'before' ? before : candidate, query, (p) =>
-              p.evaluate(() => foldCheck.measure()),
+              p.evaluate(() => window.foldCheck.measure()),
             )
           }
           report.timings.push({ block, preset, shape, pair })

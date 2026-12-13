@@ -51,6 +51,13 @@
   },
   "overrides": [
     {
+      "files": ["**/*.mjs", "**/*.cjs", "**/*.js"],
+      "env": { "node": true, "browser": true, "es2024": true },
+      "rules": {
+        "eslint/no-undef": "error"
+      }
+    },
+    {
       "files": ["packages/**"],
       "rules": {
         "r3f/no-global-invalidate": "error"

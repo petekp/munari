@@ -8,6 +8,7 @@ describe('instrument-capture no-frame-count-capture (confirmed contracts)', () =
     const diagnostics = lintSnippet(
       'frames.mjs',
       [
+        "import { isCompleteDraw } from './completeDraw.ts'",
         'export const probe = { frames: 0, captureAt: 0, result: null }',
         'export function afterFrame(gl, compiler) {',
         '  probe.frames++',
@@ -32,7 +33,7 @@ describe('instrument-capture no-frame-count-capture (confirmed contracts)', () =
         '  if (probe.frames < 3) return ready',
         '  return gl.readPixels(0, 0, 1, 1)',
         '}',
-        'if (probe.frames >= 3) console.log(readCanvasRect(document.querySelector("canvas"), 0, 0, 1, 1))',
+        'if (probe.frames >= 3) console.log(window.readCanvasRect(document.querySelector("canvas"), 0, 0, 1, 1))',
       ].join('\n'),
     )
     expect(diagnostics.map((d) => d.code)).toEqual(Array(8).fill(rule))
@@ -68,11 +69,11 @@ describe('instrument-capture no-frame-count-capture (confirmed contracts)', () =
         '}',
         'export async function grab(page, probe) {',
         '  if (probe.frames < 3) return null',
-        '  return page.evaluate(async () => { await drawUntilComplete(gl, draw); return readCanvasRect(gl.domElement, 0, 0, 1, 1) })',
+        '  return page.evaluate(async () => { await window.drawUntilComplete(window.gl, window.draw); return window.readCanvasRect(window.gl.domElement, 0, 0, 1, 1) })',
         '}',
         'export async function settled(page, probe) {',
         '  await page.waitForFunction(() => window.probe.isCompleteDraw())',
-        '  if (probe.frames > 3) return page.evaluate(() => readCanvasRect(document.querySelector("canvas"), 0, 0, 1, 1))',
+        '  if (probe.frames > 3) return page.evaluate(() => window.readCanvasRect(document.querySelector("canvas"), 0, 0, 1, 1))',
         '}',
       ].join('\n'),
     )

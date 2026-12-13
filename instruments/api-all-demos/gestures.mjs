@@ -34,29 +34,29 @@ sceneCase('gravity', 'gravity', async page => {
   await page.evaluate(() => {
     window.originalWord = window.__gravityApi.elements()[0]
     window.originalParagraph = document.querySelector('.gv-poem')
-    window.originalSlot = originalWord.parentElement.parentElement
+    window.originalSlot = window.originalWord.parentElement.parentElement
     window.nextWord = window.__gravityApi.elements()[1]
-    window.nextWordBox = nextWord.getBoundingClientRect().toJSON()
+    window.nextWordBox = window.nextWord.getBoundingClientRect().toJSON()
   })
   const at = await center(page, '[data-api-live] .gv-word')
   await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(620, 370, { steps: 8 }); await page.mouse.up()
   await page.waitForFunction(() => window.__gravityApi.flights()[0]?.presented && window.__gravityApi.flights()[0]?.asleep)
   const fallen = await page.evaluate(() => ({
-    same: originalWord === window.__gravityApi.elements()[0] && originalWord.isConnected,
-    removedFromFlow: getComputedStyle(originalSlot).display === 'none',
-    paragraphRetained: originalParagraph === document.querySelector('.gv-poem') && originalParagraph.localName === 'p' && originalParagraph.contains(nextWord),
-    neighborMoved: Math.hypot(nextWord.getBoundingClientRect().x - nextWordBox.x, nextWord.getBoundingClientRect().y - nextWordBox.y),
+    same: window.originalWord === window.__gravityApi.elements()[0] && window.originalWord.isConnected,
+    removedFromFlow: getComputedStyle(window.originalSlot).display === 'none',
+    paragraphRetained: window.originalParagraph === document.querySelector('.gv-poem') && window.originalParagraph.localName === 'p' && window.originalParagraph.contains(window.nextWord),
+    neighborMoved: Math.hypot(window.nextWord.getBoundingClientRect().x - window.nextWordBox.x, window.nextWord.getBoundingClientRect().y - window.nextWordBox.y),
     body: window.__gravityApi.flights()[0],
   }))
   assert.ok(fallen.same && fallen.removedFromFlow)
   assert.ok(fallen.paragraphRetained)
   assert.ok(fallen.neighborMoved > 1)
   await page.mouse.click(fallen.body.x, fallen.body.y)
-  await page.waitForFunction(() => window.__gravityApi.flights().length === 0 && !originalWord.closest('canvas'))
-  assert.notEqual(await page.evaluate(() => getComputedStyle(originalSlot).display), 'none')
+  await page.waitForFunction(() => window.__gravityApi.flights().length === 0 && !window.originalWord.closest('canvas'))
+  assert.notEqual(await page.evaluate(() => getComputedStyle(window.originalSlot).display), 'none')
   const returned = await page.evaluate(() => ({
-    same: originalWord === window.__gravityApi.elements()[0] && originalParagraph.contains(originalWord),
-    neighborDrift: Math.hypot(nextWord.getBoundingClientRect().x - nextWordBox.x, nextWord.getBoundingClientRect().y - nextWordBox.y),
+    same: window.originalWord === window.__gravityApi.elements()[0] && window.originalParagraph.contains(window.originalWord),
+    neighborDrift: Math.hypot(window.nextWord.getBoundingClientRect().x - window.nextWordBox.x, window.nextWord.getBoundingClientRect().y - window.nextWordBox.y),
   }))
   assert.ok(returned.same)
   assert.ok(returned.neighborDrift <= 1, 'Returning the word must restore its paragraph flow')
@@ -73,7 +73,7 @@ sceneCase('explode', 'explode', async page => {
     })
     return depths.length === window.__explode.plates().length && Math.max(...depths) - Math.min(...depths) < 1e-6
   })
-  assert.ok(await page.evaluate(() => originalSubject === window.__explode.subject() && originalSubject.isConnected))
+  assert.ok(await page.evaluate(() => window.originalSubject === window.__explode.subject() && window.originalSubject.isConnected))
   const plates = await page.evaluate(() => window.__explode.plates().length)
   assert.equal(await page.$$eval('[data-munari-surface^="plate-"]', elements => elements.length), plates)
   await page.evaluate(() => window.__explode.setSpread(1))
@@ -140,7 +140,7 @@ sceneCase('candidate-unroll', 'candidates', async page => {
 for (const native of [false, true]) sceneCase(`${native ? 'native-' : 'candidate-'}dissolve`, 'candidates', async page => {
   await page.waitForSelector('.cand-slot__hit[role="button"]:not(canvas *)', { visible: true })
   await page.evaluate(() => { window.originalShapes = [...document.querySelectorAll('.cand-shape:not(canvas *)')] })
-  assert.ok(await page.evaluate(() => originalShapes.length > 0))
+  assert.ok(await page.evaluate(() => window.originalShapes.length > 0))
   const origins = []
   for (let move = 0; move < 2; move++) {
     const figure = '.cand-slot__hit[role="button"]:not(canvas *)'
@@ -152,7 +152,7 @@ for (const native of [false, true]) sceneCase(`${native ? 'native-' : 'candidate
       const slots = document.querySelectorAll('.cand-slot')
       return Boolean(slots[origin].querySelector('.cand-slot__empty') && slots[1 - origin].querySelector('.cand-slot__hit[role="button"]:not(canvas *)'))
     }, {}, origin)
-    assert.ok(await page.evaluate(() => originalShapes.every((node, index) => node === [...document.querySelectorAll('.cand-shape:not(canvas *)')][index])))
+    assert.ok(await page.evaluate(() => window.originalShapes.every((node, index) => node === [...document.querySelectorAll('.cand-shape:not(canvas *)')][index])))
   }
   assert.deepEqual([...origins].sort(), [0, 1], 'the figure must travel both ways between the two slots')
   if (native) assert.equal(await page.$$eval('canvas', elements => elements.filter(element => element.layoutSubtree).length), 0)

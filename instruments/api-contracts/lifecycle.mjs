@@ -12,13 +12,13 @@ async function controls(page, native = false, delayed = false) {
   await page.waitForFunction(() => window.__apiControls?.status?.presentation === 'page' && document.querySelector('[data-api-live] input'))
   await page.evaluate(() => {
     window.originalControl = document.querySelector('[data-api-live] input')
-    originalControl.dataset.controlProof = ''
+    window.originalControl.dataset.controlProof = ''
     window.__apiControls.frames.length = 0; window.__apiControls.holds.length = 0
   })
 }
 const state = page => page.evaluate(() => ({
   status: window.__apiControls.status, holds: [...window.__apiControls.holds],
-  same: originalControl === document.querySelector('[data-api-live] input'), value: originalControl.value,
+  same: window.originalControl === document.querySelector('[data-api-live] input'), value: window.originalControl.value,
 }))
 async function requestAt(page, returning) {
   await page.waitForFunction(returning => {
@@ -70,32 +70,32 @@ const cases = [
     await page.evaluate(() => {
       window.controlsFocusTrace = []
       for (const type of ['focusin', 'focusout']) document.addEventListener(type, event => {
-        window.controlsFocusTrace.push({ type, target: event.target?.localName, original: event.target === originalControl, originalConnected: originalControl.isConnected, inCanvas: Boolean(originalControl.closest('canvas')), presentation: window.__apiControls.status.presentation })
+        window.controlsFocusTrace.push({ type, target: event.target?.localName, original: event.target === window.originalControl, originalConnected: window.originalControl.isConnected, inCanvas: Boolean(window.originalControl.closest('canvas')), presentation: window.__apiControls.status.presentation })
       }, { capture: true })
     })
     await fill(page, '[data-api-live] [data-control-proof]', 'State before delayed preparation')
     await page.focus('[data-api-live] [data-control-proof]')
-    await page.evaluate(() => { originalControl.setSelectionRange(2, 7); window.__apiControls.request(true) })
+    await page.evaluate(() => { window.originalControl.setSelectionRange(2, 7); window.__apiControls.request(true) })
     await page.waitForFunction(() => window.__apiControls.status.isTransitioning && !window.__apiControls.sceneResolved)
-    const preparing = await page.evaluate(() => ({ status: window.__apiControls.status, focus: document.activeElement === originalControl, selection: [originalControl.selectionStart, originalControl.selectionEnd], frames: window.__apiControls.frames.length }))
+    const preparing = await page.evaluate(() => ({ status: window.__apiControls.status, focus: document.activeElement === window.originalControl, selection: [window.originalControl.selectionStart, window.originalControl.selectionEnd], frames: window.__apiControls.frames.length }))
     assert.equal(preparing.status.presentation, 'page'); assert.ok(preparing.focus); assert.equal(preparing.frames, 0)
     assert.deepEqual(preparing.selection, [2, 7])
     await page.click('[data-api-live] button[type="submit"]')
     const action = await page.evaluate(() => ({ resolved: window.__apiControls.sceneResolved, actions: [...window.__apiControls.actions] }))
     assert.equal(action.actions.length, 1); assert.ok(action.actions[0].trusted); assert.equal(action.resolved, false)
-    await page.focus('[data-api-live] [data-control-proof]'); await page.evaluate(() => originalControl.setSelectionRange(2, 7))
-    assert.ok(await page.evaluate(() => document.activeElement === originalControl), 'The real input must be refocused before observing the handoff')
+    await page.focus('[data-api-live] [data-control-proof]'); await page.evaluate(() => window.originalControl.setSelectionRange(2, 7))
+    assert.ok(await page.evaluate(() => document.activeElement === window.originalControl), 'The real input must be refocused before observing the handoff')
     await settled(page, 'scene')
-    const entered = await page.evaluate(() => ({ focused: document.activeElement === originalControl, active: document.activeElement?.localName, connected: originalControl.isConnected, inCanvas: Boolean(originalControl.closest('canvas')), inert: Boolean(originalControl.closest('[inert]')), visibility: getComputedStyle(originalControl).visibility, trace: window.controlsFocusTrace }))
+    const entered = await page.evaluate(() => ({ focused: document.activeElement === window.originalControl, active: document.activeElement?.localName, connected: window.originalControl.isConnected, inCanvas: Boolean(window.originalControl.closest('canvas')), inert: Boolean(window.originalControl.closest('[inert]')), visibility: getComputedStyle(window.originalControl).visibility, trace: window.controlsFocusTrace }))
     assert.ok(entered.focused, JSON.stringify(entered))
-    assert.deepEqual(await page.evaluate(() => [originalControl.selectionStart, originalControl.selectionEnd]), [2, 7])
+    assert.deepEqual(await page.evaluate(() => [window.originalControl.selectionStart, window.originalControl.selectionEnd]), [2, 7])
     await fill(page, '[data-api-live] [data-control-proof]', 'Typed in the scene')
-    await page.evaluate(() => { originalControl.setSelectionRange(3, 8); window.__apiControls.request(false) })
+    await page.evaluate(() => { window.originalControl.setSelectionRange(3, 8); window.__apiControls.request(false) })
     await settled(page, 'page')
     const returned = await state(page)
     assert.ok(returned.same); assert.equal(returned.value, 'Typed in the scene')
-    assert.ok(await page.evaluate(() => document.activeElement === originalControl))
-    assert.deepEqual(await page.evaluate(() => [originalControl.selectionStart, originalControl.selectionEnd]), [3, 8])
+    assert.ok(await page.evaluate(() => document.activeElement === window.originalControl))
+    assert.deepEqual(await page.evaluate(() => [window.originalControl.selectionStart, window.originalControl.selectionEnd]), [3, 8])
 
     await page.evaluate(() => { Object.assign(document.querySelector('.controls-page').style, { transformOrigin: '0 0', transform: 'translate(24px,12px) scale(0.9)' }); window.__apiControls.request(true) })
     await settled(page, 'scene')

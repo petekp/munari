@@ -265,7 +265,7 @@ async function trial(server,version,engine,rate,index) {
     await page.evaluate(()=>document.fonts.ready)
     const phases=[]
     phases.push(await phase(page,cdp,'enter-scene',async()=>{
-      await page.evaluate(()=>{window.perfOriginalInput=document.querySelector('[data-api-live] input');window.perfOriginalValue=perfOriginalInput.value;window.__apiControls.request(true)})
+      await page.evaluate(()=>{window.perfOriginalValue=(window.perfOriginalInput=document.querySelector('[data-api-live] input')).value;window.__apiControls.request(true)})
       await settled(page,'scene')
       await page.waitForFunction(()=>window.__apiControls.frames.at(-1)?.amount===1,{timeout:30000})
     }))

@@ -32,7 +32,7 @@ const retainedViews = async page => {
 async function rememberViews(page) {
   await page.waitForFunction(() => Object.keys(window.__composition.records.mounts).length === 4)
   await page.evaluate(() => { window.originalViews = Object.fromEntries([...document.querySelectorAll('[data-api-live] [data-content]')].map(node => [node.dataset.content, node])) })
-  assert.equal(await page.evaluate(() => Object.keys(originalViews).length), 4)
+  assert.equal(await page.evaluate(() => Object.keys(window.originalViews).length), 4)
 }
 
 const cases = [
@@ -48,12 +48,12 @@ const cases = [
     await page.click('#group-ready'); await waitScene(page, 'group')
     // Arrange focus on the retained input; its parked DOM bounds do not locate the scene mesh.
     await page.focus('[data-api-live] [data-content="first"] input')
-    assert.ok(await page.evaluate(() => document.activeElement === originalViews.first.querySelector('input')))
+    assert.ok(await page.evaluate(() => document.activeElement === window.originalViews.first.querySelector('input')))
     await page.$eval('[data-api-live] [data-content="first"] input', element => element.setSelectionRange(0, element.value.length))
     await page.keyboard.type('edited in scene')
-    assert.ok(await page.evaluate(() => document.activeElement === originalViews.first.querySelector('input') && originalViews.first.querySelector('input').value === 'edited in scene'))
+    assert.ok(await page.evaluate(() => document.activeElement === window.originalViews.first.querySelector('input') && window.originalViews.first.querySelector('input').value === 'edited in scene'))
     await page.click('#group-toggle'); await waitPage(page, 'group')
-    assert.equal(await page.evaluate(() => originalViews.first.querySelector('input').value), 'edited in scene')
+    assert.equal(await page.evaluate(() => window.originalViews.first.querySelector('input').value), 'edited in scene')
     return { pending, ...(await retainedViews(page)), sceneEditRetained: true, input: 'programmatic scene focus and selection; browser typing' }
   } },
   { id: 'different-content', async run(page) {
@@ -73,7 +73,7 @@ const cases = [
     assert.deepEqual(await screenshotPixel(page, 8, 8), background, 'A parked capture must not cover the page background')
     await page.click('#transition-toggle')
     await page.waitForFunction(() => window.__composition.records.activePage === 'a' && window.__composition.records.transition.presentation === 'page')
-    const values = await page.evaluate(() => [originalViews['view-a'].querySelector('input').value, originalViews['view-b'].querySelector('input').value, originalViews['view-b'].querySelector('button').textContent])
+    const values = await page.evaluate(() => [window.originalViews['view-a'].querySelector('input').value, window.originalViews['view-b'].querySelector('input').value, window.originalViews['view-b'].querySelector('button').textContent])
     assert.deepEqual(values, ['A keeps this', 'B keeps this', 'Count 1'])
     return { values, background, ...(await retainedViews(page)) }
   } },
@@ -109,14 +109,14 @@ const cases = [
     await page.click('#source-toggle')
     await page.waitForFunction(() => window.__composition.records.samples.a && window.__composition.records.samples.b)
     const first = await page.evaluate(() => window.__composition.records.samples.a)
-    await page.evaluate(() => { window.nativeCapture = document.getElementById('capture-original'); window.nativeInput = nativeCapture.querySelector('input') })
+    await page.evaluate(() => { window.nativeCapture = document.getElementById('capture-original'); window.nativeInput = window.nativeCapture.querySelector('input') })
     await fill(page, '#capture-original input', 'capture edit')
     await page.evaluate(() => {
-      Object.assign(nativeCapture.style, { background: 'rgb(180,40,80)', width: '360px', height: '210px' })
+      Object.assign(window.nativeCapture.style, { background: 'rgb(180,40,80)', width: '360px', height: '210px' })
       window.__composition.records.capture.refresh()
     })
     await page.waitForFunction(() => window.__composition.records.samples.a?.width === 360 && window.__composition.records.samples.a.pixel[0] === 180)
-    const changed = await page.evaluate(() => ({ sample: window.__composition.records.samples.a, same: nativeCapture === document.getElementById('capture-original') && nativeInput === document.querySelector('#capture-original input'), capturedValue: document.querySelector('[data-api-capture] input')?.value, nativeInert: nativeCapture.inert }))
+    const changed = await page.evaluate(() => ({ sample: window.__composition.records.samples.a, same: window.nativeCapture === document.getElementById('capture-original') && window.nativeInput === document.querySelector('#capture-original input'), capturedValue: document.querySelector('[data-api-capture] input')?.value, nativeInert: window.nativeCapture.inert }))
     assert.equal(changed.sample.sourceId, first.sourceId); assert.ok(changed.same)
     assert.equal(changed.capturedValue, 'capture edit'); assert.equal(changed.nativeInert, false)
     await page.click('#consumer-toggle'); await page.waitForFunction(() => window.__composition.capture().consumers === 1)
@@ -167,7 +167,7 @@ const cases = [
     const body = await page.evaluate(() => window.__wholeCapture.record.sample)
     assert.notEqual(body.sourceId, html.sourceId); assert.equal(body.height, 1800)
     assert.deepEqual(body.top, html.top); assert.deepEqual(body.bottom, html.bottom)
-    assert.ok(await page.evaluate(() => document.getElementById('native-note') === originalNote && originalNote.value === 'The original stays editable' && !document.body.inert && window.__wholeCapture.record.count === 1))
+    assert.ok(await page.evaluate(() => document.getElementById('native-note') === window.originalNote && window.originalNote.value === 'The original stays editable' && !document.body.inert && window.__wholeCapture.record.count === 1))
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)))
     const before = await page.evaluate(() => window.__wholeCapture.read().frame.revision)
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)))
