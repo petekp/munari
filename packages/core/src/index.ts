@@ -74,6 +74,7 @@ export {
 export type { PaintPlacement } from './paint/rasterCarry'
 export { PARKED_HOST_ATTRIBUTE, setParkedHittable } from './paint/parking'
 export { HELD_PAGE_ATTRIBUTE, isPageHoldTransition, isPageHoldWrite, pageHoldWriting, setPageHeld, withPageHoldsLifted, type PageHoldOwner } from './paint/pageHold'
+export { setPageBoxHeld } from './paint/pageBoxHold'
 export { ALPHA_DISCARD_FLOOR } from './paint/alphaDiscard'
 export {
   captureAvailable,

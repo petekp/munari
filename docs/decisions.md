@@ -165,3 +165,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="125"></a>[#125](decisions/element-copy.md#125) | An exclusive ElementSurface hides its element while the scene draws the copy |
 | <a id="126"></a>[#126](decisions/canvas-frames.md#126) | Removing a Surface redraws the canvas before the next paint |
 | <a id="127"></a>[#127](decisions/canvas-frames.md#127) | A work claim that ends inside a frame asks for no further frame |
+| <a id="128"></a>[#128](decisions/surface.md#128) | A Surface adds one element to its parent, and a copy of its content counts for nothing |

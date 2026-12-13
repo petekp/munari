@@ -2,18 +2,19 @@
 //
 // The law: the slot's size is read in the block's own px, never from its
 // rect, and the page copy is hidden, inert and out of the accessibility
-// tree exactly while the scene holds it (store.pagePresents()).
+// tree exactly while the scene holds it (store.pagePresents()). The
+// Surface's element around the slot and the dock has its box hidden then.
 //
 // Ownership: Surface.HTML renders this inside its part; the part owns the
 // size it reports, and the store owns the hold.
 
 import { use, useEffect, useLayoutEffect, useRef } from 'react'
-import { setPageHeld } from '@munari/core'
+import { setPageBoxHeld, setPageHeld } from '@munari/core'
 import { SurfacePartContext, SurfaceRootContext } from './surfaceContext'
 import { boxInHostSpace, markerSpace } from './surfaceHostSpace'
 import { usePageSlotDeviceGrid } from './surfacePageSlotDeviceGrid'
 
-export function PageBinding({page,marker,layout,inScene,pageContent}:{page:HTMLElement;marker:HTMLElement;pageContent:()=>HTMLElement|null;layout:'preserve'|'reflow';inScene:boolean}) {
+export function PageBinding({page,box,marker,layout,inScene,pageContent}:{page:HTMLElement;box:HTMLElement|null;marker:HTMLElement;pageContent:()=>HTMLElement|null;layout:'preserve'|'reflow';inScene:boolean}) {
   const root=use(SurfaceRootContext)!
   const part=use(SurfacePartContext)!
   const last=useRef<readonly[number,number]|null>(null)
@@ -34,8 +35,12 @@ export function PageBinding({page,marker,layout,inScene,pageContent}:{page:HTMLE
     return()=>{observer.disconnect();mutations.disconnect();subscriptions.abort()}
   },[page,marker,setMeasuredSize,root.host,pageContent])
   useEffect(()=>{
-    const apply=()=>{const released=!root.store.pagePresents();setPageHeld(page,root.store,released,layout==='reflow'&&inScene)}
+    const apply=()=>{
+      const released=!root.store.pagePresents(),reflow=layout==='reflow'&&inScene
+      setPageHeld(page,root.store,released,reflow)
+      if(box)setPageBoxHeld(box,root.store,released,reflow)
+    }
     apply();return root.store.subscribeHold(apply)
-  },[page,root.store,layout,inScene])
+  },[page,box,root.store,layout,inScene])
   return null
 }

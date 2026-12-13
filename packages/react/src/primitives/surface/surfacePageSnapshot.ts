@@ -102,6 +102,9 @@ export function placeholderCopy(liveRoot: HTMLElement, unsupported?: SurfaceRefu
   copy.inert = true
   copy.setAttribute('aria-hidden', 'true')
   copy.style.visibility = 'hidden'
+  // The live node in the capture root counts for the page; this copy must
+  // not count again (copyCounterBalance.ts).
+  copy.style.contain = 'style'
   return copy
 }
 

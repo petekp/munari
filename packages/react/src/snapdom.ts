@@ -39,6 +39,7 @@ import { retainNormalizedSvg } from './snapdomInputSvg'
 import { fieldPseudoElementPlugin } from './snapdomFieldPseudoElements'
 import { copyPseudoRulesPlugin } from './snapdomCopyRules'
 import { autoInputHeightPlugin } from './snapdomInputHeight'
+import { listMarkerPlugin } from './snapdomListMarkers'
 import { fontEmbedPlugin, warmCaptureFonts } from './snapdomFonts'
 import {
   createRasterizedSource,
@@ -113,7 +114,7 @@ const fontPlugin = fontEmbedPlugin((href) => {
   )
 })
 const inputHeightPlugin = autoInputHeightPlugin(announce)
-const capturePlugins = [copyPseudoRulesPlugin, fontPlugin, frameSplitPlugin, fieldPlugin, inputHeightPlugin]
+const capturePlugins = [copyPseudoRulesPlugin, fontPlugin, frameSplitPlugin, fieldPlugin, inputHeightPlugin, listMarkerPlugin]
 
 
 const parseRegionSvg = (url: string) => {

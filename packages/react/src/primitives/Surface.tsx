@@ -20,6 +20,7 @@ import type { SurfaceSourceRuntime } from './surface/surfaceSourceRuntime'
 import { useLatest } from './useLatest'
 import { useNearViewport, useSceneSurfaceLoading, useSurfaceLoading } from './surface/surfaceLoading'
 import { dockCaptureHost, matchingRuntime } from './surface/surfaceCaptureDock'
+import { useCopyCounterBalance } from './surface/useCopyCounterBalance'
 import { useViewCallbacks } from './surface/surfaceViewCallbacks'
 import { usePageTargetAttachment } from './pageTarget'
 import { useCaptureSupport } from './surface/surfaceSupport'
@@ -37,7 +38,8 @@ import { surfaceChromeElement } from './surface/surfaceChromeElement'
 import { validateSurfaceSize } from './surface/surfaceSize'
 import { watchSurfacePlacement } from './surface/surfacePlacement'
 import { claimSourcePointer, releaseSourcePointer } from './surface/surfacePointerOwnership'
-import { registerHostSpace, hostSpace, boxInHostSpace, HOST_SPACE_MARKER_STYLE } from './surface/surfaceHostSpace'
+import { registerHostSpace, hostSpace, boxInHostSpace } from './surface/surfaceHostSpace'
+import { SurfaceElement } from './surface/SurfaceElement'
 import { createSurfacePageClip } from './surface/surfacePageClip'
 import { rideTransform, slotMagnification } from './surface/surfaceRideBox'
 import { moveRetained } from './retainedMove'
@@ -85,8 +87,8 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     const content = page?.firstElementChild
     return content instanceof HTMLElement ? surfaceChromeElement(content, false) : page
   }, [page])
-  const [boundary, setBoundary] = useState<HTMLElement | null>(null)
-  usePageTargetAttachment(target, boundary, page, hidden)
+  const [box, setBox] = useState<HTMLElement | null>(null)
+  usePageTargetAttachment(target, box, page, hidden)
   const [dock,setDock]=useState<HTMLElement|null>(null)
   const [marker,setMarker]=useState<HTMLElement|null>(null)
   const publication = useSyncExternalStore(store.subscribeParts, () => store.part(partId) ?? null, () => null)
@@ -197,6 +199,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   }
   const moveRef = useLatest(move)
   const sourceHost=ownRuntime?.source.host ?? null
+  useCopyCounterBalance(dock, captureRoot, liveRoot)
   useLayoutEffect(()=>{
     if(!sourceHost||!dock||!marker)return
     // Native events must still reach React's root listener after moving the content.
@@ -301,19 +304,16 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   useLayoutEffect(() => releaseContent, [releaseContent])
 
   const content = <>
-    <Tag ref={setPage} data-munari-page="" hidden={hidden} className={pageClassName} style={body.style}><Tag ref={setLiveRoot} data-api-live="">{children}</Tag></Tag>
-    <Tag ref={setDock} style={{display:'contents',pointerEvents:'none'}}>
-      <Tag ref={setMarker} style={HOST_SPACE_MARKER_STYLE}/>
-    </Tag>
+    <SurfaceElement as={Tag} box={setBox} page={setPage} liveRoot={setLiveRoot} dock={setDock} marker={setMarker} hidden={hidden} className={pageClassName} style={body.style}>{children}</SurfaceElement>
     {!blocked && controllerActive && page && liveRoot && captureRoot && marker && <SurfacePart name={partId} adopt={captureRoot} size={size} resolution={resolution} live={live} onChrome={onChrome} pageContent={pageContent} refreshContent={refreshContent} releaseContent={releaseContent} chromeElement={() => surfaceChromeElement(liveRoot, false)}>
-      <PageBinding page={page} marker={marker} pageContent={pageContent} layout={layout} inScene={root.canEnter}/>
+      <PageBinding page={page} box={box} marker={marker} pageContent={pageContent} layout={layout} inScene={root.canEnter}/>
     </SurfacePart>}
   </>
   // React inserts and reorders the outer home. The moving boundary is its only
   // child, so keyed siblings never use a moved node as their insertBefore anchor.
   // Both tags change together; attachment cleanup returns the boundary before
   // React removes that home. Keeping this tree also preserves SSR hydration.
-  return target ? <Tag style={{display:'contents'}}><Tag ref={setBoundary} style={{display:'contents'}}>{content}</Tag></Tag> : content
+  return target ? <Tag style={{display:'contents'}}>{content}</Tag> : content
 }
 
 function SurfaceScene({ children, surface }: SurfaceSceneProps) {

@@ -3,7 +3,7 @@ export function readMobileState() {
   const root = document.getElementById('scroller')
   const rows = [...root.querySelectorAll('.row')]
   const firstRow = rows[0]
-  const firstPageSlot = firstRow.querySelector(':scope > [data-gpu-page-slot]')
+  const firstPageSlot = firstRow.querySelector('[data-gpu-page-slot]')
   const captureCanvas = probe.original.closest('canvas')
   const visibleVideoRows = []
   const visible = rows.flatMap((element, index) => {

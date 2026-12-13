@@ -12,6 +12,7 @@ import { observeElementSize } from '../primitives/surface/untransformedBox'
 import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
+import { useCopyCounterBalance } from '../primitives/surface/useCopyCounterBalance'
 import { crossingUnsettled, materialFailed, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
 import { hostInternals, useSurfaceGpuHost } from './host'
 import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/core'
@@ -256,6 +257,8 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   useIsoEffect(() => {
     dockSourceHost(surface.source, dockEl)
   }, [surface, dockEl])
+
+  useCopyCounterBalance(dockEl, captureRoot, liveRoot, !copy)
 
   useIsoEffect(() => {
     if (surface.source) setParkedHittable(surface.source.element, pointerEvents !== 'none')

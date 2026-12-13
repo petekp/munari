@@ -264,9 +264,10 @@ const cssPx = (value: string) => Number.parseFloat(value) || 0
  * edge (gate:handoff-fidelity, 2026-12-06).
  *
  * The outset is the farthest any element on the chain paints outside the
- * box: an outline's width plus its offset, and a shadow's offset, spread and
- * blur. A blur reaches 1.5 times its radius, three standard deviations of
- * the Gaussian the CSS spec names (half the radius).
+ * box: an outline's width plus its offset, a shadow's offset, spread and
+ * blur, and an outside list marker's width past the padding before it. A blur
+ * reaches 1.5 times its radius, three standard deviations of the Gaussian the
+ * CSS spec names (half the radius).
  */
 export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
   let radii: [number, number, number, number] | null = null
@@ -288,6 +289,7 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
     if (!shadow && layers.length) shadow = layers
     if (shadow) boxAlpha = 1 - (1 - boxAlpha) * (1 - backgroundAlpha(style))
     for (const l of layers) outset = Math.max(outset, 1.5 * l.blur + l.spread + Math.max(Math.abs(l.x), Math.abs(l.y)))
+    outset = Math.max(outset, markerOverhang(el, style))
     if (style.outlineStyle !== 'none') {
       const outline = { width: cssPx(style.outlineWidth), offset: cssPx(style.outlineOffset), style: style.outlineStyle, color: style.outlineColor, radii: r }
       outset = Math.max(outset, outline.width + outline.offset)
@@ -296,6 +298,22 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
   }
   if (!radii && !shadow && !outset) return EMPTY_CHROME
   return { radii: radii ?? [0, 0, 0, 0], shadow: shadow ?? [], outlines, outset, boxAlpha, cornersCarried }
+}
+
+// ── list markers ─────────────────────────────────────────────────────────
+
+/**
+ * How far an outside list marker paints before `el`'s border box, in CSS px.
+ * The marker's computed width is its used width. Chrome ends an outside
+ * marker at the start of the line, so the part wider than the padding and
+ * border before the line hangs outside the box: 16.7 px for "2. " in 15 px
+ * sans-serif, and its ink started 16.5 px before the box (Chrome 159, m2,
+ * 2026-12-12).
+ */
+function markerOverhang(el: HTMLElement, style: CSSStyleDeclaration): number {
+  if (!style.display.split(' ').includes('list-item') || style.listStylePosition !== 'outside') return 0
+  const width = cssPx(getComputedStyle(el, '::marker').width)
+  return Math.max(0, width - cssPx(style.paddingInlineStart) - cssPx(style.borderInlineStartWidth))
 }
 
 /** A colour this module cannot read counts as opaque. */

@@ -2,9 +2,11 @@
 
 import {
   EMPTY_CHROME,
+  setPageBoxHeld,
   setPageHeld,
   type SurfaceChrome,
 } from '@munari/core'
+import { surfaceElementOf } from './surfaceBox'
 import type { MaterialManifest } from './manifest'
 import type { GpuSurfaceShadowHandle } from './surfaceShadow'
 import type { ShadowApart } from './surfaceShadowApart'
@@ -68,12 +70,14 @@ export function createSurfaceHoldState(): SurfaceHoldState {
   return { captureSnapshot: null, heldPage: null, heldMotion: [], video: null, videoLoadFailed: false }
 }
 
-/** Gives the page back the node the hold hid, if any. */
+/** Gives the page back the node the hold hid, if any, and the box of the Surface element around it. */
 export function releaseHeldPage(state: SurfaceHoldState): void {
   const page = state.heldPage
   if (!page) return
   state.heldPage = null
   setPageHeld(page, state, false)
+  const surface = surfaceElementOf(page)
+  if (surface) setPageBoxHeld(surface, state, false)
 }
 
 export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {

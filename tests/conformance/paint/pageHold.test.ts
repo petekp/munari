@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { HELD_PAGE_ATTRIBUTE, isPageHoldWrite, pageHoldWriting, setPageHeld, withPageHoldsLifted } from '@munari/core'
+import { HELD_PAGE_ATTRIBUTE, isPageHoldWrite, pageHoldWriting, setPageBoxHeld, setPageHeld, withPageHoldsLifted } from '@munari/core'
 
 const owner = {}
 
@@ -213,6 +213,34 @@ describe('page hold', () => {
     expect(blurs).toEqual([true])
     setPageHeld(element, owner, false)
     expect(document.activeElement).toBe(field)
+  })
+
+  it('hides a box without making its content transparent, inert or hidden from assistive technology', () => {
+    const box = placed()
+    const field = document.createElement('input')
+    box.append(field)
+    field.focus()
+    box.style.display = 'flex'
+    setPageBoxHeld(box, owner, true)
+    expect(box.style.visibility).toBe('hidden')
+    expect(box.style.display).toBe('flex')
+    expect(box.style.opacity).toBe('')
+    expect(box.inert).toBe(false)
+    expect(box.hasAttribute('aria-hidden')).toBe(false)
+    expect(document.activeElement).toBe(field)
+    setPageBoxHeld(box, owner, true, true)
+    expect(box.style.display).toBe('contents')
+    expect(withPageHoldsLifted(box, () => [box.style.visibility, box.style.display])).toEqual(['', 'flex'])
+    expect(box.style.display).toBe('contents')
+    setPageBoxHeld(box, owner, false)
+    expect([box.style.visibility, box.style.display]).toEqual(['', 'flex'])
+    expect(box.hasAttribute(HELD_PAGE_ATTRIBUTE)).toBe(false)
+  })
+
+  it('refuses to hold one element both as a box and as content', () => {
+    const element = placed()
+    setPageHeld(element, owner, true)
+    expect(() => setPageBoxHeld(element, {}, true)).toThrow('either as a box')
   })
 
   it('leaves focus where the reader moved it during the hold', () => {

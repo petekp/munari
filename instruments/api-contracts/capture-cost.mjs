@@ -14,12 +14,21 @@ const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/captur
 await mkdir(output,{recursive:true})
 const patches=sourcePatchPlugin('capture-cost-observer',sourcePatches.filter(patch=>patch.probe==='capture-cost'))
 // An element copy builds in slices across frames; what blocks a frame is one slice, so each slice is a measured copy.
-const measuredCopies={'/elementCopy.ts':'buildElementCopy','/surfacePageSnapshot.ts':'snapshotPageContent'}
+const measuredCopies={'/elementCopy.ts':'buildElementCopy','/surfacePageSnapshot.ts':'snapshotPageContent','/copyCounterBalance.ts':'copyCounterSteps'}
 const instrumentation={...patches,transform(source,id){
  const patched=patches.transform(source,id)
  const suffix=Object.keys(measuredCopies).find(file=>id.split('?')[0].endsWith(file))
  if(patched===null||suffix===undefined)return patched
  const name=measuredCopies[suffix],renamed=`${name}Measured`
+ // The counter read follows each copy the capture root holds, in the same task, so it adds to that copy's block.
+ if(name==='copyCounterSteps')return patched+`
+ export function ${name}(...args: Parameters<typeof ${renamed}>) {
+   const started=performance.now();
+   try{return ${renamed}(...args)} finally {
+     (window.__captureCost ??= []).push({kind:'counters',ms:performance.now()-started,nodes:args[0].querySelectorAll('*').length+1});
+   }
+ }
+ `
  if(name==='snapshotPageContent')return patched+`
  export function ${name}(...args: Parameters<typeof ${renamed}>) {
    const started=performance.now();
@@ -75,15 +84,16 @@ try {
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
   const row=await page.evaluate(scenario=>{
    cancelAnimationFrame(window.costFrame)
-   const copies=window.__captureCost,sorted=copies.map(copy=>copy.ms).sort((a,b)=>a-b),gaps=window.costGaps
-   return {scenario,consumerRenders:(window.__captureConsumerRenders??0)-window.consumerRendersBefore,copies:copies.length,nodes:Math.max(...copies.map(copy=>copy.nodes)),p50:sorted[Math.floor(sorted.length*.5)]??0,p95:sorted[Math.floor(sorted.length*.95)]??0,max:sorted.at(-1)??0,maxFrameGap:Math.max(...gaps)}
+   const copies=window.__captureCost.filter(copy=>copy.kind!=='counters'),sorted=copies.map(copy=>copy.ms).sort((a,b)=>a-b),gaps=window.costGaps
+   const counted=window.__captureCost.filter(copy=>copy.kind==='counters').map(copy=>copy.ms).sort((a,b)=>a-b)
+   return {scenario,consumerRenders:(window.__captureConsumerRenders??0)-window.consumerRendersBefore,copies:copies.length,nodes:Math.max(...copies.map(copy=>copy.nodes)),p50:sorted[Math.floor(sorted.length*.5)]??0,p95:sorted[Math.floor(sorted.length*.95)]??0,max:sorted.at(-1)??0,counterReads:counted.length,counterP50:counted[Math.floor(counted.length*.5)]??0,counterMax:counted.at(-1)??0,maxFrameGap:Math.max(...gaps)}
   },scenario)
   assert.ok(row.copies>0,JSON.stringify(row))
   // The preparation starts a moment after the typing ends and then waits 1.5 s for the delayed scene; that wait is the idle window.
   if(scenario==='controls'){await page.waitForFunction(()=>window.__apiControls.status.isTransitioning);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))}
-  const idleBefore=await page.evaluate(()=>window.__captureCost.length)
+  const idleBefore=await page.evaluate(()=>window.__captureCost.filter(copy=>copy.kind!=='counters').length)
   await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,250)))
-  row.idleCopies=await page.evaluate(before=>window.__captureCost.length-before,idleBefore)
+  row.idleCopies=await page.evaluate(before=>window.__captureCost.filter(copy=>copy.kind!=='counters').length-before,idleBefore)
   if(scenario==='controls')assert.equal(await page.evaluate(()=>window.__apiControls.sceneResolved),false,'The idle window must end before the delayed scene resolves')
   // Decision #42: bounded copies on these measured fixtures, no consumer render per paint.
   assert.ok(row.p95<=5&&row.max<=12,JSON.stringify(row))

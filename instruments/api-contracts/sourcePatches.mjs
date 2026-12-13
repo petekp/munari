@@ -26,6 +26,11 @@ export const sourcePatches = [
     edits: [{ marker: 'export function snapshotPageContent(', replacement: 'function snapshotPageContentMeasured(' }],
   },
   {
+    probe: 'capture-cost',
+    file: 'packages/react/src/primitives/surface/copyCounterBalance.ts',
+    edits: [{ marker: 'export function copyCounterSteps(', replacement: 'function copyCounterStepsMeasured(' }],
+  },
+  {
     probe: 'sharpness',
     file: 'packages/react/src/primitives/surface/surfaceRasterAlignment.ts',
     edits: [{

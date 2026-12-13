@@ -163,7 +163,7 @@
  * Genie.tsx); pointer-events go with them, because a hidden box stops
  * being a hit target and a merely-empty one does not — without this a
  * window in flight would keep swallowing presses aimed at the desk. */
-.gen-slot[data-away='true'] > .gen-page-presentation {
+.gen-slot[data-away='true'] .gen-page-presentation {
   visibility: hidden;
 }
 
@@ -197,7 +197,7 @@
     visibility 280ms;
 }
 
-.gen-page[data-degraded] .gen-slot[data-away='true'] > .gen-page-presentation {
+.gen-page[data-degraded] .gen-slot[data-away='true'] .gen-page-presentation {
   /* The page presenter is a structural wrapper. Let the sheet carry the
    * delayed visibility transition below instead of hiding that wrapper on
    * the state change. */

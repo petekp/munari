@@ -45,9 +45,18 @@
 // box intersected as its centre point (ratio 0.5 to 0, Chrome 159, m2,
 // 2026-12-13), and gate:gpu-scroll-sync's window mode thrashed on reversal.
 //
+// A box hold (setPageBoxHeld, pageBoxHold.ts) is for the one element a
+// Surface adds to the page, which holds both the page slot and the dock that
+// parks the capture host. It hides the element's own paint, and with the
+// layout its box (display: contents), but writes neither opacity, inert nor
+// aria-hidden: no descendant can undo those, and the dock's host shows the
+// scene's content and takes its input. The slot beside the dock takes the
+// full hold (decisions.md #127).
+//
 // Ownership: the root binding's page slot (SurfacePageBinding.tsx), the /gpu
 // page slot (surfaceDom.ts) and an exclusive ElementSurface's element hold
-// through setPageHeld; elementCopy.ts lifts holds while it reads and
+// through setPageHeld, and each binding's Surface element through
+// setPageBoxHeld; elementCopy.ts lifts holds while it reads and
 // elementCopyFollow.ts ignores what a hold writes.
 
 export const HELD_PAGE_ATTRIBUTE = 'data-munari-held'
@@ -57,7 +66,7 @@ export type PageHoldOwner = WeakKey
 
 const HOLD_ATTRIBUTES = ['style', 'inert', 'aria-hidden', HELD_PAGE_ATTRIBUTE] as const
 /** The inline properties a hold writes !important; a page write of one is told apart by its priority. */
-const HELD_PRIORITY = 'important'
+export const HELD_PRIORITY = 'important'
 /** An opacity that leaves nothing of the element's painting, its descendants' included. */
 const HIDDEN_OPACITY = '0'
 /** The properties whose transitions a hold, a release or a lift start, and so finish. */
@@ -69,7 +78,7 @@ interface InlineProperty {
 }
 
 /** What a hold replaced on one element, put back at the last release. */
-interface HeldElement {
+export interface HeldElement {
   readonly visibility: InlineProperty
   /** Read again each time the layout choice turns to hidden, so a page write made while it showed is kept. */
   display: InlineProperty
@@ -84,9 +93,12 @@ interface HeldElement {
   readonly pageWrites: MutationObserver
   /** inert and aria-hidden, once the page wrote them during the hold: the release leaves them as written. */
   readonly pageWrote: Set<string>
+  /** A box hold (pageBoxHold.ts), which writes visibility and display only. */
+  readonly box: boolean
 }
 
-const holds = new WeakMap<HTMLElement, HeldElement>()
+export const holds = new WeakMap<HTMLElement, HeldElement>()
+export const BOTH_KINDS = 'An element is held either as a box (setPageBoxHeld) or as content (setPageHeld), not both.'
 /** The owner whose hold is blurring each element, until the blur returns; a release in a focusout listener takes it out. */
 const blurring = new WeakMap<HTMLElement, Set<PageHoldOwner>>()
 /** The hold attributes' values as the last hold, release or lift left them, per element. */
@@ -96,18 +108,20 @@ let writing = 0
 const unsettled = new Set<HTMLElement>()
 let settleScheduled = false
 
-const inlineOf = (element: HTMLElement, name: string): InlineProperty =>
+export const inlineOf = (element: HTMLElement, name: string): InlineProperty =>
   ({ value: element.style.getPropertyValue(name), priority: element.style.getPropertyPriority(name) })
 
 /** Puts back the author's inline `name` if it still holds the hold's own write; true when it did. */
-function restoreInline(element: HTMLElement, name: string, saved: InlineProperty, heldValue: string): boolean {
+export function restoreInline(element: HTMLElement, name: string, saved: InlineProperty, heldValue: string): boolean {
   if (element.style.getPropertyValue(name) !== heldValue || element.style.getPropertyPriority(name) !== HELD_PRIORITY) return false
   if (saved.value) element.style.setProperty(name, saved.value, saved.priority)
   else element.style.removeProperty(name)
   return true
 }
 
-const hidesLayout = (hold: HeldElement) => [...hold.owners.values()].some(Boolean)
+export const hidesLayout = (hold: HeldElement) => [...hold.owners.values()].some(Boolean)
+/** The display a hold that hides the layout writes: a box hold keeps its children's boxes. */
+export const heldDisplay = (hold: HeldElement) => hold.box ? 'contents' : 'none'
 
 /**
  * Ends the transitions the hold's own writes start, so they show their end
@@ -115,7 +129,7 @@ const hidesLayout = (hold: HeldElement) => [...hold.owners.values()].some(Boolea
  * and display and opacity on `element` alone, since neither does and a
  * descendant's own transition of either is the page's.
  */
-function settleTransitions(element: HTMLElement): void {
+export function settleTransitions(element: HTMLElement): void {
   for (const animation of element.getAnimations({ subtree: true })) {
     if (!('transitionProperty' in animation)) continue
     const property = String(animation.transitionProperty)
@@ -140,7 +154,7 @@ function settleBeforePaint(element: HTMLElement): void {
   })
 }
 
-function remember(element: HTMLElement): void {
+export function remember(element: HTMLElement): void {
   written.set(element, new Map(HOLD_ATTRIBUTES.map(name => [name, element.getAttribute(name)])))
 }
 
@@ -150,12 +164,12 @@ function writeHeldPaint(element: HTMLElement): void {
 }
 
 /** Writes or gives back display as the owners' layout choice now asks; true when it changed. */
-function writeHeldLayout(element: HTMLElement, hold: HeldElement, hidden: boolean): boolean {
+export function writeHeldLayout(element: HTMLElement, hold: HeldElement, hidden: boolean): boolean {
   if (hidesLayout(hold) === hidden) return false
   if (hidesLayout(hold)) {
     hold.display = inlineOf(element, 'display')
-    element.style.setProperty('display', 'none', HELD_PRIORITY)
-  } else restoreInline(element, 'display', hold.display, 'none')
+    element.style.setProperty('display', heldDisplay(hold), HELD_PRIORITY)
+  } else restoreInline(element, 'display', hold.display, heldDisplay(hold))
   return true
 }
 
@@ -189,6 +203,7 @@ function blurSettled(element: HTMLElement, focused: HTMLElement): void {
 
 function hold(element: HTMLElement, owner: PageHoldOwner, hideLayout: boolean): void {
   const known = holds.get(element)
+  if (known?.box) throw new Error(BOTH_KINDS)
   if (known) {
     const hidden = hidesLayout(known)
     known.owners.set(owner, hideLayout)
@@ -229,6 +244,7 @@ function hold(element: HTMLElement, owner: PageHoldOwner, hideLayout: boolean): 
       for (const record of records) if (record.attributeName) pageWrote.add(record.attributeName)
     }),
     pageWrote,
+    box: false,
   }
   holds.set(element, state)
   writeHeldPaint(element)
@@ -294,6 +310,16 @@ export function setPageHeld(element: HTMLElement, owner: PageHoldOwner, held: bo
   }
 }
 
+/** Runs `write` as a hold's own write, so pageHoldWriting answers true during it. */
+export function asHoldWrite(write: () => void): void {
+  writing += 1
+  try {
+    write()
+  } finally {
+    writing -= 1
+  }
+}
+
 /** True while a hold or release is writing, for events it dispatches synchronously (the blur of what it hides). */
 export function pageHoldWriting(): boolean {
   return writing > 0
@@ -336,20 +362,20 @@ export function withPageHoldsLifted<T>(root: Element, read: () => T): T {
   if (root instanceof HTMLElement) collect(root)
   for (const element of root.querySelectorAll<HTMLElement>(`[${HELD_PAGE_ATTRIBUTE}]`)) collect(element)
   if (!held.length) return read()
-  const lifted: Array<{ readonly element: HTMLElement; readonly shown: boolean; readonly placed: boolean; readonly shownOpaque: boolean }> = []
+  const lifted: Array<{ readonly element: HTMLElement; readonly shown: boolean; readonly placed: boolean; readonly shownOpaque: boolean; readonly display: string }> = []
   for (const [element, state] of held) {
     const shown = restoreInline(element, 'visibility', state.visibility, 'hidden')
-    const placed = restoreInline(element, 'display', state.display, 'none')
+    const placed = restoreInline(element, 'display', state.display, heldDisplay(state))
     const shownOpaque = restoreInline(element, 'opacity', state.opacity, HIDDEN_OPACITY)
-    if (shown || placed || shownOpaque) lifted.push({ element, shown, placed, shownOpaque })
+    if (shown || placed || shownOpaque) lifted.push({ element, shown, placed, shownOpaque, display: heldDisplay(state) })
   }
   try {
     for (const { element } of lifted) settleTransitions(element)
     return read()
   } finally {
-    for (const { element, shown, placed, shownOpaque } of lifted) {
+    for (const { element, shown, placed, shownOpaque, display } of lifted) {
       if (shown) element.style.setProperty('visibility', 'hidden', HELD_PRIORITY)
-      if (placed) element.style.setProperty('display', 'none', HELD_PRIORITY)
+      if (placed) element.style.setProperty('display', display, HELD_PRIORITY)
       if (shownOpaque) element.style.setProperty('opacity', HIDDEN_OPACITY, HELD_PRIORITY)
       remember(element)
       settleBeforePaint(element)

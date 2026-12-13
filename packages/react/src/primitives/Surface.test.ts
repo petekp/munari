@@ -125,7 +125,7 @@ it('removes the placeholder clone and restores the live root as first child acro
     expect(slot.querySelectorAll('[data-munari-snapshot]')).toHaveLength(1)
 
     await render('hidden', true)
-    expect(slot.style.display).toBe('none')
+    expect(slot.closest<HTMLElement>('[data-munari-surface]')?.style.display).toBe('none')
     await render('visible', false)
 
     expect(slot.querySelectorAll('[data-munari-snapshot]')).toHaveLength(0)

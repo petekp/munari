@@ -292,7 +292,7 @@ async function checkMaterialsAndBackdrop(browser, baseUrl) {
     const sampleCoords = await page.evaluate(() => {
       const back = document.querySelector('.gpu-backdrop-back')?.getBoundingClientRect()
       const front = document.querySelector('.gpu-backdrop-front')?.getBoundingClientRect()
-      const bleedSlot = document.querySelectorAll('.gpu-materials-grid > [data-gpu-page-slot]')?.[5]?.getBoundingClientRect()
+      const bleedSlot = document.querySelectorAll('.gpu-materials-grid [data-gpu-page-slot]')[5]?.getBoundingClientRect()
       if (!back || !front) return null
       return {
         pureOrange: { x: back.left + 25, y: back.top + 60 },
@@ -311,14 +311,12 @@ async function checkMaterialsAndBackdrop(browser, baseUrl) {
       refractedPx.r > 140 && refractedPx.b < refractedPx.r,
       `Expected @group(2) tinted orange refraction pixel differing from #e9ecf1, got ${JSON.stringify(refractedPx)}`,
     )
-    let bleedPx = null
-    if (sampleCoords.bleedHalo) {
-      bleedPx = await sampleBoxCenterRgb(page, sampleCoords.bleedHalo.x, sampleCoords.bleedHalo.y)
-      assert.ok(
-        bleedPx.b > bleedPx.r + 10,
-        `Expected in-plane blue optical halo outside bleed card edge, got ${JSON.stringify(bleedPx)}`,
-      )
-    }
+    assert.ok(sampleCoords.bleedHalo, 'Missing the bleed card page slot')
+    const bleedPx = await sampleBoxCenterRgb(page, sampleCoords.bleedHalo.x, sampleCoords.bleedHalo.y)
+    assert.ok(
+      bleedPx.b > bleedPx.r + 10,
+      `Expected in-plane blue optical halo outside bleed card edge, got ${JSON.stringify(bleedPx)}`,
+    )
     if (process.env.M3_DEMO_DIR) {
       mkdirSync(process.env.M3_DEMO_DIR, { recursive: true })
       const matShot = await page.screenshot({ encoding: 'base64' })
