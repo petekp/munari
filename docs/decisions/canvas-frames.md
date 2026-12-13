@@ -72,7 +72,7 @@ Running a whole R3F frame there with `advance` was rejected. An `invalidate()` f
 
 `FrameSurface` takes the same draw when it unmounts, because its caller may show the content it stood for in the same commit. Before, it asked for its next frame.
 
-probe:lift-cover's root fixture removes a lifted Surface in a microtask after a draw, and with `?frame=1` a FrameSurface. It fails when the scene draws no frame before the next frame begins. Like `gate:gpu`, it counts draws, because the recorder that saw the stale frame needs chrome-headless-shell on Linux.
+probe:lift-cover's root fixture removes a lifted Surface in a microtask after a draw, and with `?frame=1` a FrameSurface. It fails when the scene draws no frame before the next frame begins. On m2 (Chrome 159, `STRICT_CAPABILITY=1`, 2026-12-13) the scene drew once before the next frame after each removal. The served fault `root-removal-unseen` drew 0 times after the card's removal, and `root-frame-removal-unseen` 0 times after the FrameSurface's; each left the other removal's draw in place. Like `gate:gpu`, it counts draws, because the recorder that saw the stale frame needs chrome-headless-shell on Linux.
 
 <a id="127"></a>
 
