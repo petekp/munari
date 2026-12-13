@@ -9,10 +9,14 @@
 // suspended for that long after each lift, so the Surface has no mounted presenter
 // while its page copy shows. `?split=1` adds Split Card, one Surface with a left and a
 // right part, apart from the other two. `__rootFixture.stack` names the cards from
-// bottom to top as both the page and the scene stack them.
+// bottom to top as both the page and the scene stack them. `?removed=1` adds Removed Card,
+// whose mesh draws at the canvas centre, away from its page box:
+// `__rootFixture.removedCard.lift()` asks it into the scene, and `remove()` unmounts its
+// page root and its mesh in one commit.
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Surface, SurfaceCanvas, applyCornerMask, createSurface, useSurfaceNodes, type SurfaceFinish, type SurfaceHandle } from '@petepetrash/munari'
+import { useFrame } from '@react-three/fiber'
 import { uv } from 'three/tsl'
 import { MeshPhysicalNodeMaterial } from 'three/webgpu'
 import '@petepetrash/munari/style.css'
@@ -30,9 +34,11 @@ const FRONT_GLASS: SurfaceFinish = { color: '#ffffff', transmission: { amount: 0
 const frontFinish = query.get('front') === 'finish' ? FRONT_GLASS : undefined
 const suspendMs = Number(query.get('suspend') ?? 0)
 const withSplit = query.get('split') === '1'
+const withRemoved = query.get('removed') === '1'
 const back = createSurface('back')
 const front = createSurface('front')
 const split = createSurface('split')
+const removed = createSurface('removed')
 
 // Suspends its children for `ms` after the first render of each `lift`.
 const pending = new Map<number, { done: boolean; promise: Promise<void> }>()
@@ -94,6 +100,20 @@ function SplitCard({ canvasId, inScene }: { canvasId: string; inScene: boolean }
   )
 }
 
+declare global {
+  interface Window {
+    __rootFixtureFrames?: number
+  }
+}
+
+// Counts the canvas's frames into `window.__rootFixtureFrames`.
+function FrameCount() {
+  useFrame(() => {
+    window.__rootFixtureFrames = (window.__rootFixtureFrames ?? 0) + 1
+  })
+  return null
+}
+
 function App() {
   const [inScene, setInScene] = useState(false)
   const [lifts, setLifts] = useState(0)
@@ -101,12 +121,16 @@ function App() {
     setInScene(next)
     if (next) setLifts((count) => count + 1)
   }
-  Object.assign(window, { __rootFixture: { lift, stack: ['Back Card', 'Front Card'] } })
+  const [removedInScene, setRemovedInScene] = useState(false)
+  const [removedMounted, setRemovedMounted] = useState(true)
+  const removedCard = { lift: () => setRemovedInScene(true), remove: () => setRemovedMounted(false) }
+  Object.assign(window, { __rootFixture: { lift, stack: ['Back Card', 'Front Card'], removedCard } })
   const canvasId = 'lift-cover-root'
   const frontMesh = <Surface.Mesh surface={front} placement="match-dom" renderOrder={1} material={physicalFront ? <PhysicalFront /> : undefined} />
   return (
     <main>
       <SurfaceCanvas id={canvasId} softwareRendering="allow" style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
+        <FrameCount />
         <Surface.Scene surface={back}>
           <Surface.Mesh surface={back} placement="match-dom" renderOrder={0} />
         </Surface.Scene>
@@ -115,6 +139,11 @@ function App() {
             ? <Suspense fallback={null}><AfterLift key={lifts} lift={lifts} ms={suspendMs}>{frontMesh}</AfterLift></Suspense>
             : frontMesh}
         </Surface.Scene>
+        {withRemoved && removedMounted && (
+          <Surface.Scene surface={removed}>
+            <Surface.Mesh surface={removed} placement="manual" />
+          </Surface.Scene>
+        )}
         {withSplit && (
           <Surface.Scene surface={split}>
             <Surface.Mesh surface={split} part="left" placement="match-dom" />
@@ -126,6 +155,7 @@ function App() {
         <Card surface={back} canvasId={canvasId} inScene={inScene} slot="back" title="Back Card" />
         <Card surface={front} canvasId={canvasId} inScene={inScene} slot="front" title="Front Card" finish={frontFinish} />
         {withSplit && <SplitCard canvasId={canvasId} inScene={inScene} />}
+        {withRemoved && removedMounted && <Card surface={removed} canvasId={canvasId} inScene={removedInScene} slot="removed" title="Removed Card" />}
       </div>
     </main>
   )

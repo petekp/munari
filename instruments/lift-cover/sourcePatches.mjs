@@ -292,4 +292,22 @@ export const sourcePatches = [
       when: ({ fault }) => Boolean(faults[fault]?.video),
     }],
   },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
+    edits: [{
+      marker: '  useEffect(() => () => invalidate(), [invalidate])\n',
+      replacement: '',
+      when: ({ fault }) => Boolean(faults[fault]?.removalUnseen),
+    }],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/primitives/surface/SurfaceRoot.tsx',
+    edits: [{
+      marker: '    const releaseWork = store.subscribeWork(() => { reconcile(); host.invalidate() })\n',
+      replacement: '    const releaseWork = store.subscribeWork(() => { reconcile() })\n',
+      when: ({ fault }) => Boolean(faults[fault]?.removalUnseen),
+    }],
+  },
 ]
