@@ -55,7 +55,6 @@ async function launchGateChrome(extraArgs = WEBGPU_CHROME_ARGS) {
       '--ignore-gpu-blocklist',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
 }

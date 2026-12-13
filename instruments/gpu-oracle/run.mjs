@@ -247,7 +247,6 @@ const browser = await launchChrome({
     ...WEBGPU_CHROME_ARGS,
     '--enable-features=CanvasDrawElement',
     '--ignore-gpu-blocklist',
-    ...(process.env.CI ? ['--no-sandbox'] : []),
   ],
 })
 

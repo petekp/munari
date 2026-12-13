@@ -150,7 +150,7 @@ try {
     const browser = await launchChrome({
       executablePath: requireChrome(), headless: true, defaultViewport: null,
       args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${density}`, '--window-size=800,600',
-        '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CI ? ['--no-sandbox'] : [])],
+        '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
     })
     try {
       const version = await browser.version()

@@ -236,7 +236,7 @@ try {
       headless: true,
       defaultViewport: null,
       args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${density}`,
-        '--window-size=800,600', '--hide-scrollbars', ...(process.env.CI ? ['--no-sandbox'] : [])],
+        '--window-size=800,600', '--hide-scrollbars'],
     })
     try {
       for (const kase of sceneCases()) {

@@ -242,7 +242,7 @@ try {
         executablePath: CHROME,
         headless: true,
         userDataDir: profile,
-        args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CI ? ['--no-sandbox'] : [])],
+        args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
       })
       try {
         for (let load = 0; load < LOADS; load++) {

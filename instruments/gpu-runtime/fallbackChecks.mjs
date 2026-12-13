@@ -17,7 +17,6 @@ async function withFallbackPage(chromePath, chromeArgs, url, dpr, run) {
       '--ignore-gpu-blocklist',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
   try {

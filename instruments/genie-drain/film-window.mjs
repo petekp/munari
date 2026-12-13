@@ -285,7 +285,6 @@ try {
     '--enable-features=CanvasDrawElement',
     '--disable-renderer-backgrounding',
     '--autoplay-policy=no-user-gesture-required',
-    ...(process.env.CI ? ['--no-sandbox'] : []),
   ])
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
   await server.listen()

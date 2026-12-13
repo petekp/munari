@@ -206,7 +206,7 @@ async function recordFlight(port) {
 }
 
 try {
-  browser = await recorder.launch([...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', ...(process.env.CI ? ['--no-sandbox'] : [])])
+  browser = await recorder.launch([...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding'])
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
   await server.listen()
   const port = server.config.server.port ?? server.httpServer.address().port

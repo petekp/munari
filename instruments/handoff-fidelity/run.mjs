@@ -280,8 +280,7 @@ let captureStorage
 try {
   for (const density of DENSITIES) {
     const args = [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', `--force-device-scale-factor=${density}`,
-      '--window-size=800,600', '--hide-scrollbars', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-      ...(process.env.CI ? ['--no-sandbox'] : [])]
+      '--window-size=800,600', '--hide-scrollbars', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']
     const browser = await recorder.launch(args)
     browserVersion = await browser.version()
     try {

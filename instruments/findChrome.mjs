@@ -23,6 +23,12 @@
 // launchChrome refuses `signal`: `timeout` bounds the launch, and
 // `protocolTimeout` fails a stalled protocol call with an error that says so.
 //
+// Ubuntu 23.10 and later, the hosted CI runner included, block the user
+// namespaces Chrome's sandbox needs, so Chrome on Linux exits with "No usable
+// sandbox!" unless launched with --no-sandbox. Each runner once added the flag
+// itself; probe:gpu-pad-transitions did not, and its first CI run never
+// started Chrome (2026-12-13). launchChrome adds it on Linux for every runner.
+//
 // tests/browserLookup.test.ts fails when another file under instruments/ names
 // a Chrome install path or calls puppeteer.launch.
 
@@ -57,10 +63,11 @@ export function releaseOutput(child) {
   child?.stderr?.unref()
 }
 
-/** puppeteer.launch(options), with Chrome's output released so the runner exits once the browser closes. Bound the launch with `timeout` and a stalled call with `protocolTimeout`; `signal` is refused. */
+/** puppeteer.launch(options), with --no-sandbox added on Linux and Chrome's output released so the runner exits once the browser closes. Bound the launch with `timeout` and a stalled call with `protocolTimeout`; `signal` is refused. */
 export async function launchChrome(options) {
   if (options?.signal) throw new Error('launchChrome: a launch signal closes the browser whenever it aborts, so it caps the whole run; pass timeout (ms) to bound the launch and protocolTimeout (ms) to bound a stalled call')
-  const browser = await puppeteer.launch(options)
+  const sandbox = process.platform === 'linux' ? ['--no-sandbox'] : []
+  const browser = await puppeteer.launch({ ...options, args: [...(options?.args ?? []), ...sandbox] })
   releaseOutput(browser.process())
   return browser
 }

@@ -135,7 +135,6 @@ try {
         ...(noFlag ? [] : ['--enable-features=CanvasDrawElement']),
         `--force-device-scale-factor=${scale}`, '--window-size=1200,2400', '--hide-scrollbars',
         '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
-        ...(process.env.CI ? ['--no-sandbox'] : []),
       ],
     })
     report.chrome = await browser.version()

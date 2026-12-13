@@ -45,7 +45,6 @@ const LAUNCH_ARGS = [
   // throttling manufacture that result for the wrong reason.
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
-  ...(process.env.CI ? ['--no-sandbox'] : []),
 ]
 
 async function probeCapability(browser) {

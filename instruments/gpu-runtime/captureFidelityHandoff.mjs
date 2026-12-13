@@ -23,7 +23,6 @@ import { enterScene, GPU_FIXTURE, HANDOFFS, loadFixture, RING_SHARE } from './ca
 export const HANDOFF_BROWSER_ARGS = [
   ...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist', '--window-size=800,600',
   '--force-device-scale-factor=1', '--hide-scrollbars', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-  ...(process.env.CI ? ['--no-sandbox'] : []),
 ]
 const FRAMES_AFTER_HANDOFFS = 4
 

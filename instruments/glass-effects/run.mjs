@@ -183,7 +183,7 @@ const deadline = setTimeout(() => {
 try {
   server = await createServer({root: path.join(repo, 'apps/lab'), cacheDir: path.join(output, '.vite'), plugins: [observer], logLevel: 'warn', server: {host: '127.0.0.1', port: 0}})
   await server.listen()
-  browser = await launchChrome({executablePath: chrome, headless: process.env.HEADED !== '1', args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.env.CI ? ['--no-sandbox'] : [])]})
+  browser = await launchChrome({executablePath: chrome, headless: process.env.HEADED !== '1', args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']})
   const page = await browser.newPage()
   page.on('pageerror', error => errors.push(String(error)))
   page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text()) })

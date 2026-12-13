@@ -149,7 +149,6 @@ const browser = await launchChrome({
     '--ignore-gpu-blocklist',
     '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
-    ...(process.env.CI ? ['--no-sandbox'] : []),
   ],
 })
 

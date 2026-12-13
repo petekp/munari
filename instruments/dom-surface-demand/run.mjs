@@ -48,7 +48,7 @@ try {
     executablePath: chromePath, headless: true, protocolTimeout: 30_000,
     args: [
       ...WEBGPU_CHROME_ARGS,
-      '--enable-unsafe-swiftshader','--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.env.CI ? ['--no-sandbox'] : [])],
+      '--enable-unsafe-swiftshader','--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
   })
   const probe = await browser.newPage()
   const capable = await probe.evaluate(() => 'drawElementImage' in document.createElement('canvas').getContext('2d'))

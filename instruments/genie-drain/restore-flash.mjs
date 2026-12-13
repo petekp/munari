@@ -90,7 +90,6 @@ try {
       '--enable-features=CanvasDrawElement',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })

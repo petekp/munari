@@ -273,7 +273,6 @@ const browser = await recorder
     '--ignore-gpu-blocklist',
     '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
-    ...(process.env.CI ? ['--no-sandbox'] : []),
   ])
   .catch(async (error) => {
     await server.close()

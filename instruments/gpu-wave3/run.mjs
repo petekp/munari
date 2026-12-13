@@ -374,7 +374,6 @@ try {
       '--ignore-gpu-blocklist',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
-      ...(process.platform === 'linux' || process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
 

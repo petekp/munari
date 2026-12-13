@@ -54,7 +54,6 @@ try {
       '--enable-unsafe-swiftshader',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
   server = await createServer({ root: labRoot, logLevel: 'silent', server: { port: 0 } })

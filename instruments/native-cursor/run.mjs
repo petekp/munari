@@ -79,7 +79,6 @@ try {
       '--enable-unsafe-swiftshader',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
   const cap = await browser.newPage()

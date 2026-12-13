@@ -99,7 +99,7 @@ const out = {}
 for (const scale of SCALES) {
   const browser = await launchChrome({
     executablePath: requireChrome(), headless: true, defaultViewport: null,
-    args: [`--force-device-scale-factor=${scale}`, '--window-size=1100,1400', '--hide-scrollbars', ...(process.env.CI ? ['--no-sandbox'] : [])],
+    args: [`--force-device-scale-factor=${scale}`, '--window-size=1100,1400', '--hide-scrollbars'],
   })
   try {
     const page = await browser.newPage()

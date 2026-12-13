@@ -183,7 +183,7 @@ const matches = (row, pageRing) => row.differing === 0 && Math.abs(row.ring - pa
 const recorder = platformRecorder()
 const browser = await recorder.launch(HANDOFF_BROWSER_ARGS)
 // Scoring decodes images in a page of an ordinary browser, which a BeginFrame browser does not draw.
-const scoringBrowser = await launchChrome({ executablePath: requireChrome(), headless: true, args: process.env.CI ? ['--no-sandbox'] : [] })
+const scoringBrowser = await launchChrome({ executablePath: requireChrome(), headless: true })
 const failures = []
 let ran = 0
 try {

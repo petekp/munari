@@ -75,7 +75,6 @@ try {
       // not that throttling starved the frameloop.
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
 

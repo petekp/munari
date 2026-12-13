@@ -111,7 +111,6 @@ try {
         '--ignore-gpu-blocklist',
         '--window-size=1200,900',
         `--force-device-scale-factor=${DPR}`,
-        ...(process.env.CI ? ['--no-sandbox'] : []),
       ],
     })
     try {

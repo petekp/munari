@@ -94,7 +94,6 @@ async function runS1Enhanced(s1Dist) {
       ...WEBGPU_CHROME_ARGS,
       '--enable-features=CanvasDrawElement',
       '--ignore-gpu-blocklist',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
   try {
@@ -171,7 +170,6 @@ async function runS1Degraded(s1Dist) {
     headless: true,
     args: [
       '--disable-features=CanvasDrawElement,WebGPUService',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
   try {
@@ -203,7 +201,6 @@ async function runS5Snapdom(s5Dist) {
       ...WEBGPU_CHROME_ARGS,
       '--disable-features=CanvasDrawElement',
       '--ignore-gpu-blocklist',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
   try {
@@ -237,7 +234,6 @@ async function runS1Hydration(s1Dist) {
       ...WEBGPU_CHROME_ARGS,
       '--enable-features=CanvasDrawElement',
       '--ignore-gpu-blocklist',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
   try {

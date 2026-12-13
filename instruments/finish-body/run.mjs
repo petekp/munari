@@ -333,7 +333,6 @@ try {
     '--enable-features=CanvasDrawElement',
     '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
-    ...(process.env.CI ? ['--no-sandbox'] : []),
   ], HEADED)
   console.log(`finish-body: recording with ${RECORDER.name}`)
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })

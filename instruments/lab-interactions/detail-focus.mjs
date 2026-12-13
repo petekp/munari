@@ -204,7 +204,7 @@ async function orbitProxies(page, base) {
 try {
   await server.listen()
   const base = `http://127.0.0.1:${server.httpServer.address().port}`
-  browser = await launchChrome({ executablePath: chrome, headless: process.env.HEADED !== '1', defaultViewport: null, args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.env.CI ? ['--no-sandbox'] : [])] })
+  browser = await launchChrome({ executablePath: chrome, headless: process.env.HEADED !== '1', defaultViewport: null, args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
   for (const [number, check] of [
     ['35', async (page, origin) => ({ native: await nativeEditors(page, origin), workspace: await notesFocus(page, origin) })],
     ['40', firstOrbit], ['52', panelPose], ['55', orbitProxies],

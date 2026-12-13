@@ -44,7 +44,6 @@ const LAUNCH_ARGS = [
   // paints" must never let throttling manufacture that result.
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
-  ...(process.env.CI ? ['--no-sandbox'] : []),
 ]
 
 // Per-channel slack against the CSS colors. snapDOM rasterizes through an

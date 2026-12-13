@@ -291,7 +291,7 @@ try {
   browser = await launchChrome({
     executablePath: requireChrome(),
     headless: true,
-    args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CI ? ['--no-sandbox'] : [])],
+    args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
   })
   const chrome = await browser.version()
   const loads = []

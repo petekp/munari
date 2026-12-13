@@ -226,7 +226,6 @@ try {
       '--enable-unsafe-swiftshader',
       '--enable-features=CanvasDrawElement',
       '--disable-renderer-backgrounding',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
   })
   server = await createServer({ root: labRoot, plugins: [observeLetters, ownNodes], logLevel: 'warn', server: { port: 0 } })

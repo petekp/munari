@@ -182,8 +182,7 @@ try {
   await server.listen()
   const url = `http://127.0.0.1:${server.httpServer.address().port}`
   browser = await launchChrome({ executablePath: chrome, headless: !headed, defaultViewport: null,
-    args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
-      ...(process.env.CI ? ['--no-sandbox'] : [])] })
+    args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
   for (const { name, route, check } of checks.filter(check => selected.has(check.name))) {
     const page = await browser.newPage()
     const errors = []

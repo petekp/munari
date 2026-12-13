@@ -213,7 +213,6 @@ const browser = await launchChrome({
     '--autoplay-policy=no-user-gesture-required',
     '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
-    ...(process.env.CI ? ['--no-sandbox'] : []),
   ],
 })
 
