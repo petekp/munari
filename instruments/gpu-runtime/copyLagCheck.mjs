@@ -34,23 +34,43 @@ const RAISE_BOUND_MS = 500
 // Long enough for many build restarts: a copy finished in it means the grid
 // did not outrun the copy.
 const CHURN_MS = 1_000
+// A frame gap this long means the page is still working; RAISE_BOUND_MS
+// leaves room for a few such gaps, not for a raster that runs through it.
+const QUIET_FRAME_MS = 100
 // One build of the lag grid on a slow runner: CI's SwiftShader runner took
 // 2.0–2.6 s on native and over 4 s on snapDOM (run 49057216513), m2 under 1.1 s.
 const CLEAR_WAIT_MS = 20_000
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Waits until no copy has finished for CHURN_MS: builds the first copy set off may still run after it is drawn. */
+/**
+ * Waits for CHURN_MS in which no copy finished and no frame came more than
+ * QUIET_FRAME_MS after the last: builds the first copy set off may still run
+ * after it is drawn, and snapDOM's raster of the last copy holds the main
+ * thread, which would delay the churn's frames and the restart that raises
+ * the status.
+ */
 async function copiesSettled(page, name, proof) {
-  const builds = () => page.evaluate((proof) => window[proof].copyBuilds(), proof)
-  let last = await builds()
   for (let tries = 0; tries < 10; tries++) {
-    await sleep(CHURN_MS)
-    const now = await builds()
-    if (now === last) return
-    last = now
+    const quiet = await page.evaluate(async (proof, windowMs, quietFrameMs) => {
+      const builds = window[proof].copyBuilds()
+      let last = performance.now()
+      let longest = 0
+      const end = last + windowMs
+      await new Promise((resolve) => {
+        const tick = (now) => {
+          longest = Math.max(longest, now - last)
+          last = now
+          if (now < end) requestAnimationFrame(tick)
+          else resolve()
+        }
+        requestAnimationFrame(tick)
+      })
+      return window[proof].copyBuilds() === builds && longest <= quietFrameMs
+    }, proof, CHURN_MS, QUIET_FRAME_MS)
+    if (quiet) return
   }
-  throw new Error(`${name}: the copy kept rebuilding with nothing changing it`)
+  throw new Error(`${name}: the page kept building copies or holding frames with nothing changing it`)
 }
 
 const lastBehind = (changes) => changes.at(-1)?.behind ?? false
