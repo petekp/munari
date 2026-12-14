@@ -15,6 +15,7 @@ import {
   GENIE_FILM_WIDTH,
   createGenieFilmController,
 } from './genieFilm'
+import { createRestClock } from '@petepetrash/munari'
 
 /** What the controller wrote, as the element itself holds it. */
 interface AttributeLog {
@@ -396,5 +397,34 @@ describe('Genie film controller', () => {
     video.present()
     expect(controller.lastFrame?.generation).toBe(1)
     expect(canvas.attributes.has(DATA.error)).toBe(false)
+  })
+
+  it('keeps the decoder playing through a rest until its first picture, then rests it until input', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const canvas = fakeCanvas()
+    const video = fakeVideo()
+    const pause = vi.spyOn(video.element, 'pause').mockImplementation(() => {})
+    const play = vi.spyOn(video.element, 'play').mockResolvedValue(undefined)
+    Object.defineProperty(video.element, 'paused', { configurable: true, get: () => pause.mock.calls.length > play.mock.calls.length })
+    const restClock = createRestClock()
+    const controller = createGenieFilmController({ restClock })
+    try {
+      controller.attachCanvas(canvas.element)
+      controller.attachVideo(video.element)
+      expect(pause).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(60_000)
+      expect(pause).not.toHaveBeenCalled()
+
+      video.present()
+      expect(controller.lastFrame?.generation).toBe(1)
+      expect(pause).toHaveBeenCalledTimes(1)
+
+      restClock.wake()
+      expect(play).toHaveBeenCalledTimes(1)
+    } finally {
+      controller.dispose()
+      vi.useRealTimers()
+    }
   })
 })

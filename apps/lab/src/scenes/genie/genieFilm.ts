@@ -34,6 +34,7 @@ import {
   type FrameId,
   type FrameSource,
 } from '@petepetrash/munari/advanced'
+import type { RestClock } from '@petepetrash/munari'
 import { genieRestClock } from './genieRest'
 
 export const GENIE_FILM_WIDTH = 600
@@ -56,6 +57,8 @@ export const GENIE_FILM_DATA_ATTRIBUTES = Object.freeze({
 export interface GenieFilmControllerOptions {
   /** Draw errors do not stop the decoder callback chain. */
   readonly onError?: (error: Error) => void
+  /** The clock the decoder rests on; Genie's by default. */
+  readonly restClock?: RestClock
 }
 
 export interface GenieFilmController {
@@ -120,18 +123,26 @@ export function createGenieFilmController(
     if (disposed) throw new Error('Genie film controller is disposed')
   }
 
+  const restClock = options.restClock ?? genieRestClock
   let stopResting: (() => void) | null = null
   // play() rejects with a DOMException; AbortError only means a rest paused it first.
   const playRefused = (error: DOMException) => {
     if (error.name !== 'AbortError') reportError(new Error('Genie film could not resume: ' + error.message))
   }
+  // The first picture comes before any rest: a decoder paused before it draws
+  // leaves the window empty until input, as on a slow device whose film loads
+  // after the clock's five seconds.
+  const restIfDrawn = (decoder: HTMLVideoElement) => {
+    if (drawCount > 0 && !restClock.active()) decoder.pause()
+  }
+  // Subscribing starts the clock; before that, active() reports a rest.
   const followRest = (decoder: HTMLVideoElement) => {
-    const follow = () => {
-      if (!genieRestClock.active()) decoder.pause()
+    const stop = restClock.subscribe(() => {
+      if (!restClock.active()) restIfDrawn(decoder)
       else if (decoder.paused) decoder.play().catch(playRefused)
-    }
-    if (!genieRestClock.active()) decoder.pause()
-    return genieRestClock.subscribe(follow)
+    })
+    restIfDrawn(decoder)
+    return stop
   }
 
   const setAttached = (element: Element, value: boolean) => {
@@ -208,6 +219,7 @@ export function createGenieFilmController(
       recordMetadata(scheduledVideo, metadata)
 
       if (!frozen) tryPublishDrawnPixels(metadata)
+      if (stopResting) restIfDrawn(scheduledVideo)
       schedule()
     })
   }
