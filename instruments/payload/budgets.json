@@ -15,7 +15,7 @@
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 99405,
+      "recordedBytes": 99411,
       "headroomBytes": 0
     }
   },
@@ -41,11 +41,11 @@
   },
   "elementSurface": {
     "loaded": {
-      "recordedBytes": 89316,
+      "recordedBytes": 89342,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 107630,
+      "recordedBytes": 107639,
       "headroomBytes": 0
     }
   },
@@ -61,11 +61,11 @@
   },
   "gpuSurface": {
     "loaded": {
-      "recordedBytes": 84085,
+      "recordedBytes": 84091,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 104273,
+      "recordedBytes": 104276,
       "headroomBytes": 0
     }
   },
@@ -91,7 +91,7 @@
   },
   "surface": {
     "loaded": {
-      "recordedBytes": 556369,
+      "recordedBytes": 556474,
       "headroomBytes": 85
     },
     "deferred": {
