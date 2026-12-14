@@ -111,6 +111,24 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
         }
       }).observe(document.body, { subtree: true, childList: true })
     }, COPY_ARRIVAL_DELAY_MS)
+    }, QUEUED_BUILD_DELAY_MS)
+    await page.evaluate(() => {
+      const proof = window.elementSurfaceProof
+      // Diagnostic: the served trace hooks call proof.trace; the red bar's animation keys the poses.
+      const redBar = () => [...document.getElementById('form').querySelectorAll('div')].find((element) => getComputedStyle(element).backgroundColor === 'rgb(204, 34, 34)')
+      proof.traceLog = []
+      proof.trace = (kind, data = {}) => {
+        const animation = redBar()?.getAnimations()[0]
+        const entry = { kind, t: Math.round(performance.now()), bar: animation?.currentTime == null ? null : Math.round(Number(animation.currentTime)), play: animation?.playState ?? null }
+        for (const [key, value] of Object.entries(data)) {
+          if (value instanceof WeakMap) {
+            const time = animation ? value.get(animation) : undefined
+            entry[key] = time === undefined ? 'none' : Math.round(Number(time))
+          } else entry[key] = value
+        }
+        proof.traceLog.push(entry)
+      }
+    })
     const landings = []
     let copiesAtLanding = ''
     for (const lift of [0, 1, 2]) {
@@ -161,14 +179,17 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
       const apart = (bars.red - rests.last) - (bars.magenta - rests.first)
       assert.ok(Math.abs(apart) <= COPY_BARS_SLACK_PX, `${label}: hold ${lift} drew the last bar ${apart.toFixed(1)} px from the first, so the copy read them at different poses`)
       const drawn = bars.red
+      await page.evaluate((drawn, rest) => window.elementSurfaceProof.trace('screenshot', { drawnPx: drawn, restPx: rest }), drawn, rests.last)
       copiesAtLanding = await page.evaluate(() => window.elementSurfaceProof.copyBuilds())
-      await page.evaluate(() => window.elementSurfaceProof.land())
+      await page.evaluate(() => { window.elementSurfaceProof.trace('land'); window.elementSurfaceProof.land() })
       await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held === false, { timeout: 10_000 })
         .catch(() => assert.fail(`${label}: the form stayed held after landing (lift ${lift})`))
       const released = (await page.evaluate(() => window.elementSurfaceProof.holdChanges)).at(-1).barLeft
       assert.notEqual(released, null, `${label}: the page had no bar at release ${lift}`)
       const ahead = (((released - drawn) % BAR_TRAVEL_PX) + BAR_TRAVEL_PX) % BAR_TRAVEL_PX
       const off = ahead > BAR_TRAVEL_PX / 2 ? ahead - BAR_TRAVEL_PX : ahead
+      await page.evaluate((released) => window.elementSurfaceProof.trace('released', { releasedPx: released }), released)
+      if (Math.abs(off) > BAR_SLACK_PX) console.error(`HOLD-TRACE ${JSON.stringify({ label, lift, drawn, released, off, trace: await page.evaluate(() => window.elementSurfaceProof.traceLog) })}`)
       assert.ok(Math.abs(off) <= BAR_SLACK_PX, `${label}: landing ${lift} put the bar ${off.toFixed(1)} px from where the scene drew it (${drawn.toFixed(1)} px)`)
       landings.push(Number(off.toFixed(1)))
     }

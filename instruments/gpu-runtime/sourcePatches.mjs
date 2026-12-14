@@ -139,6 +139,9 @@ const copyQueueShown = {
   replacement: '\tconst schedule = () => {\n\t\tif (alive && !frame) frame = requestAnimationFrame(() => void update());\n\t};\n\tif (globalThis.elementSurfaceProof) globalThis.elementSurfaceProof.copyQueued = () => frame !== 0 || building !== null || again;',
 }
 
+// Diagnostic: the hold motion trace (elementSurfaceProof.trace), recorded only while the case sets tracing.
+const traced = (kind, data = '{}') => `globalThis.elementSurfaceProof?.trace?.("${kind}", ${data});`
+
 export const sourcePatches = [
   {
     probe: 'gpu-runtime',
@@ -226,6 +229,11 @@ export const sourcePatches = [
         replacement: '',
         when: when('hold-motion-unfollowed'),
       },
+
+      { marker: 'stopped = held;', replacement: `stopped = held; ${traced('stop', '{ read, poses: shown.motion }')}` },
+      { marker: 'held.motion.resume();', replacement: `${traced('resume', '{ read: held.read }')} held.motion.resume();` },
+      { marker: 'stopped.read = read;', replacement: `stopped.read = read; ${traced('follow', '{ read, poses: copy.boxes.at(read)?.motion }')}` },
+      { marker: 'copy.boxes.set(source?.nextRead() ?? 0,', replacement: `${traced('copy', '{ read: source?.nextRead() ?? 0, uploaded: surface.gpu.tex?.uploadedRead() ?? -1, source: Boolean(source), poses: copied.motion }')} copy.boxes.set(source?.nextRead() ?? 0,` },
     ],
   },
   {
@@ -335,6 +343,7 @@ export const sourcePatches = [
         replacement: 'element.removeAttribute(HELD_PAGE_ATTRIBUTE);\n\tremember(element);',
         when: when('release-transition-shown'),
       },
+      { marker: 'if (stop && !hold.resumeMotion) hold.resumeMotion = stop();', replacement: `${traced('syncMotion', '{ stop: Boolean(stop), stopped: Boolean(hold.resumeMotion) }')} if (stop && !hold.resumeMotion) hold.resumeMotion = stop();` },
     ],
   },
   {
@@ -353,6 +362,8 @@ export const sourcePatches = [
         when: when('hold-copies-renumbered'),
       },
       landedTeardownDeferred,
+      { marker: 'const wake = host.claimWork();', replacement: `${traced('paint', '{ count: source.paintCount() }')} const wake = host.claimWork();` },
+      { marker: 'surface.gpu.upload.extraUploads = 0;', replacement: `surface.gpu.upload.extraUploads = 0; ${traced('source')}` },
       {
         marker: 'surface.pageHeld = true;\n\t\t\t\tsurface.syncDomHold();\n\t\t\t\treleasePageResources();',
         replacement: 'releasePageResources();',
@@ -364,6 +375,18 @@ export const sourcePatches = [
     probe: 'gpu-runtime',
     file: 'packages/react/src/gpu/surfaceTick.ts',
     served: true,
-    edits: [landedTeardownDeferred],
+    edits: [
+      landedTeardownDeferred,
+      { marker: 'if (drawsColor) followDrawnCopy(surface);', replacement: `${traced('draw', '{ color: drawsColor, read: tex.uploadedRead(), extra: surface.gpu.upload.extraUploads, poses: surface.copy?.boxes.at(tex.uploadedRead())?.motion }')} if (drawsColor) followDrawnCopy(surface);` },
+    ],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/react/src/gpu/surfaceDom.ts',
+    served: true,
+    edits: [
+      { marker: 'refs.extraUploads = src.drawTrailsPaint ? 1 : 0;', replacement: `refs.extraUploads = src.drawTrailsPaint ? 1 : 0; ${traced('upload', '{ read: paint?.read, first: true }')}` },
+      { marker: 'refs.extraUploads -= 1;', replacement: `refs.extraUploads -= 1; ${traced('upload', '{ read: paint?.read, first: false }')}` },
+    ],
   },
 ]
