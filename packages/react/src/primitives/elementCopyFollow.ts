@@ -16,7 +16,9 @@
 // off the element is one of those writes: one copy read blurred beside the
 // focused copy on show gives the look focus gave it, and each copy built
 // while the hold lasts keeps it where the page has not changed it. One build runs at a
-// time; a change during it starts the next one after it. A copy on show
+// time; a change during it starts the next one after it. A build running
+// when a hold or its release moves focus is dropped and built again, since
+// it would read part of the element at each focus. A copy on show
 // is behind from the first build the page's changes start over until a
 // newer copy is shown, so content that changes faster than it can be copied
 // keeps its last copy and says so; no frame waits for the copy to catch up.
@@ -116,6 +118,8 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   let frame = 0
   let alive = true
   let building: AbortController | null = null
+  /** Whether the running build is the blurred read, which no copy needs once focus is back. */
+  let buildingBlurred = false
   let again = false
   let shown: ElementCopy | null = null
   let heldFocus: HeldFocus | null = null
@@ -141,10 +145,19 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   }
   /** Whether the next build is the blurred read, and else the look it keeps. */
   const nextRead = () => {
-    const blurredRead = readingBlurred
+    if (heldFocus && (heldFocus.changed || !focusStillHeld())) heldFocus = null
+    // A page that changed since the copy on show is a copy to show, not a measurement.
+    const blurredRead = readingBlurred && heldFocus !== null
     readingBlurred = false
-    if (heldFocus && !focusStillHeld()) heldFocus = null
     return { blurredRead, focusLook: blurredRead ? null : heldFocus?.look ?? null }
+  }
+  const show = (copied: ElementCopy) => {
+    shown = copied
+    onCopy(copied)
+    setBehind(false)
+    // A running animation is the element moving on its own: followed
+    // frame by frame only when live; its end is an event either way.
+    if (following() === 'live' && hasRunningMotion(element)) schedule()
   }
   const update = async () => {
     frame = 0
@@ -155,20 +168,21 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     building = build
     let copying: typeof import('./elementCopy') | null = null
     const { blurredRead, focusLook } = nextRead()
+    buildingBlurred = blurredRead
+    const dropped = () => !alive || build.signal.aborted
     try {
       copying = await import('./elementCopy')
-      const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal, focusLook, onRestart: restarted })
-      if (!alive) return
+      if (dropped()) return
+      // A blurred read shows nothing, so its restarts leave the copy on show as current as it was.
+      const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal, focusLook, onRestart: blurredRead ? undefined : restarted })
+      // Aborted after its last slice: a focus move made what it read stale.
+      if (dropped()) return
       // The copy on show already has the focused look; a blurred read only measures it.
       if (blurredRead && measureFocusLook(copying, copied)) return
-      shown = copied
-      onCopy(copied)
-      setBehind(false)
-      // A running animation is the element moving on its own: followed
-      // frame by frame only when live; its end is an event either way.
-      if (following() === 'live' && hasRunningMotion(element)) schedule()
+      if (building === build) building = null
+      show(copied)
     } catch (cause) {
-      if (alive && !build.signal.aborted) {
+      if (!dropped()) {
         setBehind(false)
         onFailure(cause instanceof Error ? cause : new Error(String(cause)), copying)
       }
@@ -182,18 +196,27 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     if (heldFocus && !heldFocus.look) heldFocus.changed = true
     schedule()
   }
-  const holdBlurred = () => {
+  /**
+   * A hold blurred the element or a release focused it again. A build
+   * running across the move would read its first slices at one focus and
+   * the rest at the other, a state the page never had, and its copy would
+   * show until the next build: it is dropped and built again.
+   */
+  const holdMovedFocus = (blurred: boolean) => {
     // Only a copy current at the blur was read at the page the blurred read sees.
-    if (!shown || frame || building) return
-    heldFocus = { focused: shown.looks, look: null, changed: false }
-    readingBlurred = true
-    schedule()
+    const current = shown !== null && !frame && !building
+    if (building) {
+      building.abort()
+      again ||= blurred || !buildingBlurred
+    }
+    heldFocus = blurred && shown && current ? { focused: shown.looks, look: null, changed: false } : null
+    readingBlurred = heldFocus !== null
+    if (readingBlurred) schedule()
   }
   const onEvent = (event: Event) => {
     if (foreign(event.target)) return
     if (pageHoldWriting()) {
-      if (event.type === 'focusout') holdBlurred()
-      else if (event.type === 'focusin') heldFocus = null
+      if (event.type === 'focusout' || event.type === 'focusin') holdMovedFocus(event.type === 'focusout')
       return
     }
     if (!isPageHoldTransition(event)) changed()

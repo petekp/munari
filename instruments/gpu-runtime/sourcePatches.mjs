@@ -46,6 +46,10 @@ export const faults = {
     about: 'a copy rebuilt during a hold reads the held content as blurred, so the focus ring the hold moved off is gone',
     cases: /^hold focus-rebuild /,
   },
+  'hold-build-mixed': {
+    about: 'a copy build running as the hold blurs the element reads its first slices focused and the rest blurred, and the scene shows that copy',
+    cases: /^hold mixed-build /,
+  },
   'hold-motion-running': {
     about: 'the hold leaves the motion in the element running, so the landing shows it where it ran on to, not where the copy showed it',
     cases: /^hold motion /,
@@ -120,12 +124,17 @@ export const sourcePatches = [
         when: when('resize-unfollowed'),
       },
       {
+        marker: 'building.abort();\n\t\t\tagain ||= blurred || !buildingBlurred;',
+        replacement: '',
+        when: when('hold-build-mixed'),
+      },
+      {
         marker: 'if (shown) setBehind(true);',
         replacement: '',
         when: when('behind-unreported'),
       },
       {
-        marker: 'onCopy(copied);\n\t\t\tsetBehind(false);',
+        marker: 'onCopy(copied);\n\t\tsetBehind(false);',
         replacement: 'onCopy(copied);',
         when: when('behind-kept'),
       },
@@ -140,6 +149,16 @@ export const sourcePatches = [
         marker: 'watch?.takeRecords().some(changesContent)',
         replacement: 'watch?.takeRecords().length',
         when: when('hold-restarts-build'),
+      },
+      {
+        marker: 'document.activeElement !== focus || ',
+        replacement: '',
+        when: when('hold-build-mixed'),
+      },
+      {
+        marker: 'else changed = true;',
+        replacement: '',
+        when: when('hold-build-mixed'),
       },
       {
         marker: 'if (records.some(changesContent)) changed = true;',

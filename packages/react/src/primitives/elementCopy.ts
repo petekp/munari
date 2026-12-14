@@ -13,8 +13,8 @@
 // snaps the two differently. Holds inside the subtree are lifted while it
 // is read. A copy that takes longer than one slice builds across tasks
 // while the page keeps showing the element, and a change to the page
-// between slices discards it, because a copy read at two moments shows a
-// state the page never had. A hold's own writes are not such a change: an
+// between slices discards it, focus moving included, because a copy read
+// at two moments shows a state the page never had. A hold's own writes are not such a change: an
 // ElementSurface's hold going on mid-build restarted it and reported the copy
 // behind (gate:gpu lag cases, m2, 2026-12-13).
 //
@@ -32,20 +32,20 @@
 // (SurfaceSourceRuntime.setContentBox). Loaded by import() on a binding's
 // first capture, so a page that captures nothing pays nothing for it.
 
-import { isPageHoldWrite, withPageHoldsLifted, HELD_PAGE_ATTRIBUTE, type MotionPoses } from '@munari/core'
+import { isPageHoldWrite, pageHoldWriting, withPageHoldsLifted, HELD_PAGE_ATTRIBUTE } from '@munari/core'
 import { copyFieldState } from './domSnapshot'
-import { ELEMENT_COPY_LIMIT } from './elementCopyContract'
+import { ELEMENT_COPY_LIMIT, type ElementCopy, type ElementCopyOptions } from './elementCopyContract'
 import { readMotionNow } from './elementCopyMotion'
 import { copiedElements, omitted } from './elementCopyScope'
 import type { ScrollOffsets } from './retainedMove'
-import type { SurfaceContentBox } from './surface/surfaceContentBoxes'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 import { counterFromOutside, counterNames, counterNamesIn, listOrdinal } from './elementCopyCounters'
 import { autoHeight, placementOf } from './elementCopyPlacement'
 import { authorPseudoSelectors, COPY_PSEUDO_RULES, declarationsOf, matchesAny, PSEUDOS, type Pseudo } from './elementCopyStyle'
-import { withFocusLook, type CopyLooks, type FocusLook } from './elementCopyFocusLook'
+import { withFocusLook, type FocusLook } from './elementCopyFocusLook'
 
 export { focusLookBetween, type CopyLooks, type FocusLook } from './elementCopyFocusLook'
+export type { ElementCopy, ElementCopyOptions } from './elementCopyContract'
 
 export type ElementCopyRefusal = Extract<SurfaceRefusalCode, 'unsupported-content' | 'table-part' | 'counter-outside' | 'content-too-large' | 'no-single-box'>
 
@@ -59,39 +59,6 @@ export class ElementCopyRefused extends Error {
 
 /** The element has no area yet. */
 export class ElementCopyUnmeasured extends Error {}
-
-export interface ElementCopy {
-  /** The copy's root, placed for a store of `size`. */
-  readonly root: HTMLElement
-  /** The store's CSS size: the element's box and the margin its phase needs. */
-  readonly size: readonly [number, number]
-  /**
-   * The element's border box inside the store, CSS px. A store drawn with
-   * its top left at the element's rect moved by `paintShift`, less (x, y),
-   * starts on a device pixel, so the copy's text lands where the page's does.
-   */
-  readonly box: SurfaceContentBox
-  /** How far from its client rect the page paints the box, CSS px: nonzero where a layer rounds it to a device pixel (platform.md #51). */
-  readonly paintShift: readonly [number, number]
-  readonly scrolls: ScrollOffsets
-  readonly looks: CopyLooks
-  /** Each animation's current time when the build began reading the page: the poses of the motion it copied. */
-  readonly motion: MotionPoses
-}
-
-export interface ElementCopyOptions {
-  /** Subtrees left out of the copy. */
-  readonly exclude?: string
-  /**
-   * Focus taken off the element since the look was read: each value focus
-   * changed is written back wherever the node still has its blurred value.
-   */
-  readonly focusLook?: FocusLook | null
-  /** Aborting rejects the build with the signal's reason. */
-  readonly signal?: AbortSignal
-  /** Called each time the page changed between two slices and the build starts over. */
-  readonly onRestart?: () => void
-}
 
 // ── constants ───────────────────────────────────────────────────────────
 
@@ -323,9 +290,25 @@ async function attempt(element: HTMLElement, options: ElementCopyOptions, budget
   // that made them, which runs while the build yields, so takeRecords()
   // alone would never see a change made between slices.
   let changed = false
+  // Focus restyles the page through :focus-within, :focus-visible and :has()
+  // and writes no record, so moving it between slices changes the page too,
+  // and so does the window losing focus, which stops :focus matching. A
+  // hold moving focus outside the element is another surface's: it changes
+  // nothing here. The events see a move document.activeElement hides, such
+  // as one inside a shadow root that holds the element; the comparison sees
+  // a focused element removed, which fires none.
+  let focus = document.activeElement
+  const windowFocused = document.hasFocus()
+  let focusElsewhere = false
+  const listening = new AbortController()
+  const focusMoved = (event: Event) => {
+    if (pageHoldWriting() && !event.composedPath().includes(element)) focusElsewhere = true
+    else changed = true
+  }
   try {
     for (;;) {
-      if (changed || watch?.takeRecords().some(changesContent)) return null
+      if (focusElsewhere) { focus = document.activeElement; focusElsewhere = false }
+      if (changed || document.activeElement !== focus || document.hasFocus() !== windowFocused || watch?.takeRecords().some(changesContent)) return null
       const copy = slice(element, options, job, budget)
       // What lifting the holds wrote, taken before a callback can see it.
       watch?.takeRecords()
@@ -335,12 +318,14 @@ async function attempt(element: HTMLElement, options: ElementCopyOptions, budget
         watch.observe(element, { subtree: true, childList: true, attributes: true, characterData: true })
         watch.observe(document.head, { subtree: true, childList: true, attributes: true, characterData: true })
         for (let parent = element.parentElement; parent; parent = parent.parentElement) watch.observe(parent, { attributes: true })
+        for (const type of ['focusin', 'focusout']) document.addEventListener(type, focusMoved, { capture: true, signal: listening.signal })
       }
       await yieldToBrowser()
       options.signal?.throwIfAborted()
     }
   } finally {
     watch?.disconnect()
+    listening.abort()
   }
 }
 

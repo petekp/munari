@@ -23,7 +23,7 @@ const COPY_BARS_SLACK_PX = 1.5
 const REFRESHED_LIFT = 2
 
 /** The left edges, in CSS px of the page, of the fixture's red and magenta bars in a screenshot of `clip`; null for one that does not show. */
-function barsIn(helper, png, clip, dpr) {
+export function barsIn(helper, png, clip, dpr) {
   return helper.evaluate(async (data, clip, dpr) => {
     const image = new Image()
     image.src = `data:image/png;base64,${data}`

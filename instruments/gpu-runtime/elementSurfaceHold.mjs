@@ -3,6 +3,7 @@
 // once the scene draws the copy, nothing of it shows where it stood, even a
 // descendant styled `visibility: visible`, a click there reaches nothing of it,
 // a copy rebuilt while it is held keeps the focus ring the hold blurred,
+// a build running as the hold blurs the form shows no mix of the two,
 // motion in the form lands where the scene's copy showed it,
 // and landing, removal and renderer loss each give back the author's inline
 // visibility, inert and aria-hidden exactly. A form that transitions every
@@ -21,6 +22,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
 import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
 import { checkHoldMotion } from './elementSurfaceHoldMotion.mjs'
+import { checkMixedBuild } from './elementSurfaceMixedBuild.mjs'
 import { runTrackingCases } from './elementSurfaceTracking.mjs'
 
 const formCenter = (page, selector) => page.evaluate((selector) => {
@@ -200,6 +202,7 @@ const flaggedHoldCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMa
   { label: `hold visible-child ${engine} @${dpr}x`, engine, dpr, visibleChild: true },
   { label: `hold focus-rebuild ${engine} @${dpr}x`, engine, dpr, focusRebuild: true },
   { label: `hold motion ${engine} @${dpr}x`, engine, dpr, motion: true },
+  { label: `hold mixed-build ${engine} @${dpr}x`, engine, dpr, mixedBuild: true },
 ]))
 
 /** The cases a Chrome without CanvasDrawElement runs: snapDOM still holds, and nothing holds when no engine can copy. */
@@ -212,6 +215,7 @@ function runHoldCase(browser, baseUrl, options) {
   if (options.undrawn) return checkUndrawnHold(browser, baseUrl, options)
   if (options.visibleChild) return checkVisibleChild(browser, baseUrl, options)
   if (options.focusRebuild) return checkFocusRebuild(browser, baseUrl, options)
+  if (options.mixedBuild) return checkMixedBuild(browser, baseUrl, options)
   if (options.motion) return checkHoldMotion(browser, baseUrl, { ...options, heldStillMs: HELD_STILL_MS })
   return checkHold(browser, baseUrl, options)
 }
