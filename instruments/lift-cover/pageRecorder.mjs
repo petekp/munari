@@ -53,6 +53,9 @@
 // `ms` too, so the glass is free to land on that submission. Under `finish` the glass
 // still builds its material once the module loads.
 //
+// `stall` keeps the glass lifting for `liftMs` from its own first chance to draw or,
+// when it names `below`, from the submission on which that Surface first could draw.
+//
 // `waitStall` busy-waits in each submission that starts a wait of the Surface it names,
 // and the glass keeps its page copy through the submission after that one. Submissions
 // are counted on a counter no drain resets; run.mjs calls `__liftCoverVisit` before each
@@ -122,9 +125,13 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
 
   if (stall) {
     const firstAsked = new Map()
-    globalThis.__liftCoverStall = (id, material) => {
-      if (!material?.needsBackdrop) return false
+    globalThis.__liftCoverStall = (id, material, warmed) => {
       const now = performance.now()
+      if (stall.below) {
+        if (warmed && recorder.boxes.get(id)?.label.startsWith(stall.below)) belowReadyAt ??= now
+        return Boolean(material?.needsBackdrop) && (belowReadyAt === null || now - belowReadyAt < stall.liftMs)
+      }
+      if (!material?.needsBackdrop) return false
       if (!firstAsked.has(id)) firstAsked.set(id, now)
       return now - firstAsked.get(id) < stall.liftMs
     }
