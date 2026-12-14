@@ -2,6 +2,7 @@
 // No Three.js, no @react-three/fiber, no second React reconciler.
 
 import { use, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLatest } from './useLatest'
 import { createPortal } from 'react-dom'
 import {
   DEFAULT_TIERS,
@@ -205,31 +206,19 @@ export function MicroSurface({
 
   const [measured, setMeasured] = useState<readonly [number, number]>([size?.[0] ?? 320, size?.[1] ?? 180])
   const effectiveSize: readonly [number, number] = size ?? measured
-  const sizeRef = useRef(effectiveSize)
-  sizeRef.current = effectiveSize
+  const sizeRef = useLatest(effectiveSize)
 
-  const onFrameRef = useRef(onFrame)
-  onFrameRef.current = onFrame
-  const onPresRef = useRef(onPresentationChange)
-  onPresRef.current = onPresentationChange
-  const pointerEventsRef = useRef(pointerEvents)
-  pointerEventsRef.current = pointerEvents
-  const placementRef = useRef(placement)
-  placementRef.current = placement
-  const pageElRef = useRef(pageEl)
-  pageElRef.current = pageEl
-  const dockElRef = useRef(dockEl)
-  dockElRef.current = dockEl
-  const liveRootRef = useRef(liveRoot)
-  liveRootRef.current = liveRoot
-  const resolutionRef = useRef(resolution)
-  resolutionRef.current = resolution
-  const materialOptionsRef = useRef(materialOptions)
-  materialOptionsRef.current = materialOptions
-  const materialFactoryRef = useRef(materialFactory)
-  materialFactoryRef.current = materialFactory
-  const inSceneRef = useRef(inScene)
-  inSceneRef.current = inScene
+  const onFrameRef = useLatest(onFrame)
+  const onPresRef = useLatest(onPresentationChange)
+  const pointerEventsRef = useLatest(pointerEvents)
+  const placementRef = useLatest(placement)
+  const pageElRef = useLatest(pageEl)
+  const dockElRef = useLatest(dockEl)
+  const liveRootRef = useLatest(liveRoot)
+  const resolutionRef = useLatest(resolution)
+  const materialOptionsRef = useLatest(materialOptions)
+  const materialFactoryRef = useLatest(materialFactory)
+  const inSceneRef = useLatest(inScene)
 
   const sourceRef = useRef<DomTextureSource | null>(null)
   const texRef = useRef<MicroSurfaceTexture | null>(null)
@@ -304,9 +293,8 @@ export function MicroSurface({
       presentedRef.current = nextPres
       onPresRef.current?.(nextPres)
     }
-  }, [captureRoot, exclusive])
-  const syncDomHoldRef = useRef(syncDomHold)
-  syncDomHoldRef.current = syncDomHold
+  }, [captureRoot, exclusive, liveRootRef, pageElRef, onPresRef])
+  const syncDomHoldRef = useLatest(syncDomHold)
 
   useLayoutEffect(() => {
     if (size || !pageEl) return

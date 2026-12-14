@@ -27,6 +27,7 @@ import {
   useSurfaceStatus,
   useCaptureSupport,
 } from '@petepetrash/munari'
+import { useLatest } from '../../lib/useLatest'
 import { Button, Slider } from '../../components/system'
 import {
   FrontierCanvasTelemetry,
@@ -282,8 +283,7 @@ export function SignatureConcertina() {
   const stageRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ px: number; py: number; yaw: number; pitch: number; fromGrip: boolean } | null>(null)
   const animRef = useRef<number>(0)
-  const pleatsRef = useRef(colPleats)
-  pleatsRef.current = colPleats
+  const pleatsRef = useLatest(colPleats)
 
   const cancelAnim = useCallback(() => {
     if (animRef.current) {
@@ -326,7 +326,7 @@ export function SignatureConcertina() {
       }
       animRef.current = requestAnimationFrame(tick)
     },
-    [cancelAnim, pitchDeg, reducedMotion, yawDeg],
+    [cancelAnim, pitchDeg, reducedMotion, yawDeg, pleatsRef],
   )
 
   const toggleColumnFold = useCallback(

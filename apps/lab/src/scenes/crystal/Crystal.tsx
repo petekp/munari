@@ -32,7 +32,7 @@
 // the eye and the hand cannot disagree. Shape and physics are
 // `crystalLaw.ts`, pixels `crystalNodes.ts`, numbers `crystalTuning.ts`.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { SceneSurface, SurfaceCanvas, useRestClock, useSurfaceHandle } from '@petepetrash/munari'
@@ -145,8 +145,10 @@ function CrystalSheet({
 }) {
   const size = useThree((s) => s.size)
   useRestClock(crystalRestClock)
-  policy.current.w = size.width
-  policy.current.h = size.height
+  useLayoutEffect(() => {
+    policy.current.w = size.width
+    policy.current.h = size.height
+  }, [policy, size.width, size.height])
   return (
     <SceneSurface.Root surface={page}>
       {/* The pad's clock ticks on a timer, not on the user's input. */}
@@ -195,7 +197,7 @@ export function CrystalApp() {
 
   // Refs, because pointer moves and frames must not cost a render: the
   // pointer listener writes `drive` and `hand`, the frame loop writes `frame`
-  // and `eye`, and `policy` mirrors this render's state for the listener and
+  // and `eye`, and `policy` mirrors the committed state for the listener and
   // the raycast, which are both built once and read it later.
   const drive = useRef<CrystalDrive>({ x: seed.x, y: seed.y })
   // Where the hand actually is, recorded even while parked — otherwise
@@ -205,8 +207,10 @@ export function CrystalApp() {
   const frame = useRef<CrystalFrame>({ ...REST_FRAME, rot: [...REST_FRAME.rot] })
   const eye = useRef<[number, number, number]>([seed.x, seed.y, 1000])
   const policy = useRef({ corrected: true, parked: false, w: seed.x * 2, h: seed.y * 2 })
-  policy.current.corrected = corrected
-  policy.current.parked = parked
+  useLayoutEffect(() => {
+    policy.current.corrected = corrected
+    policy.current.parked = parked
+  }, [corrected, parked])
 
   // Capture phase, and on `window` rather than on the canvas: the sheet
   // covers the viewport, so the trusted move is consumed over the scene geometry

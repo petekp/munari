@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useThree } from '@react-three/fiber'
 import { getCanvasViewport, useCanvasFrame } from '@petepetrash/munari'
+import { useLatest } from '../../lib/useLatest'
 import { useSceneClockRuns } from '../../lib/sceneClock'
 import * as THREE from 'three'
 import { cameraDistance, screenToPlane } from '@petepetrash/munari/advanced'
@@ -175,8 +176,7 @@ export function PhaseDrive({
   onDone: () => void
 }) {
   const fired = useRef(false)
-  const clockRuns = useRef(false)
-  clockRuns.current = useSceneClockRuns()
+  const clockRuns = useLatest(useSceneClockRuns())
   useCanvasFrame((state, delta) => {
     const p = phase.current
     if (!p.running || fired.current) return

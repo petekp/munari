@@ -24,6 +24,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Surface, useSurfaceChrome, useSurfaceHandle, useSurfaceNodes, useCanvasFrame } from '@petepetrash/munari'
+import { useLatest } from '../../lib/useLatest'
 import {
   RIPPLE_MAX_WAVES,
   createRippleMaterial,
@@ -69,7 +70,9 @@ function RippleMaterial({ waves }: { waves: React.RefObject<RippleWave[]> }) {
   const surface = useSurfaceNodes()
   const { width, height } = useSurfaceChrome()
   const { material, values } = useNodeMaterial(() => createRippleMaterial(surface), [surface])
-  values.size.value.set(width, height)
+  useLayoutEffect(() => {
+    values.size.value.set(width, height)
+  }, [values, width, height])
   useFrame(() => {
     writeWaveField(values, waves.current, width, height)
     values.shadeGain.value = rippleTuning.shadeGain
@@ -88,7 +91,9 @@ function RippleMaterial({ waves }: { waves: React.RefObject<RippleWave[]> }) {
 function RippleShadow({ waves, size }: { waves: React.RefObject<RippleWave[]>; size: [number, number] }) {
   const { width, height } = useSurfaceChrome()
   const { material, values } = useNodeMaterial(createRippleShadowMaterial, [])
-  values.size.value.set(width, height)
+  useLayoutEffect(() => {
+    values.size.value.set(width, height)
+  }, [values, width, height])
   useFrame(() => {
     writeWaveField(values, waves.current, width, height)
     values.shadowAlpha.value = rippleTuning.shadowAlpha
@@ -125,8 +130,7 @@ function WaveDrive({
 }) {
   const done = useRef(false)
   const landed = useRef(false)
-  const clockRuns = useRef(false)
-  clockRuns.current = useSceneClockRuns()
+  const clockRuns = useLatest(useSceneClockRuns())
   useCanvasFrame((state, delta) => {
     if (done.current) return
     // Asked for before the scene clock runs, too: the clock starts on a

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLatest } from '../engine/useLatest'
 import { paintStats } from '@munari/core'
 import {
   MicroCanvas,
@@ -73,8 +74,7 @@ export function FlightSlice({ createTypeGpuDriver }: { readonly createTypeGpuDri
     vh: 860,
   })
   const uniformsRef = useRef(new Float32Array(8))
-  const stateRef = useRef({ inScene, presented, count, note, rendererLosses })
-  stateRef.current = { inScene, presented, count, note, rendererLosses }
+  const stateRef = useLatest({ inScene, presented, count, note, rendererLosses })
 
   const onFrame = useCallback((ctx: MicroSurfaceFrameCtx) => {
     const rect = ctx.pageRect
@@ -179,7 +179,7 @@ export function FlightSlice({ createTypeGpuDriver }: { readonly createTypeGpuDri
     return () => {
       delete window.__flightMicro
     }
-  }, [])
+  }, [stateRef])
 
   return (
     <div className="flight-page">

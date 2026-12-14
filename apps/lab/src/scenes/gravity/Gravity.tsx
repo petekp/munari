@@ -15,6 +15,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer, type MeshBasicNodeMaterial } from 'three/webgpu'
 import { useCaptureSupport } from '@petepetrash/munari'
+import { useLatest } from '../../lib/useLatest'
 import { frameStepMs } from '@petepetrash/munari/advanced'
 import { createNativeWordMaterial } from './gravityNodes'
 import { GravitySurfaces } from './gravitySurfaces'
@@ -163,8 +164,7 @@ function GravityNativeApp() {
   const { generation, lost } = useRendererReplacement()
 
   const reducedMotion = useReducedMotion()
-  const reducedMotionRef = useRef(reducedMotion)
-  reducedMotionRef.current = reducedMotion
+  const reducedMotionRef = useLatest(reducedMotion)
 
   // The gesture that just pulled a word also dispatches a native 'click'
   // right after this component hides its span — without this guard that
@@ -350,7 +350,7 @@ function GravityNativeApp() {
       void started.then(dispose, () => {})
       canvas.remove()
     }
-  }, [state, generation, lost])
+  }, [state, generation, lost, reducedMotionRef])
 
   // ── click a fallen word to put it back ──────────────────────────────
   useEffect(() => {

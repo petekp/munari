@@ -148,8 +148,11 @@ export function CandidateUnroll() {
   // the first frame anyone could SEE, t had already reached ~0.7 and the
   // menu appeared mid-unroll. Closing is ungated: the pixels are already
   // in GL.
-  drive.current.open = open
-  drive.current.target = open && state.presentation === 'scene' ? 1 : 0
+  const target = open && state.presentation === 'scene' ? 1 : 0
+  useLayoutEffect(() => {
+    drive.current.open = open
+    drive.current.target = target
+  }, [open, target])
 
   // The menu hangs from the trigger's bottom edge, so the mesh's centre is
   // half a menu below it. Measured on open rather than on mount: the page
@@ -224,7 +227,7 @@ export function CandidateUnroll() {
               material={<SheetMaterial opacity={sheetOpacity} />}
             >
               <PlaceAtBox box={box} />
-              <RollSheet drive={drive} geoRef={geoRef} opacity={sheetOpacity} goal={drive.current.target} onClosed={() => setPresenting(false)} />
+              <RollSheet drive={drive} geoRef={geoRef} opacity={sheetOpacity} goal={target} onClosed={() => setPresenting(false)} />
             </SceneSurface.Mesh>
           )}
         </SceneSurface.Root>}

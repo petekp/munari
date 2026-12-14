@@ -19,6 +19,7 @@ import {
   type SurfaceFrameContext,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
+import { useLatest } from '../../lib/useLatest'
 import { HOLE_PITCH_PX, foldPoint, tearSheetMeshSegments } from './tearPlannerFoldLaw'
 import { tearPlannerSheetManifest, type TearPlannerSheetUniforms } from './tearPlannerSheet.material.gen'
 import { tearPlannerDropShadowManifest, type TearPlannerDropShadowUniforms } from './tearPlannerDropShadow.material.gen'
@@ -236,8 +237,7 @@ export function TearPlannerApp() {
   )
   const todayIds = useMemo(() => new Set(todaySlots.filter((t): t is Task => t !== null).map((t) => t.id)), [todaySlots])
 
-  const latest = useRef({ offset, tomorrowSlots })
-  latest.current = { offset, tomorrowSlots }
+  const latest = useLatest({ offset, tomorrowSlots })
   useLayoutEffect(() => {
     motion.state.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const slowmo = Number(new URLSearchParams(window.location.search).get('slowmo'))
@@ -255,7 +255,7 @@ export function TearPlannerApp() {
       motion.state.onTurn = null
       motion.state.onReading = null
     }
-  }, [motion, canvasId])
+  }, [motion, canvasId, latest])
 
   useEffect(() => {
     const down = (event: PointerEvent) => {

@@ -18,6 +18,7 @@
     "eslint/complexity": ["warn", { "max": 20 }],
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "warn",
+    "react-render/no-ref-write": "error",
     "anti-slop/no-chained-type-assertions": "error",
     "anti-slop/no-conditional-empty-object-spread": "error",
     "anti-slop/no-known-value-widening": "error",
@@ -61,8 +62,7 @@
     {
       "files": ["packages/**"],
       "rules": {
-        "r3f/no-global-invalidate": "error",
-        "react-render/no-ref-write": "error"
+        "r3f/no-global-invalidate": "error"
       }
     },
     {

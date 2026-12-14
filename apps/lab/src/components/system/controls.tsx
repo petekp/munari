@@ -3,7 +3,7 @@
 // A value is printed with its unit, and the slider and dial show it against
 // a ruler (the style guide's Principles).
 
-import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { pointerAttrs, type PointerState } from './pointerState'
 
 export const CHECK_MARK = <svg viewBox="0 0 12 12" aria-hidden><path d="M2.5 6.2 5 8.6l4.6-5.2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
@@ -145,8 +145,6 @@ interface DialProps {
 }
 
 export function Dial({ label, value, onChange, min = 0, max = 100, unit = '%' }: DialProps) {
-  const latest = useRef(value)
-  latest.current = value
   const span = max - min
   const set = (next: number) => onChange(clamp(Math.round(next), min, max))
   const onKeyDown = (event: KeyboardEvent) => {
@@ -157,7 +155,7 @@ export function Dial({ label, value, onChange, min = 0, max = 100, unit = '%' }:
   }
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     const startY = event.clientY
-    const startValue = latest.current
+    const startValue = value
     const target = event.currentTarget
     target.setPointerCapture(event.pointerId)
     const move = (e: globalThis.PointerEvent) => set(startValue + ((startY - e.clientY) / DIAL_DRAG_PX) * (span / 100))

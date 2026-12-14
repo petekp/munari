@@ -82,7 +82,9 @@ function MeltMaterial({ phase, launch }: { phase: React.RefObject<Phase>; launch
   const surface = useSurfaceNodes()
   const { width, height } = useSurfaceChrome()
   const { material, values } = useNodeMaterial(() => createMeltMaterial(surface), [surface])
-  values.size.value.set(width, height)
+  useLayoutEffect(() => {
+    values.size.value.set(width, height)
+  }, [values, width, height])
   useFrame(() => {
     values.exit.value = readExit()
     values.t.value = phase.current.t
@@ -108,7 +110,9 @@ function ShatterMaterial({
   const surface = useSurfaceNodes()
   const { width, height } = useSurfaceChrome()
   const { material, values } = useNodeMaterial(() => createShatterMaterial(surface), [surface])
-  values.span.value = Math.hypot(width, height)
+  useLayoutEffect(() => {
+    values.span.value = Math.hypot(width, height)
+  }, [values, width, height])
   useFrame(() => {
     values.t.value = phase.current.t
     values.origin.value.copy(origin.current)

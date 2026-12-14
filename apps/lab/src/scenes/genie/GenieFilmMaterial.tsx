@@ -72,12 +72,13 @@ export function FilmCompositeMaterial({
 }: FilmCompositeMaterialProps) {
   const filmTexture = useFrameTexture()
   const [values] = useState(() => ({ shade: createGenieShade(SHADE_FADE), placement: createGenieFilmPlacement() }))
-  values.placement.size.value.set(width, height)
-  values.shade.edge.value.set(shade[0], shade[1])
-  if (uv) {
-    values.placement.rect.value.set(uv.uMin, 1 - uv.vMax, uv.uMax - uv.uMin, uv.vMax - uv.vMin)
-  }
-  values.placement.radius.value = filmRadius
+  const [fadeStart, fadeEnd] = shade
+  useLayoutEffect(() => {
+    values.placement.size.value.set(width, height)
+    values.shade.edge.value.set(fadeStart, fadeEnd)
+    if (uv) values.placement.rect.value.set(uv.uMin, 1 - uv.vMax, uv.uMax - uv.uMin, uv.vMax - uv.vMin)
+    values.placement.radius.value = filmRadius
+  }, [values, width, height, fadeStart, fadeEnd, uv, filmRadius])
   // The first child render has no FrameSurface texture, and a node material
   // cannot be built around a missing sampler. FrameSurface suppresses the
   // mesh until the texture exists; the material is built then.

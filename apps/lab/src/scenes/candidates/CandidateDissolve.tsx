@@ -76,9 +76,11 @@ function CloudMaterial({
     () => createCloudMaterial(surface, grainSize(SPEC), new THREE.Vector2(1 / SPEC.cols, 1 / SPEC.rows)),
     [surface],
   )
-  values.travel.value.set(travel, 0, 0)
-  values.reverse.value = reverse ? 1 : 0
-  values.flare.value.set(flare)
+  useLayoutEffect(() => {
+    values.travel.value.set(travel, 0, 0)
+    values.reverse.value = reverse ? 1 : 0
+    values.flare.value.set(flare)
+  }, [values, travel, reverse, flare])
 
   useFrame(() => {
     const t = phase.current.t

@@ -16,6 +16,7 @@ import {
   type SurfaceFrameContext,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
+import { useLatest } from '../../lib/useLatest'
 import {
   FISHEYE_DEFAULTS,
   fisheyeDisplace,
@@ -129,8 +130,7 @@ export function SliderApp() {
     grabbed: false,
     grabOffset: null,
   })
-  const valueRef = useRef(value)
-  valueRef.current = value
+  const valueRef = useLatest(value)
   const presRef = useRef<SurfacePresentation>('page')
   const slopeRef = useRef<Float32Array<ArrayBuffer> | null>(null)
   const lensRef = useRef<Float32Array<ArrayBuffer> | null>(null)
@@ -172,7 +172,7 @@ export function SliderApp() {
       window.removeEventListener('pointermove', move, { capture: true })
       window.removeEventListener('pointerup', up, { capture: true })
     }
-  }, [])
+  }, [valueRef])
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -216,7 +216,7 @@ export function SliderApp() {
     return () => {
       delete window.__slider
     }
-  }, [])
+  }, [valueRef])
 
   const onFrame = useCallback((ctx: SurfaceFrameContext) => {
     const d = drive.current

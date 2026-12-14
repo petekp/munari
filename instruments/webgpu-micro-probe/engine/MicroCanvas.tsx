@@ -1,6 +1,7 @@
 // Micro-engine root canvas host and WebGPU lifecycle manager.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLatest } from './useLatest'
 import { cameraDistance } from '@munari/core'
 import { MicroHostContext, getOrCreateHost, hostInternals, installPointerGate } from './hostState'
 import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZeroToOne } from './math'
@@ -34,14 +35,10 @@ export function MicroCanvas({
   const [mountEpoch, setMountEpoch] = useState(0)
   const [degraded, setDegraded] = useState(false)
   const lastLossMsRef = useRef<number | null>(null)
-  const frameloopRef = useRef(frameloop)
-  frameloopRef.current = frameloop
-  const fovRef = useRef(fov)
-  fovRef.current = fov
-  const onReadyRef = useRef(onReady)
-  onReadyRef.current = onReady
-  const onLostRef = useRef(onRendererLost)
-  onLostRef.current = onRendererLost
+  const frameloopRef = useLatest(frameloop)
+  const fovRef = useLatest(fov)
+  const onReadyRef = useLatest(onReady)
+  const onLostRef = useLatest(onRendererLost)
 
   useLayoutEffect(() => {
     if (!canvasEl || degraded) return
@@ -165,7 +162,7 @@ export function MicroCanvas({
       host.canvas = null
       renderer?.dispose()
     }
-  }, [canvasEl, degraded, host, mountEpoch, pointerMode])
+  }, [canvasEl, degraded, host, mountEpoch, pointerMode, fovRef, onLostRef, onReadyRef, frameloopRef])
 
   useEffect(() => {
     host.invalidate()

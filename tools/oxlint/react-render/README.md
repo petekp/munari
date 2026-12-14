@@ -5,7 +5,7 @@ renders, loaded from `.oxlintrc.json` (`jsPlugins` →
 `./tools/oxlint/react-render/index.ts`). `npm run lint` runs with
 `--deny-warnings`, so every enabled rule is an error. The plugin's own source
 is in `ignorePatterns` and is typechecked by `tools/tsconfig.json`. The rule is
-enabled for `packages/**`.
+enabled for the whole repository.
 
 ## The rules
 

@@ -29,6 +29,7 @@
 // attaches the refs it is handed.
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useLatest } from '../../lib/useLatest'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import { waitForDrawPipelines } from '@petepetrash/munari/advanced'
@@ -38,7 +39,7 @@ import { maskTexture, setLightFlyerUniform, setLightInkMask, setLightFrame, setL
 import { createLightBulb, type LightBulb } from './lightBulb'
 import { LIGHT_HEIGHT } from './lightLaw'
 import { pageFlyer } from './lightPageFlyer'
-import { buildInkMask, domPainter, measureRelief, paintRelief, type InkMask, type Mask } from './lightRelief'
+import { buildInkMask, createReliefWorker, domPainter, measureRelief, paintRelief, type InkMask, type Mask } from './lightRelief'
 import type { ReliefReply, ReliefRequest } from './lightReliefWorker'
 import { useLightReducedMotion } from './lightMotion'
 import { useLightDrag } from './lightDrag'
@@ -63,16 +64,6 @@ const RELIEF_SETTLE_MS = 120
 const BAND_FACTOR = 2
 const BAND_SLACK = 0.6
 
-// The relief painter's worker, or none where one cannot be made; the page
-// then paints on the main thread.
-function createReliefWorker(): Worker | null {
-  try {
-    return new Worker(new URL('./lightReliefWorker.ts', import.meta.url), { type: 'module' })
-  } catch {
-    return null
-  }
-}
-
 export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady, flyer }: LightLampProps) {
   const reportReady = useEffectEvent(onReady)
   const host = useRef<HTMLDivElement>(null)
@@ -96,8 +87,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
   const [lightHeight, setLightHeight] = useState(LIGHT_HEIGHT)
   const lightHeightRef = useRef(lightHeight)
   const reducedMotion = useLightReducedMotion()
-  const reducedMotionRef = useRef(reducedMotion)
-  reducedMotionRef.current = reducedMotion
+  const reducedMotionRef = useLatest(reducedMotion)
 
   // The light's position lives in refs: it moves every drift frame and every
   // pointermove of a drag, and neither needs a React render to reach the
@@ -116,7 +106,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     if (dragging.current || reducedMotionRef.current) return anchor.current
     const offset = drift.offset()
     return clampToViewport({ x: anchor.current.x + offset.x, y: anchor.current.y + offset.y }, pageRef.current)
-  }, [pageRef, drift])
+  }, [pageRef, drift, reducedMotionRef])
 
   // Keeps the band around the viewport, moving it only when the viewport
   // nears an edge; returns the band's viewport rect.
@@ -178,7 +168,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       bulb.update(light.x, page.clientHeight - light.y, dt, reducedMotionRef.current && !dragging.current, page.clientHeight, lightHeightRef.current)
     }
     state.draw()
-  }, [state, innerRef, pageRef, currentLight, seatBand, selection, flyer, drift])
+  }, [state, innerRef, pageRef, currentLight, seatBand, selection, flyer, drift, reducedMotionRef])
 
   useEffect(() => {
     lightHeightRef.current = lightHeight
@@ -391,7 +381,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       void init.then(() => { void renderer.dispose() }, () => {})
       canvas.remove()
     }
-  }, [state, pageRef, redraw, effectsEnabled, flyer, generation, lost, drift])
+  }, [state, pageRef, redraw, effectsEnabled, flyer, generation, lost, drift, reducedMotionRef])
 
   // Mount: the bulb canvas. Its own renderer, alpha over the page. Losing it
   // leaves the shadows running and shows the plain ink mark instead.

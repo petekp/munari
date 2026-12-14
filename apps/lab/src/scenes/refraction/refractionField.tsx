@@ -30,7 +30,8 @@
 // Ownership: this module owns both targets and the passes that fill them.
 // The material owns the drop and the front; the tuning owns how coarse the
 // field is and how far the spread reaches.
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLatest } from '../../lib/useLatest'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
@@ -139,27 +140,28 @@ export function useInkField(
   // Read through a ref, not captured: the panel writes the bag in place and
   // nothing tells this hook, so every frame has to re-read whatever the
   // caller is holding.
-  const cfg = useRef(config)
-  cfg.current = config
+  const cfg = useLatest(config)
   const stage = useRef({ w: stageW, h: stageH })
-  stage.current.w = stageW
-  stage.current.h = stageH
+  useLayoutEffect(() => {
+    stage.current.w = stageW
+    stage.current.h = stageH
+  }, [stageW, stageH])
   const texels = (px: number) => sizeInTexels(px, stage.current.w, stage.current.h)
   const gl = useThree((state) => state.gl)
   // Fiber types the renderer as WebGLRenderer; SurfaceCanvas supplies a
   // WebGPURenderer, which is what takes a RenderTarget.
   if (!(gl instanceof WebGPURenderer)) throw new Error('The ink field needs the WebGPURenderer from SurfaceCanvas')
 
-  const rig = useMemo(() => {
-    const { w, h } = texels(cfg.current.fieldPx)
+  const [rig] = useState(() => {
+    const { w, h } = sizeInTexels(config.fieldPx, stageW, stageH)
     const target = smallTarget(w, h)
     // The nodes' source starts as a stand-in; the frame loop points it at the
     // live capture before the first draw.
     const fieldPass = createFieldPass(target.texture)
     fieldPass.step.value.set(1 / (w * 8), 1 / (h * 8))
-    fieldPass.detail.value = cfg.current.apertureDetail
+    fieldPass.detail.value = config.apertureDetail
 
-    const s = texels(cfg.current.spreadPx)
+    const s = sizeInTexels(config.spreadPx, stageW, stageH)
     const spreadPair = [smallTarget(s.w, s.h), smallTarget(s.w, s.h)] as const
     const hollowPair = [smallTarget(s.w, s.h), smallTarget(s.w, s.h)] as const
     const spreadPass = createSpreadPass(target.texture)
@@ -180,13 +182,13 @@ export function useInkField(
       // The textures above are what the material samples; these are the
       // same two surfaces as TARGETS, which is what a readback needs.
       spreadTargets: { spread: spreadPair[0], hollow: hollowPair[0] },
-      // Reassigned below on every render so the closure sees fresh tuning,
+      // Reassigned below at every commit so the closure sees fresh tuning,
       // while the rig's own identity stays put — the material's uniform bag
       // is memoized on it, and a new rig per render would rebuild that bag
       // every frame of a resize.
       apertureAt: (_u: number, _v: number): number => 0,
     }
-  }, [])
+  })
 
   useEffect(
     () => () => {
@@ -364,7 +366,9 @@ export function useInkField(
     readBack()
   })
 
-  rig.apertureAt = apertureAt
+  useLayoutEffect(() => {
+    rig.apertureAt = apertureAt
+  })
 
   return rig
 }

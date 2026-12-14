@@ -14,6 +14,7 @@ import {
   type SurfaceStatus,
   type SurfaceTexture,
 } from '@petepetrash/munari/gpu'
+import { useLatest } from '../../lib/useLatest'
 import { showChrome } from '../../bareMode'
 import { RefractionTweaks } from './RefractionTweaks'
 import { buildRefractionCpuField, type RefractionFormKind } from './refractionCpuField'
@@ -124,10 +125,10 @@ export function RefractionApp() {
   const [running, setRunning] = useState(false)
   const [form, setForm] = useState<RefractionFormKind>('square')
   const holderRef = useRef<HTMLDivElement>(null)
+  // Written with every setT, so the frame and the next crossing read the
+  // value a handler set before React renders it.
   const tRef = useRef(0)
-  tRef.current = t
-  const runningRef = useRef(false)
-  runningRef.current = running
+  const runningRef = useLatest(running)
   // Where the running crossing is headed, fixed at its first frame, so a
   // crossing restarted mid-way after the scene clock pauses keeps its way.
   const crossingTo = useRef<0 | 1 | null>(null)
@@ -275,7 +276,7 @@ export function RefractionApp() {
       })
       return runningRef.current
     },
-    [driver],
+    [driver, runningRef],
   )
 
   const leaving = useMemo(

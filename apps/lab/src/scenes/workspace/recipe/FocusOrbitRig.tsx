@@ -16,7 +16,7 @@
 // over the zenith; the live aim is published into controls.target every
 // tween frame so mid-flight re-arms read the rendered view. Pointer/wheel
 // input cancels the tween where it stands — the user always wins.
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useInsertionEffect, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
 import {
@@ -37,6 +37,17 @@ import {
 } from '@petepetrash/munari'
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0)
+
+/** A ref that takes `value` once React commits the render that produced it,
+ *  so a render React discards never reaches it. The published entries do not
+ *  export this hook, and a vendored file can import only them. */
+function useLatest<T>(value: T) {
+  const ref = useRef(value)
+  useInsertionEffect(() => {
+    ref.current = value
+  })
+  return ref
+}
 
 /** The subset of OrbitControls this rig drives. Extends EventDispatcher
  *  because that is what R3F's `state.controls` is typed as and what
@@ -100,10 +111,8 @@ export function FocusOrbitRig({
   const invalidate = useThree((s) => s.invalidate)
   const focus = useFocusScene()
 
-  const homePos = useRef(toVec3(home.position))
-  const homeTarget = useRef(toVec3(home.target))
-  homePos.current = toVec3(home.position)
-  homeTarget.current = toVec3(home.target)
+  const homePos = useLatest(toVec3(home.position))
+  const homeTarget = useLatest(toVec3(home.target))
 
   const tween = useRef<{
     fromPos: THREE.Vector3
@@ -159,7 +168,7 @@ export function FocusOrbitRig({
     camera.position.copy(homePos.current)
     controls.target.copy(homeTarget.current)
     controls.update()
-  }, [camera, controls])
+  }, [camera, controls, homePos, homeTarget])
 
   const instantNow = () =>
     motion.current === 'auto'
@@ -227,8 +236,7 @@ export function FocusOrbitRig({
       motion.current = mode
     },
   }
-  const implRef = useRef(impl)
-  implRef.current = impl
+  const implRef = useLatest(impl)
 
   useEffect(() => {
     if (!apiRef) return
@@ -240,7 +248,7 @@ export function FocusOrbitRig({
     return () => {
       apiRef.current = null
     }
-  }, [apiRef])
+  }, [apiRef, implRef])
 
   // The camera side of the focus grammar (docs/focus.md): Enter's descend is
   // the commitment gesture — that's the zoom-in moment. Escape's release

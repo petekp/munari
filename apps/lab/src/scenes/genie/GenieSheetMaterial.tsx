@@ -13,7 +13,10 @@ import { FilmCompositeMaterial, SHADE_FADE } from './GenieFilmMaterial'
 export function GenieMaterial({ shade }: { shade: [number, number] }) {
   const surface = useSurfaceNodes()
   const [values] = useState(() => createGenieShade(SHADE_FADE))
-  values.edge.value.set(shade[0], shade[1])
+  const [fadeStart, fadeEnd] = shade
+  useLayoutEffect(() => {
+    values.edge.value.set(fadeStart, fadeEnd)
+  }, [values, fadeStart, fadeEnd])
   // Surface creates every DOM texture premultiplied (decisions.md #5).
   // This material only owns the matching blend rule (genieNodes.ts).
   const material = useMemo(() => createGenieMaterial(surface, values), [surface, values])

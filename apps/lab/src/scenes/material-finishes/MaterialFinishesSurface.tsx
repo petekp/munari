@@ -10,13 +10,14 @@
 // Ownership: `@petepetrash/munari/gpu` owns the finish pipeline and host; this
 // module owns the card's markup and pointer tilt behavior.
 
-import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, type CSSProperties, type ReactNode } from 'react'
 import {
   Surface,
   requestGpuFrame,
   type SurfaceFinish,
   type SurfaceFrameContext,
 } from '@petepetrash/munari/gpu'
+import { useLatest } from '../../lib/useLatest'
 import { createPointerTiltBehavior } from '../../behaviors/compose'
 import { SPRING_SNAPPY } from '../../behaviors/spring'
 import type { CardTilt, FinishId } from './materialFinishesTuning'
@@ -75,8 +76,7 @@ export interface FinishCardProps {
 export function FinishCard({ canvasId, inScene, finish, finishId, tilt, className = '', style, children }: FinishCardProps) {
   const place = inScene ? 'mf-card--scene' : 'mf-card--page'
   const tiltBehavior = useMemo(() => createPointerTiltBehavior(MAX_TILT_RAD, SPRING_SNAPPY), [])
-  const tiltsRef = useRef(tilt === 'pointer')
-  tiltsRef.current = tilt === 'pointer'
+  const tiltsRef = useLatest(tilt === 'pointer')
 
   useEffect(() => {
     if (tilt !== 'pointer') {
@@ -99,7 +99,7 @@ export function FinishCard({ canvasId, inScene, finish, finishId, tilt, classNam
       }
       return tiltBehavior.behavior(ctx)
     },
-    [tiltBehavior],
+    [tiltBehavior, tiltsRef],
   )
 
   return (

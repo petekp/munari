@@ -35,6 +35,7 @@ import {
   type SurfaceFrameContext,
   type SurfaceLight,
 } from '@petepetrash/munari/gpu'
+import { useLatest } from '../../lib/useLatest'
 
 declare global {
   interface Window {
@@ -238,8 +239,7 @@ export function FinishedCard({ card, page, children }: FinishedCardProps) {
   const props = cardProps(card, page)
   const ink = inkStyle(bodyOf(card.finish))
   const tilt = useMemo(() => createPointerTiltBehavior(MAX_TILT_RAD, SPRING_SNAPPY), [])
-  const tiltsRef = useRef(page.tilt === 'pointer')
-  tiltsRef.current = page.tilt === 'pointer'
+  const tiltsRef = useLatest(page.tilt === 'pointer')
 
   useEffect(() => {
     if (page.tilt !== 'pointer') {
@@ -262,7 +262,7 @@ export function FinishedCard({ card, page, children }: FinishedCardProps) {
       }
       return tilt.behavior(ctx)
     },
-    [tilt],
+    [tilt, tiltsRef],
   )
 
   return (

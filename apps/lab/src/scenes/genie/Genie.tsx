@@ -56,6 +56,7 @@ import {
   useCanvasFrame,
   getCanvasViewport,
 } from '@petepetrash/munari'
+import { useLatest } from '../../lib/useLatest'
 import {
   FrameSurface,
   paintStats,
@@ -98,6 +99,7 @@ import {
 } from './genieTuning'
 import { type GenieFlight } from './genieFlight'
 import { centreOf, useDeskCentre, type DeskCentre } from './genieDeskCentre'
+import { measureMarkHalf } from './genieMark'
 import { deformSheets, sheetSegments } from './genieSheetDeform'
 import { GenieTweakPanel } from './GenieTweaks'
 import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
@@ -628,19 +630,6 @@ interface FlightProps {
  *  written the default framebuffer, which is the only moment the page
  *  copy and the sheet are the same picture. */
 const FILM_PRESENTER = 'genie-film'
-
-/** Half-height of the visible SVG mark in CSS px, or null before the icon
- *  has a laid-out box — a flight measured then would pour into nothing. */
-function measureMarkHalf(slotEl: HTMLElement): number | null {
-  const mark = slotEl.querySelector<SVGGraphicsElement>('.gen-icon-base')
-  const svg = mark?.ownerSVGElement
-  const viewBoxHeight = svg?.viewBox.baseVal.height ?? 0
-  const markHalf =
-    mark && svg && viewBoxHeight > 0
-      ? (mark.getBBox().height / viewBoxHeight) * svg.clientHeight * 0.5
-      : 0
-  return Number.isFinite(markHalf) && markHalf > 0 ? markHalf : null
-}
 
 /** Advances the drive one frame and returns the wall it landed at, if any.
  *  The four modes are exclusive; only `clock` and `spring` can land. */
@@ -1671,8 +1660,7 @@ export function GenieApp() {
     moveTo: (win, x, y) => setPos((p) => ({ ...p, [win]: { x, y } })),
     desk: () => deskRef.current?.getBoundingClientRect() ?? null,
   }
-  const apiRef = useRef<GestureApi>(api)
-  apiRef.current = api
+  const apiRef = useLatest<GestureApi>(api)
   const [prewarmed, setPrewarmed] = useState(false)
   const markPrewarmed = useCallback(() => setPrewarmed(true), [])
 

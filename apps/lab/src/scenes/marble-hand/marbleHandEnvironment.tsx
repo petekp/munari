@@ -27,6 +27,7 @@ import * as THREE from 'three'
 import { CubeRenderTarget, MeshBasicNodeMaterial, PMREMGenerator, WebGPURenderer, type TextureNode } from 'three/webgpu'
 import { texture as textureNode } from 'three/tsl'
 import { decodeSurfaceColor } from '@petepetrash/munari'
+import { useLatest } from '../../lib/useLatest'
 import {
   marbleEnvironmentRays,
   nextMarbleReflectionTime,
@@ -116,8 +117,7 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
   // The overlay draws on demand. A new page model, a new background second
   // at the bake rate, and a bake that falls due later each ask for a frame.
   const invalidate = useThree((state) => state.invalidate)
-  const reflectionFps = useRef(tuning.reflectionFps)
-  reflectionFps.current = tuning.reflectionFps
+  const reflectionFps = useLatest(tuning.reflectionFps)
   const bakeWake = useRef(0)
   useEffect(() => () => clearTimeout(bakeWake.current), [])
   const lights = useMemo(() => MARBLE_HAND_THEMES.map(() => new THREE.PointLight(0xffffff, 0, 0, 2)), [])
@@ -227,7 +227,7 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
       state.roomMesh.material.dispose()
       for (const light of lights) light.dispose()
     }
-  }, [gl, scene, state, lights, invalidate])
+  }, [gl, scene, state, lights, invalidate, reflectionFps])
 
   useEffect(() => {
     state.backgroundMesh.material = backgroundMaterialFor(state, theme)

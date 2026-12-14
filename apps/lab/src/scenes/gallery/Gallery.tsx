@@ -192,7 +192,10 @@ export function GalleryApp() {
   const { slots, p, running, pending, origin, landedAt, lifted, current, goTo, onScrub, cross, prepareIncomingDraw } =
     useGalleryCrossing(surface, ITEMS.length, renderer)
   const drive = useRef<RefractionDrive>({ t: 0 })
-  drive.current.t = origin === 0 ? p : 1 - p
+  const t = origin === 0 ? p : 1 - p
+  useLayoutEffect(() => {
+    drive.current.t = t
+  }, [t])
 
   // The stage IS the holder, and the holder is the viewport. Measured on
   // every resize rather than read off `window`, because the holder is what

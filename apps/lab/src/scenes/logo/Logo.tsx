@@ -18,6 +18,7 @@ import {
   useCaptureSupport,
   useSurfaceHandle,
 } from '@petepetrash/munari'
+import { useLatest } from '../../lib/useLatest'
 import { useCarriedMotion } from '@petepetrash/munari/advanced'
 import { logoRestClock } from './logoRest'
 import {
@@ -81,8 +82,7 @@ export function LogoApp() {
   // (instruments/shader-compile/run.mjs) builds its materials on this
   // still page. `?probe=upright` boots paused too, in UPRIGHT_POSE.
   const [running, setRunning] = useState(() => probe !== 'still' && probe !== 'upright')
-  const knobsRef = useRef(knobs)
-  knobsRef.current = knobs
+  const knobsRef = useLatest(knobs)
   const ambient = useSyncExternalStore(logoRestClock.subscribe, logoRestClock.active)
   useEffect(() => {
     logoRestClock.wake()
@@ -128,7 +128,7 @@ export function LogoApp() {
   useEffect(() => {
     rRef.current = makeRng(seed)
     setPoses(seedWord(WORD.length, rRef.current, knobsRef.current))
-  }, [seed])
+  }, [seed, knobsRef])
 
   // One letter re-rolls against its own current pose AND both standing
   // neighbors — the constraint that keeps the word six distinct voices.
@@ -147,7 +147,7 @@ export function LogoApp() {
       )
       return next
     })
-  }, [])
+  }, [knobsRef])
 
   // Wave steps land on their own delays; the ids are kept so pausing (or
   // leaving the page) silences a sweep already in the air.
@@ -181,7 +181,7 @@ export function LogoApp() {
       pending.current.forEach(clearTimeout)
       pending.current = []
     }
-  }, [running, inCrossing, ambient, seed, schedule])
+  }, [running, inCrossing, ambient, seed, schedule, knobsRef])
 
   // Idle float: per-letter period and phase rolled once per take, so six
   // letters breathe out of step instead of pumping in unison.
@@ -200,8 +200,7 @@ export function LogoApp() {
   // directions (decisions.md #30).
   const slotRefs = useRef<(HTMLElement | null)[]>([])
   const letterRefs = useRef<(HTMLElement | null)[]>([])
-  const posesRef = useRef(poses)
-  posesRef.current = poses
+  const posesRef = useLatest(poses)
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const writeSample = useCallback((sample: LogoMotionSample) => {
     slotRefs.current.forEach((el, i) => {
@@ -220,7 +219,7 @@ export function LogoApp() {
   const motion = useCarriedMotion(
     useMemo(
       () => logoMotionProgram({ floats, poses: posesRef, floatAmplitude: () => knobsRef.current.float, reduced }),
-      [floats, reduced],
+      [floats, reduced, posesRef, knobsRef],
     ),
     useCallback((sample: LogoMotionSample) => {
       if (presentedRef.current !== 'scene') writeSample(sample)

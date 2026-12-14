@@ -17,6 +17,7 @@
 // material. Native HTML above this canvas owns all type.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLatest } from '../../lib/useLatest'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import { MARBLE_BACKGROUND_REDUCED_TIME } from './marbleHandBackgroundClock'
@@ -165,16 +166,13 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
   // The renderer starts asynchronously and must compile the theme selected
   // when it is ready, not the default one, or an arrival on any other theme
   // pays for two.
-  const selected = useRef(theme)
-  selected.current = theme
+  const selected = useLatest(theme)
   // The draw closure lives inside the mount effect; the ref keeps it on
   // the latest panel values without re-mounting the renderer.
-  const tuningRef = useRef(tuning)
-  tuningRef.current = tuning
+  const tuningRef = useLatest(tuning)
   // The motion effect runs at mount, before the renderer is ready, so the
   // ready handler applies whatever motion holds by then.
-  const motionRef = useRef({ motion, reducedMotion })
-  motionRef.current = { motion, reducedMotion }
+  const motionRef = useLatest({ motion, reducedMotion })
 
   useLayoutEffect(() => {
     const box = host.current
@@ -325,7 +323,7 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
       void started.then(dispose, () => {})
       canvas.remove()
     }
-  }, [state, generation, lost])
+  }, [state, generation, lost, motionRef, tuningRef, selected])
 
   useEffect(() => () => state.mesh.geometry.dispose(), [state])
 

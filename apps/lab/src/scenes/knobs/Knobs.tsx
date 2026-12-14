@@ -29,6 +29,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -1967,10 +1968,9 @@ function PanelStage({
     () => (box ? { ...box, worldX: canvasWidth / 2 - PANEL_EDGE_INSET - box.w / 2 } : null),
     [box, canvasWidth],
   )
-  // Published during render, not from an effect: the drag's very first
-  // measurement can arrive before any effect in this tree has run, and a
-  // setter's identity never changes, so there is nothing to keep in sync.
-  handle.current = { setBox }
+  // A drag step before this stage commits finds no handle and is dropped;
+  // the seed below measures the box the stage first paints.
+  useImperativeHandle(handle, () => ({ setBox }), [])
 
   // Seed the box on first paint. A DRAG does not come through here: it
   // measures the arrangement it produced and sets the whole box. The rail's

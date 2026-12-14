@@ -30,6 +30,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import { getCanvasViewport, useCanvasFrame, useSurfaceNodes } from '@petepetrash/munari'
+import { useLatest } from '../../lib/useLatest'
 import { createCrystalMaterial } from './crystalNodes'
 import { createCrystalValues, writeTuned } from './crystalValues'
 import { frameOf, lightDirOf, type CrystalFrame, type Vec3 } from './crystalLaw'
@@ -71,8 +72,7 @@ export function CrystalMaterial({
 
   // The panel mutates the bag in place, so the frame loop re-reads whatever
   // the caller holds rather than this render's capture.
-  const cfg = useRef(tune)
-  cfg.current = tune
+  const cfg = useLatest(tune)
 
   // Initial values only. The material reads these uniform nodes, so the
   // frame loop writes `.value` below and nothing here rebuilds the shader.

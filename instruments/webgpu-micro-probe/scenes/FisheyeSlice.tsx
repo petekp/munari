@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLatest } from '../engine/useLatest'
 import { paintStats } from '@munari/core'
 import {
   MicroCanvas,
@@ -123,8 +124,7 @@ export function FisheyeSlice({ materialFactory }: { readonly materialFactory?: M
   const [selected, setSelected] = useState<number | null>(null)
   const [lensLive, setLensLive] = useState(false)
   const [presented, setPresented] = useState<'page' | 'scene' | 'none'>('page')
-  const presentedRef = useRef<'page' | 'scene' | 'none'>('page')
-  presentedRef.current = presented
+  const presentedRef = useLatest<'page' | 'scene' | 'none'>(presented)
 
   const holderRef = useRef<HTMLDivElement>(null)
   const drive = useRef<FisheyeDrive>({
@@ -275,7 +275,7 @@ export function FisheyeSlice({ materialFactory }: { readonly materialFactory?: M
     return () => {
       delete window.__fisheyeMicro
     }
-  }, [])
+  }, [presentedRef])
 
   const materialOptions = useMemo(
     () => ({

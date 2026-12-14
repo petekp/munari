@@ -59,7 +59,9 @@ function PrismMaterial({ on, onFaded }: { on: boolean; onFaded: () => void }) {
   const surface = useSurfaceNodes()
   const { width, height } = useSurfaceChrome()
   const { material, values } = useNodeMaterial(() => createPrismMaterial(surface), [surface])
-  values.texel.value.set(1 / Math.max(width, 1), 1 / Math.max(height, 1))
+  useLayoutEffect(() => {
+    values.texel.value.set(1 / Math.max(width, 1), 1 / Math.max(height, 1))
+  }, [values, width, height])
 
   const faded = useRef(false)
   const invalidate = useThree((s) => s.invalidate)

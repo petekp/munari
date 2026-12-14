@@ -18,6 +18,7 @@ import {
   useCanvasFrame,
   getCanvasViewport,
 } from '@petepetrash/munari'
+import { useLatest } from '../../lib/useLatest'
 import { EXCURSION_MS, FOV, WORD, type LogoMotionSample } from './logoMotion'
 export { FOV, SEED0, WORD } from './logoMotion'
 export { ensureLogoFonts } from './logoFonts'
@@ -165,8 +166,7 @@ function LetterMaterial({
   })
   // The latest shape key and whether this letter is still mounted, for a
   // readback that settles after either has moved on.
-  const latestKey = useRef(outlineKey)
-  latestKey.current = outlineKey
+  const latestKey = useLatest(outlineKey)
   const mounted = useRef(true)
   // Owned here (see TraceSchedule.tex), so freed here.
   useEffect(() => {
@@ -434,10 +434,8 @@ function SceneLetter({
 
   // Targets live in refs so a pose change never remounts the spring
   // mid-flight — the letter chases the new pose from wherever it is.
-  const poseRef = useRef(pose)
-  poseRef.current = pose
-  const boxRef = useRef(box)
-  boxRef.current = box
+  const poseRef = useLatest(pose)
+  const boxRef = useLatest(box)
 
   // The pointer dodge, in CSS px, sprung on this frame loop. The page never
   // dodges, so this is the one offset the carried hop does not hold.
@@ -447,7 +445,7 @@ function SceneLetter({
   // last position (screen velocity feeds the prism and the travel
   // stretch). Allocated once, mutated every frame.
   const drive = useRef<LetterDriveState | null>(null)
-  if (!drive.current) {
+  if (drive.current == null) {
     drive.current = {
       fx: {
         quat: new THREE.Vector4(0, 0, 0, 1),

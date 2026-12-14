@@ -23,6 +23,7 @@ import {
   type SurfacePose,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
+import { useLatest } from '../../lib/useLatest'
 import { SPRING_FLIGHT, createSpring } from '../../behaviors/spring'
 import { createLiftBehavior } from '../../behaviors/compose'
 import { flightCardManifest } from './materials/flightCard.material.gen'
@@ -110,10 +111,8 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
   const [count, setCount] = useState(0)
   const [pres, setPres] = useState<SurfacePresentation>('page')
 
-  const liftedRef = useRef(lifted)
-  liftedRef.current = lifted
-  const inSceneRef = useRef(inScene)
-  inSceneRef.current = inScene
+  const liftedRef = useLatest(lifted)
+  const inSceneRef = useLatest(inScene)
 
   const liftBehavior = useMemo(() => createLiftBehavior({ initialLifted: true, config: SPRING_FLIGHT }), [])
   const aeroSpring = useMemo(() => createSpring(18, SPRING_FLIGHT), [])
@@ -135,7 +134,7 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
       glossSpring.setTarget(0)
     }
     requestGpuFrame(CANVAS_ID)
-  }, [lifted, liftBehavior, aeroSpring, glossSpring])
+  }, [lifted, liftBehavior, aeroSpring, glossSpring, inSceneRef])
 
   const handleFrame = useMemo(
     () => (ctx: SurfaceFrameContext<typeof initialFlightUniforms>) => {
@@ -184,7 +183,7 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
       }
       return anyActive
     },
-    [liftBehavior, aeroSpring, glossSpring, flightRef],
+    [liftBehavior, aeroSpring, glossSpring, flightRef, liftedRef, inSceneRef],
   )
 
   const handlePres = useCallback(
@@ -275,8 +274,7 @@ export function GpuStudioApp() {
   const fisheyeRef = useRef<FisheyeSnapshot | null>(null)
   const genieDebugRef = useRef<(() => GenieDebugSnapshot) | null>(null)
   const genieToggleRef = useRef<(() => void) | null>(null)
-  const presRef = useRef<SurfacePresentation>(pres)
-  presRef.current = pres
+  const presRef = useLatest<SurfacePresentation>(pres)
   // A snapshot rests only once a frame has drawn the lens still at the row
   // asked for now: until the next frame runs, a new focus leaves the old one
   // standing in the snapshot.
@@ -371,7 +369,7 @@ export function GpuStudioApp() {
     return () => {
       delete window.__gpuStudio
     }
-  }, [])
+  }, [presRef])
 
   const refreshStats = () => setStats(getGpuHostStats(CANVAS_ID))
 

@@ -27,7 +27,7 @@
 // belongs to `refractionLaw.ts`, pixels to `refractionNodes.ts`, numbers
 // to whichever tuning bag the caller passes.
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { WebGPURenderer } from 'three/webgpu'
 import { observeSurfaceDraw } from '../../lib/surfaceFrames'
 import { useFrame } from '@react-three/fiber'
@@ -37,6 +37,7 @@ import {
   useSurfaceTextureOf,
   type SurfaceHandle,
 } from '@petepetrash/munari'
+import { useLatest } from '../../lib/useLatest'
 import { useInkField } from './refractionField'
 import { refractionStage, type RefractionShape } from './refractionLaw'
 import { createRefractionMaterial } from './refractionNodes'
@@ -122,20 +123,20 @@ export function RefractionMaterial({
   const arriving = useSurfaceTextureOf(incoming, incomingPart)
 
   // The frame loop reads these; it cannot read a render closure.
-  const arrivingRef = useRef(arriving)
-  arrivingRef.current = arriving
+  const arrivingRef = useLatest(arriving)
 
   // The panel mutates the bag in place, so the frame loop has to re-read
   // whatever the caller is holding rather than the render's capture.
-  const cfg = useRef(tune)
-  cfg.current = tune
+  const cfg = useLatest(tune)
 
   // Mutated rather than replaced: a resize writes this every frame, and the
   // frame loop reads it. A new object per render would allocate on every
   // pixel of a window drag.
   const box = useRef({ w: stageW, h: stageH })
-  box.current.w = stageW
-  box.current.h = stageH
+  useLayoutEffect(() => {
+    box.current.w = stageW
+    box.current.h = stageH
+  }, [stageW, stageH])
 
   // Registered before the frame write below, so the field the bend samples
   // is this frame's and not the one before it.

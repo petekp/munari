@@ -3,7 +3,7 @@ import { lintSnippetAt } from './lintSnippet'
 
 const RULE = 'react-render(no-ref-write)'
 const prelude = 'import { forwardRef, memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"\n'
-const codesOf = (source: string) => lintSnippetAt('packages/react/src/sample.tsx', prelude + source).map((d) => d.code).filter((code) => code.startsWith('react-render'))
+const codesOf = (source: string) => lintSnippetAt('apps/lab/src/sample.tsx', prelude + source).map((d) => d.code).filter((code) => code.startsWith('react-render'))
 
 describe('react-render no-ref-write (confirmed contracts)', () => {
   const rejected = [

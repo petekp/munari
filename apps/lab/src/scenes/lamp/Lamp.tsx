@@ -13,6 +13,7 @@
 // lampLantern.ts owns the 3D lantern model and its flicker.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLatest } from '../../lib/useLatest'
 import * as THREE from 'three'
 import { DirectRenderPipeline, PMREMGenerator, WebGPURenderer } from 'three/webgpu'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -27,6 +28,7 @@ import { createLampState, createLanternState } from './lampState'
 import { lampTuning, type LampTuning } from './lampTuning'
 import { lampDriftOffset } from './lampDriftLaw'
 import { lampRestClock } from './lampRest'
+import { useReducedMotion } from './lampMotion'
 import {
   clampToViewport,
   fitLanternCamera,
@@ -46,20 +48,6 @@ const PIXEL_RATIO_CAP = 2
 const FALLBACK_FIXTURE_MARGIN_TOP = LANTERN_TOTAL_HEIGHT + 40
 const FALLBACK_FIXTURE_MARGIN = 90
 
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-  )
-  useEffect(() => {
-    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    if (!query) return
-    const change = () => setReduced(query.matches)
-    query.addEventListener('change', change)
-    return () => query.removeEventListener('change', change)
-  }, [])
-  return reduced
-}
-
 export function LampApp() {
   const host = useRef<HTMLDivElement>(null)
   const lanternHost = useRef<HTMLDivElement>(null)
@@ -74,16 +62,14 @@ export function LampApp() {
   // A GPU process crash loses both canvases at once, so they restart together.
   const { generation, lost } = useRendererReplacement()
   const reducedMotion = useReducedMotion()
-  const reducedMotionRef = useRef(reducedMotion)
-  reducedMotionRef.current = reducedMotion
+  const reducedMotionRef = useLatest(reducedMotion)
 
   // Read inside the rAF loop via the ref, not the state value directly —
   // wiring `tuning` itself into redraw's own deps would recreate it (and
   // tear down/remount both canvases, see the mount effects below) on every
   // slider move instead of just changing what the next frame draws.
   const [tuning, setTuning] = useState<LampTuning>(lampTuning)
-  const tuningRef = useRef(tuning)
-  tuningRef.current = tuning
+  const tuningRef = useLatest(tuning)
 
   // The lamp's own position lives in refs: it moves on every idle-drift
   // frame and every pointermove of a drag, and neither needs a React
@@ -111,7 +97,7 @@ export function LampApp() {
     if (dragging.current || reducedMotionRef.current) return anchor.current
     const offset = lampDriftOffset(lampRestClock.time() * 1000 - driftEpoch.current)
     return { x: anchor.current.x + offset.x, y: anchor.current.y + offset.y }
-  }, [])
+  }, [reducedMotionRef])
 
   const paintFixture = useCallback((lamp: Point) => {
     const element = fixture.current
@@ -134,7 +120,7 @@ export function LampApp() {
     const flicker = 1 + (state2.lantern.getFlickerIntensity() - 1) * tuning.pageFlicker
     state.draw(flamePos, lamp, flicker, tuning)
     paintFixture(lamp)
-  }, [state, state2, currentLamp, paintFixture])
+  }, [state, state2, currentLamp, paintFixture, tuningRef])
 
   // Mount: the multiply shadow canvas, built with the same discipline as
   // the marble-hand background field — the canvas is created outside
@@ -260,7 +246,7 @@ export function LampApp() {
       void started.then(dispose, () => {})
       canvas.remove()
     }
-  }, [state, redraw, generation, lost])
+  }, [state, redraw, generation, lost, reducedMotionRef])
 
   // Mount: the lantern's own normal-blend canvas, same lifecycle
   // discipline as the multiply one above. A renderer that cannot start or
@@ -375,7 +361,7 @@ export function LampApp() {
       void started.then(dispose, () => {})
       canvas.remove()
     }
-  }, [state2, redraw, generation, lost])
+  }, [state2, redraw, generation, lost, reducedMotionRef])
 
   useEffect(() => () => {
     state.mesh.geometry.dispose()
@@ -486,7 +472,7 @@ export function LampApp() {
       element.removeEventListener('pointercancel', up)
       document.body.style.userSelect = ''
     }
-  }, [redraw])
+  }, [redraw, reducedMotionRef])
 
   return (
     <main

@@ -273,3 +273,13 @@ export function paintRelief(plan: ReliefPlan, create: PainterFactory): Mask | nu
     rect: plan.rect,
   }
 }
+
+// The relief painter's worker, or none where one cannot be made; the page
+// then paints on the main thread.
+export function createReliefWorker(): Worker | null {
+  try {
+    return new Worker(new URL('./lightReliefWorker.ts', import.meta.url), { type: 'module' })
+  } catch {
+    return null
+  }
+}
