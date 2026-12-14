@@ -29,7 +29,7 @@ import { checkDeviceLostRecovery } from './deviceLostCheck.mjs'
 import { checkFixtures, fixturePlugins } from './fixtureChecks.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
-import { checkElementSurfaceHold, checkHoldFault } from './elementSurfaceHold.mjs'
+import { assertFaultNamesCases, checkElementSurfaceHold, checkHoldFault } from './elementSurfaceHold.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const here = import.meta.dirname
@@ -43,6 +43,7 @@ assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 const DPR = 2
 const fault = process.env.GPU_RUNTIME_FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
+if (fault) assertFaultNamesCases(fault, faults[fault])
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function launchGateChrome(extraArgs = WEBGPU_CHROME_ARGS) {

@@ -25,7 +25,7 @@ import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
 import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
 import { checkHoldMotion, checkHoldMotionEnds, checkHoldMotionFirstUpload } from './elementSurfaceHoldMotion.mjs'
 import { checkMixedBuild } from './elementSurfaceMixedBuild.mjs'
-import { runTrackingCases } from './elementSurfaceTracking.mjs'
+import { runTrackingCases, trackingCases } from './elementSurfaceTracking.mjs'
 
 const formCenter = (page, selector) => page.evaluate((selector) => {
   const rect = document.querySelector(selector).getBoundingClientRect()
@@ -266,11 +266,21 @@ export async function checkElementSurfaceHold(browser, chromePath, baseUrl) {
   return results
 }
 
+/** Throws unless `fault` names at least one hold or tracking case, and the failure they must show: a fault that names none passes with nothing judged. */
+export function assertFaultNamesCases(name, fault) {
+  assert.ok(fault.fails instanceof RegExp, `fault ${name} declares no failure its cases must show`)
+  const labels = [...flaggedHoldCases, ...noFlagHoldCases, ...trackingCases].map((options) => options.label)
+  assert.ok(labels.some((label) => fault.cases.test(label)), `fault ${name}: ${fault.cases} names none of the ${labels.length} hold and tracking cases`)
+}
+
 /**
  * Runs the hold and tracking cases with a fault served; each case the fault
- * names must fail and the others must pass, or the run throws.
+ * names must fail with the failure the fault declares, and the others must
+ * pass, or the run throws. A named case that fails some other way, such as a
+ * page error or a timeout, does not show the fault.
  */
 export async function checkHoldFault(browser, chromePath, baseUrl, name, fault) {
+  assertFaultNamesCases(name, fault)
   const outcomes = []
   const record = async (target, options) => {
     const failure = await runHoldCase(target, baseUrl, options).then(() => null, (error) => (error instanceof Error ? error.message : String(error)))
@@ -283,7 +293,9 @@ export async function checkHoldFault(browser, chromePath, baseUrl, name, fault) 
   for (const { label, failure } of await runTrackingCases(browser, baseUrl)) outcomes.push({ label, named: fault.cases.test(label), failure })
   const missed = outcomes.filter((outcome) => outcome.named && !outcome.failure).map((outcome) => outcome.label)
   const spilled = outcomes.filter((outcome) => !outcome.named && outcome.failure).map((outcome) => `${outcome.label}: ${outcome.failure}`)
+  const unattributed = outcomes.filter((outcome) => outcome.named && outcome.failure && !fault.fails.test(outcome.failure)).map((outcome) => `${outcome.label}: ${outcome.failure}`)
   assert.deepEqual(missed, [], `fault ${name} (${fault.about}) passed cases it names`)
+  assert.deepEqual(unattributed, [], `fault ${name} failed cases it names without the failure it declares, ${fault.fails}`)
   assert.deepEqual(spilled, [], `fault ${name} failed cases it does not name`)
   return Object.fromEntries(outcomes.filter((outcome) => outcome.named).map((outcome) => [outcome.label, outcome.failure]))
 }
