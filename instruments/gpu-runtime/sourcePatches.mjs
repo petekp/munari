@@ -11,8 +11,8 @@
 export const faults = {
   'hold-undrawn': {
     about: 'an exclusive ElementSurface hides its element before any copy drew',
-    cases: /^hold (land|detach|loss|transition) /,
-    fails: /the form was hidden while the Surface presented .*, before the scene drew its copy/,
+    cases: /^hold (land|detach|loss|transition) |^hold motion (native|snapdom) /,
+    fails: /the form was hidden while the Surface presented .*, before the scene drew its copy|the form stayed held after landing/,
   },
   'hold-reachable': {
     about: 'the hold leaves the element visible and not inert, so a click at it reaches the element under the copy',
@@ -26,8 +26,8 @@ export const faults = {
   },
   'detach-keeps-hold': {
     about: 'an ElementSurface removed in the scene leaves its element hidden',
-    cases: /^hold detach /,
-    fails: /the form stayed held after the detach/,
+    cases: /^hold detach |^element (swap|unset) /,
+    fails: /the form stayed held after the detach|the form stayed held after the ElementSurface left it/,
   },
   'loss-keeps-hold': {
     about: 'a lost renderer does not give the page back, so the element stays hidden',
@@ -66,8 +66,8 @@ export const faults = {
   },
   'hold-motion-running': {
     about: 'the hold leaves the motion in the element running, so the landing shows it where it ran on to, not where the copy showed it',
-    cases: /^hold motion /,
-    fails: /left the page's bar running|the held bar stood .* from where that frame drew it/,
+    cases: /^hold motion(-ends)? /,
+    fails: /left the page's bar running|the held bar stood .* from where that frame drew it|the stop left the finite animation .*, not paused at the end the copy read/,
   },
   'hold-follow-ahead-only': {
     about: 'a held motion follows a drawn copy only forward in time, so a refreshed copy that read the stopped, older pose leaves the motion at the newer one the scene no longer shows',
@@ -101,8 +101,8 @@ export const faults = {
   },
   'copy-poses-running-only': {
     about: 'a copy records the poses of running animations only, so a copy read during the hold, before an upload moved the stopped motion to a newer copy, leaves the landing at the newer pose and not the older one the scene drew',
-    cases: /^hold motion native /,
-    fails: /landing \d put the bar .* from where the scene drew it/,
+    cases: /^hold motion(-ends)? native /,
+    fails: /landing \d put the bar .* from where the scene drew it|the stop left the finite animation .*, not paused at the end the copy read/,
   },
   'idle-poll': {
     about: 'the copy follower checks the element on every frame instead of waiting for an observer, so a page at rest keeps waking',
@@ -126,13 +126,17 @@ export const faults = {
   },
   'behind-drops-copy': {
     about: 'an ElementSurface whose copy is behind goes back to the page instead of keeping the last copy in the scene',
+    // Under this fault every hold mixed-build case also fails, on m2 in 3 of 3
+    // runs (2026-12-14): the hold starts only after a copy finished, so the
+    // case reports it tested nothing. That failure does not show the fault, so
+    // the case is not named, and a run of this fault fails there.
     cases: /^lag (native|snapdom) /,
     fails: /the copy left the scene while it was behind/,
   },
   'hold-restarts-build': {
     about: "the hold's own writes on the element count as a page change, so a build in progress when the hold goes on starts over and reports the copy behind",
-    cases: /^lag (native|snapdom) /,
-    fails: /copyBehind changed before the grid did/,
+    cases: /^lag (native|snapdom) |^hold motion first-upload native /,
+    fails: /copyBehind changed before the grid did|the frame of the first upload drew the bar .* from where the hold stood it/,
   },
   'element-kept': {
     about: 'ElementSurface keeps one Surface across elements, so pointing it at another element after a draw leaves the old copy on the canvas while the page shows the old element',
