@@ -34,22 +34,18 @@
 // Ownership: each binding follows its own capture root with
 // followCopyCounters; this module only reads the copy and writes the balance.
 
-const STEPS = /([-\w]+)\s+(-?\d+)/g
-const NO_SCOPES: ReadonlySet<string> = new Set()
-const LIST = 'ol, ul, menu'
+import { containsStyle, counterNamesIn, counterValues, isListItem, LIST } from '../cssCounters'
+import { generatedPseudos } from '../generatedContent'
 
-const counterNames = (value: string) => value === 'none' ? [] : [...value.matchAll(STEPS)].map(([, name]) => name ?? '')
-const containsStyle = (css: CSSStyleDeclaration) =>
-  /\b(style|strict|content)\b/.test(css.contain) || css.contentVisibility === 'auto' || css.contentVisibility === 'hidden'
+const NO_SCOPES: ReadonlySet<string> = new Set()
 
 /** Each counter's net step across `root` and its subtree, as the page applies them. */
 export function copyCounterSteps(root: Element): Map<string, number> {
   const steps = new Map<string, number>()
   const add = (css: CSSStyleDeclaration, nested: ReadonlySet<string>) => {
-    const named = css.counterIncrement === 'none' ? [] : [...css.counterIncrement.matchAll(STEPS)]
-    for (const [, name, by] of named) if (name && !nested.has(name)) steps.set(name, (steps.get(name) ?? 0) + Number(by))
-    const listItem = css.display.split(' ').includes('list-item')
-    if (listItem && !nested.has('list-item') && !named.some(([, name]) => name === 'list-item')) steps.set('list-item', (steps.get('list-item') ?? 0) + 1)
+    const named = counterValues(css.counterIncrement)
+    for (const [name, by] of named) if (!nested.has(name)) steps.set(name, (steps.get(name) ?? 0) + (by ?? 1))
+    if (isListItem(css) && !nested.has('list-item') && !named.some(([name]) => name === 'list-item')) steps.set('list-item', (steps.get('list-item') ?? 0) + 1)
   }
   // Returns the counters nested for the element's following siblings.
   const visit = (element: Element, nested: ReadonlySet<string>): ReadonlySet<string> => {
@@ -60,14 +56,11 @@ export function copyCounterSteps(root: Element): Map<string, number> {
       for (const child of element.children) forChildren = visit(child, forChildren)
       return nested
     }
-    const reset = counterNames(css.counterReset)
+    const reset = counterNamesIn(css.counterReset)
     if (element.matches(LIST)) reset.push('list-item')
     const inner = reset.length ? new Set([...nested, ...reset]) : nested
     add(css, inner)
-    for (const pseudo of ['::before', '::after']) {
-      const generated = getComputedStyle(element, pseudo)
-      if (generated.content !== 'none' && generated.content !== 'normal') add(generated, inner)
-    }
+    for (const generated of generatedPseudos(element)) add(generated, inner)
     let forChildren = inner
     for (const child of element.children) forChildren = visit(child, forChildren)
     return inner
@@ -82,7 +75,9 @@ function writeBalance(balance: HTMLElement, steps: Map<string, number>): boolean
   const taken = [...steps].filter(([, by]) => by !== 0)
   if (!taken.length) return false
   const display = steps.get('list-item') ? 'list-item' : 'block'
-  balance.style.cssText = `${BALANCE_STYLE}display:${display};counter-increment:${taken.map(([name, by]) => `${name} ${-by}`).join(' ')};`
+  const style = `${BALANCE_STYLE}display:${display};counter-increment:${taken.map(([name, by]) => `${name} ${-by}`).join(' ')};`
+  // Rewriting the same text would restyle the page's counters for nothing.
+  if (balance.getAttribute('style') !== style) balance.setAttribute('style', style)
   return true
 }
 
@@ -101,17 +96,19 @@ export function followCopyCounters(dock: HTMLElement, captureRoot: HTMLElement, 
   const balance = dock.ownerDocument.createElement('div')
   balance.setAttribute('aria-hidden', 'true')
   balance.dataset.munariCounterBalance = ''
-  const sync = () => {
+  const place = () => {
     const copy = captureRoot.firstElementChild
     const host = hostIn(dock, captureRoot)
     const copied = copy !== null && copy !== live()
-    if (!host || !copied || !writeBalance(balance, copyCounterSteps(copy))) {
-      balance.remove()
-      return
-    }
-    if (balance.nextElementSibling !== host) dock.insertBefore(balance, host)
+    if (!host || !copied || !writeBalance(balance, copyCounterSteps(copy))) balance.remove()
+    else if (balance.nextElementSibling !== host) dock.insertBefore(balance, host)
   }
-  sync()
+  // The balance's own move is a dock record: dropped, it does not walk the copy again.
+  const sync = () => {
+    place()
+    observer.takeRecords()
+  }
+  place()
   // The dock too: a host docked after the copy was installed needs its balance.
   const observer = new MutationObserver(sync)
   observer.observe(captureRoot, { childList: true })

@@ -39,6 +39,7 @@ export interface ElementCopy {
   /** How far from its client rect the page paints the box, CSS px: nonzero where a layer rounds it to a device pixel (platform.md #51). */
   readonly paintShift: readonly [number, number]
   readonly scrolls: ScrollOffsets
+  /** Each node's declarations, per pseudo-element; recorded only while something is focused, or with `recordLooks`. */
   readonly looks: CopyLooks
   /** Each animation's current time when the build began reading the page: the poses of the motion it copied. */
   readonly motion: MotionPoses
@@ -52,6 +53,11 @@ export interface ElementCopyOptions {
    * changed is written back wherever the node still has its blurred value.
    */
   readonly focusLook?: FocusLook | null
+  /**
+   * Record the copy's looks even with nothing focused. They are recorded
+   * whenever something is, since only then can a hold take focus off it.
+   */
+  readonly recordLooks?: boolean
   /** Aborting rejects the build with the signal's reason. */
   readonly signal?: AbortSignal
   /** Called each time the page changed between two slices and the build starts over. */

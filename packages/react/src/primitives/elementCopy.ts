@@ -39,10 +39,12 @@ import { readMotionNow } from './elementCopyMotion'
 import { copiedElements, omitted } from './elementCopyScope'
 import type { ScrollOffsets } from './retainedMove'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
-import { counterFromOutside, counterNames, counterNamesIn, listOrdinal } from './elementCopyCounters'
+import { counterFromOutside, counterNames, counterNamesIn, isListItem } from './cssCounters'
+import { listItemValues, listOf } from './listItemValues'
+import { generatesContent } from './generatedContent'
 import { autoHeight, placementOf } from './elementCopyPlacement'
 import { authorPseudoSelectors, COPY_PSEUDO_RULES, declarationsOf, matchesAny, PSEUDOS, type Pseudo } from './elementCopyStyle'
-import { withFocusLook, type FocusLook } from './elementCopyFocusLook'
+import { withFocusLook } from './elementCopyFocusLook'
 
 export { focusLookBetween, type CopyLooks, type FocusLook } from './elementCopyFocusLook'
 export type { ElementCopy, ElementCopyOptions } from './elementCopyContract'
@@ -102,14 +104,16 @@ interface Job {
 /** The build a slice continues; null until the first slice starts it. */
 interface JobSlot { current: Job | null }
 
-function startCopy(element: HTMLElement, exclude: string | undefined, focusLook: FocusLook | null): Job {
+function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLooks }: ElementCopyOptions): Job {
   const snapshotId = snapshotSequence++
   const looks = new Map<Element, Map<string, string>>()
-  const scratch = document.createElement('div').style
-  const lookOf = (source: Element) => {
+  const focused = document.activeElement
+  const recording = recordLooks || (focused !== null && focused !== document.body)
+  const remember = (source: Element, pseudo: string, declared: string) => {
+    if (!recording) return
     let byPseudo = looks.get(source)
     if (!byPseudo) looks.set(source, byPseudo = new Map())
-    return byPseudo
+    byPseudo.set(pseudo, declared)
   }
   const documentRoot = element === document.body || element === document.documentElement
   const pseudoSelectors = authorPseudoSelectors()
@@ -143,8 +147,8 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
   const pseudoRule = (source: Element, id: string, pseudo: Pseudo, listItem: boolean) => {
     const focused = focusLook?.get(source)?.get(`::${pseudo}`)
     const declared = motion.pseudoLook(source, pseudo, () => pseudoDeclarations(source, pseudo, listItem))
-    if (declared !== null) lookOf(source).set(`::${pseudo}`, declared)
-    const shown = declared === null ? focused?.focusedOnly ?? null : withFocusLook(scratch, declared, focused)
+    if (declared !== null) remember(source, `::${pseudo}`, declared)
+    const shown = declared === null ? focused?.focusedOnly ?? null : withFocusLook(declared, focused)
     if (shown !== null) pseudoRules.push(`[data-api-snapshot="${id}"]::${pseudo}{${shown}${FROZEN}}`)
   }
 
@@ -155,14 +159,14 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
     if (pseudo === 'placeholder' && !(source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement)) return null
     const computed = getComputedStyle(source, `::${pseudo}`)
     const content = computed.content
-    if ((pseudo === 'before' || pseudo === 'after') && (!content || content === 'none' || content === 'normal')) return null
+    if ((pseudo === 'before' || pseudo === 'after') && !generatesContent(content)) return null
     for (const name of counterNames(content)) shownCounters.add(name === 'list-item' && source === element ? ROOT_LIST_ITEM : name)
     return Array.from(computed, name => `${name}:${computed.getPropertyValue(name)};`).join('')
   }
 
   const motion = readMotionNow(element, {
     own: (target) => declarationsOf(target, getComputedStyle(target)),
-    pseudo: (target, pseudo) => pseudoDeclarations(target, pseudo, getComputedStyle(target).display.includes('list-item')),
+    pseudo: (target, pseudo) => pseudoDeclarations(target, pseudo, isListItem(getComputedStyle(target))),
   }, excluded)
 
   const copyOne = (source: Element, target: Element) => {
@@ -176,9 +180,9 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
     if (css.maskImage && css.maskImage !== 'none') throw new ElementCopyRefused('unsupported-content', 'Element capture does not support CSS mask-image.')
     for (const name of counterNamesIn(css.counterReset)) resetCounters.add(name)
     const declared = motion.ownLook(source, () => declarationsOf(source, css))
-    lookOf(source).set('', declared)
-    target.setAttribute('style', `${withFocusLook(scratch, declared, focusLook?.get(source)?.get(''))}${FROZEN}caret-color:transparent!important;`)
-    const listItem = css.display.includes('list-item')
+    remember(source, '', declared)
+    target.setAttribute('style', `${withFocusLook(declared, focusLook?.get(source)?.get(''))}${FROZEN}caret-color:transparent!important;`)
+    const listItem = isListItem(css)
     for (const pseudo of PSEUDOS) pseudoRule(source, id, pseudo, listItem)
     for (const child of source.childNodes) {
       if (child instanceof Element) {
@@ -228,9 +232,11 @@ function startCopy(element: HTMLElement, exclude: string | undefined, focusLook:
       for (const side of ['top', 'right', 'bottom', 'left']) {
         if (root.style.getPropertyValue(`padding-${side}`).endsWith('%')) root.style.setProperty(`padding-${side}`, css.getPropertyValue(`padding-${side}`))
       }
-      if (element instanceof HTMLLIElement && rootDisplay.includes('list-item')) {
+      // Only <li> items, as snapdomListMarkers.ts numbers them.
+      const list = element instanceof HTMLLIElement && isListItem(css) ? listOf(element) : null
+      const ordinal = list && listItemValues(list).get(element)
+      if (ordinal !== undefined && ordinal !== null) {
         // A copied item has no list around it: give it the page's number.
-        const ordinal = listOrdinal(element)
         root.setAttribute('value', String(ordinal))
         root.style.counterSet = `list-item ${ordinal}`
       }
@@ -271,7 +277,7 @@ function yieldToBrowser(): Promise<void> {
 function slice(element: HTMLElement, options: ElementCopyOptions, job: JobSlot, budget: number): ElementCopy | null {
   const deadline = performance.now() + budget
   return withPageHoldsLifted(element, () => {
-    job.current ??= startCopy(element, options.exclude, options.focusLook ?? null)
+    job.current ??= startCopy(element, options)
     return job.current.run(deadline) ? job.current.finish() : null
   })
 }

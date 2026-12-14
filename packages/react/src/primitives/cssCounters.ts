@@ -1,25 +1,54 @@
-// Element copy counters — which CSS counters a copy numbers as the page
-// does, and the ordinal a copied list item shows.
+// CSS counters — how the page numbers its counters, read back by script,
+// for every copy that leaves the page's counters behind: the native element
+// copy, the snapDOM list-marker plugin and the copy counter balance.
 //
-// A counter reaches an element from an ancestor or a preceding sibling, and a
-// copy has neither. Content showing such a counter is refused
-// (counter-outside); a counter the content starts itself numbers the same in
-// the copy (counter-own, probe:element-capture, m2, 2026-12-12).
+// The law: no API reads a counter's value, so each is counted here the way
+// CSS counts it. A counter reaches an element from an ancestor or a
+// preceding sibling, and a copy has neither. Content showing a named counter
+// that comes from outside is refused (counter-outside); a counter the
+// content starts itself numbers the same in the copy (counter-own,
+// probe:element-capture, m2, 2026-12-12). A copied list item gets the value
+// the page's list-item counter holds at it: in tree order through its list,
+// every list-item box steps by 1 (by -1 in a reversed list) or by its own
+// `counter-increment`, and `counter-set` or a `value` attribute sets it.
+// Content under `display: none` counts nothing, and neither does content
+// under style containment, whose counters stay inside it.
+
 //
-// Ownership: elementCopy.ts collects the counters content shows and resets
-// while it copies, and asks here before it finishes.
+// Ownership: elementCopy.ts, snapdomListMarkers.ts and copyCounterBalance.ts
+// read counters here, and list items' numbers in listItemValues.ts; each
+// writes its own copy.
+
+import { containmentOf } from './containment'
+
+export const LIST = 'ol, ul, menu'
 
 const COUNTER = /counters?\(\s*([-\w]+)/g
 
+/** Whether counters in the element stay inside it, under style containment. */
+export const containsStyle = (css: CSSStyleDeclaration) => containmentOf(css).style
+
+export const isListItem = (css: CSSStyleDeclaration) => css.display.split(' ').includes('list-item')
+
+/** The counters `content` shows, by name. */
 export function counterNames(content: string): string[] {
   return [...content.matchAll(COUNTER)].flatMap(match => match[1] ? [match[1]] : [])
 }
 
-/** Counter names in a computed `counter-reset`, `-increment` or `-set` ("a 0 reversed(b) 2" or "none"). */
-export function counterNamesIn(value: string): string[] {
+/** Each counter in a computed `counter-reset`, `-increment` or `-set` ("a 0 reversed(b) 2" or "none"), with its value when one is written. */
+export function counterValues(value: string): Array<readonly [string, number | null]> {
   if (value === 'none') return []
-  return value.replaceAll(/reversed\(([^)]*)\)/g, '$1').split(/\s+/).filter(word => word !== '' && !/^-?\d/.test(word))
+  const words = value.replaceAll(/reversed\(([^)]*)\)/g, '$1').split(/\s+/).filter(word => word !== '')
+  const values: Array<readonly [string, number | null]> = []
+  for (const [index, word] of words.entries()) {
+    if (/^-?\d/.test(word)) continue
+    const next = words[index + 1]
+    values.push([word, next !== undefined && /^-?\d/.test(next) ? Number(next) : null])
+  }
+  return values
 }
+
+export const counterNamesIn = (value: string) => counterValues(value).map(([name]) => name)
 
 /**
  * Does a counter named `name` reach `element` from outside it? A counter
@@ -40,21 +69,4 @@ export function counterFromOutside(element: Element, name: string): boolean {
     }
   }
   return false
-}
-
-// ── list ordinals ────────────────────────────────────────────────────────
-
-/** The ordinal the page's marker shows for `item`, by HTML's list numbering. */
-export function listOrdinal(item: HTMLLIElement): number {
-  const list = item.parentElement
-  if (!(list instanceof HTMLOListElement)) return item.hasAttribute('value') ? item.value : 1
-  const items = [...list.children].filter((child): child is HTMLLIElement => child instanceof HTMLLIElement)
-  const step = list.reversed ? -1 : 1
-  let ordinal = list.hasAttribute('start') ? list.start : list.reversed ? items.length : 1
-  for (const [index, entry] of items.entries()) {
-    if (index > 0) ordinal += step
-    if (entry.hasAttribute('value')) ordinal = entry.value
-    if (entry === item) return ordinal
-  }
-  return 1
 }

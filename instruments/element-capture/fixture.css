@@ -40,6 +40,11 @@ html, body { margin: 0; background: #fafaf7; color: var(--ink); font: 14px/1.4 v
 .ordinals { margin: 0; padding: 0; background: #fff; list-style-position: inside; }
 .ordinals li { background: #eef6ff; padding: 4px 8px; }
 .ordinals li::marker { color: #8c1d18; font-weight: 700; }
+/* Numbered by CSS alone: the hidden item counts nothing and the jump steps by 5, so the target shows 7 where HTML's numbering gives 4. */
+.css-steps { margin: 0; padding: 0; background: #fff; list-style-position: inside; }
+.css-steps li { background: #eef6ff; padding: 4px 8px; }
+.css-steps .skipped { display: none; }
+.css-steps .jump { counter-increment: list-item 5; }
 
 .cq { container-type: inline-size; width: 320px; }
 .cq-card { background: #f0f4ea; padding: 8px; display: block; }

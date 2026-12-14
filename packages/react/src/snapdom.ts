@@ -116,7 +116,6 @@ const fontPlugin = fontEmbedPlugin((href) => {
 const inputHeightPlugin = autoInputHeightPlugin(announce)
 const capturePlugins = [copyPseudoRulesPlugin, fontPlugin, frameSplitPlugin, fieldPlugin, inputHeightPlugin, listMarkerPlugin]
 
-
 const parseRegionSvg = (url: string) => {
   const comma = url.indexOf(',')
   const header = url.slice(0, comma)

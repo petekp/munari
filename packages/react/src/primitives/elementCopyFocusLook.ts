@@ -17,6 +17,8 @@
 // difference back into a third. The copy follower (elementCopyFollow.ts)
 // decides when to read the blurred copy and which focus look a build gets.
 
+import { parseDeclarations } from './styleDeclarations'
+
 /** One property focus changed on a copied node: its declared value focused and blurred ('' when not declared). */
 interface FocusedValue {
   readonly focused: string
@@ -40,23 +42,11 @@ export type FocusLook = ReadonlyMap<Element, ReadonlyMap<string, FocusedNode>>
 /** Each source node's declarations as a copy wrote them, per pseudo-element ('' for the node). */
 export type CopyLooks = ReadonlyMap<Element, ReadonlyMap<string, string>>
 
-/** A declaration block's properties and values, as the CSSOM parses them, so two reads compare by value. */
-function parsedDeclarations(scratch: CSSStyleDeclaration, text: string): Map<string, string> {
-  scratch.cssText = text
-  const values = new Map<string, string>()
-  for (let i = 0; i < scratch.length; i++) {
-    const name = scratch.item(i)
-    values.set(name, scratch.getPropertyValue(name))
-  }
-  return values
-}
-
 /**
  * What focus changed between a copy read focused and one read blurred at the
  * same page. Nodes whose declarations read the same are skipped unparsed.
  */
 export function focusLookBetween(focused: CopyLooks, blurred: CopyLooks): FocusLook {
-  const scratch = document.createElement('div').style
   const look = new Map<Element, Map<string, FocusedNode>>()
   for (const [source, byPseudo] of focused) {
     const blurredByPseudo = blurred.get(source)
@@ -69,8 +59,8 @@ export function focusLookBetween(focused: CopyLooks, blurred: CopyLooks): FocusL
         changed.set(pseudo, { values: new Map(), focusedOnly: text })
         continue
       }
-      const before = parsedDeclarations(scratch, text)
-      const after = parsedDeclarations(scratch, blurredText)
+      const before = parseDeclarations(text)
+      const after = parseDeclarations(blurredText)
       const values = new Map<string, FocusedValue>()
       for (const name of new Set([...before.keys(), ...after.keys()])) {
         const value = { focused: before.get(name) ?? '', blurred: after.get(name) ?? '' }
@@ -84,9 +74,9 @@ export function focusLookBetween(focused: CopyLooks, blurred: CopyLooks): FocusL
 }
 
 /** `declarations` with each focused value appended where the node still has its blurred one. */
-export function withFocusLook(scratch: CSSStyleDeclaration, declarations: string, node: FocusedNode | undefined): string {
+export function withFocusLook(declarations: string, node: FocusedNode | undefined): string {
   if (!node || node.values.size === 0) return declarations
-  const now = parsedDeclarations(scratch, declarations)
+  const now = parseDeclarations(declarations)
   let restored = declarations
   for (const [name, value] of node.values) {
     if ((now.get(name) ?? '') === value.blurred && value.focused) restored += `${name}:${value.focused};`

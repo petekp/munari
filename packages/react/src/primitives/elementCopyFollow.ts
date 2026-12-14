@@ -37,6 +37,7 @@
 import { createInputWindow, hasRunningMotion, isPageHoldTransition, isUnderPageHold, isPageHoldWrite, pageHoldWriting } from '@munari/core'
 import { FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
 import type { CopyLooks, ElementCopy, FocusLook } from './elementCopy'
+import { parseDeclarations } from './styleDeclarations'
 
 export type ElementCopyFollowing = 'live' | 'mutations' | 'input'
 
@@ -90,21 +91,10 @@ function establishesContext(name: string, value: string | undefined): boolean {
   return value !== 'none'
 }
 
-function declarations(style: CSSStyleDeclaration, text: string): Map<string, string> {
-  style.cssText = text
-  const read = new Map<string, string>()
-  for (let i = 0; i < style.length; i++) {
-    const name = style.item(i)
-    read.set(name, style.getPropertyValue(name))
-    if (style.getPropertyPriority(name)) read.set(`${name}!`, 'important')
-  }
-  return read
-}
-
 /** Whether an ancestor's `style` attribute changed only in placement properties, none of them crossing none. */
-function placementOnly(scratch: CSSStyleDeclaration, before: string | null, after: string | null): boolean {
-  const old = declarations(scratch, before ?? '')
-  const next = declarations(scratch, after ?? '')
+function placementOnly(before: string | null, after: string | null): boolean {
+  const old = parseDeclarations(before ?? '')
+  const next = parseDeclarations(after ?? '')
   for (const name of new Set([...old.keys(), ...next.keys()])) {
     const was = old.get(name), now = next.get(name)
     if (was === now) continue
@@ -174,7 +164,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
       copying = await import('./elementCopy')
       if (dropped()) return
       // A blurred read shows nothing, so its restarts leave the copy on show as current as it was.
-      const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal, focusLook, onRestart: blurredRead ? undefined : restarted })
+      const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal, focusLook, recordLooks: blurredRead, onRestart: blurredRead ? undefined : restarted })
       // Aborted after its last slice: a focus move made what it read stale.
       if (dropped()) return
       // The copy on show already has the focused look; a blurred read only measures it.
@@ -242,10 +232,9 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     if (!records.every(isPageHoldWrite)) changed()
   })
   styles.observe(document.head, { subtree: true, childList: true, attributes: true, characterData: true })
-  const scratch = document.createElement('div').style
   const ancestors = new MutationObserver(records => {
     if (records.some(record => !isPageHoldWrite(record) && (record.attributeName !== 'style' || !(record.target instanceof Element)
-      || !placementOnly(scratch, record.oldValue, record.target.getAttribute('style'))))) changed()
+      || !placementOnly(record.oldValue, record.target.getAttribute('style'))))) changed()
   })
   for (let parent = element.parentElement; parent; parent = parent.parentElement) ancestors.observe(parent, { attributes: true, attributeOldValue: true })
   for (const event of EVENTS) element.addEventListener(event, onEvent, { capture: true, signal: subscriptions.signal })

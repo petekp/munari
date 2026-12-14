@@ -50,7 +50,9 @@ export function createCapture():CaptureHandle {
 }
 export function useCaptureHandle() { return useMemo(createCapture,[]) }
 function modelOf(handle:CaptureHandle) { const value=captures.get(handle); if(!value)throw new Error('Unknown capture handle');return value }
-function captureStatus(model:CaptureModel,next:CaptureStatus) {
+/** Publishes `status`, reporting the model's copyBehind while 'ready'. */
+function captureStatus(model:CaptureModel,status:Omit<CaptureStatus,'copyBehind'>) {
+  const next:CaptureStatus={...status,copyBehind:status.status==='ready'&&model.copyBehind}
   if(next.status===model.status.status && next.error===model.status.error && next.reason===model.status.reason && next.code===model.status.code && next.copyBehind===model.status.copyBehind)return
   model.status=next;for(const listener of model.statusListeners)listener()
 }
@@ -94,7 +96,7 @@ export function setCaptureUnavailable(handle: CaptureHandle, status: 'waiting' |
   const model = modelOf(handle)
   model.frame = null
   model.copyBehind = false
-  captureStatus(model, status === 'error' ? { status, error, copyBehind: false } : status === 'unsupported' ? { status, reason: error, code: code ?? 'capture-unavailable', copyBehind: false } : { status, reason: error, copyBehind: false })
+  captureStatus(model, status === 'error' ? { status, error } : status === 'unsupported' ? { status, reason: error, code: code ?? 'capture-unavailable' } : { status, reason: error })
   for (const listener of model.frameListeners) listener()
 }
 
@@ -102,7 +104,7 @@ export function setCaptureUnavailable(handle: CaptureHandle, status: 'waiting' |
 export function setCaptureCopyBehind(handle: CaptureHandle, behind: boolean) {
   const model = modelOf(handle)
   model.copyBehind = behind
-  if (model.status.status === 'ready') captureStatus(model, { status: 'ready', copyBehind: behind })
+  if (model.status.status === 'ready') captureStatus(model, { status: 'ready' })
 }
 
 // Both attached-element capture and authored React content publish through this owner.
@@ -149,7 +151,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
       revision: ++revision, texture, width: box?.width ?? receipt.paintedSize[0],
       height: box?.height ?? receipt.paintedSize[1], anchors: measuredAnchors,
     })
-    captureStatus(model, { status: 'ready', copyBehind: model.copyBehind })
+    captureStatus(model, { status: 'ready' })
     notify()
   }
   const tick = () => {

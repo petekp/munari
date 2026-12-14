@@ -100,12 +100,11 @@ export function isSurfaceWaitCode(code: SurfaceStatusCode): code is SurfaceWaitC
 
 export function surfaceStatus(observed: SurfaceStatusObservation): SurfaceStatus {
   const { requestedInScene, presentation, isTransitioning, engine, refusal } = observed
-  if (refusal) {
-    return Object.freeze({ requestedInScene, presentation, sceneReady: false, isTransitioning, engine, copyBehind: false, supported: false, reason: refusal, waitingFor: null })
-  }
+  const facts = { requestedInScene, presentation, isTransitioning, engine }
+  if (refusal) return Object.freeze({ ...facts, sceneReady: false, copyBehind: false, supported: false, reason: refusal, waitingFor: null })
   const waiting = requestedInScene && presentation !== 'scene'
   return Object.freeze({
-    requestedInScene, presentation, sceneReady: observed.sceneReady, isTransitioning, engine, copyBehind: observed.copyBehind,
+    ...facts, sceneReady: observed.sceneReady, copyBehind: observed.copyBehind,
     supported: true, reason: null, waitingFor: waiting ? observed.wait ?? 'preparing' : null,
   })
 }

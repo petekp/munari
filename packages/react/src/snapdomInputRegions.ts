@@ -10,6 +10,7 @@ import { createFullBackgroundCache } from './snapdomFullBackground'
 import { hasOnlyInsetShadows } from './snapdomInsetShadows'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
 import { readRegionMutations } from './snapdomRegionMutations'
+import { generatedPseudos } from './primitives/generatedContent'
 
 interface SerializedStyle {
   readonly names: readonly string[]
@@ -217,15 +218,7 @@ export function createInputRegionRasterizer(
     }
     return true
   }
-  const fieldPaintIsPlain = (field: HTMLInputElement | null) => {
-    if (field) {
-      for (const pseudo of ['::before', '::after']) {
-        const content = getComputedStyle(field, pseudo).content
-        if (content && content !== 'none' && content !== 'normal') return false
-      }
-    }
-    return true
-  }
+  const fieldPaintIsPlain = (field: HTMLInputElement | null) => !field || generatedPseudos(field).length === 0
   const supportsGeometry = (box: DOMRect, sx: number, sy: number) =>
     Number.isInteger(sx) && Number.isInteger(sy) && sx > 0 && sy > 0
       && Number.isInteger(box.x + scrollX) && Number.isInteger(box.y + scrollY)
