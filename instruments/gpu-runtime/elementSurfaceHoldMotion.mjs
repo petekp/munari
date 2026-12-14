@@ -189,7 +189,7 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
       const ahead = (((released - drawn) % BAR_TRAVEL_PX) + BAR_TRAVEL_PX) % BAR_TRAVEL_PX
       const off = ahead > BAR_TRAVEL_PX / 2 ? ahead - BAR_TRAVEL_PX : ahead
       await page.evaluate((released) => window.elementSurfaceProof.trace('released', { releasedPx: released }), released)
-      if (Math.abs(off) > BAR_SLACK_PX) console.error(`HOLD-TRACE ${JSON.stringify({ label, lift, drawn, released, off, trace: await page.evaluate(() => window.elementSurfaceProof.traceLog) })}`)
+      if (Math.abs(off) > BAR_SLACK_PX || !label.includes(' run ')) console.error(`HOLD-TRACE ${JSON.stringify({ label, lift, drawn, released, off, trace: await page.evaluate(() => window.elementSurfaceProof.traceLog) })}`)
       assert.ok(Math.abs(off) <= BAR_SLACK_PX, `${label}: landing ${lift} put the bar ${off.toFixed(1)} px from where the scene drew it (${drawn.toFixed(1)} px)`)
       landings.push(Number(off.toFixed(1)))
     }
