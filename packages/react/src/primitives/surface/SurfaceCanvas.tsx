@@ -58,6 +58,7 @@ import type { SurfaceSoftwareRendering } from './surfaceSupport'
 import { FinishRigProvider } from './finishLoader'
 import { useCanvasLoading } from './surfaceCanvasLoading'
 import { SurfaceHostBridge } from './surfaceHostBridge'
+import { SurfaceRendererFrames } from './surfaceRendererFrames'
 import { RESERVED_STYLE, type SurfaceCanvasProps } from './surfaceCanvasProps'
 export type { SurfaceCanvasProps, SurfaceCanvasStyle } from './surfaceCanvasProps'
 
@@ -215,6 +216,7 @@ export function SurfaceCanvas({
             onCreated={handleCreated}
             style={wrapperStyle}
           >
+            <SurfaceRendererFrames />
             <SurfaceHostBridge
               host={host}
               frameloop={frameloop}
