@@ -6,6 +6,7 @@ import {
   FocusGroup,
   SceneSurface,
   type GroupFocusState,
+  Loading,
   useFocusScene,
 } from '@petepetrash/munari'
 import { paintStats } from '@petepetrash/munari/advanced'
@@ -15,6 +16,7 @@ import {
   type FocusRigApi,
 } from './recipe/FocusOrbitRig'
 import { SurfaceProviderProbe } from '../../lib/surfaceProvider'
+import { OpeningView, type CameraPose } from './workspaceOpeningView'
 import {
   buildPanels,
   injectWorkspaceStyles,
@@ -49,6 +51,8 @@ const ROW_YS = [0.78, 2.36, 3.94]
 const LOOK_TARGET = new THREE.Vector3(0, 1.7, 0)
 const HOME_POS = new THREE.Vector3(0, 2.0, 3.4)
 const HOME_TARGET = new THREE.Vector3(0, 1.6, 0)
+const HOME: CameraPose = { position: HOME_POS, target: HOME_TARGET }
+const PANEL_RADIUS = Math.hypot(W3, H3) / 2
 const APPROACH_DIST = 3.05 // ≥ OrbitControls minDistance so the tween's end pose survives
 
 // All this lab needs from OrbitControls directly: the drag handlers pause it
@@ -83,6 +87,7 @@ function WorkPanel({
   order,
   rig,
   register,
+  inOpeningView,
   demandProbe = false,
 }: {
   spec: PanelSpec
@@ -90,6 +95,7 @@ function WorkPanel({
   order: number
   rig: React.RefObject<FocusRigApi | null>
   register: (id: string, group: THREE.Group | null) => void
+  inOpeningView: boolean
   demandProbe?: boolean
 }) {
   const group = useRef<THREE.Group>(null)
@@ -219,6 +225,7 @@ function WorkPanel({
       ref={setGroup}
     >
       <FocusGroup id={spec.id} order={order} objectRef={group} onStateChange={setFocus}>
+        <Loading independent={!inOpeningView}>
         <SceneSurface.Root name={`workspace-${spec.id}`} onReady={() => {
             const record = window.__domSurfaceDemand
             if (record) record.ready = true
@@ -240,6 +247,7 @@ function WorkPanel({
             castShadow
           />
         </SceneSurface.Root>
+        </Loading>
         {/* Satellite knob: a 3D leaf in the SAME focus group — Tab flows
             from the panel's last button onto it (the mixed-group
             proof). Its detents paint the panel's readout: physics in the
@@ -367,6 +375,8 @@ export function Workspace() {
     () => arcLayout({ cols: COLS, rows: ROWS, radius: RADIUS, span: SPAN, rowYs: ROW_YS }),
     [],
   )
+  // Empty until measured, and every panel holds the reveal meanwhile.
+  const [openingView, setOpeningView] = useState('')
 
   useEffect(() => injectWorkspaceStyles(), [])
 
@@ -417,7 +427,7 @@ export function Workspace() {
       <pointLight position={[-6, 1.5, 3]} intensity={12} color="#ff8a4d" distance={10} />
 
       <FocusOrbitRig
-        home={{ position: HOME_POS, target: HOME_TARGET }}
+        home={HOME}
         approachDistance={APPROACH_DIST}
         apiRef={rig}
       />
@@ -436,6 +446,7 @@ export function Workspace() {
         <meshStandardMaterial color="#131418" roughness={0.95} />
       </mesh>
 
+      <OpeningView slots={slots} panelRadius={PANEL_RADIUS} pose={HOME} onChange={setOpeningView} />
       {panels.map((spec, i) => (
         <WorkPanel
           key={spec.id}
@@ -446,6 +457,7 @@ export function Workspace() {
           order={(ROWS - 1 - Math.floor(i / COLS)) * COLS + (i % COLS)}
           rig={rig}
           register={register}
+          inOpeningView={openingView[i] !== '0'}
           // Eye-level center: visible in the product camera and static at
           // rest, so its only new frames are the probe's own DOM changes.
           demandProbe={demandProbe && i === 16}

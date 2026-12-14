@@ -11,12 +11,13 @@
 // The map was a 1,540,678-byte Radiance HDR that every room waited for and
 // none could load in 4 s at 100 KB/s. It is now a 92,598-byte UltraHDR JPEG
 // (apps/lab/src/lib/environmentMap.ts), and Explode reveals 2.2 s sooner, about
-// 1.9 s after the stage's code. Workspace still reveals at the notice,
-// unthrottled too: the 18 of its 33 documents outside the opening camera's
-// frustum are culled, never draw, and stay owed (docs/loading-spec.md, "Out of
-// view"). Glass revealed at the notice too until its compositor closed the
-// wall's render-target draw with useSurfaceOutput; the glass case now fails a
-// reveal at the notice (m2, 2026-12-13).
+// 1.9 s after the stage's code. Workspace and Glass still revealed at the
+// notice, unthrottled too. At 1440×900, 18 of Workspace's 33 documents sat
+// outside the opening camera's frustum, never drew, and stayed owed (decision
+// #82); each now joins its own independent boundary. Glass's wall drew into a
+// render target that no screen draw closed, so its presentation was dropped
+// every frame; its compositor now closes it with useSurfaceOutput. Both cases
+// now fail a reveal at the notice (m2, 2026-12-13).
 //
 // Why a room scene's code does not start beside the stage's, as a page's does:
 // on m2 (2026-12-13, Chrome 159, headless, 9 interleaved pairs) that requested
@@ -62,8 +63,8 @@ const OPEN_TIMEOUT_MS = 120_000
 const LATE_MS = 4000, LATE_SLACK_MS = 250
 const ENVIRONMENT = '/hdri/potsdamer_platz_1k.jpg'
 const LIT_SCENES = new Set(['workspace'])
-// Rooms whose every SceneSurface is in view and presents, so nothing may hold them to the late notice.
-const PRESENTING_CASES = new Set(['glass'])
+// Rooms whose opening view presents every SceneSurface that holds the reveal, so nothing may hold them to the late notice.
+const PRESENTING_CASES = new Set(['workspace', 'glass'])
 // Past the late notice, which comes about 14 s into a throttled visit (m2, 2026-12-13).
 const LATE_FONTS_DELAY_MS = 16_000
 const scenes = {workspace: 'src/scenes/workspace/Workspace.tsx', glass: 'src/scenes/glass/Glass.tsx', explode: 'src/scenes/explode/Explode.tsx'}
@@ -143,7 +144,7 @@ function check(result) {
     assert.ok(readyMs >= fontsArrivedMs, `${name}: the reveal must wait for the delayed fonts (revealed ${Math.round(readyMs)} ms, fonts ${Math.round(fontsArrivedMs)} ms)`)
   } else {
     assert.ok(afterStage <= LATE_MS + LATE_SLACK_MS, `${name}: the reveal must come by the late notice, ${LATE_MS + LATE_SLACK_MS} ms after the stage's code arrived (came ${Math.round(afterStage)} ms after)`)
-    if (PRESENTING_CASES.has(name)) assert.ok(afterStage < LATE_MS, `${name}: every SceneSurface presents, so the reveal must come before the late notice (came ${Math.round(afterStage)} ms after the stage's code)`)
+    if (PRESENTING_CASES.has(name)) assert.ok(afterStage < LATE_MS, `${name}: every SceneSurface that holds the reveal presents, so the reveal must come before the late notice (came ${Math.round(afterStage)} ms after the stage's code)`)
     if (afterStage < LATE_MS) {
       assert.ok(readyMs >= sceneArrivedMs, `${name}: a reveal before the late notice must wait for the scene's code (revealed ${Math.round(readyMs)} ms, code ${Math.round(sceneArrivedMs)} ms)`)
       if (LIT_SCENES.has(scene)) assert.ok(environmentArrivedMs !== null && readyMs >= environmentArrivedMs, `${name}: a reveal before the late notice must wait for the environment map (revealed ${Math.round(readyMs)} ms, map ${environmentArrivedMs === null ? 'not arrived' : Math.round(environmentArrivedMs) + ' ms'})`)
