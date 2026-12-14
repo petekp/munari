@@ -408,6 +408,7 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>, capture: SurfaceC
   if (presentation && geo) {
     appendSurfaceDraw(tick, tex, geo, presentation)
     surface.gpu.shownReadAt = tex.uploadedReadAt()
+    surface.copy?.followShownCopy()
   }
   else surface.setFrameClaim(false)
 }

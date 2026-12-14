@@ -19,6 +19,8 @@ const BAR_SLACK_PX = (50 * BAR_TRAVEL_PX) / BAR_PERIOD_MS
 // The two bars of one copy run one animation, so they differ only by the
 // edge pixel each rounds to at the device's scale.
 const COPY_BARS_SLACK_PX = 1.5
+// The lift whose hold refreshes the copy; checkHoldMotion says why only one does.
+const REFRESHED_LIFT = 2
 
 /** The left edges, in CSS px of the page, of the fixture's red and magenta bars in a screenshot of `clip`; null for one that does not show. */
 function barsIn(helper, png, clip, dpr) {
@@ -49,8 +51,15 @@ function barsIn(helper, png, clip, dpr) {
  * then landed, changed and lifted, and landed again twice, `heldStillMs`
  * apart. The scene must draw both bars at one pose, though the copy reads
  * them slices apart. Each landed bar must stand where the scene drew it
- * during that hold, though the copy built for each lift can upload after the
- * hold began, and not where the page's bar ran on to while held.
+ * during that hold, and not where the page's bar ran on to while held. The
+ * copy built for each lift uploads after the hold began. On the last lift,
+ * a refresh as the hold begins, which changes nothing in the page and so does
+ * not discard that build, queues a copy that reads the stopped motion before
+ * that upload moves it on: that copy shows the older pose, and the landing
+ * must move back to it. Left to chance, that order failed 1 of 3 runs on m2
+ * and one CI run (2026-12-13, decisions.md #125). The other lifts refresh
+ * nothing, because a copy read from the stopped motion and drawn last shows
+ * whatever pose the stop chose, which would hide a stop at the wrong pose.
  */
 export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, heldStillMs }) {
   const helper = await browser.newPage()
@@ -68,6 +77,7 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
       }
       await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held, { timeout: 10_000 })
         .catch(() => assert.fail(`${label}: the form was not held once the copy drew (lift ${lift})`))
+      if (lift === REFRESHED_LIFT) await page.evaluate(() => window.elementSurfaceProof.refresh())
       await sleep(heldStillMs)
       const bars = await barsIn(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }), clip, dpr)
       assert.ok(bars.red !== null && bars.magenta !== null, `${label}: the scene drew ${bars.red === null ? 'no red' : 'no magenta'} bar during hold ${lift}`)

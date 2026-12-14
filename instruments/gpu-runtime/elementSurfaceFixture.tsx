@@ -18,7 +18,7 @@
 // `instruments/element-surface-cost` measures its
 // first frame and its frame cost.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { ElementSurface, getGpuHostStats, simulateGpuDeviceLoss, SurfaceCanvas, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
@@ -134,6 +134,8 @@ const proof = {
     if (!form) throw new Error('touch() needs the form')
     form.dataset.touched = String(Number(form.dataset.touched ?? '0') + 1)
   },
+  /** Bumps the ElementSurface's refreshKey, which rebuilds the copy and changes nothing in the page. */
+  refresh() {},
   /** Where the magenta first bar and the red last bar would stand with no motion. */
   barRests: () => ({ first: firstBar && restingLeft(firstBar), last: bar && restingLeft(bar) }),
   /** The ids of the copy roots in the page, which change with each build. */
@@ -163,6 +165,13 @@ function changeElementAfterDraw(): boolean {
     }))
   })
   return true
+}
+
+/** The ElementSurface, whose refreshKey proof.refresh() bumps without rendering the form again, which rewrites its inputs. */
+function RefreshedSurface(props: ComponentProps<typeof ElementSurface>) {
+  const [refreshKey, setRefreshKey] = useState(0)
+  proof.refresh = () => flushSync(() => setRefreshKey((key) => key + 1))
+  return <ElementSurface {...props} refreshKey={refreshKey} />
 }
 
 function ElementSurfaceFixture() {
@@ -244,7 +253,7 @@ function ElementSurfaceFixture() {
         {covered && <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: '#fff' }} />}
       </SurfaceCanvas>
       {attached && (
-        <ElementSurface canvasId={id} element={element} inScene={inScene} onFrame={shifted ? shiftRight : away ? moveAway : changing ? changeElementAfterDraw : undefined}
+        <RefreshedSurface canvasId={id} element={element} inScene={inScene} onFrame={shifted ? shiftRight : away ? moveAway : changing ? changeElementAfterDraw : undefined}
           onStatusChange={(status) => {
             proof.statuses.push(status)
             recordCopyBehind(behindChanges, status.copyBehind)
