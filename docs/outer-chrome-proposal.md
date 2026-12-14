@@ -1,6 +1,6 @@
 # Outer chrome: a proposal
 
-Status: partly built. [Decision #97](decisions/chrome.md#97) pads the
+Status: partly built. [Decision #97](decisions/chrome-pad.md#97) pads the
 capture where a presenter draws the pad. Surface.Mesh's default material grows its plane over the pad,
 which this proposal argued against. A custom material and a finish draw it
 through a second mesh, as Option B's chrome pass. That mesh is imported

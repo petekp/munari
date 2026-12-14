@@ -51,7 +51,7 @@ opacity and transform restyles.
 
 A root's outline and outer box-shadow paint outside its border box. The
 capture pads its store to hold that ink wherever a material draws the pad
-([decision #97](decisions/chrome.md#97)). Two kinds of Surface draw it:
+([decision #97](decisions.md#97)). Two kinds of Surface draw it:
 
 - A Surface.Mesh that blends (`alpha="source"`, the default), stays flat and
   cuts no corners. That holds for the default material, a custom material

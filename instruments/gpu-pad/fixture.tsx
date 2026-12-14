@@ -25,7 +25,10 @@
 // red bar 8 px wide; `gpuPad.setChrome('slide')` moves the shadow to 120 px
 // and widens the bar to 120 px through the same 300 ms linear transition, so
 // in every unclipped picture the shadow reaches as far past the box as the
-// bar is wide.
+// bar is wide. `slide=overshoot` eases both with cubic-bezier(0.3, 1.8, 0.6,
+// 1), which carries them to 139.8 px before they settle at 120 px.
+// `slide=custom` draws both from `--room`, a registered custom property that
+// the page body transitions from 8 to 120 px, outside the Surface.
 // `gpuPad.afterNextCardPaint` makes a change in the first frame after the
 // card's next paint, once the engine has ticked for that paint.
 // `refresh=live` sets `refresh="live"`, so the card follows every paint.
@@ -43,8 +46,10 @@ import { vignetteManifest } from '../../registry/materials/vignette.material.gen
 const query = new URLSearchParams(location.search)
 if (query.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const INK_CLASSES = new Map([['0', 'gp-card'], ['outline', 'gp-card gp-clear-shadow gp-outline'], ['outline-only', 'gp-card gp-outline'], ['ring', 'gp-card gp-ring gp-outline-tight'], ['ring-outline', 'gp-card gp-clear-ring gp-outline-tight']])
-const slides = query.get('slide') === '1'
-const inkClass = slides ? 'gp-card gp-slide' : INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
+const SLIDE_CLASSES = new Map([['1', 'gp-card gp-slide'], ['overshoot', 'gp-card gp-slide gp-overshoot'], ['custom', 'gp-card gp-room']])
+const slideClass = SLIDE_CLASSES.get(query.get('slide') ?? '')
+const slides = slideClass !== undefined
+const inkClass = slideClass ?? INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
 const cardClass = query.get('hover') === 'clear' ? `${inkClass} gp-hover-clear` : inkClass
 const shadow = query.get('fade') === '1' ? { fadeCssShadow: true } : true
 const CANVAS_ID = 'gpu-pad'
@@ -74,6 +79,12 @@ const css = `
   .gp-bar { position: absolute; left: 16px; bottom: 16px; width: 8px; height: 8px; background: #dc2626; transition: width 300ms linear; }
   #card[data-chrome~="slide"] { box-shadow: 120px 0 0 0 #111; }
   #card[data-chrome~="slide"] .gp-bar { width: 120px; }
+  .gp-overshoot, .gp-overshoot .gp-bar { transition-timing-function: cubic-bezier(0.3, 1.8, 0.6, 1); }
+  @property --room { syntax: '<length>'; inherits: true; initial-value: 8px; }
+  body { --room: 8px; transition: --room 300ms linear; }
+  body:has(#card.gp-room[data-chrome~="slide"]) { --room: 120px; }
+  #card.gp-room { position: relative; box-shadow: var(--room) 0 0 0 #111; }
+  #card.gp-room .gp-bar { width: var(--room); transition: none; }
 `
 
 let setInScene: (inScene: boolean) => void = () => {}

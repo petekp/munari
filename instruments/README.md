@@ -189,9 +189,23 @@ after it. `GPT_FAULT=drop-frame` drops one page frame to check that.
 `GPT_STEPPER=3` runs the `/gpu` cases on `frameloop="manual"`, stepped
 three times in each page frame (decisions.md #60). Its slide
 cases check that a moving shadow never clips, on both bindings, and that a
-live native card moves on every page frame; `GPT_FAULT=static-reach` pads
-for the shadow's current value only, which must fail that. Its method and
-limits open `gpu-pad/transitions.mjs`. Local only.
+live native card moves on every page frame, while the shadow grows, turns
+back halfway, overshoots its last keyframe, and follows a custom property
+an ancestor transitions. `GPT_FAULT=static-reach`, `shrink`, `overshoot`
+and `custom` each break one part of the reach, which must fail those cases.
+Its method and limits open `gpu-pad/transitions.mjs`. CI runs it in the
+gpu-gates job.
+
+`npm run probe:chrome-measure-cost` prices `measureSurfaceChrome` on a card
+at rest, during a box-shadow transition, an overshooting one, and a
+custom-property transition on an ancestor, against a card without chrome.
+It reports the time of a repeated call, of the first call on each new
+transition, and of a call beside each page frame, as medians with 95%
+bootstrap intervals, and checks that each outset covers its motion. It
+first reports how long the reach that `measureSurfaceChrome` loads on
+demand took to land. It needs a cross-origin isolated page for fine timers. It leaves out
+pages with many animations and the Safari engine. Its method opens
+`gpu-pad/measureCost.mjs`. Local only.
 
 ## element-surface-cost
 

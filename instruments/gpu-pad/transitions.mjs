@@ -72,6 +72,15 @@
 //   current value moved on every capture, and each move held the paint, so
 //   the bar stood still for two of every three frames and the shadow fell
 //   4 to 5 px short of it (m2, 2026-12-13; decisions.md #97).
+// - "overshoot-live" eases "slide-live" with cubic-bezier(0.3, 1.8, 0.6, 1),
+//   which carries both to 139.8 px before they settle at 120 px. A pad sized
+//   from the keyframes clipped the shadow at 120 px.
+// - "custom-live" draws "slide-live" from a custom property that the page
+//   body transitions. The card itself runs no animation, so a pad sized from
+//   its keyframes followed the current value and moved on every capture. The
+//   body's transition fires no event inside the card, so a snapDOM card that
+//   listened there alone kept its 8 px picture after it ended (m2,
+//   2026-12-13; `ancestorMotion.ts`).
 // A pixel differs past TOLERANCE levels, and a frame matches a picture when
 // at most MATCH_PX pixels differ. Times are page-clock ms from the change.
 //
@@ -85,6 +94,10 @@
 //   GPT_FAULT=drop-frame  records no image of one page frame, which must fail the probe
 //   GPT_FAULT=static-reach  pads for the shadow's current value only, not its
 //     transition's keyframes, which must fail slide-live and slide-root-live
+//   GPT_FAULT=overshoot  reads no easing past the keyframes, which must fail
+//     overshoot-live
+//   GPT_FAULT=custom  samples no animation of a custom property, which must
+//     fail custom-live
 //   GPT_FAULT=shadow-weight  subtracts only half of a lifted card's CSS shadow,
 //     which must fail hover and hover-first
 //   GPT_STEPPER=<n> runs each /gpu case on frameloop="manual", stepped n times
@@ -128,7 +141,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const recorder = platformRecorder()
 const fault = process.env.GPT_FAULT
-assert.ok(fault === undefined || fault === 'drop-frame' || fault === 'static-reach' || fault === 'shadow-weight', `GPT_FAULT=${fault} is not a fault this probe knows`)
+const FAULTS = ['drop-frame', 'static-reach', 'overshoot', 'custom', 'shadow-weight']
+assert.ok(fault === undefined || FAULTS.includes(fault), `GPT_FAULT=${fault} is not a fault this probe knows`)
 const { server, origin, browser } = await openPadPage('gpu-pad-transitions-fixture', 1, (args) => recorder.launch(args), [sourcePatchPlugin('gpu-pad-transitions', sourcePatches, () => ({ fault }))])
 
 const CASES = {
@@ -143,6 +157,8 @@ const CASES = {
   'slide-root': { query: '', lift: 0, band: false, slide: true, root: true },
   'slide-live': { query: 'slide=1&refresh=live', lift: 0, band: false, slide: true, everyFrame: true },
   'slide-root-live': { query: 'live=1', lift: 0, band: false, slide: true, root: true, everyFrame: true },
+  'overshoot-live': { query: 'slide=overshoot&refresh=live', lift: 0, band: false, slide: true, everyFrame: true },
+  'custom-live': { query: 'slide=custom&refresh=live', lift: 0, band: false, slide: true, everyFrame: true },
 }
 
 async function runCase(name, engine, { query = CASES[name].query, reference = null } = {}) {
@@ -154,7 +170,7 @@ async function runCase(name, engine, { query = CASES[name].query, reference = nu
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`) })
   try {
     await page.goto(`${origin}${spec.root ? ROOT_PAD_PAGE : PAD_PAGE}?${query}&engine=${engine}${stepper > 0 ? `&stepper=${stepper}` : ''}`, { waitUntil: 'load' })
-    await page.waitForFunction(() => window.gpuPad?.renderer !== null, { timeout: 30_000 })
+    await page.waitForFunction(() => window.gpuPad !== undefined && window.gpuPad.renderer !== null, { timeout: 30_000 })
     if (strict && engine === 'native') assert.ok(await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype), 'STRICT_CAPABILITY=1 requires drawElementImage')
     await sleep(SETTLE_MS)
     await page.evaluate(() => window.gpuPad.enter())
@@ -168,15 +184,15 @@ async function runCase(name, engine, { query = CASES[name].query, reference = nu
       pageErrors: errors,
       async drive() {
         await sleep(CHANGE_AT_MS)
-        const change = await page.evaluate((name) => {
+        const change = await page.evaluate((name, slides) => {
           const clock = window.__screencastClock
           const frame = clock.current()
           const time = Number(document.timeline.currentTime)
           if (name === 'material') window.gpuPad.setMaterial('custom')
-          else window.gpuPad.setChrome(name === 'focus' ? 'focus' : name.startsWith('slide') ? 'slide' : 'hover')
+          else window.gpuPad.setChrome(name === 'focus' ? 'focus' : slides ? 'slide' : 'hover')
           if (name === 'hover-focus') window.gpuPad.afterNextCardPaint(() => window.gpuPad.setChrome('hover focus'))
           return { frame, time }
-        }, name)
+        }, name, Boolean(spec.slide))
         await sleep(RECORD_MS - CHANGE_AT_MS)
         return change
       },

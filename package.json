@@ -130,6 +130,7 @@
     "probe:pad-mesh": "node instruments/pad-mesh/run.mjs",
     "probe:gpu-pad": "node instruments/gpu-pad/run.mjs",
     "probe:gpu-pad-transitions": "node instruments/gpu-pad/transitions.mjs",
+    "probe:chrome-measure-cost": "node instruments/gpu-pad/measureCost.mjs",
     "probe:shadow-mask": "node instruments/shadow-mask/run.mjs",
     "probe:selection-copy": "node instruments/selection-copy/run.mjs",
     "probe:element-surface-cost": "node instruments/element-surface-cost/run.mjs",
