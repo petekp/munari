@@ -29,14 +29,11 @@
 import * as THREE from 'three'
 import {
   DEFAULT_TIERS,
-  EMPTY_CHROME,
   MAX_TEXTURE_EDGE,
-  chromeEquals,
   clampScale,
   clampTiers,
   createDomTextureSource,
   maxTier,
-  measureSurfaceChrome,
   seedTier,
   tiersInRange,
   uploadNeedsRealloc,
@@ -48,6 +45,7 @@ import {
 import { boxUvRect, createContentBoxHistory, type SurfaceContentBox } from './surfaceContentBoxes'
 import type { SurfaceFinish } from './surfaceFinish'
 import { adoptPicture, leavePicture, type TextureAllocation } from './surfaceLeftPicture'
+import { createSourcePad } from './surfaceSourcePad'
 import { applyFilterPolicy, createDomSurfaceTexture } from './surfaceSourceTexture'
 
 export { paintFillsStore } from './surfaceSourceTexture'
@@ -212,7 +210,6 @@ export function createSurfaceSourceRuntime(
     mips: texture.generateMipmaps,
   }
 
-  let chrome: SurfaceChrome = EMPTY_CHROME
   let lastPaintCount = -1
   let extraUploads = 0
   let pendingUploadGeneration = -1
@@ -237,42 +234,13 @@ export function createSurfaceSourceRuntime(
 
   const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))
 
-  const readChrome = () => measureSurfaceChrome(chromeElement?.() ?? source.element, chrome)
-  const padFor = (measured: SurfaceChrome) => (drawsPad?.(measured) ? measured.outset : 0)
-  // The paint a pad change waits for: the source's first read after the store
-  // moved, and on a source whose draw trails its paint, the frames until it
-  // commits (decisions.md #60). The texture keeps its previous paint and
-  // storage until then (decisions.md #97).
-  let padCapture: { readonly read: number; frames: number } | null = null
+  const pad = createSourcePad(source, { chromeElement, drawsPad, onChrome, uploaded: () => anyUpload })
   let chromeDue = false
-  const repad = (pad: number) => {
-    const previous = padCapture
-    // Set before the move, whose re-cut reaches `syncStorage` at once.
-    if (anyUpload) padCapture = { read: source.nextRead(), frames: source.drawTrailsPaint ? 1 : 0 }
-    if (!source.setPad(pad)) padCapture = previous
-    else if (anyUpload) source.repaint({ immediate: true })
-  }
-  const measureChrome = () => {
-    const next = readChrome()
-    if (chromeEquals(chrome, next)) return
-    chrome = next
-    repad(padFor(next))
-    onChrome?.(next)
-  }
-  // What the texture still waits for: the read of the paint captured at the
-  // store's pad, then the frames that commit it; null once it can upload.
-  const padCaptureWait = (capture: { readonly read: number; frames: number }) => {
-    const paint = source.currentPaint()
-    if (!paint || paint.read < capture.read) return 'read'
-    if (capture.frames === 0) return null
-    capture.frames -= 1
-    return 'commit'
-  }
 
   const syncStorage = () => {
     // Re-cutting storage now would free the left picture, or the paint a pad
     // change keeps, before anything replaces it.
-    if (!texture || (carrying && !source.painted()) || padCapture) return
+    if (!texture || (carrying && !source.painted()) || pad.holding()) return
     // LOD and draw-time raster alignment can resize after frame() arms an
     // upload. Invalidate storage at that mutation too: waiting for the next
     // frame rejects a growing upload and leaves old pixels on screen (decision #48).
@@ -303,7 +271,7 @@ export function createSurfaceSourceRuntime(
   const unsubscribeRecut = source.subscribeRecut(syncStorage)
   // Padded now, because a rasterizing engine starts its first capture on the
   // next microtask; the first frame() publishes the chrome.
-  repad(padFor(readChrome()))
+  pad.refresh()
 
   const upload = (shownReadAt: number | null) => {
     if (!source.painted() || !texture) return
@@ -388,7 +356,7 @@ export function createSurfaceSourceRuntime(
       if(scale===null)proposals.delete(key);else proposals.set(key,scale)
       if(pinned===null)applyTier()
     },
-    refreshPad: () => repad(padFor(readChrome())),
+    refreshPad: () => pad.refresh(),
     frame() {
       if (disposed || !texture) return false
       let work = false
@@ -406,18 +374,20 @@ export function createSurfaceSourceRuntime(
       // identically either way (12.6px against 12.7px marker drift,
       // 2026-09-10). A mode that costs a whole capture per frame on an
       // asynchronous engine has to buy more than nothing.
-      // Chrome first, so a pad it moves re-cuts the store before this upload,
+      // Chrome first, so a pad it grows re-cuts the store before this upload,
       // and before the first paint, so that paint is already padded. The
       // paint for a new pad uploads before the store moves again, so a pad
       // that keeps changing still shows each paint captured for it. Its
       // chrome is read on the next frame: a re-cut now would replace the
-      // canvas the renderer has yet to upload.
+      // canvas the renderer has yet to upload. A shrink moves the store
+      // only once the renderer has uploaded the paint that showed it,
+      // including the extra upload of a draw that trails its paint.
+      if (extraUploads === 0) pad.landShrink()
       const count = source.paintCount()
-      if (padCapture) {
+      if (pad.holding()) {
         // A paint wakes the frame that reads it; a commit needs the next frame.
-        const wait = padCaptureWait(padCapture)
+        const wait = pad.wait()
         if (wait) return wait === 'commit'
-        padCapture = null
         lastPaintCount = count
         extraUploads = source.drawTrailsPaint ? 1 : 0
         upload(source.currentPaint()?.readAt ?? null)
@@ -426,9 +396,9 @@ export function createSurfaceSourceRuntime(
       }
       if (chromeDue || count !== lastPaintCount || !source.painted()) {
         chromeDue = false
-        measureChrome()
+        pad.measure()
       }
-      if (padCapture) return false
+      if (pad.holding()) return false
       if (count !== lastPaintCount) {
         lastPaintCount = count
         extraUploads = source.drawTrailsPaint ? 1 : 0

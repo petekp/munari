@@ -16,11 +16,17 @@ export const diagnosticsPatches = [
         replacement: `    anyUpload = true
     window.__munariPerf.record('uploadArmed', {sourceId:source.sourceId,read:pendingUploadRead,generation:pendingUploadGeneration,version:texture.version,width:source.canvas.width,height:source.canvas.height})`,
       },
+    ]),
+  },
+  {
+    probe,
+    file: 'packages/react/src/primitives/surface/surfaceSourcePad.ts',
+    edits: gated(diagnosticsOn, [
       {
-        marker: '    const next = readChrome()',
-        replacement: `    const perfChromeStarted=performance.now()
-    const next = readChrome()
-    window.__munariPerf.record('captureStage',{stage:'measureChromeSync',sourceId:source.sourceId,read:source.currentPaint()?.read??null,ms:performance.now()-perfChromeStarted})`,
+        marker: '      const next = read()',
+        replacement: `      const perfChromeStarted=performance.now()
+      const next = read()
+      window.__munariPerf.record('captureStage',{stage:'measureChromeSync',sourceId:source.sourceId,read:source.currentPaint()?.read??null,ms:performance.now()-perfChromeStarted})`,
       },
     ]),
   },

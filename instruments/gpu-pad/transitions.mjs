@@ -72,6 +72,12 @@
 //   current value moved on every capture, and each move held the paint, so
 //   the bar stood still for two of every three frames and the shadow fell
 //   4 to 5 px short of it (m2, 2026-12-13; decisions.md #97).
+// - "reverse-live" and "reverse-root-live" turn "slide-live" and
+//   "slide-root-live" back REVERSE_AT_MS into the slide. The reversed
+//   transition starts from the current value, about 64 px, and the pad
+//   shrinks when it ends. A shrink that held the paint as a growth does left
+//   the card at 14.2 px for 3 frames at the end, instead of 8 px
+//   (decisions.md #97).
 // - "overshoot-live" eases "slide-live" with cubic-bezier(0.3, 1.8, 0.6, 1),
 //   which carries both to 139.8 px before they settle at 120 px. A pad sized
 //   from the keyframes clipped the shadow at 120 px.
@@ -94,6 +100,8 @@
 //   GPT_FAULT=drop-frame  records no image of one page frame, which must fail the probe
 //   GPT_FAULT=static-reach  pads for the shadow's current value only, not its
 //     transition's keyframes, which must fail slide-live and slide-root-live
+//   GPT_FAULT=shrink-hold  holds a shrinking pad's paint as a growing pad's
+//     is held, which must fail reverse-live and reverse-root-live
 //   GPT_FAULT=overshoot  reads no easing past the keyframes, which must fail
 //     overshoot-live
 //   GPT_FAULT=custom  samples no animation of a custom property, which must
@@ -136,12 +144,14 @@ const JUDGED = { ...REGION, y: JUDGED_Y, height: REGION.height - (JUDGED_Y - REG
 const SLIDE_FROM = 8
 const SLIDE_TO = 120
 const SLIDE_PX = 1
+// The reverse cases turn the slide back halfway through, from about 64 px.
+const REVERSE_AT_MS = 150
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const recorder = platformRecorder()
 const fault = process.env.GPT_FAULT
-const FAULTS = ['drop-frame', 'static-reach', 'overshoot', 'custom', 'shadow-weight']
+const FAULTS = ['drop-frame', 'static-reach', 'shrink-hold', 'overshoot', 'custom', 'shadow-weight']
 assert.ok(fault === undefined || FAULTS.includes(fault), `GPT_FAULT=${fault} is not a fault this probe knows`)
 const { server, origin, browser } = await openPadPage('gpu-pad-transitions-fixture', 1, (args) => recorder.launch(args), [sourcePatchPlugin('gpu-pad-transitions', sourcePatches, () => ({ fault }))])
 
@@ -157,6 +167,8 @@ const CASES = {
   'slide-root': { query: '', lift: 0, band: false, slide: true, root: true },
   'slide-live': { query: 'slide=1&refresh=live', lift: 0, band: false, slide: true, everyFrame: true },
   'slide-root-live': { query: 'live=1', lift: 0, band: false, slide: true, root: true, everyFrame: true },
+  'reverse-live': { query: 'slide=1&refresh=live', lift: 0, band: false, slide: true, everyFrame: true, reverseAt: REVERSE_AT_MS },
+  'reverse-root-live': { query: 'live=1', lift: 0, band: false, slide: true, root: true, everyFrame: true, reverseAt: REVERSE_AT_MS },
   'overshoot-live': { query: 'slide=overshoot&refresh=live', lift: 0, band: false, slide: true, everyFrame: true },
   'custom-live': { query: 'slide=custom&refresh=live', lift: 0, band: false, slide: true, everyFrame: true },
 }
@@ -184,15 +196,16 @@ async function runCase(name, engine, { query = CASES[name].query, reference = nu
       pageErrors: errors,
       async drive() {
         await sleep(CHANGE_AT_MS)
-        const change = await page.evaluate((name, slides) => {
+        const change = await page.evaluate((name, slides, reverseAt) => {
           const clock = window.__screencastClock
           const frame = clock.current()
           const time = Number(document.timeline.currentTime)
           if (name === 'material') window.gpuPad.setMaterial('custom')
           else window.gpuPad.setChrome(name === 'focus' ? 'focus' : slides ? 'slide' : 'hover')
           if (name === 'hover-focus') window.gpuPad.afterNextCardPaint(() => window.gpuPad.setChrome('hover focus'))
+          if (reverseAt) setTimeout(() => window.gpuPad.setChrome(null), reverseAt)
           return { frame, time }
-        }, name, Boolean(spec.slide))
+        }, name, Boolean(spec.slide), spec.reverseAt ?? 0)
         await sleep(RECORD_MS - CHANGE_AT_MS)
         return change
       },
@@ -255,11 +268,16 @@ try {
       const short = rows.filter((row) => row.bar - row.shadow > SLIDE_PX)
       const apart = (row, reach) => Math.abs(row.shadow - reach) > SLIDE_PX || Math.abs(row.bar - reach) > SLIDE_PX
       if (apart(prior, SLIDE_FROM)) failures.push(`${id}: before the change the shadow reaches ${prior.shadow} px and the bar is ${prior.bar} px, not ${SLIDE_FROM}`)
-      if (apart(rows.at(-1), SLIDE_TO)) failures.push(`${id}: after the change the shadow reaches ${rows.at(-1).shadow} px and the bar is ${rows.at(-1).bar} px, not ${SLIDE_TO}`)
+      const end = spec.reverseAt ? SLIDE_FROM : SLIDE_TO
+      if (apart(rows.at(-1), end)) failures.push(`${id}: after the change the shadow reaches ${rows.at(-1).shadow} px and the bar is ${rows.at(-1).bar} px, not ${end}`)
       if (short.length) failures.push(`${id}: in ${short.length} of ${rows.length} frames the shadow falls short of the bar, from ${short[0].at} to ${short.at(-1).at} ms`)
       if (spec.everyFrame && engine === 'native') {
         const sliding = rows.filter((row) => row.bar > SLIDE_FROM + SLIDE_PX && row.bar < SLIDE_TO - SLIDE_PX)
-        const stalled = sliding.filter((row, i) => i > 0 && row.bar === sliding[i - 1].bar)
+        // The reversed transition starts at the value it turns at, so a frame
+        // may show that value twice: the root binding's card showed 57.8 px
+        // twice at the turn (m2, 2026-12-13).
+        const turn = spec.reverseAt ? sliding.reduce((most, row, i) => (row.bar > sliding[most].bar ? i : most), 0) : -1
+        const stalled = sliding.filter((row, i) => i > 0 && i !== turn + 1 && row.bar === sliding[i - 1].bar)
         if (sliding.length < 2) failures.push(`${id}: ${sliding.length} frames showed the bar between ${SLIDE_FROM} and ${SLIDE_TO} px, so the slide drew no motion`)
         if (stalled.length) failures.push(`${id}: in ${stalled.length} of ${sliding.length} frames of the slide the bar did not move, from ${stalled[0].at} to ${stalled.at(-1).at} ms`)
       }

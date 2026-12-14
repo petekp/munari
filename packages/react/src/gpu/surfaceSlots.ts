@@ -14,6 +14,7 @@ import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
 import type { SurfacePad } from './surfacePadDraw'
 import { lazyModule } from './lazyModule'
+import { repad } from './surfacePadHold'
 
 interface SlotEnvironment<TUniforms> {
   readonly engine: GpuEngine
@@ -112,14 +113,6 @@ export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceCh
  */
 function heldChrome<T>(surface: SurfaceRuntime<T>, source: DomTextureSource): SurfaceChrome {
   return surface.gpu.padCapture?.chrome ?? measureSurfaceChrome(surface.props.chromeEl ?? source.element, surface.gpu.upload.chrome)
-}
-
-/** Moves the store's pad; a Surface drawn in the scene then waits for the source's next read (decisions.md #97). */
-function repad<T>(surface: SurfaceRuntime<T>, source: DomTextureSource, pad: number, chrome: SurfaceChrome): void {
-  const read = source.nextRead()
-  if (!source.setPad(pad) || !surface.props.drawInScene) return
-  surface.gpu.padCapture = { read, chrome }
-  if (source.painted()) source.repaint({ immediate: true })
 }
 
 function warnOutlineUndrawn<T>(surface: SurfaceRuntime<T>, pad: number): void {
@@ -325,6 +318,7 @@ export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms
   state.uploadedMaterial = null
   state.bodyCapture = null
   state.padCapture = null
+  state.padShrink = null
   state.geo = null
   state.geometryParameters = null
   state.tex = null

@@ -3,6 +3,8 @@
 //
 //   static-reach  pads a card for its chrome's current reach only, not for the
 //                 animations running on it (decisions.md #97)
+//   shrink-hold   holds a shrinking pad's paint for one captured at the
+//                 smaller pad, as a growing pad's is held
 //   overshoot     reads an effect's easing as reaching no further than its
 //                 keyframes
 //   custom        samples no animation of a custom property
@@ -10,6 +12,28 @@
 //                 shadow shows at half weight (decisions.md #103)
 
 export const sourcePatches = [
+  {
+    probe: 'gpu-pad-transitions',
+    file: 'packages/react/src/gpu/surfacePadHold.ts',
+    edits: [{
+      marker: 'const shrinks = pad < (storePads.get(source) ?? 0)',
+      replacement: 'const shrinks = false',
+      when: context => context.fault === 'shrink-hold',
+    }],
+  },
+  {
+    probe: 'gpu-pad-transitions',
+    file: 'packages/react/src/primitives/surface/surfaceSourcePad.ts',
+    edits: [{
+      marker: '    if (pad < storePad && uploaded()) {',
+      replacement: '    if (pad < 0) {',
+      when: context => context.fault === 'shrink-hold',
+    }, {
+      marker: 'if (uploaded() && pad > storePad) capture',
+      replacement: 'if (uploaded() && pad !== storePad) capture',
+      when: context => context.fault === 'shrink-hold',
+    }],
+  },
   {
     probe: 'gpu-pad-transitions',
     file: 'packages/core/src/chrome/surfaceChrome.ts',

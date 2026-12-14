@@ -36,6 +36,8 @@ export interface SurfaceGpuState<TUniforms> {
    * previous paint until it lands (decisions.md #97).
    */
   padCapture: (AwaitedCapture & { readonly chrome: SurfaceChrome }) | null
+  /** The pad a shrink moves the store to once the paint that shows it has uploaded (decisions.md #97). */
+  padShrink: number | null
   /** Whether this lift's last draw bound a placeholder for a texture it samples; null before its first draw. */
   samplesPending: boolean | null
   shadow: GpuSurfaceShadowHandle | null
@@ -82,6 +84,7 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     uploadedMaterial: null,
     bodyCapture: null,
     padCapture: null,
+    padShrink: null,
     samplesPending: null,
     shadow: null,
     shadowApart: null,

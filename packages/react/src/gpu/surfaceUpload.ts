@@ -14,7 +14,7 @@ import { chromeEquals, measureSurfaceChrome } from '@munari/core'
 import { storeUploadsMips, syncUploadIfNeeded, uploadNewPaint } from './surfaceDom'
 import { usesUnlitSurfaceShader } from './manifest'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
-import { awaitsCapture, dropPadHold, landPadHold } from './surfacePadHold'
+import { awaitsCapture, dropPadHold, landPadHold, landPadShrink } from './surfacePadHold'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { SurfaceTick } from './surfaceTick'
 import type { GpuMaterial, GpuSurfaceTexture } from './webgpu'
@@ -34,6 +34,7 @@ function materialForCapture<T>(
   if (previous && capture && awaitsCapture(surface, source, capture)) return previous
   const held = previous ?? slot
   const mips = storeUploadsMips(props.resolution, source.scale())
+  landPadShrink(surface, source)
   const padCapture = state.padCapture
   if (padCapture) {
     if (!landPadHold(surface, source, tick.engine, tex, padCapture, mips)) return held

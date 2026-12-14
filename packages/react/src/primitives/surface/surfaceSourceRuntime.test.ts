@@ -331,3 +331,41 @@ it('uploads the paint captured at a new pad before a later chrome change re-cuts
   expect([texture.repeat.x, texture.repeat.y]).toEqual([200 / 218, 100 / 118])
   runtime.dispose()
 })
+
+it('uploads the paint of a shrinking chrome at the larger pad, then moves the store', () => {
+  const content = document.createElement('div')
+  const runtime = createSurfaceSourceRuntime({ content, size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error }, drawsPad: () => true })
+  completePaint(runtime.source.canvas)
+  runtime.frame()
+  const texture = runtime.texture()
+  if (!texture) throw new Error('The runtime made no texture')
+  const store = () => [runtime.source.canvas.width, runtime.source.canvas.height]
+  content.style.outline = '8px solid red'
+  runtime.repaint({ immediate: true })
+  completePaint(runtime.source.canvas)
+  runtime.frame()
+  expect(store()).toEqual([218, 118])
+  completePaint(runtime.source.canvas)
+  for (let i = 0; i < 5 && texture.repeat.x === 1; i++) runtime.frame()
+  for (let i = 0; i < 3; i++) runtime.frame()
+  texture.onUpdate?.(texture)
+
+  content.style.outline = ''
+  runtime.repaint({ immediate: true })
+  completePaint(runtime.source.canvas)
+  const version = texture.version
+  runtime.frame()
+  expect(texture.version).toBeGreaterThan(version)
+  expect(store()).toEqual([218, 118])
+  expect([texture.repeat.x, texture.repeat.y]).toEqual([200 / 218, 100 / 118])
+  texture.onUpdate?.(texture)
+  expect(runtime.source.drawTrailsPaint).toBe(true)
+  const committed = texture.version
+  runtime.frame()
+  expect(texture.version).toBeGreaterThan(committed)
+  expect(store()).toEqual([218, 118])
+  texture.onUpdate?.(texture)
+  runtime.frame()
+  expect(store()).toEqual([200, 100])
+  runtime.dispose()
+})

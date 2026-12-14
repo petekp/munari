@@ -1,10 +1,13 @@
-// Pad hold — the paint a `/gpu` Surface keeps while its store moves to a new
+// Pad hold — the paint a `/gpu` Surface keeps while its store grows to a new
 // pad, and the paint that ends the wait.
 //
-// The law: a paint whose chrome needs a different pad waits for a paint
+// The law: a paint whose chrome needs a larger pad waits for a paint
 // captured at that pad, and the scene keeps the previous paint until it lands
 // (decisions.md #97). On a source whose draw trails its paint, the wait also
-// covers the frame that commits the pixels (decisions.md #60).
+// covers the frame that commits the pixels (decisions.md #60). A paint whose
+// chrome needs a smaller pad waits for nothing: it was captured at the larger
+// pad, so it holds all that chrome's ink. It uploads as it is, and the store
+// moves once it and the upload of its committed pixels are done.
 //
 // The fault, 2026-12-11 (m2, probe:gpu-pad-transitions): a paint captured at
 // the old pad and drawn with the new chrome clipped a hover's first outline
@@ -12,17 +15,57 @@
 // across a grown pad (64 px). On 2026-12-13 a hold that landed with the
 // chrome read when the pad moved drew a focus outline over twins painted for
 // the hover's outline: 2 px off the settled picture for 3 frames under
-// SwiftShader (hover-focus, m2 and the hosted runner).
+// SwiftShader (hover-focus, m2 and the hosted runner). On 2026-12-13 a
+// shrink that held like a growth left a live card's reversed slide standing
+// at 14.2 px for 3 frames at its end, instead of reaching 8 px
+// (reverse-live).
 //
-// Ownership: `surfaceSlots.ts` starts a hold when it moves the pad; this
-// module ends it; `surfaceTick.ts` asks it each frame.
+// Ownership: `surfaceSlots.ts` decides the pad; this module moves the store
+// to it, holds a growth's paint, and lands a shrink; `surfaceUpload.ts` asks
+// it each frame.
 
-import { measureSurfaceChrome, type DomTextureSource } from '@munari/core'
+import { measureSurfaceChrome, type DomTextureSource, type SurfaceChrome } from '@munari/core'
 import { uploadNewPaint } from './surfaceDom'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { AwaitedCapture } from './surfaceResources'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuSurfaceTexture } from './webgpu'
+
+/** The pad each source's store was last cut at. */
+const storePads = new WeakMap<DomTextureSource, number>()
+
+/**
+ * Moves the store's pad. A Surface drawn in the scene then waits, for a
+ * growth, for the source's next read; a shrink waits for the paint the
+ * texture shows to upload (`landPadShrink`).
+ */
+export function repad<T>(surface: SurfaceRuntime<T>, source: DomTextureSource, pad: number, chrome: SurfaceChrome): void {
+  const shrinks = pad < (storePads.get(source) ?? 0)
+  const inScene = surface.props.drawInScene
+  if (shrinks && inScene && surface.gpu.tex?.uploaded()) {
+    surface.gpu.padShrink = pad
+    return
+  }
+  surface.gpu.padShrink = null
+  const read = source.nextRead()
+  if (!source.setPad(pad)) return
+  storePads.set(source, pad)
+  if (shrinks || !inScene) return
+  surface.gpu.padCapture = { read, chrome }
+  if (source.painted()) source.repaint({ immediate: true })
+}
+
+/**
+ * Moves the store for a shrink once the paint that showed it has uploaded,
+ * with the upload of a draw that trails its paint, and no growth's hold is
+ * pending.
+ */
+export function landPadShrink<T>(surface: SurfaceRuntime<T>, source: DomTextureSource): void {
+  const { padShrink, padCapture, upload } = surface.gpu
+  if (padShrink === null || padCapture || upload.extraUploads > 0) return
+  surface.gpu.padShrink = null
+  if (source.setPad(padShrink)) storePads.set(source, padShrink)
+}
 
 /**
  * Uploads the paint a pad hold awaits once it, the pad and the twins its
