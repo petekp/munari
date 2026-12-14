@@ -20,9 +20,10 @@ export type LazyPage<T extends LazyComponent> = LazyExoticComponent<T> & {
   readonly preload: () => void
 }
 
-export function lazyPage<T extends LazyComponent>(load: () => Promise<{ default: T }>): LazyPage<T> {
-  let loading: Promise<{ default: T }> | null = null
-  const start = () => (loading ??= load())
+/** The page `name` exports from the module `load` imports. */
+export function lazyPage<M extends Record<K, LazyComponent>, K extends keyof M & string>(load: () => Promise<M>, name: K): LazyPage<M[K]> {
+  let loading: Promise<{ default: M[K] }> | null = null
+  const start = () => (loading ??= load().then(module => ({ default: module[name] })))
   // React reads a failed load through its own handler when it renders the page.
   return Object.assign(lazy(start), { preload: () => void start().catch(() => {}) })
 }
