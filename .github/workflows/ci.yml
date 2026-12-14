@@ -111,6 +111,23 @@ jobs:
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:genie-duplicate
 
+  # probe:api-regressions runs its public-API cases in three Chrome profiles:
+  # HTML-in-canvas, snapDOM, and no capture engine. It has its own runner so
+  # browser-gates, the longest job, does not grow.
+  api-regressions:
+    runs-on: ubuntu-latest
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run probe:api-regressions
+        timeout-minutes: 10
+
   # The hosted runner renders in software, so this gate takes about 9 minutes.
   # It gets its own runner and does not wait for another job, so it reports alone.
   paired-capture:
