@@ -25,6 +25,11 @@ const REFRESHED_LIFT = 2
 // frames after the copy enters the page (surfaceRuntime's subscribePaint), so
 // the scene counts as done drawing only after this many idle frames.
 const SETTLED_FRAMES = 3
+// How long each copy takes to arrive from the refreshed hold's lift on. CI's
+// SwiftShader runner set the refreshed copy about 300 ms after the lift's own
+// (run 49242187305, 2026-12-14), and a screenshot taken between the two
+// missed by 96 to 100 px; 400 ms makes that gap certain.
+const COPY_ARRIVAL_DELAY_MS = 400
 
 /** The left edges, in CSS px of the page, of the fixture's red and magenta bars in a screenshot of `clip`; null for one that does not show. */
 export function barsIn(helper, png, clip, dpr) {
@@ -64,10 +69,14 @@ export function barsIn(helper, png, clip, dpr) {
  * and one CI run (2026-12-13, decisions.md #125). The other lifts refresh
  * nothing, because a copy read from the stopped motion and drawn last shows
  * whatever pose the stop chose, which would hide a stop at the wrong pose.
- * The screenshot waits until the scene has drawn every copy, so it shows the
- * last frame before the release: a copy drawn after it, as the refreshed one
- * can be under SwiftShader, moves the motion to a pose the screenshot never
- * saw. The motion must stand paused through each hold. A lift reads from a
+ * The screenshot waits until the follower has no copy asked for, building
+ * or on its way, and the host has no work or frame pending, so it shows the
+ * last frame before the release: a copy drawn after it moves the motion to a
+ * pose the screenshot never saw. The refresh lands while the lift's own copy
+ * builds, so the follower builds the refreshed copy after it. From that
+ * lift on, the case delays each copy's arrival, so the refreshed build
+ * reads the stopped motion before the lift's copy moves it and arrives well
+ * after that copy. The motion must stand paused through each hold. A lift reads from a
  * new source counting from 1 again, while the copy history can still hold
  * copies the landed source numbered: those set during the hold, when no copy
  * comes between the landing and the next lift. The case makes that certain
@@ -79,7 +88,29 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1`)
   try {
     const clip = clipAround(await formGeometry(page))
-    await page.evaluate(() => window.elementSurfaceProof.holdTeardowns(true))
+    await page.evaluate((delay) => {
+      const proof = window.elementSurfaceProof
+      proof.holdTeardowns(true)
+      proof.copiesArriving = 0
+      proof.delayCopy = (arrive) => {
+        if (!proof.copiesDelayed) return arrive()
+        proof.copiesArriving += 1
+        setTimeout(() => {
+          proof.copiesArriving -= 1
+          arrive()
+        }, delay)
+      }
+      // Each copy that comes into the page, once.
+      proof.copiesSet = 0
+      const seen = new Set(proof.copyBuilds().split(' '))
+      new MutationObserver(() => {
+        for (const id of proof.copyBuilds().split(' ')) {
+          if (id === '' || seen.has(id)) continue
+          seen.add(id)
+          proof.copiesSet += 1
+        }
+      }).observe(document.body, { subtree: true, childList: true })
+    }, COPY_ARRIVAL_DELAY_MS)
     const landings = []
     let copiesAtLanding = ''
     for (const lift of [0, 1, 2]) {
@@ -91,20 +122,29 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
           .catch(() => assert.fail(`${label}: landing ${lift - 1} set no copy before its teardown`))
         await page.evaluate(() => window.elementSurfaceProof.releaseTeardowns())
         await sleep(heldStillMs)
-        await page.evaluate(() => {
-          window.elementSurfaceProof.touch()
-          window.elementSurfaceProof.lift()
-        })
+        await page.evaluate((delayed) => {
+          const proof = window.elementSurfaceProof
+          proof.copiesDelayed = delayed
+          proof.touch()
+          proof.lift()
+        }, lift === REFRESHED_LIFT)
       }
       await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held, { timeout: 10_000 })
         .catch(() => assert.fail(`${label}: the form was not held once the copy drew (lift ${lift})`))
       const copiesBeforeRefresh = lift === REFRESHED_LIFT
-        ? await page.evaluate(() => { const before = window.elementSurfaceProof.copyBuilds(); window.elementSurfaceProof.refresh(); return before })
+        ? await page.evaluate(() => {
+          const proof = window.elementSurfaceProof
+          proof.refresh()
+          return proof.copiesSet
+        })
         : null
       await sleep(heldStillMs)
       if (copiesBeforeRefresh !== null) {
-        await page.waitForFunction((before) => window.elementSurfaceProof.copyBuilds() !== before, { timeout: 10_000 }, copiesBeforeRefresh)
-          .catch(() => assert.fail(`${label}: the refresh during hold ${lift} set no copy`))
+        await page.waitForFunction((before) => {
+          const proof = window.elementSurfaceProof
+          return proof.copiesSet > before && !proof.copyQueued() && proof.copiesArriving === 0
+        }, { timeout: 10_000 }, copiesBeforeRefresh)
+          .catch(() => assert.fail(`${label}: the refresh during hold ${lift} left a copy queued or set none`))
       }
       await page.evaluate(() => { window.elementSurfaceProof.settledFrames = 0 })
       await page.waitForFunction((frames) => {

@@ -54,6 +54,13 @@ export const faults = {
     about: 'the hold leaves the motion in the element running, so the landing shows it where it ran on to, not where the copy showed it',
     cases: /^hold motion /,
   },
+  'hold-follow-ahead-only': {
+    about: 'a held motion follows a drawn copy only forward in time, so a refreshed copy that read the stopped, older pose leaves the motion at the newer one the scene no longer shows',
+    // Only native's lift copy reads the page before the stop: snapdom's hold
+    // begins about 1.9 s after its lift, and every copy it shows read the
+    // stopped pose (CI run 49255998799, 2026-12-14).
+    cases: /^hold motion native /,
+  },
   'hold-copies-renumbered': {
     about: "the copy history keeps the landed source's read numbers, which the next lift's source counts again from 1, so its hold finds no copy, or an older one, and leaves the motion running or stops it at the wrong pose",
     cases: /^hold motion /,
@@ -118,6 +125,20 @@ const landedTeardownDeferred = {
   replacement: 'if (idle()) (globalThis.elementSurfaceProof?.deferTeardown ?? ((teardown) => teardown()))(() => { if (idle()) surface.teardown(); });',
 }
 
+// The gate's hold motion case delays each copy's arrival through the fixture
+// (elementSurfaceProof.delayCopy) while it asks, so a build queued behind
+// another reads the page before the first copy arrives and arrives well after
+// it; every other page takes each copy at once. copyQueued() says whether the
+// follower still has a frame asked for, a build running or one queued.
+const copyArrivalDelayed = {
+  marker: 'if (building === build) building = null;\n\t\t\tshow(copied);',
+  replacement: 'if (building === build) building = null;\n\t\t\t(globalThis.elementSurfaceProof?.delayCopy ?? ((arrive) => arrive()))(() => show(copied));',
+}
+const copyQueueShown = {
+  marker: '\tconst schedule = () => {\n\t\tif (alive && !frame) frame = requestAnimationFrame(() => void update());\n\t};',
+  replacement: '\tconst schedule = () => {\n\t\tif (alive && !frame) frame = requestAnimationFrame(() => void update());\n\t};\n\tif (globalThis.elementSurfaceProof) globalThis.elementSurfaceProof.copyQueued = () => frame !== 0 || building !== null || again;',
+}
+
 export const sourcePatches = [
   {
     probe: 'gpu-runtime',
@@ -154,6 +175,8 @@ export const sourcePatches = [
         replacement: 'onCopy(copied);',
         when: when('behind-kept'),
       },
+      copyArrivalDelayed,
+      copyQueueShown,
     ],
   },
   {
@@ -192,6 +215,11 @@ export const sourcePatches = [
         marker: 'copy.behind = behind;',
         replacement: 'copy.behind = behind;\n\t\t\tif (behind) copy.refusal = "preparing";',
         when: when('behind-drops-copy'),
+      },
+      {
+        marker: 'const shown = copy.boxes.at(read);',
+        replacement: 'const shown = [copy.boxes.at(read)].find((box) => box && element.getAnimations({ subtree: true }).every((animation) => !box.motion.has(animation) || box.motion.get(animation) >= Number(animation.currentTime)));',
+        when: when('hold-follow-ahead-only'),
       },
       {
         marker: 'if (shown) stopped.motion.moveTo(shown.motion);',

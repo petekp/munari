@@ -173,7 +173,7 @@ const proof = {
   },
   holdTeardowns(holding: boolean) { holdingTeardowns = holding },
   heldTeardownCount: () => heldTeardowns.length,
-  /** Consecutive frames the host claimed no work, counted by the hold motion case. */
+  /** Consecutive settled frames, counted by the hold motion case. */
   settledFrames: 0,
   releaseTeardowns() {
     for (const teardown of heldTeardowns.splice(0)) teardown()
@@ -224,7 +224,7 @@ const proof = {
   /** Points the ElementSurface at `next` in a microtask after a frame's draw, as an onFrame-driven update does, and reports the canvas's draws before that paint. */
   changeElementAfterDraw: (next: ElementChoice) => new Promise<ElementChange>((resolve) => { changeAfterDraw = { next, resolve } }),
   stats: () => getGpuHostStats(id),
-  settled: () => getGpuHostStats(id).workClaims === 0,
+  settled: () => { const stats = getGpuHostStats(id); return stats.workClaims === 0 && !stats.framePending },
 }
 Object.assign(window, { elementSurfaceProof: proof })
 
