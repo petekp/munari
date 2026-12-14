@@ -15,12 +15,23 @@
 // 2.6-3.1 luma in 20 runs while the window read 2.7-4.8; Linux SwiftShader CI
 // failed 4 of 6 pushes at 6.9-10.8 with no evidence of a swap fault.
 //
-// Both verdicts also fail when the recorded images skip a page frame inside the
-// judged span, because a swap step between non-adjacent frames is not the swap
-// (screencastCoverage.ts law). Without this, the nearest recorded images were
-// compared even when the frame between them was never recorded.
+// Both verdicts refuse a recording whose images skip a page frame, or show an
+// unreadable clock, inside the judged span, because a swap step between
+// non-adjacent frames is not the swap (screencastCoverage.ts law). A refusal is
+// missing evidence, never a handoff verdict: the verdict says `refused`, and
+// run.mjs records the cycle again (handoff-fidelity/recordAttempts.ts). A
+// recorded image that shows a fault still fails a refused recording, and so does
+// a swap step whose two frames were both recorded, so a retry cannot hide them.
 //
-// Liftoff names its span by page frames, never by image order. Measured
+// Both spans are named by the presenter log's page frames, never by image order:
+// a skipped swap image would otherwise move the span onto a climbing or
+// descending card. Landing's ends at the page frame its recording was stopped
+// through. Measured 2026-12-14: main run 49297894485 refused a snapDOM landing
+// that showed every frame from the last canvas frame (27) through its end (31),
+// because the recorder delivered one more image after the stop point, of frame
+// 33, and frame 32 was never recorded.
+//
+// Liftoff's span runs from the press. Measured
 // 2026-12-01: hosted CI run 46612398601 failed snapDOM liftoff on image 0, which
 // had no readable clock and read bench paper (216.2) at the card. In 16 hosted
 // liftoff recordings with a phase strip painted from page load, 12 began with
@@ -46,7 +57,7 @@ export const MAX_SHADOW_SWAP_DELTA = 6
 
 // ── swaps ────────────────────────────────────────────────────────────────
 
-import { requireConsecutivePageFrames, requirePageFrameSpan } from '../screencastCoverage.ts'
+import { IncompleteScreencastError, requirePageFrameSpan } from '../screencastCoverage.ts'
 
 export type Presenter = 'canvas' | 'page'
 
@@ -60,27 +71,91 @@ const round2 = (n: number) => Number(n.toFixed(2))
 const blankReason = (f: FlightSampleFrame, drop: number, baselineCardLuma: number) =>
   `Blank card dropout at frame ${f.index}: card luma dropped ${drop.toFixed(1)} (${f.centerLuma.toFixed(1)} vs ${baselineCardLuma.toFixed(1)})`
 
-/** Why the judged images skip a page frame, or null when they show every one. */
-const coverageFault = (span: readonly HandoffFrame[]) => {
+/**
+ * The images from the last one showing `startFrame` or earlier to the first one
+ * showing `endFrame` or later. `refusal` names missing evidence: a page frame no
+ * image shows, or an unreadable clock, inside that span; `span` then holds the
+ * readable images of frames `startFrame` to `endFrame`, which still show any
+ * fault they recorded. `fault` names images that go backward, which a working
+ * recorder never sends.
+ */
+const judgedSpan = (
+  frames: readonly HandoffFrame[],
+  startFrame: number,
+  endFrame: number,
+): { readonly span: readonly HandoffFrame[]; readonly refusal: string | null } | { readonly fault: string } => {
+  const shown = frames.map((f) => f.pageFrame)
+  const first = shown.map((f) => f !== null && f <= startFrame).lastIndexOf(true)
+  const last = shown.findIndex((f) => f !== null && f >= endFrame)
+  const refused = (refusal: string) => ({
+    span: frames.filter((f) => f.pageFrame !== null && f.pageFrame >= startFrame && f.pageFrame <= endFrame),
+    refusal,
+  })
+  const unreadable = first >= 0 && last > first ? frames.slice(first, last + 1).find((f) => f.pageFrame === null) : undefined
+  if (unreadable) return refused(`Unreadable page clock at frame ${unreadable.index}, inside the judged span`)
   try {
-    requireConsecutivePageFrames(span.map((f) => f.pageFrame))
-    return null
+    requirePageFrameSpan(shown, startFrame, endFrame)
   } catch (error) {
-    return `${error instanceof Error ? error.message : String(error)} (frames ${span[0]?.index} to ${span[span.length - 1]?.index}, inside the judged span)`
+    if (!(error instanceof IncompleteScreencastError)) return { fault: error instanceof Error ? error.message : String(error) }
+    return refused(`${error.message} (page frames ${startFrame} to ${endFrame}, the judged span)`)
   }
+  return { span: frames.slice(first, last + 1), refusal: null }
 }
 
-/** Why a judged image lacks page-frame identity, or null when it has it. */
-const identityFault = (f: HandoffFrame, presenters: ReadonlyMap<number, Presenter>) => {
-  if (f.pageFrame === null) return `Unreadable page clock at frame ${f.index}, inside the judged span`
-  if (presenters.has(f.pageFrame)) return null
-  return `No presenter recorded for page frame ${f.pageFrame} (frame ${f.index}), inside the judged span`
+/**
+ * The first blank card among `cards` or wrong shadow among `shadows`, against
+ * rest, with the largest readings. Each holds image by image, so it judges a
+ * recording that skipped a frame too.
+ */
+function restFaults(
+  cards: readonly HandoffFrame[],
+  shadows: readonly HandoffFrame[],
+  baselineCardLuma: number,
+  baselineShadowLuma: number,
+  shadowFault: string,
+) {
+  let reason: string | null = null
+  let maxBlankDrop = 0
+  for (const f of cards) {
+    const blankDrop = baselineCardLuma - f.centerLuma
+    maxBlankDrop = Math.max(maxBlankDrop, blankDrop)
+    if (blankDrop > MAX_BLANK_LUMA_DROP && !reason) reason = blankReason(f, blankDrop, baselineCardLuma)
+  }
+  let maxShadowDelta = 0
+  for (const f of shadows) {
+    const delta = Math.abs(f.shadowStripLuma - baselineShadowLuma)
+    maxShadowDelta = Math.max(maxShadowDelta, delta)
+    if (delta > MAX_SHADOW_SWAP_DELTA && !reason) {
+      reason = `${shadowFault} at frame ${f.index}: strip luma delta ${delta.toFixed(1)} (${f.shadowStripLuma.toFixed(1)} vs ${baselineShadowLuma.toFixed(1)})`
+    }
+  }
+  return { reason, maxBlankDrop, maxShadowDelta }
 }
+
+/** Why a judged image has no presenter, or null when the log names one. */
+const presenterFault = (f: HandoffFrame, presenters: ReadonlyMap<number, Presenter>) =>
+  f.pageFrame !== null && presenters.has(f.pageFrame) ? null : `No presenter recorded for page frame ${f.pageFrame} (frame ${f.index}), inside the judged span`
+
+/**
+ * The shadow step from the last image of page frame `before` to the first image
+ * of the frame after it, or null when either went unrecorded. Both frames are
+ * adjacent, so the step is the swap even in a recording that skipped another frame.
+ */
+function swapPair(frames: readonly HandoffFrame[], before: number) {
+  const from = frames.filter((f) => f.pageFrame === before).at(-1)
+  const to = frames.find((f) => f.pageFrame === before + 1)
+  return from && to ? { from, to, step: Math.abs(to.shadowStripLuma - from.shadowStripLuma) } : null
+}
+
+/** The presenter log in page-frame order. */
+const presenterLog = (presenters: ReadonlyMap<number, Presenter>) => [...presenters].sort(([a], [b]) => a - b)
 
 // ── liftoff swap ─────────────────────────────────────────────────────────
 
 export interface LiftoffSwapVerdict {
   readonly ok: boolean
+  /** True when the recording lacks evidence for the span, so it says nothing about the handoff. */
+  readonly refused: boolean
   readonly reason: string | null
   readonly pageFrames: number
   readonly lastPageShadowLuma: number | null
@@ -93,9 +168,10 @@ export interface LiftoffSwapVerdict {
 /**
  * Judges a liftoff recording whose frames run from the resting page into the
  * canvas. `pressFrame` is a page frame the clock showed before the press was
- * sent. The judged span runs from the last image showing `pressFrame` or earlier
- * to the first canvas image, and every image in it must carry a readable, mapped
- * page frame with none skipped. Images before the span are not judged.
+ * sent, and the presenter log names the first canvas frame. The judged span runs
+ * from the last image showing `pressFrame` or earlier to the first image of that
+ * canvas frame, and every image in it must carry a readable, mapped page frame
+ * with none skipped. Images before the span are not judged.
  */
 export function verifyLiftoffSwap(
   frames: readonly HandoffFrame[],
@@ -104,8 +180,9 @@ export function verifyLiftoffSwap(
   baselineCardLuma: number,
   baselineShadowLuma: number,
 ): LiftoffSwapVerdict {
-  const failed = (reason: string): LiftoffSwapVerdict => ({
+  const failed = (reason: string, refused = false): LiftoffSwapVerdict => ({
     ok: false,
+    refused,
     reason,
     pageFrames: 0,
     lastPageShadowLuma: null,
@@ -115,61 +192,42 @@ export function verifyLiftoffSwap(
     maxBlankDrop: 0,
   })
 
-  if (presenters.size === 0) return failed('No presenter was recorded for any page frame')
-  const presenterOf = (f: HandoffFrame) => (f.pageFrame === null ? undefined : presenters.get(f.pageFrame))
-  const firstCanvasIndex = frames.findIndex((f) => presenterOf(f) === 'canvas')
-  const firstCanvasFrame = frames[firstCanvasIndex]?.pageFrame
-  if (firstCanvasFrame === undefined || firstCanvasFrame === null) return failed('The recording lacks a canvas frame around the swap')
-  const returned = frames.slice(firstCanvasIndex).find((f) => presenterOf(f) === 'page')
-  if (returned) return failed(`The page presented again after the swap at frame ${returned.index}`)
+  const log = presenterLog(presenters)
+  const firstCanvasFrame = log.find(([, presenter]) => presenter === 'canvas')?.[0]
+  if (firstCanvasFrame === undefined) return failed('The presenter log has no canvas frame')
+  const returned = log.find(([frame, presenter]) => frame > firstCanvasFrame && presenter === 'page')
+  if (returned) return failed(`The page presented again after the swap, at page frame ${returned[0]}`)
+  if (firstCanvasFrame <= pressFrame) return failed(`The canvas presented at page frame ${firstCanvasFrame}, not after the press at page frame ${pressFrame}`)
 
-  const shown = frames.map((f) => f.pageFrame)
-  try {
-    requirePageFrameSpan(shown, pressFrame, firstCanvasFrame)
-  } catch (error) {
-    return failed(`${error instanceof Error ? error.message : String(error)} (press at page frame ${pressFrame})`)
-  }
-  const spanStart = shown.map((f) => f !== null && f <= pressFrame).lastIndexOf(true)
-  const judged = frames.slice(spanStart, firstCanvasIndex + 1)
+  const covered = judgedSpan(frames, pressFrame, firstCanvasFrame)
+  if ('fault' in covered) return failed(`${covered.fault} (press at page frame ${pressFrame})`)
+  const judged = covered.span
   for (const f of judged) {
-    const fault = identityFault(f, presenters)
+    const fault = presenterFault(f, presenters)
     if (fault !== null) return failed(fault)
   }
-  const firstCanvas = judged[judged.length - 1]
-  const lastPage = judged[judged.length - 2]
-  if (!firstCanvas || !lastPage) return failed('The recording lacks a page frame around the swap')
 
-  let reason: string | null = null
-  let maxBlankDrop = 0
-  for (const f of judged) {
-    const blankDrop = baselineCardLuma - f.centerLuma
-    maxBlankDrop = Math.max(maxBlankDrop, blankDrop)
-    if (blankDrop > MAX_BLANK_LUMA_DROP && !reason) reason = blankReason(f, blankDrop, baselineCardLuma)
+  const faults = restFaults(judged, judged, baselineCardLuma, baselineShadowLuma, 'Liftoff shadow fault')
+  let reason = faults.reason
+  const pair = swapPair(frames, firstCanvasFrame - 1)
+  if (pair && pair.step > MAX_SHADOW_SWAP_DELTA && !reason) {
+    reason = `Shadow step at the swap: frame ${pair.from.index} (page) ${pair.from.shadowStripLuma.toFixed(1)} to frame ${pair.to.index} (canvas) ${pair.to.shadowStripLuma.toFixed(1)}`
   }
-
-  const swapStep = Math.abs(firstCanvas.shadowStripLuma - lastPage.shadowStripLuma)
-  if (swapStep > MAX_SHADOW_SWAP_DELTA && !reason) {
-    reason = `Shadow step at the swap: frame ${lastPage.index} (page) ${lastPage.shadowStripLuma.toFixed(1)} to frame ${firstCanvas.index} (canvas) ${firstCanvas.shadowStripLuma.toFixed(1)}`
-  }
-
-  let maxShadowDelta = 0
-  for (const f of judged) {
-    const delta = Math.abs(f.shadowStripLuma - baselineShadowLuma)
-    maxShadowDelta = Math.max(maxShadowDelta, delta)
-    if (delta > MAX_SHADOW_SWAP_DELTA && !reason) {
-      reason = `Liftoff shadow fault at frame ${f.index}: strip luma delta ${delta.toFixed(1)} (${f.shadowStripLuma.toFixed(1)} vs ${baselineShadowLuma.toFixed(1)})`
-    }
-  }
+  // A fault a recorded image shows fails the handoff even when another frame
+  // went unrecorded; only a recording with no such image is refused.
+  if (covered.refusal !== null) return failed(reason ?? `${covered.refusal}, press at page frame ${pressFrame}`, reason === null)
+  if (!pair) return failed('The recording lacks a page frame around the swap')
 
   return {
     ok: reason === null,
+    refused: false,
     reason,
     pageFrames: judged.length - 1,
-    lastPageShadowLuma: round2(lastPage.shadowStripLuma),
-    firstCanvasShadowLuma: round2(firstCanvas.shadowStripLuma),
-    swapStep: round2(swapStep),
-    maxShadowDelta: round2(maxShadowDelta),
-    maxBlankDrop: round2(maxBlankDrop),
+    lastPageShadowLuma: round2(pair.from.shadowStripLuma),
+    firstCanvasShadowLuma: round2(pair.to.shadowStripLuma),
+    swapStep: round2(pair.step),
+    maxShadowDelta: round2(faults.maxShadowDelta),
+    maxBlankDrop: round2(faults.maxBlankDrop),
   }
 }
 
@@ -177,6 +235,8 @@ export function verifyLiftoffSwap(
 
 export interface LandingSwapVerdict {
   readonly ok: boolean
+  /** True when the recording lacks evidence for the span, so it says nothing about the handoff. */
+  readonly refused: boolean
   readonly reason: string | null
   readonly canvasFrames: number
   readonly pageFrames: number
@@ -189,22 +249,28 @@ export interface LandingSwapVerdict {
 
 /**
  * Judges a landing recording whose frames run from the descent through the swap
- * to the resting page. `presenters` maps each page frame to who painted the card.
- * The judged span runs from the last readable canvas image to the end: every
- * image in it must carry a readable, mapped page frame. Unreadable or unmapped
- * images before it are descent frames and are skipped, because a page frame can
- * never precede a canvas frame without failing.
+ * to the resting page. `presenters` maps each page frame to who painted the card,
+ * and names the last canvas frame. The judged span runs from the first image of
+ * that frame to the first image showing `endFrame` or later, the page frame the
+ * recording was stopped through. Every image in it must carry a readable, mapped
+ * page frame with none skipped. Descent images before it are not judged. Page
+ * images after it, which arrived past the stop point, are held to rest image by
+ * image, and no canvas frame may follow a page frame anywhere in the log.
  */
 export function verifyLandingSwap(
   frames: readonly HandoffFrame[],
   presenters: ReadonlyMap<number, Presenter>,
+  endFrame: number,
   baselineCardLuma: number,
   baselineShadowLuma: number,
 ): LandingSwapVerdict {
+  const presenterOf = (f: HandoffFrame) => (f.pageFrame === null ? undefined : presenters.get(f.pageFrame))
+  const canvasFrames = frames.filter((f) => presenterOf(f) === 'canvas').length
   const failed = (reason: string, partial: Partial<LandingSwapVerdict> = {}): LandingSwapVerdict => ({
     ok: false,
+    refused: false,
     reason,
-    canvasFrames: 0,
+    canvasFrames,
     pageFrames: 0,
     lastCanvasShadowLuma: null,
     firstPageShadowLuma: null,
@@ -214,72 +280,47 @@ export function verifyLandingSwap(
     ...partial,
   })
 
-  if (presenters.size === 0) return failed('No presenter was recorded for any page frame')
-  const presenterOf = (f: HandoffFrame) => (f.pageFrame === null ? undefined : presenters.get(f.pageFrame))
+  const log = presenterLog(presenters)
+  const firstPageAt = log.findIndex(([, presenter]) => presenter === 'page')
+  const lastCanvasFrame = log.slice(0, firstPageAt < 0 ? log.length : firstPageAt).filter(([, presenter]) => presenter === 'canvas').at(-1)?.[0]
+  if (lastCanvasFrame === undefined) return failed('The presenter log has no canvas frame before the swap')
+  if (firstPageAt < 0) return failed('The presenter log has no page frame after the swap')
+  const returned = log.slice(firstPageAt).find(([, presenter]) => presenter === 'canvas')
+  if (returned) return failed(`The canvas presented again after the swap, at page frame ${returned[0]}`)
+  if (endFrame <= lastCanvasFrame) return failed(`The recording was stopped through page frame ${endFrame}, not after the last canvas frame ${lastCanvasFrame}`)
 
-  let canvasFrames = 0
-  let lastCanvasIndex = -1
-  let sawPage = false
-  for (let i = 0; i < frames.length; i++) {
-    const presenter = presenterOf(frames[i]!)
-    if (presenter === 'canvas') {
-      if (sawPage) return failed(`The canvas presented again after the swap at frame ${frames[i]!.index}`)
-      canvasFrames++
-      lastCanvasIndex = i
-    } else if (presenter === 'page') {
-      sawPage = true
-    }
-  }
-  if (lastCanvasIndex < 0) return failed('The recording lacks a canvas frame around the swap')
-
-  const judged = frames.slice(lastCanvasIndex)
+  const covered = judgedSpan(frames, lastCanvasFrame, endFrame)
+  if ('fault' in covered) return failed(covered.fault)
+  const judged = covered.span
   for (const f of judged) {
-    const fault = identityFault(f, presenters)
-    if (fault !== null) return failed(fault, { canvasFrames })
+    const fault = presenterFault(f, presenters)
+    if (fault !== null) return failed(fault)
   }
+  const page = judged.filter((f) => presenterOf(f) === 'page')
+  const afterEnd = frames.filter((f) => f.pageFrame !== null && f.pageFrame > endFrame && presenterOf(f) === 'page')
 
-  const coverage = coverageFault(judged)
-  if (coverage !== null) return failed(coverage, { canvasFrames })
-
-  const lastCanvas = judged[0]!
-  const page = judged.slice(1)
-  const firstPage = page[0]
-  if (firstPage === undefined) return failed('The recording lacks a page frame around the swap', { canvasFrames })
-
-  let reason: string | null = null
-  let maxBlankDrop = 0
-  for (const f of [lastCanvas, ...page]) {
-    const blankDrop = baselineCardLuma - f.centerLuma
-    maxBlankDrop = Math.max(maxBlankDrop, blankDrop)
-    if (blankDrop > MAX_BLANK_LUMA_DROP && !reason) {
-      reason = blankReason(f, blankDrop, baselineCardLuma)
-    }
+  const faults = restFaults([...judged, ...afterEnd], [...page, ...afterEnd], baselineCardLuma, baselineShadowLuma, 'Post-swap shadow fault')
+  let reason = faults.reason
+  const pair = swapPair(frames, lastCanvasFrame)
+  if (pair && pair.step > MAX_SHADOW_SWAP_DELTA && !reason) {
+    reason = `Shadow step at the swap: frame ${pair.from.index} (canvas) ${pair.from.shadowStripLuma.toFixed(1)} to frame ${pair.to.index} (page) ${pair.to.shadowStripLuma.toFixed(1)}`
   }
-
-  const swapStep = Math.abs(firstPage.shadowStripLuma - lastCanvas.shadowStripLuma)
-  if (swapStep > MAX_SHADOW_SWAP_DELTA && !reason) {
-    reason = `Shadow step at the swap: frame ${lastCanvas.index} (canvas) ${lastCanvas.shadowStripLuma.toFixed(1)} to frame ${firstPage.index} (page) ${firstPage.shadowStripLuma.toFixed(1)}`
-  }
-
-  let maxPostSwapShadowDelta = 0
-  for (const f of page) {
-    const delta = Math.abs(f.shadowStripLuma - baselineShadowLuma)
-    maxPostSwapShadowDelta = Math.max(maxPostSwapShadowDelta, delta)
-    if (delta > MAX_SHADOW_SWAP_DELTA && !reason) {
-      reason = `Post-swap shadow fault at frame ${f.index}: strip luma delta ${delta.toFixed(1)} (${f.shadowStripLuma.toFixed(1)} vs ${baselineShadowLuma.toFixed(1)})`
-    }
-  }
+  // A fault a recorded image shows fails the handoff even when another frame
+  // went unrecorded; only a recording with no such image is refused.
+  if (covered.refusal !== null) return failed(reason ?? covered.refusal, { refused: reason === null, maxBlankDrop: round2(faults.maxBlankDrop) })
+  if (!pair) return failed('The recording lacks a page frame around the swap')
 
   return {
     ok: reason === null,
+    refused: false,
     reason,
     canvasFrames,
     pageFrames: page.length,
-    lastCanvasShadowLuma: round2(lastCanvas.shadowStripLuma),
-    firstPageShadowLuma: round2(firstPage.shadowStripLuma),
-    swapStep: round2(swapStep),
-    maxPostSwapShadowDelta: round2(maxPostSwapShadowDelta),
-    maxBlankDrop: round2(maxBlankDrop),
+    lastCanvasShadowLuma: round2(pair.from.shadowStripLuma),
+    firstPageShadowLuma: round2(pair.to.shadowStripLuma),
+    swapStep: round2(pair.step),
+    maxPostSwapShadowDelta: round2(faults.maxShadowDelta),
+    maxBlankDrop: round2(faults.maxBlankDrop),
   }
 }
 
