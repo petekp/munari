@@ -233,20 +233,23 @@ await renderer.init()
 const frames = takeRendererFrames(renderer)
 
 function draw() {
-  frames.step()
+  frames?.step()
   renderer.render(scene, camera)
 }
 
 // When the canvas goes away:
-frames.release()
+frames?.release()
 renderer.dispose()
 ```
 
 `step()` advances the renderer's frame: its frame id, the time TSL's `time`
-reads, and the per-frame info reset. Call it once before each frame you draw.
-TSL's `deltaTime` then spans the time since the last drawn frame, which after
-a rest is the whole rest. `takeRendererFrames` throws on a renderer that has
-not initialized, and on one whose frames are already taken. It relies on a
-private part of three 0.186; on a three without it, three keeps its loop and
-`step` and `release` do nothing
+reads, the per-frame info reset, and any loop set with `setAnimationLoop`.
+Call it once before each frame you draw. TSL's `deltaTime` then spans the
+time since the last drawn frame, which after a rest is the whole rest.
+`release()` restarts three's own loop.
+
+`takeRendererFrames` throws on a renderer that has not initialized, on one a
+WebXR session is drawing, and on one whose frames are already taken. It
+relies on a private part of three 0.186. On a three without it, it returns
+null and three keeps its loop
 ([decision #87](decisions/canvas-frames.md#87)).

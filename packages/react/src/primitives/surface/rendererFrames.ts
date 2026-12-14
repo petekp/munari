@@ -36,9 +36,15 @@
 
 import type { WebGPURenderer } from 'three/webgpu'
 
+// Marks a context this module installed. A global symbol, so a page that
+// bundles two copies of this module still sees the first copy's take.
+const FRAMES = Symbol.for('munari.rendererFrames')
+
 interface FrameContext {
   requestAnimationFrame(step: FrameRequestCallback): number
   cancelAnimationFrame(handle: number): void
+  /** On a context this module installed: whether its take still holds. */
+  [FRAMES]?: () => boolean
 }
 
 interface RendererLoop {
@@ -50,13 +56,16 @@ interface RendererLoop {
 
 /** A renderer's frame step, taken off three's animation-frame loop. */
 export interface RendererFrames {
-  /** Advances the renderer's frame: frame id, TSL `time`, per-frame info. Call it once before each frame you draw. */
+  /**
+   * Advances the renderer's frame: frame id, TSL `time`, per-frame info, and
+   * any loop set with `setAnimationLoop`. Call it once before each frame you
+   * draw. TSL `deltaTime` spans the time since the last step, which after a
+   * rest is the whole rest.
+   */
   step(): void
-  /** Ends the take: three's loop stays stopped and gets back the context it had. Call it before disposing the renderer. */
+  /** Ends the take and restarts three's own loop. Call it before disposing the renderer. */
   release(): void
 }
-
-const taken = new WeakSet<WebGPURenderer>()
 
 function rendererLoop(renderer: WebGPURenderer): RendererLoop | null {
   if (!('_animation' in renderer)) return null
@@ -73,51 +82,62 @@ function rendererLoop(renderer: WebGPURenderer): RendererLoop | null {
   }
 }
 
-const UNTAKEN: RendererFrames = { step() {}, release() {} }
-
 /**
  * Stops three's own animation-frame loop on a renderer the app draws itself,
  * so a page at rest runs no frame callbacks. Call it after `renderer.init()`
  * resolves, call `step()` before each frame you draw, and `release()` before
- * `renderer.dispose()`. When this three has no loop of the shape r186 has,
- * three keeps its loop and `step` and `release` do nothing.
+ * `renderer.dispose()`. Returns null, and leaves three's loop running, when
+ * this three has no loop of the shape r186 has.
  */
-export function takeRendererFrames(renderer: WebGPURenderer): RendererFrames {
+export function takeRendererFrames(renderer: WebGPURenderer): RendererFrames | null {
   if (!renderer.initialized) throw new Error('takeRendererFrames needs an initialized renderer: await renderer.init() first')
-  if (taken.has(renderer)) throw new Error('takeRendererFrames: this renderer\'s frames are already taken; release() them first')
   const loop = rendererLoop(renderer)
-  if (!loop) return UNTAKEN
+  if (!loop) return null
+  if (renderer.xr?.isPresenting) throw new Error('takeRendererFrames: a WebXR session is drawing this renderer; take its frames after the session ends')
   const previous = loop.getContext()
+  if (previous?.[FRAMES]?.()) throw new Error('takeRendererFrames: this renderer\'s frames are already taken; release() them first')
   let pending: FrameRequestCallback | null = null
+  let released = false
+  // Once released, this context passes requests to the one it replaced: a
+  // WebXR session that started during the take puts this context back when
+  // it ends (three r186 XRManager), and the loop must then run as before.
   const frames: FrameContext = {
+    [FRAMES]: () => !released,
     requestAnimationFrame: (step) => {
+      if (released && previous) return previous.requestAnimationFrame(step)
       pending = step
-      return 1
+      return 0
     },
-    cancelAnimationFrame: () => {
+    cancelAnimationFrame: (handle) => {
+      if (released && previous) previous.cancelAnimationFrame(handle)
       pending = null
     },
   }
+  const giveBack = () => {
+    loop.stop()
+    loop.setContext(previous)
+    released = true
+    pending = null
+    if (previous) loop.start()
+  }
   loop.stop()
   loop.setContext(frames)
-  loop.start()
-  taken.add(renderer)
-  let released = false
+  try {
+    loop.start()
+  } catch (error) {
+    giveBack()
+    throw error
+  }
   return {
     step: () => {
       const step = pending
       pending = null
       step?.(performance.now())
     },
-    // A WebXR session swaps in its own context and restores this one when it
-    // ends (three r186 XRManager), so only this context is given back.
     release: () => {
       if (released) return
-      released = true
-      taken.delete(renderer)
-      if (loop.getContext() !== frames) return
-      loop.stop()
-      loop.setContext(previous)
+      if (loop.getContext() === frames) giveBack()
+      else released = true
     },
   }
 }
