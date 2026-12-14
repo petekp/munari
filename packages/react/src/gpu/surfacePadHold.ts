@@ -9,12 +9,15 @@
 // The fault, 2026-12-11 (m2, probe:gpu-pad-transitions): a paint captured at
 // the old pad and drawn with the new chrome clipped a hover's first outline
 // (3,418 of 24,674 px), and snapDOM's carried raster smeared its edge texels
-// across a grown pad (64 px).
+// across a grown pad (64 px). On 2026-12-13 a hold that landed with the
+// chrome read when the pad moved drew a focus outline over twins painted for
+// the hover's outline: 2 px off the settled picture for 3 frames under
+// SwiftShader (hover-focus, m2 and the hosted runner).
 //
 // Ownership: `surfaceSlots.ts` starts a hold when it moves the pad; this
 // module ends it; `surfaceTick.ts` asks it each frame.
 
-import type { DomTextureSource } from '@munari/core'
+import { measureSurfaceChrome, type DomTextureSource } from '@munari/core'
 import { uploadNewPaint } from './surfaceDom'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { AwaitedCapture } from './surfaceResources'
@@ -22,10 +25,12 @@ import type { GpuEngine } from './gpuEngine'
 import type { GpuSurfaceTexture } from './webgpu'
 
 /**
- * Uploads the paint a pad hold awaits once it and the twins its chrome needs
- * are ready; false while the scene keeps the previous paint. The paint for
- * the new pad uploads before the store moves again, so a pad that keeps
- * changing still shows each paint captured for it.
+ * Uploads the paint a pad hold awaits once it, the pad and the twins its
+ * chrome needs are ready; false while the scene keeps the previous paint. The
+ * chrome is read on the frame that first sees the paint, as for any paint, so
+ * a chrome change made after the pad moved waits for its own pad and twins.
+ * The paint for the new pad uploads before the store moves again, so a pad
+ * that keeps changing still shows each paint captured for it.
  */
 export function landPadHold<T>(
   surface: SurfaceRuntime<T>, source: DomTextureSource, engine: GpuEngine, tex: GpuSurfaceTexture,
@@ -33,16 +38,16 @@ export function landPadHold<T>(
 ): boolean {
   const state = surface.gpu
   if (awaitsCapture(surface, source, padCapture)) return false
-  const needsTwins = engine.syncSurfacePad(surface, padCapture.chrome)
+  const chrome = measureSurfaceChrome(surface.props.chromeEl ?? source.element)
+  const needsTwins = engine.syncSurfacePad(surface, chrome)
   if (state.padCapture !== padCapture) return false
-  if (needsTwins && engine.twinsUnready(surface, padCapture.chrome)) return false
+  if (needsTwins && engine.twinsUnready(surface, chrome)) return false
   state.padCapture = null
   surface.reconcileWorkClaim()
   uploadNewPaint(source, tex, state.upload, mips)
-  state.upload.chrome = padCapture.chrome
-  state.upload.chromeDue = true
+  state.upload.chrome = chrome
   // Releases the pad draw and twins that only the held paint needed.
-  engine.syncSurfacePad(surface, padCapture.chrome)
+  engine.syncSurfacePad(surface, chrome)
   return true
 }
 

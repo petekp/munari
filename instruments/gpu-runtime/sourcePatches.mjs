@@ -58,6 +58,10 @@ export const faults = {
     about: 'a copy read before the hold and uploaded during it leaves the stopped motion at the older copy\'s pose, so the landing stands behind what the scene drew',
     cases: /^hold motion /,
   },
+  'hold-release-plays': {
+    about: 'the release calls play() on every held animation, which starts one the hold stopped at its end over from its start, and throws for a reversed one with no end',
+    cases: /^hold motion-ends /,
+  },
   'copy-poses-running-only': {
     about: 'a copy records the poses of running animations only, so a copy read during the hold, before an upload moved the stopped motion to a newer copy, leaves the landing at the newer pose and not the older one the scene drew',
     cases: /^hold motion native /,
@@ -238,6 +242,11 @@ export const sourcePatches = [
         marker: 'if (animation.timeline !== timeline || animation.currentTime === null) continue;',
         replacement: 'if (animation.playState !== "running" || animation.timeline !== timeline || animation.currentTime === null) continue;',
         when: when('copy-poses-running-only'),
+      },
+      {
+        marker: 'if (animation.playState === "paused") unpauseAtPose(animation);',
+        replacement: 'if (animation.playState === "paused") animation.play();',
+        when: when('hold-release-plays'),
       },
     ],
   },

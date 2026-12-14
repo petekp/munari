@@ -14,6 +14,8 @@ class FakeAnimation {
   readonly animationName = 'slide'
   readonly timeline = timeline
   readonly playbackRate = 1
+  readonly pending = false
+  readonly effect = { getComputedTiming: () => ({ endTime: Infinity }) }
   constructor(public startTime: number | null) {}
   pause() { this.playState = 'paused' }
   play() { this.playState = 'running' }

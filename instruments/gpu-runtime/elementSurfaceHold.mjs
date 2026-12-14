@@ -4,7 +4,8 @@
 // descendant styled `visibility: visible`, a click there reaches nothing of it,
 // a copy rebuilt while it is held keeps the focus ring the hold blurred,
 // a build running as the hold blurs the form shows no mix of the two,
-// motion in the form lands where the scene's copy showed it,
+// motion in the form lands where the scene's copy showed it, and an animation
+// the hold stopped at its end stays there, finished, after the release,
 // and landing, removal and renderer loss each give back the author's inline
 // visibility, inert and aria-hidden exactly. A form that transitions every
 // property is hidden in the hold's own task without rebuilding its copy,
@@ -21,7 +22,7 @@ import { launchChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
 import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
-import { checkHoldMotion } from './elementSurfaceHoldMotion.mjs'
+import { checkHoldMotion, checkHoldMotionEnds } from './elementSurfaceHoldMotion.mjs'
 import { checkMixedBuild } from './elementSurfaceMixedBuild.mjs'
 import { runTrackingCases } from './elementSurfaceTracking.mjs'
 
@@ -204,6 +205,8 @@ const flaggedHoldCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMa
   { label: `hold motion ${engine} @${dpr}x`, engine, dpr, motion: true },
   { label: `hold mixed-build ${engine} @${dpr}x`, engine, dpr, mixedBuild: true },
 ]))
+// What a release does with an animation at its end is core's, the same for every engine and scale.
+flaggedHoldCases.push({ label: 'hold motion-ends native @1x', engine: 'native', dpr: 1, motionEnds: true })
 
 /** The cases a Chrome without CanvasDrawElement runs: snapDOM still holds, and nothing holds when no engine can copy. */
 const noFlagHoldCases = [1, 2].flatMap((dpr) => [
@@ -216,6 +219,7 @@ function runHoldCase(browser, baseUrl, options) {
   if (options.visibleChild) return checkVisibleChild(browser, baseUrl, options)
   if (options.focusRebuild) return checkFocusRebuild(browser, baseUrl, options)
   if (options.mixedBuild) return checkMixedBuild(browser, baseUrl, options)
+  if (options.motionEnds) return checkHoldMotionEnds(browser, baseUrl, options)
   if (options.motion) return checkHoldMotion(browser, baseUrl, { ...options, heldStillMs: HELD_STILL_MS })
   return checkHold(browser, baseUrl, options)
 }

@@ -83,8 +83,64 @@ const copiesOf = new WeakMap<Animation, Animation[]>()
 function resume(animation: Animation): void {
   const copies = copiesOf.get(animation)
   copiesOf.delete(animation)
-  if (animation.playState === 'paused') animation.play()
+  if (animation.playState === 'paused') unpauseAtPose(animation)
   for (const copy of copies ?? []) resume(copy)
+}
+
+/** A Web Animations time in milliseconds; NaN for none, or for a scroll-driven percentage, which `Number()` makes NaN (Chrome 159). */
+function millisecondsOf(time: CSSNumberish | null | undefined): number {
+  return time === null || time === undefined ? Number.NaN : Number(time)
+}
+
+/** The end of `animation`'s effect; one with no effect ends at zero (Web Animations, "associated effect end"). */
+function effectEnd(animation: Animation): number {
+  return Number(animation.effect?.getComputedTiming().endTime ?? 0)
+}
+
+/**
+ * Whether `play()` leaves `animation` at `pose`. It moves a time outside the
+ * effect to the effect's start or end, and for a reversed effect with no end
+ * it throws instead (Web Animations, "play an animation").
+ */
+function playKeepsPose(animation: Animation, pose: number): boolean {
+  const rate = animation.playbackRate
+  if (rate === 0) return true
+  const end = effectEnd(animation)
+  return rate > 0 ? pose >= 0 && pose < end : pose > 0 && pose <= end
+}
+
+/**
+ * Unpause a paused animation at the pose it holds. A hold can stop one at
+ * the end the copy showed and then see it started again, so the release
+ * finds it at or past its end, where `play()` would start it over, or
+ * reversed with no end at zero, where `play()` throws. Such an animation
+ * finishes where it stands.
+ */
+function unpauseAtPose(animation: Animation): void {
+  const pose = millisecondsOf(animation.currentTime)
+  // No time, or one that is not milliseconds, such as a scroll-driven animation's percentage, is left to play().
+  // Inside the effect, play() keeps the pose at any rate.
+  if (!Number.isFinite(pose) || (pose > 0 && pose < effectEnd(animation))) {
+    animation.play()
+    return
+  }
+  // A rate change still pending decides what play() does here; setting the time applies it.
+  if (animation.pending) animation.currentTime = pose
+  if (playKeepsPose(animation, pose)) {
+    animation.play()
+    return
+  }
+  const rate = animation.playbackRate
+  // finish() lands exactly on the end, where a start time computed from the timeline can fall short of it.
+  if (pose === (rate > 0 ? effectEnd(animation) : 0)) {
+    animation.finish()
+    return
+  }
+  const now = millisecondsOf(animation.timeline?.currentTime)
+  // With no active timeline nothing can run it, and play() would move it, so it stays where it is.
+  if (!Number.isFinite(now)) return
+  const startTime = now - pose / rate
+  if (Number.isFinite(startTime)) animation.startTime = startTime
 }
 
 /**
@@ -184,15 +240,13 @@ export function rewindMotion(root: HTMLElement, at: number): void {
   const ms = Number(now) - at
   if (!(ms > 0)) return
   for (const animation of root.getAnimations({ subtree: true })) {
-    if (animation.playState !== 'running' || animation.currentTime === null || animation.timeline !== timeline) continue
+    if (animation.playState !== 'running' || animation.playbackRate === 0 || animation.currentTime === null || animation.timeline !== timeline) continue
     const pose = Number(animation.currentTime) - ms * animation.playbackRate
-    const end = Number(animation.effect?.getComputedTiming().endTime ?? Infinity)
-    // play() moves a time outside the effect to its start or end, and throws
-    // for a reversed effect with no end; such an animation runs on from the pose.
-    const playKeepsPose = animation.playbackRate > 0 ? pose >= 0 : animation.playbackRate < 0 && pose > 0 && pose <= end && Number.isFinite(end)
-    if (playKeepsPose) animation.pause()
+    // An animation that play() would move, or throw on, runs on from the pose without a pause.
+    const keeps = playKeepsPose(animation, pose)
+    if (keeps) animation.pause()
     animation.currentTime = pose
-    if (playKeepsPose) animation.play()
+    if (keeps) unpauseAtPose(animation)
   }
 }
 

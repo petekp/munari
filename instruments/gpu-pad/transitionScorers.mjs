@@ -9,9 +9,13 @@
 // every image and, once all are in, counts for each frame after the change the
 // pixels (all of the region, or only the shadow band) that differ from the
 // last image showing a page frame before the change and from the last image.
-// An image equal to the one before it shares its pixels.
-export function createPictureScorer(_reference, { region, box, band, from, to, tolerance, changeFrame, changeTime }) {
+// With a reference image, it also counts the pixels of the last image that
+// differ from the reference's. An image equal to the one before it shares its
+// pixels.
+export function createPictureScorer(reference, { region, box, band, from, to, tolerance, changeFrame, changeTime }) {
   const entries = []
+  if (reference !== null && (reference.width !== innerWidth || reference.height !== innerHeight)) throw new Error(`The reference image is ${reference.width} x ${reference.height} px on a ${innerWidth} x ${innerHeight} page`)
+  const referenceData = reference === null ? null : reference.ctx.getImageData(region.x, region.y, region.width, region.height).data
   const clock = () => window.__screencastClock
   return {
     inspect(image, frame) {
@@ -41,7 +45,7 @@ export function createPictureScorer(_reference, { region, box, band, from, to, t
       const rows = entries
         .filter((entry) => entry.pageFrame !== null && entry.pageFrame > changeFrame)
         .map((entry) => ({ index: entry.index, pageFrame: entry.pageFrame, at: Math.round(entry.time - changeTime), fromBefore: differ(entry.data, prior.data), fromAfter: differ(entry.data, last.data) }))
-      return { priorIndex: prior.index, lastIndex: last.index, rows, settledApart: differ(prior.data, last.data) }
+      return { priorIndex: prior.index, lastIndex: last.index, rows, settledApart: differ(prior.data, last.data), referenceApart: referenceData === null ? null : differ(last.data, referenceData) }
     },
   }
 }

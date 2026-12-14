@@ -19,6 +19,8 @@
 // custom material (registry/materials/vignette), `material=finish` draws it
 // with a finish, and `gpuPad.setChrome` restyles the card as
 // a hover would (a larger shadow) or a focus would (another outline colour).
+// With `hover=clear` the hover's shadow has the same geometry, fully
+// transparent, so the hover grows the pad and draws nothing in it.
 // With `slide=1` the card casts a hard shadow 8 px to its right and holds a
 // red bar 8 px wide; `gpuPad.setChrome('slide')` moves the shadow to 120 px
 // and widens the bar to 120 px through the same 300 ms linear transition, so
@@ -42,7 +44,8 @@ const query = new URLSearchParams(location.search)
 if (query.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const INK_CLASSES = new Map([['0', 'gp-card'], ['outline', 'gp-card gp-clear-shadow gp-outline'], ['outline-only', 'gp-card gp-outline'], ['ring', 'gp-card gp-ring gp-outline-tight'], ['ring-outline', 'gp-card gp-clear-ring gp-outline-tight']])
 const slides = query.get('slide') === '1'
-const cardClass = slides ? 'gp-card gp-slide' : INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
+const inkClass = slides ? 'gp-card gp-slide' : INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
+const cardClass = query.get('hover') === 'clear' ? `${inkClass} gp-hover-clear` : inkClass
 const shadow = query.get('fade') === '1' ? { fadeCssShadow: true } : true
 const CANVAS_ID = 'gpu-pad'
 const refresh = query.get('refresh') === 'live' ? 'live' : 'auto'
@@ -65,6 +68,7 @@ const css = `
   .gp-clear-ring { box-shadow: 0 0 0 6px rgba(17, 17, 17, 0); background: rgba(255, 255, 255, 0.5); }
   .gp-outline-tight { outline: 2px solid #2563eb; outline-offset: 0; }
   #card[data-chrome~="hover"] { box-shadow: 0 16px 32px rgba(0, 0, 0, 0.35); }
+  #card.gp-hover-clear[data-chrome~="hover"] { box-shadow: 0 16px 32px rgba(0, 0, 0, 0); }
   #card[data-chrome~="focus"] { outline-color: #dc2626; }
   .gp-slide { position: relative; box-shadow: 8px 0 0 0 #111; transition: box-shadow 300ms linear; }
   .gp-bar { position: absolute; left: 16px; bottom: 16px; width: 8px; height: 8px; background: #dc2626; transition: width 300ms linear; }
