@@ -215,3 +215,38 @@ Two of them decide most of a canvas's GPU memory:
 Three 0.186.1 ignores `antialias` on its WebGL 2 fallback, so a browser without
 WebGPU draws aliased edges either way
 ([three.js#34947](https://github.com/mrdoob/three.js/issues/34947)).
+
+## A renderer your app creates
+
+three's `WebGPURenderer` runs its own `requestAnimationFrame` loop from
+`init()` until `dispose()`, even when nothing draws. On a page at rest that
+loop costs 60 callbacks a second per renderer. `SurfaceCanvas` stops it for
+its own renderer. For a renderer your app creates, take its frames from
+`@petepetrash/munari/advanced`:
+
+```ts
+import { takeRendererFrames } from '@petepetrash/munari/advanced'
+import { WebGPURenderer } from 'three/webgpu'
+
+const renderer = new WebGPURenderer({ canvas })
+await renderer.init()
+const frames = takeRendererFrames(renderer)
+
+function draw() {
+  frames.step()
+  renderer.render(scene, camera)
+}
+
+// When the canvas goes away:
+frames.release()
+renderer.dispose()
+```
+
+`step()` advances the renderer's frame: its frame id, the time TSL's `time`
+reads, and the per-frame info reset. Call it once before each frame you draw.
+TSL's `deltaTime` then spans the time since the last drawn frame, which after
+a rest is the whole rest. `takeRendererFrames` throws on a renderer that has
+not initialized, and on one whose frames are already taken. It relies on a
+private part of three 0.186; on a three without it, three keeps its loop and
+`step` and `release` do nothing
+([decision #87](decisions/canvas-frames.md#87)).

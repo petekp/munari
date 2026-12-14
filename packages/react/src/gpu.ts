@@ -25,6 +25,8 @@ export type {
 } from './primitives/surface/surfaceStatus'
 export { formatSurfaceStatusReason } from './primitives/surface/surfaceStatusMessages'
 export { createPageTarget, usePageTarget, type PageTarget } from './primitives/pageTarget'
+export { createRestClock, type RestClock, type RestClockOptions } from './primitives/restClock'
+export { useRestClock } from './gpu/useRestClock'
 export type { SurfaceShadowOptions } from './gpu/surfaceShadow'
 export type { SurfaceSegmentAxis } from './gpu/surfacePlane'
 export { SurfaceCanvas, type SurfaceCanvasProps } from './gpu/SurfaceCanvas'

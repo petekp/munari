@@ -22,7 +22,7 @@ export const sourcePatches = [{
   ],
 }, {
   probe: 'idle-zero',
-  file: 'packages/react/src/primitives/surface/surfaceRendererFrames.tsx',
+  file: 'packages/react/src/primitives/surface/rendererFrames.ts',
   edits: [
     { marker: "if (!('_animation' in renderer)) return null", replacement: "if (!('_animationRemoved' in renderer)) return null", when: when('three-field') },
     { marker: '      step?.(performance.now())\n', replacement: '\n', when: when('three-step') },

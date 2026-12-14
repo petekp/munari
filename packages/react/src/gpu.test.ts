@@ -38,6 +38,8 @@ const GPU_ENTRY = [
   'planeToScreen',
   'screenToPlane',
   'texelDemand',
+  'createRestClock',
+  'useRestClock',
 ]
 
 describe('@petepetrash/munari/gpu', () => {

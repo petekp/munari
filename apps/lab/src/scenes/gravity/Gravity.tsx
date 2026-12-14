@@ -16,7 +16,7 @@ import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer, type MeshBasicNodeMaterial } from 'three/webgpu'
 import { useCaptureSupport } from '@petepetrash/munari'
 import { useLatest } from '../../lib/useLatest'
-import { frameStepMs } from '@petepetrash/munari/advanced'
+import { frameStepMs, takeRendererFrames, type RendererFrames } from '@petepetrash/munari/advanced'
 import { createNativeWordMaterial } from './gravityNodes'
 import { GravitySurfaces } from './gravitySurfaces'
 import { useRendererReplacement } from '../../lib/rendererReplacement'
@@ -243,7 +243,9 @@ function GravityNativeApp() {
     // in the sRGB canvas as they did under WebGLRenderer (decisions.md #72).
     const pipeline = new DirectRenderPipeline(renderer)
 
+    let frames: RendererFrames | null = null
     const draw = () => {
+      frames?.step()
       pipeline.render(state.scene, state.camera)
     }
     const loop = () => {
@@ -313,6 +315,7 @@ function GravityNativeApp() {
     void started.then(
       () => {
         if (cancelled) return
+        frames = takeRendererFrames(renderer)
         setDegraded(false)
         host.append(canvas)
         state.renderer = renderer
@@ -342,6 +345,7 @@ function GravityNativeApp() {
       state.bodies = []
       state.renderer = null
       pipeline.dispose()
+      frames?.release()
       // dispose() skips the backend while init is pending, so a renderer
       // unmounted mid-init would keep its device or context. After a failed
       // init, Three 0.186's dispose() leaves an unhandled rejection, so that

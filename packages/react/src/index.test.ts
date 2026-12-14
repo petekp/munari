@@ -94,6 +94,7 @@ const ADVANCED_ADDITIONS = [
   'useSurfaceFinishMaterial',
   'prebuildPipelines',
   'waitForDrawPipelines',
+  'takeRendererFrames',
 ]
 
 describe('the published entries', () => {

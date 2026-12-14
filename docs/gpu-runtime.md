@@ -111,6 +111,13 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
   `munari compile` records the last as `readsKeyLight`, and a manifest or
   material without the flag counts as reading it. `onFrame` is not handed the
   light, so an `onFrame` alone does not redraw on a light move.
+- `createRestClock()` and `useRestClock(clock)` rest ambient motion, as on
+  the root entry ([decision #88](decisions/canvas-frames.md#88)). The clock's
+  time slows to a stop 5 s after the last input. `useRestClock`, called inside
+  a `/gpu` `SurfaceCanvas`, keeps that canvas drawing every frame until the
+  clock rests. Motion on the page, such as a readout inside a Surface, needs
+  only the clock: each change repaints the Surface, which asks for its own
+  frame.
 - `npx munari init`, `munari list`, `munari add <name>`, `munari compile`, and
   `munari check --deep` vendor any of the 14 starter shaders (`foil`,
   `flight-card`, `fisheye-lens`, `glass-refract`, `lacquer-ltc`, `veil-band`,

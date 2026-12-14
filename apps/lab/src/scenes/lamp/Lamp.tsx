@@ -17,6 +17,7 @@ import { useLatest } from '../../lib/useLatest'
 import * as THREE from 'three'
 import { DirectRenderPipeline, PMREMGenerator, WebGPURenderer } from 'three/webgpu'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { takeRendererFrames, type RendererFrames } from '@petepetrash/munari/advanced'
 import { buildHeadlineMask, type HeadlineMask } from './lampMask'
 import {
   setLampLightFrame,
@@ -37,6 +38,7 @@ import {
   type Point,
 } from './lampLanternView'
 import { LampTweaks } from './lampTweaks'
+import { LampArticle } from './lampArticle'
 import { useRendererReplacement } from '../../lib/rendererReplacement'
 import './lamp.css'
 
@@ -183,12 +185,14 @@ export function LampApp() {
     }
 
     let cancelled = false
+    let frames: RendererFrames | null = null
     // render() throws until init resolves, so nothing that draws is
     // reachable before then.
     const started = renderer.init()
     void started.then(
       () => {
         if (cancelled) return
+        frames = takeRendererFrames(renderer)
         setDegraded(false)
         // A fresh canvas measures 300x150 until the first resize; skip past it.
         state.width = 0
@@ -205,6 +209,7 @@ export function LampApp() {
             flicker,
           )
           setLampTuningUniforms(state.light, tuning)
+          frames?.step()
           pipeline.render(state.scene, state.camera)
         }
         state.start = () => {
@@ -238,6 +243,7 @@ export function LampApp() {
       state.stop = () => {}
       state.maskTexture?.dispose()
       pipeline.dispose()
+      frames?.release()
       // dispose() skips the backend while init is pending, so a renderer
       // unmounted mid-init would keep its device or context. After a failed
       // init, Three 0.186's dispose() leaves an unhandled rejection, so that
@@ -285,6 +291,7 @@ export function LampApp() {
         x: (flameWorld.x * 0.5 + 0.5) * state2.width,
         y: (1 - (flameWorld.y * 0.5 + 0.5)) * state2.height,
       }
+      frames?.step()
       pipeline.render(state2.scene, state2.camera)
       return flameScreen
     }
@@ -307,6 +314,7 @@ export function LampApp() {
 
     let environment: THREE.RenderTarget | null = null
     let cancelled = false
+    let frames: RendererFrames | null = null
     const reportLoss = renderer.onDeviceLost
     renderer.onDeviceLost = (info) => {
       reportLoss.call(renderer, info)
@@ -319,6 +327,7 @@ export function LampApp() {
     void started.then(
       () => {
         if (cancelled) return
+        frames = takeRendererFrames(renderer)
         setLanternDegraded(false)
         state2.width = 0
         state2.height = 0
@@ -356,6 +365,7 @@ export function LampApp() {
       state2.scene.environment = null
       environment?.dispose()
       pipeline.dispose()
+      frames?.release()
       // Same mid-init disposal guard as the shadow renderer above.
       const dispose = () => renderer.dispose()
       void started.then(dispose, () => {})
@@ -488,27 +498,7 @@ export function LampApp() {
 
       <LampTweaks tuning={tuning} onTuningChange={setTuning} onReset={() => setTuning(lampTuning)} />
 
-      <article className="lamp-article">
-        <h1 ref={headline} className="lamp-headline">
-          <span ref={lineOne}>Light reads</span>
-          <br />
-          <span ref={lineTwo}>the page.</span>
-        </h1>
-        <div className="lamp-columns">
-          <p className="lamp-column">
-            A screen has always been a light source pretending to be paper. This page
-            drops the pretense: the words underneath are ordinary text, selectable and
-            searchable like any other, and everything that looks like lighting is a
-            second, separate layer that only ever darkens what is already there.
-          </p>
-          <p className="lamp-column">
-            Move the lamp and the headline's own letters throw the shadow — not a
-            drawn effect standing in for one, but a real occlusion computed from where
-            the light sits, how high it hangs, and how far each glyph stands off the
-            page beneath it.
-          </p>
-        </div>
-      </article>
+      <LampArticle headline={headline} lineOne={lineOne} lineTwo={lineTwo} />
 
       <p className="lamp-hint">Drag the lamp.</p>
     </main>

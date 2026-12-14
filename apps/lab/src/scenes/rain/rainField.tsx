@@ -19,6 +19,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
+import { takeRendererFrames, type RendererFrames } from '@petepetrash/munari/advanced'
 import { buildGlyphTerrain } from './rainGlyphMask'
 import {
   createRainDropMaterial,
@@ -309,6 +310,7 @@ export function RainField({ articleRef, reducedMotion }: {
     }
 
     let raf = 0
+    let frames: RendererFrames | null = null
     let lastFrameTime = 0
     let accumulator = 0
     let streakClock = 0
@@ -332,6 +334,7 @@ export function RainField({ articleRef, reducedMotion }: {
       writeDropInstances(field.dropMesh, field.dropSit, field.dropFade, state.world.drops)
       writeWaterInstances(field.waterMesh, state.world.h1Water)
       field.streakValues.time.value = streakClock
+      frames?.step()
       field.pipeline.render(field.scene, field.camera)
     }
 
@@ -384,6 +387,7 @@ export function RainField({ articleRef, reducedMotion }: {
     void started.then(
       () => {
         if (cancelled) return
+        frames = takeRendererFrames(field.renderer)
         state.built = field
         state.draw = draw
         if (articleRef.current) resizeObserver.observe(articleRef.current)
@@ -425,6 +429,7 @@ export function RainField({ articleRef, reducedMotion }: {
         if (!Array.isArray(mesh.material)) mesh.material.dispose()
       }
       field.pipeline.dispose()
+      frames?.release()
       // dispose() skips the backend while init is pending, so a renderer
       // unmounted mid-init would keep its device or context. After a failed
       // init, Three 0.186's dispose() leaves an unhandled rejection, so that

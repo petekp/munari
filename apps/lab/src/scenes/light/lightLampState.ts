@@ -11,7 +11,7 @@
 
 import * as THREE from 'three'
 import type { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
-import type { DrawPipelineWait } from '@petepetrash/munari/advanced'
+import type { DrawPipelineWait, RendererFrames } from '@petepetrash/munari/advanced'
 import { createLightShadowMaterial, type LightShadowMaterial } from './lightShadowMaterial'
 import type { InkMask, Mask } from './lightRelief'
 import type { createPaperLighting } from './lightPaperLighting'
@@ -31,6 +31,7 @@ interface ShadowPass {
 interface BulbPass {
   renderer: WebGPURenderer | null
   pipeline: DirectRenderPipeline | null
+  frames: RendererFrames | null
   wait: DrawPipelineWait | null
   /** The bulb's last draw ran, so its pipelines are built. */
   drew: boolean
@@ -64,7 +65,7 @@ export function createLightState(): LightState {
     width: 0,
     height: 0,
     shadow: { scene: shadowScene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mesh, ink: null, relief: null, paper: null, layoutCurrent: () => false },
-    bulb: { renderer: null, pipeline: null, wait: null, drew: false, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), bulb: null, lastFrame: 0, backdrop: null, queued: false, updateViewport:null, failed: false },
+    bulb: { renderer: null, pipeline: null, frames: null, wait: null, drew: false, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), bulb: null, lastFrame: 0, backdrop: null, queued: false, updateViewport:null, failed: false },
     draw: () => {},
     start: () => {},
     stop: () => {},

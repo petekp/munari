@@ -20,6 +20,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLatest } from '../../lib/useLatest'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
+import { takeRendererFrames, type RendererFrames } from '@petepetrash/munari/advanced'
 import { MARBLE_BACKGROUND_REDUCED_TIME } from './marbleHandBackgroundClock'
 import { createMarbleBackgroundMaterial, setMarbleBackgroundFrame, type MarbleBackgroundMaterial } from './marbleHandBackgroundNodes'
 import { marbleBackgroundClock, marbleHandRestClock } from './marbleHandRest'
@@ -188,6 +189,7 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
     // field's output assumes (decisions.md #72).
     const pipeline = new DirectRenderPipeline(renderer)
     let cancelled = false
+    let frames: RendererFrames | null = null
 
     let raf = 0
     // True while the page wants the field moving; the loop itself runs only
@@ -196,6 +198,7 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
     const draw = () => {
       const time = marbleBackgroundClock.now()
       setMarbleBackgroundFrame(state.mesh.material, time, state.width, state.height, tuningRef.current)
+      frames?.step()
       pipeline.render(state.scene, state.camera)
       state.handle.time = time
       state.handle.draws += 1
@@ -256,6 +259,7 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
     void started.then(
       () => {
         if (cancelled) return
+        frames = takeRendererFrames(renderer)
         state.renderer = renderer
         state.handle.contextLost = false
         setDegraded(false)
@@ -315,6 +319,7 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
       state.materials.clear()
       state.renderer = null
       pipeline.dispose()
+      frames?.release()
       // dispose() skips the backend while init is pending, so a renderer
       // unmounted mid-init would keep its device or context. After a failed
       // init, Three 0.186's dispose() leaves an unhandled rejection, so that

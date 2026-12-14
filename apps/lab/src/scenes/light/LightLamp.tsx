@@ -30,13 +30,11 @@
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useLatest } from '../../lib/useLatest'
-import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
-import { waitForDrawPipelines } from '@petepetrash/munari/advanced'
+import { takeRendererFrames, waitForDrawPipelines, type RendererFrames } from '@petepetrash/munari/advanced'
 import type { LightLampProps } from './lightLampContent'
 import { DemoOverlay } from '../../components/DemoHost'
 import { maskTexture, setLightFlyerUniform, setLightInkMask, setLightFrame, setLightReliefMask } from './lightShadowMaterial'
-import { createLightBulb, type LightBulb } from './lightBulb'
 import { LIGHT_HEIGHT } from './lightLaw'
 import { pageFlyer } from './lightPageFlyer'
 import { buildInkMask, createReliefWorker, domPainter, measureRelief, paintRelief, type InkMask, type Mask } from './lightRelief'
@@ -45,15 +43,13 @@ import { useLightReducedMotion } from './lightMotion'
 import { useLightDrag } from './lightDrag'
 import { advanceHeadlineSelection, useHeadlineSelection, type LightSelectionState } from './lightSelection'
 import { createPaperLighting } from './lightPaperLighting'
-import { createLampBackdrop, type LampBackdrop } from './lightLampBackdrop'
 import { createLightDisplay } from './lightDisplay'
-import { createLampViewportUpdater, watchLampViewport } from './lightLampViewport'
 import { createHeadlineTreatments } from './lightHeadlineTreatments'
 import { useRendererReplacement } from '../../lib/rendererReplacement'
 import { clampToViewport, createLampDrift, initialLightPosition, type Point } from './lightLampPosition'
-import { bakeRoom } from './lightRoomEnvironment'
 import { createLightState } from './lightLampState'
 import { lightLampRestClock } from './lightLampRest'
+import { useLightBulbCanvas } from './lightBulbCanvas'
 
 // Raising selected type lengthens its shadow on the page (decision #50).
 const SELECTED_TYPE_LIFT = 64
@@ -218,8 +214,10 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
         if (!reducedMotionRef.current) start()
       })
     }
+    let frames: RendererFrames | null = null
     const draw = () => {
       if (!display) return
+      frames?.step()
       const drew = display.draw(wait, pass.scene, pass.camera, pass.paper, flyer.read())
       headlineReady = headline?.render(reducedMotionRef.current) ?? true
       // The postcard's pre-draw callback reaches here before its canvas has
@@ -229,7 +227,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
         state.bulb.queued = true
         queueMicrotask(() => {
           state.bulb.queued = false
-          const { pipeline: bulbPipeline, wait: bulbWait } = state.bulb
+          const { pipeline: bulbPipeline, frames: bulbFrames, wait: bulbWait } = state.bulb
           if (!bulbPipeline || !bulbWait) {
             display?.copyInto(null)
             checkOpening()
@@ -240,7 +238,10 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
           // the backdrop's canvas textures inside that build, after this
           // frame. A WebGPU canvas copied then is an invalid texture.
           const lacksLight = display?.copyInto(state.bulb.backdrop, state.bulb.drew && bulbWait.building() === 0) ?? false
-          state.bulb.drew = bulbWait.draw(() => bulbPipeline.render(state.bulb.scene, state.bulb.camera))
+          state.bulb.drew = bulbWait.draw(() => {
+            bulbFrames?.step()
+            bulbPipeline.render(state.bulb.scene, state.bulb.camera)
+          })
           // Under reduced motion no frame loop runs, so a backdrop that missed
           // this draw would keep its white placeholder until the next input.
           if (lacksLight && state.bulb.drew && bulbWait.building() === 0) requestAnimationFrame(() => redraw())
@@ -326,6 +327,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     void init.then(
       () => {
         if (cancelled) return
+        frames = takeRendererFrames(renderer)
         setDegraded(false)
         pass.paper = createPaperLighting(renderer, pipeline, pass.mesh.material)
         display = createLightDisplay(renderer, pipeline, pass.mesh.material)
@@ -375,6 +377,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       pass.ink = null
       pass.relief = null
       pipeline.dispose()
+      frames?.release()
       // dispose() skips the backend while init is pending, so wait for it. After
       // a failed init, dispose() re-awaits the rejected init without handling it,
       // so a renderer that never started is left alone.
@@ -383,108 +386,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     }
   }, [state, pageRef, redraw, effectsEnabled, flyer, generation, lost, drift, reducedMotionRef])
 
-  // Mount: the bulb canvas. Its own renderer, alpha over the page. Losing it
-  // leaves the shadows running and shows the plain ink mark instead.
-  useEffect(() => {
-    const box = bulbHost.current
-    const page = pageRef.current
-    if (!box || !page || degraded || !effectsEnabled) return
-    const pass = state.bulb
-    // A bulb that cannot start leaves the opening, and the drift loop, to the
-    // shadows. After a renderer replacement the page is already enhanced and
-    // reportReady('native') changes nothing, so an opening that still waited
-    // for the bulb never started the loop.
-    pass.failed = false
-    const fail = () => {
-      pass.failed = true
-      setBulbless(true)
-      reportReady('native')
-      redraw()
-    }
-    const canvas = document.createElement('canvas')
-    canvas.className = 'light-canvas'
-    box.append(canvas)
-    let renderer: WebGPURenderer
-    try {
-      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true, depth: true })
-    } catch {
-      canvas.remove()
-      fail()
-      return
-    }
-    renderer.setClearColor(0x000000, 0)
-    // Renderer tone mapping stays off; the socket and cord apply their own
-    // ACES (lightBulb.ts, decisions.md #69).
-    renderer.outputColorSpace = THREE.SRGBColorSpace
-    // Converts each fragment as it lands on the canvas, as WebGL did (decisions.md #72).
-    const pipeline = new DirectRenderPipeline(renderer)
-    let environment: THREE.Texture | null = null
-    let backdrop: LampBackdrop | null = null
-    let bulb: LightBulb | null = null
-    let stopViewport = () => {}
-    // A lost device or context never draws again on either backend.
-    let cancelled = false
-    const report = renderer.onDeviceLost
-    renderer.onDeviceLost = (info) => {
-      report.call(renderer, info)
-      if (cancelled) return
-      setBulbless(true)
-      lost(generation)
-    }
-    const init = renderer.init()
-    void init.then(
-      () => {
-        if (cancelled) return
-        return bakeRoom(renderer)
-      },
-      () => {
-        if (cancelled) return
-        canvas.remove()
-        fail()
-      },
-    ).then((room) => {
-      if (cancelled || !room) return
-      environment = room
-      pass.scene.environment = environment
-      backdrop = createLampBackdrop(page, redraw, flyer)
-      pass.backdrop = backdrop
-      bulb = createLightBulb(backdrop, renderer.coordinateSystem)
-      pass.scene.add(bulb.group)
-      pass.bulb = bulb
-      pass.renderer = renderer
-      pass.pipeline = pipeline
-      pass.wait = waitForDrawPipelines(renderer, () => redraw())
-      pass.drew = false
-      pass.lastFrame = 0
-      pass.updateViewport = createLampViewportUpdater(renderer,pass.camera,page)
-      pass.updateViewport()
-      stopViewport = watchLampViewport(redraw)
-      setBulbless(false)
-      redraw()
-    })
-
-    return () => {
-      cancelled = true
-      renderer.onDeviceLost = report
-      if (bulb) pass.scene.remove(bulb.group)
-      pass.scene.environment = null
-      environment?.dispose()
-      bulb?.dispose()
-      backdrop?.dispose()
-      stopViewport()
-      pass.updateViewport = null
-      pass.backdrop = null
-      pass.bulb = null
-      pass.renderer = null
-      pass.pipeline = null
-      pass.wait?.dispose()
-      pass.wait = null
-      pipeline.dispose()
-      // Same mid-init disposal guard as the shadow renderer above.
-      void init.then(() => { void renderer.dispose() }, () => {})
-      canvas.remove()
-    }
-  }, [state, degraded, pageRef, redraw, effectsEnabled, flyer, generation, lost])
+  useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled, state, redraw, flyer, generation, lost, onReady, setBulbless })
 
   useEffect(() => () => {
     state.shadow.mesh.geometry.dispose()

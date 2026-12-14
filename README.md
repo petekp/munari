@@ -179,7 +179,8 @@ function Dial({ target }: { target: number }) {
 Motion that plays while nobody uses the page, such as a drift, can rest. It
 reads the time of a `createRestClock()` clock, which slows to a stop 5 s after
 the last input, and `useRestClock(clock)` keeps the canvas drawing while it
-moves. A scene that must draw on every refresh passes `frameloop="always"`.
+moves; `/gpu` exports both too. A scene that must draw on every refresh passes
+`frameloop="always"`.
 
 ### Give a Surface a finish
 
@@ -329,5 +330,7 @@ shows its use.
 - [Agent workflow](https://github.com/petekp/munari/blob/v0.7.1/docs/agent-workflow.md) maps a change to its owner and check.
 - `/advanced` exports frame sources, manual presentation receipts,
   `readSurfaceFrameState`, and capture inspection. These are for custom renderers.
+  `takeRendererFrames(renderer)` stops three's endless frame loop on a
+  `WebGPURenderer` your app creates ([how](https://github.com/petekp/munari/blob/main/docs/scene-content.md#a-renderer-your-app-creates)).
 - The tracked [Munari skill](https://github.com/petekp/munari/blob/v0.7.1/.agents/skills/munari/SKILL.md) teaches this API to agents.
 - [Development](https://github.com/petekp/munari/blob/v0.7.1/docs/development.md) has the repo layout, the check commands and how to run the lab locally.

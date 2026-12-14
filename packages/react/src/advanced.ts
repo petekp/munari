@@ -68,3 +68,8 @@ export type { CaptureTransitionRequest } from './primitives/captureTransition'
 // A scene that runs its own fullscreen passes draws them through this, so a
 // pass's output lands where the next pass samples it (passMaterial.ts).
 export { passMaterial } from './lib/passMaterial'
+
+// An app that creates its own WebGPURenderer stops three's endless
+// animation-frame loop and runs the frame step before each frame it draws,
+// as SurfaceCanvas does for its own renderer (rendererFrames.ts).
+export { takeRendererFrames, type RendererFrames } from './primitives/surface/rendererFrames'
