@@ -10,6 +10,7 @@
     "thumbs": "node tools/captureThumbs.mjs"
   },
   "dependencies": {
+    "@monogrid/gainmap-js": "^3.4.0",
     "@petepetrash/munari": "*",
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.8.1",

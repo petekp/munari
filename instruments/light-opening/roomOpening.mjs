@@ -1,12 +1,19 @@
 // Room opening — a first visit to a room scene (Workspace, Glass, Explode) on a
 // slow connection, the room's sibling of run.mjs's postcard-slow-network case.
 //
-// The law (docs/loading/decisions.md D3): a room that has not landed is
-// revealed at its late notice, 4 s after ThreeRoomStage's <Loading> mounts.
-// At 100 KB/s with 300 ms latency the room's 1.5 MB environment map cannot
-// land in 4 s, so the reveal comes between 4 s and 4 s plus slack after the
-// stage's code has arrived. Earlier means the reveal skipped the room's wait;
-// later means something held the late notice.
+// The law (docs/loading/decisions.md D3): a room is revealed when it lands, or
+// at its late notice, 4 s after ThreeRoomStage's <Loading> mounts, if it has not
+// landed by then. A reveal before the notice must come after the scene's code
+// and, for Workspace, after its environment map, which lights its floor and
+// stands; Glass and Explode draw unlit materials and never fetch the map. A
+// reveal later than the notice plus slack means something held the notice.
+//
+// The map was a 1,540,678-byte Radiance HDR that every room waited for and
+// none could load in 4 s at 100 KB/s. It is now a 92,598-byte UltraHDR JPEG
+// (apps/lab/src/lib/environmentMap.ts), and Explode reveals 2.2 s sooner, about
+// 1.9 s after the stage's code. Workspace and Glass still reveal at the notice,
+// unthrottled too: some of their SceneSurfaces never report a presentation in
+// the scene (m2, 2026-12-13).
 //
 // Why a room scene's code does not start beside the stage's, as a page's does:
 // on m2 (2026-12-13, Chrome 159, headless, 9 interleaved pairs) that requested
@@ -20,8 +27,8 @@
 //
 // Each case opens the framed scene in a fresh headless Chrome and records when
 // the document marks itself ready. It fails on a reveal outside that window,
-// on a case whose environment map landed before the reveal (it then tests
-// nothing), when the throttle did not slow the scene's code, when the page
+// on a room that fetched the map it does not use or revealed before the map it
+// uses, when the throttle did not slow the scene's code, when the page
 // fetched another room scene's code, and on a page error.
 // STRICT_CAPABILITY=1 also fails a page whose lab reports any capture engine
 // but HTML-in-canvas.
@@ -50,7 +57,8 @@ const THROTTLE = {kbps: 100, latencyMs: 300}
 const OPEN_TIMEOUT_MS = 120_000
 // SceneLoading's REVEAL_LATE_MS, and the frames and module evaluation between the stage's last file and the notice: 40-100 ms on m2.
 const LATE_MS = 4000, LATE_SLACK_MS = 250
-const ENVIRONMENT = '/hdri/potsdamer_platz_1k.hdr'
+const ENVIRONMENT = '/hdri/potsdamer_platz_1k.jpg'
+const LIT_SCENES = new Set(['workspace'])
 // Past the late notice, which comes about 14 s into a throttled visit (m2, 2026-12-13).
 const LATE_FONTS_DELAY_MS = 16_000
 const scenes = {workspace: 'src/scenes/workspace/Workspace.tsx', glass: 'src/scenes/glass/Glass.tsx', explode: 'src/scenes/explode/Explode.tsx'}
@@ -113,28 +121,32 @@ async function measure(arm, {name, scene, fontDelayMs = 0}) {
         fontsAtReady: window.__fontsAtReady, facesAtReady: window.__facesAtReady,
         fontsArrivedMs: Math.max(...performance.getEntriesByType('resource').filter(item => item.name.endsWith('.woff2') && item.startTime < window.__readyAt).map(item => item.responseEnd))}
     }, [entry, sceneFiles(manifest, scenes[scene], STAGE), sceneFiles(manifest, STAGE, 'index.html'), ENVIRONMENT])
-    return {arm: arm.name, name, scene, fontDelayMs, fontsDelayed, ...timing, otherScenes: requests.filter(file => others.includes(file)), errors}
+    return {arm: arm.name, name, scene, fontDelayMs, fontsDelayed, ...timing, environmentRequested: requests.includes(ENVIRONMENT), otherScenes: requests.filter(file => others.includes(file)), errors}
   } finally {
     await browser.close()
   }
 }
 
 function check(result) {
-  const {name: scene, readyMs, sceneRequestedMs, sceneArrivedMs, stageArrivedMs, environmentArrivedMs, fontDelayMs, fontsDelayed, fontsAtReady, facesAtReady, fontsArrivedMs, otherScenes, errors} = result
-  assert.ok(Number.isFinite(stageArrivedMs), `${scene}: the stage's code must be observed`)
-  assert.equal(fontsAtReady, 'loaded', `${scene}: the reveal must not come while a face is still loading`)
+  const {name, scene, readyMs, sceneRequestedMs, sceneArrivedMs, stageArrivedMs, environmentRequested, environmentArrivedMs, fontDelayMs, fontsDelayed, fontsAtReady, facesAtReady, fontsArrivedMs, otherScenes, errors} = result
+  assert.ok(Number.isFinite(stageArrivedMs), `${name}: the stage's code must be observed`)
+  assert.equal(fontsAtReady, 'loaded', `${name}: the reveal must not come while a face is still loading`)
   const afterStage = readyMs - stageArrivedMs
   if (fontDelayMs) {
-    assert.ok(fontsDelayed > 0 && facesAtReady > 0, `${scene}: the font-delay control must delay a face the page uses`)
-    assert.ok(fontsArrivedMs > stageArrivedMs + LATE_MS, `${scene}: the delayed fonts must arrive after the late notice, or the case tests nothing`)
-    assert.ok(readyMs >= fontsArrivedMs, `${scene}: the reveal must wait for the delayed fonts (revealed ${Math.round(readyMs)} ms, fonts ${Math.round(fontsArrivedMs)} ms)`)
+    assert.ok(fontsDelayed > 0 && facesAtReady > 0, `${name}: the font-delay control must delay a face the page uses`)
+    assert.ok(fontsArrivedMs > stageArrivedMs + LATE_MS, `${name}: the delayed fonts must arrive after the late notice, or the case tests nothing`)
+    assert.ok(readyMs >= fontsArrivedMs, `${name}: the reveal must wait for the delayed fonts (revealed ${Math.round(readyMs)} ms, fonts ${Math.round(fontsArrivedMs)} ms)`)
   } else {
-    assert.ok(afterStage >= LATE_MS && afterStage <= LATE_MS + LATE_SLACK_MS, `${scene}: the reveal must come at the late notice, ${LATE_MS}-${LATE_MS + LATE_SLACK_MS} ms after the stage's code arrived (came ${Math.round(afterStage)} ms after)`)
-    assert.ok(environmentArrivedMs === null || environmentArrivedMs > readyMs, `${scene}: the environment map must still be loading at the reveal, or the case does not reach the late notice`)
+    assert.ok(afterStage <= LATE_MS + LATE_SLACK_MS, `${name}: the reveal must come by the late notice, ${LATE_MS + LATE_SLACK_MS} ms after the stage's code arrived (came ${Math.round(afterStage)} ms after)`)
+    if (afterStage < LATE_MS) {
+      assert.ok(readyMs >= sceneArrivedMs, `${name}: a reveal before the late notice must wait for the scene's code (revealed ${Math.round(readyMs)} ms, code ${Math.round(sceneArrivedMs)} ms)`)
+      if (LIT_SCENES.has(scene)) assert.ok(environmentArrivedMs !== null && readyMs >= environmentArrivedMs, `${name}: a reveal before the late notice must wait for the environment map (revealed ${Math.round(readyMs)} ms, map ${environmentArrivedMs === null ? 'not arrived' : Math.round(environmentArrivedMs) + ' ms'})`)
+    }
   }
-  assert.ok(Number.isFinite(sceneRequestedMs) && Number.isFinite(sceneArrivedMs), `${scene}: the scene's code must be observed before the reveal`)
-  assert.ok(sceneArrivedMs - sceneRequestedMs >= THROTTLE.latencyMs, `${scene}: the throttle must slow the scene's code by at least its latency`)
-  assert.deepEqual(otherScenes, [], `${scene} must not fetch another room scene's code`)
+  assert.equal(environmentRequested, LIT_SCENES.has(scene), `${name}: ${LIT_SCENES.has(scene) ? 'must fetch the environment map it is lit by' : 'must not fetch the environment map, which it does not draw with'}`)
+  assert.ok(Number.isFinite(sceneRequestedMs) && Number.isFinite(sceneArrivedMs), `${name}: the scene's code must be observed before the reveal`)
+  assert.ok(sceneArrivedMs - sceneRequestedMs >= THROTTLE.latencyMs, `${name}: the throttle must slow the scene's code by at least its latency`)
+  assert.deepEqual(otherScenes, [], `${name} must not fetch another room scene's code`)
   assert.deepEqual(errors, [])
 }
 

@@ -7,6 +7,7 @@ import { Environment, OrbitControls } from '@react-three/drei'
 import { ContactShadows } from './lib/ContactShadows'
 import { FocusScene, LoadingPending, SurfaceCanvas } from '@petepetrash/munari'
 import { SceneLoading } from './components/SceneLoading'
+import { useEnvironmentMap } from './lib/environmentMap'
 import { readLabQuality } from './lib/labQuality'
 import { SurfaceProviderProbe } from './lib/surfaceProvider'
 
@@ -31,13 +32,24 @@ function KeepDomFocus() {
   return null
 }
 
+// Only Workspace draws lit materials; Glass and Explode draw unlit ones, so
+// they neither fetch the map nor wait for it.
+function RoomLighting() {
+  const environment = useEnvironmentMap()
+  return <Environment map={environment} />
+}
+
 function Room({ scene }: { readonly scene: string }) {
   return (
     <>
-      <Environment files="/hdri/potsdamer_platz_1k.hdr" />
       {scene === 'glass' && <Glass />}
       {scene === 'explode' && <Explode />}
-      {scene === 'workspace' && <Workspace />}
+      {scene === 'workspace' && (
+        <>
+          <RoomLighting />
+          <Workspace />
+        </>
+      )}
       {scene !== 'explode' && scene !== 'glass' && (
         <ContactShadows position={[0, -0.15, 0]} opacity={0.5} blur={2.2} scale={20} />
       )}

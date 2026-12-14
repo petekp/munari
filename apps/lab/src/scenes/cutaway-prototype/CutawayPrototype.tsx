@@ -14,7 +14,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject, type WheelEvent } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { PMREMGenerator, WebGPURenderer } from 'three/webgpu'
 import {
   Surface,
@@ -25,6 +24,7 @@ import {
   useCaptureSupport,
 } from '@petepetrash/munari'
 import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
+import { loadEnvironmentMap } from '../../lib/environmentMap'
 import { cutDepthAt, projectOntoSheet, stationIndexAt, type CutStation } from './cutawayDepthLaw'
 import {
   FILTER,
@@ -104,7 +104,6 @@ function CutawayFraming({ onInvalidate }: { readonly onInvalidate: RefObject<() 
 }
 
 /** The reflections the metal parts pick up: a city square, dimmed so the key light still models the body. */
-const ENVIRONMENT_URL = '/hdri/potsdamer_platz_1k.hdr'
 const ENVIRONMENT_INTENSITY = 0.45
 
 /**
@@ -121,17 +120,14 @@ function StudioEnvironment() {
     if (!(gl instanceof WebGPURenderer)) throw new Error('The cutaway environment needs the WebGPURenderer from SurfaceCanvas')
     let cancelled = false
     let baked: THREE.RenderTarget | null = null
-    void new HDRLoader().loadAsync(ENVIRONMENT_URL).then((equirect) => {
-      if (!cancelled) {
-        equirect.mapping = THREE.EquirectangularReflectionMapping
-        const generator = new PMREMGenerator(gl)
-        baked = generator.fromEquirectangular(equirect)
-        generator.dispose()
-        scene.environment = baked.texture
-        scene.environmentIntensity = ENVIRONMENT_INTENSITY
-        invalidate()
-      }
-      equirect.dispose()
+    void loadEnvironmentMap(gl).then((equirect) => {
+      if (cancelled) return
+      const generator = new PMREMGenerator(gl)
+      baked = generator.fromEquirectangular(equirect)
+      generator.dispose()
+      scene.environment = baked.texture
+      scene.environmentIntensity = ENVIRONMENT_INTENSITY
+      invalidate()
     })
     return () => {
       cancelled = true
