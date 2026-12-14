@@ -807,12 +807,12 @@ export function SurfacePresenter({
     if (additionalParts.some(id => !store.part(id)?.runtime?.uploaded())) return
     // The generation on the geometry, which is the one an anchor set has to
     // describe. Read after the draw because that is when it is true.
-    if (route !== 'warm-up') {
-      anchors.noteDrawn(runtime.source.sourceId, runtime.uploadedGeneration())
-    }
     // Layout resizing can draw a valid new paint inside the density band. Its
     // anchors must follow that draw even while first-presentation quality waits.
     if(!rasterReadyRef.current)return
+    if (route !== 'warm-up') {
+      anchors.noteDrawn(runtime.source.sourceId, runtime.uploadedGeneration())
+    }
     const lifetime = store.readinessLifetime()
     const epoch = store.epoch()
     // Stage one. A warm-up counts: it compiled the program and sampled the
