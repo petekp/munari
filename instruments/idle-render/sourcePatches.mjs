@@ -63,7 +63,13 @@ export const sourcePatches = [
     probe: 'idle-render',
     file: 'apps/lab/src/scenes/light/LightLamp.tsx',
     prefix: lightPrefix,
-    edits: [{ ...lightRenderer, count: 2 }],
+    edits: [lightRenderer],
+  },
+  {
+    probe: 'idle-render',
+    file: 'apps/lab/src/scenes/light/lightBulbCanvas.ts',
+    prefix: lightPrefix,
+    edits: [lightRenderer],
   },
   {
     probe: 'idle-render',

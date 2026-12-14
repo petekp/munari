@@ -21,6 +21,12 @@ export const sourcePatches = [
         marker: 'state.bulb.drew = bulbWait.draw(() => bulbPipeline.render(state.bulb.scene, state.bulb.camera))',
         replacement: 'window.__lampGpuStart?.();\n          state.bulb.drew = bulbWait.draw(() => bulbPipeline.render(state.bulb.scene, state.bulb.camera));\n          window.__lampGpuEnd?.();\n          if (state.bulb.drew) window.__lampRendered?.(state.bulb.renderer.domElement)',
       },
+    ],
+  },
+  {
+    probe: 'light-lamp',
+    file: 'apps/lab/src/scenes/light/lightBulbCanvas.ts',
+    edits: [
       {
         marker: '      pass.bulb = bulb',
         replacement: '      window.__lampRenderer=renderer;\n      window.__lampRedraw=()=>state.draw();\n      pass.bulb = bulb',

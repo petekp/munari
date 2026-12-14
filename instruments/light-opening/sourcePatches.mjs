@@ -14,7 +14,6 @@ async function profileAwait(name,run){const start=performance.now();try{return a
 
 const profileCalls = [
   ['shadow-renderer', 'new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true })'],
-  ['bulb-renderer', 'new WebGPURenderer({ canvas, antialias: true, alpha: true, depth: true })'],
   ['headline-setup', 'createHeadlineTreatments(title.current,pass.mesh.material,redraw,page,headlineLost)'],
 ]
 const drawnCalls = [
@@ -23,10 +22,10 @@ const drawnCalls = [
 ]
 
 // Constructing a WebGPURenderer acquires no device; init() does, asynchronously.
-const initWaits = [
-  ['shadow-init', 'setDegraded(false)\n        pass.paper = createPaperLighting('],
-  ['bulb-init', 'return bakeRoom(renderer)', "return profileAwait('environment',()=>bakeRoom(renderer))"],
-]
+const initWait = ([label, next, timed = next]) => ({
+  marker: `    const init = renderer.init()\n    void init.then(\n      () => {\n        if (cancelled) return\n        ${next}`,
+  replacement: `    const profileInitStart = performance.now()\n    const init = renderer.init()\n    void init.then(\n      () => {\n        profileMark('${label}',{duration:performance.now()-profileInitStart})\n        if (cancelled) return\n        ${timed}`,
+})
 
 const inkCall = 'buildInkMask(inner, lines, previous?.mask)'
 
@@ -44,10 +43,7 @@ export const sourcePatches = [
         marker: expression,
         replacement: `profileDrawn('${label}',()=>${expression})`,
       })),
-      ...initWaits.map(([label, next, timed = next]) => ({
-        marker: `    const init = renderer.init()\n    void init.then(\n      () => {\n        if (cancelled) return\n        ${next}`,
-        replacement: `    const profileInitStart = performance.now()\n    const init = renderer.init()\n    void init.then(\n      () => {\n        profileMark('${label}',{duration:performance.now()-profileInitStart})\n        if (cancelled) return\n        ${timed}`,
-      })),
+      initWait(['shadow-init', 'setDegraded(false)\n        pass.paper = createPaperLighting(']),
       { marker: inkCall, replacement: `profileWork('headline-mask',()=>${inkCall})` },
       {
         marker: '      worker.onmessage = (event: MessageEvent<ReliefReply>) => {',
@@ -58,6 +54,18 @@ export const sourcePatches = [
         replacement: "        profileMark('worker-request',{size:[plan.width,plan.height],boxes:plan.boxes.length});worker.postMessage(request)",
       },
       { marker: "        reportReady('enhanced')", replacement: "        profileMark('composition-ready');reportReady('enhanced')" },
+    ],
+  },
+  {
+    probe: 'light-opening',
+    file: 'apps/lab/src/scenes/light/lightBulbCanvas.ts',
+    prefix: helper,
+    edits: [
+      {
+        marker: 'new WebGPURenderer({ canvas, antialias: true, alpha: true, depth: true })',
+        replacement: "profileCall('bulb-renderer',()=>new WebGPURenderer({ canvas, antialias: true, alpha: true, depth: true }))",
+      },
+      initWait(['bulb-init', 'return bakeRoom(renderer)', "return profileAwait('environment',()=>bakeRoom(renderer))"]),
     ],
   },
   {

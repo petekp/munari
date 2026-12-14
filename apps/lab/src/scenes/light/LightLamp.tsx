@@ -238,10 +238,8 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
           // the backdrop's canvas textures inside that build, after this
           // frame. A WebGPU canvas copied then is an invalid texture.
           const lacksLight = display?.copyInto(state.bulb.backdrop, state.bulb.drew && bulbWait.building() === 0) ?? false
-          state.bulb.drew = bulbWait.draw(() => {
-            bulbFrames?.step()
-            bulbPipeline.render(state.bulb.scene, state.bulb.camera)
-          })
+          bulbFrames?.step()
+          state.bulb.drew = bulbWait.draw(() => bulbPipeline.render(state.bulb.scene, state.bulb.camera))
           // Under reduced motion no frame loop runs, so a backdrop that missed
           // this draw would keep its white placeholder until the next input.
           if (lacksLight && state.bulb.drew && bulbWait.building() === 0) requestAnimationFrame(() => redraw())
@@ -327,10 +325,10 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     void init.then(
       () => {
         if (cancelled) return
-        frames = takeRendererFrames(renderer)
         setDegraded(false)
         pass.paper = createPaperLighting(renderer, pipeline, pass.mesh.material)
         display = createLightDisplay(renderer, pipeline, pass.mesh.material)
+        frames = takeRendererFrames(renderer)
         headline = title.current ? createHeadlineTreatments(title.current,pass.mesh.material,redraw,page,headlineLost) : null
         state.draw = draw
         state.start = start
