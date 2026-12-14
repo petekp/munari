@@ -1,5 +1,6 @@
 // Idle canvas — a SurfaceCanvas with no frameloop prop draws no frame while
-// nothing changes, and draws again for a DOM change or a resize.
+// nothing changes, and draws again for a DOM change, a layout shift that only
+// moves the Surfaces, or a resize.
 //
 // Under R3F's "always", idle lab canvases spent 45–904 GPU ms per second on
 // m2 (decisions.md #87). Under "demand" an idle canvas draws 0 frames; a
@@ -7,21 +8,31 @@
 //
 // ?frameloop=always is the negative control: the same page must draw in the
 // idle window, or the frame count measures nothing.
-import { useEffect, useId, useState } from 'react'
+//
+// Each drawn frame also reads three's `renderer.info.frame`, which three's
+// frame step sets. SurfaceCanvas runs that step from the Canvas's frames, so
+// a drawn frame whose id did not advance is a frame three never stepped.
+import { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useFrame, useThree } from '@react-three/fiber'
+import { WebGPURenderer } from 'three/webgpu'
 import { Surface, SurfaceCanvas, useCaptureSupport } from '@petepetrash/munari'
 import '@petepetrash/munari/style.css'
 
 const frameloop = new URLSearchParams(location.search).get('frameloop') === 'always' ? 'always' : undefined
 const CARDS = 12
 
-const counts = { frames: 0, width: 0, height: 0 }
+const counts = { frames: 0, unstepped: 0, width: 0, height: 0 }
 let changeStamp: (text: string) => void = () => {}
 
 function FrameCounter() {
   const size = useThree((state) => state.size)
+  const gl = useThree((state) => state.gl)
+  const lastFrameId = useRef<number | null>(null)
   useFrame(() => {
+    const frameId = gl instanceof WebGPURenderer ? gl.info.frame : null
+    if (frameId === null || frameId === lastFrameId.current) counts.unstepped++
+    lastFrameId.current = frameId
     counts.frames++
     counts.width = size.width
     counts.height = size.height
@@ -41,6 +52,7 @@ function App() {
           <FrameCounter />
         </SurfaceCanvas>
       )}
+      <div id="shift" style={{ height: 0 }} />
       <div className="cards">
         {Array.from({ length: CARDS }, (_, index) => (
           <Surface key={index} canvasId={canvasId} inScene={supported}>
@@ -67,6 +79,7 @@ declare global {
       ready: () => boolean
       read: () => typeof counts
       change: (text: string) => void
+      shift: () => void
     }
   }
 }
@@ -76,6 +89,10 @@ window.__idleCanvas = {
   ready: () => presented() === CARDS,
   read: () => ({ ...counts }),
   change: (text) => changeStamp(text),
+  shift: () => {
+    const spacer = document.getElementById('shift')
+    if (spacer) spacer.style.height = `${spacer.offsetHeight + 0.5}px`
+  },
 }
 
 const root = document.getElementById('root')

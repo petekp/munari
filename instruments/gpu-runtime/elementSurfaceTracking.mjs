@@ -3,14 +3,11 @@
 // #124).
 //
 // Idle: after the copy draws and the Surface settles, over a 2 s window the
-// canvas draws no frame, the copy is not rebuilt, and every animation-frame
-// callback comes from the shared placement observer, at most one a frame.
-// That observer reads placements each frame because a layout shift moves a
-// slot with no event to report it (decisions/surface.md #42); on m2 (Chrome
-// 159, 2026-12-12) it was the page's only callback at rest, 120 in 2 s. A
-// wrapper installed before any page script counts each callback by the
-// module that asked for it, so the count before the window must be
-// positive, or the wrapper counts nothing.
+// canvas draws no frame, the copy is not rebuilt, and the page runs no
+// animation-frame callback: the shared placement observer rests once boxes
+// stop moving (decisions/surface.md #42). A wrapper installed before any
+// page script counts each callback by the module that asked for it, so the
+// count before the window must be positive, or the wrapper counts nothing.
 //
 // Resize: a spacer beside the form narrows by half a CSS pixel, so the form
 // grows with no change inside it or on an ancestor; only a ResizeObserver
@@ -36,9 +33,6 @@ const FOLLOW_WAIT_MS = 1_000
 const SETTLE_WAIT_MS = 500
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-/** The module the shared placement observer lives in: its per-frame read is the one callback allowed at rest. */
-const PLACEMENT_OBSERVER = 'surfacePlacement'
 
 /** Counts every animation-frame callback the page runs, by the module that asked for it, and the frames they ran in. */
 const countFrameCallbacks = (page) => page.evaluateOnNewDocument(() => {
@@ -81,9 +75,7 @@ async function checkIdle(browser, baseUrl, { engine, dpr }) {
     const callbacks = callbacksBetween(before.callbacks, after.callbacks)
     const frames = after.frames - before.frames
     const renders = after.renders - before.renders
-    const { [PLACEMENT_OBSERVER]: placementReads = 0, ...others } = callbacks
-    assert.deepEqual(others, {}, `${name}: the page at rest ran animation-frame callbacks beyond the placement observer over ${IDLE_WINDOW_MS} ms (${renders} draws)`)
-    assert.ok(placementReads <= frames, `${name}: the placement observer ran ${placementReads} callbacks in ${frames} frames`)
+    assert.deepEqual(callbacks, {}, `${name}: the page at rest ran animation-frame callbacks over ${IDLE_WINDOW_MS} ms (${renders} draws)`)
     assert.equal(renders, 0, `${name}: the canvas drew ${renders} frames at rest`)
     assert.equal(after.builds, before.builds, `${name}: the copy was rebuilt at rest`)
     assert.deepEqual(errors, [], `${name} errors: ${errors.join('; ')}`)

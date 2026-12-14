@@ -17,6 +17,8 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -46,6 +48,12 @@ const LAUNCH_ARGS = [
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
 ]
+
+// IDLE_ZERO_FAULT serves the placement observer or the renderer frame step
+// with one part broken (sourcePatches.mjs); the run must fail.
+const fault = process.env.IDLE_ZERO_FAULT
+if (fault && !Object.hasOwn(faults, fault)) throw new Error(`IDLE_ZERO_FAULT must be one of ${Object.keys(faults).join(', ')}`)
+const serveFault = sourcePatchPlugin('idle-zero-fault', sourcePatches, () => ({ fault }))
 
 async function probeCapability(browser) {
   const page = await browser.newPage()
@@ -90,6 +98,7 @@ try {
     configFile: false,
     root: here,
     logLevel: 'warn',
+    plugins: [serveFault],
     resolve: {
       alias: {
         '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
@@ -148,12 +157,8 @@ try {
   assert.throws(() => requireQuiet(control), /Quiescent sources painted: live source 0:/)
   console.log('idle-zero: sources PASSED: frozen and live idle paints stayed zero; recurring live paints failed the same oracle.')
 
-  const SETTLE_MS = 1500
-  const IDLE_MS = 3000
-  const RESIZED = { width: 1000, height: 700 }
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-  const runCanvas = async (frameloop) => {
-    const page = await browser.newPage()
+  const collectErrors = (page) => {
     const errors = []
     page.on('pageerror', error => errors.push(String(error)))
     page.on('console', message => {
@@ -161,20 +166,97 @@ try {
         errors.push(message.text())
       }
     })
+    return errors
+  }
+
+  // The placement observer cannot hold a box that overflow clips above and
+  // below, so that page keeps sampling every frame; every other case must rest.
+  const POLLS_AT_REST = new Set(['clip: clipped above and below, sheet moves 0.25px'])
+  const PLACEMENT_IDLE_MS = 2000
+  const sameRect = (a, b) => a !== null && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height
+  const runPlacement = async (dpr) => {
+    const page = await browser.newPage()
+    const errors = collectErrors(page)
+    const viewport = { width: 1280, height: 800, deviceScaleFactor: dpr }
+    try {
+      await page.setViewport(viewport)
+      await page.evaluateOnNewDocument(() => {
+        const request = window.requestAnimationFrame.bind(window)
+        window.__frameCallbacks = 0
+        window.requestAnimationFrame = (callback) => request((time) => { window.__frameCallbacks++; callback(time) })
+      })
+      await page.goto(`http://localhost:${port}/placement.html`, { waitUntil: 'load' })
+      await page.waitForFunction(() => window.__placement !== undefined, { timeout: 15_000 })
+      const cases = await page.evaluate(() => window.__placement.cases)
+      const failures = []
+      for (const name of cases) {
+        const { restCallbacks } = await page.evaluate((name) => window.__placement.start(name), name)
+        const grows = name.startsWith('viewport:')
+        if (grows) {
+          await page.setViewport({ ...viewport, width: viewport.width + 200 })
+          await sleep(500)
+        }
+        const result = await page.evaluate((name) => window.__placement.move(name), name)
+        if (grows) await page.setViewport(viewport)
+        const rested = POLLS_AT_REST.has(name) ? restCallbacks > 0 : restCallbacks === 0
+        const seen = result.reports > 0 && sameRect(result.lastReport, result.settledAt)
+        console.log(`idle-zero: placement @${dpr}x ${name} · ${restCallbacks} callbacks at rest · ${result.reports} reports, first after ${result.firstReportMs?.toFixed(1) ?? '-'} ms${result.reportsWhileMoving === undefined ? '' : `, ${result.reportsWhileMoving} while moving`} · ${seen ? 'seen' : 'MISSED'}`)
+        if (!rested) failures.push(`${name}: ${restCallbacks} animation-frame callbacks at rest`)
+        if (!seen) failures.push(`${name}: last report ${JSON.stringify(result.lastReport)}, settled at ${JSON.stringify(result.settledAt)}`)
+      }
+      const idle = await page.evaluate((ms) => window.__placement.idle(24, ms), PLACEMENT_IDLE_MS)
+      console.log(`idle-zero: placement @${dpr}x ${idle.watches} watches at rest · ${idle.callbacks} callbacks in ${PLACEMENT_IDLE_MS} ms`)
+      if (idle.callbacks !== 0) failures.push(`${idle.watches} watches at rest ran ${idle.callbacks} animation-frame callbacks`)
+      assert.deepEqual(errors, [], 'The placement page reported browser errors')
+      assert.deepEqual(failures, [], `Placement @${dpr}x: ${failures.join('; ')}`)
+    } finally {
+      await page.close()
+    }
+  }
+  await runPlacement(1)
+  await runPlacement(2)
+  console.log('idle-zero: placement PASSED: the observer requested no frame at rest and reported every move class.')
+
+  const SETTLE_MS = 1500
+  const IDLE_MS = 3000
+  const RESIZED = { width: 1000, height: 700 }
+  const runCanvas = async (frameloop) => {
+    const page = await browser.newPage()
+    const errors = collectErrors(page)
     try {
       await page.setViewport({ width: 1280, height: 800 })
+      await page.evaluateOnNewDocument(() => {
+        const request = window.requestAnimationFrame.bind(window)
+        window.__frameCallbacks = {}
+        window.requestAnimationFrame = (callback) => {
+          const caller = (new Error().stack ?? '').split('\n')[2] ?? ''
+          const module = /\/([\w.-]+?)\.(?:tsx?|m?js)\b/.exec(caller)?.[1] ?? 'unknown'
+          return request((time) => {
+            window.__frameCallbacks[module] = (window.__frameCallbacks[module] ?? 0) + 1
+            callback(time)
+          })
+        }
+      })
       await page.goto(`http://localhost:${port}/canvas.html${frameloop ? `?frameloop=${frameloop}` : ''}`, { waitUntil: 'load' })
       await page.waitForFunction(() => window.__idleCanvas?.ready() === true, { timeout: 30_000 })
-      const read = () => page.evaluate(() => window.__idleCanvas.read())
+      const read = () => page.evaluate(() => ({ ...window.__idleCanvas.read(), callbacks: { ...window.__frameCallbacks } }))
       await sleep(SETTLE_MS)
       const start = await read()
       await sleep(IDLE_MS)
       const idle = await read()
+      const idleCallbacks = Object.fromEntries(Object.entries(idle.callbacks)
+        .map(([module, count]) => [module, count - (start.callbacks[module] ?? 0)])
+        .filter(([, count]) => count > 0))
       await page.evaluate(() => window.__idleCanvas.change('changed'))
       await page.waitForFunction(count => window.__idleCanvas.read().frames > count, { timeout: 5_000 }, idle.frames)
         .catch(() => {})
       await sleep(SETTLE_MS)
       const changed = await read()
+      await page.evaluate(() => window.__idleCanvas.shift())
+      await page.waitForFunction(count => window.__idleCanvas.read().frames > count, { timeout: 5_000 }, changed.frames)
+        .catch(() => {})
+      await sleep(SETTLE_MS)
+      const shifted = await read()
       await page.setViewport(RESIZED)
       await page.waitForFunction(({ width, height }) => {
         const counts = window.__idleCanvas.read()
@@ -188,10 +270,13 @@ try {
         startup: start.frames,
         idle: idle.frames - start.frames,
         change: changed.frames - idle.frames,
-        resize: resized.frames - changed.frames,
+        shift: shifted.frames - changed.frames,
+        resize: resized.frames - shifted.frames,
+        idleCallbacks,
+        unstepped: resized.unstepped - start.unstepped,
         size: [resized.width, resized.height],
       }
-      console.log(`idle-zero: canvas ${row.frameloop} · startup ${row.startup} frames · idle ${row.idle} in ${IDLE_MS}ms · change +${row.change} · resize +${row.resize} at ${row.size.join('x')}`)
+      console.log(`idle-zero: canvas ${row.frameloop} · startup ${row.startup} frames · idle ${row.idle} in ${IDLE_MS}ms · change +${row.change} · shift +${row.shift} · resize +${row.resize} at ${row.size.join('x')} · idle callbacks ${JSON.stringify(idleCallbacks)} · ${row.unstepped} frames three did not step`)
       assert.ok(row.startup > 0, 'The canvas must have drawn its first frames, or a zero idle count measures nothing')
       return row
     } finally {
@@ -201,12 +286,16 @@ try {
 
   const quiet = await runCanvas(undefined)
   assert.equal(quiet.idle, 0, `An idle SurfaceCanvas drew ${quiet.idle} frames in ${IDLE_MS}ms`)
+  assert.deepEqual(quiet.idleCallbacks, {}, 'An idle SurfaceCanvas page ran animation-frame callbacks; three\'s renderer loop among them means SurfaceCanvas no longer drives its frame step')
+  assert.equal(quiet.unstepped, 0, `${quiet.unstepped} drawn frames did not advance three's frame id: three's frame step no longer runs with each Canvas frame`)
   assert.ok(quiet.change >= 1, 'A DOM change inside a Surface must draw at least one frame')
+  assert.ok(quiet.shift >= 1, 'A layout shift that only moves the Surfaces must draw at least one frame')
   assert.ok(quiet.resize >= 1, 'A resize must draw at least one frame')
   assert.deepEqual(quiet.size, [RESIZED.width, RESIZED.height], 'The resize frame must draw at the new size')
   const always = await runCanvas('always')
   assert.ok(always.idle > 0, 'The always control must draw in the idle window, or the frame counter measures nothing')
-  console.log('idle-zero gate PASSED: idle sources painted nothing, an idle SurfaceCanvas drew nothing, and a DOM change and a resize each drew; the always control drew while idle.')
+  assert.equal(always.unstepped, 0, `${always.unstepped} frames drawn under always did not advance three's frame id`)
+  console.log('idle-zero gate PASSED: idle sources painted nothing, an idle SurfaceCanvas drew nothing and ran no animation-frame callback, three stepped every drawn frame, and a DOM change, a layout shift and a resize each drew; the always control drew while idle.')
 } finally {
   clearTimeout(deadline)
   await browser?.close()

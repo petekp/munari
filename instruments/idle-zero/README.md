@@ -1,9 +1,10 @@
 # idle-zero
 
 CI gate: mounted quiescent captured sources produce **0 paints/s**, measured
-separately with live updates disabled and enabled, and a `SurfaceCanvas` that
-sets no `frameloop` draws **0 frames/s** while idle. It counts paints and R3F
-frames, not GPU time.
+separately with live updates disabled and enabled, a `SurfaceCanvas` that
+sets no `frameloop` draws **0 frames/s** while idle, and the shared placement
+observer requests no animation frame at rest yet reports every move. It
+counts paints, R3F frames and animation-frame callbacks, not GPU time.
 `npm run gate:idle-zero`.
 
 - `main.ts` mounts N sources and measures a quiet window for each live policy
@@ -18,7 +19,27 @@ frames, not GPU time.
   frame after a DOM change inside a Surface, and at least one frame at the
   new size after a viewport resize. The same page with `?frameloop=always`
   must draw in the idle window, or the counter measures nothing
-  ([decisions #87](../../docs/decisions.md#87)).
+  ([decisions #87](../../docs/decisions.md#87)). The runner also counts
+  animation-frame callbacks by the module that requested them, and at rest
+  the page must run none. three's WebGPURenderer starts its own loop, which
+  no public three API stops; SurfaceCanvas runs that loop's step from its own
+  frames through three's private `_animation` field. Each drawn frame must
+  advance three's `renderer.info.frame`, so a frame three did not step fails.
+  A half-pixel layout shift above the cards must draw.
+- `placement.ts` watches boxes with the shared placement observer
+  ([surface #42](../../docs/decisions/surface.md#42)) and moves each one by
+  a different route: a stylesheet rule, a layout shift, ancestor transforms,
+  an inline style, a Web Animation, a transition, nested and document
+  scrolls, partial and full clipping, a zero-size marker, element
+  replacement and a viewport resize. At DPR 1 and 2 `run.mjs` requires 0
+  animation-frame callbacks at rest for each case, at least one report
+  after the move, and a last report equal to the settled box. A box that
+  overflow clips above and below cannot be held, so that case must keep
+  reading. 24 watches at rest must run no callback for 2 s.
+  `IDLE_ZERO_FAULT=poll|traps|mutations` serves the observer with one part
+  broken, and `IDLE_ZERO_FAULT=three-field|three-step` serves the renderer
+  frame step without three's field or without its step. Each must fail the
+  gate.
 
 Two policies in `run.mjs` are the durable part; copy them into any
 future browser-driving instrument:
