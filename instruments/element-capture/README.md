@@ -6,7 +6,7 @@ it copies, pixel for pixel, and that it refuses what it cannot match.
 
 Each target in `index.html` and `fixtureContent.ts` is a page element that a
 copy can get wrong: a code block and prose from the lab, a zebra table row,
-list items with `::marker` and counters, a container-query card,
+list items with `::marker` and counters, an item numbered by CSS alone (a hidden sibling and a `counter-increment`), a container-query card,
 `::first-line` and `::first-letter`, a field with `::placeholder`, boxes at
 0.25 and 0.5 px offsets, a 213.5 px wide box, a box whose right and bottom
 edges end half a device pixel past a whole one, a box under a 0.25 px translated

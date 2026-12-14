@@ -1,6 +1,8 @@
 // Page preparation clipping — the visible capture must obey the page's overflow.
 // On 2026-09-06, Chrome showed capture pixels 30px below an overflow edge (#45).
 // The page binding owns this clip only while preparing; the scene owns its later shape.
+
+import { holdsFixedBoxes } from '../containment'
 type Point = readonly [number, number]
 type Insets = readonly [number,number,number,number]
 interface Box { left:number; top:number; right:number; bottom:number; width:number; height:number }
@@ -25,13 +27,6 @@ function intersect(subject:Point[],clip:Point[]):Point[] {
   return subject
 }
 const pixels=(value:string)=>Number.parseFloat(value)||0
-function fixedContainer(style:CSSStyleDeclaration):boolean {
-  return style.display!=='contents'&&style.display!=='inline'&&(
-    ['transform','translate','scale','rotate','perspective','filter','backdrop-filter'].some(name=>{const value=style.getPropertyValue(name);return !!value&&value!=='none'})||style.transformStyle==='preserve-3d'||
-    /(?:^|\s)(?:paint|layout|strict|content)(?:\s|$)/.test(style.contain)||
-    /(?:transform|perspective|filter)/.test(style.willChange)||style.contentVisibility==='auto'
-  )
-}
 function clips(value:string):boolean {return ['hidden','clip','auto','scroll'].includes(value)}
 function radius(value:string,width:number,height:number):Point {
   const [x='0',y=x]=value.split(/\s+/)
@@ -109,7 +104,7 @@ export function surfacePageClipPath(host:HTMLElement,holder:HTMLElement):string 
   const styles=new Map<Element,CSSStyleDeclaration>()
   const styleOf=(element:Element)=>{let style=styles.get(element);if(!style){style=view.getComputedStyle(element);styles.set(element,style)}return style}
   let containingBlock:Element|null=null
-  for(let node=host.parentElement;node;node=node.parentElement)if(fixedContainer(styleOf(node))){containingBlock=node;break}
+  for(let node=host.parentElement;node;node=node.parentElement)if(holdsFixedBoxes(styleOf(node))){containingBlock=node;break}
   const box=host.getBoundingClientRect(),width=pixels(host.style.width),height=pixels(host.style.height)
   if(box.width<=0||box.height<=0||width<=0||height<=0)return polygonPath([],box,width,height)
   let points=rectangle(box)

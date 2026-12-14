@@ -20,6 +20,7 @@
 // and reports the answer as its status (decisions.md #124).
 
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
+import { holdsFixedBoxes } from './containment'
 
 export type ElementPlacementRefusal = Extract<SurfaceRefusalCode, 'placement-scroll' | 'placement-transform' | 'placement-effect'>
 
@@ -91,15 +92,6 @@ const positioned = (position: string) => ['relative', 'absolute', 'fixed', 'stic
 const scrolls = (style: CSSStyleDeclaration) =>
   ['auto', 'scroll'].includes(style.overflowX) || ['auto', 'scroll'].includes(style.overflowY)
 
-/** Whether a box is the containing block of its fixed descendants (CSS Transforms 1, Filter Effects 1, Containment 2). */
-function holdsFixedBoxes(style: CSSStyleDeclaration): boolean {
-  const set = (value: string | undefined) => Boolean(value) && value !== 'none'
-  const contain = style.contain || ''
-  const willChange = style.willChange || ''
-  return set(style.transform) || set(style.perspective) || set(style.filter) ||
-    set(style.backdropFilter) || set(style.translate) || set(style.rotate) || set(style.scale) ||
-    /paint|layout|strict|content/.test(contain) || /transform|perspective|filter/.test(willChange)
-}
 
 // ── paint ──────────────────────────────────────────────────
 

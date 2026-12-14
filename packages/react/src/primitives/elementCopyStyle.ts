@@ -66,7 +66,6 @@ function listSeparator(name: string, parts: readonly string[]): string {
   return CSS.supports(name, parts.join(' ')) ? ' ' : ', '
 }
 
-
 // ── author pseudo-elements ───────────────────────────────────────────────
 
 /**
@@ -75,7 +74,7 @@ function listSeparator(name: string, parts: readonly string[]): string {
  * one matches: the user agent's own pseudo rules reach the copy as they
  * reach the page. A sheet that cannot be read counts as styling every one.
  */
-export function authorPseudoSelectors(): ReadonlyMap<Pseudo, readonly string[]> {
+export function authorPseudoSelectors(doc: Document = document): ReadonlyMap<Pseudo, readonly string[]> {
   const found = new Map<Pseudo, string[]>()
   const everything = () => new Map(PSEUDOS.map(pseudo => [pseudo, ['*']]))
   const visit = (rules: CSSRuleList): void => {
@@ -94,7 +93,7 @@ export function authorPseudoSelectors(): ReadonlyMap<Pseudo, readonly string[]> 
       if ('cssRules' in rule && rule.cssRules instanceof CSSRuleList) visit(rule.cssRules)
     }
   }
-  for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) {
+  for (const sheet of [...doc.styleSheets, ...doc.adoptedStyleSheets]) {
     try {
       visit(sheet.cssRules)
     } catch {

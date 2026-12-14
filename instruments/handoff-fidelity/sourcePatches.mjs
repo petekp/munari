@@ -286,8 +286,8 @@ export const sourcePatches = [
     file: 'packages/react/src/primitives/elementCopyPlacement.ts',
     served: true,
     edits: [{
-      marker: 'const shift = paintShiftOf(element, dpr);',
-      replacement: 'const shift = [0, 0];',
+      marker: 'const { moved, shift } = placed;',
+      replacement: 'const { moved } = placed;\n\tconst shift = [0, 0];',
       when: context => context.fault === 'element-layer-phase',
     }],
   },

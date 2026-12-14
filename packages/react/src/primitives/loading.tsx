@@ -201,7 +201,10 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
     if (frame || !mounted || loaded) return
     frame = requestAnimationFrame(check)
   }
-  const nestedSettledBefore = (now: number) => [...members].every((member) => member.late?.settledBefore(now) ?? true)
+  const nestedSettledBefore = (now: number) => {
+    for (const member of members) if (member.late && !member.late.settledBefore(now)) return false
+    return true
+  }
   const settledBefore = (now: number) =>
     (lateSentAt === null ? loaded || callbacks.lateAfterMs() === null : lateSentAt < now) && nestedSettledBefore(now)
   const wake = () => {
@@ -216,7 +219,8 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
     const afterHeldLeft = heldLateLeft
     heldLateLeft = false
     if (!owed) return false
-    if (afterHeldLeft || !nestedSettledBefore(now)) return afterHeldLeft || nestedSettledBefore(now + 1)
+    if (afterHeldLeft) return true
+    if (!nestedSettledBefore(now)) return nestedSettledBefore(now + 1)
     lateSentAt = now
     callbacks.onLate({ entries, visibleMs: elapsed })
     callbacks.wakeEnclosing()

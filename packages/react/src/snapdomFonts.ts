@@ -43,6 +43,8 @@
 import type { SnapdomPlugin } from '@zumer/snapdom'
 import { encodeFace, type EncodedFace } from './snapdomFontEncoding'
 import { warmFaces, type EmbeddedFace } from './snapdomFontWarmup'
+import { authorPseudoSelectors, matchesAny, type Pseudo } from './primitives/elementCopyStyle'
+import { generatedPseudos } from './primitives/generatedContent'
 import {
   CARRIED_DESCRIPTORS,
   declaredFaces,
@@ -123,22 +125,32 @@ const BLOCK_CONTAINER = new Set(['block', 'flow-root', 'list-item', 'inline-bloc
 /**
  * Adds the families of an element and each pseudo-element it draws. A
  * pseudo-element can use a face no element does: a `::first-letter` drop cap
- * drew in a fallback face (probe:element-capture, 2026-12-12).
+ * drew in a fallback face (probe:element-capture, 2026-12-12). Only an
+ * author rule gives `::first-letter`, `::first-line`, `::marker` or
+ * `::placeholder` a family of its own; without one each inherits the
+ * element's, so it is read only where such a rule matches.
  */
-function addFamiliesOf(element: Element, view: Window, add: (value: string) => void): void {
+function addFamiliesOf(element: Element, view: Window, authored: AuthoredPseudo, add: (value: string) => void): void {
   const style = view.getComputedStyle(element)
   add(style.fontFamily)
-  for (const pseudo of ['::before', '::after']) {
-    const generated = view.getComputedStyle(element, pseudo)
-    if (generated.content && generated.content !== 'none' && generated.content !== 'normal') add(generated.fontFamily)
-  }
+  for (const generated of generatedPseudos(element, view)) add(generated.fontFamily)
+  const read = (pseudo: Pseudo) => { if (authored(element, pseudo)) add(view.getComputedStyle(element, `::${pseudo}`).fontFamily) }
   if (BLOCK_CONTAINER.has(style.display)) {
-    add(view.getComputedStyle(element, '::first-letter').fontFamily)
-    add(view.getComputedStyle(element, '::first-line').fontFamily)
+    read('first-letter')
+    read('first-line')
   }
-  if (style.display === 'list-item') add(view.getComputedStyle(element, '::marker').fontFamily)
-  if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && element.placeholder) {
-    add(view.getComputedStyle(element, '::placeholder').fontFamily)
+  if (style.display === 'list-item') read('marker')
+  if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && element.placeholder) read('placeholder')
+}
+
+type AuthoredPseudo = (element: Element, pseudo: Pseudo) => boolean
+
+/** Whether an author rule styles each pseudo-element of an element, from the document's sheets read once. */
+function authoredPseudos(doc: Document): AuthoredPseudo {
+  const selectors = authorPseudoSelectors(doc)
+  return (element, pseudo) => {
+    const matching = selectors.get(pseudo)
+    return matching !== undefined && matchesAny(element, matching)
   }
 }
 
@@ -153,8 +165,9 @@ function usedFamilies(root: Element, clip?: FontClip | 'viewport' | null): Set<s
     }
   }
   const nodes = [root, ...root.querySelectorAll('*')]
+  const authored = authoredPseudos(root.ownerDocument)
   if (!clip || clip === 'viewport') {
-    for (const element of nodes) addFamiliesOf(element, view, add)
+    for (const element of nodes) addFamiliesOf(element, view, authored, add)
     return families
   }
   const left = clip.x - view.scrollX, top = clip.y - view.scrollY
@@ -165,7 +178,7 @@ function usedFamilies(root: Element, clip?: FontClip | 'viewport' | null): Set<s
     if (rect.right <= left || rect.left >= right || rect.bottom <= top || rect.top >= bottom) continue
     for (let node: Element | null = element; node && root.contains(node); node = node.parentElement) selected.add(node)
   }
-  for (const element of selected) addFamiliesOf(element, view, add)
+  for (const element of selected) addFamiliesOf(element, view, authored, add)
   return families
 }
 

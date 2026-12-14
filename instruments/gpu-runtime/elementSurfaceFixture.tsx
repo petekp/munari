@@ -15,6 +15,9 @@
 // with `motion=1` a magenta bar runs at the start of the form and a red one
 // at its end, and each hold change records where the page shows the red one for `elementSurfaceHold.mjs`'s motion case, which
 // lands the Surface and lifts it again with `land()` and `lift()`;
+// with `focusBars=1` a magenta bar at the start of the form and a red one
+// after hundreds of elements show only while focus is in the form, for
+// `elementSurfaceMixedBuild.mjs`, and `copyChanges` times each new copy's arrival;
 // `instruments/element-surface-cost` measures its
 // first frame and its frame cost.
 
@@ -59,6 +62,11 @@ const lagging = params.get('lag') === '1'
 const changing = params.get('change') === '1'
 // A bar sliding without end inside the form, so a copy holds one pose of it.
 const moving = params.get('motion') === '1'
+// Two bars that show only while focus is in the form, read many slices apart.
+const focusBars = params.get('focusBars') === '1'
+// Elements between the focus bars: most of ELEMENT_COPY_LIMIT (1,900), so one build runs many frames.
+const FOCUS_BAR_FILLER_COUNT = 1_500
+const focusBarsCss = '.focus-bar { width: 40px; height: 6px; background: #fff; } #form:focus-within .focus-bar-first { background: #c2c; } #form:focus-within .focus-bar-last { background: #c22; }'
 
 type ElementChoice = 'form' | 'other' | 'none'
 interface ElementChange { readonly drawsBefore: number; readonly drawsBeforePaint: number; readonly formHeld: boolean }
@@ -82,6 +90,8 @@ const holdChanges: HoldChange[] = []
 const BAR_TRAVEL_PX = 240
 const BAR_PERIOD_MS = 2000
 const behindChanges: CopyBehindChange[] = []
+/** Each copy that came into the page, by its root's id, with when it first came. */
+const copyChanges: { readonly id: string; readonly at: number }[] = []
 let stopChurn = () => {}
 
 /** What a `transition: all` element computes in the task that releases its page hold. */
@@ -103,6 +113,7 @@ const proof = {
   presentations,
   holdChanges,
   behindChanges,
+  copyChanges,
   lift() {},
   /** Starts or stops changing the lag grid on every frame. */
   churn(on: boolean) {
@@ -214,6 +225,25 @@ function ElementSurfaceFixture() {
       element.prepend(firstBar, filler)
       element.append(bar)
     }
+    let copies: MutationObserver | null = null
+    if (focusBars) {
+      const focusBar = (end: string) => Object.assign(document.createElement('div'), { className: `focus-bar focus-bar-${end}` })
+      // The filler and the last bar are siblings, so a copy, which reads level by level, reaches the bar after every filler.
+      const deep = document.createElement('div')
+      deep.style.cssText = 'font-size:0;line-height:0'
+      deep.append(...Array.from({ length: FOCUS_BAR_FILLER_COUNT }, () => document.createElement('i')), focusBar('last'))
+      element.prepend(focusBar('first'))
+      element.append(deep)
+      const seen = new Set<string>()
+      copies = new MutationObserver(() => {
+        for (const id of proof.copyBuilds().split(' ')) {
+          if (id === '' || seen.has(id)) continue
+          seen.add(id)
+          copyChanges.push({ id, at: performance.now() })
+        }
+      })
+      copies.observe(document.body, { subtree: true, childList: true })
+    }
     const onPointerDown = () => { proof.formPointerDowns += 1 }
     element.addEventListener('pointerdown', onPointerDown)
     const observer = new MutationObserver(() => {
@@ -225,6 +255,7 @@ function ElementSurfaceFixture() {
     setForm(element)
     return () => {
       observer.disconnect()
+      copies?.disconnect()
       element.removeEventListener('pointerdown', onPointerDown)
     }
   }, [])
@@ -239,7 +270,7 @@ function ElementSurfaceFixture() {
     : formElement
   return (
     <div id="scroller" style={{ position: 'fixed', inset: 0, overflowY: 'auto' }}>
-      <style>{`${fidelityCss} #form { will-change: transform; } @keyframes element-surface-bar { to { transform: translateX(${BAR_TRAVEL_PX}px) } }${resizer ? ' #form { width: auto; flex: 1 1 0; }' : ''}`}</style>
+      <style>{`${fidelityCss} #form { will-change: transform; } @keyframes element-surface-bar { to { transform: translateX(${BAR_TRAVEL_PX}px) } }${resizer ? ' #form { width: auto; flex: 1 1 0; }' : ''}${focusBars ? focusBarsCss : ''}`}</style>
       <SurfaceCanvas id={id} frameloop="demand" pointerMode="surfaces" softwareRendering="allow"
         style={{ minHeight: '100%', height: pageHeight || undefined }} onReady={() => { proof.ready = true }}>
         <div id="column" style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>
