@@ -80,14 +80,15 @@ try {
   // A canvas element exists long before the route behind it can be driven, so
   // each route names the handle its own checks read first.
   const ready = {
-    // The shared room mounts its scene and its OrbitControls behind the same
-    // Suspense boundary as <Environment>, and `scene.environment` lands when
-    // that boundary resolves. So it is the one signal that means "the room is
-    // up" for all three — including explode, whose plates come from a HUD that
-    // `&bare` never renders, leaving its scene graph legitimately empty.
+    // The shared room mounts each scene behind one Suspense boundary, and each
+    // signal below commits only when that boundary resolves. Workspace waits on
+    // its environment map. Explode's plates come from a HUD that `&bare` never
+    // renders, leaving its scene graph legitimately empty, so its drag target,
+    // the default OrbitControls, says it is up. Glass has no controls and
+    // publishes its own handle.
     workspace: () => Boolean(window.__r3f?.scene?.environment),
-    explode: () => Boolean(window.__r3f?.scene?.environment),
-    glass: () => Boolean(window.__r3f?.scene?.environment),
+    explode: () => Boolean(window.__r3f?.get().controls),
+    glass: () => Boolean(window.__glass),
     // Knobs and optics run their own canvases, with no shared room to wait on.
     knobs: () => Boolean(window.__r3f?.scene?.children?.length),
     optics: () => Boolean(window.__r3f?.scene?.getObjectByName('optics-rail-loupe')),
