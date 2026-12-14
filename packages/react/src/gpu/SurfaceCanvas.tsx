@@ -14,6 +14,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { drawsBeforePaintWithinLimit, drawsWithinLimit } from '@munari/core'
 import { useIsoLayoutEffect } from './surfaceDom'
+import { useLatest } from '../primitives/useLatest'
 import {
   attachSurfaceLight,
   isSurfaceLight,
@@ -72,7 +73,9 @@ export function SurfaceCanvas({
   // renderer on the candidate.
   const hostMounted = mounted?.candidate === candidate
   const host = hostMounted ? mounted.host : candidate
-  host.lighting = lighting
+  useIsoLayoutEffect(() => {
+    host.lighting = lighting
+  }, [host, lighting])
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null)
   const [mountEpoch, setMountEpoch] = useState(0)
@@ -80,16 +83,11 @@ export function SurfaceCanvas({
   const degraded = failure !== null && (failure !== 'software-rendering' || softwareRendering === 'page')
   const lastLossMsRef = useRef<number | null>(null)
   const cancelPendingRef = useRef<(() => void) | null>(null)
-  const frameloopRef = useRef(frameloop)
-  frameloopRef.current = frameloop
-  const fovRef = useRef(fov)
-  fovRef.current = fov
-  const overscanRef = useRef(overscan)
-  overscanRef.current = overscan
-  const onReadyRef = useRef(onReady)
-  onReadyRef.current = onReady
-  const onLostRef = useRef(onRendererLost)
-  onLostRef.current = onRendererLost
+  const frameloopRef = useLatest(frameloop)
+  const fovRef = useLatest(fov)
+  const overscanRef = useLatest(overscan)
+  const onReadyRef = useLatest(onReady)
+  const onLostRef = useLatest(onRendererLost)
 
   useIsoLayoutEffect(() => {
     const mount = mountGpuHost(candidate)

@@ -17,7 +17,7 @@
 // into several chunks under Vite 8, which cost more gzip than this code
 // weighs (instruments/payload, m2, 2026-11-26).
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { texture as textureNode, uv } from 'three/tsl'
 
 import { surfaceRadiusMask } from '../../lib/surfaceRadius'
@@ -69,7 +69,9 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
   // One node for the material's life: a resize replaces the texture, and a
   // value write keeps the built shader.
   const [captureNode] = useState(() => textureNode(capture))
-  captureNode.value = capture
+  useLayoutEffect(() => {
+    captureNode.value = capture
+  }, [captureNode, capture])
   const [uniforms] = useState(createFinishUniforms)
 
   const values = finish ? resolveFinish(finish) : null
@@ -78,12 +80,12 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
   const nextCode = useFinishLayerCode(nextLayers)
   // The material changes layers once their code has loaded; until then the
   // one it has keeps drawing, with the new values written into it.
-  const shownRef = useRef<ShownLayers | null>(null)
-  const previous = shownRef.current
+  const [previous, setShown] = useState<ShownLayers | null>(null)
   const layersHeld = previous !== null && nextLayers !== null && sameFinishLayers(previous.layers, nextLayers)
-  if (nextLayers === null) shownRef.current = null
-  else if (!layersHeld && nextCode !== null && nextCode !== 'unavailable') shownRef.current = { layers: nextLayers, code: nextCode }
-  const shown = shownRef.current
+  let shown = previous
+  if (nextLayers === null) shown = null
+  else if (!layersHeld && nextCode !== null && nextCode !== 'unavailable') shown = { layers: nextLayers, code: nextCode }
+  if (shown !== previous) setShown(shown)
   const layersPending = nextLayers !== null && shown === null
   const failed = layersPending && nextCode === 'unavailable'
 

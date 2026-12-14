@@ -15,7 +15,7 @@
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 103227,
+      "recordedBytes": 103234,
       "headroomBytes": 0
     }
   },
@@ -25,7 +25,7 @@
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 103208,
+      "recordedBytes": 103217,
       "headroomBytes": 0
     }
   },
@@ -45,7 +45,7 @@
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 111477,
+      "recordedBytes": 111483,
       "headroomBytes": 0
     }
   },
@@ -75,7 +75,7 @@
       "headroomBytes": 112
     },
     "deferred": {
-      "recordedBytes": 399347,
+      "recordedBytes": 399352,
       "headroomBytes": 0
     }
   },
@@ -95,7 +95,7 @@
       "headroomBytes": 85
     },
     "deferred": {
-      "recordedBytes": 34058,
+      "recordedBytes": 34073,
       "headroomBytes": 0
     }
   }

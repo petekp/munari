@@ -50,6 +50,7 @@
 // store, a SurfaceCanvas's renderer and compiler, an app wait's value.
 // Covering, fading and fallbacks are the app's.
 import { createContext, use, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useLatest } from './useLatest'
 import { isDevelopmentRuntime } from '../lib/developmentRuntime'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 
@@ -318,21 +319,19 @@ export function useLoadingMember(member: LoadingMember | null): () => void {
 }
 
 function useJoin(boundary: LoadingBoundary | null, member: LoadingMember | null): () => void {
-  const changed = useRef(() => boundary?.changed())
-  changed.current = () => boundary?.changed()
+  const boundaryRef = useLatest(boundary)
   useLayoutEffect(() => {
     if (!boundary || !member) return
     return boundary.join(member)
   }, [boundary, member])
-  const [stable] = useState(() => () => changed.current())
-  return stable
+  const [changed] = useState(() => () => boundaryRef.current?.changed())
+  return changed
 }
 
 export function Loading({ children, onLoaded, late, independent = false }: LoadingProps): ReactNode {
   const parent = use(LoadingContext)
   const enclosing = independent ? null : parent
-  const latest = useRef({ onLoaded, late, enclosing })
-  latest.current = { onLoaded, late, enclosing }
+  const latest = useLatest({ onLoaded, late, enclosing })
   const [boundary] = useState(() =>
     createLoadingBoundary({
       onLoaded: (report) => latest.current.onLoaded?.(report),
@@ -375,8 +374,7 @@ export interface LoadingWaitOptions {
 export function useLoadingWait(label: string, state: boolean | Error, { holdLate = false }: LoadingWaitOptions = {}): void {
   const boundary = use(LoadingContext)
   if (!boundary) warnOutside('useLoadingWait')
-  const value = useRef({ state, holdLate })
-  value.current = { state, holdLate }
+  const value = useLatest({ state, holdLate })
   const [member] = useState<LoadingMember>(() => ({
     kind: 'wait',
     label,

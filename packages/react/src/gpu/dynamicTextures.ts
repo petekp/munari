@@ -41,6 +41,7 @@ import {
   type DynamicSurfaceTextureSlot,
 } from './externalTexture'
 import { retainGpuMaterial } from './materialLifetime'
+import { useLatest } from '../primitives/useLatest'
 import { buildGroup1Entries, importExternalVideoTexture } from './slotBinding'
 import type { VideoDrawCoordinator } from './videoDrawCoordinator'
 import {
@@ -301,8 +302,7 @@ export function useGpuDomTexture({
   const captureRoot = useCaptureRoot()
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null)
   const sourceRef = useRef<DomTextureSource | null>(null)
-  const onPaintRef = useRef(onPaint)
-  onPaintRef.current = onPaint
+  const onPaintRef = useLatest(onPaint)
   const sizeW = size[0]
   const sizeH = size[1]
 

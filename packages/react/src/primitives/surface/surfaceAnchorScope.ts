@@ -24,6 +24,7 @@ import {
   type SurfaceAnchorReceipt,
 } from '@munari/core'
 import type { SurfaceSourceRuntime } from './surfaceSourceRuntime'
+import { useLatest } from '../useLatest'
 
 export interface SurfaceAnchorScope {
   /** Declare a key the transaction must contain. The return forgets it. */
@@ -45,10 +46,8 @@ export function useSurfaceAnchorScope(
   const pending = useRef<SurfaceAnchorReceipt | null>(null)
   const committed = useRef<SurfaceAnchorReceipt | null>(null)
   const listeners = useRef(new Set<() => void>())
-  const runtimeRef = useRef(runtime)
-  const rootRef = useRef(captureRoot)
-  runtimeRef.current = runtime
-  rootRef.current = captureRoot
+  const runtimeRef = useLatest(runtime)
+  const rootRef = useLatest(captureRoot)
 
   const announce = useCallback(() => {
     for (const listener of listeners.current) listener()
@@ -65,7 +64,7 @@ export function useSurfaceAnchorScope(
     if (keys.length === 0) return
     const receipt = collectSurfaceAnchors(root, paint, keys)
     if (receipt) pending.current = receipt
-  }, [])
+  }, [runtimeRef, rootRef])
 
   return useMemo<SurfaceAnchorScope>(
     () => ({

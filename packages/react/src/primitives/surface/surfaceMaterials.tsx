@@ -23,7 +23,7 @@
 // Ownership: this module owns material configuration and the node graphs.
 // It owns no texture, no mesh, and no protocol.
 
-import { use, useRef } from 'react'
+import { use, useLayoutEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
 import { type Node, type TextureNode, type UniformNode } from 'three/webgpu'
 import { texture as textureNode, uv } from 'three/tsl'
@@ -97,21 +97,20 @@ export interface SurfaceNodes {
 export function useSurfaceNodes(): SurfaceNodes {
   const capture = useSurfaceTextureFor('useSurfaceNodes()')
   const slot = useMaterialSlot('useSurfaceNodes()')
-  const nodes = useRef<SurfaceNodes | null>(null)
-  let current = nodes.current
-  if (!current || current.radii !== slot.radii) {
-    const { radii, size, carried } = slot
-    const map = textureNode(capture)
-    current = {
+  const [map] = useState(() => textureNode(capture))
+  useLayoutEffect(() => {
+    map.value = capture
+  }, [map, capture])
+  const { radii, size, carried } = slot
+  return useMemo<SurfaceNodes>(
+    () => ({
       map,
       radii,
       size,
       radiusMask: (coordinates = uv()) => surfaceRadiusMask(coordinates, size, radii).max(carried.mul(map.sample(coordinates).a)),
-    }
-    nodes.current = current
-  }
-  current.map.value = capture
-  return current
+    }),
+    [map, radii, size, carried],
+  )
 }
 
 let reportedGlsl = false

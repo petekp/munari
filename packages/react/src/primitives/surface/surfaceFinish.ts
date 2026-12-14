@@ -19,7 +19,7 @@
 // Ownership: this module owns the finish's shape, its defaults and the
 // context a Root hands its mesh. SurfaceFinishMaterial builds the material.
 
-import { createContext, useRef } from 'react'
+import { createContext, useState } from 'react'
 
 /**
  * The relief a finish carries below its edge. Each kind compiles its own
@@ -155,7 +155,8 @@ export const SurfaceFinishContext = createContext<SurfaceFinish | null>(null)
  * notify every presenter of the Surface on every render.
  */
 export function useHeldFinish(finish: SurfaceFinish | null): SurfaceFinish | null {
-  const held = useRef(finish)
-  if (held.current !== finish && JSON.stringify(held.current) !== JSON.stringify(finish)) held.current = finish
-  return held.current
+  const [held, setHeld] = useState(finish)
+  const valuesChanged = held !== finish && JSON.stringify(held) !== JSON.stringify(finish)
+  if (valuesChanged) setHeld(finish)
+  return valuesChanged ? finish : held
 }

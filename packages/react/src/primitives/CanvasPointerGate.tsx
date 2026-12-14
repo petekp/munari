@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
+import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { isRelayed } from '@munari/core'
@@ -46,8 +47,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
   const camera = useThree((state) => state.camera)
   const scene = useThree((state) => state.scene)
   const events = useThree((state) => state.events)
-  const targetTestRef = useRef(isTarget)
-  targetTestRef.current = isTarget
+  const targetTestRef = useLatest(isTarget)
 
   useEffect(() => {
     const canvas = gl.domElement
@@ -325,7 +325,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       canvas.style.pointerEvents = priorPointerEvents
       gatedCanvases.delete(canvas)
     }
-  }, [camera, events, gl, scene])
+  }, [camera, events, gl, scene, targetTestRef])
 
   return null
 }
