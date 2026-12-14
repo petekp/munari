@@ -212,10 +212,11 @@ describe('rewindMotion', () => {
     expect(animation.calls).toEqual([])
   })
 
-  it('does not pause a reversed animation whose effect never ends', () => {
+  it('holds a reversed animation whose effect never ends at a pose after zero, with its play pending from that pose', () => {
     const animation = rewound({ playState: 'running', currentTime: 500, playbackRate: -1 }, 900)
     expect(animation.currentTime).toBe(600)
-    expect(animation.calls).toEqual([])
+    expect(animation.calls).toEqual(['pause', 'play'])
+    expect(animation.pending).toBe(true)
   })
 
   it('runs an animation on from a pose before its start without pausing it', () => {

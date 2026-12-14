@@ -18,6 +18,8 @@
 // with `focusBars=1` a magenta bar at the start of the form and a red one
 // after hundreds of elements show only while focus is in the form, for
 // `elementSurfaceMixedBuild.mjs`, and `copyChanges` times each new copy's arrival;
+// `stopAtEnds()` runs the page hold's motion stop on two script animations
+// at their ends for its motion-ends case;
 // `instruments/element-surface-cost` measures its
 // first frame and its frame cost.
 
@@ -25,7 +27,7 @@ import { useEffect, useState, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { ElementSurface, getGpuHostStats, simulateGpuDeviceLoss, SurfaceCanvas, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
-import { setPageHeld } from '@petepetrash/munari/advanced'
+import { readMotionPoses, setPageHeld, stopMotionAt } from '@petepetrash/munari/advanced'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
 import { churnEveryFrame, LagGrid, recordCopyBehind, type CopyBehindChange } from './copyLagGrid'
@@ -74,6 +76,12 @@ let changeAfterDraw: { readonly next: ElementChoice; readonly resolve: (change: 
 
 interface FormState { readonly style: string; readonly inert: boolean; readonly ariaHidden: string | null }
 interface HoldChange { readonly held: boolean; readonly at: number; readonly presentation: string | null | undefined; readonly visibility: string; readonly state: FormState; readonly barLeft: number | null }
+
+interface MotionEnd { readonly playState: AnimationPlayState; readonly currentTime: number | null }
+const ENDING_DURATION_MS = 2000
+// Where stopAtEnds() seeks the reversed animation to start it again: inside its first run, so it runs on.
+const REVERSED_RESTART_MS = 1500
+const motionEnd = (animation: Animation): MotionEnd => ({ playState: animation.playState, currentTime: animation.currentTime === null ? null : Number(animation.currentTime) })
 
 let bar: HTMLElement | null = null
 let firstBar: HTMLElement | null = null
@@ -149,6 +157,46 @@ const proof = {
   refresh() {},
   /** Where the magenta first bar and the red last bar would stand with no motion. */
   barRests: () => ({ first: firstBar && restingLeft(firstBar), last: bar && restingLeft(bar) }),
+  /**
+   * Runs a finite animation to its end and an endless one played in reverse
+   * back to zero, records their times as a copy does, and starts each again:
+   * the finite one by play(), the reversed one by a seek. Then stops them at
+   * the recorded times as the page hold does and releases them, reporting
+   * each animation held, then two frames after the release, and whether the
+   * release threw.
+   */
+  async stopAtEnds() {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const box = () => {
+      const element = document.createElement('div')
+      element.style.cssText = 'width:20px;height:6px;background:#2a2'
+      root.append(element)
+      return element
+    }
+    const keyframes = [{ transform: 'translateX(0)' }, { transform: 'translateX(200px)' }]
+    const finite = box().animate(keyframes, { duration: ENDING_DURATION_MS, fill: 'forwards' })
+    finite.currentTime = ENDING_DURATION_MS - 100
+    const reversed = box().animate(keyframes, { duration: ENDING_DURATION_MS, iterations: Infinity, fill: 'both' })
+    reversed.currentTime = 100
+    reversed.playbackRate = -1
+    await Promise.all([finite.finished, reversed.finished])
+    const poses = readMotionPoses(root.getAnimations({ subtree: true }))
+    finite.play()
+    reversed.currentTime = REVERSED_RESTART_MS
+    const stopped = stopMotionAt(root, poses)
+    const held = { finite: motionEnd(finite), reversed: motionEnd(reversed) }
+    let threw: string | null = null
+    try {
+      stopped.resume()
+    } catch (error) {
+      threw = String(error)
+    }
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const released = { finite: motionEnd(finite), reversed: motionEnd(reversed) }
+    root.remove()
+    return { held, released, threw }
+  },
   /** The ids of the copy roots in the page, which change with each build. */
   copyBuilds: () => Array.from(document.querySelectorAll('[data-api-snapshot$="-0"]'), node => node.getAttribute('data-api-snapshot')).join(' '),
   changeElement(_next: ElementChoice) {},

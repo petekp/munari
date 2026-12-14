@@ -94,12 +94,12 @@ export const sourcePatches = [
       replacement: 'const ms = Number(now) - at + 1000 / 60',
       when: context => context.fault === 'motion-frame',
     }, {
-      marker: 'if (animation.playState === "paused") animation.play();',
-      replacement: 'if (animation.playState === "paused") { const at = Number(animation.currentTime); if (Number.isFinite(at)) animation.currentTime = at - 1000 / 60; animation.play(); }',
+      marker: 'if (animation.playState === "paused") unpauseAtPose(animation);',
+      replacement: 'if (animation.playState === "paused") { const at = Number(animation.currentTime); if (Number.isFinite(at)) animation.currentTime = at - 1000 / 60; unpauseAtPose(animation); }',
       when: context => context.fault === 'motion-frame',
     }, {
-      marker: 'animation.currentTime = pose;',
-      replacement: 'animation.currentTime = pose; requestAnimationFrame(() => animation.play()); continue;',
+      marker: 'if (keeps) unpauseAtPose(animation);',
+      replacement: 'if (keeps) requestAnimationFrame(() => animation.play());',
       when: context => context.fault === 'motion-landing-pause',
     }, {
       marker: 'copiesOf.set(animation, []);',
