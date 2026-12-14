@@ -9,7 +9,7 @@ result.
 
 ## What to copy
 
-All three files; they travel together:
+All four files; they travel together:
 
 - **`glassSdf.tsx`**: the compositor. Panels declared as rounded-rect
   SDFs (smooth-min union), ink clipped to the rect rather than the
@@ -23,18 +23,22 @@ All three files; they travel together:
 - **`glassSdfContact.ts`**: the same rounded-rect field and its
   gradient on the CPU, for a scene that detects when something touches
   a panel. `glassSdf.tsx` re-exports it.
+- **`glassSdfTuning.ts`**: a panel's parameters with their tuned
+  defaults, the capacity of each satellite array, and the window that
+  fades a ripple out before its slot is reused. `glassSdf.tsx`
+  re-exports it.
 
 The compositor and the node materials need Three's `WebGPURenderer`, which `SurfaceCanvas` supplies.
 
 Imports are `@petepetrash/munari` + peers only (enforced by
-`tests/boundary.test.ts`). All three files must stay byte-identical to the
+`tests/boundary.test.ts`). All four files must stay byte-identical to the
 copies in `apps/lab/src/scenes/glass/`; `tests/registry/glassPack.test.ts`
 fails if they differ, so the lab's typecheck and browser tests cover
 this copy too.
 
 ## What the tests check
 
-The pack test checks the two actual copied files for byte identity.
+The pack test checks each copied file for byte identity.
 `npm run gate:glass-effects` measures the lab renderer's ripple contribution
 and draw order using independent pixel controls. A nearer panel must remain
 in front even when it is farther from the camera by radial distance.
