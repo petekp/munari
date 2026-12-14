@@ -76,7 +76,9 @@ A rasterizing engine captures once per request, at most every 150 ms (`CAPTURE_G
 
 snapDOM's own font pass is off (`embedFonts: false`). `snapdomFonts.ts` supplies the faces a subtree uses, from `@font-face` text encoded once per document. It reads each stylesheet, including `@import` and cross-origin text, and warns `munari-font-sheet-unreadable` once for a sheet it cannot read.
 
-The plugin yields one animation frame between clone and serialize. Encoding fonts once, the frame split and the live period ship together. Encoding fonts once by itself raised blocked time in Safari Low Power Mode from 163 ms to 396 ms per 4 s. All three together cut it to 115 ms.
+Encoding fonts once by itself raised blocked time in Safari Low Power Mode from 163 ms to 396 ms per 4 s, because a live source spent the saving on more captures. With the live period below it fell to 115 ms (2026-09-12).
+
+A capture runs from clone to serialize without yielding a frame. snapDOM copies the styles during the clone, and `reconcile` reads live layout after it. A frame yielded between them made one image show two moments of a transition. During a 300 ms slide, a shadow fell 8.9 px short of a bar read from the same image (`probe:gpu-pad-transitions`, hosted CI runner, 2026-12-13). What dropping the yield costs Safari is unresolved. The run used Safari 18.6 on genie's windows in a Tart VM on the M2, with 8 pairs of blocks alternating with and without the yield in one page load, 56 captures each (2026-12-13). Within 600 ms of each capture, time past the median frame of 24 ms grew by 3 ms at the median over pairs, with a 95 % bootstrap interval of −117 to +32 ms. The loaded VM ran the scene at about 42 fps, below the 50 fps the run's plan required, so a cost of up to about one frame is not excluded.
 
 A live source starts a capture at most every 250 ms (`LIVE_PERIOD_MS`, measured from the start), and the longer of this period and the gap in #60 applies. A hover is captured after the pointer rests for 100 ms (`HOVER_SETTLE_MS`), and only if the hover chain changed.
 

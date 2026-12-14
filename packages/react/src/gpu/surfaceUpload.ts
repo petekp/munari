@@ -39,12 +39,9 @@ function materialForCapture<T>(
     if (!landPadHold(surface, source, tick.engine, tex, padCapture, mips)) return held
   } else {
     const newPaint = source.painted() && source.paintCount() !== state.upload.lastPaint
-    // A chrome change after the hold began lands in its paint, so the frame
-    // after a hold reads the chrome again rather than trust the awaited one.
-    const chrome = newPaint || state.upload.chromeDue ? measureSurfaceChrome(props.chromeEl ?? source.element) : state.upload.chrome
+    const chrome = newPaint ? measureSurfaceChrome(props.chromeEl ?? source.element) : state.upload.chrome
     const chromeMoved = !chromeEquals(chrome, state.upload.chrome)
     if (chromeMoved && tick.engine.holdsPaintForChrome(surface, chrome)) return held
-    state.upload.chromeDue = false
     if (uploadNewPaint(source, tex, state.upload, mips) || chromeMoved) state.upload.chrome = chrome
   }
   tick.engine.updateSurfaceGeometry(surface)

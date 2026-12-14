@@ -34,7 +34,7 @@
 
 import type { createInputRegionRasterizer } from './snapdomInputRegions'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
-import { snapdom, type CaptureMeta, type SnapdomPlugin } from '@zumer/snapdom'
+import { snapdom, type CaptureMeta } from '@zumer/snapdom'
 import { retainNormalizedSvg } from './snapdomInputSvg'
 import { fieldPseudoElementPlugin } from './snapdomFieldPseudoElements'
 import { copyPseudoRulesPlugin } from './snapdomCopyRules'
@@ -83,25 +83,6 @@ function announce(code: string, message: string): void {
 }
 
 const fieldPlugin = fieldPseudoElementPlugin(announce)
-/**
- * Hand the frame loop a turn between the clone and the serialize.
- *
- * Those are the two synchronous halves of a capture, and run back to back
- * they are one block of main thread. Measured 2026-09-12 on a live window
- * (decisions.md #62): split, the typical block fell from 17 to 11 ms and
- * the scene's p99 frame from 48 to 41 ms in Safari at 30 fps, and from 22
- * to 14 ms in Chrome at 120 Hz with no frame over 20 ms, at the price of
- * one frame of capture latency. snapDOM's own WebKit font probe used to
- * yield here by accident, four frames per capture; this is the one turn
- * that was doing the good.
- */
-const frameSplitPlugin: SnapdomPlugin = {
-  name: 'munari-frame-split',
-  pure: true,
-  // A hidden tab fires no frame, so a capture begun there finishes when the
-  // tab is shown again; the requests meanwhile coalesce behind it.
-  afterClone: () => new Promise((resolve) => requestAnimationFrame(() => resolve())),
-}
 // Module constants so the same identities reach snapDOM on every call: a
 // fresh options object per capture changes the signature its repeat-capture
 // memo is keyed on.
@@ -114,7 +95,7 @@ const fontPlugin = fontEmbedPlugin((href) => {
   )
 })
 const inputHeightPlugin = autoInputHeightPlugin(announce)
-const capturePlugins = [copyPseudoRulesPlugin, fontPlugin, frameSplitPlugin, fieldPlugin, inputHeightPlugin, listMarkerPlugin]
+const capturePlugins = [copyPseudoRulesPlugin, fontPlugin, fieldPlugin, inputHeightPlugin, listMarkerPlugin]
 
 const parseRegionSvg = (url: string) => {
   const comma = url.indexOf(',')

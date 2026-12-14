@@ -213,11 +213,10 @@ export function createRasterizedSource(
       // The store's storage is fixed by its first draw (domTextureSource.ts).
       await captureMemoryChosen()
       if (disposed) return
-      // A pad set while the raster was made leaves it half in each layout:
-      // snapDOM clones before its frame-split yield and sizes the SVG after.
-      // Measured 2026-12-06, Chrome, dpr 1: the first padded capture drew the
-      // card at the store origin, 24,722 px off the page for three frames. The
-      // pad's re-cut asked for its replacement.
+      // A pad set while the raster was made leaves a raster cut for the old
+      // pad. Measured 2026-12-06, Chrome, dpr 1: the first padded capture drew
+      // the card at the store origin, 24,722 px off the page for three frames.
+      // The pad's re-cut asked for its replacement.
       if (outset !== outsetAsked) {
         immediate ||= askedImmediate
         return

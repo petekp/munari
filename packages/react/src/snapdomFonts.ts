@@ -21,8 +21,8 @@
 // change took a capture from 137 to 14 ms and made the scene WORSE: the gap
 // paces from a capture's end, so a live source spent the saving on more
 // captures, and the probe's frames had been the only yield inside one. The
-// live period and the frame split in `snapdom.ts` are what turn the saving
-// into frames (decisions.md #62).
+// live period paces a live source from each capture's start, so the saving
+// is no longer spent on more captures (decisions.md #62).
 //
 // Why the faces are chosen per capture rather than all embedded: a family
 // often ships pre-split by `unicode-range` (the lab's do), and inside an SVG
