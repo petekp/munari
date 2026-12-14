@@ -1685,9 +1685,9 @@ export function GenieApp() {
       data-genie-film-framed={framed[FILM_WIN] ? 'true' : 'false'}
       data-genie-film-shown={shown[FILM_WIN] ? 'true' : 'false'}
     >
-      {/* This is the only media clock. It stays connected and playing while
-          either the page canvas or the scene canvas owns the visible
-          pixels. */}
+      {/* This is the only media clock. It stays connected while either
+          canvas owns the visible pixels, and rests with Genie
+          (genieFilm.ts). */}
       <video
         ref={attachFilmDecoder}
         className="gen-film-decoder"

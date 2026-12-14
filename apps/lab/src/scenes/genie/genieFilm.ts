@@ -19,6 +19,12 @@
 // earlier attachment return without drawing instead of double-pumping
 // the canvas.
 //
+// The film is ambient motion, so the decoder pauses while Genie's rest clock
+// rests and plays when it wakes (genieRest.ts). Playing at rest, it wrote its
+// frame attributes 25 times a second into the window's Surface, which rebuilt
+// its page copy for each: 110-132 main ms/s with no frame drawn on the genie
+// and home pages (probe:idle-render cost mode, m2, Chrome 159, 2026-12-14).
+//
 // The controller owns timing only. The DOM elements stay caller-owned;
 // the data-genie-film-* attributes exist so browser probes can read the
 // clock without a JS handle.
@@ -28,6 +34,7 @@ import {
   type FrameId,
   type FrameSource,
 } from '@petepetrash/munari/advanced'
+import { genieRestClock } from './genieRest'
 
 export const GENIE_FILM_WIDTH = 600
 export const GENIE_FILM_HEIGHT = 396
@@ -111,6 +118,20 @@ export function createGenieFilmController(
 
   const assertLive = () => {
     if (disposed) throw new Error('Genie film controller is disposed')
+  }
+
+  let stopResting: (() => void) | null = null
+  // play() rejects with a DOMException; AbortError only means a rest paused it first.
+  const playRefused = (error: DOMException) => {
+    if (error.name !== 'AbortError') reportError(new Error('Genie film could not resume: ' + error.message))
+  }
+  const followRest = (decoder: HTMLVideoElement) => {
+    const follow = () => {
+      if (!genieRestClock.active()) decoder.pause()
+      else if (decoder.paused) decoder.play().catch(playRefused)
+    }
+    if (!genieRestClock.active()) decoder.pause()
+    return genieRestClock.subscribe(follow)
   }
 
   const setAttached = (element: Element, value: boolean) => {
@@ -345,6 +366,7 @@ export function createGenieFilmController(
       videoAttachments.add(attachment)
       setAttached(nextVideo, true)
       if (wasDetached) {
+        stopResting = followRest(nextVideo)
         installVideoListeners()
         if (canvasAttachments.size > 0 && !frozen) {
           tryPublishDrawnPixels(lastMetadata)
@@ -359,6 +381,8 @@ export function createGenieFilmController(
         videoAttachments.delete(attachment)
         if (videoAttachments.size === 0) {
           setAttached(nextVideo, false)
+          stopResting?.()
+          stopResting = null
           stopVideoPump()
         }
       }
@@ -400,6 +424,8 @@ export function createGenieFilmController(
       if (video) setAttached(video, false)
       unsubscribeSource?.()
       unsubscribeSource = null
+      stopResting?.()
+      stopResting = null
       stopVideoPump()
     },
   }

@@ -2,8 +2,9 @@
 // the window bodies that move on their own. The marks' simulation lives in
 // genieBounce.ts; the window frame and the flight stay in Genie.tsx.
 
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { BOUNCE_MARKS, registerBounceCourt } from './genieBounce'
+import { genieRestClock } from './genieRest'
 
 // Two of the studies. Each figure is drawn at its viewBox size exactly,
 // so one strokeWidth means one rendered hairline — the same 1.5px the
@@ -22,6 +23,9 @@ type GenieMotionStyle = React.CSSProperties & {
 
 export function StudyPattern({ kind }: { kind: StudyId }) {
   const lines = Array.from({ length: kind === 'quadrato' ? 7 : 9 })
+  // The dashes are ambient motion: paused at rest they hold where they
+  // stopped, and the drawn window stops repainting into the scene.
+  const ambient = useSyncExternalStore(genieRestClock.subscribe, genieRestClock.active)
   return (
     <svg
       className="gen-math-pattern"
@@ -33,6 +37,7 @@ export function StudyPattern({ kind }: { kind: StudyId }) {
         const style: GenieMotionStyle = {
           '--line-delay': `${i * 0.12}s`,
           '--line-opacity': 0.28 + i * 0.075,
+          animationPlayState: ambient ? 'running' : 'paused',
         }
         if (kind === 'quadrato') {
           const inset = 12 + i * 4.8
