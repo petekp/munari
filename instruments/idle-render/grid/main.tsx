@@ -10,8 +10,7 @@
 // `?shadow=` gives each /gpu card a shadow (frameMode.mjs): `fade` casts one
 // and fades the card's CSS shadow, and `bent` lifts a card whose mesh is
 // bent, so the silhouette shadow draws its cast shadow. `?frameloop=always` has the
-// /gpu canvas draw every frame. `?placement=once` stops the shared placement
-// loop after its first read (sourcePatches.mjs).
+// /gpu canvas draw every frame.
 import { useId, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -23,7 +22,7 @@ const shift = Number(query.get('shift') ?? '0')
 const inScene = query.get('inScene') !== '0'
 const shadow = query.get('shadow') ?? 'none'
 const frameloop = query.get('frameloop') === 'always' ? 'always' : 'demand'
-Object.assign(globalThis, { __idleRenderGrid: query.get('grid'), __idleRenderPlacement: query.get('placement') })
+Object.assign(globalThis, { __idleRenderGrid: query.get('grid') })
 const CARDS = 12
 // A cast shadow needs altitude: it fades in over the first 36 px
 // (ALT_CROSSFADE_PX in surfaceShadow.ts), so a card at rest on the page casts none.

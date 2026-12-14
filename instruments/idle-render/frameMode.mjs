@@ -5,10 +5,6 @@
 // Each of three shadows (`?shadow=`: none, a cast shadow that fades the CSS
 // shadow, and the silhouette shadow of a bent card) loads in three states:
 //   rest     the canvas draws on demand and nothing happens
-//   rest-placement-once
-//            rest, with the shared placement loop stopped after its first
-//            read (a served patch), which prices the loop decisions.md #42
-//            keeps running; a page so loaded misses position-only shifts
 //   drawing  the canvas draws every frame (`?frameloop=always`) and nothing moves,
 //            so the main-thread time per frame is what each drawn frame costs
 //   hover    the canvas draws on demand while the pointer moves over the
@@ -31,7 +27,6 @@ import { readAll, totalFrames, launch, openPage, profileTop, processCpu, mainThr
 const PROFILE_MS = Number(process.env.PROFILE_MS ?? 3000)
 const STATES = [
   { id: 'rest', frameloop: 'demand', hover: false },
-  { id: 'rest-placement-once', frameloop: 'demand', hover: false, placement: 'once' },
   { id: 'drawing', frameloop: 'always', hover: false },
   { id: 'hover', frameloop: 'demand', hover: true },
 ]
@@ -91,7 +86,7 @@ export async function frameMode() {
           const context = await browser.createBrowserContext()
           const config = { round, state: state.id, shadow }
           try {
-            const search = new URLSearchParams({ entry: 'gpu', inScene: '1', shift: '0', grid: 'on', shadow, frameloop: state.frameloop, placement: state.placement ?? 'loop' })
+            const search = new URLSearchParams({ entry: 'gpu', inScene: '1', shift: '0', grid: 'on', shadow, frameloop: state.frameloop })
             const { page, errors } = await openPage(context, url + '/?' + search, 'authored', { width: 1440, height: 900, deviceScaleFactor: 2 })
             const session = await page.createCDPSession()
             await session.send('Performance.enable')

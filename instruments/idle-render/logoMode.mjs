@@ -12,11 +12,25 @@
 // also times every read the hook makes (`__idleGridReads`). Each variant's
 // paired difference from `old` in the same round, with a 95% t interval over
 // rounds, is the saving; the task time includes the style and layout the
-// reads force earlier in the frame.
+// reads force earlier in the frame. The letters move only while the logo's
+// rest clock is active (decisions.md #88), so a trusted mouse move every
+// KEEP_AWAKE_MS holds it active through the settle and the window; every
+// variant pays the same moves.
 
 import { labRoot, ROUNDS, SETTLE_MS, WINDOW_MS, HEADLESS, sleep, only } from './probeConfig.mjs'
 import { transformed, startServer } from './idleModeTransform.mjs'
 import { readAll, launch, pageInit, mainThread } from './pageProbe.mjs'
+
+// Well inside the rest clock's 5 s default, so the motion never slows.
+const KEEP_AWAKE_MS = 500
+
+async function keepAwake(page, ms) {
+  const until = performance.now() + ms
+  for (let step = 0; performance.now() < until; step++) {
+    await page.mouse.move(40 + (step % 2) * 4, 40)
+    await sleep(Math.min(KEEP_AWAKE_MS, until - performance.now()))
+  }
+}
 
 const VARIANTS = only('VARIANTS', [
   { id: 'off', grid: 'off', shared: 'on', logoWrites: 'always' },
@@ -90,9 +104,9 @@ export async function logoMode() {
             if (view === 'scene') await page.click('[data-renderer="gl"]')
             const session = await page.createCDPSession()
             await session.send('Performance.enable')
-            await sleep(SETTLE_MS)
+            await keepAwake(page, SETTLE_MS)
             const before = { idle: await readAll(page), main: await mainThread(session), reads: await gridReads(page), at: performance.now() }
-            await sleep(WINDOW_MS)
+            await keepAwake(page, WINDOW_MS)
             const after = { idle: await readAll(page), main: await mainThread(session), reads: await gridReads(page), at: performance.now() }
             const seconds = (after.at - before.at) / 1000
             const perSecond = (value) => value / seconds

@@ -4,7 +4,7 @@
 import puppeteer from 'puppeteer-core'
 import { HEADLESS, chromePath, ARGS, sleep } from './probeConfig.mjs'
 
-export function pageInit(mode, timestamps) {
+export function pageInit(mode, timestamps, rafSites = false) {
   globalThis.__idleRenderMode = mode
   globalThis.__idleRenderTimestamps = timestamps
   // GPU time of every SurfaceCanvas pass since the previous call, from three's timestamp queries.
@@ -28,10 +28,17 @@ export function pageInit(mode, timestamps) {
   }
   const canvases = new Map()
   const counts = { submits: 0, rafCallbacks: 0 }
+  // Each animation-frame request counted by the code that made it: the first
+  // two stack frames outside this wrapper, reduced to module path and line.
+  const sites = new Map()
+  const siteOf = (stack) => stack.split('\n').slice(1).filter((entry) => !entry.includes('__idle') && !entry.includes('pptr:') && !/<anonymous>:\d+/.test(entry)).slice(0, 2)
+    .map((line) => line.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+\//, '').replace(/\?[^:]*/, '').replace(/:\d+(\)?)$/, '$1').replace(/(^|\()[^()]*?\/(packages|apps|registry|node_modules)\//, '$1$2/'))
+    .join(' < ') || '(unknown)'
   window.__idle = {
     read: () => ({
       submits: counts.submits,
       rafCallbacks: counts.rafCallbacks,
+      rafSites: Object.fromEntries(sites),
       canvases: [...canvases.entries()].map(([canvas, frames]) => ({ frames, width: canvas.width, height: canvas.height, connected: canvas.isConnected })),
     }),
   }
@@ -48,10 +55,16 @@ export function pageInit(mode, timestamps) {
     }
   }
   const raf = window.requestAnimationFrame.bind(window)
-  window.requestAnimationFrame = (callback) => raf((now) => {
-    counts.rafCallbacks++
-    callback(now)
-  })
+  window.requestAnimationFrame = function __idleRequestAnimationFrame(callback) {
+    if (rafSites) {
+      const site = siteOf(new Error().stack ?? '')
+      sites.set(site, (sites.get(site) ?? 0) + 1)
+    }
+    return raf((now) => {
+      counts.rafCallbacks++
+      callback(now)
+    })
+  }
 }
 
 /** The counters of every frame on the page: lab demos draw inside a child frame. */
@@ -63,7 +76,21 @@ export async function readAll(page) {
     submits: present.reduce((sum, reading) => sum + reading.submits, 0),
     rafCallbacks: present.reduce((sum, reading) => sum + reading.rafCallbacks, 0),
     canvases: present.flatMap((reading) => reading.canvases),
+    rafSites: present.reduce((all, reading) => {
+      for (const [site, count] of Object.entries(reading.rafSites ?? {})) all[site] = (all[site] ?? 0) + count
+      return all
+    }, {}),
   }
+}
+
+/** Animation-frame requests per second by the code that made them, largest first. */
+export function rafSiteRates(before, after, seconds) {
+  return Object.entries(after.rafSites)
+    .map(([site, count]) => [site, (count - (before.rafSites[site] ?? 0)) / seconds])
+    .filter(([, rate]) => rate > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([site, perSecond]) => ({ site, perSecond }))
 }
 
 export const totalFrames = (reading) => reading.canvases.reduce((sum, canvas) => sum + canvas.frames, 0)
@@ -75,7 +102,7 @@ export async function launch() {
 
 const IDLE_MODES = ['authored', 'default-always', 'all-demand', 'all-always']
 
-export async function openPage(context, url, mode, viewport, timestamps = false) {
+export async function openPage(context, url, mode, viewport, timestamps = false, rafSites = false) {
   if (!IDLE_MODES.includes(mode)) throw new Error('idle-render: unknown idle mode ' + mode + '; use one of ' + IDLE_MODES.join(', '))
   const page = await context.newPage()
   const errors = []
@@ -84,7 +111,7 @@ export async function openPage(context, url, mode, viewport, timestamps = false)
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text().slice(0, 300))
   })
   await page.setViewport(viewport)
-  await page.evaluateOnNewDocument(pageInit, mode, timestamps)
+  await page.evaluateOnNewDocument(pageInit, mode, timestamps, rafSites)
   await page.goto(url, { waitUntil: 'load', timeout: 60_000 })
   return { page, errors }
 }

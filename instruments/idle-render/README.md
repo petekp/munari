@@ -32,6 +32,11 @@ OUT=.scratch/out/logo MODE=logo ROUNDS=4 npm run probe:idle-render
   `ROUNDS` narrow it. Passes can overlap on Apple GPUs, so GPU time is an
   upper bound on busy time. A scene following a rest clock (#88) rests 6 s
   after its last input, so the 8 s settle puts the window at rest.
+  `PAGES=lab` measures every lab scene. `RAF_SITES=1` counts
+  animation-frame callbacks by the module that asked for each.
+  `WAKE=1` then moves the mouse across the page for 1 s and
+  reports the frames drawn, which must be above 0 for a scene whose ambient
+  motion rests.
 - `activity` runs each lab scene with `?bare` in four modes, sweeps the
   pointer and clicks the centre, and compares the settled screenshots with
   `all-always`. A second `all-always` run gives the noise floor. It does not
@@ -51,9 +56,8 @@ OUT=.scratch/out/logo MODE=logo ROUNDS=4 npm run probe:idle-render
 - `frame` mounts the `grid/` fixture's twelve /gpu Surfaces in the scene with
   no shadow, a cast shadow that fades the card's CSS shadow, or the silhouette
   shadow of a bent card. Each loads at rest, drawing every frame with nothing
-  moving (the /gpu canvas's `frameloop="always"`), at rest with the shared
-  placement loop stopped after its first read (a served patch that prices
-  decision #42's loop), and with the pointer moving over the cards. It
+  moving (the /gpu canvas's `frameloop="always"`), and with the pointer
+  moving over the cards. It
   records animation-frame callbacks, frames, main-thread task and script time
   per second, script time per drawn frame, renderer CPU time and GPU-process
   CPU time, then profiles
