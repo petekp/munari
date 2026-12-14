@@ -29,6 +29,13 @@
 // itself; probe:gpu-pad-transitions did not, and its first CI run never
 // started Chrome (2026-12-13). launchChrome adds it on Linux for every runner.
 //
+// Chrome can start and never print its DevTools address: main run 49149421313
+// (d847bbc2, 2026-12-13) failed browser-gates before any check ran, with
+// "Timed out after 30000 ms while waiting for the WS endpoint URL to appear in
+// stdout!" from frame-surface/run.mjs, and its rerun passed. That timeout says
+// nothing about the code under test, so launchChrome launches once more after
+// it, and after no other error. A check's own assertion is never retried.
+//
 // tests/browserLookup.test.ts fails when another file under instruments/ names
 // a Chrome install path or calls puppeteer.launch.
 
@@ -63,11 +70,26 @@ export function releaseOutput(child) {
   child?.stderr?.unref()
 }
 
-/** puppeteer.launch(options), with --no-sandbox added on Linux and Chrome's output released so the runner exits once the browser closes. Bound the launch with `timeout` and a stalled call with `protocolTimeout`; `signal` is refused. */
+// Puppeteer's error when Chrome started but never printed its DevTools address within the launch timeout.
+const isLaunchTimeout = (error) => error?.name === 'TimeoutError' && /waiting for the WS endpoint URL/.test(error.message)
+const LAUNCH_ATTEMPTS = 2
+
+/**
+ * puppeteer.launch(options), with --no-sandbox added on Linux and Chrome's output released so the runner exits once
+ * the browser closes. Bound the launch with `timeout` and a stalled call with `protocolTimeout`; `signal` is refused.
+ * A launch that times out before Chrome prints its DevTools address is tried once more; any other error is thrown.
+ */
 export async function launchChrome(options) {
   if (options?.signal) throw new Error('launchChrome: a launch signal closes the browser whenever it aborts, so it caps the whole run; pass timeout (ms) to bound the launch and protocolTimeout (ms) to bound a stalled call')
   const sandbox = process.platform === 'linux' ? ['--no-sandbox'] : []
-  const browser = await puppeteer.launch({ ...options, args: [...(options?.args ?? []), ...sandbox] })
-  releaseOutput(browser.process())
-  return browser
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const browser = await puppeteer.launch({ ...options, args: [...(options?.args ?? []), ...sandbox] })
+      releaseOutput(browser.process())
+      return browser
+    } catch (error) {
+      if (attempt >= LAUNCH_ATTEMPTS || !isLaunchTimeout(error)) throw error
+      console.warn(`launchChrome: attempt ${attempt} of ${LAUNCH_ATTEMPTS}: ${error.message}`)
+    }
+  }
 }
