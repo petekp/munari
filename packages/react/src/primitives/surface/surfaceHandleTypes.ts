@@ -195,6 +195,13 @@ export interface SurfaceStore {
   canPrepareCanvas(): boolean
   /** The evidence a development warning names, or null when nothing the author controls is missing. */
   preparationWait(): string | null
+  /**
+   * Does every presenter that owes evidence have its mesh outside the camera
+   * frustum? Three skips the draw callbacks of such a mesh, so it earns no
+   * receipt until a camera brings it into view. Waiting for that is the
+   * scene's choice, not an omission (decisions.md #42, #82).
+   */
+  awaitsView(): boolean
   subscribePresence(listener: () => void): () => void
   /** A direct declaration, separate from a mounted presenter. */
   declarePresentation(presentation: SurfaceDestination): () => void

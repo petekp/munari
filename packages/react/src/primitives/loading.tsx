@@ -60,6 +60,8 @@ export type LoadingWaitReason =
   | 'renderer'
   /** Not every presenter has drawn, or the canvas still builds pipelines. */
   | 'presentation'
+  /** Every presenter that has not drawn is outside the camera frustum, so three skips its draw until a camera brings it into view. It still holds the boundary. */
+  | 'view'
   /** A nested Loading boundary has not loaded. */
   | 'loading'
   /** An app wait is false. */
@@ -252,8 +254,8 @@ function createLoadingBoundary(callbacks: BoundaryCallbacks): LoadingBoundary & 
     const lateDueNextFrame = !passes && noticeLate(entries, elapsed, now)
     if (!passes && !warned && frameTime >= WARN_AFTER_MS && isDevelopmentRuntime()) {
       warned = true
-      const waiting = entries.filter(blocks).map((entry) => entry.kind + (entry.label ? ' "' + entry.label + '"' : '') + ' (' + ('waitingFor' in entry ? entry.waitingFor : entry.status) + ')')
-      console.warn('[munari] <Loading> has waited 10 s for: ' + waiting.join(', '))
+      const waiting = entries.filter((entry) => blocks(entry) && !('waitingFor' in entry && entry.waitingFor === 'view')).map((entry) => entry.kind + (entry.label ? ' "' + entry.label + '"' : '') + ' (' + ('waitingFor' in entry ? entry.waitingFor : entry.status) + ')')
+      if (waiting.length > 0) console.warn('[munari] <Loading> has waited 10 s for: ' + waiting.join(', '))
     }
     passedLastCheck = passes
     changedSinceCheck = false

@@ -157,7 +157,7 @@ export type LoadingWaitReason =
   | 'fonts'         // every drawn paint was read while a font load was in progress
   | 'anchors'       // required anchors not committed, or their children not yet drawn
   | 'host-frame'    // the frame holding the qualifying draws has not finished
-  | 'out-of-view'   // development builds only; production reports 'presentation'
+  | 'view'          // every presenter still owed is outside the camera frustum
   | 'loading'       // a nested Loading boundary has not loaded
   | 'app'           // a wait is false
 
@@ -342,10 +342,10 @@ a frame.
 **Out of view.** A presenter outside the camera frustum stays owed. Three
 skips its draw callbacks, so it never joins the set. The reason is that a
 camera can bring it into view on the next frame, and a reveal before that
-frame is the build-up this API exists to remove. Production builds cannot
-tell a culled presenter from a stuck one, because `reportView` runs only in
-development (`SurfaceMesh.tsx:485`). The opt-out is explicit: wrap that
-Surface's root in `<Loading independent>`.
+frame is the build-up this API exists to remove. The entry reports
+`waitingFor: 'view'` while every presenter it still owes is culled, and the
+10 s development warning skips such an entry. The opt-out is explicit: wrap
+that Surface's root in `<Loading independent>`.
 
 ### Ruled out, and renderer status
 

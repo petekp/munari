@@ -54,13 +54,17 @@ describe('dormant preparation and renderer loss', () => {
     store.setPresenterInView('left', false)
     // 'right' is in view and unproven, so the wait is still the scene's fault.
     expect(store.preparationWait()).toBe('a usable source frame and preparation draw')
+    expect(store.awaitsView()).toBe(false)
     store.setPresenterInView('right', false)
     expect(store.preparationWait()).toBe(null)
+    expect(store.awaitsView()).toBe(true)
     store.setPresenterInView('right', true)
     expect(store.preparationWait()).toBe('a usable source frame and preparation draw')
+    expect(store.awaitsView()).toBe(false)
     // Proven presenters owe nothing, so only the out-of-view one is left.
     store.prove('right', store.readinessLifetime(), store.epoch())
     expect(store.preparationWait()).toBe(null)
+    expect(store.awaitsView()).toBe(true)
   })
 
   it('sleeps while no presenter can supply evidence, and wakes on proof', () => {

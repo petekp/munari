@@ -585,8 +585,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       if (outOfView.has(key) !== inView) return
       if (inView) outOfView.delete(key)
       else outOfView.add(key)
-      // The validation watcher re-reads `preparationWait` on work.
       workListeners.emit()
+      listeners.emit()
     },
     drive(step) {
       driver = step
@@ -652,12 +652,11 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       const missing = missingParts()
       if (missing.length > 0) return `presenters for parts: ${missing.join(', ')}`
       if (readiness.registered.length === 0) return 'a scene presenter'
-      // Three skips the draw callbacks of an object outside the camera
-      // frustum, so a mesh panned off screen earns no receipt. Waiting for it
-      // to come into view is the scene's choice, not an omission.
+      return store.awaitsView() ? null : 'a usable source frame and preparation draw'
+    },
+    awaitsView() {
       const owed = readinessPending(readiness)
-      if (owed.length > 0 && owed.every((key) => outOfView.has(key))) return null
-      return 'a usable source frame and preparation draw'
+      return missingParts().length === 0 && owed.length > 0 && owed.every((key) => outOfView.has(key))
     },
     setRendererAvailable(available, unavailableReason = null) {
       const nextReason = available ? null : unavailableReason

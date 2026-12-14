@@ -83,7 +83,6 @@ import { configureSurfaceMaterial } from './surfaceMaterials'
 import { beginSurfacePass, drawnByOverride, type SurfaceObservedPass } from './surfacePass'
 import { useDefaultSurfaceMaterial, useHeldCompile, useSurfaceMeshRadius } from './surfaceMeshMaterial'
 import { meshOutOfView } from './surfaceCulling'
-import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import {
   applyPassWrites,
   authoredWrites,
@@ -309,8 +308,8 @@ export function SurfacePresenter({
   // color-writing draw. Registering here rather than at first draw is what
   // makes a missing part BLOCK a handoff instead of silently shortening the
   // required set.
-  // A culled mesh earns no receipt until it comes into view, so the
-  // development wait warning must not name its evidence as missing.
+  // A culled mesh earns no receipt until it comes into view, so neither its
+  // wait warning nor its Loading entry may name that evidence as missing.
   const outOfViewRef = useRef(false)
   useEffect(() => {
     if (presentation === 'manual') return
@@ -318,7 +317,7 @@ export function SurfacePresenter({
     return store.registerPresenter(presenterKey)
   }, [store, presenterKey, presentation, additionalParts])
   const reportView = (mesh: THREE.Mesh) => {
-    if (presentation === 'manual' || !isDevelopmentRuntime()) return
+    if (presentation === 'manual') return
     const state = store.getState()
     if (state.ready || state.requested !== 'canvas') return
     const out = meshOutOfView(mesh, camera)

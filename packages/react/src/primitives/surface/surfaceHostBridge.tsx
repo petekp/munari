@@ -107,12 +107,18 @@ export function SurfaceHostBridge({
     settleFrameloop(get(), host.workClaims() > 0 ? 'always' : frameloop)
   }, [host, frameloop, get])
 
+  const watchDroppedTail = useRef<((dropped: number) => void) | null>(null)
+  useEffect(() => {
+    if (isDevelopmentRuntime()) import('./surfaceCanvasDiagnostics').then((diagnostics) => { watchDroppedTail.current = diagnostics.createDroppedTailWatch() }).catch(reportError)
+  }, [])
+
   // One frame callback for every Surface on this host. It runs at the
   // default priority, so capture and the handoff both run before the
   // render, and a paint uploaded this frame is drawn this frame.
   useCanvasFrame((_, delta) => {
     // Discard unfinished tail deferrals from the previous frame at frame start,
     // since a post-processed frame's final presenting draw is only known as it runs.
+    watchDroppedTail.current?.(host.deferredPresentations())
     host.discardFrameTail()
     const dtMs = delta * 1000
     for (const tick of [...host.ticks()]) {

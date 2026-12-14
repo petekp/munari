@@ -42,7 +42,7 @@ export function useSurfaceLoading(store: SurfaceStore, facts: SurfaceLoadingFact
       const status = store.getStatus()
       if (!supported || refused || !status.supported) return { status: 'shown', presentation: 'page', reason: refused ?? status.reason ?? 'capture-unavailable' }
       if (status.presentation === 'scene') return { status: 'shown', presentation: 'scene', engine: status.engine }
-      return { status: 'waiting', waitingFor: 'presentation' }
+      return { status: 'waiting', waitingFor: store.awaitsView() ? 'view' : 'presentation' }
     },
   }), [store, latest])
   const loadingChanged = useLoadingMember(member)
@@ -59,7 +59,7 @@ export function useSceneSurfaceLoading(store: SurfaceStore): void {
       const status = store.getStatus()
       if (!status.supported) return { status: 'unavailable', reason: status.reason }
       if (status.presentation === 'scene') return { status: 'shown', presentation: 'scene', engine: status.engine }
-      return { status: 'waiting', waitingFor: 'presentation' }
+      return { status: 'waiting', waitingFor: store.awaitsView() ? 'view' : 'presentation' }
     },
   }), [store])
   const loadingChanged = useLoadingMember(member)

@@ -3,6 +3,8 @@ import { act, createElement as h, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Loading, LoadingPending, useLoadingStatus, useLoadingWait, type LoadingReport, type LoadingStatus } from './loading'
+import { createSurfaceStore, type SurfaceStore } from './surface/surfaceHandle'
+import { useSceneSurfaceLoading } from './surface/surfaceLoading'
 
 const frames = new Map<number, FrameRequestCallback>()
 let nextFrame = 0
@@ -301,4 +303,52 @@ it('publishes the waiting entries and then the loaded status', () => {
   render(h(Loading, null, h(Status), h(Wait, { label: 'data', state: true })))
   runFrames(3)
   expect(seen.at(-1)?.status).toBe('loaded')
+})
+
+function ScenePanel({ store }: { store: SurfaceStore }) {
+  useSceneSurfaceLoading(store)
+  return null
+}
+
+class CaptureContext { drawElementImage() {} }
+
+function waitingPanel(name: string, inView: boolean): SurfaceStore {
+  vi.stubGlobal('CanvasRenderingContext2D', CaptureContext)
+  const store = createSurfaceStore(name)
+  store.acquire(1)
+  store.declarePresentation('canvas')
+  store.request('canvas')
+  store.registerPresenter('mesh')
+  store.setPresenterInView('mesh', inView)
+  return store
+}
+
+it('reports a SceneSurface whose owed presenters are all out of view as waiting for view, holds on it, and leaves it out of the 10 s warning', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const loaded = vi.fn()
+  const seen: LoadingStatus[] = []
+  function Status() {
+    seen.push(useLoadingStatus())
+    return null
+  }
+  const culled = waitingPanel('culled', false)
+  const stuck = waitingPanel('stuck', true)
+  render(h(Loading, { onLoaded: loaded }, h(Status), h(ScenePanel, { store: culled }), h(ScenePanel, { store: stuck })))
+  runFrames(2)
+  expect(seen.at(-1)?.entries).toEqual([
+    { kind: 'scene-surface', label: 'culled', status: 'waiting', waitingFor: 'view' },
+    { kind: 'scene-surface', label: 'stuck', status: 'waiting', waitingFor: 'presentation' },
+  ])
+  runFrames(700)
+  expect(loaded).not.toHaveBeenCalled()
+  expect(warn).toHaveBeenCalledTimes(1)
+  expect(warn.mock.calls[0]?.[0]).toContain('"stuck"')
+  expect(warn.mock.calls[0]?.[0]).not.toContain('"culled"')
+})
+
+it('prints no 10 s warning when every waiting entry waits for view', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  render(h(Loading, null, h(ScenePanel, { store: waitingPanel('culled', false) })))
+  runFrames(700)
+  expect(warn).not.toHaveBeenCalled()
 })
