@@ -6,7 +6,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CaptureContext } from '@zumer/snapdom'
-import { chooseFaces, fontEmbedPlugin, parseRanges, warmCaptureFonts } from './snapdomFonts'
+import { parseRanges } from './snapdomDeclaredFaces'
+import { chooseFaces, fontEmbedPlugin, warmCaptureFonts } from './snapdomFonts'
 
 /** A face as `chooseFaces` sees it: a family and a parsed range. */
 const face = (family: string, range: string | null) => ({
@@ -15,23 +16,6 @@ const face = (family: string, range: string | null) => ({
 })
 
 const points = (text: string) => new Set([...text].map((c) => c.codePointAt(0) ?? 0))
-
-describe('parseRanges', () => {
-  it('reads a span, a single codepoint and a wildcard nibble', () => {
-    expect(parseRanges('U+0100-02BA')).toEqual([[0x0100, 0x02ba]])
-    expect(parseRanges('U+0131')).toEqual([[0x0131, 0x0131]])
-    // `20??` is every codepoint sharing the high byte, not a literal `?`.
-    expect(parseRanges('U+20??')).toEqual([[0x2000, 0x20ff]])
-  })
-
-  it('reads a comma list as separate ranges', () => {
-    expect(parseRanges('U+0000-00FF, U+0131, U+2000-206F')).toEqual([
-      [0x0000, 0x00ff],
-      [0x0131, 0x0131],
-      [0x2000, 0x206f],
-    ])
-  })
-})
 
 describe('chooseFaces', () => {
   const latin = face('Archivo', 'U+0000-00FF')
@@ -69,17 +53,27 @@ describe('fontEmbedPlugin', () => {
     vi.unstubAllGlobals()
     // Drops the own property a test defined, uncovering the prototype getter.
     Reflect.deleteProperty(document, 'styleSheets')
+    Reflect.deleteProperty(document, 'fonts')
     document.head.replaceChildren()
     document.body.replaceChildren()
   })
 
   /** Serve each URL's text; any other URL is a network failure. */
   const serve = (routes: Record<string, string>) =>
-    vi.stubGlobal('fetch', async (url: string) => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const body = routes[url]
       if (body === undefined) throw new TypeError('Failed to fetch')
       return new Response(body)
-    })
+    }))
+
+  const loadedFace = (family: string, weight = 'normal') =>
+    ({ family, style: 'normal', weight, stretch: 'normal', unicodeRange: 'U+0-10FFFF', status: 'loaded', loaded: Promise.resolve() })
+
+  const reportFonts = (...loaded: ReturnType<typeof loadedFace>[]) => {
+    const fonts = Object.assign(new EventTarget(), { faces: loaded, [Symbol.iterator]: () => loaded[Symbol.iterator]() })
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fonts })
+    return fonts
+  }
 
   const carried = async (live: HTMLElement, onUnreadable?: (href: string) => void) => {
     const clone = live.cloneNode(true)
@@ -140,8 +134,13 @@ describe('fontEmbedPlugin', () => {
   })
 
   it('reads a stylesheet the document gained after the fonts were warmed', async () => {
-    serve({ 'https://lab.test/late.woff2': 'bytes' })
+    serve({ 'https://lab.test/early.woff2': 'bytes', 'https://lab.test/late.woff2': 'bytes' })
+    const early = document.createElement('style')
+    early.textContent = "@font-face{font-family:'Early';src:url(https://lab.test/early.woff2)}"
+    document.head.append(early)
+    reportFonts(loadedFace('Early'))
     warmCaptureFonts(document)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('https://lab.test/early.woff2'))
     const style = document.createElement('style')
     style.textContent = "@font-face{font-family:'Late';src:url(https://lab.test/late.woff2)}"
     document.head.append(style)
@@ -149,6 +148,23 @@ describe('fontEmbedPlugin', () => {
     const css = await carried(letter('Late'))
     expect(css).toContain("font-family:'Late'")
     expect(css).toContain('data:font/woff2;base64,Ynl0ZXM=')
+  })
+
+  it('warms only the faces the document has loaded, and each face as it loads', async () => {
+    serve({ 'https://lab.test/body-400.woff2': 'bytes', 'https://lab.test/body-700.woff2': 'bytes', 'https://lab.test/unused.woff2': 'bytes' })
+    const style = document.createElement('style')
+    style.textContent = "@font-face{font-family:'Body';font-weight:400;src:url(https://lab.test/body-400.woff2)}" +
+      "@font-face{font-family:'Body';font-weight:700;src:url(https://lab.test/body-700.woff2)}" +
+      "@font-face{font-family:'Unused';src:url(https://lab.test/unused.woff2)}"
+    document.head.append(style)
+    const fonts = reportFonts(loadedFace('Body', '400'))
+    warmCaptureFonts(document)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('https://lab.test/body-400.woff2'))
+
+    fonts.faces.push(loadedFace('Body', '700'))
+    fonts.dispatchEvent(new Event('loadingdone'))
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('https://lab.test/body-700.woff2'))
+    expect(fetch).not.toHaveBeenCalledWith('https://lab.test/unused.woff2')
   })
 
   it('reads a cross-origin stylesheet from its text, and names one it cannot fetch', async () => {

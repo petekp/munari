@@ -19,7 +19,7 @@
 // snapDOM serializes the capture. This module owns only the warm-up decode
 // and the record of which faces it has painted.
 
-import type { DeclaredFace, Ranges } from './snapdomFonts'
+import type { DeclaredFace, Ranges } from './snapdomDeclaredFaces'
 
 /** One face a capture embeds, with the `@font-face` rule that carries it. */
 export interface EmbeddedFace {

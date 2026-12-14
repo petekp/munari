@@ -4,7 +4,8 @@
 // at 4×–6× CPU slowdown in the 2026-10-13 profile (decisions.md #62).
 // The region rasterizer owns invalidation; core owns publication.
 
-import { declaredFontRanges, inputFontsEmbedded, type Ranges } from './snapdomFonts'
+import { declaredFontRanges, type Ranges } from './snapdomDeclaredFaces'
+import { inputFontsEmbedded } from './snapdomFonts'
 
 const normalizedImages = new WeakMap<HTMLImageElement, XMLDocument>()
 
