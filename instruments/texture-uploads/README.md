@@ -9,7 +9,7 @@ The runner counts every call that sends a canvas to the GPU:
 on the WebGL 2 fallback (`MUNARI_BACKEND=webgl2`). It changes one 240×120
 Surface six times per run, on each engine, at resolutions 1, 0.5 and `auto`.
 After each change the fixture calls `useSurfaceRefresh()`, as
-[decision #64](../../docs/decisions/capture.md#64) asks of content that must
+[decision #64](../../docs/decisions/capture-pacing.md#64) asks of content that must
 change in the scene on every engine. snapDOM ignores `live`.
 The pinned resolutions use mipmaps and `auto` does not. It judges three things:
 

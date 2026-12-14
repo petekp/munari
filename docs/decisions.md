@@ -10,6 +10,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 |---|---|
 | Project, packaging and tests | [decisions/project.md](decisions/project.md) |
 | Capture and paint | [decisions/capture.md](decisions/capture.md) |
+| Capture engines, snapDOM's pacing and what a texture follows | [decisions/capture-pacing.md](decisions/capture-pacing.md) |
 | Element copy | [decisions/element-copy.md](decisions/element-copy.md) |
 | Hiding an element while the scene draws its copy | [decisions/element-hold.md](decisions/element-hold.md) |
 | Density and the pixel grid | [decisions/density.md](decisions/density.md) |
@@ -17,6 +18,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Surface status | [decisions/status.md](decisions/status.md) |
 | When a SurfaceCanvas draws | [decisions/canvas-frames.md](decisions/canvas-frames.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
+| The capture pad around a Surface root's outer chrome | [decisions/chrome-pad.md](decisions/chrome-pad.md) |
 | Surface shadows on `/gpu` | [decisions/shadows.md](decisions/shadows.md) |
 | A Surface's capture in other draws | [decisions/sampled-surfaces.md](decisions/sampled-surfaces.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
@@ -98,11 +100,11 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="57"></a>[#57](decisions/lab.md#57) | The Light demo reveals together and falls back to native after four visible seconds |
 | <a id="58"></a>#58 | Retired: merged into [#57](decisions/lab.md#57) |
 | <a id="59"></a>#59 | Retired: removed; demos no longer render inside the site document (#75) |
-| <a id="60"></a>[#60](decisions/capture.md#60) | Capture is an engine, and the binding never asks which one |
+| <a id="60"></a>[#60](decisions/capture-pacing.md#60) | Capture is an engine, and the binding never asks which one |
 | <a id="61"></a>[#61](decisions/handoff.md#61) | A handoff works without `moveBefore` |
-| <a id="62"></a>[#62](decisions/capture.md#62) | snapDOM pays for fonts once and paces a live source by a period |
+| <a id="62"></a>[#62](decisions/capture-pacing.md#62) | snapDOM pays for fonts once and paces a live source by a period |
 | <a id="63"></a>[#63](decisions/handoff.md#63) | Preparation borrows the live node only for a caret |
-| <a id="64"></a>[#64](decisions/capture.md#64) | What a texture follows, and where `live` applies |
+| <a id="64"></a>[#64](decisions/capture-pacing.md#64) | What a texture follows, and where `live` applies |
 | <a id="65"></a>[#65](decisions/handoff.md#65) | A lift releases the page only onto pixels read after the lift began |
 | <a id="66"></a>[#66](decisions/motion.md#66) | Declarative motion stands still while a canvas holds the content |
 | <a id="67"></a>[#67](decisions/motion.md#67) | Consumer clocks stop on `onFreezeChange`, before the capture |
@@ -135,7 +137,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="94"></a>[#94](decisions/handoff.md#94) | gate:gpu-flight-handoff measures at an emulated device scale until its recorder keeps every frame |
 | <a id="95"></a>[#95](decisions/sampled-surfaces.md#95) | A Surface lends its capture through `textureRef` and can draw nothing in the scene |
 | <a id="96"></a>[#96](decisions/fidelity.md#96) | A lifting copy that HTML-in-canvas draws shows the selection as Chrome paints it |
-| <a id="97"></a>[#97](decisions/chrome.md#97) | A capture pads for the root's outer chrome only where a presenter draws the pad |
+| <a id="97"></a>[#97](decisions/chrome-pad.md#97) | A capture pads for the root's outer chrome only where a presenter draws the pad |
 | <a id="98"></a>[#98](decisions/fidelity-tolerances.md#98) | gate:handoff-fidelity accepts up to four levels on a selected line's first and last device column |
 | <a id="99"></a>[#99](decisions/renderer.md#99) | A material reads a capture through its texture node's transform |
 | <a id="100"></a>[#100](decisions/fidelity-tolerances.md#100) | gate:handoff-fidelity accepts one shade on a scaled image a case names |

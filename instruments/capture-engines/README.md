@@ -58,7 +58,7 @@ This gate runs them once per engine in a browser and judges:
   - `rest` — whole-number density, no floor. 0 of 3000 blocks differ; 88
     differ (worst 222) when the faces are read once per document and a
     cross-origin sheet is skipped, which is the regression that shipped
-    ([decisions #62](../../docs/decisions/capture.md#62)).
+    ([decisions #62](../../docs/decisions/capture-pacing.md#62)).
   - `carried` — 2.09× across and 0.957× down: a resize in two steps in one
     task, as a drag makes, so the band keeps the store cut for the first step
     (578×220 at 2.4×1.1) under the second box (276×230). Every glyph edge

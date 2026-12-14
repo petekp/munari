@@ -109,7 +109,7 @@ cross-browser equivalence for a future renderer change.
 The following capture bottlenecks diagnosed above were implemented and verified (detailed per-run trial reports live in Git history):
 
 1. **Direct decoded `HTMLImageElement` rasterization:** Eliminated the intermediate full-size CPU canvas allocation and draw (`~6.3 MiB` at `1520x1080` DPR 2; source draw median `7.0 ms -> 5.0 ms` under CPU throttling), while SVG decoding and clone preparation remain the dominant main-thread costs.
-2. **CPU full-background reuse & input region isolation:** Controls' 4 CSS px focus ring is preserved via 5 CSS px CPU region padding ([decisions #62](decisions/capture.md#62)); full-background reuse removes redundant background preparation when only input text changes.
+2. **CPU full-background reuse & input region isolation:** Controls' 4 CSS px focus ring is preserved via 5 CSS px CPU region padding ([decisions #62](decisions/capture-pacing.md#62)); full-background reuse removes redundant background preparation when only input text changes.
 3. **Serialized-style string caching:** Caches serialized CSS declarations across repeated computed-style reads (`styleCacheHits`) while comparing current property names/values before reuse.
 
 ## Next changes to evaluate

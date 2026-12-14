@@ -23,6 +23,7 @@
 import { MAX_TEXTURE_EDGE } from './lodTier'
 import { padTexels, storeForBox, type TextureStore } from './textureStorage'
 import { allocateSourceId } from './sourceIdentity'
+import { listenForAncestorMotion } from './ancestorMotion'
 import { isRestoredScroll, PAINT_EVENTS } from './inputWindow'
 import { isPageHoldTransition } from './pageHold'
 import type { DomPaintReceipt } from './domPaintReceipt'
@@ -44,7 +45,8 @@ export type { DomPaintReceipt, DomTextureSource, DomTextureSourceOptions } from 
 
 /**
  * Call `onSignal` for everything that must be captured whatever `live` says:
- * the paint events on `element`, and a webfont arriving. A webfont that lands
+ * the paint events on `element`, an ancestor's motion of a value `element`
+ * shows (`ancestorMotion.ts`), and a webfont arriving. A webfont that lands
  * after the first capture restyles every glyph under it, and nothing in the
  * subtree mutates to say so. One list serves every engine, so two engines
  * cannot answer a scroll or an arriving image differently. Aborting `signal`
@@ -61,6 +63,7 @@ export function listenForRepaintSignals(
   for (const event of PAINT_EVENTS) {
     element.addEventListener(event, heard, { capture: true, signal })
   }
+  if (element instanceof HTMLElement) listenForAncestorMotion(element, heard, signal)
   document.fonts?.addEventListener('loadingdone', onSignal, { signal })
 }
 

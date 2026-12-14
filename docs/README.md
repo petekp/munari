@@ -13,7 +13,7 @@ output. Preserve both distinctions when resolving a conflict.
 | Set up and use the package | [Root README](../README.md), public entry types | Current usage |
 | Use the `/gpu` runtime: Surface options, dynamic and video textures, the CLI | [The `/gpu` runtime](gpu-runtime.md) | Current usage |
 | Choose a capture engine or enable snapDOM | [Capture engines](capture-engines.md) | Current usage |
-| Draw a Surface root's outline and outer box-shadow in the scene | [Decision #97](decisions/chrome.md#97), [authoring rules](authoring.md#the-content-roots-outer-ink) | Built for a blended, flat Surface.Mesh that cuts no corners, and for a `/gpu` Surface whose capture carries its corners, with any material but a video, flat or bent; [decision #90](decisions/chrome.md#90) is the rule for the paths that draw no pad |
+| Draw a Surface root's outline and outer box-shadow in the scene | [Decision #97](decisions/chrome-pad.md#97), [authoring rules](authoring.md#the-content-roots-outer-ink) | Built for a blended, flat Surface.Mesh that cuts no corners, and for a `/gpu` Surface whose capture carries its corners, with any material but a video, flat or bent; [decision #90](decisions/chrome.md#90) is the rule for the paths that draw no pad |
 | Add custom scene content, materials and prewarming | [Custom scene content](scene-content.md) | Current usage |
 | Draw Surfaces through a custom compositor | [Custom compositor output](compositor-output.md) | Current usage |
 | Put HTML in a scene with no page slot | [HTML that belongs in a scene](scene-surface.md) | Current usage |
@@ -37,7 +37,7 @@ output. Preserve both distinctions when resolving a conflict.
 | Add automatic canvas refresh without idle polling | [Automatic canvas refresh spec](automatic-canvas-refresh-spec.md) | Proposed, unbuilt; browser and pixel-lifetime gates are explicit |
 | Report when components first show complete content on load | [Loading spec](loading-spec.md) | Partly built; [decision #82](decisions/surface.md#82) states what shipped |
 | Make effects load without the user noticing | [Loading proposal](loading/README.md) | Built 2026-11-26; decisions #81 and #82 state the behavior, measurements from 2026-11-26 |
-| Add snapDOM as a second capture engine | [Decision #60](decisions/capture.md#60) (with #61–#64) | Shipped 2026-09-10; completed plan archived in Git history |
+| Add snapDOM as a second capture engine | [Decision #60](decisions/capture-pacing.md#60) (with #61–#64) | Shipped 2026-09-10; completed plan archived in Git history |
 | Read release notes for 0.4.1 and earlier | [Earlier changelog](changelog-0.4-and-earlier.md) | Released history; later releases are in [CHANGELOG.md](../CHANGELOG.md) |
 | Understand an architectural choice | [Decisions](decisions.md) | Current rules by number, grouped by area |
 | Check a browser-specific claim | [Platform](platform.md), [instruments](../instruments/README.md) | Measurements under the recorded conditions |
