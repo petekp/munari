@@ -207,6 +207,7 @@ const flaggedHoldCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMa
 ]))
 // What a release does with an animation at its end is core's, the same for every engine and scale.
 flaggedHoldCases.push({ label: 'hold motion-ends native @1x', engine: 'native', dpr: 1, motionEnds: true })
+for (let repeat = 1; repeat <= 24; repeat++) for (const dpr of [1, 2]) flaggedHoldCases.push({ label: `hold motion native @${dpr}x #${repeat}`, engine: 'native', dpr, motion: true })
 
 /** The cases a Chrome without CanvasDrawElement runs: snapDOM still holds, and nothing holds when no engine can copy. */
 const noFlagHoldCases = [1, 2].flatMap((dpr) => [
@@ -258,6 +259,8 @@ export async function checkElementSurfaceHold(browser, chromePath, baseUrl) {
   await withNoFlagChrome(chromePath, async (noFlag) => {
     for (const options of noFlagHoldCases) await run(noFlag, options)
   })
+  console.log('HOLD MOTION LANDINGS', JSON.stringify(Object.fromEntries(Object.entries(results).filter(([label]) => label.startsWith('hold motion ')))))
+  console.log('HOLD FAILURES', JSON.stringify(failures))
   assert.deepEqual(failures, [], `ElementSurface hold cases failed:\n${failures.join('\n')}`)
   return results
 }

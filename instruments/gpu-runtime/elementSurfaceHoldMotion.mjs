@@ -64,6 +64,7 @@ export function barsIn(helper, png, clip, dpr) {
 export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, heldStillMs }) {
   const helper = await browser.newPage()
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1`)
+  await page.evaluate(() => { globalThis.__holdDiag = [] })
   try {
     const clip = clipAround(await formGeometry(page))
     const landings = []
@@ -92,6 +93,11 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
       assert.notEqual(released, null, `${label}: the page had no bar at release ${lift}`)
       const ahead = (((released - drawn) % BAR_TRAVEL_PX) + BAR_TRAVEL_PX) % BAR_TRAVEL_PX
       const off = ahead > BAR_TRAVEL_PX / 2 ? ahead - BAR_TRAVEL_PX : ahead
+      if (Math.abs(off) > BAR_SLACK_PX) {
+        const events = (await page.evaluate(() => globalThis.__holdDiag ?? [])).filter((e) => e.kind !== 'noStop')
+        const holds = await page.evaluate(() => window.elementSurfaceProof.holdChanges.map((h) => ({ held: h.held, at: Math.round(h.at), barLeft: h.barLeft })))
+        console.log(`DIAG ${label} landing ${lift} off ${off.toFixed(1)} drawn ${drawn.toFixed(1)} rest ${rests.last}\n${events.map((e) => '  ' + JSON.stringify(e)).join('\n')}\n  holds ${JSON.stringify(holds)}`)
+      }
       assert.ok(Math.abs(off) <= BAR_SLACK_PX, `${label}: landing ${lift} put the bar ${off.toFixed(1)} px from where the scene drew it (${drawn.toFixed(1)} px)`)
       landings.push(Number(off.toFixed(1)))
     }

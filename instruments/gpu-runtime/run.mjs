@@ -31,6 +31,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { checkElementSurfaceHold, checkHoldFault } from './elementSurfaceHold.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
+import { diagPatches } from './holdMotionDiag.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -333,7 +334,7 @@ const server = await createServer({
   root: labRoot,
   logLevel: 'silent',
   server: { host: '127.0.0.1', port: 0, strictPort: false },
-  plugins: [...fixturePlugins, sourcePatchPlugin('gpu-runtime', sourcePatches, () => ({ fault }))],
+  plugins: [...fixturePlugins, sourcePatchPlugin('gpu-runtime', [...sourcePatches, ...diagPatches], () => ({ fault }))],
 })
 await server.listen()
 const address = server.httpServer.address()
