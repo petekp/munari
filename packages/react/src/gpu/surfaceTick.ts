@@ -26,7 +26,7 @@ import { applyStorePixelSnap, snapStorePose, storeContent } from './surfacePixel
 import { landingCover, landingPageBox, landingShown } from './surfaceLanding'
 import type { RevealSection } from './surfaceRevealContext'
 import { crossingStatusChanged } from './surfaceStatus'
-import { followDrawnCopy, recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
+import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
 import { footprintRect } from '../primitives/elementFootprint'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
@@ -410,7 +410,7 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>, capture: SurfaceC
   if (presentation && geo) {
     const drawsColor = appendSurfaceDraw(tick, tex, geo, presentation)
     surface.gpu.shownReadAt = tex.uploadedReadAt()
-    if (drawsColor) followDrawnCopy(surface)
+    if (drawsColor) surface.copy?.followShownCopy()
   }
   else surface.setFrameClaim(false)
 }

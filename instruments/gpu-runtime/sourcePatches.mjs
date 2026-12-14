@@ -63,11 +63,17 @@ export const faults = {
   },
   'hold-copies-renumbered': {
     about: "the copy history keeps the landed source's read numbers, which the next lift's source counts again from 1, so its hold finds no copy, or an older one, and leaves the motion running or stops it at the wrong pose",
-    cases: /^hold motion /,
+    // The first-upload case passed under this fault on m2 at DPR 1 and 2
+    // (2026-12-14), so it is not named.
+    cases: /^hold motion (?!first-upload )/,
   },
   'hold-motion-unfollowed': {
     about: 'a copy read before the hold and uploaded during it leaves the stopped motion at the older copy\'s pose, so the landing stands behind what the scene drew',
     cases: /^hold motion /,
+  },
+  'hold-follow-second-upload': {
+    about: "a held motion follows a native paint only on its second upload, so a landing in the frame after the first upload's draw shows the motion one copy behind what the scene drew",
+    cases: /^hold motion first-upload /,
   },
   'hold-release-plays': {
     about: 'the release calls play() on every held animation, which starts one the hold stopped at its end over from its start, and throws for a reversed one with no end',
@@ -225,6 +231,11 @@ export const sourcePatches = [
         marker: 'if (shown) stopped.motion.moveTo(shown.motion);',
         replacement: '',
         when: when('hold-motion-unfollowed'),
+      },
+      {
+        marker: 'if (!stopped || read === stopped.read) return;',
+        replacement: 'if (!stopped || read === stopped.read || surface.gpu.upload.extraUploads > 0) return;',
+        when: when('hold-follow-second-upload'),
       },
     ],
   },

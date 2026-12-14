@@ -17,15 +17,6 @@ export function showsCurrentCapture<T>(surface: SurfaceRuntime<T>, acquiredEpoch
 }
 
 /**
- * Moves a held element's stopped motion to the copy a color draw just showed
- * (decisions.md #125). A native paint's first upload can still hold the paint
- * before it, so the motion waits for its upload one frame later (#60).
- */
-export function followDrawnCopy<T>(surface: SurfaceRuntime<T>): void {
-  if (surface.gpu.upload.extraUploads === 0) surface.copy?.followShownCopy()
-}
-
-/**
  * Records a draw that sampled the capture of a Surface drawn nowhere in the
  * scene. That draw is the Surface's presenter, so it proves the lift and
  * releases the page exactly as the Surface's own draw would.
@@ -34,7 +25,7 @@ export function recordSampledDraw<T>(surface: SurfaceRuntime<T>, acquiredEpoch: 
   if (!showsCurrentCapture(surface, acquiredEpoch, tex)) return
   if (receipt.colorWritten && receipt.triangles > 0 && crossingDraws(surface.crossing.phase).gl) {
     surface.gpu.shownReadAt = tex.uploadedReadAt()
-    followDrawnCopy(surface)
+    surface.copy?.followShownCopy()
   }
   recordPresentation(surface, receipt)
 }

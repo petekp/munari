@@ -4,7 +4,8 @@
 // descendant styled `visibility: visible`, a click there reaches nothing of it,
 // a copy rebuilt while it is held keeps the focus ring the hold blurred,
 // a build running as the hold blurs the form shows no mix of the two,
-// motion in the form lands where the scene's copy showed it, and an animation
+// motion in the form lands where the scene's copy showed it, even in the frame
+// after a native paint's first upload, and an animation
 // the hold stopped at its end stays there, finished, after the release,
 // and landing, removal and renderer loss each give back the author's inline
 // visibility, inert and aria-hidden exactly. A form that transitions every
@@ -22,7 +23,7 @@ import { launchChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
 import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
-import { checkHoldMotion, checkHoldMotionEnds } from './elementSurfaceHoldMotion.mjs'
+import { checkHoldMotion, checkHoldMotionEnds, checkHoldMotionFirstUpload } from './elementSurfaceHoldMotion.mjs'
 import { checkMixedBuild } from './elementSurfaceMixedBuild.mjs'
 import { runTrackingCases } from './elementSurfaceTracking.mjs'
 
@@ -205,6 +206,8 @@ const flaggedHoldCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMa
   { label: `hold motion ${engine} @${dpr}x`, engine, dpr, motion: true },
   { label: `hold mixed-build ${engine} @${dpr}x`, engine, dpr, mixedBuild: true },
 ]))
+// Only the native engine uploads a paint twice, so only it draws a paint whose second upload is still to come.
+flaggedHoldCases.push(...[1, 2].map((dpr) => ({ label: `hold motion first-upload native @${dpr}x`, engine: 'native', dpr, firstUpload: true })))
 // What a release does with an animation at its end is core's, the same for every engine and scale.
 flaggedHoldCases.push({ label: 'hold motion-ends native @1x', engine: 'native', dpr: 1, motionEnds: true })
 
@@ -220,6 +223,7 @@ function runHoldCase(browser, baseUrl, options) {
   if (options.focusRebuild) return checkFocusRebuild(browser, baseUrl, options)
   if (options.mixedBuild) return checkMixedBuild(browser, baseUrl, options)
   if (options.motionEnds) return checkHoldMotionEnds(browser, baseUrl, options)
+  if (options.firstUpload) return checkHoldMotionFirstUpload(browser, baseUrl, { ...options, heldStillMs: HELD_STILL_MS })
   if (options.motion) return checkHoldMotion(browser, baseUrl, { ...options, heldStillMs: HELD_STILL_MS })
   return checkHold(browser, baseUrl, options)
 }
