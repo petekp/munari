@@ -67,9 +67,12 @@ export function barsIn(helper, png, clip, dpr) {
  * The screenshot waits until the scene has drawn every copy, so it shows the
  * last frame before the release: a copy drawn after it, as the refreshed one
  * can be under SwiftShader, moves the motion to a pose the screenshot never
- * saw. The motion must stand paused through each hold. Each landing's teardown
- * waits until the copy built after it is set, so the landed source numbers
- * that copy and the next lift reads from a new source counting from 1 again.
+ * saw. The motion must stand paused through each hold. A lift reads from a
+ * new source counting from 1 again, while the copy history can still hold
+ * copies the landed source numbered: those set during the hold, when no copy
+ * comes between the landing and the next lift. The case makes that certain
+ * by deferring each landing's teardown, which the page runs in the landing's
+ * own frame, until the copy built after the landing is set.
  */
 export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, heldStillMs }) {
   const helper = await browser.newPage()

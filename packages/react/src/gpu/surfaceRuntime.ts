@@ -157,6 +157,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     resourceHost = host
     dockSourceHost(source, p0.dockEl)
     surface.gpu.upload.lastPaint = -1
+    surface.gpu.upload.extraUploads = 0
     surface.copy?.boxes.restart()
     const unsubPaint = source.subscribePaint(() => {
       const wake = host.claimWork()
