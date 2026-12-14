@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { assertCanvasSettles } from '../gpuSettle.mjs'
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -108,8 +109,8 @@ async function runS1Enhanced(s1Dist) {
       cap ? 'yes' : 'no',
       'useCaptureSupport() hook must match supportsCapture()',
     )
-    const idleStats = await page.evaluate(() => window.__consumerProbe.getStats())
-    assert.equal(idleStats?.activeSurfaces ?? 0, 0, 'Idle consumer page must have 0 active GPU surfaces')
+    // Before any lift the page's Surfaces claim no frames, so the demand canvas settles and then draws nothing.
+    await assertCanvasSettles(page, () => page.evaluate(() => window.__consumerProbe.getStats()), "The idle consumer page's main canvas", { budgetMs: 2500, idleMs: 500 })
 
     const preLift = await page.evaluate(() => {
       const t = document.querySelector('[data-testid="target"]').getBoundingClientRect()
