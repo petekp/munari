@@ -28,7 +28,7 @@ A replaced source cannot paint before the next frame, so it draws the last uploa
 
 ## #30 — Carried motion crosses mid-flight
 
-Motion whose source of truth lives outside both renderers keeps running through a crossing. `createMotionCarrier` gives it one clock, one program, one evaluation per frame, and any number of readers. Sampling never advances time, so the page style write and the mesh transform read the same value in the same frame. `useCarriedMotion` owns the animation-frame driver and the page-side writer. The mesh reads `sample()` in `useFrame` at full value, never scaled by lift progress. Carried motion runs on the main thread instead of the compositor, so a scene declares each one explicitly. `tests/conformance/transfer/motionCarrier` pins the carrier.
+Motion whose source of truth lives outside both renderers keeps running through a crossing. `createMotionCarrier` gives it one clock, one program, one evaluation per frame, and any number of readers. Sampling never advances time, so the page style write and the mesh transform read the same value in the same frame. `useCarriedMotion` owns the animation-frame driver and the page-side writer. Given a rest clock, it runs the program on that clock's time and stops its driver while the clock rests (canvas-frames #88). The mesh reads `sample()` in `useFrame` at full value, never scaled by lift progress. Carried motion runs on the main thread instead of the compositor, so a scene declares each one explicitly. `tests/conformance/transfer/motionCarrier` pins the carrier.
 
 <a id="31"></a>
 
