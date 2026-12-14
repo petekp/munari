@@ -32,7 +32,7 @@ export { useSurfaceOutput, type SurfaceOutputHandlers } from './primitives/surfa
 // Here rather than at the root: it is a mechanism for content that must
 // keep moving THROUGH a handoff, which is a scene deliberately reaching
 // under the Surface, not an ordinary Surface's business.
-export { useCarriedMotion, type CarriedMotion } from './primitives/useCarriedMotion'
+export { useCarriedMotion, type CarriedMotion, type CarriedMotionOptions } from './primitives/useCarriedMotion'
 
 // A scene that draws a Surface's pixels itself — a composite over the live
 // capture, a frozen film — still owes the readiness ledger a presenter.
