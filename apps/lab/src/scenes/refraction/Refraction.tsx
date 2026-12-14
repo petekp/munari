@@ -24,12 +24,21 @@ import {
   STAGE_H,
   STAGE_W,
 } from './refractionTuning'
-import { refractionRestClock } from './refractionRest'
-import { useTenthSecond } from '../../lib/restingTenthSecond'
 import './refraction.css'
 
 const FOV = 42
 const CANVAS_ID = 'refraction'
+const EPOCH = performance.now()
+
+function useTenthSecond(): string {
+  const [, bump] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => bump((n) => n + 1), 100)
+    return () => clearInterval(id)
+  }, [])
+  return ((performance.now() - EPOCH) / 1000).toFixed(1)
+}
+
 const FORMS: readonly { id: RefractionFormKind; label: string }[] = [
   { id: 'square', label: 'quadrato' },
   { id: 'circle', label: 'cerchio' },
@@ -66,7 +75,7 @@ function Doc({
   folio: string
   controls?: React.ReactNode
 }) {
-  const tick = useTenthSecond(refractionRestClock)
+  const tick = useTenthSecond()
   return (
     <div className="refraction-doc" data-doc={mark} style={{ width: STAGE_W, height: STAGE_H }}>
       <div className="refraction-eyebrow">
