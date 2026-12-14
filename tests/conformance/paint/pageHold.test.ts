@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { HELD_PAGE_ATTRIBUTE, isPageHoldWrite, pageHoldWriting, setPageHeld, setSurfaceHeld, stopMotionAt, withPageHoldsLifted } from '@munari/core'
+import { HELD_PAGE_ATTRIBUTE, isPageHoldWrite, pageHoldWriting, readMotionPoses, setPageHeld, setSurfaceHeld, stopMotionAt, withPageHoldsLifted } from '@munari/core'
 
 const owner = {}
 
@@ -297,14 +297,18 @@ describe('page hold motion', () => {
     }
   }
 
-  it('keeps the content\'s motion stopped at the pose an owner rewinds it to, and runs it on from there when the last owner that stops it lets go', () => withTimeline(() => {
-    const slide = animation(700)
+  it('keeps the content\'s motion stopped at the pose an owner stops it at, and runs it on from there when the last owner that stops it lets go', () => withTimeline(() => {
+    const slide = animation(600)
     const element = animated(slide)
+    const shown = readMotionPoses(element.getAnimations())
+    slide.currentTime = 650
+    const newer = readMotionPoses(element.getAnimations())
+    slide.currentTime = 700
     const other = {}
-    setPageHeld(element, owner, true, { stopMotion: () => stopMotionAt(element, 900).resume })
+    setPageHeld(element, owner, true, { stopMotion: () => stopMotionAt(element, shown).resume })
     expect(slide.playState).toBe('paused')
     expect(slide.currentTime).toBe(600)
-    setPageHeld(element, other, true, { stopMotion: () => stopMotionAt(element, 950).resume })
+    setPageHeld(element, other, true, { stopMotion: () => stopMotionAt(element, newer).resume })
     setPageHeld(element, owner, false)
     expect(slide.playState).toBe('paused')
     expect(slide.currentTime).toBe(600)
@@ -323,7 +327,7 @@ describe('page hold motion', () => {
     const inBox = animation(700)
     const box = animated(inBox)
     const slot = box.appendChild(document.createElement('div'))
-    setSurfaceHeld(slot, box, owner, true, { stopMotion: () => stopMotionAt(slot, 900).resume })
+    setSurfaceHeld(slot, box, owner, true, { stopMotion: () => stopMotionAt(slot, readMotionPoses(box.getAnimations())).resume })
     expect(inBox.playState).toBe('running')
     setSurfaceHeld(slot, box, owner, false)
   }))

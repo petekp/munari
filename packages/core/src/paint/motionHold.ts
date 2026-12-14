@@ -196,66 +196,66 @@ export function rewindMotion(root: HTMLElement, at: number): void {
   }
 }
 
-/** The document timeline's time, the clock CSS animations and `rewindMotion` run on. */
-export function documentTime(): number {
-  return Number(document.timeline?.currentTime ?? performance.now())
-}
+// ── stopping at a copy's poses ───────────────────────────────
 
 /**
- * A span in which a hold kept motion stopped at its pose of document time
- * `at`: stopped at `from`, and running on from that pose at `until`.
+ * Each animation's current time when a copy read it: the pose the copy
+ * shows. Keyed weakly, so a copy kept in a history keeps no animation alive.
  */
-export interface MotionStop {
-  readonly at: number
-  readonly from: number
-  readonly until: number
-}
+export type MotionPoses = WeakMap<Animation, number>
 
 /**
- * The document time at which motion that has run on through `stops` (oldest
- * first) passes the pose it stood at when read at `readAt`. A stop delays
- * every pose after its `at` by the time it held, and a read during a stop
- * saw the pose of `at`, which motion leaves at `until`.
+ * The current time of each of `animations` on the document timeline, read
+ * now. A copy reads them in the task that reads its animated looks, so they
+ * are the poses it shows, even while a pause or play is pending (decisions.md #125).
  */
-export function poseTimeAfterStops(readAt: number, stops: readonly MotionStop[]): number {
-  let time = readAt
-  for (const stop of stops) {
-    if (readAt >= stop.until) continue
-    time = readAt >= stop.from ? stop.until : time + stop.until - stop.at
+export function readMotionPoses(animations: Iterable<Animation>): MotionPoses {
+  const timeline = globalThis.document?.timeline
+  const poses: MotionPoses = new WeakMap()
+  for (const animation of animations) {
+    // A scroll-driven animation's time is a percentage of its scroll, which no hold stops.
+    if (animation.timeline !== timeline || animation.currentTime === null) continue
+    poses.set(animation, Number(animation.currentTime))
   }
-  return time
+  return poses
 }
 
 /** Motion `stopMotionAt` keeps still. */
 export interface StoppedMotion {
-  /** Moves the stopped motion to its pose of document time `at`, ahead or back. */
-  moveTo(at: number): void
+  /** Moves each stopped animation to its pose in another copy, ahead or back. */
+  moveTo(poses: MotionPoses): void
   /** Runs the motion on from where it stands. */
   resume(): void
 }
 
 /**
- * Rewinds the running animations in `root` to their pose at document-timeline
- * time `at` and stops them there; returns what runs them on from that pose.
+ * Stops the animations running in `root` at the poses a copy read
+ * (`readMotionPoses`); returns what moves them to another copy's poses and
+ * runs them on. Setting the time of an animation whose pause is pending
+ * completes the pause at that time, so each pose holds from this task on.
+ * An animation the copy did not read stops where the next frame finds it.
  * An exclusive ElementSurface passes it to its element's page hold, so the
- * element lands where the scene's copy, read at `at`, showed it
- * (decisions.md #125).
+ * element lands where the scene's copy showed it (decisions.md #125).
+ *
+ * A pose is set, never derived from a time: a copy read during a stop, then
+ * shown after an upload moved the stop to a newer copy, shows the older
+ * pose. Classifying such a copy by its read time put the landing 28 px from
+ * the scene's bar on m2 in 1 of 3 runs and 66 px in CI (Chrome 159 and 158,
+ * gate:gpu `hold motion native @1x`, 2026-12-13).
  */
-export function stopMotionAt(root: HTMLElement, at: number): StoppedMotion {
-  rewindMotion(root, at)
+export function stopMotionAt(root: HTMLElement, poses: MotionPoses): StoppedMotion {
   const held = holdMotion(root)
-  let pose = at
-  return {
-    moveTo(next) {
-      for (const animation of held) {
-        if (animation.currentTime === null) continue
-        animation.currentTime = Number(animation.currentTime) + (next - pose) * animation.playbackRate
-        for (const copy of copiesOf.get(animation) ?? []) copy.currentTime = animation.currentTime
-      }
-      pose = next
-    },
-    resume: () => releaseMotion(held),
+  const moveTo = (next: MotionPoses) => {
+    for (const animation of held) {
+      const time = next.get(animation)
+      // Setting the time of a cancelled animation would revive it paused, and the resume would play it.
+      if (time === undefined || animation.currentTime === null) continue
+      animation.currentTime = time
+      for (const copy of copiesOf.get(animation) ?? []) if (copy.currentTime !== null) copy.currentTime = time
+    }
   }
+  moveTo(poses)
+  return { moveTo, resume: () => releaseMotion(held) }
 }
 
 // A script's `element.animate()` has no name and is not cloned, so it has no

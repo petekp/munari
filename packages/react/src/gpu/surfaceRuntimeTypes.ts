@@ -10,7 +10,7 @@
 // render's inputs.
 
 import type {
-  CrossingState, DomTextureSource, SurfaceIdentity, SurfaceReadiness,
+  CrossingState, DomTextureSource, MotionPoses, SurfaceIdentity, SurfaceReadiness,
 } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuHost } from './host'
@@ -142,15 +142,15 @@ export interface SurfaceCopyState {
    */
   motionStop(): (() => () => void) | null
   /**
-   * Called after each upload: a stopped motion moves to the pose of a copy
-   * read before the stop and uploaded during it, so the landing shows the
-   * pose the scene drew last. The held element is hidden, so the move is not
-   * seen.
+   * Called after each draw: a stopped motion moves to the pose of the copy
+   * just drawn, so the landing shows the pose the scene drew last. Not after
+   * an upload, since the tick that lands can upload a copy it never draws.
+   * The held element is hidden, so the move is not seen.
    */
   followShownCopy(): void
 }
 
-/** Where a copy's paint lies in the store, and when the copy read the page. */
+/** Where a copy's paint lies in the store, and the poses of the motion it copied. */
 export interface ShownCopy extends CopyFootprint {
-  readonly readAt: number
+  readonly motion: MotionPoses
 }

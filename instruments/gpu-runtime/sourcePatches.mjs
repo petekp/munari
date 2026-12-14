@@ -50,17 +50,13 @@ export const faults = {
     about: 'the hold leaves the motion in the element running, so the landing shows it where it ran on to, not where the copy showed it',
     cases: /^hold motion /,
   },
-  'hold-motion-unrewound': {
-    about: "the hold stops the motion at the hold's own pose, so the landing shows it ahead of the older copy the scene drew",
-    cases: /^hold motion /,
-  },
-  'copy-motion-read-late': {
-    about: 'a sliced copy build reads each animated element when its slice reaches it, after the read time the copy records, so the landing and the scene show different poses',
-    cases: /^hold motion native /,
-  },
   'hold-motion-unfollowed': {
     about: 'a copy read before the hold and uploaded during it leaves the stopped motion at the older copy\'s pose, so the landing stands behind what the scene drew',
     cases: /^hold motion /,
+  },
+  'copy-poses-running-only': {
+    about: 'a copy records the poses of running animations only, so a copy read during the hold, before an upload moved the stopped motion to a newer copy, leaves the landing at the newer pose and not the older one the scene drew',
+    cases: /^hold motion native /,
   },
   'idle-poll': {
     about: 'the copy follower checks the element on every frame instead of waiting for an observer, so a page at rest keeps waking',
@@ -163,21 +159,11 @@ export const sourcePatches = [
         when: when('behind-drops-copy'),
       },
       {
-        marker: 'stopped.motion.moveTo(stopped.at);',
+        marker: 'if (shown) stopped.motion.moveTo(shown.motion);',
         replacement: '',
         when: when('hold-motion-unfollowed'),
       },
     ],
-  },
-  {
-    probe: 'gpu-runtime',
-    file: 'packages/react/src/primitives/elementCopyMotion.ts',
-    served: true,
-    edits: [{
-      marker: 'for (const animation of runningAnimations(element)) {',
-      replacement: 'for (const animation of []) {',
-      when: when('copy-motion-read-late'),
-    }],
   },
   {
     probe: 'gpu-runtime',
@@ -225,14 +211,14 @@ export const sourcePatches = [
     served: true,
     edits: [
       {
-        marker: 'rewindMotion(root, at);\n\tconst held = holdMotion(root);',
-        replacement: 'const held = holdMotion(root);',
-        when: when('hold-motion-unrewound'),
+        marker: 'const held = holdMotion(root);\n\tconst moveTo',
+        replacement: 'const held = [];\n\tconst moveTo',
+        when: when('hold-motion-running'),
       },
       {
-        marker: 'const held = holdMotion(root);\n\tlet pose = at;',
-        replacement: 'const held = [];\n\tlet pose = at;',
-        when: when('hold-motion-running'),
+        marker: 'if (animation.timeline !== timeline || animation.currentTime === null) continue;',
+        replacement: 'if (animation.playState !== "running" || animation.timeline !== timeline || animation.currentTime === null) continue;',
+        when: when('copy-poses-running-only'),
       },
     ],
   },

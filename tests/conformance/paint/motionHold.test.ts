@@ -2,8 +2,8 @@
 // matchMotion copies numeric timeline times while ignoring non-mutable ScrollTimeline
 // percentage values that throw on assignment in Chromium.
 
-import { afterEach, describe, expect, it } from 'vitest'
-import { holdMotion, matchMotion, poseTimeAfterStops, releaseMotion, rewindMotion, stopMotionAt } from '@munari/core'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { holdMotion, matchMotion, readMotionPoses, releaseMotion, rewindMotion, stopMotionAt } from '@munari/core'
 
 interface ScrollProgressStub {
   readonly unit: string
@@ -71,7 +71,7 @@ describe('matchMotion scroll-driven timeline safety', () => {
 interface FakeAnimationInit {
   readonly name?: string
   readonly playState: AnimationPlayState
-  readonly currentTime: number
+  readonly currentTime: number | null
   readonly playbackRate?: number
   readonly pending?: boolean
   readonly endTime?: number
@@ -82,10 +82,17 @@ const pageTimeline = { currentTime: 1000 }
 
 function fakeAnimation(init: FakeAnimationInit) {
   const calls: string[] = []
+  let currentTime = init.currentTime
   const animation = {
     animationName: init.name ?? 'spin',
     playState: init.playState,
-    currentTime: init.currentTime,
+    get currentTime() {
+      return currentTime
+    },
+    set currentTime(time: number | null) {
+      if (animation.playState === 'idle' && time !== null) animation.playState = 'paused'
+      currentTime = time
+    },
     playbackRate: init.playbackRate ?? 1,
     pending: init.pending ?? false,
     startTime: null,
@@ -219,50 +226,64 @@ describe('rewindMotion', () => {
   })
 })
 
-describe('stopMotionAt', () => {
-  const stoppedAt = (init: FakeAnimationInit, at: number) => {
-    const animation = fakeAnimation(init)
+describe('readMotionPoses and stopMotionAt', () => {
+  beforeEach(() => {
     Object.defineProperty(document, 'timeline', { value: pageTimeline, configurable: true })
-    try {
-      return { animation, stopped: stopMotionAt(rootWith(animation), at) }
-    } finally {
-      Reflect.deleteProperty(document, 'timeline')
-    }
-  }
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'timeline')
+  })
 
-  it('moves the stopped motion ahead or back to the pose of another time, scaled by the playback rate', () => {
-    const { animation, stopped } = stoppedAt({ playState: 'running', currentTime: 500, playbackRate: 2 }, 900)
-    expect(animation.currentTime).toBe(300)
-    stopped.moveTo(950)
-    expect(animation.currentTime).toBe(400)
-    stopped.moveTo(925)
-    expect(animation.currentTime).toBe(350)
-    expect(animation.playState).toBe('paused')
+  it('reads the current time of each animation on the document timeline', () => {
+    const running = fakeAnimation({ playState: 'running', currentTime: 500 })
+    const paused = fakeAnimation({ playState: 'paused', currentTime: 80 })
+    const scrolled = fakeAnimation({ playState: 'running', currentTime: 30, timeline: { currentTime: 10 } })
+    const animations = rootWith(running, paused, scrolled).getAnimations()
+    const poses = readMotionPoses(animations)
+    expect(animations.map((animation) => poses.get(animation))).toEqual([500, 80, undefined])
+  })
+
+  it('stops each running animation at its read pose and moves it to another copy\'s pose, ahead or back', () => {
+    const fast = fakeAnimation({ playState: 'running', currentTime: 500, playbackRate: 2 })
+    const slow = fakeAnimation({ playState: 'running', currentTime: 300 })
+    const root = rootWith(fast, slow)
+    const first = readMotionPoses(root.getAnimations())
+    fast.currentTime = 700
+    slow.currentTime = 400
+    const newer = readMotionPoses(root.getAnimations())
+    fast.currentTime = 900
+    slow.currentTime = 500
+    const stopped = stopMotionAt(root, first)
+    expect([fast.currentTime, slow.currentTime]).toEqual([500, 300])
+    stopped.moveTo(newer)
+    expect([fast.currentTime, slow.currentTime]).toEqual([700, 400])
+    stopped.moveTo(first)
+    expect([fast.currentTime, slow.currentTime]).toEqual([500, 300])
+    expect(fast.playState).toBe('paused')
     stopped.resume()
-    expect(animation.playState).toBe('running')
-    expect(animation.currentTime).toBe(350)
-  })
-})
-
-describe('poseTimeAfterStops', () => {
-  const stop = { at: 100, from: 600, until: 1100 }
-
-  it('leaves a read untouched when motion never stopped after it', () => {
-    expect(poseTimeAfterStops(300, [])).toBe(300)
-    expect(poseTimeAfterStops(1200, [stop])).toBe(1200)
+    expect(fast.playState).toBe('running')
+    expect(fast.currentTime).toBe(500)
   })
 
-  it('moves a pose read before a stop on by the time the stop held it back', () => {
-    expect(poseTimeAfterStops(100, [stop])).toBe(1100)
-    expect(poseTimeAfterStops(300, [stop])).toBe(1300)
-  })
-
-  it('places a pose read during a stop where motion runs on from it', () => {
-    expect(poseTimeAfterStops(800, [stop])).toBe(1100)
-  })
-
-  it('carries a read through every later stop in order', () => {
-    expect(poseTimeAfterStops(100, [stop, { at: 1100, from: 1600, until: 2000 }])).toBe(2000)
-    expect(poseTimeAfterStops(800, [stop, { at: 1100, from: 1600, until: 2000 }])).toBe(2000)
+  it('stops an animation the copy did not read where it stands, leaves one the consumer paused alone, and revives none cancelled', () => {
+    const read = fakeAnimation({ playState: 'running', currentTime: 500 })
+    const started = fakeAnimation({ playState: 'running', currentTime: 40 })
+    const consumerPaused = fakeAnimation({ playState: 'paused', currentTime: 80 })
+    const cancelled = fakeAnimation({ playState: 'running', currentTime: 300 })
+    const poses = readMotionPoses(rootWith(read, consumerPaused, cancelled).getAnimations())
+    read.currentTime = 600
+    consumerPaused.currentTime = 90
+    const stopped = stopMotionAt(rootWith(read, started, consumerPaused, cancelled), poses)
+    cancelled.playState = 'idle'
+    cancelled.currentTime = null
+    stopped.moveTo(poses)
+    stopped.resume()
+    expect(cancelled.playState).toBe('idle')
+    expect(cancelled.calls).toEqual(['pause'])
+    expect(read.currentTime).toBe(500)
+    expect(started.currentTime).toBe(40)
+    expect(started.calls).toEqual(['pause', 'play'])
+    expect(consumerPaused.currentTime).toBe(90)
+    expect(consumerPaused.calls).toEqual([])
   })
 })
