@@ -54,6 +54,10 @@ export const faults = {
     about: 'the hold leaves the motion in the element running, so the landing shows it where it ran on to, not where the copy showed it',
     cases: /^hold motion /,
   },
+  'hold-copies-renumbered': {
+    about: "the copy history keeps the landed source's read numbers, which the next lift's source counts again from 1, so its hold finds no copy, or an older one, and leaves the motion running or stops it at the wrong pose",
+    cases: /^hold motion /,
+  },
   'hold-motion-unfollowed': {
     about: 'a copy read before the hold and uploaded during it leaves the stopped motion at the older copy\'s pose, so the landing stands behind what the scene drew',
     cases: /^hold motion /,
@@ -105,6 +109,14 @@ export const faults = {
 }
 
 const when = name => context => context.fault === name
+
+// The gate's hold motion case defers a landed Surface's teardown through
+// the fixture (elementSurfaceProof.deferTeardown); every other page has no
+// proof and tears down as it would.
+const landedTeardownDeferred = {
+  marker: 'if (idle()) surface.teardown();',
+  replacement: 'if (idle()) (globalThis.elementSurfaceProof?.deferTeardown ?? ((teardown) => teardown()))(() => { if (idle()) surface.teardown(); });',
+}
 
 export const sourcePatches = [
   {
@@ -308,10 +320,22 @@ export const sourcePatches = [
         when: when('detach-keeps-hold'),
       },
       {
+        marker: 'surface.copy?.boxes.restart();',
+        replacement: '',
+        when: when('hold-copies-renumbered'),
+      },
+      landedTeardownDeferred,
+      {
         marker: 'surface.pageHeld = true;\n\t\t\t\tsurface.syncDomHold();\n\t\t\t\treleasePageResources();',
         replacement: 'releasePageResources();',
         when: when('loss-keeps-hold'),
       },
     ],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/react/src/gpu/surfaceTick.ts',
+    served: true,
+    edits: [landedTeardownDeferred],
   },
 ]

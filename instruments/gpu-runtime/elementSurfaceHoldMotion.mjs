@@ -60,15 +60,26 @@ export function barsIn(helper, png, clip, dpr) {
  * and one CI run (2026-12-13, decisions.md #125). The other lifts refresh
  * nothing, because a copy read from the stopped motion and drawn last shows
  * whatever pose the stop chose, which would hide a stop at the wrong pose.
+ * The motion must stand paused through each hold. Each landing's teardown
+ * waits until the copy built after it is set, so the landed source numbers
+ * that copy and the next lift reads from a new source counting from 1 again.
  */
 export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, heldStillMs }) {
   const helper = await browser.newPage()
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1`)
   try {
     const clip = clipAround(await formGeometry(page))
+    await page.evaluate(() => window.elementSurfaceProof.holdTeardowns(true))
     const landings = []
+    let copiesAtLanding = ''
     for (const lift of [0, 1, 2]) {
       if (lift > 0) {
+        await page.waitForFunction((before) => {
+          const proof = window.elementSurfaceProof
+          return proof.heldTeardownCount() > 0 && proof.copyBuilds() !== '' && proof.copyBuilds() !== before
+        }, { timeout: 10_000 }, copiesAtLanding)
+          .catch(() => assert.fail(`${label}: landing ${lift - 1} set no copy before its teardown`))
+        await page.evaluate(() => window.elementSurfaceProof.releaseTeardowns())
         await sleep(heldStillMs)
         await page.evaluate(() => {
           window.elementSurfaceProof.touch()
@@ -79,12 +90,15 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
         .catch(() => assert.fail(`${label}: the form was not held once the copy drew (lift ${lift})`))
       if (lift === REFRESHED_LIFT) await page.evaluate(() => window.elementSurfaceProof.refresh())
       await sleep(heldStillMs)
+      const playState = await page.evaluate(() => window.elementSurfaceProof.barPlayState())
+      assert.equal(playState, 'paused', `${label}: hold ${lift} left the page's bar ${playState}, so its motion ran on behind the scene's copy`)
       const bars = await barsIn(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }), clip, dpr)
       assert.ok(bars.red !== null && bars.magenta !== null, `${label}: the scene drew ${bars.red === null ? 'no red' : 'no magenta'} bar during hold ${lift}`)
       const rests = await page.evaluate(() => window.elementSurfaceProof.barRests())
       const apart = (bars.red - rests.last) - (bars.magenta - rests.first)
       assert.ok(Math.abs(apart) <= COPY_BARS_SLACK_PX, `${label}: hold ${lift} drew the last bar ${apart.toFixed(1)} px from the first, so the copy read them at different poses`)
       const drawn = bars.red
+      copiesAtLanding = await page.evaluate(() => window.elementSurfaceProof.copyBuilds())
       await page.evaluate(() => window.elementSurfaceProof.land())
       await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held === false, { timeout: 10_000 })
         .catch(() => assert.fail(`${label}: the form stayed held after landing (lift ${lift})`))

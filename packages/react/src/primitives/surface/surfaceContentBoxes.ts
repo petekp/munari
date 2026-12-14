@@ -20,6 +20,12 @@ export interface ContentBoxHistory<Box extends SurfaceContentBox = SurfaceConten
   set(read: number, uploadedRead: number, box: Box | null): void
   /** The box the paint that took DOM read `read` was captured with; null for the whole size box. */
   at(read: number): Box | null
+  /**
+   * A new source counts its reads from 1 again, and every one of them takes
+   * the content set last: the newest box holds from read 0, and the older
+   * ones, numbered by the old source, go.
+   */
+  restart(): void
 }
 
 export function createContentBoxHistory<Box extends SurfaceContentBox = SurfaceContentBox>(): ContentBoxHistory<Box> {
@@ -35,6 +41,9 @@ export function createContentBoxHistory<Box extends SurfaceContentBox = SurfaceC
       let box: Box | null = null
       for (const entry of boxes) if (entry.read <= read) box = entry.box
       return box
+    },
+    restart() {
+      boxes = [{ read: 0, box: boxes.at(-1)?.box ?? null }]
     },
   }
 }

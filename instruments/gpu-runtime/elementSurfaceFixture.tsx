@@ -101,6 +101,8 @@ const behindChanges: CopyBehindChange[] = []
 /** Each copy that came into the page, by its root's id, with when it first came. */
 const copyChanges: { readonly id: string; readonly at: number }[] = []
 let stopChurn = () => {}
+const heldTeardowns: (() => void)[] = []
+let holdingTeardowns = false
 
 /** What a `transition: all` element computes in the task that releases its page hold. */
 function releasedVisibility(): string {
@@ -157,6 +159,23 @@ const proof = {
   refresh() {},
   /** Where the magenta first bar and the red last bar would stand with no motion. */
   barRests: () => ({ first: firstBar && restingLeft(firstBar), last: bar && restingLeft(bar) }),
+  /** The play state of the red bar's motion. */
+  barPlayState: () => bar?.getAnimations()[0]?.playState ?? null,
+  /**
+   * The gate's served surfaceRuntime and surfaceTick hand a landed Surface's
+   * teardown here. While holdTeardowns(true) is in force it waits for
+   * releaseTeardowns(), so the copy built after a landing is set while the
+   * landed source still stands, and the next lift starts a new one.
+   */
+  deferTeardown(teardown: () => void) {
+    if (holdingTeardowns) heldTeardowns.push(teardown)
+    else teardown()
+  },
+  holdTeardowns(holding: boolean) { holdingTeardowns = holding },
+  heldTeardownCount: () => heldTeardowns.length,
+  releaseTeardowns() {
+    for (const teardown of heldTeardowns.splice(0)) teardown()
+  },
   /**
    * Runs a finite animation to its end and an endless one played in reverse
    * back to zero, records their times as a copy does, and starts each again:
