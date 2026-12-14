@@ -62,6 +62,12 @@ if (fault && !(spec.bindings ?? ['gpu']).includes(BINDING)) throw new Error(`FAU
 const ENGINES = (process.env.ENGINES ?? 'native,snapdom').split(',')
 const DPRS = (process.env.DPRS ?? '2').split(',').map(Number)
 const LOADS = Number(process.env.LOADS ?? 3)
+if (ENGINES.some((e) => e !== 'native' && e !== 'snapdom')) throw new Error(`ENGINES=${ENGINES} names an unknown engine; known: native, snapdom`)
+if (!DPRS.every((dpr) => dpr > 0)) throw new Error(`DPRS=${process.env.DPRS} must list device scales above 0`)
+if (!(Number.isInteger(LOADS) && LOADS > 0)) throw new Error(`LOADS=${process.env.LOADS} must be a whole number above 0`)
+// A selection that runs nothing would pass with nothing judged.
+const RUN_ENGINES = ENGINES.filter((e) => !spec?.engines || spec.engines.includes(e))
+if (RUN_ENGINES.length === 0) throw new Error(`FAULT=${fault} runs on ${spec.engines.join(', ')}, and ENGINES=${ENGINES} selects none of them`)
 const FRONT = process.env.FRONT ?? null
 if (FRONT && (FRONT !== 'physical' || BINDING !== 'root' || MODE !== 'fixture')) throw new Error('FRONT=physical runs with BINDING=root MODE=fixture')
 const SURVEY = [
@@ -74,7 +80,8 @@ const ROOT_SURVEY = [
   'genie', 'plume', 'marble-hand', 'knobs', 'postcard', 'logo', 'review-notes', 'cutaway-prototype',
   'glass', 'optics', 'gallery', 'crystal', 'controls', 'gravity', 'polymer-prototype', 'beyond-prototype',
 ]
-const SCENES = process.env.SCENES ? process.env.SCENES.split(',') : BINDING === 'root' ? ROOT_SURVEY : SURVEY
+const SCENES = process.env.SCENES ? process.env.SCENES.split(',').filter(Boolean) : BINDING === 'root' ? ROOT_SURVEY : SURVEY
+if (MODE === 'survey' && SCENES.length === 0) throw new Error(`SCENES=${process.env.SCENES} selects no scene`)
 // A settled match-dom card draws exactly on its page box; a projection that is off by
 // more than a device pixel at DPR 1 would misplace every overlap this probe reports.
 const GEOMETRY_PX = 1.5
@@ -207,26 +214,30 @@ const foldMissed = (page) => page.evaluate(() => {
 
 const loads = []
 const failures = []
+let rootChecks = 0
 try {
   if (ROOT_FIXTURE) {
-    const engine = ENGINES.find((e) => !spec?.engines || spec.engines.includes(e))
+    const engine = RUN_ENGINES[0]
     const removalCheck = { browser, base, engine, dpr: DPRS[0], label: `${fault ?? 'control'} ${engine} dpr${DPRS[0]}`, expectStale: Boolean(spec?.removalUnseen) }
     for (const check of [checkRemovedSurface, checkRemovedAfterDraw]) {
       const removed = await check(removalCheck)
       console.log(removed.line)
+      rootChecks += 1
       failures.push(...removed.failures)
     }
     const frameRemoved = await checkRemovedAfterDraw({ ...removalCheck, subject: 'frame', expectStale: Boolean(spec?.frameRemovalUnseen) })
     console.log(frameRemoved.line)
+    rootChecks += 1
     failures.push(...frameRemoved.failures)
     const scaleFaults = { mounted: Boolean(spec?.unplacedDensity), resized: Boolean(spec?.unplacedDensity || spec?.paintDrawDensity) }
     for (const subject of ['mounted', 'resized']) {
       const scale = await checkCaptureScale({ ...removalCheck, subject, expectOff: scaleFaults[subject] })
       console.log(scale.line)
+      rootChecks += 1
       failures.push(...scale.failures)
     }
   }
-  for (const engine of ENGINES.filter((e) => !spec?.engines || spec.engines.includes(e))) {
+  for (const engine of RUN_ENGINES) {
     for (const dpr of DPRS) {
       if (MODE === 'survey') {
         for (const scene of SCENES) {
@@ -329,6 +340,7 @@ const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.min(value
 console.log(`\nLanding law: ${costs.lawMs.length} submissions with landings, p50 ${quantile(costs.lawMs, 0.5).toFixed(3)} ms, p99 ${quantile(costs.lawMs, 0.99).toFixed(3)} ms, max ${Math.max(0, ...costs.lawMs).toFixed(3)} ms`)
 console.log(`Withheld Surfaces: ${costs.waits.length}; ${costs.waits.map((w) => `${w.label} ${w.ms.toFixed(0)} ms${w.open ? ' (open)' : ''}`).join(', ') || 'none'}`)
 if (MODE === 'survey') reportSurvey({ loads, scenes: SCENES, binding: BINDING })
+if (loads.length + rootChecks === 0) failures.push(`${fault ?? 'control'}: the selection judged no page load, switch or removal check`)
 if (failures.length) {
   console.error(`\nlift-cover FAILED:\n  ${failures.join('\n  ')}`)
   process.exit(1)

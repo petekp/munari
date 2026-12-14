@@ -163,11 +163,15 @@ const requestedCases=process.env.API_CASES?.split(',').map(name=>name.trim()).fi
 const requestedEngines=process.env.API_ENGINES?.split(',').map(name=>name.trim()).filter(Boolean)
 if(requestedEngines&&(!requestedEngines.length||requestedEngines.some(name=>!profiles.some(profile=>String(profile.engine)===name))))throw new Error('API_ENGINES contains no engines or an unknown engine (html-in-canvas, snapdom, null)')
 if(requestedCases&&(!requestedCases.length||requestedCases.some(name=>!enhancedCases.includes(name))))throw new Error('API_CASES contains no cases or an unknown case')
+// A requested case that no requested profile runs would otherwise pass by running nothing.
+const plan=profiles
+  .filter(({engine})=>!requestedEngines||requestedEngines.includes(String(engine)))
+  .map(profile=>({...profile,cases:requestedCases?profile.cases.filter(name=>requestedCases.includes(name)):profile.cases}))
+  .filter(({cases})=>cases.length)
+const unrun=(requestedCases??[]).filter(name=>!plan.some(({cases})=>cases.includes(name)))
+if(!plan.length||unrun.length)throw new Error(`API_ENGINES ${requestedEngines?.join(',')??'(all)'} runs ${plan.length?`none of API_CASES ${unrun.join(',')}`:'no case of API_CASES'}`)
 try{
-  for(const {engine,feature,cases:defaults} of profiles){
-    if(requestedEngines&&!requestedEngines.includes(String(engine)))continue
-    const cases=requestedCases?defaults.filter(name=>requestedCases.includes(name)):defaults
-    if(!cases.length)continue
+  for(const {engine,feature,cases} of plan){
     const browser=await launchChrome({executablePath:chrome,headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,feature,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
     try{
       for(const kind of cases){
