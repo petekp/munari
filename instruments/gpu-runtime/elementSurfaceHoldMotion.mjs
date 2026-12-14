@@ -111,7 +111,6 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
         }
       }).observe(document.body, { subtree: true, childList: true })
     }, COPY_ARRIVAL_DELAY_MS)
-    }, QUEUED_BUILD_DELAY_MS)
     await page.evaluate(() => {
       const proof = window.elementSurfaceProof
       // Diagnostic: the served trace hooks call proof.trace; the red bar's animation keys the poses.
