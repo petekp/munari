@@ -208,7 +208,7 @@ const flaggedHoldCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMa
 // What a release does with an animation at its end is core's, the same for every engine and scale.
 flaggedHoldCases.push({ label: 'hold motion-ends native @1x', engine: 'native', dpr: 1, motionEnds: true })
 // Diagnostic: repeats the native hold motion case to reach CI's rare miss.
-for (let run = 2; run <= 8; run += 1) for (const dpr of [1, 2]) flaggedHoldCases.push({ label: `hold motion native @${dpr}x run ${run}`, engine: 'native', dpr, motion: true })
+for (const dpr of [1, 2]) for (let run = 2; run <= (dpr === 2 ? 21 : 5); run += 1) flaggedHoldCases.push({ label: `hold motion native @${dpr}x run ${run}`, engine: 'native', dpr, motion: true })
 
 /** The cases a Chrome without CanvasDrawElement runs: snapDOM still holds, and nothing holds when no engine can copy. */
 const noFlagHoldCases = [1, 2].flatMap((dpr) => [
