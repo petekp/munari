@@ -42,6 +42,7 @@ import { CrystalTweaks } from './CrystalTweaks'
 import { CRYSTAL_CANVAS_ID, CrystalMaterial, type CrystalDrive } from './crystalMaterial'
 import { bendAt, tipScreenPoint, REST_FRAME, type CrystalFrame } from './crystalLaw'
 import { crystalRestClock } from './crystalRest'
+import { useTenthSecond } from '../../lib/restingTenthSecond'
 import { crystalTuning as tune } from './crystalTuning'
 import './crystal.css'
 
@@ -51,30 +52,6 @@ const FOV = 42
 // distinguishable from ordinary drift — the same clock the refraction scene
 // runs, and for the same reason. At rest the clock holds and the interval
 // stops, so the page stops changing.
-function useTenthSecond(): string {
-  const [, bump] = useState(0)
-  useEffect(() => {
-    let id = 0
-    const follow = () => {
-      if (crystalRestClock.active()) {
-        if (!id) id = window.setInterval(() => bump((n) => n + 1), 100)
-        return
-      }
-      if (!id) return
-      window.clearInterval(id)
-      id = 0
-      bump((n) => n + 1)
-    }
-    const stopFollowing = crystalRestClock.subscribe(follow)
-    follow()
-    return () => {
-      stopFollowing()
-      window.clearInterval(id)
-    }
-  }, [])
-  return crystalRestClock.time().toFixed(1)
-}
-
 // ── the page under the glass ───────────────────────────────────────────
 
 // A real keyboard's rows, because the point is that you can aim at one
@@ -92,7 +69,7 @@ const ROWS = ['1234567890-=', 'QWERTYUIOP[]', "ASDFGHJKL;'\\", 'ZXCVBNM,./ ⌫']
 // mirrors whatever cursor this content computes onto the canvas, and while
 // the crystal is parked that has to be the real arrow again.
 function Pad({ parked }: { parked: boolean }) {
-  const tick = useTenthSecond()
+  const tick = useTenthSecond(crystalRestClock)
   const [typed, setTyped] = useState('')
   const press = (ch: string) => {
     if (ch === '⌫') setTyped((s) => s.slice(0, -1))

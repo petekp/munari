@@ -11,9 +11,9 @@
 // (probe:idle-render cost mode, m2, Chrome 159, two rounds, 2026-12-13)
 // (decisions.md #88).
 //
-// Ownership: Crystal's useTenthSecond reads the clock and runs the interval
-// while it is active, and CrystalSheet keeps the canvas drawing with
-// useRestClock.
+// Ownership: the pad reads this clock through useTenthSecond
+// (lib/restingTenthSecond.ts), which runs the interval while it is active,
+// and CrystalSheet keeps the canvas drawing with useRestClock.
 
 import { createRestClock } from '@petepetrash/munari'
 

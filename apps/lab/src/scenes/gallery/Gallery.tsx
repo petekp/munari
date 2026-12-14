@@ -52,6 +52,7 @@ import {
 import { useGalleryCrossing } from './galleryCrossing'
 import { GalleryTweaks } from './GalleryTweaks'
 import { galleryRestClock } from './galleryRest'
+import { useTenthSecond } from '../../lib/restingTenthSecond'
 import { galleryTuning as tune, GALLERY_REF_H, GALLERY_REF_W } from './galleryTuning'
 import { FOV, GALLERY_CANVAS_ID, PixelPerfect, StageGroup } from './GalleryCamera'
 import './gallery.css'
@@ -124,38 +125,6 @@ const ITEMS: readonly Item[] = [
   },
 ]
 
-// ── the shared clock ───────────────────────────────────────────────────
-
-// Both readouts print the rest clock's time, so they show the SAME string at
-// the same instant. Two independent counters would drift by a tick, and a
-// stalled capture would be indistinguishable from ordinary drift — on
-// HTML-in-canvas the whole liveness claim rests on them agreeing. At rest the
-// clock holds and the interval stops, so the cards stop changing.
-
-function useTenthSecond(): string {
-  const [, bump] = useState(0)
-  useEffect(() => {
-    let id = 0
-    const follow = () => {
-      if (galleryRestClock.active()) {
-        if (!id) id = window.setInterval(() => bump((n) => n + 1), 100)
-        return
-      }
-      if (!id) return
-      window.clearInterval(id)
-      id = 0
-      bump((n) => n + 1)
-    }
-    const stopFollowing = galleryRestClock.subscribe(follow)
-    follow()
-    return () => {
-      stopFollowing()
-      window.clearInterval(id)
-    }
-  }, [])
-  return galleryRestClock.time().toFixed(1)
-}
-
 // ── one item ───────────────────────────────────────────────────────────
 
 function Card({
@@ -169,7 +138,11 @@ function Card({
   revision: number
   box: { w: number; h: number }
 }) {
-  const tick = useTenthSecond()
+  // Both readouts print the rest clock's time, so they show the SAME string
+  // at the same instant. Two independent counters would drift by a tick, and
+  // a stalled capture would be indistinguishable from ordinary drift — on
+  // HTML-in-canvas the whole liveness claim rests on them agreeing.
+  const tick = useTenthSecond(galleryRestClock)
   return (
     // Sized in style rather than by CSS: the capture root has to declare its
     // own box (docs/authoring.md), and a root that sized itself from a

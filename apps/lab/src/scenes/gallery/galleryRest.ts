@@ -11,8 +11,8 @@
 // seconds of the clock, so both cards still print the same string at the same
 // instant.
 //
-// Ownership: Gallery's useTenthSecond reads the clock and runs the interval
-// while the clock is active.
+// Ownership: both cards read this clock through useTenthSecond
+// (lib/restingTenthSecond.ts), which runs the interval while it is active.
 
 import { createRestClock } from '@petepetrash/munari'
 
