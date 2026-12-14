@@ -25,7 +25,7 @@
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 99395,
+      "recordedBytes": 99409,
       "headroomBytes": 0
     }
   },
@@ -45,7 +45,7 @@
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 107653,
+      "recordedBytes": 107630,
       "headroomBytes": 0
     }
   },
@@ -65,7 +65,7 @@
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 104299,
+      "recordedBytes": 104273,
       "headroomBytes": 0
     }
   },
