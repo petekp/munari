@@ -56,7 +56,7 @@
 //   widens a red bar inside the card from 8 to 120 px, through one 300 ms
 //   linear transition at rest, so the pad grows on every capture during it.
 //   Both are read from the same image, so in every frame the shadow must
-//   reach as far past the box as the bar is wide, to within SLIDE_PX. A
+//   reach as far past the box as the bar is wide, to within 1 px. A
 //   shadow that falls shorter is clipped at a pad too small for the paint,
 //   or read at another moment than the bar: snapDOM read the shadow a frame
 //   before the bar while a frame stood between its clone and its layout read,
@@ -121,6 +121,7 @@ import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { BOX, openPadPage, PAD_PAGE, REGION, ROOT_PAD_PAGE } from './padPage.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { createPictureScorer, createSlideScorer } from './transitionScorers.mjs'
+import { slideFailures } from './transitionVerdicts.mjs'
 
 const strict = process.env.STRICT_CAPABILITY === '1'
 const only = new RegExp(process.env.GPT_ONLY ?? '.')
@@ -141,9 +142,6 @@ const FRAMES_AFTER = 4
 // The clock strip sits in REGION's top rows, so the judged region starts below it.
 const JUDGED_Y = Math.max(REGION.y, CLOCK_CLEAR_Y)
 const JUDGED = { ...REGION, y: JUDGED_Y, height: REGION.height - (JUDGED_Y - REGION.y) }
-const SLIDE_FROM = 8
-const SLIDE_TO = 120
-const SLIDE_PX = 1
 // The reverse cases turn the slide back halfway through, from about 64 px.
 const REVERSE_AT_MS = 150
 
@@ -264,23 +262,8 @@ try {
     const before = failures.length
     const { span } = result
     if (result.slide) {
-      const { prior, rows } = result.slide
-      const short = rows.filter((row) => row.bar - row.shadow > SLIDE_PX)
-      const apart = (row, reach) => Math.abs(row.shadow - reach) > SLIDE_PX || Math.abs(row.bar - reach) > SLIDE_PX
-      if (apart(prior, SLIDE_FROM)) failures.push(`${id}: before the change the shadow reaches ${prior.shadow} px and the bar is ${prior.bar} px, not ${SLIDE_FROM}`)
-      const end = spec.reverseAt ? SLIDE_FROM : SLIDE_TO
-      if (apart(rows.at(-1), end)) failures.push(`${id}: after the change the shadow reaches ${rows.at(-1).shadow} px and the bar is ${rows.at(-1).bar} px, not ${end}`)
-      if (short.length) failures.push(`${id}: in ${short.length} of ${rows.length} frames the shadow falls short of the bar, from ${short[0].at} to ${short.at(-1).at} ms`)
-      if (spec.everyFrame && engine === 'native') {
-        const sliding = rows.filter((row) => row.bar > SLIDE_FROM + SLIDE_PX && row.bar < SLIDE_TO - SLIDE_PX)
-        // The reversed transition starts at the value it turns at, so a frame
-        // may show that value twice: the root binding's card showed 57.8 px
-        // twice at the turn (m2, 2026-12-13).
-        const turn = spec.reverseAt ? sliding.reduce((most, row, i) => (row.bar > sliding[most].bar ? i : most), 0) : -1
-        const stalled = sliding.filter((row, i) => i > 0 && i !== turn + 1 && row.bar === sliding[i - 1].bar)
-        if (sliding.length < 2) failures.push(`${id}: ${sliding.length} frames showed the bar between ${SLIDE_FROM} and ${SLIDE_TO} px, so the slide drew no motion`)
-        if (stalled.length) failures.push(`${id}: in ${stalled.length} of ${sliding.length} frames of the slide the bar did not move, from ${stalled[0].at} to ${stalled.at(-1).at} ms`)
-      }
+      const { rows } = result.slide
+      failures.push(...slideFailures(id, spec, engine, result.slide))
       console.log(`${failures.length > before ? 'FAIL' : 'ok  '} ${id}: page frames ${span[0]} to ${span[1]}, ${refusals} refused recordings; ${rows.length} frames (shadow/bar px): ${rows.map((row) => `${row.at}ms ${row.shadow}/${row.bar}`).join(', ')}`)
       continue
     }
