@@ -11,7 +11,7 @@
   },
   "dynamicDriver": {
     "loaded": {
-      "recordedBytes": 92414,
+      "recordedBytes": 92570,
       "headroomBytes": 9
     },
     "deferred": {
@@ -21,7 +21,7 @@
   },
   "dynamicVideo": {
     "loaded": {
-      "recordedBytes": 92422,
+      "recordedBytes": 92581,
       "headroomBytes": 9
     },
     "deferred": {
@@ -35,17 +35,17 @@
       "headroomBytes": 419
     },
     "deferred": {
-      "recordedBytes": 5136,
+      "recordedBytes": 5483,
       "headroomBytes": 0
     }
   },
   "elementSurface": {
     "loaded": {
-      "recordedBytes": 88762,
+      "recordedBytes": 89203,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 107617,
+      "recordedBytes": 107629,
       "headroomBytes": 0
     }
   },
@@ -61,27 +61,27 @@
   },
   "gpuSurface": {
     "loaded": {
-      "recordedBytes": 83936,
+      "recordedBytes": 84084,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 104171,
+      "recordedBytes": 104175,
       "headroomBytes": 0
     }
   },
   "lazyCanvas": {
     "loaded": {
-      "recordedBytes": 199968,
+      "recordedBytes": 200088,
       "headroomBytes": 112
     },
     "deferred": {
-      "recordedBytes": 396197,
+      "recordedBytes": 396199,
       "headroomBytes": 0
     }
   },
   "snapdomDefault": {
     "loaded": {
-      "recordedBytes": 134170,
+      "recordedBytes": 134595,
       "headroomBytes": 176
     },
     "deferred": {
@@ -91,7 +91,7 @@
   },
   "surface": {
     "loaded": {
-      "recordedBytes": 556217,
+      "recordedBytes": 556369,
       "headroomBytes": 85
     },
     "deferred": {
