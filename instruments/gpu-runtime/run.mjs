@@ -41,7 +41,7 @@ const chromePath = findChrome()
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 const DPR = 2
-const fault = process.env.GPU_RUNTIME_FAULT || null
+const fault = process.env.GPU_RUNTIME_FAULT || 'hold-follow-ahead-only'
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
