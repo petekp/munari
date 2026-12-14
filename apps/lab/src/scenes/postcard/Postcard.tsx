@@ -1,7 +1,7 @@
 // Postcard — a live HTML form that lifts off the page as bending paper.
 // The lamp lights the page and the card, so the card casts its shadow in both
 // presentations; the form keeps its React state through every handoff.
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Loading, LoadingPending, useCaptureSupport } from '@petepetrash/munari'
 import { LightLamp } from '../light/LightLamp'
 import { useLightOpening } from '../light/lightOpening'
@@ -17,6 +17,29 @@ export function PostcardApp() {
   return <DemoHost className="light-theme"><PostcardPage /></DemoHost>
 }
 
+// The postmark a stamp adds is the page's only Archivo Narrow text. Unloaded,
+// its face starts loading on the first stamp, and under font-display: block the
+// postmark draws no text until it arrives. It loads after the ready mark so it
+// never delays the opening, and not at all under Save-Data, where the first
+// stamp loads it.
+const POSTMARK_FONT = '700 11px "Archivo Narrow"'
+
+// The Network Information API, which TypeScript's DOM types do not declare.
+interface SaveDataNavigator extends Navigator {
+  readonly connection?: { readonly saveData?: boolean }
+}
+
+function saveDataRequested(): boolean {
+  const { connection }: SaveDataNavigator = navigator
+  return connection?.saveData === true
+}
+
+function usePostmarkFace(ready: boolean) {
+  useEffect(() => {
+    if (ready && !saveDataRequested()) void document.fonts.load(POSTMARK_FONT, 'par avion')
+  }, [ready])
+}
+
 function PostcardPage() {
   const supported = useCaptureSupport()
   const reduced = useLightReducedMotion()
@@ -25,6 +48,7 @@ function PostcardPage() {
   const innerRef = useRef<HTMLElement>(null)
   const opening = useLightOpening()
   const flyer = useMemo(createLightFlyerStore, [])
+  usePostmarkFace(opening.ready)
   return (
     <Loading late={opening.late}>
     {!opening.settled && <LoadingPending label="light" />}
