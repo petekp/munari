@@ -303,6 +303,10 @@ jobs:
         run: npm run probe:lift-cover
         env:
           FAULT: video-glass
+      - name: probe:lift-cover passes under the late-video-glass stress
+        run: npm run probe:lift-cover
+        env:
+          FAULT: late-video-glass
       - name: probe:lift-cover detects FAULT=late-video-glass-unseen
         run: npm run probe:lift-cover
         env:
