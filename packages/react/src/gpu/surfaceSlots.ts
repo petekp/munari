@@ -111,7 +111,7 @@ export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceCh
  * chrome the hold awaits, since the paint after it measures the chrome again.
  */
 function heldChrome<T>(surface: SurfaceRuntime<T>, source: DomTextureSource): SurfaceChrome {
-  return surface.gpu.padCapture?.chrome ?? measureSurfaceChrome(surface.props.chromeEl ?? source.element)
+  return surface.gpu.padCapture?.chrome ?? measureSurfaceChrome(surface.props.chromeEl ?? source.element, surface.gpu.upload.chrome)
 }
 
 /** Moves the store's pad; a Surface drawn in the scene then waits for the source's next read (decisions.md #97). */

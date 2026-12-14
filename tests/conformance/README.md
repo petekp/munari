@@ -10,7 +10,7 @@ suite does not establish browser rendering or native input behavior.
 | paint | Capture scheduling, frame identity, storage, and motion and page holds | `capabilityProbe`, `captureEngineParking`, `captureEngines`, `captureMemory`, `capturePad`, `captureRecut`, `captureWrites`, `domTextureSourceOf`, `frameSource`, `htmlInCanvas`, `inputWindow`, `lodTier`, `motionHold`, `pageHold`, `paintCallbackSafety`, `paintStats`, `rasterizedResettle`, `textureStorage` |
 | pointer | Input targets, provenance, routing, and native policy | `forwardEdgeCases`, `forwardEvents`, `paintStack`, `pointerRoute`, `relayDuplication`, `relaySynthetic`, `relayTripwire`, `routeParity`, `surfacePose` |
 | transfer | Renderer holds, presentation evidence, landing order, and motion | `choreography`, `crossing`, `crossingDrive`, `frameStep`, `landing`, `motionCarrier`, `presentation`, `surfaceIdentity`, `surfaceReadiness` |
-| chrome | Borders, radii, and shadows measured from HTML | `surfaceChrome` |
+| chrome | Borders, radii, and shadows measured from HTML, and how far running animations carry them | `animationReach`, `surfaceChrome` |
 | physics | Physical control behavior | `physics1D` |
 
 Some suites test a contract shared by several modules:

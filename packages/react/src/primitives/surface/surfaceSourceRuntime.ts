@@ -237,7 +237,7 @@ export function createSurfaceSourceRuntime(
 
   const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))
 
-  const readChrome = () => measureSurfaceChrome(chromeElement?.() ?? source.element)
+  const readChrome = () => measureSurfaceChrome(chromeElement?.() ?? source.element, chrome)
   const padFor = (measured: SurfaceChrome) => (drawsPad?.(measured) ? measured.outset : 0)
   // The paint a pad change waits for: the source's first read after the store
   // moved, and on a source whose draw trails its paint, the frames until it

@@ -331,7 +331,7 @@ export function syncUploadIfNeeded(
   refs: PaintUploadState & { chrome: SurfaceChrome },
 ): boolean {
   if (!uploadNewPaint(src, tex, refs, storeUploadsMips(resolution, src.scale()))) return false
-  const nextChrome = measureSurfaceChrome(chromeEl ?? src.element)
+  const nextChrome = measureSurfaceChrome(chromeEl ?? src.element, refs.chrome)
   if (chromeEquals(refs.chrome, nextChrome)) return false
   refs.chrome = nextChrome
   return true

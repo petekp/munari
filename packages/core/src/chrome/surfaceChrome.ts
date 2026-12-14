@@ -37,6 +37,7 @@
 // walk, and one signed-distance formula. It does not decide how a consumer
 // draws the result.
 
+import type { ChainAnimationReach, ChainElement } from './animationReach'
 import { parseBoxShadow, parseColor, shadowReach, type SurfaceShadowLayer } from './boxShadow'
 
 export { parseBoxShadow, type SurfaceShadowLayer } from './boxShadow'
@@ -164,11 +165,15 @@ const cssPx = (value: string) => Number.parseFloat(value) || 0
  * box: an outline's width plus its offset, a shadow's offset, spread and
  * blur, and an outside list marker's width past the padding before it. A blur
  * reaches 1.5 times its radius, three standard deviations of the Gaussian the
- * CSS spec names (half the radius). It also covers every keyframe of an
- * animation or transition running on the shadow or outline, so a pad sized
- * from it holds the ink through the motion (decisions.md #97).
+ * CSS spec names (half the radius). It also covers every value an animation
+ * or transition running on a shadow or outline will reach, so a pad sized
+ * from it holds the ink through the motion (`animationReach.ts`,
+ * decisions.md #97). While one runs, the outset keeps at least
+ * `previous.outset`: a transition reversed partway restarts from its current
+ * value, and a pad that shrank there would hold the paint mid-motion. Until
+ * `animationReach.ts` has loaded, the outset covers the keyframes alone.
  */
-export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
+export function measureSurfaceChrome(root: HTMLElement, previous?: SurfaceChrome): SurfaceChrome {
   let radii: [number, number, number, number] | null = null
   let shadow: SurfaceShadowLayer[] | null = null
   const outlines: SurfaceOutline[] = []
@@ -176,8 +181,9 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
   let boxAlpha = 0
   let cornersCarried = false
   let paintedAbove = false
-  for (const el of sameSizeChain(root)) {
-    const style = getComputedStyle(el)
+  const chain = [...sameSizeChain(root)].map((el) => ({ el, style: getComputedStyle(el) }))
+  const animated = animationReach(chain)
+  for (const { el, style } of chain) {
     const r = readRadii(el)
     if (!radii && r.some(Boolean)) {
       radii = r
@@ -187,14 +193,15 @@ export function measureSurfaceChrome(root: HTMLElement): SurfaceChrome {
     const layers = parseBoxShadow(style.boxShadow)
     if (!shadow && layers.length) shadow = layers
     if (shadow) boxAlpha = 1 - (1 - boxAlpha) * (1 - backgroundAlpha(style))
-    outset = Math.max(outset, shadowReach(layers), animatedReach(el, style))
-    outset = Math.max(outset, markerOverhang(el, style))
+    outset = Math.max(outset, shadowReach(layers), markerOverhang(el, style))
     if (style.outlineStyle !== 'none') {
       const outline = { width: cssPx(style.outlineWidth), offset: cssPx(style.outlineOffset), style: style.outlineStyle, color: style.outlineColor, radii: r }
       outset = Math.max(outset, outline.width + outline.offset)
       if (outline.width > 0) outlines.push(outline)
     }
   }
+  outset = Math.max(outset, animated.reach, animated.moving ? previous?.outset ?? 0 : 0)
+  if (outset > 0) loadAnimationReach()
   if (!radii && !shadow && !outset) return EMPTY_CHROME
   return { radii: radii ?? [0, 0, 0, 0], shadow: shadow ?? [], outlines, outset, boxAlpha, cornersCarried }
 }
@@ -218,18 +225,39 @@ function markerOverhang(el: HTMLElement, style: CSSStyleDeclaration): number {
 // ── running animations ───────────────────────────────────────────────────
 
 /**
- * How far the box-shadow and outline keyframes of the animations and
- * transitions running on `el` reach past its box. Outline width and offset
- * take their largest values separately, since each property's transition is
- * its own animation. A pad cut from the current value alone moved on every
- * frame of a growing shadow: each move held the paint until one read at the
- * new pad landed, so a live native card showed every third frame, and each
- * paint it showed had grown a frame past its pad, its shadow cut 4 to 5 px
- * short in 18 of 105 frames, on both bindings (probe:gpu-pad-transitions
- * slide-live and slide-root-live under GPT_FAULT=static-reach, m2,
- * 2026-12-13).
+ * `animationReach.ts` loads on the first measurement of ink outside the box,
+ * or of an animation on the chain or an ancestor, which may animate a custom
+ * property the chain's shadow reads. A page whose Surfaces have neither
+ * never fetches it, and a card with a shadow at rest has it loaded before
+ * its first hover.
  */
-function animatedReach(el: HTMLElement, style: CSSStyleDeclaration): number {
+let loadedReach: ((chain: readonly ChainElement[]) => ChainAnimationReach) | null = null
+let reachRequested = false
+
+function loadAnimationReach(): void {
+  if (reachRequested) return
+  reachRequested = true
+  void import('./animationReach').then((module) => {
+    loadedReach = module.chainAnimationReach
+  })
+}
+
+function animationReach(chain: readonly ChainElement[]): ChainAnimationReach {
+  if (loadedReach) return loadedReach(chain)
+  for (let el = chain[0]?.el.parentElement; el && !reachRequested; el = el.parentElement) if (el.getAnimations?.().length) loadAnimationReach()
+  let reach = 0
+  for (const { el, style } of chain) reach = Math.max(reach, keyframeReach(el, style))
+  return { reach, moving: false }
+}
+
+/**
+ * How far the box-shadow and outline keyframes of the animations and
+ * transitions running on `el` reach past its box, read before
+ * `animationReach.ts` has loaded. Outline width and offset take their
+ * largest values separately, since each property's transition is its own
+ * animation.
+ */
+function keyframeReach(el: HTMLElement, style: CSSStyleDeclaration): number {
   let shadow = 0
   let width = cssPx(style.outlineWidth)
   let offset = cssPx(style.outlineOffset)
@@ -238,6 +266,7 @@ function animatedReach(el: HTMLElement, style: CSSStyleDeclaration): number {
   for (const animation of el.getAnimations?.() ?? []) {
     const effect = animation.effect
     if (animation.playState === 'finished' || !(effect instanceof KeyframeEffect)) continue
+    loadAnimationReach()
     for (const frame of effect.getKeyframes()) {
       if (frame.boxShadow != null) shadow = Math.max(shadow, shadowReach(parseBoxShadow(String(frame.boxShadow))))
       if (frame.outlineWidth != null) width = Math.max(width, cssPx(String(frame.outlineWidth)))

@@ -38,7 +38,7 @@ export function landPadHold<T>(
 ): boolean {
   const state = surface.gpu
   if (awaitsCapture(surface, source, padCapture)) return false
-  const chrome = measureSurfaceChrome(surface.props.chromeEl ?? source.element)
+  const chrome = measureSurfaceChrome(surface.props.chromeEl ?? source.element, state.upload.chrome)
   const needsTwins = engine.syncSurfacePad(surface, chrome)
   if (state.padCapture !== padCapture) return false
   if (needsTwins && engine.twinsUnready(surface, chrome)) return false
