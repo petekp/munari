@@ -40,13 +40,16 @@ The zebra row, the list item that shows a counter from outside it, and the
 `content-too-large`.
 
 `ENGINE_LIMITS` in `run.mjs` lists the targets an engine draws differently
-from the page whatever copy it is given, and the device scales where it does.
-snapDOM clones and restyles the copy itself. It draws the copied list item's
-marker without its `::marker` color, and the paragraph's first line without
-its `::first-line` color. It inlines lengths rounded to 6 significant digits.
-At DPR 2 it draws one letter of the list numbered by its own counter
-differently, for a reason not yet known. The run fails where a listed target
-matches.
+from the page whatever copy it is given, with the pixels each differs on at
+each device scale. snapDOM clones and restyles the copy itself. It draws the
+copied list item's marker without its `::marker` color, and the paragraph's
+first line without its `::first-line` color. It inlines lengths rounded to 6
+significant digits. At DPR 2 the page sets text that follows `counter()`
+content 1/128 px further right than snapDOM's SVG image does. Chrome lays out
+two adjacent text runs that way on the page but not in the image, and one
+letter of the list numbered by its own counter lands on another sub-pixel.
+The run fails where a listed target matches, or where its pixel count
+changes from the recorded one.
 
 ## Deliberate faults
 

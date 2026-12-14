@@ -63,14 +63,16 @@ const FAULTS = [
 ]
 
 // snapDOM clones and restyles the copy it is given, so these differ under
-// snapDOM with every copy law, at the device scales listed (2026-12-13,
-// snapDOM 3.10.1).
+// snapDOM with every copy law. Each records the pixels it differs on at each
+// device scale (m2, Chrome 159, snapDOM 3.10.1, 2026-12-13). A count that
+// changes fails the run: a regression inside a listed target shows as more
+// pixels, and a fix is recorded rather than left as slack.
 const ENGINE_LIMITS = {
   snapdom: {
-    'list-ordinal': { scales: [1, 2], reason: 'snapDOM draws the copied item\'s marker without its ::marker color; the number matches' },
-    'counter-own': { scales: [2], reason: 'snapDOM draws one letter of the last item\'s text differently; the numbers match, and the cause is not known' },
-    'cms-visible': { scales: [1, 2], reason: 'snapDOM inlines getComputedStyle values rounded to 6 significant digits; it differs on the same pixels as fault-precision' },
-    'first-line-letter': { scales: [1, 2], reason: 'snapDOM draws the copied paragraph\'s first line in the paragraph\'s color; it draws the same paragraph on a plain page in its ::first-line color' },
+    'list-ordinal': { pixels: { 1: 86, 2: 282 }, reason: 'snapDOM draws the copied item\'s marker without its ::marker color; the number matches' },
+    'counter-own': { pixels: { 2: 89 }, reason: 'at DPR 2 the page sets text after a counter() 1/128 px further right than snapDOM\'s SVG image does, so one letter lands on another sub-pixel; two adjacent text nodes differ the same way, and one text node matches' },
+    'cms-visible': { pixels: { 1: 2090, 2: 10236 }, reason: 'snapDOM inlines getComputedStyle values rounded to 6 significant digits; it differs on the same pixels as fault-precision' },
+    'first-line-letter': { pixels: { 1: 1340, 2: 3747 }, reason: 'snapDOM draws the copied paragraph\'s first line in the paragraph\'s color; it draws the same paragraph on a plain page in its ::first-line color' },
   },
 }
 // Headless Chrome draws at 60 Hz, and a slice adds at most SLICE_MS (4 ms)
@@ -214,12 +216,13 @@ for (const fault of FAULTS) {
 }
 for (const row of report.rows.filter((r) => r.law === 'shipped' && !r.error)) {
   const engineLimit = ENGINE_LIMITS[row.engine]?.[row.target]
-  const limit = engineLimit?.scales.includes(row.scale) ? engineLimit.reason : undefined
+  const recorded = engineLimit?.pixels[row.scale]
   const where = `${row.name} ${row.target}${row.heldInner ? ' inner-held' : ''}`
-  if (limit && !row.heldInner) {
-    report.engineLimits = [...(report.engineLimits ?? []), { name: row.name, target: row.target, pixels: row.pixels, limit }]
+  if (engineLimit && recorded !== undefined && !row.heldInner) {
+    report.engineLimits = [...(report.engineLimits ?? []), { name: row.name, target: row.target, pixels: row.pixels, recorded, limit: engineLimit.reason }]
     if (row.verdict === 'match') failures.push(`${where}: matches now; remove it from ENGINE_LIMITS`)
-    else console.log(`  engine limit ${where}: ${row.pixels} px; ${limit}`)
+    else if (row.pixels !== recorded) failures.push(`${where}: differs on ${row.pixels} px where ENGINE_LIMITS records ${recorded} px; ${row.pixels > recorded ? 'find what grew' : 'record the new count'}`)
+    else console.log(`  engine limit ${where}: ${row.pixels} px as recorded; ${engineLimit.reason}`)
   } else if (row.verdict === 'differs') failures.push(`${where}: the shipped copy differs from the page on ${row.pixels} px${row.unshown ? ` and leaves ${row.unshown} page px outside its frame` : ''}`)
 }
 const clipped = report.rows.filter((r) => r.verdict === 'clipped')
