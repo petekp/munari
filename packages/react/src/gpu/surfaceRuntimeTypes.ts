@@ -142,8 +142,8 @@ export interface SurfaceCopyState {
    */
   motionStop(): (() => () => void) | null
   /**
-   * Called after each draw: a stopped motion moves to the pose of the copy
-   * just drawn, so the landing shows the pose the scene drew last. Not after
+   * Called after each draw that writes color: a stopped motion moves to the
+   * pose of the copy just drawn, so the landing shows the pose the scene drew last. Not after
    * an upload, since the tick that lands can upload a copy it never draws.
    * The held element is hidden, so the move is not seen.
    */

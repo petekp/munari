@@ -201,9 +201,10 @@ function heldCover<T>(surface: SurfaceRuntime<T>, mvp: Float32Array, apron: read
   return { cover, heldOffCanvas: cover === null }
 }
 
+/** Appends the Surface's draw items; true when they write color, so the scene shows this upload. */
 function appendSurfaceDraw<T>(
   tick: SurfaceTick<T>, tex: GpuSurfaceTexture, geo: GpuGeometry, materialSlot: SurfaceMaterialPresentation,
-): void {
+): boolean {
   const { frame, surface } = tick
   const { worldMat, invWorldMat } = surface
   const { dtMs, elapsedMs, viewport } = frame
@@ -219,7 +220,7 @@ function appendSurfaceDraw<T>(
   const paintOrigin = tex.origin()
   if (ready && culledOffCanvas(surface, poseToDraw, pageRect, apron, viewport)) {
     surface.landingWait.clear()
-    return
+    return false
   }
   const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, tex.padded())
   surface.gpu.cssShadowFading = cssShadowFades(surface, poseToDraw.z)
@@ -282,6 +283,7 @@ function appendSurfaceDraw<T>(
   frame.items.push(cardItem)
   const section = surface.props.member?.collect(frame.items, firstItem, cardItem)
   recordLanding(tick, { start: firstItem, section, cover, pageRect, material: mat })
+  return colorWrite
 }
 
 // A Surface whose page copy still shows lands by the landing law (decisions.md #111); a reveal section's member takes
@@ -406,9 +408,9 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>, capture: SurfaceC
   // Re-read: a chrome change in `materialForCapture` re-pads the store and replaces the plane.
   const geo = surface.gpu.geo
   if (presentation && geo) {
-    appendSurfaceDraw(tick, tex, geo, presentation)
+    const drawsColor = appendSurfaceDraw(tick, tex, geo, presentation)
     surface.gpu.shownReadAt = tex.uploadedReadAt()
-    surface.copy?.followShownCopy()
+    if (drawsColor) surface.copy?.followShownCopy()
   }
   else surface.setFrameClaim(false)
 }

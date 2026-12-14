@@ -21,6 +21,10 @@ const BAR_SLACK_PX = (50 * BAR_TRAVEL_PX) / BAR_PERIOD_MS
 const COPY_BARS_SLACK_PX = 1.5
 // The lift whose hold refreshes the copy; checkHoldMotion says why only one does.
 const REFRESHED_LIFT = 2
+// A Surface claims the host's work when its source paints a copy, which can come
+// frames after the copy enters the page (surfaceRuntime's subscribePaint), so
+// the scene counts as done drawing only after this many idle frames.
+const SETTLED_FRAMES = 3
 
 /** The left edges, in CSS px of the page, of the fixture's red and magenta bars in a screenshot of `clip`; null for one that does not show. */
 export function barsIn(helper, png, clip, dpr) {
@@ -60,7 +64,10 @@ export function barsIn(helper, png, clip, dpr) {
  * and one CI run (2026-12-13, decisions.md #125). The other lifts refresh
  * nothing, because a copy read from the stopped motion and drawn last shows
  * whatever pose the stop chose, which would hide a stop at the wrong pose.
- * The motion must stand paused through each hold. Each landing's teardown
+ * The screenshot waits until the scene has drawn every copy, so it shows the
+ * last frame before the release: a copy drawn after it, as the refreshed one
+ * can be under SwiftShader, moves the motion to a pose the screenshot never
+ * saw. The motion must stand paused through each hold. Each landing's teardown
  * waits until the copy built after it is set, so the landed source numbers
  * that copy and the next lift reads from a new source counting from 1 again.
  */
@@ -88,8 +95,21 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
       }
       await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held, { timeout: 10_000 })
         .catch(() => assert.fail(`${label}: the form was not held once the copy drew (lift ${lift})`))
-      if (lift === REFRESHED_LIFT) await page.evaluate(() => window.elementSurfaceProof.refresh())
+      const copiesBeforeRefresh = lift === REFRESHED_LIFT
+        ? await page.evaluate(() => { const before = window.elementSurfaceProof.copyBuilds(); window.elementSurfaceProof.refresh(); return before })
+        : null
       await sleep(heldStillMs)
+      if (copiesBeforeRefresh !== null) {
+        await page.waitForFunction((before) => window.elementSurfaceProof.copyBuilds() !== before, { timeout: 10_000 }, copiesBeforeRefresh)
+          .catch(() => assert.fail(`${label}: the refresh during hold ${lift} set no copy`))
+      }
+      await page.evaluate(() => { window.elementSurfaceProof.settledFrames = 0 })
+      await page.waitForFunction((frames) => {
+        const proof = window.elementSurfaceProof
+        proof.settledFrames = proof.settled() ? proof.settledFrames + 1 : 0
+        return proof.settledFrames >= frames
+      }, { polling: 'raf', timeout: 10_000 }, SETTLED_FRAMES)
+        .catch(() => assert.fail(`${label}: the scene kept drawing through hold ${lift}`))
       const playState = await page.evaluate(() => window.elementSurfaceProof.barPlayState())
       assert.equal(playState, 'paused', `${label}: hold ${lift} left the page's bar ${playState}, so its motion ran on behind the scene's copy`)
       const bars = await barsIn(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }), clip, dpr)

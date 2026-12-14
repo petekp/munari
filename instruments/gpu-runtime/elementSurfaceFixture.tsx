@@ -173,6 +173,8 @@ const proof = {
   },
   holdTeardowns(holding: boolean) { holdingTeardowns = holding },
   heldTeardownCount: () => heldTeardowns.length,
+  /** Consecutive frames the host claimed no work, counted by the hold motion case. */
+  settledFrames: 0,
   releaseTeardowns() {
     for (const teardown of heldTeardowns.splice(0)) teardown()
   },
