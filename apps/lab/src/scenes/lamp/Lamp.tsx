@@ -18,15 +18,15 @@ import { DirectRenderPipeline, PMREMGenerator, WebGPURenderer } from 'three/webg
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { buildHeadlineMask, type HeadlineMask } from './lampMask'
 import {
-  createLampLightMaterial,
   setLampLightFrame,
   setLampMaskFrame,
   setLampTuningUniforms,
-  type LampLight,
 } from './lampNodes'
-import { createLampLantern, LANTERN_TOTAL_HEIGHT, type LampLantern } from './lampLantern'
+import { LANTERN_TOTAL_HEIGHT } from './lampLantern'
+import { createLampState, createLanternState } from './lampState'
 import { lampTuning, type LampTuning } from './lampTuning'
 import { lampDriftOffset } from './lampDriftLaw'
+import { lampRestClock } from './lampRest'
 import {
   clampToViewport,
   fitLanternCamera,
@@ -45,71 +45,6 @@ const PIXEL_RATIO_CAP = 2
 // against these doesn't clip while that measurement is pending.
 const FALLBACK_FIXTURE_MARGIN_TOP = LANTERN_TOTAL_HEIGHT + 40
 const FALLBACK_FIXTURE_MARGIN = 90
-
-interface LampState {
-  scene: THREE.Scene
-  camera: THREE.OrthographicCamera
-  light: LampLight
-  mesh: THREE.Mesh<THREE.PlaneGeometry, LampLight['material']>
-  width: number
-  height: number
-  maskTexture: THREE.CanvasTexture | null
-  /** lampPos: the flame's own projected screen position (drives light falloff and shadow direction). basePos: the drag anchor (drives the contact shadow only). flicker: the light pool's brightness multiplier for this frame. tuning: this frame's live tuning values. */
-  draw: (lampPos: Point, basePos: Point, flicker: number, tuning: LampTuning) => void
-  start: () => void
-  stop: () => void
-}
-
-function createLampState(): LampState {
-  const scene = new THREE.Scene()
-  // The quad spans the whole clip volume; this camera never moves.
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  const light = createLampLightMaterial()
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), light.material)
-  mesh.frustumCulled = false
-  scene.add(mesh)
-  return {
-    scene,
-    camera,
-    light,
-    mesh,
-    width: 0,
-    height: 0,
-    maskTexture: null,
-    draw: () => {},
-    start: () => {},
-    stop: () => {},
-  }
-}
-
-interface LanternState {
-  scene: THREE.Scene
-  camera: THREE.PerspectiveCamera
-  lantern: LampLantern
-  width: number
-  height: number
-  /** Renders the frame and returns the flame's own projected screen position, for the shadow shader's lampPos. */
-  draw: (lamp: Point, tuning: LampTuning) => Point
-}
-
-function createLanternState(): LanternState {
-  const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(50, 1, 1, 4000)
-  const lantern = createLampLantern()
-  scene.add(lantern.group)
-  // PMREM/RoomEnvironment (installed once the renderer starts) supplies the
-  // steel specular IBL; this dim cool hemisphere fills the underside where the
-  // room env's lights do not reach.
-  scene.add(new THREE.HemisphereLight(0x9fb4c9, 0x0c0c0d, 0.25))
-  return {
-    scene,
-    camera,
-    lantern,
-    width: 0,
-    height: 0,
-    draw: () => ({ x: 0, y: 0 }),
-  }
-}
 
 function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(
@@ -160,7 +95,7 @@ export function LampApp() {
   // the fallback margins; its first measurement places the lamp again.
   const start = useRef<Point | null>(null)
   const dragging = useRef(false)
-  const driftEpoch = useRef(performance.now())
+  const driftEpoch = useRef(lampRestClock.time() * 1000)
   // Replaced by a real projection on the lantern canvas's first resize (see
   // measureLanternMargins) — these values only matter for the brief window
   // before that first measurement lands.
@@ -174,7 +109,7 @@ export function LampApp() {
   // effect that lists one as a dependency still runs only when it means to.
   const currentLamp = useCallback((): Point => {
     if (dragging.current || reducedMotionRef.current) return anchor.current
-    const offset = lampDriftOffset(performance.now() - driftEpoch.current)
+    const offset = lampDriftOffset(lampRestClock.time() * 1000 - driftEpoch.current)
     return { x: anchor.current.x + offset.x, y: anchor.current.y + offset.y }
   }, [])
 
@@ -224,6 +159,18 @@ export function LampApp() {
       raf = requestAnimationFrame(frame)
       redraw()
     }
+    // The loop runs while the rest clock is active. At rest, one last draw
+    // at the clock's final time leaves the lantern where its drift stopped.
+    const stopFollowing = lampRestClock.subscribe(() => {
+      if (reducedMotionRef.current) return
+      if (lampRestClock.active()) {
+        state.start()
+        return
+      }
+      if (!raf) return
+      state.stop()
+      redraw()
+    })
 
     const resize = () => {
       const rect = box.getBoundingClientRect()
@@ -275,7 +222,7 @@ export function LampApp() {
           pipeline.render(state.scene, state.camera)
         }
         state.start = () => {
-          if (raf) return
+          if (raf || !lampRestClock.active()) return
           frame()
         }
         state.stop = () => {
@@ -296,6 +243,7 @@ export function LampApp() {
 
     return () => {
       cancelled = true
+      stopFollowing()
       state.stop()
       observer.disconnect()
       renderer.onDeviceLost = reportLoss
@@ -338,7 +286,7 @@ export function LampApp() {
     const draw = (lamp: Point, tuning: LampTuning): Point => {
       state2.lantern.group.position.set(lamp.x, state2.height - lamp.y, 0)
       state2.lantern.group.scale.setScalar(tuning.modelScale)
-      state2.lantern.update(performance.now(), reducedMotionRef.current, {
+      state2.lantern.update(lampRestClock.time() * 1000, reducedMotionRef.current, {
         flameScale: tuning.flameScale,
         flickerRate: tuning.flickerRate,
         flickerAmplitude: tuning.flickerAmplitude,
@@ -464,7 +412,7 @@ export function LampApp() {
           placed.current = true
           start.current = { x: mask.rect.x - 44, y: mask.rect.y - 40 }
           anchor.current = clampToViewport(start.current, margins.current)
-          driftEpoch.current = performance.now()
+          driftEpoch.current = lampRestClock.time() * 1000
         }
       } else {
         setLampMaskFrame(state.light, null, null)
@@ -485,9 +433,9 @@ export function LampApp() {
     }
   }, [state, redraw])
 
-  // The idle drift loop runs continuously while motion is allowed — it is
-  // the scene's whole point of being alive at rest — and stops dead under
-  // prefers-reduced-motion, holding the lamp at its last dragged position.
+  // The idle drift loop runs while motion is allowed and the rest clock is
+  // active, and stops dead under prefers-reduced-motion, holding the lamp at
+  // its last dragged position.
   useEffect(() => {
     if (degraded) return
     if (reducedMotion) {
@@ -525,7 +473,7 @@ export function LampApp() {
       if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId)
       element.classList.remove('is-dragging')
       document.body.style.userSelect = ''
-      driftEpoch.current = performance.now()
+      driftEpoch.current = lampRestClock.time() * 1000
     }
     element.addEventListener('pointerdown', down)
     element.addEventListener('pointermove', move)

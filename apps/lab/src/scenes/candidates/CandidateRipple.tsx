@@ -127,8 +127,12 @@ function WaveDrive({
   const landed = useRef(false)
   const clockRuns = useRef(false)
   clockRuns.current = useSceneClockRuns()
-  useCanvasFrame((_, delta) => {
-    if (done.current || !clockRuns.current) return
+  useCanvasFrame((state, delta) => {
+    if (done.current) return
+    // Asked for before the scene clock runs, too: the clock starts on a
+    // render, which no frame follows by itself.
+    state.invalidate()
+    if (!clockRuns.current) return
     if (landed.current) {
       done.current = true
       onDone()

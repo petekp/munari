@@ -2,7 +2,7 @@
 // Native text retains layout and selection; the lamp reads these refs.
 import type { CSSProperties } from 'react'
 import { TextButton } from '@/components/system'
-import type { LightContent } from './LightLamp'
+import type { LightContent } from './lightLampContent'
 
 // The distance slider is the system slider's markup written out: the library
 // Slider cannot carry the aria-label the light instrument focuses by.

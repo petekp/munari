@@ -36,6 +36,10 @@ import { frameOf, lightDirOf, type CrystalFrame, type Vec3 } from './crystalLaw'
 import { makePose, stepCrystal, type CrystalPose } from './crystalFollowLaw'
 import type { CrystalTuning } from './crystalTuning'
 
+// The follower draws until its distance and speed sum to under this many CSS
+// px (px/s for speed). A hundredth of a pixel moves no pixel row; unmeasured.
+const FOLLOW_SETTLED_PX = 0.01
+
 /** Where the hand is, in sheet px with y down. Written by the page. */
 export interface CrystalDrive {
   x: number
@@ -60,6 +64,7 @@ export function CrystalMaterial({
   const surface = useSurfaceNodes()
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
+  const invalidate = useThree((s) => s.invalidate)
   // `drive` carries client points; the law speaks sheet px from the canvas's top left.
   // Made in the first frame, at the pointer as the canvas's live rect places it.
   const pose = useRef<CrystalPose | null>(null)
@@ -99,6 +104,9 @@ export function CrystalMaterial({
     const pointerY = drive.current.y - view.top
     pose.current ??= makePose(pointerX, pointerY)
     stepCrystal(pose.current, pointerX, pointerY, delta, t)
+    const p = pose.current
+    const stillFollowing = Math.abs(p.vx) + Math.abs(p.vy) + Math.abs(p.tipX - p.bodyX) + Math.abs(p.tipY - p.bodyY) > FOLLOW_SETTLED_PX
+    if (stillFollowing) invalidate()
     const f = frameOf(pose.current, t, e)
     // Copied field by field rather than swapped: the raycast holds this
     // object, and handing it a new one would leave the pointer reading a

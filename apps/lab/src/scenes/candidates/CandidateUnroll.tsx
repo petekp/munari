@@ -20,8 +20,8 @@
 // it goes round, which is the difference between paper and rubber and the
 // only thing that makes the material read as a material.
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { uniform } from 'three/tsl'
 import type { UniformNode } from 'three/webgpu'
@@ -74,18 +74,26 @@ function RollSheet({
   drive,
   geoRef,
   opacity,
+  goal,
   onClosed,
 }: {
   drive: React.RefObject<RollDrive>
   geoRef: React.RefObject<THREE.PlaneGeometry | null>
   /** The sheet material's opacity, written here so one loop owns t. */
   opacity: UniformNode<'float', number>
+  /** Where the roll is heading; a change starts frames the loop could not ask for. */
+  goal: 0 | 1
   onClosed: () => void
 }) {
-  useCanvasFrame((_, delta) => {
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    invalidate()
+  }, [goal, invalidate])
+  useCanvasFrame((state, delta) => {
     const d = drive.current
     const next = unrollStep(d, delta, unrollTuning.tau)
     d.t = next.t
+    if (d.t !== d.target) state.invalidate()
 
     // The last of the close: the wound coil tucks away behind the trigger
     // over the final 8% rather than blinking out on the unmount. Open is
@@ -216,7 +224,7 @@ export function CandidateUnroll() {
               material={<SheetMaterial opacity={sheetOpacity} />}
             >
               <PlaceAtBox box={box} />
-              <RollSheet drive={drive} geoRef={geoRef} opacity={sheetOpacity} onClosed={() => setPresenting(false)} />
+              <RollSheet drive={drive} geoRef={geoRef} opacity={sheetOpacity} goal={drive.current.target} onClosed={() => setPresenting(false)} />
             </SceneSurface.Mesh>
           )}
         </SceneSurface.Root>}

@@ -1,9 +1,10 @@
 // The left column: a colorful, abstract generative visualization, drawn
 // directly from the live knob bag every frame.
 //
-// This is ordinary page DOM — no Surface, no idle-zero budget — so it is
-// free to animate continuously. It follows the same doctrine as
-// genieBounce.ts anyway: one rAF loop writing attributes straight onto
+// This is ordinary page DOM — no Surface, no idle-zero budget. The drift is
+// ambient, so the loop runs only while knobsRestClock is active or the power
+// fade is moving. It follows the same doctrine as
+// genieBounce.ts: one rAF loop writing attributes straight onto
 // pre-mounted elements, never a React re-render, because the knob bag can
 // change sixty times a second under a dragged rotary and nothing here
 // should schedule work for that.
@@ -24,7 +25,16 @@ export function KnobsArt() {
     let lastBackdrop = ''
     let lastBright = ''
     let lastPicture = ''
-    const stopListening = knobsRestClock.subscribe(() => {})
+    // Settling means the clock is at rest and the power fade has finished.
+    const settled = () => !knobsRestClock.active() && artClock.lit === (knobsValues.power ? 1 : 0)
+    const next = () => {
+      raf = settled() ? 0 : requestAnimationFrame(tick)
+    }
+    const stopListening = knobsRestClock.subscribe(() => {
+      if (raf || !knobsRestClock.active()) return
+      last = performance.now()
+      raf = requestAnimationFrame(tick)
+    })
     const tick = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.1)
       last = now
@@ -52,11 +62,9 @@ export function KnobsArt() {
 
       // Dead and settled: the clock is stopped, so the picture cannot
       // have changed — regenerating it and rewriting every polygon
-      // would only re-raster an unchanged SVG each frame. The loop
-      // keeps breathing (it is the power switch's own wake-up), it
-      // just stops paying for a picture nobody is drawing.
+      // would only re-raster an unchanged SVG each frame.
       if (!knobsValues.power && lit === 0) {
-        raf = requestAnimationFrame(tick)
+        next()
         return
       }
 
@@ -65,8 +73,8 @@ export function KnobsArt() {
       // every other frame on a 120 Hz rail and every frame at 60 —
       // invisible either way, and it halves the raster bill exactly
       // where the frame budget is tightest.
-      if (now - lastWrite < 12) {
-        raf = requestAnimationFrame(tick)
+      if (now - lastWrite < 12 && knobsRestClock.active()) {
+        next()
         return
       }
       lastWrite = now
@@ -74,7 +82,7 @@ export function KnobsArt() {
       // At rest the clock holds, so the picture changes only with the knobs.
       const picture = rate === 0 ? JSON.stringify(knobsValues) + t : ''
       if (picture !== '' && picture === lastPicture) {
-        raf = requestAnimationFrame(tick)
+        next()
         return
       }
       lastPicture = picture
@@ -103,7 +111,7 @@ export function KnobsArt() {
         rootRef.current.style.background = backdrop
       }
 
-      raf = requestAnimationFrame(tick)
+      next()
     }
     raf = requestAnimationFrame(tick)
     return () => {

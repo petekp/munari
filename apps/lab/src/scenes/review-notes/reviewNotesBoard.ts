@@ -49,6 +49,11 @@ export interface Board {
   landings: number
   /** Client px of content point (x, y) of a stuck note, for browser probes. */
   project: ((id: string, x: number, y: number) => { x: number; y: number } | null) | null
+  /** Asks the canvas for a frame. The page calls it after it changes the
+   *  board, because the canvas draws only when asked. Null until the teapot mounts. */
+  wake: (() => void) | null
+  /** Called after each drawn frame has turned the wheel. */
+  onWheelTurn: (() => void) | null
 }
 
 export function createBoard(): Board {
@@ -62,6 +67,8 @@ export function createBoard(): Board {
     body: null,
     landings: 0,
     project: null,
+    wake: null,
+    onWheelTurn: null,
   }
 }
 

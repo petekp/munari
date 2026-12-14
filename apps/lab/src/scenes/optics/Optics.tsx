@@ -41,7 +41,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { SceneSurface, SurfaceCanvas } from '@petepetrash/munari'
-import { cameraDistance, paintStats } from '@petepetrash/munari/advanced'
+import { cameraDistance } from '@petepetrash/munari/advanced'
 import {
   apertureOf,
   footprint,
@@ -65,7 +65,6 @@ import {
   type InstrumentId,
 } from './opticsKit'
 import {
-  SCOPE_RECTS,
   createFrameMaterial,
   createFrameValues,
   createLensMaterial,
@@ -91,6 +90,7 @@ import {
   type Specimen,
 } from './opticsSheet'
 import { AquaSheet, Calculator, Ledger, LcdPanel, LunaBar, SPECIMEN_FINISH, TypeSpecimen } from './opticsSpecimens'
+import { accumulateHeat, heatIsVisible, writeHeatRects, type HeatEntry } from './opticsHeat'
 import { showChrome } from '../../bareMode'
 import './optics.css'
 
@@ -212,6 +212,7 @@ function PixelPerfect({ onScale }: { onScale: (s: number) => void }) {
   // makes a CSS pixel a world unit, and orthographic has no fov to fit.
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const size = useThree((s) => s.size)
+  const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
     // 1:1 whenever the window is tall enough to hold the bench; below
     // that, dolly out rather than clip the kit off the bottom.
@@ -222,7 +223,8 @@ function PixelPerfect({ onScale }: { onScale: (s: number) => void }) {
     camera.far = camera.position.z * 4
     camera.updateProjectionMatrix()
     onScale(size.height / fit)
-  }, [camera, size.height, onScale])
+    invalidate()
+  }, [camera, size.height, onScale, invalidate])
   return null
 }
 
@@ -573,56 +575,6 @@ export interface Reading {
   range: [number, number] | null
 }
 
-/** One block's paint history: the last raw count, and its rate as an EMA. */
-interface HeatEntry {
-  paints: number
-  ema: number
-}
-
-/** Advances every block's paint-rate average and returns the total rate of
- *  the blocks currently under the glass. */
-function accumulateHeat(
-  heat: Map<string, HeatEntry>,
-  covered: readonly string[],
-  alpha: number,
-  dt: number,
-): number {
-  let underGlass = 0
-  for (const s of paintStats()) {
-    const prev = heat.get(s.label) ?? { paints: s.paints, ema: 0 }
-    const rate = (s.paints - prev.paints) / dt
-    const ema = prev.ema + alpha * (rate - prev.ema)
-    heat.set(s.label, { paints: s.paints, ema })
-    if (covered.includes(s.label)) underGlass += ema
-  }
-  return underGlass
-}
-
-/** Uploads each specimen's box and its heat. An empty slot is a zero rect,
- *  which the shader reads as "no block here". */
-function writeHeatRects(
-  rects: THREE.Vector4[],
-  heatSlots: number[],
-  heat: Map<string, HeatEntry>,
-  win: number,
-) {
-  for (let i = 0; i < SCOPE_RECTS; i++) {
-    const b = SPECIMENS[i]
-    const slot = rects[i]
-    if (!b) {
-      slot.set(0, 0, 0, 0)
-      heatSlots[i] = 0
-      continue
-    }
-    const [cx, cy] = worldCenter(b)
-    slot.set(cx, cy, b.w / 2, b.h / 2)
-    // Counts, not rates: one paint should be visible, sixteen should
-    // saturate, and a log ramp is the only thing that does both.
-    const count = (heat.get(b.id)?.ema ?? 0) * win
-    heatSlots[i] = clamp(Math.log2(1 + count) / Math.log2(17), 0, 1)
-  }
-}
-
 /** What the lens shader needs to draw this frame's reading. */
 interface LensFrame {
   page: THREE.Texture
@@ -697,12 +649,13 @@ function Bench({
   const heat = useRef(new Map<string, HeatEntry>())
   const lastSample = useRef(performance.now())
   const lastReading = useRef(0)
+  const readingSettled = useRef(true)
 
   const lensValues = useMemo(() => createLensValues(rt.texture), [rt])
   const lensMat = useMemo(() => createLensMaterial(lensValues), [lensValues])
   useEffect(() => () => lensMat.dispose(), [lensMat])
 
-  useFrame(() => {
+  useFrame((state) => {
     const h = hand.current
     if (!h || !inst) {
       holds.current = []
@@ -788,7 +741,15 @@ function Bench({
     h.nearHome =
       Math.hypot(((a.x - b.x) * size.width) / 2, ((a.y - b.y) * size.height) / 2) < CRADLE_SNAP
 
-    if (now - lastReading.current > 125) {
+    // A hold runs out and a block's heat decays with the clock, not with the
+    // pointer, so the loop asks for frames until both have finished.
+    const holdsExpiring = holds.current.some((hold) => hold.until !== Infinity)
+    const keepDrawing = holdsExpiring || heatIsVisible(heat.current, win)
+    if (keepDrawing) state.invalidate()
+
+    const finalReading = !keepDrawing && !readingSettled.current
+    readingSettled.current = !keepDrawing
+    if (now - lastReading.current > 125 || finalReading) {
       lastReading.current = now
       onReading({
         collar,
@@ -860,6 +821,7 @@ function setTrack(h: Hand, inst: Instrument, px: number) {
 function useGrab(hand: React.RefObject<Hand>, id: InstrumentId | null) {
   const gl = useThree((s) => s.gl)
   const camera = useThree((s) => s.camera)
+  const invalidate = useThree((s) => s.invalidate)
   const caster = useMemo(() => new THREE.Raycaster(), [])
 
   useEffect(() => {
@@ -870,6 +832,7 @@ function useGrab(hand: React.RefObject<Hand>, id: InstrumentId | null) {
       const h = hand.current
       const d = h?.drag
       if (!d) return
+      invalidate()
       const box = el.getBoundingClientRect()
       caster.setFromCamera(
         new THREE.Vector2(
@@ -920,13 +883,14 @@ function useGrab(hand: React.RefObject<Hand>, id: InstrumentId | null) {
       el.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
     }
-  }, [camera, caster, gl, hand, id])
+  }, [camera, caster, gl, hand, id, invalidate])
 
   return useCallback(
     (kind: 'move' | 'collar' | 'sheet', e: ThreeEvent<PointerEvent>) => {
       const h = hand.current
       if (!h || !id) return
       e.stopPropagation()
+      invalidate()
       const inst = INSTRUMENT[id]
       const p = planePoint(e.ray, inst.standoff)
       if (kind !== 'sheet') {
@@ -955,7 +919,7 @@ function useGrab(hand: React.RefObject<Hand>, id: InstrumentId | null) {
         h.drag = { kind: 'move', dx: h.x - p.x, dy: h.y - p.y }
       }
     },
-    [hand, id],
+    [hand, id, invalidate],
   )
 }
 
@@ -1009,9 +973,6 @@ export function OpticsApp() {
   return (
     <div className="opt-page">
       <SurfaceCanvas
-        // The instrument in hand follows the pointer in useFrame without
-        // requesting frames, so it draws on every display refresh.
-        frameloop="always"
         softwareRendering="allow"
         dpr={[1, 2]}
         gl={{ antialias: true }}

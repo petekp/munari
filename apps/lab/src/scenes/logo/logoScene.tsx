@@ -41,6 +41,7 @@ import { dodgeOffset } from './logoDodgeLaw'
 import { NO_TRACE, WORLD_LIGHT, useLetterMaterialSets, type LetterMaterialSet } from './logoLetterInputs'
 import { LogoPrewarm } from './logoPrewarm'
 import { LOGO_CANVAS_ID, PixelCam } from './logoPixelCam'
+import { FollowLogoRestClock, logoRestClock } from './logoRest'
 import { strikeRing, writeMaterialEffects, type LetterFx, type Strike } from './logoLetterEffects'
 
 // The fixed grid: computed once, so a font swap can only ever repaint
@@ -310,7 +311,7 @@ function LetterMaterial({
     u.fill.value = fx.fill
     u.room.value = fx.room
     u.front.value = fx.front
-    u.time.value = state.clock.elapsedTime
+    u.time.value = logoRestClock.time(state.clock.oldTime)
     // The weave in this letter's own px — wavelengths, speeds, and
     // heights are the law's WEAVE (em and rad/s) under the dials, so
     // every face waves at the same physical scale whatever its slot
@@ -581,7 +582,7 @@ function LetterDrive({
     const k = knobs.current
     const p = poseRef.current
     const b = boxRef.current
-    const t = state.clock.elapsedTime
+    const t = logoRestClock.time(state.clock.oldTime)
     // The letter's bob, wobble and dodge use eased progress, so a crossing letter
     // holds the page's flat geometry at 0 and full depth only at 1.
     const amp = progress.eased()
@@ -841,10 +842,7 @@ export function LogoScene({
           and samples the texture) but the eye sees only the page until
           the swap. */}
       <div ref={canvasRef} className="logo-canvas" data-holds={presented === 'scene'}>
-        {/* The letters float and dodge on every frame, so the canvas draws
-            continuously instead of on demand. */}
         <SurfaceCanvas
-          frameloop="always"
           softwareRendering="allow"
           pointerMode="surfaces"
           id={LOGO_CANVAS_ID}
@@ -856,6 +854,7 @@ export function LogoScene({
             window.__r3f = state
           }}
         >
+          <FollowLogoRestClock />
           <PixelCam center={wordCenter} />
           {sets && <LogoPrewarm sets={sets} />}
         </SurfaceCanvas>

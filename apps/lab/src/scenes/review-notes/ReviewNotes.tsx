@@ -102,6 +102,14 @@ function CameraRig() {
 function Stand({ stageRef, children }: { stageRef: React.RefObject<HTMLElement | null>; children: React.ReactNode }) {
   const group = useRef<THREE.Group>(null)
   const canvas = useThree(s => s.gl.domElement)
+  const invalidate = useThree(s => s.invalidate)
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const observer = new ResizeObserver(() => invalidate())
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [stageRef, invalidate])
   useFrame(() => {
     const stage = stageRef.current
     if (!stage || !group.current) return
@@ -180,7 +188,6 @@ function ReviewNotesPage() {
     // Browser probes read the board to find a note on the curved body.
     if (import.meta.env.DEV) Object.assign(window, { __reviewNotes: board })
   }, [board])
-  const wheel = useWheelDegrees(board)
 
   const grab = (id: string, event: React.PointerEvent) => {
     const motion = board.notes.get(id)
@@ -202,6 +209,7 @@ function ReviewNotesPage() {
       }
       motion.dx = dx
       motion.dy = dy
+      board.wake?.()
       // The body is found under the note's centre, not under the hand on its header.
       const c = host?.getBoundingClientRect()
       const slot = slots.current.get(id)?.getBoundingClientRect()
@@ -216,6 +224,7 @@ function ReviewNotesPage() {
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
       if (!held) return
+      board.wake?.()
       const inScene = readSurfaceFrameState(surface).presentation === 'scene'
       if (inScene && board.hit && motion.anchor) {
         motion.anchor = clampAnchor(motion.anchor, onBody(NOTE_H))
@@ -239,7 +248,10 @@ function ReviewNotesPage() {
   const resolve = (id: string, resolved: boolean) => {
     update(id, { resolved })
     const motion = board.notes.get(id)
-    if (resolved && motion?.phase === 'stuck') enterPhase(motion, 'peeling')
+    if (resolved && motion?.phase === 'stuck') {
+      enterPhase(motion, 'peeling')
+      board.wake?.()
+    }
   }
 
   // ── the turntable ──
@@ -250,6 +262,7 @@ function ReviewNotesPage() {
     const spin = board.spin
     const facing = -anchor.theta
     spin.target = spin.angle + Math.atan2(Math.sin(facing - spin.angle), Math.cos(facing - spin.angle))
+    board.wake?.()
   }
   const spinStart = (event: React.PointerEvent) => {
     if (event.button !== 0) return
@@ -266,10 +279,12 @@ function ReviewNotesPage() {
       spin.velocity = spin.velocity * 0.6 + (d / dt) * 0.4
       lastX = e.clientX
       lastT = now
+      board.wake?.()
     }
     const up = () => {
       spin.dragging = false
       if (performance.now() - lastT > 90) spin.velocity = 0
+      board.wake?.()
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
     }
@@ -339,7 +354,7 @@ function ReviewNotesPage() {
           <h2>{statement(onBodyCount, resolvedCount)}</h2>
         </div>
         <p className="rn-readout">
-          <span>Wheel {wheel}°</span>
+          <WheelReadout board={board} />
           <span>Notes {NOTES.length}</span>
           <span>On the body {onBodyCount}</span>
           <span>Resolved {resolvedCount}</span>
@@ -351,7 +366,6 @@ function ReviewNotesPage() {
           softwareRendering="allow"
           id={canvasId}
           pointerMode="surfaces"
-          frameloop="always"
           shadows
           // The notes are lit by StudioLights, as the teapot is.
           lighting="none"
@@ -396,8 +410,8 @@ function statement(onBody: number, resolved: number): string {
   return resolved ? `${open}, ${COUNT_WORDS[resolved]?.toLowerCase() ?? resolved} resolved` : open
 }
 
-/** The wheel's reading at the index mark, polled a few times a second. */
-function useWheelDegrees(board: Board): number {
+/** The wheel's reading at the index mark, updated after each frame that turns it. */
+function WheelReadout({ board }: { board: Board }) {
   const [degrees, setDegrees] = useState(0)
   useEffect(() => {
     const read = () => {
@@ -405,8 +419,8 @@ function useWheelDegrees(board: Board): number {
       setDegrees(((d % 360) + 360) % 360)
     }
     read()
-    const timer = window.setInterval(read, 120)
-    return () => window.clearInterval(timer)
+    board.onWheelTurn = read
+    return () => { board.onWheelTurn = null }
   }, [board])
-  return degrees
+  return <span>Wheel {degrees}°</span>
 }

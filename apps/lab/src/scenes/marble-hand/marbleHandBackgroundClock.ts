@@ -7,12 +7,13 @@
 // so the reflected field ran up to 16 ms ahead of the page it mirrors and
 // the two silhouettes disagreed along every moving edge.
 //
-// Ownership: this module owns elapsed time and its running state. The page
-// canvas owns when a frame is published; every other reader is handed that
-// same number synchronously. Nothing here touches the DOM or a renderer.
+// Ownership: this module owns elapsed time and its running state, counted in
+// whatever milliseconds its source reports. The page canvas owns when a frame
+// is published; every other reader is handed that same number synchronously.
+// Nothing here touches the DOM or a renderer.
 
 export interface MarbleBackgroundClock {
-  /** Publish a new value from wall time. Only the page canvas calls this. */
+  /** Publish a new value from the clock's source. Only the page canvas calls this. */
   sample(nowMs?: number): number
   /** The last published value, in seconds. */
   now(): number
@@ -28,7 +29,7 @@ export interface MarbleBackgroundClock {
   subscribe(listener: (seconds: number) => void): () => void
 }
 
-export function createMarbleBackgroundClock(): MarbleBackgroundClock {
+export function createMarbleBackgroundClock(readMs: () => number = () => performance.now()): MarbleBackgroundClock {
   let published = 0
   let held = 0
   // Wall time of the last resume, or null while the clock is holding. The
@@ -43,19 +44,19 @@ export function createMarbleBackgroundClock(): MarbleBackgroundClock {
   const elapsed = (nowMs: number) => startedMs === null ? held : held + (nowMs - startedMs) / 1000
 
   return {
-    sample(nowMs = performance.now()) {
+    sample(nowMs = readMs()) {
       publish(elapsed(nowMs))
       return published
     },
     now: () => published,
     running: () => startedMs !== null,
-    pause(nowMs = performance.now()) {
+    pause(nowMs = readMs()) {
       if (startedMs === null) return
       held = elapsed(nowMs)
       startedMs = null
       publish(held)
     },
-    resume(nowMs = performance.now()) {
+    resume(nowMs = readMs()) {
       if (startedMs !== null) return
       startedMs = nowMs
     },
@@ -71,10 +72,6 @@ export function createMarbleBackgroundClock(): MarbleBackgroundClock {
     },
   }
 }
-
-// One clock per document. The page canvas and the environment's reflection
-// copy are separate React trees, so a prop or context could not join them.
-export const marbleBackgroundClock = createMarbleBackgroundClock()
 
 // The still every reduced-motion reader sees. Chosen because all three
 // fields have left their t = 0 symmetry by then and none is mid-sweep.

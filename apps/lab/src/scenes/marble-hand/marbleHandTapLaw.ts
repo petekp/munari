@@ -193,6 +193,11 @@ export function marbleHandChainPivot(
 const TAP_LIFT = 0.35
 const TAP_FALL = 0.2
 
+// The cycle fraction at which the first finger is down again. With the
+// phases below, the third finger lifts at 1 - 0.4 = 0.6, so every finger is
+// flat from this fraction until then.
+export const MARBLE_HAND_TAP_ALL_FLAT_CYCLE = TAP_LIFT + TAP_FALL
+
 // Middle, then ring, then little, each a fifth of a period behind the one
 // before. The three lifts overlap, so the hand rolls once per period rather
 // than knocking three separate times.

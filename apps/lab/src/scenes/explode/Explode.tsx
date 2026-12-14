@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 import { uv } from 'three/tsl'
@@ -77,11 +77,23 @@ function useExplodeSnapshot(): ExplodeSnapshot {
   return useSyncExternalStore(subscribe, () => snapshot)
 }
 
-// Spread is a mutable cell rather than React state on purpose: it moves
-// every frame while a slider is dragged, and the scene reads it inside
-// useFrame. Routing it through a re-render would rebuild six Surfaces'
-// props for a number only the transform cares about.
-const control = { spread: 1 }
+// Spread moves every frame while a slider is dragged. It is a store the
+// plates subscribe to, not React state: routing it through a re-render would
+// rebuild six Surfaces' props for a number only the transform cares about.
+// Each plate moves its own group and asks the canvas for a frame, so the
+// canvas draws only while the spread changes.
+let spread = 1
+const spreadListeners = new Set<() => void>()
+
+function setSpread(next: number) {
+  spread = next
+  for (const l of spreadListeners) l()
+}
+
+function subscribeSpread(l: () => void) {
+  spreadListeners.add(l)
+  return () => void spreadListeners.delete(l)
+}
 
 // ── the page half ────────────────────────────────────────────────────────
 
@@ -95,7 +107,7 @@ const control = { spread: 1 }
  */
 export function ExplodeHud() {
   const hostRef = useRef<HTMLDivElement>(null)
-  const [spread, setSpread] = useState(1)
+  const [sliderValue, setSliderValue] = useState(1)
   const { subject, plates } = useExplodeSnapshot()
 
   useEffect(() => {
@@ -145,11 +157,11 @@ export function ExplodeHud() {
           min={0}
           max={1}
           step={0.001}
-          value={spread}
+          value={sliderValue}
           onChange={(e) => {
             const v = Number(e.target.value)
+            setSliderValue(v)
             setSpread(v)
-            control.spread = v
           }}
         />
       </label>
@@ -208,10 +220,16 @@ function PlateSheet({ plate, index, count }: { plate: Plate; index: number; coun
   // Back to front in paint order, centered on the stack.
   const rank = index - (count - 1) / 2
 
-  useFrame(() => {
-    if (!group.current) return
-    group.current.position.z = rank * GAP * control.spread
-  })
+  const invalidate = useThree((s) => s.invalidate)
+  useLayoutEffect(() => {
+    const place = () => {
+      if (!group.current) return
+      group.current.position.z = rank * GAP * spread
+      invalidate()
+    }
+    place()
+    return subscribeSpread(place)
+  }, [rank, invalidate])
 
   return (
     <group ref={group} position={[0, CENTER_Y, rank * GAP]}>
@@ -293,6 +311,7 @@ interface OrbitTarget {
  */
 function ObliqueArrival() {
   const camera = useThree((s) => s.camera)
+  const invalidate = useThree((s) => s.invalidate)
   // SAFETY: r3f types its controls slot as the base EventDispatcher, which
   // carries neither member. Whether OrbitControls is mounted at all is a
   // scene decision, so both are read optionally rather than assumed.
@@ -303,7 +322,8 @@ function ObliqueArrival() {
     controls?.target?.set(0, CENTER_Y, 0)
     camera.lookAt(0, CENTER_Y, 0)
     controls?.update?.()
-  }, [camera, controls])
+    invalidate()
+  }, [camera, controls, invalidate])
   return null
 }
 
@@ -315,10 +335,8 @@ export function Explode() {
     window.__explode = {
       plates: () => snapshot.plates.map((p) => ({ id: p.feature.id, w: p.width, h: p.height })),
       subject: () => snapshot.subject,
-      spread: () => control.spread,
-      setSpread: (v: number) => {
-        control.spread = Math.min(1, Math.max(0, v))
-      },
+      spread: () => spread,
+      setSpread: (v: number) => setSpread(Math.min(1, Math.max(0, v))),
     }
   }, [])
 

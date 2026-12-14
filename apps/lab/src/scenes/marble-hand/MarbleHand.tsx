@@ -23,13 +23,13 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { getCanvasViewport, LoadingPending, SurfaceCanvas, useCanvasFrame } from '@petepetrash/munari'
+import { getCanvasViewport, LoadingPending, SurfaceCanvas, useCanvasFrame, useRestClock } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
+import { useReducedMotion } from '../../lib/reducedMotion'
 import { useMarbleHandGeometry } from './marbleHandGeometry'
 import { MarbleOverlayBoundary } from './marbleHandOverlayBoundary'
 import { MarbleHandMaterial } from './marbleHandMaterial'
@@ -47,9 +47,10 @@ import {
   pressOnText,
   stepPointer,
 } from './marbleHandPose'
-import { driveMarbleHandTap, marbleHandGestures, type MarbleHandTapState } from './marbleHandTapDrive'
+import { driveMarbleHandTap, marbleHandDrumRuns, marbleHandGestures, type MarbleHandTapState } from './marbleHandTapDrive'
 import { createMarbleHandTapUniforms, type MarbleHandTapUniforms } from './marbleHandTapNodes'
 import { IGNORE_RAYCAST, MarbleLighting, ShadowReceiver } from './marbleHandLighting'
+import { marbleHandRestClock } from './marbleHandRest'
 import { MarbleHandTweaks } from './marbleHandTweaks'
 import { marbleHandTuning, type MarbleHandTuning } from './marbleHandTuning'
 import './marbleHand.css'
@@ -65,20 +66,6 @@ interface PointerDrive {
   pinching: boolean
   /** performance.now() of the last trusted pointer event. Drives the idle tap. */
   movedAt: number
-}
-
-function subscribeReducedMotion(change: () => void) {
-  const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-  query.addEventListener('change', change)
-  return () => query.removeEventListener('change', change)
-}
-
-function readReducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-function useReducedMotion() {
-  return useSyncExternalStore(subscribeReducedMotion, readReducedMotion, () => false)
 }
 
 // ── page retained by the DOM ──────────────────────────────────────────
@@ -178,6 +165,7 @@ function MarblePointer({
   tap: MarbleHandTapUniforms
   onMount: (mesh: THREE.Mesh | null) => void
 }) {
+  useRestClock(marbleHandRestClock)
   const geometry = useMarbleHandGeometry()
   const support = useMemo(() => buildMarbleHandSupport(geometry), [geometry])
   const supportTransform = useMemo(() => new THREE.Matrix4(), [])
@@ -209,6 +197,7 @@ function MarblePointer({
   // tap always begins on the first finger's rest rather than mid-roll.
   const tapState = useRef<MarbleHandTapState>({
     clockMs: 0,
+    finishAtMs: null,
     gain: 0,
     springs: tap.uTapBend.value.map(() => ({ bend: 0, velocity: 0 })),
   })
@@ -266,15 +255,18 @@ function MarblePointer({
 
     const idleFor = performance.now() - pointer.movedAt
     const gestures = marbleHandGestures(tuning, motion, pressed, pointer, idleFor)
+    const ambientOpen = marbleHandRestClock.rate() === 1
+    const drumming = marbleHandDrumRuns(tapState.current, tuning, gestures.drumming, ambientOpen)
     const tapResting = driveMarbleHandTap(tapState.current, tap, tuning, delta * 1000,
-      gestures.drumming, gestures.pinching)
+      drumming, gestures.pinching)
 
     const resting = tapResting && poseResting
     clearTimeout(drumWake.current)
     if (!resting) invalidate()
     // A resting hand asks for no frames, so a timer requests the one that
-    // starts the drum after tapIdleDelayMs of stillness.
-    else if (gestures.drumDueInMs !== null) drumWake.current = window.setTimeout(invalidate, gestures.drumDueInMs)
+    // starts the drum after tapIdleDelayMs of stillness. A clock at rest
+    // starts no drum.
+    else if (gestures.drumDueInMs !== null && marbleHandRestClock.active()) drumWake.current = window.setTimeout(invalidate, gestures.drumDueInMs)
   }, -1)
 
   const responsiveScale = size.width <= 700 ? tuning.scale * tuning.mobileScale : tuning.scale

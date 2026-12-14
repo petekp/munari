@@ -29,9 +29,6 @@ export function CandidatesThreeBench({ id }: { readonly id: LegacyCandidateId })
       <Body key={id} />
       <SurfaceCanvas
         id={CANDIDATES_CANVAS_ID}
-        // The candidates step their effects in useFrame without requesting
-        // frames, so they draw on every display refresh.
-        frameloop="always"
         softwareRendering="allow"
         pointerMode="surfaces"
         style={{ position: 'fixed', inset: 0, zIndex: 40 }}

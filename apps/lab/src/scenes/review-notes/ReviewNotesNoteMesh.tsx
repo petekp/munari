@@ -88,6 +88,20 @@ function advancePhase(note: NoteMotion, board: Board, scene: boolean, dt: number
   if (note.phase === 'returning' && !note.from) note.from = world.slice()
 }
 
+/** Whether the note still moves by itself. A stuck note moves only with the
+ *  wheel, which asks for its own frames, and a note in the page waits for its
+ *  opening pin only once the scene holds it. */
+function needsNextFrame(note: NoteMotion, inScene: boolean): boolean {
+  switch (note.phase) {
+    case 'stuck': return false
+    case 'page': return inScene && note.pinAt !== null
+    case 'held': return inScene
+    case 'landing':
+    case 'peeling':
+    case 'returning': return true
+  }
+}
+
 /** How close the paper is to its page pose, 0 to 1. Paper near the page pose
  *  must match the page note's brightness, so the handoff does not dim it. */
 function paperFlatness(note: NoteMotion, returnProgress: number): number {
@@ -115,14 +129,15 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
   const emissionShown = useRef(FLAT_EMISSION)
   const [emission, setEmission] = useState(FLAT_EMISSION)
 
-  useCanvasFrame((_, dt) => {
+  useCanvasFrame((state, dt) => {
     const note = board.notes.get(id)
     const m = mesh.current
     const slot = slotRef.current
     const turntable = board.turntable
     if (!note || !m || !slot || !turntable || !m.parent) return
     note.t += dt
-    advancePhase(note, board, readSurfaceFrameState(surface).presentation === 'scene', dt, world, onStuck)
+    const inScene = readSurfaceFrameState(surface).presentation === 'scene'
+    advancePhase(note, board, inScene, dt, world, onStuck)
 
     // ── the pose, in world space ──
     const flat = slotRect(slot, canvas, note)
@@ -172,6 +187,7 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
       emissionShown.current = target
       setEmission(target)
     }
+    if (needsNextFrame(note, inScene)) state.invalidate()
     const stuck = note.phase === 'stuck'
     if (stuck !== pointerOn.current) {
       pointerOn.current = stuck

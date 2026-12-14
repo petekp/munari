@@ -35,29 +35,44 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SceneSurface, SurfaceCanvas, useSurfaceHandle } from '@petepetrash/munari'
+import { SceneSurface, SurfaceCanvas, useRestClock, useSurfaceHandle } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
 import { CrystalTweaks } from './CrystalTweaks'
 import { CRYSTAL_CANVAS_ID, CrystalMaterial, type CrystalDrive } from './crystalMaterial'
 import { bendAt, tipScreenPoint, REST_FRAME, type CrystalFrame } from './crystalLaw'
+import { crystalRestClock } from './crystalRest'
 import { crystalTuning as tune } from './crystalTuning'
 import './crystal.css'
 
 const FOV = 42
 
-// One epoch for every copy of the page, so a stalled capture is
+// Every copy of the page prints the rest clock's time, so a stalled capture is
 // distinguishable from ordinary drift — the same clock the refraction scene
-// runs, and for the same reason.
-const EPOCH = performance.now()
-
+// runs, and for the same reason. At rest the clock holds and the interval
+// stops, so the page stops changing.
 function useTenthSecond(): string {
   const [, bump] = useState(0)
   useEffect(() => {
-    const id = setInterval(() => bump((n) => n + 1), 100)
-    return () => clearInterval(id)
+    let id = 0
+    const follow = () => {
+      if (crystalRestClock.active()) {
+        if (!id) id = window.setInterval(() => bump((n) => n + 1), 100)
+        return
+      }
+      if (!id) return
+      window.clearInterval(id)
+      id = 0
+      bump((n) => n + 1)
+    }
+    const stopFollowing = crystalRestClock.subscribe(follow)
+    follow()
+    return () => {
+      stopFollowing()
+      window.clearInterval(id)
+    }
   }, [])
-  return ((performance.now() - EPOCH) / 1000).toFixed(1)
+  return crystalRestClock.time().toFixed(1)
 }
 
 // ── the page under the glass ───────────────────────────────────────────
@@ -152,6 +167,7 @@ function CrystalSheet({
   eye: React.RefObject<[number, number, number]>
 }) {
   const size = useThree((s) => s.size)
+  useRestClock(crystalRestClock)
   policy.current.w = size.width
   policy.current.h = size.height
   return (
@@ -297,9 +313,6 @@ export function CrystalApp() {
 
       <SurfaceCanvas
         id={CRYSTAL_CANVAS_ID}
-        // The sheet follows the camera and pointer in useFrame without
-        // requesting frames, so it draws on every display refresh.
-        frameloop="always"
         softwareRendering="allow"
         pointerMode="surfaces"
         style={{ position: 'fixed', inset: 0 }}

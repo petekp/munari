@@ -12,10 +12,14 @@
 // Δ1–2 in 6 of 6 native handoffs; timed by the frame, 0 px in 8 of 8
 // (2026-12-08).
 //
+// The drift's time is the lamp rest clock read at that frame timestamp, so
+// the bulb holds still once the page has rested (decisions.md #88).
+//
 // Ownership: LightLamp moves the bulb and reports each frame; this module
 // computes positions and keeps the drift's clock.
 
 import { BULB_RADIUS } from './lightBulb'
+import { lightLampRestClock } from './lightLampRest'
 
 // Small idle motion stays inside the gap above the headline (decision #50).
 const DRIFT_RADIUS_X = 12
@@ -34,16 +38,16 @@ function ellipseOffset(elapsedMs: number): Point {
   return { x: Math.sin(angle) * DRIFT_RADIUS_X, y: (1 - Math.cos(angle)) * DRIFT_RADIUS_Y }
 }
 
-/** Reads the lamp's last frame timestamp; before the first frame, and when its loop restarts, performance.now. */
+/** Reads the lamp rest clock at the lamp's last frame timestamp; before the first frame, and when its loop restarts, at performance.now. */
 export function createLampDrift() {
-  let epoch = performance.now()
+  let epoch = lightLampRestClock.time()
   let frameTime: number | null = null
   const now = () => frameTime ?? performance.now()
   return {
     frame: (time?: number) => { frameTime = time ?? null },
     now,
-    restart: () => { epoch = now() },
-    offset: () => ellipseOffset(Math.max(0, now() - epoch)),
+    restart: () => { epoch = lightLampRestClock.time(now()) },
+    offset: () => ellipseOffset(Math.max(0, lightLampRestClock.time(now()) - epoch) * 1000),
   }
 }
 

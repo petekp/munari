@@ -143,14 +143,16 @@ export function Teapot({ board }: { board: Board }) {
     for (const m of Object.values(materials)) { m.dispose(); if ('map' in m && m.map) m.map.dispose() }
   }, [geometry, materials])
 
+  const invalidate = useThree(s => s.invalidate)
   useEffect(() => {
     board.turntable = turntable.current
     board.body = body.current
     board.hitTargets = [body.current, spout.current, handle.current, lid.current].filter((o): o is THREE.Mesh => o !== null)
-    return () => { board.turntable = null; board.body = null; board.hitTargets = [] }
-  }, [board])
+    board.wake = invalidate
+    return () => { board.turntable = null; board.body = null; board.hitTargets = []; board.wake = null }
+  }, [board, invalidate])
 
-  useCanvasFrame((_, dt) => {
+  useCanvasFrame((state, dt) => {
     const spin = board.spin
     if (!spin.dragging && spin.target !== null) {
       const remaining = spin.target - spin.angle
@@ -163,6 +165,9 @@ export function Teapot({ board }: { board: Board }) {
       if (Math.abs(spin.velocity) < 0.002) spin.velocity = 0
     }
     if (turntable.current) turntable.current.rotation.y = spin.angle
+    board.onWheelTurn?.()
+    const coasting = spin.target !== null || spin.velocity !== 0
+    if (coasting && !spin.dragging) state.invalidate()
   })
 
   return (

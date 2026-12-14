@@ -33,7 +33,7 @@ import {
   paintMarbleEnvironment,
   type MarblePageField,
 } from './marbleHandEnvironmentLaw'
-import { marbleBackgroundClock } from './marbleHandBackgroundClock'
+import { marbleBackgroundClock } from './marbleHandRest'
 import {
   createMarbleBackgroundMaterial,
   marbleBackgroundTuningStamp,

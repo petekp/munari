@@ -11,6 +11,7 @@ import {lampPixelRatio,readEnclosingViewport} from './lightLampViewport'
 import {GLYPH_STANDOFF} from './lightLaw'
 import {waitForDrawPipelines} from '@petepetrash/munari/advanced'
 import type {LightShadowMaterial} from './lightShadowMaterial'
+import {lightLampRestClock} from './lightLampRest'
 
 // Room for the bevel and tilted side faces at the largest heading size (#56).
 const PADDING=24
@@ -129,7 +130,7 @@ export function createHeadlineTreatments(heading:HTMLElement,lighting:LightShado
       letters.rotation.set(-.08+tiltX,-.35+tiltY,-.025)
       const light=lighting.values
       lamp.position.set(light.light.value.x+light.frameOrigin.value.x,-light.light.value.y-light.frameOrigin.value.y,light.lightHeight.value)
-      values.light.value.copy(lamp.position);values.time.value=reduced?0:now*.00018
+      values.light.value.copy(lamp.position);values.time.value=reduced?0:lightLampRestClock.time(now)*.18
       values.rippleAge.value=reduced?1000:(now-rippleAt)/1000
 
       const css=getComputedStyle(shaded),pad=6

@@ -11,17 +11,17 @@
 // replaced the whole mechanism.
 //
 // Ownership: this component owns the canvas element, its renderer, the rAF
-// loop and the clock's running state. The environment owns the reflection
-// copy of the same material. Native HTML above this canvas owns all type.
+// loop and the clock's running state. The loop requests frames only while the
+// scene's rest clock is active (marbleHandRest.ts) and draws one last frame as
+// it comes to rest. The environment owns the reflection copy of the same
+// material. Native HTML above this canvas owns all type.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
-import {
-  MARBLE_BACKGROUND_REDUCED_TIME,
-  marbleBackgroundClock,
-} from './marbleHandBackgroundClock'
+import { MARBLE_BACKGROUND_REDUCED_TIME } from './marbleHandBackgroundClock'
 import { createMarbleBackgroundMaterial, setMarbleBackgroundFrame, type MarbleBackgroundMaterial } from './marbleHandBackgroundNodes'
+import { marbleBackgroundClock, marbleHandRestClock } from './marbleHandRest'
 import type { MarbleHandThemeId } from './marbleHandThemes'
 import type { MarbleHandTuning } from './marbleHandTuning'
 import { useRendererReplacement } from '../../lib/rendererReplacement'
@@ -30,7 +30,7 @@ import './marbleHandBackground.css'
 /** The gate's read-only view of the field: what is drawn, and from when. */
 export interface MarbleBackgroundProbe {
   theme: MarbleHandThemeId
-  /** Frames the rAF loop drew. Stops dead while the clock is held. */
+  /** Frames the rAF loop drew. Stops dead while the clock is held or at rest. */
   frames: number
   /** Every frame drawn, the loop's and the ones a resize or theme forced. */
   draws: number
@@ -192,6 +192,9 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
     let cancelled = false
 
     let raf = 0
+    // True while the page wants the field moving; the loop itself runs only
+    // while the rest clock is also active.
+    let moving = false
     const draw = () => {
       const time = marbleBackgroundClock.now()
       setMarbleBackgroundFrame(state.mesh.material, time, state.width, state.height, tuningRef.current)
@@ -200,21 +203,41 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
       state.handle.draws += 1
     }
     const frame = () => {
-      raf = requestAnimationFrame(frame)
       marbleBackgroundClock.sample()
       draw()
       state.handle.frames += 1
+      if (marbleHandRestClock.active()) {
+        raf = requestAnimationFrame(frame)
+        return
+      }
+      raf = 0
+      state.handle.running = false
     }
-    const start = () => {
+    const run = () => {
       if (raf || state.handle.contextLost) return
       state.handle.running = true
       frame()
     }
-    const stop = () => {
+    const halt = () => {
       cancelAnimationFrame(raf)
       raf = 0
       state.handle.running = false
     }
+    const start = () => {
+      moving = true
+      if (marbleHandRestClock.active()) run()
+      else {
+        marbleBackgroundClock.sample()
+        draw()
+      }
+    }
+    const stop = () => {
+      moving = false
+      halt()
+    }
+    const stopFollowingRest = marbleHandRestClock.subscribe(() => {
+      if (moving && marbleHandRestClock.active()) run()
+    })
 
     const resize = () => {
       const rect = box.getBoundingClientRect()
@@ -283,6 +306,7 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
     return () => {
       cancelled = true
       state.stop()
+      stopFollowingRest()
       observer.disconnect()
       if (window.__marbleBackground === state.handle) window.__marbleBackground = undefined
       state.draw = () => {}

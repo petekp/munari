@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { useThree, type ThreeEvent } from '@react-three/fiber'
+import { addAfterEffect, useThree, type ThreeEvent } from '@react-three/fiber'
 import {
   Dial,
   FocusGroup,
@@ -101,6 +101,7 @@ function WorkPanel({
   const group = useRef<THREE.Group>(null)
   const camera = useThree((s) => s.camera)
   const gl = useThree((s) => s.gl)
+  const invalidate = useThree((s) => s.invalidate)
   const controls = useThree((s) => (hasEnabledSwitch(s.controls) ? s.controls : null))
   const drag = useRef<{
     active: boolean
@@ -185,6 +186,7 @@ function WorkPanel({
     g.position.x = d.radius * Math.sin(d.angle)
     g.position.z = -d.radius * Math.cos(d.angle)
     g.lookAt(camera.position.x, g.position.y, camera.position.z)
+    invalidate()
   }
 
   const finishHandle = () => {
@@ -470,27 +472,24 @@ export function Workspace() {
 // ---------------------------------------------------------------------------
 // DOM-side HUD (rendered by App outside the Canvas): the contract, live.
 // surfaces / paints-per-second / fps — the "33 live documents, zero cost"
-// claim as numbers rather than an assertion.
+// claim as numbers rather than an assertion. It counts frames the canvas
+// draws, and its sampling timer stops once a sample sees none, so the HUD
+// adds no timer or animation-frame callback to an idle page.
 
 export function WorkspaceHud() {
   const [line, setLine] = useState('…')
 
   useEffect(() => {
     let frames = 0
-    let raf = 0
-    const countFrame = () => {
-      frames++
-      raf = requestAnimationFrame(countFrame)
-    }
-    raf = requestAnimationFrame(countFrame)
-
+    let interval = 0
     let lastPaints = -1
-    const interval = window.setInterval(() => {
+    const sample = () => {
       const stats = paintStats()
       const total = stats.reduce((sum, s) => sum + s.paints, 0)
       const pps = lastPaints < 0 ? 0 : (total - lastPaints) * 2
-      lastPaints = total
       const fps = frames * 2
+      const settled = lastPaints >= 0 && pps === 0 && fps === 0
+      lastPaints = total
       frames = 0
       setLine(`${stats.length} surfaces · ${pps} paints/s · ${fps} fps`)
       window.__workspaceHud = {
@@ -498,10 +497,22 @@ export function WorkspaceHud() {
         paintsPerSec: pps,
         fps,
       }
-    }, 500)
+      if (settled) {
+        window.clearInterval(interval)
+        interval = 0
+      }
+    }
+    const startSampling = () => {
+      if (interval === 0) interval = window.setInterval(sample, 500)
+    }
+    const stopCounting = addAfterEffect(() => {
+      frames++
+      startSampling()
+    })
+    startSampling()
 
     return () => {
-      cancelAnimationFrame(raf)
+      stopCounting()
       window.clearInterval(interval)
     }
   }, [])

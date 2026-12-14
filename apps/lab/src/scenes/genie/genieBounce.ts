@@ -20,6 +20,7 @@
 //   are inline styles, the snapshot of the window the capture reads
 //   carries exactly what the live marks show.
 
+import { genieRestClock } from './genieRest'
 import { genieTuning } from './genieTuning'
 
 export interface Vec {
@@ -247,6 +248,19 @@ let courtH = 0
 let raf = 0
 let last = 0
 let held = false
+let stopListening: (() => void) | null = null
+let stopWatchingView: (() => void) | null = null
+
+const prefersStill = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// The loop runs from an input until the clock's rate reaches 0, then ends.
+// Every start passes through here, so the clock restarts at the new frame
+// and the time the loop stood still is not integrated as one step.
+function startLoop(): void {
+  if (raf || held || courts.size === 0 || prefersStill() || !genieRestClock.active()) return
+  last = performance.now()
+  raf = requestAnimationFrame(tick)
+}
 
 function seed(): BounceBody[] {
   return BOUNCE_MARKS.map((m, i) => ({
@@ -270,7 +284,7 @@ function write(court: Court): void {
 }
 
 function tick(now: number): void {
-  const dt = Math.min((now - last) / 1000, 0.05)
+  const dt = Math.min((now - last) / 1000, 0.05) * genieRestClock.rate(now)
   last = now
   if (bodies) {
     // Speed, size, and bounds are live knobs: direction integrates,
@@ -286,7 +300,11 @@ function tick(now: number): void {
     bounceStep(bodies, dt, courtW, courtH)
     for (const court of courts) write(court)
   }
-  raf = requestAnimationFrame(tick)
+  if (genieRestClock.active()) {
+    raf = requestAnimationFrame(tick)
+    return
+  }
+  raf = 0
 }
 
 /**
@@ -310,9 +328,7 @@ export function holdBounceMarks(hold: boolean): void {
     raf = 0
     return
   }
-  if (courts.size === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  last = performance.now()
-  raf = requestAnimationFrame(tick)
+  startLoop()
 }
 
 /** Subscribe a mounted window copy. The first live-sized court fixes
@@ -332,16 +348,29 @@ export function registerBounceCourt(root: HTMLElement): () => void {
     }
   }
   write(court) // in place before the copy's first paint
-  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (!raf && !still && !held) {
-    last = performance.now()
-    raf = requestAnimationFrame(tick)
+  if (courts.size === 1) {
+    stopListening = genieRestClock.subscribe(startLoop)
+    // The clock hears input only in this document. A page that frames Genie
+    // sends none while its reader is elsewhere, so the marks coming back
+    // into view counts as input.
+    let wasInView = false
+    const view = new IntersectionObserver((entries) => {
+      const inView = entries.some((entry) => entry.isIntersecting)
+      if (inView && !wasInView) genieRestClock.wake()
+      wasInView = inView
+    })
+    view.observe(root)
+    stopWatchingView = () => view.disconnect()
   }
+  startLoop()
   return () => {
     courts.delete(court)
-    if (courts.size === 0 && raf) {
-      cancelAnimationFrame(raf)
-      raf = 0
-    }
+    if (courts.size > 0) return
+    if (raf) cancelAnimationFrame(raf)
+    raf = 0
+    stopWatchingView?.()
+    stopWatchingView = null
+    stopListening?.()
+    stopListening = null
   }
 }

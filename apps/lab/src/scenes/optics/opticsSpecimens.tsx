@@ -14,6 +14,7 @@
 // refracted by the same six lines the shader uses on the view ray.
 
 import { useEffect, useState } from 'react'
+import { opticsRestClock } from './opticsRest'
 
 // Each specimen is its own capture body, lifted by its own emission so the
 // lens shows the page's colors under a canvas with no lights.
@@ -45,21 +46,38 @@ export function AquaSheet() {
 }
 
 /**
- * The one specimen that is never quiescent: the colon blinks at 1 Hz, so
- * the block repaints once a second forever. That is deliberate — the
- * paint scope has to be able to tell a live block from a still one, and a
- * sheet where everything is still would not prove it can.
+ * The one specimen that repaints on its own: the colon blinks once a second
+ * while the page is in use, so the block always has a live paint for the
+ * paint scope to find. At rest the face stops on a steady colon, and the
+ * first input shows the true time again.
  */
 export function LcdPanel() {
   const [tick, setTick] = useState(() => Date.now())
+  const [resting, setResting] = useState(false)
   useEffect(() => {
-    const id = setInterval(() => setTick(Date.now()), 1000)
-    return () => clearInterval(id)
+    let id = 0
+    const sync = () => {
+      const active = opticsRestClock.active()
+      setResting(!active)
+      if (active && id === 0) {
+        setTick(Date.now())
+        id = window.setInterval(() => setTick(Date.now()), 1000)
+      } else if (!active && id !== 0) {
+        window.clearInterval(id)
+        id = 0
+      }
+    }
+    const unsubscribe = opticsRestClock.subscribe(sync)
+    sync()
+    return () => {
+      unsubscribe()
+      window.clearInterval(id)
+    }
   }, [])
   const now = new Date(tick)
   const hh = String(now.getHours()).padStart(2, '0')
   const mm = String(now.getMinutes()).padStart(2, '0')
-  const colon = now.getSeconds() % 2 ? ' ' : ':'
+  const colon = resting || now.getSeconds() % 2 === 0 ? ':' : ' '
   const day = now.toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short' })
 
   return (

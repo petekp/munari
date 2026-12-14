@@ -2,6 +2,7 @@
 // frame into the five joint springs the hand's shader bends.
 import { TAP_FADE_IN_MS, TAP_FADE_OUT_MS } from './marbleHandPose'
 import {
+  MARBLE_HAND_TAP_ALL_FLAT_CYCLE,
   MARBLE_HAND_TAP_PHASE,
   marbleHandTapEnvelope,
   stepMarbleHandSpring,
@@ -12,6 +13,8 @@ import type { MarbleHandTuning } from './marbleHandTuning'
 
 export interface MarbleHandTapState {
   clockMs: number
+  /** The drum clock reading at which a roll that has begun to wind down ends, or null. */
+  finishAtMs: number | null
   gain: number
   springs: MarbleHandSpring[]
 }
@@ -36,6 +39,32 @@ export function marbleHandGestures(
     /** How long until the drum starts if the pointer stays still, or null. */
     drumDueInMs: drumArmed ? Math.max(0, tuning.tapIdleDelayMs - idleFor) : null,
   }
+}
+
+/**
+ * Whether the drum may keep going. While the scene's ambient motion is open
+ * it may. Once it begins to slow, a roll in progress plays to the moment every
+ * finger is flat and then stops there, so the hand comes to rest on the page
+ * rather than frozen mid-lift. `wanted` is the gesture's own condition.
+ */
+export function marbleHandDrumRuns(
+  state: MarbleHandTapState,
+  tuning: MarbleHandTuning,
+  wanted: boolean,
+  ambientOpen: boolean,
+): boolean {
+  if (!wanted || ambientOpen || state.gain === 0) {
+    state.finishAtMs = null
+    return wanted && ambientOpen
+  }
+  const flat = MARBLE_HAND_TAP_ALL_FLAT_CYCLE
+  const cycle = state.clockMs / tuning.tapPeriodMs
+  state.finishAtMs ??= (Math.floor(cycle - flat) + 1 + flat) * tuning.tapPeriodMs
+  if (state.clockMs < state.finishAtMs) return true
+  state.finishAtMs = null
+  state.gain = 0
+  state.clockMs = 0
+  return false
 }
 
 // A joint within 1e-4 rad of its target and slower than 1e-3 rad/s has

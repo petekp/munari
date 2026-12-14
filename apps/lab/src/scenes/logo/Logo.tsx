@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import {
   Surface,
@@ -18,6 +19,7 @@ import {
   useSurfaceHandle,
 } from '@petepetrash/munari'
 import { useCarriedMotion } from '@petepetrash/munari/advanced'
+import { logoRestClock } from './logoRest'
 import {
   LOGO_DEFAULTS,
   beatPlan,
@@ -81,6 +83,10 @@ export function LogoApp() {
   const [running, setRunning] = useState(() => probe !== 'still' && probe !== 'upright')
   const knobsRef = useRef(knobs)
   knobsRef.current = knobs
+  const ambient = useSyncExternalStore(logoRestClock.subscribe, logoRestClock.active)
+  useEffect(() => {
+    logoRestClock.wake()
+  }, [knobs])
 
   // The shader gate reaches materials the panel no longer exposes. Driving
   // knobs from here keeps its walk independent of panel layout: a hidden row
@@ -160,9 +166,10 @@ export function LogoApp() {
   // ref so dragging tempo never restarts the loop mid-phrase. It rests
   // during a crossing — a beat landing mid-handoff would put the page
   // letter and its twin mid-transition on different clocks, and the
-  // swap frame would stop being pixel-identical.
+  // swap frame would stop being pixel-identical. It rests with the rest
+  // clock too, so an idle page schedules no beat.
   useEffect(() => {
-    if (!running || inCrossing) return
+    if (!running || inCrossing || !ambient) return
     let beat = 0
     const tick = () => {
       schedule(beatPlan(rRef.current, WORD.length, knobsRef.current))
@@ -174,7 +181,7 @@ export function LogoApp() {
       pending.current.forEach(clearTimeout)
       pending.current = []
     }
-  }, [running, inCrossing, seed, schedule])
+  }, [running, inCrossing, ambient, seed, schedule])
 
   // Idle float: per-letter period and phase rolled once per take, so six
   // letters breathe out of step instead of pumping in unison.
@@ -218,6 +225,7 @@ export function LogoApp() {
     useCallback((sample: LogoMotionSample) => {
       if (presentedRef.current !== 'scene') writeSample(sample)
     }, [writeSample]),
+    { clock: logoRestClock },
   )
 
   // ── measurement for scene mode ──

@@ -16,7 +16,7 @@
 // supplies camera fitting, page measurements, and 0-to-1 clocks.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import { getCanvasViewport, useCanvasFrame } from '@petepetrash/munari'
 import { useSceneClockRuns } from '../../lib/sceneClock'
 import * as THREE from 'three'
@@ -36,26 +36,37 @@ export function PixelPerfect() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const size = useThree((s) => s.size)
   const setDpr = useThree((s) => s.setDpr)
-  const dpr = useThree((s) => s.viewport.dpr)
+  const get = useThree((s) => s.get)
+  const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
     camera.fov = FOV
     camera.position.set(0, 0, cameraDistance(size.height, FOV))
     camera.near = 1
     camera.far = camera.position.z * 3
     camera.updateProjectionMatrix()
-  }, [camera, size.height])
+    invalidate()
+  }, [camera, size.height, invalidate])
   // The buffer follows the REAL devicePixelRatio, no ceiling. Browser zoom
   // multiplies dpr while shrinking the CSS viewport by the same factor, so
   // the buffer stays at physical-screen size at any zoom — a cap buys no
   // memory back, it only lowers quality. 2026-08-21: with the usual [1, 2]
   // clamp, a bench inspected at ~290% zoom drew the bead's silhouette in
   // ~3px stair steps while the DOM heading beside it — rasterized by the
-  // page at the full zoomed density — stayed razor sharp. Polled per frame
-  // like the knobs dial: zoom fires no dedicated event.
-  useFrame(() => {
-    const want = Math.max(1, window.devicePixelRatio)
-    if (Math.abs(want - dpr) > 1e-3) setDpr(want)
-  })
+  // page at the full zoomed density — stayed razor sharp. Zoom fires no
+  // resize event of its own, but it changes which `resolution` media query
+  // matches, so the listener follows the query for the current ratio.
+  useEffect(() => {
+    let query: MediaQueryList | null = null
+    const follow = () => {
+      const want = Math.max(1, window.devicePixelRatio)
+      if (Math.abs(want - get().viewport.dpr) > 1e-3) setDpr(want)
+      query?.removeEventListener('change', follow)
+      query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+      query.addEventListener('change', follow)
+    }
+    follow()
+    return () => query?.removeEventListener('change', follow)
+  }, [get, setDpr])
   return null
 }
 
@@ -166,9 +177,13 @@ export function PhaseDrive({
   const fired = useRef(false)
   const clockRuns = useRef(false)
   clockRuns.current = useSceneClockRuns()
-  useCanvasFrame((_, delta) => {
+  useCanvasFrame((state, delta) => {
     const p = phase.current
-    if (!p.running || fired.current || !clockRuns.current) return
+    if (!p.running || fired.current) return
+    // Asked for before the scene clock runs, too: the clock starts on a
+    // render, which no frame follows by itself.
+    state.invalidate()
+    if (!clockRuns.current) return
     if (p.t >= 1) {
       fired.current = true
       p.running = false

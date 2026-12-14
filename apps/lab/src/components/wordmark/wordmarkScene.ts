@@ -16,6 +16,7 @@ import {
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { WORDMARK_GLYPHS } from "./wordmarkGlyphData";
+import { wordmarkRestClock } from "./wordmarkRest";
 import {
   dottedIParts,
   interpolateContours,
@@ -318,31 +319,37 @@ export function mountWordmark(
       elapsed = 0,
       lastGeometryTime = -1;
     let pointer: { x: number; y: number } | null = null;
+    let springsMoving = false;
     const base = new Vector3(),
       center = new Vector3(),
       projected = new Vector3(),
       right = new Vector3(),
       up = new Vector3();
 
-    function positionLetter(letter: Letter, dt: number) {
+    function positionLetter(letter: Letter, dt: number, ambientTime: number) {
       const ambient = !reduced.matches;
       const { mesh, pose } = letter;
-      for (const key of ["x", "y", "tilt", "scale"] as const)
+      for (const key of ["x", "y", "tilt", "scale"] as const) {
         stepLetterSpring(pose[key], letter.poseTarget[key], ambient ? dt : 0);
+        springsMoving ||=
+          pose[key].x !== letter.poseTarget[key] || pose[key].v !== 0;
+      }
       const float = ambient
         ? Math.cos(
-            ((elapsed + letter.floatPhase) / letter.floatPeriod) * Math.PI * 2,
+            ((ambientTime + letter.floatPhase) / letter.floatPeriod) *
+              Math.PI *
+              2,
           ) *
           options.float *
           EM
         : 0;
       const depth = ambient
-        ? Math.sin(elapsed * 1.1 + letter.index * 1.9) * options.depth * EM
+        ? Math.sin(ambientTime * 1.1 + letter.index * 1.9) * options.depth * EM
         : 0;
       base.set(letter.slotX + pose.x.x * EM, pose.y.x * EM + float, depth);
       mesh.rotation.set(
-        ambient ? Math.sin(elapsed * 0.8 + letter.index * 2.3) * 0.1 : 0,
-        ambient ? Math.sin(elapsed * 0.6 + letter.index * 1.4) * 0.14 : 0,
+        ambient ? Math.sin(ambientTime * 0.8 + letter.index * 2.3) * 0.1 : 0,
+        ambient ? Math.sin(ambientTime * 0.6 + letter.index * 1.4) * 0.14 : 0,
         pose.tilt.x,
       );
       mesh.geometry.boundingBox?.getCenter(center);
@@ -371,6 +378,11 @@ export function mountWordmark(
       if (ambient) {
         stepLetterSpring(letter.dodge.x, targetX, dt);
         stepLetterSpring(letter.dodge.y, targetY, dt);
+        springsMoving ||=
+          letter.dodge.x.x !== targetX ||
+          letter.dodge.x.v !== 0 ||
+          letter.dodge.y.x !== targetY ||
+          letter.dodge.y.v !== 0;
       } else {
         letter.dodge.x.x = 0;
         letter.dodge.x.v = 0;
@@ -401,6 +413,7 @@ export function mountWordmark(
     function advanceLetter(letter: Letter, updateGeometry: boolean) {
       if (
         !reduced.matches &&
+        wordmarkRestClock.active() &&
         letter.progress === 1 &&
         elapsed >= letter.clock.nextAt
       )
@@ -435,10 +448,12 @@ export function mountWordmark(
       const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.06) : 0;
       lastTime = now;
       if (!reduced.matches) elapsed += dt;
+      const ambientTime = wordmarkRestClock.time(now);
+      springsMoving = false;
       const updateGeometry = elapsed - lastGeometryTime >= 1 / 45;
       for (const letter of letters) {
         advanceLetter(letter, updateGeometry);
-        positionLetter(letter, dt);
+        positionLetter(letter, dt, ambientTime);
       }
       if (updateGeometry) lastGeometryTime = elapsed;
       renderer.render(scene, camera);
@@ -447,7 +462,12 @@ export function mountWordmark(
         ready = true;
         onReady(true);
       }
-      if (!reduced.matches) requestFrame();
+      const stillMoving =
+        wordmarkRestClock.active() ||
+        springsMoving ||
+        letters.some((letter) => letter.progress < 1);
+      if (!reduced.matches && stillMoving) requestFrame();
+      else lastTime = 0;
     }
 
     function resize() {
@@ -523,6 +543,11 @@ export function mountWordmark(
         contextRestored,
       );
     });
+    cleanup.push(
+      wordmarkRestClock.subscribe(() => {
+        if (wordmarkRestClock.active()) requestFrame();
+      }),
+    );
     resizeObserver.observe(host);
     intersectionObserver.observe(host);
     host.addEventListener("pointermove", movePointer);

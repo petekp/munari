@@ -76,22 +76,17 @@ function SceneHud({ scene }: { readonly scene: string }) {
 
 export interface ThreeRoomStageProps {
   readonly scene: string
-  readonly demand: boolean
   readonly showChrome: boolean
   readonly notice: ReactNode
 }
 
-export function ThreeRoomStage({ scene, demand, showChrome, notice }: ThreeRoomStageProps) {
-  // Glass rests its ambient motion and asks for the frames it needs; Workspace
-  // and Explode have not been converted to demand.
-  const drawsOnDemand = demand || scene === 'glass'
+export function ThreeRoomStage({ scene, showChrome, notice }: ThreeRoomStageProps) {
   return (
     <SceneLoading>
       <div className="app">
         <SurfaceProviderProbe value="lab">
           <SurfaceCanvas
             softwareRendering="allow"
-            frameloop={drawsOnDemand ? 'demand' : 'always'}
             shadows
             camera={{ position: [0, 2.5, 9], fov: 45 }}
             dpr={[1, 2]}

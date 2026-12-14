@@ -29,6 +29,7 @@ import {
 import { RoundedBox } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { aimCapAtAnchor, roundedRectGeometry } from './controlsCapGeometry'
 import {
   SurfaceCanvas,
   useCaptureSupport,
@@ -346,34 +347,6 @@ function useHardwareMaterials(): HardwareMaterials {
   return materials
 }
 
-function roundedRectGeometry(width: number, height: number, radius: number) {
-  const x = width / 2
-  const y = height / 2
-  const r = Math.min(radius, x, y)
-  const shape = new THREE.Shape()
-  shape.moveTo(-x + r, -y)
-  shape.lineTo(x - r, -y)
-  shape.quadraticCurveTo(x, -y, x, -y + r)
-  shape.lineTo(x, y - r)
-  shape.quadraticCurveTo(x, y, x - r, y)
-  shape.lineTo(-x + r, y)
-  shape.quadraticCurveTo(-x, y, -x, y - r)
-  shape.lineTo(-x, -y + r)
-  shape.quadraticCurveTo(-x, -y, -x + r, -y)
-  return new THREE.ShapeGeometry(shape, 8)
-}
-
-function aimCapAtAnchor(geometry: THREE.BufferGeometry, box: NonNullable<ReturnType<typeof useSurfaceAnchorBox>>) {
-  const positions = geometry.getAttribute('position')
-  const uvs = geometry.getAttribute('uv')
-  const centerU = (box.uv.uMin + box.uv.uMax) / 2
-  const centerV = (box.uv.vMin + box.uv.vMax) / 2
-  for (let i = 0; i < positions.count; i++) {
-    uvs.setXY(i, centerU + positions.getX(i), centerV + positions.getY(i))
-  }
-  uvs.needsUpdate = true
-}
-
 function PhysicalPiece({
   spec,
   amount,
@@ -448,8 +421,14 @@ function ControlsHardware() {
     return Math.abs(next - goal) < 0.001 ? goal : next
   })
 
-  useFrame(() => {
-    amount.current = motion.get()
+  const lastAmount = useRef(0)
+  useFrame((frame) => {
+    const next = motion.get()
+    // The pieces read `amount` before this callback runs, so a frame after the
+    // last change shows the value the motion ended on.
+    if (next !== lastAmount.current) frame.invalidate()
+    lastAmount.current = next
+    amount.current = next
     controlsProof.frames.push({ t: performance.now(), amount: amount.current, presented: state.presentation, requested: state.requestedInScene })
     if (controlsProof.frames.length > 10000) controlsProof.frames.splice(0, 5000)
     if (receiver.current) receiver.current.visible = amount.current > 0.003
@@ -586,7 +565,6 @@ export function ControlsApp() {
           id="controls"
           pointerMode="surfaces"
           shadows="variance"
-          frameloop="always"
           style={{ position: 'fixed', inset: 0, zIndex: 30 }}
           gl={{ alpha: true, antialias: true }}
           dpr={[1, 2]}

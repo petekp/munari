@@ -28,11 +28,11 @@
 // the bulb model. The caller renders the content through `children` and
 // attaches the refs it is handed.
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import { waitForDrawPipelines } from '@petepetrash/munari/advanced'
-import type { LightFlyerStore } from './lightFlyer'
+import type { LightLampProps } from './lightLampContent'
 import { DemoOverlay } from '../../components/DemoHost'
 import { maskTexture, setLightFlyerUniform, setLightInkMask, setLightFrame, setLightReliefMask } from './lightShadowMaterial'
 import { createLightBulb, type LightBulb } from './lightBulb'
@@ -52,6 +52,7 @@ import { useRendererReplacement } from '../../lib/rendererReplacement'
 import { clampToViewport, createLampDrift, initialLightPosition, type Point } from './lightLampPosition'
 import { bakeRoom } from './lightRoomEnvironment'
 import { createLightState } from './lightLampState'
+import { lightLampRestClock } from './lightLampRest'
 
 // Raising selected type lengthens its shadow on the page (decision #50).
 const SELECTED_TYPE_LIFT = 64
@@ -70,29 +71,6 @@ function createReliefWorker(): Worker | null {
   } catch {
     return null
   }
-}
-
-/** What the lamp hands its content: refs to attach, and the light's height. */
-export interface LightContent {
-  /** The block the first placement measures; its resizes rebuild the masks. */
-  mastheadRef: RefObject<HTMLElement | null>
-  /** A three-line headline casts glyph shadows. Leave these detached for none. */
-  headingRef: RefObject<HTMLHeadingElement | null>
-  lineRefs: readonly [RefObject<HTMLSpanElement | null>, RefObject<HTMLSpanElement | null>, RefObject<HTMLSpanElement | null>]
-  lightHeight: number
-  onLightHeight: (height: number) => void
-  degraded: boolean
-}
-
-export interface LightLampProps {
-  flyer: LightFlyerStore
-  children: (content: LightContent) => ReactNode
-  effectsEnabled: boolean
-  onReady: (mode: 'enhanced' | 'native') => void
-  /** The scrolling page; scroll events re-frame the masks. */
-  pageRef: React.RefObject<HTMLDivElement | null>
-  /** The page body every `[data-relief]` element lives under, and the masks' anchor. */
-  innerRef: React.RefObject<HTMLElement | null>
 }
 
 export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady, flyer }: LightLampProps) {
@@ -286,12 +264,31 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       if (flyer.read()?.kind !== 'scene') redraw()
     }
     const start = () => {
-      if (raf || !complete) return
+      if (raf || !complete || !lightLampRestClock.active()) return
       frame()
     }
     const stop = () => {
       cancelAnimationFrame(raf)
       raf = 0
+    }
+    // The loop runs while the rest clock is active. At rest, one last draw
+    // at the clock's final time leaves the bulb where the drift stopped.
+    const followRestClock = () => {
+      if (reducedMotionRef.current) return
+      if (lightLampRestClock.active()) {
+        start()
+        return
+      }
+      if (!raf) return
+      stop()
+      drift.frame()
+      redraw()
+      state.bulb.lastFrame = 0
+    }
+    const stopFollowing = lightLampRestClock.subscribe(followRestClock)
+    // Scrolling moves the page under the light, and no loop redraws it at rest.
+    const redrawOnScroll = () => {
+      if (!raf && !reducedMotionRef.current) redraw()
     }
 
     let viewportHeight = 0
@@ -351,6 +348,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
         try { observer.observe(page,{box:'device-pixel-content-box'}) }
         catch { observer.observe(page) }
         resize()
+        page.addEventListener('scroll', redrawOnScroll, { passive: true })
         // Other components can start a font load after our mask is complete.
         // A reduced-motion page needs that completion to wake its readiness check.
         document.fonts.addEventListener('loadingdone', redraw)
@@ -366,6 +364,8 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
 
     return () => {
       cancelled = true
+      stopFollowing()
+      page.removeEventListener('scroll', redrawOnScroll)
       document.fonts.removeEventListener('loadingdone', redraw)
       document.fonts.removeEventListener('loadingerror', redraw)
       cancelAnimationFrame(openingFrame)

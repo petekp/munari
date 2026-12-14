@@ -373,10 +373,6 @@ export default function App() {
   }
 
 
-  const domSurfaceDemandProbe =
-    scene === 'workspace' &&
-    new URLSearchParams(window.location.search).get('probe') === 'dom-surface-demand'
-
   // The notice rides along rather than replacing the scene — see `unsupported`.
   const page = pageSceneFor(scene)
   if (page !== null) {
@@ -404,7 +400,6 @@ export default function App() {
       <Suspense fallback={null}>
         <ThreeRoomStage
           scene={scene}
-          demand={domSurfaceDemandProbe}
           showChrome={showChrome}
           notice={notice}
         />
