@@ -107,7 +107,7 @@ export const sourcePatches = [
         marker: warmedLine,
         replacement: warmedLine.replace('const warmed =', 'const liftCoverWarmed =') +
           '    const warmed = !(globalThis as any).__liftCoverStall?.(surface.id, mat, liftCoverWarmed) && liftCoverWarmed\n',
-        when: ({ fault }) => Boolean(faults[fault]?.stall),
+        when: ({ fault }) => Boolean(faults[fault]?.stall || faults[fault]?.hold?.offscreen),
       },
       {
         marker: "  const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady() && !heldOffCanvas\n",
@@ -282,8 +282,9 @@ export const sourcePatches = [
       when: ({ fault }) => SLOW_FINISH_FAULTS.includes(fault) || Boolean(faults[fault]?.failedFinish),
     }, {
       marker: glassFrame,
+      // `true` claims the next frame, so the glass comes back on the canvas once the hold ends.
       replacement: '    if ((globalThis as any).__liftCoverOffscreen?.(ctx.phase)) {\n' +
-        '      ctx.setPose({ ...ctx.basePose, x: ctx.basePose.x + 4000 })\n      return\n    }\n' + glassFrame,
+        '      ctx.setPose({ ...ctx.basePose, x: ctx.basePose.x + 4000 })\n      return true\n    }\n' + glassFrame,
       when: ({ fault }) => Boolean(faults[fault]?.hold?.offscreen),
     }, {
       marker: glassTitle,

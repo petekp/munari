@@ -19,10 +19,12 @@ import { rootFaults } from './rootFaults.mjs'
 // free to land on any submission where the card has waited its 2 s.
 const LATE_GLASS_MS = 750
 const lateGlass = { ms: LATE_GLASS_MS, withhold: true }
-// `offscreen-glass` keeps the glass's page box on screen and puts its scene pose off the
-// canvas for the same time. A draw there shows nothing, so the glass cannot land, but its
-// page copy still shows and the card below must wait for it (decisions.md #111).
-const offscreenGlass = { ms: LATE_GLASS_MS, offscreen: true }
+// `offscreen-glass` keeps the glass's page box on screen and sets its scene pose off the
+// canvas from its first `gl` tick through one submission on which the card below could
+// draw; the card below lifts until that tick (pageRecorder.mjs). A draw there shows
+// nothing, so the glass cannot land, but its page copy still shows and the card below
+// must wait for it (decisions.md #111).
+const offscreenGlass = { offscreen: true }
 
 // `short-landing-wait` once held the glass for the late-glass 750 ms, and showed only if
 // a submission fell between the card's 250 ms bound and that 750 ms. A frame that ran
@@ -128,7 +130,7 @@ export const faults = {
   ...rootFaults,
   'late-glass': { caseId: null, hold: lateGlass, description: 'the glass keeps its page copy until 750 ms after the card below first could draw, so the landing law must hold the card below until the glass can land' },
   'landed-first': { caseId: 'landed-first', hold: lateGlass, description: 'late-glass with the landing law switched off, so the card below lands while the glass still lifts' },
-  'offscreen-glass': { caseId: null, hold: offscreenGlass, description: 'the glass draws off the canvas until 750 ms after the card below first could draw, while its page box shows, so the landing law must hold the card below until the glass can land' },
+  'offscreen-glass': { caseId: null, hold: offscreenGlass, description: 'the card below lifts until the glass first reaches gl, and the glass then sits off the canvas through one submission on which the card below could draw, while its page box shows, so the landing law must hold the card below until the glass can land' },
   'offscreen-glass-unseen': { caseId: 'landed-first', hold: offscreenGlass, description: 'offscreen-glass with a Surface whose pose is off the canvas left out of the frame while it holds the page, so the landing law never sees it' },
   'video-glass': { caseId: null, engines: ['native'], video: { lateMs: 0 }, description: 'the glass holds a muted video, so it stays on the page while its video snapshot prepares' },
   'late-video-glass': { caseId: null, engines: ['native'], video: { lateMs: LATE_VIDEO_MS }, description: `video-glass with the video's source set ${LATE_VIDEO_MS} ms after the tab opens` },

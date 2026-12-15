@@ -44,14 +44,20 @@
 // count as early (0).
 // `landed` holds the label of each Surface that drew color since the last visit.
 //
-// `hold` keeps the glass off the canvas for `ms` after the Surface named `below` first
+// `hold` keeps the glass from landing for `ms` after the Surface named `below` first
 // could draw color, the submission its landing wait starts on. `withhold` keeps the glass
-// write-free for that time, `offscreen` puts its scene pose off the canvas instead, and
-// `finish` holds back the load of the finish module the glass draws.
-// Timing the hold from the wait's start keeps it inside the card's 2 s bound however
-// long a frame runs: on any submission where the card has waited 2 s, it has waited
-// `ms` too, so the glass is free to land on that submission. Under `finish` the glass
-// still builds its material once the module loads.
+// write-free for that time, and `finish` holds back the load of the finish module the
+// glass draws. Timing the hold from the wait's start keeps it inside the card's 2 s bound
+// however long a frame runs: on any submission where the card has waited 2 s, it has
+// waited `ms` too, so the glass is free to land on that submission. Under `finish` the
+// glass still builds its material once the module loads.
+// `offscreen` keeps `below` lifting until the glass's first `gl` tick, sets the glass's
+// scene pose off the canvas from that tick, and lets it land after one submission on
+// which `below` could draw. `below`'s wait therefore starts with the glass already off
+// the canvas, however long either lift runs. A window timed from `below` missed the
+// glass whenever the glass's lift outlasted it: on CI (run 49482347050) submissions ran
+// 189 ms apart, the glass never reached `gl` inside 750 ms, and the two landed together;
+// Chrome CPU throttle 32 and 48 on m2 did the same in 4 of 4 runs (2026-12-15).
 //
 // `stall` keeps the glass lifting for `liftMs` from its own first chance to draw or,
 // when it names `below`, from the submission on which that Surface first could draw.
@@ -62,15 +68,22 @@
 // switch, so a stall from the last visit releases no glass in this one.
 
 export function installLiftCoverRecorder(hold, stall, waitStall) {
+  if (hold?.offscreen && stall) throw new Error('an offscreen hold stalls the card below itself, so a fault cannot also declare a stall')
   const openWaits = new Map()
   let submissions = 0
   let stalledAt = null
   let belowReadyAt = null
+  let belowAskedOn = null
+  let offscreenOn = null
+  let offscreenServed = false
   const releasedWaits = new Map()
   const recorder = { frame: 0, times: [], instances: [], tracks: new Map(), boxes: new Map(), geometry: new Map(), overlaps: new Set(), listed: new Set(), landed: new Set() }
   globalThis.__liftCoverVisit = () => {
     stalledAt = null
     belowReadyAt = null
+    belowAskedOn = null
+    offscreenOn = null
+    offscreenServed = false
     releasedWaits.clear()
     recorder.landed.clear()
   }
@@ -108,13 +121,24 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
   if (waitStall) {
     globalThis.__liftCoverWithhold = (_id, material) => material.needsBackdrop && (stalledAt === null || submissions <= stalledAt + 1)
   } else if (hold) {
+    if ((hold.withhold || hold.finish) && !Number.isFinite(hold.ms)) throw new Error('a withhold or finish hold needs its ms')
     const held = () => belowReadyAt === null || performance.now() - belowReadyAt < hold.ms
     globalThis.__liftCoverWithhold = (id, material) => {
       if (material.needsBackdrop) return hold.withhold && held()
-      if (recorder.boxes.get(id)?.label.startsWith(hold.below)) belowReadyAt ??= performance.now()
+      if (recorder.boxes.get(id)?.label.startsWith(hold.below)) {
+        belowReadyAt ??= performance.now()
+        belowAskedOn = submissions
+      }
       return false
     }
-    if (hold.offscreen) globalThis.__liftCoverOffscreen = (phase) => phase === 'gl' && held()
+    if (hold.offscreen) {
+      globalThis.__liftCoverStall = (id) => offscreenOn === null && Boolean(recorder.boxes.get(id)?.label.startsWith(hold.below))
+      globalThis.__liftCoverOffscreen = (phase) => {
+        if (phase !== 'gl' || offscreenServed) return false
+        offscreenOn = submissions
+        return true
+      }
+    }
     if (hold.finish) {
       globalThis.__liftCoverFinishGate = () => new Promise((resolve) => {
         const check = () => (held() ? setTimeout(check, 10) : resolve())
@@ -271,6 +295,7 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
   }
 
   globalThis.__liftCoverFrame = (host, registered, items, encoded) => {
+    const offscreenWhileBelowAsked = offscreenOn === submissions && belowAskedOn === submissions
     submissions++
     const submitted = performance.now()
     const released = globalThis.__liftCoverLawNow ?? null
@@ -279,6 +304,7 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
     slowFrame()
     const canvasRect = host.canvas?.getBoundingClientRect()
     if (!canvasRect || canvasRect.width === 0) return
+    if (offscreenWhileBelowAsked) offscreenServed = true
     recorder.frame++
     const frame = recorder.frame
     const now = performance.now()
