@@ -34,7 +34,7 @@ export const DEMOS = [
   {
     id: 'plume', title: 'Plume',
     headline: 'Words that become particles',
-    instruction: 'Type a phrase, then pause.',
+    instruction: 'Type anything. Each letter breaks into particles a moment after you type it.',
   },
   {
     id: 'selection', title: 'Selection',
