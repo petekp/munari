@@ -306,8 +306,10 @@ export function createGenieFilmController(
 
         canvas = nextCanvas
         context = nextContext
+        // The film is served from the page's own origin.
         writableSource = createCanvasFrameSource(nextCanvas, {
           premultiplyAlpha: false,
+          origin: 'same',
         })
         // Register first so every renderer subscriber sees matching controller
         // state and probe attributes during the same synchronous notification.

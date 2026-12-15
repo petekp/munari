@@ -42,6 +42,17 @@ describe('createCanvasFrameSource', () => {
     expect(source.format).toEqual({ colorSpace: 'srgb', premultiplyAlpha: false })
   })
 
+  it('treats a canvas as possibly cross-origin unless the caller declares it same-origin', () => {
+    const canvas = () => document.createElement('canvas')
+    const origins = [
+      createCanvasFrameSource(canvas(), { premultiplyAlpha: false }).origin,
+      createCanvasFrameSource(canvas(), { premultiplyAlpha: false, origin: 'unknown' }).origin,
+      createCanvasFrameSource(canvas(), { premultiplyAlpha: false, origin: 'same' }).origin,
+    ]
+
+    expect(origins).toEqual(['unknown', 'unknown', 'same'])
+  })
+
   it('starts at generation zero with a stable, unique numeric source id', () => {
     const first = createCanvasFrameSource(document.createElement('canvas'), {
       premultiplyAlpha: true,

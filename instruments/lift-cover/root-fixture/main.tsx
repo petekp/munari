@@ -141,7 +141,7 @@ function greenSource() {
   if (!context) throw new Error('lift-cover root fixture: no 2d context for Removed Frame')
   context.fillStyle = '#00ff00'
   context.fillRect(0, 0, 16, 16)
-  const source = createCanvasFrameSource(canvas, { premultiplyAlpha: false })
+  const source = createCanvasFrameSource(canvas, { premultiplyAlpha: false, origin: 'same' })
   source.publish()
   return source
 }

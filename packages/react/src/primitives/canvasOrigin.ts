@@ -1,9 +1,12 @@
 // Canvas origin — whether a canvas's pixels may be uploaded to the GPU.
 //
 // A canvas that has drawn cross-origin content is tainted, and the browser
-// refuses to upload it. FrameSurface checks its source with
-// `canvasIsOriginClean` and uploads `blankCanvas()` in its place while the
-// source is tainted.
+// refuses to upload it: WebGPU ignores the failed copy and still reports the
+// texture updated, and the WebGL 2 fallback throws from render().
+// FrameSurface checks its source with `canvasIsOriginClean` and uploads
+// `blankCanvas()` in its place while the source is tainted. The check is a
+// synchronous readback, so a source declared 'same' origin skips it
+// (decisions.md #70).
 //
 // Ownership: this module answers the question; FrameSurface decides what to draw.
 

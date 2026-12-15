@@ -222,6 +222,7 @@ describe('Genie film controller', () => {
     expect(canvas.height).toBe(GENIE_FILM_HEIGHT)
     expect(canvas.contextOptions).toEqual({ alpha: false, colorSpace: 'srgb' })
     expect(source?.format).toEqual({ colorSpace: 'srgb', premultiplyAlpha: false })
+    expect(source?.origin).toBe('same')
     expect(canvas.attributes.get(DATA.sourceId)).toBe(
       String(source?.currentFrame().sourceId),
     )

@@ -168,6 +168,10 @@ try {
         `${result.taintedSource.recoveredPresentationReceipts}`,
     )
     log(
+      `origin reads of the sources declared 'same' ${result.originReads.declaredSame}, of the ` +
+        `tainted source ${result.originReads.tainted}`,
+    )
+    log(
       `backing-store resize generations ` +
         `[${result.backingStoreResize.generations.join(', ')}], size ` +
         `${result.backingStoreResize.finalWidth}x${result.backingStoreResize.finalHeight}, ` +

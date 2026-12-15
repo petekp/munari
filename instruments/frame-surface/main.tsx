@@ -24,9 +24,7 @@ import { WebGPURenderer } from 'three/webgpu'
 import { SurfaceCanvas, type PresentationReceipt } from '@petepetrash/munari'
 import {
   FrameSurface,
-  createCanvasFrameSource,
   useFrameTexture,
-  type CanvasFrameSource,
   type FrameDrawReceipt,
   type PresentationRequirement,
 } from '@petepetrash/munari/advanced'
@@ -47,6 +45,7 @@ import {
   type GateBackend,
   type RGB,
 } from './frameSurfaceHelpers'
+import { makeSource, readsOf, TAINTED_SOURCE_READS, withoutOrigin } from './testSource'
 
 const SURFACE_NAME = 'frame-surface-gate'
 const query = new URLSearchParams(location.search)
@@ -57,30 +56,6 @@ const staleSampleFault = query.has('staleSample')
 // Oracle fault: turn on the renderer tone mapping SurfaceCanvas keeps off.
 // HTML colors must then fail the byte-color oracle.
 const rendererToneMappingFault = query.has('rendererToneMapping')
-
-interface TestSource {
-  source: CanvasFrameSource
-  paint(colors: readonly RGB[]): void
-}
-
-function makeSource(initial: readonly RGB[]): TestSource {
-  const canvas = document.createElement('canvas')
-  canvas.width = 64
-  canvas.height = 16
-  const context = canvas.getContext('2d', { alpha: false })!
-  const paint = (colors: readonly RGB[]) => {
-    colors.forEach(([r, g, b], index) => {
-      context.fillStyle = `rgb(${r} ${g} ${b})`
-      const stripeWidth = canvas.width / colors.length
-      context.fillRect(index * stripeWidth, 0, stripeWidth, canvas.height)
-    })
-  }
-  paint(initial)
-  return {
-    source: createCanvasFrameSource(canvas, { premultiplyAlpha: false }),
-    paint,
-  }
-}
 
 const first = makeSource(FIRST_0)
 const second = makeSource(SECOND_0)
@@ -93,8 +68,8 @@ const PRESENTATION_COLORS: readonly RGB[] = [
   [66, 196, 126],
   [176, 56, 216],
 ]
-const presentationSource = makeSource(PRESENTATION_COLORS)
-const resizeSource = makeSource(FIRST_0)
+const presentationSource = makeSource(PRESENTATION_COLORS, 'same')
+const resizeSource = makeSource(FIRST_0, 'same')
 
 // The tainted stage draws a cross-origin image into its source after the
 // FrameSurface exists, so the first-publish origin check is the one that must
@@ -113,6 +88,7 @@ const RECOVERED_COLORS: readonly RGB[] = [
   [188, 188, 188],
 ]
 const taintedSource = makeSource(TAINTED_COLORS)
+const taintedFrame = withoutOrigin(taintedSource.source)
 const crossOriginImage = new Image()
 crossOriginImage.src = `http://127.0.0.1:${query.get('imagePort')}/dot.png`
 await crossOriginImage.decode()
@@ -225,6 +201,7 @@ export interface FrameSurfaceGateResult {
   presentationFence: PresentationFenceEvidence
   backingStoreResize: BackingStoreResizeEvidence
   taintedSource: TaintedSourceEvidence
+  originReads: { declaredSame: number; tainted: number }
   worstRgbError: number
   passed: boolean
 }
@@ -543,6 +520,8 @@ function gatePassed(
     e.presentationFence.passed &&
     e.backingStoreResize.passed &&
     e.taintedSource.passed &&
+    e.originReads.declaredSame === 0 &&
+    e.originReads.tainted === TAINTED_SOURCE_READS &&
     e.worstRgbError <= 1
   )
 }
@@ -666,6 +645,10 @@ function scheduleResult(): void {
         presentationFence: fenceEvidence,
         backingStoreResize: resizeEvidence,
         taintedSource: taintedEvidence,
+        originReads: {
+          declaredSame: readsOf([presentationSource.source, resizeSource.source]),
+          tainted: readsOf([taintedSource.source]),
+        },
         worstRgbError,
       }
       resolveDone({
@@ -780,7 +763,7 @@ function TaintedSourceScene() {
   return (
     <FrameSurface
       name="frame-tainted-gate"
-      frame={taintedSource.source}
+      frame={taintedFrame}
       raycast={() => {}}
       presentation={TAINTED_REQUIREMENT}
       onFrameDrawn={onFrameDrawn}

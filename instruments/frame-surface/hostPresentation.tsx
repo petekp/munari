@@ -33,7 +33,7 @@ const makeSource = (color: string) => {
   if (!context) throw new Error('Source context unavailable')
   context.fillStyle = color
   context.fillRect(0, 0, 16, 16)
-  const source = createCanvasFrameSource(canvas, { premultiplyAlpha: false })
+  const source = createCanvasFrameSource(canvas, { premultiplyAlpha: false, origin: 'same' })
   source.publish()
   return source
 }

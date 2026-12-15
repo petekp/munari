@@ -163,13 +163,13 @@ export function createFrameSurfaceRuntime(
     return true
   }
 
-  // A canvas holding cross-origin pixels cannot be uploaded. WebGPU ignores
-  // the failed copy and still reports the texture updated; the WebGL 2
-  // fallback throws from render(). Three gets a blank stand-in instead. The
-  // check runs once per allocation: at creation, then at the first publish
-  // after each, because a caller usually draws after creating the source.
-  // Taint lasts until the canvas is resized (decisions.md #70).
-  let tainted = !canvasIsOriginClean(source.canvas)
+  // A tainted canvas cannot be uploaded (canvasOrigin.ts). Unless the source
+  // is declared 'same' origin, the check runs once per allocation: at
+  // creation, then at the first publish after each, because a caller usually
+  // draws after creating the source. Taint lasts until the canvas is resized
+  // (decisions.md #70).
+  const checksOrigin = source.origin !== 'same'
+  let tainted = checksOrigin && !canvasIsOriginClean(source.canvas)
   let publishChecked = false
   let reportedTaint = false
   const reportTaint = () => {
@@ -239,7 +239,7 @@ export function createFrameSurfaceRuntime(
       allocation = store
       publishChecked = false
     }
-    if (!publishChecked) {
+    if (!publishChecked && checksOrigin) {
       publishChecked = true
       const nowTainted = !canvasIsOriginClean(source.canvas)
       if (nowTainted !== tainted) {

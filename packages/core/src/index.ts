@@ -47,6 +47,7 @@ export {
   type CanvasFrameSourceOptions,
   type FrameFormat,
   type FrameId,
+  type FrameOrigin,
   type FrameSource,
   type FrameSourceSubscriber,
 } from './paint/frameSource'

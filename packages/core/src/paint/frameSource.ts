@@ -10,7 +10,8 @@
 // several fast canvas writes the renderer took, or that a visible mesh
 // used the pixels. Core owns only the naming half — a live-unique
 // sourceId, a generation that advances on each completed write, sRGB and
-// alpha interpretation fixed at birth. The GPU half (sampling the
+// alpha interpretation fixed at birth, and the caller's statement of whether
+// the canvas can hold cross-origin pixels. The GPU half (sampling the
 // generation inside the upload callback, releasing a receipt only after
 // the target mesh renders) belongs to the binding, so a receipt names
 // exactly the frame that crossed both renderer boundaries. Measured
@@ -31,6 +32,16 @@ export interface FrameFormat {
   readonly premultiplyAlpha: boolean
 }
 
+/**
+ * What a source's canvas can hold. `'same'`: everything drawn into it, whether
+ * image, video or canvas, is same-origin or was fetched with CORS
+ * (`crossOrigin` set and allowed by the server), so the browser never taints
+ * it, and a renderer may upload it without reading it back. `'unknown'`: it
+ * may hold cross-origin pixels, and a renderer reads back a pixel to check
+ * (decisions/surface.md #70 gives FrameSurface's schedule).
+ */
+export type FrameOrigin = 'same' | 'unknown'
+
 export type FrameSourceSubscriber = () => void
 
 /** The structural contract a renderer consumes. Custom producers can implement it directly. */
@@ -39,6 +50,11 @@ export interface FrameSource {
   readonly canvas: HTMLCanvasElement
   /** Pixel interpretation fixed for this source's full lifetime. */
   readonly format: FrameFormat
+  /**
+   * Whether the canvas can hold cross-origin pixels, fixed for the source's
+   * lifetime. Omitted means `'unknown'`.
+   */
+  readonly origin?: FrameOrigin
   /** A live-unique, stable sourceId plus a generation that increases after each completed write. */
   currentFrame(): FrameId
   /** Notification that currentFrame() may have advanced. Returns cleanup. */
@@ -47,6 +63,7 @@ export interface FrameSource {
 
 /** A FrameSource whose generation the caller advances after writing the canvas. */
 export interface CanvasFrameSource extends FrameSource {
+  readonly origin: FrameOrigin
   /** Increment the generation, notify subscribers, and return the published frame. */
   publish(): FrameId
 }
@@ -54,6 +71,16 @@ export interface CanvasFrameSource extends FrameSource {
 export interface CanvasFrameSourceOptions {
   /** Required because the GPU alpha representation is fixed at first upload. */
   readonly premultiplyAlpha: boolean
+  /**
+   * `'same'` when everything the caller draws into the canvas is same-origin
+   * or was fetched with CORS. A cross-origin image or video loaded without a
+   * `crossOrigin` attribute taints the canvas even when its server sends CORS
+   * headers. A source that declares `'same'` and then draws a
+   * cross-origin image fails to upload: WebGPU still reports the upload, so
+   * receipts name frames that were never shown, and the WebGL 2 fallback
+   * throws from render(). Defaults to `'unknown'`.
+   */
+  readonly origin?: FrameOrigin
 }
 
 /**
@@ -77,6 +104,7 @@ export function createCanvasFrameSource(
   const source: CanvasFrameSource = {
     canvas,
     format,
+    origin: options.origin ?? 'unknown',
     currentFrame() {
       return frame
     },
