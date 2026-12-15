@@ -7,7 +7,6 @@ import { lazyPage, type LazyPage } from './lib/lazyPage'
 export const DEMO_PAGES = {
   genie: lazyPage(() => import('./scenes/genie/Genie'), 'GenieApp'),
   flight: lazyPage(() => import('./scenes/flight/Flight'), 'FlightApp'),
-  light: lazyPage(() => import('./scenes/light/Light'), 'LightApp'),
   plume: lazyPage(() => import('./scenes/plume/Plume'), 'PlumeApp'),
   selection: lazyPage(() => import('./scenes/selection/Selection'), 'SelectionApp'),
   'marble-hand': lazyPage(() => import('./scenes/marble-hand/MarbleHand'), 'MarbleHandApp'),

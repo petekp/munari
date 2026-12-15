@@ -113,9 +113,8 @@ selection made six seconds after the last input must still finish rising.
 A window blur mid-drag must end the drag and restore text selection
 (`interaction.mjs`). Light must fit 390 and 320px widths without horizontal
 overflow, and scrolling must move the headline canvas without resizing it. In
-the overview's stage, scaled by a CSS transform at 390px, the Light and
-Postcard lamps must cover the frame's whole width and the headline canvas the
-whole shaded word (`staging.mjs`).
+the overview's stage, scaled by a CSS transform at 390px, Postcard's lamp must
+cover the frame's whole width (`staging.mjs`).
 On Postcard, hovering the button must not add a CSS shadow over the shader. The
 run lifts the card, clicks its field through the bent paper, types, and
 returns it. The same input element must hold the typed value. At 390 and 320px

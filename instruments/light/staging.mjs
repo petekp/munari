@@ -3,8 +3,8 @@
 //
 // The overview scales a demo's iframe by a CSS transform (720 CSS px shown
 // in 390). A lamp sized from the parent's viewport covered half the frame
-// and cut the shaded word short (measured 2026-12-15). Postcard shares the
-// lamp, so it is checked in the same stage.
+// (measured 2026-12-15). Light is not on the overview, so the stage check
+// runs on Postcard, which draws with the same lamp.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import {setChromeViewport} from '../chromeViewport.mjs'
@@ -41,36 +41,25 @@ export async function checkStaging(page,results,{labUrl,output}){
   assert.equal(results.headlineScroll.resizes,0,'Scrolling must not resize the headline canvas')
   await page.evaluate(()=>{document.querySelector(':not([data-lamp-capture]) > .light-page').scrollTop=0})
   // The overview stages a demo in an iframe scaled by a CSS transform: 720 CSS
-  // px shown in 390. The lamp and headline canvases must cover the frame's
-  // whole visible width, not the parent's width read as the frame's own.
+  // px shown in 390. Postcard is the staged demo that draws with this lamp,
+  // and its lamp canvas must cover the frame's whole visible width, not the
+  // parent's width read as the frame's own.
   await setChromeViewport(page,{width:390,height:844})
   await page.goto(labUrl('home').replace('&framed',''),{waitUntil:'load'})
   await page.waitForSelector('.home-index button')
-  await page.evaluate(()=>[...document.querySelectorAll('.home-index button')].find(button=>button.querySelector('b')?.textContent==='Light').click())
-  const stageHandle=await page.waitForSelector('iframe.home-stage-frame[src*="scene=light"]')
+  await page.evaluate(()=>[...document.querySelectorAll('.home-index button')].find(button=>button.querySelector('b')?.textContent==='Postcard').click())
+  const stageHandle=await page.waitForSelector('iframe.home-stage-frame[src*="scene=postcard"]')
   await stageHandle.evaluate(frame=>frame.scrollIntoView({block:'center'}))
   const stage=await stageHandle.contentFrame()
-  await stage.waitForFunction(()=>document.querySelector('.light-page')?.dataset.pageReady==='true'&&document.querySelector('.light-headline-canvas'))
+  await stage.waitForFunction(()=>document.querySelector('.light-page')?.dataset.pageReady==='true'&&document.querySelector('.light-scene canvas'))
   await stage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
   results.stage=await stage.evaluate(()=>{
     const box=selector=>{const rect=document.querySelector(selector).getBoundingClientRect();return {left:rect.left,right:rect.right}}
-    return {scale:frameElement.getBoundingClientRect().width/frameElement.offsetWidth,page:box('.light-page'),bulb:box('.light-scene canvas'),headline:box('.light-headline-canvas'),shaders:box('.light-headline-shaders')}
+    return {scale:frameElement.getBoundingClientRect().width/frameElement.offsetWidth,page:box('.light-page'),bulb:box('.light-scene canvas')}
   })
   // The stage fades a frame in over 200 ms once it reports ready (home.css).
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('iframe.home-stage-frame[src*="scene=light"]')).opacity==='1')
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('iframe.home-stage-frame[src*="scene=postcard"]')).opacity==='1')
   await page.screenshot({path:path.join(output,'stage-390.png')})
   assert.ok(results.stage.scale<.9,'The overview must scale the staged frame at phone width')
   assert.ok(results.stage.bulb.left<=results.stage.page.left+1&&results.stage.bulb.right>=results.stage.page.right-1,'The lamp canvas must cover the scaled frame\'s visible width')
-  assert.ok(results.stage.headline.right>=results.stage.shaders.right,'The headline canvas must cover the whole shaded word in a scaled frame')
-  await page.evaluate(()=>[...document.querySelectorAll('.home-index button')].find(button=>button.querySelector('b')?.textContent==='Postcard').click())
-  const postcardHandle=await page.waitForSelector('iframe.home-stage-frame[src*="scene=postcard"]')
-  await postcardHandle.evaluate(frame=>frame.scrollIntoView({block:'center'}))
-  const postcardStage=await postcardHandle.contentFrame()
-  await postcardStage.waitForFunction(()=>document.querySelector('.light-page')?.dataset.pageReady==='true'&&document.querySelector('.light-scene canvas'))
-  await postcardStage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
-  results.postcardStage=await postcardStage.evaluate(()=>{
-    const box=selector=>{const rect=document.querySelector(selector).getBoundingClientRect();return {left:rect.left,right:rect.right}}
-    return {page:box('.light-page'),bulb:box('.light-scene canvas')}
-  })
-  assert.ok(results.postcardStage.bulb.left<=results.postcardStage.page.left+1&&results.postcardStage.bulb.right>=results.postcardStage.page.right-1,'The postcard lamp canvas must cover the scaled frame\'s visible width')
 }

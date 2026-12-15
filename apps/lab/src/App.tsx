@@ -26,6 +26,7 @@ const CrystalApp = lazyPage(() => import('./scenes/crystal/Crystal'), 'CrystalAp
 const ControlsApp = lazyPage(() => import('./scenes/controls/Controls'), 'ControlsApp')
 const GravityApp = lazyPage(() => import('./scenes/gravity/Gravity'), 'GravityApp')
 const LampApp = lazyPage(() => import('./scenes/lamp/Lamp'), 'LampApp')
+const LightApp = lazyPage(() => import('./scenes/light/Light'), 'LightApp')
 const DistortionWaveApp = lazyPage(() => import('./scenes/distortion-wave/DistortionWave'), 'DistortionWaveApp')
 const RainApp = lazyPage(() => import('./scenes/rain/Rain'), 'RainApp')
 const StyleApp = lazyPage(() => import('./scenes/style/Style'), 'StyleApp')
@@ -61,6 +62,7 @@ const LAB_SCENES = [
   'controls',
   'gravity',
   'lamp',
+  'light',
   'rain',
   'distortion-wave',
   'wordmark',
@@ -126,6 +128,7 @@ const PAGE_SCENES = {
   candidates: CandidatesApp,
   gravity: GravityApp,
   lamp: LampApp,
+  light: LightApp,
   rain: RainApp,
   'distortion-wave': DistortionWaveApp,
   'gpu-studio': GpuStudioApp,

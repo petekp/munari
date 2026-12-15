@@ -32,11 +32,6 @@ export const DEMOS = [
     instruction: 'Drag a card by its title. Try a quick flick, or hold its × button to crumple it.',
   },
   {
-    id: 'light', title: 'Light',
-    headline: 'A lamp over live HTML',
-    instruction: 'Drag the bulb. Change its distance from the page, then select a word to raise its shadow.',
-  },
-  {
     id: 'plume', title: 'Plume',
     headline: 'Words that become particles',
     instruction: 'Type a phrase, then pause.',
@@ -93,6 +88,11 @@ export function demoFor(id: string): Demo | undefined {
     instruction: 'Click a control. Its next state arrives with the wave.',
   }
   return DEMOS.find((demo) => demo.id === id)
+}
+
+/** The two-digit number a demo's plate carries, from its place in DEMOS. */
+export function plateNumber(index: number): string {
+  return String(index + 1).padStart(2, '0')
 }
 
 export function sourceFor(id: string): string {

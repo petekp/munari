@@ -5,7 +5,7 @@
 import { AgentPromptButton } from './AgentPromptButton'
 import { CaptureEngineStatus } from './CaptureEngineStatus'
 import { MunariLogo } from './MunariLogo'
-import { DEMOS, demoFor, sourceFor } from './sceneCatalog'
+import { DEMOS, demoFor, plateNumber, sourceFor } from './sceneCatalog'
 import { Bar } from './system'
 import { sceneUrl } from '../captureMode'
 import './siteShell.css'
@@ -42,9 +42,4 @@ export function SceneNav({ active, onSelect }: SceneNavProps) {
       </>}
     />
   )
-}
-
-/** The two-digit number a demo's plate carries on the overview. */
-function plateNumber(index: number): string {
-  return String(index + 1).padStart(2, '0')
 }

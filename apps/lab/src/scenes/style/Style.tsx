@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { MunariLogo } from '../../components/MunariLogo'
 import { Bar, Button, Check, CopyBlock, Dial, Field, Input, Notice, Panel, PanelSection, Plate, Radio, Select, Slider, StageCaption, Status, Tag, TextArea, TextButton, Toggle, UnitInput, Window, type PointerState } from '../../components/system'
-import { GUIDE_URL, SOURCE_ROOT } from '../../components/sceneCatalog'
+import { DEMOS, GUIDE_URL, plateNumber, SOURCE_ROOT } from '../../components/sceneCatalog'
 import { sceneUrl } from '../../captureMode'
 import { contrastRatio } from './styleContrastLaw'
 import './style.css'
@@ -226,9 +226,9 @@ export function StyleApp({ onReady }: StyleProps) {
         <Section id="plates" title="Plates and stage">
           <p className="m-body m-quiet style-note">A demo in the index is a plate: a numbered image with its name and one line. The numbers follow the catalog's order.</p>
           <div className="style-plates">
-            <PlateSpecimen id="genie" number="01" title="Genie" headline="A window that can bend" state="Default" />
-            <PlateSpecimen id="flight" number="02" title="Flight" headline="Drag and drop with weight" state="Hover" pointerState="hover" />
-            <PlateSpecimen id="light" number="03" title="Light" headline="A lamp over live HTML" state="Selected" selected />
+            <PlateSpecimen index={0} state="Default" />
+            <PlateSpecimen index={1} state="Hover" pointerState="hover" />
+            <PlateSpecimen index={2} state="Selected" selected />
           </div>
           <div className="style-stage-sample">
             <div className="m-stage style-stage-frame"><img src="/thumbs/knobs.jpg" alt="" /></div>
@@ -398,10 +398,11 @@ function Labeled({ label, note, children }: { label: string; note: string; child
 // ── specimens ────────────────────────────────────────────────────────
 // The library's components are controlled; these hold each specimen's value.
 
-function PlateSpecimen({ id, state, ...plate }: { id: string; number: string; title: string; headline: string; state: string; selected?: boolean; pointerState?: PointerState }) {
+function PlateSpecimen({ index, state, ...plate }: { index: 0 | 1 | 2; state: string; selected?: boolean; pointerState?: PointerState }) {
+  const demo = DEMOS[index]
   return (
     <figure className="style-state">
-      <Plate image={`/thumbs/${id}.jpg`} {...plate} />
+      <Plate image={`/thumbs/${demo.id}.jpg`} number={plateNumber(index)} title={demo.title} headline={demo.headline} {...plate} />
       <figcaption className="m-small m-quiet">{state}</figcaption>
     </figure>
   )

@@ -136,7 +136,6 @@ export const UNLOCK_ITEMS: readonly UnlockItem[] = [
     detail:
       'CSS box-shadow hardcodes a local offset per element. Munari places separate DOM components under one light source so headings, forms, and raised selections cast coherent penumbras across the page.',
     demos: [
-      { id: 'light', label: 'Light' },
       { id: 'postcard', label: 'Postcard' },
     ],
   },
@@ -352,7 +351,6 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
     demoThumb: '/thumbs/selection.jpg',
     demoInstruction: 'Drag across words on the page to select them and watch liquid glass refract and shadow the live text.',
     relatedScenes: [
-      { id: 'light', label: 'Light lamp' },
       { id: 'marble-hand', label: 'Marble hand' },
       { id: 'veil', label: 'Progressive blur veil' },
     ],
