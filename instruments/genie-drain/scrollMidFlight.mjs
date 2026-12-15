@@ -28,9 +28,19 @@ export function letDocumentScroll(page) {
   })
 }
 
+/** Rethrows a wait's timeout with the wait's name and the draws recorded by then. */
+function namedTimeout(page, wait) {
+  return async (error) => {
+    if (error.name !== 'TimeoutError') throw error
+    const draws = await page.evaluate(() => window.__fixedPose.draws.map(({ id, writing, pageHeld }) => ({ id, writing, pageHeld })))
+    throw new Error(`${wait} timed out with ${draws.length} draws recorded: ${JSON.stringify(draws.slice(-6))}`, { cause: error })
+  }
+}
+
 /** Scrolls the page after the first scene draw and requires every later draw to keep the figure within limitPx of its native rectangle. */
 export async function checkScrollMidFlight(page, { deadlineMs, limitPx }) {
   await page.waitForFunction(() => window.__fixedPose.draws.some((draw) => draw.writing && !draw.pageHeld), { timeout: deadlineMs })
+    .catch(namedTimeout(page, 'The wait for a scene draw before the scroll'))
   const { after, scrollY } = await page.evaluate((px) => {
     const room = document.createElement('div')
     room.style.height = `${px * 2}px`
@@ -43,7 +53,7 @@ export async function checkScrollMidFlight(page, { deadlineMs, limitPx }) {
     ({ after, count }) => window.__fixedPose.draws.filter((draw) => draw.id > after && draw.writing).length >= count,
     { timeout: deadlineMs },
     { after, count: DRAWS_AFTER_SCROLL },
-  )
+  ).catch(namedTimeout(page, `The wait for ${DRAWS_AFTER_SCROLL} scene draws after the scroll`))
   const placements = await page.evaluate(
     (after) => window.__fixedPose.draws.filter((draw) => draw.id > after && draw.writing).map((draw) => draw.placement),
     after,

@@ -244,8 +244,13 @@ function installFirstUploadFreeze() {
 
 /**
  * A native paint's first upload, drawn during a hold, and a landing in the
- * very next frame. The lift's own copy reads the running bar and arrives
- * 400 ms later, after the hold has stopped the bar at the older copy's pose.
+ * very next frame. The lift comes two frames after the change that sets off
+ * its copy, so that copy reads the running bar, and it arrives 400 ms later,
+ * after the hold has stopped the bar at the older copy's pose. Lifted in the
+ * same task, the copy could read the bar after the stop, so it showed the
+ * stopped pose and the frame could not tell it from the paint before it:
+ * 4 of 60 runs on m2 failed that way (2026-12-15), and the base before the
+ * change, 1 of 30.
  * The page's frames stop after the tick that drew that copy's first upload,
  * so a screenshot shows that frame. The held bar must already stand where
  * that frame drew it, and so must the landed bar once the Surface lands,
@@ -271,7 +276,7 @@ export async function checkHoldMotionFirstUpload(browser, baseUrl, { engine, dpr
     await sleep(heldStillMs)
     await page.waitForFunction(() => !window.elementSurfaceProof.copyQueued(), poll)
       .catch(() => assert.fail(`${label}: a copy stayed queued after the first landing`))
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       const proof = window.elementSurfaceProof
       const freeze = window.firstUploadFreeze
       const form = document.getElementById('form')
@@ -281,6 +286,7 @@ export async function checkHoldMotionFirstUpload(browser, baseUrl, { engine, dpr
       freeze.armed = true
       proof.copiesDelayed = true
       proof.touch()
+      for (let frame = 0; frame < 2; frame++) await new Promise((resolve) => requestAnimationFrame(resolve))
       proof.lift()
     })
     await page.waitForFunction(() => window.firstUploadFreeze.frozen, poll)
