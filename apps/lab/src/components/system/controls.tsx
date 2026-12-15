@@ -91,9 +91,10 @@ interface SliderProps {
   readonly step?: number
   readonly unit?: string
   readonly disabled?: boolean
+  readonly className?: string
 }
 
-export function Slider({ label, value, onChange, min, max, step = 1, unit, disabled = false }: SliderProps) {
+export function Slider({ label, value, onChange, min, max, step = 1, unit, disabled = false, className }: SliderProps) {
   const decimals = decimalsOf(step)
   const style: SliderStyle = { '--m-value': `${((value - min) / (max - min)) * 100}%` }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -103,7 +104,7 @@ export function Slider({ label, value, onChange, min, max, step = 1, unit, disab
     onChange(clamp(Number((value + direction * step * SHIFT_STEPS).toFixed(decimals)), min, max))
   }
   return (
-    <label className="m-slider" style={style}>
+    <label className={className ? `m-slider ${className}` : 'm-slider'} style={style}>
       <span className="m-slider-head"><span className="m-small">{label}</span><span className="m-slider-value m-readout">{value.toFixed(decimals)}{unit ? ` ${unit}` : ''}</span></span>
       <span className="m-slider-control">
         <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} onChange={(event) => onChange(event.target.valueAsNumber)} onKeyDown={onKeyDown} />

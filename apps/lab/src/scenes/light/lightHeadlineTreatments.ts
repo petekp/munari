@@ -7,7 +7,7 @@ import {output,toneMapping} from 'three/tsl'
 import {FontLoader} from 'three/addons/loaders/FontLoader.js'
 import {HEADLINE_GLYPHS} from './lightHeadlineGlyphs'
 import {createHeadlineMaterial,createHeadlineValues} from './lightHeadlineNodes'
-import {lampPixelRatio,readEnclosingViewport} from './lightLampViewport'
+import {lampPixelRatio,readVisibleViewport} from './lightLampViewport'
 import {GLYPH_STANDOFF} from './lightLaw'
 import {takeRendererFrames,waitForDrawPipelines,type RendererFrames} from '@petepetrash/munari/advanced'
 import type {LightShadowMaterial} from './lightShadowMaterial'
@@ -17,14 +17,12 @@ import {lightLampRestClock} from './lightLampRest'
 const PADDING=24
 
 function visibleHeading(heading:HTMLElement,solid:HTMLElement,shaded:HTMLElement,page:HTMLElement){
-  const box=heading.getBoundingClientRect(),{viewport,left,top}=readEnclosingViewport()
+  const box=heading.getBoundingClientRect(),visible=readVisibleViewport()
   const solidBox=solid.getBoundingClientRect(),word=shaded.getBoundingClientRect(),bounds=page.getBoundingClientRect()
-  const x=Math.max(Math.min(solidBox.left,word.left)-PADDING,(viewport?.offsetLeft??0)-left,bounds.left)
-  const y=Math.max(Math.min(solidBox.top,word.top)-PADDING,(viewport?.offsetTop??0)-top,bounds.top)
-  // oxlint-disable-next-line lab-scenes/no-window-size -- the fallback when no visual viewport exists; the crop is to the visible window, not a canvas
-  const right=Math.min(Math.max(solidBox.right,word.right)+PADDING,(viewport?.offsetLeft??0)+(viewport?.width??innerWidth)-left,bounds.right)
-  // oxlint-disable-next-line lab-scenes/no-window-size -- the fallback when no visual viewport exists; the crop is to the visible window, not a canvas
-  const bottom=Math.min(Math.max(solidBox.bottom,word.bottom)+PADDING,(viewport?.offsetTop??0)+(viewport?.height??innerHeight)-top,bounds.bottom)
+  const x=Math.max(Math.min(solidBox.left,word.left)-PADDING,visible.left,bounds.left)
+  const y=Math.max(Math.min(solidBox.top,word.top)-PADDING,visible.top,bounds.top)
+  const right=Math.min(Math.max(solidBox.right,word.right)+PADDING,visible.right,bounds.right)
+  const bottom=Math.min(Math.max(solidBox.bottom,word.bottom)+PADDING,visible.bottom,bounds.bottom)
   return {box,solidBox,word,x,y,right,bottom}
 }
 
@@ -76,7 +74,7 @@ export function createHeadlineTreatments(heading:HTMLElement,lighting:LightShado
   const values=createHeadlineValues()
   const material=createHeadlineMaterial(ink,values)
   const plane=new THREE.PlaneGeometry(1,1),shaderWord=new THREE.Mesh(plane,material);scene.add(shaderWord)
-  let alive=true,started=false,failed=false,lost=false,fontsReady=false,inkKey='',viewKey='',previous=0,tiltX=0,tiltY=0
+  let alive=true,started=false,failed=false,lost=false,fontsReady=false,inkKey='',viewKey='',sizeKey='',previous=0,tiltX=0,tiltY=0
   const pointer={x:0,y:0}
   let rippleAt=-1000000
   const move=(event:PointerEvent)=>{
@@ -114,10 +112,14 @@ export function createHeadlineTreatments(heading:HTMLElement,lighting:LightShado
       const right=Math.ceil(visible.right*ratio)/ratio,bottom=Math.ceil(visible.bottom*ratio)/ratio
       // Out of view, the canvas keeps the box of its last layout. Hidden, that
       // box cannot widen the page after a resize (390 px page measured 514).
-      if(right<=x||bottom<=y){canvas.style.display='none';viewKey='';return true}
+      if(right<=x||bottom<=y){canvas.style.display='none';viewKey='';sizeKey='';return true}
       const key=`${x},${y},${right},${bottom},${box.x},${box.y},${ratio}`
       if(key!==viewKey){
-        viewKey=key;canvas.style.display='';renderer.setPixelRatio(ratio);renderer.setSize(right-x,bottom-y,false)
+        viewKey=key;canvas.style.display=''
+        // Assigning a canvas's width clears it even when the value is unchanged,
+        // so a scroll that only moves the view must not call setSize.
+        const size=`${right-x},${bottom-y},${ratio}`
+        if(size!==sizeKey){sizeKey=size;renderer.setPixelRatio(ratio);renderer.setSize(right-x,bottom-y,false)}
         Object.assign(canvas.style,{left:`${x-box.x}px`,top:`${y-box.y}px`,width:`${right-x}px`,height:`${bottom-y}px`})
         camera.left=x;camera.right=right;camera.top=-y;camera.bottom=-bottom;camera.updateProjectionMatrix()
       }

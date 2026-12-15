@@ -82,6 +82,14 @@ function layerPixel(image:TextureNode,rect:Vec4,p:Vec2):Vec4{
   // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
   return outsideUnit(at).select(vec4(0),image.sample(at) as Vec4)
 }
+// The shadow band covers the visible page, and refracted rays can leave it.
+// Past its edge the page is unshadowed, so the light there is white, not zero:
+// zero turned those refracted pixels black.
+function lightPixel(image:TextureNode,rect:Vec4,p:Vec2):Vec3{
+  const at=p.sub(rect.xy).div(rect.zw).toVar()
+  // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
+  return outsideUnit(at).select(vec3(1),(image.sample(at) as Vec4).rgb)
+}
 
 // Walk the wall to the next interface. 1 reaches the cavity; 0 exits outside.
 function crossWall(g:LampGlassValues,p:Vec3,ray:Vec3):Float{
@@ -146,7 +154,7 @@ function backdrop(b:LampBackdropValues,at:Vec2):Vec3{
         colour.assign(layer.rgb.add(colour.mul(float(1).sub(layer.a))))
       })
     }
-    If(b.pageLightRect.z.greaterThan(0),()=>{colour.mulAssign(layerPixel(b.pageLight,b.pageLightRect,p).rgb)})
+    If(b.pageLightRect.z.greaterThan(0),()=>{colour.mulAssign(lightPixel(b.pageLight,b.pageLightRect,p))})
     result.assign(srgbToLinear(colour))
   })
   return result

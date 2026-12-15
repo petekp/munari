@@ -60,7 +60,7 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
   const wrapper=document.createElement('div');wrapper.dataset.lampCapture='';wrapper.className='light-theme';wrapper.inert=true;wrapper.setAttribute('aria-hidden','true')
   wrapper.style.cssText='position:relative;display:block;visibility:visible;margin:0;padding:0;border:0;overflow:hidden;container:demo / size;'
   let source:DomTextureSource|null=null,texture:THREE.CanvasTexture|null=null,lightTexture:THREE.CanvasTexture|null=null
-  let alive=true,mirrorFrame=0,paintFrame=0,paintedWidth=0,paintedHeight=0,allocation='',stopPaint=()=>{},waitingPaint=false
+  let alive=true,mirrorFrame=0,paintFrame=0,paintedWidth=0,paintedHeight=0,allocation='',stopPaint=()=>{},waitingPaint=false,captureFailed=false
   const layers=new Map<HTMLCanvasElement,THREE.CanvasTexture>()
   const allocations=new WeakMap<THREE.Texture,string>()
   let sampledFlyer:LightFlyer|null=null
@@ -85,7 +85,7 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
     wrapper.style.width=`${width}px`;wrapper.style.height=`${height}px`
     wrapper.replaceChildren(copyViewport(page,width,height))
     if(!source){
-      source=createDomTextureSource(wrapper,width,height,{label:'light-lamp-backdrop',scale:lampPixelRatio(),onError:()=>{values.pageReady.value=0}})
+      source=createDomTextureSource(wrapper,width,height,{label:'light-lamp-backdrop',scale:lampPixelRatio(),onError:()=>{values.pageReady.value=0;captureFailed=true;waitingPaint=false;wake()}})
       texture=new THREE.CanvasTexture(source.canvas);texture.colorSpace=THREE.NoColorSpace;texture.premultiplyAlpha=true
       texture.generateMipmaps=false;texture.minFilter=THREE.LinearFilter;texture.magFilter=THREE.LinearFilter
       values.page.value=texture
@@ -100,6 +100,7 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
           ;[paintedWidth,paintedHeight]=receipt.paintedSize
           values.pageReady.value=paintedWidth===page.clientWidth&&paintedHeight===page.clientHeight?1:0
           waitingPaint=false
+          captureFailed=false
           wake()
         })
       })
@@ -126,11 +127,19 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
   }
   return {
     values,
-    ready:()=>!supported||(!waitingPaint&&!mirrorFrame&&!paintFrame&&values.pageReady.value===1),
-    update(light:HTMLCanvasElement|null){
+    // A failed capture leaves the glass with reflections and emission, as an
+    // unsupported one does (decisions.md #52). Waiting on it held the whole
+    // opening until the late deadline turned the page native, and the source
+    // reports a repeated failure only once, so a retry pending after one never
+    // settles.
+    ready:()=>!supported||captureFailed||(!waitingPaint&&!mirrorFrame&&!paintFrame&&values.pageReady.value===1),
+    /** Takes the lamp's light canvas and the page's canvases; false while a page capture is pending. */
+    update(light:HTMLCanvasElement|null):boolean{
       const width=page.clientWidth,height=page.clientHeight,base=page.getBoundingClientRect();values.viewport.value.set(width,height)
       if(paintedWidth!==width||paintedHeight!==height)values.pageReady.value=0
-      if(values.pageReady.value<.5)return
+      // Without a capture to wait for, declining would ask for a redraw every
+      // frame and the lamp would never rest.
+      if(values.pageReady.value<.5)return !supported||captureFailed
       if(light){
         if(lightTexture?.image!==light){lightTexture?.dispose();lightTexture=new THREE.CanvasTexture(light);lightTexture.colorSpace=THREE.NoColorSpace;lightTexture.generateMipmaps=false;lightTexture.minFilter=THREE.LinearFilter;values.pageLight.value=lightTexture}
         upload(lightTexture,light)
@@ -158,6 +167,7 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
         const r=canvas.getBoundingClientRect();values.layerRects[index]!.value.set(r.left-base.left,height-(r.bottom-base.top),r.width,r.height)
       })
       for(const [canvas,layer]of layers)if(!canvas.isConnected){layer.dispose();layers.delete(canvas)}
+      return true
     },
     dispose(){
       alive=false;cancelAnimationFrame(mirrorFrame);cancelAnimationFrame(paintFrame);mutations.disconnect();resize.disconnect();stopPaint();stopViewport()

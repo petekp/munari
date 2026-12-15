@@ -8,6 +8,8 @@ import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import {measureLightingDraw} from './gpu.mjs'
+import {checkPageInteraction} from './interaction.mjs'
+import {checkStaging} from './staging.mjs'
 import {sourcePatchPlugin} from '../sourcePatches.mjs'
 import {fixturePatches,lightingDrawPatches,lightMaterialPatches} from './sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -124,18 +126,12 @@ try {
   await light.focus();await page.keyboard.press('ArrowLeft')
   const keyed=await light.boundingBox()
   assert.ok(Math.abs(keyed.x-released.x+16)<1,'ArrowLeft must move the light 16 CSS pixels')
-  await page.focus('[aria-label="Distance from the page"]')
+  await page.focus('.light-height input[type=range]')
   await page.keyboard.press('Home')
   await page.waitForFunction(()=>window.__lightMaterial.values.lightHeight.value===220)
   await page.screenshot({path:path.join(output,'low.png')})
-  results.lightResize={}
-  for(const width of [390,320]){
-    await setChromeViewport(page,{width,height:844})
-    await page.waitForFunction(()=>window.__lightMaterial.values.resolution.value.x===document.querySelector('.light-page').clientWidth&&window.__lightMaterial.values.inkRect.value.z<innerWidth+100)
-    results.lightResize[width]={overflow:await page.evaluate(()=>document.querySelector('.light-page').scrollWidth>innerWidth)}
-    assert.equal(results.lightResize[width].overflow,false)
-    await page.screenshot({path:path.join(output,`light-${width}.png`)})
-  }
+  await checkPageInteraction(page,results)
+  await checkStaging(page,results,{labUrl,output})
   assert.deepEqual(errors,[])
 
   // ── Postcard ─────
@@ -214,11 +210,15 @@ try {
     await fallback.waitForSelector('.light-masthead-title',{visible:true})
     if(name==='native') {
       await fallback.waitForFunction(()=>window.__lightMaterial?.values.inkReady.value===1)
-      await fallback.focus('[aria-label="Distance from the page"]');await fallback.keyboard.press('End')
+      await fallback.focus('.light-height input[type=range]');await fallback.keyboard.press('End')
       await fallback.waitForFunction(()=>window.__lightMaterial.values.lightHeight.value===600)
+      // With no capture to wait for, the glass must take each copy, or the lamp redraws every frame.
+      await new Promise(resolve=>setTimeout(resolve,1000))
+      results.fallbacks.nativeRest=await measureLightingDraw(fallback)
+      assert.equal(results.fallbacks.nativeRest.redraws,0,'A lamp without page capture must rest once its values settle')
     }else {
       await fallback.waitForSelector('.light-handle[data-degraded]')
-      assert.equal(await fallback.$('[aria-label="Distance from the page"]'),null,'Unavailable lighting must not leave an ineffective control')
+      assert.equal(await fallback.$('.light-height input[type=range]'),null,'Unavailable lighting must not leave an ineffective control')
     }
     results.fallbacks[name]=await fallback.evaluate(()=>({captureAvailable:'drawElementImage' in CanvasRenderingContext2D.prototype,lightVisible:!!document.querySelector('.light-handle')?.getClientRects().length,overflow:document.querySelector('.light-page').scrollWidth>innerWidth}))
     await fallback.screenshot({path:path.join(output,`${name}.png`)})

@@ -6,7 +6,7 @@
 // reads this pass (`state.bulb`) to decide when its opening is complete. This
 // hook fills and clears that pass.
 
-import { useEffect, useEffectEvent, type RefObject } from 'react'
+import { useEffect, type RefObject } from 'react'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import { takeRendererFrames, waitForDrawPipelines } from '@petepetrash/munari/advanced'
@@ -28,26 +28,23 @@ interface LightBulbCanvasOptions {
   flyer: LightFlyerStore
   generation: RendererReplacement['generation']
   lost: RendererReplacement['lost']
-  onReady: (mode: 'enhanced' | 'native') => void
   setBulbless: (bulbless: boolean) => void
 }
 
-export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled, state, redraw, flyer, generation, lost, onReady, setBulbless }: LightBulbCanvasOptions): void {
-  const reportReady = useEffectEvent(onReady)
+export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled, state, redraw, flyer, generation, lost, setBulbless }: LightBulbCanvasOptions): void {
   useEffect(() => {
     const box = bulbHost.current
     const page = pageRef.current
     if (!box || !page || degraded || !effectsEnabled) return
     const pass = state.bulb
     // A bulb that cannot start leaves the opening, and the drift loop, to the
-    // shadows. After a renderer replacement the page is already enhanced and
-    // reportReady('native') changes nothing, so an opening that still waited
-    // for the bulb never started the loop.
+    // shadows: the redraw reaches LightLamp's opening check, which accepts a
+    // failed bulb. Reporting the page native from here took the shadows, the
+    // headline and the controls down with the bulb.
     pass.failed = false
     const fail = () => {
       pass.failed = true
       setBulbless(true)
-      reportReady('native')
       redraw()
     }
     const canvas = document.createElement('canvas')
@@ -81,7 +78,7 @@ export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled
       lost(generation)
     }
     const init = renderer.init()
-    void init.then(
+    const startup = init.then(
       () => {
         if (cancelled) return
         return bakeRoom(renderer)
@@ -92,7 +89,8 @@ export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled
         fail()
       },
     ).then((room) => {
-      if (cancelled || !room) return
+      if (!room) return
+      if (cancelled) { room.dispose(); return }
       environment = room
       pass.scene.environment = environment
       backdrop = createLampBackdrop(page, redraw, flyer)
@@ -111,11 +109,18 @@ export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled
       stopViewport = watchLampViewport(redraw)
       setBulbless(false)
       redraw()
+    }).catch(() => {
+      if (cancelled) return
+      // A failure after the pass was wired left the lamp drawing the bulb into
+      // a removed canvas, and the started renderer held its device until unmount.
+      release()
+      fail()
     })
 
-    return () => {
-      cancelled = true
-      renderer.onDeviceLost = report
+    let released = false
+    function release() {
+      if (released) return
+      released = true
       if (bulb) pass.scene.remove(bulb.group)
       pass.scene.environment = null
       environment?.dispose()
@@ -132,9 +137,17 @@ export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled
       pass.wait?.dispose()
       pass.wait = null
       pipeline.dispose()
-      // The same mid-init disposal guard as the shadow renderer's (LightLamp.tsx).
-      void init.then(() => { void renderer.dispose() }, () => {})
+      // The same mid-init disposal guard as the shadow renderer's (LightLamp.tsx),
+      // held until the room bake settles: disposed mid-bake, the renderer was
+      // gone before the bake's last render.
+      void init.then(() => startup).then(() => { void renderer.dispose() }, () => {})
       canvas.remove()
+    }
+
+    return () => {
+      cancelled = true
+      renderer.onDeviceLost = report
+      release()
     }
   }, [state, degraded, pageRef, bulbHost, redraw, effectsEnabled, flyer, generation, lost, setBulbless])
 }

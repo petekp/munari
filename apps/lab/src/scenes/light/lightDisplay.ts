@@ -73,11 +73,10 @@ export function createLightDisplay(renderer:WebGPURenderer,pipeline:DirectRender
      * draws, with null when nothing copies. Returns whether the target lacks
      * the current draw; nothing draws again until the caller asks.
      */
-    copyInto(target:{update(lamp:HTMLCanvasElement|null):void}|null|undefined,takes=true){
-      if(target&&takes){
-        if(redrawn)copied=version
-        target.update(redrawn?renderer.domElement:null)
-      }
+    copyInto(target:{update(lamp:HTMLCanvasElement|null):boolean}|null|undefined,takes=true){
+      // A target that declines the copy, as the glass does while its page
+      // capture is resizing, still lacks this draw.
+      if(target&&takes&&target.update(redrawn?renderer.domElement:null)&&redrawn)copied=version
       redrawn=false
       const lacks=Boolean(target)&&copied!==version
       if(lacks)shown=[]

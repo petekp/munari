@@ -22,9 +22,9 @@ const drawnCalls = [
 ]
 
 // Constructing a WebGPURenderer acquires no device; init() does, asynchronously.
-const initWait = ([label, next, timed = next]) => ({
-  marker: `    const init = renderer.init()\n    void init.then(\n      () => {\n        if (cancelled) return\n        ${next}`,
-  replacement: `    const profileInitStart = performance.now()\n    const init = renderer.init()\n    void init.then(\n      () => {\n        profileMark('${label}',{duration:performance.now()-profileInitStart})\n        if (cancelled) return\n        ${timed}`,
+const initWait = ([label, next, timed = next, chain = 'void init.then(']) => ({
+  marker: `    const init = renderer.init()\n    ${chain}\n      () => {\n        if (cancelled) return\n        ${next}`,
+  replacement: `    const profileInitStart = performance.now()\n    const init = renderer.init()\n    ${chain}\n      () => {\n        profileMark('${label}',{duration:performance.now()-profileInitStart})\n        if (cancelled) return\n        ${timed}`,
 })
 
 const inkCall = 'buildInkMask(inner, lines, previous?.mask)'
@@ -65,7 +65,7 @@ export const sourcePatches = [
         marker: 'new WebGPURenderer({ canvas, antialias: true, alpha: true, depth: true })',
         replacement: "profileCall('bulb-renderer',()=>new WebGPURenderer({ canvas, antialias: true, alpha: true, depth: true }))",
       },
-      initWait(['bulb-init', 'return bakeRoom(renderer)', "return profileAwait('environment',()=>bakeRoom(renderer))"]),
+      initWait(['bulb-init', 'return bakeRoom(renderer)', "return profileAwait('environment',()=>bakeRoom(renderer))", 'const startup = init.then(']),
     ],
   },
   {

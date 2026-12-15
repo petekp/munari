@@ -48,6 +48,7 @@ import { createHeadlineTreatments } from './lightHeadlineTreatments'
 import { useRendererReplacement } from '../../lib/rendererReplacement'
 import { clampToViewport, createLampDrift, initialLightPosition, type Point } from './lightLampPosition'
 import { createLightState } from './lightLampState'
+import { seatShadowBand, shadowBandHeight } from './lightLampBand'
 import { lightLampRestClock } from './lightLampRest'
 import { useLightBulbCanvas } from './lightBulbCanvas'
 
@@ -55,10 +56,6 @@ import { useLightBulbCanvas } from './lightBulbCanvas'
 const SELECTED_TYPE_LIFT = 64
 // Relief is rebuilt this long after the last layout change or interaction.
 const RELIEF_SETTLE_MS = 120
-// The shadow band spans this many viewport heights, and is re-seated once
-// the viewport has used this fraction of the slack on either side.
-const BAND_FACTOR = 2
-const BAND_SLACK = 0.6
 
 export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady, flyer }: LightLampProps) {
   const reportReady = useEffectEvent(onReady)
@@ -104,25 +101,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     return clampToViewport({ x: anchor.current.x + offset.x, y: anchor.current.y + offset.y }, pageRef.current)
   }, [pageRef, drift, reducedMotionRef])
 
-  // Keeps the band around the viewport, moving it only when the viewport
-  // nears an edge; returns the band's viewport rect.
-  const seatBand = useCallback((box: HTMLDivElement, page: HTMLDivElement, innerRect: DOMRect): DOMRect => {
-    let rect = box.getBoundingClientRect()
-    const viewHeight = page.clientHeight
-    const viewport = page.getBoundingClientRect()
-    const margin = Math.max(0, (state.height - viewHeight) / 2)
-    const slack = margin * (1 - BAND_SLACK)
-    if (rect.top > viewport.top - slack || rect.bottom < viewport.bottom + slack) {
-      const currentTop = parseFloat(box.style.top) || 0
-      const contentBottom = innerRect.bottom - rect.top + currentTop
-      const top = Math.max(0, Math.min(currentTop + (viewport.top - margin - rect.top), Math.ceil(contentBottom) - state.height))
-      if (top !== currentTop) {
-        box.style.top = `${top}px`
-        rect = box.getBoundingClientRect()
-      }
-    }
-    return rect
-  }, [state])
+  const seatBand = useCallback((box: HTMLDivElement, page: HTMLDivElement, innerRect: DOMRect) => seatShadowBand(box, page, innerRect, state.height), [state])
 
   const redraw = useCallback(() => {
     const inner = innerRef.current
@@ -281,12 +260,15 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     }
 
     let viewportHeight = 0
+    let bandHeight = 0
     const resize = () => {
       const width = Math.max(1, page.clientWidth)
       const viewHeight = Math.max(1, page.clientHeight)
-      let height = Math.ceil(viewHeight * BAND_FACTOR)
-      if (width === state.width && viewHeight === viewportHeight && renderer.getPixelRatio() === window.devicePixelRatio) return
+      const inner = innerRef.current
+      let height = shadowBandHeight(viewHeight, inner ? inner.offsetTop + inner.offsetHeight : viewHeight)
+      if (width === state.width && viewHeight === viewportHeight && height === bandHeight && renderer.getPixelRatio() === window.devicePixelRatio) return
       viewportHeight = viewHeight
+      bandHeight = height
       renderer.setPixelRatio(window.devicePixelRatio)
       renderer.setSize(width, height, false)
       const gl = renderer.getContext()
@@ -337,6 +319,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
         // throws from `observe` when passed that box, so fall back to default.
         try { observer.observe(page,{box:'device-pixel-content-box'}) }
         catch { observer.observe(page) }
+        if (innerRef.current) observer.observe(innerRef.current)
         resize()
         page.addEventListener('scroll', redrawOnScroll, { passive: true })
         // Other components can start a font load after our mask is complete.
@@ -381,10 +364,12 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       // so a renderer that never started is left alone.
       void init.then(() => { void renderer.dispose() }, () => {})
       canvas.remove()
+      box.style.height = ''
+      box.style.top = ''
     }
-  }, [state, pageRef, redraw, effectsEnabled, flyer, generation, lost, drift, reducedMotionRef])
+  }, [state, pageRef, innerRef, redraw, effectsEnabled, flyer, generation, lost, drift, reducedMotionRef])
 
-  useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled, state, redraw, flyer, generation, lost, onReady, setBulbless })
+  useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled, state, redraw, flyer, generation, lost, setBulbless })
 
   useEffect(() => () => {
     state.shadow.mesh.geometry.dispose()

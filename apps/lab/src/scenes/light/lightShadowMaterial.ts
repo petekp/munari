@@ -54,7 +54,7 @@ import {
 } from 'three/tsl'
 import { encodedOutput } from '@petepetrash/munari'
 import { passMaterial } from '@petepetrash/munari/advanced'
-import { GLYPH_STANDOFF, LIGHT_HEIGHT, RAISED_STANDOFF, WELL_DEPTH } from './lightLaw'
+import { GLYPH_STANDOFF, LIGHT_HEIGHT, RAISED_STANDOFF, SELECTION_SLOTS, WELL_DEPTH } from './lightLaw'
 import type { Mask } from './lightRelief'
 import { SHADOW_DISTANCE_RANGE } from './lightShadowField'
 import { LIGHT_TAPS, bulbBasis, bulbCosine, paperVisibility, sampleBulbRay, type PaperLightValues } from './lightPaperNodes'
@@ -73,7 +73,6 @@ const GLYPH_HEIGHT = GLYPH_STANDOFF
 const FIELD_RANGE = SHADOW_DISTANCE_RANGE
 const RAISED_HEIGHT = RAISED_STANDOFF
 const LIGHT_POWER = LIGHT_HEIGHT * LIGHT_HEIGHT
-const SELECTION_SLOTS = 8
 
 // Bound while a mask or the paper map is absent; its `ready` flag keeps it unread.
 const EMPTY = placeholder()

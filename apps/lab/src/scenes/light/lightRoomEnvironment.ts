@@ -19,9 +19,11 @@ export async function bakeRoom(renderer: WebGPURenderer): Promise<THREE.Texture>
     await prebuildPipelines(renderer, () => {
       rehearsals.push(pmrem.fromScene(room, 0.04))
     })
-    for (const rehearsal of rehearsals) rehearsal.dispose()
+    for (const rehearsal of rehearsals.splice(0)) rehearsal.dispose()
     return pmrem.fromScene(room, 0.04).texture
   } finally {
+    for (const rehearsal of rehearsals) rehearsal.dispose()
+    room.dispose()
     pmrem.dispose()
   }
 }

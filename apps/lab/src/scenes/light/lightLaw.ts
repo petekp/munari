@@ -32,5 +32,7 @@ export const GLYPH_STANDOFF = 64
 export const RAISED_STANDOFF = 40
 /** The live postcard's resting plane stays close to its retained slot. Decision #51. */
 export const POSTCARD_STANDOFF = 12
+/** Selected line boxes the shadow shader can raise, one uniform slot each. */
+export const SELECTION_SLOTS = 8
 /** Inputs and code wells sink this far in, CSS px. Decision #50. */
 export const WELL_DEPTH = 3
