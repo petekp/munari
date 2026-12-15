@@ -156,17 +156,17 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
       if (copiesBeforeRefresh !== null) {
         await page.waitForFunction((before) => {
           const proof = window.elementSurfaceProof
-          return proof.copiesSet > before && !proof.copyQueued() && proof.copiesArriving === 0
+          return proof.copiesSet > before
         }, { timeout: 10_000 }, copiesBeforeRefresh)
-          .catch(() => assert.fail(`${label}: the refresh during hold ${lift} left a copy queued or set none`))
+          .catch(() => assert.fail(`${label}: the refresh during hold ${lift} set no copy`))
       }
       await page.evaluate(() => { window.elementSurfaceProof.settledFrames = 0 })
       await page.waitForFunction((frames) => {
         const proof = window.elementSurfaceProof
-        proof.settledFrames = proof.settled() ? proof.settledFrames + 1 : 0
+        proof.settledFrames = proof.settled() && !proof.copyQueued() && proof.copiesArriving === 0 ? proof.settledFrames + 1 : 0
         return proof.settledFrames >= frames
       }, { polling: 'raf', timeout: 10_000 }, SETTLED_FRAMES)
-        .catch(() => assert.fail(`${label}: the scene kept drawing through hold ${lift}`))
+        .catch(() => assert.fail(`${label}: the scene or its copy kept changing through hold ${lift}`))
       const playState = await page.evaluate(() => window.elementSurfaceProof.barPlayState())
       assert.equal(playState, 'paused', `${label}: hold ${lift} left the page's bar ${playState}, so its motion ran on behind the scene's copy`)
       const bars = await barsIn(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }), clip, dpr)
