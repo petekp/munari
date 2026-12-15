@@ -1,14 +1,18 @@
 // Plume unit ledger — stable identity for words or characters across edits.
 //
 // The law: units that survive an edit keep their release time, while a
-// changed or newly inserted unit gets a fresh hold. LCS supplies that identity
-// without asking the textarea to surrender selection or caret ownership.
+// changed or newly inserted unit gets a fresh hold. The caret fixes where an
+// edit happened: text after it is the untouched suffix, text before the edit
+// is the untouched prefix, and LCS pairs only what lies between.
 //
-// The failure mode this prevents, 2026-08-30: position-derived keys make one
-// insertion restart every later unit; in a 20-word line, inserting at the
-// front would restart 19 unrelated timers. Ownership: this module owns text
-// segmentation and time classification only. React owns state and the shader
-// owns motion.
+// The failure modes this prevents. 2026-08-30: position-derived keys make
+// one insertion restart every later unit; in a 20-word line, inserting at the
+// front would restart 19 unrelated timers. 2026-12-15: LCS over text alone
+// paired a typed letter with an identical neighbour, so "e" typed before an
+// evaporated "e" took its finished clock and never appeared while the old one
+// re-inked ("h llo", "world|e" in the launch captures). Ownership: this
+// module owns text segmentation and time classification only. React owns
+// state and the shader owns motion.
 
 export type PlumeReleaseUnit = 'word' | 'character'
 
@@ -102,6 +106,68 @@ function retainedPairs(
   return pairs
 }
 
+/** One textarea edit: the value it replaced and the caret it left. */
+export interface TextEdit {
+  readonly before: string
+  readonly caret: number
+}
+
+function sharedPrefix(left: string, right: string, limit: number): number {
+  let length = 0
+  while (length < limit && left[length] === right[length]) length++
+  return length
+}
+
+function sharedSuffix(left: string, right: string, limit: number): number {
+  let length = 0
+  while (length < limit && left[left.length - 1 - length] === right[right.length - 1 - length]) length++
+  return length
+}
+
+/** Pair units outside the edited span by offset, and LCS only inside it. */
+function editPairs(
+  previous: readonly TimedUnit[],
+  next: readonly RawUnit[],
+  value: string,
+  edit: TextEdit,
+): ReadonlyMap<number, number> {
+  const { before } = edit
+  const caret = Math.min(Math.max(edit.caret, 0), value.length)
+  const suffix = sharedSuffix(before, value, Math.min(before.length, value.length - caret))
+  const prefix = sharedPrefix(before, value, Math.min(before.length, value.length) - suffix)
+  const shift = value.length - before.length
+  const oldByStart = new Map(previous.map((unit, index) => [unit.start, index]))
+  const pairs = new Map<number, number>()
+  const middleOld: number[] = []
+  const middleNew: number[] = []
+  const pairedOld = new Set<number>()
+  next.forEach((unit, index) => {
+    const inPrefix = unit.end <= prefix
+    const inSuffix = unit.start >= value.length - suffix
+    const oldIndex = inPrefix ? oldByStart.get(unit.start) : inSuffix ? oldByStart.get(unit.start - shift) : undefined
+    const old = oldIndex === undefined ? undefined : previous[oldIndex]
+    if (oldIndex !== undefined && old?.text === unit.text) {
+      pairs.set(index, oldIndex)
+      pairedOld.add(oldIndex)
+    } else {
+      middleNew.push(index)
+    }
+  })
+  previous.forEach((_, index) => {
+    if (!pairedOld.has(index)) middleOld.push(index)
+  })
+  const middle = retainedPairs(
+    middleOld.map((index) => previous[index]).filter((unit) => unit !== undefined),
+    middleNew.map((index) => next[index]).filter((unit) => unit !== undefined),
+  )
+  for (const [right, left] of middle) {
+    const newIndex = middleNew[right]
+    const oldIndex = middleOld[left]
+    if (newIndex !== undefined && oldIndex !== undefined) pairs.set(newIndex, oldIndex)
+  }
+  return pairs
+}
+
 /** Reconcile one textarea value without touching the textarea itself. */
 export function reconcileUnits(
   previous: readonly TimedUnit[],
@@ -110,9 +176,10 @@ export function reconcileUnits(
   nowMs: number,
   holdMs: number,
   nextId: number,
+  edit?: TextEdit,
 ): ReconciledUnits {
   const raw = splitUnits(value, unit)
-  const retained = retainedPairs(previous, raw)
+  const retained = edit ? editPairs(previous, raw, value, edit) : retainedPairs(previous, raw)
   let id = nextId
   const units = raw.map((item, index): TimedUnit => {
     const oldIndex = retained.get(index)

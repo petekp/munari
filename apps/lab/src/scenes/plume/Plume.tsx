@@ -251,6 +251,7 @@ export function PlumeApp() {
   const reduced = useReducedMotion()
   const inkCapture = useCaptureHandle()
   const sheet = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
   const box = useStageBox(sheet)
   const draft = useRef(new THREE.Vector2())
   const [scrollTop, setScrollTop] = useState(0)
@@ -341,7 +342,7 @@ export function PlumeApp() {
     return () => window.removeEventListener('pointermove', move)
   }, [])
 
-  const changeText = useCallback((value: string) => {
+  const changeText = useCallback((value: string, caret: number) => {
     setLedger((current) => {
       const reconciled = reconcileUnits(
         current.units,
@@ -350,6 +351,7 @@ export function PlumeApp() {
         performance.now(),
         tuning.holdMs,
         current.nextId,
+        { before: current.value, caret },
       )
       return { value, units: reconciled.units, nextId: reconciled.nextId }
     })
@@ -395,6 +397,15 @@ export function PlumeApp() {
     })
   }, [])
 
+  // The whole stage is the writing surface: a press on empty paper writes
+  // into the field instead of moving focus to the page.
+  const focusField = useCallback((event: React.PointerEvent<HTMLElement>) => {
+    const pressedPaper = event.target === event.currentTarget
+    if (!pressedPaper || !field.current) return
+    event.preventDefault()
+    field.current.focus({ preventScroll: true })
+  }, [])
+
   const noteAnchors = useCallback((anchors: Readonly<Record<string, SourceUvRect>>) => {
     setPaintedAnchors((current) => (current === anchors ? current : anchors))
   }, [])
@@ -433,6 +444,7 @@ export function PlumeApp() {
       data-degraded={!supported || undefined}
       data-reduced={reduced || undefined}
       data-afterglow={effects.afterglow || undefined}
+      onPointerDown={focusField}
     >
       <section className="plume-work" aria-label="evaporating writing surface">
         <div ref={sheet} className="plume-sheet">
@@ -448,10 +460,11 @@ export function PlumeApp() {
             typeStyle={typeStyle}
           />
           <textarea
+            ref={field}
             className="plume-input plume-copy"
             style={typeStyle}
             value={ledger.value}
-            onChange={(event) => changeText(event.target.value)}
+            onChange={(event) => changeText(event.target.value, event.target.selectionEnd)}
             onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
             aria-label="Write words that evaporate"
             aria-describedby="plume-note"
@@ -459,7 +472,7 @@ export function PlumeApp() {
             spellCheck={false}
             autoCapitalize="sentences"
           />
-          <p id="plume-note" className="plume-note">What you type turns to particles a moment later. The text stays in the field.</p>
+          <p id="plume-note" className="plume-note">What you type turns to particles a moment later.</p>
         </div>
       </section>
 

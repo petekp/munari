@@ -7,6 +7,7 @@
 // The regression budget, 2026-08-31: append, middle edit, duplicate words,
 // rearm, phase boundaries, a 4×2 grain field, and character mode — grapheme
 // clusters, identity through a middle insertion, and one clock per letter.
+// 2026-12-15: a typed letter beside an identical one, bounded by the caret.
 // Ownership: this suite pins pure scene behavior; browser evidence must
 // still judge typography and air.
 
@@ -104,6 +105,22 @@ describe('plume character identity', () => {
     const inserted = reconcileUnits(spaced.units, 'ahir', 'character', 1200, 500, spaced.nextId)
     expect(inserted.units.map((unit) => unit.text)).toEqual(['a', 'h', 'i', 'r'])
     expect(inserted.units.map((unit) => unit.releaseAt)).toEqual([500, 1700, 500, 500])
+  })
+
+  it('gives a typed letter its own clock when it matches the letter after the caret', () => {
+    const first = reconcileUnits([], 'time', 'character', 0, 500, 0)
+    const typed = reconcileUnits(first.units, 'timee', 'character', 9000, 500, first.nextId,
+      { before: 'time', caret: 4 })
+    expect(typed.units.map((unit) => unit.releaseAt)).toEqual([500, 500, 500, 9500, 500])
+    expect(typed.units[4]?.id).toBe(first.units[3]?.id)
+  })
+
+  it('keeps clocks outside a replaced selection and pairs inside it', () => {
+    const first = reconcileUnits([], 'a quiet air', 'word', 0, 500, 0)
+    const replaced = reconcileUnits(first.units, 'a still quiet air', 'word', 700, 500, first.nextId,
+      { before: 'a quiet air', caret: 8 })
+    expect(replaced.units.map((unit) => unit.text)).toEqual(['a', 'still', 'quiet', 'air'])
+    expect(replaced.units.map((unit) => unit.releaseAt)).toEqual([500, 1200, 500, 500])
   })
 })
 
