@@ -76,7 +76,7 @@ four bars:
   runnable script.
 - `tools/oxlint/` — the local lint plugins (`anti-slop`,
   `no-tautological-absence`, `instrument-capture`, `lab-scenes`,
-  `mutation-records`, `r3f`, `react-render`, `surface-texture` and `tsl`) that `npm run lint`
+  `r3f`, `react-render`, `surface-texture` and `tsl`) that `npm run lint`
   enforces as hard errors.
 
 `tests/boundary.test.ts` enforces every seam above. Each area's README

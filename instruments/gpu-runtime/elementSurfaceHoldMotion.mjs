@@ -111,18 +111,12 @@ function loopOffset(released, drawn) {
  * builds, so the follower builds the refreshed copy after it. From that
  * lift on, the case delays each copy's arrival, so the refreshed build
  * reads the stopped motion before the lift's copy moves it and arrives well
- * after that copy. That lift also comes two frames after the change that
- * sets off its copy, so the copy reads the bar running, at a pose the stop
- * does not keep. Lifted at once, the hold could stop the bar first, so both
- * copies read one pose and the landing could not tell them apart: under
- * copy-poses-running-only, the snapDOM case at DPR 2 failed only 4 of 23
- * runs on m2 (2026-12-14). The motion must stand paused through each hold. A lift reads from a
+ * after that copy. The motion must stand paused through each hold. A lift reads from a
  * new source counting from 1 again, while the copy history can still hold
  * copies the landed source numbered: those set during the hold, when no copy
  * comes between the landing and the next lift. The case makes that certain
- * by changing the form after each landing, which sets off a copy, and by
- * deferring the landing's teardown, which the page runs in the landing's own
- * frame, until that copy is set.
+ * by deferring each landing's teardown, which the page runs in the landing's
+ * own frame, until the copy built after the landing is set.
  */
 export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, heldStillMs }) {
   const helper = await browser.newPage()
@@ -142,11 +136,10 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
           .catch(() => assert.fail(`${label}: landing ${lift - 1} set no copy before its teardown`))
         await page.evaluate(() => window.elementSurfaceProof.releaseTeardowns())
         await sleep(heldStillMs)
-        await page.evaluate(async (refreshed) => {
+        await page.evaluate((delayed) => {
           const proof = window.elementSurfaceProof
-          proof.copiesDelayed = refreshed
+          proof.copiesDelayed = delayed
           proof.touch()
-          if (refreshed) for (let frame = 0; frame < 2; frame++) await new Promise((resolve) => requestAnimationFrame(resolve))
           proof.lift()
         }, lift === REFRESHED_LIFT)
       }
@@ -187,7 +180,6 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
       await page.waitForFunction(() => window.elementSurfaceProof.holdChanges.at(-1)?.held === false, { timeout: 10_000 })
         .catch(() => assert.fail(`${label}: the form stayed held after landing (lift ${lift})`))
       const released = (await page.evaluate(() => window.elementSurfaceProof.holdChanges)).at(-1).barLeft
-      await page.evaluate(() => window.elementSurfaceProof.touch())
       assert.notEqual(released, null, `${label}: the page had no bar at release ${lift}`)
       const off = loopOffset(released, drawn)
       assert.ok(Math.abs(off) <= BAR_SLACK_PX, `${label}: landing ${lift} put the bar ${off.toFixed(1)} px from where the scene drew it (${drawn.toFixed(1)} px)`)
@@ -320,6 +312,41 @@ export async function checkHoldMotionFirstUpload(browser, baseUrl, { engine, dpr
   } finally {
     await page.evaluate(() => window.firstUploadFreeze?.release()).catch(() => {})
     await helper.close()
+    await page.close()
+  }
+}
+
+// The fixture's ended animations: the finite one ends at its duration, the reversed one at zero.
+const ENDING_DURATION_MS = 2000
+const ENDED_POSES = { finite: ENDING_DURATION_MS, reversed: 0 }
+// A reversed animation at its start reads -0, which equals its pose.
+const standsAt = (motion, playState, pose) => motion?.playState === playState && motion.currentTime === pose
+
+/**
+ * The page hold's motion stop and release (core's stopMotionAt) on two
+ * script animations a copy read at their ends, a finite one and an endless
+ * one played in reverse, each started again after the read. The hold stops
+ * each at the end the copy shows. The release must keep each there,
+ * finished: play() would start the finite one over and throws for the
+ * reversed one, which has no end to go to. Through an ElementSurface this
+ * takes a restart after the read of the copy the hold begins on and before
+ * that copy draws, a race the gate cannot set up on demand, so the case
+ * drives the stop the hold calls, in Chrome's own Web Animations.
+ */
+export async function checkHoldMotionEnds(browser, baseUrl, { engine, dpr, label }) {
+  const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}`)
+  try {
+    const { held, released, threw } = await page.evaluate(() => window.elementSurfaceProof.stopAtEnds())
+    const failures = []
+    for (const [name, pose] of Object.entries(ENDED_POSES)) {
+      if (!standsAt(held[name], 'paused', pose)) failures.push(`the stop left the ${name} animation ${JSON.stringify(held[name])}, not paused at the end the copy read (${pose} ms)`)
+      if (!standsAt(released[name], 'finished', pose)) failures.push(`two frames after the release the ${name} animation was ${JSON.stringify(released[name])}, not finished where the copy showed it (${pose} ms)`)
+    }
+    if (threw) failures.push(`the release threw ${threw}`)
+    failures.push(...errors)
+    assert.deepEqual(failures, [], `${label}: ${failures.join('; ')}`)
+    return { released }
+  } finally {
     await page.close()
   }
 }

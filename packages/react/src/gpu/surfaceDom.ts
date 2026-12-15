@@ -16,7 +16,6 @@ import {
   maxTier,
   measureSurfaceChrome,
   captureWritesFilter,
-  withoutRestoredWrites,
   type CrossingPhase,
   type DomTextureSource,
   type PixelGridSnap,
@@ -452,7 +451,7 @@ export function observeSurfaceMutations(
   if (!target || !Observer) return
   const withoutCaptureWrites = captureWritesFilter(repaint)
   const observer = new Observer((all) => {
-    const records = withoutRestoredWrites(withoutCaptureWrites(all, shouldRepaint()))
+    const records = withoutCaptureWrites(all, shouldRepaint())
     if (records.length === 0) return
     // Twin hover/active attributes (`decisions.md #39`) follow pointer routing, not React commits.
     const twinOnly = records.every(

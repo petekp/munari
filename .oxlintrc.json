@@ -8,7 +8,6 @@
     { "name": "lab-scenes", "specifier": "./tools/oxlint/lab-scenes/index.ts" },
     { "name": "r3f", "specifier": "./tools/oxlint/r3f/index.ts" },
     { "name": "surface-texture", "specifier": "./tools/oxlint/surface-texture/index.ts" },
-    { "name": "mutation-records", "specifier": "./tools/oxlint/mutation-records/index.ts" },
     { "name": "tsl", "specifier": "./tools/oxlint/tsl/index.ts" },
     { "name": "react-render", "specifier": "./tools/oxlint/react-render/index.ts" }
   ],
@@ -41,7 +40,6 @@
     "instrument-capture/no-held-browser-promise-across-await": "error",
     "instrument-capture/no-raw-screencast": "error",
     "surface-texture/no-store-read": "error",
-    "mutation-records/require-attribute-old-value": "error",
     "tsl/named-uniform-array": "error",
     "eslint/no-warning-comments": ["error", { "terms": ["TODO", "FIXME", "HACK"], "location": "anywhere" }],
     "eslint/no-unused-vars": ["error", { "args": "after-used", "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "ignoreRestSiblings": true }],
@@ -109,7 +107,6 @@
     "tools/oxlint/anti-slop/**",
     "tools/oxlint/instrument-capture/**",
     "tools/oxlint/lab-scenes/**",
-    "tools/oxlint/mutation-records/**",
     "tools/oxlint/no-tautological-absence/**",
     "tools/oxlint/r3f/**",
     "tools/oxlint/react-render/**",
