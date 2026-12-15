@@ -59,7 +59,7 @@ export async function secondFingerOnHeldCard(ctx) {
   await new Promise((resolve) => setTimeout(resolve, 100))
   first.y += 40
   await touch('touchMove', [first])
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  await ctx.page.waitForFunction((y) => Math.abs((window.__flight?.flight.current?.py ?? Infinity) - y) <= 2, { timeout: 2_000 }, first.y).catch(() => {})
   const afterLift = await ctx.page.evaluate(() => {
     const f = window.__flight?.flight.current
     return { mode: f?.mode, pointerId: f?.pointerId, py: f?.py, ends: window.__otherEnds }

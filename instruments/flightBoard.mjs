@@ -12,6 +12,16 @@
 //
 // Runners own when they aim. The lab owns the slide and its duration.
 
+// Flight is up once its deck is dealt and, where WebGPU exists, its canvas
+// has drawn (SurfaceCanvas schedules a frame after onReady). A press before
+// that takes the plain carry or the plain delete. The site shell loads Flight
+// in an iframe with its own renderer, so a runner that opens the shell waits
+// for this inside the frame too.
+export function flightReady() {
+  return document.querySelectorAll('.l14-slot').length === 9 &&
+    (!('gpu' in navigator) || (window.__munari?.gpuStats?.('flight')?.renderCount ?? 0) > 0)
+}
+
 export async function waitForFlightBoardAtRest(page) {
   await page.waitForFunction(() =>
     ![...document.querySelectorAll('.l14-slot')].some(slot =>

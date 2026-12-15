@@ -3,7 +3,7 @@
 // Escape and a touch release inside the site's iframe. Each reads the page's
 // own markers (.l14-*, data-col, data-card and window.__flight).
 
-import { waitForFlightBoardAtRest, waitForFloatAtRest } from '../flightBoard.mjs'
+import { flightReady, waitForFlightBoardAtRest, waitForFloatAtRest } from '../flightBoard.mjs'
 
 // The board takes drops only once the scene holds the card, about 50 ms after
 // the press (m4max, 2026-12-15: a 45 ms drag returned to Queue 3 of 3 times),
@@ -143,7 +143,7 @@ export async function landFloatFromShell(ctx) {
   shell.searchParams.delete('bare')
   await ctx.page.goto(shell.href, { waitUntil: 'load' })
   const frame = await (await ctx.page.waitForSelector('iframe.site-frame')).contentFrame()
-  await frame.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 9, { timeout: 30_000 })
+  await frame.waitForFunction(flightReady, { timeout: 30_000 })
   await waitForFlightBoardAtRest(frame)
   await waitForSiteReveal(ctx.page)
   const heading = await frame.$('.l14-card[data-card="c1"] h3')
@@ -168,7 +168,7 @@ export async function releaseTouchAboveFrame(ctx) {
   await ctx.page.goto(shell.href, { waitUntil: 'load' })
   const frameElement = await ctx.page.waitForSelector('iframe.site-frame')
   const frame = await frameElement.contentFrame()
-  await frame.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 9, { timeout: 30_000 })
+  await frame.waitForFunction(flightReady, { timeout: 30_000 })
   await waitForFlightBoardAtRest(frame)
   await waitForSiteReveal(ctx.page)
   const frameBox = await frameElement.boundingBox()

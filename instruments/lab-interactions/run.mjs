@@ -9,6 +9,7 @@
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { flightReady } from '../flightBoard.mjs'
 import { walkFlight } from './flight.mjs'
 import { walkGenie } from './genie.mjs'
 import { createServer } from 'vite'
@@ -95,11 +96,7 @@ try {
     optics: () => Boolean(window.__r3f?.scene?.getObjectByName('optics-rail-loupe')),
     // Genie's windows are page DOM; the scene is up once its prewarm settles.
     genie: () => ['ready', 'off'].includes(document.querySelector('.gen-page')?.dataset.geniePrewarm),
-    // The dealt deck says the route is up. The canvas draws once when its
-    // renderer is ready (SurfaceCanvas schedules a frame after onReady), and a
-    // press before that takes the fallback carry or delete.
-    flight: () => document.querySelectorAll('.l14-slot').length === 9 &&
-      (!('gpu' in navigator) || (window.__munari?.gpuStats?.('flight')?.renderCount ?? 0) > 0),
+    flight: flightReady,
     // Logo runs its own canvas and hangs nothing on window.
     logo: () =>
       Boolean(
