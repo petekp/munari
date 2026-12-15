@@ -132,9 +132,9 @@ export const faults = {
     fails: /the copy left the scene while it was behind/,
   },
   'restored-writes-counted': {
-    about: "the copy build and its follower count attribute writes that a batch restores as page changes, so the lift's React commit, which rewrites a field's name and type to the values they had, restarts the build in progress",
-    cases: /^hold mixed-build /,
-    fails: /the copy fell behind between the focus and the hold, though only the focus changed the form/,
+    about: "the copy build and its follower count attribute writes that a batch restores as page changes, so the lift's React commit, which rewrites a field's name and type to the values they had, restarts the build in progress, which then reads the page the hold stopped",
+    cases: /^hold motion first-upload native |^hold mixed-build /,
+    fails: /the frame of the first upload drew the bar .* from where the hold stood it|the copy fell behind between the focus and the hold, though only the focus changed the form/,
   },
   'hold-restarts-build': {
     about: "the hold's own writes on the element count as a page change, so a build in progress when the hold goes on starts over and reports the copy behind",
@@ -158,31 +158,9 @@ export const faults = {
   },
 }
 
+import { buildYieldShown, copyArrivalDelayed, copyQueueShown, landedTeardownDeferred } from './fixtureHooks.mjs'
+
 const when = name => context => context.fault === name
-
-// The gate's hold motion case defers a landed Surface's teardown through
-// the fixture (elementSurfaceProof.deferTeardown); every other page has no
-// proof and tears down as it would.
-const landedTeardownDeferred = {
-  marker: 'if (idle()) surface.teardown();',
-  replacement: 'if (idle()) (globalThis.elementSurfaceProof?.deferTeardown ?? ((teardown) => teardown()))(() => { if (idle()) surface.teardown(); });',
-}
-
-// The gate's hold motion case delays each copy's arrival through the fixture
-// (elementSurfaceProof.delayCopy) while it asks, so a build queued behind
-// another reads the page before the first copy arrives and arrives well after
-// it; every other page takes each copy at once. copyQueued() says whether the
-// follower still has a frame asked for, a build running or one queued, and
-// copyShown() names the copy it last showed, which a landed Surface keeps
-// out of the document until the next lift.
-const copyArrivalDelayed = {
-  marker: 'if (building === build) building = null;\n\t\t\tshow(copied);',
-  replacement: 'if (building === build) building = null;\n\t\t\t(globalThis.elementSurfaceProof?.delayCopy ?? ((arrive) => arrive()))(() => show(copied));',
-}
-const copyQueueShown = {
-  marker: '\tconst schedule = () => {\n\t\tif (alive && !frame) frame = requestAnimationFrame(() => void update());\n\t};',
-  replacement: '\tconst schedule = () => {\n\t\tif (alive && !frame) frame = requestAnimationFrame(() => void update());\n\t};\n\tif (globalThis.elementSurfaceProof) globalThis.elementSurfaceProof.copyQueued = () => frame !== 0 || building !== null || again;\n\tif (globalThis.elementSurfaceProof) globalThis.elementSurfaceProof.copyShown = () => [shown?.root, ...shown?.root.querySelectorAll(\'[data-api-snapshot$="-0"]\') ?? []].find((node) => node?.getAttribute(\'data-api-snapshot\')?.endsWith(\'-0\'))?.getAttribute(\'data-api-snapshot\') ?? \'\';',
-}
 
 export const sourcePatches = [
   {
@@ -264,6 +242,7 @@ export const sourcePatches = [
         replacement: 'changed = true;',
         when: when('hold-restarts-build'),
       },
+      ...buildYieldShown,
     ],
   },
   {

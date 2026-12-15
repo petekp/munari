@@ -125,6 +125,8 @@ const proof = {
   behindChanges,
   copyChanges,
   lift() {},
+  /** lift(), committed before it returns, so the commit's writes land in the caller's task. */
+  liftNow() {},
   /** Starts or stops changing the lag grid on every frame. */
   churn(on: boolean) {
     stopChurn()
@@ -272,6 +274,7 @@ function ElementSurfaceFixture() {
   proof.detach = () => attach(false)
   proof.land = () => setInScene(false)
   proof.lift = () => setInScene(true)
+  proof.liftNow = () => flushSync(() => setInScene(true))
   proof.cover = cover
   useEffect(() => {
     const element = document.getElementById('form')
