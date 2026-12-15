@@ -10,14 +10,12 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react'
 import {
   SurfaceCanvas,
   carryToPlane,
   createPageTarget,
   getCanvasViewport,
-  planeToScreen,
   requestGpuFrame,
   screenToPlane,
   supportsCapture,
@@ -28,32 +26,31 @@ import { closestFrom } from '../../lib/dom'
 import { COLS, SEED, START, type Card, type CardBodyProps, type ColId } from './FlightCardBody'
 import { CANVAS_ID, CardSurface, FLIGHT_LIGHTING } from './FlightCardSurface'
 import {
-  FLAT,
   FOV,
   LIFT_Z,
+  createCrumpleFlight,
   createHeldFlight,
   crumpleInFlight,
-  resetReleaseSample,
+  regrabFlight,
   sampleRelease,
   type Flight,
+  type PressSample,
 } from './flightDriver'
 import {
-  attachFlightGestures, FLIGHT_TAP_DISTANCE, floatFlight, isFlightTap, type Carry, type PendingTap,
+  attachFlightGestures, capturePointer, dropHand, floatFlight, hasDragged, takeHand, type PendingTap,
 } from './flightGestures'
-import {
-  Vec3,
-  reducedMotion,
-  reducedMotionOnServer,
-  subscribeMotion,
-} from './flightMath'
+import { findDropTarget, placeCarried, startPlainCarry, type Carry } from './flightCarry'
+import { focusAfterDelete, focusMovedCard, rememberFocusedDelete, restoreDeleteFocus, type DeleteFocus } from './flightFocus'
+import { Vec3 } from './flightMath'
 import { captureRects, playFlip } from './flightFlip'
 import './flight.css'
 
-const _pressWorld = new Vec3()
+const requestFlightFrame = () => requestGpuFrame(CANVAS_ID)
+
 const _home = new Vec3()
 
+
 export function FlightApp() {
-  const reduced = useSyncExternalStore(subscribeMotion, reducedMotion, reducedMotionOnServer)
   const [announcement, setAnnouncement] = useState('')
   const [cards, setCards] = useState<Record<string, Card>>(() => {
     const byId: Record<string, Card> = {}
@@ -71,7 +68,7 @@ export function FlightApp() {
 
   const supported = supportsCapture()
   const rendererReady = useRef(false)
-  const canAnimate = useCallback(() => supported && !reduced && rendererReady.current, [supported, reduced])
+  const canAnimate = useCallback(() => supported && rendererReady.current, [supported])
   const [flyingId, setFlyingId] = useState<string | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [view, setView] = useState<SurfacePresentation>('page')
@@ -83,6 +80,8 @@ export function FlightApp() {
   const pendingDelete = useRef<string | null>(null)
   const pendingMove = useRef<{ id: string; column: ColId; position: number } | null>(null)
   const moveFocus = useRef<{ id: string } | null>(null)
+  const focusedDelete = useRef<string | null>(null)
+  const deleteFocus = useRef<DeleteFocus | null>(null)
   const pendingMoveOpen = useRef<{ open: () => void; cancel: () => void } | null>(null)
 
   const requestLift = useCallback((inScene: boolean) => {
@@ -136,42 +135,22 @@ export function FlightApp() {
   }, [])
 
   const boardRef = useRef(board)
+  const cardsRef = useRef(cards)
   useLayoutEffect(() => {
     boardRef.current = board
-  }, [board])
+    cardsRef.current = cards
+  }, [board, cards])
 
   const dropTarget = useCallback(
-    (x: number, y: number, id: string): { col: ColId; index: number } | null => {
-      for (const { id: col } of COLS) {
-        const list = boardRef.current[col]
-        const ul = boardEl.current?.querySelector(`[data-col="${col}"] ul`)
-        if (!ul) continue
-        const r = ul.getBoundingClientRect()
-        if (x < r.left - 24 || x > r.right + 24) continue
-        let index = list.length
-        for (let i = 0; i < list.length; i++) {
-          const sr = slotRect(list[i])
-          if (sr && y < sr.top + sr.height / 2) {
-            index = i
-            break
-          }
-        }
-        const from = list.indexOf(id)
-        if (from >= 0 && index > from) index--
-        return { col, index }
-      }
-      return null
-    },
+    (x: number, y: number, id: string) => findDropTarget(boardEl.current, boardRef.current, slotRect, x, y, id),
     [slotRect],
   )
 
-  const ownedDropTarget = useCallback(
-    (x: number, y: number, id: string) => {
-      if (!glHolds) return null
-      return dropTarget(x, y, id)
-    },
-    [dropTarget, glHolds],
-  )
+  // The gesture listeners outlive a render, so they read the hold from a ref
+  // that the layout effect below sets before it applies a waiting drop. A
+  // render's closure would still say the scene does not hold the card, and
+  // the drop would wait for a hold that has already arrived.
+  const sceneHolds = useRef(false)
 
   const moveTo = useCallback((col: ColId, index: number, id: string) => {
     setBoard((prev) => {
@@ -187,8 +166,8 @@ export function FlightApp() {
 
   const pending = useRef<Map<Element, DOMRect> | null>(null)
   const snapshot = useCallback(() => {
-    if (!reduced && boardEl.current) pending.current = captureRects(boardEl.current)
-  }, [reduced])
+    if (boardEl.current) pending.current = captureRects(boardEl.current)
+  }, [])
 
   const carry = useRef<Carry | null>(null)
   const finishCarry = useRef<(() => void) | null>(null)
@@ -202,30 +181,16 @@ export function FlightApp() {
     finishCarry.current?.()
   }, [cancelTapIntent])
 
-  const placeCarried = useCallback(() => {
+  const placeCarriedCard = useCallback(() => {
     const c = carry.current
-    if (!c) return
-    const el = slots.current.get(c.id)?.querySelector<HTMLElement>('.l14-card')
-    if (!el) return
-    if (el !== c.el) {
-      c.el?.classList.remove('l14-carrying')
-      c.el?.style.removeProperty('transform')
-      el.classList.add('l14-carrying')
-      c.el = el
-      c.tx = 0
-      c.ty = 0
-    }
-    const at = el.getBoundingClientRect()
-    c.tx += c.x - at.left
-    c.ty += c.y - at.top
-    el.style.transform = `translate(${c.tx}px, ${c.ty}px)`
+    if (c) placeCarried(c, slots.current.get(c.id)?.querySelector<HTMLElement>('.l14-card'))
   }, [])
 
   useLayoutEffect(() => {
-    if (!reduced && pending.current && boardEl.current) playFlip(boardEl.current, pending.current)
+    if (pending.current && boardEl.current) playFlip(boardEl.current, pending.current)
     pending.current = null
-    placeCarried()
-  }, [board, placeCarried, reduced])
+    placeCarriedCard()
+  }, [board, placeCarriedCard])
 
   const carryStep = useCallback(
     (x: number, y: number, id: string) => {
@@ -236,6 +201,31 @@ export function FlightApp() {
     },
     [dropTarget, snapshot, moveTo],
   )
+
+  const applyPendingDrop = useCallback(
+    (f: Flight) => {
+      const drop = f.pendingDrop
+      if (!drop) return
+      f.pendingDrop = null
+      snapshot()
+      moveTo(drop.col, drop.index, f.id)
+    },
+    [snapshot, moveTo],
+  )
+
+  const mountedBoard = useCallback(() => {
+    const board = boardEl.current
+    if (!board) throw new Error('Flight: a card was pressed with no board mounted')
+    return board
+  }, [])
+
+  // The trusted press a relayed press follows: the gate cancels the trusted
+  // one at the canvas, and the relay carries its own event time.
+  const trustedPress = useRef<(PressSample & { readonly pointerId: number }) | null>(null)
+  const pressOf = useCallback((pointerId: number): PressSample | null => {
+    const press = trustedPress.current
+    return press && press.pointerId === pointerId ? press : null
+  }, [])
 
   const toLiftPlane = useCallback((anchor: Vec3) => {
     const viewport = getCanvasViewport(CANVAS_ID)
@@ -252,7 +242,7 @@ export function FlightApp() {
   }, [requestLift])
 
   const floatCard = useCallback((tap: PendingTap) => {
-    if (!supported || reducedMotion()) return
+    if (!supported) return
     if (!rendererReady.current) {
       pendingTap.current = tap
       return
@@ -266,59 +256,10 @@ export function FlightApp() {
   }, [supported, slotRect, toLiftPlane, scrollTop, lift])
 
   const carryPlainly = useCallback(
-    (id: string, e: React.PointerEvent<HTMLDivElement>) => {
-      const card = e.currentTarget
-      const rect = card.getBoundingClientRect()
-      const { clientX, clientY, pointerId } = e
-      const grabX = clientX - rect.left
-      const grabY = clientY - rect.top
-      const downAt = performance.now()
-      const distanceFromPress = (ev: PointerEvent) => Math.hypot(ev.clientX - clientX, ev.clientY - clientY)
-      let raf = 0
-      e.preventDefault()
-      card.classList.add('l14-carrying')
-      carry.current = { id, tapArmed: true, x: rect.left, y: rect.top, tx: 0, ty: 0, el: card }
-
-      const frame = () => {
-        placeCarried()
-        raf = requestAnimationFrame(frame)
-      }
-      raf = requestAnimationFrame(frame)
-
-      const onMove = (ev: PointerEvent) => {
-        if (ev.pointerId !== pointerId) return
-        const c = carry.current
-        if (!c) return
-        if (distanceFromPress(ev) >= FLIGHT_TAP_DISTANCE) c.tapArmed = false
-        c.x = ev.clientX - grabX
-        c.y = ev.clientY - grabY
-        carryStep(ev.clientX, ev.clientY, id)
-      }
-      const finish = () => {
-        if (finishCarry.current !== finish) return
-        finishCarry.current = null
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onDone)
-        window.removeEventListener('pointercancel', onDone)
-        cancelAnimationFrame(raf)
-        const el = carry.current?.el
-        carry.current = null
-        el?.classList.remove('l14-carrying')
-        el?.style.removeProperty('transform')
-      }
-      const onDone = (ev: PointerEvent) => {
-        if (ev.pointerId !== pointerId) return
-        const tapped = carry.current?.tapArmed && ev.isTrusted && ev.type === 'pointerup' &&
-          isFlightTap(distanceFromPress(ev), performance.now() - downAt)
-        finish()
-        if (tapped) floatCard({ id, x: grabX, y: grabY })
-      }
-      finishCarry.current = finish
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onDone)
-      window.addEventListener('pointercancel', onDone)
-    },
-    [carryStep, placeCarried, floatCard],
+    (id: string, e: React.PointerEvent<HTMLDivElement>) => startPlainCarry({
+      id, event: e, carry, finishCarry, board: mountedBoard(), place: placeCarriedCard, step: carryStep, onTap: floatCard,
+    }),
+    [carryStep, placeCarriedCard, floatCard, mountedBoard],
   )
 
   const beginDrag = useCallback(
@@ -326,14 +267,23 @@ export function FlightApp() {
       if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
       if (flight.current || carry.current) return
       const viewport = getCanvasViewport(CANVAS_ID)
-      if (!canAnimate() || !viewport) return carryPlainly(id, e)
+      if (!canAnimate() || !viewport) {
+        capturePointer(mountedBoard(), e.pointerId)
+        return carryPlainly(id, e)
+      }
       e.preventDefault()
-      lift(createHeldFlight(id, e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY, e.timeStamp, viewport))
+      const next = createHeldFlight(id, e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY, e.timeStamp, viewport)
+      takeHand(next, e.pointerId, mountedBoard())
+      lift(next)
     },
-    [lift, canAnimate, carryPlainly],
+    [lift, canAnimate, carryPlainly, mountedBoard],
   )
 
+
   const commitDelete = useCallback((id: string) => {
+    deleteFocus.current = focusAfterDelete(id, focusedDelete, boardRef.current)
+    const title = cardsRef.current[id]?.title
+    if (title) setAnnouncement(`${title} deleted.`)
     setCards((prev) => {
       const next = { ...prev }
       delete next[id]
@@ -360,10 +310,11 @@ export function FlightApp() {
 
   const deleteCard = useCallback(
     (id: string, e?: React.PointerEvent<HTMLButtonElement>) => {
-      if (ending.current) return
+      if (ending.current || carry.current) return
       const viewport = getCanvasViewport(CANVAS_ID)
       if (!canAnimate() || !viewport) {
         if (e) e.preventDefault()
+        rememberFocusedDelete(focusedDelete, id, e)
         snapshot()
         commitDelete(id)
         return
@@ -372,7 +323,12 @@ export function FlightApp() {
       const f = flight.current
       if (f) {
         if (f.id !== id || f.mode === 'crumple') return
-        crumpleInFlight(f, e, cardEl, viewport)
+        // A second finger's press, or the click that follows it, must not
+        // crumple the card out of the hand that holds it.
+        if (f.pointerId !== null && f.pointerId !== e?.pointerId) return
+        if (e && cardEl) takeHand(f, e.pointerId, mountedBoard())
+        rememberFocusedDelete(focusedDelete, id, e)
+        crumpleInFlight(f, e, cardEl, viewport, e ? pressOf(e.pointerId) : null)
         requestGpuFrame(CANVAS_ID)
         return
       }
@@ -380,95 +336,99 @@ export function FlightApp() {
       if (!el) return
       const r = el.getBoundingClientRect()
       if (e) e.preventDefault()
-      const held = !!e
-      const next = createHeldFlight(id, r, e?.clientX ?? 0, e?.clientY ?? 0, e?.timeStamp ?? performance.now(), viewport)
-      next.mode = 'crumple'
-      next.crumpleHeld = held
-      if (!held) {
-        next.hold.set(0, 0, 0)
-        next.spin.set(
-          (Math.random() - 0.5) * 2.0,
-          (Math.random() - 0.5) * 2.0,
-          (Math.random() - 0.5) * 5.0,
-        )
-      }
+      const next = createCrumpleFlight(id, r, e, viewport)
+      if (e) takeHand(next, e.pointerId, mountedBoard())
+      rememberFocusedDelete(focusedDelete, id, e)
       flight.current = next
       ending.current = false
       setAtAltitude(false)
       requestLift(true)
       setFlyingId(id)
     },
-    [requestLift, canAnimate, snapshot, commitDelete],
+    [requestLift, canAnimate, snapshot, commitDelete, mountedBoard, pressOf],
   )
 
-  const regrab = useCallback((localX: number, localY: number) => {
+  const regrab = useCallback((localX: number, localY: number, pointerId: number) => {
     const f = flight.current
     const viewport = getCanvasViewport(CANVAS_ID)
-    if (!f || !viewport || f.mode === 'crumple') return
-    f.hold.set(localX, localY, 0)
-    f.mode = 'held'
-    f.lift = Math.max(f.lift, 0.35)
-    f.done = false
-    f.handSeeded = false
-    f.handVel.set(0, 0, 0)
-    _pressWorld.copy(f.hold).applyQuaternion(f.plate.q).add(f.plate.p)
-    const press = planeToScreen(_pressWorld, viewport)
-    f.px = press.x
-    f.py = press.y
-    resetReleaseSample(f, f.px, f.py, performance.now())
-    f.downAt = performance.now()
-    f.downX = f.px
-    f.downY = f.py
+    if (!f || !viewport || f.mode === 'crumple' || ending.current) return
+    if (f.pointerId !== null && f.pointerId !== pointerId) return
+    takeHand(f, pointerId, mountedBoard())
+    regrabFlight(f, localX, localY, viewport, pressOf(pointerId))
     setDraggingId(f.id)
     requestGpuFrame(CANVAS_ID)
-  }, [])
+  }, [mountedBoard, pressOf])
 
   const onFloat = useCallback(() => {
     setDraggingId(null)
   }, [])
 
   useEffect(() => {
+    const board = boardEl.current
+    if (!board) return
     const onReleaseSample = (event: PointerEvent) => {
       if (!event.isTrusted) return
       const f = flight.current
       const viewport = getCanvasViewport(CANVAS_ID)
-      if (!f || !viewport || (f.mode !== 'held' && !(f.mode === 'crumple' && f.crumpleHeld))) return
+      if (!f || !viewport || event.pointerId !== f.pointerId) return
+      if (f.mode !== 'held' && !(f.mode === 'crumple' && f.crumpleHeld)) return
       sampleRelease(f, event, viewport)
-      if (event.type !== 'pointermove') f.handVel.copy(f.releaseVel)
+      if (event.type === 'pointerup') f.handVel.copy(f.releaseVel)
       requestGpuFrame(CANVAS_ID)
     }
+    const onPress = (event: PointerEvent) => {
+      if (event.isTrusted) trustedPress.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp }
+    }
+    const onPressEnd = (event: PointerEvent) => {
+      if (event.isTrusted && trustedPress.current?.pointerId === event.pointerId) trustedPress.current = null
+    }
+    window.addEventListener('pointerdown', onPress, true)
+    // The gate stops a release it claims at document capture.
+    window.addEventListener('pointerup', onPressEnd, true)
+    window.addEventListener('pointercancel', onPressEnd, true)
+    // A cancel carries no position (Chrome reports 0, 0), so it is no sample.
     window.addEventListener('pointermove', onReleaseSample, true)
     window.addEventListener('pointerup', onReleaseSample, true)
-    window.addEventListener('pointercancel', onReleaseSample, true)
 
     const detach = attachFlightGestures({
       flight,
-      dropTarget: ownedDropTarget,
+      dropTarget,
+      sceneHolds: () => sceneHolds.current,
       moveTo,
       snapshot,
       scrollTop,
       toLiftPlane,
       onFloat,
       cancelTapIntent,
+      requestFrame: requestFlightFrame,
+      board,
     })
     return () => {
+      window.removeEventListener('pointerdown', onPress, true)
+      window.removeEventListener('pointerup', onPressEnd, true)
+      window.removeEventListener('pointercancel', onPressEnd, true)
       window.removeEventListener('pointermove', onReleaseSample, true)
       window.removeEventListener('pointerup', onReleaseSample, true)
-      window.removeEventListener('pointercancel', onReleaseSample, true)
       detach()
     }
-  }, [ownedDropTarget, moveTo, snapshot, scrollTop, toLiftPlane, onFloat, cancelTapIntent])
+  }, [dropTarget, moveTo, snapshot, scrollTop, toLiftPlane, onFloat, cancelTapIntent])
 
   useLayoutEffect(() => {
+    sceneHolds.current = glHolds
     if (!glHolds) return
     const f = flight.current
-    if (!f || f.mode !== 'held') return
+    if (!f) return
+    if (f.pendingDrop) {
+      applyPendingDrop(f)
+      return
+    }
+    if (f.mode !== 'held' || !hasDragged(f)) return
     const target = dropTarget(f.px, f.py, f.id)
     if (target) {
       snapshot()
       moveTo(target.col, target.index, f.id)
     }
-  }, [glHolds, dropTarget, snapshot, moveTo])
+  }, [glHolds, dropTarget, snapshot, moveTo, applyPendingDrop])
 
   const onLanded = useCallback(() => {
     if (ending.current) return
@@ -504,31 +464,27 @@ export function FlightApp() {
   )
 
   useLayoutEffect(() => {
-    const focus = moveFocus.current
-    if (!focus) return
-    queueMicrotask(() => {
-      if (moveFocus.current !== focus) return
-      const slot = slots.current.get(focus.id)
-      const control = slot?.querySelector<HTMLElement>('.l14-move summary')
-      control?.focus({ preventScroll: true })
-      Promise.allSettled((slot?.getAnimations() ?? []).map((animation) => animation.finished)).then(() => {
-        if (moveFocus.current !== focus) return
-        if (control === document.activeElement) {
-          control?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
-        }
-        moveFocus.current = null
-      })
-    })
+    focusMovedCard(moveFocus, slots.current)
+  }, [board])
+
+  useLayoutEffect(() => {
+    const focus = deleteFocus.current
+    deleteFocus.current = null
+    if (focus) restoreDeleteFocus(focus, slots.current, boardEl.current)
   }, [board])
 
   const releaseFlight = useCallback(() => {
     ending.current = false
+    const f = flight.current
     flight.current = null
+    const board = boardEl.current
+    if (f && board) dropHand(f, board)
     const id = pendingDelete.current
     if (id) {
       commitDelete(id)
       return
     }
+    if (f?.pendingDrop) applyPendingDrop(f)
     setDraggingId(null)
     setFlyingId(null)
     setAtAltitude(false)
@@ -540,7 +496,7 @@ export function FlightApp() {
     const move = pendingMove.current
     pendingMove.current = null
     if (move) applyMove(move.id, move.column, move.position)
-  }, [applyMove, commitDelete])
+  }, [applyMove, commitDelete, applyPendingDrop])
 
   const onPresentationChange = useCallback((next: SurfacePresentation) => {
     setPresented(next)
@@ -554,32 +510,12 @@ export function FlightApp() {
 
   useLayoutEffect(() => {
     if (flyingId === null && pendingDelete.current === null && !ending.current) {
+      const f = flight.current
+      const board = boardEl.current
+      if (f && board) dropHand(f, board)
       flight.current = null
     }
   }, [flyingId])
-
-  useLayoutEffect(() => {
-    if (!reduced) return
-    cancelTapIntent()
-    pending.current = null
-    boardEl.current?.querySelectorAll('.l14-slot').forEach((element) => {
-      element.getAnimations().forEach((animation) => animation.cancel())
-    })
-    const f = flight.current
-    if (!f) return
-    if (f.mode === 'crumple') pendingDelete.current = f.id
-    ending.current = true
-    const rect = slotRect(f.id)
-    const viewport = getCanvasViewport(CANVAS_ID)
-    if (rect && viewport) screenToPlane(rect.left + rect.width / 2, rect.top + rect.height / 2, viewport, 0, f.plate.p)
-    f.plate.q.copy(FLAT)
-    f.plate.v.set(0, 0, 0)
-    f.plate.w.set(0, 0, 0)
-    f.mode = 'home'
-    f.done = true
-    setAtAltitude(false)
-    requestLift(false)
-  }, [reduced, requestLift, slotRect, cancelTapIntent])
 
   useLayoutEffect(() => {
     if (flyingId !== null) return
@@ -595,6 +531,7 @@ export function FlightApp() {
     pendingMoveOpen.current?.cancel()
     pendingMoveOpen.current = request
     f.mode = 'home'
+    dropHand(f, mountedBoard())
     ending.current = true
     requestLift(false)
     return 'deferred'
@@ -606,7 +543,9 @@ export function FlightApp() {
     if (f) {
       if (f.mode === 'crumple' || pendingDelete.current) return
       pendingMove.current = { id, column, position }
+      f.pendingDrop = null
       f.mode = 'home'
+      dropHand(f, mountedBoard())
       ending.current = true
       requestLift(false)
       return
@@ -614,30 +553,30 @@ export function FlightApp() {
     applyMove(id, column, position)
   }
 
+  const onFlightStep = useCallback((f: Flight) => {
+    const r = slotRect(f.id)
+    const el = slots.current.get(f.id)
+    const viewport = getCanvasViewport(CANVAS_ID)
+    if (!r || !el || !viewport) return
+    if (f.mode === 'crumple') {
+      el.style.removeProperty('--l14-near')
+      return
+    }
+    const home = screenToPlane(r.left + r.width / 2, r.top + r.height / 2, viewport, 0, _home)
+    const d = Math.hypot(f.plate.p.x - home.x, f.plate.p.y - home.y, f.plate.p.z)
+    el.style.setProperty('--l14-near', String(Math.max(0, 1 - d / 260).toFixed(3)))
+  }, [slotRect])
+
   useEffect(() => {
     if (!flyingId) return
-    let raf = 0
-    const tick = () => {
-      const f = flight.current
-      if (f) {
-        const r = slotRect(f.id)
-        const el = slots.current.get(f.id)
-        const viewport = getCanvasViewport(CANVAS_ID)
-        if (r && el && viewport) {
-          if (f.mode === 'crumple') {
-            el.style.removeProperty('--l14-near')
-          } else {
-            const home = screenToPlane(r.left + r.width / 2, r.top + r.height / 2, viewport, 0, _home)
-            const d = Math.hypot(f.plate.p.x - home.x, f.plate.p.y - home.y, f.plate.p.z)
-            el.style.setProperty('--l14-near', String(Math.max(0, 1 - d / 260).toFixed(3)))
-          }
-        }
-      }
-      raf = requestAnimationFrame(tick)
+    const scrollEl = scroller.current
+    scrollEl?.addEventListener('scroll', requestFlightFrame, { passive: true })
+    window.addEventListener('resize', requestFlightFrame)
+    return () => {
+      scrollEl?.removeEventListener('scroll', requestFlightFrame)
+      window.removeEventListener('resize', requestFlightFrame)
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [flyingId, slotRect])
+  }, [flyingId])
 
   const handleRendererLost = useCallback(() => {
     rendererReady.current = false
@@ -656,7 +595,7 @@ export function FlightApp() {
   )
 
   return (
-    <div className="l14" ref={scroller} data-reduced-motion={reduced}>
+    <div className="l14" ref={scroller}>
       <p className="sr-only" role="status">
         {announcement}
       </p>
@@ -665,7 +604,7 @@ export function FlightApp() {
         <div className="l14-board" ref={boardEl}>
           {COLS.map((col) => (
             <section className="l14-col" data-col={col.id} key={col.id}>
-              <h2>
+              <h2 tabIndex={-1}>
                 {col.name}
                 <span className="l14-count">{board[col.id].length}</span>
               </h2>
@@ -704,7 +643,6 @@ export function FlightApp() {
               counts={counts}
               target={cardTarget(card.id)}
               flight={flight}
-              reduced={reduced}
               isFlying={isFlying}
               dragging={draggingId === card.id}
               inScene={isFlying && view === 'scene'}
@@ -720,6 +658,7 @@ export function FlightApp() {
               onAltitude={setAtAltitude}
               onLanded={onLanded}
               onCrumpled={onCrumpled}
+              onStep={onFlightStep}
               onPresentationChange={onPresentationChange}
             />
           )

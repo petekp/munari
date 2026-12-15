@@ -68,10 +68,7 @@ async function runMode(browser, baseUrl, mode, query) {
     baseCardLuma - glCardZ0Luma <= 4,
     `${mode} z=0 GL card luma mismatch: ${glCardZ0Luma.toFixed(1)} vs ${baseCardLuma.toFixed(1)}`,
   )
-  await page.evaluate(() => {
-    const f = window.__flight?.flight?.current
-    if (f) f.mode = 'home'
-  })
+  await page.keyboard.press('Escape')
   await page.mouse.up()
   await page.waitForFunction(
     () => {

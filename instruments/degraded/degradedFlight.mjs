@@ -1,4 +1,4 @@
-// Flight degraded-fallback check: board reorder, keyboard Move, drag drift, and reduced motion.
+// Flight degraded-fallback check: board reorder, keyboard Move, drag drift, and delete.
 
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
 
@@ -55,7 +55,7 @@ export async function checkDegradedFlight({ go, currentPage, centre, dragSteps, 
   if (!await page.$eval(`${moveSelector} .l14-move`, element => !element.open && document.activeElement === element.querySelector('summary'))) note('flight: Escape did not close Move and restore focus')
   await page.keyboard.press('Space')
   await page.click('[data-col="queue"] h2')
-  if (await page.$eval(`${moveSelector} .l14-move`, element => element.open)) note('flight: outside press did not close Move')
+  if (!await page.waitForFunction(selector => !document.querySelector(selector).open, { timeout: 1_000 }, `${moveSelector} .l14-move`).then(() => true, () => false)) note('flight: outside press did not close Move')
   await waitForFlightBoardAtRest(page)
   const flightBefore = await order()
   const held = flightBefore.queue[0]
@@ -83,7 +83,6 @@ export async function checkDegradedFlight({ go, currentPage, centre, dragSteps, 
         y: event.clientY,
         box: card?.getBoundingClientRect().toJSON(),
         fonts: document.fonts.status,
-        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
         scroll: document.querySelector('.l14').scrollTop,
         timelineTime: document.timeline.currentTime,
       }
@@ -157,10 +156,147 @@ export async function checkDegradedFlight({ go, currentPage, centre, dragSteps, 
   } else {
     note('flight: no delete control found')
   }
-  await checkFlightMoveOverrideAndReducedMotion({ page, centre, settle, note })
+  await checkFlightMoveOverride({ page, settle, note })
+  await checkFlightCarryKeys({ page, settle, note })
+  await checkFlightStillPress({ page, settle, note })
+  await checkFlightMoveDismissal({ page, settle, note })
 }
 
-async function checkFlightMoveOverrideAndReducedMotion({ page, centre, settle, note }) {
+// An open Move closes when the press that found it open ends, after the
+// release has been handled: a carry dropped then lands in the slot the hand
+// saw, before the panel's height left. A press that found Move closed does
+// not close it once a key opens it.
+async function checkFlightMoveDismissal({ page, settle, note }) {
+  const order = () => page.$$eval('[data-col]', columns => columns.map(column => [...column.querySelectorAll('[data-card]')].map(card => card.dataset.card)))
+  const queue = async () => (await order())[0]
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 9)
+  await page.evaluate(() => document.fonts.ready)
+  await page.click('.l14-card[data-card="c1"] .l14-move summary')
+  await page.waitForSelector('.l14-card[data-card="c1"] .l14-move[open]')
+  const before = await queue()
+  const grabAt = await page.$eval('.l14-card[data-card="c4"] h3', element => {
+    const box = element.getBoundingClientRect()
+    return { x: box.left + 20, y: box.top + box.height / 2 }
+  })
+  const target = await page.$eval('.l14-card[data-card="c2"]', element => {
+    const box = element.getBoundingClientRect()
+    return { x: box.left + 20, y: box.top + box.height * 0.3 }
+  })
+  await page.mouse.move(grabAt.x, grabAt.y)
+  await page.mouse.down()
+  await page.mouse.move(target.x, target.y, { steps: 12 })
+  // Hold just above the midpoint of the card below the carried one: the
+  // panel's height closing early would put the hand past that midpoint.
+  const nextBelow = await page.$eval('.l14-card.l14-carrying', card => {
+    const below = card.closest('.l14-slot')?.nextElementSibling?.querySelector('.l14-card')
+    if (!below) return null
+    const box = below.getBoundingClientRect()
+    return { x: box.left + 20, y: box.top + box.height * 0.4 }
+  }).catch(() => null)
+  if (nextBelow) await page.mouse.move(nextBelow.x, nextBelow.y, { steps: 3 })
+  const beforeRelease = await queue()
+  const carrying = await page.$eval('.l14-board', board => board.querySelector('.l14-carrying')?.dataset.card ?? 'none')
+  await page.mouse.up()
+  await page.waitForFunction(() => !document.querySelector('.l14-card[data-card="c1"] .l14-move').open, { timeout: 1_000 }).catch(() => {})
+  const after = await queue()
+  if (JSON.stringify(beforeRelease) === JSON.stringify(before)) note(`flight: a carry over the upper part of c2 never moved c4 (${JSON.stringify(before)}, carrying ${carrying}, pointer at ${JSON.stringify(target)}), so a drop with Move open was not checked`)
+  else if (JSON.stringify(after) !== JSON.stringify(beforeRelease)) note(`flight: releasing a carry with Move open dropped it somewhere the hand did not see (${JSON.stringify(beforeRelease)} became ${JSON.stringify(after)})`)
+
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 9)
+  await page.focus('.l14-card[data-card="c1"] .l14-move summary')
+  const pressAt = await page.$eval('.l14-card[data-card="c2"] h3', element => {
+    const box = element.getBoundingClientRect()
+    return { x: box.left + 20, y: box.top + box.height / 2 }
+  })
+  await page.mouse.move(pressAt.x, pressAt.y)
+  await page.mouse.down()
+  await page.keyboard.press('Space')
+  const opened = await page.waitForSelector('.l14-card[data-card="c1"] .l14-move[open]', { timeout: 1_000 }).then(() => true, () => false)
+  await page.mouse.up()
+  await new Promise(resolve => setTimeout(resolve, 100))
+  const stillOpen = await page.$eval('.l14-card[data-card="c1"] .l14-move', element => element.open)
+  if (!opened) note('flight: Space on a focused Move did not open it during a press, so a press older than the panel was not checked')
+  else if (!stillOpen) note('flight: the release of a press made while Move was closed closed it after a key opened it')
+  await page.keyboard.press('Escape')
+  await settle('flight')
+}
+
+// A press that never travels the 6 px drag distance moves no card, even
+// slowly and even when it drifts into the next column's drop zone.
+async function checkFlightStillPress({ page, settle, note }) {
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 9)
+  const order = () => page.$$eval('[data-col]', columns => columns.map(column => [...column.querySelectorAll('[data-card]')].map(card => card.dataset.card)))
+  const before = await order()
+  const press = await page.$eval('[data-col="today"] .l14-card', element => {
+    const box = element.getBoundingClientRect()
+    return { x: box.left + 2, y: box.top + box.height / 2 }
+  })
+  await page.mouse.move(press.x, press.y)
+  await page.mouse.down()
+  await page.mouse.move(press.x - 5, press.y, { steps: 5 })
+  // A key during the press means it is no tap, and must not count as travel.
+  await page.keyboard.press('Shift')
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const exercised = await page.evaluate(x => {
+    const queue = document.querySelector('[data-col="queue"] ul')?.getBoundingClientRect()
+    return Boolean(document.querySelector('.l14-carrying')) && queue !== undefined && x <= queue.right + 24
+  }, press.x - 5)
+  await page.mouse.up()
+  const after = await order()
+  if (!exercised) note('flight: the still press did not carry a card to a point Queue would take, so the 6 px rule was not checked')
+  else if (JSON.stringify(after) !== JSON.stringify(before)) note(`flight: a press that moved 5 px reordered the board (${JSON.stringify(before)} became ${JSON.stringify(after)})`)
+  await settle('flight')
+}
+
+// While the hand carries a card, a key delete is refused and Escape lets go,
+// as both are for a card in flight.
+async function checkFlightCarryKeys({ page, settle, note }) {
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 9)
+  const order = () => page.$$eval('[data-col]', columns => columns.map(column => [...column.querySelectorAll('[data-card]')].map(card => card.dataset.card)))
+  const grabAt = await page.$eval('.l14-card[data-card="c1"] h3', element => {
+    const box = element.getBoundingClientRect()
+    return { x: box.left + 20, y: box.top + 20 }
+  })
+  await page.mouse.move(grabAt.x, grabAt.y)
+  await page.mouse.down()
+  await page.mouse.move(grabAt.x + 20, grabAt.y + 20, { steps: 3 })
+  if (!await page.$('.l14-card.l14-carrying')) {
+    note('flight: a press and drag did not start the carry, so keys during a carry were not checked')
+    await page.mouse.up()
+    return
+  }
+  // The hand keeps the grabbing cursor over another card's controls and
+  // past the board's edge.
+  const cursors = await page.evaluate(() => ({
+    control: getComputedStyle(document.querySelector('.l14-card[data-card="c2"] .l14-del')).cursor,
+    page: getComputedStyle(document.body).cursor,
+  }))
+  if (cursors.control !== 'grabbing' || cursors.page !== 'grabbing') note(`flight: a carry lost the grabbing cursor (${JSON.stringify(cursors)})`)
+  await page.$eval('.l14-card[data-card="c2"] .l14-del', element => element.focus())
+  await page.keyboard.press('Enter')
+  const cardsDuringCarry = await page.$$eval('.l14-card', els => els.length)
+  if (cardsDuringCarry !== 9) note(`flight: a key delete during a carry deleted a card (${cardsDuringCarry} left)`)
+  if (!await page.$('.l14-card[data-card="c1"].l14-carrying')) {
+    note('flight: a key delete during a carry ended the carry, so Escape was not checked')
+    await page.mouse.up()
+    return
+  }
+  await page.keyboard.press('Escape')
+  const atEscape = await order()
+  const carrying = Boolean(await page.$('.l14-card.l14-carrying'))
+  await page.mouse.move(grabAt.x + 650, grabAt.y + 100, { steps: 5 })
+  await page.mouse.up()
+  const afterPointer = await order()
+  if (carrying) note('flight: Escape did not end the carry')
+  if (JSON.stringify(atEscape) !== JSON.stringify(afterPointer)) note(`flight: the pointer kept moving the card after Escape (${JSON.stringify(atEscape)} became ${JSON.stringify(afterPointer)})`)
+  await settle('flight')
+}
+
+async function checkFlightMoveOverride({ page, settle, note }) {
   for (const requestedCard of ['c1', 'c2']) {
     await page.reload({ waitUntil: 'load' })
     await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 9)
@@ -197,22 +333,5 @@ async function checkFlightMoveOverrideAndReducedMotion({ page, centre, settle, n
     const afterPointer = await page.$$eval('[data-col]', columns => columns.map(column => [...column.querySelectorAll('[data-card]')].map(card => card.dataset.card)))
     if (JSON.stringify(committed) !== JSON.stringify(afterPointer)) note(`flight: pointer movement overrode Move for ${requestedCard}`)
   }
-  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
-  await page.reload({ waitUntil: 'load' })
-  await page.waitForSelector('.l14[data-reduced-motion="true"] .l14-card')
-  const reducedDelete = await centre('.l14-card .l14-del')
-  await page.mouse.click(reducedDelete.x, reducedDelete.y)
-  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 8)
-  const reducedLayout = await page.evaluate(() => new Promise(resolve => {
-    let frames = 0
-    let moving = false
-    const sample = () => {
-      moving ||= [...document.querySelectorAll('.l14-slot')].some(element => element.getAnimations().some(animation => animation.playState === 'running'))
-      if (++frames === 8) resolve(moving)
-      else requestAnimationFrame(sample)
-    }
-    requestAnimationFrame(sample)
-  }))
-  if (reducedLayout) note('flight: reduced-motion deletion animated layout')
   await settle('flight')
 }

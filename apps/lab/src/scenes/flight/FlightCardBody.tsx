@@ -15,6 +15,12 @@ export interface Card {
 
 export type ColId = 'queue' | 'today'
 
+// A release that brings no click, such as the end of a touch drag or a long
+// press, closes the panel after this wait. A browser holds a tap's click up to
+// 300 ms only on a page that can zoom by double tap; this page's device-width
+// viewport cannot, so a tap's click arrives well inside it.
+const TAP_CLICK_WAIT_MS = 300
+
 export const COLS: { id: ColId; name: string }[] = [
   { id: 'queue', name: 'Queue' },
   { id: 'today', name: 'Today' },
@@ -98,7 +104,7 @@ export const SEED: Card[] = [
     code: '09',
     tag: 'physics',
     title: 'Throw one of these',
-    body: 'Flick it into the other column, or hold ✕ and toss the wad away.',
+    body: 'It lands where you let go. Fling it across, or hold ✕ and toss the wad away.',
     note: '',
     done: false,
   },
@@ -144,16 +150,90 @@ function CardMove({
   }
 
   useEffect(() => {
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !disclosure.current?.contains(event.target)) {
-        pendingOpen.current = null
-        if (disclosure.current) disclosure.current.open = false
-      }
+    const details = disclosure.current
+    if (!details) return
+    let release: ((event: PointerEvent) => void) | null = null
+    let clicked: (() => void) | null = null
+    let closing = 0
+    const stopWaiting = () => {
+      window.clearTimeout(closing)
+      closing = 0
+      if (clicked) window.removeEventListener('click', clicked, true)
+      clicked = null
+      if (!release) return
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+      release = null
     }
-    document.addEventListener('pointerdown', outside)
+    const collapse = () => {
+      stopWaiting()
+      details.open = false
+    }
+    // Capture, so the panel has closed before a press on this card's title
+    // measures the card for its flight; React's handler would measure the
+    // open card. Any other press closes the panel once its release has been
+    // handled: closing moves the cards below this one up by the panel's
+    // height, out from under a hand that holds one of them, a control it
+    // pressed, or the slot a carry drops into. The first press to find the
+    // panel open owns that close; a second finger's release does not. A new
+    // primary press means the owner's release was lost, such as outside the
+    // window or under a context menu, so it takes the close over, and a press
+    // inside the panel drops it.
+    const outside = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Node) || event.button !== 0) return
+      if (details.contains(target)) {
+        stopWaiting()
+        return
+      }
+      pendingOpen.current = null
+      if (!details.open) return
+      if (details.closest('.l14-card')?.contains(target)) {
+        collapse()
+        return
+      }
+      if ((release || closing) && !event.isPrimary) return
+      stopWaiting()
+      const { pointerId } = event
+      const closeSoon = () => {
+        stopWaiting()
+        closing = window.setTimeout(collapse)
+      }
+      // A mouse release brings its click in the same task. A touch or pen
+      // tap's click comes later as its own input event, hit-tested where the
+      // cards are when it arrives, so the close waits for it. Closing a task
+      // after the release made a tap on Done below an open Move miss in one
+      // of three gate:lab-interactions runs (2026-12-15).
+      release = (up: PointerEvent) => {
+        if (up.pointerId !== pointerId) return
+        if (up.type !== 'pointerup' || up.pointerType === 'mouse') {
+          closeSoon()
+          return
+        }
+        stopWaiting()
+        clicked = closeSoon
+        window.addEventListener('click', clicked, true)
+        closing = window.setTimeout(collapse, TAP_CLICK_WAIT_MS)
+      }
+      window.addEventListener('pointerup', release, true)
+      window.addEventListener('pointercancel', release, true)
+    }
+    // A panel that closes some other way, such as Escape, drops its pending
+    // close, so a release cannot close it once it opens again. The toggle
+    // event arrives a task after the change, so an open panel's would cancel
+    // the close a press made meanwhile.
+    const onToggle = () => {
+      if (!details.open) stopWaiting()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    details.addEventListener('toggle', onToggle)
+    window.addEventListener('blur', stopWaiting)
     return () => {
       pendingOpen.current = null
-      document.removeEventListener('pointerdown', outside)
+      stopWaiting()
+      document.removeEventListener('pointerdown', outside, true)
+      details.removeEventListener('toggle', onToggle)
+      window.removeEventListener('blur', stopWaiting)
     }
   }, [])
 
@@ -171,6 +251,7 @@ function CardMove({
     >
       <summary
         ref={summary}
+        aria-label={`Move ${card.title}`}
         onClick={(event) => {
           if (pendingOpen.current) {
             event.preventDefault()
@@ -199,7 +280,7 @@ function CardMove({
       >
         Move
       </summary>
-      <form
+      <form aria-label={`Move ${card.title}`}
         onSubmit={(event) => {
           event.preventDefault()
           close()
@@ -269,11 +350,15 @@ export function CardBody({
           <button
             className="l14-del"
             data-nodrag
-            aria-label="Delete card"
+            aria-label={`Delete ${card.title}`}
             onPointerDown={(e) => {
               if (e.button === 0) onDelete(e)
             }}
-            onClick={() => onDelete()}
+            onClick={(e) => {
+              // A pointer deletes at its press; a click with no press count
+              // is a key or assistive activation (or the library's relay).
+              if (e.detail === 0) onDelete()
+            }}
           >
             ✕
           </button>
@@ -285,6 +370,7 @@ export function CardBody({
         <label className="l14-check" data-nodrag>
           <input
             type="checkbox"
+            aria-label={`Done: ${card.title}`}
             checked={card.done}
             onChange={(e) => onChange({ done: e.target.checked })}
           />
@@ -293,7 +379,7 @@ export function CardBody({
         <input
           className="l14-note"
           data-nodrag
-          aria-label="Note"
+          aria-label={`Note for ${card.title}`}
           placeholder="Add note"
           value={card.note}
           onChange={(e) => onChange({ note: e.target.value })}

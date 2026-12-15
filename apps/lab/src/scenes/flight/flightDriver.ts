@@ -7,6 +7,8 @@
 import { planeScale, planeToScreen, screenToPlane, type CameraViewport, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
 import type { FlightCardAeroUniforms } from './flightCard.material.gen'
 import { densityScheduleStep } from './flightDensityLaw'
+import type { ColId } from './FlightCardBody'
+import type { PendingDrop } from './flightGestures'
 import { Quat, Vec3, quatToEulerZyx } from './flightMath'
 import {
   CRUMPLE_RISE_T,
@@ -45,7 +47,10 @@ export interface Flight {
   downAt: number
   downX: number
   downY: number
+  farthest: number
   floated: boolean
+  pointerId: number | null
+  pendingDrop: PendingDrop<ColId> | null
   px: number
   py: number
   handVel: Vec3
@@ -54,14 +59,25 @@ export interface Flight {
   releaseVel: Vec3
   releaseX: number
   releaseY: number
-  releaseAt: number
+  /**
+   * The event time of the last release sample, or null when no trusted event
+   * has clocked one since the hand took hold.
+   */
+  releaseAt: number | null
   releaseSeeded: boolean
   lift: number
   hiDensity: boolean
   done: boolean
 }
 
-export function createHeldFlight(id: string, rect: DOMRect, x: number, y: number, timeStamp: number, viewport: CameraViewport): Flight {
+export function createHeldFlight(
+  id: string,
+  rect: DOMRect,
+  x: number,
+  y: number,
+  timeStamp: number,
+  viewport: CameraViewport,
+): Flight {
   const plate = makePlate(rect.width, rect.height)
   const centerX = rect.left + rect.width / 2
   const centerY = rect.top + rect.height / 2
@@ -82,7 +98,10 @@ export function createHeldFlight(id: string, rect: DOMRect, x: number, y: number
     downAt: performance.now(),
     downX: x,
     downY: y,
+    farthest: 0,
     floated: false,
+    pointerId: null,
+    pendingDrop: null,
     hiDensity: false,
     px: x,
     py: y,
@@ -99,8 +118,12 @@ export function createHeldFlight(id: string, rect: DOMRect, x: number, y: number
   }
 }
 
-export const FLAT = new Quat()
+const FLAT = new Quat()
 const _target = new Vec3()
+const _grabPoint = new Vec3()
+// The speed (px/s) at or below which a pose snaps fully to the pixel grid.
+const SNAP_FULL_SPEED = 2
+const REST_PX = 0.6
 const _spinQ = new Quat()
 const _spinAxis = new Vec3()
 const _pressWorld = new Vec3()
@@ -115,15 +138,78 @@ function releasePlaneZ(f: Flight): number {
   return (f.mode === 'crumple' ? CRUMPLE_Z : LIFT_Z) * e
 }
 
-export function resetReleaseSample(f: Flight, x: number, y: number, at: number): void {
+/** A card crumpling from rest: in the hand when a press started it, else falling at once. */
+export function createCrumpleFlight(
+  id: string,
+  rect: DOMRect,
+  press: Pick<PointerEvent, 'clientX' | 'clientY' | 'timeStamp'> | undefined,
+  viewport: CameraViewport,
+): Flight {
+  const f = press
+    ? createHeldFlight(id, rect, press.clientX, press.clientY, press.timeStamp, viewport)
+    : createHeldFlight(id, rect, 0, 0, performance.now(), viewport)
+  f.mode = 'crumple'
+  f.crumpleHeld = Boolean(press)
+  if (!press) {
+    f.hold.set(0, 0, 0)
+    f.spin.set(
+      (Math.random() - 0.5) * 2.0,
+      (Math.random() - 0.5) * 2.0,
+      (Math.random() - 0.5) * 5.0,
+    )
+  }
+  return f
+}
+
+/** A trusted press: where and when the hand went down, in event time. */
+export interface PressSample {
+  readonly x: number
+  readonly y: number
+  readonly at: number
+}
+
+// A re-grab (through the library's relayed press) and a mid-air crumple start
+// the clock at the trusted press the relay followed. The relayed event carries
+// the relay's own time, and performance.now() runs ahead of the times trusted
+// events carry: against either, a close first move clamped dt to 1 ms, so 5 px
+// of travel read as 5000 px/s. Without a trusted press the next trusted event
+// starts the clock, and the first interval is lost.
+export function resetReleaseSample(f: Flight, press: PressSample | null): void {
   f.releaseVel.set(0, 0, 0)
-  f.releaseX = x
-  f.releaseY = y
-  f.releaseAt = at
+  f.releaseX = press ? press.x : 0
+  f.releaseY = press ? press.y : 0
+  f.releaseAt = press ? press.at : null
   f.releaseSeeded = false
 }
 
+// A floating card taken back into the hand at a point on its face, in the
+// plate's local coordinates.
+export function regrabFlight(f: Flight, localX: number, localY: number, viewport: CameraViewport, press: PressSample | null): void {
+  f.hold.set(localX, localY, 0)
+  f.mode = 'held'
+  f.lift = Math.max(f.lift, 0.35)
+  f.done = false
+  f.handSeeded = false
+  f.handVel.set(0, 0, 0)
+  _pressWorld.copy(f.hold).applyQuaternion(f.plate.q).add(f.plate.p)
+  const at = planeToScreen(_pressWorld, viewport)
+  f.px = at.x
+  f.py = at.y
+  resetReleaseSample(f, press)
+  f.pendingDrop = null
+  f.downAt = performance.now()
+  f.downX = f.px
+  f.downY = f.py
+  f.farthest = 0
+}
+
 export function sampleRelease(f: Flight, e: PointerEvent, viewport: CameraViewport): void {
+  if (f.releaseAt === null) {
+    f.releaseX = e.clientX
+    f.releaseY = e.clientY
+    f.releaseAt = e.timeStamp
+    return
+  }
   const z = releasePlaneZ(f)
   screenToPlane(f.releaseX, f.releaseY, viewport, z, _releaseFrom)
   screenToPlane(e.clientX, e.clientY, viewport, z, _releaseTo)
@@ -245,9 +331,11 @@ export function crumpleInFlight(
   e: React.PointerEvent<HTMLButtonElement> | undefined,
   cardEl: HTMLElement | null,
   viewport: CameraViewport,
+  trustedPress: PressSample | null,
 ): void {
   f.mode = 'crumple'
   f.crumpleT = 0
+  f.pendingDrop = null
   f.done = false
   f.lift = 1
   f.tossed = false
@@ -263,7 +351,7 @@ export function crumpleInFlight(
     f.px = press.x
     f.py = press.y
     f.handVel.set(0, 0, 0)
-    resetReleaseSample(f, f.px, f.py, performance.now())
+    resetReleaseSample(f, trustedPress)
   } else {
     f.crumpleHeld = false
     f.spin.set(
@@ -277,7 +365,6 @@ export function crumpleInFlight(
 export function stepFlightFrame(params: {
   readonly ctx: SurfaceFrameContext<FlightCardAeroUniforms>
   readonly flight: Flight
-  readonly reduced: boolean
   readonly density: number
   readonly wadSeed: number
   readonly aeroSm: AeroFollow
@@ -289,25 +376,23 @@ export function stepFlightFrame(params: {
   readonly onCrumpled: () => void
   readonly onLanded: () => void
 }): boolean {
-  const { ctx, flight: f, reduced, density, wadSeed, aeroSm, ownedLastFrame, cardRef } = params
+  const { ctx, flight: f, density, wadSeed, aeroSm, ownedLastFrame, cardRef } = params
   const crossing = ctx.presentation === 'scene' ? Math.max(ADMIT, Math.min(1, f.plate.p.z / LIFT_Z)) : 0
   const firstOwnedFrame = crossing > 0 && !ownedLastFrame.current
   ownedLastFrame.current = crossing > 0
   const dt = Math.max(ctx.dtMs, 1) / 1000
 
-  const crush = reduced
-    ? 0
-    : stepFlightMode(
-        f,
-        dt,
-        ctx.viewport,
-        crossing,
-        firstOwnedFrame,
-        params.slotRect,
-        params.scrollTop,
-        params.onCrumpled,
-        params.onLanded,
-      )
+  const crush = stepFlightMode(
+    f,
+    dt,
+    ctx.viewport,
+    crossing,
+    firstOwnedFrame,
+    params.slotRect,
+    params.scrollTop,
+    params.onCrumpled,
+    params.onLanded,
+  )
 
   const hi = densityScheduleStep(f.hiDensity, {
     z: f.plate.p.z,
@@ -327,12 +412,13 @@ export function stepFlightFrame(params: {
   let sx = 1
   let sy = 1
 
+  const edge = Math.hypot(f.w, f.h) / 2
+  const speed = crossing <= 0 ? 0 : f.plate.v.length() + f.plate.w.length() * edge
+  const floatSettled = f.mode === 'float' && crossing > 0 && speed <= SNAP_FULL_SPEED && floatAtAnchor(f, _target, edge)
   const mag = planeScale(ctx.viewport.cameraZ, pz)
   const supply = density / Math.max(ctx.viewport.dpr || 1, 1)
   if (f.mode !== 'crumple' && Math.abs(mag - supply) < supply * 0.02) {
-    const edge = Math.hypot(f.w, f.h) / 2
-    const speed = crossing <= 0 ? 0 : f.plate.v.length() + f.plate.w.length() * edge
-    const settle = 1 - Math.min(1, Math.max(0, (speed - 2) / 28))
+    const settle = 1 - Math.min(1, Math.max(0, (speed - SNAP_FULL_SPEED) / 28))
     if (settle > 0) {
       const snap = ctx.snapPose(px, py, mag)
       px += settle * snap.dx
@@ -348,7 +434,7 @@ export function stepFlightFrame(params: {
   cardRef.current = { position: f.plate.p, quaternion: f.plate.q }
 
   let amp = 0
-  if (reduced || crossing <= 0) {
+  if (crossing <= 0) {
     aeroSm.amt = 0
   } else {
     amp = aeroFollowStep(aeroSm, f.plate.v.x, f.plate.v.y, dt, f.mode !== 'home')
@@ -360,5 +446,21 @@ export function stepFlightFrame(params: {
     wad: [crush, wadSeed, Math.min(f.w, f.h) * 0.3, 0],
   })
 
-  return !f.done
+  // A settled float draws the same pixels every frame: its pose is fully
+  // snapped (speed at or under SNAP_FULL_SPEED) and its bend has decayed to
+  // exactly 0. Asking for no more frames lets an idle floating card cost
+  // nothing; scrolling, resizing, Escape, a regrab, Move or ✕ ask again.
+  return !f.done && !(floatSettled && amp === 0)
+}
+
+/**
+ * The float spring's rest: the grab point on the anchor and the card flat,
+ * each within the 0.6 px `atRest` allows a landing card. Speed alone cannot
+ * say this, because a swinging card is momentarily still at each turn.
+ */
+function floatAtAnchor(f: Flight, anchor: Vec3, edge: number): boolean {
+  _grabPoint.copy(f.hold).applyQuaternion(f.plate.q).add(f.plate.p)
+  const q = f.plate.q
+  const tilt = 2 * Math.acos(Math.min(1, Math.abs(q.x * FLAT.x + q.y * FLAT.y + q.z * FLAT.z + q.w * FLAT.w)))
+  return _grabPoint.distanceTo(anchor) < REST_PX && tilt * edge < REST_PX
 }

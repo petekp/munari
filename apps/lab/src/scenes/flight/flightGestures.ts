@@ -10,19 +10,14 @@ import { tossSpin, type Plate } from './flightPhysicsLaw'
 /** A press on a resting card that becomes a float if it ends as a tap. */
 export type PendingTap = { id: string; x: number; y: number }
 
-/** A resting card dragged across the board by the pointer. */
-export interface Carry {
-  id: string
-  tapArmed: boolean
-  x: number
-  y: number
-  tx: number
-  ty: number
-  el: HTMLElement | null
+/** The column and slot under the hand when it let go. */
+export interface PendingDrop<Col extends string = string> {
+  readonly col: Col
+  readonly index: number
 }
 
 /** The slice of `Flight` the window gesture actually touches. */
-export interface GestureFlight {
+export interface GestureFlight<Col extends string = string> {
   id: string
   mode: 'held' | 'float' | 'home' | 'crumple'
   px: number
@@ -30,7 +25,17 @@ export interface GestureFlight {
   downAt: number
   downX: number
   downY: number
+  /** The farthest the hand has been from the press point, in CSS px. */
+  farthest: number
   floated: boolean
+  /** The pointer whose press holds the card; null while no hand holds it. */
+  pointerId: number | null
+  /**
+   * Where the hand let go before the scene held the card, when the board
+   * cannot move the slot yet. The hold, or the flight's end without one,
+   * applies it.
+   */
+  pendingDrop: PendingDrop<Col> | null
   /** The ✕ is still pressed: the forming ball is in the hand. */
   crumpleHeld: boolean
   /**
@@ -50,9 +55,14 @@ export interface GestureFlight {
   plate: Pick<Plate, 'p' | 'v' | 'q'>
 }
 
-export interface GestureDeps<Col> {
-  flight: { current: GestureFlight | null }
+export interface GestureDeps<Col extends string> {
+  flight: { current: GestureFlight<Col> | null }
   dropTarget: (x: number, y: number, id: string) => { col: Col; index: number } | null
+  /**
+   * The scene holds the card, so the board takes drops. Until it does, the
+   * card's slot still holds the page copy, and a move would reorder it.
+   */
+  sceneHolds: () => boolean
   moveTo: (col: Col, index: number, id: string) => void
   snapshot: () => void
   scrollTop: () => number
@@ -65,9 +75,43 @@ export interface GestureDeps<Col> {
   toLiftPlane: (a: Vec3) => void
   onFloat?: () => void
   cancelTapIntent?: () => void
+  /** Ask the canvas for a frame: a settled float has stopped asking for its own. */
+  requestFrame: () => void
+  /** Holds the hand's pointer capture. It must never enter the scene. */
+  board: HTMLElement
 }
 
 export const FLIGHT_TAP_DISTANCE = 6
+
+// The library releases any pointer capture granted inside a Surface, so a
+// touch on a card lost its implicit capture, was hit-tested on every move,
+// and a release above the site's iframe went to the shell page: the card
+// stayed held, or the wad stayed in the hand (2026-12-15, m4max: 4 of 4
+// touch releases 20 px above the frame lost). The board, outside every
+// Surface, keeps the hand's pointer from the press until the gesture ends.
+export function capturePointer(board: HTMLElement, pointerId: number): void {
+  if (!board.hasPointerCapture(pointerId)) board.setPointerCapture(pointerId)
+}
+
+/** The hand takes the card: only its pointer moves it, and the board keeps that pointer. */
+export function takeHand(flight: GestureFlight, pointerId: number, board: HTMLElement): void {
+  capturePointer(board, pointerId)
+  flight.pointerId = pointerId
+  board.toggleAttribute('data-hand', true)
+}
+
+/** The hand lets go: no pointer moves the card, and the board gives its pointer back. */
+export function dropHand(flight: GestureFlight, board: HTMLElement): void {
+  const hand = flight.pointerId
+  flight.pointerId = null
+  board.removeAttribute('data-hand')
+  if (hand !== null && board.hasPointerCapture(hand)) board.releasePointerCapture(hand)
+}
+
+/** A still press, or a tap, leaves the card in its slot: only a drag drops it elsewhere. */
+export function hasDragged(flight: GestureFlight): boolean {
+  return flight.farthest >= FLIGHT_TAP_DISTANCE
+}
 
 export function isFlightTap(distance: number, elapsedMs: number): boolean {
   return distance < FLIGHT_TAP_DISTANCE && elapsedMs < 320
@@ -76,6 +120,7 @@ export function isFlightTap(distance: number, elapsedMs: number): boolean {
 export function floatFlight(flight: GestureFlight, toLiftPlane: (anchor: Vec3) => void, scrollTop: number): void {
   flight.floated = true
   flight.mode = 'float'
+  flight.pointerId = null
   // Hold the anchor at the contact's screen position as the card finishes
   // climbing to the plane its texture is sized for.
   flight.anchor.copy(flight.hold).applyQuaternion(flight.plate.q).add(flight.plate.p)
@@ -101,23 +146,28 @@ export function floatFlight(flight: GestureFlight, toLiftPlane: (anchor: Vec3) =
  * The user's hand is the only pointer with `isTrusted: true`; everything the
  * library retells is constructed, and constructed events cannot lie about it.
  */
-export function attachFlightGestures<Col>({
+export function attachFlightGestures<Col extends string>({
   flight,
   dropTarget,
+  sceneHolds,
   moveTo,
   snapshot,
   scrollTop,
   toLiftPlane,
   onFloat,
   cancelTapIntent,
+  requestFrame,
+  board,
 }: GestureDeps<Col>): () => void {
+  // A second finger is trusted too, so the hand is the pointer that pressed.
   const onMove = (e: PointerEvent) => {
     if (!e.isTrusted) return
     const f = flight.current
-    if (!f) return
+    if (!f || e.pointerId !== f.pointerId) return
     f.px = e.clientX
     f.py = e.clientY
-    if (f.mode !== 'held') return
+    f.farthest = Math.max(f.farthest, Math.hypot(f.px - f.downX, f.py - f.downY))
+    if (f.mode !== 'held' || !sceneHolds() || !hasDragged(f)) return
 
     const t = dropTarget(e.clientX, e.clientY, f.id)
     if (t) {
@@ -129,7 +179,17 @@ export function attachFlightGestures<Col>({
   const onUp = (e: PointerEvent) => {
     if (!e.isTrusted) return
     const f = flight.current
-    if (!f) return
+    if (!f || e.pointerId !== f.pointerId) return
+    dropHand(f, board)
+    // Only a pointerup is the hand letting go where it is. A cancel, or the
+    // board losing its capture, is the gesture taken away: the card goes
+    // home without a tap or a new drop.
+    const released = e.type === 'pointerup'
+    if (released) {
+      f.px = e.clientX
+      f.py = e.clientY
+      f.farthest = Math.max(f.farthest, Math.hypot(f.px - f.downX, f.py - f.downY))
+    }
 
     if (f.mode === 'crumple') {
       // The hand opens; the ball leaves it. NOT a mode change — the crumple
@@ -162,8 +222,8 @@ export function attachFlightGestures<Col>({
     // that separates them is that a tap did not go anywhere. 6 px is the
     // usual slop for "the hand did not mean to move"; 320 ms is long enough
     // that a slow, deliberate pick-up still counts.
-    const moved = Math.hypot(f.px - f.downX, f.py - f.downY)
-    const tap = isFlightTap(moved, performance.now() - f.downAt)
+    // A hand that went past the slop and came back still dragged.
+    const tap = released && isFlightTap(f.farthest, performance.now() - f.downAt)
     if (tap && !f.floated) {
       floatFlight(f, toLiftPlane, scrollTop())
       onFloat?.()
@@ -176,6 +236,15 @@ export function attachFlightGestures<Col>({
     // needed it to be — so there is no conversion to get wrong and no
     // screen-y-is-down sign to flip.
     f.plate.v.add(f.handVel)
+    if (!released || !hasDragged(f)) return
+    const drop = dropTarget(f.px, f.py, f.id)
+    if (!drop) return
+    if (!sceneHolds()) {
+      f.pendingDrop = drop
+      return
+    }
+    snapshot()
+    moveTo(drop.col, drop.index, f.id)
   }
 
   // Escape always puts it back. A floating card is a modeless state and
@@ -190,11 +259,26 @@ export function attachFlightGestures<Col>({
     const f = flight.current
     if (!f || f.mode === 'home' || f.mode === 'crumple') return
     f.mode = 'home'
+    dropHand(f, board)
+    requestFrame()
   }
 
+  // A cancelled pointerdown suppresses the compatibility mousedown, and
+  // mousedown is what gives a framed document keyboard focus. Every press on
+  // the board is cancelled (beginDrag, the plain carry, the ✕, and the
+  // library's gate on the canvas), so inside the site's iframe Escape went to
+  // the shell page and a floating card could not be landed (2026-12-15, m2:
+  // 0 of 3 shell runs, `frameHasFocus: false` after the press).
+  const focusScene = (event: PointerEvent) => {
+    if (event.isTrusted && !document.hasFocus()) window.focus()
+  }
+  const onLostCapture = (e: PointerEvent) => {
+    if (e.target === board) onUp(e)
+  }
   const cancelTap = (event: Event) => {
     if (event.isTrusted) cancelTapIntent?.()
   }
+  window.addEventListener('pointerdown', focusScene, true)
   window.addEventListener('pointerdown', cancelTap, true)
   window.addEventListener('pointercancel', cancelTap, true)
   window.addEventListener('keydown', cancelTap, true)
@@ -203,8 +287,10 @@ export function attachFlightGestures<Col>({
   window.addEventListener('pointermove', onMove, true)
   window.addEventListener('pointerup', onUp, true)
   window.addEventListener('pointercancel', onUp, true)
+  window.addEventListener('lostpointercapture', onLostCapture, true)
   window.addEventListener('keydown', onKey)
   return () => {
+    window.removeEventListener('pointerdown', focusScene, true)
     window.removeEventListener('pointerdown', cancelTap, true)
     window.removeEventListener('pointercancel', cancelTap, true)
     window.removeEventListener('keydown', cancelTap, true)
@@ -213,6 +299,7 @@ export function attachFlightGestures<Col>({
     window.removeEventListener('pointermove', onMove, true)
     window.removeEventListener('pointerup', onUp, true)
     window.removeEventListener('pointercancel', onUp, true)
+    window.removeEventListener('lostpointercapture', onLostCapture, true)
     window.removeEventListener('keydown', onKey)
   }
 }

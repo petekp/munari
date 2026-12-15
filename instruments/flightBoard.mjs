@@ -17,3 +17,18 @@ export async function waitForFlightBoardAtRest(page) {
     ![...document.querySelectorAll('.l14-slot')].some(slot =>
       slot.getAnimations().some(animation => animation.playState === 'running')))
 }
+
+// The float has stopped moving once its plate holds still for 300 ms.
+export function waitForFloatAtRest(page) {
+  return page.waitForFunction(() => {
+    const f = window.__flight?.flight.current
+    if (f?.mode !== 'float') return false
+    const at = `${f.plate.p.x.toFixed(2)},${f.plate.p.y.toFixed(2)},${f.plate.p.z.toFixed(2)}`
+    const now = performance.now()
+    if (at !== window.__floatAt) {
+      window.__floatAt = at
+      window.__floatSince = now
+    }
+    return now - window.__floatSince >= 300
+  }, { timeout: 6_000, polling: 50 }).then(() => true, () => false)
+}

@@ -317,6 +317,10 @@ describe('instrument markers', () => {
       join('instruments', 'lab-interactions', 'detail-motion.mjs'),
       'its unroll candidate runs on the core binding (the lazy CandidatesThreeBench) while the copy candidate runs on /gpu',
     ],
+    [
+      join('instruments', 'lab-interactions', 'run.mjs'),
+      'it waits for core scenes through canvas[data-engine] and for Flight, a /gpu scene, through its canvas stats',
+    ],
   ])
 
   function resolveSource(from: string, spec: string): string | null {

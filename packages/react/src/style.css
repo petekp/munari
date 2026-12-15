@@ -41,8 +41,9 @@
  *                events, so focus that follows a *forwarded* click reads as
  *                keyboard and shows a ring a real page wouldn't. `Surface`
  *                stamps this attribute on pointer-focused elements (never on
- *                keyboard-focused ones, never on text inputs); your
- *                `:focus-visible` rules should exclude it:
+ *                keyboard-focused ones, never on text inputs). This sheet
+ *                removes the browser's own ring there; your
+ *                `:focus-visible` rules should exclude it too:
  *
  *                  @custom-variant focus-visible (&:focus-visible:not([data-pointer-focus]));
  *
@@ -64,6 +65,16 @@
  *                (outline, colour, shadow); layout changes cost a relayout of
  *                the whole subtree on every focus move.
  */
+
+/* Focus that follows a forwarded click matches `:focus-visible`, and the
+ * browser drew its keyboard ring on it (2026-12-15, Chrome: a forwarded click
+ * on a floating card's <summary> left `outline: auto 1px`). In the munari
+ * layer, so any outline the page's own CSS sets still wins, layered or not. */
+@layer munari {
+  :where([data-pointer-focus]:focus-visible) {
+    outline: none;
+  }
+}
 
 /* A portal container is clear to the pointer; what it holds is not. This is
  * the ordinary 2D idiom, and on a Surface it does double duty:

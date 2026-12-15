@@ -95,9 +95,11 @@ try {
     optics: () => Boolean(window.__r3f?.scene?.getObjectByName('optics-rail-loupe')),
     // Genie's windows are page DOM; the scene is up once its prewarm settles.
     genie: () => ['ready', 'off'].includes(document.querySelector('.gen-page')?.dataset.geniePrewarm),
-    // Flight's overlay canvas stays empty until a card is airborne, so it is
-    // the dealt deck in the DOM that says the route is up.
-    flight: () => document.querySelectorAll('.l14-slot').length === 9,
+    // The dealt deck says the route is up. The canvas draws once when its
+    // renderer is ready (SurfaceCanvas schedules a frame after onReady), and a
+    // press before that takes the fallback carry or delete.
+    flight: () => document.querySelectorAll('.l14-slot').length === 9 &&
+      (!('gpu' in navigator) || (window.__munari?.gpuStats?.('flight')?.renderCount ?? 0) > 0),
     // Logo runs its own canvas and hangs nothing on window.
     logo: () =>
       Boolean(

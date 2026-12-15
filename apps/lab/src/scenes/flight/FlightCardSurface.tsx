@@ -7,7 +7,7 @@
 // Ownership: `CardSurface` and the board lighting/shadow constants live here;
 // `Flight.tsx` owns board CRUD, drag gestures, and layout.
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Surface,
   getCanvasViewport,
@@ -36,7 +36,6 @@ export interface CardSurfaceProps {
   readonly counts: Record<ColId, number>
   readonly target: PageTarget
   readonly flight: React.RefObject<Flight | null>
-  readonly reduced: boolean
   readonly isFlying: boolean
   readonly dragging: boolean
   readonly inScene: boolean
@@ -49,10 +48,12 @@ export interface CardSurfaceProps {
   readonly onDelete: (e?: React.PointerEvent<HTMLButtonElement>) => void
   readonly onMove: (col: ColId, position: number) => void
   readonly onOpenMove: CardBodyProps['onOpenMove']
-  readonly onRegrab: (localX: number, localY: number) => void
+  readonly onRegrab: (localX: number, localY: number, pointerId: number) => void
   readonly onAltitude: (hi: boolean) => void
   readonly onLanded: () => void
   readonly onCrumpled: () => void
+  /** Runs after each frame that moved the flying card. */
+  readonly onStep: (flight: Flight) => void
   readonly onPresentationChange: (next: SurfacePresentation) => void
 }
 
@@ -63,7 +64,6 @@ export function CardSurface({
   counts,
   target,
   flight,
-  reduced,
   isFlying,
   dragging,
   inScene,
@@ -79,6 +79,7 @@ export function CardSurface({
   onAltitude,
   onLanded,
   onCrumpled,
+  onStep,
   onPresentationChange,
 }: CardSurfaceProps) {
   const chromeRef = useRef<SurfaceFrameContext['chrome'] | null>(null)
@@ -87,10 +88,12 @@ export function CardSurface({
   const aeroSmRef = useRef<AeroFollow>({ amt: 0, dirX: 1, dirY: 0 })
   const ownedLastFrame = useRef(false)
   const dpr = useSurfaceDevicePixelRatio()
-  const viewport = getCanvasViewport(CANVAS_ID)
-  const density = viewport ? densitySupply(atAltitude, dpr, viewport.cameraZ, LIFT_Z) : dpr
+  // The camera distance follows the canvas height, so a resize changes the
+  // altitude density; a stale density keeps a resting card off the pixel grid.
+  const [cameraZ, setCameraZ] = useState(() => getCanvasViewport(CANVAS_ID)?.cameraZ ?? null)
+  const density = cameraZ === null ? dpr : densitySupply(atAltitude, dpr, cameraZ, LIFT_Z)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isFlying) return
     window.__flight = { flight, cardRef, chromeRef }
     return () => {
@@ -103,10 +106,11 @@ export function CardSurface({
       chromeRef.current = ctx.chrome
       const active = flight.current
       if (!active || active.id !== card.id) return false
-      return stepFlightFrame({
+      const densityIsStale = ctx.viewport.cameraZ !== cameraZ
+      if (densityIsStale) setCameraZ(ctx.viewport.cameraZ)
+      const more = stepFlightFrame({
         ctx,
         flight: active,
-        reduced,
         density,
         wadSeed,
         aeroSm: aeroSmRef.current,
@@ -118,8 +122,10 @@ export function CardSurface({
         onCrumpled,
         onLanded,
       })
+      onStep(active)
+      return more || densityIsStale
     },
-    [flight, card.id, reduced, density, wadSeed, slotRect, scrollTop, onAltitude, onCrumpled, onLanded],
+    [flight, card.id, cameraZ, density, wadSeed, slotRect, scrollTop, onAltitude, onCrumpled, onLanded, onStep],
   )
 
   const handleGrabAirborne = useCallback(
@@ -128,7 +134,7 @@ export function CardSurface({
       const active = flight.current
       if (!active) return
       const r = e.currentTarget.getBoundingClientRect()
-      onRegrab(e.clientX - r.left - active.w / 2, -(e.clientY - r.top - active.h / 2))
+      onRegrab(e.clientX - r.left - active.w / 2, -(e.clientY - r.top - active.h / 2), e.pointerId)
     },
     [flight, onRegrab],
   )

@@ -115,7 +115,11 @@
  * outline fading out under the just-lifted card (measured: alpha 0.46 on
  * the first flight frame). With the transparent dash always present there
  * is no property flip to transition from. */
+/* While a card floats, the canvas lets a touch through to the card's empty
+   slot, so the slot has to refuse a pan as the card does, or the browser
+   takes a re-grab's drag and cancels the pointer. */
 .l14-slot {
+  touch-action: none;
   margin: 0 0 12px;
   border-radius: var(--radius-lg);
   outline: 2px dashed transparent;
@@ -291,9 +295,15 @@
 
 .l14-card:hover .l14-del,
 .l14-card[data-hover] .l14-del,
-.l14-del:focus-visible,
-.l14-del[data-focus-visible] {
+.l14-del:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) {
   opacity: 1;
+}
+
+/* The browser draws no ring for [data-focus-visible], so the lifting copy
+   needs its own. */
+.l14-del:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
 }
 
 .l14-card[data-dragging='true'] .l14-del,
@@ -345,7 +355,7 @@
   font-size: 12px;
 }
 
-.l14-note:focus {
+.l14-note:is(:focus-visible, [data-focus-visible]) {
   outline: 0;
   border-bottom-color: var(--signal);
   background: rgba(255, 79, 23, 0.09);
@@ -400,9 +410,9 @@
   transform: rotate(43deg);
 }
 
-/* The lifting copy mirrors :focus-visible as [data-focus-visible] (docs/authoring.md). */
-.l14-check input:focus-visible,
-.l14-check input[data-focus-visible] {
+/* The lifting copy mirrors :focus-visible as [data-focus-visible], and focus
+   that follows a relayed click carries [data-pointer-focus] (docs/authoring.md). */
+.l14-check input:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
 }
@@ -523,5 +533,15 @@
 .l14-move form { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; margin-top: 8px; }
 .l14-move :is(select, button) { min-height: 36px; border: 1px solid var(--rule); background: var(--bench-hi); color: var(--ink); padding: 6px 8px; font: inherit; }
 .l14-move button { grid-column: 2; cursor: pointer; }
-.l14-move :is(summary, select, button):is(:focus-visible, [data-focus-visible]) { outline: 2px solid var(--signal); outline-offset: 3px; }
-.l14[data-reduced-motion='true'] .l14-slot { transition: none; }
+.l14-move :is(summary, select, button):is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) { outline: 2px solid var(--signal); outline-offset: 3px; }
+
+/* The board holds the hand's pointer for the whole drag, wherever the hand
+   goes, and the held card sits outside the board while the scene draws it.
+   This rule comes last because it ties with the controls' cursor rules and
+   wins by order. */
+:root:has(.l14-board[data-hand]),
+:root:has(.l14-board[data-hand]) *,
+:root:has(.l14-carrying),
+:root:has(.l14-carrying) * {
+  cursor: grabbing;
+}

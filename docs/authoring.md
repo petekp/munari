@@ -256,16 +256,16 @@ shape of that.
 
 Real hit-testing never reaches a parked subtree, so `Surface` mirrors
 pointer state onto elements as `[data-hover]` and `[data-active]`. Any
-`:hover` or `:active` rule that should work through a texture has to
-match them too. `:focus-visible` needs the opposite adjustment: the
-browser's ring verdict is fed only by trusted events, so focus
-following a forwarded click reads as keyboard unless your rules exclude
-`[data-pointer-focus]`. A `/gpu` Surface shows an unfocused copy for one
-frame as it lifts, so a ring must also match `[data-focus-visible]`.
+`:hover` or `:active` rule meant to work through a texture must match
+them too. `:focus-visible` is the reverse: the browser judges it from
+trusted events only, so focus after a forwarded click reads as
+keyboard unless your rules exclude `[data-pointer-focus]` (the
+library hides the browser's ring there). A `/gpu` Surface shows
+an unfocused copy for one frame as it lifts, so a ring must also match
+`[data-focus-visible]`.
 
 `packages/react/src/style.css` states what the library asks of your
-CSS, with the two-line Tailwind form for each. It is short, and it is
-the authority.
+CSS, with the two-line Tailwind form for each. It is the authority.
 
 ## `cursor` belongs on the content, not on the canvas
 

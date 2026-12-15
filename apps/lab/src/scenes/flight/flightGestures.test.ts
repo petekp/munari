@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cameraDistance, carryToPlane, planeToScreen } from '@petepetrash/munari/gpu'
 import { Quat, Vec3 } from './flightMath'
 import { makePlate } from './flightPhysicsLaw'
-import { attachFlightGestures, type GestureFlight } from './flightGestures'
+import { attachFlightGestures, takeHand, type GestureFlight } from './flightGestures'
 
 // The lab's calibration at the reference viewport — the tests hand the
 // gesture the same lift-plane carry the Board does.
@@ -39,7 +39,10 @@ function makeFlight(
     downAt: performance.now(),
     downX: 369,
     downY: 284,
+    farthest: 0,
     floated: false,
+    pointerId: 1,
+    pendingDrop: null,
     crumpleHeld: false,
     tossed: false,
     spin: new Vec3(),
@@ -58,11 +61,13 @@ function makeFlight(
  * on the instance, which is also honest: only the platform can mint a trusted
  * event, and the platform is what we are standing in for.
  */
-function pointer(type: string, x: number, y: number, trusted: boolean) {
-  const e = new PointerEvent(type, { bubbles: true, clientX: x, clientY: y })
+function pointer(type: string, x: number, y: number, trusted: boolean, pointerId = 1) {
+  const e = new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId })
   Object.defineProperty(e, 'isTrusted', { value: trusted })
   return e
 }
+
+const moves = (calls: readonly string[]) => calls.filter((call) => call.startsWith('moveTo'))
 
 let detach: (() => void) | null = null
 afterEach(() => {
@@ -70,15 +75,24 @@ afterEach(() => {
   detach = null
 })
 
-function attach(flight: { current: GestureFlight | null }) {
+function attach(
+  flight: { current: GestureFlight | null },
+  { drops = false, holds = true }: { drops?: boolean; holds?: boolean } = {},
+) {
   const calls: string[] = []
   detach = attachFlightGestures({
     flight,
-    dropTarget: () => null,
-    moveTo: () => calls.push('moveTo'),
+    dropTarget: (x, y) => {
+      calls.push(`dropTarget ${x},${y}`)
+      return drops ? { col: 'today', index: Math.floor(y / 100) } : null
+    },
+    sceneHolds: () => holds,
+    moveTo: (col, index) => calls.push(`moveTo ${col},${index}`),
     snapshot: () => calls.push('snapshot'),
     scrollTop: () => 0,
     toLiftPlane: (a) => carryToPlane(a, CAM_Z, LIFT_Z),
+    requestFrame: () => calls.push('frame'),
+    board: document.body,
   })
   return calls
 }
@@ -157,6 +171,108 @@ describe('the hand is the only pointer that moves a held card', () => {
     expect(flight.current.plate.v.length()).toBe(0)
   })
 
+  it('a second pointer neither moves nor releases the held card', () => {
+    const flight = { current: makeFlight() }
+    attach(flight)
+    window.dispatchEvent(pointer('pointermove', 900, 600, true, 2))
+    window.dispatchEvent(pointer('pointerup', 900, 600, true, 2))
+    expect(flight.current.px).toBe(369)
+    expect(flight.current.py).toBe(284)
+    expect(flight.current.mode).toBe('held')
+  })
+
+  it('a pointerup drops the card where the hand lets go, not where it last moved', () => {
+    const flight = { current: makeFlight() }
+    const calls = attach(flight, { drops: true })
+    window.dispatchEvent(pointer('pointermove', 500, 300, true))
+    window.dispatchEvent(pointer('pointerup', 700, 400, true))
+    expect(moves(calls).at(-1)).toBe('moveTo today,4')
+  })
+
+  it('a hand still within the tap distance leaves the card in its slot', () => {
+    const flight = { current: makeFlight() }
+    const calls = attach(flight, { drops: true })
+    window.dispatchEvent(pointer('pointermove', 372, 286, true))
+    expect(moves(calls)).toEqual([])
+    window.dispatchEvent(pointer('pointermove', 372, 520, true))
+    expect(moves(calls)).toEqual(['moveTo today,5'])
+  })
+
+  it('a slow release within the tap distance sends the card home without a drop', () => {
+    const flight = { current: makeFlight({ downAt: performance.now() - 400 }) }
+    const calls = attach(flight, { drops: true })
+    window.dispatchEvent(pointer('pointerup', 364, 286, true))
+    expect(flight.current.mode).toBe('home')
+    expect(moves(calls)).toEqual([])
+  })
+
+  it('the board losing the hand sends the card home without dropping it', () => {
+    const flight = { current: makeFlight() }
+    const calls = attach(flight, { drops: true })
+    window.dispatchEvent(pointer('pointermove', 700, 400, true))
+    calls.length = 0
+    document.body.dispatchEvent(pointer('lostpointercapture', 700, 400, true))
+    expect(flight.current.mode).toBe('home')
+    expect(flight.current.pointerId).toBeNull()
+    expect(moves(calls)).toEqual([])
+  })
+
+  it('a capture lost by another element leaves the hand holding the card', () => {
+    const flight = { current: makeFlight() }
+    attach(flight)
+    const other = document.createElement('div')
+    document.body.append(other)
+    other.dispatchEvent(pointer('lostpointercapture', 700, 400, true))
+    other.remove()
+    expect(flight.current.mode).toBe('held')
+    expect(flight.current.pointerId).toBe(1)
+  })
+
+  it('a cancel sends the card home without dropping it anywhere', () => {
+    const flight = { current: makeFlight() }
+    const calls = attach(flight, { drops: true })
+    window.dispatchEvent(pointer('pointermove', 700, 400, true))
+    calls.length = 0
+    window.dispatchEvent(pointer('pointercancel', 700, 400, true))
+    expect(flight.current.mode).toBe('home')
+    expect(moves(calls)).toEqual([])
+    expect(flight.current.pendingDrop).toBeNull()
+  })
+
+  it('a release before the scene holds the card waits with the slot under the hand', () => {
+    const flight = { current: makeFlight() }
+    const calls = attach(flight, { drops: true, holds: false })
+    window.dispatchEvent(pointer('pointermove', 600, 380, true))
+    window.dispatchEvent(pointer('pointerup', 700, 400, true))
+    expect(flight.current.pendingDrop).toEqual({ col: 'today', index: 4 })
+    expect(moves(calls)).toEqual([])
+  })
+
+  it('a release outside every column, once the scene holds the card, leaves no drop waiting', () => {
+    const flight = { current: makeFlight() }
+    attach(flight)
+    window.dispatchEvent(pointer('pointermove', 600, 380, true))
+    window.dispatchEvent(pointer('pointerup', 700, 400, true))
+    expect(flight.current.pendingDrop).toBeNull()
+  })
+
+  it('a hand that went past the slop and came back is a drag, not a tap', () => {
+    const flight = { current: makeFlight() }
+    attach(flight)
+    window.dispatchEvent(pointer('pointermove', 500, 284, true))
+    window.dispatchEvent(pointer('pointerup', 370, 285, true))
+    expect(flight.current.mode).toBe('home')
+    expect(flight.current.floated).toBe(false)
+  })
+
+  it('a cancelled press with no travel lands the card instead of floating it', () => {
+    const flight = { current: makeFlight() }
+    attach(flight)
+    window.dispatchEvent(pointer('pointercancel', 370, 285, true))
+    expect(flight.current.mode).toBe('home')
+    expect(flight.current.floated).toBe(false)
+  })
+
   it('a trusted up still ends the gesture: drift past slop throws the card home', () => {
     const flight = { current: makeFlight() }
     attach(flight)
@@ -199,6 +315,41 @@ describe('the hand is the only pointer that moves a held card', () => {
     const after = planeToScreen(flight.current.anchor, VIEWPORT)
     expect(after.x).toBeCloseTo(before.x, 10)
     expect(after.y).toBeCloseTo(before.y, 10)
+  })
+})
+
+describe('escape takes the card from the hand', () => {
+  it('lets go of the pointer, so the hand no longer moves the landing card', () => {
+    const flight = { current: makeFlight() }
+    attach(flight)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(flight.current.pointerId).toBeNull()
+    window.dispatchEvent(pointer('pointermove', 700, 400, true))
+    expect(flight.current.px).toBe(369)
+  })
+})
+
+describe('the board keeps the hand', () => {
+  it('a pointer the board cannot capture leaves the card without a hand', () => {
+    const board = document.createElement('div')
+    board.hasPointerCapture = () => false
+    board.setPointerCapture = () => {
+      throw new DOMException('No active pointer with the given id is found.', 'NotFoundError')
+    }
+    const flight = makeFlight({ mode: 'float', pointerId: null })
+    expect(() => takeHand(flight, 7, board)).toThrow('No active pointer')
+    expect(flight.pointerId).toBeNull()
+    expect(board.hasAttribute('data-hand')).toBe(false)
+  })
+})
+
+describe('escape lands a floating card', () => {
+  it('sends it home and asks for the frame that starts the landing', () => {
+    const flight = { current: makeFlight({ mode: 'float', floated: true }) }
+    const calls = attach(flight)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(flight.current.mode).toBe('home')
+    expect(calls).toContain('frame')
   })
 })
 
