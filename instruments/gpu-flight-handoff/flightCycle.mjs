@@ -17,6 +17,10 @@
 //   FLIGHT_HANDOFF_FAULT=blank-landing      hides the card for the first page frame of
 //     every landing and removes the images of the frame two after it; the gate
 //     must fail on the first cycle, not record it again
+//   FLIGHT_HANDOFF_FAULT=drag-unsampled     watches a drag attribute the card never
+//     carries, so no sample sees the dragged card's delete button; the gate must
+//     fail on the first cycle. Until 2026-12-15 the delete-button check passed
+//     with no sample, since its maximum opacity starts at 0.
 //
 // Ownership: this module drives and records the cycle; run.mjs owns the
 // attempts and the checks after it.
@@ -33,7 +37,7 @@ const strict = process.env.STRICT_CAPABILITY === '1'
 // post-swap check more than one frame of the settled card (decision #27).
 const LANDING_PAGE_FRAMES_AFTER_SWAP = 3
 const fault = process.env.FLIGHT_HANDOFF_FAULT ?? ''
-const FAULTS = ['', 'drop-frame', 'drop-frame-always', 'blank-landing']
+const FAULTS = ['', 'drop-frame', 'drop-frame-always', 'blank-landing', 'drag-unsampled']
 assert.ok(FAULTS.includes(fault), `FLIGHT_HANDOFF_FAULT must be one of ${FAULTS.filter(Boolean).join(', ')}; got ${fault}`)
 
 function createFlightRectScorer(_ref, ctx) {
@@ -208,23 +212,24 @@ async function recordCycleOn(page, baseUrl, mode, query, attempt) {
     },
     { timeout: 5_000 },
   )
-  await page.evaluate(() => {
+  await page.evaluate((dragAttribute) => {
     const slot = document.querySelector('.l14-slot')
     const liveCard = slot.querySelector('.l14-card')
-    window.__liftHoverStats = { sawPlaceholder: false, maxDelOpAfterDrag: 0, stop: false }
+    window.__liftHoverStats = { sawPlaceholder: false, maxDelOpAfterDrag: 0, dragSamples: 0, stop: false }
     function watch() {
       if (window.__liftHoverStats.stop) return
       // The lifting copy in the capture root (`.ui-root`) is inert by design (decisions.md #63).
       if ([...slot.querySelectorAll('[inert] .l14-card')].some(card => !card.closest('.ui-root'))) window.__liftHoverStats.sawPlaceholder = true
       const del = liveCard.querySelector('.l14-del')
-      if (liveCard.hasAttribute('data-dragging') && del) {
-        const op = parseFloat(getComputedStyle(del).opacity)
+      const op = del?.isConnected ? parseFloat(getComputedStyle(del).opacity) : NaN
+      if (liveCard.hasAttribute(dragAttribute) && Number.isFinite(op)) {
+        window.__liftHoverStats.dragSamples += 1
         if (op > window.__liftHoverStats.maxDelOpAfterDrag) window.__liftHoverStats.maxDelOpAfterDrag = op
       }
       requestAnimationFrame(watch)
     }
     requestAnimationFrame(watch)
-  })
+  }, fault === 'drag-unsampled' ? 'data-dragged' : 'data-dragging')
   const recLift = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1 })
   await recLift.start()
   await page.evaluate(installPresenterLog)
@@ -245,8 +250,10 @@ async function recordCycleOn(page, baseUrl, mode, query, attempt) {
     return {
       sawPlaceholder: window.__liftHoverStats.sawPlaceholder,
       maxDelOpAfterDrag: window.__liftHoverStats.maxDelOpAfterDrag,
+      dragSamples: window.__liftHoverStats.dragSamples,
     }
   })
+  assert.ok(liftHoverStats.dragSamples > 0, `${mode}: no page frame showed the dragged card with its delete button, so the delete button's opacity was never read`)
   assert.equal(liftHoverStats.sawPlaceholder, false, `${mode}: lifting unexpectedly evicted liveNode for an inert placeholder`)
   assert.equal(liftHoverStats.maxDelOpAfterDrag, 0, `${mode}: delete button bounced above opacity 0 during drag lift (${liftHoverStats.maxDelOpAfterDrag})`)
   const liftScore = await scoreScreencast(page, liftCapture, {

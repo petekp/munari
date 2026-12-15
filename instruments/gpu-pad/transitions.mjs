@@ -32,7 +32,8 @@
 //   shadow draw. Every frame's band must match one of the two settled
 //   pictures' bands, both faded. "hover" changes only the CSS shadow, so its
 //   two settled bands must match each other; a band that changed shows that
-//   shadow at some weight. "focus" changes the outline, which the band holds.
+//   shadow at some weight. "focus" changes the outline, which the band holds:
+//   its settled bands must differ, with the outline's red only after.
 // - "hover-first-rest" gives a card at rest with no CSS shadow its first.
 //   The pad grows from the outline's 5 px to the shadow's 64 px. Every frame
 //   must match one of the two settled pictures.
@@ -48,7 +49,8 @@
 // - "hover-focus" does what "hover-first" does, then changes the outline
 //   colour in the first frame after the hover's paint, while the card holds
 //   its previous paint for the new pad. Every frame of the whole region must
-//   match one of the two settled pictures, which must differ by the outline.
+//   match one of the two settled pictures, which must differ by the outline,
+//   with the outline's red only after.
 //   A hold that ended with the twins restyled to the later chrome drew the
 //   full CSS shadow for one or two frames (35,221 px off the first picture,
 //   both engines, m2, 2026-12-11).
@@ -108,6 +110,12 @@
 //     fail custom-live
 //   GPT_FAULT=shadow-weight  subtracts only half of a lifted card's CSS shadow,
 //     which must fail hover and hover-first
+//   GPT_FAULT=focus-noop  makes no change in the focus case, which must fail focus
+//   GPT_FAULT=hover-focus-green  turns the outline green in place of the focus
+//     red in the hover-focus case, which must fail hover-focus on the red alone
+//   GPT_FAULT=reverse-still  turns the reverse cases back in the task that starts
+//     them, so the shadow never leaves 8 px, which must fail reverse-live and
+//     reverse-root-live on both engines
 //   GPT_STEPPER=<n> runs each /gpu case on frameloop="manual", stepped n times
 //     in each page frame, so a wait counted in canvas frames ends sooner than
 //     one counted in page frames (decisions.md #60); the root case is skipped
@@ -149,7 +157,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const recorder = platformRecorder()
 const fault = process.env.GPT_FAULT
-const FAULTS = ['drop-frame', 'static-reach', 'shrink-hold', 'overshoot', 'custom', 'shadow-weight']
+const FAULTS = ['drop-frame', 'static-reach', 'shrink-hold', 'overshoot', 'custom', 'shadow-weight', 'focus-noop', 'hover-focus-green', 'reverse-still']
 assert.ok(fault === undefined || FAULTS.includes(fault), `GPT_FAULT=${fault} is not a fault this probe knows`)
 const { server, origin, browser } = await openPadPage('gpu-pad-transitions-fixture', 1, (args) => recorder.launch(args), [sourcePatchPlugin('gpu-pad-transitions', sourcePatches, () => ({ fault }))])
 
@@ -194,16 +202,18 @@ async function runCase(name, engine, { query = CASES[name].query, reference = nu
       pageErrors: errors,
       async drive() {
         await sleep(CHANGE_AT_MS)
-        const change = await page.evaluate((name, slides, reverseAt) => {
+        const change = await page.evaluate((name, slides, reverseAt, fault) => {
           const clock = window.__screencastClock
           const frame = clock.current()
           const time = Number(document.timeline.currentTime)
           if (name === 'material') window.gpuPad.setMaterial('custom')
-          else window.gpuPad.setChrome(name === 'focus' ? 'focus' : slides ? 'slide' : 'hover')
-          if (name === 'hover-focus') window.gpuPad.afterNextCardPaint(() => window.gpuPad.setChrome('hover focus'))
-          if (reverseAt) setTimeout(() => window.gpuPad.setChrome(null), reverseAt)
+          else if (!(name === 'focus' && fault === 'focus-noop')) window.gpuPad.setChrome(name === 'focus' ? 'focus' : slides ? 'slide' : 'hover')
+          if (name === 'hover-focus' && fault === 'hover-focus-green') window.gpuPad.afterNextCardPaint(() => { document.getElementById('card').style.outlineColor = '#16a34a' })
+          else if (name === 'hover-focus') window.gpuPad.afterNextCardPaint(() => window.gpuPad.setChrome('hover focus'))
+          if (reverseAt && fault === 'reverse-still') window.gpuPad.setChrome(null)
+          else if (reverseAt) setTimeout(() => window.gpuPad.setChrome(null), reverseAt)
           return { frame, time }
-        }, name, Boolean(spec.slide), spec.reverseAt ?? 0)
+        }, name, Boolean(spec.slide), spec.reverseAt ?? 0, fault ?? null)
         await sleep(RECORD_MS - CHANGE_AT_MS)
         return change
       },
@@ -236,7 +246,7 @@ async function runCase(name, engine, { query = CASES[name].query, reference = nu
     assert.deepEqual(errors, [], `${name}/${engine}: ${errors.join('; ')}`)
     const last = recording.capture.frames.find((frame) => frame.index === summary.lastIndex)
     assert.ok(last, `${name}/${engine}: the last image is missing from the recording`)
-    return { settledApart: summary.settledApart, referenceApart: summary.referenceApart, lastImage: last.data, rows, span: [recording.startFrame, recording.endFrame] }
+    return { settledApart: summary.settledApart, red: summary.red, referenceApart: summary.referenceApart, lastImage: last.data, rows, span: [recording.startFrame, recording.endFrame] }
   } finally {
     await opened.close()
   }
@@ -267,9 +277,11 @@ try {
       console.log(`${failures.length > before ? 'FAIL' : 'ok  '} ${id}: page frames ${span[0]} to ${span[1]}, ${refusals} refused recordings; ${rows.length} frames (shadow/bar px): ${rows.map((row) => `${row.at}ms ${row.shadow}/${row.bar}`).join(', ')}`)
       continue
     }
-    const { settledApart, referenceApart, rows } = result
+    const { settledApart, red, referenceApart, rows } = result
     const between = rows.filter((row) => row.fromBefore > MATCH_PX && row.fromAfter > MATCH_PX)
     if (!spec.band && settledApart === 0) failures.push(`${id}: the change drew nothing, so the case tests nothing`)
+    if (spec.band && spec.bandChanges && settledApart <= MATCH_PX) failures.push(`${id}: the settled bands differ in ${settledApart} px, so the change drew nothing in the band`)
+    if ((name === 'focus' || name === 'hover-focus') && (red.before > 0 || red.after === 0)) failures.push(`${id}: the band shows ${red.before} px of the focus outline's red before the change and ${red.after} px after, so it did not draw the focused outline`)
     if (spec.band && !spec.bandChanges && spec.reference && referenceApart > MATCH_PX) failures.push(`${id}: the settled band differs from the reference page's in ${referenceApart} px, so the CSS shadow shows after the change`)
     if (spec.band && !spec.bandChanges && !spec.reference && settledApart > MATCH_PX) failures.push(`${id}: the settled bands differ in ${settledApart} px, so the CSS shadow shows after the change`)
     if (between.length) failures.push(`${id}: ${between.length} of ${rows.length} frames match neither settled picture, from ${between[0].at} to ${between.at(-1).at} ms`)

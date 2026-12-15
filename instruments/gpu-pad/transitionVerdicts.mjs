@@ -4,7 +4,10 @@
 // slide scorer reads both in each frame. A frame whose shadow falls short of
 // the bar is a pad that clipped the shadow. A native live card should also
 // move the bar on every page frame, so a repeated bar is a pad move that held
-// the paint. transitions.mjs owns the cases; this module owns the verdicts.
+// the paint. A reversed slide starts and ends at SLIDE_FROM, so on both engines
+// it must also show the shadow and the bar out past it: a slide that never
+// left SLIDE_FROM passed on snapDOM until 2026-12-15. transitions.mjs owns the
+// cases; this module owns the verdicts.
 
 const SLIDE_FROM = 8
 const SLIDE_TO = 120
@@ -17,6 +20,9 @@ export function slideFailures(id, spec, engine, { prior, rows }) {
   if (apart(prior, SLIDE_FROM)) failures.push(`${id}: before the change the shadow reaches ${prior.shadow} px and the bar is ${prior.bar} px, not ${SLIDE_FROM}`)
   const end = spec.reverseAt ? SLIDE_FROM : SLIDE_TO
   if (apart(rows.at(-1), end)) failures.push(`${id}: after the change the shadow reaches ${rows.at(-1).shadow} px and the bar is ${rows.at(-1).bar} px, not ${end}`)
+  if (spec.reverseAt && !rows.some((row) => row.bar - SLIDE_FROM > SLIDE_PX && row.shadow - SLIDE_FROM > SLIDE_PX)) {
+    failures.push(`${id}: no frame shows the shadow and the bar out past ${SLIDE_FROM} px, so the reversed slide drew no motion`)
+  }
   if (short.length) failures.push(`${id}: in ${short.length} of ${rows.length} frames the shadow falls short of the bar, from ${short[0].at} to ${short.at(-1).at} ms`)
   if (spec.everyFrame && engine === 'native') {
     // An overshooting easing carries the bar past SLIDE_TO, so a frame of

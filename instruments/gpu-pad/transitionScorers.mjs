@@ -11,7 +11,9 @@
 // last image showing a page frame before the change and from the last image.
 // With a reference image, it also counts the pixels of the last image that
 // differ from the reference's. An image equal to the one before it shares its
-// pixels.
+// pixels. It also counts, in each settled picture, the counted pixels in the
+// focus outline's red (#dc2626, fixture.tsx), which the default blue outline
+// (#2563eb) and the grey shadow never reach.
 export function createPictureScorer(reference, { region, box, band, from, to, tolerance, changeFrame, changeTime }) {
   const entries = []
   if (reference !== null && (reference.width !== innerWidth || reference.height !== innerHeight)) throw new Error(`The reference image is ${reference.width} x ${reference.height} px on a ${innerWidth} x ${innerHeight} page`)
@@ -39,13 +41,22 @@ export function createPictureScorer(reference, { region, box, band, from, to, to
         }
         return n
       }
+      const red = (data) => {
+        let n = 0
+        for (let y = 0; y < region.height; y++) for (let x = 0; x < region.width; x++) {
+          if (!counted(x + region.x, y + region.y)) continue
+          const i = (y * region.width + x) * 4
+          if (data[i] > 150 && data[i + 1] < 100 && data[i + 2] < 100) n++
+        }
+        return n
+      }
       const prior = entries.findLast((entry) => entry.pageFrame !== null && entry.pageFrame <= changeFrame)
       const last = entries.findLast((entry) => entry.pageFrame !== null)
       if (prior === undefined || last === undefined) return null
       const rows = entries
         .filter((entry) => entry.pageFrame !== null && entry.pageFrame > changeFrame)
         .map((entry) => ({ index: entry.index, pageFrame: entry.pageFrame, at: Math.round(entry.time - changeTime), fromBefore: differ(entry.data, prior.data), fromAfter: differ(entry.data, last.data) }))
-      return { priorIndex: prior.index, lastIndex: last.index, rows, settledApart: differ(prior.data, last.data), referenceApart: referenceData === null ? null : differ(last.data, referenceData) }
+      return { priorIndex: prior.index, lastIndex: last.index, rows, settledApart: differ(prior.data, last.data), red: { before: red(prior.data), after: red(last.data) }, referenceApart: referenceData === null ? null : differ(last.data, referenceData) }
     },
   }
 }

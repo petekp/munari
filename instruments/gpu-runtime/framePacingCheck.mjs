@@ -19,6 +19,9 @@
 // fences of its own, so on WebGL the check bounds the frames drawn instead: a
 // frame starts only once the frame two before it reads finished, so at most
 // two frames draw per SLOW_GPU_MS.
+// A bound on queued work holds on a page that queued none, so each run must
+// also show the observer at work: on WebGPU, submissions and completions held
+// back by SLOW_GPU_MS; on WebGL, fence reads held unsignalled.
 // `frameStepFixture.tsx` holds the page; this module scores it.
 
 import assert from 'node:assert/strict'
@@ -31,29 +34,41 @@ const MAX_FRAMES_IN_FLIGHT = 2
 // adapter can match SLOW_GPU_MS, so the check asks only that drawing resumed.
 const RESUMED_FRAMES = 2 * MAX_FRAMES_IN_FLIGHT
 const MAX_PACED_FRAMES = MAX_FRAMES_IN_FLIGHT * (Math.ceil(DRAWING_MS / SLOW_GPU_MS) + 1)
+// FRAME_PACING_FAULT=unobserved leaves the completions the canvas waits on
+// unslowed (no WebGPU work-done promise or WebGL fence read is held back), so
+// every binding must fail its `delayed` check.
+const FAULT = process.env.FRAME_PACING_FAULT || null
+if (FAULT !== null && FAULT !== 'unobserved') throw new Error(`FRAME_PACING_FAULT=${FAULT} is not unobserved`)
 
-function slowGpu() {
+function slowGpu(fault) {
   const queue = GPUQueue.prototype
   const workDone = queue.onSubmittedWorkDone
   const submit = queue.submit
-  const pacing = { slowMs: 0, outstanding: 0, maxOutstanding: 0 }
+  const pacing = { slowMs: 0, outstanding: 0, maxOutstanding: 0, submissions: 0, delayed: 0 }
   Object.assign(window, { framePacing: pacing })
-  queue.onSubmittedWorkDone = function () {
+  if (fault !== 'unobserved') queue.onSubmittedWorkDone = function () {
     const slowMs = pacing.slowMs
-    return workDone.call(this).then(() => (slowMs > 0 ? new Promise((resolve) => setTimeout(resolve, slowMs)) : undefined))
+    return workDone.call(this).then(() => {
+      if (slowMs === 0) return undefined
+      return new Promise((resolve) => setTimeout(resolve, slowMs)).then(() => { pacing.delayed += 1 })
+    })
   }
+  // The observer reads completion through the unwrapped call, so `delayed`
+  // counts only the completions the library itself waited on.
   queue.submit = function (buffers) {
     const submitted = submit.call(this, buffers)
+    const slowMs = pacing.slowMs
     pacing.outstanding += 1
+    pacing.submissions += 1
     pacing.maxOutstanding = Math.max(pacing.maxOutstanding, pacing.outstanding)
-    void this.onSubmittedWorkDone().then(() => { pacing.outstanding -= 1 })
+    void workDone.call(this).then(() => new Promise((resolve) => setTimeout(resolve, slowMs))).then(() => { pacing.outstanding -= 1 })
     return submitted
   }
 }
 
-function slowGl() {
+function slowGl(fault) {
   delete Navigator.prototype.gpu
-  const pacing = { slowMs: 0, contexts: [] }
+  const pacing = { slowMs: 0, contexts: [], delayed: 0 }
   Object.assign(window, { framePacing: pacing })
   const getContext = HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
@@ -61,13 +76,16 @@ function slowGl() {
     if (context && !pacing.contexts.includes(kind)) pacing.contexts.push(kind)
     return context
   }
+  if (fault === 'unobserved') return
   const finishedAt = new WeakMap()
   const status = WebGL2RenderingContext.prototype.getSyncParameter
   WebGL2RenderingContext.prototype.getSyncParameter = function (sync, name) {
     const value = status.call(this, sync, name)
     if (name !== this.SYNC_STATUS || value !== this.SIGNALED || pacing.slowMs === 0) return value
     if (!finishedAt.has(sync)) finishedAt.set(sync, performance.now())
-    return performance.now() - finishedAt.get(sync) >= pacing.slowMs ? value : this.UNSIGNALED
+    if (performance.now() - finishedAt.get(sync) >= pacing.slowMs) return value
+    pacing.delayed += 1
+    return this.UNSIGNALED
   }
 }
 
@@ -78,9 +96,18 @@ const BINDINGS = [
 ]
 
 /** A canvas drawing every frame on a slow GPU keeps at most two frames queued and keeps drawing, on both bindings and on WebGL. */
+// Every binding runs, so a failure on one does not hide another's.
 export async function checkFramePacing(browser, baseUrl) {
   const results = {}
-  for (const binding of BINDINGS) results[binding.name] = await checkBinding(browser, baseUrl, binding)
+  const failures = []
+  for (const binding of BINDINGS) {
+    try {
+      results[binding.name] = await checkBinding(browser, baseUrl, binding)
+    } catch (error) {
+      failures.push(error.message)
+    }
+  }
+  if (failures.length) throw new Error(failures.join('\n'))
   return results
 }
 
@@ -93,7 +120,7 @@ async function checkBinding(browser, baseUrl, { name: binding, page: fixture, sl
     if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
   })
   try {
-    await page.evaluateOnNewDocument(slow)
+    await page.evaluateOnNewDocument(slow, FAULT)
     await page.goto(`${baseUrl}/__frame-step.html?binding=${fixture}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.frameStepProof?.ready && window.frameStepProof.presentations.at(-1) === 'scene', { timeout: 20_000 })
     const run = await page.evaluate((slowMs, drawingMs) => new Promise((resolve) => {
@@ -102,18 +129,28 @@ async function checkBinding(browser, baseUrl, { name: binding, page: fixture, sl
       pacing.slowMs = slowMs
       if ('outstanding' in pacing) pacing.maxOutstanding = pacing.outstanding
       const start = proof.frames.length
+      const submissionsBefore = pacing.submissions ?? 0
+      pacing.delayed = 0
       proof.drawing = true
       proof.wake()
       setTimeout(() => {
         proof.drawing = false
-        resolve({ frames: proof.frames.length - start, maxOutstanding: pacing.maxOutstanding ?? null, contexts: pacing.contexts ?? null })
+        resolve({
+          frames: proof.frames.length - start,
+          submissions: (pacing.submissions ?? 0) - submissionsBefore,
+          delayed: pacing.delayed,
+          maxOutstanding: pacing.maxOutstanding ?? null,
+          contexts: pacing.contexts ?? null,
+        })
       }, drawingMs)
     }), SLOW_GPU_MS, DRAWING_MS)
     assert.ok(run.frames >= RESUMED_FRAMES, `${binding}: the canvas drew ${run.frames} frames in ${DRAWING_MS} ms on a GPU that finishes each ${SLOW_GPU_MS} ms late`)
+    assert.ok(run.delayed > 0, `${binding}: the canvas waited on no completion held back by ${SLOW_GPU_MS} ms, so it never saw the GPU as slow`)
     if (slow === slowGl) {
       assert.ok(run.contexts.includes('webgl2') && !run.contexts.includes('webgpu'), `${binding}: the page made ${JSON.stringify(run.contexts)} contexts, so the canvas did not draw with WebGL2`)
       assert.ok(run.frames <= MAX_PACED_FRAMES, `${binding}: the canvas drew ${run.frames} frames in ${DRAWING_MS} ms on a GPU that finishes each ${SLOW_GPU_MS} ms late, more than the ${MAX_PACED_FRAMES} two queued frames allow`)
     } else {
+      assert.ok(run.submissions >= RESUMED_FRAMES, `${binding}: ${run.submissions} submissions were observed while the canvas drew ${run.frames} frames`)
       assert.ok(run.maxOutstanding <= MAX_FRAMES_IN_FLIGHT, `${binding}: the canvas queued ${run.maxOutstanding} frames of GPU work on a GPU that finishes each ${SLOW_GPU_MS} ms late`)
     }
     assert.deepEqual(errors, [], `${binding}: frame pacing errors: ${errors.join('; ')}`)
