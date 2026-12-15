@@ -3,7 +3,12 @@
 //
 // The law: each recorder returns images whose clock strip names the page frame
 // each one shows, and refuses a recording that misses a page frame, so the
-// probe judges the band in every frame the page drew.
+// probe judges the band in every frame the page drew. Both recorders read the
+// page frame before the action and after its settle time, and refuse a
+// recording whose images do not show both and every frame between
+// (coveredSpan). Until 2026-12-15 the BeginFrame recorder checked only that
+// the images it got had no gap, so a case that lost its whole recording, or its
+// first or last frames, passed.
 //
 // The fault: on the hosted Linux runner Chrome renders in software, and the
 // screencast skipped a page frame in 18 of 114 recording attempts on main from
@@ -18,13 +23,13 @@
 // run.mjs owns the scene, the scorer and every verdict.
 
 import { existsSync } from 'node:fs'
-import { installScreencastClock, leadingLeftoverCount, requireConsecutivePageFrames, requirePageFrameCoverage } from '../screencastCoverage.ts'
+import { installScreencastClock } from '../screencastCoverage.ts'
+import { coveredSpan, pageFrameNow } from '../recordPageFrames.mjs'
 import { createScreencastRecorder } from '../screencastRecording.ts'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { createFramePump, openBeginFrameTarget, shootWhile } from '../gpu-scroll-sync/scrollRecorders.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const now = (page) => page.evaluate(() => performance.timeOrigin + performance.now())
 const FRAME_MS = 1000 / 60
 
 /** The recorder this platform supports: BeginFrame on Linux, the screencast elsewhere. */
@@ -33,9 +38,11 @@ export function platformFinishRecorder() {
 }
 
 // record(action, settleMs, judge) records the action and settleMs after it,
-// and calls judge(capture, selectedIndices, requireCoverage) while the page
-// clock still reads the images. requireCoverage(rows) throws
-// IncompleteScreencastError when the judged images miss a page frame.
+// and calls judge(capture, selectedIndices, requireCoverage, span) while the
+// page clock still reads the images. span names the page frames read before
+// the action and after its settle time; requireCoverage(rows) throws
+// IncompleteScreencastError unless the rows show each of them and every one
+// between.
 
 // ── screencast ─────────────────────────────────────────────────────────────
 
@@ -53,14 +60,12 @@ const screencastRecorder = {
         try {
           await recorder.start()
           await sleep(250)
-          const start = await now(page)
+          const startFrame = await pageFrameNow(page)
           await action()
           await sleep(settleMs)
-          const end = await now(page)
-          const capture = await recorder.stop({ through: end, timeoutMs: 5000 })
-          const firstBefore = capture.frames.findLast((frame) => frame.t <= start)
-          const selected = capture.frames.filter((frame) => frame.t >= (firstBefore?.t ?? start))
-          return await judge(capture, selected.map((frame) => frame.index), (rows) => requirePageFrameCoverage(rows, start, end))
+          const endFrame = await pageFrameNow(page)
+          const capture = await recorder.stop({ throughPageFrame: endFrame, timeoutMs: 5000 })
+          return await judge(capture, capture.frames.map((frame) => frame.index), (rows) => coveredSpan(rows, startFrame, endFrame), { startFrame, endFrame })
         } finally {
           await recorder.dispose()
         }
@@ -106,20 +111,22 @@ const beginFrameRecorder = {
           sent++
           if (screenshotData) frames.push({ index: sent - 1, t: sent * FRAME_MS, data: screenshotData })
         }
+        let startFrame = null
+        let endFrame = null
         try {
-          // Two frames show the page before the action; the first can show
-          // no strip yet, and is left out of the page-frame check.
+          // The first image can show no strip yet; coverage starts at the
+          // last image showing startFrame or earlier.
           await shoot()
           await shoot()
+          // The page runs requestAnimationFrame only on a BeginFrame, so the
+          // page frames are read while shoot sends them.
           await shootWhile(shoot, async () => {
+            startFrame = await pageFrameNow(page)
             await action()
             await sleep(settleMs)
+            endFrame = await pageFrameNow(page)
           })
-          const requireCoverage = (rows) => {
-            const shown = rows.map((row) => row.pageFrame)
-            requireConsecutivePageFrames(shown.slice(leadingLeftoverCount(shown)))
-          }
-          return await judge({ encoding: 'png', frames }, frames.map((frame) => frame.index), requireCoverage)
+          return await judge({ encoding: 'png', frames }, frames.map((frame) => frame.index), (rows) => coveredSpan(rows, startFrame, endFrame), { startFrame, endFrame })
         } finally {
           pump.start()
           await clock.evaluate((scope) => scope.dispose())

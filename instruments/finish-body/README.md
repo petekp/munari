@@ -15,8 +15,21 @@ The cases:
 
 Every recorded image must show the card's body in a band of its top padding.
 An image where more than half the band matches the page ground fails. Each
-engine must first catch a one-frame ground patch over the band, and a
-recording that skips a page frame is retried up to three times.
+engine must first catch a one-frame ground patch over the band. A recording
+is judged over the page frames from one read before the action to one read
+after it settles. It must show each of them, so an empty recording, or one
+missing its start or end, is retried up to three times and then fails.
+
+Each case also checks that its action happened: the lift with a focused field
+ends with the card in the scene, the body color change shows the old color
+first and the new one last, and the renderer loss loses at least one device,
+requests a new one and ends with the card in the scene.
+
+`FINISH_BODY_FAULT` names a deliberate fault, each of which must fail the
+probe: `empty-recording`, `missing-first` and `missing-last` drop recorded
+images; `no-lift` skips the focused case's lift; `no-body-change` sets the
+same body color; `no-device-loss` loses no device; `loss-unannounced` destroys
+each device without reporting the loss, so no renderer recovers.
 
 On Linux the probe records with BeginFrame control, which only
 chrome-headless-shell offers: set `CHROME_HEADLESS_SHELL` to its executable.

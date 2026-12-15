@@ -36,8 +36,8 @@ import { IncompleteScreencastError } from '../screencastCoverage.ts'
 import { scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
-import { readPageSlots } from '../gpuPage.mjs'
 import { platformFinishRecorder } from './finishRecorders.mjs'
+import { bandOf, clickButton, clickThroughScene, createBandScorer, installDeviceLoss, presentationOf, setBody, sleep } from './finishPage.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -56,8 +56,33 @@ const GROUND_DISTANCE = 40
 // missing body matches about 100%; a body on the page or in the scene, 0%.
 const SHOWN_FRACTION = 0.5
 const ATTEMPTS = 3
+// A deliberate fault, named by FINISH_BODY_FAULT, that the probe must fail on:
+//   empty-recording  judges no image of each case but the control
+//   missing-first    judges only the second half of each case's images but the control's
+//   missing-last     judges only the first half of each case's images but the control's
+//   no-lift          focuses the field but never lifts it
+//   no-body-change   sets the body color it already has
+//   no-device-loss   loses no renderer in the loss case
+//   loss-unannounced destroys each device without resolving its lost promise,
+//                    so the renderer never learns of the loss and never recovers
+const FAULT = process.env.FINISH_BODY_FAULT ?? ''
+const FAULTS = ['empty-recording', 'missing-first', 'missing-last', 'no-lift', 'no-body-change', 'no-device-loss', 'loss-unannounced']
+if (FAULT && !FAULTS.includes(FAULT)) throw new Error(`FINISH_BODY_FAULT=${FAULT} is not one of ${FAULTS.join(', ')}`)
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+// The images a row fault leaves for the verdict. The control keeps all of
+// them, so a row fault fails the case it names, not the control.
+function faultedRows(rows, control) {
+  if (control) return rows
+  const half = Math.ceil(rows.length / 2)
+  if (FAULT === 'empty-recording') return []
+  if (FAULT === 'missing-first') return rows.slice(half)
+  if (FAULT === 'missing-last') return rows.slice(0, half)
+  return rows
+}
+
+// BODY is green over blue and CHANGED_BODY blue over green, and shading
+// scales the channels together, so the larger of the two names the body.
+const bodyShown = ([, green, blue]) => (blue > green ? CHANGED_BODY : BODY)
 const problems = []
 let server
 let browser
@@ -69,34 +94,13 @@ const deadline = setTimeout(() => {
 
 // ── page setup ─────────────────────────────────────────────────────────
 
-// Wraps WebGPU device creation so a case can lose every device on demand.
-function installDeviceLoss() {
-  const gpu = navigator.gpu
-  if (!gpu) return
-  const requestAdapter = gpu.requestAdapter.bind(gpu)
-  gpu.requestAdapter = async (...args) => {
-    const adapter = await requestAdapter(...args)
-    if (!adapter) return adapter
-    const requestDevice = adapter.requestDevice.bind(adapter)
-    adapter.requestDevice = async (...deviceArgs) => {
-      const device = await requestDevice(...deviceArgs)
-      let lose
-      const lost = new Promise((resolve) => { lose = resolve })
-      Object.defineProperty(device, 'lost', { value: lost })
-      window.__loseDevices = [...(window.__loseDevices ?? []), () => { lose({ reason: 'unknown', message: 'finish-body probe' }); device.destroy() }]
-      return device
-    }
-    return adapter
-  }
-}
-
 async function openBench(port, engine) {
   const bench = await RECORDER.openPage(browser)
   const { page } = bench
   const pageErrors = []
   page.on('pageerror', (error) => pageErrors.push(String(error)))
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
-  await page.evaluateOnNewDocument(installDeviceLoss)
+  await page.evaluateOnNewDocument(installDeviceLoss, FAULT)
   const forced = engine === 'snapdom' ? '&capture=snapdom' : ''
   await page.goto(`http://localhost:${port}/?scene=finish-demo${forced}`, { waitUntil: 'load' })
   await page.waitForFunction(
@@ -114,82 +118,39 @@ async function openBench(port, engine) {
   return { bench, page, pageErrors, engine: actual }
 }
 
-const setBody = (page, color) => page.evaluate((value) => {
-  const input = document.querySelector('.fd-color input[type="color"]')
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  input.dispatchEvent(new Event('change', { bubbles: true }))
-}, color)
-
-const clickButton = (page, label) => page.evaluate((text) => {
-  const button = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === text)
-  if (!button) throw new Error(`no button "${text}"`)
-  button.click()
-}, label)
-
-// Where the settings card presents. Its page slot holds the card on the page and
-// hides while the scene presents it; the live card then sits in a parked capture
-// subtree, away from where it is drawn (decisions/lab.md). A missing slot throws,
-// so a renamed marker fails the probe instead of reading as "on the page".
-const presentationOf = async (page) => {
-  const slots = await page.evaluate(readPageSlots, '.fd-grid [data-context="settings"]', 1)
-  if (slots === null) throw new Error('the finish demo has no settings context')
-  return slots[0].presenting ? 'scene' : 'page'
-}
-
-// The settings card's top padding, inside its corner radii, and the page ground.
-const bandOf = (page) => page.evaluate(() => {
-  const slot = document.querySelector('.fd-grid [data-context="settings"]')
-  const card = slot.querySelector('.fd-card--settings') ?? slot
-  const style = getComputedStyle(card)
-  const rect = slot.getBoundingClientRect()
-  const inset = Math.max(parseFloat(style.borderTopLeftRadius), parseFloat(style.borderTopRightRadius), 8) + 4
-  const height = Math.min(parseFloat(style.paddingTop), 14) - 4
-  const ground = getComputedStyle(document.querySelector('.fd-page')).backgroundColor.match(/\d+/g).slice(0, 3).map(Number)
-  return { x: rect.left + inset, y: rect.top + 3, width: rect.width - 2 * inset, height, ground }
-})
-
 // ── recording ──────────────────────────────────────────────────────────
 
-// Runs in the page: the fraction of the band within GROUND_DISTANCE of the ground.
-function createBandScorer(_reference, { band, distance }) {
-  return {
-    inspect(image) {
-      const sx = image.width / window.innerWidth
-      const sy = image.height / window.innerHeight
-      const pixels = image.ctx.getImageData(Math.round(band.x * sx), Math.round(band.y * sy), Math.round(band.width * sx), Math.max(1, Math.round(band.height * sy))).data
-      let near = 0
-      for (let i = 0; i < pixels.length; i += 4) {
-        const d = Math.abs(pixels[i] - band.ground[0]) + Math.abs(pixels[i + 1] - band.ground[1]) + Math.abs(pixels[i + 2] - band.ground[2])
-        if (d <= distance) near++
-      }
-      return { ground: near / (pixels.length / 4) }
-    },
-    summarize: () => null,
-  }
-}
-
-// Records `action`, then `settleMs`, and scores every image from the last
-// one before the action on.
-async function recordBand({ bench, page }, action, settleMs) {
+// Records `action`, then `settleMs`, and scores the images of the page frames
+// from the one before the action to the one after the settle. An incomplete
+// recording still reports the ground it showed in that span.
+async function recordBand({ bench, page }, action, settleMs, control) {
   const band = await bandOf(page)
   if (band.width < 40 || band.height < 2) throw new Error(`the settings card has no usable padding band: ${JSON.stringify(band)}`)
-  return bench.record(action, settleMs, async (capture, selectedIndices, requireCoverage) => {
+  return bench.record(action, settleMs, async (capture, selectedIndices, requireCoverage, span) => {
     const scored = await scoreScreencast(page, capture, {
       selectedIndices,
       context: { band, distance: GROUND_DISTANCE },
       createScorer: createBandScorer,
     })
-    const rows = scored.rows.map((row) => ({ t: row.t, pageFrame: row.pageFrame, ground: row.value?.ground ?? null }))
+    const rows = faultedRows(scored.rows.map((row) => ({ t: row.t, pageFrame: row.pageFrame, ground: row.value?.ground ?? null, color: row.value?.color ?? null })), control)
     let unverified = null
+    let covered = []
     try {
-      requireCoverage(rows)
+      covered = requireCoverage(rows)
     } catch (error) {
       if (!(error instanceof IncompleteScreencastError)) throw error
       unverified = error.message
     }
-    const shown = rows.filter((row) => row.ground !== null && row.ground > SHOWN_FRACTION)
-    return { images: rows.length, groundImages: shown.length, worst: Math.max(0, ...rows.map((row) => row.ground ?? 0)), unverified }
+    const judged = unverified ? rows.filter((row) => row.pageFrame !== null && row.pageFrame >= span.startFrame && row.pageFrame <= span.endFrame) : covered
+    const shown = judged.filter((row) => row.ground !== null && row.ground > SHOWN_FRACTION)
+    return {
+      images: judged.length,
+      groundImages: shown.length,
+      worst: Math.max(0, ...judged.map((row) => row.ground ?? 0)),
+      firstColor: covered.at(0)?.color ?? null,
+      lastColor: covered.at(-1)?.color ?? null,
+      unverified,
+    }
   })
 }
 
@@ -198,6 +159,10 @@ async function recordBand({ bench, page }, action, settleMs) {
 const toPage = async (page) => {
   await clickButton(page, 'Show page HTML')
   await sleep(1500)
+  if ((await presentationOf(page)) !== 'page') throw new Error('the card did not return to the page before the case')
+}
+const inScene = async (page) => {
+  if ((await presentationOf(page)) !== 'scene') throw new Error('the card does not present in the scene before the case')
 }
 
 const CASES = [
@@ -231,27 +196,50 @@ const CASES = [
     run: (page, record) => record(async () => {
       await page.evaluate(() => document.querySelector('.fd-grid [data-context="settings"] input[type="text"]').focus())
       await sleep(800)
-      await clickButton(page, 'Show finishes')
+      if (FAULT !== 'no-lift') await clickButton(page, 'Show finishes')
     }, 2500),
     after: async (page) => {
+      if ((await presentationOf(page)) !== 'scene') return 'the card did not return to the scene'
       const focused = await page.evaluate(() => document.activeElement?.closest('.fd-grid [data-context="settings"]') !== null && document.activeElement?.matches('input[type="text"]'))
       return focused ? null : 'the field lost focus in the lift'
     },
   },
   {
     name: 'a body color change in the scene',
-    run: (page, record) => record(() => setBody(page, CHANGED_BODY), 1500),
+    before: inScene,
+    after: async (page) => (await presentationOf(page)) === 'scene' ? null : 'the card left the scene in the color change',
+    run: (page, record) => record(() => setBody(page, FAULT === 'no-body-change' ? BODY : CHANGED_BODY), 1500),
+    recorded: ({ firstColor, lastColor }) => {
+      if (!firstColor || !lastColor) return 'the recording has no band color'
+      if (bodyShown(firstColor) !== BODY) return `the band starts at rgb(${firstColor}), which shows ${CHANGED_BODY}, not ${BODY}`
+      if (bodyShown(lastColor) !== CHANGED_BODY) return `the band ends at rgb(${lastColor}), which shows ${BODY}, not the new body ${CHANGED_BODY}`
+      return null
+    },
   },
   {
     name: 'a return, then renderer loss',
-    run: (page, record) => record(async () => {
+    run: (page, record, markLoss) => record(async () => {
       await clickButton(page, 'Show page HTML')
       await sleep(1500)
       await clickButton(page, 'Show finishes')
       await sleep(2000)
-      await page.evaluate(() => { for (const lose of window.__loseDevices ?? []) lose() })
+      const losses = FAULT === 'no-device-loss' ? [] : null
+      markLoss()
+      await page.evaluate((devices) => {
+        window.__devicesAtLoss = window.__devicesRequested ?? 0
+        window.__lostDevices = 0
+        for (const lose of devices ?? window.__loseDevices ?? []) {
+          lose()
+          window.__lostDevices++
+        }
+      }, losses)
     }, 3000),
-    lossExpected: true,
+    after: async (page) => {
+      const { lost, replaced } = await page.evaluate(() => ({ lost: window.__lostDevices ?? 0, replaced: (window.__devicesRequested ?? 0) - (window.__devicesAtLoss ?? 0) }))
+      if (lost === 0) return 'no renderer was lost'
+      if (replaced === 0) return `the page lost ${lost} devices and requested none after, so no renderer recovered`
+      return (await presentationOf(page)) === 'scene' ? null : 'the card did not return to the scene after the loss'
+    },
   },
 ]
 
@@ -261,68 +249,22 @@ async function runCase(port, engine, testCase) {
     const { page, pageErrors } = opened
     try {
       await testCase.before?.(page)
-      const result = await testCase.run(page, (action, settleMs) => recordBand(opened, action, settleMs))
-      const late = await testCase.after?.(page) ?? null
-      const errors = testCase.lossExpected ? [] : pageErrors
-      // A ground image is evidence even in an incomplete recording; only a
-      // recording that saw none and skipped a page frame is retried.
-      if (result.groundImages > 0 || !result.unverified) return { ...result, late, errors }
+      // The loss case keeps the page errors raised before it loses the
+      // renderer; the loss's own errors are expected.
+      let errorsBeforeLoss = null
+      const result = await testCase.run(page, (action, settleMs) => recordBand(opened, action, settleMs, testCase.control === true), () => { errorsBeforeLoss = pageErrors.length })
+      const late = (await testCase.after?.(page)) ?? (result.unverified ? null : testCase.recorded?.(result)) ?? null
+      const errors = errorsBeforeLoss === null ? [...pageErrors] : pageErrors.slice(0, errorsBeforeLoss)
+      // A ground image, a failed check or a page error is a result even in an
+      // incomplete recording; only a recording that saw none of them and
+      // skipped a page frame is retried.
+      if (result.groundImages > 0 || late !== null || errors.length > 0 || !result.unverified) return { ...result, late, errors }
       console.warn(`  ${engine} · ${testCase.name}: attempt ${attempt} unverified: ${result.unverified}`)
     } finally {
       await opened.bench.close()
     }
   }
   return { unverified: `no verified recording in ${ATTEMPTS} attempts` }
-}
-
-async function clickChecks(port, engine) {
-  const { bench, page, pageErrors } = await openBench(port, engine)
-  try {
-    if ((await presentationOf(page)) !== 'scene') throw new Error('the cards do not present in the scene, so a click would not go through it')
-    // The live control sits in the parked capture subtree, so its own rect is not
-    // where it is drawn. Its offset within its card, laid onto the card's page slot,
-    // is: the scene draws each card over its slot (placement match-dom, no tilt).
-    const clickAt = async (selector) => {
-      const point = await page.evaluate((s) => {
-        const element = [...document.querySelectorAll(s)].find((e) => e.closest('.fd-grid'))
-        const card = element?.closest('.fd-card')
-        const slot = element?.closest('.fd-context')?.querySelector('[data-gpu-page-slot]')
-        if (!card || !slot) throw new Error(`no drawn place for ${s}`)
-        const c = card.getBoundingClientRect()
-        const r = element.getBoundingClientRect()
-        const p = slot.getBoundingClientRect()
-        return {
-          x: p.left + ((r.left + r.width / 2 - c.left) / c.width) * p.width,
-          y: p.top + ((r.top + r.height / 2 - c.top) / c.height) * p.height,
-        }
-      }, selector)
-      await page.mouse.move(point.x, point.y)
-      await sleep(50)
-      await page.mouse.click(point.x, point.y)
-      await sleep(400)
-    }
-    const read = (selector, prop) => page.evaluate((s, p) => [...document.querySelectorAll(s)].filter((e) => e.closest('.fd-grid')).map((e) => e[p]), selector, prop)
-    const failures = []
-    const bag = await read('.fd-card--product .mf-button', 'textContent')
-    await clickAt('.fd-card--product .mf-button')
-    const bagAfter = await read('.fd-card--product .mf-button', 'textContent')
-    if (bagAfter.join() === bag.join()) failures.push(`the product button did not respond: ${bag} -> ${bagAfter}`)
-    const readout = await read('.fd-card--tile .mf-readout', 'textContent')
-    await clickAt('.fd-card--tile .mf-segment:nth-child(2)')
-    const readoutAfter = await read('.fd-card--tile .mf-readout', 'textContent')
-    if (readoutAfter.join() === readout.join()) failures.push(`the segment did not change the readout: ${readout}`)
-    const play = await read('.fd-card--media .fd-play', 'textContent')
-    await clickAt('.fd-card--media .fd-play')
-    const playAfter = await read('.fd-card--media .fd-play', 'textContent')
-    if (playAfter.join() === play.join()) failures.push(`the play control did not toggle: ${play}`)
-    await clickAt('.fd-card--settings input[type="text"]')
-    await page.keyboard.type(' 2')
-    const typed = await read('.fd-card--settings input[type="text"]', 'value')
-    if (!typed.some((value) => value.endsWith(' 2'))) failures.push(`typing did not reach the field: ${typed}`)
-    return { failures, errors: pageErrors, observed: { bagAfter, readoutAfter, playAfter, typed } }
-  } finally {
-    await bench.close()
-  }
 }
 
 // ── run ────────────────────────────────────────────────────────────────
@@ -347,6 +289,7 @@ try {
       console.log(`    ${line}${result.unverified ? ` · unverified: ${result.unverified}` : ''}`)
       if (testCase.control) {
         if (!(result.groundImages > 0)) problems.push(`${engine}: the control's one-frame ground patch was not seen`)
+        if (result.errors?.length) problems.push(`${engine}: ${testCase.name}: page error ${result.errors[0]}`)
         continue
       }
       if (result.groundImages > 0) problems.push(`${engine}: ${line}`)
@@ -354,10 +297,11 @@ try {
       if (result.late) problems.push(`${engine}: ${testCase.name}: ${result.late}`)
       if (result.errors?.length) problems.push(`${engine}: ${testCase.name}: page error ${result.errors[0]}`)
     }
-    const clicks = await clickChecks(port, engine)
+    const opened = await openBench(port, engine)
+    const clicks = await clickThroughScene(opened.page).finally(() => opened.bench.close())
     console.log(`    clicks through the scene: ${clicks.failures.length === 0 ? 'ok' : clicks.failures.join('; ')} ${JSON.stringify(clicks.observed)}`)
     for (const failure of clicks.failures) problems.push(`${engine}: ${failure}`)
-    if (clicks.errors.length) problems.push(`${engine}: clicks: page error ${clicks.errors[0]}`)
+    if (opened.pageErrors.length) problems.push(`${engine}: clicks: page error ${opened.pageErrors[0]}`)
   }
 } finally {
   clearTimeout(deadline)
