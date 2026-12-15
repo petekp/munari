@@ -134,7 +134,8 @@ Its [guide](ink-masks/README.md) has the method and the fault it catches.
 fresh full captures. It requires exact RGBA equality and exercises clipping,
 full-capture fallbacks, decode failures and disposal. The
 [probe guide](input-regions/README.md) includes its deliberate placement fault.
-It runs on gpu and on cpu canvas storage. CI runs it in the browser-gates job.
+It runs on gpu and on cpu canvas storage. CI runs it in the
+knobs-pad-input-regions job.
 
 ## Controls performance
 
@@ -194,7 +195,7 @@ back halfway, overshoots its last keyframe, and follows a custom property
 an ancestor transitions. `GPT_FAULT=static-reach`, `shrink`, `overshoot`
 and `custom` each break one part of the reach, which must fail those cases.
 Its method and limits open `gpu-pad/transitions.mjs`. CI runs it in the
-gpu-gates job.
+knobs-pad-input-regions job.
 
 `npm run probe:chrome-measure-cost` prices `measureSurfaceChrome` on a card
 at rest, during a box-shadow transition, an overshooting one, and a

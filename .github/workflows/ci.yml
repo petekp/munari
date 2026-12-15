@@ -53,7 +53,9 @@ jobs:
   # Browser gates are sequential on purpose. Each launches a real Chrome;
   # parallel jobs exhausted the hosted runner and closed targets mid-probe.
   # Gates not listed in this file run only locally; instruments/README.md
-  # describes what each one checks.
+  # describes what each one checks. Each gate runs once setup succeeded, even
+  # after an earlier gate failed, so one red run names every failing gate; any
+  # failed step still fails the job.
   browser-gates:
     runs-on: ubuntu-latest
     env:
@@ -65,30 +67,43 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        id: setup
       - run: npm run gate:frame-surface
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:idle-zero
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:genie-film-reorder
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:genie-restore-flash
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:genie-pose-flash
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       # gate:genie-shadow records with BeginFrame control on Linux, which only
       # chrome-headless-shell offers. It installs the runner's Chrome version.
       - name: Install chrome-headless-shell for gate:genie-shadow
+        id: headless-shell
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
           npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:genie-shadow
+        if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
       - run: npm run gate:dom-surface-demand
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:lifting-pointer
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:shaders
-      - run: npm run gate:input-regions
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run probe:api-composition-check
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
           API_CASES: placed-parts
       # Launches its own Chrome with --disable-features=CanvasDrawElement.
       # It can share this job because each gate launches a fresh browser.
       # Last because it walks five scenes.
       - run: npm run gate:degraded
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
 
   # gate:genie-duplicate records the genie restore and a title-bar drag with
   # BeginFrame control on Linux, which only chrome-headless-shell offers. It
@@ -185,10 +200,14 @@ jobs:
           path: ${{ runner.temp }}/handoff-fidelity
           retention-days: 14
 
-  # The resize sweep gets a fresh runner after the focused gates.
-  knobs-resize:
-    needs: browser-gates
+  # The Knobs resize sweep, then the GPU pad transitions and the input
+  # regions, on a runner of their own that starts with the others. Knobs runs
+  # first, on a fresh runner. Each gate runs once setup succeeded, even after
+  # an earlier gate failed; any failed step still fails the job.
+  knobs-pad-input-regions:
     runs-on: ubuntu-latest
+    env:
+      STRICT_CAPABILITY: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -196,9 +215,23 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        id: setup
       - run: npm run gate:knobs-resize
-        env:
-          STRICT_CAPABILITY: '1'
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      # probe:gpu-pad-transitions records with BeginFrame control on Linux,
+      # which only chrome-headless-shell offers. It installs the runner's
+      # Chrome version.
+      - name: Install chrome-headless-shell for probe:gpu-pad-transitions
+        id: headless-shell
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
+          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
+          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
+      - run: npm run probe:gpu-pad-transitions
+        if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
+      - run: npm run gate:input-regions
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
 
   # Zero-Three `@petepetrash/munari/gpu` browser acceptance gates run serially
   # under Linux SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`). The job builds the
@@ -217,9 +250,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      # gate:gpu's handoff recording, gate:gpu-scroll-sync, probe:finish-body and
-      # probe:gpu-pad-transitions record with BeginFrame control on Linux, which
-      # only chrome-headless-shell offers. It installs the runner's Chrome version.
+      # gate:gpu's handoff recording, gate:gpu-scroll-sync and probe:finish-body
+      # record with BeginFrame control on Linux, which only chrome-headless-shell
+      # offers. It installs the runner's Chrome version.
       - name: Install chrome-headless-shell for the BeginFrame recordings
         id: setup
         run: |
@@ -247,8 +280,6 @@ jobs:
       - run: npm run gate:lab-interactions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run probe:finish-body
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run probe:gpu-pad-transitions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:consumer
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -338,7 +369,7 @@ jobs:
         include:
           - group: root
             binding: root
-            faults: root-late-front root-late-front-unseen root-suspended-front root-suspended-front-unseen root-split root-split-unseen root-slow-finish root-slow-finish-unseen root-removal-unseen root-unplaced-density root-paint-draw-density
+            faults: root-late-front root-late-front-unseen root-suspended-front root-suspended-front-unseen root-split root-split-unseen root-slow-finish root-slow-finish-unseen root-removal-unseen root-frame-removal-unseen root-unplaced-density root-paint-draw-density
           - group: reveal
             binding: gpu
             faults: reveal-video-glass reveal-video-glass-unseen failed-finish-video-glass failed-finish-video-glass-holds fold-video-glass fold-video-glass-unseen reveal-signal reveal-signal-unseen@1
