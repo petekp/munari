@@ -41,13 +41,7 @@ with the reasoning for each.
 
 ## Licence
 
-**Unresolved.** The source was supplied without licence terms, and the
-footage is a third-party documentary rather than anything openly
-licensed. `apps/lab` is deployed publicly, so this needs an answer
-before the demo goes anywhere it can be found: either the rights, or a
-replacement from a source with documented terms (Pexels, Coverr and
-Pixabay all permit commercial use without attribution; Wikimedia Commons
-and the Internet Archive carry per-item terms worth reading).
+Pete has permission for public use (2026-12-15).
 
 Nothing else in the tree depends on the footage's *content* — swapping
 in different material is one run of the script with a different in-point.
