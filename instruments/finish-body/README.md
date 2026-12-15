@@ -30,6 +30,10 @@ probe: `empty-recording`, `missing-first` and `missing-last` drop recorded
 images; `no-lift` skips the focused case's lift; `no-body-change` sets the
 same body color; `no-device-loss` loses no device; `loss-unannounced` destroys
 each device without reporting the loss, so no renderer recovers.
+`faults.mjs` declares them. CI runs `npm run gate:fault -- finish-body
+missing-last` on the `auto` engine (`FINISH_BODY_ENGINES=auto`), where it must
+fail every case but the control on the recorder's refusal of a recording
+missing its last page frames.
 
 On Linux the probe records with BeginFrame control, which only
 chrome-headless-shell offers: set `CHROME_HEADLESS_SHELL` to its executable.

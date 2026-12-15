@@ -25,6 +25,8 @@
 // `frameStepFixture.tsx` holds the page; this module scores it.
 
 import assert from 'node:assert/strict'
+import { failureOf, REPORT_CASES } from '../faultReport.mjs'
+import { servedFramePacingFault } from './framePacingFaults.mjs'
 
 const SLOW_GPU_MS = 150
 const DRAWING_MS = 1500
@@ -34,11 +36,6 @@ const MAX_FRAMES_IN_FLIGHT = 2
 // adapter can match SLOW_GPU_MS, so the check asks only that drawing resumed.
 const RESUMED_FRAMES = 2 * MAX_FRAMES_IN_FLIGHT
 const MAX_PACED_FRAMES = MAX_FRAMES_IN_FLIGHT * (Math.ceil(DRAWING_MS / SLOW_GPU_MS) + 1)
-// FRAME_PACING_FAULT=unobserved leaves the completions the canvas waits on
-// unslowed (no WebGPU work-done promise or WebGL fence read is held back), so
-// every binding must fail its `delayed` check.
-const FAULT = process.env.FRAME_PACING_FAULT || null
-if (FAULT !== null && FAULT !== 'unobserved') throw new Error(`FRAME_PACING_FAULT=${FAULT} is not unobserved`)
 
 function slowGpu(fault) {
   const queue = GPUQueue.prototype
@@ -111,16 +108,20 @@ const BINDINGS = [
 /** A canvas drawing every frame on a slow GPU keeps at most two frames queued and keeps drawing, on both bindings and on WebGL. */
 export async function checkFramePacing(browser, baseUrl) {
   const results = {}
-  const failures = []
+  const cases = []
   for (const binding of BINDINGS) {
+    let failure = null
     try {
       results[binding.name] = await checkBinding(browser, baseUrl, binding)
     } catch (error) {
-      failures.push(error.message.startsWith(`${binding.name}: `) ? error.message : `${binding.name}: ${error.message}`)
+      const message = failureOf(error)
+      failure = message.startsWith(`${binding.name}: `) ? message.slice(binding.name.length + 2) : message
     }
+    cases.push({ label: `framePacing ${binding.name}`, failure })
   }
-  if (failures.length) throw new Error(failures.join('\n'))
-  return results
+  const failures = cases.filter(({ failure }) => failure !== null).map(({ label, failure }) => `${label.slice('framePacing '.length)}: ${failure}`)
+  if (failures.length) throw Object.assign(new Error(failures.join('\n')), { [REPORT_CASES]: cases })
+  return Object.assign(results, { [REPORT_CASES]: cases })
 }
 
 async function checkBinding(browser, baseUrl, { name: binding, page: fixture, slow }) {
@@ -132,7 +133,7 @@ async function checkBinding(browser, baseUrl, { name: binding, page: fixture, sl
     if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
   })
   try {
-    await page.evaluateOnNewDocument(slow, FAULT)
+    await page.evaluateOnNewDocument(slow, servedFramePacingFault())
     await page.goto(`${baseUrl}/__frame-step.html?binding=${fixture}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.frameStepProof?.ready && window.frameStepProof.presentations.at(-1) === 'scene', { timeout: 20_000 })
     const run = await page.evaluate((slowMs, drawingMs) => new Promise((resolve) => {
@@ -158,6 +159,7 @@ async function checkBinding(browser, baseUrl, { name: binding, page: fixture, sl
         })
       }, drawingMs)
     }), SLOW_GPU_MS, DRAWING_MS)
+    assert.deepEqual(errors, [], `${binding}: frame pacing errors: ${errors.join('; ')}`)
     assert.ok(run.frames >= RESUMED_FRAMES, `${binding}: the canvas drew ${run.frames} frames in ${DRAWING_MS} ms on a GPU that finishes each ${SLOW_GPU_MS} ms late`)
     assert.ok(run.delayed > 0, `${binding}: the canvas waited on no completion held back by ${SLOW_GPU_MS} ms, so it never saw the GPU as slow`)
     if (slow === slowGl) {
@@ -167,7 +169,6 @@ async function checkBinding(browser, baseUrl, { name: binding, page: fixture, sl
       assert.ok(run.submissions >= RESUMED_FRAMES, `${binding}: ${run.submissions} submissions were observed while the canvas drew ${run.frames} frames`)
       assert.ok(run.maxOutstanding <= MAX_FRAMES_IN_FLIGHT, `${binding}: the canvas queued ${run.maxOutstanding} frames of GPU work on a GPU that finishes each ${SLOW_GPU_MS} ms late: ${JSON.stringify(run)}`)
     }
-    assert.deepEqual(errors, [], `${binding}: frame pacing errors: ${errors.join('; ')}`)
     return run
   } finally {
     await page.close()

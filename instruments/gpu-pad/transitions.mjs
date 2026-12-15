@@ -99,23 +99,8 @@
 //   STRICT_CAPABILITY=1 npm run probe:gpu-pad-transitions
 //   GPT_ONLY=<regex over case names, such as material/native>
 //   GPT_DUMP=<folder> writes the pictures each case judged as PNG files
-//   GPT_FAULT=drop-frame  records no image of one page frame, which must fail the probe
-//   GPT_FAULT=static-reach  pads for the shadow's current value only, not its
-//     transition's keyframes, which must fail slide-live and slide-root-live
-//   GPT_FAULT=shrink-hold  holds a shrinking pad's paint as a growing pad's
-//     is held, which must fail reverse-live and reverse-root-live
-//   GPT_FAULT=overshoot  reads no easing past the keyframes, which must fail
-//     overshoot-live
-//   GPT_FAULT=custom  samples no animation of a custom property, which must
-//     fail custom-live
-//   GPT_FAULT=shadow-weight  subtracts only half of a lifted card's CSS shadow,
-//     which must fail hover and hover-first
-//   GPT_FAULT=focus-noop  makes no change in the focus case, which must fail focus
-//   GPT_FAULT=hover-focus-green  turns the outline green in place of the focus
-//     red in the hover-focus case, which must fail hover-focus on the red alone
-//   GPT_FAULT=reverse-still  turns the reverse cases back in the task that starts
-//     them, so the shadow never leaves 8 px, which must fail reverse-live and
-//     reverse-root-live on both engines
+//   GPT_FAULT=<fault> serves a deliberate fault the probe must fail on
+//     (transitionFaults.mjs)
 //   GPT_STEPPER=<n> runs each /gpu case on frameloop="manual", stepped n times
 //     in each page frame, so a wait counted in canvas frames ends sooner than
 //     one counted in page frames (decisions.md #60); the root case is skipped
@@ -123,12 +108,14 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { CLOCK_CLEAR_Y, recordPageFrames, recordWithRetries, requireClearOfClock } from '../recordPageFrames.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { BOX, openPadPage, PAD_PAGE, REGION, ROOT_PAD_PAGE } from './padPage.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { createPictureScorer, createSlideScorer } from './transitionScorers.mjs'
+import { faultGate } from './transitionFaults.mjs'
 import { slideFailures } from './transitionVerdicts.mjs'
 
 const strict = process.env.STRICT_CAPABILITY === '1'
@@ -157,7 +144,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const recorder = platformRecorder()
 const fault = process.env.GPT_FAULT
-const FAULTS = ['drop-frame', 'static-reach', 'shrink-hold', 'overshoot', 'custom', 'shadow-weight', 'focus-noop', 'hover-focus-green', 'reverse-still']
+const FAULTS = Object.keys(faultGate.faults)
 assert.ok(fault === undefined || FAULTS.includes(fault), `GPT_FAULT=${fault} is not a fault this probe knows`)
 const { server, origin, browser } = await openPadPage('gpu-pad-transitions-fixture', 1, (args) => recorder.launch(args), [sourcePatchPlugin('gpu-pad-transitions', sourcePatches, () => ({ fault }))])
 
@@ -254,6 +241,13 @@ async function runCase(name, engine, { query = CASES[name].query, reference = nu
 
 const failures = []
 let ran = 0
+// Each case's failures, without its id, for the fault report (faultReport.mjs).
+const cases = []
+let current = 'setup'
+const endCase = (id, before) => {
+  const own = failures.slice(before).map((failure) => (failure.startsWith(`${id}: `) ? failure.slice(id.length + 2) : failure))
+  cases.push({ label: id, failure: own.length ? own.join('; ') : null })
+}
 try {
   const warm = await recorder.openPage(browser)
   try {
@@ -266,6 +260,7 @@ try {
     const id = `${name}/${engine}`
     if (!only.test(id) || (stepper > 0 && CASES[name].root)) continue
     ran++
+    current = id
     const spec = CASES[name]
     const reference = spec.reference ? (await recordWithRetries(`${id} reference`, () => runCase(name, engine, { query: `${spec.query}&${spec.reference}` }))).value.lastImage : null
     const { value: result, refusals } = await recordWithRetries(id, () => runCase(name, engine, { reference }))
@@ -274,6 +269,7 @@ try {
     if (result.slide) {
       const { rows } = result.slide
       failures.push(...slideFailures(id, spec, engine, result.slide))
+      endCase(id, before)
       console.log(`${failures.length > before ? 'FAIL' : 'ok  '} ${id}: page frames ${span[0]} to ${span[1]}, ${refusals} refused recordings; ${rows.length} frames (shadow/bar px): ${rows.map((row) => `${row.at}ms ${row.shadow}/${row.bar}`).join(', ')}`)
       continue
     }
@@ -285,11 +281,16 @@ try {
     if (spec.band && !spec.bandChanges && spec.reference && referenceApart > MATCH_PX) failures.push(`${id}: the settled band differs from the reference page's in ${referenceApart} px, so the CSS shadow shows after the change`)
     if (spec.band && !spec.bandChanges && !spec.reference && settledApart > MATCH_PX) failures.push(`${id}: the settled bands differ in ${settledApart} px, so the CSS shadow shows after the change`)
     if (between.length) failures.push(`${id}: ${between.length} of ${rows.length} frames match neither settled picture, from ${between[0].at} to ${between.at(-1).at} ms`)
+    endCase(id, before)
     console.log(`${failures.length > before ? 'FAIL' : 'ok  '} ${id}: settled pictures differ in ${settledApart} px${spec.reference ? `, the reference page's in ${referenceApart} px` : ''}; page frames ${span[0]} to ${span[1]}, ${refusals} refused recordings; ${rows.length} frames: ${rows.map((row) => `${row.at}ms ${row.fromBefore}/${row.fromAfter}`).join(', ')}`)
   }
+} catch (error) {
+  cases.push({ label: current, failure: failureOf(error) })
+  throw error
 } finally {
   await browser.close()
   await server.close()
+  writeFaultReport(fault, cases)
 }
 console.log(`[gpu-pad-transitions] ${ran} cases, ${failures.length} failing${failures.length ? `:\n  ${failures.join('\n  ')}` : ''}`)
 if (ran === 0) throw new Error('gpu-pad-transitions: no case ran')

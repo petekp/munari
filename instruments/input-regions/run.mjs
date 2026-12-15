@@ -6,9 +6,12 @@ import {createServer} from 'vite'
 import {proofPlugin} from './proofPlugin.mjs'
 import {installSourceReader} from './sourceReader.mjs'
 import {installProofHelpers} from './proofHelpers.mjs'
+import {installProofSource} from './proofSource.mjs'
 import {checkClampedText} from './clampedTextCase.mjs'
 import {checkStyleValidity} from './styleValidityCase.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { failureOf, writeFaultReport } from '../faultReport.mjs'
+import {regionFaultCases} from './faultCases.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.REGION_OUTPUT??'/tmp/munari-input-regions')
 assert.ok(!process.env.REGION_STORAGE||['cpu','gpu'].includes(process.env.REGION_STORAGE),'REGION_STORAGE: cpu|gpu')
@@ -16,35 +19,24 @@ await mkdir(output,{recursive:true})
 const server=await createServer({root:path.join(root,'apps/lab'),cacheDir:path.join(output,'.vite'),plugins:[proofPlugin(process.env)],server:{host:'127.0.0.1',port:0,watch:null,fs:{allow:[root]}},logLevel:'warn'})
 let browser
 const results=[]
+let currentCase='setup',currentResult=-1,failedCase=null
+const errors=[]
 try{
  await server.listen()
  browser=await launchChrome({executablePath:requireChrome(),headless:true,defaultViewport:{width:1440,height:1000,deviceScaleFactor:2},args:['--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
- const page=await browser.newPage();const errors=[]
+ const page=await browser.newPage()
  if(process.env.REGION_NO_SCHEDULER==='1')await page.evaluateOnNewDocument(()=>{Object.defineProperty(globalThis,'scheduler',{configurable:true,value:undefined})})
  page.on('pageerror',e=>errors.push(String(e)))
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?scene=controls&framed&capture=snapdom`,{waitUntil:'load'})
  await page.waitForFunction(()=>window.regionProofFull&&document.querySelector('.controls-board'))
  if(process.env.REGION_NO_SCHEDULER==='1')assert.equal(await page.evaluate(()=>globalThis.scheduler===undefined),true,'The timer-fallback fixture must remove scheduler before the app loads')
  await page.evaluate(installSourceReader)
- await page.evaluate(async(root)=>{
-  await document.fonts.ready
-  const {createDomTextureSource}=await import(root+'/packages/react/src/advanced.ts')
-  const form=document.querySelector('.controls-board');form.remove();window.regionProofCalls=[];window.regionProofErrors=[];window.regionProofPristineForm=form.cloneNode(true)
-  const source=createDomTextureSource(form,760,540,{scale:2,onError:error=>window.regionProofErrors.push(String(error))})
-  document.getElementById('root').append(source.host);source.setHostPainted(true)
-  window.regionProof={source,form,input:form.querySelector('[data-munari-anchor="field:project"]')}
-  window.regionProofRequiredRead=source.nextRead()
-  document.addEventListener('input',event=>{if(form.contains(event.target))window.regionProofRequiredRead=Math.max(window.regionProofRequiredRead,source.nextRead())},true)
-  for(const name of ['repaint','setScale','setSize']){
-   const original=source[name].bind(source)
-   source[name]=(...args)=>{const read=source.nextRead(),before=JSON.stringify([source.size(),source.rasterScale()]);const result=original(...args);if(name==='repaint'||before!==JSON.stringify([source.size(),source.rasterScale()]))window.regionProofRequiredRead=Math.max(window.regionProofRequiredRead,read);return result}
-  }
-
- },'/@fs'+root)
+ await page.evaluate(installProofSource,'/@fs'+root)
  await page.evaluate(installProofHelpers)
  const settled=async()=>{await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,650)));await page.waitForFunction(()=>window.regionProof.source.currentPaint()?.read>=window.regionProofRequiredRead)}
  const rememberStylePixels=async()=>page.evaluate(async()=>{window.regionProofBeforeStyle=await window.regionProofReadStylePixels()})
  const compareStylePixels=async(name)=>{
+  currentCase=name;currentResult=results.length
   const result=await page.evaluate(async(name)=>{
    const before=window.regionProofBeforeStyle,after=await window.regionProofReadStylePixels()
    let changed=0
@@ -94,6 +86,7 @@ try{
  let unrecordedCaseRan=false
  const fullCaptureOnly=result=>result.calls.length>0&&result.calls.every(call=>!call.clip)
  const compare=async(name,requirePartial=false,proofKey='regionProof')=>{
+  currentCase=name;currentResult=results.length
   await settled()
   const result=await page.evaluate(async(proofKey)=>{
    const {source,form,input}=window[proofKey],canvas=source.canvas
@@ -449,6 +442,7 @@ try{
  const drawn=await compare('cache-draw-recovery');assert.ok(drawn.errors.some(error=>error.includes('deliberate region cache draw failure')));assert.ok(fullCaptureOnly(drawn),'cache-draw-recovery: must recover with a full capture')
  await page.evaluate(()=>{window.regionProofForceSvg=true;window.regionProofFail=true});await page.keyboard.type('!');await settled()
  await page.evaluate(()=>window.regionProof.source.repaint({immediate:true}));const recovered=await compare('decode-recovery');assert.ok(recovered.errors.some(e=>e.includes('deliberate region decode failure')))
+ currentCase='disposal';currentResult=-1
  await seedShort();await holdSvg()
  assert.ok(await page.evaluate(()=>(window.regionProofSvgAttempts??0)>0),'Disposal must interrupt an actual cached decode')
  disposed=await page.evaluate(async()=>{const {source}=window.regionProof;const before=source.paintCount();source.dispose();window.regionProofRelease();await new Promise(resolve=>setTimeout(resolve,300));return {before,after:source.paintCount(),connected:source.host.isConnected}})
@@ -498,7 +492,12 @@ try{
  if(process.env.REGION_UNRECORDED_CASE)assert.ok(unrecordedCaseRan,`REGION_UNRECORDED_CASE=${process.env.REGION_UNRECORDED_CASE} names no case`)
  await writeFile(path.join(output,'completion.json'),JSON.stringify({disposed,wrappedDisposed,textDisposed,backgroundDisposed,timerFallback,errors,browser:await browser.version()},null,2))
  console.log(JSON.stringify({checks:results.length,partialChecks:results.filter(r=>r.textHits>0||r.svgHits>0||r.calls.some(c=>c.clip)).map(r=>r.name),disposed,wrappedDisposed,textDisposed,backgroundDisposed,timerFallback,errors}))
+}catch(error){
+ failedCase={label:currentCase,failure:failureOf(error)}
+ throw error
 }finally{
  if(browser){await browser.close();browser.process()?.stderr?.destroy()}
  await server.close()
+ const unrecorded=process.env.REGION_UNRECORDED_CASE
+ writeFaultReport(unrecorded?`unrecorded-${unrecorded}`:null,regionFaultCases(results,currentResult,failedCase,errors))
 }

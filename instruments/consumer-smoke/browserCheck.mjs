@@ -349,12 +349,12 @@ async function runS4Three(s4Dist) {
   }
 }
 
-export async function runBrowserChecks({ s1Dist, s4Dist, s5Dist }) {
-  const s1Enhanced = await runS1Enhanced(s1Dist)
-  const s1Hydration = await runS1Hydration(s1Dist)
-  const s1Degraded = await runS1Degraded(s1Dist)
+export async function runBrowserChecks({ s1Dist, s4Dist, s5Dist }, stage) {
+  const s1Enhanced = await stage('S1 enhanced', () => runS1Enhanced(s1Dist))
+  const s1Hydration = await stage('S1 hydration', () => runS1Hydration(s1Dist))
+  const s1Degraded = await stage('S1 degraded', () => runS1Degraded(s1Dist))
   const s4Start = performance.now()
-  const s4Three = { ...(await runS4Three(s4Dist)), ms: Math.round(performance.now() - s4Start) }
-  const s5Snapdom = await runS5Snapdom(s5Dist)
+  const s4Three = { ...(await stage('S4 browser', () => runS4Three(s4Dist))), ms: Math.round(performance.now() - s4Start) }
+  const s5Snapdom = await stage('S5 browser', () => runS5Snapdom(s5Dist))
   return { s1Enhanced, s1Hydration, s1Degraded, s4Three, s5Snapdom }
 }

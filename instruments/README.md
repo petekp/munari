@@ -19,6 +19,15 @@ it names breaks, and a deliberate fault of that behavior must make it fail. A
 a zero exit can mean only that it ran. A probe that CI runs is held to the
 gate standard.
 
+A gate that declares its faults beside their definitions (a `faults.mjs`
+or `*Faults.mjs` module) can run one under `npm run gate:fault -- <gate>
+<fault>`. The gate runs as usual and exits 1. The runner then reads
+the gate's report of each case and passes only when every case the fault
+names failed with the failure it declares, and no other case failed. CI runs
+one such fault for frame pacing, finish-body, consumer, input regions and
+pad transitions, so a check that stops observing its fault fails CI.
+`faultRun.mjs` lists the gates.
+
 CI runs some gates and probes, not all. `.github/workflows/ci.yml` is the
 list; `rg -o 'npm run [a-z0-9:-]+' .github/workflows/ci.yml | sort -u` prints
 it. A gate CI does not run, such as `gate:native-pointer`, runs only when
@@ -192,10 +201,11 @@ three times in each page frame (decisions.md #60). Its slide
 cases check that a moving shadow never clips, on both bindings, and that a
 live native card moves on every page frame, while the shadow grows, turns
 back halfway, overshoots its last keyframe, and follows a custom property
-an ancestor transitions. `GPT_FAULT=static-reach`, `shrink`, `overshoot`
+an ancestor transitions. `GPT_FAULT=static-reach`, `shrink-hold`, `overshoot`
 and `custom` each break one part of the reach, which must fail those cases.
-Its method and limits open `gpu-pad/transitions.mjs`. CI runs it in the
-knobs-pad-input-regions job.
+Its method and limits open `gpu-pad/transitions.mjs`, and
+`gpu-pad/transitionFaults.mjs` lists each `GPT_FAULT`. CI runs it in the
+knobs-pad-input-regions job, then runs its `reverse-still` fault on snapDOM.
 
 `npm run probe:chrome-measure-cost` prices `measureSurfaceChrome` on a card
 at rest, during a box-shadow transition, an overshooting one, and a

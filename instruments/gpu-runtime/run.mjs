@@ -12,6 +12,9 @@
 //
 // GPU_RUNTIME_FAULT=<name> serves a deliberate fault from sourcePatches.mjs
 // and runs only the ElementSurface hold and tracking cases, which must catch it.
+// GPU_RUNTIME_ONLY=<regex over the steps' result keys> runs only the steps it
+// matches, and fails when it matches none. FRAME_PACING_FAULT=<name> serves a
+// deliberate fault of the frame pacing check (framePacingFaults.mjs).
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -26,11 +29,15 @@ import {
 } from './fallbackChecks.mjs'
 import { assertStudioIdle, checkFlightSelectionRetained, scenePointerEvents, waitForFrameAfter, waitForStudio, waitForStudioIdle } from './helpers.mjs'
 import { checkDeviceLostRecovery } from './deviceLostCheck.mjs'
-import { checkFixtures, fixturePlugins } from './fixtureChecks.mjs'
+import { fixturePlugins, fixtureSteps } from './fixtureChecks.mjs'
+import { failureOf, REPORT_CASES, writeFaultReport } from '../faultReport.mjs'
+import { servedFramePacingFault } from './framePacingFaults.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { assertFaultNamesCases, checkElementSurfaceHold, checkHoldFault } from './elementSurfaceHold.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
+
+const FRAME_PACING_FAULT = servedFramePacingFault()
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -44,6 +51,7 @@ const DPR = 2
 const fault = process.env.GPU_RUNTIME_FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
 if (fault) assertFaultNamesCases(fault, faults[fault])
+const only = new RegExp(process.env.GPU_RUNTIME_ONLY ?? '')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function launchGateChrome(extraArgs = WEBGPU_CHROME_ARGS) {
@@ -334,38 +342,49 @@ const server = await createServer({
   root: labRoot,
   logLevel: 'silent',
   server: { host: '127.0.0.1', port: 0, strictPort: false },
-  plugins: [...fixturePlugins, sourcePatchPlugin('gpu-runtime', sourcePatches, () => ({ fault }))],
+  plugins: [...fixturePlugins, sourcePatchPlugin('gpu-runtime', sourcePatches, () => ({ fault, framePacingFault: FRAME_PACING_FAULT }))],
 })
 await server.listen()
 const address = server.httpServer.address()
 const baseUrl = `http://127.0.0.1:${address && 'port' in address ? address.port : 0}`
 
+// Each step that ran, with its failure or null, for the fault report
+// (faultReport.mjs). The gate stops at its first failure.
+const cases = []
+
+async function runSteps(steps, results) {
+  for (const [name, run] of steps) {
+    if (!only.test(name)) continue
+    try {
+      results[name] = await run()
+    } catch (error) {
+      cases.push(...(error?.[REPORT_CASES] ?? [{ label: name, failure: failureOf(error) }]))
+      throw error
+    }
+    cases.push(...(results[name]?.[REPORT_CASES] ?? [{ label: name, failure: null }]))
+  }
+}
+
 async function checkAll() {
-  const flight = await checkFlight(browser, baseUrl)
-  const fisheye = await checkFisheye(browser, baseUrl)
-  const materials = await checkMaterialsAndBackdrop(browser, baseUrl)
-  const deviceLost = await checkDeviceLostRecovery(await openStudioPage(browser, baseUrl, 'flight'))
-  const fixtures = await checkFixtures(browser, baseUrl, DPR)
-  const elementSurfaceHold = await checkElementSurfaceHold(browser, chromePath, baseUrl)
+  const results = { gate: 'gpu-runtime', dpr: DPR }
+  await runSteps([
+    ['flight', () => checkFlight(browser, baseUrl)],
+    ['fisheye', () => checkFisheye(browser, baseUrl)],
+    ['materials', () => checkMaterialsAndBackdrop(browser, baseUrl)],
+    ['deviceLost', async () => checkDeviceLostRecovery(await openStudioPage(browser, baseUrl, 'flight'))],
+    ...fixtureSteps.map(([name, check]) => [name, () => check(browser, baseUrl, DPR)]),
+    ['elementSurfaceHold', () => checkElementSurfaceHold(browser, chromePath, baseUrl)],
+  ], results)
   await browser.close()
   browser = null
   const fallbackCtx = { chromePath, baseUrl, dpr: DPR, sleep }
-  const noWebGpuFallback = await checkNoWebGpuFallback(fallbackCtx)
-  const noNativeSnapdomFallback = await checkNoNativeCaptureWithSnapdom(fallbackCtx)
-  const noNativeNoCaptureFallback = await checkNoNativeCaptureNoSnapdom(fallbackCtx)
-  return {
-    gate: 'gpu-runtime',
-    dpr: DPR,
-    flight,
-    fisheye,
-    materials,
-    deviceLost,
-    ...fixtures,
-    elementSurfaceHold,
-    noWebGpuFallback,
-    noNativeSnapdomFallback,
-    noNativeNoCaptureFallback,
-  }
+  await runSteps([
+    ['noWebGpuFallback', () => checkNoWebGpuFallback(fallbackCtx)],
+    ['noNativeSnapdomFallback', () => checkNoNativeCaptureWithSnapdom(fallbackCtx)],
+    ['noNativeNoCaptureFallback', () => checkNoNativeCaptureNoSnapdom(fallbackCtx)],
+  ], results)
+  if (cases.length === 0) throw new Error(`GPU_RUNTIME_ONLY=${process.env.GPU_RUNTIME_ONLY} matches no step`)
+  return results
 }
 
 let browser = await launchGateChrome()
@@ -377,4 +396,5 @@ try {
 } finally {
   if (browser) await browser.close()
   await server.close()
+  if (!fault) writeFaultReport(FRAME_PACING_FAULT, cases)
 }

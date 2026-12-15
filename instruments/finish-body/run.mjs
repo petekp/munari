@@ -37,6 +37,8 @@ import { scoreScreencast } from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { platformFinishRecorder } from './finishRecorders.mjs'
+import { failureOf, writeFaultReport } from '../faultReport.mjs'
+import { faultGate } from './faults.mjs'
 import { bandOf, clickButton, clickThroughScene, createBandScorer, installDeviceLoss, presentationOf, setBody, sleep } from './finishPage.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -56,17 +58,10 @@ const GROUND_DISTANCE = 40
 // missing body matches about 100%; a body on the page or in the scene, 0%.
 const SHOWN_FRACTION = 0.5
 const ATTEMPTS = 3
-// A deliberate fault, named by FINISH_BODY_FAULT, that the probe must fail on:
-//   empty-recording  judges no image of each case but the control
-//   missing-first    judges only the second half of each case's images but the control's
-//   missing-last     judges only the first half of each case's images but the control's
-//   no-lift          focuses the field but never lifts it
-//   no-body-change   sets the body color it already has
-//   no-device-loss   loses no renderer in the loss case
-//   loss-unannounced destroys each device without resolving its lost promise,
-//                    so the renderer never learns of the loss and never recovers
+// A deliberate fault, named by FINISH_BODY_FAULT, that the probe must fail on
+// (faults.mjs).
 const FAULT = process.env.FINISH_BODY_FAULT ?? ''
-const FAULTS = ['empty-recording', 'missing-first', 'missing-last', 'no-lift', 'no-body-change', 'no-device-loss', 'loss-unannounced']
+const FAULTS = Object.keys(faultGate.faults)
 if (FAULT && !FAULTS.includes(FAULT)) throw new Error(`FINISH_BODY_FAULT=${FAULT} is not one of ${FAULTS.join(', ')}`)
 
 // The images a row fault leaves for the verdict. The control keeps all of
@@ -84,6 +79,14 @@ function faultedRows(rows, control) {
 // scales the channels together, so the larger of the two names the body.
 const bodyShown = ([, green, blue]) => (blue > green ? CHANGED_BODY : BODY)
 const problems = []
+// Each case the run finished, with its failures joined or null, for the fault
+// report (faultReport.mjs); `current` names the case a throw interrupts.
+const cases = []
+let current = 'setup'
+function record(label, failures) {
+  cases.push({ label, failure: failures.length ? failures.join('; ') : null })
+  for (const failure of failures) problems.push(`${label}: ${failure}`)
+}
 let server
 let browser
 const deadline = setTimeout(() => {
@@ -132,14 +135,25 @@ async function recordBand({ bench, page }, action, settleMs, control) {
       context: { band, distance: GROUND_DISTANCE },
       createScorer: createBandScorer,
     })
-    const rows = faultedRows(scored.rows.map((row) => ({ t: row.t, pageFrame: row.pageFrame, ground: row.value?.ground ?? null, color: row.value?.color ?? null })), control)
+    const recorded = scored.rows.map((row) => ({ t: row.t, pageFrame: row.pageFrame, ground: row.value?.ground ?? null, color: row.value?.color ?? null }))
+    const rows = faultedRows(recorded, control)
     let unverified = null
     let covered = []
     try {
-      covered = requireCoverage(rows)
+      // A row fault refuses a recording only if the recording was complete
+      // before the fault dropped rows; otherwise the refusal is the recorder's.
+      if (rows !== recorded) requireCoverage(recorded)
     } catch (error) {
       if (!(error instanceof IncompleteScreencastError)) throw error
-      unverified = error.message
+      unverified = `the recording was incomplete before the fault: ${error.message}`
+    }
+    if (unverified === null) {
+      try {
+        covered = requireCoverage(rows)
+      } catch (error) {
+        if (!(error instanceof IncompleteScreencastError)) throw error
+        unverified = error.message
+      }
     }
     const judged = unverified ? rows.filter((row) => row.pageFrame !== null && row.pageFrame >= span.startFrame && row.pageFrame <= span.endFrame) : covered
     const shown = judged.filter((row) => row.ground !== null && row.ground > SHOWN_FRACTION)
@@ -244,6 +258,7 @@ const CASES = [
 ]
 
 async function runCase(port, engine, testCase) {
+  const refusals = []
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     const opened = await openBench(port, engine)
     const { page, pageErrors } = opened
@@ -259,12 +274,13 @@ async function runCase(port, engine, testCase) {
       // incomplete recording; only a recording that saw none of them and
       // skipped a page frame is retried.
       if (result.groundImages > 0 || late !== null || errors.length > 0 || !result.unverified) return { ...result, late, errors }
+      refusals.push(`attempt ${attempt}: ${result.unverified}`)
       console.warn(`  ${engine} · ${testCase.name}: attempt ${attempt} unverified: ${result.unverified}`)
     } finally {
       await opened.bench.close()
     }
   }
-  return { unverified: `no verified recording in ${ATTEMPTS} attempts` }
+  return { unverified: `no verified recording in ${ATTEMPTS} attempts: ${refusals.join('; ')}` }
 }
 
 // ── run ────────────────────────────────────────────────────────────────
@@ -284,29 +300,35 @@ try {
   for (const engine of ENGINES) {
     console.log(`\n  ${engine}`)
     for (const testCase of CASES) {
+      current = `${engine} · ${testCase.name}`
       const result = await runCase(port, engine, testCase)
-      const line = `${testCase.name}: ${result.groundImages ?? '?'} of ${result.images ?? '?'} images show the ground (worst band ${((result.worst ?? 0) * 100).toFixed(1)}%)`
-      console.log(`    ${line}${result.unverified ? ` · unverified: ${result.unverified}` : ''}`)
+      const shown = `${result.groundImages ?? '?'} of ${result.images ?? '?'} images show the ground (worst band ${((result.worst ?? 0) * 100).toFixed(1)}%)`
+      console.log(`    ${testCase.name}: ${shown}${result.unverified ? ` · unverified: ${result.unverified}` : ''}`)
+      const failures = []
       if (testCase.control) {
-        if (!(result.groundImages > 0)) problems.push(`${engine}: the control's one-frame ground patch was not seen`)
-        if (result.errors?.length) problems.push(`${engine}: ${testCase.name}: page error ${result.errors[0]}`)
-        continue
+        if (!(result.groundImages > 0)) failures.push("the control's one-frame ground patch was not seen")
+      } else {
+        if (result.groundImages > 0) failures.push(shown)
+        else if (result.unverified) failures.push(result.unverified)
+        if (result.late) failures.push(result.late)
       }
-      if (result.groundImages > 0) problems.push(`${engine}: ${line}`)
-      else if (result.unverified) problems.push(`${engine}: ${testCase.name}: ${result.unverified}`)
-      if (result.late) problems.push(`${engine}: ${testCase.name}: ${result.late}`)
-      if (result.errors?.length) problems.push(`${engine}: ${testCase.name}: page error ${result.errors[0]}`)
+      if (result.errors?.length) failures.push(`page error ${result.errors[0]}`)
+      record(current, failures)
     }
+    current = `${engine} · clicks through the scene`
     const opened = await openBench(port, engine)
     const clicks = await clickThroughScene(opened.page).finally(() => opened.bench.close())
     console.log(`    clicks through the scene: ${clicks.failures.length === 0 ? 'ok' : clicks.failures.join('; ')} ${JSON.stringify(clicks.observed)}`)
-    for (const failure of clicks.failures) problems.push(`${engine}: ${failure}`)
-    if (opened.pageErrors.length) problems.push(`${engine}: clicks: page error ${opened.pageErrors[0]}`)
+    record(current, [...clicks.failures, ...opened.pageErrors.slice(0, 1).map((error) => `page error ${error}`)])
   }
+} catch (error) {
+  cases.push({ label: current, failure: failureOf(error) })
+  throw error
 } finally {
   clearTimeout(deadline)
   await browser?.close()
   await server?.close()
+  writeFaultReport(FAULT, cases)
 }
 
 if (problems.length) {

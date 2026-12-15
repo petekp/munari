@@ -135,6 +135,10 @@ REGION_STORAGE=gpu REGION_UNRECORDED_CASE=blur-typing REGION_OUTPUT=/tmp/munari-
   node instruments/input-regions/run.mjs
 ```
 
+CI runs this control as `npm run gate:fault -- input-regions
+unrecorded-blur-typing`, which passes only when blur-typing fails its
+full-capture check and no other case fails (`faults.mjs`).
+
 The failed-cache control must also fail on a pixel mismatch during recovery:
 
 ```sh

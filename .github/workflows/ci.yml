@@ -108,6 +108,10 @@ jobs:
   # gate:genie-duplicate records the genie restore and a title-bar drag with
   # BeginFrame control on Linux, which only chrome-headless-shell offers. It
   # gets its own runner beside browser-gates, so it does not lengthen that job.
+  # The runner then runs three of gpu-gates' gates under a deliberate fault
+  # each must catch (instruments/README.md), here so they do not lengthen
+  # gpu-gates. Each step runs once its setup succeeded, even after an earlier
+  # step failed; any failed step still fails the job.
   genie-duplicate:
     runs-on: ubuntu-latest
     env:
@@ -119,16 +123,33 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Install chrome-headless-shell for gate:genie-duplicate
+        id: setup
+      - name: Install chrome-headless-shell for the BeginFrame recordings
+        id: headless-shell
         run: |
           version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
           npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:genie-duplicate
+        if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
+      - run: npm run gate:fault -- frame-pacing three-in-flight
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
+      - run: npm run gate:fault -- finish-body missing-last
+        if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
+        timeout-minutes: 10
+      - run: npm run build
+        id: build
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - run: npm run gate:fault -- consumer root-renderer-init
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
 
   # probe:api-regressions runs its public-API cases in three Chrome profiles:
   # HTML-in-canvas, snapDOM, and no capture engine. It has its own runner so
-  # browser-gates, the longest job, does not grow.
+  # browser-gates does not grow. The runner then runs gate:input-regions under
+  # a deliberate fault it must catch (instruments/README.md), here so it does
+  # not lengthen knobs-pad-input-regions.
   api-regressions:
     runs-on: ubuntu-latest
     env:
@@ -140,7 +161,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        id: setup
       - run: npm run probe:api-regressions
+        timeout-minutes: 10
+      - run: npm run gate:fault -- input-regions unrecorded-blur-typing
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 10
 
   # The hosted runner renders in software, so this gate takes about 9 minutes.
@@ -200,9 +225,10 @@ jobs:
           path: ${{ runner.temp }}/handoff-fidelity
           retention-days: 14
 
-  # The Knobs resize sweep, then the GPU pad transitions and the input
-  # regions, on a runner of their own that starts with the others. Knobs runs
-  # first, on a fresh runner. Each gate runs once setup succeeded, even after
+  # The Knobs resize sweep, then the GPU pad transitions, one of their
+  # deliberate faults (instruments/README.md) and the input regions, on a
+  # runner of their own that starts with the others. Knobs runs first, on a
+  # fresh runner. Each gate runs once setup succeeded, even after
   # an earlier gate failed; any failed step still fails the job.
   knobs-pad-input-regions:
     runs-on: ubuntu-latest
@@ -230,6 +256,9 @@ jobs:
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run probe:gpu-pad-transitions
         if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
+      - run: npm run gate:fault -- gpu-pad-transitions reverse-still
+        if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
+        timeout-minutes: 10
       - run: npm run gate:input-regions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
 

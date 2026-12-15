@@ -4,6 +4,7 @@ export interface PatchContext {
   staleGpuControl?: boolean
   fault?: string | true
   faults?: readonly string[]
+  framePacingFault?: string | null
   surfaceHandleModule?: string
   flat?: boolean
   routeTiming?: boolean

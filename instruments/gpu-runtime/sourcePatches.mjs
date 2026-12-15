@@ -7,6 +7,8 @@
 // Each named case must fail with the failure the fault's `fails` pattern
 // matches: a case that fails for another reason, such as a setup step or a
 // different broken check, is not evidence that the check caught the fault.
+// The last patch serves the frame pacing fault `three-in-flight` when
+// FRAME_PACING_FAULT names it (framePacingFaults.mjs).
 
 export const faults = {
   'hold-undrawn': {
@@ -410,5 +412,17 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/surfaceTick.ts',
     served: true,
     edits: [landedTeardownDeferred],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/core/src/transfer/framesInFlight.ts',
+    served: true,
+    edits: [
+      {
+        marker: 'export const MAX_FRAMES_IN_FLIGHT = 2',
+        replacement: 'export const MAX_FRAMES_IN_FLIGHT = 3',
+        when: (context) => context.framePacingFault === 'three-in-flight',
+      },
+    ],
   },
 ]

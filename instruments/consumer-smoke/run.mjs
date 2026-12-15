@@ -13,7 +13,9 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { runBrowserChecks } from './browserCheck.mjs'
+import { faultGate } from './faults.mjs'
 import {
   writeNodenextProbe,
   writeS1App,
@@ -28,13 +30,10 @@ const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
 const args = new Set(process.argv.slice(2))
 const runBrowser = !args.has('--no-browser')
-// A deliberate fault, named by CONSUMER_SMOKE_FAULT, that the gate must fail on:
-//   unrelated-failure   compiles a missing file in place of each negative fixture
-//   missing-gen         deletes the wave manifest's .gen.ts in place of drifting it
-//   root-renderer-init  makes the packed root SurfaceCanvas throw in renderer.init()
-//                       in the S4 install, after its build and server rendering
+// A deliberate fault, named by CONSUMER_SMOKE_FAULT, that the gate must fail on
+// (faults.mjs).
 const FAULT = process.env.CONSUMER_SMOKE_FAULT ?? ''
-const FAULTS = ['unrelated-failure', 'missing-gen', 'root-renderer-init']
+const FAULTS = Object.keys(faultGate.faults)
 assert.ok(!FAULT || FAULTS.includes(FAULT), `CONSUMER_SMOKE_FAULT=${FAULT} is not one of ${FAULTS.join(', ')}`)
 assert.ok(!(FAULT === 'root-renderer-init' && !runBrowser), 'CONSUMER_SMOKE_FAULT=root-renderer-init needs the browser run, which --no-browser skips')
 
@@ -267,6 +266,17 @@ function runS5Snapdom(workDir, libTgz) {
   return path.join(dir, 'dist')
 }
 
+// Each stage the gate finished, and the one a throw stopped, for the fault
+// report (faultReport.mjs). The gate stops at its first failure.
+const stages = []
+let current = 'pack'
+async function stage(label, run) {
+  current = label
+  const value = await run()
+  stages.push({ label, failure: null })
+  return value
+}
+
 async function main() {
   const libDist = path.join(repoRoot, 'packages/react/dist')
   const cliDist = path.join(repoRoot, 'packages/cli/dist')
@@ -280,22 +290,27 @@ async function main() {
     must(runCmd(repoRoot, 'npm', ['pack', libDist, '--pack-destination', packDir], 'npm pack react/dist'))
     must(runCmd(repoRoot, 'npm', ['pack', cliDist, '--pack-destination', packDir], 'npm pack cli/dist'))
     const { libTgz, cliTgz } = inspectTarballs(packDir)
+    stages.push({ label: current, failure: null })
 
-    const s1Dist = runS1S2S3(workDir, libTgz, cliTgz)
-    runStrictGpuDtsCheck(workDir, path.dirname(s1Dist), libTgz)
-    const nested = runStrictNestedCheck(workDir, libTgz, cliTgz)
-    const s4Dir = runS4Three(workDir, libTgz, cliTgz)
-    const ssrSummary = runPureNodeSsrChecks(path.dirname(s1Dist), s4Dir, runCmd, must)
-    const s5Dist = runS5Snapdom(workDir, libTgz)
+    const s1Dist = await stage('S1 to S3 install', () => runS1S2S3(workDir, libTgz, cliTgz))
+    await stage('strict /gpu types', () => runStrictGpuDtsCheck(workDir, path.dirname(s1Dist), libTgz))
+    const nested = await stage('strict nested install', () => runStrictNestedCheck(workDir, libTgz, cliTgz))
+    const s4Dir = await stage('S4 install', () => runS4Three(workDir, libTgz, cliTgz))
+    const ssrSummary = await stage('server rendering', () => runPureNodeSsrChecks(path.dirname(s1Dist), s4Dir, runCmd, must))
+    const s5Dist = await stage('S5 install', () => runS5Snapdom(workDir, libTgz))
 
-    const browserSummary = runBrowser ? await runBrowserChecks({ s1Dist, s4Dist: path.join(s4Dir, 'dist'), s5Dist }) : null
+    const browserSummary = runBrowser ? await runBrowserChecks({ s1Dist, s4Dist: path.join(s4Dir, 'dist'), s5Dist }, stage) : null
     console.log(JSON.stringify({ ok: true, s1Dist, nested, ssrSummary, browserSummary }, null, 2))
+  } catch (error) {
+    stages.push({ label: current, failure: failureOf(error) })
+    throw error
   } finally {
     if (process.env.KEEP_TMP !== '1') {
       rmSync(workDir, { recursive: true, force: true })
     } else {
       console.log(`KEEP_TMP=1 preserving ${workDir}`)
     }
+    writeFaultReport(FAULT, stages)
   }
 }
 

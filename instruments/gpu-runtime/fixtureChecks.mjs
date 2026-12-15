@@ -19,17 +19,18 @@ import { checkTouchRelease, touchReleaseFixturePlugin } from './touchReleaseChec
 
 export const fixturePlugins = [canvasMoveFixturePlugin, canvasUnmountFixturePlugin, captureFidelityFixturePlugin, elementSurfaceFixturePlugin, frameStepFixturePlugin, touchReleaseFixturePlugin]
 
-export async function checkFixtures(browser, baseUrl, dpr) {
-  const canvasUnmount = await checkCanvasUnmount(browser, baseUrl, dpr)
-  const surfaceUnmount = await checkSurfaceUnmount(browser, baseUrl, dpr)
-  const captureFidelity = { ...(await checkCaptureFidelity(browser, baseUrl)), ...(await checkHandoffRing(baseUrl)) }
-  const elementSurface = await checkElementSurface(browser, baseUrl)
-  const elementSurfaceTracking = await checkElementSurfaceTracking(browser, baseUrl)
-  const deviceScale = await checkDeviceScale(browser, baseUrl)
-  const scaledAncestor = await checkScaledAncestor(browser, baseUrl)
-  const touchRelease = await checkTouchRelease(browser, baseUrl)
-  const canvasMove = await checkCanvasMove(browser, baseUrl)
-  const frameStep = await checkFrameStep(browser, baseUrl)
-  const framePacing = await checkFramePacing(browser, baseUrl)
-  return { canvasUnmount, surfaceUnmount, captureFidelity, elementSurface, elementSurfaceTracking, deviceScale, scaledAncestor, touchRelease, canvasMove, frameStep, framePacing }
-}
+// Named for the key each result takes in the gate's output, which
+// GPU_RUNTIME_ONLY selects by (run.mjs).
+export const fixtureSteps = [
+  ['canvasUnmount', (browser, baseUrl, dpr) => checkCanvasUnmount(browser, baseUrl, dpr)],
+  ['surfaceUnmount', (browser, baseUrl, dpr) => checkSurfaceUnmount(browser, baseUrl, dpr)],
+  ['captureFidelity', async (browser, baseUrl) => ({ ...(await checkCaptureFidelity(browser, baseUrl)), ...(await checkHandoffRing(baseUrl)) })],
+  ['elementSurface', checkElementSurface],
+  ['elementSurfaceTracking', checkElementSurfaceTracking],
+  ['deviceScale', checkDeviceScale],
+  ['scaledAncestor', checkScaledAncestor],
+  ['touchRelease', checkTouchRelease],
+  ['canvasMove', checkCanvasMove],
+  ['frameStep', checkFrameStep],
+  ['framePacing', checkFramePacing],
+]
