@@ -3,8 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {createServer} from 'vite'
-import {sourcePatchPlugin} from '../sourcePatches.mjs'
-import {sourcePatches} from './sourcePatches.mjs'
+import {proofPlugin} from './proofPlugin.mjs'
 import {installSourceReader} from './sourceReader.mjs'
 import {installProofHelpers} from './proofHelpers.mjs'
 import {checkClampedText} from './clampedTextCase.mjs'
@@ -14,34 +13,7 @@ const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.REGION_OUTPUT??'/tmp/munari-input-regions')
 assert.ok(!process.env.REGION_STORAGE||['cpu','gpu'].includes(process.env.REGION_STORAGE),'REGION_STORAGE: cpu|gpu')
 await mkdir(output,{recursive:true})
-const env=process.env
-const patches=sourcePatchPlugin('region-quality',sourcePatches,()=>({
- gpuCarry:env.REGION_GPU_CARRY==='1',
- storage:env.REGION_STORAGE,
- freezeStyles:env.REGION_FREEZE_STYLES==='1',
- ignoreInputVersion:env.REGION_IGNORE_INPUT_VERSION==='1',
- reuseFailedCache:env.REGION_REUSE_FAILED_CACHE==='1',
- localOrigin:env.REGION_LOCAL_ORIGIN==='1',
- shiftPatch:env.REGION_SHIFT_PATCH==='1',
- freezeBackground:env.REGION_FREEZE_BACKGROUND==='1',
- autoKerning:env.REGION_AUTO_KERNING==='1',
- legacyViewport:env.REGION_LEGACY_VIEWPORT==='1',
-}))
-const appendedSource=[
- ['/apps/lab/src/scenes/controls/Controls.tsx','\nexport function ControlsApp(){return <div className="controls-page"><ControlBoard /></div>}\n'],
- ['/packages/react/src/snapdom.ts','\nimport{openCaptureWrites as regionProofCaptureWrites}from"@munari/core"\nwindow.regionProofFull=async(root,sx,sy)=>{window.regionProofReference=true;const endWrites=regionProofCaptureWrites(root);try{return await rasterize(root,sx,sy,{invalidate:true})}finally{endWrites();window.regionProofReference=false}}\n'],
-]
-const plugin={
- ...patches,
- transform(source,id){
-  const patched=patches.transform(source,id)
-  if(patched===null)return null
-  const file=id.split('?')[0]
-  const appended=appendedSource.find(([suffix])=>file.endsWith(suffix))
-  return appended?patched+appended[1]:patched
- },
-}
-const server=await createServer({root:path.join(root,'apps/lab'),cacheDir:path.join(output,'.vite'),plugins:[plugin],server:{host:'127.0.0.1',port:0,watch:null,fs:{allow:[root]}},logLevel:'warn'})
+const server=await createServer({root:path.join(root,'apps/lab'),cacheDir:path.join(output,'.vite'),plugins:[proofPlugin(process.env)],server:{host:'127.0.0.1',port:0,watch:null,fs:{allow:[root]}},logLevel:'warn'})
 let browser
 const results=[]
 try{
@@ -117,6 +89,10 @@ try{
   const pending=await page.evaluate(()=>{const {certificate,blank,signal}=window.regionProofTextPending;return {connected:certificate.isConnected,certificateWidth:certificate.width,blankWidth:blank.width,aborted:signal.aborted}})
   assert.equal(pending.connected,true);assert.ok(pending.certificateWidth>0&&pending.blankWidth>0);assert.equal(pending.aborted,false)
  }
+ // A full-capture fallback takes at least one capture and no region capture.
+ // calls.every alone also passes a case whose captures went unrecorded.
+ let unrecordedCaseRan=false
+ const fullCaptureOnly=result=>result.calls.length>0&&result.calls.every(call=>!call.clip)
  const compare=async(name,requirePartial=false,proofKey='regionProof')=>{
   await settled()
   const result=await page.evaluate(async(proofKey)=>{
@@ -146,6 +122,7 @@ try{
    return {backgroundFrames,...backgroundCounts,styleVisibility,...captureCounts,intermediateFrames,changed,max,translucent,storage,cacheStorage:window.regionProofCacheMemory??null,width:canvas.width,height:canvas.height,value:input.value,focused:document.activeElement===input,calls:window.regionProofCalls.splice(0),errors:window.regionProofErrors.splice(0),png:window.regionProofSourceCopy(canvas).toDataURL(),reference:ref.toDataURL()}
   },proofKey)
   for(const key of ['png','reference']){await writeFile(path.join(output,`${name}-${key}.png`),Buffer.from(result[key].split(',')[1],'base64'));delete result[key]}
+  if(process.env.REGION_UNRECORDED_CASE===name){result.calls=[];unrecordedCaseRan=true}
   results.push({name,...result});await writeFile(path.join(output,'results.json'),JSON.stringify(results,null,2))
   if(process.env.REGION_STORAGE)assert.equal(result.storage,process.env.REGION_STORAGE==='cpu',`${name}: requested storage must be exercised`)
   assert.equal(result.cacheStorage,result.storage,`${name}: region and source storage must match`)
@@ -167,7 +144,7 @@ try{
   await page.evaluate(()=>{window.regionProofUnknownViewport=true})
   await page.keyboard.type('u');const fallback=await compare('unsupported-svg-fallback');assert.ok(fallback.calls.some(call=>call.clip)&&fallback.calls.some(call=>!call.clip))
   await page.evaluate(()=>{window.regionProofUnknownViewport=false})
-  await page.keyboard.type('v');const disabled=await compare('unsupported-svg-stays-full');assert.ok(disabled.calls.length>0&&disabled.calls.every(call=>!call.clip))
+  await page.keyboard.type('v');const disabled=await compare('unsupported-svg-stays-full');assert.ok(fullCaptureOnly(disabled))
   disposed=await page.evaluate(()=>{const {source}=window.regionProof;const before=source.paintCount();source.dispose();return {before,after:source.paintCount(),connected:source.host.isConnected}})
  }else{
  const backgroundSupported=focused.storage
@@ -398,7 +375,7 @@ try{
  for(const offset of [3,4]){
   await page.evaluate(offset=>{const {input,source}=window.regionProof;input.style.outlineOffset=offset+'px';source.repaint({immediate:true})},offset);await compare(`outline-${offset+2}`)
   await page.keyboard.type('o');const outlined=await compare(`outline-${offset+2}-typing`,offset===3)
-  if(offset===4)assert.ok(outlined.storage?outlined.calls.every(call=>!call.clip):outlined.calls.some(call=>call.clip), 'Large outlines must use full capture on CPU and region capture on GPU')
+  if(offset===4)assert.ok(outlined.storage?fullCaptureOnly(outlined):outlined.calls.some(call=>call.clip), 'Large outlines must use full capture on CPU and region capture on GPU')
  }
  await page.evaluate(()=>{window.regionProof.input.style.outlineOffset='';window.regionProof.source.repaint({immediate:true})});await compare('outline-restored')
  if(await page.evaluate(()=>window.regionProof.source.canvas.getContext('2d').getContextAttributes().willReadFrequently)){
@@ -413,10 +390,10 @@ try{
   await page.keyboard.type('i');const flow=await compare('flow-integer-y-typing',true);assert.ok(flow.intermediateFrames.length>0)
   await page.evaluate(()=>{window.regionProofFlowUnsubscribe();window.regionProofFlowFrames=null;window.regionProof.input.style.marginTop='';window.regionProof.source.repaint({immediate:true})});await compare('flow-position-restored')
   await page.evaluate(()=>{const {input,source}=window.regionProof;input.style.boxShadow='0 2px 8px rgba(20,30,80,.4)';source.repaint({immediate:true})});await compare('outer-shadow')
-  await page.keyboard.type('s');const shadowed=await compare('outer-shadow-typing');assert.ok(shadowed.calls.every(call=>!call.clip))
+  await page.keyboard.type('s');const shadowed=await compare('outer-shadow-typing');assert.ok(fullCaptureOnly(shadowed),'shadowed: must take only full captures')
   await page.evaluate(()=>{window.regionProof.input.style.boxShadow='';window.regionProof.source.repaint({immediate:true})});await compare('inset-shadow-restored')
   await page.evaluate(()=>{const {input,source}=window.regionProof;input.style.position='relative';input.style.left='2000px';source.repaint({immediate:true})});await compare('outside-root')
-  await page.keyboard.type('w');const outsideRoot=await compare('outside-root-typing');assert.ok(outsideRoot.calls.every(call=>!call.clip))
+  await page.keyboard.type('w');const outsideRoot=await compare('outside-root-typing');assert.ok(fullCaptureOnly(outsideRoot),'outsideRoot: must take only full captures')
   await page.evaluate(()=>{const {input,source}=window.regionProof;input.style.position='';input.style.left='';source.repaint({immediate:true})});await compare('inside-root-restored')
  }
  await page.keyboard.type(' Long text that must scroll horizontally across the narrow field');await compare('horizontal-scroll',true)
@@ -440,20 +417,20 @@ try{
  await page.keyboard.type('y');await compare('resized-typing')
  await page.evaluate(()=>{const {form,source}=window.regionProof;form.style.width='760px';source.setSize(760,540);source.resettle()});await compare('restored-size')
  await page.evaluate(()=>{window.regionProof.source.host.style.left='.25px';window.regionProof.source.repaint({immediate:true})});await compare('fractional-origin')
- await page.keyboard.type('f');const fractional=await compare('fractional-origin-typing');assert.ok(fractional.calls.every(c=>!c.clip))
+ await page.keyboard.type('f');const fractional=await compare('fractional-origin-typing');assert.ok(fullCaptureOnly(fractional),'fractional: must take only full captures')
  await page.evaluate(()=>{window.regionProof.source.host.style.left='0px';window.regionProof.source.repaint({immediate:true})});await compare('restored-origin')
  await page.keyboard.type('r');await compare('restored-typing',true)
  await page.evaluate(()=>{window.regionProof.input.style.filter='blur(12px)';window.regionProof.source.repaint({immediate:true})});await compare('blur')
- await page.keyboard.type('b');const blurred=await compare('blur-typing');assert.ok(blurred.calls.every(c=>!c.clip))
+ await page.keyboard.type('b');const blurred=await compare('blur-typing');assert.ok(fullCaptureOnly(blurred),'blurred: must take only full captures')
  await page.evaluate(()=>{window.regionProof.input.style.filter='none';window.regionProof.source.repaint({immediate:true})});await compare('unfiltered')
  await page.evaluate(()=>{window.regionProof.source.host.style.transform='scaleX(-1)';window.regionProof.source.repaint({immediate:true})});await compare('reflected-parent')
- await page.keyboard.type('m');const reflected=await compare('reflected-parent-typing');assert.ok(reflected.calls.every(c=>!c.clip))
+ await page.keyboard.type('m');const reflected=await compare('reflected-parent-typing');assert.ok(fullCaptureOnly(reflected),'reflected: must take only full captures')
  await page.evaluate(()=>{window.regionProof.source.host.style.transform='none';window.regionProof.source.repaint({immediate:true})});await compare('untransformed')
  await page.keyboard.type('n');await compare('untransformed-typing',true)
  await page.evaluate(()=>{const {form,input,source}=window.regionProof;input.id='duplicate-region-id';const near=document.createElement('input');near.id=input.id;near.placeholder='Nearby';near.dataset.munariAnchor='nearby';const a=form.getBoundingClientRect(),b=input.getBoundingClientRect();Object.assign(near.style,{position:'absolute',left:(b.right-a.left+2)+'px',top:(b.top-a.top)+'px',width:'22px',height:'39px'});form.append(near);window.regionProof.near=near;source.repaint({immediate:true})});await compare('neighbor')
  await page.keyboard.type('d');await compare('duplicate-id-unique-anchors',true)
  await page.evaluate(()=>{const {near,source}=window.regionProof;near.removeAttribute('id');near.removeAttribute('data-munari-anchor');source.repaint({immediate:true})});await compare('anonymous-neighbor')
- await page.keyboard.type('a');const anonymous=await compare('anonymous-neighbor-typing');assert.ok(anonymous.calls.every(c=>!c.clip))
+ await page.keyboard.type('a');const anonymous=await compare('anonymous-neighbor-typing');assert.ok(fullCaptureOnly(anonymous),'anonymous: must take only full captures')
  await page.evaluate(()=>{window.regionProof.near.remove();window.regionProof.source.repaint({immediate:true})});await compare('neighbor-removed')
  await page.evaluate(()=>{const {form,source}=window.regionProof;form.style.background='transparent';form.style.boxShadow='none';source.repaint({immediate:true})});await compare('transparent-background')
  await page.keyboard.type('t');await compare('transparent-background-typing',true)
@@ -467,8 +444,9 @@ try{
  await page.evaluate(()=>{window.regionProofForceSvg=false;window.regionProof.form.style.background='';window.regionProof.source.repaint({immediate:true})});await compare('midflight-background-restored')
  await page.evaluate(()=>{window.regionProofDrawFail=true;window.regionProof.source.setScale(1)})
  await page.waitForFunction(()=>window.regionProofErrors.some(error=>error.includes('deliberate region cache draw failure')))
+ await page.evaluate(()=>{window.regionProofCalls.splice(0)})
  await page.evaluate(()=>{const {source,input}=window.regionProof;source.setScale(2);input.value+='q';input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'q'}))})
- const drawn=await compare('cache-draw-recovery');assert.ok(drawn.errors.some(error=>error.includes('deliberate region cache draw failure')));assert.ok(drawn.calls.every(c=>!c.clip))
+ const drawn=await compare('cache-draw-recovery');assert.ok(drawn.errors.some(error=>error.includes('deliberate region cache draw failure')));assert.ok(fullCaptureOnly(drawn),'cache-draw-recovery: must recover with a full capture')
  await page.evaluate(()=>{window.regionProofForceSvg=true;window.regionProofFail=true});await page.keyboard.type('!');await settled()
  await page.evaluate(()=>window.regionProof.source.repaint({immediate:true}));const recovered=await compare('decode-recovery');assert.ok(recovered.errors.some(e=>e.includes('deliberate region decode failure')))
  await seedShort();await holdSvg()
@@ -517,6 +495,7 @@ try{
   await page.evaluate(()=>{const release=window.regionProofBackgroundRelease;window.regionProofBackgroundRelease=null;release()});await page.waitForFunction(finished=>(window.regionProofBackgroundFinished??0)>finished,{},backgroundDisposed.finished)
   backgroundDisposed.after=await page.evaluate(()=>window.regionProofBackgroundExtra.source.paintCount());assert.equal(backgroundDisposed.after,backgroundDisposed.before);assert.deepEqual(await page.evaluate(()=>window.regionProofBackgroundExtraErrors),[])
  }
+ if(process.env.REGION_UNRECORDED_CASE)assert.ok(unrecordedCaseRan,`REGION_UNRECORDED_CASE=${process.env.REGION_UNRECORDED_CASE} names no case`)
  await writeFile(path.join(output,'completion.json'),JSON.stringify({disposed,wrappedDisposed,textDisposed,backgroundDisposed,timerFallback,errors,browser:await browser.version()},null,2))
  console.log(JSON.stringify({checks:results.length,partialChecks:results.filter(r=>r.textHits>0||r.svgHits>0||r.calls.some(c=>c.clip)).map(r=>r.name),disposed,wrappedDisposed,textDisposed,backgroundDisposed,timerFallback,errors}))
 }finally{
