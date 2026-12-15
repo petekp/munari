@@ -16,7 +16,9 @@
 // off the element is one of those writes: one copy read blurred beside the
 // focused copy on show gives the look focus gave it, and each copy built
 // while the hold lasts keeps it where the page has not changed it. One build runs at a
-// time; a change during it starts the next one after it. A build running
+// time; a change during it starts the next one after it. The first build
+// starts after the page's next rendering update, which delivers the size
+// observer's first report, so that report finds no build to repeat. A build running
 // when a hold or its release moves focus is dropped and built again, since
 // it would read part of the element at each focus. A copy on show
 // is behind from the first build the page's changes start over until a
@@ -30,11 +32,18 @@
 // M2, Chrome 159, DPR 2), a column translated that way rebuilt the copy on
 // 31 of 63 frames and cost the page 2.25 ms a frame on the native engine and
 // 5.64 ms on snapDOM, against 0.43 and 0.69 ms for the same motion by WAAPI.
+// And the first build started at once, so the size observer's first report,
+// which every observed element gets in the next rendering update, queued a
+// second build of the unchanged element. Measured 2026-12-14 (lag snapdom
+// @2x, m2 headless Chrome, DPR 2): a 1,800-cell grid built twice in 20 of 20
+// traced runs, the second build took 1.3–2.5 s and its snapDOM capture was
+// one 1.5–1.8 s task. copyBehind rose 1.8–1.9 s after the first change in 6
+// of 53 runs; in the two traced, that task held the frames.
 //
 // Ownership: this module decides when to build. elementCopy.ts builds, and
 // each binding places the copy it is handed.
 
-import { createInputWindow, hasRunningMotion, isPageHoldTransition, isUnderPageHold, isPageHoldWrite, pageHoldWriting } from '@munari/core'
+import { createInputWindow, hasRunningMotion, isPageHoldTransition, isUnderPageHold, isPageHoldWrite, pageHoldWriting, withoutRestoredWrites } from '@munari/core'
 import { FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
 import type { CopyLooks, ElementCopy, FocusLook } from './elementCopy'
 import { parseDeclarations } from './styleDeclarations'
@@ -217,7 +226,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   const input = createInputWindow(() => performance.now())
   const stopHearing = input.hear(element, { ignore: foreign })
   const mutations = new MutationObserver(records => {
-    const pageChanged = records.some(record => {
+    const pageChanged = withoutRestoredWrites(records).some(record => {
       if (isPageHoldWrite(record)) return false
       const target = record.target instanceof Element ? record.target : record.target.parentElement
       return !foreign(target)
@@ -227,20 +236,28 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     if (following() === 'input' && !input.isOpen()) return
     schedule()
   })
-  mutations.observe(element, { subtree: true, childList: true, attributes: true, characterData: true })
+  mutations.observe(element, { subtree: true, childList: true, attributes: true, attributeOldValue: true, characterData: true })
   const styles = new MutationObserver(records => {
-    if (!records.every(isPageHoldWrite)) changed()
+    if (!withoutRestoredWrites(records).every(isPageHoldWrite)) changed()
   })
-  styles.observe(document.head, { subtree: true, childList: true, attributes: true, characterData: true })
+  styles.observe(document.head, { subtree: true, childList: true, attributes: true, attributeOldValue: true, characterData: true })
   const ancestors = new MutationObserver(records => {
-    if (records.some(record => !isPageHoldWrite(record) && (record.attributeName !== 'style' || !(record.target instanceof Element)
+    if (withoutRestoredWrites(records).some(record => !isPageHoldWrite(record) && (record.attributeName !== 'style' || !(record.target instanceof Element)
       || !placementOnly(record.oldValue, record.target.getAttribute('style'))))) changed()
   })
   for (let parent = element.parentElement; parent; parent = parent.parentElement) ancestors.observe(parent, { attributes: true, attributeOldValue: true })
   for (const event of EVENTS) element.addEventListener(event, onEvent, { capture: true, signal: subscriptions.signal })
   window.addEventListener('resize', changed, { signal: subscriptions.signal })
   document.fonts?.addEventListener('loadingdone', changed, { signal: subscriptions.signal })
-  void update()
+  // A task posted from a frame callback runs after that frame's size observer step.
+  frame = requestAnimationFrame(() => {
+    const channel = new MessageChannel()
+    channel.port1.onmessage = () => {
+      channel.port1.close()
+      void update()
+    }
+    channel.port2.postMessage(null)
+  })
   return {
     refresh: changed,
     stop() {
