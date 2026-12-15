@@ -7,6 +7,10 @@
 // changes one cell's color on every frame, so each build starts over. On both
 // bindings (an ElementSurface in /gpu, and a live `useElementCapture` drawn
 // by a root canvas), the check asks for:
+// - one build of the grid finished, and none running or queued, once the page
+//   is quiet: a second build of the unchanged grid can finish at the start of
+//   the churn, and its snapDOM capture is one task that holds every frame for
+//   1.5–1.8 s on m2;
 // - `copyBehind` raised within RAISE_BOUND_MS of the first change;
 // - no copy finished in the CHURN_MS after it rose, so the case tested lag at
 //   all (a build already running when the grid began changing may finish
@@ -17,12 +21,12 @@
 //   that takes is one build of the grid, which follows the runner's speed,
 //   so the check bounds only its wait.
 //
-// sourcePatches.mjs serves a deliberate fault for each: `behind-unreported`
+// sourcePatches.mjs serves a deliberate fault for each: `first-copy-rebuilt`
+// starts the follower's first build before the size observer's first report,
+// which then builds the grid again, `behind-unreported`
 // drops the follower's restart signal, `behind-kept` never clears the status,
 // `behind-drops-copy` sends an ElementSurface back to its page while behind,
-// `capture-behind-unwired` leaves the root binding's status unwired, and
-// `hold-restarts-build` lets the hold's own writes start a build over, which
-// an ElementSurface's hold does while the copies its first copy set off build.
+// and `capture-behind-unwired` leaves the root binding's status unwired.
 
 import assert from 'node:assert/strict'
 import { CAPTURE_FIXTURE } from './captureFidelityCheck.mjs'
@@ -45,11 +49,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * Waits for CHURN_MS in which no copy finished and no frame came more than
- * QUIET_FRAME_MS after the last: builds the first copy set off may still run
- * after it is drawn, and a page still working delays the churn's frames and
- * the restart that raises the status. On m2 lag snapdom @2x once rose
- * 1,637 ms after the churn began with only the build count settled, and in
- * 10 of 10 runs under 100 ms with this wait.
+ * QUIET_FRAME_MS after the last, that ends with no build running or queued:
+ * a page still working delays the churn's frames and the restart that raises
+ * the status, and a build yields between 4 ms slices, so the frames alone
+ * pass while it runs. In 53 runs of lag snapdom @2x on m2 (2026-12-14) that
+ * waited for the frames alone, 6 rose 1.8–1.9 s late, and in the two traced
+ * a second build of the first copy was still running at the churn.
  */
 async function copiesSettled(page, name, proof) {
   for (let tries = 0; tries < 10; tries++) {
@@ -67,11 +72,16 @@ async function copiesSettled(page, name, proof) {
         }
         requestAnimationFrame(tick)
       })
-      return window[proof].copyBuilds() === builds && longest <= quietFrameMs
+      return window[proof].copyBuilds() === builds && longest <= quietFrameMs && !window[proof].copyQueued()
     }, proof, CHURN_MS, QUIET_FRAME_MS)
     if (quiet) return
   }
   throw new Error(`${name}: the page kept building copies or holding frames with nothing changing it`)
+}
+
+async function shownCopy(page, name, proof) {
+  const shown = await page.evaluate((proof) => window[proof].copyBuilds(), proof)
+  assert.notEqual(shown, '', `${name}: no copy was on show once the canvas drew it`)
 }
 
 const lastBehind = (changes) => changes.at(-1)?.behind ?? false
@@ -83,6 +93,8 @@ const lastBehind = (changes) => changes.at(-1)?.behind ?? false
  */
 async function churnAndRecover(page, name, proof, clip) {
   await copiesSettled(page, name, proof)
+  const built = await page.evaluate((proof) => window[proof].copiesBuilt, proof)
+  assert.equal(built, 1, `${name}: the grid's first copy was built again though nothing changed it (${built} builds finished)`)
   const read = () => page.evaluate((proof) => {
     const p = window[proof]
     const showing = proof === 'elementSurfaceProof'
@@ -130,6 +142,7 @@ async function checkSurfaceLag(browser, baseUrl, { engine, dpr }) {
   try {
     await page.evaluate(() => window.elementSurfaceProof.cover(true))
     await attachDrawnCopy(page, name)
+    await shownCopy(page, name, 'elementSurfaceProof')
     const slot = await page.evaluate(() => { const r = document.getElementById('form').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
     const result = await churnAndRecover(page, name, 'elementSurfaceProof', clipAround({ slot }))
     assert.deepEqual(errors, [], `${name} errors: ${errors.join('; ')}`)
@@ -150,6 +163,7 @@ async function checkCaptureLag(browser, baseUrl, { engine, dpr }) {
     await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
     await page.goto(`${baseUrl}${CAPTURE_FIXTURE}?kind=lag&engine=${engine}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.copyLagProof?.status?.status === 'ready' && window.copyLagProof.drawnRevision > 0, { timeout: 20_000 })
+    await shownCopy(page, name, 'copyLagProof')
     await sleep(CHURN_MS)
     const clip = await page.evaluate(() => { const r = document.getElementById('lag-view').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })
     const result = await churnAndRecover(page, name, 'copyLagProof', clip)

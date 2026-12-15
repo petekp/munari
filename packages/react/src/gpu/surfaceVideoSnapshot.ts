@@ -3,7 +3,7 @@
 
 import type { DomTextureSource } from '@munari/core'
 import { cloneVisualSnapshot } from '../primitives/domSnapshot'
-import { observeSurfaceMutations } from './surfaceDom'
+import { observeSurfaceMutations } from './surfaceMutations'
 import type { SurfaceStatusCode } from '../primitives/surface/surfaceStatus'
 
 export interface SurfaceVideoSource {

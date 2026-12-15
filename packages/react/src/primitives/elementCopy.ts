@@ -32,7 +32,7 @@
 // (SurfaceSourceRuntime.setContentBox). Loaded by import() on a binding's
 // first capture, so a page that captures nothing pays nothing for it.
 
-import { isPageHoldWrite, pageHoldWriting, withPageHoldsLifted, HELD_PAGE_ATTRIBUTE } from '@munari/core'
+import { controlsUnchangedSince, isPageHoldWrite, pageHoldWriting, withPageHoldsLifted, withoutRestoredWrites, HELD_PAGE_ATTRIBUTE } from '@munari/core'
 import { copyFieldState } from './domSnapshot'
 import { ELEMENT_COPY_LIMIT, type ElementCopy, type ElementCopyOptions } from './elementCopyContract'
 import { readMotionNow } from './elementCopyMotion'
@@ -283,14 +283,24 @@ function slice(element: HTMLElement, options: ElementCopyOptions, job: JobSlot, 
 }
 
 /**
- * Whether a record changes what a slice reads. A hold's own writes do not:
+ * Whether a batch changes what a slice reads. A hold's own writes do not:
  * each slice lifts the holds before it reads.
  */
-const changesContent = (record: MutationRecord) => !isPageHoldWrite(record)
+function contentChanges(element: HTMLElement): (records: readonly MutationRecord[]) => boolean {
+  // Before the first style read: a style such as :has(:checked) reads a control the queue reaches later.
+  let unchanged = controlsUnchangedSince(element)
+  return records => {
+    if (records.length === 0) return false
+    const changes = withoutRestoredWrites(records, unchanged)
+    unchanged = controlsUnchangedSince(element)
+    return changes.some(record => !isPageHoldWrite(record))
+  }
+}
 
 /** Builds the copy in one slice or across several; null when the page changed between them. */
 async function attempt(element: HTMLElement, options: ElementCopyOptions, budget: number): Promise<ElementCopy | null> {
   const job: JobSlot = { current: null }
+  const changesContent = contentChanges(element)
   let watch: MutationObserver | null = null
   // The browser delivers records to the callback at the end of the task
   // that made them, which runs while the build yields, so takeRecords()
@@ -314,16 +324,16 @@ async function attempt(element: HTMLElement, options: ElementCopyOptions, budget
   try {
     for (;;) {
       if (focusElsewhere) { focus = document.activeElement; focusElsewhere = false }
-      if (changed || document.activeElement !== focus || document.hasFocus() !== windowFocused || watch?.takeRecords().some(changesContent)) return null
+      if (changed || document.activeElement !== focus || document.hasFocus() !== windowFocused || changesContent(watch?.takeRecords() ?? [])) return null
       const copy = slice(element, options, job, budget)
       // What lifting the holds wrote, taken before a callback can see it.
       watch?.takeRecords()
       if (copy) return copy
       if (!watch) {
-        watch = new MutationObserver(records => { if (records.some(changesContent)) changed = true })
-        watch.observe(element, { subtree: true, childList: true, attributes: true, characterData: true })
-        watch.observe(document.head, { subtree: true, childList: true, attributes: true, characterData: true })
-        for (let parent = element.parentElement; parent; parent = parent.parentElement) watch.observe(parent, { attributes: true })
+        watch = new MutationObserver(records => { if (changesContent(records)) changed = true })
+        watch.observe(element, { subtree: true, childList: true, attributes: true, attributeOldValue: true, characterData: true })
+        watch.observe(document.head, { subtree: true, childList: true, attributes: true, attributeOldValue: true, characterData: true })
+        for (let parent = element.parentElement; parent; parent = parent.parentElement) watch.observe(parent, { attributes: true, attributeOldValue: true })
         for (const type of ['focusin', 'focusout']) document.addEventListener(type, focusMoved, { capture: true, signal: listening.signal })
       }
       await yieldToBrowser()

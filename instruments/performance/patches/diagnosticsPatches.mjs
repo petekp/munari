@@ -138,10 +138,10 @@ export const diagnosticsPatches = [
         replacement: '    const perfKeyStarted=performance.now()\n    const key = JSON.stringify([sx, sy',
       },
       {
-        marker: '    const clip = rect ? clipFor(rect) : undefined',
+        marker: '    const clip = rect ? regionClip(rect, cpuStorage) : undefined',
         replacement: `    perfStage('snapshotKeyBuildSync',perfKeyStarted)
     const perfEligibilityStarted=performance.now()
-    const clip = rect ? clipFor(rect) : undefined`,
+    const clip = rect ? regionClip(rect, cpuStorage) : undefined`,
       },
       {
         marker: `    const eligible = cpuEligible && boundedPaint && field !== null && rect !== undefined && paint.untransformed && placeholderSupported

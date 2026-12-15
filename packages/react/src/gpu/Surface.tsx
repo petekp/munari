@@ -18,11 +18,12 @@ import { hostInternals, useSurfaceGpuHost } from './host'
 import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/core'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
-  observeSurfaceMutations, resolveBleed, resolveRenderOrder,
+  resolveBleed, resolveRenderOrder,
   useCaptureRoot, useIsoLayoutEffect as useIsoEffect, useSurfaceResidency,
   type SurfaceProps,
 } from './surfaceDom'
 import { useFinishModule, useSceneShadow } from './surfaceModuleLoaders'
+import { observeSurfaceMutations } from './surfaceMutations'
 import { useSurfaceTextureHandle } from './surfaceTextureHandle'
 import { syncCaptureScale } from './surfaceCaptureScale'
 import { createSurfaceRuntime } from './surfaceRuntime'

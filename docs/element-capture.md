@@ -107,6 +107,42 @@ holds premultiplied color in the page's sRGB encoding. `encodedOutput` draws
 it as stored, and `premultipliedAlpha` blends it without multiplying by alpha again. A stock material's `map` reads it as linear and draws it
 too bright. See [Materials on a SurfaceCanvas](scene-content.md#materials-on-a-surfacecanvas).
 
+## Refresh from your own observer
+
+An app that watches the element with its own `MutationObserver` to call
+`capture.refresh()` should drop the attribute writes that change nothing.
+React 19 writes an input's `name` away and back each time it updates the
+input, and a refresh for those records rebuilds an unchanged copy.
+`withoutRestoredWrites` and `controlsUnchangedSince` from
+`@petepetrash/munari/advanced` drop them:
+
+```tsx
+import { controlsUnchangedSince, withoutRestoredWrites } from '@petepetrash/munari/advanced'
+
+let controlsUnchanged = controlsUnchangedSince(element)
+const observer = new MutationObserver((records) => {
+  const changes = withoutRestoredWrites(records, controlsUnchanged)
+  controlsUnchanged = controlsUnchangedSince(element)
+  if (changes.length > 0) capture.refresh()
+})
+observer.observe(element, { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true })
+```
+
+Pass `attributeOldValue: true` on every `observe` call. Without old values,
+a removed attribute reads as unchanged.
+
+A form control's records are often the only sign that its value or checked
+state changed. React toggles a controlled checkbox with the same `name`
+writes and sets `checked`, which no attribute shows. So a control's records
+are dropped only while every input, textarea and select in the element, the
+element included, holds the state `controlsUnchangedSince` read. Read the
+controls again after every batch, as above. A reading kept from an earlier
+batch matches a checkbox toggled and then toggled back, and loses the second
+toggle. Without the second argument, every control record is kept.
+
+A property write that leaves no record, such as a script setting `checked`,
+reaches no observer. Call `capture.refresh()` from the code that makes it.
+
 ## Draw an element on a `/gpu` canvas
 
 `ElementSurface` from `@petepetrash/munari/gpu` draws the same kept copy

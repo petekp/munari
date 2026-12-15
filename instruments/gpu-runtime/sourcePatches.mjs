@@ -13,7 +13,7 @@
 export const faults = {
   'hold-undrawn': {
     about: 'an exclusive ElementSurface hides its element before any copy drew',
-    cases: /^hold (land|detach|loss|transition) |^hold motion (native|snapdom) /,
+    cases: /^hold (land|detach|loss|transition|mixed-build) |^hold motion (native|snapdom) /,
     fails: /the form was hidden while the Surface presented .*, before the scene drew its copy|the form stayed held after landing/,
   },
   'hold-reachable': {
@@ -73,10 +73,7 @@ export const faults = {
   },
   'hold-follow-ahead-only': {
     about: 'a held motion follows a drawn copy only forward in time, so a refreshed copy that read the stopped, older pose leaves the motion at the newer one the scene no longer shows',
-    // Only native's lift copy reads the page before the stop: snapdom's hold
-    // begins about 1.9 s after its lift, and every copy it shows read the
-    // stopped pose (CI run 49255998799, 2026-12-14).
-    cases: /^hold motion native /,
+    cases: /^hold motion (native|snapdom) /,
     fails: /landing \d put the bar .* from where the scene drew it/,
   },
   'hold-copies-renumbered': {
@@ -103,7 +100,7 @@ export const faults = {
   },
   'copy-poses-running-only': {
     about: 'a copy records the poses of running animations only, so a copy read during the hold, before an upload moved the stopped motion to a newer copy, leaves the landing at the newer pose and not the older one the scene drew',
-    cases: /^hold motion(-ends)? native /,
+    cases: /^hold motion (native|snapdom) |^hold motion-ends native /,
     fails: /landing \d put the bar .* from where the scene drew it|the stop left the finite animation .*, not paused at the end the copy read/,
   },
   'idle-poll': {
@@ -115,6 +112,11 @@ export const faults = {
     about: "the copy follower stops observing the element's size, so a copy keeps the size it was built at",
     cases: /^resize /,
     fails: /the copy that followed the resize differs from a copy built at the grown size/,
+  },
+  'first-copy-rebuilt': {
+    about: "the copy follower starts its first build at once, so the size observer's first report, which comes after it started, builds the unchanged element again",
+    cases: /^lag /,
+    fails: /the grid's first copy was built again though nothing changed it/,
   },
   'behind-unreported': {
     about: 'a build the page restarts does not mark the copy on show as behind, so the status never says it lags',
@@ -128,17 +130,33 @@ export const faults = {
   },
   'behind-drops-copy': {
     about: 'an ElementSurface whose copy is behind goes back to the page instead of keeping the last copy in the scene',
-    // Under this fault every hold mixed-build case also fails, on m2 in 3 of 3
-    // runs (2026-12-14): the hold starts only after a copy finished, so the
-    // case reports it tested nothing. That failure does not show the fault, so
-    // the case is not named, and a run of this fault fails there.
     cases: /^lag (native|snapdom) /,
     fails: /the copy left the scene while it was behind/,
   },
+  'restored-writes-counted': {
+    about: "the copy build and its follower count attribute writes that a batch restores as page changes, so the lift's React commit, which rewrites a field's name and type to the values they had, restarts the build in progress, which then reads the page the hold stopped",
+    cases: /^hold motion first-upload native |^hold mixed-build /,
+    fails: /the frame of the first upload drew the bar .* from where the hold stood it|the copy fell behind between the focus and the hold, though only the focus changed the form/,
+  },
   'hold-restarts-build': {
     about: "the hold's own writes on the element count as a page change, so a build in progress when the hold goes on starts over and reports the copy behind",
-    cases: /^lag (native|snapdom) |^hold motion first-upload native /,
-    fails: /copyBehind changed before the grid did|the frame of the first upload drew the bar .* from where the hold stood it/,
+    cases: /^hold motion (native|snapdom|first-upload native) /,
+    fails: /the frame of the first upload drew the bar .* from where the hold stood it|the lift's copy read the bar .* from the stopped pose during hold \d, too near/,
+  },
+  'follower-control-state-unread': {
+    about: "the copy follower takes the form's controls as unchanged, so a controlled checkbox toggled from outside the form, which React commits by writing the input's name away and back, leaves the copy as it was",
+    cases: /^checkbox (native|snapdom) /,
+    fails: /no copy followed the checkbox toggled from outside the form/,
+  },
+  'follower-control-state-stale': {
+    about: "the copy follower keeps comparing with the controls as they were at its start, so a controlled checkbox toggled and then toggled back, which React commits by writing the input's name away and back, matches that state and leaves the copy checked",
+    cases: /^checkbox (native|snapdom) /,
+    fails: /no copy followed the checkbox toggled back/,
+  },
+  'build-control-state-unread': {
+    about: "the copy build takes the form's controls as unchanged, so a build that read a bar showing a checkbox goes on after the checkbox toggles, and its copy shows the bar unchecked beside a checked box",
+    cases: /^checkbox mid-build /,
+    fails: /the build that read the bar unchecked kept on after the checkbox toggled/,
   },
   'element-kept': {
     about: 'ElementSurface keeps one Surface across elements, so pointing it at another element after a draw leaves the old copy on the canvas while the page shows the old element',
@@ -157,29 +175,9 @@ export const faults = {
   },
 }
 
+import { buildYieldShown, copyArrivalDelayed, copyQueueShown, landedTeardownDeferred } from './fixtureHooks.mjs'
+
 const when = name => context => context.fault === name
-
-// The gate's hold motion case defers a landed Surface's teardown through
-// the fixture (elementSurfaceProof.deferTeardown); every other page has no
-// proof and tears down as it would.
-const landedTeardownDeferred = {
-  marker: 'if (idle()) surface.teardown();',
-  replacement: 'if (idle()) (globalThis.elementSurfaceProof?.deferTeardown ?? ((teardown) => teardown()))(() => { if (idle()) surface.teardown(); });',
-}
-
-// The gate's hold motion case delays each copy's arrival through the fixture
-// (elementSurfaceProof.delayCopy) while it asks, so a build queued behind
-// another reads the page before the first copy arrives and arrives well after
-// it; every other page takes each copy at once. copyQueued() says whether the
-// follower still has a frame asked for, a build running or one queued.
-const copyArrivalDelayed = {
-  marker: 'if (building === build) building = null;\n\t\t\tshow(copied);',
-  replacement: 'if (building === build) building = null;\n\t\t\t(globalThis.elementSurfaceProof?.delayCopy ?? ((arrive) => arrive()))(() => show(copied));',
-}
-const copyQueueShown = {
-  marker: '\tconst schedule = () => {\n\t\tif (alive && !frame) frame = requestAnimationFrame(() => void update());\n\t};',
-  replacement: '\tconst schedule = () => {\n\t\tif (alive && !frame) frame = requestAnimationFrame(() => void update());\n\t};\n\tif (globalThis.elementSurfaceProof) globalThis.elementSurfaceProof.copyQueued = () => frame !== 0 || building !== null || again;',
-}
 
 export const sourcePatches = [
   {
@@ -217,6 +215,26 @@ export const sourcePatches = [
         replacement: 'onCopy(copied);',
         when: when('behind-kept'),
       },
+      {
+        marker: 'frame = requestAnimationFrame(() => {\n\t\tconst channel = new MessageChannel();',
+        replacement: 'void update();\n\tif (false) requestAnimationFrame(() => {\n\t\tconst channel = new MessageChannel();',
+        when: when('first-copy-rebuilt'),
+      },
+      {
+        marker: 'const changes = withoutRestoredWrites(',
+        replacement: 'const changes = ((records) => records)(',
+        when: when('restored-writes-counted'),
+      },
+      {
+        marker: 'records, controlsUnchanged)',
+        replacement: 'records, () => true)',
+        when: when('follower-control-state-unread'),
+      },
+      {
+        marker: '\n\t\tcontrolsUnchanged = controlsUnchangedSince(element);',
+        replacement: '',
+        when: when('follower-control-state-stale'),
+      },
       copyArrivalDelayed,
       copyQueueShown,
     ],
@@ -227,8 +245,18 @@ export const sourcePatches = [
     served: true,
     edits: [
       {
-        marker: 'watch?.takeRecords().some(changesContent)',
-        replacement: 'watch?.takeRecords().length',
+        marker: 'const changes = withoutRestoredWrites(',
+        replacement: 'const changes = ((records) => records)(',
+        when: when('restored-writes-counted'),
+      },
+      {
+        marker: 'records, unchanged)',
+        replacement: 'records, () => true)',
+        when: when('build-control-state-unread'),
+      },
+      {
+        marker: '.some((record) => !isPageHoldWrite(record));',
+        replacement: '.length > 0;',
         when: when('hold-restarts-build'),
       },
       {
@@ -241,11 +269,7 @@ export const sourcePatches = [
         replacement: '',
         when: when('hold-build-mixed'),
       },
-      {
-        marker: 'if (records.some(changesContent)) changed = true;',
-        replacement: 'changed = true;',
-        when: when('hold-restarts-build'),
-      },
+      ...buildYieldShown,
     ],
   },
   {

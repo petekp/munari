@@ -30,6 +30,7 @@ import { ElementSurface, getGpuHostStats, simulateGpuDeviceLoss, SurfaceCanvas, 
 import { readMotionPoses, setPageHeld, stopMotionAt } from '@petepetrash/munari/advanced'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
+import { checkboxCss, checkboxProof, checkboxShown, ToggledCheckbox } from './toggledCheckbox'
 import { churnEveryFrame, LagGrid, recordCopyBehind, type CopyBehindChange } from './copyLagGrid'
 
 const id = 'element-surface'
@@ -124,7 +125,10 @@ const proof = {
   holdChanges,
   behindChanges,
   copyChanges,
+  checkbox: checkboxProof,
   lift() {},
+  /** lift(), committed before it returns, so the commit's writes land in the caller's task. */
+  liftNow() {},
   /** Starts or stops changing the lag grid on every frame. */
   churn(on: boolean) {
     stopChurn()
@@ -272,6 +276,7 @@ function ElementSurfaceFixture() {
   proof.detach = () => attach(false)
   proof.land = () => setInScene(false)
   proof.lift = () => setInScene(true)
+  proof.liftNow = () => flushSync(() => setInScene(true))
   proof.cover = cover
   useEffect(() => {
     const element = document.getElementById('form')
@@ -328,7 +333,7 @@ function ElementSurfaceFixture() {
       element.removeEventListener('pointerdown', onPointerDown)
     }
   }, [])
-  const formElement = lagging ? <LagGrid id="form" /> : <FidelityForm />
+  const formElement = lagging ? <LagGrid id="form" /> : <FidelityForm>{checkboxShown && <ToggledCheckbox />}</FidelityForm>
   const content = resizer
     ? (
       <div style={{ display: 'flex', width: 320 + SPACER_WIDTH }}>
@@ -339,7 +344,7 @@ function ElementSurfaceFixture() {
     : formElement
   return (
     <div id="scroller" style={{ position: 'fixed', inset: 0, overflowY: 'auto' }}>
-      <style>{`${fidelityCss} #form { will-change: transform; } @keyframes element-surface-bar { to { transform: translateX(${BAR_TRAVEL_PX}px) } }${resizer ? ' #form { width: auto; flex: 1 1 0; }' : ''}${focusBars ? focusBarsCss : ''}`}</style>
+      <style>{`${fidelityCss} #form { will-change: transform; } @keyframes element-surface-bar { to { transform: translateX(${BAR_TRAVEL_PX}px) } }${resizer ? ' #form { width: auto; flex: 1 1 0; }' : ''}${focusBars ? focusBarsCss : ''}${checkboxShown ? checkboxCss : ''}`}</style>
       <SurfaceCanvas id={id} frameloop="demand" pointerMode="surfaces" softwareRendering="allow"
         style={{ minHeight: '100%', height: pageHeight || undefined }} onReady={() => { proof.ready = true }}>
         <div id="column" style={{ paddingTop: 40 + offsetTop, paddingLeft: 40 }}>

@@ -3,13 +3,15 @@
 // Full root clipping preserved Controls pixels in the 2026-10-13 probe; the
 // adapter owns this cache, while core owns capture scheduling and publication.
 
-import { captureContext, captureMemoryChosen, captureWritesFilter, listenForRepaintSignals } from '@munari/core'
+import { captureContext, captureMemoryChosen, captureWritesFilter, listenForRepaintSignals, withoutRestoredWrites } from '@munari/core'
 import { createInputSvgTemplate } from './snapdomInputSvg'
 import { prepareInputTextPainter, type InputTextPainter } from './snapdomInputText'
 import { createFullBackgroundCache } from './snapdomFullBackground'
 import { hasOnlyInsetShadows } from './snapdomInsetShadows'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
-import { readRegionMutations } from './snapdomRegionMutations'
+import { KEY_HOLDS_CONTROL_STATE, readRegionMutations } from './snapdomRegionMutations'
+import { clippedPlaceholdersAnchored } from './snapdomClippedPlaceholders'
+import { clipFitsRoot, CPU_REGION_PADDING, regionClip } from './snapdomRegionClip'
 import { generatedPseudos } from './primitives/generatedContent'
 
 interface SerializedStyle {
@@ -17,11 +19,6 @@ interface SerializedStyle {
   readonly values: readonly string[]
   readonly serialized: string
 }
-
-// 4 CSS px focus-ring margin (docs/performance-diagnosis.md).
-const REGION_PADDING = 4
-// CPU capture includes one extra CSS pixel beyond the measured focus ring (decisions.md #62).
-const CPU_REGION_PADDING = REGION_PADDING + 1
 
 export function createInputRegionRasterizer(
   root: HTMLElement,
@@ -95,7 +92,7 @@ export function createInputRegionRasterizer(
   // dropped this cache after every capture of such a root (captureWrites.ts).
   const withoutCaptureWrites = captureWritesFilter(() => invalidated())
   const mutate = (all: MutationRecord[], captureMayWrite = true) => {
-    const records = captureMayWrite ? withoutCaptureWrites(all, true) : all
+    const records = withoutRestoredWrites(captureMayWrite ? withoutCaptureWrites(all, true) : all, KEY_HOLDS_CONTROL_STATE)
     const { changed, headChanged } = readRegionMutations(records, document, currentField)
     if (headChanged) refreshPending = true
     if (changed) invalidated()
@@ -189,43 +186,11 @@ export function createInputRegionRasterizer(
     }
     return { ancestors, untransformed, boundedPaint }
   }
-  const supportsPlaceholder = (field: HTMLInputElement | HTMLTextAreaElement | null) => {
-    let placeholderSupported = true
-    if (field?.placeholder) {
-      const id = field.id
-      const anchor = field.getAttribute('data-munari-anchor')
-      placeholderSupported = Boolean((id && Array.from(root.querySelectorAll('[id]')).filter((node) => node.id === id).length === 1)
-        || (anchor && Array.from(root.querySelectorAll('[data-munari-anchor]')).filter((node) => node.getAttribute('data-munari-anchor') === anchor).length === 1))
-    }
-    return placeholderSupported
-  }
-  const clipFor = (rect: DOMRect) => {
-    const padding = cpuStorage ? CPU_REGION_PADDING : REGION_PADDING
-    return {
-      x: Math.floor(rect.x + scrollX - padding),
-      y: Math.floor(rect.y + scrollY - padding),
-      width: Math.ceil(rect.right + scrollX + padding) - Math.floor(rect.x + scrollX - padding),
-      height: Math.ceil(rect.bottom + scrollY + padding) - Math.floor(rect.y + scrollY - padding),
-    }
-  }
-  const supportsClippedFields = (clip: NonNullable<CaptureRegionOptions['clip']>) => {
-    for (const field of root.querySelectorAll('input[placeholder],textarea[placeholder]')) {
-      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) continue
-      const rect = field.getBoundingClientRect()
-      const x = rect.x + scrollX, y = rect.y + scrollY
-      if (x >= clip.x + clip.width || x + rect.width <= clip.x || y >= clip.y + clip.height || y + rect.height <= clip.y) continue
-      if (!supportsPlaceholder(field)) return false
-    }
-    return true
-  }
   const fieldPaintIsPlain = (field: HTMLInputElement | null) => !field || generatedPseudos(field).length === 0
   const supportsGeometry = (box: DOMRect, sx: number, sy: number) =>
     Number.isInteger(sx) && Number.isInteger(sy) && sx > 0 && sy > 0
       && Number.isInteger(box.x + scrollX) && Number.isInteger(box.y + scrollY)
       && box.width === root.offsetWidth && box.height === root.offsetHeight
-  const clipFitsRoot = (clip: NonNullable<CaptureRegionOptions['clip']>, box: DOMRect) =>
-    clip.x >= box.x + scrollX && clip.y >= box.y + scrollY
-      && clip.x + clip.width <= box.right + scrollX && clip.y + clip.height <= box.bottom + scrollY
   const supportsCpuField = (
     field: HTMLInputElement | null,
     rect: DOMRect | undefined,
@@ -249,8 +214,8 @@ export function createInputRegionRasterizer(
     const ancestorStyles = paint.ancestors.filter((entry) => entry.element !== root).map((entry) => styles(entry.element, entry.style))
     const key = JSON.stringify([sx, sy, root.offsetWidth, root.offsetHeight, box.x, box.y, box.width, box.height,
       scrollX, scrollY, rect?.x, rect?.y, rect?.width, rect?.height, styles(root, rootStyle), ancestorStyles, controlState(field)])
-    const clip = rect ? clipFor(rect) : undefined
-    const placeholderSupported = clip !== undefined && supportsClippedFields(clip)
+    const clip = rect ? regionClip(rect, cpuStorage) : undefined
+    const placeholderSupported = clip !== undefined && clippedPlaceholdersAnchored(root, clip)
     const boundedPaint = fieldPaintIsPlain(field) && paint.boundedPaint
     const cpuEligible = !cpuStorage || supportsCpuField(field, rect, clip, box)
     const eligible = cpuEligible && boundedPaint && field !== null && rect !== undefined && paint.untransformed && placeholderSupported

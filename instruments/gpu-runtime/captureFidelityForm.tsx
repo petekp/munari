@@ -4,6 +4,8 @@
 // `ink=outline` the form paints an outline 4 px outside its border box, so
 // its capture is padded and the scene draws the pad (decisions.md #97).
 
+import type { ReactNode } from 'react'
+
 const params = new URLSearchParams(location.search)
 const noteLineHeight = params.get('note') ?? 'normal'
 const ringSelector = params.get('ring') ?? 'input:is(:focus-visible, [data-focus-visible])'
@@ -18,12 +20,13 @@ export const fidelityCss = `
   ${outsetOutline}
 `
 
-export function FidelityForm() {
+export function FidelityForm({ children }: { readonly children?: ReactNode }) {
   return (
     <div className="fidelity-form" id="form">
       <label htmlFor="email">Email address</label>
       <input id="email" type="email" autoComplete="off" defaultValue="" />
       <p>We send one letter a month, and nothing else.</p>
+      {children}
     </div>
   )
 }

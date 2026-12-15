@@ -23,6 +23,7 @@
 import assert from 'node:assert/strict'
 import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
 import { lagCases } from './copyLagCheck.mjs'
+import { controlStateCases } from './elementSurfaceControlState.mjs'
 import { elementChangeCases } from './elementSurfaceChangeCheck.mjs'
 import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
 
@@ -127,7 +128,7 @@ async function checkResize(browser, helper, baseUrl, { engine, dpr }) {
   return result
 }
 
-/** Idle, resize, lag and element changes on both engines at scale 1 and 2, each a case a served fault can name. */
+/** Idle, resize, lag, element changes and control state on both engines at scale 1 and 2, each a case a served fault can name. */
 export const trackingCases = [
   ...['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
     { label: `idle ${engine} @${dpr}x`, run: (browser, baseUrl) => checkIdle(browser, baseUrl, { engine, dpr }) },
@@ -135,6 +136,7 @@ export const trackingCases = [
   ])),
   ...lagCases,
   ...elementChangeCases,
+  ...controlStateCases,
 ]
 
 /** Runs `cases` with one helper page for scoring; returns each case's result or failure message. */

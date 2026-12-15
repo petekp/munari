@@ -54,6 +54,7 @@ import { storePitch } from './storePitch'
 import { systemClock, type CaptureClock } from './captureClock'
 import { drawRaster } from './rasterDraw'
 import { captureWritesFilter, openCaptureWrites } from './captureWrites'
+import { controlsUnchangedSince, withoutRestoredWrites } from './restoredWrites'
 import type { ElementRasterizer } from './rasterizer'
 import {
   adoptContent,
@@ -328,8 +329,10 @@ export function createRasterizedSource(
   // is the hover path's business, whichever route stamped it.
   const followsChanges = () => live || input.isOpen()
   const withoutCaptureWrites = captureWritesFilter(request)
+  let controlsUnchanged = controlsUnchangedSince(element)
   const observer = new MutationObserver((all) => {
-    const records = withoutCaptureWrites(all, followsChanges())
+    const records = withoutRestoredWrites(withoutCaptureWrites(all, followsChanges()), controlsUnchanged)
+    controlsUnchanged = controlsUnchangedSince(element)
     if (records.length === 0) return
     if (records.every(isHoverSwap)) {
       hoverChanged()
