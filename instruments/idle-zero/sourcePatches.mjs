@@ -1,5 +1,5 @@
-// Idle-zero source patches — the placement observer or the renderer frame
-// step served with one part broken, so the cases that catch each fault can be
+// Idle-zero source patches — the placement observer, the renderer frame
+// step or Surface.Prewarm served with one part broken, so the cases that catch each fault can be
 // shown to fail.
 // sourcePatches.test.ts checks each marker against its file.
 export const faults = {

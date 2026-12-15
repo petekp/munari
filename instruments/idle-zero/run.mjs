@@ -49,8 +49,8 @@ const LAUNCH_ARGS = [
   '--disable-renderer-backgrounding',
 ]
 
-// IDLE_ZERO_FAULT serves the placement observer or the renderer frame step
-// with one part broken (sourcePatches.mjs); the run must fail.
+// IDLE_ZERO_FAULT serves the placement observer, the renderer frame step or
+// Surface.Prewarm with one part broken (sourcePatches.mjs); the run must fail.
 const fault = process.env.IDLE_ZERO_FAULT
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`IDLE_ZERO_FAULT must be one of ${Object.keys(faults).join(', ')}`)
 const serveFault = sourcePatchPlugin('idle-zero-fault', sourcePatches, () => ({ fault }))
@@ -244,6 +244,7 @@ try {
       await page.goto(`http://localhost:${port}/canvas.html${frameloop ? `?frameloop=${frameloop}` : ''}`, { waitUntil: 'load' })
       await page.waitForFunction(() => window.__idleCanvas?.ready() === true, { timeout: 30_000 })
       const loaded = await page.waitForFunction(() => window.__idleCanvas.loaded(), { timeout: LOADED_MS }).then(() => true, () => false)
+      await page.waitForFunction(() => window.__idleCanvas.prewarmed(), { timeout: 30_000 })
       const read = () => page.evaluate(() => ({ ...window.__idleCanvas.read(), callbacks: { ...window.__frameCallbacks } }))
       await sleep(SETTLE_MS)
       const start = await read()

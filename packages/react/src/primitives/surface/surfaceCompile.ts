@@ -77,7 +77,7 @@ import { passMaterials, type Drawable, drawableOf, startBuild, settle, crossings
 import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
 import type { SurfaceCompilation, SurfaceCompiler } from './surfaceCompilerTypes'
-import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, standIn, rerecordBundles, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene, type SceneState } from './surfaceHold'
+import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, createHeldTally, standIn, rerecordBundles, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene, type SceneState } from './surfaceHold'
 
 export { installSurfaceCompiler, surfaceCompilerOf, useSurfaceCompiled } from './surfaceCompiled'
 export type { SurfaceCompilation, SurfaceCompiler } from './surfaceCompilerTypes'
@@ -94,7 +94,7 @@ type BuiltFor = { readonly scene: SceneState; readonly key: string; readonly obj
 type CompilationRecord = { readonly materialKey: string; readonly materials: THREE.Material[]; adopted: boolean; built: BuiltFor | null }
 const compilationMaterials = new WeakMap<SurfaceCompilation, CompilationRecord>()
 
-export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () => void): SurfaceCompiler {
+export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () => void): SurfaceCompiler {
   interface QueuedCompilation {
     readonly mesh: THREE.Mesh
     readonly materials: THREE.Material[]
@@ -106,7 +106,11 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
   const records = new Map<THREE.Object3D, HeldObject>()
   const looks = createBuiltLooks()
   const release = looks.release
-  let held = 0
+  const held = createHeldTally()
+  let disposed = false
+  const invalidate = () => {
+    if (!disposed) requestDraw()
+  }
   // The environment and fog every drawn look was built under.
   let drawnScene: SceneState | null = null
   const stateOf = (scene: THREE.Scene): SceneState => {
@@ -141,7 +145,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
     const done: Promise<void> = started.finally(() => {
       rest.settled()
       if (running.get(key) === done) running.delete(key)
-      if (rest.pending() === 0 && held > 0) invalidate()
+      if (rest.pending() === 0 && held.total() > 0) invalidate()
     })
     running.set(key, done)
     return done
@@ -233,10 +237,8 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
     record.pending = null
     return null
   }
-  // A presenter's compilation counts as held until adopted. A prewarm's
-  // stand-in is never adopted, so counting it kept every canvas with a
-  // Surface.Prewarm from a complete draw (m2, 2026-12-15: Genie and Logo
-  // waited for their 4 s late notice).
+  // A prewarm's stand-in is never adopted, so it never counts as held
+  // (pipelines.md, "Surface.Prewarm").
   const queueCompilation = (mesh: THREE.Mesh, material: THREE.Material, awaitsAdoption: boolean): SurfaceCompilation => {
     const materials = passMaterials(material)
     const owned: CompilationRecord = { materialKey: materialPipelineKey(mesh, material, true), materials, adopted: false, built: null }
@@ -345,7 +347,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
           if (instead) swap(object, instead)
         })
       }
-      held = swaps.length + rerecordBundles(drawables, objectRecords, swaps, rest.pending() === 0)
+      held.record(scene, camera, swaps.length + rerecordBundles(drawables, objectRecords, swaps, rest.pending() === 0), now)
       sweep(now)
       const restoreMatrices = skipRenderMatrixUpdate(scene)
       return () => {
@@ -369,14 +371,15 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       drawnScene ??= built.scene
       records.set(mesh, { presenter: true, drawn: { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, keys: [], built: true }, pending: null, changes: [], churnUntil: 0, seen: performance.now(), bundle: null })
     },
-    // What the screen is missing: objects this draw held back or replayed
-    // from a bundle recorded while they were held, and presenters not yet
-    // shown. A running build is not counted on its own: every drawn object
-    // whose build runs is held, and so is a presenter until adopted, so the
-    // only builds it would add are a prewarm's, which no pixel waits on.
-    holding: () => held + unadopted.size,
+    // What the screen is missing: objects the latest draw of each scene
+    // held back or replayed from a stale bundle, and presenters not yet
+    // shown. A running build is not counted: an object waiting on one is
+    // held, and a build whose object is not held leaves no pixel missing.
+    holding: () => held.total() + unadopted.size,
     draw: rest.draw,
     dispose() {
+      disposed = true
+      held.clear()
       queue.clear()
       unadopted.clear()
       crossingQueue.clear()

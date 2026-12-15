@@ -11,7 +11,8 @@ entry, `@petepetrash/munari`. On `/gpu`, wrap each section in
 inside the boundary is complete:
 
 - Each `Surface` is shown in the scene or settled on its page presentation.
-- Each `SurfaceCanvas` has drawn a frame with every pipeline built. A canvas
+- Each `SurfaceCanvas` has drawn a frame with every object's pipelines built.
+  A `Surface.Prewarm` building ahead is not waited on. A canvas
   draws no object until that object's pipelines are built, so an object can
   appear a frame or more after it mounts.
 - Each nested `<Loading>` has loaded, unless it is `independent`.

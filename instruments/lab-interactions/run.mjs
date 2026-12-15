@@ -105,10 +105,10 @@ try {
           [...document.querySelectorAll('button')].some((b) => b.textContent === 'Tweaks'),
       ),
   }
-  const go = async (scene) => {
+  const go = async (scene, { hasTouch = false } = {}) => {
     await page?.close()
     page = await browser.newPage()
-    await page.setViewport({ width: 1200, height: 820, deviceScaleFactor: 1 })
+    await page.setViewport({ width: 1200, height: 820, deviceScaleFactor: 1, hasTouch })
     page.on('pageerror', (error) => errors.push(String(error)))
     page.on('response', response => { if (response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico') errors.push(`HTTP ${response.status()} ${response.url()}`) })
     page.on('requestfailed', request => { if (new URL(request.url()).pathname !== '/favicon.ico') errors.push(`${request.failure()?.errorText} ${request.url()}`) })

@@ -59,9 +59,9 @@ function bundleOf(object: THREE.Object3D): BundleGroup | null {
 
 /**
  * After a hold, mark the bundle of each object it held, and record again
- * the bundle of each object it no longer holds once `settled`.
+ * the bundle of each object it no longer holds once `settled`. Returns how
+ * many released objects still replay from a bundle recorded while held.
  */
-/** Marks for recording each bundle whose held objects are released; returns how many released objects still wait in a stale bundle. */
 export function rerecordBundles(objects: readonly THREE.Object3D[], records: readonly (HeldObject | undefined)[], swaps: readonly (readonly [THREE.Object3D, THREE.Material])[], settled: boolean): number {
   const swapped = new Set(swaps.map(([object]) => object))
   const rerecord = new Set<BundleGroup>()
@@ -77,6 +77,28 @@ export function rerecordBundles(objects: readonly THREE.Object3D[], records: rea
   })
   for (const bundle of rerecord) bundle.needsUpdate = true
   return stale
+}
+
+/**
+ * What the canvas's screen draws held back, kept per scene and camera. A
+ * canvas that draws a scene and then a HUD in one frame must not let the
+ * HUD's count replace the scene's. A pair not drawn for `UNSEEN_MS` stops
+ * counting, because its pixels have left the screen.
+ */
+export function createHeldTally() {
+  const byDraw = new Map<string, { count: number; seen: number }>()
+  return {
+    record(scene: THREE.Scene, camera: THREE.Camera, count: number, now: number): void {
+      byDraw.set(scene.uuid + camera.uuid, { count, seen: now })
+      for (const [draw, entry] of byDraw) if (now - entry.seen >= UNSEEN_MS) byDraw.delete(draw)
+    },
+    total(): number {
+      let total = 0
+      for (const entry of byDraw.values()) total += entry.count
+      return total
+    },
+    clear: () => byDraw.clear(),
+  }
 }
 
 // Drawn in place of an object whose first pipelines are building: three

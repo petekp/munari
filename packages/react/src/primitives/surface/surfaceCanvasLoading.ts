@@ -14,7 +14,7 @@ import type { SurfaceCanvasId } from './surfaceHostRegistry'
 import type { SurfaceRefusalCode } from './surfaceStatus'
 
 export interface CanvasDrawReport {
-  /** After each canvas draw, with how many objects and builds it held back. */
+  /** After each canvas draw, with how many objects the screen is missing (`SurfaceCompiler.holding`). */
   drew(holding: number): void
   /** A draw has finished with nothing held back, and none since has held anything. */
   complete(): boolean

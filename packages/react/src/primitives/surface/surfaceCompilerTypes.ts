@@ -28,7 +28,7 @@ export interface SurfaceCompiler {
   hold(scene: THREE.Object3D, camera: THREE.Camera): () => void
   /** A presenter now draws with `compilation`'s pipelines; the canvas holds its later looks. */
   adopt(mesh: THREE.Mesh, compilation: SurfaceCompilation): void
-  /** Objects the last canvas draw held back, and presenters not yet adopted. */
+  /** Objects the latest draw of each scene held back or replayed from a stale bundle, and presenters not yet adopted. */
   holding(): number
   /** Run one canvas draw with the renderer's own output settings. */
   draw(render: () => void): void

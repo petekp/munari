@@ -229,7 +229,7 @@ suggested text color for each. Copy it into your project.
 
 `<Loading>` calls `onLoaded` once, from an animation frame, when everything
 inside it is complete: each `Surface` shown or settled on its page, each
-`SurfaceCanvas` drawn with every pipeline built, and each of your waits
+`SurfaceCanvas` drawn with every object's pipelines built, and each of your waits
 done. Keep your own cover over the scene until `onLoaded` runs.
 
 ```tsx

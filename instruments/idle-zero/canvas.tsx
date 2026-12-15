@@ -17,7 +17,8 @@
 // <Loading> boundary. A prewarm's stand-ins are never drawn, so they must not
 // keep the boundary from loading. Counted as presenters waiting to be shown,
 // they kept Genie's and Logo's pages behind their 4 s late notice (m2,
-// 2026-12-15); the `prewarm-presenter` fault serves that again.
+// 2026-12-15); the `prewarm-presenter` fault serves that again. The idle
+// window starts once the prewarm is ready, since its builds ask for frames.
 import { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -32,11 +33,12 @@ const CARDS = 12
 const counts = { frames: 0, unstepped: 0, width: 0, height: 0 }
 let changeStamp: (text: string) => void = () => {}
 let loaded = false
+let prewarmed = false
 
 function Prewarm() {
   const [standIn] = useState(() => new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial()))
   return (
-    <Surface.Prewarm>
+    <Surface.Prewarm onReady={() => { prewarmed = true }}>
       <primitive object={standIn} />
     </Surface.Prewarm>
   )
@@ -98,6 +100,7 @@ declare global {
       frameloop: string
       ready: () => boolean
       loaded: () => boolean
+      prewarmed: () => boolean
       read: () => typeof counts
       change: (text: string) => void
       shift: () => void
@@ -109,6 +112,7 @@ window.__idleCanvas = {
   frameloop: frameloop ?? 'default',
   ready: () => presented() === CARDS,
   loaded: () => loaded,
+  prewarmed: () => prewarmed,
   read: () => ({ ...counts }),
   change: (text) => changeStamp(text),
   shift: () => {

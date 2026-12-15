@@ -25,7 +25,10 @@ counts paints, R3F frames and animation-frame callbacks, not GPU time.
   no public three API stops; SurfaceCanvas runs that loop's step from its own
   frames through three's private `_animation` field. Each drawn frame must
   advance three's `renderer.info.frame`, so a frame three did not step fails.
-  A half-pixel layout shift above the cards must draw.
+  A half-pixel layout shift above the cards must draw. The page also mounts
+  a `Surface.Prewarm` inside a `<Loading>` boundary. The boundary must
+  load within 4 s of the Surfaces presenting, the lab's late notice, and the
+  idle window starts once the prewarm is ready.
 - `placement.ts` watches boxes with the shared placement observer
   ([surface #42](../../docs/decisions/surface.md#42)) and moves each one by
   a different route: a stylesheet rule, a layout shift, ancestor transforms,
@@ -38,8 +41,9 @@ counts paints, R3F frames and animation-frame callbacks, not GPU time.
   reading. 24 watches at rest must run no callback for 2 s.
   `IDLE_ZERO_FAULT=poll|traps|mutations` serves the observer with one part
   broken, and `IDLE_ZERO_FAULT=three-field|three-step` serves the renderer
-  frame step without three's field or without its step. Each must fail the
-  gate.
+  frame step without three's field or without its step.
+  `IDLE_ZERO_FAULT=prewarm-presenter` builds the prewarm as presenters that
+  wait to be shown. Each must fail the gate.
 
 Two policies in `run.mjs` are the durable part; copy them into any
 future browser-driving instrument:

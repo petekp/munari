@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import { BundleGroup, MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
+import { BundleGroup, MeshBasicNodeMaterial, MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import { createSurfaceCompiler, type SurfaceCompilation, type SurfaceCompiler } from './surfaceCompile'
 import { rerecordBundles, type HeldObject } from './surfaceHold'
 
@@ -33,6 +33,42 @@ function presenterInScene() {
   const presenter = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
   scene.add(presenter)
   return { scene, presenter, camera: new THREE.PerspectiveCamera() }
+}
+
+function gatedRenderer() {
+  const gates = new Map<string, { opened: Promise<void>; open: () => void }>()
+  const gateFor = (type: string) => {
+    let gate = gates.get(type)
+    if (!gate) {
+      let open = () => {}
+      const opened = new Promise<void>((resolve) => {
+        open = resolve
+      })
+      gate = { opened, open }
+      gates.set(type, gate)
+    }
+    return gate
+  }
+  const renderer: WebGPURenderer = Object.assign(Object.create(WebGPURenderer.prototype), {
+    shadowMap: { enabled: false },
+    toneMapping: THREE.NoToneMapping,
+    outputColorSpace: THREE.SRGBColorSpace,
+    compileAsync: (standIn: THREE.Mesh) => {
+      standIn.onBeforeRender(Object.create(WebGPURenderer.prototype), new THREE.Scene(), new THREE.PerspectiveCamera(), new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), new THREE.Group())
+      if (!(standIn.material instanceof THREE.Material)) throw new Error('a stand-in with one material')
+      return gateFor(standIn.material.type).opened
+    },
+  })
+  const settle = async (type: string) => {
+    gateFor(type).open()
+    for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  return { renderer, settle }
+}
+
+function drawn(compiler: SurfaceCompiler, scene: THREE.Scene, camera: THREE.Camera): void {
+  compiler.start(scene, camera)
+  compiler.hold(scene, camera)()
 }
 
 describe('a presenter compilation', () => {
@@ -135,5 +171,59 @@ describe('a bundle recorded while it held an object', () => {
     const versionBefore = bundle.version
     const recorded = rerecordBundles([object], [record], [], true)
     expect([heldDraw, buildsRunning, recorded, bundle.version > versionBefore]).toEqual([0, 1, 0, true])
+  })
+})
+
+describe('what a canvas reports missing', () => {
+  it('keeps a scene\'s held object counted after a second scene draws to the screen', () => {
+    const { renderer } = gatedRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const scene = new THREE.Scene()
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial()))
+    drawn(compiler, scene, camera)
+    drawn(compiler, new THREE.Scene(), camera)
+    expect(compiler.holding()).toBe(1)
+  })
+
+  it('counts an object replayed from a stale bundle, and asks for the draw that records it when the last build ends', async () => {
+    const { renderer, settle } = gatedRenderer()
+    const invalidate = vi.fn()
+    const compiler = createSurfaceCompiler(renderer, invalidate)
+    const camera = new THREE.PerspectiveCamera()
+    const scene = new THREE.Scene()
+    const bundle = new BundleGroup()
+    bundle.add(new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial()))
+    const prewarmed = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshStandardNodeMaterial())
+    prewarmed.layers.set(7)
+    scene.add(bundle, prewarmed)
+    drawn(compiler, scene, camera)
+    compiler.prewarm(prewarmed, prewarmed.material)
+    drawn(compiler, scene, camera)
+    await settle('MeshBasicNodeMaterial')
+    drawn(compiler, scene, camera)
+    const replayed = compiler.holding()
+    await settle('MeshStandardNodeMaterial')
+    drawn(compiler, scene, camera)
+    invalidate.mockClear()
+    await settle('MeshStandardNodeMaterial')
+    const asked = invalidate.mock.calls.length > 0
+    const versionBefore = bundle.version
+    drawn(compiler, scene, camera)
+    expect([replayed, asked, bundle.version > versionBefore, compiler.holding()]).toEqual([1, true, true, 0])
+  })
+
+  it('asks for no draw once disposed', async () => {
+    const { renderer, settle } = gatedRenderer()
+    const invalidate = vi.fn()
+    const compiler = createSurfaceCompiler(renderer, invalidate)
+    const camera = new THREE.PerspectiveCamera()
+    const scene = new THREE.Scene()
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial()))
+    drawn(compiler, scene, camera)
+    compiler.dispose()
+    invalidate.mockClear()
+    await settle('MeshBasicNodeMaterial')
+    expect([invalidate.mock.calls.length, compiler.holding()]).toEqual([0, 0])
   })
 })
