@@ -292,7 +292,7 @@ export function writeS4App(dir) {
   writeFileSync(
     path.join(dir, 'src/App.tsx'),
     `import { useId, useState } from 'react'
-import { Surface, SurfaceCanvas, createSurfaceLight, useCaptureSupport, type SurfaceFinish } from '@petepetrash/munari'
+import { Surface, SurfaceCanvas, createSurfaceLight, useCaptureSupport, type SurfaceFinish, type SurfacePresentation } from '@petepetrash/munari'
 import { SURFACE_ANCHOR_ATTRIBUTE } from '@petepetrash/munari/advanced'
 import { Surface as GpuSurface, SurfaceCanvas as GpuCanvas } from '@petepetrash/munari/gpu'
 import '@petepetrash/munari/style.css'
@@ -307,6 +307,7 @@ export function App() {
   const canvasId = useId()
   const supported = useCaptureSupport()
   const [inScene, setInScene] = useState(false)
+  const [presentation, setPresentation] = useState<SurfacePresentation>('page')
   return (
     <main style={{ position: 'relative', minHeight: 400, padding: 32 }} data-finish={finishes['ceramic-celadon'].color} {...{ [SURFACE_ANCHOR_ATTRIBUTE]: 'root' }}>
       {supported && (
@@ -315,11 +316,13 @@ export function App() {
           <SdfGlassPanel label="g" width={200} height={100} px={100} position={[0, 0, 0]} content={<div>glass</div>} />
         </SurfaceCanvas>
       )}
-      <Surface canvasId={canvasId} inScene={inScene} finish={lacquer}>
-        <button type="button" style={{ width: 240, height: 100 }} onClick={() => setInScene((v) => !v)}>
+      <Surface canvasId={canvasId} inScene={inScene} finish={lacquer} onPresentationChange={setPresentation}>
+        <button type="button" data-testid="toggle-three" style={{ width: 240, height: 100, appearance: 'none', background: 'transparent', border: 'none', color: '#111' }} onClick={() => setInScene((v) => !v)}>
           Toggle Three
         </button>
       </Surface>
+      <span data-testid="supported">{supported ? 'yes' : 'no'}</span>
+      <span data-testid="presentation">{String(presentation)}</span>
       <div style={{ display: 'none' }}>
         <GpuCanvas id="coexist" softwareRendering="allow"><GpuSurface inScene={false}><div /></GpuSurface></GpuCanvas>
       </div>

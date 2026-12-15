@@ -28,15 +28,44 @@ const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
 const args = new Set(process.argv.slice(2))
 const runBrowser = !args.has('--no-browser')
+// A deliberate fault, named by CONSUMER_SMOKE_FAULT, that the gate must fail on:
+//   unrelated-failure   compiles a missing file in place of each negative fixture
+//   missing-gen         deletes the wave manifest's .gen.ts in place of drifting it
+//   root-renderer-init  makes the packed root SurfaceCanvas throw in renderer.init()
+//                       in the S4 install, after its build and server rendering
+const FAULT = process.env.CONSUMER_SMOKE_FAULT ?? ''
+const FAULTS = ['unrelated-failure', 'missing-gen', 'root-renderer-init']
+assert.ok(!FAULT || FAULTS.includes(FAULT), `CONSUMER_SMOKE_FAULT=${FAULT} is not one of ${FAULTS.join(', ')}`)
+assert.ok(!(FAULT === 'root-renderer-init' && !runBrowser), 'CONSUMER_SMOKE_FAULT=root-renderer-init needs the browser run, which --no-browser skips')
 
+// status is null when the command did not exit on its own: a signal ended it,
+// or it never started (error).
 function runCmd(cwd, cmd, cmdArgs, label) {
   const res = spawnSync(cmd, cmdArgs, { cwd, encoding: 'utf8', env: { ...process.env } })
-  return { ok: res.status === 0, status: res.status ?? 1, stdout: res.stdout ?? '', stderr: res.stderr ?? '', label }
+  return { ok: res.status === 0, status: res.status, signal: res.signal, error: res.error ?? null, stdout: res.stdout ?? '', stderr: res.stderr ?? '', label }
 }
+
+const describeExit = (res) => res.error ? `failed to start: ${res.error.message}` : res.signal ? `was ended by ${res.signal}` : `exited ${res.status}`
 
 function must(res) {
   if (res.ok) return res
-  throw new Error(`[${res.label}] exited ${res.status}\n--- stdout ---\n${res.stdout}\n--- stderr ---\n${res.stderr}`)
+  throw new Error(`[${res.label}] ${describeExit(res)}\n--- stdout ---\n${res.stdout}\n--- stderr ---\n${res.stderr}`)
+}
+
+// A command expected to fail must exit 1 with its own diagnostic, so an
+// unrelated failure, or a crash, cannot stand in for it.
+function mustFailWith(res, diagnostic) {
+  assert.equal(res.status, 1, `[${res.label}] must exit 1 and ${describeExit(res)}\n${res.stderr}`)
+  assert.ok(res.stderr.includes(diagnostic), `[${res.label}] must report "${diagnostic}"; stderr:\n${res.stderr}`)
+}
+
+// The entry `munari check` reports for one generated file. Matched by outPath:
+// the entry's name is the file name when the check fails and the manifest's
+// name when it passes.
+function checkedEntry(res, genFile) {
+  const entry = JSON.parse(res.stdout).checked.find((checked) => path.basename(checked.outPath) === genFile)
+  assert.ok(entry, `[${res.label}] reported no check of ${genFile}:\n${res.stdout}`)
+  return entry
 }
 
 function inspectTarballs(packDir) {
@@ -111,16 +140,24 @@ function runS1S2S3(workDir, libTgz, cliTgz) {
 
   // Drift detection + recovery
   const wavePath = path.join(dir, 'src/materials/customWave.material.ts')
-  writeFileSync(path.join(dir, 'src/materials/customWave.material.gen.ts'), `${waveGen}\n// drifted\n`, 'utf8')
+  const waveGenPath = path.join(dir, 'src/materials/customWave.material.gen.ts')
+  if (FAULT === 'missing-gen') rmSync(waveGenPath)
+  else writeFileSync(waveGenPath, `${waveGen}\n// drifted\n`, 'utf8')
   const driftRes = npx(['munari', 'check', wavePath], 'munari check drift')
-  assert.equal(driftRes.status, 1, 'munari check must fail on drifted .gen.ts')
+  assert.equal(driftRes.status, 1, `munari check must fail on drifted .gen.ts and ${describeExit(driftRes)}`)
+  assert.equal(checkedEntry(driftRes, 'customWave.material.gen.ts').reason, 'stale', 'munari check must name the drifted manifest stale')
   must(npx(['munari', 'compile', wavePath], 'munari recompile'))
+  assert.equal(checkedEntry(must(npx(['munari', 'check', wavePath], 'munari check recompiled')), 'customWave.material.gen.ts').reason, 'up-to-date')
 
   // Negative diagnostics
   const negDir = writeNegativeMaterials(dir)
-  for (const file of ['implicit.material.ts', 'badStatic.material.ts', 'doubleEotf.material.ts']) {
-    const negRes = npx(['munari', 'compile', path.join(negDir, file)], `neg compile ${file}`)
-    assert.equal(negRes.status, 1, `Expected negative fixture ${file} to fail`)
+  for (const [file, diagnostic] of [
+    ['implicit.material.ts', 'implicit TypeGPU conversion warning'],
+    ['badStatic.material.ts', 'WGSL missing @group(1) @binding(2)'],
+    ['doubleEotf.material.ts', "sampleViewFormat 'rgba8unorm-srgb'"],
+  ]) {
+    const compiled = FAULT === 'unrelated-failure' ? path.join(negDir, `missing-${file}`) : path.join(negDir, file)
+    mustFailWith(npx(['munari', 'compile', compiled], `neg compile ${file}`), diagnostic)
   }
 
   writeS1App(dir)
@@ -201,9 +238,21 @@ function runS4Three(workDir, libTgz, cliTgz) {
   must(runCmd(dir, 'npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', '-D', 'vite@^7', '@vitejs/plugin-react@^4', 'typescript@^5.8', '@types/react@^19', '@types/react-dom@^19', '@types/three@0.186.0', cliTgz], 'S4 dev install'))
   must(runCmd(dir, 'npx', ['--no-install', 'munari', 'add', 'glass', 'focus-orbit', 'finishes'], 'S4 munari add'))
   writeS4App(dir)
+  if (FAULT === 'root-renderer-init') breakRootRendererInit(dir)
   must(runCmd(dir, 'npx', ['--no-install', 'tsc', '--noEmit'], 'S4 tsc --noEmit'))
   must(runCmd(dir, 'npx', ['--no-install', 'vite', 'build'], 'S4 vite build'))
   return dir
+}
+
+// The fault root-renderer-init: the installed package's root renderer throws
+// where it starts, so only a browser run can see it. The published package
+// root is packages/react/dist, one module per source file.
+function breakRootRendererInit(dir) {
+  const factory = path.join(dir, 'node_modules/@petepetrash/munari/primitives/surface/surfaceRendererFactory.js')
+  const marker = 'await renderer.init();'
+  const code = readFileSync(factory, 'utf8')
+  assert.equal(code.split(marker).length, 2, `root-renderer-init needs one ${marker} in ${factory}`)
+  writeFileSync(factory, code.replace(marker, 'throw new Error("consumer-smoke fault root-renderer-init");'), 'utf8')
 }
 
 function runS5Snapdom(workDir, libTgz) {
@@ -239,7 +288,7 @@ async function main() {
     const ssrSummary = runPureNodeSsrChecks(path.dirname(s1Dist), s4Dir, runCmd, must)
     const s5Dist = runS5Snapdom(workDir, libTgz)
 
-    const browserSummary = runBrowser ? await runBrowserChecks({ s1Dist, s5Dist }) : null
+    const browserSummary = runBrowser ? await runBrowserChecks({ s1Dist, s4Dist: path.join(s4Dir, 'dist'), s5Dist }) : null
     console.log(JSON.stringify({ ok: true, s1Dist, nested, ssrSummary, browserSummary }, null, 2))
   } finally {
     if (process.env.KEEP_TMP !== '1') {
