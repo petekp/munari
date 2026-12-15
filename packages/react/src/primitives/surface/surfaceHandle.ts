@@ -54,6 +54,7 @@ import { runCallback } from './runCallback'
 import { linkSurfaceStore } from './surfaceStoreOf'
 import { retain } from './retain'
 import { createSurfacePartLedger } from './surfacePartLedger'
+import { createPaintSettle } from '../paintSettle'
 import { surfaceStatus, surfaceViewPresentation, type SurfaceRefusalCode, type SurfaceStatus } from './surfaceStatus'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
 import { createPartMotionHold, rewindLiveParts } from './surfaceMotionHold'
@@ -353,23 +354,18 @@ export function createSurfaceStore(name?: string): SurfaceStore {
 
   // A Surface the canvas holds shows nowhere once one of its parts has no
   // registered presenter, so the page takes it back before the paint, and
-  // the next presenter lifts it again. Checked in a microtask: a presenter
-  // that registers again in the same task, for a changed key or part list,
+  // the next presenter lifts it again. Checked in a microtask, or by an
+  // earlier draw before the paint (paintSettle.ts): a presenter
+  // that registers again before it, for a changed key or part list,
   // keeps the hold (decisions.md #126).
-  let unpresentedCheck = false
-  const checkPresented = () => {
-    if (unpresentedCheck) return
-    unpresentedCheck = true
-    queueMicrotask(() => {
-      unpresentedCheck = false
-      if (!canvasHeld || isResidentCanvas()) return
-      if (readiness.registered.length > 0 && missingParts().length === 0) return
-      returnToPage()
-      requestCrossing(requested)
-      publish()
-      listeners.emit()
-    })
-  }
+  const checkPresented = createPaintSettle(() => {
+    if (!canvasHeld || isResidentCanvas()) return
+    if (readiness.registered.length > 0 && missingParts().length === 0) return
+    returnToPage()
+    requestCrossing(requested)
+    publish()
+    listeners.emit()
+  })
 
   const reportMissingPresentations = (includeCanvas = true) => {
     const presentation = requested

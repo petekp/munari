@@ -45,8 +45,8 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
     edits: [{
-      marker: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.drawWriteFree\n',
-      replacement: '      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.drawWriteFree\n      ;(globalThis as any).__liftCoverRootDraw?.(store, this, _cam, writing, () => pageBoxOf(part))\n',
+      marker: '(store.canvasHearsPointer()||rasterReady)&&!landing.drawWriteFree\n',
+      replacement: '(store.canvasHearsPointer()||rasterReady)&&!landing.drawWriteFree\n      ;(globalThis as any).__liftCoverRootDraw?.(store, this, _cam, writing, () => pageBoxOf(part))\n',
     }, {
       marker: '  const paintReady = () => !!runtime&&paintFillsStore(runtime.currentPaint(),runtime.source.rasterScale(),runtime.source.canvas)\n',
       replacement: '  const paintReady = () => !!runtime&&paintFillsStore(runtime.currentPaint(),runtime.source.rasterScale(),runtime.source.canvas)&&!(globalThis as any).__liftCoverRootWithhold?.(store, invalidate, () => pageBoxOf(part))\n',

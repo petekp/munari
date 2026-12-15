@@ -187,7 +187,7 @@ export function SurfacePresenter({
   // SAFETY: r3f's store types `controls` as a bare event target — whatever
   // the app set, if anything. Every control set this library suspends
   // carries `enabled`; the key stays optional so one that does not is
-  // simply never disabled, not a crash.
+  // never disabled, not a crash.
   const controls = useThree((s) => s.controls as { enabled?: boolean } | null)
 
   const meshRef = useRef<THREE.Mesh>(null)
@@ -237,7 +237,7 @@ export function SurfacePresenter({
   // evidence travels here and the hook derives the route from it.
   const passRef = useRef<SurfaceObservedPass | null>(null)
   const rasterReadyRef = useRef(false)
-  const wroteColorRef = usePageReturnRedraw(store, get)
+  const wroteColorRef = usePageReturnRedraw(store, get, placedMesh)
   // The material's own write flags as the caller left them, captured at the
   // top of each pass and put back at the bottom of it. Three's per-object
   // hooks are the only place a warm-up can be expressed, and they hand out
@@ -736,7 +736,7 @@ export function SurfacePresenter({
       // one commit stale.
       const rasterReady=paintReadyRef.current()
       rasterReadyRef.current=rasterReady
-      const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.drawWriteFree
+      const writing=placedMesh.current===this&&store.canvasPresents()&&(store.canvasHearsPointer()||rasterReady)&&!landing.drawWriteFree
       wroteColorRef.current = writing
       // Borrow color, depth, and stencil together so a warm-up never writes
       // invisible depth holes; handleAfterRender restores authored flags.
@@ -961,7 +961,7 @@ export function SurfacePresenter({
   // still through a flip leaves the loser wearing stale state and the
   // gainer blind to a pointer already over it. The route law names the
   // bursts as handoff duties (closeRelay / rearmRelay / bridgePage above)
-  // and stepRoute runs them, so a hold flip here just asks for a step.
+  // and stepRoute runs them, so a hold flip here asks for a step.
   // The hold flip is the signal because it fires synchronously from the
   // frame that moved it — a React commit would arrive a frame after the
   // state it is correcting.
@@ -1019,8 +1019,8 @@ export function SurfacePresenter({
 
   // Without the capability there is no capture and no texture, so the mesh
   // would draw a bare slate rectangle in front of a page that is still
-  // perfectly visible. Drawing nothing is the honest answer: the Surface
-  // never leaves the page, because no presenter can prove a thing.
+  // visible. It draws nothing: the Surface never leaves the page, because no
+  // presenter can prove a thing.
   if (!store.getState().supported || !texture) return null
 
   return (

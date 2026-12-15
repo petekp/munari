@@ -3,16 +3,16 @@
 //
 // The law: the handoff cannot release the page until every registered
 // presenter has proven a color-writing draw, and a mesh that leaves the scene
-// gives up its presentation in the commit that removes it. Registered in
-// passive effects, a cleanup could run a task after the draw that removed the
-// mesh, and the page stayed held with nothing drawing the Surface: 1.5 s after
-// Removed Card's only Surface.Mesh unmounted (probe:lift-cover
-// removed-unpresented-after-draw, m2, 2026-12-14, decisions.md #126).
+// gives up its presentation in the commit that removes it. React may run
+// passive cleanups in a later task, after a paint, so registration lives in
+// layout effects. No browser case can tell the two apart today, because the
+// mesh's ref callback makes React run passive cleanups before the draw
+// (m2, 2026-12-15, decisions.md #126).
 //
 // Ownership: SurfaceMesh owns the mesh and its draws; this module owns its
 // entries in the store's ledgers and the redraw on a return outside a frame.
 
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type * as THREE from 'three'
 import type { RootState } from '@react-three/fiber'
 import type { SurfacePartId } from '@munari/core'
@@ -73,19 +73,30 @@ export function useSurfacePresenterRegistration({ store, camera, presenterKey, p
  * Redraw before the paint when the page takes the Surface back outside a
  * frame. Returns the flag each draw sets to whether it wrote color.
  */
-export function usePageReturnRedraw(store: SurfaceStore, get: () => RootState) {
+export function usePageReturnRedraw(store: SurfaceStore, get: () => RootState, placedMesh: { current: unknown }) {
   const wroteColorRef = useRef(false)
   // The page can take the Surface back outside a frame: when its renderer
   // goes, or when another of its parts loses its presenter after this mesh
   // drew. Until the canvas draws again it still shows this mesh's last
   // color-writing draw over the page copy. A landing inside a frame draws
   // this mesh without color in that frame, which clears the flag before the
-  // microtask reads it (#126).
-  useEffect(() => {
+  // microtask reads it. Subscribed in a layout effect, like the registrations,
+  // so a mesh that leaves stops listening in the commit that removes it (#126).
+  // A mesh pointed at another Surface stays in the scene, so no removal draw
+  // runs; it draws again itself, since it still shows the last Surface's color.
+  // It stands where that Surface placed it until a frame places it again, so
+  // it writes no color until then.
+  const drawnStore = useRef(store)
+  useLayoutEffect(() => {
+    if (drawnStore.current !== store) {
+      placedMesh.current = null
+      if (wroteColorRef.current) drawBeforePaint(get)
+    }
+    drawnStore.current = store
     return store.subscribeHold(() => {
       if (!store.holdsPage() || !wroteColorRef.current) return
       queueMicrotask(() => { if (wroteColorRef.current && store.holdsPage()) drawBeforePaint(get) })
     })
-  }, [store, get])
+  }, [store, get, placedMesh])
   return wroteColorRef
 }

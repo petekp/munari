@@ -30,6 +30,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { addAfterEffect, addEffect, useFrame, useThree, type RenderCallback, type RootState } from '@react-three/fiber'
 import { WebGPURenderer } from 'three/webgpu'
 import { drawsBeforePaintWithinLimit, drawsWithinLimit, frameStepMs } from '@munari/core'
+import { runPaintSettles } from './paintSettle'
 
 interface CanvasFrameTracker {
   resumesFromIdle: boolean
@@ -38,6 +39,7 @@ interface CanvasFrameTracker {
   heldForGpu: boolean
   users: number
   readonly countSubmitted: (state: RootState) => void
+  readonly readFences: () => void
   readonly stop: () => void
 }
 
@@ -144,6 +146,7 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
     heldForGpu: false,
     users: 1,
     countSubmitted,
+    readFences,
     stop: () => {
       stopHold()
       stopCount()
@@ -213,20 +216,26 @@ export function drawsBeforePaint(get: () => RootState): boolean {
 /**
  * Draws the root's scene once, in a microtask, so the browser's next paint
  * shows it without a mesh removed after this frame's draw (decisions.md
- * #126). It runs no frame callbacks and leaves the root's pending frames
+ * #126). It first runs pending paint settles, so it shows the state the
+ * paint will. It runs no frame callbacks and leaves the root's pending frames
  * alone, so no clock or animation advances. It may queue one frame past the
- * root's limit of frames in flight, as the /gpu canvas's does; a root past
- * that, or drawn by a frame callback of its own, asks for its next frame
- * instead. A held, stopped or `never` root draws when it is next stepped.
+ * root's limit of frames in flight, as the /gpu canvas's does, even while
+ * the root waits for the GPU; a root past that, or drawn by a frame callback
+ * of its own, asks for its next frame instead. A stopped or `never` root
+ * draws when it is next stepped.
  */
 export function drawBeforePaint(get: () => RootState): void {
   if (drawQueued.has(get)) return
   drawQueued.add(get)
   queueMicrotask(() => {
+    runPaintSettles()
     drawQueued.delete(get)
     const state = get()
-    if (!state.internal.active || state.frameloop === 'never' || state.gl.xr?.isPresenting) return
     const tracker = trackers.get(get)
+    const stopped = !state.internal.active && !tracker?.heldForGpu
+    if (stopped || state.frameloop === 'never' || state.gl.xr?.isPresenting) return
+    // A WebGL 2 fence that signaled since the last frame still counts until read.
+    if (tracker && !drawsBeforePaintWithinLimit(tracker.framesInFlight)) tracker.readFences()
     if (state.internal.priority > 0 || (tracker && !drawsBeforePaintWithinLimit(tracker.framesInFlight))) {
       state.invalidate()
       return

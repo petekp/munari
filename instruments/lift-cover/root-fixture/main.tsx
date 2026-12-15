@@ -22,14 +22,12 @@
 // the start, which `removedCard.removeAndResize()` grows in the same commit as Removed
 // Card's removal. Every capture scale either card's capture takes is pushed to
 // `window.__captureScales[name]`. `removedCard.moveAfterDraw()` points Removed Card at a
-// canvas id no canvas has after a draw, as `removeAfterDraw()` does. `unpresentAfterDraw()`
+// canvas id no canvas has after a draw, as `removeAfterDraw()` does, and
+// `retargetAfterDraw()` points Removed Card's mesh at Back Card instead. `unpresentAfterDraw()`
 // unmounts Removed Card's mesh alone after a draw, in the canvas's own React root, at
 // default priority, in a commit that runs longer than React's 5 ms scheduling slice; it
-// records as that commit's task ends. With `?split=1` too, `splitRemoval.afterDraw()`
-// unmounts Removed Card's mesh and Split Card's right mesh in one such commit, so the
-// canvas draws Split Card's left part for Removed Card's removal before Split Card
-// returns to the page. At the next task it records into `window.__splitRemoval`
-// whether the canvas drew again outside a frame after that return. `?gone=1` adds Gone Card on a canvas of its
+// records as that commit's task ends. splitCard.tsx says what `splitRemoval` does.
+// `?gone=1` adds Gone Card on a canvas of its
 // own: `__rootFixture.goneCard.lift()` asks it into the scene, and `removeCanvas()`
 // unmounts that canvas alone, in a commit of React's default priority that runs longer
 // than React's 5 ms scheduling slice. What the page shows as that commit's task ends
@@ -41,8 +39,10 @@ import { Surface, SurfaceCanvas, applyCornerMask, createSurface, useSurfaceCaptu
 import { flushSync as flushThree, useFrame, useThree } from '@react-three/fiber'
 import { uv } from 'three/tsl'
 import { MeshPhysicalNodeMaterial } from 'three/webgpu'
+import type { Mesh, Object3D } from 'three'
 import { createCanvasFrameSource, FrameSurface } from '@petepetrash/munari/advanced'
 import '@petepetrash/munari/style.css'
+import { createSplitRemoval, noteSplitDraw, SplitCard, SplitScene, withSplit } from './splitCard'
 
 if (new URLSearchParams(location.search).get('capture') === 'snapdom') {
   const { enableSnapdomCapture } = await import('@petepetrash/munari/snapdom')
@@ -50,20 +50,17 @@ if (new URLSearchParams(location.search).get('capture') === 'snapdom') {
 }
 
 const CARD: [number, number] = [320, 220]
-const SPLIT_PART: [number, number] = [150, 220]
 const query = new URLSearchParams(location.search)
 const physicalFront = query.get('front') === 'physical'
 const FRONT_GLASS: SurfaceFinish = { color: '#ffffff', transmission: { amount: 0.9, thickness: 8, dispersion: 0 } }
 const frontFinish = query.get('front') === 'finish' ? FRONT_GLASS : undefined
 const suspendMs = Number(query.get('suspend') ?? 0)
-const withSplit = query.get('split') === '1'
 const withRemoved = query.get('removed') === '1'
 const withFrame = query.get('frame') === '1'
 const withMounted = query.get('mounted') === '1'
 const withResized = query.get('resized') === '1'
 const back = createSurface('back')
 const front = createSurface('front')
-const split = createSurface('split')
 const removed = createSurface('removed')
 const mounted = createSurface('mounted')
 const resized = createSurface('resized')
@@ -116,30 +113,12 @@ function PhysicalFront() {
   return <primitive object={material} attach="material" />
 }
 
-function SplitCard({ canvasId, inScene }: { canvasId: string; inScene: boolean }) {
-  return (
-    <div className="slot split">
-      <Surface.Root surface={split} canvasId={canvasId} inScene={inScene}>
-        {(['left', 'right'] as const).map((part) => (
-          <Surface.HTML key={part} part={part} size={SPLIT_PART}>
-            <div className={`card half ${part}`}>
-              <strong>{part === 'left' ? 'Split Left' : 'Split Right'}</strong>
-              <p>One part of a Surface with two.</p>
-            </div>
-          </Surface.HTML>
-        ))}
-      </Surface.Root>
-    </div>
-  )
-}
-
 declare global {
   interface Window {
     __rootFixtureFrames?: number
     __rootFixtureDraws?: number
-    __removedAfterDraw?: { draws: number, nextFrameBegan: boolean, pageShown: boolean }
+    __removedAfterDraw?: { draws: number, nextFrameBegan: boolean, sameFrame: boolean, pageShown: boolean, meshLeftScene: boolean, wroteColor: boolean }
     __goneCanvas?: { canvasConnected: boolean, pageShown: boolean }
-    __splitRemoval?: { pageShown: boolean, drewAfterReturn: boolean }
     __captureScales?: Record<string, { t: number; scale: readonly [number, number] | null }[]>
   }
 }
@@ -180,66 +159,54 @@ function RemovedFrame({ source }: { source: NonNullable<typeof frameSource> }) {
 }
 
 let unpresentRemoved = () => {}
-let recordUnpresented: (() => void) | null = null
+let retargetRemoved = () => {}
+let unpresentArmed = false
+let meshLeftScene = false
+let removedMesh: Mesh | null = null
+const noteRemovedMesh = (mesh: Mesh | null) => {
+  if (mesh === null) meshLeftScene = true
+  else removedMesh = mesh
+}
+// Surface.Mesh chooses its draw's writes in its own onBeforeRender, which R3F sets again
+// whenever it changes, so each draw wraps the current one and reads the choice after it.
+let wroteColor = false
+const watchedHooks = new WeakSet<Object3D['onBeforeRender']>()
+const watchColorWrites = () => {
+  const mesh = removedMesh
+  if (!mesh || watchedHooks.has(mesh.onBeforeRender)) return
+  const own = mesh.onBeforeRender
+  const watched: Object3D['onBeforeRender'] = function (this: Object3D, renderer, scene, camera, geometry, material, group) {
+    own.call(this, renderer, scene, camera, geometry, material, group)
+    if (!frameDrawing) wroteColor ||= material.colorWrite
+  }
+  watchedHooks.add(watched)
+  mesh.onBeforeRender = watched
+}
+// Counting starts at the commit, so a render that yields across a frame before it
+// commits is not read as a late draw.
 const takeUnpresented = () => {
-  const record = recordUnpresented
-  recordUnpresented = null
-  return record
+  if (!unpresentArmed) return null
+  unpresentArmed = false
+  return countDraws()
 }
 
 // Removed Card's mesh keeps its mounted state in the canvas's own React root, so its
 // unmount commits there, at that root's default priority.
 function RemovedMesh({ surface }: { surface: SurfaceHandle }) {
   const [presented, setPresented] = useState(true)
+  const [target, setTarget] = useState(surface)
   unpresentRemoved = () => setPresented(false)
+  retargetRemoved = () => setTarget(back)
   if (!presented) return null
   return (
     <>
-      <Surface.Mesh surface={surface} placement="manual" />
+      <Surface.Mesh ref={noteRemovedMesh} surface={target} placement="manual" />
       <SlowCommitRead take={takeUnpresented} />
     </>
   )
 }
 
-let unpresentSplitRight = () => {}
-let recordSplitRemoval: (() => void) | null = null
-const takeSplitRemoval = () => {
-  const record = recordSplitRemoval
-  recordSplitRemoval = null
-  return record
-}
-let drewAfterSplitReturn = false
 let frameDrawing = false
-
-function SplitRightMesh() {
-  const [presented, setPresented] = useState(true)
-  unpresentSplitRight = () => setPresented(false)
-  if (!presented) return null
-  return (
-    <>
-      <Surface.Mesh surface={split} part="right" placement="match-dom" />
-      <SlowCommitRead take={takeSplitRemoval} ms={0} />
-    </>
-  )
-}
-
-const splitRemoval = {
-  afterDraw: () => {
-    afterDraw = () => {
-      drewAfterSplitReturn = false
-      recordSplitRemoval = () => {
-        const channel = new MessageChannel()
-        channel.port1.onmessage = () => {
-          window.__splitRemoval = { pageShown: pageShows('split'), drewAfterReturn: drewAfterSplitReturn }
-        }
-        channel.port2.postMessage(null)
-      }
-      unpresentRemoved()
-      unpresentSplitRight()
-    }
-    requestFrame()
-  },
-}
 
 let afterDraw: (() => void) | null = null
 let requestFrame = () => {}
@@ -253,13 +220,21 @@ function FrameCount() {
   useEffect(() => { requestFrame = invalidate }, [invalidate])
   useEffect(() => {
     const counted = scene.onAfterRender
+    const before = scene.onBeforeRender
+    scene.onBeforeRender = (...args) => {
+      watchColorWrites()
+      before.apply(scene, args)
+    }
     scene.onAfterRender = (...args) => {
       window.__rootFixtureDraws = (window.__rootFixtureDraws ?? 0) + 1
-      if (!frameDrawing && withSplit && pageShows('split')) drewAfterSplitReturn = true
+      if (!frameDrawing) noteSplitDraw()
       frameDrawing = false
       counted.apply(scene, args)
     }
-    return () => { scene.onAfterRender = counted }
+    return () => {
+      scene.onAfterRender = counted
+      scene.onBeforeRender = before
+    }
   }, [scene])
   useFrame(() => {
     window.__rootFixtureFrames = (window.__rootFixtureFrames ?? 0) + 1
@@ -274,23 +249,44 @@ function FrameCount() {
 // Whether the card in `slot` shows on the page: no page hold (decisions.md #125) covers it.
 const pageShows = (slot: string) => document.querySelector(`.slot.${slot} [data-munari-held]`) === null
 
-// A message runs after the removal's task and its microtasks, and before the next
-// frame unless a frame began first; `nextFrameBegan` says whether one did.
+// The record runs after the change's task and its microtasks: for a change in a frame,
+// in a later callback of that frame, before its paint; for a slow commit, as its task
+// ends. `nextFrameBegan` says whether a frame began first.
 function countDraws() {
   const drawsBefore = window.__rootFixtureDraws ?? 0
+  meshLeftScene = false
+  wroteColor = false
   let nextFrameBegan = false
   requestAnimationFrame(() => { nextFrameBegan = true })
-  return () => {
-    window.__removedAfterDraw = { draws: (window.__rootFixtureDraws ?? 0) - drawsBefore, nextFrameBegan, pageShown: pageShows('removed') }
+  return (sameFrame = true) => {
+    window.__removedAfterDraw = { draws: (window.__rootFixtureDraws ?? 0) - drawsBefore, nextFrameBegan, sameFrame, pageShown: pageShows('removed'), meshLeftScene, wroteColor }
   }
 }
+
+const frameTime = () => Number(document.timeline.currentTime)
+let pendingRead: { record: (sameFrame: boolean) => void, at: number } | null = null
 
 function removeAndCountDraws(remove: () => void) {
   const record = countDraws()
   flushSync(remove)
-  const channel = new MessageChannel()
-  channel.port1.onmessage = record
-  channel.port2.postMessage(null)
+  pendingRead = { record, at: frameTime() }
+}
+
+// Requested before the frame that makes the change, so it runs after that frame's draw.
+function readInSameFrame() {
+  const read = pendingRead
+  if (!read) {
+    requestAnimationFrame(readInSameFrame)
+    return
+  }
+  pendingRead = null
+  read.record(read.at === frameTime())
+}
+
+function changeAfterDraw(change: () => void) {
+  afterDraw = () => removeAndCountDraws(change)
+  requestFrame()
+  requestAnimationFrame(readInSameFrame)
 }
 
 // React runs passive effects in a later scheduler task once a commit has used its 5 ms
@@ -359,29 +355,21 @@ function App() {
       setRemovedMounted(false)
       setGrown(true)
     }),
-    removeAfterDraw: () => {
-      afterDraw = () => removeAndCountDraws(() => setRemovedMounted(false))
-      requestFrame()
-    },
-    moveAfterDraw: () => {
-      afterDraw = () => removeAndCountDraws(() => setRemovedCanvasId(NOWHERE))
-      requestFrame()
-    },
+    removeAfterDraw: () => changeAfterDraw(() => setRemovedMounted(false)),
+    moveAfterDraw: () => changeAfterDraw(() => setRemovedCanvasId(NOWHERE)),
+    retargetAfterDraw: () => changeAfterDraw(() => flushThree(() => retargetRemoved())),
     unpresentAfterDraw: () => {
       afterDraw = () => {
-        recordUnpresented = countDraws()
+        unpresentArmed = true
         unpresentRemoved()
       }
       requestFrame()
     },
   }
   const removedFrame = {
-    removeAfterDraw: () => {
-      afterDraw = () => removeAndCountDraws(() => flushThree(() => unmountFrame()))
-      requestFrame()
-    },
+    removeAfterDraw: () => changeAfterDraw(() => flushThree(() => unmountFrame())),
   }
-  Object.assign(window, { __rootFixture: { lift, stack: ['Back Card', 'Front Card'], removedCard, removedFrame, goneCard, splitRemoval } })
+  Object.assign(window, { __rootFixture: { lift, stack: ['Back Card', 'Front Card'], removedCard, removedFrame, goneCard, splitRemoval: createSplitRemoval({ armAfterDraw: (removal) => { afterDraw = removal }, requestFrame: () => requestFrame(), unpresentRemoved: () => unpresentRemoved(), withRemoved }) } })
   const canvasId = ROOT_CANVAS_ID
   const frontMesh = <Surface.Mesh surface={front} placement="match-dom" renderOrder={1} material={physicalFront ? <PhysicalFront /> : undefined} />
   return (
@@ -412,12 +400,7 @@ function App() {
           </Surface.Scene>
         )}
         {frameSource && <RemovedFrame source={frameSource} />}
-        {withSplit && (
-          <Surface.Scene surface={split}>
-            <Surface.Mesh surface={split} part="left" placement="match-dom" />
-            <SplitRightMesh />
-          </Surface.Scene>
-        )}
+        {withSplit && <SplitScene />}
       </SurfaceCanvas>
       <div className="stack">
         <Card surface={back} canvasId={canvasId} inScene={inScene} slot="back" title="Back Card" />

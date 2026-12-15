@@ -8,6 +8,10 @@ export const rootFaultPatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
     edits: [{
+      marker: 'const writing=placedMesh.current===this&&',
+      replacement: 'const writing=',
+      when: ({ fault }) => Boolean(faults[fault]?.retargetUnplaced),
+    }, {
       marker: '    if (!mesh) drawBeforePaint(get)\n',
       replacement: '',
       when: ({ fault }) => Boolean(faults[fault]?.removalUnseen),
@@ -25,26 +29,44 @@ export const rootFaultPatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/primitives/surface/surfacePresenterRegistration.ts',
     edits: [{
-      marker: "  useLayoutEffect(() => {\n    if (presentation === 'manual') return\n    outOfViewRef.current = false\n",
-      replacement: "  useEffect(() => {\n    if (presentation === 'manual') return\n    outOfViewRef.current = false\n",
-      when: ({ fault }) => Boolean(faults[fault]?.presenterPassive),
-    }, {
-      marker: "  useLayoutEffect(() => {\n    return presentation === 'manual'\n",
-      replacement: "  useEffect(() => {\n    return presentation === 'manual'\n",
-      when: ({ fault }) => Boolean(faults[fault]?.presenterPassive),
-    }, {
       marker: '      queueMicrotask(() => { if (wroteColorRef.current && store.holdsPage()) drawBeforePaint(get) })\n',
       replacement: '',
       when: ({ fault }) => Boolean(faults[fault]?.returnUndrawn),
+    }, {
+      marker: '      if (wroteColorRef.current) drawBeforePaint(get)\n',
+      replacement: '',
+      when: ({ fault }) => Boolean(faults[fault]?.retargetUndrawn),
     }],
   },
   {
     probe: 'lift-cover',
     file: 'packages/react/src/primitives/surface/surfaceHandle.ts',
     edits: [{
-      marker: '      returnToPage()\n      requestCrossing(requested)\n',
+      marker: '    returnToPage()\n    requestCrossing(requested)\n',
       replacement: '',
       when: ({ fault }) => Boolean(faults[fault]?.unpresentedHeld || faults[fault]?.runtimeKept),
+    }],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/primitives/canvasFrame.ts',
+    edits: [{
+      marker: '    if (tracker.heldForGpu && drawsWithinLimit(tracker.framesInFlight)) release()\n',
+      replacement: '    if (tracker.heldForGpu && drawsWithinLimit((globalThis as any).__liftCoverFramesInFlight?.(tracker.framesInFlight) ?? tracker.framesInFlight)) release()\n',
+    }, {
+      marker: '    if (!drawsWithinLimit(tracker.framesInFlight)) readFences()\n    if (drawsWithinLimit(tracker.framesInFlight)) return\n',
+      replacement: '    const liftCoverInFlight = () => (globalThis as any).__liftCoverFramesInFlight?.(tracker.framesInFlight) ?? tracker.framesInFlight\n    if (!drawsWithinLimit(liftCoverInFlight())) readFences()\n    if (drawsWithinLimit(liftCoverInFlight())) return\n',
+    }, {
+      marker: '    const stopped = !state.internal.active && !tracker?.heldForGpu\n',
+      replacement: '    const stopped = !state.internal.active\n',
+      when: ({ fault }) => Boolean(faults[fault]?.heldUndrawn),
+    }, {
+      marker: '    if (state.internal.priority > 0 || (tracker && !drawsBeforePaintWithinLimit(tracker.framesInFlight))) {\n',
+      replacement: '    const liftCoverInFlight = (globalThis as any).__liftCoverFramesInFlight?.(tracker?.framesInFlight) ?? tracker?.framesInFlight\n    if (state.internal.priority > 0 || (liftCoverInFlight !== undefined && !drawsBeforePaintWithinLimit(liftCoverInFlight))) {\n',
+    }, {
+      marker: '    runPaintSettles()\n',
+      replacement: '',
+      when: ({ fault }) => Boolean(faults[fault]?.settleSkipped),
     }],
   },
   {
