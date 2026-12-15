@@ -27,6 +27,8 @@
  * size with its family.
  */
 
+@import './genieDock.css';
+
 /* The desk has a surface.
  *
  * A bare fill is a hole in the page: nothing tells you how far away it
@@ -734,125 +736,6 @@
   font-size: 13px;
   color: var(--ink-mute);
   cursor: pointer;
-}
-
-/* ── the dock ───────────────────────────────────────────────────── */
-
-/* No tray: the bays sit on the bench, and the row is a row and nothing
- * else. What the tray used to supply has to be supplied anyway, so the
- * two numbers it was really carrying stay behind as spacing.
- *
- * The gap is 16px because the working mark grows into it: docked, that
- * mark is 1.34x (genieDock.ts), leaning toward each neighbour. Only
- * the transform grows, so the bays beside it hold their ground and the
- * swollen one passes in front. */
-.gen-dock {
-  position: relative;
-  z-index: 101;
-  display: flex;
-  gap: 16px;
-  /* The room a 1.34x mark needs to swell from its centre without reaching
-   * the page edge. A ring may press past it briefly; rest must not. */
-  padding-bottom: 18px;
-  margin-bottom: 32px;
-}
-
-/* The button keeps a generous hit target, but it has no visible container.
- * The solid mark is the dock. It sits above the overlay canvas and covers
- * the narrow final neck as the sheet enters its centre. */
-.gen-tile {
-  --gen-mouth: 8px;
-  position: relative;
-  width: 58px;
-  height: 58px;
-  display: grid;
-  place-items: center;
-  padding: 2px;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  color: var(--gen-accent);
-  user-select: none;
-}
-
-.gen-tile svg {
-  display: block;
-  overflow: visible;
-  filter: drop-shadow(0 1px 0 rgba(34, 38, 43, 0.18));
-  transition: filter 140ms ease, opacity 140ms ease;
-}
-
-/* A window's bay — the container the sheet pours into, not a frame
- * around a picture of it. Its SIZE is written per-frame from the drive
- * (Flight's writeSlot and Bays in Genie.tsx, genieDock.ts's dockPose):
- * transform stays OUT of this transition list on purpose, or a CSS
- * easing would fight that write every frame. The transition here is
- * paint only. */
-.gen-tile[data-role='window'] {
-  cursor: default;
-  transform-origin: 50% 50%;
-  transition: color 140ms linear;
-}
-
-/* The mark's pane — the LEVEL the bay is holding, not a state it is in.
- * The stroke around it never changes, so the drawing survives whatever
- * the level does; only what is INSIDE it moves.
- *
- * The pane is always the icon's theme colour. `--pour` reveals it from the
- * top down, matching the window as it shrinks toward the dock. It clears in
- * the opposite direction as the window returns. A hand scrubbing the drag
- * moves this level directly; no second animation chases the transform.
- *
- * `fill-box` is stated rather than left to the default: percentages in
- * inset() need a box to be percentages OF, and the one that means
- * anything here is the mark's own — half of the circle, not half of the
- * 54px viewport the circle is drawn in. */
-.gen-pane {
-  fill: var(--gen-accent);
-  clip-path: inset(0 0 calc((1 - var(--pour, 0)) * 100%) 0) fill-box;
-}
-
-.gen-icon-base {
-  fill: #fff;
-}
-
-.gen-icon-line,
-.gen-icon-detail {
-  fill: none;
-  stroke: color-mix(in srgb, var(--gen-accent) 76%, #1d2126);
-  stroke-width: 0.62;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* Filled: the wireframe STAYS and gains contents — the pane fills, and
- * the bay holds the swollen size it rang out on landing (both size and
- * ring written per-frame, see above). */
-.gen-tile[data-role='window'][data-filled='true'] {
-  cursor: pointer;
-  /* A swollen bay clears the 16px gap at rest, but a landing ring
-   * overshoots past it — and only a bay that is holding something ever
-   * rings, so raising exactly those is enough for the overshoot to pass
-   * IN FRONT of its neighbours instead of tangling edges with them. */
-  z-index: 1;
-}
-
-.gen-tile[data-role='window'][data-filled='true']:hover {
-  color: color-mix(in srgb, var(--gen-accent) 82%, white);
-}
-
-.gen-tile[data-role='window'][data-filled='true']:hover .gen-pane {
-  fill: color-mix(in srgb, var(--gen-accent) 82%, white);
-}
-
-.gen-tile[data-role='window'][data-filled='true']:hover svg {
-  filter: drop-shadow(0 2px 1px rgba(34, 38, 43, 0.22));
-}
-
-.gen-tile[data-role='window']:focus-visible {
-  outline: 2px solid var(--gen-accent);
-  outline-offset: 1px;
-  border-radius: 10px;
 }
 
 /* The overlay's input is the host's: SurfaceCanvas keeps its wrapper clear

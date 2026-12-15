@@ -415,7 +415,7 @@ function WindowBody({
             <PlayLayer />
             <h2>The genie effect</h2>
             <p>
-              Recreate the classic effect from Mac OSX but with real DOM. Try dragging the window up and down to manually scrub through the effect. The form is fully interactive at every point in the animation.
+              Recreate the classic effect from Mac OSX but with real DOM. Try dragging a titlebar down and up to manually scrub through the effect. The form is fully interactive at every point in the animation.
             </p>
             <input
               className="gen-field"

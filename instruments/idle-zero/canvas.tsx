@@ -12,11 +12,18 @@
 // Each drawn frame also reads three's `renderer.info.frame`, which three's
 // frame step sets. SurfaceCanvas runs that step from the Canvas's frames, so
 // a drawn frame whose id did not advance is a frame three never stepped.
+//
+// The canvas mounts a Surface.Prewarm, as Genie and Logo do, inside a
+// <Loading> boundary. A prewarm's stand-ins are never drawn, so they must not
+// keep the boundary from loading. Counted as presenters waiting to be shown,
+// they kept Genie's and Logo's pages behind their 4 s late notice (m2,
+// 2026-12-15); the `prewarm-presenter` fault serves that again.
 import { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useFrame, useThree } from '@react-three/fiber'
-import { WebGPURenderer } from 'three/webgpu'
-import { Surface, SurfaceCanvas, useCaptureSupport } from '@petepetrash/munari'
+import * as THREE from 'three'
+import { MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
+import { Loading, Surface, SurfaceCanvas, useCaptureSupport } from '@petepetrash/munari'
 import '@petepetrash/munari/style.css'
 
 const frameloop = new URLSearchParams(location.search).get('frameloop') === 'always' ? 'always' : undefined
@@ -24,6 +31,16 @@ const CARDS = 12
 
 const counts = { frames: 0, unstepped: 0, width: 0, height: 0 }
 let changeStamp: (text: string) => void = () => {}
+let loaded = false
+
+function Prewarm() {
+  const [standIn] = useState(() => new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial()))
+  return (
+    <Surface.Prewarm>
+      <primitive object={standIn} />
+    </Surface.Prewarm>
+  )
+}
 
 function FrameCounter() {
   const size = useThree((state) => state.size)
@@ -46,24 +63,27 @@ function App() {
   const [stamp, setStamp] = useState('at rest')
   useEffect(() => { changeStamp = setStamp }, [])
   return (
-    <main>
-      {supported && (
-        <SurfaceCanvas id={canvasId} frameloop={frameloop} softwareRendering="allow" pointerMode="surfaces" style={{ position: 'absolute', inset: 0 }}>
-          <FrameCounter />
-        </SurfaceCanvas>
-      )}
-      <div id="shift" style={{ height: 0 }} />
-      <div className="cards">
-        {Array.from({ length: CARDS }, (_, index) => (
-          <Surface key={index} canvasId={canvasId} inScene={supported}>
-            <div className="card">
-              <strong>Card {index + 1}</strong>
-              <div>{index === 0 ? stamp : 'at rest'}</div>
-            </div>
-          </Surface>
-        ))}
-      </div>
-    </main>
+    <Loading onLoaded={() => { loaded = true }}>
+      <main>
+        {supported && (
+          <SurfaceCanvas id={canvasId} frameloop={frameloop} softwareRendering="allow" pointerMode="surfaces" style={{ position: 'absolute', inset: 0 }}>
+            <FrameCounter />
+            <Prewarm />
+          </SurfaceCanvas>
+        )}
+        <div id="shift" style={{ height: 0 }} />
+        <div className="cards">
+          {Array.from({ length: CARDS }, (_, index) => (
+            <Surface key={index} canvasId={canvasId} inScene={supported}>
+              <div className="card">
+                <strong>Card {index + 1}</strong>
+                <div>{index === 0 ? stamp : 'at rest'}</div>
+              </div>
+            </Surface>
+          ))}
+        </div>
+      </main>
+    </Loading>
   )
 }
 
@@ -77,6 +97,7 @@ declare global {
     __idleCanvas: {
       frameloop: string
       ready: () => boolean
+      loaded: () => boolean
       read: () => typeof counts
       change: (text: string) => void
       shift: () => void
@@ -87,6 +108,7 @@ declare global {
 window.__idleCanvas = {
   frameloop: frameloop ?? 'default',
   ready: () => presented() === CARDS,
+  loaded: () => loaded,
   read: () => ({ ...counts }),
   change: (text) => changeStamp(text),
   shift: () => {

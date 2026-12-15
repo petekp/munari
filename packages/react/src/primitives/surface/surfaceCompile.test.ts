@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
+import { BundleGroup, MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import { createSurfaceCompiler, type SurfaceCompilation, type SurfaceCompiler } from './surfaceCompile'
+import { rerecordBundles, type HeldObject } from './surfaceHold'
 
 function stubRenderer(compiled: THREE.Object3D[]): WebGPURenderer {
   return Object.assign(Object.create(WebGPURenderer.prototype), {
@@ -104,11 +105,35 @@ describe('a presenter compilation', () => {
     expect([queued, built, compiler.holding()]).toEqual([1, 1, 0])
   })
 
+  it('holds nothing back for a prewarm, while it builds or after', async () => {
+    const compiler = createSurfaceCompiler(stubRenderer([]), () => {})
+    const { scene, presenter, camera } = presenterInScene()
+    const compilation = compiler.prewarm(presenter, presenter.material)
+    compiler.start(scene, camera)
+    const building = compiler.holding()
+    await finish(compiler, compilation, scene, camera)
+    expect([building, compiler.holding()]).toEqual([0, 0])
+  })
+
   it('stops counting a presenter compilation once it is released', () => {
     const compiler = createSurfaceCompiler(stubRenderer([]), () => {})
     const { presenter } = presenterInScene()
     const compilation = compiler.compile(presenter, presenter.material)
     compilation.release()
     expect(compiler.holding()).toBe(0)
+  })
+})
+
+describe('a bundle recorded while it held an object', () => {
+  it('counts the object as missing until the bundle records again with no build running', () => {
+    const bundle = new BundleGroup()
+    const object = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
+    bundle.add(object)
+    const record: HeldObject = { presenter: false, drawn: null, pending: null, changes: [], churnUntil: 0, seen: 0, bundle: null }
+    const heldDraw = rerecordBundles([object], [record], [[object, object.material]], true)
+    const buildsRunning = rerecordBundles([object], [record], [], false)
+    const versionBefore = bundle.version
+    const recorded = rerecordBundles([object], [record], [], true)
+    expect([heldDraw, buildsRunning, recorded, bundle.version > versionBefore]).toEqual([0, 1, 0, true])
   })
 })

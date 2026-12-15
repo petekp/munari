@@ -218,6 +218,10 @@ try {
   console.log('idle-zero: placement PASSED: the observer requested no frame at rest and reported every move class.')
 
   const SETTLE_MS = 1500
+  // The lab reveals a scene that has not loaded by its late notice, 4 s
+  // (apps/lab/src/components/SceneLoading.tsx), so a boundary that needs
+  // longer than that after its Surfaces present would cost a visitor the wait.
+  const LOADED_MS = 4000
   const IDLE_MS = 3000
   const RESIZED = { width: 1000, height: 700 }
   const runCanvas = async (frameloop) => {
@@ -239,6 +243,7 @@ try {
       })
       await page.goto(`http://localhost:${port}/canvas.html${frameloop ? `?frameloop=${frameloop}` : ''}`, { waitUntil: 'load' })
       await page.waitForFunction(() => window.__idleCanvas?.ready() === true, { timeout: 30_000 })
+      const loaded = await page.waitForFunction(() => window.__idleCanvas.loaded(), { timeout: LOADED_MS }).then(() => true, () => false)
       const read = () => page.evaluate(() => ({ ...window.__idleCanvas.read(), callbacks: { ...window.__frameCallbacks } }))
       await sleep(SETTLE_MS)
       const start = await read()
@@ -267,6 +272,7 @@ try {
       assert.deepEqual(errors, [], 'The canvas page reported browser errors')
       const row = {
         frameloop: frameloop ?? 'default',
+        loaded,
         startup: start.frames,
         idle: idle.frames - start.frames,
         change: changed.frames - idle.frames,
@@ -276,7 +282,7 @@ try {
         unstepped: resized.unstepped - start.unstepped,
         size: [resized.width, resized.height],
       }
-      console.log(`idle-zero: canvas ${row.frameloop} · startup ${row.startup} frames · idle ${row.idle} in ${IDLE_MS}ms · change +${row.change} · shift +${row.shift} · resize +${row.resize} at ${row.size.join('x')} · idle callbacks ${JSON.stringify(idleCallbacks)} · ${row.unstepped} frames three did not step`)
+      console.log(`idle-zero: canvas ${row.frameloop} · ${loaded ? 'loaded' : 'NOT LOADED'} · startup ${row.startup} frames · idle ${row.idle} in ${IDLE_MS}ms · change +${row.change} · shift +${row.shift} · resize +${row.resize} at ${row.size.join('x')} · idle callbacks ${JSON.stringify(idleCallbacks)} · ${row.unstepped} frames three did not step`)
       assert.ok(row.startup > 0, 'The canvas must have drawn its first frames, or a zero idle count measures nothing')
       return row
     } finally {
@@ -285,6 +291,7 @@ try {
   }
 
   const quiet = await runCanvas(undefined)
+  assert.ok(quiet.loaded, `The <Loading> around a SurfaceCanvas with a Surface.Prewarm did not report loaded within ${LOADED_MS} ms of its Surfaces presenting`)
   assert.equal(quiet.idle, 0, `An idle SurfaceCanvas drew ${quiet.idle} frames in ${IDLE_MS}ms`)
   assert.deepEqual(quiet.idleCallbacks, {}, 'An idle SurfaceCanvas page ran animation-frame callbacks; three\'s renderer loop among them means SurfaceCanvas no longer drives its frame step')
   assert.equal(quiet.unstepped, 0, `${quiet.unstepped} drawn frames did not advance three's frame id: three's frame step no longer runs with each Canvas frame`)

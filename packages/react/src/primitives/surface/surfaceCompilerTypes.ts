@@ -15,7 +15,10 @@ export interface SurfaceCompilation {
 }
 
 export interface SurfaceCompiler {
+  /** Build a presenter's pipelines. It counts as held back until `adopt`. */
   compile(mesh: THREE.Mesh, material: THREE.Material): SurfaceCompilation
+  /** Build pipelines for a stand-in that is never drawn, keeping them in three's cache until released. */
+  prewarm(mesh: THREE.Mesh, material: THREE.Material): SurfaceCompilation
   /** Start every queued compilation whose mesh is in `scene`, under the renderer state of this draw. */
   start(scene: THREE.Object3D, camera: THREE.Camera): void
   /**
@@ -25,7 +28,7 @@ export interface SurfaceCompiler {
   hold(scene: THREE.Object3D, camera: THREE.Camera): () => void
   /** A presenter now draws with `compilation`'s pipelines; the canvas holds its later looks. */
   adopt(mesh: THREE.Mesh, compilation: SurfaceCompilation): void
-  /** Objects the last canvas draw held back, builds still running, and presenters not yet adopted. */
+  /** Objects the last canvas draw held back, and presenters not yet adopted. */
   holding(): number
   /** Run one canvas draw with the renderer's own output settings. */
   draw(render: () => void): void

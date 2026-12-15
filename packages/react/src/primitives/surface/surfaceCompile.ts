@@ -136,9 +136,12 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
     } catch (error) {
       started = Promise.reject(error)
     }
+    // A bundle waits to record until no build is running, so on a demand
+    // canvas the end of the last build has to ask for the draw that records it.
     const done: Promise<void> = started.finally(() => {
       rest.settled()
       if (running.get(key) === done) running.delete(key)
+      if (rest.pending() === 0 && held > 0) invalidate()
     })
     running.set(key, done)
     return done
@@ -230,32 +233,38 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
     record.pending = null
     return null
   }
+  // A presenter's compilation counts as held until adopted. A prewarm's
+  // stand-in is never adopted, so counting it kept every canvas with a
+  // Surface.Prewarm from a complete draw (m2, 2026-12-15: Genie and Logo
+  // waited for their 4 s late notice).
+  const queueCompilation = (mesh: THREE.Mesh, material: THREE.Material, awaitsAdoption: boolean): SurfaceCompilation => {
+    const materials = passMaterials(material)
+    const owned: CompilationRecord = { materialKey: materialPipelineKey(mesh, material, true), materials, adopted: false, built: null }
+    if (awaitsAdoption) unadopted.add(owned)
+    let released = false
+    let queued: QueuedCompilation | null = null
+    const ready = new Promise<void>((resolve) => {
+      queued = { mesh, materials, resolve, owned }
+      queue.add(queued)
+      invalidate()
+    })
+    const compilation: SurfaceCompilation = {
+      ready,
+      release() {
+        if (released || owned.adopted) return
+        released = true
+        unadopted.delete(owned)
+        if (queued) queue.delete(queued)
+        for (const clone of materials) clone.dispose()
+        materials.length = 0
+      },
+    }
+    compilationMaterials.set(compilation, owned)
+    return compilation
+  }
   return {
-    compile(mesh, material) {
-      const materials = passMaterials(material)
-      const owned: CompilationRecord = { materialKey: materialPipelineKey(mesh, material, true), materials, adopted: false, built: null }
-      unadopted.add(owned)
-      let released = false
-      let queued: QueuedCompilation | null = null
-      const ready = new Promise<void>((resolve) => {
-        queued = { mesh, materials, resolve, owned }
-        queue.add(queued)
-        invalidate()
-      })
-      const compilation: SurfaceCompilation = {
-        ready,
-        release() {
-          if (released || owned.adopted) return
-          released = true
-          unadopted.delete(owned)
-          if (queued) queue.delete(queued)
-          for (const clone of materials) clone.dispose()
-          materials.length = 0
-        },
-      }
-      compilationMaterials.set(compilation, owned)
-      return compilation
-    },
+    compile: (mesh, material) => queueCompilation(mesh, material, true),
+    prewarm: (mesh, material) => queueCompilation(mesh, material, false),
     start(scene, camera) {
       if (!(scene instanceof THREE.Scene) || (queue.size === 0 && crossingQueue.size === 0)) return
       // A stand-in copies its object's world matrix, and a build started
@@ -336,8 +345,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
           if (instead) swap(object, instead)
         })
       }
-      held = swaps.length
-      rerecordBundles(drawables, objectRecords, swaps, rest.pending() === 0)
+      held = swaps.length + rerecordBundles(drawables, objectRecords, swaps, rest.pending() === 0)
       sweep(now)
       const restoreMatrices = skipRenderMatrixUpdate(scene)
       return () => {
@@ -361,7 +369,12 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, invalidate: () =
       drawnScene ??= built.scene
       records.set(mesh, { presenter: true, drawn: { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, keys: [], built: true }, pending: null, changes: [], churnUntil: 0, seen: performance.now(), bundle: null })
     },
-    holding: () => held + rest.pending() + unadopted.size,
+    // What the screen is missing: objects this draw held back or replayed
+    // from a bundle recorded while they were held, and presenters not yet
+    // shown. A running build is not counted on its own: every drawn object
+    // whose build runs is held, and so is a presenter until adopted, so the
+    // only builds it would add are a prewarm's, which no pixel waits on.
+    holding: () => held + unadopted.size,
     draw: rest.draw,
     dispose() {
       queue.clear()

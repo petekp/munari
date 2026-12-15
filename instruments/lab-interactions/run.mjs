@@ -10,6 +10,7 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { walkFlight } from './flight.mjs'
+import { walkGenie } from './genie.mjs'
 import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -92,6 +93,8 @@ try {
     // Knobs and optics run their own canvases, with no shared room to wait on.
     knobs: () => Boolean(window.__r3f?.scene?.children?.length),
     optics: () => Boolean(window.__r3f?.scene?.getObjectByName('optics-rail-loupe')),
+    // Genie's windows are page DOM; the scene is up once its prewarm settles.
+    genie: () => ['ready', 'off'].includes(document.querySelector('.gen-page')?.dataset.geniePrewarm),
     // Flight's overlay canvas stays empty until a card is airborne, so it is
     // the dealt deck in the DOM that says the route is up.
     flight: () => document.querySelectorAll('.l14-slot').length === 9,
@@ -115,7 +118,7 @@ try {
       }
     })
     await page.goto(`http://localhost:${port}/?scene=${scene}&bare`, { waitUntil: 'load' })
-    await page.waitForSelector({ flight: '.l14-card', logo: '.logo-word' }[scene] ?? 'canvas[data-engine]', { timeout: 20_000 })
+    await page.waitForSelector({ flight: '.l14-card', logo: '.logo-word', genie: '.gen-page' }[scene] ?? 'canvas[data-engine]', { timeout: 20_000 })
     if (!(await settle(ready[scene], 30_000))) problems.push(`${scene} never finished mounting`)
   }
   const sourcePoint = async (sourceName, objectName, selector) => {
@@ -301,6 +304,7 @@ try {
   if (!changed(explodeA, explodeB)) problems.push('explode camera did not move on mouse drag')
 
   await walkFlight({ go, problems, get page() { return page } })
+  await walkGenie({ go, problems, get page() { return page } })
 
   // Logo: each sampled CSS state must offer a visible presentation. The
   // observer samples every frame from before the switch to 3D until the page

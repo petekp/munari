@@ -34,6 +34,9 @@ function recordingCompiler(renderer: CountingRenderer) {
   const startedAtDraw: number[] = []
   const compiler: SurfaceCompiler = {
     compile() {
+      throw new Error('Surface.Prewarm compiled its stand-in as a presenter, which counts as held back until adopted')
+    },
+    prewarm() {
       startedAtDraw.push(renderer.draws)
       return { ready: Promise.resolve(), release() {} }
     },

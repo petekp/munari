@@ -61,9 +61,11 @@ function bundleOf(object: THREE.Object3D): BundleGroup | null {
  * After a hold, mark the bundle of each object it held, and record again
  * the bundle of each object it no longer holds once `settled`.
  */
-export function rerecordBundles(objects: readonly THREE.Object3D[], records: readonly (HeldObject | undefined)[], swaps: readonly (readonly [THREE.Object3D, THREE.Material])[], settled: boolean): void {
+/** Marks for recording each bundle whose held objects are released; returns how many released objects still wait in a stale bundle. */
+export function rerecordBundles(objects: readonly THREE.Object3D[], records: readonly (HeldObject | undefined)[], swaps: readonly (readonly [THREE.Object3D, THREE.Material])[], settled: boolean): number {
   const swapped = new Set(swaps.map(([object]) => object))
   const rerecord = new Set<BundleGroup>()
+  let stale = 0
   objects.forEach((object, index) => {
     const record = records[index]
     if (!record) return
@@ -71,9 +73,10 @@ export function rerecordBundles(objects: readonly THREE.Object3D[], records: rea
     else if (record.bundle && settled) {
       rerecord.add(record.bundle)
       record.bundle = null
-    }
+    } else if (record.bundle) stale++
   })
   for (const bundle of rerecord) bundle.needsUpdate = true
+  return stale
 }
 
 // Drawn in place of an object whose first pipelines are building: three

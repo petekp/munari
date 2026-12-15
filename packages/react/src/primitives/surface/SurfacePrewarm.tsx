@@ -150,7 +150,7 @@ export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }
       const drawable = mesh && compiler ? drawableOf(mesh) : null
       if (!mesh || !compiler || !drawable) continue
       configureSurfaceMaterial(drawable.material)
-      started.push(compiler.compile(mesh, drawable.material))
+      started.push(compiler.prewarm(mesh, drawable.material))
       break
     }
     if (unstarted.current.length > 0) {
