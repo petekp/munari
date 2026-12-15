@@ -210,7 +210,7 @@ It adds stable, pure snapDOM plugins through the supported hook API.
 Each capture has an element-keyed record and a capture ID.
 
 Stage records include call-to-first-afterClone preparation wall time,
-existing afterClone hooks and their animation-frame yield, time before
+existing afterClone hooks, time before
 beforeRender, beforeRender-to-afterRender wall time, SVG payload inspection,
 image decoding, the intermediate canvas draw when present, and the retained
 source canvas draw. The observer supports canvas and decoded-image rasterizer
