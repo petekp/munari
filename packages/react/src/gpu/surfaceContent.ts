@@ -1,7 +1,7 @@
 // Exclusive content — the engine checks whether it can warm a copy while
 // leaving the original subtree and its controls on the page.
 
-import { captureEngine, crossingRequest, type CrossingState } from '@munari/core'
+import { captureEngine, crossingRequest, withoutRestoredWrites, type CrossingState } from '@munari/core'
 import { snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { slotCaptureScale, type CaptureScaleProps } from './surfaceCaptureScale'
 import type { SurfaceHoldState } from './surfaceResources'
@@ -45,11 +45,11 @@ export function observeExclusiveContent(
     update()
   }
   const observer = new MutationObserver(records => {
-    const affected = records.some(record => record.type === 'attributes' ||
+    const affected = withoutRestoredWrites(records).some(record => record.type === 'attributes' ||
       [...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element && snapshotSubtreeKind(node) !== 'plain'))
     if (affected) contentChanged()
   })
-  observer.observe(liveNode, { childList: true, subtree: true, attributeFilter: ['is', 'controls', 'form', 'name', 'type'] })
+  observer.observe(liveNode, { childList: true, subtree: true, attributeOldValue: true, attributeFilter: ['is', 'controls', 'form', 'name', 'type'] })
   contentChanged()
   return () => {
     cancelled = true

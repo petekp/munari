@@ -37,6 +37,7 @@ export type { SceneSurfaceHTMLProps, SurfaceHTMLProps } from './surface/surfaceH
 import { surfaceChromeElement } from './surface/surfaceChromeElement'
 import { validateSurfaceSize } from './surface/surfaceSize'
 import { watchSurfacePlacement } from './surface/surfacePlacement'
+import { watchPageCopyChanges } from './surface/pageCopyChanges'
 import { claimSourcePointer, releaseSourcePointer } from './surface/surfacePointerOwnership'
 import { registerHostSpace, hostSpace, boxInHostSpace } from './surface/surfaceHostSpace'
 import { SurfaceElement } from './surface/SurfaceElement'
@@ -285,14 +286,10 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     const refreshed = () => sync(true)
     refreshContentRef.current = refreshed
     changed()
-    const observer = new MutationObserver(changed)
-    const subscriptions = new AbortController()
-    observer.observe(liveRoot, { subtree:true, childList:true, attributes:true, characterData:true })
-    for (const event of ['input','change','pointerover','pointerout','focusin','focusout','scroll']) liveRoot.addEventListener(event, changed, {capture:true,signal:subscriptions.signal})
+    const stopWatching = watchPageCopyChanges(liveRoot, changed)
     return () => {
       if (refreshContentRef.current === refreshed) refreshContentRef.current = null
-      observer.disconnect()
-      subscriptions.abort()
+      stopWatching()
     }
   }, [page, liveRoot, captureRoot])
   const releaseContent = useCallback(() => {

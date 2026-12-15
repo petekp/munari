@@ -91,6 +91,7 @@ export {
 } from './paint/htmlInCanvas'
 export { createRasterizedSource, type CaptureClock } from './paint/rasterizedSource'
 export { captureWritesFilter, openCaptureWrites } from './paint/captureWrites'
+export { withoutRestoredWrites } from './paint/restoredWrites'
 export type { ElementRasterizer, RasterImage } from './paint/rasterizer'
 export { createInputWindow, INPUT_EVENTS, INPUT_WINDOW_MS, restoreScroll, type HearOptions, type InputWindow } from './paint/inputWindow'
 export { hasRunningMotion, holdMotion, matchMotion, readMotionPoses, releaseMotion, rewindMotion, runningAnimations, stopMotionAt, type MotionPoses, type StoppedMotion } from './paint/motionHold'
