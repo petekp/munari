@@ -117,7 +117,9 @@ export async function moveUnderSecondFinger(ctx) {
   await touch('touchStart', [first, second])
   await new Promise((resolve) => setTimeout(resolve, 50))
   await touch('touchEnd', [second])
-  await new Promise((resolve) => setTimeout(resolve, 100))
+  // A touch release waits up to 300 ms for its click before Move closes
+  // (TAP_CLICK_WAIT_MS in FlightCardBody.tsx), so look after that.
+  await new Promise((resolve) => setTimeout(resolve, 500))
   const whileFirstHeld = await ctx.page.evaluate(() => ({
     open: document.querySelector('.l14-card[data-card="c1"] .l14-move').open,
     secondUps: window.__secondUps,
