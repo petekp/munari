@@ -32,7 +32,6 @@ export interface PlumeTuning {
   holdMs: number
   durationMs: number
   staggerMs: number
-  reducedDurationMs: number
   pitch: number
   particleSize: number
   sizeVariation: number
@@ -79,8 +78,6 @@ export const plumeTuning: Readonly<PlumeTuning> = Object.freeze({
   durationMs: 7200,
   /** One word does not release as a straight horizontal shutter. */
   staggerMs: 1520,
-  /** Reduced motion keeps the dissolve but removes spatial travel. */
-  reducedDurationMs: 620,
   /** Grid pitch in CSS px. At 2px, a 760×420 sheet is about 80k grains. */
   pitch: 2,
   /** Diameter before growth. Under the 2px pitch each grain starts finer
@@ -222,7 +219,6 @@ export const PLUME_GROUPS: readonly PlumeControlGroup[] = [
       { key: 'holdMs', label: 'Hold before release', min: 100, max: 8000, step: 100, unit: 'ms' },
       { key: 'durationMs', label: 'Particle lifetime', min: 600, max: 16000, step: 100, unit: 'ms' },
       { key: 'staggerMs', label: 'Release stagger', min: 0, max: 1800, step: 20, unit: 'ms' },
-      { key: 'reducedDurationMs', label: 'Reduced-motion fade', min: 150, max: 1600, step: 10, unit: 'ms' },
     ],
   },
   {
@@ -242,7 +238,7 @@ export const PLUME_GROUPS: readonly PlumeControlGroup[] = [
   {
     key: 'motion',
     title: 'Motion',
-    description: 'Change the air in flight. Reduced motion keeps the ink still.',
+    description: 'Change the air in flight.',
     controls: [
       { key: 'rise', label: 'Rise', min: 0, max: 600, step: 1, unit: 'px' },
       { key: 'spread', label: 'Spread', min: 0, max: 300, step: 1, unit: 'px' },
@@ -289,5 +285,5 @@ export const CAPTURE_TUNING_KEYS = [
   'releaseUnit',
 ] as const satisfies readonly (keyof PlumeTuning)[]
 export const REPLAY_TUNING_KEYS = [
-  'holdMs', 'durationMs', 'reducedDurationMs', 'staggerMs', 'pitch',
+  'holdMs', 'durationMs', 'staggerMs', 'pitch',
 ] as const satisfies readonly (keyof PlumeTuning)[]

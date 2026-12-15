@@ -143,15 +143,6 @@
     transform 900ms ease;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .plume-word { transition-duration: 80ms; }
-  .plume-page[data-degraded] .plume-word[data-phase='pluming'],
-  .plume-page[data-degraded] .plume-word[data-phase='gone'] {
-    filter: none;
-    transform: none;
-  }
-}
-
 @media (max-width: 700px) {
   .plume-work { width: min(var(--plume-text-width, 1000px), calc(100vw - 32px)); }
   .plume-copy {

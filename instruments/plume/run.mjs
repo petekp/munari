@@ -147,9 +147,6 @@ function readCloud(page) {
       count,
       clocks: clocks.size,
       time: values.time.value,
-      duration: values.duration.value,
-      reduced: values.reduced.value,
-      sparks: values.embers.value,
     }
   })
 }
@@ -483,22 +480,6 @@ async function verifyEffects(page) {
   return labels
 }
 
-async function verifyReduced(page) {
-  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
-  await page.waitForSelector('.plume-page[data-reduced]')
-  await act(page, restoreSelector)
-  await putCaretAtEnd(page)
-  const frame = await sampleFlight(page, 0.14, 'reduced')
-  const cloud = await readCloud(page)
-  requireThat(cloud.reduced === 1 && cloud.sparks === 0 &&
-    cloud.duration === plumeTuning.reducedDurationMs / 1000,
-  `reduced motion did not disable travel and sparks: ${JSON.stringify(cloud)}`)
-  requireThat(frame.visible > 20, 'reduced-motion ink disappeared without a readable dissolve')
-  await waitForGone(page)
-  await requireNativeText(page, text)
-  return frame.visible
-}
-
 async function revealControl(page, selector) {
   await setPanelOpen(page, true)
   const group = await page.$eval(selector, (input) => {
@@ -739,7 +720,7 @@ async function verifyCopiedTuning(page, url) {
 
 async function verifyShortTimingAndReset(page) {
   const timingIds = (await readTuningState(page)).ids
-  for (const [key, value] of [['holdMs', 100], ['durationMs', 600], ['staggerMs', 1800], ['reducedDurationMs', 150]]) {
+  for (const [key, value] of [['holdMs', 100], ['durationMs', 600], ['staggerMs', 1800]]) {
     await setNumber(page, key, value)
   }
   await act(page, restoreSelector)
@@ -747,10 +728,6 @@ async function verifyShortTimingAndReset(page) {
   requireThat(timing.duration === 0.6 && timing.stagger === 1.8 && timing.ids.join('|') === timingIds.join('|'),
     `timing changes lost word identity or stored units: ${JSON.stringify(timing)}`)
   await requireExpiredCloud(page, 0.6, 'minimum-lifetime')
-  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
-  await act(page, restoreSelector)
-  await requireExpiredCloud(page, 0.15, 'minimum-reduced-lifetime')
-  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }])
   await setPanelOpen(page, true)
   await page.click('.plume-effects label:nth-of-type(1)')
   await act(page, '[data-plume-reset]')
@@ -901,7 +878,6 @@ async function verifyCharacterRelease(page) {
 }
 
 async function verifyTuning(page, url) {
-  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }])
   await enterText(page, text)
   await waitForCloud(page)
   await requireTuningDefaults(page)
@@ -1033,7 +1009,6 @@ async function run() {
     'Restore rebuilt the cloud instead of restamping its live buffer')
   const replayFrame = await sampleFlight(page, 0.5, 'replay')
   requireThat(replayFrame.visible > 150, 'Restore changed clocks but did not visibly replay ink')
-  const reducedPixels = await verifyReduced(page)
   await act(page, clearSelector)
   await requireNativeText(page, '', false)
   requireThat(await page.$('.plume-mirror .plume-word') === null, 'Clear left words in the mirror')
@@ -1053,7 +1028,7 @@ async function run() {
   console.log(`plume gate ${fallback ? 'PASSED' : 'PARTIAL'}: ${frames.map((frame) => `${frame.age.toFixed(2)}s ${frame.visible}px`).join(', ')}; ` +
     `${sprites.length} isolated round sprites, longest edge ${Math.max(...sprites.map((sprite) => Math.max(sprite.width, sprite.height)))}px, valid premultiplied alpha; ` +
     `native value and caret retained; same-buffer Restore ${before.last.toFixed(2)} → ${replay.last.toFixed(2)}s; ` +
-    `${labels.join(', ')} controls; reduced-motion dissolve ${reducedPixels}px; Clear; ` +
+    `${labels.join(', ')} controls; Clear; ` +
     `plain centered desktop (${layout.centerError.toFixed(2)}px) and ${mobile.width}px mobile (${mobile.centerError.toFixed(2)}px); ` +
     `intrinsic height ${intrinsic.short.toFixed(1)} → ${intrinsic.multiple.toFixed(1)} → ${intrinsic.long.toFixed(1)}px; ` +
     `native scroll ${intrinsic.scroll.toFixed(1)}px, mobile ${mobile.intrinsic.scroll.toFixed(1)}px; ` +

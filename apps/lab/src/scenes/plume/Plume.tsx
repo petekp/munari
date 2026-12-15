@@ -75,20 +75,6 @@ interface StageBox {
   readonly top: number
 }
 
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-  )
-  useEffect(() => {
-    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    if (!query) return
-    const change = () => setReduced(query.matches)
-    query.addEventListener('change', change)
-    return () => query.removeEventListener('change', change)
-  }, [])
-  return reduced
-}
-
 function useTimeline(units: readonly TimedUnit[], durationMs: number): number {
   const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
@@ -155,13 +141,12 @@ interface PlumeMaterialProps {
   readonly texture: THREE.Texture
   readonly grid: PlumeGrid
   readonly durationMs: number
-  readonly reduced: boolean
   readonly effects: PlumeEffects
   readonly tuning: PlumeTuning
   readonly draft: React.RefObject<THREE.Vector2>
 }
 
-function PlumeMaterial({ texture, grid, durationMs, reduced, effects, tuning, draft }: PlumeMaterialProps) {
+function PlumeMaterial({ texture, grid, durationMs, effects, tuning, draft }: PlumeMaterialProps) {
   const invalidate = useThree((state) => state.invalidate)
   const [values] = useState(() => createPlumeValues(grid))
   const material = useMemo(() => createPlumeMaterial(texture, values), [texture, values])
@@ -199,13 +184,12 @@ function PlumeMaterial({ texture, grid, durationMs, reduced, effects, tuning, dr
     values.tint.value = tuning.tint
     values.wisps.value = effects.wisps ? 1 : 0
     values.draftOn.value = effects.draft ? 1 : 0
-    values.reduced.value = reduced ? 1 : 0
-    values.embers.value = effects.embers && !reduced ? 1 : 0
+    values.embers.value = effects.embers ? 1 : 0
     values.smoke.value.set(tuning.particleColor)
     values.ember.value.set(tuning.sparkColor)
     values.paper.value.set(tuning.backgroundColor)
     invalidate()
-  }, [durationMs, effects, invalidate, material, reduced, tuning, values])
+  }, [durationMs, effects, invalidate, material, tuning, values])
 
   useCanvasFrame((_, dt) => {
     values.time.value = performance.now() / 1000
@@ -248,7 +232,6 @@ function PlumeParticles({ capture, box, ids, onAnchors, ...material }: Omit<Plum
 
 export function PlumeApp() {
   const supported = useCaptureSupport()
-  const reduced = useReducedMotion()
   const inkCapture = useCaptureHandle()
   const sheet = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -265,7 +248,7 @@ export function PlumeApp() {
     return { value: OPENING, units: reconciled.units, nextId: reconciled.nextId }
   })
 
-  const durationMs = reduced ? tuning.reducedDurationMs : tuning.durationMs
+  const durationMs = tuning.durationMs
   const now = useTimeline(ledger.units, durationMs)
   const phaseOf = useCallback(
     (unit: TimedUnit): UnitPhase => {
@@ -442,7 +425,6 @@ export function PlumeApp() {
       className="plume-page"
       style={pageStyle}
       data-degraded={!supported || undefined}
-      data-reduced={reduced || undefined}
       data-afterglow={effects.afterglow || undefined}
       onPointerDown={focusField}
     >
@@ -478,7 +460,7 @@ export function PlumeApp() {
 
       {showChrome && <PlumeTweaks effects={effects} onToggle={toggle} onRestore={restore} onClear={clear}
         tuning={tuning} onTuningChange={changeTuning} onReset={reset}
-        supported={supported} reduced={reduced} animating={animating} />}
+        supported={supported} animating={animating} />}
 
       {supported && box && grid ? (
         <>
@@ -505,7 +487,7 @@ export function PlumeApp() {
             <PlumeCamera />
             <PlumeFrames active={animating} />
             <PlumeParticles capture={inkCapture} box={box} grid={grid} ids={unitIds}
-              onAnchors={noteAnchors} durationMs={durationMs} reduced={reduced}
+              onAnchors={noteAnchors} durationMs={durationMs}
               effects={effects} tuning={tuning} draft={draft} />
           </SurfaceCanvas>
         </>

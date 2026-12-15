@@ -2,9 +2,9 @@
 //
 // The law: the source stays premultiplied from texture to framebuffer, and
 // motion stays stateless — position is a function of age, seed, and home
-// position only. Statelessness is what lets Restore, pause, reduced motion,
-// and the gate's age sampling all land on the same pixels; a simulation
-// buffer would make every one of those a different picture.
+// position only. Statelessness is what lets Restore, pause, and the gate's
+// age sampling all land on the same pixels; a simulation buffer would make
+// every one of those a different picture.
 //
 // Two faults are pinned here. The 2026-08-30 thread pass stretched grains
 // 22–40 times along their path, so particle dimensions stay isotropic. The
@@ -77,7 +77,6 @@ export interface PlumeValues {
   readonly tint: UniformNode<'float', number>
   readonly wisps: UniformNode<'float', number>
   readonly draftOn: UniformNode<'float', number>
-  readonly reduced: UniformNode<'float', number>
   readonly draft: UniformNode<'vec2', THREE.Vector2>
   readonly grain: UniformNode<'vec2', THREE.Vector2>
   readonly pitchUv: UniformNode<'vec2', THREE.Vector2>
@@ -111,7 +110,6 @@ export function createPlumeValues(grid: PlumeGrid): PlumeValues {
     tint: uniform(plumeTuning.tint),
     wisps: uniform(1),
     draftOn: uniform(1),
-    reduced: uniform(0),
     draft: uniform(new THREE.Vector2()),
     grain: uniform(new THREE.Vector2(grid.cellWidth, grid.cellHeight)),
     pitchUv: uniform(new THREE.Vector2(1 / grid.cols, 1 / grid.rows)),
@@ -245,11 +243,10 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
       // Grain-scale jitter under the shared field: without it a 3px grid
       // stays legible as a grid inside the billow.
       .add(seed.xy.sub(0.5).mul(eased).mul(5).mul(v.wisps))
-      // With updraft off, only local drift and pointer wind remain. Reduced
-      // motion removes all travel and leaves only the fragment dissolve.
+      // With updraft off, only local drift and pointer wind remain.
       .add(seed.xy.sub(0.5).mul(eased).mul(18).mul(float(1).sub(v.wisps)))
     const z = position.z.add(flow.z.mul(v.depth).mul(v.wisps))
-    return mix(vec3(xy, z), position, v.reduced)
+    return vec3(xy, z)
   })()
 
   // The captured footprint is exact at rest. Once released, equal X/Y
@@ -261,7 +258,7 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
     // Smoke keeps expanding as it thins. The former late shrink snapped
     // every puff back to a dot just before it faded.
     .mul(float(1).add(float(0.6).mul(age)))
-  const offset = corner.mul(mix(v.grain, vec2(diameter), released.mul(float(1).sub(v.reduced))))
+  const offset = corner.mul(mix(v.grain, vec2(diameter), released))
   // Billboarded in view space, so the offset is added after modelView.
   const mv = modelViewMatrix.mul(vec4(moved, 1))
   material.vertexNode = cameraProjectionMatrix.mul(vec4(mv.xy.add(offset), mv.z, mv.w))
@@ -277,8 +274,8 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
   material.outputNode = Fn(() => {
     const fullUv = vUv.add(vQuad.mul(v.pitchUv))
     // Full footprint at home reconstructs the source. Once loose, one sample
-    // becomes one puff. Reduced motion keeps the full glyph footprint.
-    const point = smoothstep(0.025, 0.12, vAge).mul(float(1).sub(v.reduced))
+    // becomes one puff.
+    const point = smoothstep(0.025, 0.12, vAge)
     // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
     const c = decodeSurfaceColor(mapNode.sample(mix(fullUv, vUv, point)) as Node<'vec4'>)
     Discard(c.a.lessThan(0.012))
@@ -294,7 +291,7 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
     // Every per-puff treatment is gated by this: at rest each quad still
     // holds a 3px slice of a glyph, and shading those slices would tile a
     // gradient across intact type.
-    const loose = smoothstep(0.02, 0.18, vAge).mul(float(1).sub(v.reduced))
+    const loose = smoothstep(0.02, 0.18, vAge)
     const far = clamp(vDepthCue.negate(), 0, 1).mul(v.depthFog)
 
     const grain = vQuad.mul(3.6).mul(v.billow).add(vSeed.xy.mul(31.7)).add(vAge.mul(0.55))
@@ -312,7 +309,7 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
     const disc = float(1).sub(smoothstep(float(0.5).mul(float(1).sub(v.particleSoftness)), 0.5, length(vQuad)))
     const puff = disc.mul(float(0.55).add(float(0.45).mul(density)))
     const shape = mix(1, puff, loose)
-    const handoff = smoothstep(0, mix(0.12, 0.055, v.reduced), vElapsed)
+    const handoff = smoothstep(0, 0.12, vElapsed)
     const fade = float(1).sub(smoothstep(0.24, 1, vAge))
 
     // A few independent grains catch warm light as they enter the cloud.

@@ -18,7 +18,7 @@ and visibly replays it. The closed-by-default panel is the only page control;
 the gate checks focus restoration, all four effects and text actions. It
 also checks plain backgrounds, viewport centering on desktop and 390px
 mobile, equal typography across all text copies, intrinsic height changes,
-and native scrolling with a stable caret. The 36 tuning values are checked
+and native scrolling with a stable caret. The 35 tuning values are checked
 against the native fields and renderer: type edits need fresh painted keys,
 spacing must not change sprite size, and pointer response must change the
 measured drift.
@@ -35,8 +35,7 @@ must hold distinct clocks, and those clocks must span at least the typing
 time minus the hold. The same run repeats the puff-shape and same-buffer
 Restore clauses in character mode and times a getBoundingClientRect pass over
 every anchor. Copy keeps fractional values and milliseconds; Reset keeps
-the text. Maximum stagger must still end within a 600ms lifetime and a
-150ms reduced-motion fade. Reduced motion and the no-flag DOM dissolve
-remain covered. `PLUME_ARTIFACT_DIR` saves the page
+the text. Maximum stagger must still end within a 600ms lifetime. The
+no-flag DOM dissolve remains covered. `PLUME_ARTIFACT_DIR` saves the page
 and transparent particle images. The usual capability skip policy and
 `STRICT_CAPABILITY=1` apply.

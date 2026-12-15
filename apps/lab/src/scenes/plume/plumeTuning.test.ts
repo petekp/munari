@@ -76,7 +76,6 @@ describe('Plume tuning', () => {
     expect(normalizePlumeInput(controlFor('holdMs'), 1549)).toBe(1500)
     expect(normalizePlumeInput(controlFor('durationMs'), 7251)).toBe(7300)
     expect(normalizePlumeInput(controlFor('staggerMs'), 491)).toBe(500)
-    expect(normalizePlumeInput(controlFor('reducedDurationMs'), 624)).toBe(620)
     expect(controlFor('durationMs').unit).toBe('ms')
     expect(controlFor('durationMs').displayScale).toBeUndefined()
   })

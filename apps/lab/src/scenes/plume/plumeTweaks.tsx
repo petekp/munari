@@ -28,7 +28,6 @@ interface PlumeTweaksProps {
   readonly onRestore: () => void
   readonly onClear: () => void
   readonly supported: boolean
-  readonly reduced: boolean
   readonly animating: boolean
 }
 
@@ -71,7 +70,6 @@ export function PlumeTweaks({
   onRestore,
   onClear,
   supported,
-  reduced,
   animating,
 }: PlumeTweaksProps) {
   function update<Key extends keyof PlumeTuning>(key: Key, value: PlumeTuning[Key]) {
@@ -80,11 +78,9 @@ export function PlumeTweaks({
 
   const status = !supported
     ? 'HTML-in-canvas is unavailable. The text uses a quiet dissolve.'
-    : reduced
-      ? 'Reduced motion is on. Ink dissolves in place.'
-      : animating
-        ? 'Ink is in the air.'
-        : 'Ready for your next word.'
+    : animating
+      ? 'Ink is in the air.'
+      : 'Ready for your next word.'
 
   const groups: readonly TweakGroup[] = PLUME_GROUPS.map((group) => {
     const controls = group.controls.map((control) => toTweakControl(control, tuning, onTuningChange))
