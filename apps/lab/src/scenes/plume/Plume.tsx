@@ -20,7 +20,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
   CaptureContent,
@@ -141,8 +141,6 @@ function PlumeCamera() {
   // the common Camera base, so the authored camera kind is narrowed here.
   const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera
   const size = useThree((state) => state.size)
-  const dpr = useThree((state) => state.viewport.dpr)
-  const setDpr = useThree((state) => state.setDpr)
   useEffect(() => {
     camera.fov = FOV
     camera.position.set(0, 0, cameraDistance(size.height, FOV))
@@ -150,10 +148,6 @@ function PlumeCamera() {
     camera.far = camera.position.z * 3
     camera.updateProjectionMatrix()
   }, [camera, size.height])
-  useFrame(() => {
-    const next = Math.max(1, window.devicePixelRatio)
-    if (Math.abs(next - dpr) > 1e-3) setDpr(next)
-  })
   return null
 }
 
@@ -462,9 +456,10 @@ export function PlumeApp() {
             aria-label="Write words that evaporate"
             aria-describedby="plume-note"
             maxLength={720}
-            spellCheck
+            spellCheck={false}
             autoCapitalize="sentences"
           />
+          <p id="plume-note" className="plume-note">What you type turns to particles a moment later. The text stays in the field.</p>
         </div>
       </section>
 

@@ -73,7 +73,7 @@ export const plumeTuning: Readonly<PlumeTuning> = Object.freeze({
   textWidth: 1000,
   /** Word keeps one clock per word; character gives every letter its own. */
   releaseUnit: 'character',
-  /** Quiet time after the latest edit before a unit gives up its page hold. */
+  /** Time from a unit's first painted frame until it releases. Each unit keeps its own clock, so later typing does not delay it. */
   holdMs: 1500,
   /** Full trip from intact ink to no visible particle. */
   durationMs: 7200,
