@@ -47,13 +47,14 @@ function slowGpu(fault) {
   const pacing = { slowMs: 0, outstanding: 0, maxOutstanding: 0, submissions: 0, delayed: 0 }
   Object.assign(window, { framePacing: pacing })
   // A queue's latest submission settles once the observer has stopped counting
-  // it. A completion the library waits on also waits for that, so the library
-  // never sees a frame finish while the observer still counts it queued.
-  // Without that wait, main run 49545201019 (2026-12-15, CI's SwiftShader)
-  // read 3: m2's SwiftShader has two frames queued when the window opens, and
-  // the observer uncounts them a task after the library sees them finish.
-  // Widening that lag to 50 ms on m2 read 3 or 4 in 8 of 8 runs without the
-  // wait and 2 in 8 of 8 with it, on SwiftShader and Metal.
+  // it and every submission before it. A completion the library waits on also
+  // waits for that, so the library never sees a frame finish while the
+  // observer still counts it queued. A rejected completion, from a lost
+  // device, skips the wait.
+  // Main run 49545201019 (2026-12-15, CI's SwiftShader) read 3 without this
+  // wait; its timing did not reproduce. m2's SwiftShader has two frames queued
+  // when the window opens, and without the wait the observer uncounted them a
+  // task after the library saw them finish.
   const counted = new WeakMap()
   if (fault !== 'unobserved') queue.onSubmittedWorkDone = function () {
     const slowMs = pacing.slowMs
@@ -64,14 +65,15 @@ function slowGpu(fault) {
     })
   }
   // The observer reads completion through the unwrapped call, so `delayed`
-  // counts only the completions the library itself waited on.
+  // counts only the completions page code waited on.
   queue.submit = function (buffers) {
     const submitted = submit.call(this, buffers)
     const slowMs = pacing.slowMs
     pacing.outstanding += 1
     pacing.submissions += 1
     pacing.maxOutstanding = Math.max(pacing.maxOutstanding, pacing.outstanding)
-    counted.set(this, workDone.call(this).then(() => new Promise((resolve) => setTimeout(resolve, slowMs))).then(() => { pacing.outstanding -= 1 }))
+    const uncounted = workDone.call(this).then(() => new Promise((resolve) => setTimeout(resolve, slowMs))).then(() => { pacing.outstanding -= 1 })
+    counted.set(this, Promise.all([counted.get(this), uncounted]))
     return submitted
   }
 }
@@ -105,8 +107,8 @@ const BINDINGS = [
   { name: 'three on WebGL', page: 'three', slow: slowGl },
 ]
 
-/** A canvas drawing every frame on a slow GPU keeps at most two frames queued and keeps drawing, on both bindings and on WebGL. */
 // Every binding runs, so a failure on one does not hide another's.
+/** A canvas drawing every frame on a slow GPU keeps at most two frames queued and keeps drawing, on both bindings and on WebGL. */
 export async function checkFramePacing(browser, baseUrl) {
   const results = {}
   const failures = []
@@ -114,7 +116,7 @@ export async function checkFramePacing(browser, baseUrl) {
     try {
       results[binding.name] = await checkBinding(browser, baseUrl, binding)
     } catch (error) {
-      failures.push(error.message)
+      failures.push(error.message.startsWith(`${binding.name}: `) ? error.message : `${binding.name}: ${error.message}`)
     }
   }
   if (failures.length) throw new Error(failures.join('\n'))
