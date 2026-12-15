@@ -46,8 +46,7 @@ import { installLiftCoverRootRecorder } from './rootRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { LAND_DEADLINE_MS, PAIR, ROOT_PAIR, SPLIT_PARTS, judgeRootSplit, judgeRootSwitch, judgeSwitch, mustLand } from './switchVerdict.mjs'
 import { pixelChange, shotOf, shotWhileRightHeld } from './splitShots.mjs'
-import { checkRemovedAfterDraw, checkRemovedSurface } from './removedSurface.mjs'
-import { checkCaptureScale } from './captureScale.mjs'
+import { runRootChecks } from './rootChecks.mjs'
 import { reportSurvey } from './surveyReport.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -219,23 +218,11 @@ try {
   if (ROOT_FIXTURE) {
     const engine = RUN_ENGINES[0]
     const removalCheck = { browser, base, engine, dpr: DPRS[0], label: `${fault ?? 'control'} ${engine} dpr${DPRS[0]}`, expectStale: Boolean(spec?.removalUnseen) }
-    for (const check of [checkRemovedSurface, checkRemovedAfterDraw]) {
-      const removed = await check(removalCheck)
-      console.log(removed.line)
+    await runRootChecks(removalCheck, spec, (result) => {
+      console.log(result.line)
       rootChecks += 1
-      failures.push(...removed.failures)
-    }
-    const frameRemoved = await checkRemovedAfterDraw({ ...removalCheck, subject: 'frame', expectStale: Boolean(spec?.frameRemovalUnseen) })
-    console.log(frameRemoved.line)
-    rootChecks += 1
-    failures.push(...frameRemoved.failures)
-    const scaleFaults = { mounted: Boolean(spec?.unplacedDensity), resized: Boolean(spec?.unplacedDensity || spec?.paintDrawDensity) }
-    for (const subject of ['mounted', 'resized']) {
-      const scale = await checkCaptureScale({ ...removalCheck, subject, expectOff: scaleFaults[subject] })
-      console.log(scale.line)
-      rootChecks += 1
-      failures.push(...scale.failures)
-    }
+      failures.push(...result.failures)
+    })
   }
   for (const engine of RUN_ENGINES) {
     for (const dpr of DPRS) {

@@ -11,6 +11,7 @@
 
 import { FAULTS_WITH_FAILED_GLASS, LANDING_WAIT_MS, LATE_SIGNAL_MS, REVEAL_SIGNAL_MS, SLOW_FINISH_FAULTS, faults } from './faults.mjs'
 import { ROOT_SLOW_FINISH_FAULTS } from './rootFaults.mjs'
+import { rootFaultPatches } from './rootSourcePatches.mjs'
 
 const gpuStudioMaterials = 'apps/lab/src/scenes/gpu-studio/gpuStudioMaterials.tsx'
 const glassInScene = '          <Surface\n            canvasId={canvasId}\n            inScene\n            size={[170, 120]}'
@@ -296,39 +297,5 @@ export const sourcePatches = [
       when: ({ fault }) => Boolean(faults[fault]?.video),
     }],
   },
-  {
-    probe: 'lift-cover',
-    file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
-    edits: [{
-      marker: '    if (!mesh) drawBeforePaint(get)\n',
-      replacement: '',
-      when: ({ fault }) => Boolean(faults[fault]?.removalUnseen),
-    }, {
-      marker: '||placedMesh.current!==mesh){',
-      replacement: '){',
-      when: ({ fault }) => Boolean(faults[fault]?.unplacedDensity),
-    }, {
-      marker: "if(resolution!=='auto'||!framePlaced)return",
-      replacement: "if(resolution!=='auto')return",
-      when: ({ fault }) => Boolean(faults[fault]?.unplacedDensity || faults[fault]?.paintDrawDensity),
-    }],
-  },
-  {
-    probe: 'lift-cover',
-    file: 'packages/react/src/primitives/FrameSurface.tsx',
-    edits: [{
-      marker: '      drawBeforePaint(get)\n',
-      replacement: '      get().invalidate()\n',
-      when: ({ fault }) => Boolean(faults[fault]?.frameRemovalUnseen),
-    }],
-  },
-  {
-    probe: 'lift-cover',
-    file: 'packages/react/src/primitives/surface/SurfaceRoot.tsx',
-    edits: [{
-      marker: '    const releaseWork = store.subscribeWork(() => { reconcile(); host.invalidate() })\n',
-      replacement: '    const releaseWork = store.subscribeWork(() => { reconcile() })\n',
-      when: ({ fault }) => Boolean(faults[fault]?.removalUnseen),
-    }],
-  },
+  ...rootFaultPatches,
 ]

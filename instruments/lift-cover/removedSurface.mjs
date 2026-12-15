@@ -89,18 +89,35 @@ async function magenta(page, scratch, slot, region) {
   }, url, slot, region ?? null, cssWidth)
 }
 
+// Each takes the Surface out of the scene after a draw. `moved` points Removed Card at a
+// canvas id no canvas has, so its page must show again before the paint too.
+// `unpresented` unmounts Removed Card's mesh alone, so no presenter draws the lifted
+// Surface and its page must show again before the paint.
 const AFTER_DRAW_SUBJECTS = {
-  card: { query: 'removed=1', handle: 'removedCard', lifts: true },
-  frame: { query: 'frame=1', handle: 'removedFrame', lifts: false },
+  card: { query: 'removed=1', handle: 'removedCard', lifts: true, act: 'removeAfterDraw', pageShows: false },
+  frame: { query: 'frame=1', handle: 'removedFrame', lifts: false, act: 'removeAfterDraw', pageShows: false },
+  moved: { query: 'removed=1', handle: 'removedCard', lifts: true, act: 'moveAfterDraw', pageShows: true },
+  unpresented: { query: 'removed=1', handle: 'removedCard', lifts: true, act: 'unpresentAfterDraw', pageShows: true },
+}
+
+function afterDrawFailures(name, { draws, nextFrameBegan, pageShown }, { pageShows, expectStale, expectHeld }) {
+  const failures = []
+  if (pageShows && expectHeld && pageShown) failures.push(`${name}: under the fault the page showed after the change, so this check cannot see the fault`)
+  else if (pageShows && !expectHeld && !pageShown) failures.push(`${name}: the page stayed held after the change, so the paint after it shows the card nowhere`)
+  if (nextFrameBegan) failures.push(`${name}: the next frame began before the count was read, so the removal checked nothing`)
+  else if (expectStale && draws > 0) failures.push(`${name}: under the fault the scene drew ${draws} times before the next frame, so this check cannot see the fault`)
+  else if (!expectStale && draws === 0) failures.push(`${name}: the scene did not draw between a change after its draw and the next frame, so the paint between still showed the mesh the change took out of the scene`)
+  return failures
 }
 
 /**
- * Lifts Removed Card, or mounts Removed Frame, and removes it in a microtask after a
- * frame's draw. The canvas must draw before the next frame begins; under the fault, it
- * must not.
+ * Lifts Removed Card, or mounts Removed Frame, and takes it out of the scene in a
+ * microtask after a frame's draw. The canvas must draw before the next frame begins;
+ * under `expectStale`, it must not. A subject whose page must show again must show it
+ * by then; under `expectHeld`, the page must still be held.
  */
-export async function checkRemovedAfterDraw({ browser, base, engine, dpr, label, expectStale, subject = 'card' }) {
-  const { query, handle, lifts } = AFTER_DRAW_SUBJECTS[subject]
+export async function checkRemovedAfterDraw({ browser, base, engine, dpr, label, expectStale, expectHeld = false, subject = 'card' }) {
+  const { query, handle, lifts, act, pageShows } = AFTER_DRAW_SUBJECTS[subject]
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
@@ -111,13 +128,13 @@ export async function checkRemovedAfterDraw({ browser, base, engine, dpr, label,
     await page.goto(new URL(`/?${query}${engine === 'snapdom' ? '&capture=snapdom' : ''}`, base).href, { waitUntil: 'load' })
     await page.waitForFunction((handle) => window.__rootFixture?.[handle], { timeout: SETTLE_DEADLINE_MS }, handle)
     if (lifts) await page.evaluate((handle) => window.__rootFixture[handle].lift(), handle)
+    const held = !lifts || await page.waitForFunction(() => document.querySelector('.slot.removed [data-munari-held]') !== null, { timeout: SETTLE_DEADLINE_MS }).then(() => true, () => false)
+    if (!held) return { line: `${name}: Removed Card never left the page`, failures: [`${name}: Removed Card's page never stopped showing after its lift, so the change checked nothing`] }
     if (!await settle(page)) return { line: `${name}: the canvas never went idle`, failures: [`${name}: the canvas never went idle`] }
-    await page.evaluate((handle) => window.__rootFixture[handle].removeAfterDraw(), handle)
-    const { draws, nextFrameBegan } = await (await page.waitForFunction(() => window.__removedAfterDraw, { timeout: SETTLE_DEADLINE_MS })).jsonValue()
-    const line = `${name}: removed after a draw, the scene drew ${draws} times before the next frame`
-    if (nextFrameBegan) failures.push(`${name}: the next frame began before the count was read, so the removal checked nothing`)
-    else if (expectStale && draws > 0) failures.push(`${name}: under the fault the scene drew ${draws} times before the next frame, so this check cannot see the fault`)
-    else if (!expectStale && draws === 0) failures.push(`${name}: the scene did not draw between a removal after its draw and the next frame, so the paint between showed the removed mesh over a page without it`)
+    await page.evaluate((handle, act) => window.__rootFixture[handle][act](), handle, act)
+    const { draws, nextFrameBegan, pageShown } = await (await page.waitForFunction(() => window.__removedAfterDraw, { timeout: SETTLE_DEADLINE_MS })).jsonValue()
+    const line = `${name}: changed after a draw, the scene drew ${draws} times before the next frame${pageShows ? `, page ${pageShown ? 'shown' : 'held'}` : ''}`
+    failures.push(...afterDrawFailures(name, { draws, nextFrameBegan, pageShown }, { pageShows, expectStale, expectHeld }))
     if (errors.length) failures.push(`${name}: the page threw: ${errors.join(' | ')}`)
     return { line, failures }
   } finally {
@@ -166,6 +183,75 @@ export async function checkRemovedSurface({ browser, base, engine, dpr, label, e
     return { line, failures }
   } finally {
     await scratch.close()
+    await page.close()
+  }
+}
+
+/**
+ * Lifts Split Card and Removed Card, then after a draw unmounts Removed Card's mesh and
+ * Split Card's right mesh in one slow commit. Removed Card's removal draws the canvas
+ * with Split Card's left part still lifted, and only then does Split Card return to the
+ * page. Before the next task the canvas must draw again outside a frame, or the next
+ * paint shows the
+ * left part twice: on the canvas and on the page. Under the undrawn fault it must not
+ * draw; under a fault that keeps the hold, the page must stay held.
+ */
+export async function checkSplitReturn({ browser, base, engine, dpr, label, expectUndrawn, expectHeld }) {
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  const name = `split-return ${label}`
+  const failures = []
+  try {
+    await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
+    await page.goto(new URL(`/?removed=1&split=1${engine === 'snapdom' ? '&capture=snapdom' : ''}`, base).href, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__rootFixture?.splitRemoval, { timeout: SETTLE_DEADLINE_MS })
+    await page.evaluate(() => { window.__rootFixture.lift(true); window.__rootFixture.removedCard.lift() })
+    const held = await page.waitForFunction(() => document.querySelector('.slot.split [data-munari-held]') !== null && document.querySelector('.slot.removed [data-munari-held]') !== null, { timeout: SETTLE_DEADLINE_MS }).then(() => true, () => false)
+    if (!held) return { line: `${name}: Split Card or Removed Card never left the page`, failures: [`${name}: Split Card or Removed Card never left the page after its lift, so the removal checked nothing`] }
+    if (!await settle(page)) return { line: `${name}: the canvas never went idle`, failures: [`${name}: the canvas never went idle`] }
+    await page.evaluate(() => window.__rootFixture.splitRemoval.afterDraw())
+    const { pageShown, drewAfterReturn } = await (await page.waitForFunction(() => window.__splitRemoval, { timeout: SETTLE_DEADLINE_MS })).jsonValue()
+    const line = `${name}: Split Card's page ${pageShown ? 'showed' : 'was held'} and the canvas ${drewAfterReturn ? 'drew' : 'did not draw'} outside a frame after its return`
+    if (expectHeld) { if (pageShown) failures.push(`${name}: under the fault Split Card's page showed, so this check cannot see the fault`) }
+    else if (!pageShown) failures.push(`${name}: Split Card's page was still held after its right mesh left, so the removal checked nothing`)
+    else if (expectUndrawn && drewAfterReturn) failures.push(`${name}: under the fault the canvas drew after Split Card's return, so this check cannot see the fault`)
+    else if (!expectUndrawn && !drewAfterReturn) failures.push(`${name}: the canvas did not draw after Split Card returned to the page, so the next paint shows its left part on both`)
+    if (errors.length) failures.push(`${name}: the page threw: ${errors.join(' | ')}`)
+    return { line, failures }
+  } finally {
+    await page.close()
+  }
+}
+
+/**
+ * Lifts Gone Card and unmounts its canvas alone, in a slow commit of React's default
+ * priority. As the commit's task ends, the canvas must be gone and the page must show
+ * the card again, or the next paint shows neither. Under the fault the page must still
+ * be held then.
+ */
+export async function checkCanvasRemoved({ browser, base, engine, dpr, label, expectHeld }) {
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  const name = `removed-canvas ${label}`
+  const failures = []
+  try {
+    await page.setViewport({ width: 1300, height: 900, deviceScaleFactor: dpr })
+    await page.goto(new URL(`/?gone=1${engine === 'snapdom' ? '&capture=snapdom' : ''}`, base).href, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__rootFixture?.goneCard, { timeout: SETTLE_DEADLINE_MS })
+    await page.evaluate(() => window.__rootFixture.goneCard.lift())
+    const held = await page.waitForFunction(() => document.querySelector('.slot.gone [data-munari-held]') !== null, { timeout: SETTLE_DEADLINE_MS }).then(() => true, () => false)
+    if (!held) return { line: `${name}: Gone Card never left the page`, failures: [`${name}: Gone Card's page never stopped showing after its lift, so the removal checked nothing`] }
+    await page.evaluate(() => window.__rootFixture.goneCard.removeCanvas())
+    const { canvasConnected, pageShown } = await (await page.waitForFunction(() => window.__goneCanvas, { timeout: SETTLE_DEADLINE_MS })).jsonValue()
+    const line = `${name}: as the commit that removed the canvas ended, the canvas was ${canvasConnected ? 'still in the document' : 'gone'} and the page ${pageShown ? 'showed' : 'was held'}`
+    if (canvasConnected) failures.push(`${name}: the canvas was still in the document as its removal's commit ended, so the removal checked nothing`)
+    else if (expectHeld && pageShown) failures.push(`${name}: under the fault the page showed as the commit ended, so this check cannot see the fault`)
+    else if (!expectHeld && !pageShown) failures.push(`${name}: the page still held Gone Card as the commit that removed its canvas ended, so the next paint can show it nowhere`)
+    if (errors.length) failures.push(`${name}: the page threw: ${errors.join(' | ')}`)
+    return { line, failures }
+  } finally {
     await page.close()
   }
 }
