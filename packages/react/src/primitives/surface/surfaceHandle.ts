@@ -31,10 +31,6 @@ import {
   captureAvailable,
   captureEngine,
   captureWaitOver,
-  partSetEmpty,
-  partSetExpect,
-  partSetMissing,
-  partSetRegister,
   readinessAtBirth,
   readinessProve,
   readinessPending,
@@ -57,6 +53,7 @@ import { listenerSet } from './listenerSet'
 import { runCallback } from './runCallback'
 import { linkSurfaceStore } from './surfaceStoreOf'
 import { retain } from './retain'
+import { createSurfacePartLedger } from './surfacePartLedger'
 import { surfaceStatus, surfaceViewPresentation, type SurfaceRefusalCode, type SurfaceStatus } from './surfaceStatus'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
 import { createPartMotionHold, rewindLiveParts } from './surfaceMotionHold'
@@ -120,23 +117,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
   // replacement or return must not let earlier pixels release the page.
   const presenting = new Set<SurfacePresenterKey>()
   // The multi-part ledger: parts declared, parts covered by a presenter.
-  // The gates read `partSetMissing` — a declared part with no presenter is
-  // a requirement nothing can prove, which is what keeps a five-part word
-  // from crossing four-fifths whole. Counts on both sides, not booleans:
-  // Strict Mode runs a remount's new registration before the old cleanup.
-  let parts = partSetEmpty()
-  // `partSetMissing` allocates; `parts` is replaced, never mutated, so its identity keys the cache.
-  let missingOf = parts
-  let missingCache = partSetMissing(parts)
-  const missingParts = () => {
-    if (missingOf !== parts) {
-      missingOf = parts
-      missingCache = partSetMissing(parts)
-    }
-    return missingCache
-  }
-  const expectCounts = new Map<SurfacePartId, number>()
-  const presenterCounts = new Map<SurfacePartId, number>()
+  const partLedger = createSurfacePartLedger(() => publish())
+  const missingParts = partLedger.missing
   let pageHeld = true
   let canvasHeld = false
   const holdListeners = listenerSet()
@@ -351,6 +333,44 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     if (changed) holdListeners.emit()
   }
 
+  // The page takes the Surface back outside a frame, as tick's landing does
+  // inside one: live parts rewind to the copy the canvas showed, and motion
+  // that had left the page completes there.
+  const returnToPage = () => {
+    const moving = crossing.ramp > 0
+    crossing = crossingAtRest()
+    lingerUntilMs = 0
+    readiness = readinessReborn(readiness)
+    presenting.clear()
+    if (canvasHeld) rewindLiveParts(partMap.values())
+    pageHeld = true
+    canvasHeld = false
+    contentFloor.clear()
+    syncMotionHold()
+    holdListeners.emit()
+    if (moving && callbacks.onMotionComplete) runCallback(() => callbacks.onMotionComplete?.('page'))
+  }
+
+  // A Surface the canvas holds shows nowhere once one of its parts has no
+  // registered presenter, so the page takes it back before the paint, and
+  // the next presenter lifts it again. Checked in a microtask: a presenter
+  // that registers again in the same task, for a changed key or part list,
+  // keeps the hold (decisions.md #126).
+  let unpresentedCheck = false
+  const checkPresented = () => {
+    if (unpresentedCheck) return
+    unpresentedCheck = true
+    queueMicrotask(() => {
+      unpresentedCheck = false
+      if (!canvasHeld || isResidentCanvas()) return
+      if (readiness.registered.length > 0 && missingParts().length === 0) return
+      returnToPage()
+      requestCrossing(requested)
+      publish()
+      listeners.emit()
+    })
+  }
+
   const reportMissingPresentations = (includeCanvas = true) => {
     const presentation = requested
     const skipCanvas = presentation === 'canvas' && (!includeCanvas || !supported())
@@ -434,24 +454,6 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     if (next.ready && !previous.ready) runCallback(callbacks.onReady)
   }
 
-  // Rebuilt from the counts through the law's own transitions, expecting
-  // before registering, so a presenter that named its part before the
-  // declaration arrived still lands once it does — the two declarations
-  // live in different trees and commit in either order.
-  const rebuildParts = () => {
-    let next = partSetEmpty()
-    for (const id of expectCounts.keys()) next = partSetExpect(next, id)
-    for (const id of presenterCounts.keys()) next = partSetRegister(next, id)
-    parts = next
-    publish()
-  }
-
-  const counted = (counts: Map<SurfacePartId, number>) => (id: SurfacePartId) => {
-    const release = retain(counts, id, rebuildParts)
-    rebuildParts()
-    return release
-  }
-
   const manualCounted = (counts: Map<SurfacePartId, number>) => (id: SurfacePartId) => {
     const release = retain(counts, id)
     reportedManual.delete(id)
@@ -510,10 +512,17 @@ export function createSurfaceStore(name?: string): SurfaceStore {
         // A departed presenter's draw cannot count for a replacement that reuses its key.
         presenting.delete(key)
         publish()
+        checkPresented()
       }
     },
-    expectPart: counted(expectCounts),
-    registerPartPresenter: counted(presenterCounts),
+    expectPart: partLedger.expect,
+    registerPartPresenter(id) {
+      const release = partLedger.registerPresenter(id)
+      return () => {
+        release()
+        checkPresented()
+      }
+    },
     partsAwaitingPresenter: missingParts,
     present(key, epoch) {
       if (!rendererAvailable || !surfaceEpochCurrent(identity, epoch)) return
@@ -664,17 +673,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       rendererAvailable = available
       rendererUnavailable = nextReason
       statusSnapshot = null
-      if (!available) {
-        crossing = crossingAtRest()
-        lingerUntilMs = 0
-        readiness = readinessReborn(readiness)
-        presenting.clear()
-        pageHeld = true
-        canvasHeld = false
-        contentFloor.clear()
-        syncMotionHold()
-        holdListeners.emit()
-      } else requestCrossing(requested)
+      if (!available) returnToPage()
+      else requestCrossing(requested)
       publish()
       listeners.emit()
     },

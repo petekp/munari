@@ -331,8 +331,10 @@ export function SurfaceSourceHost({
 
   // Declared parts are the all-or-none set the store's gates read. Declared
   // here because both roads lead through this component: the single-source
-  // root and <Surface.Part> each render one source host per part.
-  useEffect(() => store.expectPart(id), [store, id])
+  // root and <Surface.Part> each render one source host per part. A layout
+  // effect, like the presenter's registration in Surface.Mesh, so a part
+  // removed or renamed with its mesh leaves both ledgers in the same task.
+  useLayoutEffect(() => store.expectPart(id), [store, id])
 
   // Published to the STORE as well as the context. A presenter reached
   // through separated wiring holds only the handle — it has no ancestor

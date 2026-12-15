@@ -30,7 +30,9 @@ export interface SurfaceManualPresenter {
    * until this presenter has presented; the returned release leaves the
    * ledger, which is what an unmount mid-crossing owes it. `part` names
    * the part this presenter covers — omitted, the single-source root's
-   * own part.
+   * own part. When a lifted part is left with no registered presenter, the
+   * page takes the Surface back in a microtask, so register a replacement
+   * in the same task as the release, as one commit's layout effects do.
    */
   register(part?: SurfacePartId): () => void
   /**

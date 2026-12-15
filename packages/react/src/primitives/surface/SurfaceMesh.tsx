@@ -82,7 +82,7 @@ import {
 import { configureSurfaceMaterial } from './surfaceMaterials'
 import { beginSurfacePass, drawnByOverride, type SurfaceObservedPass } from './surfacePass'
 import { useDefaultSurfaceMaterial, useHeldCompile, useSurfaceMeshRadius } from './surfaceMeshMaterial'
-import { meshOutOfView } from './surfaceCulling'
+import { usePageReturnRedraw, useSurfacePresenterRegistration } from './surfacePresenterRegistration'
 import {
   applyPassWrites,
   authoredWrites,
@@ -237,6 +237,7 @@ export function SurfacePresenter({
   // evidence travels here and the hook derives the route from it.
   const passRef = useRef<SurfaceObservedPass | null>(null)
   const rasterReadyRef = useRef(false)
+  const wroteColorRef = usePageReturnRedraw(store, get)
   // The material's own write flags as the caller left them, captured at the
   // top of each pass and put back at the bottom of it. Three's per-object
   // hooks are the only place a warm-up can be expressed, and they hand out
@@ -303,42 +304,10 @@ export function SurfacePresenter({
   // Callbacks a slotted material runs before each draw (`beforeDraw`).
   const beforeDraws = useRef(new Set<() => void>())
 
-  // Presenter registration is the readiness ledger: the handoff cannot
-  // release the page until every registered presenter has proven a
-  // color-writing draw. Registering here rather than at first draw is what
-  // makes a missing part BLOCK a handoff instead of silently shortening the
-  // required set.
-  // A culled mesh earns no receipt until it comes into view, so neither its
-  // wait warning nor its Loading entry may name that evidence as missing.
-  const outOfViewRef = useRef(false)
-  useEffect(() => {
-    if (presentation === 'manual') return
-    outOfViewRef.current = false
-    return store.registerPresenter(presenterKey)
-  }, [store, presenterKey, presentation, additionalParts])
-  const reportView = (mesh: THREE.Mesh) => {
-    if (presentation === 'manual') return
-    const state = store.getState()
-    if (state.ready || state.requested !== 'canvas') return
-    const out = meshOutOfView(mesh, camera)
-    if (out === outOfViewRef.current) return
-    outOfViewRef.current = out
-    store.setPresenterInView(presenterKey, !out)
-  }
-  // The part ledger covers what presenter registration cannot: a declared
-  // part whose presenter never mounts at all. Naming the part here marks it
-  // covered; a part no presenter ever names keeps holding the handoff.
-  useEffect(() => {
-    return presentation === 'manual'
-      ? store.expectManualPresenter(partId)
-      : store.registerPartPresenter(partId)
-  }, [store, partId, presentation])
-  useEffect(() => {
-    if (!additionalParts.length) return
-    if (presentation === 'manual') throw new Error('A manual pointer proxy cannot also report sampledParts. Declare them on the mesh that draws their pixels.')
-    const releases = additionalParts.flatMap(id => [store.registerPartPresenter(id), store.registerManualPresenter(id)])
-    return () => { for (const release of releases) release() }
-  }, [store, presentation, additionalParts])
+  // Presenter registration is the readiness ledger, in layout effects so a
+  // mesh that leaves the scene gives up its presentation in the commit's own
+  // task (surfacePresenterRegistration.ts).
+  const reportView = useSurfacePresenterRegistration({ store, camera, presenterKey, partId, presentation, additionalParts })
 
   // The Canvas this presenter draws in — the pointer gate registers its
   // mesh here, and a deferred presentation waits on this host's frame tail.
@@ -768,6 +737,7 @@ export function SurfacePresenter({
       const rasterReady=paintReadyRef.current()
       rasterReadyRef.current=rasterReady
       const writing = store.canvasPresents() && (store.canvasHearsPointer() || rasterReady) && !landing.drawWriteFree
+      wroteColorRef.current = writing
       // Borrow color, depth, and stencil together so a warm-up never writes
       // invisible depth holes; handleAfterRender restores authored flags.
       applyPassWrites(authoredRef.current, renderedMaterial, writing)
@@ -776,7 +746,7 @@ export function SurfacePresenter({
       passRef.current?.finish(renderer)
       passRef.current = beginSurfacePass(renderer, scene, this, renderedGeometry, renderedMaterial)
     },
-    [store,paintReadyRef,landing],
+    [store,paintReadyRef,landing,wroteColorRef],
   )
 
   // What a completed pass PROVED, in the two stages decisions.md #25 splits
