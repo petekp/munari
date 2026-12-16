@@ -14,7 +14,6 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject
 import {
   Surface,
   SurfaceCanvas,
-  captureEngine,
   requestGpuFrame,
   useCaptureSupport,
   type SurfaceFrameContext,
@@ -313,7 +312,6 @@ export function TearPlannerApp() {
   })
 
   const carrying = tomorrowSlots.filter((t) => t && todayIds.has(t.id)).length
-  const engineName = scenePresented ? captureEngine().name : null
 
   return (
     <div ref={scrollerRef} className="tp-scroller" data-lift={scenePresented || undefined} data-falling={falling || undefined}>
@@ -326,12 +324,6 @@ export function TearPlannerApp() {
         style={CANVAS_STYLE}
       >
         <div className="tp-stage">
-          <header className="tp-caption">
-            <p className="tp-caption-title">Tear-off planner</p>
-            <p>{scenePresented ? 'Lift the bottom corner. Pull through the perforation to tear the day off.' : 'Use Tear off to turn the page.'}</p>
-            <p className="tp-caption-engine">{engineNote(engineName)}</p>
-          </header>
-
           <div className="tp-pad">
             <div className="tp-board" aria-hidden="true">
               <span className="tp-hanger" />
@@ -385,10 +377,4 @@ export function TearPlannerApp() {
 
 function stackEdgePx(sheets: number): number {
   return Math.max(1, Math.round(sheets * 0.4))
-}
-
-function engineNote(engine: string | null): string {
-  if (engine === 'snapdom') return 'Drawn by snapDOM: no caret on the sheet.'
-  if (engine === null) return 'Showing page HTML.'
-  return 'Drawn by HTML-in-canvas.'
 }

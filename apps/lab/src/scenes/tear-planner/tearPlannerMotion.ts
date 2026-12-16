@@ -70,8 +70,6 @@ const SPRINGS = {
 const HOVER_LIFT = { x: -18, y: -16 }
 /** The lifting corner: page points this close to the bottom-right corner, in px. 84 px is 21 mm at the readout's 4 px per mm, a thumb's width. */
 export const GRAB_RADIUS = 84
-/** The bottom edge lifts too: page points this close to it, in px. It stays below the last task line, 45 px up. */
-export const GRAB_EDGE = 40
 
 export interface SheetState {
   readonly width: number
@@ -367,7 +365,7 @@ export function createSheetMotion(width: number, height: number) {
     /** Is this point, in the flat sheet's px, on the part of the sheet a hand would lift? */
     inGrabZone(x: number, y: number): boolean {
       const onSheet = x >= 0 && x <= width && y >= 0 && y <= height
-      return onSheet && (Math.hypot(width - x, height - y) < GRAB_RADIUS || y > height - GRAB_EDGE)
+      return onSheet && Math.hypot(width - x, height - y) < GRAB_RADIUS
     },
     /** Lifts the resting corner toward a pointer over it, or lets it back down. Returns whether the sheet changed. */
     hover(on: boolean): boolean {

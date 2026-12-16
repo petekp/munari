@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PERFORATION_SLACK_PX, foldPoint, solveFold, type Fold } from './tearPlannerFoldLaw'
-import { createSheetMotion } from './tearPlannerMotion'
+import { GRAB_RADIUS, createSheetMotion } from './tearPlannerMotion'
 import { SHEET_HEIGHT, SHEET_WIDTH } from './TearPlannerPage'
 
 function settleAfterLift(stepS: number) {
@@ -72,12 +72,13 @@ describe('tear planner sheet motion', () => {
     expect(sheet.state.mode).toBe('drag')
   })
 
-  it('a pull shorter than the perforation slack tears nothing, from any press point in any direction', () => {
+  it('a pull shorter than the perforation slack tears nothing, from any press point in the grab zone in any direction', () => {
+    const rim = GRAB_RADIUS - 2
     const presses = [
       [SHEET_WIDTH - 2, SHEET_HEIGHT - 2],
       [SHEET_WIDTH - 50, SHEET_HEIGHT - 50],
-      [SHEET_WIDTH / 2, SHEET_HEIGHT - 14],
-      [10, SHEET_HEIGHT - 2],
+      [SHEET_WIDTH - rim, SHEET_HEIGHT - 1],
+      [SHEET_WIDTH - 1, SHEET_HEIGHT - rim],
     ] as const
     const torn: string[] = []
     for (const [gx, gy] of presses) {
@@ -104,7 +105,7 @@ describe('tear planner sheet motion', () => {
     sheet.hover(true)
     while (time < 0.5) sheet.advance((time += stepS), stepS)
     const lifted = { ...sheet.state.shown }
-    sheet.grabAt(SHEET_WIDTH / 2, SHEET_HEIGHT - 4)
+    sheet.grabAt(SHEET_WIDTH - GRAB_RADIUS + 4, SHEET_HEIGHT - 4)
     while (time < 1) sheet.advance((time += stepS), stepS)
     expect(sheet.state.tearFront).toBe(SHEET_WIDTH)
     expect(Math.hypot(sheet.state.shown.x - lifted.x, sheet.state.shown.y - lifted.y)).toBeLessThan(0.5)

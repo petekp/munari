@@ -4,7 +4,7 @@
 // carried to tomorrow sits on the same ruled line as it did today.
 import { PAD_CITY, type Sheet } from './tearPlannerAlmanac'
 import type { Slots } from './tearPlannerTasks'
-import { GRAB_EDGE, GRAB_RADIUS } from './tearPlannerMotion'
+import { GRAB_RADIUS } from './tearPlannerMotion'
 
 export const SHEET_WIDTH = 420
 export const SHEET_HEIGHT = 594
@@ -83,11 +83,7 @@ export function TearPlannerPage({
 
 /** The sheet's grab zone, drawn for its cursor and its touch-action; `touch` places it over the sheets. */
 export function GrabZone({ touch = false }: { readonly touch?: boolean }) {
-  const placement = touch ? ' tp-grip-touch' : ''
   return (
-    <>
-      <div className={`tp-grip tp-grip-edge${placement}`} style={{ height: GRAB_EDGE }} aria-hidden="true" />
-      <div className={`tp-grip tp-grip-corner${placement}`} style={{ width: GRAB_RADIUS, height: GRAB_RADIUS }} aria-hidden="true" />
-    </>
+    <div className={touch ? 'tp-grip tp-grip-touch' : 'tp-grip'} style={{ width: GRAB_RADIUS, height: GRAB_RADIUS }} aria-hidden="true" />
   )
 }

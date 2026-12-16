@@ -1,8 +1,9 @@
 /* Tear-off planner — a block calendar hung on a plaster wall, lit from the
    upper left. One accent: the calendar red of Sundays and the pencil strike. */
 
-/* A window shorter or narrower than the pad scrolls; the readout keeps to the
-   bottom of a window tall enough for both. */
+/* A window shorter or narrower than the pad scrolls. A wide window puts the
+   readout beside the pad and slims the board; a narrow one puts the readout
+   above the pad, where a phone shows it with the Tear off button in view. */
 .tp-scroller {
   position: absolute;
   inset: 0;
@@ -28,25 +29,17 @@
   font-family: Archivo, system-ui, sans-serif;
 }
 
-/* ── frame text ───── */
+/* ── the readout ───── */
 
-.tp-caption {
-  position: absolute;
-  top: 24px;
-  left: 28px;
-  z-index: 5;
-  max-width: 300px;
-  font: 400 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: #5d584f;
-}
-.tp-caption p { margin: 0; }
-.tp-caption-title { color: var(--tp-ink); margin-bottom: 4px !important; text-transform: uppercase; letter-spacing: 0.12em; }
-
+/* Above the pad, which must start on a whole pixel, so every line here has a
+   whole-pixel height. 420 px is half of the 108 px readout, the 16 px gap and
+   the pad: 700 px of board, binding and sheet, and at most 16 px of stack
+   edge, since the pad starts at 39 sheets (`FIRST_DAY`) and only loses them. */
 .tp-readout {
+  order: -1;
   flex: none;
   width: min(560px, 100cqw);
-  margin-top: auto;
-  padding-top: 12px;
+  margin-top: max(16px, round(down, 50cqh - 420px, 1px));
   text-align: center;
 }
 .tp-statement {
@@ -57,12 +50,11 @@
 }
 .tp-readout-line {
   margin: 8px 0 10px;
-  font: 400 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-  min-height: 2.8em;
+  font: 400 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+  min-height: 32px;
   color: #5d584f;
   font-variant-numeric: tabular-nums;
 }
-.tp-caption-engine { margin-top: 10px; color: #8a8478; }
 
 .tp-tear {
   font: 500 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -84,7 +76,7 @@
   /* Anchored by its top edge on a whole pixel: the stack edge loses a pixel
      every few sheets, and centring would then put the live pages on a
      half pixel. */
-  margin-top: max(24px, round(down, 50cqh - 405px, 1px));
+  margin-top: 16px;
   width: 452px;
   display: flex;
   flex-direction: column;
@@ -313,7 +305,12 @@
   color: var(--tp-ink);
   font: 500 15px/1 Archivo, sans-serif;
 }
-.tp-task:focus { background: rgba(196, 18, 47, 0.05); }
+/* A focused task line is ruled in red pencil: the row's rule turns red and
+   doubles, by a shadow, so the rows below keep their place. */
+.tp-row:has(.tp-task:focus) {
+  border-bottom-color: var(--tp-red);
+  box-shadow: 0 1px 0 var(--tp-red);
+}
 .tp-row[data-done] .tp-task {
   color: #8d877c;
   text-decoration: line-through;
@@ -338,7 +335,7 @@
   color: var(--tp-quiet);
 }
 /* The grab zone of `inGrabZone` (tearPlannerMotion.ts), sized from its
-   constants: the corner and the bottom edge. Each sheet carries one, under the
+   constant: the bottom-right corner. Each sheet carries one, under the
    canvas, because the /gpu pointer gate shows the cursor of the sheet content
    under the pointer. A second sits over the sheets, outside the Surfaces, for
    touch: snapDOM hides a Surface's DOM, a hidden element takes no touch, and
@@ -350,8 +347,7 @@
   bottom: 0;
   pointer-events: none;
 }
-.tp-grip-corner { border-top-left-radius: 100%; }
-.tp-grip-edge { left: 0; }
+.tp-grip { border-top-left-radius: 100%; }
 .tp-grip-touch { z-index: 3; }
 .tp-scroller[data-lift]:not([data-falling]) .tp-grip {
   pointer-events: auto;
@@ -360,3 +356,43 @@
 }
 /* The scroller captures the pointer for a drag. */
 .tp-scroller[data-grabbing] { cursor: grabbing; }
+
+/* ── a wide window ───── */
+
+/* The pad keeps the middle and the readout sits to its right, its foot on the
+   pad's foot. The board slims to 48 px, so 335 px is half of a pad of at most
+   670 px, and a 688 px frame (a 1440 × 760 window) shows the corner and the
+   Tear off button. */
+@container (min-width: 940px) {
+  .tp-stage {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: end;
+    align-content: start;
+  }
+  .tp-pad {
+    grid-row: 1;
+    grid-column: 2;
+    margin-top: max(12px, round(down, 50cqh - 335px, 1px));
+  }
+  .tp-readout {
+    grid-row: 1;
+    grid-column: 3;
+    justify-self: start;
+    width: auto;
+    max-width: 210px;
+    margin: 0 0 0 40px;
+    text-align: left;
+  }
+  .tp-board {
+    height: 48px;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    padding-bottom: 0;
+  }
+  .tp-hanger { top: 17px; left: 28px; margin-left: 0; }
+  .tp-board-year { font-size: 30px; }
+  .tp-board-city { margin-top: 0; }
+}
