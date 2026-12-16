@@ -135,6 +135,12 @@ export interface SurfaceCopyState {
   store: readonly [number, number] | null
   readonly boxes: ContentBoxHistory<ShownCopy>
   /**
+   * The wrapper the copy lands in. It is inert, so selection and find-in-page
+   * reach the element and not its copy as well, except
+   * while an exclusive hold hides the element: then the copy stands in for it.
+   */
+  readonly standIn: HTMLElement
+  /**
    * What an exclusive hold calls to stop the element's motion at the pose
    * of the copy the scene draws, returning what runs it on; null while no
    * copy is uploaded or the copy follows the element's running motion

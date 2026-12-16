@@ -8,9 +8,11 @@
 // matches: a case that fails for another reason, such as a setup step or a
 // different broken check, is not evidence that the check caught the fault.
 // The last patch serves the frame pacing fault `three-in-flight` when
-// FRAME_PACING_FAULT names it (framePacingFaults.mjs).
+// FRAME_PACING_FAULT names it (framePacingFaults.mjs). The faults of what a
+// visitor can reach in the copy are in copyReachFaults.mjs.
 
 import { copyPlacementFaults, copyPlacementPatches } from './copyPlacementFaults.mjs'
+import { copyReachFaults, copyReachPatches } from './copyReachFaults.mjs'
 
 export const faults = {
   'hold-undrawn': {
@@ -171,6 +173,7 @@ export const faults = {
     fails: /copyBehind was never raised while the grid changed/,
   },
   ...copyPlacementFaults,
+  ...copyReachFaults,
 }
 
 import { buildYieldShown, copyArrivalDelayed, copyQueueShown, focusLookMeasured, landedTeardownDeferred } from './fixtureHooks.mjs'
@@ -323,6 +326,7 @@ export const sourcePatches = [
       when: when('capture-behind-unwired'),
     }],
   },
+  ...copyReachPatches,
   {
     probe: 'gpu-runtime',
     file: 'packages/react/src/gpu/surfaceDomHold.ts',

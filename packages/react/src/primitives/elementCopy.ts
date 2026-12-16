@@ -36,9 +36,10 @@ import { controlsUnchangedSince, isPageHoldWrite, pageHoldWriting, withPageHolds
 import { copyFieldState } from './domSnapshot'
 import { ELEMENT_COPY_LIMIT, type ElementCopy, type ElementCopyOptions } from './elementCopyContract'
 import { readMotionNow } from './elementCopyMotion'
+import { ElementCopyRefused, ElementCopyUnmeasured } from './elementCopyErrors'
+import { writeCopyReach } from './elementCopyReach'
 import { copiedElements, omitted } from './elementCopyScope'
 import type { ScrollOffsets } from './retainedMove'
-import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 import { counterFromOutside, counterNames, counterNamesIn, isListItem } from './cssCounters'
 import { listItemValues, listOf } from './listItemValues'
 import { generatesContent } from './generatedContent'
@@ -49,18 +50,7 @@ import { withFocusLook } from './elementCopyFocusLook'
 export { focusLookBetween, type CopyLooks, type FocusLook } from './elementCopyFocusLook'
 export type { ElementCopy, ElementCopyOptions } from './elementCopyContract'
 
-export type ElementCopyRefusal = Extract<SurfaceRefusalCode, 'unsupported-content' | 'table-part' | 'counter-outside' | 'content-too-large' | 'no-single-box'>
-
-/** The element cannot be copied as the page shows it; `code` says why. */
-export class ElementCopyRefused extends Error {
-  constructor(readonly code: ElementCopyRefusal, message: string) {
-    super(message)
-    this.name = 'ElementCopyRefused'
-  }
-}
-
-/** The element has no area yet. */
-export class ElementCopyUnmeasured extends Error {}
+export { ElementCopyRefused, ElementCopyUnmeasured, type ElementCopyRefusal } from './elementCopyErrors'
 
 // ── constants ───────────────────────────────────────────────────────────
 
@@ -175,6 +165,7 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
     target.removeAttribute('id')
     target.removeAttribute('autofocus')
     target.removeAttribute(HELD_PAGE_ATTRIBUTE)
+    writeCopyReach(source, target)
     for (const name of target.getAttributeNames()) if (name.startsWith('on')) target.removeAttribute(name)
     const css = getComputedStyle(source)
     if (css.maskImage && css.maskImage !== 'none') throw new ElementCopyRefused('unsupported-content', 'Element capture does not support CSS mask-image.')

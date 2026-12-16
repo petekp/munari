@@ -2,6 +2,9 @@
 // verifies zero Three.js / R3F modules load on `?scene=material-finishes`,
 // `?scene=material-finishes&compare=glass`, and `?scene=candidates&candidate=copy`,
 // plus interactive DOM preservation, glass presentation, copy flight settle, and idle-zero.
+// GPU_WAVE3_FAULT=<name> serves a deliberate fault from sourcePatches.mjs and
+// runs only the step it names. The run passes only when that step fails with
+// the failure the fault's `fails` pattern matches.
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -16,12 +19,18 @@ const chromePath = findChrome()
 
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
+const fault = process.env.GPU_WAVE3_FAULT || null
+if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
+
 import { openGatePage } from '../gpuGatePage.mjs'
 import { DPR, assertZeroIdle, clickSlotTarget, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas, waitForGpuFrameAfter } from './helpers.mjs'
 import { checkCandidateCopy } from './candidateCopy.mjs'
 import { checkSelectionOnOffsetCanvas } from './selectionOffset.mjs'
+import { checkSelectionCoversEveryLine, checkSelectionCoversEveryLineWhenNarrow, checkSelectionFollowsTheText, checkSelectionLayout } from './selectionCoverage.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { faults, sourcePatches } from './sourcePatches.mjs'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
 
 async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
@@ -197,9 +206,13 @@ async function checkSelection(browser, baseUrl) {
     // Clear selection and confirm fade-out returns to 0 idle renders.
     const idleCleared = await assertZeroIdle(page, 'Selection cleared', 'selection', () => page.evaluate(() => window.getSelection()?.removeAllRanges()))
     const offsetCanvas = await checkSelectionOnOffsetCanvas(page)
+    const coverage = await checkSelectionCoversEveryLine(page)
+    const followsText = await checkSelectionFollowsTheText(page)
+    const layout = await checkSelectionLayout(page)
+    const narrowCoverage = await checkSelectionCoversEveryLineWhenNarrow(page)
     assert.deepEqual(threeUrls, [], `selection unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `selection wave3 errors: ${errors.join('; ')}`)
-    return { selectedLen, idleSelected, idleCleared, offsetCanvas, zeroThreeModules: true }
+    return { selectedLen, idleSelected, idleCleared, offsetCanvas, coverage, followsText, layout, narrowCoverage, zeroThreeModules: true }
   } finally {
     await page.close()
   }
@@ -362,6 +375,7 @@ try {
     configFile: path.join(labRoot, 'vite.config.ts'),
     server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } },
     logLevel: 'silent',
+    plugins: [sourcePatchPlugin('gpu-wave3', sourcePatches, () => ({ fault }))],
   })
   await server.listen()
   const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`
@@ -377,22 +391,36 @@ try {
     ],
   })
 
-  const materialFinishes = await checkMaterialFinishes(browser, baseUrl)
-  const materialFinishesGlass = await checkMaterialFinishesGlass(browser, baseUrl)
-  const candidateCopy = await checkCandidateCopy(browser, baseUrl)
-  const selection = await checkSelection(browser, baseUrl)
-  const veil = await checkVeil(browser, baseUrl)
-  const flight = await checkFlight(browser, baseUrl)
-  const frontierBounce = await checkFrontierBounce(browser, baseUrl)
-  const distortionWave = await checkDistortionWave(browser, baseUrl)
-  const refraction = await checkRefraction(browser, baseUrl)
-  console.log(
-    JSON.stringify(
-      { gate: 'gpu-wave3', dpr: DPR, materialFinishes, materialFinishesGlass, candidateCopy, selection, veil, flight, frontierBounce, distortionWave, refraction },
-      null,
-      2,
-    ),
-  )
+  if (fault) {
+    const declared = faults[fault]
+    const steps = { selection: checkSelection }
+    let failure = null
+    try {
+      await steps[declared.step](browser, baseUrl)
+    } catch (error) {
+      failure = error
+    }
+    assert.ok(failure, `${fault}: the ${declared.step} step passed with the fault served`)
+    assert.match(String(failure.message), declared.fails, `${fault}: the ${declared.step} step failed for another reason`)
+    console.log(JSON.stringify({ gate: 'gpu-wave3', fault, step: declared.step, caught: String(failure.message).slice(0, 300) }, null, 2))
+  } else {
+    const materialFinishes = await checkMaterialFinishes(browser, baseUrl)
+    const materialFinishesGlass = await checkMaterialFinishesGlass(browser, baseUrl)
+    const candidateCopy = await checkCandidateCopy(browser, baseUrl)
+    const selection = await checkSelection(browser, baseUrl)
+    const veil = await checkVeil(browser, baseUrl)
+    const flight = await checkFlight(browser, baseUrl)
+    const frontierBounce = await checkFrontierBounce(browser, baseUrl)
+    const distortionWave = await checkDistortionWave(browser, baseUrl)
+    const refraction = await checkRefraction(browser, baseUrl)
+    console.log(
+      JSON.stringify(
+        { gate: 'gpu-wave3', dpr: DPR, materialFinishes, materialFinishesGlass, candidateCopy, selection, veil, flight, frontierBounce, distortionWave, refraction },
+        null,
+        2,
+      ),
+    )
+  }
 } finally {
   clearTimeout(deadline)
   await browser?.close()

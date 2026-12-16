@@ -13,6 +13,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Capture engines, snapDOM's pacing and what a texture follows | [decisions/capture-pacing.md](decisions/capture-pacing.md) |
 | Element copy | [decisions/element-copy.md](decisions/element-copy.md) |
 | Hiding an element while the scene draws its copy | [decisions/element-hold.md](decisions/element-hold.md) |
+| The measurements behind the element hold | [decisions/element-hold-evidence.md](decisions/element-hold-evidence.md) |
 | Density and the pixel grid | [decisions/density.md](decisions/density.md) |
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface status | [decisions/status.md](decisions/status.md) |

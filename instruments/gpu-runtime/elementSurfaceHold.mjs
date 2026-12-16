@@ -2,7 +2,11 @@
 // element (decisions.md #125). The form is hidden, inert and aria-hidden only
 // once the scene draws the copy, nothing of it shows where it stood, even a
 // descendant styled `visibility: visible`, a click there reaches nothing of it,
-// a copy rebuilt while it is held keeps the focus ring the hold blurred,
+// the form's text is reachable exactly once, by selection and find-in-page:
+// in the copy while held and in the form after the release, Tab reaches no
+// control in the copy,
+// a copy rebuilt while it is held keeps the focus ring the hold blurred and
+// the form's text reachable once,
 // a build running as the hold blurs the form shows no mix of the two,
 // motion in the form lands where the scene's copy showed it, even in the frame
 // after a native paint's first upload, and an animation
@@ -28,6 +32,7 @@ import { checkHoldMotion } from './elementSurfaceHoldMotion.mjs'
 import { checkHoldMotionEnds } from './elementSurfaceHoldMotionEnds.mjs'
 import { checkMixedBuild } from './elementSurfaceMixedBuild.mjs'
 import { runTrackingCases, trackingCases } from './elementSurfaceTracking.mjs'
+import { sentenceInAccessibilityTree, sentenceReach, tabIntoCopy } from './holdReach.mjs'
 
 const formCenter = (page, selector) => page.evaluate((selector) => {
   const rect = document.querySelector(selector).getBoundingClientRect()
@@ -68,6 +73,11 @@ async function checkHold(browser, baseUrl, { engine, dpr, ending }) {
     assert.equal(await focusInForm(page), false, `${name}: a click where the held form stands focused its field`)
     assert.equal(held.visibility, 'hidden', `${name}: the form still computed visibility ${held.visibility} once held`)
     assert.deepEqual({ inert: held.state.inert, ariaHidden: held.state.ariaHidden }, { inert: true, ariaHidden: 'true' }, `${name}: the held form stays in the accessibility tree`)
+    const heldReach = await sentenceReach(page)
+    assert.deepEqual(heldReach, { selected: 1, found: true }, `${name}: the held form's text was reached ${JSON.stringify(heldReach)}, where its copy stands in for it once`)
+    const heldInAccessibilityTree = await sentenceInAccessibilityTree(page)
+    const tabbed = await tabIntoCopy(page)
+    assert.equal(tabbed, null, `${name}: Tab focused the copy's ${tabbed} while the form was held`)
 
     const releasedBefore = (await page.evaluate(() => window.elementSurfaceProof.holdChanges)).length
     if (ending === 'detach') await page.evaluate(() => window.elementSurfaceProof.detach())
@@ -79,6 +89,9 @@ async function checkHold(browser, baseUrl, { engine, dpr, ending }) {
     assert.equal(released.held, false, `${name}: the hold changed but did not release`)
     assert.deepEqual(released.state, before, `${name}: the release did not give back the form's own state`)
     assert.equal(released.visibility, 'visible', `${name}: the released form still computed visibility ${released.visibility}`)
+    const releasedReach = await sentenceReach(page)
+    assert.deepEqual(releasedReach, { selected: 1, found: true }, `${name}: the released form's text was reached ${JSON.stringify(releasedReach)}, where the form alone holds it`)
+    const releasedInAccessibilityTree = await sentenceInAccessibilityTree(page)
 
     if (ending === 'transition') {
       const releasedVisibility = await page.evaluate(() => window.elementSurfaceProof.releasedVisibility())
@@ -91,7 +104,7 @@ async function checkHold(browser, baseUrl, { engine, dpr, ending }) {
     }
     const unexpected = ending === 'loss' ? errors.filter((error) => !/device|lost/i.test(error)) : errors
     assert.deepEqual(unexpected, [], `${name} errors: ${unexpected.join('; ')}`)
-    return { heldAt: Math.round(held.at), released: ending }
+    return { heldAt: Math.round(held.at), released: ending, heldInAccessibilityTree, releasedInAccessibilityTree }
   } finally {
     await page.close()
   }
@@ -127,8 +140,10 @@ async function checkFocusRebuild(browser, baseUrl, { engine, dpr, label }) {
     await sleep(SETTLE_WAIT_MS)
     const [rebuilt] = await score(helper, [await shot()], geometry, clip, dpr, first)
     assert.equal(rebuilt.differing, 0, `${label}: the copy rebuilt during the hold differs from the focused copy on ${rebuilt.differing} of ${rebuilt.pixels} pixels (channel delta over ${CHANNEL_DELTA})`)
+    const rebuiltReach = await sentenceReach(page)
+    assert.deepEqual(rebuiltReach, { selected: 1, found: true }, `${label}: the copy rebuilt during the hold reached the form's text ${JSON.stringify(rebuiltReach)}, where it stands in for the form once`)
     assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
-    return { rebuiltDiffering: rebuilt.differing }
+    return { rebuiltDiffering: rebuilt.differing, rebuiltInAccessibilityTree: await sentenceInAccessibilityTree(page) }
   } finally {
     await helper.close()
     await page.close()

@@ -57,21 +57,36 @@ export interface SurfaceHoldState {
   captureSnapshot: HTMLElement | null
   /** The page node the hold hid while the scene draws in its place. */
   heldPage: HTMLElement | null
+  /** The copy that stands in for `heldPage` while it is hidden (SurfaceCopyState.standIn). */
+  heldStandIn: HTMLElement | null
   heldMotion: Animation[]
   video: VideoPreparation | null
   videoLoadFailed: boolean
 }
 
 export function createSurfaceHoldState(): SurfaceHoldState {
-  return { captureSnapshot: null, heldPage: null, heldMotion: [], video: null, videoLoadFailed: false }
+  return { captureSnapshot: null, heldPage: null, heldStandIn: null, heldMotion: [], video: null, videoLoadFailed: false }
 }
 
 /** Gives the page back the node the hold hid, if any, and the box of the Surface element around it. */
 export function releaseHeldPage(state: SurfaceHoldState): void {
+  setHeldStandIn(state, null)
   const page = state.heldPage
   if (!page) return
   state.heldPage = null
   setSurfaceHeld(page, surfaceElementOf(page), state, false)
+}
+
+/**
+ * Makes `standIn` the copy that selection and find-in-page reach while the
+ * hold hides the node it copies, and puts the copy before it out of their
+ * reach again; null puts it out of reach.
+ */
+export function setHeldStandIn(state: SurfaceHoldState, standIn: HTMLElement | null): void {
+  if (state.heldStandIn === standIn) return
+  if (state.heldStandIn) state.heldStandIn.inert = true
+  state.heldStandIn = standIn
+  if (standIn) standIn.inert = false
 }
 
 export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {

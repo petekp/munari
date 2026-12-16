@@ -58,11 +58,11 @@
 // and elementCopyFollow.ts ignores what a hold writes.
 
 import { blurSettled, HOLD_TRANSITIONS, settleBeforePaint, settleTransitions, takeBlurFinished } from './holdTransitions'
+import { holds, type HeldContent, type HeldElement, type HoldKind, type InlineProperty, type OwnerChoice, type PageHoldOwner } from './pageHoldRecords'
 
 export const HELD_PAGE_ATTRIBUTE = 'data-munari-held'
 
-/** Whoever holds an element: compared by identity, so one owner's release leaves another's hold. */
-export type PageHoldOwner = WeakKey
+export { pageHeldAttributes, type PageHoldOwner } from './pageHoldRecords'
 
 /** What one owner asks of its hold. */
 export interface PageHoldOptions {
@@ -76,14 +76,6 @@ export interface PageHoldOptions {
    */
   readonly stopMotion?: () => () => void
 }
-
-interface OwnerChoice {
-  readonly hideLayout: boolean
-  readonly stopMotion: (() => () => void) | null
-}
-
-/** A content hold hides the element and everything in it; a box hold hides only the element's own box. */
-type HoldKind = 'content' | 'box'
 
 const HOLD_ATTRIBUTES = ['style', 'inert', 'aria-hidden', HELD_PAGE_ATTRIBUTE] as const
 /** The priority of every inline property a hold writes; a page write of one is told apart by it. */
@@ -100,45 +92,6 @@ const HELD_DISPLAY = { content: 'none', box: 'contents' } as const satisfies Rec
 /** The properties whose transitions a hold, a release or a lift start, and so finish. */
 const BOTH_KINDS = 'An element is held either as a box (the Surface element of setSurfaceHeld) or as content (setPageHeld), not both.'
 
-interface InlineProperty {
-  readonly value: string
-  readonly priority: string
-}
-
-interface HoldRecord {
-  /**
-   * The author's inline value of each property the hold writes. Display is
-   * read again each time the layout choice turns to hidden, so a page write
-   * made while it showed is kept.
-   */
-  readonly inline: Map<string, InlineProperty>
-  /** Each owner holding the element, and what it asks. */
-  readonly owners: Map<PageHoldOwner, OwnerChoice>
-}
-
-/** A box hold writes visibility and display only. */
-interface HeldBox extends HoldRecord {
-  readonly kind: 'box'
-}
-
-/** What a content hold replaced on one element beyond its inline paint, put back at the last release. */
-interface HeldContent extends HoldRecord {
-  readonly kind: 'content'
-  readonly inert: boolean
-  readonly ariaHidden: string | null
-  /** The element inside the held one that had focus, and whether it showed a focus ring. */
-  readonly focus: { readonly element: HTMLElement; readonly visible: boolean } | null
-  /** Records the page's own writes of inert and aria-hidden during the hold. */
-  readonly pageWrites: MutationObserver
-  /** inert and aria-hidden, once the page wrote them during the hold: the release leaves them as written. */
-  readonly pageWrote: Set<string>
-  /** Runs on the motion an owner's `stopMotion` stopped; null while none is stopped. */
-  resumeMotion: (() => void) | null
-}
-
-type HeldElement = HeldBox | HeldContent
-
-const holds = new WeakMap<HTMLElement, HeldElement>()
 /** The owner whose hold is blurring each element, until the blur returns; a release in a focusout listener takes it out. */
 const blurring = new WeakMap<HTMLElement, Set<PageHoldOwner>>()
 /** The hold attributes' values as the last hold, release or lift left them, per element. */

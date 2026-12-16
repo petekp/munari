@@ -268,6 +268,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         contentSize: props.size,
         pageNode: props.pageEl,
         holdNode: props.holdEl,
+        standIn: surface.copy?.standIn ?? null,
         placeNode: props.placeEl,
         liveNode: props.liveRoot,
         captureRoot,

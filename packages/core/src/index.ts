@@ -73,7 +73,7 @@ export {
 } from './paint/domTextureSource'
 export type { PaintPlacement } from './paint/rasterCarry'
 export { PARKED_HOST_ATTRIBUTE, setParkedHittable } from './paint/parking'
-export { HELD_PAGE_ATTRIBUTE, isPageHoldTransition, isPageHoldWrite, isUnderPageHold, pageHoldWriting, setPageHeld, withPageHoldsLifted, type PageHoldOptions, type PageHoldOwner } from './paint/pageHold'
+export { HELD_PAGE_ATTRIBUTE, isPageHoldTransition, isPageHoldWrite, isUnderPageHold, pageHeldAttributes, pageHoldWriting, setPageHeld, withPageHoldsLifted, type PageHoldOptions, type PageHoldOwner } from './paint/pageHold'
 export { setSurfaceHeld } from './paint/surfaceHold'
 export { ALPHA_DISCARD_FLOOR } from './paint/alphaDiscard'
 export {

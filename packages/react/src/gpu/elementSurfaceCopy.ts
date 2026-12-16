@@ -59,8 +59,13 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
   const { host } = surface.inputs
   let stopped: { read: number; readonly motion: StoppedMotion } | null = null
   const uploadedRead = () => surface.gpu.tex?.uploadedRead() ?? -1
+  const wrapper = document.createElement('div')
+  wrapper.style.cssText = 'display:block;position:relative;margin:0;padding:0;border:0;'
+  // The element holds its text for selection and find-in-page; the hold
+  // lifts this only while it hides the element (decisions.md #125).
+  wrapper.inert = true
   const copy: SurfaceCopyState = {
-    refusal: 'preparing', behind: false, store: null, boxes: createContentBoxHistory<ShownCopy>(),
+    refusal: 'preparing', behind: false, store: null, standIn: wrapper, boxes: createContentBoxHistory<ShownCopy>(),
     motionStop() {
       const read = uploadedRead()
       const shown = refresh() === 'live' ? null : copy.boxes.at(read)
@@ -84,9 +89,8 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
   }
   surface.copy = copy
   surface.gpu.upload.contentBoxes = copy.boxes
-  const wrapper = document.createElement('div')
-  wrapper.style.cssText = 'display:block;position:relative;margin:0;padding:0;border:0;'
   liveRoot.replaceChildren(wrapper)
+  surface.syncDomHold()
   const settle = (refusal: SurfaceCopyState['refusal']) => {
     if (copy.refusal === refusal) return
     copy.refusal = refusal
@@ -174,5 +178,6 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
     surface.copy = null
     surface.gpu.upload.contentBoxes = null
     liveRoot.replaceChildren()
+    surface.syncDomHold()
   }
 }

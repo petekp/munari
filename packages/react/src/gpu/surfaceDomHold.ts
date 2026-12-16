@@ -13,6 +13,12 @@
 // root let the lift differ from the page by 240 to 2,688 px on both engines at
 // DPR 1 and 2. Pausing at the lift, it differed by 0 px.
 //
+// While the hold hides an element, the copy that stands in for it is the one
+// selection and find-in-page reach; otherwise the copy is inert
+// (decisions.md #125). A copy that was never inert put a
+// non-exclusive Selection scene's first paragraph into a select-all 2 times
+// (gate:gpu-wave3, m2, 2026-12-15).
+//
 // The runtime decides the phase and supplies `live` and the upload's read
 // time; this module owns where the content is and the animations it paused.
 
@@ -24,7 +30,7 @@ import { syncScenePlacement } from './scenePlacement'
 import { surfaceElementOf } from '../primitives/surface/surfaceElementParts'
 import { HTML_BODY, writeBodyProperties, type SurfaceBody } from '../primitives/surface/surfaceBody'
 import { mirrorSelectionOnCopy } from './surfaceSelectionCopy'
-import { releaseHeldPage, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
+import { releaseHeldPage, setHeldStandIn, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
 
 export interface PointerLifecycleBridge {
   readonly onEnterCapture: (liveNode: HTMLElement) => void
@@ -202,6 +208,8 @@ export function syncSurfaceDomHold(params: {
   readonly pageNode: HTMLElement | null
   /** The page node the scene's draw replaces (`SurfaceRenderProps.holdEl`). */
   readonly holdNode: HTMLElement | null
+  /** The copy of `holdNode` the scene draws, which stands in for it while held (SurfaceCopyState.standIn); null when the scene draws the content itself. */
+  readonly standIn: HTMLElement | null
   /** The element whose box the scene placement follows (`RegisteredSurface.placeEl`). */
   readonly placeNode: HTMLElement | null
   readonly liveNode: HTMLElement | null
@@ -225,12 +233,17 @@ export function syncSurfaceDomHold(params: {
   )
   // Hide & inert the held node AFTER seeding `:hover`/`:active` and moving `liveNode` out.
   if (hidePage) {
-    if (params.holdNode) setSurfaceHeld(params.holdNode, surfaceElementOf(params.holdNode), params.state, true, { stopMotion: params.stopMotion ?? undefined })
+    if (params.holdNode) {
+      setSurfaceHeld(params.holdNode, surfaceElementOf(params.holdNode), params.state, true, { stopMotion: params.stopMotion ?? undefined })
+    }
     params.state.heldPage = params.holdNode
   } else if (autoSizedSlot) {
     // The returned content must size the slot before an ancestor can anchor scrolling to it.
     autoSizedSlot.style.width = ''
     autoSizedSlot.style.height = ''
   }
+  // Inside an inert ancestor, such as the page behind a modal dialog, the element was out of reach before the hold.
+  const reachable = hidePage && params.holdNode !== null && !params.holdNode.parentElement?.closest('[inert]')
+  setHeldStandIn(params.state, reachable ? params.standIn : null)
   syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && params.source !== null, params.rescale)
 }
