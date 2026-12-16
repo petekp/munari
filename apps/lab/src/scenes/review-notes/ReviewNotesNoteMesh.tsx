@@ -93,6 +93,7 @@ function advancePhase(note: NoteMotion, board: Board, scene: boolean, dt: number
   if (note.phase === 'page' && scene && note.pinAt && note.t > note.delay) {
     note.anchor = clampAnchor(note.pinAt, onBody(NOTE_H))
     note.pinAt = null
+    note.wholeSheet = true
     note.layer = nextLayer(board, note)
     enterPhase(note, 'landing')
   }
@@ -189,7 +190,7 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
         if (peeling) peeledPoint(onBody(x), onBody(y), onBody(NOTE_W), onBody(NOTE_H), anchor, note.peel, _b)
         else wrappedPoint(onBody(x), onBody(y), onBody(NOTE_W), onBody(NOTE_H), anchor, _b, onBody(PAPER_LIFT + note.layer * PAPER_STACK))
         _b.applyMatrix4(turntable.matrixWorld)
-        const w = peeling ? 1 : pressWeight(x, y, note.wrap)
+        const w = peeling ? 1 : note.wholeSheet ? easeInOut(note.wrap) : pressWeight(x, y, note.wrap)
         _a.lerp(_b, w)
       }
       world[v * 3] = _a.x; world[v * 3 + 1] = _a.y; world[v * 3 + 2] = _a.z

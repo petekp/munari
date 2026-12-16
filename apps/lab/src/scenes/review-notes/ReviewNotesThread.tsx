@@ -32,12 +32,12 @@ export const NOTES: readonly NoteSpec[] = [
   {
     id: 'spout', author: 'Mara Ilves', initials: 'MI', time: 'Tue 09:14',
     text: 'Glaze pools where the spout meets the body and drips on the pour. Thin it to 0.3 mm here.',
-    mention: '@Tomás Reyes', pinAt: { theta: 0.85, s: 196 }, delay: 0.25,
+    mention: '@Tomás Reyes', pinAt: { theta: 1.2, s: 196 }, delay: 0.25,
   },
   {
     id: 'belly', author: 'Tomás Reyes', initials: 'TR', time: 'Tue 11:02',
     text: 'Pinholes across the belly after the glaze firing. Slow the cool through 1,000 °C.',
-    mention: '@Mara Ilves', pinAt: { theta: -0.35, s: 112 }, delay: 0.6,
+    mention: '@Mara Ilves', pinAt: { theta: -0.85, s: 112 }, delay: 0.6,
   },
   {
     id: 'draft', author: 'You', initials: 'YO', time: 'now',
@@ -55,21 +55,39 @@ export function bodyReadout(anchor: BodyAnchor): string {
   return `${Math.abs(fromSpout)}° ${side} the spout · ${below} mm below the lid`
 }
 
-export function NoteCard({ spec, state, onText, onResolved, onGrab }: {
+/** The card of one note. The grip in its header is the keyboard's way onto
+ *  the body: Enter or Space sticks the note, as a drag by the header does. */
+export function NoteCard({ spec, state, onText, onResolved, onGrab, onPlace, onFocus }: {
   spec: NoteSpec
   state: NoteState
   onText: (text: string) => void
   onResolved: (resolved: boolean) => void
   onGrab: (event: React.PointerEvent) => void
+  onPlace: () => void
+  onFocus: () => void
 }) {
   const textId = useId()
+  const whose = spec.author === 'You' ? 'your' : `${spec.author}’s`
   return (
-    <article className="rn-note" data-resolved={state.resolved || undefined} data-placed={state.anchor ? true : undefined}>
+    <article
+      className="rn-note"
+      data-resolved={state.resolved || undefined}
+      data-placed={state.anchor ? true : undefined}
+      onFocus={onFocus}
+    >
       <header className="rn-note-head" onPointerDown={onGrab}>
         <span className="rn-avatar" aria-hidden>{spec.initials}</span>
         <span className="rn-who">{spec.author}</span>
         <time className="rn-time">{spec.time}</time>
-        <span className="rn-grip" aria-hidden />
+        <button
+          type="button"
+          className="rn-grip"
+          aria-label={`Stick ${whose} note on the teapot`}
+          aria-disabled={state.inScene || undefined}
+          onClick={onPlace}
+        >
+          <span className="rn-grip-tip" aria-hidden>Enter to stick on teapot</span>
+        </button>
       </header>
       <label className="rn-sr" htmlFor={textId}>Note by {spec.author}</label>
       <textarea

@@ -190,6 +190,92 @@ const _ray = new THREE.Raycaster()
 const _ndc = new THREE.Vector2()
 const _inverse = new THREE.Matrix4()
 
+/** Space kept between the stand, swept through a full turn, and the stage's edge, in CSS px. */
+const STAGE_MARGIN = 24
+/** The stand shrinks no further than this, so a note's 12.5 px text on the
+ *  body stays above 9 px; under it the stage clips the stand instead. */
+const MIN_FIT = 0.75
+
+/** Height of one band of the swept profile, in model units. */
+const PROFILE_BAND = 4
+
+/** The wheel and teapot swept through a full turn, in the stand's frame: the
+ *  widest radius in each band of height. A bounding box's corners would
+ *  overstate a round wheel's reach by up to √2, and a tilted cylinder would
+ *  give the lid the wheel's depth. */
+function sweptProfile(turntable: THREE.Object3D): { y: number; r: number }[] {
+  const bands = new Map<number, number>()
+  const v = new THREE.Vector3()
+  for (const child of turntable.children) {
+    if (!(child instanceof THREE.Mesh)) continue
+    const position = child.geometry.getAttribute('position')
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(child.matrix)
+      const band = Math.round(v.y / PROFILE_BAND)
+      bands.set(band, Math.max(bands.get(band) ?? 0, Math.hypot(v.x, v.z)))
+    }
+  }
+  const k = turntable.scale.x
+  return [...bands].map(([band, r]) => ({ y: band * PROFILE_BAND * k, r: r * k }))
+}
+
+const _corner = new THREE.Vector3()
+
+/** Stands the teapot in the middle of the stage column, tipped toward the
+ *  viewer so the lid and the wheel's degree ring read, and scaled down to
+ *  fit a stage too small for it. */
+export function Stand({ stageRef, board, children }: { stageRef: React.RefObject<HTMLElement | null>; board: Board; children: React.ReactNode }) {
+  const group = useRef<THREE.Group>(null)
+  const profile = useRef<{ y: number; r: number }[] | null>(null)
+  // The full-size reach from the stand's origin, in canvas px, for the stage and canvas it was measured at.
+  const reach = useRef<{ key: string; left: number; right: number; up: number; down: number } | null>(null)
+  const canvas = useThree(s => s.gl.domElement)
+  const camera = useThree(s => s.camera)
+  const invalidate = useThree(s => s.invalidate)
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const observer = new ResizeObserver(() => invalidate())
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [stageRef, invalidate])
+  useFrame(() => {
+    const stage = stageRef.current
+    const stand = group.current
+    if (!stage || !stand) return
+    const r = stage.getBoundingClientRect(), c = canvas.getBoundingClientRect()
+    const cx = r.left + r.width / 2 - c.left - c.width / 2
+    const cy = c.height / 2 - (r.top + r.height * 0.6 - c.top)
+    stand.position.set(cx, cy - 40, 0)
+    stand.scale.setScalar(1)
+    if (!profile.current && board.turntable) profile.current = sweptProfile(board.turntable)
+    const swept = profile.current
+    if (!swept) return
+    stand.updateMatrixWorld()
+    const toCanvas = (v: THREE.Vector3) => { v.project(camera); return { x: (v.x + 1) / 2 * c.width, y: (1 - v.y) / 2 * c.height } }
+    const origin = toCanvas(stand.localToWorld(_corner.set(0, 0, 0)))
+    const key = `${r.width}:${r.height}:${c.width}:${c.height}`
+    if (reach.current?.key !== key) {
+      // Each band's ring reaches farthest at its left, right, front and back.
+      let left = 0, right = 0, up = 0, down = 0
+      for (const { y, r: radius } of swept) for (const [x, z] of [[-radius, 0], [radius, 0], [0, -radius], [0, radius]]) {
+        const p = toCanvas(stand.localToWorld(_corner.set(x, y, z)))
+        left = Math.max(left, origin.x - p.x); right = Math.max(right, p.x - origin.x)
+        up = Math.max(up, origin.y - p.y); down = Math.max(down, p.y - origin.y)
+      }
+      reach.current = { key, left, right, up, down }
+    }
+    const { left, right, up, down } = reach.current
+    const fit = Math.min(1,
+      (origin.x - (r.left - c.left) - STAGE_MARGIN) / left,
+      (r.right - c.left - origin.x - STAGE_MARGIN) / right,
+      (origin.y - (r.top - c.top) - STAGE_MARGIN) / up,
+      (r.bottom - c.top - origin.y - STAGE_MARGIN) / down)
+    stand.scale.setScalar(Math.max(MIN_FIT, fit))
+  })
+  return <group ref={group} rotation-x={0.22}>{children}</group>
+}
+
 /** Finds the glazed body under the held note's pointer each frame. The spout
  *  and handle count as misses, so a note cannot stick through them. */
 export function BodyFinder({ board, noteWidth, noteHeight }: { board: Board; noteWidth: number; noteHeight: number }) {
@@ -207,6 +293,11 @@ export function BodyFinder({ board, noteWidth, noteHeight }: { board: Board; not
     return () => { board.project = null }
   }, [board, camera, canvas, noteWidth, noteHeight])
   useEffect(() => {
+    // The nearest spot to `wanted` that hides no note already on the body or landing there.
+    const free = (wanted: BodyAnchor) => {
+      const others = [...board.notes.values()].filter(note => note.phase === 'landing' || note.phase === 'stuck').flatMap(note => note.anchor ? [note.anchor] : [])
+      return freeAnchor(clampAnchor(wanted, onBody(noteHeight)), others, onBody(noteWidth), onBody(noteHeight))
+    }
     board.hitAt = (x, y) => {
       if (!board.turntable || !board.body) return null
       _ndc.set((x / size.width) * 2 - 1, -(y / size.height) * 2 + 1)
@@ -215,11 +306,11 @@ export function BodyFinder({ board, noteWidth, noteHeight }: { board: Board; not
       if (!first || first.object !== board.body) return null
       _inverse.copy(board.turntable.matrixWorld).invert()
       const local = first.point.clone().applyMatrix4(_inverse)
-      const anchor: BodyAnchor = { theta: Math.atan2(local.x, local.z), s: bodyArcAtHeight(local.y) }
-      const others = [...board.notes.values()].filter(note => note.phase === 'landing' || note.phase === 'stuck').flatMap(note => note.anchor ? [note.anchor] : [])
-      return freeAnchor(clampAnchor(anchor, onBody(noteHeight)), others, onBody(noteWidth), onBody(noteHeight))
+      return free({ theta: Math.atan2(local.x, local.z), s: bodyArcAtHeight(local.y) })
     }
-    return () => { board.hitAt = null }
+    // Azimuth `-angle` faces the viewer (see turnToFace); half the profile is the belly's middle.
+    board.frontAt = () => board.body ? free({ theta: -board.spin.angle, s: BODY.length / 2 }) : null
+    return () => { board.hitAt = null; board.frontAt = null }
   }, [board, camera, size, noteWidth, noteHeight])
   useFrame(() => {
     const held = [...board.notes.values()].some(note => note.phase === 'held')

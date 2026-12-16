@@ -21,7 +21,7 @@ import { cameraDistance, createSurface, Surface, SurfaceCanvas, useSurfaceStatus
 import { readSurfaceFrameState } from '@petepetrash/munari/advanced'
 import { DemoHost } from '../../components/DemoHost'
 import { useLatest } from '../../lib/useLatest'
-import { BodyFinder, Teapot, StudioLights } from './ReviewNotesTeapot'
+import { BodyFinder, Stand, Teapot, StudioLights } from './ReviewNotesTeapot'
 import { ReviewNoteMesh } from './ReviewNotesNoteMesh'
 import { createBoard, enterPhase, noteMotion, settleOnPage, type Board } from './reviewNotesBoard'
 import { NOTE_H, NOTE_W } from './reviewNotesLaw'
@@ -68,30 +68,6 @@ function CameraRig() {
     }
   })
   return null
-}
-
-/** Stands the teapot in the middle of the stage column, tipped toward the
- *  viewer so the lid and the wheel's degree ring read. */
-function Stand({ stageRef, children }: { stageRef: React.RefObject<HTMLElement | null>; children: React.ReactNode }) {
-  const group = useRef<THREE.Group>(null)
-  const canvas = useThree(s => s.gl.domElement)
-  const invalidate = useThree(s => s.invalidate)
-  useEffect(() => {
-    const stage = stageRef.current
-    if (!stage) return
-    const observer = new ResizeObserver(() => invalidate())
-    observer.observe(stage)
-    return () => observer.disconnect()
-  }, [stageRef, invalidate])
-  useFrame(() => {
-    const stage = stageRef.current
-    if (!stage || !group.current) return
-    const r = stage.getBoundingClientRect(), c = canvas.getBoundingClientRect()
-    const cx = r.left + r.width / 2 - c.left - c.width / 2
-    const cy = c.height / 2 - (r.top + r.height * 0.6 - c.top)
-    group.current.position.set(cx, cy - 40, 0)
-  })
-  return <group ref={group} rotation-x={0.22}>{children}</group>
 }
 
 function ReviewNotesPage() {
@@ -183,6 +159,22 @@ function ReviewNotesPage() {
     })
   }
 
+  // The grip button's path onto the body: the note flies from its slot to the free spot facing the viewer.
+  const place = (id: string) => {
+    const motion = board.notes.get(id)
+    const surface = handles.get(id)
+    if (!motion || !surface || motion.phase !== 'page' || !supported || refusedNotes.current.has(id) || rendererGone.current) return
+    if (readSurfaceFrameState(surface).presentation !== 'page') return
+    const spot = board.frontAt?.()
+    if (!spot) return
+    motion.pinAt = null
+    motion.dropAt = spot
+    motion.wholeSheet = true
+    enterPhase(motion, 'dropped')
+    update(id, { inScene: true, resolved: false })
+    board.wake?.()
+  }
+
   const resolve = (id: string, resolved: boolean) => {
     update(id, { resolved })
     const motion = board.notes.get(id)
@@ -203,6 +195,21 @@ function ReviewNotesPage() {
   const faceNote = (id: string) => {
     const anchor = board.notes.get(id)?.anchor
     if (anchor) turnToFace(board, anchor.theta)
+  }
+  // Whether the last input was a key, as :focus-visible decides. The library
+  // focuses a pressed note after the press's pointerup, so a flag held only
+  // while the pointer is down misses it.
+  const keyboardInput = useRef(false)
+  useEffect(() => {
+    const key = () => { keyboardInput.current = true }
+    const press = () => { keyboardInput.current = false }
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('pointerdown', press, true)
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', press, true) }
+  }, [])
+  // A keyboard user tabbing into a note on the body sees it turn to face them; a press leaves the wheel where it is.
+  const faceFocused = (id: string) => {
+    if (keyboardInput.current && board.notes.get(id)?.phase === 'stuck') faceNote(id)
   }
 
   // Drags in progress; leaving the page mid-drag cancels them so no window listener outlives it.
@@ -243,7 +250,7 @@ function ReviewNotesPage() {
           {NOTES.map(spec => {
             const state = notes[spec.id]
             const surface = handleOf(handles, spec.id)
-            const card = <NoteCard spec={spec} state={state} onText={text => update(spec.id, { text })} onResolved={r => resolve(spec.id, r)} onGrab={event => grab(spec.id, event)} />
+            const card = <NoteCard spec={spec} state={state} onText={text => update(spec.id, { text })} onResolved={r => resolve(spec.id, r)} onGrab={event => grab(spec.id, event)} onPlace={() => place(spec.id)} onFocus={() => faceFocused(spec.id)} />
             return (
               <li key={spec.id} className="rn-item">
                 <div className="rn-slot" ref={el => { if (el) slots.current.set(spec.id, el); else slots.current.delete(spec.id) }}>
@@ -321,7 +328,7 @@ function ReviewNotesPage() {
           <KeepDomFocus />
           <CameraRig />
           <StudioLights />
-          <Stand stageRef={stageRef}>
+          <Stand stageRef={stageRef} board={board}>
             <Teapot board={board} />
           </Stand>
           <BodyFinder board={board} noteWidth={NOTE_W} noteHeight={NOTE_H} />

@@ -37,6 +37,10 @@ export interface NoteMotion {
   /** The free body spot found where the note was let go, kept until it lands.
    *  Its own, so another note held meanwhile cannot move it. */
   dropAt: BodyAnchor | null
+  /** The note goes onto the body straight from its thread slot (the opening
+   *  pin, or the grip button), so it travels as one sheet and wraps as it
+   *  lands. A note let go over the body presses on from the centre instead. */
+  wholeSheet: boolean
   /** World positions captured when a return flight starts. */
   from: Float32Array | null
 }
@@ -52,6 +56,8 @@ export interface Board {
   /** The free body point under canvas point (x, y), found now: a release can
    *  come before the frame that would have written `hit`. Null until the teapot mounts. */
   hitAt: ((x: number, y: number) => BodyAnchor | null) | null
+  /** The free body spot nearest the middle of the side facing the viewer. Null until the teapot mounts. */
+  frontAt: (() => BodyAnchor | null) | null
   turntable: THREE.Object3D | null
   hitTargets: THREE.Object3D[]
   body: THREE.Object3D | null
@@ -71,6 +77,7 @@ export function createBoard(): Board {
     pointer: { x: 0, y: 0 },
     hit: null,
     hitAt: null,
+    frontAt: null,
     turntable: null,
     hitTargets: [],
     body: null,
@@ -81,7 +88,7 @@ export function createBoard(): Board {
 }
 
 export function noteMotion(pinAt: BodyAnchor | null, delay: number): NoteMotion {
-  return { phase: 'page', t: 0, dx: 0, dy: 0, anchor: null, wrap: 0, peel: 0, pinAt, delay, peelOnLanding: false, layer: 0, dropAt: null, from: null }
+  return { phase: 'page', t: 0, dx: 0, dy: 0, anchor: null, wrap: 0, peel: 0, pinAt, delay, peelOnLanding: false, layer: 0, dropAt: null, wholeSheet: false, from: null }
 }
 
 /** The layer for a note landing now: above every note already on the body.
@@ -106,6 +113,7 @@ export function settleOnPage(note: NoteMotion): void {
   note.wrap = note.peel = 0
   note.from = null
   note.dropAt = null
+  note.wholeSheet = false
   note.anchor = null
   note.peelOnLanding = false
   enterPhase(note, 'page')
