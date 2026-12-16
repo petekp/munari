@@ -16,7 +16,7 @@ import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { deformSurfaceGeometry, Surface, type SurfaceHandle, useCanvasFrame } from '@petepetrash/munari'
 import { readSurfaceFrameState, useSurfaceFinishMaterial } from '@petepetrash/munari/advanced'
-import { enterPhase, type Board, type NoteMotion } from './reviewNotesBoard'
+import { enterPhase, nextLayer, settleOnPage, type Board, type NoteMotion } from './reviewNotesBoard'
 import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, PAPER_LIFT, PAPER_STACK, clampAnchor, easeInOut, easeOut, flatPoint, onBody, peeledPoint, wrappedPoint, type BodyAnchor, type CanvasRect } from './reviewNotesLaw'
 
 const [COLUMNS, ROWS] = NOTE_MESH_SEGMENTS
@@ -56,12 +56,44 @@ function smoothAnchor(current: BodyAnchor | null, target: BodyAnchor, k: number)
   return { theta: current.theta + dTheta * k, s: current.s + (target.s - current.s) * k }
 }
 
+/** A let-go note lands on the free spot found where it was let go; off the body it flies home. */
+function landOrReturn(note: NoteMotion, board: Board) {
+  if (!note.dropAt) return enterPhase(note, 'returning')
+  note.dropAt = clampAnchor(note.dropAt, onBody(NOTE_H))
+  // A note not yet pressed onto the body has no preview worth gliding from.
+  if (!note.anchor || note.wrap < 0.5) note.anchor = note.dropAt
+  note.layer = nextLayer(board, note)
+  enterPhase(note, 'landing')
+}
+
+function finishLanding(note: NoteMotion, anchor: BodyAnchor, onStuck: (anchor: BodyAnchor) => void) {
+  note.wrap = 1
+  if (note.peelOnLanding) {
+    note.peelOnLanding = false
+    return enterPhase(note, 'peeling')
+  }
+  enterPhase(note, 'stuck')
+  onStuck(anchor)
+}
+
+function advanceLanding(note: NoteMotion, dt: number, onStuck: (anchor: BodyAnchor) => void) {
+  note.wrap = Math.max(note.wrap, easeOut(Math.min(1, note.t / LAND_S)))
+  // The preview glides onto the free spot as the paper presses down, rather than jumping to it.
+  if (note.dropAt) note.anchor = smoothAnchor(note.anchor, note.dropAt, note.t >= LAND_S ? 1 : 1 - Math.exp(-dt * 22))
+  if (note.t >= LAND_S && note.anchor) {
+    note.dropAt = null
+    finishLanding(note, note.anchor, onStuck)
+  }
+}
+
 /** Moves a note to its next phase when the current one has run its course. */
 function advancePhase(note: NoteMotion, board: Board, scene: boolean, dt: number, world: Float32Array, onStuck: (anchor: BodyAnchor) => void) {
+  // The opening pin's delay counts from when the scene holds the note, so a slow load keeps the stagger.
+  if (note.phase === 'page' && !scene) note.t = 0
   if (note.phase === 'page' && scene && note.pinAt && note.t > note.delay) {
     note.anchor = clampAnchor(note.pinAt, onBody(NOTE_H))
     note.pinAt = null
-    note.layer = ++board.landings
+    note.layer = nextLayer(board, note)
     enterPhase(note, 'landing')
   }
   if (note.phase === 'held' && scene) {
@@ -70,22 +102,17 @@ function advancePhase(note: NoteMotion, board: Board, scene: boolean, dt: number
     const goal = target ? 1 : 0
     note.wrap += (goal - note.wrap) * (1 - Math.exp(-dt * 9))
   }
-  if (note.phase === 'landing') {
-    note.wrap = Math.max(note.wrap, easeOut(Math.min(1, note.t / LAND_S)))
-    if (note.t >= LAND_S && note.anchor) {
-      note.wrap = 1
-      enterPhase(note, 'stuck')
-      onStuck(note.anchor)
-    }
-  }
+  if (note.phase === 'dropped' && scene) landOrReturn(note, board)
+  if (note.phase === 'landing') advanceLanding(note, dt, onStuck)
   if (note.phase === 'peeling') {
     note.peel = Math.min(1, note.t / PEEL_S)
-    if (note.peel >= 1) {
-      note.from = world.slice()
-      enterPhase(note, 'returning')
-    }
+    if (note.peel >= 1) enterPhase(note, 'returning')
   }
-  if (note.phase === 'returning' && !note.from) note.from = world.slice()
+  // A return flies from where the paper is now to its slot; the drag offset is spent.
+  if (note.phase === 'returning' && !note.from) {
+    note.from = world.slice()
+    note.dx = note.dy = 0
+  }
 }
 
 /** Whether the note still moves by itself. A stuck note moves only with the
@@ -95,7 +122,8 @@ function needsNextFrame(note: NoteMotion, inScene: boolean): boolean {
   switch (note.phase) {
     case 'stuck': return false
     case 'page': return inScene && note.pinAt !== null
-    case 'held': return inScene
+    case 'held':
+    case 'dropped': return inScene
     case 'landing':
     case 'peeling':
     case 'returning': return true
@@ -107,7 +135,7 @@ function needsNextFrame(note: NoteMotion, inScene: boolean): boolean {
 function paperFlatness(note: NoteMotion, returnProgress: number): number {
   if (note.phase === 'returning') return returnProgress
   if (note.phase === 'page') return 1
-  if (note.phase === 'held' || note.phase === 'landing') return 1 - note.wrap
+  if (note.phase === 'held' || note.phase === 'dropped' || note.phase === 'landing') return 1 - note.wrap
   return 0
 }
 
@@ -144,10 +172,6 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
     const D = camera.position.z
     const returning = note.phase === 'returning'
     const u = returning ? easeInOut(Math.min(1, note.t / RETURN_S)) : 0
-    if (returning) {
-      note.dx *= 1 - u
-      note.dy *= 1 - u
-    }
     const anchor = note.anchor
     const peeling = note.phase === 'peeling'
     turntable.updateWorldMatrix(true, false)
@@ -175,11 +199,7 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
     if (moved) m.geometry.computeVertexNormals()
 
     if (returning && note.t >= RETURN_S) {
-      note.dx = note.dy = 0
-      note.wrap = note.peel = 0
-      note.from = null
-      note.anchor = null
-      enterPhase(note, 'page')
+      settleOnPage(note)
       onReturned()
     }
     const target = Math.round((paperFlatness(note, u) * FLAT_EMISSION) / EMISSION_STEP) * EMISSION_STEP

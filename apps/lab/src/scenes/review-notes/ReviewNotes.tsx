@@ -8,59 +8,28 @@
 // it off. Each note is one retained HTML form for its whole life, so its
 // text, checkbox and caret survive both trips.
 //
-// Ownership: this page owns content and intent; the board carries motion
-// to the scene (reviewNotesBoard.ts); the presenter owns each pose
-// (ReviewNotesNoteMesh.tsx); the teapot owns the wheel.
+// Ownership: this page owns each note's state and intent; the thread owns
+// the notes' content and card (ReviewNotesThread.tsx); the pointer module
+// owns each press through the window (reviewNotesPointer.ts); the board
+// carries motion to the scene (reviewNotesBoard.ts); the presenter owns each
+// pose (ReviewNotesNoteMesh.tsx); the teapot owns the wheel.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { createSurface, Surface, SurfaceCanvas, useSurfaceStatus, useCaptureSupport, type SurfaceHandle } from '@petepetrash/munari'
+import { cameraDistance, createSurface, Surface, SurfaceCanvas, useSurfaceStatus, useCaptureSupport, type SurfaceHandle } from '@petepetrash/munari'
 import { readSurfaceFrameState } from '@petepetrash/munari/advanced'
 import { DemoHost } from '../../components/DemoHost'
+import { useLatest } from '../../lib/useLatest'
 import { BodyFinder, Teapot, StudioLights } from './ReviewNotesTeapot'
 import { ReviewNoteMesh } from './ReviewNotesNoteMesh'
-import { createBoard, enterPhase, noteMotion, type Board } from './reviewNotesBoard'
-import { NOTE_H, NOTE_W, bodyAt, clampAnchor, type BodyAnchor, onBody } from './reviewNotesLaw'
+import { createBoard, enterPhase, noteMotion, settleOnPage, type Board } from './reviewNotesBoard'
+import { NOTE_H, NOTE_W } from './reviewNotesLaw'
+import { focusFrame, followPointer, startWheelTurn, turnToFace } from './reviewNotesPointer'
+import { NOTES, NoteCard, bodyReadout, type NoteState } from './ReviewNotesThread'
 import './reviewNotes.css'
 
 const FOV = 30
-// The teapot model is 388 units across its belly and the real one is 194 mm.
-const PX_PER_MM = 2
-const SPOUT_THETA = Math.PI / 2
-const LID_HEIGHT = 300
-
-interface NoteSpec {
-  id: string
-  author: string
-  initials: string
-  time: string
-  text: string
-  placeholder?: string
-  mention: string
-  pinAt: BodyAnchor | null
-  delay: number
-}
-
-const NOTES: readonly NoteSpec[] = [
-  {
-    id: 'spout', author: 'Mara Ilves', initials: 'MI', time: 'Tue 09:14',
-    text: 'Glaze pools where the spout meets the body and drips on the pour. Thin it to 0.3 mm here.',
-    mention: '@Tomás Reyes', pinAt: { theta: 0.85, s: 196 }, delay: 0.25,
-  },
-  {
-    id: 'belly', author: 'Tomás Reyes', initials: 'TR', time: 'Tue 11:02',
-    text: 'Pinholes across the belly after the glaze firing. Slow the cool through 1,000 °C.',
-    mention: '@Mara Ilves', pinAt: { theta: -0.35, s: 112 }, delay: 0.6,
-  },
-  {
-    id: 'draft', author: 'You', initials: 'YO', time: 'now',
-    text: '', placeholder: 'Write a note, then drag it onto the teapot by its header.',
-    mention: '@Mara Ilves', pinAt: null, delay: 0,
-  },
-]
-
-interface NoteState { text: string; resolved: boolean; inScene: boolean; anchor: BodyAnchor | null }
 
 export function ReviewNotesApp() {
   return <DemoHost className="rn-host"><ReviewNotesPage /></DemoHost>
@@ -84,11 +53,15 @@ function CameraRig() {
   const camera = useThree(s => s.camera) as THREE.PerspectiveCamera
   const size = useThree(s => s.size)
   useFrame(() => {
-    const distance = size.height / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))
+    const distance = cameraDistance(size.height, FOV)
     if (camera.fov !== FOV || camera.position.z !== distance) {
       camera.fov = FOV
       camera.position.set(0, 0, distance)
-      camera.near = distance - 900
+      // The camera sits 1.87 canvas heights back, so under a 482 px canvas
+      // `distance - 900` reached zero and nothing drew. The nearest content,
+      // a returning note's arc, comes to z ≈ 420: in front of the camera on
+      // canvases taller than about 226 px.
+      camera.near = Math.max(1, distance - 900)
       camera.far = distance + 1200
       camera.lookAt(0, 0, 0)
       camera.updateProjectionMatrix()
@@ -121,50 +94,6 @@ function Stand({ stageRef, children }: { stageRef: React.RefObject<HTMLElement |
   return <group ref={group} rotation-x={0.22}>{children}</group>
 }
 
-function bodyReadout(anchor: BodyAnchor): string {
-  const fromSpout = Math.round(THREE.MathUtils.radToDeg(Math.atan2(Math.sin(SPOUT_THETA - anchor.theta), Math.cos(SPOUT_THETA - anchor.theta))))
-  const below = Math.round((LID_HEIGHT - bodyAt(anchor.s).y) / PX_PER_MM)
-  const side = fromSpout >= 0 ? 'left of' : 'right of'
-  return `${Math.abs(fromSpout)}° ${side} the spout · ${below} mm below the lid`
-}
-
-function NoteCard({ spec, state, onText, onResolved, onGrab }: {
-  spec: NoteSpec
-  state: NoteState
-  onText: (text: string) => void
-  onResolved: (resolved: boolean) => void
-  onGrab: (event: React.PointerEvent) => void
-}) {
-  const textId = useId()
-  return (
-    <article className="rn-note" data-resolved={state.resolved || undefined}>
-      <header className="rn-note-head" onPointerDown={onGrab}>
-        <span className="rn-avatar" aria-hidden>{spec.initials}</span>
-        <span className="rn-who">{spec.author}</span>
-        <time className="rn-time">{spec.time}</time>
-        <span className="rn-grip" aria-hidden />
-      </header>
-      <label className="rn-sr" htmlFor={textId}>Note by {spec.author}</label>
-      <textarea
-        id={textId}
-        className="rn-note-text"
-        value={state.text}
-        placeholder={spec.placeholder}
-        rows={3}
-        spellCheck={false}
-        onChange={event => onText(event.target.value)}
-      />
-      <footer className="rn-note-foot">
-        <span className="rn-mention">{spec.mention}</span>
-        <label className="rn-resolve">
-          <input type="checkbox" checked={state.resolved} onChange={event => onResolved(event.target.checked)} />
-          Resolved
-        </label>
-      </footer>
-    </article>
-  )
-}
-
 function ReviewNotesPage() {
   const canvasId = useId()
   const supported = useCaptureSupport()
@@ -192,21 +121,17 @@ function ReviewNotesPage() {
   const grab = (id: string, event: React.PointerEvent) => {
     const motion = board.notes.get(id)
     const surface = handles.get(id)
-    if (!event.isTrusted || event.button !== 0 || !motion || !surface || motion.phase !== 'page' || !supported) return
+    const sceneRefused = refusedNotes.current.has(id)
+    if (!event.isTrusted || event.button !== 0 || !motion || !surface || motion.phase !== 'page' || !supported || sceneRefused) return
     if (readSurfaceFrameState(surface).presentation !== 'page') return
     event.preventDefault()
+    focusFrame()
     const startX = event.clientX, startY = event.clientY
     const holder = holders.current.get(id)
     const host = canvasHostRef.current
     let held = false
-    const move = (e: PointerEvent) => {
+    const follow = (e: PointerEvent) => {
       const dx = e.clientX - startX, dy = e.clientY - startY
-      if (!held) {
-        if (Math.hypot(dx, dy) < 5) return
-        held = true
-        enterPhase(motion, 'held')
-        update(id, { inScene: true })
-      }
       motion.dx = dx
       motion.dy = dy
       board.wake?.()
@@ -219,77 +144,88 @@ function ReviewNotesPage() {
       }
       if (holder && readSurfaceFrameState(surface).presentation === 'page') holder.style.translate = `${dx}px ${dy}px`
     }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      if (!held) return
+    followPointer(event.pointerId, drags.current, (e, cancel) => {
+      // The scene refused the note mid-drag and sent it back to the thread.
+      if (held && motion.phase !== 'held') return cancel()
+      // Another finger or the opening pin took the note, or the scene refused it, before this press became a drag.
+      if (!held && (motion.phase !== 'page' || refusedNotes.current.has(id))) return cancel()
+      if (!held) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) < 5) return
+        held = true
+        enterPhase(motion, 'held')
+        // A seed grabbed before its opening pin is placed by the hand, not the pin.
+        motion.pinAt = null
+        update(id, { inScene: true })
+      }
+      follow(e)
+    }, (how, e) => {
+      // Not dragged far enough to lift, or a refusal or renderer loss already sent the note home.
+      if (!held || motion.phase !== 'held') return
       board.wake?.()
+      // The note lands where it is let go, which can differ from the last move.
+      if (how === 'release' && e) follow(e)
       const inScene = readSurfaceFrameState(surface).presentation === 'scene'
-      if (inScene && board.hit && motion.anchor) {
-        motion.anchor = clampAnchor(motion.anchor, onBody(NOTE_H))
-        motion.layer = ++board.landings
-        enterPhase(motion, 'landing')
+      motion.dropAt = how === 'release' ? board.hitAt?.(board.pointer.x, board.pointer.y) ?? null : null
+      // A note still in the page waits for the scene only while a renderer can take it.
+      if (how === 'release' && (inScene || (motion.dropAt && !rendererGone.current))) {
+        // A note put back on the body is open again, unless it was ticked on the way to peel off.
+        if (motion.dropAt && !motion.peelOnLanding) update(id, { resolved: false })
+        // The scene lands the note on the body or flies it home once it holds it.
+        enterPhase(motion, 'dropped')
       } else if (inScene) {
         enterPhase(motion, 'returning')
       } else {
-        // Let go before the scene took the note: it never left the page.
-        motion.dx = motion.dy = 0
-        enterPhase(motion, 'page')
+        // Let go off the body, or cancelled, before the scene took the note: it never left the page.
+        settleOnPage(motion)
         if (holder) holder.style.translate = ''
         update(id, { inScene: false })
       }
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
+    })
   }
 
   const resolve = (id: string, resolved: boolean) => {
     update(id, { resolved })
     const motion = board.notes.get(id)
-    if (resolved && motion?.phase === 'stuck') {
+    if (!motion) return
+    // A seed ticked before its opening pin stays in the thread.
+    if (resolved && motion.phase === 'page' && motion.pinAt) {
+      motion.pinAt = null
+      update(id, { inScene: false })
+    }
+    if (resolved && motion.phase === 'stuck') {
       enterPhase(motion, 'peeling')
       board.wake?.()
     }
+    // A note ticked on its way onto the body peels off once it lands.
+    motion.peelOnLanding = resolved && (motion.phase === 'held' || motion.phase === 'dropped' || motion.phase === 'landing')
   }
 
-  // ── the turntable ──
-  /** Turns the wheel the short way round until the note faces the viewer. */
   const faceNote = (id: string) => {
     const anchor = board.notes.get(id)?.anchor
-    if (!anchor) return
-    const spin = board.spin
-    const facing = -anchor.theta
-    spin.target = spin.angle + Math.atan2(Math.sin(facing - spin.angle), Math.cos(facing - spin.angle))
-    board.wake?.()
+    if (anchor) turnToFace(board, anchor.theta)
   }
-  const spinStart = (event: React.PointerEvent) => {
-    if (event.button !== 0) return
-    const spin = board.spin
-    spin.target = null
-    spin.dragging = true
-    spin.velocity = 0
-    let lastX = event.clientX, lastT = performance.now()
-    const move = (e: PointerEvent) => {
-      const now = performance.now()
-      const d = (e.clientX - lastX) * 0.0065
-      spin.angle += d
-      const dt = Math.max(1, now - lastT) / 1000
-      spin.velocity = spin.velocity * 0.6 + (d / dt) * 0.4
-      lastX = e.clientX
-      lastT = now
-      board.wake?.()
-    }
-    const up = () => {
-      spin.dragging = false
-      if (performance.now() - lastT > 90) spin.velocity = 0
-      board.wake?.()
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+
+  // Drags in progress; leaving the page mid-drag cancels them so no window listener outlives it.
+  const drags = useRef(new Set<() => void>())
+  useEffect(() => () => { for (const cancel of [...drags.current]) cancel() }, [])
+  // A lost renderer that was not replaced takes no notes until a new one is created.
+  const rendererGone = useRef(false)
+  // Notes whose Surface the scene refuses; they stay in the thread until it accepts them again.
+  const refusedNotes = useRef(new Set<string>())
+  const noteRefusal = (id: string, refused: boolean) => {
+    if (!refused) return void refusedNotes.current.delete(id)
+    refusedNotes.current.add(id)
+    returnToThread(id)
+  }
+  // The scene will never take or keep a note whose Surface is refused, or
+  // whose renderer was lost: it goes back to its thread slot.
+  const returnToThread = (id: string) => {
+    const motion = board.notes.get(id)
+    if (motion) settleOnPage(motion)
+    const holder = holders.current.get(id)
+    if (holder) holder.style.translate = ''
+    update(id, { inScene: false, anchor: null })
+    board.wake?.()
   }
 
   const onBodyCount = NOTES.filter(spec => notes[spec.id].anchor !== null && !notes[spec.id].resolved).length
@@ -324,6 +260,7 @@ function ReviewNotesPage() {
                     <span className="rn-placeholder-where">{state.anchor ? bodyReadout(state.anchor) : ''}</span>
                   </button>
                   <div className="rn-holder" ref={el => { if (el) holders.current.set(spec.id, el); else holders.current.delete(spec.id) }}>
+                    {supported && <SceneRefusal surface={surface} onChange={refused => noteRefusal(spec.id, refused)} />}
                     {supported ? (
                       <Surface.Root
                         surface={surface}
@@ -349,7 +286,7 @@ function ReviewNotesPage() {
             : 'This browser cannot draw HTML into the scene, so the notes stay in the thread.'}
         </p>
       </aside>
-      <section ref={stageRef} className="rn-stage" aria-label="Teapot on a banding wheel" onPointerDown={spinStart}>
+      <section ref={stageRef} className="rn-stage" aria-label="Teapot on a banding wheel" onPointerDown={event => startWheelTurn(event.nativeEvent, board, drags.current)}>
         <div className="rn-statement">
           <h2>{statement(onBodyCount, resolvedCount)}</h2>
         </div>
@@ -371,7 +308,15 @@ function ReviewNotesPage() {
           lighting="none"
           gl={{ alpha: true }}
           camera={{ fov: FOV, position: [0, 0, 1600] }}
-          onCreated={state => state.gl.setClearAlpha(0)}
+          onCreated={state => {
+            rendererGone.current = false
+            state.gl.setClearAlpha(0)
+          }}
+          // Every note is back in its thread slot by now; the board forgets where they were on the body.
+          onRendererLost={() => {
+            rendererGone.current = true
+            for (const spec of NOTES) returnToThread(spec.id)
+          }}
         >
           <KeepDomFocus />
           <CameraRig />
@@ -396,6 +341,14 @@ function ReviewNotesPage() {
       </div>
     </div>
   )
+}
+
+/** Reports whether the scene refuses the Surface, at mount and each time that changes. */
+function SceneRefusal({ surface, onChange }: { surface: SurfaceHandle; onChange: (refused: boolean) => void }) {
+  const refused = !useSurfaceStatus(surface).supported
+  const handler = useLatest(onChange)
+  useEffect(() => { handler.current(refused) }, [refused, handler])
+  return null
 }
 
 function handleOf(handles: ReadonlyMap<string, SurfaceHandle>, id: string): SurfaceHandle {

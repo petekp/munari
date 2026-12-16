@@ -173,6 +173,9 @@
   touch-action: none;
 }
 
+/* A note on the teapot is not dragged off; Resolved peels it. */
+.rn-note[data-placed] .rn-note-head { cursor: default; }
+
 .rn-avatar {
   display: grid;
   place-items: center;
@@ -231,7 +234,8 @@
   outline-offset: -2px;
 }
 
-.rn-note[data-resolved] .rn-note-text {
+/* Only written text is struck: an empty draft's placeholder is an instruction, not a note. */
+.rn-note[data-resolved] .rn-note-text:not(:placeholder-shown) {
   text-decoration: line-through;
   text-decoration-color: var(--rn-accent);
   color: var(--rn-muted);
@@ -272,6 +276,13 @@
   cursor: pointer;
 }
 
+/* `appearance: none` drops the native ring. A forwarded click reads as
+   keyboard focus unless [data-pointer-focus] is excluded (authoring.md). */
+.rn-resolve input:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) {
+  outline: 2px solid var(--rn-accent);
+  outline-offset: 2px;
+}
+
 .rn-resolve input:checked { background: var(--rn-accent); border-color: var(--rn-accent); }
 
 .rn-resolve input:checked::after {
@@ -292,6 +303,8 @@
   position: relative;
   cursor: ew-resize;
   touch-action: none;
+  /* A drag here turns the wheel; it must not select the statement under it. */
+  user-select: none;
 }
 
 .rn-statement {

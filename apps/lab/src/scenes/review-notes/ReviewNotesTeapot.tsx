@@ -206,18 +206,24 @@ export function BodyFinder({ board, noteWidth, noteHeight }: { board: Board; not
     }
     return () => { board.project = null }
   }, [board, camera, canvas, noteWidth, noteHeight])
+  useEffect(() => {
+    board.hitAt = (x, y) => {
+      if (!board.turntable || !board.body) return null
+      _ndc.set((x / size.width) * 2 - 1, -(y / size.height) * 2 + 1)
+      _ray.setFromCamera(_ndc, camera)
+      const first = _ray.intersectObjects(board.hitTargets, false)[0]
+      if (!first || first.object !== board.body) return null
+      _inverse.copy(board.turntable.matrixWorld).invert()
+      const local = first.point.clone().applyMatrix4(_inverse)
+      const anchor: BodyAnchor = { theta: Math.atan2(local.x, local.z), s: bodyArcAtHeight(local.y) }
+      const others = [...board.notes.values()].filter(note => note.phase === 'landing' || note.phase === 'stuck').flatMap(note => note.anchor ? [note.anchor] : [])
+      return freeAnchor(clampAnchor(anchor, onBody(noteHeight)), others, onBody(noteWidth), onBody(noteHeight))
+    }
+    return () => { board.hitAt = null }
+  }, [board, camera, size, noteWidth, noteHeight])
   useFrame(() => {
     const held = [...board.notes.values()].some(note => note.phase === 'held')
-    if (!held || !board.turntable || !board.body) { board.hit = null; return }
-    _ndc.set((board.pointer.x / size.width) * 2 - 1, -(board.pointer.y / size.height) * 2 + 1)
-    _ray.setFromCamera(_ndc, camera)
-    const first = _ray.intersectObjects(board.hitTargets, false)[0]
-    if (!first || first.object !== board.body) { board.hit = null; return }
-    _inverse.copy(board.turntable.matrixWorld).invert()
-    const local = first.point.clone().applyMatrix4(_inverse)
-    const anchor: BodyAnchor = { theta: Math.atan2(local.x, local.z), s: bodyArcAtHeight(local.y) }
-    const others = [...board.notes.values()].filter(note => note.phase === 'landing' || note.phase === 'stuck').flatMap(note => note.anchor ? [note.anchor] : [])
-    board.hit = freeAnchor(clampAnchor(anchor, onBody(noteHeight)), others, onBody(noteWidth), onBody(noteHeight))
+    board.hit = held ? board.hitAt?.(board.pointer.x, board.pointer.y) ?? null : null
   })
   return null
 }

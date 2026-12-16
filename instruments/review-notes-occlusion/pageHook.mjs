@@ -97,16 +97,19 @@ export const hook = (fault) => {
     arm(name) { forgetEachFrame = fault === 'every-frame' || name === 'every-frame' },
     wheelAngle: () => teapotBody().parent.rotation.y,
     // Sets the turntable's angle and ignores the scene's own writes until
-    // released with null, so the wheel turns with no pointer event.
+    // released with null, so the wheel turns with no pointer event. The scene
+    // draws on demand: without the invalidate no frame draws the new pose, and
+    // both poses raycast the same matrices (840f29fc).
     holdWheel(angle) {
       const rotation = teapotBody().parent.rotation
-      if (angle === null) { delete rotation.y; return }
+      if (angle === null) { delete rotation.y; state().invalidate(); return }
       if (!Object.getOwnPropertyDescriptor(rotation, 'y')) {
         const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(rotation), 'y')
         Object.defineProperty(rotation, 'y', { configurable: true, get() { return own.get.call(this) }, set() {} })
       }
       rotation._y = angle
       rotation._onChangeCallback()
+      state().invalidate()
     },
     meterRead() { const m = { ...window.__occMeter }; window.__occMeter = { calls: 0, ms: 0 }; return m },
     renders: () => state().gl.info.render.calls,
