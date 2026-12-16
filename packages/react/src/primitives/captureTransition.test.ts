@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { act, createElement as h, useLayoutEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { captureTransitionQueue, createCaptureTransition, QUEUED_REQUEST_LIMIT_MS } from './captureTransition'
 
@@ -137,6 +139,29 @@ describe('capture transition queue', () => {
 
     reducedMotion = false
     expect(queue.skipsEffect()).toBe(false)
+  })
+
+  it('runs an update that a commit inside finish() starts after the waiting updates have run', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const transition = createCaptureTransition()
+    connectRenderer(transition)
+    const target = connectedTarget()
+    const applied: string[] = []
+    let stamp = () => {}
+    function Stamps() {
+      const [count, setCount] = useState(0)
+      stamp = () => setCount(1)
+      useLayoutEffect(() => {
+        if (count === 1) transition.start(target, () => applied.push('started by the commit'))
+      }, [count])
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    act(() => root.render(h(Stamps)))
+    transition.start(target, () => stamp())
+    act(() => transition.finish())
+    expect(applied).toEqual(['started by the commit'])
+    act(() => root.unmount())
   })
 
   it('finishes every transition when the first waiting request outlives the queue limit', () => {

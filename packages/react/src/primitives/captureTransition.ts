@@ -11,7 +11,9 @@
 //
 // The fault, 2026-11-15: an update that threw inside a drain stopped the
 // drain, so every update queued behind it was lost (8ba5c01). A throw now
-// ends only its own run.
+// ends only its own run. The fault, 2026-12-16: an update that a layout effect
+// started inside finish()'s flushSync joined the drained list after its loop
+// had ended, and never ran.
 //
 // Ownership: the app owns the update and its state. This queue owns order and
 // the fallback. An effect (captureTransitionEffect.ts) owns admission, the
@@ -111,13 +113,18 @@ export function createCaptureTransition<Options = void>(options: CaptureTransiti
     }
 
     settling = older
+    let next = 0
+    const drain = () => {
+      while (next < older.length) older[next++]?.()
+    }
     try {
       stop?.()
-      const drain = () => {
-        for (const action of older) action()
+      // A commit inside flushSync runs layout effects after drain returns, and
+      // an update they start joins `older` then. Drain again until none is left.
+      while (next < older.length) {
+        if (flush) flushSync(drain)
+        else drain()
       }
-      if (flush && older.length > 0) flushSync(drain)
-      else drain()
     } finally {
       settling = null
     }
