@@ -1,7 +1,8 @@
 // Plume gate — native text survives its ink becoming separate particles.
 //
 // The law: evaporation changes pixels, not the textarea's value or caret.
-// Restore must restamp the existing grain buffer and replay the same ink.
+// Restore must refill the existing grain pool and replay the same ink, and
+// smoke already in flight must not move when later typing reflows the text.
 // On 2026-08-30 the old 3px quads stretched 22–40 times along their travel,
 // producing long threads. This gate measures isolated sprites from the real
 // shader, not a JavaScript copy of its motion, and keeps full-cloud images.
@@ -15,7 +16,7 @@
 // (204 over alpha 102 read back as 102, measured 2026-10-09, Chrome on
 // macOS), which would hide the very halo the alpha clause rejects.
 
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
@@ -24,12 +25,12 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { copiesMatch, readPlainLayout } from './plainLayout.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installReader } from './canvasReader.mjs'
+import { artifactDirectory, inFlightCentroid, installCloudProbe, sampleFlight } from './cloudProbe.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 const viewport = { width: 1280, height: 900, deviceScaleFactor: 1 }
-const artifactDirectory = process.env.PLUME_ARTIFACT_DIR
 const text = 'Small particles rise\ninto the evening air.'
 const inputSelector = 'textarea.plume-input'
 const panelSelector = '[data-plume-controls]'
@@ -51,7 +52,7 @@ const SPRITE_CAP = 36
 const numberControls = PLUME_GROUPS.flatMap((group) => group.controls)
 const colorControls = PLUME_GROUPS.flatMap((group) => group.colors ?? [])
 // Tuning keys that must reach the material's uniform of the same name in
-// `material.userData.plumeValues`.
+// the values Plume publishes on `window.__plumePool`.
 const uniformKeys = [
   'particleSize', 'sizeVariation', 'particleGrowth',
   'particleOpacity', 'particleSoftness', 'lifetimeVariation',
@@ -107,6 +108,7 @@ async function capable(instance) {
 async function openPage(instance, url) {
   const page = await instance.newPage()
   await page.setViewport(viewport)
+  await page.evaluateOnNewDocument(installCloudProbe)
   page.on('pageerror', (error) => errors.push(String(error)))
   page.on('console', (message) => {
     if (message.type() === 'error' && !message.location().url?.endsWith('/favicon.ico')) {
@@ -121,45 +123,38 @@ async function openPage(instance, url) {
 
 function readCloud(page) {
   return page.evaluate(() => {
-    let cloud
-    window.__r3f?.scene.traverse((object) => {
-      if (object.geometry?.getAttribute('aRelease')) cloud = object
-    })
+    const cloud = window.__plumeCloud()
     if (!cloud) return null
-    const releases = cloud.geometry.getAttribute('aRelease').array
-    let first = Infinity
-    let last = -Infinity
-    let count = 0
-    const clocks = new Set()
-    for (let index = 0; index < releases.length; index += 4) {
-      if (releases[index] >= 1e8) continue
-      first = Math.min(first, releases[index])
-      last = Math.max(last, releases[index])
-      clocks.add(releases[index])
-      count++
-    }
-    const values = cloud.material.userData.plumeValues
+    const { releases } = window.__plumeLive()
     return {
-      geometry: cloud.geometry.uuid,
-      cells: cloud.geometry.getAttribute('position').count / 4,
-      first,
-      last,
-      count,
-      clocks: clocks.size,
-      time: values.time.value,
+      // The pool is allocated once: its first page stands for all of them.
+      geometry: cloud.pool.pageMeshes[0].geometry.uuid,
+      first: releases.reduce((low, value) => Math.min(low, value), Infinity),
+      last: releases.reduce((high, value) => Math.max(high, value), -Infinity),
+      count: releases.length,
+      clocks: new Set(releases).size,
+      time: cloud.values.time.value,
     }
   })
 }
 
+// Every word on the page has left for the pool at its current release time.
 async function waitForCloud(page) {
-  await page.waitForFunction(() => {
-    let ready = false
-    window.__r3f?.scene.traverse((object) => {
-      const releases = object.geometry?.getAttribute('aRelease')?.array
-      if (releases?.some((value) => value < 1e8)) ready = true
-    })
-    return ready
-  }, { timeout: 15_000 })
+  await page.waitForFunction(() => window.__plumeAllReleased(), { timeout: 15_000 })
+}
+
+// A Restore retires the smoke in the air and releases every word again.
+async function waitForReplay(page, previous, timeout) {
+  await page.waitForFunction((previous) => {
+    const { releases } = window.__plumeLive()
+    return window.__plumeAllReleased() && releases.length > 0 && releases.every((value) => value > previous + 1)
+  }, { timeout }, previous)
+}
+
+async function restoreAndReplay(page) {
+  const before = await readCloud(page)
+  await act(page, restoreSelector)
+  await waitForReplay(page, before.last, 15_000)
 }
 
 async function enterText(page, value) {
@@ -315,144 +310,64 @@ async function waitForGone(page) {
   }, { timeout: plumeTuning.holdMs + plumeTuning.durationMs + 5_000 })
 }
 
-async function sampleFlight(page, age, name, isolate = false) {
-  await installReader(page)
-  const sample = await page.evaluate(async ({ age, isolate, image }) => {
-    const state = window.__r3f
-    let cloud
-    state.scene.traverse((object) => {
-      if (object.geometry?.getAttribute('aRelease')) cloud = object
+// Smoke in flight, measured 2026-12-15 on the M2: typing more on the same
+// line moved a word's smoke +42 to +44 px, and starting a new line moved it
+// -38.9 px, because grains sampled the live capture and took their homes
+// from the current anchors. Both frames here are drawn at one particle clock
+// and one draft, so only a moved grain home or moved ink can move the
+// centroid; a frame copies the canvas bytes as sampleFlight does.
+const REFLOW_LIMIT = 1
+
+async function verifyReflow(page) {
+  await enterText(page, 'Drift')
+  await waitForCloud(page)
+  const pinned = await page.evaluate(() => new Promise((resolve) => {
+    const { values } = window.__plumeCloud()
+    const release = window.__plumeLive().releases.reduce((high, value) => Math.max(high, value), -Infinity)
+    const tick = () => {
+      if (values.time.value >= release + 0.5) resolve({ time: release + 0.5, draft: values.draft.value.toArray() })
+      else requestAnimationFrame(tick)
+    }
+    tick()
+  }))
+  const anchorOf = () => page.$eval('.plume-mirror .plume-word', (word) => {
+    const rect = word.getBoundingClientRect()
+    return { x: rect.x, y: rect.y }
+  })
+  const settle = () => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)))
+  const start = await inFlightCentroid(page, pinned)
+  const startAnchor = await anchorOf()
+  await page.keyboard.type(' and more', { delay: 12 })
+  await settle()
+  const sameLine = await inFlightCentroid(page, pinned)
+  const sameLineAnchor = await anchorOf()
+  await page.keyboard.type('\nnew line', { delay: 12 })
+  await settle()
+  const newLine = await inFlightCentroid(page, pinned)
+  const newLineAnchor = await anchorOf()
+  const moved = (from, to) => Math.hypot(to.x - from.x, to.y - from.y)
+  const measured = { start, sameLine, newLine, startAnchor, sameLineAnchor, newLineAnchor }
+  const reflowed = start.weight > 0 && moved(startAnchor, sameLineAnchor) > 10 && moved(sameLineAnchor, newLineAnchor) > 10
+  if (!reflowed) {
+    // What was in the air: a released word with no flight pins the clock at
+    // -Infinity, and a flight over an empty atlas copy draws nothing.
+    measured.pinnedTime = String(pinned.time)
+    measured.air = await page.evaluate(async () => {
+      const { pool, values } = window.__plumeCloud()
+      const live = window.__plumeLive()
+      const opaque = await window.__plumeOpaqueGrains(window.__r3f.gl, pool, live.slots)
+      return {
+        time: values.time.value,
+        flights: pool.flights.map(({ unitId, releaseAt, clock, grains }) => ({ unitId, releaseAt, clock, grains })),
+        liveGrains: live.slots.length,
+        opaqueGrains: opaque.length,
+      }
     })
-    if (!cloud) throw new Error('missing plume cloud')
-    const values = cloud.material.userData.plumeValues
-    const releases = cloud.geometry.getAttribute('aRelease').array
-    let release = -Infinity
-    for (let index = 0; index < releases.length; index += 4) {
-      if (releases[index] < 1e8) release = Math.max(release, releases[index])
-    }
-    if (!Number.isFinite(release)) throw new Error('no released ink to sample')
-    await new Promise((resolve, reject) => {
-      const deadline = performance.now() + 12_000
-      const tick = () => {
-        if (values.time.value >= release + age) resolve()
-        else if (performance.now() >= deadline) reject(new Error(`no frame at plume age ${age}s`))
-        else requestAnimationFrame(tick)
-      }
-      tick()
-    })
-
-    const renderer = state.gl
-    await window.__plumeDrawUntilComplete(renderer, state.scene, state.camera)
-    const width = renderer.domElement.width
-    const height = renderer.domElement.height
-    if (width <= 0 || height <= 0) throw new Error('unreadable plume framebuffer')
-    const draw = () => window.__plumeDraw(renderer, state.scene, state.camera)
-    const read = async (pending) => {
-      const pixels = await pending()
-      // A lost WebGL context fails the read itself; a lost WebGPU device
-      // rejects the buffer mapping.
-      if (window.__plumeGpuErrors() !== 0) {
-        throw new Error('plume framebuffer read failed')
-      }
-      let visible = 0
-      let totalAlpha = 0
-      let alphaViolations = 0
-      const sum = [0, 0, 0, 0]
-      let minX = width
-      let maxX = -1
-      let minY = height
-      let maxY = -1
-      for (let pixel = 0; pixel < width * height; pixel++) {
-        const alpha = pixels[pixel * 4 + 3]
-        totalAlpha += alpha
-        if (Math.max(pixels[pixel * 4], pixels[pixel * 4 + 1], pixels[pixel * 4 + 2]) > alpha + 1) {
-          alphaViolations++
-        }
-        if (alpha < 8) continue
-        visible++
-        for (let channel = 0; channel < 4; channel++) sum[channel] += pixels[pixel * 4 + channel]
-        const x = pixel % width
-        const y = Math.floor(pixel / width)
-        minX = Math.min(minX, x)
-        maxX = Math.max(maxX, x)
-        minY = Math.min(minY, y)
-        maxY = Math.max(maxY, y)
-      }
-      return { pixels, visible, totalAlpha, alphaViolations, sum,
-        width: maxX - minX + 1, height: maxY - minY + 1 }
-    }
-    const fullDraw = draw()
-    const actualAge = values.time.value - release
-
-    // Every sprite is drawn in this same task as the full frame, at the
-    // same particle age, as the synchronous WebGL read did.
-    const spriteDraws = []
-    if (isolate) {
-      const texture = cloud.material.userData.plumeMap
-      const source = texture.image
-      if (!(source instanceof HTMLCanvasElement)) throw new Error('missing captured ink canvas')
-      const ink = source.getContext('2d').getImageData(0, 0, source.width, source.height).data
-      const uv = cloud.geometry.getAttribute('aUv')
-      const candidates = []
-      for (let vertex = 0; vertex < releases.length; vertex += 4) {
-        if (releases[vertex] >= 1e8) continue
-        const x = Math.min(source.width - 1, Math.floor(uv.getX(vertex) * source.width))
-        const y = Math.min(source.height - 1, Math.floor((1 - uv.getY(vertex)) * source.height))
-        if (ink[(y * source.width + x) * 4 + 3] >= 240) candidates.push(vertex / 4)
-      }
-      const original = { ...cloud.geometry.drawRange }
-      try {
-        const sampleCount = Math.min(16, candidates.length)
-        for (let index = 0; index < sampleCount; index++) {
-          const cell = candidates[Math.floor(index * candidates.length / sampleCount)]
-          cloud.geometry.setDrawRange(cell * 6, 6)
-          spriteDraws.push({ cell, pending: draw() })
-        }
-      } finally {
-        cloud.geometry.setDrawRange(original.start, original.count)
-        renderer.render(state.scene, state.camera)
-      }
-    }
-    const { pixels, ...full } = await read(fullDraw)
-    let png
-    if (image) {
-      const canvas = document.createElement('canvas')
-      canvas.width = width
-      canvas.height = height
-      const paint = canvas.getContext('2d')
-      const data = paint.createImageData(width, height)
-      for (let y = 0; y < height; y++) {
-        const from = (height - y - 1) * width * 4
-        // Canvas ImageData wants straight alpha; the canvas stores the
-        // premultiplied color that actually blends over the native page.
-        for (let x = 0; x < width; x++) {
-          const source = from + x * 4
-          const destination = (y * width + x) * 4
-          const alpha = pixels[source + 3]
-          for (let channel = 0; channel < 3; channel++) {
-            data.data[destination + channel] = alpha ? Math.min(255, pixels[source + channel] * 255 / alpha) : 0
-          }
-          data.data[destination + 3] = alpha
-        }
-      }
-      paint.putImageData(data, 0, 0)
-      png = canvas.toDataURL('image/png').split(',')[1]
-    }
-
-    const sprites = []
-    for (const { cell, pending } of spriteDraws) {
-      const { pixels: _pixels, ...sprite } = await read(pending)
-      if (sprite.visible >= 2) sprites.push({ ...sprite, cell })
-    }
-    return { age: actualAge, ...full, sprites, png }
-  }, { age, isolate, image: Boolean(artifactDirectory) })
-  if (artifactDirectory) {
-    await mkdir(artifactDirectory, { recursive: true })
-    await writeFile(path.join(artifactDirectory, `${name}-particles.png`), Buffer.from(sample.png, 'base64'))
-    await page.screenshot({ path: path.join(artifactDirectory, `${name}-page.png`) })
   }
-  delete sample.png
-  return sample
+  requireThat(reflowed, `the edits did not reflow the word in flight: ${JSON.stringify(measured)}`)
+  requireThat(moved(start, sameLine) < REFLOW_LIMIT && moved(start, newLine) < REFLOW_LIMIT,
+    `smoke in flight moved when the text reflowed: ${JSON.stringify(measured)}`)
+  return { sameLine: moved(start, sameLine), newLine: moved(start, newLine) }
 }
 
 async function verifyEffects(page) {
@@ -468,11 +383,7 @@ async function verifyEffects(page) {
         const input = document.querySelectorAll('[data-plume-effect]')[index]
         if (input?.checked !== enabled) return false
         if (effect.attribute) return document.querySelector('.plume-page').hasAttribute(effect.attribute) === enabled
-        let value
-        window.__r3f.scene.traverse((object) => {
-          if (object.geometry?.getAttribute('aRelease')) value = object.material.userData.plumeValues[effect.uniform]?.value
-        })
-        return value === Number(enabled)
+        return window.__plumeCloud()?.values[effect.uniform]?.value === Number(enabled)
       }, { timeout: 3000 }, { index, effect, enabled })
     }
   }
@@ -511,11 +422,8 @@ async function setNumber(page, key, value) {
 
 function readTuningState(page) {
   return page.evaluate((uniformKeys) => {
-    let cloud
-    window.__r3f.scene.traverse((object) => {
-      if (object.geometry?.getAttribute('aRelease')) cloud = object
-    })
-    const values = cloud.material.userData.plumeValues
+    const cloud = window.__plumeCloud()
+    const values = cloud.values
     const style = (selector) => {
       const node = document.querySelector(selector)
       const css = getComputedStyle(node)
@@ -535,7 +443,7 @@ function readTuningState(page) {
       wind: values.draft.value.toArray(),
       particleColor: values.smoke.value.getHexString(),
       sparkColor: values.ember.value.getHexString(),
-      geometry: cloud.geometry.uuid,
+      geometry: cloud.pool.pageMeshes[0].geometry.uuid,
       ids: [...document.querySelectorAll('.plume-capture [data-munari-anchor]')]
         .map((word) => word.getAttribute('data-munari-anchor')),
       styles: ['textarea.plume-input', '.plume-mirror', '.plume-capture', '.plume-measure'].map(style),
@@ -572,10 +480,7 @@ async function requireTuningDefaults(page) {
   for (const control of colorControls) requireThat(values.colors.find((field) => field.key === control.key)?.value === plumeTuning[control.key],
     `${control.key}: wrong color default`)
   await page.waitForFunction(({ keys, tuning }) => {
-    let values
-    window.__r3f.scene.traverse((object) => {
-      if (object.geometry?.getAttribute('aRelease')) values = object.material.userData.plumeValues
-    })
+    const values = window.__plumeCloud()?.values
     return values && keys.every((key) => Math.abs(values[key]?.value - tuning[key]) < 1e-6)
   }, { timeout: 3000 }, { keys: uniformKeys, tuning: plumeTuning })
   const scene = await readTuningState(page)
@@ -596,10 +501,7 @@ async function samplePointerResponse(page, damping) {
     const start = performance.now()
     const sample = () => {
       if (performance.now() - start < 240) return requestAnimationFrame(sample)
-      let wind
-      window.__r3f.scene.traverse((object) => {
-        if (object.geometry?.getAttribute('aRelease')) wind = object.material.userData.plumeValues.draft.value.x
-      })
+      const wind = window.__plumeCloud().values.draft.value.x
       resolve({ wind, elapsed: (performance.now() - start) / 1000 })
     }
     requestAnimationFrame(sample)
@@ -646,6 +548,7 @@ async function verifyTypeTuning(page) {
 async function verifyParticleTuning(page) {
   for (const [key, value] of [['particleSize', 4], ['sizeVariation', 0], ['particleGrowth', 1]]) await setNumber(page, key, value)
   await act(page, restoreSelector)
+  await waitForCloud(page)
   const fine = await readCloud(page)
   const fineFrame = await sampleFlight(page, 2, 'tuning-pitch-2', true)
   const fineIds = (await readTuningState(page)).ids
@@ -654,14 +557,15 @@ async function verifyParticleTuning(page) {
   await waitForCloud(page)
   const coarse = await readCloud(page)
   const coarseState = await readTuningState(page)
-  requireThat(coarse.geometry !== fine.geometry && coarse.cells < fine.cells * 0.4 && coarse.last > fine.last &&
+  requireThat(coarse.geometry === fine.geometry && coarse.count < fine.count * 0.4 && coarse.last > fine.last &&
     coarseState.ids.join('|') === fineIds.join('|') && coarseState.uniforms.particleSize === 4,
-  `spacing did not safely rebuild and replay the grid: ${JSON.stringify({ fine, coarse, coarseState })}`)
+  `spacing did not replay fewer grains into the same pool: ${JSON.stringify({ fine, coarse, coarseState })}`)
   const coarseFrame = await sampleFlight(page, 2, 'tuning-pitch-6', true)
   const diameter = (frame) => frame.sprites.reduce((sum, sprite) => sum + (sprite.width + sprite.height) / 2, 0) / frame.sprites.length
   requireThat(fineFrame.sprites.length >= 8 && coarseFrame.sprites.length >= 8 &&
     Math.abs(diameter(fineFrame) - diameter(coarseFrame)) < 0.75,
-  `particle diameter still depends on grid spacing: ${JSON.stringify({ fine: fineFrame.sprites, coarse: coarseFrame.sprites })}`)
+  `particle diameter still depends on grid spacing: ${JSON.stringify({ fine: fineFrame.sprites, coarse: coarseFrame.sprites,
+    otherGrains: [fineFrame.otherGrains, coarseFrame.otherGrains] })}`)
   await setNumber(page, 'particleSize', 6)
   await setPanelOpen(page, false)
   const bigger = await sampleFlight(page, 2, 'tuning-size-6', true)
@@ -782,10 +686,12 @@ async function verifyColorRetention(page) {
   await setNumber(page, 'sparkAmount', 0)
   await setPanelOpen(page, false)
   await waitForCloud(page)
-  await act(page, restoreSelector)
+  // Smoke keeps the ink it left with, so each sample waits until only the
+  // replay, released after the new ink, is in the air.
+  await restoreAndReplay(page)
   const kept = hueOf(meanInk(await sampleFlight(page, 1, 'color-kept')))
   await setNumber(page, 'tint', 1)
-  await act(page, restoreSelector)
+  await restoreAndReplay(page)
   const tinted = hueOf(meanInk(await sampleFlight(page, 1, 'color-tinted')))
   const inkHue = hueOf(hexRgb(ink)).hue
   const swatchHue = hueOf(hexRgb(swatch)).hue
@@ -820,19 +726,8 @@ async function verifyCharacterRelease(page) {
   await page.waitForFunction((expected) =>
     document.querySelectorAll('.plume-capture [data-munari-anchor]').length === expected,
   { timeout: 6000 }, expected)
-  await page.waitForFunction((expected) => {
-    let clocks = 0
-    window.__r3f.scene.traverse((object) => {
-      const releases = object.geometry?.getAttribute('aRelease')?.array
-      if (!releases) return
-      const seen = new Set()
-      for (let index = 0; index < releases.length; index += 4) {
-        if (releases[index] < 1e8) seen.add(releases[index])
-      }
-      clocks = seen.size
-    })
-    return clocks >= expected * 0.5
-  }, { timeout: 8000 }, expected)
+  await page.waitForFunction((expected) => new Set(window.__plumeLive().releases).size >= expected * 0.5,
+    { timeout: 8000 }, expected)
   const cloud = await readCloud(page)
   const anchors = (await readTuningState(page)).ids.length
   // One getBoundingClientRect per anchor per paint is the cost of the
@@ -860,17 +755,10 @@ async function verifyCharacterRelease(page) {
   `character-mode sprites failed the puff shape clause: ${JSON.stringify(frame.sprites)}`)
   const before = await readCloud(page)
   await act(page, restoreSelector)
-  await page.waitForFunction((previous) => {
-    let fresh = false
-    window.__r3f.scene.traverse((object) => {
-      const releases = object.geometry?.getAttribute('aRelease')?.array
-      if (releases) fresh = releases.some((value) => value < 1e8 && value > previous + 1)
-    })
-    return fresh
-  }, { timeout: 4000 }, before.last)
+  await waitForReplay(page, before.last, 4000)
   const replay = await readCloud(page)
   requireThat(replay.geometry === before.geometry && replay.count === before.count,
-    'Restore rebuilt the character cloud instead of restamping its live buffer')
+    `Restore did not refill the character pool with the same ink: ${JSON.stringify({ before, replay })}`)
   await revealControl(page, '[data-plume-release-unit]')
   await page.select('[data-plume-release-unit]', 'word')
   await setPanelOpen(page, false)
@@ -904,6 +792,7 @@ async function verifyMobile(instance, url) {
   await waitForCloud(page)
   const layout = await requirePlainLayout(page, '390px mobile')
   await captureHeld(page, 'mobile-held')
+  await waitForCloud(page)
   const frame = await sampleFlight(page, 2, 'mobile-flight-2s')
   requireThat(frame.visible > 150 && frame.alphaViolations === 0,
     `mobile ink did not become visible premultiplied particles: ${JSON.stringify(frame)}`)
@@ -964,15 +853,17 @@ async function run() {
   await waitForCloud(page)
   await installReader(page)
   await verifyPanel(page)
+  const reflow = await verifyReflow(page)
   const intrinsic = await verifyIntrinsicSize(page)
   await enterText(page, text)
   await waitForCloud(page)
   const layout = await requirePlainLayout(page, 'desktop')
   await captureHeld(page, 'held')
   await putCaretAtEnd(page)
-  const before = await readCloud(page)
   await requireNativeText(page, text)
 
+  await waitForCloud(page)
+  const before = await readCloud(page)
   const frames = []
   for (const age of [0.5, 2, 4]) frames.push(await sampleFlight(page, age, `flight-${age}s`, age === 4))
   requireThat(frames.every((frame) => frame.visible > 150 && frame.width > 80 && frame.height > 35),
@@ -996,30 +887,17 @@ async function run() {
   requireThat(gone.visible === 0, `finished ink left ${gone.visible} canvas pixels`)
 
   await act(page, restoreSelector)
-  await page.waitForFunction((previous) => {
-    let fresh = false
-    window.__r3f.scene.traverse((object) => {
-      const releases = object.geometry?.getAttribute('aRelease')?.array
-      if (releases) fresh = releases.some((value) => value < 1e8 && value > previous + 1)
-    })
-    return fresh
-  }, { timeout: 3000 }, before.last)
+  await waitForReplay(page, before.last, 3000)
   const replay = await readCloud(page)
   requireThat(replay.geometry === before.geometry && replay.count === before.count,
-    'Restore rebuilt the cloud instead of restamping its live buffer')
+    `Restore did not refill the same pool with the same ink: ${JSON.stringify({ before, replay })}`)
   const replayFrame = await sampleFlight(page, 0.5, 'replay')
   requireThat(replayFrame.visible > 150, 'Restore changed clocks but did not visibly replay ink')
   await act(page, clearSelector)
   await requireNativeText(page, '', false)
   requireThat(await page.$('.plume-mirror .plume-word') === null, 'Clear left words in the mirror')
-  await page.waitForFunction(() => {
-    let clear = false
-    window.__r3f.scene.traverse((object) => {
-      const releases = object.geometry?.getAttribute('aRelease')?.array
-      if (releases) clear = releases.every((value) => value >= 1e8)
-    })
-    return clear
-  }, { timeout: 3000 })
+  await page.waitForFunction(() => window.__plumeCloud().pool.pageMeshes.every((mesh) =>
+    mesh.geometry.getAttribute('aRelease').array.every((value) => value >= 1e8)), { timeout: 3000 })
   const tuning = await verifyTuning(page, url)
   await page.close()
   const mobile = await verifyMobile(browser, url)
@@ -1027,7 +905,8 @@ async function run() {
   requireThat(errors.length === 0, `browser errors: ${errors.join('\n')}`)
   console.log(`plume gate ${fallback ? 'PASSED' : 'PARTIAL'}: ${frames.map((frame) => `${frame.age.toFixed(2)}s ${frame.visible}px`).join(', ')}; ` +
     `${sprites.length} isolated round sprites, longest edge ${Math.max(...sprites.map((sprite) => Math.max(sprite.width, sprite.height)))}px, valid premultiplied alpha; ` +
-    `native value and caret retained; same-buffer Restore ${before.last.toFixed(2)} → ${replay.last.toFixed(2)}s; ` +
+    `smoke in flight moved ${reflow.sameLine.toFixed(2)}px on a same-line edit and ${reflow.newLine.toFixed(2)}px on a new line; ` +
+    `native value and caret retained; same-pool Restore ${before.last.toFixed(2)} → ${replay.last.toFixed(2)}s; ` +
     `${labels.join(', ')} controls; Clear; ` +
     `plain centered desktop (${layout.centerError.toFixed(2)}px) and ${mobile.width}px mobile (${mobile.centerError.toFixed(2)}px); ` +
     `intrinsic height ${intrinsic.short.toFixed(1)} → ${intrinsic.multiple.toFixed(1)} → ${intrinsic.long.toFixed(1)}px; ` +

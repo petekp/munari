@@ -1,135 +1,384 @@
-// Plume cloud — one deterministic billboard grid over the writing box.
+// Plume pool — released ink, held on the GPU until its smoke is gone: a ring
+// of grain slots, and an atlas of ink copied out of the capture.
 //
-// The law: every grain starts at the exact texture footprint it samples, so
-// the field reconstructs the DOM before motion. Release times are stamped
-// from paint-matched Surface anchors, never from a live layout beside an old
-// texture.
+// The law: a unit's grains are written once, in the frame it releases, with
+// homes in CSS px from the stage centre and ink copied into the atlas in that
+// same frame. No later capture, layout or stage size reaches a grain in
+// flight, and moving the stage moves only the group's position. Buffers and
+// the atlas are allocated once, at mount; a release writes only its own
+// slots and its own atlas region.
 //
-// The fault behind the quad layout, measured in the candidates bench on
-// 2026-08-20: Surface presenters are meshes, not THREE.Points, and point
-// size is capped at 63px on some Intel drivers. Quads avoid both limits.
-// Ownership: this module owns buffers and anchor-to-cell stamping only.
+// The fault this replaces, measured 2026-12-15 on the M2: one grid over the
+// writing box sampled the live capture and was restamped from the current
+// anchors on every capture, so typing after a word had left moved its smoke
+// in flight by +42 to +44 px, and each new line rebuilt 14-36 MB of geometry
+// inside a frame. Ownership: this module owns the slots, the atlas's lifetime
+// and when each copy runs. plumePoolLaw decides placement and order; plumeAtlas owns
+// the atlas's sizes and the copy pass; plumeNodes owns motion and light.
+//
+// What one page of ink needs: the sheet is at most 1000×720 CSS px with 28/32
+// px padding (plume.css), so its visible ink sits in 936×664 px. A unit's ink
+// rect is its anchor (about 1.2em) padded 10% each side, so rects take about
+// 1.24 times the line pitch (1.16em). Whatever the type size, one visible page
+// is about 936 × 664 × 1.24 px of rect, which is all a Restore can release:
+// units scrolled out of the sheet release no ink.
 
 import * as THREE from 'three'
-import type { SourceUvRect } from '@petepetrash/munari'
-import type { TimedUnit } from './plumeLaw'
+import type { WebGPURenderer } from 'three/webgpu'
+import { prebuildPipelines } from '@petepetrash/munari/advanced'
+import {
+  ATLAS_SIZE,
+  GUTTER,
+  SHELF,
+  SHELF_COUNT,
+  UNIT_CAP,
+  atlasRegion,
+  createInkCopy,
+  drawCopy,
+  queueCopy,
+  type AtlasRegion,
+  type TexelGrid,
+} from './plumeAtlas'
+import {
+  cellGrid,
+  placeOnShelves,
+  placeSpan,
+  retiredBefore,
+  type Rect,
+  type RingSpan,
+  type ShelfBand,
+} from './plumePoolLaw'
 
-const CORNERS: readonly (readonly [number, number])[] = [
-  [-0.5, -0.5],
-  [0.5, -0.5],
-  [0.5, 0.5],
-  [-0.5, 0.5],
-]
+// ── sizes ───────────────────────────────────────────────────────────────
 
-const UNRELEASED = 1e9
+// three 0.186 draws instances from zero on both backends (no first
+// instance), so one mesh over a wrapped ring would draw every dead slot.
+// Pages bound that: each draws up to its highest live slot, so at most one
+// page's worth of dead slots per page is drawn.
+const PAGE_SLOTS = 16384
+// 229,376 grains, 11 MB on the GPU. At the smallest pitch, 2px, one visible
+// page is about 936 × 664 × 1.24 / 4 = 193,000 grains, so the ring holds that
+// page and about a fifth more for other units still in the air. A Restore
+// retires its own units' smoke before it writes. Every page is drawn from
+// mount, though most draw nothing: a page first drawn at a release would be
+// a new object, which SurfaceCanvas draws with nothing until its pipelines
+// are built (decisions.md #81), a blank handoff.
+const PAGE_COUNT = 14
+export const SLOT_CAPACITY = PAGE_SLOTS * PAGE_COUNT
+// A dead slot's release time: its elapsed time is always negative, so the
+// vertex stage drops it before any motion runs.
+const DEAD = 1e9
+// Grains written in one frame. A full-page Restore of up to 193,000 grains
+// lands over six frames, in reading order.
+export const GRAIN_CAP = 32768
 
-export interface PlumeGrid {
-  readonly geometry: THREE.BufferGeometry
-  readonly width: number
-  readonly height: number
-  readonly cols: number
-  readonly rows: number
-  readonly cellWidth: number
-  readonly cellHeight: number
+// ── the grain ring ──────────────────────────────────────────────────────
+
+/** One page of the grain ring: its own instanced buffers over a shared quad. */
+interface GrainPage {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry>
+  readonly home: THREE.InstancedBufferAttribute
+  readonly ink: THREE.InstancedBufferAttribute
+  readonly seed: THREE.InstancedBufferAttribute
+  readonly release: THREE.InstancedBufferAttribute
 }
 
-function hash01(value: number): number {
-  const x = Math.sin(value * 12.9898 + 78.233) * 43758.5453
-  return x - Math.floor(x)
-}
-
-export function buildPlumeGrid(width: number, height: number, pitch: number): PlumeGrid {
-  const cols = Math.max(1, Math.ceil(width / pitch))
-  const rows = Math.max(1, Math.ceil(height / pitch))
-  const cells = cols * rows
-  const position = new Float32Array(cells * 4 * 3)
-  const corner = new Float32Array(cells * 4 * 2)
-  const uv = new Float32Array(cells * 4 * 2)
-  const seed = new Float32Array(cells * 4 * 3)
-  const release = new Float32Array(cells * 4)
-  const index = new Uint32Array(cells * 6)
-  release.fill(UNRELEASED)
-
-  const cellWidth = width / cols
-  const cellHeight = height / rows
-  let vertex = 0
-  let face = 0
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const u = (col + 0.5) / cols
-      const down = (row + 0.5) / rows
-      const x = (u - 0.5) * width
-      const y = (0.5 - down) * height
-      const cell = row * cols + col
-      const seeds = [hash01(cell + 1), hash01(cell + 1013), hash01(cell + 7919)]
-      const base = vertex
-      for (const [cornerX, cornerY] of CORNERS) {
-        position[vertex * 3] = x
-        position[vertex * 3 + 1] = y
-        corner[vertex * 2] = cornerX
-        corner[vertex * 2 + 1] = cornerY
-        uv[vertex * 2] = u
-        uv[vertex * 2 + 1] = 1 - down
-        seed[vertex * 3] = seeds[0] ?? 0
-        seed[vertex * 3 + 1] = seeds[1] ?? 0
-        seed[vertex * 3 + 2] = seeds[2] ?? 0
-        vertex++
-      }
-      index[face++] = base
-      index[face++] = base + 1
-      index[face++] = base + 2
-      index[face++] = base
-      index[face++] = base + 2
-      index[face++] = base + 3
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-  geometry.setAttribute('aCorner', new THREE.BufferAttribute(corner, 2))
-  geometry.setAttribute('aUv', new THREE.BufferAttribute(uv, 2))
-  geometry.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3))
-  geometry.setAttribute('aRelease', new THREE.BufferAttribute(release, 1))
-  geometry.setIndex(new THREE.BufferAttribute(index, 1))
-  // Particles intentionally leave the source box. A source-fitted sphere would
-  // cull the effect at the exact point it becomes visible.
+function createPage(corner: THREE.BufferAttribute, index: THREE.BufferAttribute): GrainPage {
+  const geometry = new THREE.InstancedBufferGeometry()
+  geometry.setAttribute('position', corner)
+  geometry.setIndex(index)
+  // Static usage, written by update range. three's WebGPU backend uploads a
+  // DynamicDrawUsage attribute whole on every draw: with the ring's 11 MB
+  // that was 830 ms of writeBuffer in a 4 s M2 profile, 2026-12-15.
+  const instanced = (size: number) => new THREE.InstancedBufferAttribute(new Float32Array(PAGE_SLOTS * size), size)
+  const home = instanced(4)
+  const ink = instanced(4)
+  const seed = instanced(3)
+  const release = instanced(1)
+  release.array.fill(DEAD)
+  geometry.setAttribute('aHome', home)
+  geometry.setAttribute('aInk', ink)
+  geometry.setAttribute('aSeed', seed)
+  geometry.setAttribute('aRelease', release)
+  geometry.instanceCount = 0
+  // Particles leave the source box. A source-fitted sphere would cull the
+  // effect at the exact point it becomes visible.
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4000)
-  return { geometry, width, height, cols, rows, cellWidth, cellHeight }
+  const mesh = new THREE.Mesh(geometry)
+  mesh.frustumCulled = false
+  mesh.raycast = () => {}
+  return { mesh, home, ink, seed, release }
 }
 
-function clampCell(value: number, max: number): number {
-  return Math.min(max - 1, Math.max(0, value))
+// Seeds hash a grain's home on a quarter-pixel lattice, so a Restore of the
+// same text in the same place replays the same smoke.
+function seedOf(x: number, y: number, salt: number): number {
+  let h = Math.imul(Math.round(x * 4), 0x27d4eb2d) ^ Math.imul(Math.round(y * 4), 0x165667b1) ^ Math.imul(salt, 0x9e3779b9)
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b)
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 
-/** Stamp absolute release seconds into every cell covered by a unit box. */
-export function stampPlumeReleases(
-  grid: PlumeGrid,
-  units: readonly TimedUnit[],
-  anchors: Readonly<Record<string, SourceUvRect>>,
-): void {
-  const attribute = grid.geometry.getAttribute('aRelease')
-  if (!(attribute instanceof THREE.BufferAttribute)) return
-  const release = attribute.array
-  release.fill(UNRELEASED)
+// ── the pool ────────────────────────────────────────────────────────────
 
-  for (const unit of units) {
-    const box = anchors[unit.id]
-    if (!box) continue
-    const colStart = clampCell(Math.floor(box.uMin * grid.cols), grid.cols)
-    const colEnd = clampCell(Math.ceil(box.uMax * grid.cols) - 1, grid.cols)
-    const rowStart = clampCell(Math.floor((1 - box.vMax) * grid.rows), grid.rows)
-    const rowEnd = clampCell(Math.ceil((1 - box.vMin) * grid.rows) - 1, grid.rows)
-    const releaseSeconds = unit.releaseAt / 1000
-    for (let row = rowStart; row <= rowEnd; row++) {
-      for (let col = colStart; col <= colEnd; col++) {
-        const cell = row * grid.cols + col
-        const start = cell * 4
-        release[start] = releaseSeconds
-        release[start + 1] = releaseSeconds
-        release[start + 2] = releaseSeconds
-        release[start + 3] = releaseSeconds
+/** One released unit's smoke. */
+export interface PlumeFlight {
+  readonly unitId: string
+  /** The ledger release time this flight was released for, in ms. */
+  readonly releaseAt: number
+  /** The grain clock, in seconds of `performance.now()`. */
+  readonly clock: number
+  readonly slots: RingSpan | null
+  readonly shelves: RingSpan | null
+  readonly grains: number
+}
+
+/** What one release copies and where its grains go. */
+export interface PlumeRelease {
+  readonly unitId: string
+  readonly releaseAt: number
+  readonly clock: number
+  /** The unit's ink, in CSS px from the frame's top left. */
+  readonly rect: Rect | null
+  readonly frame: { readonly width: number; readonly height: number }
+  readonly grid: TexelGrid
+  readonly pitch: number
+}
+
+export type PlumePool = ReturnType<typeof createPlumePool>
+
+/**
+ * What `release` did with a unit. `flying`: its grains are in the air.
+ * `no-ink`: its rect is empty, so it counts as released with nothing to fly.
+ * `not-placed`: no ring slots or atlas shelves this frame; it stays held.
+ */
+export type ReleaseOutcome = 'flying' | 'no-ink' | 'not-placed'
+
+/** `coordinateSystem` is the renderer's: it decides which way atlas rows run. */
+export function createPlumePool(coordinateSystem: THREE.CoordinateSystem) {
+  const corner = new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3)
+  const index = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1)
+  const pages = Array.from({ length: PAGE_COUNT }, () => createPage(corner, index))
+  const group = new THREE.Group()
+  for (const page of pages) group.add(page.mesh)
+
+  // One texel until the first release: the material binds this texture once,
+  // and a resize changes its storage, not its pipeline.
+  const atlas = new THREE.RenderTarget(1, 1, {
+    depthBuffer: false,
+    generateMipmaps: false,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+  })
+  const copy = createInkCopy(coordinateSystem)
+  let copies = 0
+
+  const flights: PlumeFlight[] = []
+  const liveFlights: readonly PlumeFlight[] = flights
+  const released = new Map<string, number>()
+  let slotHead = 0
+  let band: ShelfBand | null = null
+  let prepared: 'no' | 'building' | 'yes' = 'no'
+
+  const touch = (buffer: THREE.InstancedBufferAttribute, start: number, count: number) => {
+    buffer.addUpdateRange(start * buffer.itemSize, count * buffer.itemSize)
+    buffer.needsUpdate = true
+  }
+
+  // Each page draws up to its highest slot held by a flight still in the air.
+  const recount = () => {
+    const highest = new Array<number>(PAGE_COUNT).fill(0)
+    for (const flight of flights) {
+      if (!flight.slots) continue
+      for (let page = Math.floor(flight.slots.start / PAGE_SLOTS); page * PAGE_SLOTS < flight.slots.end; page++) {
+        const top = Math.min(flight.slots.end, (page + 1) * PAGE_SLOTS) - page * PAGE_SLOTS
+        highest[page] = Math.max(highest[page] ?? 0, top)
       }
     }
+    pages.forEach((page, number) => { page.mesh.geometry.instanceCount = highest[number] ?? 0 })
   }
-  attribute.needsUpdate = true
+
+  const kill = (slots: RingSpan) => {
+    for (let page = Math.floor(slots.start / PAGE_SLOTS); page * PAGE_SLOTS < slots.end; page++) {
+      const target = pages[page]
+      if (!target) continue
+      const from = Math.max(slots.start, page * PAGE_SLOTS) - page * PAGE_SLOTS
+      const to = Math.min(slots.end, (page + 1) * PAGE_SLOTS) - page * PAGE_SLOTS
+      target.release.array.fill(DEAD, from, to)
+      touch(target.release, from, to - from)
+    }
+  }
+
+  const retire = (predicate: (flight: PlumeFlight) => boolean) => {
+    let changed = false
+    for (let at = flights.length - 1; at >= 0; at--) {
+      const flight = flights[at]
+      if (!flight || !predicate(flight)) continue
+      if (flight.slots) kill(flight.slots)
+      flights.splice(at, 1)
+      changed = true
+    }
+    if (changed) recount()
+  }
+
+  const writeGrains = (slots: RingSpan, rect: Rect, release: PlumeRelease, region: AtlasRegion) => {
+    const { cols, rows } = cellGrid(rect.width, rect.height, release.pitch)
+    const cellWidth = rect.width / cols
+    const cellHeight = rect.height / rows
+    const halfWidth = release.frame.width / 2
+    const halfHeight = release.frame.height / 2
+    const uScale = region.dx / ATLAS_SIZE
+    const vScale = region.dy / ATLAS_SIZE
+    let slot = slots.start
+    for (let row = 0; row < rows; row++) {
+      const y = rect.y + (row + 0.5) * cellHeight
+      for (let col = 0; col < cols; col++, slot++) {
+        const x = rect.x + (col + 0.5) * cellWidth
+        const page = pages[Math.floor(slot / PAGE_SLOTS)]
+        if (!page) continue
+        const at = slot % PAGE_SLOTS
+        const homeX = x - halfWidth
+        const homeY = halfHeight - y
+        const home = page.home.array
+        home[at * 4] = homeX
+        home[at * 4 + 1] = homeY
+        home[at * 4 + 2] = cellWidth
+        home[at * 4 + 3] = cellHeight
+        const ink = page.ink.array
+        ink[at * 4] = (region.x + (x - region.cssX) * region.dx) / ATLAS_SIZE
+        ink[at * 4 + 1] = (region.y + (region.cssBottom - y) * region.dy) / ATLAS_SIZE
+        ink[at * 4 + 2] = cellWidth * uScale
+        ink[at * 4 + 3] = cellHeight * vScale
+        const seed = page.seed.array
+        seed[at * 3] = seedOf(homeX, homeY, 1)
+        seed[at * 3 + 1] = seedOf(homeX, homeY, 2)
+        seed[at * 3 + 2] = seedOf(homeX, homeY, 3)
+        page.release.array[at] = release.clock
+      }
+    }
+    for (let page = Math.floor(slots.start / PAGE_SLOTS); page * PAGE_SLOTS < slots.end; page++) {
+      const target = pages[page]
+      if (!target) continue
+      const from = Math.max(slots.start, page * PAGE_SLOTS) - page * PAGE_SLOTS
+      const count = Math.min(slots.end, (page + 1) * PAGE_SLOTS) - page * PAGE_SLOTS - from
+      for (const buffer of [target.home, target.ink, target.seed, target.release]) touch(buffer, from, count)
+    }
+  }
+
+  return {
+    group,
+    atlas,
+    /** Live flights, oldest first. */
+    flights: liveFlights,
+    pageMeshes: pages.map((page) => page.mesh),
+
+    setMaterial(material: THREE.Material) {
+      for (const page of pages) page.mesh.material = material
+    },
+
+    /** The release time the unit last released at, in ms. */
+    releasedAt: (unitId: string) => released.get(unitId),
+
+    /**
+     * True once the copy's pipelines are built for `map`'s texture kind. The
+     * first call starts the build; `onReady` runs when it lands. The WebGL 2
+     * fallback builds nothing ahead (`prebuildPipelines`).
+     */
+    prepare(renderer: WebGPURenderer, map: THREE.Texture, onReady: () => void): boolean {
+      if (prepared === 'yes') return true
+      if (prepared === 'building') return false
+      prepared = 'building'
+      copy.map.value = map
+      void prebuildPipelines(renderer, () => drawCopy(renderer, atlas, copy)).then(() => {
+        prepared = 'yes'
+        onReady()
+      })
+      return false
+    },
+
+    /**
+     * Write one release: its grains and its atlas region, taking room from
+     * the oldest flights. A unit with no ink counts as released and flies
+     * nothing; one the pool cannot place stays unreleased, so its DOM ink
+     * stays shown and a later frame retries it.
+     */
+    release(release: PlumeRelease): ReleaseOutcome {
+      const rect = release.rect
+      if (!rect) {
+        released.set(release.unitId, release.releaseAt)
+        retire((flight) => flight.unitId === release.unitId)
+        return 'no-ink'
+      }
+      const region = atlasRegion(rect, release.grid)
+      if (!region || copies >= UNIT_CAP) return 'not-placed'
+      const { cols, rows } = cellGrid(rect.width, rect.height, release.pitch)
+      const slots = placeSpan(SLOT_CAPACITY, slotHead, cols * rows)
+      const placement = placeOnShelves(band, SHELF_COUNT, ATLAS_SIZE, region.texelsWide, Math.ceil(region.texelsTall / SHELF))
+      if (!slots || !placement) return 'not-placed'
+      released.set(release.unitId, release.releaseAt)
+      // A unit released again replaces its own earlier smoke.
+      retire((flight) => flight.unitId === release.unitId)
+      if (atlas.width !== ATLAS_SIZE) atlas.setSize(ATLAS_SIZE, ATLAS_SIZE)
+      const shelves = placement.band.shelves
+      // Only a newly opened band claims shelves; a region beside others in
+      // the open band shares shelves its neighbours already cleared.
+      const opened = band?.shelves !== shelves
+      const evicted = retiredBefore(flights, slots, opened ? shelves : null)
+      if (evicted > 0) {
+        const old = new Set(flights.slice(0, evicted))
+        retire((flight) => old.has(flight))
+      }
+      slotHead = slots.end
+      band = placement.band
+      const placed: AtlasRegion = { ...region, x: placement.x + GUTTER, y: shelves.start * SHELF + GUTTER }
+      writeGrains(slots, rect, release, placed)
+      queueCopy(copy, copies++, placed, rect, release.frame)
+      flights.push({ unitId: release.unitId, releaseAt: release.releaseAt, clock: release.clock, slots, shelves, grains: slots.end - slots.start })
+      recount()
+      return 'flying'
+    },
+
+    /** Draw this frame's queued ink copies into the atlas, before the scene draws. */
+    drawCopies(renderer: WebGPURenderer, map: THREE.Texture) {
+      if (copies === 0) return
+      copy.map.value = map
+      copy.quad.instanceCount = copies
+      for (const buffer of [copy.target, copy.source, copy.ink]) touch(buffer, 0, copies)
+      drawCopy(renderer, atlas, copy)
+      copies = 0
+      copy.quad.instanceCount = 0
+    },
+
+    /** Retire flights for units whose release time changed, as a Restore does. */
+    retireRearmed(releaseAtOf: (unitId: string) => number | undefined) {
+      retire((flight) => {
+        const current = releaseAtOf(flight.unitId)
+        return current !== undefined && current !== flight.releaseAt
+      })
+      for (const [unitId, releaseAt] of released) {
+        const current = releaseAtOf(unitId)
+        if (current === undefined || current !== releaseAt) released.delete(unitId)
+      }
+    },
+
+    /** Retire every flight, as Clear does. */
+    retireAll() {
+      retire(() => true)
+      released.clear()
+    },
+
+    /** Retire flights whose last grain has faded at `seconds`. */
+    expire(seconds: number, duration: number) {
+      retire((flight) => seconds >= flight.clock + duration)
+    },
+
+    alive: () => flights.length > 0,
+
+    dispose() {
+      for (const page of pages) page.mesh.geometry.dispose()
+      atlas.dispose()
+      copy.quad.dispose()
+      copy.material.dispose()
+    },
+  }
 }

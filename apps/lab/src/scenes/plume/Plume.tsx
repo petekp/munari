@@ -2,15 +2,17 @@
 //
 // The law: the textarea owns value, caret, selection, focus and scroll. A
 // plain DOM mirror owns readable pixels. A separate parked mirror supplies
-// immutable ink to one GPU cloud after a word's hold expires. No renderer
-// is asked to imitate text editing.
+// ink, copied once into the GPU pool in the frame a word's hold has expired
+// and a capture shows it where the mirror does; the mirror hides it in that
+// same frame. No renderer is asked to imitate text editing.
 //
 // The fault behind the three layers, measured in docs/authoring.md: a focused
 // field repaints its source about twice per second from caret blink alone.
 // Keeping the field outside the capture preserves idle paint and prevents a
 // shader from becoming the accessibility tree. Ownership: this file owns the
-// React wiring and DOM. plumeLaw owns unit time, plumeCloud owns grains, and
-// plumeNodes owns their motion.
+// React wiring and DOM. plumeLaw owns unit time, plumeParticles owns when
+// units release, plumePoolLaw owns release order and placement, plumeCloud
+// owns grains and their ink, and plumeNodes owns their motion.
 
 import {
   useCallback,
@@ -20,22 +22,14 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
   CaptureContent,
   useCaptureHandle,
-  useCaptureFrame,
-  type CaptureHandle,
   SurfaceCanvas,
   useCaptureSupport,
-  type SourceUvRect,
-  useCanvasFrame,
-  getCanvasViewport,
 } from '@petepetrash/munari'
-import { cameraDistance, screenToPlane } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
-import { buildPlumeGrid, stampPlumeReleases, type PlumeGrid } from './plumeCloud'
 import { PlumeCopy, type PlumeStyle } from './plumeCopy'
 import { PlumeFrames } from './plumeFrames'
 import {
@@ -46,8 +40,14 @@ import {
   type TimedUnit,
   type UnitPhase,
 } from './plumeLaw'
-import { createPlumeMaterial, createPlumeValues } from './plumeNodes'
-import { PlumeReleaseBridge } from './plumeReleaseBridge'
+import {
+  PLUME_CANVAS_ID,
+  PlumeCamera,
+  PlumeParticles,
+  type PlumeRig,
+  type Release,
+  type StageBox,
+} from './plumeParticles'
 import { PlumeTweaks } from './plumeTweaks'
 import {
   CAPTURE_TUNING_KEYS,
@@ -62,17 +62,17 @@ import {
 } from './plumeTuning'
 import './plume.css'
 
+declare global {
+  interface Window {
+    /** The grain pool and its material, for the Plume gate. */
+    __plumePool?: PlumeRig
+  }
+}
+
 interface TextLedger {
   readonly value: string
   readonly units: readonly TimedUnit[]
   readonly nextId: number
-}
-
-interface StageBox {
-  readonly width: number
-  readonly height: number
-  readonly left: number
-  readonly top: number
 }
 
 function useTimeline(units: readonly TimedUnit[], durationMs: number): number {
@@ -120,116 +120,6 @@ function useStageBox(ref: React.RefObject<HTMLElement | null>): StageBox | null 
   return box
 }
 
-const PLUME_CANVAS_ID = 'plume'
-
-function PlumeCamera() {
-  // SAFETY: SurfaceCanvas receives a perspective camera below. r3f exposes
-  // the common Camera base, so the authored camera kind is narrowed here.
-  const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera
-  const size = useThree((state) => state.size)
-  useEffect(() => {
-    camera.fov = FOV
-    camera.position.set(0, 0, cameraDistance(size.height, FOV))
-    camera.near = 1
-    camera.far = camera.position.z * 3
-    camera.updateProjectionMatrix()
-  }, [camera, size.height])
-  return null
-}
-
-interface PlumeMaterialProps {
-  readonly texture: THREE.Texture
-  readonly grid: PlumeGrid
-  readonly durationMs: number
-  readonly effects: PlumeEffects
-  readonly tuning: PlumeTuning
-  readonly draft: React.RefObject<THREE.Vector2>
-}
-
-function PlumeMaterial({ texture, grid, durationMs, effects, tuning, draft }: PlumeMaterialProps) {
-  const invalidate = useThree((state) => state.invalidate)
-  const [values] = useState(() => createPlumeValues(grid))
-  const material = useMemo(() => createPlumeMaterial(texture, values), [texture, values])
-  useEffect(() => () => material.dispose(), [material])
-
-  // A new grid starts its wind from rest, as a fresh cloud does.
-  useLayoutEffect(() => {
-    values.grain.value.set(grid.cellWidth, grid.cellHeight)
-    values.pitchUv.value.set(1 / grid.cols, 1 / grid.rows)
-    values.draft.value.set(0, 0)
-    invalidate()
-  }, [grid, invalidate, values])
-
-  // Sliders update the existing material, and ask for one frame when the
-  // cloud is at rest; otherwise a demand canvas can show old values.
-  useLayoutEffect(() => {
-    values.duration.value = durationMs / 1000
-    values.stagger.value = tuning.staggerMs / 1000
-    values.rise.value = tuning.rise
-    values.spread.value = tuning.spread
-    values.depth.value = tuning.depth
-    values.turbulence.value = tuning.turbulence
-    values.billow.value = tuning.billow
-    values.shading.value = tuning.shading
-    values.depthFog.value = tuning.depthFog
-    values.turbulenceSpeed.value = tuning.turbulenceSpeed
-    values.draftStrength.value = tuning.draftStrength
-    values.particleSize.value = tuning.particleSize
-    values.sizeVariation.value = tuning.sizeVariation
-    values.particleGrowth.value = tuning.particleGrowth
-    values.particleOpacity.value = tuning.particleOpacity
-    values.particleSoftness.value = tuning.particleSoftness
-    values.lifetimeVariation.value = tuning.lifetimeVariation
-    values.sparkAmount.value = tuning.sparkAmount
-    values.tint.value = tuning.tint
-    values.wisps.value = effects.wisps ? 1 : 0
-    values.draftOn.value = effects.draft ? 1 : 0
-    values.embers.value = effects.embers ? 1 : 0
-    values.smoke.value.set(tuning.particleColor)
-    values.ember.value.set(tuning.sparkColor)
-    values.paper.value.set(tuning.backgroundColor)
-    invalidate()
-  }, [durationMs, effects, invalidate, material, tuning, values])
-
-  useCanvasFrame((_, dt) => {
-    values.time.value = performance.now() / 1000
-    values.draft.value.lerp(draft.current, 1 - Math.exp(-tuning.draftDamping * dt))
-  })
-
-  return <primitive object={material} attach="material" />
-}
-
-function sameIds(current: ReadonlySet<string>, next: ReadonlySet<string>): boolean {
-  if (current.size !== next.size) return false
-  for (const id of next) if (!current.has(id)) return false
-  return true
-}
-
-function PlumeParticles({ capture, box, ids, onAnchors, ...material }: Omit<PlumeMaterialProps, 'texture'> & {
-  capture: CaptureHandle
-  box: NonNullable<ReturnType<typeof useStageBox>>
-  ids: readonly string[]
-  onAnchors: (anchors: Readonly<Record<string, SourceUvRect>>) => void
-}) {
-  const frames = useCaptureFrame(capture)
-  const mesh = useRef<THREE.Mesh>(null)
-  const invalidate = useThree((state) => state.invalidate)
-  useCanvasFrame(() => {
-    const view = getCanvasViewport(PLUME_CANVAS_ID)
-    if (!mesh.current || !view) return
-    screenToPlane(box.left + box.width / 2, box.top + box.height / 2, view, 0, mesh.current.position)
-  })
-  // A demand canvas draws only when asked, and a new box changes no prop R3F sees.
-  useLayoutEffect(() => invalidate(), [invalidate, box])
-  const frame = frames.get()
-  if (!frame) return null
-  return <mesh ref={mesh} frustumCulled={false} raycast={() => {}}>
-    <primitive object={material.grid.geometry} attach="geometry" />
-    <PlumeMaterial {...material} texture={frame.texture} />
-    <PlumeReleaseBridge capture={capture} ids={ids} onAnchors={onAnchors} />
-  </mesh>
-}
-
 export function PlumeApp() {
   const supported = useCaptureSupport()
   const inkCapture = useCaptureHandle()
@@ -240,78 +130,41 @@ export function PlumeApp() {
   const [scrollTop, setScrollTop] = useState(0)
   const [effects, setEffects] = useState<PlumeEffects>(defaultPlumeEffects)
   const [tuning, setTuning] = useState<PlumeTuning>(plumeTuning)
-  const [readyIds, setReadyIds] = useState<ReadonlySet<string>>(new Set())
-  const readyIdsRef = useRef<ReadonlySet<string>>(new Set())
-  const [paintedAnchors, setPaintedAnchors] = useState<Readonly<Record<string, SourceUvRect>> | null>(null)
+  const [released, setReleased] = useState<ReadonlyMap<string, Release>>(new Map())
+  const [inFlight, setInFlight] = useState(false)
+  const [clearCount, setClearCount] = useState(0)
   const [ledger, setLedger] = useState<TextLedger>(() => {
     const reconciled = reconcileUnits([], OPENING, plumeTuning.releaseUnit, performance.now(), plumeTuning.holdMs, 0)
     return { value: OPENING, units: reconciled.units, nextId: reconciled.nextId }
   })
 
   const durationMs = tuning.durationMs
-  const now = useTimeline(ledger.units, durationMs)
+  // With capture, a unit's clock is its release into the pool: a delayed or
+  // failed capture keeps its DOM ink, because blank is never the fallback
+  // for a visual enhancement. Until then its authored release time is the
+  // next moment anything can change.
+  const clocked = useMemo(() => supported
+    ? ledger.units.map((unit) => {
+      const release = released.get(unit.id)
+      return release?.releaseAt === unit.releaseAt ? { ...unit, releaseAt: release.at } : unit
+    })
+    : ledger.units, [ledger.units, released, supported])
+  const now = useTimeline(clocked, durationMs)
   const phaseOf = useCallback(
     (unit: TimedUnit): UnitPhase => {
-      const phase = unitPhase(unit, now, durationMs)
-      // A delayed or failed capture keeps its DOM ink. Blank is never the
-      // fallback for a visual enhancement.
-      if (supported && phase !== 'held' && !readyIds.has(unit.id)) return 'held'
-      return phase
+      if (!supported) return unitPhase(unit, now, durationMs)
+      const release = released.get(unit.id)
+      if (release?.releaseAt !== unit.releaseAt) return 'held'
+      return now < release.at + durationMs ? 'pluming' : 'gone'
     },
-    [durationMs, now, readyIds, supported],
+    [durationMs, now, released, supported],
   )
-  const animating = ledger.units.some((unit) => phaseOf(unit) === 'pluming')
-
-  const grid = useMemo(
-    () =>
-      box
-        ? buildPlumeGrid(box.width, box.height, tuning.pitch)
-        : null,
-    [box, tuning.pitch],
-  )
-  useEffect(() => () => grid?.geometry.dispose(), [grid])
-
-  const unitIds = useMemo(() => ledger.units.map((unit) => unit.id), [ledger.units])
-  const unitIdSignature = unitIds.join('\u0000')
-  const releaseSignature = ledger.units
-    .map((unit) => `${unit.id}:${unit.releaseAt.toFixed(2)}`)
-    .join('\u0000')
-
-  // An authored release time cannot predate the paint that supplies its
-  // pixels. New anchors receive a full hold from their first usable painted
-  // generation. This also makes a slow cold capture show the intact word,
-  // not reveal a cloud whose clock already ended offscreen.
-  useEffect(() => {
-    if (!paintedAnchors) return
-    const previous = readyIdsRef.current
-    const next = new Set(
-      ledger.units.filter((unit) => paintedAnchors[unit.id] !== undefined).map((unit) => unit.id),
-    )
-    const newlyReady = ledger.units.some(
-      (unit) => next.has(unit.id) && !previous.has(unit.id),
-    )
-    readyIdsRef.current = next
-    setReadyIds((current) => (sameIds(current, next) ? current : next))
-    if (!newlyReady) return
-    const releaseAt = performance.now() + tuning.holdMs
-    setLedger((current) => ({
-      ...current,
-      units: current.units.map((unit) =>
-        next.has(unit.id) && !previous.has(unit.id)
-          ? { ...unit, releaseAt: Math.max(unit.releaseAt, releaseAt) }
-          : unit,
-      ),
-    }))
-  }, [paintedAnchors, unitIdSignature, ledger.units, tuning.holdMs])
-
-  // Stamping lives in the page owner, not in the tunneled presenter. A
-  // Restore changes no unit IDs and no anchor boxes, so an anchor effect in
-  // that other reconciler has no reason to run. This primitive signature is
-  // the release transaction: every new clock reaches the existing buffer.
-  useEffect(() => {
-    if (!grid || !paintedAnchors) return
-    stampPlumeReleases(grid, ledger.units, paintedAnchors)
-  }, [grid, ledger.units, paintedAnchors, releaseSignature])
+  const animating = supported ? inFlight : ledger.units.some((unit) => phaseOf(unit) === 'pluming')
+  // Units past their hold and not yet released. The canvas draws on demand,
+  // so a change here is what wakes it to release them.
+  const due = supported
+    ? ledger.units.filter((unit) => unit.releaseAt <= now && released.get(unit.id)?.releaseAt !== unit.releaseAt).length
+    : 0
 
   useEffect(() => {
     const move = (event: PointerEvent) => {
@@ -349,6 +202,8 @@ export function PlumeApp() {
 
   const clear = useCallback(() => {
     setLedger((current) => ({ ...current, value: '', units: [] }))
+    setReleased(new Map())
+    setClearCount((count) => count + 1)
     setScrollTop(0)
   }, [])
 
@@ -389,8 +244,8 @@ export function PlumeApp() {
     field.current.focus({ preventScroll: true })
   }, [])
 
-  const noteAnchors = useCallback((anchors: Readonly<Record<string, SourceUvRect>>) => {
-    setPaintedAnchors((current) => (current === anchors ? current : anchors))
+  const noteReleases = useCallback((next: ReadonlyMap<string, Release>) => {
+    setReleased((current) => new Map([...current, ...next]))
   }, [])
 
   // The parked capture lives outside this page's DOM ancestry. Carry the
@@ -462,7 +317,7 @@ export function PlumeApp() {
         tuning={tuning} onTuningChange={changeTuning} onReset={reset}
         supported={supported} animating={animating} />}
 
-      {supported && box && grid ? (
+      {supported && box ? (
         <>
           {/* The copy is written from the page's own field and cleared from the
               tweak panel — input that never lands on the captured content. */}
@@ -485,10 +340,10 @@ export function PlumeApp() {
             }}
           >
             <PlumeCamera />
-            <PlumeFrames active={animating} />
-            <PlumeParticles capture={inkCapture} box={box} grid={grid} ids={unitIds}
-              onAnchors={noteAnchors} durationMs={durationMs}
-              effects={effects} tuning={tuning} draft={draft} />
+            <PlumeFrames active={inFlight} />
+            <PlumeParticles capture={inkCapture} box={box} units={ledger.units} due={due} clearCount={clearCount}
+              sheet={sheet} durationMs={durationMs} effects={effects} tuning={tuning} draft={draft}
+              onRelease={noteReleases} onInFlight={setInFlight} />
           </SurfaceCanvas>
         </>
       ) : null}

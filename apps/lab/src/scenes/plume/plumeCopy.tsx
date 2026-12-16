@@ -30,6 +30,7 @@ export function PlumeCopy({ value, units, scrollTop, capture, phaseOf, typeStyle
         key={unit.id}
         className="plume-word"
         data-munari-anchor={capture ? unit.id : undefined}
+        data-plume-unit={capture ? undefined : unit.id}
         data-phase={capture ? undefined : phaseOf(unit)}
       >
         {unit.text}

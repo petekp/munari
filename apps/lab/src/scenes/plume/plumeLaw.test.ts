@@ -1,18 +1,16 @@
-// Plume ledger tests — the exact text and cells that keep their clocks.
+// Plume ledger tests — the exact text that keeps its clocks.
 //
-// The law: editing one unit cannot disturb another unit's identity, and an
-// anchor can stamp only the grains inside its own UV box. These are the two
-// quiet errors that turn a delayed word effect into a page-wide restart.
+// The law: editing one unit cannot disturb another unit's identity. That is
+// the quiet error that turns a delayed word effect into a page-wide restart.
 //
 // The regression budget, 2026-08-31: append, middle edit, duplicate words,
-// rearm, phase boundaries, a 4×2 grain field, and character mode — grapheme
+// rearm, phase boundaries, and character mode — grapheme
 // clusters, identity through a middle insertion, and one clock per letter.
 // 2026-12-15: a typed letter beside an identical one, bounded by the caret.
 // Ownership: this suite pins pure scene behavior; browser evidence must
 // still judge typography and air.
 
 import { describe, expect, it } from 'vitest'
-import { buildPlumeGrid, stampPlumeReleases } from './plumeCloud'
 import {
   nextTimelineBoundary,
   rearmUnits,
@@ -121,29 +119,5 @@ describe('plume character identity', () => {
       { before: 'a quiet air', caret: 8 })
     expect(replaced.units.map((unit) => unit.text)).toEqual(['a', 'still', 'quiet', 'air'])
     expect(replaced.units.map((unit) => unit.releaseAt)).toEqual([500, 1200, 500, 500])
-  })
-})
-
-describe('plume release grid', () => {
-  it('stamps one anchor and leaves every outside grain unreleased', () => {
-    const grid = buildPlumeGrid(40, 20, 10)
-    const unit = reconcileUnits([], 'ink', 'word', 0, 1000, 0).units[0]
-    if (!unit) throw new Error('expected one unit')
-    stampPlumeReleases(grid, [unit], {
-      [unit.id]: {
-        uMin: 0.25,
-        uMax: 0.75,
-        vMin: 0.5,
-        vMax: 1,
-        cssWidth: 20,
-        cssHeight: 10,
-      },
-    })
-    const values = Array.from(grid.geometry.getAttribute('aRelease').array)
-    for (let cell = 0; cell < 8; cell++) {
-      const expected = cell === 1 || cell === 2 ? unit.releaseAt / 1000 : 1e9
-      expect(values.slice(cell * 4, cell * 4 + 4)).toEqual(Array(4).fill(expected))
-    }
-    grid.geometry.dispose()
   })
 })

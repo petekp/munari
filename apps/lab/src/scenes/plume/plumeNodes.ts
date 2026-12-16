@@ -19,13 +19,14 @@
 // drop. The shading is computed in the canvas's sRGB encoding, as it was
 // tuned, and lands through encodedOutput (decisions.md #72). Ownership: this
 // file owns motion and light only. Unit time and anchor placement remain JS
-// laws.
+// laws, and the pool (plumeCloud) owns where each grain's ink sits.
 
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node, type UniformNode } from 'three/webgpu'
 import {
   Discard,
   Fn,
+  If,
   Loop,
   attribute,
   cameraProjectionMatrix,
@@ -50,7 +51,6 @@ import {
   vec4,
 } from 'three/tsl'
 import { decodeSurfaceColor, encodedOutput } from '@petepetrash/munari'
-import type { PlumeGrid } from './plumeCloud'
 import { plumeTuning } from './plumeTuning'
 
 /** The cloud's live values, written by Plume.tsx. */
@@ -78,15 +78,13 @@ export interface PlumeValues {
   readonly wisps: UniformNode<'float', number>
   readonly draftOn: UniformNode<'float', number>
   readonly draft: UniformNode<'vec2', THREE.Vector2>
-  readonly grain: UniformNode<'vec2', THREE.Vector2>
-  readonly pitchUv: UniformNode<'vec2', THREE.Vector2>
   readonly smoke: UniformNode<'color', THREE.Color>
   readonly ember: UniformNode<'color', THREE.Color>
   readonly paper: UniformNode<'color', THREE.Color>
   readonly embers: UniformNode<'float', number>
 }
 
-export function createPlumeValues(grid: PlumeGrid): PlumeValues {
+export function createPlumeValues(): PlumeValues {
   return {
     time: uniform(0),
     duration: uniform(plumeTuning.durationMs / 1000),
@@ -111,8 +109,6 @@ export function createPlumeValues(grid: PlumeGrid): PlumeValues {
     wisps: uniform(1),
     draftOn: uniform(1),
     draft: uniform(new THREE.Vector2()),
-    grain: uniform(new THREE.Vector2(grid.cellWidth, grid.cellHeight)),
-    pitchUv: uniform(new THREE.Vector2(1 / grid.cols, 1 / grid.rows)),
     smoke: uniform(new THREE.Color(plumeTuning.particleColor)),
     ember: uniform(new THREE.Color(plumeTuning.sparkColor)),
     paper: uniform(new THREE.Color(plumeTuning.backgroundColor)),
@@ -188,6 +184,7 @@ const encode = (rgb: Node<'vec3'>) => sRGBTransferOETF(rgb) as Node<'vec3'>
 
 // ── material ────────────────────────────────────────────────────────────
 
+/** The grain material, sampling ink from the pool's atlas. Bound once: no capture resize reaches it. */
 export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({
     transparent: true,
@@ -196,10 +193,14 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
     depthWrite: false,
     side: THREE.DoubleSide,
   })
-  const corner = attribute<'vec2'>('aCorner', 'vec2')
+  // The quad's corner; each instance carries its home and cell in CSS px
+  // from the stage centre, and its ink's centre and cell in atlas uv.
+  const corner = positionGeometry.xy
+  const home = attribute<'vec4'>('aHome', 'vec4')
+  const ink = attribute<'vec4'>('aInk', 'vec4')
   const seed = attribute<'vec3'>('aSeed', 'vec3')
   const release = attribute<'float'>('aRelease', 'float')
-  const position = positionGeometry
+  const position = vec3(home.xy, 0)
 
   const elapsed = v.time.sub(release)
   // Even the largest stagger must finish within the unit's lifetime.
@@ -208,6 +209,9 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
   const delay = seed.z.mul(v.stagger.min(duration.mul(0.85)))
   const span = duration.sub(delay).max(0.001).mul(mix(float(1).sub(v.lifetimeVariation), 1, seed.y))
   const age = clamp(elapsed.sub(delay).div(span), 0, 1)
+  // A slot before its clock (dead slots sit far in the future) or past its
+  // last fade draws nothing, so it skips the motion below.
+  const alive = elapsed.greaterThanEqual(0).and(elapsed.sub(delay).lessThan(span))
 
   const moved = Fn(() => {
     const eased = float(1).sub(pow(float(1).sub(age), 2))
@@ -222,7 +226,7 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
     const flow = vec3(0).toVar()
     const walk = vec3(position).toVar()
     const du = age.div(STEPS)
-    Loop(STEPS, ({ i }) => {
+    If(alive, () => Loop(STEPS, ({ i }) => {
       const u = float(i).add(0.5).mul(du)
       // Displacement grows as age^0.6; this weight is that curve's slope,
       // so the cloud opens quickly and then coasts.
@@ -236,7 +240,7 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
       )
       flow.addAssign(field.mul(slow).mul(du))
       walk.assign(position.add(flow.mul(reach)).add(vec3(0, v.rise.mul(riseCurve(u)), 0)))
-    })
+    }))
 
     const xy = position.xy
       .add(flow.xy.mul(reach).add(vec2(0, lift)).mul(v.wisps).add(draft))
@@ -258,12 +262,14 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
     // Smoke keeps expanding as it thins. The former late shrink snapped
     // every puff back to a dot just before it faded.
     .mul(float(1).add(float(0.6).mul(age)))
-  const offset = corner.mul(mix(v.grain, vec2(diameter), released))
+  const offset = corner.mul(mix(home.zw, vec2(diameter), released))
   // Billboarded in view space, so the offset is added after modelView.
   const mv = modelViewMatrix.mul(vec4(moved, 1))
-  material.vertexNode = cameraProjectionMatrix.mul(vec4(mv.xy.add(offset), mv.z, mv.w))
+  // Outside clip space: all four corners collapse there and nothing rasterizes.
+  material.vertexNode = alive.select(cameraProjectionMatrix.mul(vec4(mv.xy.add(offset), mv.z, mv.w)), vec4(2, 2, 2, 1))
 
-  const vUv = varying(attribute<'vec2'>('aUv', 'vec2'))
+  const vUv = varying(ink.xy)
+  const vCell = varying(ink.zw)
   const vQuad = varying(corner)
   const vSeed = varying(seed)
   const vAge = varying(age)
@@ -272,7 +278,7 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
   const mapNode = texture(map)
 
   material.outputNode = Fn(() => {
-    const fullUv = vUv.add(vQuad.mul(v.pitchUv))
+    const fullUv = vUv.add(vQuad.mul(vCell))
     // Full footprint at home reconstructs the source. Once loose, one sample
     // becomes one puff.
     const point = smoothstep(0.025, 0.12, vAge)
@@ -324,10 +330,6 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
     const alpha = c.a.mul(shape).mul(handoff).mul(fade).mul(body).mul(mix(1, 0.55, far.mul(loose)))
     return encodedOutput(vec4(clamp(base, 0, 1).mul(alpha), alpha))
   })()
-
-  // Browser probes read the live uniform values and the sampled capture here.
-  material.userData.plumeValues = v
-  material.userData.plumeMap = map
 
   return material
 }
