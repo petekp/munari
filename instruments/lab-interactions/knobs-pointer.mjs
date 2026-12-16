@@ -20,23 +20,18 @@ async function addScrollRoom(page) {
   await page.addStyleTag({ content: 'html { overflow: auto !important; height: auto !important; } body { overflow: visible !important; height: auto !important; } body::after { content: ""; display: block; width: 4000px; height: 4000px; }' })
 }
 
-async function scrollAtRest(page) {
-  await page.evaluate(async () => {
-    let still = 0
-    let last = `${scrollX},${scrollY}`
-    for (let frame = 0; frame < 300 && still < 10; frame++) {
+// The scroll cases ask only whether a swipe scrolled the page, so they read
+// the position on the first frame it moves rather than after the fling.
+async function scrollAfterSwipe(page) {
+  return page.evaluate(async () => {
+    for (let frame = 0; frame < 10 && scrollX === 0 && scrollY === 0; frame++) {
       await new Promise((resolve) => requestAnimationFrame(resolve))
-      const now = `${scrollX},${scrollY}`
-      still = now === last ? still + 1 : 0
-      last = now
     }
+    return [scrollX, scrollY]
   })
 }
 
 // An instant scroll ends any fling still running, so no frames need to pass.
-// Waiting for rest before and after it took 8 of this file's 11 waits, each
-// at least 11 animation frames: on CI's software WebGPU (2026-12-16) Knobs
-// draws slowly enough that touchScrollsPastSurface took 34-37 s.
 async function resetScroll(page) {
   await page.evaluate(() => scrollTo({ left: 0, top: 0, behavior: 'instant' }))
 }
@@ -149,8 +144,7 @@ export async function touchScrollsPastSurface(ctx) {
   const scrollsBy = async (from, dx, dy) => {
     await resetScroll(ctx.page)
     await swipe(cdp, from, dx, dy)
-    await scrollAtRest(ctx.page)
-    return ctx.page.evaluate(() => [scrollX, scrollY])
+    return scrollAfterSwipe(ctx.page)
   }
   const emptyUp = await scrollsBy(empty, 0, -200)
   const labelUp = await scrollsBy(label, 0, -200)
