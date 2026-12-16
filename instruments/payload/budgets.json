@@ -71,7 +71,7 @@
   },
   "lazyCanvas": {
     "loaded": {
-      "recordedBytes": 202908,
+      "recordedBytes": 203035,
       "headroomBytes": 112
     },
     "deferred": {
@@ -91,7 +91,7 @@
   },
   "surface": {
     "loaded": {
-      "recordedBytes": 560762,
+      "recordedBytes": 560903,
       "headroomBytes": 85
     },
     "deferred": {
