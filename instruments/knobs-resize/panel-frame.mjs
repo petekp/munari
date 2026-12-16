@@ -160,7 +160,7 @@ export async function checkShortWindow(page, problems) {
   await page.evaluate(() => {
     document.querySelector('[data-munari-surface="knobs-panel"] [data-munari-anchor="panel:resize"]')?.focus()
   })
-  await settle(page, 600)
+  await restingPanel(page)
   const revealed = await scrollTop()
   const grip = await anchorPoint(page, 'panel:resize')
   const viewportHeight = await page.evaluate(() => window.innerHeight)
@@ -176,9 +176,11 @@ export async function checkShortWindow(page, problems) {
   await page.evaluate(() => {
     document.querySelector('[data-munari-surface="knobs-panel"] [data-munari-anchor="panel:carry"]')?.focus()
   })
-  await settle(page, 600)
+  await restingPanel(page)
   const handle = await anchorPoint(page, 'panel:carry')
-  if (!inView(handle)) problems.push(`focusing the carry handle left it out of view (handle y ${handle?.y.toFixed(0)}, window ${viewportHeight})`)
+  const handleScrollTop = await scrollTop()
+  if (!inView(handle))
+    problems.push(`focusing the carry handle left it out of view (handle y ${handle?.y.toFixed(0)}, window ${viewportHeight}, scrollTop ${handleScrollTop})`)
 
   // The grip is the panel's frame, so it comes after every control.
   await page.evaluate(() => {
