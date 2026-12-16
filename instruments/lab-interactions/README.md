@@ -28,11 +28,26 @@ tile, the front two lamps must take presses across their 24 px squares, and
 the working window must hold all of its contents, as it must at 320x533, where
 its text wraps a line more. At 375x368, a desk too short for the working
 window's floor, and on an 844x390 landscape phone, no window may reach below
-its tile and the front lamp must take presses. At 390x844 each lamp must also
-take presses across a 24 px square around its centre, exactly one pulse must
-sit on the front window's lamp, and with the page idle the pulse must settle
-into a still ring around it. Then it taps the front window's minimize lamp,
-requires the pulse to be gone, and drags that window up from its dock tile.
+its tile and the front lamp must take presses. At those two sizes focusing
+the working window's controls must not scroll the window. At 844x390 every
+titlebar must be on the page, and after that page turns to 360x533 no lamp may
+be covered. A window dragged to the desk's bottom at 390x844 must end above
+its tile when the page shrinks to 390x550 under the held drag, whether it is
+released or let go with Escape, and Escape must put back its offset from
+before the drag. Raised 100 px and held through the shrink, it must not pass
+the desk's bottom when carried back down. One left there must go back down
+when the page grows again after that shrink. Lifted, a drag of it let go with
+Escape must put back its offset and lift, and held it must stay under the hand
+when the page loses 1 px of height. At 360x480 a back window dragged down and
+back up must return to where it started. The click swallow after Escape also
+ends at a new press by the same pointer, for a release lost outside the page;
+headless Chrome always delivers the release, so no check covers that. At 390x844 each lamp must also take presses
+across a 24 px square around its centre, exactly one pulse must sit on the
+front window's lamp, and with the page idle the pulse must settle into a still
+ring around it. A press on a lamp that Escape cancels must not minimize, even
+with a key pressed before the finger lifts, and a titlebar press that Escape
+cancels right after a click must not dock by double-click. Then it docks the front window by double-clicking its
+titlebar, requires the pulse to be gone, and drags that window up from its dock tile.
 The window must leave the dock before the finger lifts and land back on the
 desk, and with the dock empty again the pulse must not return. Last it taps
 all four minimize lamps, the working window's last. At four phone sizes (375x548, 360x640, 390x844 and

@@ -8,7 +8,7 @@ import { closestFrom } from '../../lib/dom'
 import { DRIVE_DEFAULTS, driveCommit, type DriveBox } from './genieDrive'
 import { GENIE_CANVAS_ID } from './GenieCamera'
 import { genieGrabSolve, genieWarp, type GenieParams } from './genieLaw'
-import { dragBounds, fitToDesk } from './genieDeskBounds'
+import { dragBounds, dropWindow, fitWindow, holdWindow, pastDesk } from './genieDeskBounds'
 import { CLAIM_PX, POUR_CONE, TITLEBAR_V } from './genieTuning'
 
 // ── the gesture rig: one hand, many windows, window-level listeners ─────
@@ -65,13 +65,16 @@ type GestState =
       el: HTMLDivElement
       x0: number
       y0: number
+      /** The visitor's offset before the drag, which Escape puts back. */
+      before: { x: number; y: number }
+      /** How far past each of the desk's bounds the window was at the claim. */
+      past: { top: number; right: number; bottom: number; left: number }
       /** The window's offset when the drag claimed, and where it is now
        *  — mutated in place each move and committed to React on release. */
       ox: number
       oy: number
       lx: number
       ly: number
-      bounds: { minX: number; maxX: number; minY: number; maxY: number }
     }
   // `home` is the wall this gesture would return to if it were abandoned,
   // which is not always the wall it started from: a pull from the titlebar
@@ -238,8 +241,8 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         gest.current = { kind: 'idle' }
         return
       }
-      const r = el.getBoundingClientRect()
-      const p = api.current.posOf(g.win)
+      const before = api.current.posOf(g.win)
+      const p = holdWindow(el, before)
       gest.current = {
         kind: 'move',
         id: g.id,
@@ -247,11 +250,12 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         el,
         x0: g.x0,
         y0: g.y0,
+        before,
+        past: pastDesk(el.getBoundingClientRect(), desk),
         ox: p.x,
         oy: p.y,
         lx: p.x,
         ly: p.y,
-        bounds: dragBounds(r, desk),
       }
       // Captured on the WINDOW, not the canvas: the canvas is
       // pointer-events:none whenever nothing is airborne, which is
@@ -276,8 +280,18 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
           if (a) beginGrip(e, g.win, genieWarp(0.5, 0.5, 1, a.f.params).y, 1)
         }
       } else if (g.kind === 'move' && e.pointerId === g.id) {
-        g.lx = g.ox + clamp(e.clientX - g.x0, g.bounds.minX, g.bounds.maxX)
-        g.ly = g.oy + clamp(e.clientY - g.y0, g.bounds.minY, g.bounds.maxY)
+        // Measured at each move against the desk as it is now: the desk may
+        // shrink under a held window, and the old desk's bounds let the hand
+        // carry it through the dock (GPT review, 2026-12-16). Kept as a range
+        // of the hand's travel, so a hand past a bound comes back to it
+        // before the window follows.
+        const desk = api.current.desk()
+        if (!desk) return
+        const b = dragBounds(g.el.getBoundingClientRect(), desk, g.past)
+        const tx = g.lx - g.ox
+        const ty = g.ly - g.oy
+        g.lx = g.ox + clamp(e.clientX - g.x0, tx + b.minX, tx + b.maxX)
+        g.ly = g.oy + clamp(e.clientY - g.y0, ty + b.minY, ty + b.maxY)
         // Written straight to the element rather than through state. A
         // re-render per pointermove would rebuild the window's whole
         // subtree — and every OTHER window's, including any airborne
@@ -295,12 +309,12 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       }
     }
 
-    // The desk may have changed under a held window, so the drop clamps
-    // again to the bounds the desk has now.
+    // The desk may have changed under a held window, so the drop is fitted
+    // to the desk it has now.
     const settleMove = (g: { win: WinId; el: HTMLElement; lx: number; ly: number }) => {
       const desk = api.current.desk()
-      const back = desk ? fitToDesk(g.el.getBoundingClientRect(), desk, { x: g.lx, y: g.ly }) : { x: 0, y: 0 }
-      api.current.moveTo(g.win, g.lx + back.x, g.ly + back.y)
+      const at = desk ? dropWindow(g.el, desk, { x: g.lx, y: g.ly }) : { x: g.lx, y: g.ly }
+      api.current.moveTo(g.win, at.x, at.y)
     }
 
     const commitGrab = (win: WinId, v: number) => {
@@ -356,7 +370,8 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
     // promise a drag makes anywhere, and the reason it is safe to start
     // one to see what happens. A move snaps back to the offset React
     // still believes in, so the abort writes the element and no state at
-    // all; a scrub hands the sheet to the spring aimed at `home`.
+    // all, and fits it to the desk, which may have changed under the hand;
+    // a scrub hands the sheet to the spring aimed at `home`.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       const g = gest.current
@@ -373,8 +388,10 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
           /* already released */
         }
         release()
-        g.el.style.setProperty('--dx', `${g.ox}px`)
-        g.el.style.setProperty('--dy', `${g.oy}px`)
+        g.el.style.setProperty('--dx', `${g.before.x}px`)
+        g.el.style.setProperty('--dy', `${g.before.y}px`)
+        const desk = api.current.desk()
+        if (desk) fitWindow(g.el, desk)
         return
       }
       if (g.kind === 'grab') {
@@ -388,37 +405,43 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       }
     }
 
-    const swallow = (e: MouseEvent) => {
-      if (e.detail === 0) return // a keyboard click
-      e.preventDefault()
-      e.stopPropagation()
-      stopSwallowing()
-    }
-    // The swallow lasts until that pointer's own release has had its click,
-    // or until any new press or key, so it never eats a keyboard click.
+    // The swallow takes that pointer's clicks and double-clicks. It ends at
+    // the next press once that pointer is up, not on a timer, so it holds
+    // however late after the release the click comes. A press by the same
+    // pointer, or a touch that is the only finger down, ends it too: that
+    // pointer's release was lost, outside the page (Gemini review,
+    // 2026-12-16). A keyboard click
+    // (detail 0) and another finger's click pass; a double-click carries no
+    // pointer, so while the swallow holds it takes any finger's.
     let stopSwallowing = () => {}
     const swallowNextClick = (pointerId: number) => {
       stopSwallowing()
+      let up = false
+      const swallow = (e: MouseEvent) => {
+        if (e.detail === 0 || ('pointerId' in e && e.pointerId !== pointerId)) return
+        e.preventDefault()
+        e.stopPropagation()
+      }
       const ended = (e: PointerEvent) => {
-        if (e.pointerId === pointerId) setTimeout(stop)
+        if (e.pointerId === pointerId) up = true
+      }
+      const pressed = (e: PointerEvent) => {
+        if (up || e.pointerId === pointerId || (e.pointerType === 'touch' && e.isPrimary)) stop()
       }
       const stop = () => {
         window.removeEventListener('click', swallow, true)
+        window.removeEventListener('dblclick', swallow, true)
         window.removeEventListener('pointerup', ended, true)
         window.removeEventListener('pointercancel', ended, true)
-        window.removeEventListener('pointerdown', stop, true)
-        window.removeEventListener('keydown', stopOnKey, true)
-      }
-      // A held Escape repeats; only a new key ends the swallow.
-      const stopOnKey = (e: KeyboardEvent) => {
-        if (!e.repeat) stop()
+        window.removeEventListener('pointerdown', pressed, true)
+        stopSwallowing = () => {}
       }
       stopSwallowing = stop
       window.addEventListener('click', swallow, true)
+      window.addEventListener('dblclick', swallow, true)
       window.addEventListener('pointerup', ended, true)
       window.addEventListener('pointercancel', ended, true)
-      window.addEventListener('pointerdown', stop, true)
-      window.addEventListener('keydown', stopOnKey, true)
+      window.addEventListener('pointerdown', pressed, true)
     }
 
     window.addEventListener('pointerdown', onDown, true)

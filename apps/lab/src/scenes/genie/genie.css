@@ -27,6 +27,7 @@
  * size with its family.
  */
 
+@import './genieDesk.css';
 @import './genieDock.css';
 
 /* The desk has a surface.
@@ -140,26 +141,6 @@
   width: 100%;
 }
 
-/* `--x`/`--y` are the LAYOUT, restated at each breakpoint. `--dx`/`--dy`
- * are where the HAND has put this window, written only by the drag
- * (Genie.tsx). They compose, so a dragged window still answers a
- * breakpoint. Each offset rounds to a whole CSS px: Chrome does not snap
- * a transform, so a window on half a pixel paints its borders across two
- * device pixels, which no capture can match (scene/genie, DPR 1,
- * 2026-12-07: 6,208 px). */
-.gen-slot {
-  position: absolute;
-  left: round(50%, 1px);
-  top: round(50%, 1px);
-  translate: round(-50% + var(--x) + var(--dx, 0px), 1px) round(-50% + var(--y) + var(--dy, 0px), 1px);
-  /* It only ever receives focus programmatically, from a restore that
-   * needs somewhere to put the keyboard while the window's own controls
-   * are hidden. A ring around the whole window for that would be an
-   * indicator for a state the user cannot act on — the controls draw
-   * their own the moment they come back. */
-  outline: none;
-}
-
 /* Away: docked, or airborne and being drawn by the mesh instead. The
  * hide is on the CONTENTS so the wrapper itself stays focusable (see
  * Genie.tsx); pointer-events go with them, because a hidden box stops
@@ -214,52 +195,6 @@
   scale: 0.23;
   opacity: 0;
   visibility: hidden;
-}
-
-.gen-slot[data-win='quadrato'] {
-  --x: -316px;
-  --y: -46px;
-}
-
-.gen-slot[data-win='cerchio'] {
-  --x: -260px;
-  --y: 0px;
-}
-
-.gen-slot[data-win='triangolo'] {
-  --x: -204px;
-  --y: 46px;
-}
-
-.gen-slot[data-win='scheda'] {
-  --x: 210px;
-  --y: 0px;
-}
-
-/* Below the width the cascade needs, the studies tuck BEHIND the working
- * window instead of beside it — the desk gets crowded, which is what a
- * small desk does. The corridor guarantee above does not survive this,
- * and does not have to: the probes run at 1100px. */
-@media (max-width: 960px) {
-  .gen-slot[data-win='quadrato'] {
-    --x: -230px;
-    --y: -80px;
-  }
-
-  .gen-slot[data-win='cerchio'] {
-    --x: -196px;
-    --y: -46px;
-  }
-
-  .gen-slot[data-win='triangolo'] {
-    --x: -162px;
-    --y: -12px;
-  }
-
-  .gen-slot[data-win='scheda'] {
-    --x: 60px;
-    --y: 20px;
-  }
 }
 
 /* ── the window ─────────────────────────────────────────────────── */
@@ -377,7 +312,11 @@
   color: var(--ink);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* Clip, not hidden: a hidden box still scrolls to show what takes focus.
+   * At 375x368 a Tab to the checkbox below its bottom scrolled the whole
+   * window 58px, and its titlebar and lamp left it (GPT review, m2,
+   * 2026-12-15). */
+  overflow: clip;
 }
 
 /* Probe-only same-size reorder. The outer sheet keeps the same box while

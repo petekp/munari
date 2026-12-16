@@ -1197,7 +1197,7 @@ export function GenieApp() {
     if (a) return a.direction === 'restoring'
     return dockedSet.has(win)
   }
-  useWindowsOnDesk(deskRef, winRefs, WIN_IDS.filter((w) => !air[w]), setPos)
+  useWindowsOnDesk(deskRef, winRefs, WIN_IDS.filter((w) => !air[w]))
   // The active window: the last one raised that is still on the desk.
   // Everything behind it dims, which is the oldest signal a stack of
   // windows has for saying which one the keyboard is talking to.

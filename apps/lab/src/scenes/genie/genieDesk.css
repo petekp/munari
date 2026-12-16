@@ -1,0 +1,78 @@
+/* The genie scene's desk layout: where each window sits, imported by
+ * genie.css. Phones restate it (geniePhone.css). */
+
+/* `--x`/`--y` are the LAYOUT, restated at each breakpoint. `--dx`/`--dy`
+ * are where the HAND has put this window, written only by the drag
+ * (Genie.tsx), and `--fx`/`--fy` the desk's correction of the two
+ * (genieDeskBounds.ts). They compose, so a dragged window still answers a
+ * breakpoint. Each offset rounds to a whole CSS px: Chrome does not snap
+ * a transform, so a window on half a pixel paints its borders across two
+ * device pixels, which no capture can match (scene/genie, DPR 1,
+ * 2026-12-07: 6,208 px).
+ *
+ * On a desk too short for the layout, `--y` gives way: the window's top
+ * stays on the desk and its bottom 12px above the dock, the bottom first,
+ * since the warp needs it above its bay (genieDeskBounds.ts). At 844x390
+ * the two back studies' titlebars stood above the page (Fable review,
+ * 2026-12-15). A desk not yet measured clamps nothing. */
+.gen-slot {
+  --half-desk: calc(var(--desk-h, 100000px) / 2);
+  position: absolute;
+  left: round(50%, 1px);
+  top: round(50%, 1px);
+  translate:
+    round(-50% + var(--x) + var(--dx, 0px) + var(--fx, 0px), 1px)
+    round(-50% + min(max(50% - var(--half-desk), var(--y)), var(--half-desk) - 50% - 12px) + var(--dy, 0px) + var(--fy, 0px), 1px);
+  /* It only ever receives focus programmatically, from a restore that
+   * needs somewhere to put the keyboard while the window's own controls
+   * are hidden. A ring around the whole window for that would be an
+   * indicator for a state the user cannot act on — the controls draw
+   * their own the moment they come back. */
+  outline: none;
+}
+
+.gen-slot[data-win='quadrato'] {
+  --x: -316px;
+  --y: -46px;
+}
+
+.gen-slot[data-win='cerchio'] {
+  --x: -260px;
+  --y: 0px;
+}
+
+.gen-slot[data-win='triangolo'] {
+  --x: -204px;
+  --y: 46px;
+}
+
+.gen-slot[data-win='scheda'] {
+  --x: 210px;
+  --y: 0px;
+}
+
+/* Below the width the cascade needs, the studies tuck BEHIND the working
+ * window instead of beside it — the desk gets crowded, which is what a
+ * small desk does. The corridor guarantee above does not survive this,
+ * and does not have to: the probes run at 1100px. */
+@media (max-width: 960px) {
+  .gen-slot[data-win='quadrato'] {
+    --x: -230px;
+    --y: -80px;
+  }
+
+  .gen-slot[data-win='cerchio'] {
+    --x: -196px;
+    --y: -46px;
+  }
+
+  .gen-slot[data-win='triangolo'] {
+    --x: -162px;
+    --y: -12px;
+  }
+
+  .gen-slot[data-win='scheda'] {
+    --x: 60px;
+    --y: 20px;
+  }
+}

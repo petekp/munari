@@ -24,6 +24,13 @@ describe('dragBounds', () => {
     expect(below.maxY).toBe(0)
     expect(below.minY).toBe(-300)
   })
+
+  it('lets a window come back as far past a bound as it was when the drag began, and no further', () => {
+    const started = { top: 41, right: 0, bottom: 0, left: 0 }
+    expect(dragBounds(box(20, -21, 300, 200), desk, started).minY).toBe(-20)
+    expect(dragBounds(box(20, -41, 300, 200), desk, started).minY).toBe(0)
+    expect(dragBounds(box(20, 242, 300, 200), desk, started).maxY).toBe(0)
+  })
 })
 
 describe('fitToDesk', () => {
@@ -36,9 +43,9 @@ describe('fitToDesk', () => {
     expect(fitToDesk(box(20, 300, 300, 200), desk, { x: 0, y: 120 }).y).toBe(-58)
   })
 
-  it('lifts no further than the desk top', () => {
-    expect(fitToDesk(box(20, 10, 300, 480), desk, { x: 0, y: 0 }).y).toBe(-10)
-    expect(fitToDesk(box(20, -5, 300, 480), desk, { x: 0, y: 0 }).y).toBe(0)
+  it('lifts a window taller than the desk until its bottom is on the desk, past the desk top', () => {
+    expect(fitToDesk(box(20, 10, 300, 480), desk, { x: 0, y: 0 }).y).toBe(-48)
+    expect(fitToDesk(box(20, -5, 300, 480), desk, { x: 0, y: 60 }).y).toBe(-33)
   })
 
   it('leaves a window the layout placed above the desk where the layout put it', () => {

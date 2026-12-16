@@ -266,7 +266,7 @@ function resizeCourt(w: number, h: number): void {
   if (w === courtW && h === courtH) return
   courtW = w
   courtH = h
-  // A court that mounted at zero size seeds on its first real one.
+  // The first real size seeds the bodies (registerBounceCourt).
   if (!bodies) {
     bodies = seed()
     for (const court of courts) write(court)
@@ -360,22 +360,19 @@ export function holdBounceMarks(hold: boolean): void {
   startLoop()
 }
 
-/** Subscribe a mounted window copy. The first live-sized court fixes
- *  the box and seeds the bodies; every copy after that only draws.
- *  Returns the unsubscribe. */
+/** Subscribe a mounted window copy. The first court's first observed
+ *  size seeds the bodies; every copy after that only draws. Returns the
+ *  unsubscribe. */
 export function registerBounceCourt(root: HTMLElement): () => void {
   const court: Court = {
     marks: Array.from(root.querySelectorAll<HTMLElement>('.gen-bounce')),
   }
   courts.add(court)
-  if (!bodies) {
-    const rect = root.getBoundingClientRect()
-    if (rect.width > 0 && rect.height > 0) {
-      courtW = rect.width
-      courtH = rect.height
-      bodies = seed()
-    }
-  }
+  // Not seeded from the box here: this runs before the desk writes the
+  // height the working window takes from it (genieDeskBounds.ts), when the
+  // window still has its content's height, which is taller than a short
+  // phone gives it (Fable and Gemini reviews, 2026-12-15). The observer
+  // below reports the laid-out size before the first paint.
   write(court) // in place before the copy's first paint
   if (courts.size === 1) {
     stopListening = genieRestClock.subscribe(startLoop)
