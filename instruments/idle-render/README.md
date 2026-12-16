@@ -85,9 +85,12 @@ OUT=.scratch/out/shell MODE=shell ROUNDS=5 npm run probe:idle-render
   document created, and main-thread and GPU-process time over the first 6 s.
   Then it sweeps the pointer across the demo for `WINDOW_MS` twice: once with
   a move over the bar each second, which keeps the wordmark awake, and once
-  after 7 s without input, when the wordmark rests. Each window records the
-  intervals between the demo frame's animation frames (an interval over 1.5
-  frames at 60 Hz counts as missed), the demo's presented frames, the
+  after 7 s without input, when the wordmark rests. The wordmark's rest clock
+  wakes when it mounts, so the first 6 s include its morphing. Each window
+  records the intervals between the demo frame's animation frames (an
+  interval over 1.5 frames at 60 Hz counts as missed; this counts skipped
+  ticks only and has not been shown to fire headless), the demo's presented
+  frames, the
   wordmark's animation-frame callbacks, main-thread task time, and GPU and
   renderer process CPU time. It prints each `3d` row's paired difference from
   `static` with a 95% t interval over rounds. `SERVE=build` builds the lab

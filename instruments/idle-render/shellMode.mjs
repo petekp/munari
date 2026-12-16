@@ -3,9 +3,12 @@
 // The wordmark (components/wordmark/wordmarkScene.ts) loads three.js on
 // demand and draws with its own WebGL context in the shell's document, beside
 // the demo's own context in a same-origin frame. The two documents share one
-// renderer process and so one main thread. The wordmark draws while its rest
-// clock is active, which only input on the shell's window wakes, and while a
-// morph or spring is still moving (decisions.md #88).
+// renderer process and so one main thread. The wordmark morphs while its rest
+// clock is active and until a morph or spring has settled (decisions.md #88).
+// The clock wakes when the wordmark mounts (its subscription starts the clock
+// at rate 1) and on trusted pointer, wheel and key input anywhere in the
+// shell's window; input inside the demo's frame does not reach it. So the
+// load phase below includes about 6 s of morphing.
 //
 // Each round loads `/?scene=<demo>` once per variant, in an order rotated by
 // round, each in a new browser context at 1440x900 and device scale 2. The
@@ -23,8 +26,9 @@
 //   sweep with no move over the bar, for WINDOW_MS. Here the variants should
 //   match; a gap is noise or a wordmark that failed to rest.
 // In both windows a frame-cadence loop in the demo's frame records the
-// interval between its animation frames: a long interval is a frame the
-// demo's document could not produce in time. The window also counts the
+// interval between its animation frames. It counts only skipped 60 Hz ticks,
+// not lateness within a frame, and no deliberate fault has shown that it
+// fires in headless Chrome. The window also counts the
 // demo's presented frames (getCurrentTexture), the wordmark's animation-frame
 // callbacks, main-thread task time, and CPU time of the GPU and renderer
 // processes. Each `3d` row's paired difference from `static` in the same
