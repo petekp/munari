@@ -54,17 +54,25 @@ interface NeighbourLinkProps {
   onSelect: (id: string) => (event: React.MouseEvent) => void
 }
 
-/** A chevron to the neighbouring demo; a muted one at either end of the catalog. */
+/**
+ * A chevron to the neighbouring demo, muted at either end of the catalog. It
+ * stays one focusable link there, so focus is not lost when Next reaches the
+ * last demo.
+ */
 function NeighbourLink({ demo, direction, onSelect }: NeighbourLinkProps) {
-  const chevron = (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-      <polyline points={direction === 'Previous' ? '10,3 5,8 10,13' : '6,3 11,8 6,13'} fill="none" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  )
-  if (!demo) return <span className="site-bar-chevron" data-disabled>{chevron}</span>
   return (
-    <a className="site-bar-chevron" href={sceneUrl(demo.id)} onClick={onSelect(demo.id)} aria-label={`${direction}: ${demo.title}`}>
-      {chevron}
+    <a
+      className="site-bar-chevron"
+      href={demo && sceneUrl(demo.id)}
+      onClick={demo && onSelect(demo.id)}
+      role={demo ? undefined : 'link'}
+      tabIndex={demo ? undefined : 0}
+      aria-disabled={demo ? undefined : true}
+      aria-label={demo ? `${direction}: ${demo.title}` : direction}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+        <polyline points={direction === 'Previous' ? '10,3 5,8 10,13' : '6,3 11,8 6,13'} fill="none" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
     </a>
   )
 }

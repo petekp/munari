@@ -1,5 +1,5 @@
 // Site component library — the parts the overview, the style guide and the
-// demos' chrome are built from. Importing it loads system.css, so a consumer
+// demos' chrome are built from. Importing it loads system.css and bar.css, so a consumer
 // never renders a component without its styles.
 
 import './system.css'

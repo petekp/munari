@@ -13,7 +13,7 @@
   .site-bar-logo { display: flex; align-items: center; min-height: 44px; }
   .site-bar-logo .munari-logo { --wordmark-base: 13px; }
   .site-bar-chevron { display: grid; width: 44px; height: 44px; place-items: center; color: var(--m-ink); }
-  .site-bar-chevron[data-disabled] { color: var(--m-tick); }
+  .site-bar-chevron[aria-disabled='true'] { color: var(--m-tick); }
   .site-bar-chevron:focus-visible { outline: 2px solid var(--m-ink); outline-offset: -4px; }
 }
 

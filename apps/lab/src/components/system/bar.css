@@ -18,7 +18,7 @@
   .m-bar-demo span { white-space: normal; }
   .m-bar-links { margin-left: auto; }
   /* One 44 px row (lead, title, controls), the whole instruction under it, and
-   * the links in a sheet under the bar: 71–88 px instead of 160–201. */
+   * the links in a sheet under the bar. gate:lab-interactions holds its height. */
   .m-bar--compact { display: grid; grid-template: 'lead title controls' auto 'text text text' auto / auto minmax(0, 1fr) auto; align-items: center; gap: 0 var(--m-s3); min-height: 0; padding: 0 var(--m-s1) 0 var(--m-s3); }
   .m-bar--compact > :first-child { grid-area: lead; }
   .m-bar--compact .m-bar-demo { display: contents; }

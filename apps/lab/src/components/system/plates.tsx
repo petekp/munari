@@ -1,8 +1,8 @@
 // Site plates — the demo thumbnail, the stage caption, the ruler and the demo
-// bar over system.css. A plate is a numbered image with its name and one
+// bar over system.css and bar.css. A plate is a numbered image with its name and one
 // line; the numbers follow the catalog's order.
 
-import { useId, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { classes, pointerAttrs, type PointerState } from './pointerState'
 
 /** The system's one ornament: a 1px ink line with minor and major ticks. */
@@ -63,6 +63,21 @@ interface BarProps {
 export function Bar({ lead, title, titleTag: Title = 'b', instruction, links, linksLabel = 'Demos', compactControls, className }: BarProps) {
   const sheetId = useId()
   const compact = compactControls !== undefined
+  const details = useRef<HTMLButtonElement>(null)
+  const sheet = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const button = details.current
+    const links = sheet.current
+    if (!button || !links) return
+    // Past phone width bar.css hides Details and sets the links back in the
+    // bar, but an open sheet stays in the top layer over them.
+    const observer = new ResizeObserver(() => {
+      const detailsHidden = button.getClientRects().length === 0
+      if (detailsHidden && links.matches(':popover-open')) links.hidePopover()
+    })
+    observer.observe(button)
+    return () => observer.disconnect()
+  }, [compact])
   return (
     <header className={classes('m-bar', compact && 'm-bar--compact', className)}>
       {lead}
@@ -70,11 +85,11 @@ export function Bar({ lead, title, titleTag: Title = 'b', instruction, links, li
       {compact && (
         <div className="m-bar-compact">
           {compactControls}
-          <button type="button" className="m-textbutton m-bar-details" popoverTarget={sheetId}>Details</button>
+          <button ref={details} type="button" className="m-textbutton m-bar-details" popoverTarget={sheetId}>Details</button>
         </div>
       )}
       {compact
-        ? <nav className="m-bar-links" aria-label={linksLabel} id={sheetId} popover="auto" onClick={closeSheetOnLink}>{links}</nav>
+        ? <nav ref={sheet} className="m-bar-links" aria-label={linksLabel} id={sheetId} popover="auto" onClick={closeSheetOnLink}>{links}</nav>
         : <nav className="m-bar-links" aria-label={linksLabel}>{links}</nav>}
     </header>
   )
