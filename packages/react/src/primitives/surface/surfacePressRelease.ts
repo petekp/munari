@@ -40,10 +40,14 @@ export function useSurfacePressRelease(
       // (2026-08-16). A microtask therefore cancelled the press before the
       // mesh saw pointerup, so a button rendered on a Surface received down
       // but never click. A timer crosses the event-dispatch boundary.
+      // The timer closes only the press this release ended. A mouse keeps
+      // pointerId 1 for every press, so a busy main thread let the timer of
+      // one click cancel the next press (lab dialDragLeavesSlab, 2 of 6
+      // full-gate runs on the M2, 2026-12-16).
       if (pendingEnd) window.clearTimeout(pendingEnd)
       pendingEnd = window.setTimeout(() => {
         pendingEnd = 0
-        if (pressedRef.current?.pointerId === e.pointerId) cancelActive(pointerSampleOf(e))
+        if (pressedRef.current === active) cancelActive(pointerSampleOf(e))
       }, 0)
     }
     const onBlur = () => cancelActive()
