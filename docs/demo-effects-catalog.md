@@ -15,7 +15,7 @@ Working catalog of the effects and shaders used across the 12 keep-forward demos
 | Fisheye | `/gpu` | `fisheye-lens` (`3,182 B` / `0 B`) | `@group(0)` + `@location(2..3)` vertex attribs | `fisheye-lens` in `registry/materials/` |
 | Flight | `/gpu` | `flight-card-aero` (`6,607 B` / `48 B`) | `@group(0)` | `flight-card` (`4,720 B`, no crumple wad) |
 | Candidates/Copy | `/gpu` | `candidate-copy` (`4,648 B` / `48 B`) | `@group(0)` | None |
-| Selection | `/gpu` | `selection-bead` (`9,759 B` / `288 B`) | `@group(0)` | Partial (`glassSdf` in Three only) |
+| Selection | `/gpu` | `selection-bead` (`9,429 B` / `672 B`) | `@group(0)` | Partial (`glassSdf` in Three only) |
 | Veil | `/gpu` | `veil-band` (`2,231 B` / `48 B`) | `@group(0)` (`rgba8unorm-srgb`) | None |
 | Frontier/Bounce | `/gpu` | `frontier-bounce` (`10,738 B` / `176 B`) | `@group(0)` + `@group(1)` sibling DOM mipmap | None |
 | Distortion Wave | `/gpu` | `distortion-wave` (`11,225 B` / `272 B`) | `@group(0)` + optional `@group(1)` incoming DOM | None |
@@ -42,7 +42,7 @@ Working catalog of the effects and shaders used across the 12 keep-forward demos
    - *Shaders:* `candidate-copy` (`4,648 B` WGSL, `48 B` uniforms, `@group(0)` only). Vertex pulls vertices into a radially lagged, twisted parabolic arc toward the copy trigger with analytical tangent normals; fragment lights specular/diffuse against those normals and fades premultiplied output cleanly after sRGB encode.
 
 5. **Selection** — [`Selection.tsx`](../apps/lab/src/scenes/selection/Selection.tsx), [`selectionBead.material.ts`](../apps/lab/src/scenes/selection/selectionBead.material.ts)
-   - *Shaders:* `selection-bead` (`9,759 B` WGSL, `288 B` uniforms, `@group(0)` only). Fragment evaluates a C-infinity log-sum-exp smooth-min SDF over up to 8 line rects (`rect0..rect7`) with weld radius, 12-tap jittered Snell chromatic dispersion + frost, Beer–Lambert tinting, Blinn specular/sheen/Fresnel rim, and single-pass directional shadow + caustic gleam.
+   - *Shaders:* `selection-bead` (`9,429 B` WGSL, `672 B` uniforms, `@group(0)` only). Fragment evaluates a C-infinity log-sum-exp smooth-min SDF over up to 32 line rects (`rects`, looped to the live count) with weld radius, 12-tap jittered Snell chromatic dispersion + frost, Beer–Lambert tinting, Blinn specular/sheen/Fresnel rim, and single-pass directional shadow + caustic gleam.
 
 6. **Veil** — [`Veil.tsx`](../apps/lab/src/scenes/veil/Veil.tsx), [`veilBand.material.ts`](../apps/lab/src/scenes/veil/veilBand.material.ts), [`veilLaw.ts`](../apps/lab/src/scenes/veil/veilLaw.ts)
    - *Shaders:* `veil-band` (`2,231 B` WGSL, `48 B` uniforms, `@group(0)` only, `rgba8unorm-srgb`). Samples a mip-assisted 25-tap Vogel Gaussian kernel whose radius ramps monotonically with vertical band depth and fades cleanly past the sharp scroll seam after sRGB encode.
@@ -76,7 +76,7 @@ Working catalog of the effects and shaders used across the 12 keep-forward demos
 - **Already in `registry/materials/`:** `finish-opaque`, `finish-layered`, `finish-transmissive` (and `registry/finishes`), `fisheye-lens`, `flight-card`. One clean decision for `flight-card`: either add the hash crumple wad as an optional `wad` term or ship it beside `flight-card` as `flight-card-aero`.
 - **Tier 1 — High-leverage standalone `@petepetrash/munari/gpu` material presets (promote first):**
   1. **`veil-band`** (`2.2 KB` WGSL, `@group(0)` only) — Drop-in progressive header/footer/drawer scrim blur; minimal surface area, huge day-to-day UI applicability.
-  2. **`selection-bead`** (`9.8 KB` WGSL, `@group(0)` only) — Liquid glass highlight / merging indicator for multi-pill toolbars, segmented controls, and text selections up to 8 rects.
+  2. **`selection-bead`** (`9.4 KB` WGSL, `@group(0)` only) — Liquid glass highlight / merging indicator for multi-pill toolbars, segmented controls, and text selections up to 32 rects.
   3. **`suck-copy`** (`4.6 KB` WGSL, `@group(0)` only) — Compact radial-lag funnel effect for copy-to-clipboard, archive, and minimize micro-interactions.
   4. **`lateral-bounce`** (from `frontierBounce`, `10.7 KB` WGSL, `@group(1)` emitter texture) — Strong flagship showcase for `useGpuDomTexture` + `createDynamicManifestDriver`: real sibling DOM light bleed onto navigation chrome.
   5. **`distortion-wave`** (`11.2 KB` WGSL + `distortionWaveLaw.ts` helper, optional `@group(1)` paired capture) — Reusable state-change pulse across toggles, cards, or theme switches.

@@ -15,15 +15,12 @@ import {
   surfaceTextureUv,
 } from '@petepetrash/munari-cli/author'
 
+/** The most strips one frame draws; Selection.tsx joins lines past this (selectionStripsLaw.ts). */
+export const SELECTION_STRIP_SLOTS = 32
+
 const SelectionUniformsSchema = d.struct({
-  rect0: d.vec4f,
-  rect1: d.vec4f,
-  rect2: d.vec4f,
-  rect3: d.vec4f,
-  rect4: d.vec4f,
-  rect5: d.vec4f,
-  rect6: d.vec4f,
-  rect7: d.vec4f,
+  // [x, y, w, h] per strip, the first `rectCount` in use
+  rects: d.arrayOf(d.vec4f, SELECTION_STRIP_SLOTS),
   // [w, h, shadowOffX, shadowOffY]
   sizeShadow: d.vec4f,
   // [lx, ly, lz, follow]
@@ -81,12 +78,9 @@ const sdSoftBox = tgpu.fn([d.vec2f, d.vec2f, d.f32], SoftBoxOut)((p, b, r) => {
   })
 })
 
-const mergeBox = tgpu.fn([BubbleAcc, d.vec4f, d.f32, d.f32, d.vec2f, d.f32, d.f32], BubbleAcc)(
-  (acc, rect, index, count, p, corner, k) => {
+const mergeBox = tgpu.fn([BubbleAcc, d.vec4f, d.vec2f, d.f32, d.f32], BubbleAcc)(
+  (acc, rect, p, corner, k) => {
     'use gpu'
-    if (index >= count) {
-      return BubbleAcc({ m: acc.m, s: acc.s, g: acc.g, center: acc.center, halfH: acc.halfH })
-    }
     const bi = d.vec2f(rect.z * 0.5, rect.w * 0.5)
     const rr = std.min(corner, std.min(bi.x, bi.y))
     const ci = d.vec2f(rect.x + bi.x, rect.y + bi.y)
@@ -127,14 +121,11 @@ const bubbleNear = tgpu.fn([d.vec2f], BubbleNear)((p) => {
     center: d.vec2f(0.0, 0.0),
     halfH: 1.0,
   })
-  acc = mergeBox(acc, u.rect0, 0.0, count, p, corner, k)
-  acc = mergeBox(acc, u.rect1, 1.0, count, p, corner, k)
-  acc = mergeBox(acc, u.rect2, 2.0, count, p, corner, k)
-  acc = mergeBox(acc, u.rect3, 3.0, count, p, corner, k)
-  acc = mergeBox(acc, u.rect4, 4.0, count, p, corner, k)
-  acc = mergeBox(acc, u.rect5, 5.0, count, p, corner, k)
-  acc = mergeBox(acc, u.rect6, 6.0, count, p, corner, k)
-  acc = mergeBox(acc, u.rect7, 7.0, count, p, corner, k)
+  for (let i = 0; i < SELECTION_STRIP_SLOTS; i++) {
+    if (d.f32(i) >= count) break
+    // SAFETY: the loop stops before SELECTION_STRIP_SLOTS, the array's declared length.
+    acc = mergeBox(acc, u.rects[i] as d.v4f, p, corner, k)
+  }
   const safeS = std.max(acc.s, 1.0)
   return BubbleNear({
     d: acc.m - k * std.log(safeS),
@@ -326,14 +317,7 @@ export default defineManifestMaterial({
     schema: SelectionUniformsSchema,
     layout: uniformsLayout,
     initial: {
-      rect0: [0, 0, 0, 0],
-      rect1: [0, 0, 0, 0],
-      rect2: [0, 0, 0, 0],
-      rect3: [0, 0, 0, 0],
-      rect4: [0, 0, 0, 0],
-      rect5: [0, 0, 0, 0],
-      rect6: [0, 0, 0, 0],
-      rect7: [0, 0, 0, 0],
+      rects: Array.from({ length: SELECTION_STRIP_SLOTS }, () => d.vec4f(0, 0, 0, 0)),
       sizeShadow: [1, 1, 0, 5],
       lightDirFollow: [0, 0, 1, 0.32],
       lightPosCount: [0, 0, 570, 0],

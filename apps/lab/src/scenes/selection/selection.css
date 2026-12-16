@@ -1,9 +1,11 @@
 /* The selection scene's page — a paragraph on a sheet of paper.
  *
- * One rule here is not cosmetic: ::selection is transparent inside the
- * prose. The bead IS the selection highlight — the words it covers must
- * not also wear the browser's blue, or the page shows a second, flat
- * selection under the glass.
+ * One rule here is not cosmetic: while the bead can draw, ::selection is
+ * transparent inside the prose. The bead IS the selection highlight — the
+ * words it covers must not also wear the browser's blue, or the page shows
+ * a second, flat selection under the glass. Where the bead cannot draw
+ * (no capture engine, no WebGPU), the browser's own highlight stays, or
+ * a selection would be invisible.
  *
  * Nothing in the captured subtree carries opacity, transform, or
  * mask-image (docs/authoring.md): those are the three properties a
@@ -23,17 +25,23 @@
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  /* One column the paper's width or the screen's, whichever is narrower.
+   * A fixed track, because the paper sits inside the canvas wrapper, and a
+   * percentage width inside a shrink-to-fit grid item does not narrow it. */
+  grid-template-columns: minmax(0, 520px);
+  justify-content: center;
+  /* `safe`: paper taller than a phone's viewport starts at the top, where
+   * it can be scrolled to, rather than overflowing above it. */
   align-content: center;
-  justify-items: center;
+  align-content: safe center;
   gap: 20px;
-  padding: 48px 96px;
+  padding: 48px clamp(16px, 7.5vw, 96px);
   overflow: auto;
 }
 
 .sel-prose-holder {
   position: relative;
-  width: 520px;
+  width: 100%;
 }
 
 .sel-prose {
@@ -46,7 +54,7 @@
     url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.08 0 0 0 0 0.08 0 0 0 0 0.06 0 0 0 0.05 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>"),
     var(--bench-hi);
   outline: 1px solid var(--bench-lo);
-  padding: 28px 32px;
+  padding: 28px clamp(20px, 6vw, 32px);
   /* A layer makes Chrome paint the prose's text the way the ElementSurface
    * copy draws it (docs/authoring.md, platform.md #41). */
   will-change: transform;
@@ -63,8 +71,8 @@
 }
 
 /* The bead is the highlight. See the note in the header. */
-.sel-prose ::selection,
-.sel-prose::selection {
+.sel-app[data-bead] .sel-prose ::selection,
+.sel-app[data-bead] .sel-prose::selection {
   background: transparent;
   color: inherit;
 }

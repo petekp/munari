@@ -28,7 +28,7 @@ const ACTIVE_UNIFORMS = {
   // Full-quad progressive blur strip: slabSize=[1,1] discards at rest; seamRow=12 keeps (2,2) transparent.
   veilBand: { content: [256, 256], slabSize: [256, 256], band: [12, 180, 24, 1.6], params: [0, 1, 56, 1] },
   // Selection bead discards when t=0 / rectCount=0; stage an active centered bead on the 220x220 plane.
-  selectionBead: { rect0: [20, 20, 180, 180], sizeShadow: [220, 220, 0, 5], lightPosCount: [110, 110, 570, 1], shape: [1, 12, 30, 17.5] },
+  selectionBead: { rects: Array.from({ length: 32 }, (_, i) => (i === 0 ? [20, 20, 180, 180] : [0, 0, 0, 0])), sizeShadow: [220, 220, 0, 5], lightPosCount: [110, 110, 570, 1], shape: [1, 12, 30, 17.5] },
 }
 
 const ORACLE_HTML = `<!doctype html>

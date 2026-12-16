@@ -10,27 +10,34 @@ import {
   ElementSurface,
   SurfaceCanvas,
   requestGpuFrame,
-  supportsCapture,
+  useCaptureSupport,
   type SurfaceFrameContext,
+  type SurfaceStatus,
 } from '@petepetrash/munari/gpu'
 import { showChrome } from '../../bareMode'
 import { selectionBeadManifest, type SelectionBeadUniforms } from './selectionBead.material.gen'
+import { fitLineBudget, selectionLines, stripsFor, type Box } from './selectionStripsLaw'
 import { selectionTuning } from './selectionTuning'
 import { SelectionTweaks } from './selectionTweaks'
 import './selection.css'
 
 const CANVAS_ID = 'selection'
-const MAX_RECTS = 8
+// The material's strip array is sized in its source; the manifest's initial
+// uniforms carry that length here without importing the shader compiler.
+const STRIP_SLOTS = selectionBeadManifest.customUniforms?.initial.rects.length ?? 0
+if (STRIP_SLOTS === 0) throw new Error('The selection-bead manifest declares no strip slots.')
+// Each strip reaches this far past its line's glyph box.
+const STRIP_PAD_PX = 2
 const PROSE = [
   'Anyone who uses a properly designed object feels the presence of an artist who has worked for him, bettering his living conditions and encouraging him to develop his taste and sense of beauty.',
   'The designer of today re-establishes the long-lost contact between art and the public, between living people and art as a living thing. Instead of pictures for the drawing-room, electric gadgets for the kitchen. There should be no such thing as art divorced from life.',
 ]
 
-type Vec4 = readonly [number, number, number, number]
-const ZERO_RECT: Vec4 = [0, 0, 0, 0]
+type Vec4 = [number, number, number, number]
 
 interface BeadState {
   rects: Vec4[]
+  placed: Vec4[]
   count: number
   len: number
   cx: number
@@ -41,13 +48,40 @@ interface BeadState {
   target: number
 }
 
-function slotRect(rects: readonly Vec4[], index: number, [ox, oy]: readonly [number, number]): Vec4 {
-  const rect = rects[index]
-  return rect ? [rect[0] + ox, rect[1] + oy, rect[2], rect[3]] : ZERO_RECT
+/**
+ * The page boxes of the selected text inside `root`, one per text fragment,
+ * measured from `root`. Every range counts: Firefox adds one per
+ * Ctrl/Cmd-drag.
+ */
+function selectedFragments(selection: Selection, root: HTMLElement): Box[] {
+  const host = root.getBoundingClientRect()
+  const fragments: Box[] = []
+  const piece = document.createRange()
+  for (let i = 0; i < selection.rangeCount; i++) {
+    const range = selection.getRangeAt(i)
+    if (range.collapsed) continue
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!(node instanceof Text) || !range.intersectsNode(node)) continue
+      piece.selectNodeContents(node)
+      if (range.startContainer === node) piece.setStart(node, range.startOffset)
+      if (range.endContainer === node) piece.setEnd(node, range.endOffset)
+      if (piece.collapsed) continue
+      for (const r of piece.getClientRects()) {
+        if (r.width > 1 && r.height > 1) fragments.push({ left: r.left - host.left, top: r.top - host.top, width: r.width, height: r.height })
+      }
+    }
+  }
+  return fragments
 }
 
 export function SelectionApp() {
-  const [supported] = useState(() => supportsCapture())
+  const supported = useCaptureSupport()
+  const [surfaceSupported, setSurfaceSupported] = useState(false)
+  const onStatusChange = useCallback((status: SurfaceStatus) => setSurfaceSupported(status.supported), [])
+  // The Surface reports only while it is mounted, so its last answer counts
+  // only while capture still lets it mount.
+  const beadCanDraw = supported && surfaceSupported
   const live = useRef<HTMLDivElement | null>(null)
   const [proseEl, setProseEl] = useState<HTMLDivElement | null>(null)
   const attachProse = useCallback((el: HTMLDivElement | null) => {
@@ -58,7 +92,8 @@ export function SelectionApp() {
   const finishingRef = useRef(false)
   const [active, setActive] = useState(false)
   const bead = useRef<BeadState>({
-    rects: Array.from({ length: MAX_RECTS }, () => ZERO_RECT),
+    rects: Array.from({ length: STRIP_SLOTS }, (): Vec4 => [0, 0, 0, 0]),
+    placed: Array.from({ length: STRIP_SLOTS }, (): Vec4 => [0, 0, 0, 0]),
     count: 0,
     len: 0,
     cx: 0,
@@ -70,53 +105,42 @@ export function SelectionApp() {
   })
 
   useEffect(() => {
+    // A refusal stops onFrame, so the fade-out that would end the lift never
+    // runs; the bead ends here instead, or its last strips return at full
+    // strength if the Surface recovers.
+    if (!beadCanDraw) {
+      const b = bead.current
+      b.on = 0
+      b.target = 0
+      finishingRef.current = false
+      if (activeRef.current) {
+        activeRef.current = false
+        setActive(false)
+      }
+    }
     const read = () => {
       const b = bead.current
+      const prose = live.current
       const sel = document.getSelection()
-      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      const lines = sel && prose && beadCanDraw ? selectionLines(selectedFragments(sel, prose)) : []
+      if (lines.length === 0) {
+        if (b.target === 0) return
         b.target = 0
         requestGpuFrame(CANVAS_ID)
         return
       }
-      const range = sel.getRangeAt(0)
-      const el2 = live.current
-      if (!el2 || !el2.contains(range.commonAncestorContainer)) {
-        b.target = 0
-        requestGpuFrame(CANVAS_ID)
-        return
-      }
-      const host = el2.getBoundingClientRect()
-      const rects = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1)
-      if (rects.length === 0) {
-        b.target = 0
-        requestGpuFrame(CANVAS_ID)
-        return
-      }
-      const n = Math.min(rects.length, MAX_RECTS)
+      const strips = stripsFor(fitLineBudget(lines, STRIP_SLOTS), STRIP_PAD_PX)
       let area = 0
       let cx = 0
       let cy = 0
-      let prevRawBot = -1e9
-      let prevBot = 0
-      for (let i = 0; i < n; i++) {
-        const r = rects[i]
-        const rawTop = r.top - host.top
-        const rawBot = rawTop + r.height
-        const top = rawTop - prevRawBot < 1 ? prevBot : rawTop - 2
-        const nextTop = i + 1 < n ? rects[i + 1].top - host.top : 1e9
-        const bot = nextTop - rawBot < 1 ? rawBot : rawBot + 2
-        const w = r.width + 4
-        const h = bot - top
-        const x = r.left - host.left - 2
-        b.rects[i] = [x, top, w, h]
-        prevRawBot = rawBot
-        prevBot = bot
-        const a = w * h
+      strips.forEach((strip, i) => {
+        b.rects[i] = [strip.left, strip.top, strip.width, strip.height]
+        const a = strip.width * strip.height
         area += a
-        cx += (x + w / 2) * a
-        cy += (top + h / 2) * a
-      }
-      b.count = n
+        cx += (strip.left + strip.width / 2) * a
+        cy += (strip.top + strip.height / 2) * a
+      })
+      b.count = strips.length
       b.len = Math.sqrt(area)
       b.cx = cx / Math.max(area, 1)
       b.cy = cy / Math.max(area, 1)
@@ -129,8 +153,18 @@ export function SelectionApp() {
       requestGpuFrame(CANVAS_ID)
     }
     document.addEventListener('selectionchange', read)
-    return () => document.removeEventListener('selectionchange', read)
-  }, [])
+    // A resize or a font swap reflows the prose under a selection that has
+    // not changed, so no selectionchange arrives to move the strips.
+    const reflow = new ResizeObserver(read)
+    if (proseEl) reflow.observe(proseEl)
+    document.fonts.addEventListener('loadingdone', read)
+    read()
+    return () => {
+      document.removeEventListener('selectionchange', read)
+      document.fonts.removeEventListener('loadingdone', read)
+      reflow.disconnect()
+    }
+  }, [proseEl, beadCanDraw])
 
   useEffect(() => {
     const move = (e: PointerEvent) => {
@@ -155,6 +189,7 @@ export function SelectionApp() {
         const k = 1 - Math.exp(-(ctx.dtMs * 0.001) / 0.055)
         b.on += (b.target - b.on) * k
         if (Math.abs(b.target - b.on) <= 1e-4) b.on = b.target
+        if (b.target === 0 && b.on <= 1e-3) b.on = 0
       }
 
       const k2 = selectionTuning
@@ -175,15 +210,17 @@ export function SelectionApp() {
       const prose = live.current?.getBoundingClientRect()
       const origin = prose && ctx.pageRect ? [prose.left - ctx.pageRect.left, prose.top - ctx.pageRect.top] as const : [0, 0] as const
 
+      for (let i = 0; i < b.count; i++) {
+        const rect = b.rects[i]
+        const out = b.placed[i]
+        if (!rect || !out) continue
+        out[0] = rect[0] + origin[0]
+        out[1] = rect[1] + origin[1]
+        out[2] = rect[2]
+        out[3] = rect[3]
+      }
       ctx.setUniforms({
-        rect0: slotRect(b.rects, 0, origin),
-        rect1: slotRect(b.rects, 1, origin),
-        rect2: slotRect(b.rects, 2, origin),
-        rect3: slotRect(b.rects, 3, origin),
-        rect4: slotRect(b.rects, 4, origin),
-        rect5: slotRect(b.rects, 5, origin),
-        rect6: slotRect(b.rects, 6, origin),
-        rect7: slotRect(b.rects, 7, origin),
+        rects: b.placed,
         sizeShadow: [ctx.size[0], ctx.size[1], offX, offY],
         lightDirFollow: [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el), k2.follow],
         lightPosCount: [b.lightX + origin[0], b.lightY + origin[1], k2.lightZ, b.count],
@@ -196,8 +233,7 @@ export function SelectionApp() {
         tint: [0.2016, 0.5271, 1.0, 0],
       })
 
-      if (b.target === 0 && b.on <= 1e-3) {
-        b.on = 0
+      if (b.target === 0 && b.on === 0) {
         if (!finishingRef.current && activeRef.current) {
           finishingRef.current = true
           activeRef.current = false
@@ -222,7 +258,7 @@ export function SelectionApp() {
   )
 
   return (
-    <div className="sel-app">
+    <div className="sel-app" data-bead={beadCanDraw ? '' : undefined}>
       <div className="sel-page">
         {supported ? (
           <SurfaceCanvas softwareRendering="allow" id={CANVAS_ID} pointerMode="surfaces" frameloop="demand">
@@ -238,6 +274,7 @@ export function SelectionApp() {
             resolution={4}
             material={selectionBeadManifest}
             onFrame={onFrame}
+            onStatusChange={onStatusChange}
           />
         )}
         {showChrome && <SelectionTweaks onChange={() => requestGpuFrame(CANVAS_ID)} />}
