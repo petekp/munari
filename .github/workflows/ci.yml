@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# Chrome for Testing has no build of every runner image's Chrome (none of
+# 159.0.8154.58, 2026-12-16), so the chrome-headless-shell installs pin one.
+env:
+  HEADLESS_SHELL_VERSION: 159.0.8154.107
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -79,13 +84,12 @@ jobs:
       - run: npm run gate:genie-pose-flash
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       # gate:genie-shadow records with BeginFrame control on Linux, which only
-      # chrome-headless-shell offers. It installs the runner's Chrome version.
+      # chrome-headless-shell offers.
       - name: Install chrome-headless-shell for gate:genie-shadow
         id: headless-shell
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
-          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
+          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:genie-shadow
         if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
@@ -133,8 +137,7 @@ jobs:
       - name: Install chrome-headless-shell for the BeginFrame recordings
         id: headless-shell
         run: |
-          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
+          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:genie-duplicate
         if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
@@ -232,11 +235,10 @@ jobs:
           cache: npm
       - run: npm ci
       # The gate records with BeginFrame control on Linux, which only
-      # chrome-headless-shell offers. It installs the runner's Chrome version.
+      # chrome-headless-shell offers.
       - name: Install chrome-headless-shell for gate:handoff-fidelity
         run: |
-          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
+          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:handoff-fidelity
         timeout-minutes: 20
@@ -272,14 +274,12 @@ jobs:
       - run: npm run gate:knobs-resize
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       # probe:gpu-pad-transitions records with BeginFrame control on Linux,
-      # which only chrome-headless-shell offers. It installs the runner's
-      # Chrome version.
+      # which only chrome-headless-shell offers.
       - name: Install chrome-headless-shell for probe:gpu-pad-transitions
         id: headless-shell
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
-          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
+          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run probe:gpu-pad-transitions
         if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
@@ -308,12 +308,11 @@ jobs:
       - run: npm run build
       # gate:gpu's handoff recording, gate:gpu-scroll-sync and probe:finish-body
       # record with BeginFrame control on Linux, which only chrome-headless-shell
-      # offers. It installs the runner's Chrome version.
+      # offers.
       - name: Install chrome-headless-shell for the BeginFrame recordings
         id: setup
         run: |
-          version="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$version" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
+          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:gpu
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
