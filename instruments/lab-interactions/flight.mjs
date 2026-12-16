@@ -28,7 +28,8 @@ async function erase(ctx, nextCount) {
   await button.click()
   await ctx.page.waitForFunction((count) => document.querySelectorAll('.l14-slot').length === count, { timeout: 10_000 }, nextCount)
   const status = await ctx.page.$eval('.l14 [role="status"]', (element) => element.textContent)
-  if (status !== `${title} deleted.`) ctx.problems.push(`flight: deleting "${title}" announced "${status}"`)
+  const announced = [`${title} deleted. Control Z undoes.`, `${title} deleted. Command Z undoes.`]
+  if (!announced.includes(status)) ctx.problems.push(`flight: deleting "${title}" announced "${status}"`)
 }
 
 async function deleteCards(ctx) {
