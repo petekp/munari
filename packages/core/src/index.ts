@@ -118,21 +118,17 @@ export {
   type PointerPlace,
 } from './pointer/pointerMirror'
 export {
-  bridgeHover,
-  clearPointerState,
   deepestElementAt,
   forwardPointer,
-  forwardWheel,
-  guardPointerCapture,
   notePointerModality,
   nudgeSelect,
-  silenceHoverMove,
-  surfaceCursorAt,
-  trackDrag,
   trackFocusModality,
-  trackWheel,
   type ForwardResult,
 } from './pointer/forwardEvents'
+export { bridgeHover } from './pointer/landingBridge'
+export { silenceHoverMove, surfaceCursorAt } from './pointer/hoverMirror'
+export { clearPointerState, guardPointerCapture, trackDrag } from './pointer/surfaceDrag'
+export { forwardWheel, trackWheel } from './pointer/forwardWheel'
 // pointer — the second route, and the law that picks between them (#39)
 export {
   pointerRouteDuties,
