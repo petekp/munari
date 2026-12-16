@@ -319,7 +319,11 @@ export function PostcardMesh({
     st.px = X
     st.py = Y
 
-    const k = Math.min(1, delta * 9)
+    // The landing path runs from the pose it captured to flat, so it applies as is.
+    // Smoothed, the card touched down 0.8° from flat and snapped flat one frame
+    // before the handoff, and the lamp cast the tilted card's shadow into the last
+    // scene frame: 2.6 levels beside the card against 0.5 (postcard-continuity, 2026-12-16).
+    const k = st.phase === 'landing' ? 1 : Math.min(1, delta * 9)
     st.rx += (RX - st.rx) * k
     st.ry += (RY - st.ry) * k
     st.rz += (RZ - st.rz) * k
