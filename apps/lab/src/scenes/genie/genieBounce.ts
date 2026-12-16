@@ -250,14 +250,41 @@ let last = 0
 let held = false
 let stopListening: (() => void) | null = null
 let stopWatchingView: (() => void) | null = null
+let stopWatchingSize: (() => void) | null = null
 
-const prefersStill = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+// The court follows its box: the working window narrows on phones
+// (geniePhone.css), and a mark left past a moved wall is put back inside it.
+// A resize while the marks are held waits for the release, so a mark never
+// moves under a flight's captured copy.
+let pendingCourt: [number, number] | null = null
+function resizeCourt(w: number, h: number): void {
+  if (w <= 0 || h <= 0) return
+  if (held) {
+    pendingCourt = [w, h]
+    return
+  }
+  if (w === courtW && h === courtH) return
+  courtW = w
+  courtH = h
+  // A court that mounted at zero size seeds on its first real one.
+  if (!bodies) {
+    bodies = seed()
+    for (const court of courts) write(court)
+    return
+  }
+  for (const b of bodies) {
+    const e = extents(b.outline)
+    b.x = Math.min(Math.max(b.x, e.l), Math.max(e.l, w - e.r))
+    b.y = Math.min(Math.max(b.y, e.t), Math.max(e.t, h - e.b))
+  }
+  for (const court of courts) write(court)
+}
 
 // The loop runs from an input until the clock's rate reaches 0, then ends.
 // Every start passes through here, so the clock restarts at the new frame
 // and the time the loop stood still is not integrated as one step.
 function startLoop(): void {
-  if (raf || held || courts.size === 0 || prefersStill() || !genieRestClock.active()) return
+  if (raf || held || courts.size === 0 || !genieRestClock.active()) return
   last = performance.now()
   raf = requestAnimationFrame(tick)
 }
@@ -328,6 +355,8 @@ export function holdBounceMarks(hold: boolean): void {
     raf = 0
     return
   }
+  if (pendingCourt) resizeCourt(...pendingCourt)
+  pendingCourt = null
   startLoop()
 }
 
@@ -361,6 +390,13 @@ export function registerBounceCourt(root: HTMLElement): () => void {
     })
     view.observe(root)
     stopWatchingView = () => view.disconnect()
+    // Layout size, which a flight's transform does not change.
+    const size = new ResizeObserver((entries) => {
+      const box = entries[entries.length - 1]?.borderBoxSize[0]
+      if (box) resizeCourt(box.inlineSize, box.blockSize)
+    })
+    size.observe(root)
+    stopWatchingSize = () => size.disconnect()
   }
   startLoop()
   return () => {
@@ -370,6 +406,8 @@ export function registerBounceCourt(root: HTMLElement): () => void {
     raf = 0
     stopWatchingView?.()
     stopWatchingView = null
+    stopWatchingSize?.()
+    stopWatchingSize = null
     stopListening?.()
     stopListening = null
   }

@@ -1,0 +1,54 @@
+/* Genie's minimize lamp: its hit area, and the pulse that points at it.
+ * The lamp's own look stays with the titlebar in genie.css. */
+
+/* An invisible 25px square hit area around the 13px dot, for the 24px
+ * square target in WCAG 2.5.8. It stops 2px short of the lamps beside it,
+ * which sit 8px away. A drag that starts on it still moves the window. */
+.gen-lamp[data-role='minimize'] {
+  position: relative;
+}
+
+.gen-lamp[data-role='minimize']::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+
+/* The pulse that points at the minimize lamp until the first minimize.
+ * It is a sibling of the capture root in .gen-slot, not part of the
+ * window, so it sits on the lamp by the titlebar's own numbers: 1px
+ * window border, 12px and 10px titlebar padding, one 13px lamp and an
+ * 8px gap before it. instruments/lab-interactions checks the alignment. */
+.gen-lamp-pulse {
+  position: absolute;
+  left: 34px;
+  top: 11px;
+  width: 13px;
+  height: 13px;
+  box-sizing: border-box;
+  border: 2px solid var(--signal);
+  border-radius: 50%;
+  opacity: 0.9;
+  pointer-events: none;
+  animation: gen-lamp-pulse 1.4s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+}
+
+/* At rest the ring stops partway out, where it still reads as a ring: at
+ * its start it lies on the lamp's own edge and vanishes into it. */
+.gen-lamp-pulse[data-resting] {
+  animation: none;
+  transform: scale(1.6);
+  opacity: 0.45;
+}
+
+@keyframes gen-lamp-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}

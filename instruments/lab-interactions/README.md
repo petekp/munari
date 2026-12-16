@@ -21,9 +21,21 @@ landing and the crumple shadow belong to `gate:gpu-flight-handoff`. It also
 samples every frame of Logo's two renderer handoffs, from before the switch to
 3D until the page has shown its letters for 30 frames after the switch back,
 and fails on a frame that shows neither the page letters nor the canvas. On
-Genie, with touch emulation, it taps a window's minimize lamp and drags up
-from its dock tile. The window must leave the dock before the finger lifts and
-land back on the desk. At four phone sizes (375x548, 360x640, 390x844 and
+Genie, with touch emulation, a short 360x533 phone must leave every minimize
+lamp uncovered and every window above its dock tile. At 360x480, where the
+cascade's step sits at its 32 px floor, every window must still end above its
+tile, the front two lamps must take presses across their 24 px squares, and
+the working window must hold all of its contents, as it must at 320x533, where
+its text wraps a line more. At 375x368, a desk too short for the working
+window's floor, and on an 844x390 landscape phone, no window may reach below
+its tile and the front lamp must take presses. At 390x844 each lamp must also
+take presses across a 24 px square around its centre, exactly one pulse must
+sit on the front window's lamp, and with the page idle the pulse must settle
+into a still ring around it. Then it taps the front window's minimize lamp,
+requires the pulse to be gone, and drags that window up from its dock tile.
+The window must leave the dock before the finger lifts and land back on the
+desk, and with the dock empty again the pulse must not return. Last it taps
+all four minimize lamps, the working window's last. At four phone sizes (375x548, 360x640, 390x844 and
 320x568) it steps through every catalog demo with the bar's Next control and
 fails when the demo bar is taller than 89 px, one control row and two
 instruction lines, or when the demo frame stops short of the viewport's

@@ -122,16 +122,15 @@ import {
 // build error rather than a 404 in front of a visitor.
 import filmUrl from './film.mp4'
 import { closestFrom } from '../../lib/dom'
+import { GenieLampPulse } from './GenieLampPulse'
+import { useWindowsOnDesk } from './genieDeskBounds'
 import './genie.css'
+import './geniePhone.css'
+import './genieLamp.css'
 
 // The restore ease's end slope (~0.8 of linear), measured off the law —
 // an untouched click-restore synthesizes its arrival speed from this.
 const POUR_END_SLOPE = (pourOut(1) - pourOut(1 - 1e-3)) / 1e-3
-// Read once, at module load: a live-updating query would mean the
-// ring's presence flips mid-session on a preference change, which is
-// not worth a listener. The swell still tracks progress either way —
-// it is state synchronized to the user's own gesture, not decoration.
-const REDUCE_MOTION = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
 // ── the desk's four windows ─────────────────────────────────────────────
 //
@@ -1078,10 +1077,12 @@ export function GenieApp() {
   // of the one above it and the three read as flat cutouts. The working
   // window is frontmost because it is the one with controls in it.
   const [order, setOrder] = useState<WinId[]>(['triangolo', 'cerchio', 'quadrato', 'scheda'])
-  // Where the hand has left each window, relative to its place in the
-  // layout. Set once per drag, on release: the drag itself writes the
-  // element directly (see GenieGestures), so a re-render never happens
-  // under a moving hand.
+  // The front window's minimize lamp pulses until a window first lands in
+  // the dock, by any gesture.
+  const [minimizeFound, setMinimizeFound] = useState(false)
+  // Where the hand has left each window, relative to its layout place. Set
+  // on a drag's release: the drag writes the element itself (GenieGestures),
+  // so no re-render runs under a moving hand.
   const [pos, setPos] = useState<Partial<Record<WinId, { x: number; y: number }>>>({})
   // The page copy is hidden and the scene canvas is showing — reported by
   // the handle, never inferred from a texture having pixels.
@@ -1196,6 +1197,7 @@ export function GenieApp() {
     if (a) return a.direction === 'restoring'
     return dockedSet.has(win)
   }
+  useWindowsOnDesk(deskRef, winRefs, WIN_IDS.filter((w) => !air[w]), setPos)
   // The active window: the last one raised that is still on the desk.
   // Everything behind it dims, which is the oldest signal a stack of
   // windows has for saying which one the keyboard is talking to.
@@ -1217,13 +1219,11 @@ export function GenieApp() {
     }
     return r
   }
-  // A dock landing kicks its bay's ring with the arrival speed. Reduced
-  // motion keeps the swell (state synchronized to the user's own
-  // gesture, not decoration) but zeroes the reaction to it.
+  // A dock landing kicks its bay's ring with the arrival speed.
   const kickRing = (win: WinId, vPxPerS: number) => {
     const r = ringOf(win)
     r.t = 0
-    r.v = REDUCE_MOTION ? 0 : vPxPerS
+    r.v = vPxPerS
     setRinging((rs) => (rs.includes(win) ? rs : [...rs, win]))
   }
   // Returning the SAME array when nothing changed is what keeps this
@@ -1418,10 +1418,9 @@ export function GenieApp() {
     // The two directions are NOT symmetric. A restore is a window coming
     // back to work, so it arrives in front — and this is its only chance
     // to say so, since its press landed on a dock tile and not on the
-    // window. A minimize is a window being put away, and putting
-    // something away is not a promotion: it keeps the rung it had, so the
-    // window you were actually reading does not blink out of focus for
-    // half a second every time you dock one of the others.
+    // window. A minimize by its lamp is a window being put away, not a
+    // promotion: it keeps its rung, so the window you were
+    // reading does not blink out of focus each time you dock another.
     if (to === 'restoring') raise(id)
     handKeyboardOver(id, to)
     setShown((s) => ({ ...s, [id]: false }))
@@ -1451,6 +1450,7 @@ export function GenieApp() {
   // Both the flight's landing and the degraded fold end here, so there is
   // one answer to "is this window put away" and not two that can drift.
   const settleDock = (id: WinId, wall: 0 | 1) => {
+    if (wall === 1) setMinimizeFound(true)
     dockedRef.current =
       wall === 1
         ? [...dockedRef.current.filter((x) => x !== id), id]
@@ -1718,10 +1718,9 @@ export function GenieApp() {
             tabIndex={-1}
             style={windowStyle(windowZ(order.indexOf(s.id)), pos[s.id])}
             onPointerDown={(e) => {
-              // Everything on a window raises it except its own lamps.
-              // Same reason the Dock button doesn't: the lamps act on a
-              // background window in place, so you can put the thing
-              // behind away without it stepping in front on the way down.
+              // Everything on a window raises it except a click on its own
+              // lamps, which put a background window away in place. A drag
+              // from a lamp raises (GenieGestures).
               if (closestFrom(e.target, '.gen-lamp')) return
               raise(s.id)
             }}
@@ -1735,6 +1734,7 @@ export function GenieApp() {
                 {bodyFor(s)}
               </Surface.HTML>
             </Surface.Root>
+            {!minimizeFound && front === s.id && !air[s.id] ? <GenieLampPulse /> : null}
           </div>
         ))}
       </div>

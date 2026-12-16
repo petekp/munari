@@ -189,8 +189,8 @@ pixels.
 The lab scenes in `cases.mjs` are driven through the control a user presses.
 A scene whose own motion starts at the handoff is judged on its first frame
 only. Content that moves on its own, with no handoff, makes no two page frames
-equal, so genie is recorded under `prefers-reduced-motion: reduce`, which
-stills its figures and keeps its minimize flight. The home page's seam hands
+equal, so genie is recorded with `probe=still`, which stills its figures and
+the minimize pulse and keeps its minimize flight. The home page's seam hands
 off when a slider crosses a threshold; its case presses the slider's arrow key
 until the hold changes, which reaches the same handoff a drag does. Scenes that
 hand off only when the page loads, and scenes that hand off only during a

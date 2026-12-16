@@ -216,12 +216,6 @@
   visibility: hidden;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gen-page[data-degraded] .gen-sheet {
-    transition: none;
-  }
-}
-
 .gen-slot[data-win='quadrato'] {
   --x: -316px;
   --y: -46px;
@@ -265,28 +259,6 @@
   .gen-slot[data-win='scheda'] {
     --x: 60px;
     --y: 20px;
-  }
-}
-
-@media (max-width: 660px) {
-  .gen-slot[data-win='quadrato'] {
-    --x: -120px;
-    --y: -96px;
-  }
-
-  .gen-slot[data-win='cerchio'] {
-    --x: -96px;
-    --y: -72px;
-  }
-
-  .gen-slot[data-win='triangolo'] {
-    --x: -72px;
-    --y: -48px;
-  }
-
-  .gen-slot[data-win='scheda'] {
-    --x: 0px;
-    --y: 24px;
   }
 }
 
@@ -372,6 +344,15 @@
 .gen-sheet[data-win='scheda'],
 .gen-tile[data-win='scheda'] {
   --gen-accent: #269a70;
+}
+
+/* On a desk shorter than the working window, as on a landscape phone, it
+ * shortens to keep its titlebar on the desk with its bottom above its
+ * bay's centre (genieDeskBounds.ts writes --desk-h; 17px is the 12px gap
+ * and the 5px shade). At 844x390 it stood 340px on a 282px desk, below
+ * its bay's centre (Fable review, 2026-12-15). Phones restate it. */
+.gen-sheet[data-win='scheda'] {
+  --h: min(340px, var(--desk-h) - 17px);
 }
 
 /* The film window is landscape, because the footage is. Nothing in the
@@ -636,10 +617,6 @@
   opacity: var(--gen-mark-opacity, 0.55);
 }
 
-/* Stilled, the marks still say what they are: the simulation checks
- * the same media query and simply never starts its loop, leaving the
- * three figures at their seed positions. */
-
 .gen-body h2 {
   font: 700 24px/1.2 var(--display);
 }
@@ -704,12 +681,6 @@
 @keyframes gen-math-flow {
   to {
     stroke-dashoffset: -100;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gen-math-line {
-    animation: none;
   }
 }
 

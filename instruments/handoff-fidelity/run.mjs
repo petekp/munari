@@ -125,7 +125,6 @@ async function openCase(browser, recorder, kase, engine, base) {
   page.on('pageerror', (error) => errors.push(String(error)))
   page.setDefaultTimeout(WAIT_MS)
   await page.evaluateOnNewDocument(watchCaptureStorage)
-  if (kase.media) await page.emulateMediaFeatures(kase.media)
   try {
     await page.goto(kase.url(base, engine), { waitUntil: 'load' })
     if (engine === 'native' && strict) {

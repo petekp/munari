@@ -1,0 +1,75 @@
+/* Phones: a cascade from the back window at the top left to the working
+ * window at the bottom right, each titlebar a step below and 10px right of
+ * the one behind it, so every minimize lamp stays exposed. It is placed
+ * from the desk's own box, not its centre, so it fits any phone frame:
+ *
+ * - The working window narrows to fit the width.
+ * - The step shrinks from 52px to 32px, the lowest that keeps a lamp's
+ *   25px hit area 2px clear of the next window, as it is of the lamps
+ *   beside it. At 30px the two touched, and Chrome rounded a press on the
+ *   lamp's 24px square onto the window in front (lab-interactions, m2,
+ *   2026-12-15). Meanwhile the working window
+ *   shortens to the height its text and controls need, before anything
+ *   leaves the desk: 300px at 314px wide, and 321px at 274px, where the
+ *   text wraps a line more (fit walk, m2, 2026-12-15).
+ * - The working window's bottom stays 12px above the desk's, whatever the
+ *   height. A sheet whose bottom reaches its bay's centre cannot pour into
+ *   it (genieLaw.ts), so on a desk too short for all four the back
+ *   windows' titlebars leave the top first.
+ * - On a desk too short for even the working window, it shortens further
+ *   to keep its own titlebar on the desk, and its last controls are cut
+ *   off: a window that can still be moved and minimized beats a whole form
+ *   nobody can put away (640x388, GPT review, 2026-12-15). */
+@media (max-width: 660px) {
+  /* The working window's size is stated on its sheet too: the airborne copy
+   * lays out from the sheet, not the desk (genie.css, `.gen-sheet`).
+   * --desk-h is the desk's measured height, written before the first paint
+   * (genieDeskBounds.ts); it has no fallback, so a page that stops writing
+   * it fails its checks rather than guessing from the viewport. 125px is
+   * what the cascade needs at its 32px step, and 17px keeps the front
+   * titlebar on the desk with the bottom 12px above it. */
+  .gen-desk,
+  .gen-sheet[data-win='scheda'] {
+    --sw: min(336px, 100vw - 46px);
+    --floor: 300px;
+    --sh: clamp(min(var(--floor), var(--desk-h) - 17px), var(--desk-h) - 125px, 340px);
+  }
+
+  /* Under 360px the working window is under 314px wide. */
+  @media (max-width: 359px) {
+    .gen-desk,
+    .gen-sheet[data-win='scheda'] {
+      --floor: 322px;
+    }
+  }
+
+  .gen-slot {
+    /* In `top`, 100% is the desk's height; in `left`, its width. */
+    --step: clamp(32px, (100% - 29px - var(--sh)) / 3, 52px);
+    --last: min(max(12px, (100% - 3 * var(--step) - 5px - var(--sh)) / 2) + 3 * var(--step), 100% - 17px - var(--sh));
+    left: round(max(6px, (100% - 35px - var(--sw)) / 2) + var(--i) * 10px, 1px);
+    top: round(var(--last) - (3 - var(--i)) * var(--step), 1px);
+    translate: round(var(--dx, 0px), 1px) round(var(--dy, 0px), 1px);
+  }
+
+  .gen-slot[data-win='triangolo'] {
+    --i: 0;
+  }
+
+  .gen-slot[data-win='cerchio'] {
+    --i: 1;
+  }
+
+  .gen-slot[data-win='quadrato'] {
+    --i: 2;
+  }
+
+  .gen-slot[data-win='scheda'] {
+    --i: 3;
+  }
+
+  .gen-sheet[data-win='scheda'] {
+    --w: var(--sw);
+    --h: var(--sh);
+  }
+}

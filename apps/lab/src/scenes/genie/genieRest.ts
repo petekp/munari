@@ -14,8 +14,23 @@
 // its loop at rest, genieFilm.ts pauses the film's decoder, and the studies
 // pause their dash flow (GenieWindowContent.tsx). The clock listens to input in its own document, so a page
 // that frames Genie wakes it only through input over the frame, or when the
-// marks scroll back into view (genieBounce.ts).
+// marks scroll back into view (genieBounce.ts). The demo plays the same under
+// prefers-reduced-motion, by Pete's call (2026-12-15).
+//
+// `?probe=still` swaps in a clock that never runs, so gate:handoff-fidelity
+// can compare frames that do not move. A held rate is not enough: the dashes
+// and the minimize pulse follow `active()`, which still follows input.
 
-import { createRestClock } from '@petepetrash/munari'
+import { createRestClock, type RestClock } from '@petepetrash/munari'
 
-export const genieRestClock = createRestClock()
+const stoppedClock: RestClock = {
+  time: () => 0,
+  rate: () => 0,
+  active: () => false,
+  wake: () => {},
+  subscribe: () => () => {},
+}
+
+const probeStill = new URLSearchParams(globalThis.location?.search).get('probe') === 'still'
+
+export const genieRestClock: RestClock = probeStill ? stoppedClock : createRestClock({ reducedMotion: 'play' })

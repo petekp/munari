@@ -8,7 +8,8 @@ import { closestFrom } from '../../lib/dom'
 import { DRIVE_DEFAULTS, driveCommit, type DriveBox } from './genieDrive'
 import { GENIE_CANVAS_ID } from './GenieCamera'
 import { genieGrabSolve, genieWarp, type GenieParams } from './genieLaw'
-import { CLAIM_PX, KEEP, POUR_CONE, TITLEBAR_V } from './genieTuning'
+import { dragBounds, fitToDesk } from './genieDeskBounds'
+import { CLAIM_PX, POUR_CONE, TITLEBAR_V } from './genieTuning'
 
 // ── the gesture rig: one hand, many windows, window-level listeners ─────
 //
@@ -220,6 +221,10 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       // window, which is what a titlebar does everywhere else. The
       // cone is narrow enough that "down and over" still repositions:
       // only a deliberate pull toward the dock pours.
+      // Pouring or moving a window picks it up, so it comes to the front
+      // even when the press began on a lamp, which does not raise it
+      // (Genie.tsx).
+      api.current.raise(g.win)
       if (dy > 0 && Math.abs(dx) <= dy * POUR_CONE) {
         if (api.current.beginGrabMinimize(g.win)) {
           const a = api.current.airOf(g.win)
@@ -246,16 +251,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         oy: p.y,
         lx: p.x,
         ly: p.y,
-        // A window may hang off an edge of the desk; it may not be
-        // lost over one, and it may never end up behind the dock
-        // where its own bay is. KEEP is the graspable remainder — a
-        // titlebar's worth, in every direction.
-        bounds: {
-          minX: desk.left + KEEP - r.right,
-          maxX: desk.right - KEEP - r.left,
-          minY: desk.top - r.top,
-          maxY: desk.bottom - KEEP - r.top,
-        },
+        bounds: dragBounds(r, desk),
       }
       // Captured on the WINDOW, not the canvas: the canvas is
       // pointer-events:none whenever nothing is airborne, which is
@@ -299,6 +295,14 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       }
     }
 
+    // The desk may have changed under a held window, so the drop clamps
+    // again to the bounds the desk has now.
+    const settleMove = (g: { win: WinId; el: HTMLElement; lx: number; ly: number }) => {
+      const desk = api.current.desk()
+      const back = desk ? fitToDesk(g.el.getBoundingClientRect(), desk, { x: g.lx, y: g.ly }) : { x: 0, y: 0 }
+      api.current.moveTo(g.win, g.lx + back.x, g.ly + back.y)
+    }
+
     const commitGrab = (win: WinId, v: number) => {
       const a = api.current.airOf(win)
       if (!a) return
@@ -324,7 +328,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
           /* already released */
         }
         release()
-        api.current.moveTo(g.win, g.lx, g.ly)
+        settleMove(g)
         return
       }
       if (g.kind === 'grab') {
@@ -339,7 +343,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       gest.current = { kind: 'idle' }
       if (g.kind === 'move') {
         release()
-        api.current.moveTo(g.win, g.lx, g.ly)
+        settleMove(g)
         return
       }
       if (g.kind === 'grab') {
@@ -358,6 +362,10 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       const g = gest.current
       if (g.kind === 'idle') return
       gest.current = { kind: 'idle' }
+      // Escape ends the gesture, so the pointer's release must not click
+      // whatever lies under it: the lamp the press began on, the tile a
+      // restore was aimed from, or the window the snap-back put there.
+      swallowNextClick(g.id)
       if (g.kind === 'move') {
         try {
           g.el.releasePointerCapture(g.id)
@@ -380,6 +388,39 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       }
     }
 
+    const swallow = (e: MouseEvent) => {
+      if (e.detail === 0) return // a keyboard click
+      e.preventDefault()
+      e.stopPropagation()
+      stopSwallowing()
+    }
+    // The swallow lasts until that pointer's own release has had its click,
+    // or until any new press or key, so it never eats a keyboard click.
+    let stopSwallowing = () => {}
+    const swallowNextClick = (pointerId: number) => {
+      stopSwallowing()
+      const ended = (e: PointerEvent) => {
+        if (e.pointerId === pointerId) setTimeout(stop)
+      }
+      const stop = () => {
+        window.removeEventListener('click', swallow, true)
+        window.removeEventListener('pointerup', ended, true)
+        window.removeEventListener('pointercancel', ended, true)
+        window.removeEventListener('pointerdown', stop, true)
+        window.removeEventListener('keydown', stopOnKey, true)
+      }
+      // A held Escape repeats; only a new key ends the swallow.
+      const stopOnKey = (e: KeyboardEvent) => {
+        if (!e.repeat) stop()
+      }
+      stopSwallowing = stop
+      window.addEventListener('click', swallow, true)
+      window.addEventListener('pointerup', ended, true)
+      window.addEventListener('pointercancel', ended, true)
+      window.addEventListener('pointerdown', stop, true)
+      window.addEventListener('keydown', stopOnKey, true)
+    }
+
     window.addEventListener('pointerdown', onDown, true)
     window.addEventListener('pointermove', onMove, true)
     window.addEventListener('pointerup', onUp, true)
@@ -391,6 +432,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       window.removeEventListener('pointerup', onUp, true)
       window.removeEventListener('pointercancel', onCancel, true)
       window.removeEventListener('keydown', onKey, true)
+      stopSwallowing()
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
     }

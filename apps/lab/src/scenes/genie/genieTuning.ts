@@ -92,6 +92,6 @@ export const CLAIM_PX = 8
 // How far off straight-down a titlebar drag may lean and still be read
 // as a pour rather than a move: |dx| <= dy * this, a +-26 deg cone.
 export const POUR_CONE = 0.5
-// Minimum graspable remainder left inside the desk edges and clear of dock.
+// Minimum graspable remainder left inside the desk's side edges.
 export const KEEP = 44
 export const MIN_END_SLOPE = 3
