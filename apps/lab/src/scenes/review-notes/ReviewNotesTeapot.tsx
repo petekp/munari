@@ -8,7 +8,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useCanvasFrame } from '@petepetrash/munari'
 import * as THREE from 'three'
-import { BODY, FOOT_PROFILE, KNOB_PROFILE, LID_PROFILE, bodyArcAtHeight, clampAnchor, freeAnchor, onBody, TEAPOT_SCALE, wrappedPoint, type BodyAnchor } from './reviewNotesLaw'
+import { BODY, FOOT_PROFILE, KNOB_PROFILE, LID_PROFILE, bodyArcAtHeight, clampAnchor, freeAnchor, onBody, TEAPOT_SCALE, wrappedPoint, type BodyAnchor, type Footprint } from './reviewNotesLaw'
+import { HANDLE_CURVE, HANDLE_RADIUS, hiddenGlaze, SPOUT_CURVE, spoutRadius, taperedTube } from './reviewNotesShape'
 import type { Board } from './reviewNotesBoard'
 
 // A cast-iron wheel's coast-down: velocity halves in about 0.8 s.
@@ -22,38 +23,6 @@ const WHEEL_TOP = -2
 function lathe(profile: readonly (readonly [number, number])[] | readonly THREE.Vector2[], segments = 160): THREE.LatheGeometry {
   const points = profile.map(p => p instanceof THREE.Vector2 ? p : new THREE.Vector2(p[0], p[1]))
   const geometry = new THREE.LatheGeometry(points, segments)
-  geometry.computeVertexNormals()
-  return geometry
-}
-
-/** A tube whose radius tapers along its curve, for the spout. */
-function taperedTube(curve: THREE.Curve<THREE.Vector3>, radius: (t: number) => number, rings = 48, sides = 32): THREE.BufferGeometry {
-  const frames = curve.computeFrenetFrames(rings, false)
-  const positions: number[] = []
-  const uvs: number[] = []
-  const index: number[] = []
-  const p = new THREE.Vector3(), n = new THREE.Vector3()
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings
-    curve.getPointAt(t, p)
-    const r = radius(t)
-    for (let j = 0; j <= sides; j++) {
-      const a = (j / sides) * Math.PI * 2
-      n.copy(frames.normals[i]).multiplyScalar(Math.cos(a)).addScaledVector(frames.binormals[i], Math.sin(a))
-      positions.push(p.x + n.x * r, p.y + n.y * r, p.z + n.z * r)
-      uvs.push(j / sides, t)
-    }
-  }
-  for (let i = 0; i < rings; i++) {
-    for (let j = 0; j < sides; j++) {
-      const a = i * (sides + 1) + j, b = a + sides + 1
-      index.push(a, a + 1, b, b, a + 1, b + 1)
-    }
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  geometry.setIndex(index)
   geometry.computeVertexNormals()
   return geometry
 }
@@ -109,20 +78,14 @@ export function Teapot({ board }: { board: Board }) {
   const handle = useRef<THREE.Mesh>(null)
   const lid = useRef<THREE.Mesh>(null)
   const geometry = useMemo(() => {
-    const spoutCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(150, 118, 0), new THREE.Vector3(196, 148, 0), new THREE.Vector3(232, 200, 0), new THREE.Vector3(258, 252, 0), new THREE.Vector3(270, 268, 0),
-    ])
-    const handleCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-168, 252, 0), new THREE.Vector3(-232, 262, 0), new THREE.Vector3(-268, 214, 0), new THREE.Vector3(-262, 140, 0), new THREE.Vector3(-214, 92, 0), new THREE.Vector3(-186, 84, 0),
-    ])
     const wheelTop = new THREE.CircleGeometry(WHEEL_RADIUS, 128).rotateX(-Math.PI / 2)
     return {
       foot: lathe(FOOT_PROFILE),
       body: lathe(BODY.points, 192),
       lid: lathe(LID_PROFILE),
       knob: lathe(KNOB_PROFILE, 64),
-      spout: taperedTube(spoutCurve, t => 31 - 19 * t + (t > 0.94 ? (t - 0.94) * 60 : 0)),
-      handle: new THREE.TubeGeometry(handleCurve, 64, 12.5, 24, false),
+      spout: taperedTube(SPOUT_CURVE, spoutRadius),
+      handle: new THREE.TubeGeometry(HANDLE_CURVE, 64, HANDLE_RADIUS, 24, false),
       wheelTop,
       wheelRim: new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS - 6, 20, 128, 1, true),
       wheelBase: new THREE.CylinderGeometry(132, 156, 36, 96),
@@ -148,9 +111,10 @@ export function Teapot({ board }: { board: Board }) {
     board.turntable = turntable.current
     board.body = body.current
     board.hitTargets = [body.current, spout.current, handle.current, lid.current].filter((o): o is THREE.Mesh => o !== null)
+    board.fittings = [...hiddenGlaze(geometry.spout), ...hiddenGlaze(geometry.handle)]
     board.wake = invalidate
-    return () => { board.turntable = null; board.body = null; board.hitTargets = []; board.wake = null }
-  }, [board, invalidate])
+    return () => { board.turntable = null; board.body = null; board.hitTargets = []; board.fittings = []; board.wake = null }
+  }, [board, geometry, invalidate])
 
   useCanvasFrame((state, dt) => {
     const spin = board.spin
@@ -198,6 +162,10 @@ const MIN_FIT = 0.75
 
 /** Height of one band of the swept profile, in model units. */
 const PROFILE_BAND = 4
+/** Points measured around each band's ring. Seen off the camera's axis, a
+ *  tilted ring reaches farthest between its four axis points: sampling only
+ *  those read the right reach up to 13% short. */
+const RING_SAMPLES = 32
 
 /** The wheel and teapot swept through a full turn, in the stand's frame: the
  *  widest radius in each band of height. A bounding box's corners would
@@ -208,6 +176,7 @@ function sweptProfile(turntable: THREE.Object3D): { y: number; r: number }[] {
   const v = new THREE.Vector3()
   for (const child of turntable.children) {
     if (!(child instanceof THREE.Mesh)) continue
+    child.updateMatrix()
     const position = child.geometry.getAttribute('position')
     for (let i = 0; i < position.count; i++) {
       v.fromBufferAttribute(position, i).applyMatrix4(child.matrix)
@@ -219,7 +188,31 @@ function sweptProfile(turntable: THREE.Object3D): { y: number; r: number }[] {
   return [...bands].map(([band, r]) => ({ y: band * PROFILE_BAND * k, r: r * k }))
 }
 
-const _corner = new THREE.Vector3()
+/** How far the full-size stand reaches from its origin on the canvas, in px,
+ *  and the stage, canvas and camera it was measured for. */
+interface Reach {
+  cx: number; cy: number; canvasWidth: number; canvasHeight: number; distance: number; zoom: number
+  left: number; right: number; up: number; down: number
+}
+
+const _point = new THREE.Vector3()
+const _place = new THREE.Vector3()
+const _unit = new THREE.Vector3(1, 1, 1)
+const _fullSize = new THREE.Matrix4()
+
+/** How far each band's ring reaches past the stand's origin on the canvas,
+ *  measured through `_fullSize`. */
+function measureReach(swept: readonly { y: number; r: number }[], camera: THREE.Camera, c: DOMRect, originX: number, originY: number) {
+  let left = 0, right = 0, up = 0, down = 0
+  for (const { y, r } of swept) for (let i = 0; i < RING_SAMPLES; i++) {
+    const a = (i / RING_SAMPLES) * Math.PI * 2
+    _point.set(Math.cos(a) * r, y, Math.sin(a) * r).applyMatrix4(_fullSize).project(camera)
+    const x = (_point.x + 1) / 2 * c.width, py = (1 - _point.y) / 2 * c.height
+    left = Math.max(left, originX - x); right = Math.max(right, x - originX)
+    up = Math.max(up, originY - py); down = Math.max(down, py - originY)
+  }
+  return { left, right, up, down }
+}
 
 /** Stands the teapot in the middle of the stage column, tipped toward the
  *  viewer so the lid and the wheel's degree ring read, and scaled down to
@@ -227,8 +220,7 @@ const _corner = new THREE.Vector3()
 export function Stand({ stageRef, board, children }: { stageRef: React.RefObject<HTMLElement | null>; board: Board; children: React.ReactNode }) {
   const group = useRef<THREE.Group>(null)
   const profile = useRef<{ y: number; r: number }[] | null>(null)
-  // The full-size reach from the stand's origin, in canvas px, for the stage and canvas it was measured at.
-  const reach = useRef<{ key: string; left: number; right: number; up: number; down: number } | null>(null)
+  const reach = useRef<Reach | null>(null)
   const canvas = useThree(s => s.gl.domElement)
   const camera = useThree(s => s.camera)
   const invalidate = useThree(s => s.invalidate)
@@ -243,41 +235,42 @@ export function Stand({ stageRef, board, children }: { stageRef: React.RefObject
     const stage = stageRef.current
     const stand = group.current
     if (!stage || !stand) return
-    const r = stage.getBoundingClientRect(), c = canvas.getBoundingClientRect()
-    const cx = r.left + r.width / 2 - c.left - c.width / 2
-    const cy = c.height / 2 - (r.top + r.height * 0.6 - c.top)
-    stand.position.set(cx, cy - 40, 0)
-    stand.scale.setScalar(1)
     if (!profile.current && board.turntable) profile.current = sweptProfile(board.turntable)
     const swept = profile.current
     if (!swept) return
-    stand.updateMatrixWorld()
-    const toCanvas = (v: THREE.Vector3) => { v.project(camera); return { x: (v.x + 1) / 2 * c.width, y: (1 - v.y) / 2 * c.height } }
-    const origin = toCanvas(stand.localToWorld(_corner.set(0, 0, 0)))
-    const key = `${r.width}:${r.height}:${c.width}:${c.height}`
-    if (reach.current?.key !== key) {
-      // Each band's ring reaches farthest at its left, right, front and back.
-      let left = 0, right = 0, up = 0, down = 0
-      for (const { y, r: radius } of swept) for (const [x, z] of [[-radius, 0], [radius, 0], [0, -radius], [0, radius]]) {
-        const p = toCanvas(stand.localToWorld(_corner.set(x, y, z)))
-        left = Math.max(left, origin.x - p.x); right = Math.max(right, p.x - origin.x)
-        up = Math.max(up, origin.y - p.y); down = Math.max(down, p.y - origin.y)
-      }
-      reach.current = { key, left, right, up, down }
-    }
-    const { left, right, up, down } = reach.current
+    const r = stage.getBoundingClientRect(), c = canvas.getBoundingClientRect()
+    const cx = r.left + r.width / 2 - c.left - c.width / 2
+    const cy = c.height / 2 - (r.top + r.height * 0.6 - c.top)
+    _place.set(cx, cy - 40, 0)
+    // Measured on a full-size copy of the stand's matrix, so the live group
+    // changes only once, to its fitted scale.
+    _fullSize.compose(_place, stand.quaternion, _unit)
+    if (stand.parent) _fullSize.premultiply(stand.parent.matrixWorld)
+    _point.set(0, 0, 0).applyMatrix4(_fullSize).project(camera)
+    const originX = (_point.x + 1) / 2 * c.width, originY = (1 - _point.y) / 2 * c.height
+    const zoom = camera.projectionMatrix.elements[5]
+    const known = reach.current
+    const fresh = known !== null && known.cx === cx && known.cy === cy && known.canvasWidth === c.width && known.canvasHeight === c.height && known.distance === camera.position.z && known.zoom === zoom
+    const measured = fresh ? known : { cx, cy, canvasWidth: c.width, canvasHeight: c.height, distance: camera.position.z, zoom, ...measureReach(swept, camera, c, originX, originY) }
+    reach.current = measured
+    const { left, right, up, down } = measured
     const fit = Math.min(1,
-      (origin.x - (r.left - c.left) - STAGE_MARGIN) / left,
-      (r.right - c.left - origin.x - STAGE_MARGIN) / right,
-      (origin.y - (r.top - c.top) - STAGE_MARGIN) / up,
-      (r.bottom - c.top - origin.y - STAGE_MARGIN) / down)
-    stand.scale.setScalar(Math.max(MIN_FIT, fit))
+      (originX - (r.left - c.left) - STAGE_MARGIN) / left,
+      (r.right - c.left - originX - STAGE_MARGIN) / right,
+      (originY - (r.top - c.top) - STAGE_MARGIN) / up,
+      (r.bottom - c.top - originY - STAGE_MARGIN) / down)
+    const scale = Math.max(MIN_FIT, fit)
+    if (stand.position.equals(_place) && stand.scale.x === scale) return
+    stand.position.copy(_place)
+    stand.scale.setScalar(scale)
+    // The body finder raycasts later in this frame, before the render would update these.
+    stand.updateMatrixWorld()
   })
   return <group ref={group} rotation-x={0.22}>{children}</group>
 }
 
-/** Finds the glazed body under the held note's pointer each frame. The spout
- *  and handle count as misses, so a note cannot stick through them. */
+/** Finds the glazed body under the held note's pointer each frame. A note
+ *  lands on the nearest glaze the spout and handle leave bare. */
 export function BodyFinder({ board, noteWidth, noteHeight }: { board: Board; noteWidth: number; noteHeight: number }) {
   const camera = useThree(s => s.camera)
   const size = useThree(s => s.size)
@@ -293,10 +286,11 @@ export function BodyFinder({ board, noteWidth, noteHeight }: { board: Board; not
     return () => { board.project = null }
   }, [board, camera, canvas, noteWidth, noteHeight])
   useEffect(() => {
-    // The nearest spot to `wanted` that hides no note already on the body or landing there.
+    const w = onBody(noteWidth), h = onBody(noteHeight)
+    // The nearest spot to `wanted` clear of the spout, the handle, and every note on the body or landing there.
     const free = (wanted: BodyAnchor) => {
-      const others = [...board.notes.values()].filter(note => note.phase === 'landing' || note.phase === 'stuck').flatMap(note => note.anchor ? [note.anchor] : [])
-      return freeAnchor(clampAnchor(wanted, onBody(noteHeight)), others, onBody(noteWidth), onBody(noteHeight))
+      const notes = [...board.notes.values()].filter(note => note.phase === 'landing' || note.phase === 'stuck').flatMap((note): Footprint[] => note.anchor ? [{ anchor: note.anchor, w, h }] : [])
+      return freeAnchor(clampAnchor(wanted, h), [...board.fittings, ...notes], w, h)
     }
     board.hitAt = (x, y) => {
       if (!board.turntable || !board.body) return null

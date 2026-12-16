@@ -14,7 +14,7 @@
 // carries motion to the scene (reviewNotesBoard.ts); the presenter owns each
 // pose (ReviewNotesNoteMesh.tsx); the teapot owns the wheel.
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cameraDistance, createSurface, Surface, SurfaceCanvas, useSurfaceStatus, useCaptureSupport, type SurfaceHandle } from '@petepetrash/munari'
@@ -97,8 +97,7 @@ function ReviewNotesPage() {
   const grab = (id: string, event: React.PointerEvent) => {
     const motion = board.notes.get(id)
     const surface = handles.get(id)
-    const sceneRefused = refusedNotes.current.has(id)
-    if (!event.isTrusted || event.button !== 0 || !motion || !surface || motion.phase !== 'page' || !supported || sceneRefused) return
+    if (!event.isTrusted || event.button !== 0 || !motion || !surface || motion.phase !== 'page' || !takesNotes(id)) return
     if (readSurfaceFrameState(surface).presentation !== 'page') return
     event.preventDefault()
     focusFrame()
@@ -163,7 +162,7 @@ function ReviewNotesPage() {
   const place = (id: string) => {
     const motion = board.notes.get(id)
     const surface = handles.get(id)
-    if (!motion || !surface || motion.phase !== 'page' || !supported || refusedNotes.current.has(id) || rendererGone.current) return
+    if (!motion || !surface || motion.phase !== 'page' || !takesNotes(id)) return
     if (readSurfaceFrameState(surface).presentation !== 'page') return
     const spot = board.frontAt?.()
     if (!spot) return
@@ -217,8 +216,12 @@ function ReviewNotesPage() {
   useEffect(() => () => { for (const cancel of [...drags.current]) cancel() }, [])
   // A lost renderer that was not replaced takes no notes until a new one is created.
   const rendererGone = useRef(false)
+  // A new renderer changes no note's state, so the grips need their own render to enable again.
+  const [, rerenderGrips] = useReducer((n: number) => n + 1, 0)
   // Notes whose Surface the scene refuses; they stay in the thread until it accepts them again.
   const refusedNotes = useRef(new Set<string>())
+  // Whether the scene can take this note now: a drag or the grip button may start.
+  const takesNotes = (id: string) => supported && !refusedNotes.current.has(id) && !rendererGone.current
   const noteRefusal = (id: string, refused: boolean) => {
     if (!refused) return void refusedNotes.current.delete(id)
     refusedNotes.current.add(id)
@@ -250,7 +253,7 @@ function ReviewNotesPage() {
           {NOTES.map(spec => {
             const state = notes[spec.id]
             const surface = handleOf(handles, spec.id)
-            const card = <NoteCard spec={spec} state={state} onText={text => update(spec.id, { text })} onResolved={r => resolve(spec.id, r)} onGrab={event => grab(spec.id, event)} onPlace={() => place(spec.id)} onFocus={() => faceFocused(spec.id)} />
+            const card = <NoteCard spec={spec} state={state} canStick={takesNotes(spec.id) && !state.inScene} onText={text => update(spec.id, { text })} onResolved={r => resolve(spec.id, r)} onGrab={event => grab(spec.id, event)} onPlace={() => place(spec.id)} onFocus={() => faceFocused(spec.id)} />
             return (
               <li key={spec.id} className="rn-item">
                 <div className="rn-slot" ref={el => { if (el) slots.current.set(spec.id, el); else slots.current.delete(spec.id) }}>
@@ -289,7 +292,7 @@ function ReviewNotesPage() {
         </ol>
         <p className="rn-hint">
           {supported
-            ? 'Drag your note onto the teapot by its header. Click a note’s place here to turn the wheel to it. Tick Resolved to peel it off.'
+            ? 'Drag your note onto the teapot by its header, or press Enter on the header. Drag the wheel to turn it. Click a note’s place here to turn the wheel to it. Tick Resolved to peel a note off.'
             : 'This browser cannot draw HTML into the scene, so the notes stay in the thread.'}
         </p>
       </aside>
@@ -316,6 +319,7 @@ function ReviewNotesPage() {
           gl={{ alpha: true }}
           camera={{ fov: FOV, position: [0, 0, 1600] }}
           onCreated={state => {
+            if (rendererGone.current) rerenderGrips()
             rendererGone.current = false
             state.gl.setClearAlpha(0)
           }}

@@ -32,7 +32,7 @@ export const NOTES: readonly NoteSpec[] = [
   {
     id: 'spout', author: 'Mara Ilves', initials: 'MI', time: 'Tue 09:14',
     text: 'Glaze pools where the spout meets the body and drips on the pour. Thin it to 0.3 mm here.',
-    mention: '@Tomás Reyes', pinAt: { theta: 1.2, s: 196 }, delay: 0.25,
+    mention: '@Tomás Reyes', pinAt: { theta: 0.78, s: 80 }, delay: 0.25,
   },
   {
     id: 'belly', author: 'Tomás Reyes', initials: 'TR', time: 'Tue 11:02',
@@ -55,11 +55,13 @@ export function bodyReadout(anchor: BodyAnchor): string {
   return `${Math.abs(fromSpout)}° ${side} the spout · ${below} mm below the lid`
 }
 
-/** The card of one note. The grip in its header is the keyboard's way onto
- *  the body: Enter or Space sticks the note, as a drag by the header does. */
-export function NoteCard({ spec, state, onText, onResolved, onGrab, onPlace, onFocus }: {
+/** The card of one note. The grip in its header is a button onto the body:
+ *  pressing it (Enter, Space or a click) sticks the note, as a drag by the
+ *  header does. `canStick` is false while the scene cannot take the note. */
+export function NoteCard({ spec, state, canStick, onText, onResolved, onGrab, onPlace, onFocus }: {
   spec: NoteSpec
   state: NoteState
+  canStick: boolean
   onText: (text: string) => void
   onResolved: (resolved: boolean) => void
   onGrab: (event: React.PointerEvent) => void
@@ -83,7 +85,7 @@ export function NoteCard({ spec, state, onText, onResolved, onGrab, onPlace, onF
           type="button"
           className="rn-grip"
           aria-label={`Stick ${whose} note on the teapot`}
-          aria-disabled={state.inScene || undefined}
+          aria-disabled={!canStick || undefined}
           onClick={onPlace}
         >
           <span className="rn-grip-tip" aria-hidden>Enter to stick on teapot</span>

@@ -209,7 +209,7 @@
   background-size: 4px 4px;
   cursor: inherit;
 }
-.rn-grip:focus-visible { outline: 2px solid var(--rn-accent); outline-offset: 3px; }
+.rn-grip:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) { outline: 2px solid var(--rn-accent); outline-offset: 3px; }
 .rn-grip-tip {
   position: absolute;
   right: -6px;

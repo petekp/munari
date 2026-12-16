@@ -4,7 +4,7 @@
 // state holds content only, so a drag never re-renders the thread.
 
 import type * as THREE from 'three'
-import type { BodyAnchor } from './reviewNotesLaw'
+import type { BodyAnchor, Footprint } from './reviewNotesLaw'
 
 /**
  * Where a note is in its life:
@@ -60,6 +60,8 @@ export interface Board {
   frontAt: (() => BodyAnchor | null) | null
   turntable: THREE.Object3D | null
   hitTargets: THREE.Object3D[]
+  /** The glaze the spout and handle hide, where no note may lie. Empty until the teapot mounts. */
+  fittings: Footprint[]
   body: THREE.Object3D | null
   /** Client px of content point (x, y) of a stuck note, for browser probes. */
   project: ((id: string, x: number, y: number) => { x: number; y: number } | null) | null
@@ -80,6 +82,7 @@ export function createBoard(): Board {
     frontAt: null,
     turntable: null,
     hitTargets: [],
+    fittings: [],
     body: null,
     project: null,
     wake: null,

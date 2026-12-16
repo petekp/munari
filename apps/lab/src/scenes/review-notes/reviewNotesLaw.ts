@@ -135,21 +135,25 @@ export const onBody = (px: number) => px / TEAPOT_SCALE
 /** Paper between two notes that sit side by side, px of glaze. */
 const NOTE_GAP = 10
 
+/** A patch of glaze, centred on `anchor`, `w` px of glaze across and `h` along the profile. */
+export interface Footprint { anchor: BodyAnchor; w: number; h: number }
+
 /**
- * The nearest anchor to `wanted` where a W×H note covers none of `others`,
- * searched around and up and down the belly by distance in px of glaze.
- * Paper goes where the hand puts it unless that hides a colleague's note.
- * Returns `wanted` when the belly is full.
+ * The nearest anchor to `wanted` where a W×H note covers none of `others`
+ * (notes already there, and the glaze under the spout and handle), searched
+ * around and up and down the belly by distance in px of glaze. Paper goes
+ * where the hand puts it unless that hides a colleague's note or runs into
+ * the teapot. Returns `wanted` when the belly is full.
  */
-export function freeAnchor(wanted: BodyAnchor, others: readonly BodyAnchor[], w: number, h: number): BodyAnchor {
-  const covers = (a: BodyAnchor) => others.some(o => {
-    if (Math.abs(o.s - a.s) >= h + NOTE_GAP) return false
-    // Only rows both notes cover can collide; the narrowest of them, where a
-    // note's width takes the most angle, is at one end of that band.
-    const low = Math.max(o.s, a.s) - h / 2
-    const high = Math.min(o.s, a.s) + h / 2
+export function freeAnchor(wanted: BodyAnchor, others: readonly Footprint[], w: number, h: number): BodyAnchor {
+  const covers = (a: BodyAnchor) => others.some(({ anchor: o, w: ow, h: oh }) => {
+    if (Math.abs(o.s - a.s) >= (h + oh) / 2 + NOTE_GAP) return false
+    // Only rows both patches cover can collide; the narrowest of them, where
+    // a width takes the most angle, is at one end of that band.
+    const low = Math.max(o.s - oh / 2, a.s - h / 2)
+    const high = Math.min(o.s + oh / 2, a.s + h / 2)
     const r = Math.min(bodyAt(low).r, bodyAt(high).r)
-    return Math.abs(Math.atan2(Math.sin(a.theta - o.theta), Math.cos(a.theta - o.theta))) * r < w + NOTE_GAP
+    return Math.abs(Math.atan2(Math.sin(a.theta - o.theta), Math.cos(a.theta - o.theta))) * r < (w + ow) / 2 + NOTE_GAP
   })
   if (!covers(wanted)) return wanted
   const r = bodyAt(wanted.s).r
