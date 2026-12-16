@@ -12,6 +12,7 @@ import path from 'node:path'
 import { flightReady } from '../flightBoard.mjs'
 import { walkFlight } from './flight.mjs'
 import { walkGenie } from './genie.mjs'
+import { walkKnobs } from './knobs-pointer.mjs'
 import { walkPhoneHeader } from './phoneHeader.mjs'
 import { walkTouchTargets } from './touchTargets.mjs'
 import { createServer } from 'vite'
@@ -277,20 +278,8 @@ try {
   // Knobs and Optics are full-scene canvases, not overlay routes. Their
   // controls prove SurfaceCanvas keeps normal R3F input when it is not in
   // `surfaces` pointer mode.
-  await go('knobs')
-  const knob = await sourcePoint(
-    'knobs-panel',
-    'knobs-panel-surface',
-    '[data-munari-anchor="toggle:power"]',
-  )
-  if (!knob) problems.push('knobs did not expose the power toggle hit point')
-  else {
-    const selector = '[data-munari-surface="knobs-panel"] [data-munari-anchor="toggle:power"]'
-    const before = await page.$eval(selector, (el) => el.getAttribute('aria-pressed'))
-    await page.mouse.click(knob.x, knob.y)
-    const after = await page.$eval(selector, (el) => el.getAttribute('aria-pressed'))
-    if (before === after) problems.push('knobs Surface click did not toggle power')
-  }
+  const knobs = await walkKnobs({ go, sourcePoint, get page() { return page } })
+  cases.push(...knobs.cases)
 
   await go('optics')
   const loupe = await page.evaluate(() => {
@@ -370,7 +359,7 @@ try {
   cases.push({ label: 'other scenes', failure: problems.join('; ') || null })
   cases.push({ label: 'touch targets', failure: touchProblems.join('; ') || null })
   cases.push({ label: 'page errors', failure: errors.join('; ') || null })
-  problems.unshift(...flightProblems)
+  problems.unshift(...flightProblems, ...knobs.problems)
   problems.push(...touchProblems)
   if (errors.length) problems.push(...errors.map((error) => `page error: ${error}`))
   if (problems.length) {

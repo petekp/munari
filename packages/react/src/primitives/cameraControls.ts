@@ -1,6 +1,6 @@
 // Camera controls suspension — gestures can overlap on independent presenters.
 // Releasing one gesture must not restore controls that another still holds.
-interface CameraControls { enabled?: boolean }
+export interface CameraControls { enabled?: boolean }
 interface Suspension { claims: number; enabled: boolean }
 const suspensions = new WeakMap<CameraControls, Suspension>()
 

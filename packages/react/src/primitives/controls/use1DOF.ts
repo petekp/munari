@@ -17,6 +17,7 @@ import { step, type Body1D, type Field } from '@munari/core'
 import { useLatest } from '../useLatest'
 import { useCanvasFrame } from '../canvasFrame'
 import { suspendCameraControls } from '../cameraControls'
+import { captureR3fPointer } from '../r3fPointerCapture'
 
 export interface Use1DOFOptions {
   field: Field
@@ -66,9 +67,12 @@ export function use1DOF(opts: Use1DOFOptions) {
 
   const drag = useRef<{ active: boolean; pointerId: number | null; offset: number; lastT: number; sampleMs: number }>({ active: false, pointerId: null, offset: 0, lastT: 0, sampleMs: 0 })
   const resumeControls = useRef<(() => void) | null>(null)
+  const releaseCapture = useRef<(() => void) | null>(null)
   useEffect(() => () => {
     drag.current.active = false
     drag.current.pointerId = null
+    releaseCapture.current?.()
+    releaseCapture.current = null
     resumeControls.current?.()
     resumeControls.current = null
   }, [controls])
@@ -103,7 +107,7 @@ export function use1DOF(opts: Use1DOFOptions) {
         )
         const raw = rawQ(e)
         if (raw === null) return
-        if (e.target instanceof Element) e.target.setPointerCapture(e.pointerId)
+        releaseCapture.current = captureR3fPointer(e)
         resumeControls.current = suspendCameraControls(controls)
         const d = drag.current
         d.active = true
@@ -146,7 +150,8 @@ export function use1DOF(opts: Use1DOFOptions) {
     body.current.v = velocityAfterPause(body.current.v, e.timeStamp - d.lastT, d.sampleMs)
     d.active = false
     d.pointerId = null
-    if (e.target instanceof Element) e.target.releasePointerCapture?.(e.pointerId)
+    releaseCapture.current?.()
+    releaseCapture.current = null
     resumeControls.current?.()
     resumeControls.current = null
     disturb()

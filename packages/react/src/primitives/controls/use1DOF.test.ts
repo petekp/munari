@@ -39,11 +39,16 @@ function control(controls = new CameraControls()) {
   const instance = result.current
   if (!instance) throw new Error('The control did not mount')
   const object = new THREE.Object3D()
+  const captured = new Set<number>()
+  const target = Object.assign(new EventTarget(), {
+    setPointerCapture(pointerId: number) { captured.add(pointerId) },
+    releasePointerCapture(pointerId: number) { captured.delete(pointerId) },
+  })
   const event = (q: number, timeStamp: number, pointerId = 1): ThreeEvent<PointerEvent> => {
-    const input = {
+    const input: Pick<ThreeEvent<PointerEvent>, 'eventObject' | 'ray' | 'stopPropagation' | 'target' | 'pointerId' | 'timeStamp'> = {
       eventObject: object,
       ray: new THREE.Ray(new THREE.Vector3(q, 0, 1), new THREE.Vector3(0, 0, -1)),
-      stopPropagation() {}, target: null, pointerId, timeStamp,
+      stopPropagation() {}, target, pointerId, timeStamp,
     }
     // SAFETY: the handlers read only the ray, object, target and event fields above.
     return input as ThreeEvent<PointerEvent>
@@ -51,6 +56,7 @@ function control(controls = new CameraControls()) {
   return {
     ...instance,
     controls,
+    captured,
     down: (q: number, time: number, pointerId = 1) => instance.bind.onPointerDown(event(q, time, pointerId)),
     move: (q: number, time: number, pointerId = 1) => instance.bind.onPointerMove(event(q, time, pointerId)),
     up: (q: number, time: number, pointerId = 1) => instance.bind.onPointerUp(event(q, time, pointerId)),
@@ -116,6 +122,19 @@ describe('release momentum', () => {
     }
     expect(velocities[0]).toBeGreaterThan(30)
     expect(velocities.at(-1)).toBeLessThan(1e-12)
+  })
+})
+
+describe('pointer capture', () => {
+  it('holds the pressing pointer until its release or cancel', () => {
+    const dial = control()
+    dial.down(0, 0, 1)
+    expect([...dial.captured]).toEqual([1])
+    dial.up(10, 16, 1)
+    expect(dial.captured.size).toBe(0)
+    dial.down(0, 32, 2)
+    dial.cancel(5, 48, 2)
+    expect(dial.captured.size).toBe(0)
   })
 })
 
