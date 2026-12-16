@@ -42,6 +42,7 @@ export const faults = {
   'style-header-unwrapped': { about: 'the Style page\'s header nav keeps one line, so on a 320 px phone its last links sit past the viewport edge' },
   'narrow-header-wordmark-full': { about: 'Home\'s, Why\'s and Architecture\'s headers keep a 30 px wordmark on a 320 px phone, so the Agent prompt button ends past the viewport edge' },
   'bar-wordmark-starts-awake': { about: 'the site bar\'s wordmark clock starts awake, so the wordmark morphs for 6 s while a demo loads' },
+  'tweaks-drops-focus': { about: 'opening or hiding a demo\'s Tweaks panel unmounts the focused button and leaves keyboard focus on the page body' },
   'contents-rows-close': { about: 'Why\'s and Style\'s contents keep rows 28 px apart on a touch screen, so each link takes taps across under 44 px' },
   'surface-touch-action-ignored': { about: 'a touch drag on Surface content that allows no panning lets the browser pan, so it cancels the drag after a few pixels' },
   'surface-capture-off': { about: 'a Surface press does not capture the pointer, so a drag stops reaching the pressed control when it leaves the slab' },
@@ -78,6 +79,11 @@ export const sourcePatches = [
     probe: 'lab-interactions',
     file: 'apps/lab/src/scenes/style/style.css',
     edits: [{ marker: '.style-header nav { display: flex; flex-wrap: wrap;', replacement: '.style-header nav { display: flex;', when: when('style-header-unwrapped') }],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/components/TuningPanel.tsx',
+    edits: [{ marker: ';(open ? hide : toggle).current?.focus()', replacement: '', when: when('tweaks-drops-focus') }],
   },
   ...['home/home.css', 'why/why.css', 'architecture/architecture.css'].map((file) => ({
     probe: 'lab-interactions',

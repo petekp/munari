@@ -2,10 +2,10 @@
 // system.css. A button switches state instantly; only the copy block holds
 // a state of its own, the confirmation, for COPIED_MS.
 
-import { useEffect, useState, type ButtonHTMLAttributes } from 'react'
+import { useEffect, useState, type ComponentProps } from 'react'
 import { classes, pointerAttrs, type PointerState } from './pointerState'
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends ComponentProps<'button'> {
   /** Solid is the one primary action in a view; outline is everything else. */
   readonly variant?: 'solid' | 'outline'
   /** Compact buttons are 32px, for desktop panels. */
@@ -24,7 +24,7 @@ export function Button({ variant = 'solid', compact = false, pointerState, class
   )
 }
 
-interface TextButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface TextButtonProps extends ComponentProps<'button'> {
   readonly pointerState?: PointerState
 }
 

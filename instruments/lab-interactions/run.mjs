@@ -19,7 +19,7 @@ import { flightReady } from '../flightBoard.mjs'
 import { walkFlight } from './flight.mjs'
 import { walkGenie } from './genie.mjs'
 import { walkKnobs } from './knobs-pointer.mjs'
-import { explode, glass, logo, optics, workspace } from './other-scenes.mjs'
+import { explode, glass, logo, optics, tweaks, workspace } from './other-scenes.mjs'
 import { walkPhoneHeader } from './phoneHeader.mjs'
 import { walkTouchTargets } from './touchTargets.mjs'
 import { walkBarWordmark } from './barWordmark.mjs'
@@ -155,7 +155,7 @@ try {
     // Logo runs its own canvas and hangs nothing on window.
     logo: () => Boolean(document.querySelector('.logo-word')?.getAttribute('data-phase') && document.querySelector('button[data-renderer="gl"]')),
   }
-  const go = async (scene, { hasTouch = false, viewport = { width: 1200, height: 820, deviceScaleFactor: 1 } } = {}) => {
+  const go = async (scene, { hasTouch = false, framed = false, viewport = { width: 1200, height: 820, deviceScaleFactor: 1 } } = {}) => {
     await page?.close()
     page = await browser.newPage()
     await page.setViewport({ ...viewport, hasTouch })
@@ -167,7 +167,7 @@ try {
         errors.push(message.text())
       }
     })
-    await page.goto(`http://localhost:${port}/?scene=${scene}&bare`, { waitUntil: 'load' })
+    await page.goto(`http://localhost:${port}/?scene=${scene}&${framed ? 'framed' : 'bare'}`, { waitUntil: 'load' })
     await page.waitForSelector({ flight: '.l14-card', logo: '.logo-word', genie: '.gen-page' }[scene] ?? 'canvas[data-engine]', { timeout: 20_000 })
     if (!(await settle(ready[scene], 30_000))) problems.push(`${scene} never finished mounting`)
   }
@@ -222,7 +222,7 @@ try {
 
   if (runs(OTHER_SCENES)) {
     const before = problems.length
-    for (const [name, scene] of Object.entries({ workspace, glass, optics, explode, genie: walkGenie, logo })) await timed(name, () => scene(ctx), 'other scenes')
+    for (const [name, scene] of Object.entries({ workspace, glass, optics, explode, genie: walkGenie, logo, tweaks })) await timed(name, () => scene(ctx), 'other scenes')
     await timed('phone header', () => walkPhoneHeader({ browser, server, port, problems }), 'other scenes')
     cases.push({ label: OTHER_SCENES, failure: problems.slice(before).join('; ') || null })
   }

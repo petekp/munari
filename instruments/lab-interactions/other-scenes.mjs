@@ -1,6 +1,6 @@
 // The scenes of gate:lab-interactions that report as one case, `other
-// scenes`: Workspace, Glass, Optics, Explode and Logo here, with Genie and the
-// phone header from their own modules. `ctx.page` is the page `ctx.go` last
+// scenes`: Workspace, Glass, Optics, Explode, Logo and Logo's Tweaks panel
+// here, with Genie and the phone header from their own modules. `ctx.page` is the page `ctx.go` last
 // opened, and `ctx.settle` waits on it for a condition. Logo visibility
 // samples check CSS ownership; they do not read compositor pixels.
 
@@ -184,4 +184,31 @@ export async function logo(ctx) {
   })
   if (!seen.total || seen.missingLetters || !seen.phases.includes('gl') || !seen.phases.includes('page')) problems.push(`logo visibility observer missed its required states: ${JSON.stringify(seen)}`)
   if (seen.gaps !== 0) problems.push(`logo had ${seen.gaps}/${seen.total} invisible handoff frames`)
+}
+
+// The tuning panel (components/TuningPanel.tsx) swaps its Tweaks button for
+// the panel and back, so the pressed button unmounts. A keyboard user must
+// land on the button that replaced it, not on the page body. `?bare` hides
+// the panel, so this opens Logo framed, as the site shell shows it.
+export async function tweaks(ctx) {
+  await ctx.go('logo', { framed: true })
+  await pressTweaksKey(ctx, 'Tweaks', 'Hide')
+  await pressTweaksKey(ctx, 'Hide', 'Tweaks')
+}
+
+async function pressTweaksKey({ page, problems, settle }, pressed, expected) {
+  const found = await page.evaluate((label) => {
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === label)
+    button?.focus()
+    return document.activeElement === button
+  }, pressed)
+  if (!found) {
+    problems.push(`logo: could not focus the tuning panel's ${pressed} button`)
+    return
+  }
+  await page.keyboard.press('Enter')
+  if (!(await settle((label) => document.activeElement?.textContent === label, 2_000, expected))) {
+    const focused = await page.evaluate(() => document.activeElement?.tagName.toLowerCase())
+    problems.push(`logo: pressing Enter on the tuning panel's ${pressed} button left focus on ${focused}, not ${expected}`)
+  }
 }

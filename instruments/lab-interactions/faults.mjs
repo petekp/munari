@@ -59,6 +59,7 @@ export const faultGate = {
     'touch-targets-over-neighbours': fault('touch-targets-over-neighbours', ['touch targets'], /another control takes \d+ of \d+ points/),
     'style-header-unwrapped': fault('style-header-unwrapped', ['touch targets'], /Style's header on a small phone: "\w+" reaches past the viewport edge/),
     'narrow-header-wordmark-full': fault('narrow-header-wordmark-full', ['touch targets'], /(Home|Why|Architecture)'s header on a small phone: "[^"]+" reaches past the viewport edge/),
+    'tweaks-drops-focus': fault('tweaks-drops-focus', ['other scenes'], /logo: pressing Enter on the tuning panel's (Tweaks|Hide) button left focus on body/),
     'bar-wordmark-starts-awake': fault('bar-wordmark-starts-awake', ['bar wordmark'], /bar wordmark: asked for \d+ frames in \d+ ms with no input/),
     'contents-rows-close': fault('contents-rows-close', ['touch targets'], /(Why|Style)'s contents on a phone: "[^"]+" takes taps across only/),
     'surface-touch-action-ignored': fault('surface-touch-action-ignored', ['touchDialDragHolds'], /a touch drag on a dial (was cancelled|reached it as [0-9] of 4 moves and 0 releases)/),

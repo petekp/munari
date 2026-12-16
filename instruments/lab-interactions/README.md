@@ -20,7 +20,9 @@ reports as one case named for its function in `flight.mjs`. Flight liftoff,
 landing and the crumple shadow belong to `gate:gpu-flight-handoff`. It also
 samples every frame of Logo's two renderer handoffs, from before the switch to
 3D until the page has shown its letters for 30 frames after the switch back,
-and fails on a frame that shows neither the page letters nor the canvas. On
+and fails on a frame that shows neither the page letters nor the canvas.
+On a framed Logo page it opens and hides Tweaks with the Enter key, and focus
+must land on the button that replaced the pressed one. On
 Genie, with touch emulation, a short 360x533 phone must leave every minimize
 lamp uncovered and every window above its dock tile. At 360x480, where the
 cascade's step sits at its 32 px floor, every window must still end above its

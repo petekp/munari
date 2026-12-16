@@ -6,7 +6,7 @@
 // with the system's panel and slider (components/system). Position lives in
 // tuningPanel.css, which docks the open panel as a bottom sheet on phones.
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, CHEVRON, Panel, Slider, TextButton } from './system'
 import './tuningPanel.css'
 
@@ -30,11 +30,26 @@ function sentenceCase(text: string): string {
 
 export function TuningPanel({ title, side, zIndex, ground = 'paper', onCopy, children }: TuningPanelProps) {
   const [open, setOpen] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const hide = useRef<HTMLButtonElement>(null)
+  // Tweaks and the panel replace each other, so the button just pressed
+  // unmounts and focus would fall to the page body. It moves to the button
+  // that took its place.
+  const focusSwitched = useRef(false)
+  useEffect(() => {
+    if (!focusSwitched.current) return
+    focusSwitched.current = false
+    ;(open ? hide : toggle).current?.focus()
+  }, [open])
+  const switchTo = (next: boolean) => {
+    focusSwitched.current = true
+    setOpen(next)
+  }
 
   if (!open) {
     return (
       <span className="tuning-opener" data-side={side} data-ground={ground} style={{ zIndex }}>
-        <Button variant="outline" compact onClick={() => setOpen(true)}>Tweaks</Button>
+        <Button ref={toggle} variant="outline" compact onClick={() => switchTo(true)}>Tweaks</Button>
       </span>
     )
   }
@@ -46,7 +61,7 @@ export function TuningPanel({ title, side, zIndex, ground = 'paper', onCopy, chi
       data-ground={ground}
       style={{ zIndex }}
       title={sentenceCase(title)}
-      action={<TextButton onClick={() => setOpen(false)}>Hide</TextButton>}
+      action={<TextButton ref={hide} onClick={() => switchTo(false)}>Hide</TextButton>}
       foot={<Button variant="outline" compact onClick={onCopy}>Copy values</Button>}
     >
       {children}
