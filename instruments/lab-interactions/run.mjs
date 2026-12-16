@@ -12,6 +12,7 @@ import path from 'node:path'
 import { flightReady } from '../flightBoard.mjs'
 import { walkFlight } from './flight.mjs'
 import { walkGenie } from './genie.mjs'
+import { walkPhoneHeader } from './phoneHeader.mjs'
 import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -304,6 +305,7 @@ try {
 
   await walkFlight({ go, problems, get page() { return page } })
   await walkGenie({ go, problems, get page() { return page } })
+  await walkPhoneHeader({ browser, server, port, problems })
 
   // Logo: each sampled CSS state must offer a visible presentation. The
   // observer samples every frame from before the switch to 3D until the page
