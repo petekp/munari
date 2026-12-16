@@ -14,15 +14,17 @@ import { ACTIVE_ATTR, HOVER_ATTR, restoreScroll } from '@munari/core'
 import type { ScrollOffsets } from './retainedMove'
 
 /**
- * Strip what lets a copy name a live element. A copy's label kept its `for`
- * and labelled the live input again: Postcard's input was announced as
- * "To To To" while its two page copies stood beside it (Chrome
- * accessibility tree, 2026-12-16). The copy has no ids of its own, so its
- * label pointed nowhere inside it.
+ * Strip what lets a copy name a live element. A copy has no ids of its own, so
+ * a `for` or `form` it keeps can only point at the live page: a copy's label
+ * labelled the live input again, and Postcard's input was announced as
+ * "To To To" while its two page copies stood beside it (Chrome accessibility
+ * tree, 2026-12-16). A `form` attribute would add the copy's control to the
+ * live form. `for` and `form` are emptied rather than removed: an empty value
+ * names no element (no id is empty), and `label[for]` rules still style the copy.
  */
 export function detachCopy(target: Element): void {
   target.removeAttribute('id')
-  if (target instanceof HTMLLabelElement || target instanceof HTMLOutputElement) target.removeAttribute('for')
+  for (const name of ['for', 'form']) if (target.hasAttribute(name)) target.setAttribute(name, '')
 }
 
 /** Mirror live `:hover`/`:active`/`:focus-visible` pseudo-classes onto twin attrs. */
