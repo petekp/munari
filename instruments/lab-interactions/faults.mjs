@@ -36,7 +36,7 @@ export const faultGate = {
     'touch-targets-off': fault('touch-targets-off', ['touch targets'], /takes taps across only/),
     'touch-targets-over-neighbours': fault('touch-targets-over-neighbours', ['touch targets'], /another control takes \d+ of \d+ points/),
     'style-header-unwrapped': fault('style-header-unwrapped', ['touch targets'], /Style's header on a small phone: "\w+" reaches past the viewport edge/),
-    'surface-touch-action-ignored': fault('surface-touch-action-ignored', ['touchDialDragHolds'], /a touch drag on a dial (was cancelled|reached it as [0-9] of 12 moves and 0 releases)/),
+    'surface-touch-action-ignored': fault('surface-touch-action-ignored', ['touchDialDragHolds'], /a touch drag on a dial (was cancelled|reached it as [0-9] of 4 moves and 0 releases)/),
     'surface-touch-blocks-scroll': fault('surface-touch-blocks-scroll', ['touchScrollsPastSurface'], /swipe on a dial label left the page at/),
   },
 }

@@ -41,12 +41,17 @@ async function resetScroll(page) {
   await page.evaluate(() => scrollTo({ left: 0, top: 0, behavior: 'instant' }))
 }
 
-async function swipe(cdp, from, dx, dy, steps = 10) {
+// Each dispatched touch event took about 1.6 s on CI's software WebGPU
+// (run 49857270815, 2026-12-16: touchDialDragHolds sent 14 in 23.3 s), so a
+// swipe sends as few moves as still show a drag that holds and a page that scrolls.
+const TOUCH_MOVES = 4
+
+async function swipe(cdp, from, dx, dy) {
   const finger = { id: 0, x: from.x, y: from.y }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] })
-  for (let step = 0; step < steps; step++) {
-    finger.x += dx
-    finger.y += dy
+  for (let step = 0; step < TOUCH_MOVES; step++) {
+    finger.x += dx / TOUCH_MOVES
+    finger.y += dy / TOUCH_MOVES
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [finger] })
     await pause(16)
   }
@@ -109,7 +114,7 @@ export async function touchDialDragHolds(ctx) {
   }
   const before = await recordDial(ctx.page)
   const cdp = await ctx.page.createCDPSession()
-  await swipe(cdp, dial, 0, -8, 12)
+  await swipe(cdp, dial, 0, -96)
   await pause(100)
   const heard = await dialHeard(ctx.page)
   const scrolled = await ctx.page.evaluate(() => [scrollX, scrollY])
@@ -117,7 +122,7 @@ export async function touchDialDragHolds(ctx) {
   const unexercised = notRelayed(heard, 'a touch press')
   if (unexercised) problems.push(unexercised)
   if (heard.cancels > 0) problems.push(`knobs: a touch drag on a dial was cancelled (${JSON.stringify(heard)})`)
-  if (heard.moves < 10 || heard.ups !== 1) problems.push(`knobs: a touch drag on a dial reached it as ${heard.moves} of 12 moves and ${heard.ups} releases`)
+  if (heard.moves < TOUCH_MOVES - 1 || heard.ups !== 1) problems.push(`knobs: a touch drag on a dial reached it as ${heard.moves} of ${TOUCH_MOVES} moves and ${heard.ups} releases`)
   if (heard.value === before) problems.push(`knobs: a touch drag on a dial left it at ${before}`)
   if (scrolled.some((value) => value !== 0)) problems.push(`knobs: a touch drag on a dial scrolled the page to ${scrolled}`)
 }
@@ -147,9 +152,9 @@ export async function touchScrollsPastSurface(ctx) {
     await scrollAtRest(ctx.page)
     return ctx.page.evaluate(() => [scrollX, scrollY])
   }
-  const emptyUp = await scrollsBy(empty, 0, -20)
-  const labelUp = await scrollsBy(label, 0, -20)
-  const labelLeft = await scrollsBy(label, -20, 0)
+  const emptyUp = await scrollsBy(empty, 0, -200)
+  const labelUp = await scrollsBy(label, 0, -200)
+  const labelLeft = await scrollsBy(label, -200, 0)
   await resetScroll(ctx.page)
   await cdp.detach()
   if (emptyUp[1] <= 0) problems.push(`knobs: an upward swipe on empty canvas left the page at ${emptyUp}`)
