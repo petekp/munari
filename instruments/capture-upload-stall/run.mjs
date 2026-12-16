@@ -51,7 +51,7 @@ import { sourcePatches } from './sourcePatches.mjs'
 import { frameGapAround, sampleProblems, sizeOf, storageProblems, summarize } from './uploadStall.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
-const OUTPUT = process.env.CAPTURE_UPLOAD_STALL_OUTPUT ?? path.join(tmpdir(), 'munari-capture-upload-stall')
+const OUTPUT = path.resolve(process.env.CAPTURE_UPLOAD_STALL_OUTPUT ?? path.join(tmpdir(), 'munari-capture-upload-stall'))
 const LOADS = Number(process.env.LOADS ?? 2)
 const CYCLES = Number(process.env.CYCLES ?? 2)
 const DPR = Number(process.env.DPR ?? 2)

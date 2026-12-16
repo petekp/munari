@@ -80,7 +80,7 @@ import { INSTALL } from './pageInstall.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
-const OUTPUT = process.env.FIRST_FLIGHT_OUTPUT ?? path.join(tmpdir(), 'munari-genie-first-flight')
+const OUTPUT = path.resolve(process.env.FIRST_FLIGHT_OUTPUT ?? path.join(tmpdir(), 'munari-genie-first-flight'))
 const ENGINES = (process.env.ENGINES ?? 'html-in-canvas,snapdom').split(',')
 const BROWSERS = Number(process.env.BROWSERS ?? 2)
 const LOADS = Number(process.env.LOADS ?? 2)

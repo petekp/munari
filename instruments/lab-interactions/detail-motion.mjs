@@ -14,7 +14,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 const labRoot = path.join(repoRoot, 'apps/lab')
-const output = process.env.DETAIL_MOTION_OUTPUT ?? path.join(tmpdir(), 'munari-detail-motion')
+const output = path.resolve(process.env.DETAIL_MOTION_OUTPUT ?? path.join(tmpdir(), 'munari-detail-motion'))
 const selected = new Set((process.env.DETAIL_MOTION_CASES ?? 'unroll,genie,lamp').split(','))
 const headed = process.env.HEADED === '1'
 const chrome = findChrome()

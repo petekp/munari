@@ -15,7 +15,7 @@ import { createServer } from 'vite'
 const execute = promisify(execFile)
 const root = import.meta.dirname
 const repo = path.resolve(root, '../..')
-const output = process.env.WEBGPU_S0_OUTPUT ?? path.join(tmpdir(), `munari-webgpu-s0-${randomUUID()}`)
+const output = path.resolve(process.env.WEBGPU_S0_OUTPUT ?? path.join(tmpdir(), `munari-webgpu-s0-${randomUUID()}`))
 const session = `munari-wgpu-${randomUUID().slice(0, 12)}`
 const commandDeadline = 30_000
 const runDeadline = Date.now() + 90_000

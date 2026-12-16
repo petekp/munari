@@ -17,7 +17,7 @@ import { sourcePatches } from './sourcePatches.mjs'
 import { afterRootFrame, installCanvasDrawClock } from '../canvasDraw.mjs'
 
 const root=path.resolve(import.meta.dirname,'../..')
-const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/detail-tuning')
+const output=path.resolve(process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/detail-tuning'))
 await mkdir(output,{recursive:true})
 const observer=sourcePatchPlugin('observe-ink-field',sourcePatches)
 let server,browser

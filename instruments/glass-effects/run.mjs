@@ -19,7 +19,7 @@ import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
 const repo = path.resolve(process.env.MUNARI_SOURCE_ROOT ?? path.join(import.meta.dirname, '../..'))
-const output = process.env.GLASS_EFFECTS_OUTPUT ?? await mkdtemp(path.join(tmpdir(), 'munari-glass-effects-'))
+const output = path.resolve(process.env.GLASS_EFFECTS_OUTPUT ?? await mkdtemp(path.join(tmpdir(), 'munari-glass-effects-')))
 const chrome = findChrome()
 assert.ok(chrome, 'Chrome is required')
 await mkdir(output, { recursive: true })

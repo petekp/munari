@@ -8,7 +8,7 @@ import {setChromeViewport} from '../chromeViewport.mjs'
 import {textureClarity} from '../textureClarity.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
-const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/scene-sharpness')
+const output=path.resolve(process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/scene-sharpness'))
 await mkdir(output,{recursive:true})
 const server=await createServer({configFile:false,root:path.resolve(import.meta.dirname,'../api-native-pointer'),cacheDir:path.join(output,'.vite'),esbuild:{jsx:'automatic'},server:{host:'127.0.0.1',port:0},logLevel:'warn'})
 await server.listen()

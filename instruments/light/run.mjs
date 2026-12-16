@@ -15,7 +15,7 @@ import {fixturePatches,lightingDrawPatches,lightMaterialPatches} from './sourceP
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 
-const output=process.env.LIGHT_PROOF_OUTPUT??path.join(tmpdir(),'munari-light')
+const output=path.resolve(process.env.LIGHT_PROOF_OUTPUT??path.join(tmpdir(),'munari-light'))
 await mkdir(output,{recursive:true})
 const root=path.resolve(import.meta.dirname,'../..')
 const fixtureObserver=sourcePatchPlugin('observe-light-shadow-fixture',fixturePatches)

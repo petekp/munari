@@ -12,7 +12,7 @@ import {textureClarity} from '../textureClarity.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
-const output=process.env.HEADLINE_OUTPUT??path.join(tmpdir(),'munari-headline')
+const output=path.resolve(process.env.HEADLINE_OUTPUT??path.join(tmpdir(),'munari-headline'))
 await mkdir(output,{recursive:true})
 const observer=sourcePatchPlugin('headline-observer',sourcePatches)
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),plugins:[observer],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})

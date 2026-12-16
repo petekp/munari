@@ -14,7 +14,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const root = path.resolve(import.meta.dirname, '../../apps/lab')
-const output = process.env.PROFILE_OUTPUT ?? path.join(tmpdir(), 'munari-light-profile')
+const output = path.resolve(process.env.PROFILE_OUTPUT ?? path.join(tmpdir(), 'munari-light-profile'))
 const baseline = process.env.PROFILE_BASELINE
 const pairs = Number(process.env.PROFILE_PAIRS ?? 1)
 assert.ok(Number.isInteger(pairs) && pairs >= 1 && pairs <= 3, 'PROFILE_PAIRS must be 1, 2, or 3')

@@ -10,7 +10,7 @@ import { sourcePatches } from './sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
-const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/capture-cost')
+const output=path.resolve(process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/capture-cost'))
 await mkdir(output,{recursive:true})
 const patches=sourcePatchPlugin('capture-cost-observer',sourcePatches.filter(patch=>patch.probe==='capture-cost'))
 // An element copy builds in slices across frames; what blocks a frame is one slice, so each slice is a measured copy.

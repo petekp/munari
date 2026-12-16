@@ -12,7 +12,7 @@ import {dockInSizeContainer} from './dockCase.mjs'
 import {clipCase} from './clipCase.mjs'
 import {handleSwitchCase} from './handleSwitchCase.mjs'
 
-const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/regressions')
+const output=path.resolve(process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/regressions'))
 await mkdir(output,{recursive:true})
 const chrome=findChrome()
 assert.ok(chrome,'Chrome is required')

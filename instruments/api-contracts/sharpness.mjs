@@ -9,7 +9,7 @@ import { sourcePatches } from './sourcePatches.mjs'
 import {textureClarity} from '../textureClarity.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
-const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/sharpness')
+const output=path.resolve(process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/sharpness'))
 await mkdir(output,{recursive:true})
 const alignmentPatch=sourcePatchPlugin('negative-raster-alignment',sourcePatches.filter(patch=>patch.probe==='sharpness'))
 const disableAlignment={...alignmentPatch,transform(source,id){return process.env.QUALITY_NEGATIVE==='1'?alignmentPatch.transform(source,id):null}}

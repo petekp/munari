@@ -29,7 +29,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
-const output = process.env.TEXTURE_UPLOADS_OUTPUT ?? path.join(tmpdir(), 'munari-texture-uploads')
+const output = path.resolve(process.env.TEXTURE_UPLOADS_OUTPUT ?? path.join(tmpdir(), 'munari-texture-uploads'))
 const strict = process.env.STRICT_CAPABILITY === '1'
 const chromePath = findChrome()
 if (!chromePath) {

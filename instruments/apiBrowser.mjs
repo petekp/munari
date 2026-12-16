@@ -34,7 +34,7 @@ export async function fixtureServer(directory, environment, output, plugins = []
 }
 
 export async function evidenceDirectory(name) {
-  const output = process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(), 'munari-api', name)
+  const output = path.resolve(process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(), 'munari-api', name))
   await mkdir(output, { recursive: true })
   return output
 }

@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
-const output=process.env.PAPER_OUTPUT??path.join(tmpdir(),'munari-paper-shadow')
+const output=path.resolve(process.env.PAPER_OUTPUT??path.join(tmpdir(),'munari-paper-shadow'))
 await mkdir(output,{recursive:true})
 const server=await createServer({configFile:false,root:import.meta.dirname,cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0,fs:{allow:[path.resolve(import.meta.dirname,'../..')]}}})
 await server.listen()

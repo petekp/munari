@@ -42,7 +42,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { recordPageFrames, recordWithRetries } from '../recordPageFrames.mjs'
 
-const output=process.env.PAPER_OUTPUT??path.join(tmpdir(),'munari-paper')
+const output=path.resolve(process.env.PAPER_OUTPUT??path.join(tmpdir(),'munari-paper'))
 await mkdir(output,{recursive:true})
 const flat=process.env.PAPER_FLAT==='1',record=process.env.PAPER_RECORD==='1'
 const dropFrame=process.env.POSTCARD_PAPER_FAULT==='drop-frame'

@@ -17,7 +17,7 @@ const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 const staleUpload = process.env.DOM_DEMAND_STALE_UPLOAD === '1'
-const output = process.env.DOM_DEMAND_OUTPUT ?? path.join(tmpdir(), 'munari-dom-surface-demand', staleUpload ? 'stale-upload' : 'normal')
+const output = path.resolve(process.env.DOM_DEMAND_OUTPUT ?? path.join(tmpdir(), 'munari-dom-surface-demand', staleUpload ? 'stale-upload' : 'normal'))
 const MAGENTA = [255, 0, 170, 255]
 // A solid interior has no edge coverage; allow only 8-bit color-conversion rounding.
 const matches = (actual, expected) => actual?.length === 4 && actual.every((channel, i) => Math.abs(channel - expected[i]) <= 3)

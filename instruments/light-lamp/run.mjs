@@ -10,7 +10,7 @@ import {lampObserver} from './observer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
-const output=process.env.LAMP_OUTPUT??path.join(tmpdir(),'munari-light-lamp')
+const output=path.resolve(process.env.LAMP_OUTPUT??path.join(tmpdir(),'munari-light-lamp'))
 await mkdir(output,{recursive:true})
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),plugins:[lampObserver],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()

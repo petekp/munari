@@ -73,7 +73,7 @@ const selected = process.env.ROOM_CASES ? process.env.ROOM_CASES.split(',').map(
 assert.ok(selected.length > 0 && selected.every(Boolean), 'ROOM_CASES must name existing cases')
 const blocks = Number(process.env.ROOM_BLOCKS ?? 1)
 assert.ok(Number.isInteger(blocks) && blocks >= 1 && blocks <= 5, 'ROOM_BLOCKS must be 1 to 5')
-const output = process.env.ROOM_OUTPUT ?? path.join(tmpdir(), 'munari-room-opening')
+const output = path.resolve(process.env.ROOM_OUTPUT ?? path.join(tmpdir(), 'munari-room-opening'))
 const arms = [{name: 'current', root: path.resolve(import.meta.dirname, '../../apps/lab'), checked: true}]
 if (process.env.ROOM_BASELINE) arms.push({name: 'baseline', root: path.resolve(process.env.ROOM_BASELINE), checked: false})
 

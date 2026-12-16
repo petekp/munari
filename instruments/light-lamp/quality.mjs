@@ -9,7 +9,7 @@ import {lampObserver} from './observer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
-const output=process.env.LAMP_OUTPUT??path.join(tmpdir(),'munari-lamp-quality')
+const output=path.resolve(process.env.LAMP_OUTPUT??path.join(tmpdir(),'munari-lamp-quality'))
 await mkdir(output,{recursive:true})
 const shell={name:'lamp-zoom-frame',configureServer(server){server.middlewares.use((req,res,next)=>{
   if(req.url!=='/__lamp_zoom'){next();return}

@@ -12,7 +12,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { afterRootFrame, installCanvasDrawClock } from '../canvasDraw.mjs'
 
 const sourceRoot = path.resolve(process.env.DETAIL_SOURCE_ROOT ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'))
-const output = process.env.DETAIL_OUTPUT ?? path.join(tmpdir(), 'munari-detail-focus')
+const output = path.resolve(process.env.DETAIL_OUTPUT ?? path.join(tmpdir(), 'munari-detail-focus'))
 const selected = new Set((process.env.DETAIL_CASES ?? '35,40,52,55').split(','))
 assert.ok(selected.size > 0 && [...selected].every(number => ['35', '40', '52', '55'].includes(number)), 'DETAIL_CASES must select known cases')
 const chrome = findChrome()

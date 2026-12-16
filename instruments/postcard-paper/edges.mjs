@@ -12,7 +12,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import {installPostcardCapture,observePostcardRenderer} from './metrics.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
-const output=process.env.PAPER_OUTPUT??path.join(tmpdir(),'munari-postcard-edges')
+const output=path.resolve(process.env.PAPER_OUTPUT??path.join(tmpdir(),'munari-postcard-edges'))
 await mkdir(output,{recursive:true})
 const observer={name:'postcard-edge-observer',enforce:'pre',transform(code,id){
   code=observePostcardRenderer(code,id)

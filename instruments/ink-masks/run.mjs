@@ -15,7 +15,7 @@ import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 // The 0.95-1.05 range matches the other sharpness checks (decision #56).
 const RANGE=[.95,1.05]
-const output=process.env.INK_OUTPUT??path.join(tmpdir(),'munari-ink-masks')
+const output=path.resolve(process.env.INK_OUTPUT??path.join(tmpdir(),'munari-ink-masks'))
 await mkdir(output,{recursive:true})
 const cases=[
   {name:'light',url:'/?scene=light&framed',heading:'.light-masthead-title',ready:'[data-headline-ready], .light-masthead-title',

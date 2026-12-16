@@ -8,7 +8,7 @@ import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
-const output = process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(), 'munari-api/surface-parts')
+const output = path.resolve(process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(), 'munari-api/surface-parts'))
 await mkdir(output, { recursive:true })
 const server = await createServer({ configFile:false, root:import.meta.dirname, cacheDir:path.join(output,'.vite'), server:{ host:'127.0.0.1', port:0, fs:{ allow:[path.resolve(import.meta.dirname,'../..')] } }, esbuild:{ jsx:'automatic' }, logLevel:'warn' })
 await server.listen()

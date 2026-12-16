@@ -11,7 +11,7 @@ import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
-const output=process.env.LIGHT_PROOF_OUTPUT??path.join(tmpdir(),'munari-text-edges')
+const output=path.resolve(process.env.LIGHT_PROOF_OUTPUT??path.join(tmpdir(),'munari-text-edges'))
 await mkdir(output,{recursive:true})
 const observer=sourcePatchPlugin('text-edge-observer',textEdgePatches)
 const shell={name:'text-zoom-shell',configureServer(server){server.middlewares.use((req,res,next)=>{
