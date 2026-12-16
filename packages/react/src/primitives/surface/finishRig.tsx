@@ -261,9 +261,11 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
     // The bake draws about 20 passes, each a blocking pipeline build when
     // drawn cold, so they are built ahead (surfaceCompile.ts).
     let rehearsal: THREE.RenderTarget | null = null
+    // A pipeline that could not be built ahead draws as three builds it.
     prebuildPipelinesKeyed(renderer, () => {
       rehearsal = generator.fromScene(scene, STUDIO_BLUR)
     }, bakeObjectKey)
+      .catch(reportError)
       .then(() => {
         rehearsal?.dispose()
         if (born !== generation) {

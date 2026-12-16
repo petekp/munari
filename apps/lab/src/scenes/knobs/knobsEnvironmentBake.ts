@@ -31,11 +31,12 @@ export function useEnvironmentBake(state: EnvironmentBakeState): void {
     if (!(gl instanceof WebGPURenderer)) throw new Error('Knobs needs the WebGPURenderer from SurfaceCanvas')
     const generator = new PMREMGenerator(gl)
     let live = true
+    // A pipeline that could not be built ahead draws as three builds it.
     const prebuilt = prebuildPipelines(gl, () => {
       const target = generator.fromEquirectangular(state.tex)
       state.rt = target
       scene.environment = target.texture
-    })
+    }).catch(reportError)
     void prebuilt.then(() => {
       if (live) state.pmrem = generator
     })

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
-import { prebuildPipelines } from './surfaceDrawPipelines'
+import { bakeRenderKey, prebuildPipelines } from './surfaceDrawPipelines'
+import { bakeObjectKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
 
 function sceneWithMorph(name: 'position' | 'normal'): THREE.Scene {
@@ -25,6 +26,7 @@ describe('prebuildPipelines', () => {
     const target = new THREE.RenderTarget(64, 64, { colorSpace: THREE.LinearSRGBColorSpace })
     const camera = new THREE.PerspectiveCamera()
     const scene = new THREE.Scene()
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()))
     let activeTarget: THREE.RenderTarget | null = null
     let signalCompiling = () => {}
     const compiling = new Promise<void>((resolve) => { signalCompiling = resolve })
@@ -79,6 +81,7 @@ describe('prebuildPipelines', () => {
   it('uses the rehearsed settings for an explicit screen output target and restores the caller settings', async () => {
     const screen = new THREE.RenderTarget(16, 16, { colorSpace: THREE.LinearSRGBColorSpace })
     const scene = new THREE.Scene()
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()))
     const camera = new THREE.PerspectiveCamera()
     let signalCompiling = () => {}
     const compiling = new Promise<void>((resolve) => { signalCompiling = resolve })
@@ -139,6 +142,88 @@ describe('prebuildPipelines', () => {
       renderer.render(morphedNormal, camera)
     })
 
-    expect(compileAsync.mock.calls.map(([scene]) => scene)).toEqual([clamped, repeated, morphedPosition, morphedNormal])
+    expect(compileAsync.mock.calls.map(([object]) => object)).toEqual([clamped, repeated, morphedPosition, morphedNormal].map((scene) => scene.children[0]))
+  })
+
+  function compilingRenderer(compileAsync: (object: THREE.Object3D) => Promise<void>) {
+    return Object.assign(Object.create(WebGPURenderer.prototype), {
+      backend: { device: {} },
+      init: async () => {},
+      getRenderTarget: () => null,
+      toneMapping: THREE.NoToneMapping,
+      outputColorSpace: THREE.SRGBColorSpace,
+      render: () => {},
+      clear: () => {},
+      compileAsync,
+    })
+  }
+
+  it('builds every visible object whatever the camera sees, as a cube bake turns one camera to six faces', async () => {
+    const culledAtCompile = new Map<THREE.Object3D, boolean>()
+    const renderer = compilingRenderer(async (object) => {
+      object.traverse((each) => culledAtCompile.set(each, each.frustumCulled))
+    })
+    const scene = new THREE.Scene()
+    const ahead = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial())
+    ahead.position.set(0, 0, -5)
+    const behind = new THREE.Mesh(new THREE.PlaneGeometry(), [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial({ color: 'red' })])
+    behind.position.set(0, 0, 5)
+    scene.add(ahead, behind)
+    const camera = new THREE.PerspectiveCamera()
+
+    await prebuildPipelines(renderer, () => {
+      for (const direction of [-1, 1]) {
+        camera.lookAt(0, 0, direction)
+        renderer.render(scene, camera)
+      }
+    })
+
+    expect([culledAtCompile.get(ahead), culledAtCompile.get(behind)]).toEqual([false, false])
+    expect([ahead.frustumCulled, behind.frustumCulled]).toEqual([true, true])
+  })
+
+  it.each(['in the same render', 'in another render'] as const)('rejects with a failed build only once a sibling build %s has settled', async (lastSibling) => {
+    const failure = new Error('pipeline failed')
+    const finish = { same: () => {}, other: () => {} }
+    const same = new Promise<void>((resolve) => { finish.same = resolve })
+    const other = new Promise<void>((resolve) => { finish.other = resolve })
+    const renderer = compilingRenderer((object) => object.name === 'broken' ? Promise.reject(failure) : object.name === 'same' ? same : other)
+    const scene = new THREE.Scene()
+    const broken = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial())
+    broken.name = 'broken'
+    const sameSibling = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ color: 'red' }))
+    sameSibling.name = 'same'
+    scene.add(broken, sameSibling)
+    const otherScene = new THREE.Scene()
+    otherScene.add(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ color: 'blue' })))
+
+    let rejected = false
+    const build = prebuildPipelines(renderer, () => {
+      renderer.render(scene, new THREE.PerspectiveCamera())
+      renderer.render(otherScene, new THREE.PerspectiveCamera())
+    })
+    build.catch(() => { rejected = true })
+    const settleFirst = lastSibling === 'in the same render' ? finish.other : finish.same
+    const settleLast = lastSibling === 'in the same render' ? finish.same : finish.other
+    settleFirst()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(rejected).toBe(false)
+    settleLast()
+    await expect(build).rejects.toBe(failure)
+  })
+})
+
+describe('bakeRenderKey', () => {
+  it('keys a render into a target the same whatever the screen\'s output settings', () => {
+    const renderer = Object.assign(Object.create(WebGPURenderer.prototype), { toneMapping: THREE.NoToneMapping, outputColorSpace: THREE.SRGBColorSpace })
+    const scene = new THREE.Scene()
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()))
+    const atlas = new THREE.RenderTarget(16, 16)
+    const atRest = bakeRenderKey(renderer, scene, bakeObjectKey, atlas)
+    const screenAtRest = bakeRenderKey(renderer, scene, bakeObjectKey, null)
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    expect(bakeRenderKey(renderer, scene, bakeObjectKey, atlas)).toBe(atRest)
+    expect(bakeRenderKey(renderer, scene, bakeObjectKey, null)).not.toBe(screenAtRest)
   })
 })

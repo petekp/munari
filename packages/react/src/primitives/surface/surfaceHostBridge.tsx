@@ -8,7 +8,7 @@
 // from loss. This bridge owns what needs R3F's provider: the runtime on the
 // host, frameloop promotion, the per-frame tick and the render wrapper.
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useThree, type CanvasProps } from '@react-three/fiber'
 import { NoToneMapping, type Camera, type Object3D } from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
@@ -20,7 +20,8 @@ import { useLatest } from '../useLatest'
 import { settleFrameloop } from './settleFrameloop'
 import { GLSL_SCAN_INTERVAL_MS, reportGlslInScene } from './glslMaterial'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
-import { createSurfaceCompiler, installSurfaceCompiler } from './surfaceCompile'
+import { createSurfaceCompiler, installSurfaceCompiler, type SurfaceCompiler } from './surfaceCompile'
+import { inBakeScope } from './surfaceBakeScope'
 import type { CanvasDrawReport } from './surfaceCanvasLoading'
 import { renderWithObservedClear } from './surfaceObservedClear'
 import { authoredMaterials, withholdMeshLandings } from './surfaceMeshLanding'
@@ -133,24 +134,42 @@ export function SurfaceHostBridge({
     if (host.workClaims() > 0) invalidate()
   })
 
+  // Pipeline builds start in the draw of the scene that holds their
+  // objects, under that draw's target and output state, and every object
+  // whose pipelines are not built is held back from it (surfaceCompile.ts).
+  // The compiler lives as long as the renderer: its looks, builds and queues
+  // are what a release waits on, and the host can change on a live renderer
+  // when a page's Surfaces registered first (SurfaceCanvas.tsx). It is
+  // installed in a layout effect, before the canvas's children's, so a child
+  // that asks for it in its own layout effect finds it.
+  const compilerRef = useRef<SurfaceCompiler | null>(null)
+  const invalidateLatest = useLatest(invalidate)
+  useLayoutEffect(() => {
+    if (!(gl instanceof WebGPURenderer)) throw new Error('[munari] SurfaceCanvas needs its own WebGPURenderer')
+    const compiler = createSurfaceCompiler(gl, () => invalidateLatest.current())
+    compilerRef.current = compiler
+    const uninstall = installSurfaceCompiler(gl, compiler)
+    return () => {
+      compilerRef.current = null
+      uninstall()
+    }
+  }, [gl, invalidateLatest])
+
   // Preparation must precede the actual draw. Clears retire a target's evidence;
   // its output association belongs to the compositor's final mesh.
   useEffect(() => {
-    if (!(gl instanceof WebGPURenderer)) throw new Error('[munari] SurfaceCanvas needs its own WebGPURenderer')
+    const compiler = compilerRef.current
+    if (!(gl instanceof WebGPURenderer) || !compiler) throw new Error('[munari] SurfaceCanvas needs its own WebGPURenderer')
     const original = gl.render.bind(gl)
     const originalClear = gl.clear.bind(gl)
     const clear: typeof gl.clear = (color = true, depth = true, stencil = true) => {
+      if (inBakeScope(gl)) return originalClear(color, depth, stencil)
       const target = gl.getRenderTarget()
       if (color && target) host.discardTargetPresentations(target)
       return originalClear(color, depth, stencil)
     }
     gl.clear = clear
     const pipeline = new DirectRenderPipeline(gl)
-    // Pipeline builds start in the draw of the scene that holds their
-    // objects, under that draw's target and output state, and every object
-    // whose pipelines are not built is held back from it (surfaceCompile.ts).
-    const compiler = createSurfaceCompiler(gl, invalidate)
-    const uninstallCompiler = installSurfaceCompiler(gl, compiler)
     // The pipeline's own render() calls gl.render; that inner call draws.
     let piping = false
     let nestedRenders = 0
@@ -163,7 +182,7 @@ export function SurfaceHostBridge({
       withholdMeshLandings(host.landings(), host.pageHolds(), scene, camera, gl.domElement, performance.now(), authored)
       return restore
     }
-    gl.render = (scene, camera) => {
+    const render: typeof gl.render = (scene, camera) => {
       if (piping) {
         // Queued builds start before the hold rolls the scene back, so
         // they are built for the scene as it is.
@@ -218,17 +237,17 @@ export function SurfaceHostBridge({
         if(ownsPreparation){if(replacedSceneUpdate)scene.matrixWorldAutoUpdate=automatic;releaseRaster?.();notifying=false}
       }
     }
+    gl.render = (scene, camera) => inBakeScope(gl) ? original(scene, camera) : render(scene, camera)
 
     return () => {
       gl.render = original
       if (gl.clear === clear) gl.clear = originalClear
-      uninstallCompiler()
       pipeline.dispose()
       // A renderer going away ends the frame with nothing on screen, so
       // whatever deferred to this tail is discarded rather than proven.
       host.discardFrameTail()
     }
-  }, [gl, host, invalidate, drawReport])
+  }, [gl, host, drawReport])
 
   // Three reports a lost WebGPU device and a lost WebGL 2 context through
   // `onDeviceLost`, and that renderer draws nothing again: it has no restore

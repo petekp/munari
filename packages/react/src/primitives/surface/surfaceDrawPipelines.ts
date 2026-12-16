@@ -38,6 +38,10 @@ function compileForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera:
 
 /**
  * compileForDraw for each object of `scene` on its own, all started now.
+ * With `culled` false every visible object is built, wherever the camera
+ * looks: a PMREM bake renders its six faces with one camera that three moves
+ * between them (PMREMGenerator.js:47, :514-546), so a dry run culled to the
+ * first face left the other faces' objects to build at the first bake.
  * three makes a compile's render objects one at a time, awaiting each build,
  * and keys each by `renderer.contextNode` as it stands then. A render
  * pipeline sets its context node only for its draw, so in a compile of the
@@ -46,8 +50,8 @@ function compileForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera:
  * 2026-11-27). A scene background would take that first place, so it is
  * compiled apart.
  */
-function compileEachForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera: THREE.Camera): Promise<void> {
-  if (!(scene instanceof THREE.Scene)) return compileForDraw(renderer, scene, camera)
+function compileEachForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera: THREE.Camera, culled = true): Promise<void> {
+  if (!(scene instanceof THREE.Scene)) return culled ? compileForDraw(renderer, scene, camera) : withoutCulling(scene, () => compileForDraw(renderer, scene, camera))
   const objects: (THREE.Mesh | THREE.Points | THREE.Line | THREE.Sprite)[] = []
   scene.traverseVisible((object) => {
     if ((object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite) && object.layers.test(camera.layers)) objects.push(object)
@@ -68,7 +72,7 @@ function compileEachForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, cam
       try {
         for (const one of Array.isArray(material) ? material : [material]) {
           object.material = one
-          builds.push(compileForDraw(renderer, object, camera, scene))
+          builds.push(culled ? compileForDraw(renderer, object, camera, scene) : withoutCulling(object, () => compileForDraw(renderer, object, camera, scene)))
         }
       } finally {
         object.material = material
@@ -79,24 +83,47 @@ function compileEachForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, cam
     scene.background = background
     scene.backgroundNode = backgroundNode
   }
-  return Promise.all(builds).then(() => {})
+  return Promise.allSettled(builds).then(throwFirstFailure)
+}
+
+/**
+ * Run `compile` with frustum culling off for `object` and its visible
+ * descendants. three projects a compile's objects before its first await
+ * (Renderer.js compileAsync), so the flags are back before anything else runs.
+ */
+function withoutCulling<T>(object: THREE.Object3D, compile: () => T): T {
+  const culled: THREE.Object3D[] = []
+  object.traverseVisible((each) => {
+    if (each.frustumCulled) culled.push(each)
+  })
+  for (const each of culled) each.frustumCulled = false
+  try {
+    return compile()
+  } finally {
+    for (const each of culled) each.frustumCulled = true
+  }
 }
 
 /** What three builds an object drawn with one of its materials under: `bakeObjectKey` (surfacePipelineKey.ts). */
 export type BakeObjectKey = (object: THREE.Object3D, material: THREE.Material) => string
 
 /**
- * What a render of `scene` now would build node graphs for, as one string.
- * A PMREM bake draws each level with its own mesh and material, whose builds
- * are the same, so objects are keyed by content. three keys a node build by
- * the render target it draws into, so the target is keyed by identity.
+ * What a render of `scene` into `target` would build node graphs for, as one
+ * string. A PMREM bake draws each level with its own mesh and material, whose
+ * builds are the same, so objects are keyed by content. three keys a node
+ * build by the render target it draws into, so the target is keyed by
+ * identity. three applies the renderer's tone mapping and output colour
+ * space only to its output target (Renderer.js `currentToneMapping`), so
+ * they key only a render there; a bake keyed while canvas builds have
+ * moved the renderer's output settings (surfaceOutputRest.ts) keys the same.
  */
-function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, objectKey: BakeObjectKey): string {
-  const target = renderer.getRenderTarget()
-  let key = `${target ? target.texture.uuid : 'screen'} ${renderer.toneMapping} ${renderer.outputColorSpace}`
+export function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, objectKey: BakeObjectKey, target: THREE.RenderTarget | null): string {
+  const output = target === null || target === renderer.getOutputRenderTarget()
+  let key = output ? `${target ? target.texture.uuid : 'screen'} ${renderer.toneMapping} ${renderer.outputColorSpace}` : target.texture.uuid
   if (scene instanceof THREE.Scene) {
     key += ` ${scene.environment?.uuid ?? '-'} ${scene.fog ? scene.fog.constructor.name : '-'}`
     key += scene.background ? (scene.background instanceof THREE.Texture ? scene.background.uuid : 'b') : '-'
+    key += scene.backgroundNode ? ` n${scene.backgroundNode.id}` : ''
   }
   scene.traverseVisible((object) => {
     if (object instanceof THREE.Light) {
@@ -113,9 +140,10 @@ function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, objectKe
 /**
  * Build ahead, asynchronously, every pipeline `draw` would build: `draw`
  * runs once with each of the renderer's renders replaced by a
- * `compileAsync` of the same object under the same target, and its clears
- * skipped. Resolves once those builds finish, so `draw` run again for real
- * builds nothing that blocks. `draw` must be repeatable, as a PMREM bake on
+ * `compileAsync` of each visible object under the same target, with frustum
+ * culling off, and its clears skipped. Resolves once those builds finish, so
+ * `draw` run again for real builds nothing that blocks. Rejects with the
+ * first build's failure, once every build has settled. `draw` must be repeatable, as a PMREM bake on
  * the same generator is. The builds read the dry run's render targets after
  * it returns, so dispose what it made only once this resolves. three reads
  * the output settings when it builds, after the dry run, so the renderer
@@ -151,10 +179,16 @@ export async function prebuildPipelinesKeyed(renderer: WebGPURenderer, draw: () 
     if (renderer.isOutputTarget) {
       rehearsal.screen = { toneMapping: renderer.toneMapping, outputColorSpace: renderer.outputColorSpace }
     }
-    const key = bakeRenderKey(renderer, scene, objectKey)
+    // The render this replaces would update the world matrices; the key
+    // reads object state, and a build copies nothing it has not seen.
+    if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld()
+    if (!camera.parent && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld()
+    // With culling off the camera changes nothing a render builds but which
+    // layers it sees.
+    const key = `${bakeRenderKey(renderer, scene, objectKey, renderer.getRenderTarget())} @${camera.layers.mask}`
     if (compiled.has(key)) return
     compiled.add(key)
-    builds.push(compileForDraw(renderer, scene, camera))
+    builds.push(compileEachForDraw(renderer, scene, camera, false))
   }
   renderer.clear = () => {}
   try {
@@ -167,18 +201,25 @@ export async function prebuildPipelinesKeyed(renderer: WebGPURenderer, draw: () 
   // Three's offscreen pipeline keys use the render target. Restoring screen
   // settings here can put back values borrowed by a canvas build that ended meanwhile.
   if (screen === null) {
-    await Promise.allSettled(builds)
+    throwFirstFailure(await Promise.allSettled(builds))
     return
   }
   const own: OutputSettings = { toneMapping: renderer.toneMapping, outputColorSpace: renderer.outputColorSpace }
   renderer.toneMapping = screen.toneMapping
   renderer.outputColorSpace = screen.outputColorSpace
+  let settled: PromiseSettledResult<void>[]
   try {
-    await Promise.allSettled(builds)
+    settled = await Promise.allSettled(builds)
   } finally {
     renderer.toneMapping = own.toneMapping
     renderer.outputColorSpace = own.outputColorSpace
   }
+  throwFirstFailure(settled)
+}
+
+/** A failed build is reported only after its siblings settle, so the caller frees nothing they still read. */
+function throwFirstFailure(settled: readonly PromiseSettledResult<void>[]): void {
+  for (const result of settled) if (result.status === 'rejected') throw result.reason
 }
 
 /** What a render of `scene` would build pipelines for, as one string. */

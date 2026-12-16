@@ -16,9 +16,10 @@ export async function bakeRoom(renderer: WebGPURenderer): Promise<THREE.Texture>
   const room = new RoomEnvironment()
   const rehearsals: THREE.RenderTarget[] = []
   try {
+    // A pipeline that could not be built ahead draws as three builds it.
     await prebuildPipelines(renderer, () => {
       rehearsals.push(pmrem.fromScene(room, 0.04))
-    })
+    }).catch(reportError)
     for (const rehearsal of rehearsals.splice(0)) rehearsal.dispose()
     return pmrem.fromScene(room, 0.04).texture
   } finally {
