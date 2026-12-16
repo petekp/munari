@@ -1,0 +1,92 @@
+/* Flight's Undo bar and the empty board's Restore (FlightUndo.tsx). */
+
+.l14-undo {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 6;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  box-sizing: border-box;
+  max-width: calc(100vw - 32px);
+  padding: 10px 10px 10px 18px;
+  background: var(--ink);
+  color: var(--bench-hi);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 24px rgb(18 19 23 / 22%);
+  font: 500 14px/1.3 var(--m-sans);
+}
+
+/* Without a renderer the lab shows its notice pill in the bottom-left corner
+   (app.css, .trial-notice), on top of everything; the bar rises clear of the
+   closed pill, which ends 56 px above the bottom edge. */
+body:has(.trial-notice) .l14-undo {
+  bottom: 68px;
+}
+
+/* Focus scrolled into view stops above the bar instead of under it
+   (WCAG 2.4.11). The bar's top sits about 84 px above the bottom edge. */
+.l14:has(.l14-undo) {
+  scroll-padding-bottom: 96px;
+}
+
+body:has(.trial-notice) .l14:has(.l14-undo) {
+  scroll-padding-bottom: 136px;
+}
+
+.l14-undo button {
+  flex-shrink: 0;
+}
+
+.l14-undo span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.l14-undo button,
+.l14-empty button {
+  appearance: none;
+  min-height: 36px;
+  padding: 6px 12px;
+  font: 600 14px/1 var(--m-sans);
+  cursor: pointer;
+}
+
+/* A finger gets the 44 px the ✕ gets (flightDelete.css). */
+@media (any-pointer: coarse) {
+  .l14-undo button,
+  .l14-empty button {
+    min-height: 44px;
+  }
+}
+
+.l14-undo button {
+  border: 0;
+  background: transparent;
+  color: var(--signal-lit);
+}
+
+.l14-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 22px;
+  border: 1.5px dashed var(--rule-hard);
+  color: var(--ink-mute);
+  font: 500 14px/1.4 var(--m-sans);
+}
+
+.l14-empty button {
+  border: 1px solid var(--ink);
+  background: var(--bench-hi);
+  color: var(--ink);
+}
+
+.l14-undo button:focus-visible,
+.l14-empty button:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}

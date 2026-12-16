@@ -29,7 +29,7 @@ export const DEMOS = [
   {
     id: 'flight', title: 'Flight',
     headline: 'Drag and drop with weight',
-    instruction: 'Drag a card by its title. Try a quick flick, or hold its × button to crumple it.',
+    instruction: 'Live HTML cards. Drag one, or hold × to crumple it.',
   },
   {
     id: 'plume', title: 'Plume',

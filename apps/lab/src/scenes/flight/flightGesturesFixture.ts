@@ -73,6 +73,7 @@ export function attach(
   for (const other of also) flights.set(other.id, other)
   detach = attachFlightGestures({
     flights,
+    presses: new Map(),
     dropTarget,
     aimTarget: (f) => dropTarget(f.px, f.py),
     sceneHolds: () => holds,

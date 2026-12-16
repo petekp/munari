@@ -11,6 +11,7 @@ export async function moveWithKeyboard(ctx) {
   const moveSelector = `.l14-card[data-card="${movedId}"]`
   const noteField = await ctx.page.$(`${moveSelector} .l14-note`)
   await noteField.focus()
+  await noteField.evaluate((input) => input.select())
   await ctx.page.keyboard.type('Retain this note')
   await ctx.page.focus(`${moveSelector} .l14-move summary`)
   await ctx.page.keyboard.press('Space')

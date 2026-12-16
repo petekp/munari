@@ -194,6 +194,6 @@ export async function releaseTouchAboveFrame(ctx) {
     problems.push('flight: a touch released above the site iframe left the wad in the hand')
     return
   }
-  const deleted = await frame.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 8, { timeout: 10_000 }).then(() => true, () => false)
+  const deleted = await frame.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 7, { timeout: 10_000 }).then(() => true, () => false)
   if (!deleted) problems.push('flight: a wad thrown by a touch released above the site iframe was never deleted')
 }

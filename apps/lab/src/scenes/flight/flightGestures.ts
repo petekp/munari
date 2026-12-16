@@ -6,6 +6,7 @@
 
 import { closestFrom } from '../../lib/dom'
 import { TAP_CLICK_WAIT_MS } from './FlightCardBody'
+import type { PressSample } from './flightDriver'
 import type { Vec3 } from './flightMath'
 import { tossSpin, type Plate } from './flightPhysicsLaw'
 
@@ -66,6 +67,8 @@ export interface GestureFlight<Col extends string = string> {
 export interface GestureDeps<Col extends string, F extends GestureFlight<Col>> {
   /** Every airborne card's flight, by card id. */
   flights: ReadonlyMap<string, F>
+  /** Where and when each trusted pointer pressed, until it lifts. */
+  presses: Map<number, PressSample>
   dropTarget: (x: number, y: number, id: string) => PendingDrop<Col> | null
   /** The slot a released card lands in: where the hand's last velocity carries it. */
   aimTarget: (flight: F) => PendingDrop<Col> | null
@@ -169,6 +172,7 @@ export function floatFlight(flight: GestureFlight, toLiftPlane: (anchor: Vec3) =
  */
 export function attachFlightGestures<Col extends string, F extends GestureFlight<Col>>({
   flights,
+  presses,
   dropTarget,
   aimTarget,
   sceneHolds,
@@ -181,6 +185,12 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
   requestFrame,
   board,
 }: GestureDeps<Col, F>): () => void {
+  const onPress = (e: PointerEvent) => {
+    if (e.isTrusted) presses.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp })
+  }
+  const onPressEnd = (e: PointerEvent) => {
+    if (e.isTrusted) presses.delete(e.pointerId)
+  }
   // A second finger is trusted too, so a card's hand is the pointer that pressed it.
   const onMove = (e: PointerEvent) => {
     if (!e.isTrusted) return
@@ -304,6 +314,10 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
   // only after a press the library relayed. A touch's click can follow its
   // release in a later task, so the hold ends TAP_CLICK_WAIT_MS after the
   // release, or when the window loses focus and the release may never come.
+  //
+  // A control drawn above the scene ([data-above-scene], the Undo bar) has no
+  // card hanging over it, so a press there lands the floating cards and still
+  // reaches the control.
   const scene = board.closest<HTMLElement>('.l14') ?? board
   let dismissed: { pointerId: number; relayed: boolean; ends: ReturnType<typeof setTimeout> | null } | null = null
   const endDismissal = () => {
@@ -322,7 +336,13 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
   const onScenePress = (e: PointerEvent) => {
     const afloat = floating()
     const id = closestFrom(e.target, '[data-card]')?.getAttribute('data-card')
-    if (e.isTrusted && afloat.length && !afloat.some((f) => f.id === id)) landFloats(e, afloat)
+    if (!e.isTrusted || !afloat.length || afloat.some((f) => f.id === id)) return
+    if (closestFrom(e.target, '[data-above-scene]')) {
+      for (const f of afloat) f.mode = 'home'
+      requestFrame()
+    } else {
+      landFloats(e, afloat)
+    }
   }
   const onRelayedPress = (e: PointerEvent) => {
     if (e.isTrusted) {
@@ -364,6 +384,10 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
   const cancelTap = (event: Event) => {
     if (event.isTrusted) cancelTapIntent?.()
   }
+  window.addEventListener('pointerdown', onPress, true)
+  // The gate stops a release it claims at document capture.
+  window.addEventListener('pointerup', onPressEnd, true)
+  window.addEventListener('pointercancel', onPressEnd, true)
   window.addEventListener('pointerdown', focusScene, true)
   window.addEventListener('pointerdown', onRelayedPress, true)
   window.addEventListener('click', onClick, true)
@@ -382,6 +406,9 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
   window.addEventListener('lostpointercapture', onLostCapture, true)
   window.addEventListener('keydown', onKey)
   return () => {
+    window.removeEventListener('pointerdown', onPress, true)
+    window.removeEventListener('pointerup', onPressEnd, true)
+    window.removeEventListener('pointercancel', onPressEnd, true)
     window.removeEventListener('pointerdown', focusScene, true)
     window.removeEventListener('pointerdown', onRelayedPress, true)
     window.removeEventListener('click', onClick, true)

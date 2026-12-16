@@ -97,6 +97,7 @@ async function checkColdFlightTap({ go, currentPage, centre, settle }, cancel) {
     assert.equal(await page.evaluate(() => Boolean(window.__flight)), false, 'Escape must cancel the pre-start tap')
     const note = '.l14-card[data-card="c1"] .l14-note'
     await page.click(note)
+    await page.$eval(note, (input) => input.select())
     await page.keyboard.type('Still on the board')
     assert.equal(await page.$eval(note, input => input.value), 'Still on the board')
   } else {

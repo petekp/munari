@@ -67,3 +67,24 @@ describe('a press relayed onto another card lands a floating card', () => {
     expect(reached).toEqual(['click'])
   })
 })
+
+describe('a press on a control drawn above the scene', () => {
+  afterEach(() => document.querySelector('[data-above-scene]')?.remove())
+
+  it('lands a floating card and still reaches the control with its click', () => {
+    const float = makeFlight({ mode: 'float', floated: true, pointerId: null })
+    attach({ current: float })
+    const bar = document.createElement('div')
+    bar.dataset.aboveScene = ''
+    const undo = document.createElement('button')
+    bar.append(undo)
+    document.body.append(bar)
+    const reached: string[] = []
+    for (const type of ['pointerdown', 'click']) undo.addEventListener(type, () => reached.push(type))
+    undo.dispatchEvent(pointer('pointerdown', 500, 780, true))
+    window.dispatchEvent(pointer('pointerup', 500, 780, true))
+    undo.dispatchEvent(pointer('click', 500, 780, true))
+    expect(float.mode).toBe('home')
+    expect(reached).toEqual(['pointerdown', 'click'])
+  })
+})

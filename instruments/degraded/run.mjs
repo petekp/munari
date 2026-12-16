@@ -6,9 +6,10 @@
 // or flight drag (2026-08-23). Each scene must complete its native gestures
 // and finish with an empty error console.
 //
-// DEGRADED_FAULT=<name> (with DEGRADED_RENDERER=1) serves the named fault from
-// sourcePatches.mjs, runs only the check it breaks, and passes when that check
-// fails with the failure the fault declares.
+// DEGRADED_FAULT=<name> serves the named fault from sourcePatches.mjs, runs
+// only the check it breaks, and passes when that check fails with the failure
+// the fault declares. A fault whose check refuses the renderer needs
+// DEGRADED_RENDERER=1, and the others need it unset.
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -29,7 +30,7 @@ const strict = process.env.STRICT_CAPABILITY === '1'
 const rendererUnavailable = process.env.DEGRADED_RENDERER === '1'
 const fault = process.env.DEGRADED_FAULT || null
 if (fault && !faults[fault]) throw new Error(`DEGRADED_FAULT=${fault} names no fault; known: ${Object.keys(faults).join(', ')}`)
-if (fault && !rendererUnavailable) throw new Error(`DEGRADED_FAULT=${fault} needs DEGRADED_RENDERER=1`)
+if (fault && faults[fault].renderer !== rendererUnavailable) throw new Error(`DEGRADED_FAULT=${fault} needs DEGRADED_RENDERER ${faults[fault].renderer ? '=1' : 'unset'}`)
 const rendererStartRefusal = 'RendererStartError: [munari] SurfaceCanvas could not start WebGPU or its WebGL 2 fallback'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -180,7 +181,17 @@ try {
   }
 
   const context = { go, currentPage: () => page, centre, dragSteps, settle, sleep, note }
-  if (fault) {
+  if (fault && !rendererUnavailable) {
+    await checkDegradedFlight(context)
+    const caught = problems.filter((problem) => faults[fault].fails.test(problem))
+    const unexpected = problems.filter((problem) => !caught.includes(problem))
+    if (!caught.length || unexpected.length) {
+      console.error(`degraded gate FAILED: the ${fault} fault must fail Flight with its declared failure and nothing else; caught: ${caught.length}; other problems: ${unexpected.join(' | ') || 'none'}`)
+      process.exit(1)
+    }
+    console.log(JSON.stringify({ gate: 'degraded', fault, caught }, null, 2))
+    problems.length = 0
+  } else if (fault) {
     await checkBrowserRefusalNotice(context)
     const caught = problems.filter((problem) => faults[fault].fails.test(problem))
     const uncaughtScenes = BROWSER_REFUSAL_SCENES.map(([scene]) => scene).filter((scene) => !caught.some((problem) => problem.startsWith(`${scene}: `)))

@@ -149,6 +149,7 @@ async function recordCycleOn(page, baseUrl, mode, query, attempt) {
   // Focus note input and type before lifting so we can verify focus/value survive the crossing.
   const noteSelector = '.l14-slot:first-child .l14-note'
   await page.click(noteSelector)
+  await page.$eval(noteSelector, (input) => input.select())
   await page.keyboard.type('hello')
 
   const geom = await page.evaluate(() => {

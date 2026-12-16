@@ -79,6 +79,15 @@
   gap: 26px;
 }
 
+/* A card's content needs 240 px, so two columns overflow below 570 px
+   (measured 2026-12-16: at 390 px, Today ran 148 px off the right edge).
+   Below 640 px the columns stack, which keeps two-column cards at least
+   275 px wide. */
+@media (max-width: 640px) {
+  .l14-inner { padding: 20px 16px 120px; }
+  .l14-board { grid-template-columns: 1fr; gap: 28px; }
+}
+
 .l14-col > h2 {
   display: flex;
   align-items: baseline;
@@ -115,11 +124,11 @@
  * outline fading out under the just-lifted card (measured: alpha 0.46 on
  * the first flight frame). With the transparent dash always present there
  * is no property flip to transition from. */
-/* While a card floats, the canvas lets a touch through to the card's empty
-   slot, so the slot has to refuse a pan as the card does, or the browser
-   takes a re-grab's drag and cancels the pointer. */
+/* A touch on a resting card scrolls the page unless it lands on the title,
+   which refuses the pan and starts a drag (beginDrag in Flight.tsx). The
+   card allows pan-x too, so a long note can still be panned in its field. */
 .l14-slot {
-  touch-action: none;
+  touch-action: manipulation;
   margin: 0 0 12px;
   border-radius: var(--radius-lg);
   outline: 2px dashed transparent;
@@ -184,8 +193,22 @@
     0 1px 2px rgb(18 19 23 / 14%),
     0 10px 24px -14px rgb(18 19 23 / 55%);
   cursor: grab;
-  touch-action: none;
+  touch-action: manipulation;
   user-select: none;
+}
+
+.l14-card h3 {
+  touch-action: none;
+}
+
+/* While a card is in the air the canvas lets a touch through to the page, and
+   the card's drawn face can hang past its empty slot, over other cards and
+   the gaps between them. A re-grab there must not become a scroll, or the
+   browser cancels the pointer and the card drops, so nothing on the board
+   pans until every card is back; a press outside a floating card only lands
+   it anyway (flightGestures.ts). */
+.l14-inner:has(.l14-slot[data-flying]) {
+  touch-action: none;
 }
 
 .l14-card:active {
@@ -267,67 +290,6 @@
 .l14-card [data-nodrag] {
   cursor: auto;
   user-select: auto;
-}
-
-/* The ✕. Every :hover has a [data-hover] twin because the airborne copy
- * never hears real hover — the surface protocol retells the pointer into
- * the parked subtree and mirrors the browser's hover verdict as a data
- * attribute. The reveal transitions OPACITY, which is fine here and
- * would not be on the card itself: the card is a drawn content
- * root (its own opacity never invalidates its paint record — the hard
- * rule); a descendant rasterizes correctly and merely costs its few frames
- * of paint. */
-.l14-del {
-  appearance: none;
-  border: 0;
-  margin: -4px -5px -4px 0;
-  padding: 0;
-  width: 22px;
-  height: 22px;
-  border-radius: 2px;
-  background: transparent;
-  color: var(--ink-faint);
-  font: 400 14px/1 var(--body);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.l14-card:hover .l14-del,
-.l14-card[data-hover] .l14-del,
-.l14-del:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) {
-  opacity: 1;
-}
-
-/* The browser draws no ring for [data-focus-visible], so the lifting copy
-   needs its own. */
-.l14-del:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) {
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
-}
-
-.l14-card[data-dragging='true'] .l14-del,
-.l14-card.l14-carrying .l14-del {
-  opacity: 0;
-  pointer-events: none;
-  transition: none;
-}
-
-/* Removal is a black square, not a red one. Red on this board means HERE —
- * the aimed-at slot, the checked switch, the mark — and lending it to a
- * delete button was the one place it meant something else. Black is also
- * simply what covering something over looks like. The red comes back on
- * :active, which is the instant the deletion is actually a lit position. */
-.l14-del:hover,
-.l14-del[data-hover] {
-  background: var(--ink);
-  color: var(--bench-hi);
-}
-
-.l14-del:active,
-.l14-del[data-active] {
-  background: var(--signal);
-  color: var(--ink);
 }
 
 /* The note is a field, not a box: a stamped rule you write on. A boxed

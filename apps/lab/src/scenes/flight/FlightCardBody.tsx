@@ -2,6 +2,7 @@
 // rendered identically on the page slot and inside the offscreen WebGPU capture.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import './flightDelete.css'
 
 export interface Card {
   id: string
@@ -25,93 +26,91 @@ export const COLS: { id: ColId; name: string }[] = [
   { id: 'today', name: 'Today' },
 ]
 
+// One thing to try per card. c1 starts with a note so the first card a visitor
+// drags shows its note riding along; c8 starts done so the board shows the done
+// style.
 export const SEED: Card[] = [
   {
     id: 'c1',
     code: '01',
-    tag: 'shader',
-    title: 'Scissor each glass pass',
-    body: 'Every SDF pass is full-screen. Clip it to the panel’s screen AABB.',
-    note: '',
+    tag: 'drag',
+    title: 'Drag me by my title',
+    body: 'Drop me in Today. The other cards make room while you carry me.',
+    note: 'I ride along',
     done: false,
   },
   {
     id: 'c2',
     code: '02',
-    tag: 'a11y',
-    title: 'Announcer kit',
-    body: 'Live-region plumbing for scene-level focus moves.',
-    note: 'after the demo',
+    tag: 'flick',
+    title: 'Flick me across',
+    body: 'Let go mid-swing, and I land in the column you aimed at.',
+    note: '',
     done: false,
   },
   {
     id: 'c3',
     code: '03',
-    tag: 'perf',
-    title: 'Measure the upload ceiling',
-    body: '64–96 concurrent painting sources at 120 Hz — is that still true?',
+    tag: 'float',
+    title: 'Tap to float me',
+    body: 'A tap on my title lifts me into the air. Tap anywhere else, or press Escape, to set me down.',
     note: '',
-    done: true,
+    done: false,
   },
   {
     id: 'c4',
     code: '04',
-    tag: 'docs',
-    title: 'Write down the depth-order bug',
-    body: 'Distance to the eye is not depth. Any centred scene hides it.',
-    note: 'blocked on repro',
+    tag: 'live',
+    title: 'Type while I float',
+    body: 'Tap my title, then write in my note. I’m still a real web page up there.',
+    note: '',
     done: false,
   },
   {
     id: 'c5',
     code: '05',
-    tag: 'spike',
-    title: 'Pick this card up',
-    body: 'It is still a DOM element. Type in the field while it is in the air.',
+    tag: 'crumple',
+    title: 'Crumple me',
+    body: 'Hold ✕ until I ball up, then throw the wad off the board.',
     note: '',
     done: false,
   },
   {
     id: 'c6',
     code: '06',
-    tag: 'chrome',
-    title: 'Shadow swap at touchdown',
-    body: 'Grab and land trade shadow layers. Identity at h=0 or it pops.',
+    tag: 'weight',
+    title: 'Swing me around',
+    body: 'Drag me fast. I bend against the air, then settle flat when I land.',
     note: '',
     done: false,
   },
   {
     id: 'c7',
     code: '07',
-    tag: 'transfer',
-    title: 'Pin density to the plate, not the frame',
-    body: 'Sharpness is supply × phase × transfer — three budgets, three bugs.',
+    tag: 'juggle',
+    title: 'Throw two at once',
+    body: 'Grab me while another card is still landing.',
     note: '',
-    done: true,
+    done: false,
   },
   {
     id: 'c8',
     code: '08',
-    tag: 'pointer',
-    title: 'Foreign captures stay silent',
-    body: 'A held-button move that began off-surface is not ours to retell.',
+    tag: 'keys',
+    title: 'Move me without dragging',
+    body: 'Open Move to pick a column and a spot. It works from the keyboard too.',
     note: '',
-    done: false,
-  },
-  {
-    id: 'c9',
-    code: '09',
-    tag: 'physics',
-    title: 'Throw one of these',
-    body: 'It lands where you let go. Fling it across, or hold ✕ and toss the wad away.',
-    note: '',
-    done: false,
+    done: true,
   },
 ]
 
+export function seedCards(): Record<string, Card> {
+  return Object.fromEntries(SEED.map((card) => [card.id, card]))
+}
+
 export const START = {
-  queue: ['c1', 'c2', 'c4', 'c8', 'c9'],
-  today: ['c3', 'c5', 'c6', 'c7'],
+  queue: ['c1', 'c2', 'c3', 'c4'],
+  today: ['c5', 'c6', 'c7', 'c8'],
 } satisfies Record<ColId, string[]>
 
 /** The Move panel's request to open, which can wait for airborne cards to land. */
@@ -189,7 +188,10 @@ function CardMove({
     // panel open owns that close; a second finger's release does not. A new
     // primary press means the owner's release was lost, such as outside the
     // window or under a context menu, so it takes the close over, and a press
-    // inside the panel drops it.
+    // inside the panel drops it. A finger drags only by the title, so its
+    // press elsewhere on this card waits for its release like any other, and
+    // a press the browser turns into a scroll (pointercancel) closes nothing:
+    // the panel closing would pull the page out from under the scroll.
     const outside = (event: PointerEvent) => {
       const target = event.target
       if (!(target instanceof Node) || event.button !== 0) return
@@ -198,7 +200,8 @@ function CardMove({
         return
       }
       if (!details.open) return
-      if (details.closest('.l14-card')?.contains(target)) {
+      const startsDrag = event.pointerType === 'mouse' || (target instanceof Element && Boolean(target.closest('.l14-card h3')))
+      if (startsDrag && details.closest('.l14-card')?.contains(target)) {
         collapse()
         return
       }
@@ -216,6 +219,10 @@ function CardMove({
       // of three gate:lab-interactions runs (2026-12-15).
       release = (up: PointerEvent) => {
         if (up.pointerId !== pointerId) return
+        if (up.type === 'pointercancel' && up.pointerType !== 'mouse') {
+          stopWaiting()
+          return
+        }
         if (up.type !== 'pointerup' || up.pointerType === 'mouse') {
           closeSoon()
           return
@@ -380,9 +387,15 @@ export function CardBody({
               if (e.button === 0) onDelete(e)
             }}
             onClick={(e) => {
-              // A pointer deletes at its press; a click with no press count
-              // is a key or assistive activation (or the library's relay).
+              // A pointer's press starts the delete (deleteCard in
+              // Flight.tsx); a click with no press count is a key or
+              // assistive activation (or the library's relay).
               if (e.detail === 0) onDelete()
+            }}
+            onKeyDown={(e) => {
+              // A held Enter repeats its click. Focus moves to the next ✕
+              // after a delete, so the repeat would go on deleting cards.
+              if (e.repeat) e.preventDefault()
             }}
           >
             ✕

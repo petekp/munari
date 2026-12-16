@@ -1,0 +1,80 @@
+/* Flight's ✕ (CardBody in FlightCardBody.tsx). */
+
+/* The ✕. Every :hover has a [data-hover] twin because the airborne copy
+ * never hears real hover — the surface protocol retells the pointer into
+ * the parked subtree and mirrors the browser's hover verdict as a data
+ * attribute. The reveal transitions OPACITY, which is fine here and
+ * would not be on the card itself: the card is a drawn content
+ * root (its own opacity never invalidates its paint record — the hard
+ * rule); a descendant rasterizes correctly and merely costs its few frames
+ * of paint. */
+.l14-del {
+  appearance: none;
+  border: 0;
+  margin: -4px -5px -4px 0;
+  padding: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink-faint);
+  font: 400 14px/1 var(--body);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.l14-card:hover .l14-del,
+.l14-card[data-hover] .l14-del,
+.l14-del:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) {
+  opacity: 1;
+}
+
+/* The browser draws no ring for [data-focus-visible], so the lifting copy
+   needs its own. */
+.l14-del:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+/* A press held on the ✕ crumples the card, and the drag that follows throws
+   the wad, so the card's pan-y must not turn that drag into a scroll. */
+.l14-del { touch-action: none; }
+
+/* A finger cannot hover, so where one can reach the page the ✕ stays shown,
+   and its hit area grows from 22 px to 44 px, past WCAG 2.5.8's 24 px. The
+   title starts 6.25 px below the ✕ (measured 2026-12-16 at 390 and 1200 px),
+   so the area grows 5 px down and 17 px up, leaving the title's top edge to
+   the drag. */
+@media (any-pointer: coarse) {
+  .l14-del { position: relative; opacity: 1; }
+  .l14-del::before {
+    content: '';
+    position: absolute;
+    inset: -17px -11px -5px;
+  }
+}
+
+.l14-card[data-dragging='true'] .l14-del,
+.l14-card.l14-carrying .l14-del {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+
+/* Removal is a black square, not a red one. Red on this board means HERE —
+ * the aimed-at slot, the checked switch, the mark — and lending it to a
+ * delete button was the one place it meant something else. Black is also
+ * simply what covering something over looks like. The red comes back on
+ * :active, which is the instant the deletion is actually a lit position. */
+.l14-del:hover,
+.l14-del[data-hover] {
+  background: var(--ink);
+  color: var(--bench-hi);
+}
+
+.l14-del:active,
+.l14-del[data-active] {
+  background: var(--signal);
+  color: var(--ink);
+}

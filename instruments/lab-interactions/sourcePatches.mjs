@@ -17,6 +17,18 @@ export const faults = {
   'flick-ignored': { about: 'a released card lands in the slot under the release point, whatever the throw' },
   'flick-aims-slot': { about: 'a thrown card takes its slot from where the throw carries it, so a downward flick lands below the hand' },
   'late-release-slows': { about: 'a release that trails the last move is read as the hand slowing down, so a flick loses most of its speed' },
+  'phone-two-columns': { about: 'Flight keeps two columns on a phone, so Today runs off the right edge' },
+  'phone-drops-in-queue': { about: 'a drop picks its column across the board only, so on a phone, with the columns stacked, every drop lands in Queue' },
+  'touch-drags-anywhere': { about: 'a touch anywhere on a resting card starts a drag, so a swipe on its body lifts it instead of scrolling' },
+  'airborne-board-pans': { about: 'the board keeps its pans while a card is in the air, so a swipe under a floating card scrolls the page' },
+  'move-closes-on-touch': { about: 'a finger\'s press anywhere on a card closes its Move panel at once, so a swipe on the card\'s body closes the panel it scrolls toward' },
+  'move-closes-on-scroll': { about: 'a touch press the browser turns into a scroll closes an open Move panel' },
+  'card-refuses-pan': { about: 'a resting card refuses every touch pan, so a swipe on its body cannot scroll the board' },
+  'touch-del-hidden': { about: 'the ✕ stays hidden on touch screens' },
+  'touch-del-small': { about: 'the ✕ keeps its 22 px hit area on touch screens' },
+  'touch-del-over-title': { about: 'the touch ✕\'s 44 px hit area reaches over the top edge of its card\'s title' },
+  'undo-loses-place': { about: 'Undo puts a deleted card back at the end of its column' },
+  'restore-stays-empty': { about: 'Restore the board brings back the cards but leaves the columns empty' },
   'touch-targets-off': { about: 'nav links and touch targets keep only their own box on a touch screen, 20 to 30 px tall' },
   'touch-targets-over-neighbours': { about: 'a touch target\'s 44 px hit area draws over its neighbours, so a link takes taps on the link above it' },
   'style-header-unwrapped': { about: 'the Style page\'s header nav keeps one line, so on a 320 px phone its last links sit past the viewport edge' },
@@ -76,6 +88,33 @@ export const sourcePatches = [
     edits: [
       { marker: '      if (flights.has(id) || carry.current) return\n', replacement: '      if (flights.size > 0 || carry.current) return\n', when: when('one-flight') },
       { marker: "    if (f.mode !== 'home') f.mode = 'home'\n", replacement: '    land(f.id)\n', when: when('move-snaps-home') },
+      { marker: "      if (e.pointerType !== 'mouse' && !closestFrom(e.target, 'h3')) return\n", replacement: '', when: when('touch-drags-anywhere') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/flight.css',
+    edits: [
+      { marker: '  .l14-board { grid-template-columns: 1fr; gap: 28px; }\n', replacement: '  .l14-board { gap: 28px; }\n', when: when('phone-two-columns') },
+      { marker: '  cursor: grab;\n  touch-action: manipulation;\n', replacement: '  cursor: grab;\n  touch-action: none;\n', when: when('card-refuses-pan') },
+      { marker: '.l14-inner:has(.l14-slot[data-flying]) {\n  touch-action: none;\n', replacement: '.l14-inner:has(.l14-slot[data-flying]) {\n', when: when('airborne-board-pans') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/flightDelete.css',
+    edits: [
+      { marker: '  .l14-del { position: relative; opacity: 1; }\n', replacement: '  .l14-del { position: relative; }\n', when: when('touch-del-hidden') },
+      { marker: "    content: '';\n    position: absolute;\n", replacement: '    content: none;\n    position: absolute;\n', when: when('touch-del-small') },
+      { marker: '    inset: -17px -11px -5px;\n', replacement: '    inset: -11px;\n', when: when('touch-del-over-title') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/FlightUndo.tsx',
+    edits: [
+      { marker: '    setBoard({ ...START })\n', replacement: '', when: when('restore-stays-empty') },
+      { marker: '  const at = nextAt >= 0 ? nextAt : previousAt >= 0 ? previousAt + 1 : Math.min(deleted.position, list.length)\n', replacement: '  const at = list.length\n', when: when('undo-loses-place') },
     ],
   },
   {
@@ -90,7 +129,8 @@ export const sourcePatches = [
     probe: 'lab-interactions',
     file: 'apps/lab/src/scenes/flight/flightCarry.ts',
     edits: [
-      { marker: '  return findDropTarget(boardEl, board, slotRect, x, release.y, id)\n', replacement: '  return findDropTarget(boardEl, board, slotRect, x, aim.y, id)\n', when: when('flick-aims-slot') },
+      { marker: '    const distance = Math.max(box.top - y, 0, y - box.bottom)\n', replacement: '    const distance = 0\n', when: when('phone-drops-in-queue') },
+      { marker: '  return findDropTarget(boardEl, board, slotRect, x, y, id, release.y)\n', replacement: '  return findDropTarget(boardEl, board, slotRect, x, y, id, aim.y)\n', when: when('flick-aims-slot') },
     ],
   },
   {
@@ -114,6 +154,8 @@ export const sourcePatches = [
     probe: 'lab-interactions',
     file: 'apps/lab/src/scenes/flight/FlightCardBody.tsx',
     edits: [
+      { marker: "      const startsDrag = event.pointerType === 'mouse' || (target instanceof Element && Boolean(target.closest('.l14-card h3')))\n", replacement: '      const startsDrag = true\n', when: when('move-closes-on-touch') },
+      { marker: "        if (up.type === 'pointercancel' && up.pointerType !== 'mouse') {\n", replacement: '        if (false) {\n', when: when('move-closes-on-scroll') },
       { marker: '            if (focused && focused !== document.body && !disclosure.current.contains(focused)) return\n', replacement: '', when: when('move-steals-focus') },
       { marker: "    document.addEventListener('pointerdown', dropWaitingOpen)\n", replacement: "    document.addEventListener('pointerdown', dropWaitingOpen, true)\n", when: when('second-move-reopens') },
     ],

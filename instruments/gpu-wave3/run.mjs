@@ -283,13 +283,13 @@ async function checkFlight(browser, baseUrl) {
       page,
       'flight',
       'Flight delete',
-      () => page.click('.l14-card[data-card="c9"] .l14-del'),
-      () => !window.__flight && document.querySelectorAll('.l14-slot').length === 8,
+      () => page.click('.l14-card[data-card="c4"] .l14-del'),
+      () => !window.__flight && document.querySelectorAll('.l14-slot').length === 7,
     )
 
     assert.deepEqual(threeUrls, [], `flight unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `flight wave3 errors: ${errors.join('; ')}`)
-    return { movedToToday, remainingSlots: 8, idleAfterDrop, zeroThreeModules: true }
+    return { movedToToday, remainingSlots: 7, idleAfterDrop, zeroThreeModules: true }
   } finally {
     await page.close()
   }

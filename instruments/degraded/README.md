@@ -2,7 +2,10 @@
 
 `npm run gate:degraded` is the CI gate for native HTML gestures with canvas
 capture disabled. It passes `--disable-features=CanvasDrawElement` and checks
-that Chrome honored the flag.
+that Chrome honored the flag. In Flight, a press on a card's ✕ that slides off
+before its release must delete nothing. `DEGRADED_FAULT=delete-at-press`
+serves a delete at the press and passes only when that check fails and
+nothing else does.
 
 CI also runs `DEGRADED_RENDERER=1 npm run gate:degraded`, and you can run it
 with `STRICT_CAPABILITY=1` locally, to exercise a different fallback. Chrome can capture DOM, but the test refuses

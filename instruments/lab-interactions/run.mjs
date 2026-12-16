@@ -140,10 +140,10 @@ try {
     // Logo runs its own canvas and hangs nothing on window.
     logo: () => Boolean(document.querySelector('.logo-word')?.getAttribute('data-phase') && document.querySelector('button[data-renderer="gl"]')),
   }
-  const go = async (scene, { hasTouch = false } = {}) => {
+  const go = async (scene, { hasTouch = false, viewport = { width: 1200, height: 820, deviceScaleFactor: 1 } } = {}) => {
     await page?.close()
     page = await browser.newPage()
-    await page.setViewport({ width: 1200, height: 820, deviceScaleFactor: 1, hasTouch })
+    await page.setViewport({ ...viewport, hasTouch })
     page.on('pageerror', (error) => errors.push(String(error)))
     page.on('response', response => { if (response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico') errors.push(`HTTP ${response.status()} ${response.url()}`) })
     page.on('requestfailed', request => { if (new URL(request.url()).pathname !== '/favicon.ico') errors.push(`${request.failure()?.errorText} ${request.url()}`) })

@@ -35,7 +35,7 @@ export async function twoCardsAirborne(ctx) {
   }, { timeout: 2_000 }, dragged).then(() => true, () => false)
   await ctx.page.mouse.move(to.x, to.y, { steps: 8 })
   await ctx.page.mouse.up()
-  const settled = await ctx.page.waitForFunction(() => !window.__flight && document.querySelectorAll('.l14-slot').length === 8, { timeout: 10_000 }).then(() => true, () => false)
+  const settled = await ctx.page.waitForFunction(() => !window.__flight && document.querySelectorAll('.l14-slot').length === 7, { timeout: 10_000 }).then(() => true, () => false)
   await waitForFlightBoardAtRest(ctx.page)
   const column = await columnOf(ctx.page, dragged)
   if (!both) problems.push(`flight: a drag on ${dragged} during c1's crumple did not lift it, so one card in the air blocked another`)
@@ -43,23 +43,30 @@ export async function twoCardsAirborne(ctx) {
   if (both && column !== 'queue') problems.push(`flight: ${dragged}, dragged to Queue during another card's crumple, landed in ${column}`)
 }
 
+const SHORT_VIEWPORT_PX = 600
+
 // The card the hand touched last draws over another where they overlap, and
 // a press there reaches it. Two fingers hold Queue's first two cards in the
 // air at one altitude, the lower card taken first, each grown about its
 // finger so the upper card's bottom edge overlaps the lower card's top edge.
 // A third finger presses the middle of that overlap. At one depth the card
 // registered later, the lower one, would draw on top and take the press.
+// A touch lifts a card only from its title, so the fingers sit at the
+// title's far edges. At 820 px tall the cards grow 1.10× and overlap 7.6 px
+// (1200 px wide, 2026-12-16); at 600 px they grow 1.14×, about 19 px.
 export async function stackedCardTakesPress(ctx) {
   const { go, problems } = ctx
   await go('flight', { hasTouch: true })
+  await ctx.page.setViewport({ width: 1200, height: SHORT_VIEWPORT_PX, deviceScaleFactor: 1, hasTouch: true })
+  await ctx.page.waitForFunction((height) => window.innerHeight === height, {}, SHORT_VIEWPORT_PX)
   await waitForFlightBoardAtRest(ctx.page)
   const layout = await ctx.page.evaluate((fov) => {
     const [upper, lower] = [...document.querySelectorAll('[data-col="queue"] .l14-slot .l14-card')].slice(0, 2)
     const canvas = document.querySelector('.l14 canvas')
     const box = (element) => element.getBoundingClientRect()
     return {
-      upper: { id: upper.dataset.card, box: box(upper).toJSON() },
-      lower: { id: lower.dataset.card, box: box(lower).toJSON() },
+      upper: { id: upper.dataset.card, box: box(upper).toJSON(), title: box(upper.querySelector('h3')).toJSON() },
+      lower: { id: lower.dataset.card, box: box(lower).toJSON(), title: box(lower.querySelector('h3')).toJSON() },
       cameraZ: canvas ? canvas.getBoundingClientRect().height / 2 / Math.tan((fov / 2) * Math.PI / 180) : null,
     }
   }, 42)
@@ -70,8 +77,8 @@ export async function stackedCardTakesPress(ctx) {
   const grown = layout.cameraZ / (layout.cameraZ - 96)
   const x = layout.upper.box.x + layout.upper.box.width / 2
   const fingers = [
-    { id: 0, x, y: layout.lower.box.bottom - 14 },
-    { id: 1, x, y: layout.upper.box.top + 14 },
+    { id: 0, x, y: layout.lower.title.bottom - 3 },
+    { id: 1, x, y: layout.upper.title.top + 3 },
   ]
   const shift = 18
   const upperBottom = fingers[1].y + (layout.upper.box.bottom - fingers[1].y) * grown
@@ -177,7 +184,7 @@ async function outsidePress(ctx, pointer) {
     }, card)
     await waitForFlightBoardAtRest(ctx.page)
     if (!landed) problems.push(`flight: a press${by} on ${other}'s ${target} outside the floating c1 did not land it`)
-    if (after.airborne || after.slots !== 9) problems.push(`flight: a press${by} outside a floating card acted on ${other}'s ${target} (airborne ${after.airborne}, ${after.slots} cards)`)
+    if (after.airborne || after.slots !== 8) problems.push(`flight: a press${by} outside a floating card acted on ${other}'s ${target} (airborne ${after.airborne}, ${after.slots} cards)`)
     if (after.checked !== checkedBefore) problems.push(`flight: a press${by} outside a floating card let its click toggle ${other}'s Done`)
   }
 }

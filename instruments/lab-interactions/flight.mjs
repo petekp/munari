@@ -1,8 +1,8 @@
 // The Flight part of gate:lab-interactions: deleting, focus after a keyboard
 // delete and a keyboard delete of a held card, then the Move, hold, touch,
-// airborne, Move-wait and flick cases in flight-move.mjs, flight-hold.mjs,
-// flight-touch.mjs, flight-airborne.mjs, flight-move-wait.mjs and
-// flight-flick.mjs. Each reads the page's own markers (.l14-*, data-col,
+// airborne, Move-wait, flick, phone and undo cases in flight-move.mjs,
+// flight-hold.mjs, flight-touch.mjs, flight-airborne.mjs, flight-move-wait.mjs,
+// flight-flick.mjs, flight-phone.mjs and flight-undo.mjs. Each reads the page's own markers (.l14-*, data-col,
 // data-card and window.__flight). `ctx.page` is the page `go` last opened.
 // Each step is one case of the gate's fault report, named for its function,
 // and opens its own page, so any of them runs alone.
@@ -13,6 +13,8 @@ import { dropBeforeHold, landFloatFromShell, pointerFocusRing, releaseTouchAbove
 import { moveUnderSecondFinger, secondFingerOnHeldCard, tapBelowOpenMove, touchRegrabFloating } from './flight-touch.mjs'
 import { outsidePressLandsFloat, refusedCardLeaves, stackedCardTakesPress, touchOutsidePressLandsFloat, twoCardsAirborne } from './flight-airborne.mjs'
 import { flickLandsWhereAimed, touchFlickLandsWhereAimed } from './flight-flick.mjs'
+import { phoneBoardFits, phoneDragStaysInToday, swipeWhileFloatingLandsOnly, touchDeleteTarget, touchScrollsFromBody } from './flight-phone.mjs'
+import { restoreEmptyBoard, undoRestoresCard } from './flight-undo.mjs'
 import { deletedCardMoveStaysShut, moveFliesHome, moveWaitsForCrumple, secondMoveCancels, tabAwayKeepsMoveShut } from './flight-move-wait.mjs'
 
 async function erase(ctx, nextCount) {
@@ -41,12 +43,12 @@ async function deleteCards(ctx) {
     await ctx.page.mouse.down({ button })
     await ctx.page.mouse.move(850, 210, { steps: 5 })
     await ctx.page.mouse.up({ button })
-    if (await ctx.page.$$eval('.l14-slot', elements => elements.length) !== 9 || await ctx.page.evaluate(() => Boolean(window.__flight))) problems.push(`flight: ${button} press deleted or lifted a card`)
+    if (await ctx.page.$$eval('.l14-slot', elements => elements.length) !== 8 || await ctx.page.evaluate(() => Boolean(window.__flight))) problems.push(`flight: ${button} press deleted or lifted a card`)
   }
-  await erase(ctx, 8)
   await erase(ctx, 7)
+  await erase(ctx, 6)
   const flightCounts = await ctx.page.evaluate(() => [...document.querySelectorAll('.l14-count')].map((el) => el.textContent))
-  if (flightCounts.map(Number).join(',') !== '3,4') problems.push(`flight counts were ${flightCounts.join(',')} after two deletes`)
+  if (flightCounts.map(Number).join(',') !== '2,4') problems.push(`flight counts were ${flightCounts.join(',')} after two deletes`)
 }
 
 // A keyboard delete moves focus to the next card's ✕, so the keyboard user
@@ -57,10 +59,10 @@ async function keyboardDeleteFocus(ctx) {
   // moves no focus, so focus still moves on to the next card's ✕. A press
   // that focuses another card's note keeps focus there.
   for (const pressDuringCrumple of [null, 'h3', '.l14-note']) {
-    const when = pressDuringCrumple ? ` after a press on c4's ${pressDuringCrumple} during the crumple` : ''
+    const when = pressDuringCrumple ? ` after a press on c3's ${pressDuringCrumple} during the crumple` : ''
     await go('flight')
     await waitForFlightBoardAtRest(ctx.page)
-    const pressAt = pressDuringCrumple && await ctx.page.$eval(`.l14-card[data-card="c4"] ${pressDuringCrumple}`, (element) => {
+    const pressAt = pressDuringCrumple && await ctx.page.$eval(`.l14-card[data-card="c3"] ${pressDuringCrumple}`, (element) => {
       const box = element.getBoundingClientRect()
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     })
@@ -81,9 +83,9 @@ async function keyboardDeleteFocus(ctx) {
         continue
       }
     }
-    const expected = pressDuringCrumple === '.l14-note' ? '.l14-card[data-card="c4"] .l14-note' : '.l14-card[data-card="c2"] .l14-del'
+    const expected = pressDuringCrumple === '.l14-note' ? '.l14-card[data-card="c3"] .l14-note' : '.l14-card[data-card="c2"] .l14-del'
     const settled = await ctx.page.waitForFunction(
-      (selector) => document.querySelectorAll('.l14-slot').length === 8 && !window.__flight?.flights.has('c1') &&
+      (selector) => document.querySelectorAll('.l14-slot').length === 7 && !window.__flight?.flights.has('c1') &&
         document.activeElement?.matches(selector),
       { timeout: 10_000 },
       expected,
@@ -150,6 +152,8 @@ const STEPS = [
   moveUnderSecondFinger, tapBelowOpenMove, touchRegrabFloating, twoCardsAirborne, stackedCardTakesPress,
   outsidePressLandsFloat, touchOutsidePressLandsFloat, moveFliesHome, secondMoveCancels, deletedCardMoveStaysShut,
   tabAwayKeepsMoveShut, moveWaitsForCrumple, refusedCardLeaves, flickLandsWhereAimed, touchFlickLandsWhereAimed,
+  phoneBoardFits, touchScrollsFromBody, touchDeleteTarget, phoneDragStaysInToday, swipeWhileFloatingLandsOnly,
+  undoRestoresCard, restoreEmptyBoard,
 ]
 
 /** Runs each Flight step the run includes as its own case, through `ctx.runCase`. */

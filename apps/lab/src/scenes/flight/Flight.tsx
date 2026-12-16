@@ -24,7 +24,7 @@ import {
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
 import { closestFrom } from '../../lib/dom'
-import { COLS, SEED, START, type Card, type ColId } from './FlightCardBody'
+import { COLS, seedCards, START, type Card, type ColId } from './FlightCardBody'
 import { CANVAS_ID, CardSurface, FLIGHT_LIGHTING } from './FlightCardSurface'
 import {
   FOV,
@@ -41,12 +41,14 @@ import {
 import {
   attachFlightGestures, capturePointer, dropHand, floatFlight, hasDragged, heldBy, takeHand, type PendingTap,
 } from './flightGestures'
+import { commitOnClick } from './flightClickCommit'
 import { findAimTarget, findDropTarget, placeCarried, slotIndex, startPlainCarry, type Carry } from './flightCarry'
 import { useAirborneCards } from './flightAirborne'
 import { useDeferredMove } from './flightMoveOpen'
 import { focusAfterDelete, focusMovedCard, rememberFocusedDelete, restoreDeleteFocus, type DeleteFocus } from './flightFocus'
 import { Vec3 } from './flightMath'
 import { captureRects, playFlip } from './flightFlip'
+import { EmptyBoard, UndoBar, useBoardUndo } from './FlightUndo'
 import './flight.css'
 
 const requestFlightFrame = () => requestGpuFrame(CANVAS_ID)
@@ -56,11 +58,7 @@ const _home = new Vec3()
 
 export function FlightApp() {
   const [announcement, setAnnouncement] = useState('')
-  const [cards, setCards] = useState<Record<string, Card>>(() => {
-    const byId: Record<string, Card> = {}
-    for (const c of SEED) byId[c.id] = c
-    return byId
-  })
+  const [cards, setCards] = useState<Record<string, Card>>(seedCards)
   const [board, setBoard] = useState<Record<ColId, string[]>>(() => ({ ...START }))
   const cardLocations = useMemo(() => {
     const locations = new Map<string, { column: ColId; position: number }>()
@@ -258,6 +256,8 @@ export function FlightApp() {
   const beginDrag = useCallback(
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
+      // A touch or pen press off the title is the page's to scroll (flight.css).
+      if (e.pointerType !== 'mouse' && !closestFrom(e.target, 'h3')) return
       if (flights.has(id) || carry.current) return
       const viewport = getCanvasViewport(CANVAS_ID)
       if (!canAnimate() || !viewport) {
@@ -273,14 +273,16 @@ export function FlightApp() {
   )
 
 
+  const { rememberDeleted, restoreBoard, undoBar } = useBoardUndo({ board, setCards, setBoard, snapshot, slots: slots.current, announce: setAnnouncement, finishCarry })
+
   const commitDelete = useCallback((id: string) => {
+    if (committedDeletes.has(id)) return
     // Deletes that commit together share one board update: the first focus
     // target stands, and a card already committed is leaving too.
     const focus = focusAfterDelete(id, focusedDeletes, boardRef.current, (other) => committedDeletes.has(other) || Boolean(flights.get(other)?.deleting || flights.get(other)?.mode === 'crumple'))
     deleteFocus.current ??= focus
     committedDeletes.add(id)
-    const title = cardsRef.current[id]?.title
-    if (title) setAnnouncement(`${title} deleted.`)
+    rememberDeleted(cardsRef.current[id], boardRef.current, committedDeletes)
     snapshot()
     const held = flights.get(id)
     if (held && boardEl.current) dropHand(held, boardEl.current, flights)
@@ -294,7 +296,7 @@ export function FlightApp() {
       today: prev.today.filter((x) => x !== id),
     }))
     remove(id)
-  }, [remove, flights, focusedDeletes, committedDeletes, snapshot])
+  }, [remove, flights, focusedDeletes, committedDeletes, snapshot, rememberDeleted])
 
   const deleteCard = useCallback(
     (id: string, e?: React.PointerEvent<HTMLButtonElement>) => {
@@ -305,7 +307,7 @@ export function FlightApp() {
         if (e) e.preventDefault()
         cancelMove(id)
         rememberFocusedDelete(focusedDeletes, id, Boolean(e))
-        commitDelete(id)
+        commitOnClick(e, () => commitDelete(id))
         return
       }
       const cardEl = e ? closestFrom(e.target, '.l14-card') : null
@@ -363,22 +365,13 @@ export function FlightApp() {
       if (event.type === 'pointerup') f.handVel.copy(f.releaseVel)
       requestGpuFrame(CANVAS_ID)
     }
-    const onPress = (event: PointerEvent) => {
-      if (event.isTrusted) trustedPresses.set(event.pointerId, { x: event.clientX, y: event.clientY, at: event.timeStamp })
-    }
-    const onPressEnd = (event: PointerEvent) => {
-      if (event.isTrusted) trustedPresses.delete(event.pointerId)
-    }
-    window.addEventListener('pointerdown', onPress, true)
-    // The gate stops a release it claims at document capture.
-    window.addEventListener('pointerup', onPressEnd, true)
-    window.addEventListener('pointercancel', onPressEnd, true)
     // A cancel carries no position (Chrome reports 0, 0), so it is no sample.
     window.addEventListener('pointermove', onReleaseSample, true)
     window.addEventListener('pointerup', onReleaseSample, true)
 
     const detach = attachFlightGestures({
       flights,
+      presses: trustedPresses,
       dropTarget,
       aimTarget,
       sceneHolds: (id) => viewsNow()[id]?.presented === 'scene',
@@ -392,9 +385,6 @@ export function FlightApp() {
       board,
     })
     return () => {
-      window.removeEventListener('pointerdown', onPress, true)
-      window.removeEventListener('pointerup', onPressEnd, true)
-      window.removeEventListener('pointercancel', onPressEnd, true)
       window.removeEventListener('pointermove', onReleaseSample, true)
       window.removeEventListener('pointerup', onReleaseSample, true)
       detach()
@@ -540,6 +530,8 @@ export function FlightApp() {
 
   const onAltitude = useCallback((id: string, hi: boolean) => patchView(id, { atAltitude: hi }), [patchView])
 
+  const boardEmpty = board.queue.length === 0 && board.today.length === 0
+
   const counts = useMemo(
     () => ({ queue: board.queue.length, today: board.today.length }),
     [board.queue.length, board.today.length],
@@ -572,9 +564,11 @@ export function FlightApp() {
                       ref={slotRef(id)}
                       data-away={view?.presented === 'scene' && view.atAltitude ? 'true' : undefined}
                       data-deleting={flights.get(id)?.deleting ? '' : undefined}
+                      data-flying={view ? '' : undefined}
                     />
                   )
                 })}
+                {col.id === 'queue' && boardEmpty && <EmptyBoard onRestore={restoreBoard} />}
               </ul>
             </section>
           ))}
@@ -619,6 +613,8 @@ export function FlightApp() {
           )
         })}
       </div>
+
+      <UndoBar {...undoBar} />
 
       <div className="l14-overlay">
         <SurfaceCanvas

@@ -33,7 +33,8 @@ export function rememberFocusedDelete(focusedDeletes: Set<string>, id: string, b
 }
 
 // Where focus goes when a card deleted from the keyboard leaves: the nearest
-// card after it, then before it, that is not leaving too.
+// card after it, then before it, that is not leaving too, and on an empty
+// board its Restore button.
 export function focusAfterDelete(
   id: string,
   focusedDeletes: Set<string>,
@@ -54,8 +55,9 @@ export function restoreDeleteFocus(focus: DeleteFocus, slots: ReadonlyMap<string
   const focusLost = !document.activeElement || document.activeElement === document.body
   if (!focusLost) return
   const next = focus.next ? slots.get(focus.next)?.querySelector<HTMLElement>('.l14-del') : null
+  const restore = board?.querySelector<HTMLElement>('.l14-empty button')
   const heading = board?.querySelector<HTMLElement>(`[data-col="${focus.column}"] h2`)
-  ;(next ?? heading)?.focus({ preventScroll: true })
+  ;(next ?? restore ?? heading)?.focus({ preventScroll: true })
 }
 
 export function focusMovedCard(moveFocus: Ref<{ id: string } | null>, slots: ReadonlyMap<string, HTMLElement>): void {

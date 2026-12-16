@@ -18,7 +18,7 @@
 // in an iframe with its own renderer, so a runner that opens the shell waits
 // for this inside the frame too.
 export function flightReady() {
-  return document.querySelectorAll('.l14-slot').length === 9 &&
+  return document.querySelectorAll('.l14-slot').length === 8 &&
     (!('gpu' in navigator) || (window.__munari?.gpuStats?.('flight')?.renderCount ?? 0) > 0)
 }
 

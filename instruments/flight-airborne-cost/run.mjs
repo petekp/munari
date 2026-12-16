@@ -57,7 +57,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
 const TRIALS = Number(process.env.AIRBORNE_TRIALS ?? 6)
 assert.ok(Number.isInteger(TRIALS) && TRIALS >= 2, `AIRBORNE_TRIALS must be an integer of at least 2, got ${process.env.AIRBORNE_TRIALS}`)
-const CARDS = { 1: ['c1'], 4: ['c1', 'c2', 'c3', 'c5'] }
+const CARDS = { 1: ['c1'], 4: ['c1', 'c2', 'c5', 'c6'] }
 // Fewer frames than this with every card in the air means the crumples did
 // not overlap, so the trial measured something else.
 const MIN_FRAMES = 20
@@ -145,7 +145,7 @@ async function trial(count) {
     }, CARDS[count])
     // Polled on a timer: polling on animation frames would add its own
     // callback to every frame measured.
-    await page.waitForFunction((n) => document.querySelectorAll('.l14-slot').length === 9 - n && !window.__flight, { timeout: 15_000, polling: 50 }, count)
+    await page.waitForFunction((n) => document.querySelectorAll('.l14-slot').length === 8 - n && !window.__flight, { timeout: 15_000, polling: 50 }, count)
     const after = await taskSeconds()
     const frames = await page.evaluate(() => {
       window.__airborneCost.on = false
