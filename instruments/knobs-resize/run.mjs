@@ -13,7 +13,7 @@ import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installCanvasDrawClock } from '../canvasDraw.mjs'
-import { anchorPoint, checkCarry, checkShortWindow } from './panel-frame.mjs'
+import { anchorPoint, checkCarry, checkPhone, checkShortWindow } from './panel-frame.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -21,6 +21,9 @@ const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 const MAX_MARKER_ERROR = 24 // px; physical marker depth accounts for the resting offset
+// px; how far the grip may stand from the hand dragging it. A grip on the
+// berth edge stands still, so it misses by the hand's whole travel, up to 240.
+const MAX_GRIP_LAG = 12
 
 function skip(reason) {
   const message = `knobs-resize gate SKIPPED: ${reason}`
@@ -262,7 +265,7 @@ try {
   await page.mouse.move(resizePoint.x, resizePoint.y)
   await page.mouse.down()
   for (const dx of [-70, -50, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 230, 250]) {
-    await page.mouse.move(resizePoint.x + dx, resizePoint.y)
+    await page.mouse.move(resizePoint.x - dx, resizePoint.y)
     // The first frame coalesces the pointer stream and commits one complete
     // layout. The sample waits for the first canvas frame after that commit,
     // which need not be the next one: a canvas on a slow GPU skips frames
@@ -276,7 +279,8 @@ try {
     const values = [next.width, next.height, next.geometry.width, next.geometry.height, next.markerError, next.readoutError]
     if (!values.every(Number.isFinite) || values.slice(0, 4).some(value => value <= 0))
       throw new Error(`knobs-resize: invalid sample at drag offset ${dx}: ${JSON.stringify(next)}`)
-    samples.push(next)
+    const grip = await anchorPoint(page, 'panel:resize')
+    samples.push({ ...next, dx, gripLag: grip ? Math.abs(grip.x - (resizePoint.x - dx)) : Number.NaN })
   }
   await page.mouse.up()
   await page.waitForFunction(
@@ -285,8 +289,9 @@ try {
   )
 
   const problems = []
-  // Widths are measured from the press, so the first 70px step left
-  // narrows the default 320px panel to 250px.
+  // The grip is on the lower-left corner: widths are measured from the
+  // press, so the first 70px step right narrows the default 320px panel
+  // to 250px, and every step left widens it by the hand's travel.
   if (Math.abs(samples[0].width - 250) > 2)
     problems.push(`the first resize step measured ${samples[0].width}px, not 250px from the press`)
   if (new Set(samples.map(entry => entry.width)).size < 2)
@@ -298,6 +303,11 @@ try {
       `the probe never crossed into the two-column layout (${samples.map((entry) => `${entry.width}×${entry.height}`).join(', ') || 'no samples'})`,
     )
   }
+  const tracked = samples.filter((entry) => entry.width > 232 && entry.width < 560)
+  const worstLag = Math.max(...tracked.map((entry) => entry.gripLag))
+  if (!(worstLag <= MAX_GRIP_LAG))
+    problems.push(`the resize grip stood ${worstLag.toFixed(1)}px from the hand (${tracked.map((entry) => `${entry.dx}:${entry.gripLag.toFixed(0)}`).join(' ')})`)
+  else console.log(`knobs-resize: the grip stayed within ${worstLag.toFixed(1)}px of the hand over ${tracked.length} steps`)
   for (const [index, entry] of samples.entries()) {
     if (
       Math.abs(entry.width - entry.geometry.width) > 0.5 ||
@@ -322,6 +332,12 @@ try {
   await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
   await waitForSurfaceInput(page, 'knobs-panel-surface')
   await checkShortWindow(page, problems)
+
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 })
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
+  await waitForSurfaceInput(page, 'knobs-panel-surface')
+  await checkPhone(page, problems)
   if (errors.length) problems.push(...errors.map((error) => `page error: ${error}`))
 
   if (problems.length) {

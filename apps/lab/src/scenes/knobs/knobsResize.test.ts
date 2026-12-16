@@ -12,8 +12,8 @@ import {
 
 describe('the width a corner drag may ask for', () => {
   it('follows the hand', () => {
-    expect(resizeWidth(320, 80)).toBe(400)
-    expect(resizeWidth(320, -80)).toBe(240)
+    expect(resizeWidth(320, -80)).toBe(400)
+    expect(resizeWidth(320, 80)).toBe(240)
   })
 
   it('lands on the step, always — a fractional width relayouts forever', () => {
@@ -23,13 +23,13 @@ describe('the width a corner drag may ask for', () => {
   })
 
   it('stops at both ends', () => {
-    expect(resizeWidth(320, -9999)).toBe(PANEL_MIN_W)
-    expect(resizeWidth(320, 9999)).toBe(PANEL_MAX_W)
+    expect(resizeWidth(320, 9999)).toBe(PANEL_MIN_W)
+    expect(resizeWidth(320, -9999)).toBe(PANEL_MAX_W)
   })
 
-  it('never moves backwards as the hand moves forwards', () => {
+  it('never narrows as the hand moves further left', () => {
     let last = 0
-    for (let dx = -400; dx <= 400; dx += 3) {
+    for (let dx = 400; dx >= -400; dx -= 3) {
       const w = resizeWidth(320, dx)
       expect(w).toBeGreaterThanOrEqual(last)
       last = w

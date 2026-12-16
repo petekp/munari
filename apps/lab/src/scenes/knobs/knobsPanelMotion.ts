@@ -13,15 +13,16 @@ import { panelDrag, panelResize } from './knobsGestures'
 import { PANEL_GLIDE_SPRING, type SpringState, berthPinned, carryMoved, stepSpring } from './knobsPhysics'
 import { PANEL_EDGE_INSET } from './knobsResize'
 
-/** The slab's measured size and vertical berth; its horizontal berth follows the canvas width. */
+/** The slab's measured size. */
 export interface RailBox {
   w: number
   h: number
-  worldY: number
 }
 
+/** The measured size at its berth, which follows the canvas size (knobsDock). */
 export interface RailRect extends RailBox {
   worldX: number
+  worldY: number
 }
 
 export interface PanelViewportState {
@@ -98,6 +99,19 @@ export function settlePanel(
   dt: number,
 ) {
   const scroller = view.scroller
+  // A resize moves the berth by half the width change. A carried slab
+  // moves with it, so its right edge stays put and the lower-left grip
+  // stays under the hand, as it does at the berth.
+  if (m.carried && !Number.isNaN(m.berthX)) {
+    const dx = view.overflowX ? 0 : rect.worldX - m.berthX
+    const dy = view.overflowY ? 0 : rect.worldY - m.berthY
+    m.target.x += dx
+    pose.x.x += dx
+    m.target.y += dy
+    pose.y.x += dy
+  }
+  m.berthX = rect.worldX
+  m.berthY = rect.worldY
   if (berthPinned(panelResize.active, m.carried)) {
     // A hand on the corner is not a throw. The glide spring is the
     // slab's momentum AFTER a carry; a resize has no travel to have
@@ -182,6 +196,9 @@ export interface PanelMotion {
   /** Non-null exactly while a carry is in progress. */
   grab: PanelGrab | null
   carried: boolean
+  /** The berth `settlePanel` last saw, NaN before the first frame. */
+  berthX: number
+  berthY: number
   overflowX: boolean
   overflowY: boolean
 }

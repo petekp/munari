@@ -1,0 +1,107 @@
+/* The panel's arrangements — how its stations sit at each width. Imported
+ * by KnobsPanel, beside knobs.css, so every renderer lays out the same. */
+
+/* The arrangements. Nothing below scales a control: a rotary is 66px at
+ * every panel width, exactly as a real one is 20mm at every panel size.
+ * What changes is how the stations are arranged, which is the only
+ * honest thing a wider panel buys you. */
+
+/* Every threshold below is a CONTENT-box width: an inline-size
+ * container queries its own content box, so the panel's 16px side
+ * padding is already subtracted. A 320px panel asks these rules about
+ * 288px. Measured the hard way — thresholds written as border-box put
+ * the default panel in the narrow arrangement and made two different
+ * widths lay out identically. */
+
+/* Wide: two stations per row. This is the reflow worth watching — the
+ * machined knobs are placed from these rects, so they physically move
+ * into a second column with the DOM. */
+@container knbpanel (min-width: 480px) {
+  .knb-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .knb-toggles {
+    justify-content: space-around;
+  }
+}
+
+/* Compact: three stations per row, each readout under its dial, for a
+ * panel as wide as a phone. On a 390px phone the one-column panel was
+ * taller than the frame and covered the art; this arrangement is 503px
+ * at 352px wide, so all eight controls fit under the picture (knobsDock).
+ * It starts above 288px, the default panel's content box, so the panel
+ * still opens in one column beside the art. The readout narrows to 80px
+ * so three stations fit at 290px. */
+@container knbpanel (290px <= width < 480px) {
+  .knb-group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .knb-rotary {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'dial'
+      'value'
+      'label';
+    justify-items: center;
+    row-gap: 6px;
+    padding: 8px 4px;
+  }
+
+  .knb-dial-label {
+    grid-area: label;
+    text-align: center;
+  }
+
+  .knb-dial-value {
+    grid-area: value;
+    justify-self: center;
+    min-width: 80px;
+    padding: 0 8px;
+  }
+
+  .knb-rotary .knb-dial {
+    grid-area: dial;
+  }
+
+  .knb-toggles {
+    justify-content: space-around;
+  }
+}
+
+/* Narrow: the label rail cannot hold a legend beside a window and a
+ * grip, so the legend takes its own line and the row grows taller. The
+ * panel's height answering to its width is the container query doing
+ * the thing a media query cannot. */
+@container knbpanel (max-width: 264px) {
+  .knb-rotary {
+    grid-template-columns: minmax(0, 1fr) 66px;
+    grid-template-areas:
+      'label label'
+      'value dial';
+    row-gap: 6px;
+  }
+
+  .knb-dial-label {
+    grid-area: label;
+    text-align: left;
+  }
+
+  .knb-dial-value {
+    grid-area: value;
+  }
+
+  .knb-rotary .knb-dial {
+    grid-area: dial;
+  }
+
+  .knb-toggles {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}

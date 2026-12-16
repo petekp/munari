@@ -56,7 +56,8 @@
 .knb-art svg {
   display: block;
   width: 100%;
-  height: 100%;
+  /* The room above a panel under the art (knobsDock); the window otherwise. */
+  height: var(--knb-art-h, 100%);
 }
 
 .knb-art polygon {
@@ -672,21 +673,20 @@
 
 /* ── the corner grip, and the arrangements it reaches ─────────────────── */
 
-/* A machined pull at the lower-right corner: three diagonal flutes, the
+/* A machined pull at the lower-left corner: three diagonal flutes, the
  * same cut the carry handle wears. It is DOM, not a 3D gizmo, because
  * the point of the panel is that the layout engine is the thing running
  * inside the texture — a scene-drawn handle would prove nothing. */
 .knb-resize {
   position: absolute;
-  right: 2px;
+  left: 2px;
   bottom: 2px;
   display: flex;
   align-items: flex-end;
-  justify-content: flex-end;
   width: 26px;
   height: 26px;
   padding: 5px;
-  cursor: nwse-resize;
+  cursor: nesw-resize;
   touch-action: none;
 }
 
@@ -694,14 +694,14 @@
   width: 14px;
   height: 14px;
   background: repeating-linear-gradient(
-    -45deg,
+    45deg,
     rgba(255, 255, 255, 0.24) 0px,
     rgba(255, 255, 255, 0.24) 1px,
     rgba(0, 0, 0, 0.45) 2px,
     rgba(0, 0, 0, 0) 4px
   );
   /* the flutes stop short of the corner radius, like a real cut */
-  clip-path: polygon(100% 0%, 100% 100%, 0% 100%);
+  clip-path: polygon(0% 0%, 100% 100%, 0% 100%);
   opacity: 0.75;
 }
 
@@ -717,63 +717,4 @@
 .knb-resize[data-active] .knb-resize-grip {
   opacity: 1;
   transform: scale(0.92);
-}
-
-/* The arrangements. Nothing below scales a control: a rotary is 66px at
- * every panel width, exactly as a real one is 20mm at every panel size.
- * What changes is how the stations are arranged, which is the only
- * honest thing a wider panel buys you. */
-
-/* Every threshold below is a CONTENT-box width: an inline-size
- * container queries its own content box, so the panel's 16px side
- * padding is already subtracted. A 320px panel asks these rules about
- * 288px. Measured the hard way — thresholds written as border-box put
- * the default panel in the narrow arrangement and made two different
- * widths lay out identically. */
-
-/* Wide: two stations per row. This is the reflow worth watching — the
- * machined knobs are placed from these rects, so they physically move
- * into a second column with the DOM. */
-@container knbpanel (min-width: 480px) {
-  .knb-group {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .knb-toggles {
-    justify-content: space-around;
-  }
-}
-
-/* Narrow: the label rail cannot hold a legend beside a window and a
- * grip, so the legend takes its own line and the row grows taller. The
- * panel's height answering to its width is the container query doing
- * the thing a media query cannot. */
-@container knbpanel (max-width: 264px) {
-  .knb-rotary {
-    grid-template-columns: minmax(0, 1fr) 66px;
-    grid-template-areas:
-      'label label'
-      'value dial';
-    row-gap: 6px;
-  }
-
-  .knb-dial-label {
-    grid-area: label;
-    text-align: left;
-  }
-
-  .knb-dial-value {
-    grid-area: value;
-  }
-
-  .knb-rotary .knb-dial {
-    grid-area: dial;
-  }
-
-  .knb-toggles {
-    flex-wrap: wrap;
-    gap: 12px;
-  }
 }

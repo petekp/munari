@@ -49,7 +49,7 @@ export const DEMOS = [
   {
     id: 'knobs', title: 'Knobs',
     headline: 'Controls with a physical form',
-    instruction: 'Turn a dial, switch the power, drag the panel’s corner to resize it, and drag its top edge to move it.',
+    instruction: 'Turn a dial, flip the power, drag the corner to resize, drag the top edge to move.',
   },
   {
     id: 'postcard', title: 'Postcard',
