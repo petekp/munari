@@ -7,7 +7,7 @@ import {
   type SurfaceHandle, type SurfacePresentation, type SurfaceDestination, type SurfaceProps,
   type SurfaceStatus, type SurfaceStatusCode, type SurfaceQuality, type SurfaceQualityLevel, type SurfaceQualitySettings, type CaptureContentProps, type SurfaceFinish, type SurfaceLighting, createSurfaceLight, type SurfaceChromeState,
   type FocusSceneProps, type FocusGroupProps, type Viewport, type Dir, type SurfacePartId, type PointerRouteRequest,
-  type LoadingEntry, type SurfaceRefusalCode, type SurfaceControls,
+  type LoadingEntry, type SurfaceRefusalCode, type SurfaceControls, type CaptureTransitionOptions,
 } from '@petepetrash/munari'
 import { FrameSurface, type FrameSource, type PresentationRequirement } from '@petepetrash/munari/advanced'
 import {
@@ -312,3 +312,8 @@ lensDriver.writeUniforms(lensMaterial, { tint: 1 })
 lensDriver.writeUniforms(lensMaterial, { tint: 1, incomingBox: [0, 0, 1, 1] })
 // @ts-expect-error A box goes into a 4-float uniform, and tint is one float.
 void createDynamicManifestDriver(lensManifest, [{ kind: 'surface-texture', textureBinding: 2, texture: lentTexture, boxUniform: 'tint' }])
+
+const playsUnderReducedMotion: CaptureTransitionOptions = { reducedMotion: 'play' }
+// @ts-expect-error A capture transition skips or plays; 'rest' is the rest clock's value.
+const restIsNotATransitionValue: CaptureTransitionOptions = { reducedMotion: 'rest' }
+void [playsUnderReducedMotion, restIsNotATransitionValue]

@@ -5,8 +5,9 @@
 // outgoing state on screen, so the new state never shows before the effect
 // starts. Every wait is bounded: a request the effect has not accepted within
 // QUEUED_REQUEST_LIMIT_MS ends every transition and applies every waiting
-// update in order (decisions.md #77). With no effect connected, under reduced
-// motion, or for a disconnected target, the update runs at once.
+// update in order (decisions.md #77). With no effect connected, for a
+// disconnected target, or under reduced motion unless the transition was
+// created to play, the update runs at once.
 //
 // The fault, 2026-11-15: an update that threw inside a drain stopped the
 // drain, so every update queued behind it was lost (8ba5c01). A throw now
@@ -15,7 +16,7 @@
 // Ownership: the app owns the update and its state. This queue owns order and
 // the fallback. An effect (captureTransitionEffect.ts) owns admission, the
 // captures and drawing.
-import { useState } from 'react'
+import { useInsertionEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 /** A waiting request may wait this long for its effect (decisions.md #77). */
@@ -44,6 +45,9 @@ export interface CaptureTransitionQueue<Options> {
   take(): QueuedCaptureTransition<Options> | undefined
   connect(renderer: CaptureTransitionRenderer): () => void
   finish(): void
+  /** True when prefers-reduced-motion applies updates at once, with no effect. */
+  skipsEffect(): boolean
+  setReducedMotion(reducedMotion: CaptureTransitionOptions['reducedMotion']): void
 }
 
 export const captureTransitionQueue: unique symbol = Symbol('munari.captureTransitionQueue')
@@ -61,9 +65,22 @@ export interface CaptureTransition<Options = void> {
   readonly [captureTransitionQueue]: CaptureTransitionQueue<Options>
 }
 
+/** How a capture transition treats prefers-reduced-motion. */
+export interface CaptureTransitionOptions {
+  /**
+   * Under prefers-reduced-motion each update applies at once, with no effect,
+   * unless this is `play`. Default `skip`. Use `play` only for a short effect
+   * confined to the changed content that moves nothing, such as a crossfade
+   * or a wipe; an effect that moves or warps content keeps `skip`.
+   */
+  reducedMotion?: 'skip' | 'play'
+}
+
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function createCaptureTransition<Options = void>(): CaptureTransition<Options> {
+export function createCaptureTransition<Options = void>(options: CaptureTransitionOptions = {}): CaptureTransition<Options> {
+  let plays = options.reducedMotion === 'play'
+  const skipsEffect = () => !plays && prefersReducedMotion()
   const pending: QueuedCaptureTransition<Options>[] = []
   let renderer: CaptureTransitionRenderer | null = null
   let settling: Array<() => boolean> | null = null
@@ -127,6 +144,10 @@ export function createCaptureTransition<Options = void>(): CaptureTransition<Opt
       }
     },
     finish,
+    skipsEffect,
+    setReducedMotion(reducedMotion) {
+      plays = reducedMotion === 'play'
+    },
   }
 
   function start(target: HTMLElement | null, update: () => void, ...rest: [options?: Options]) {
@@ -147,7 +168,7 @@ export function createCaptureTransition<Options = void>(): CaptureTransition<Opt
       apply()
       return
     }
-    if (prefersReducedMotion() || !target?.isConnected) {
+    if (skipsEffect() || !target?.isConnected) {
       settle(renderer.finish, true, apply)
       return
     }
@@ -162,8 +183,16 @@ export function createCaptureTransition<Options = void>(): CaptureTransition<Opt
   return { start, finish, [captureTransitionQueue]: queue }
 }
 
-/** A capture transition owned by this component. Pass it to the effect that draws it. */
-export function useCaptureTransition<Options = void>(): CaptureTransition<Options> {
-  const [transition] = useState(createCaptureTransition<Options>)
+/**
+ * A capture transition owned by this component. Pass it to the effect that
+ * draws it. The handle stays the same across renders; a changed option
+ * applies from the commit that changes it.
+ */
+export function useCaptureTransition<Options = void>(options?: CaptureTransitionOptions): CaptureTransition<Options> {
+  const [transition] = useState(() => createCaptureTransition<Options>(options))
+  const reducedMotion = options?.reducedMotion
+  useInsertionEffect(() => {
+    transition[captureTransitionQueue].setReducedMotion(reducedMotion)
+  }, [transition, reducedMotion])
   return transition
 }

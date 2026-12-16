@@ -140,8 +140,6 @@ function uploadCaptureFrame(texture: Texture, paint: DomPaintReceipt, connection
   return uploaded
 }
 
-const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
 function createRunner<Options>(
   transition: CaptureTransition<Options>,
   effect: { current: CaptureTransitionEffect<Options> },
@@ -275,7 +273,7 @@ function createRunner<Options>(
   }
 
   const frame = (renderer: TextureUploader) => {
-    const reduced = prefersReducedMotion()
+    const reduced = queue.skipsEffect()
     const startedReducing = reduced && !reducedBefore
     reducedBefore = reduced
     if (reduced && (startedReducing || pending.current || queue.peek())) {

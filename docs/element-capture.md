@@ -177,7 +177,12 @@ const stamps = useCaptureTransition()
 
 `start(target, update)` runs each update once, in request order. With no effect
 connected, under reduced motion, or for a target outside the document, the update
-runs at once, so a browser without a capture engine needs no extra code. `finish()`
+runs at once, so a browser without a capture engine needs no extra code. Pass
+`useCaptureTransition({ reducedMotion: 'play' })` to run the effect under reduced
+motion too. Use it only for a short effect confined to the changed content that
+moves nothing, such as a crossfade or a wipe; an effect that moves or warps
+content keeps the default. A changed option applies from the commit that
+changes it. `finish()`
 applies every waiting update and ends running effects. Call it before a state change
 that must not wait, such as typing into the target. The update must be synchronous.
 A capture of a translucent target shows the live update through it, so give the
@@ -188,6 +193,5 @@ The effect component calls `useCaptureTransitionEffect` from
 change in any release. It returns the `cover` props that the effect's mesh spreads. Pass it the same
 transition handle on every render, because it binds the first handle it receives.
 [Capture transitions](transition-api.md) describes the effect side, and
-[Postcard](../apps/lab/src/scenes/postcard/PostcardStamp.tsx) and
-[Distortion Wave](../apps/lab/src/scenes/distortion-wave/distortionWaveEffect.tsx)
-are working effects.
+[Postcard's stamp](../apps/lab/src/scenes/postcard/PostcardStamp.tsx) is a
+working effect.

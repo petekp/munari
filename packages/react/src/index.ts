@@ -25,7 +25,7 @@ export { useCaptureHandle, useCaptureFrame, useCaptureStatus } from './primitive
 export type { CaptureHandle, CaptureFrame, CaptureStatus } from './primitives/capture'
 // An app update that waits behind a capture of the content it changes. The
 // effect that draws it is provisional and lives in /advanced.
-export { useCaptureTransition, type CaptureTransition } from './primitives/captureTransition'
+export { useCaptureTransition, type CaptureTransition, type CaptureTransitionOptions } from './primitives/captureTransition'
 export { SurfaceCanvas, type SurfaceCanvasProps } from './primitives/surface/SurfaceCanvas'
 // Mapping a pointer event's client point into a canvas's scene, the same
 // names the /gpu entry exports.

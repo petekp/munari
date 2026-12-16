@@ -111,6 +111,34 @@ describe('capture transition queue', () => {
     expect(applied).toEqual(['waiting', 'detached', 'reduced'])
   })
 
+  it('waits for its effect under reduced motion when created to play', () => {
+    reducedMotion = true
+    const transition = createCaptureTransition({ reducedMotion: 'play' })
+    connectRenderer(transition)
+    const update = vi.fn()
+    transition.start(connectedTarget(), update)
+    expect(update).not.toHaveBeenCalled()
+    expect(transition[captureTransitionQueue].take()?.update()).toBe(true)
+    expect(update).toHaveBeenCalledOnce()
+  })
+
+  it('tells its effect to skip under reduced motion unless it plays, following a changed option', () => {
+    reducedMotion = true
+    const transition = createCaptureTransition({ reducedMotion: 'play' })
+    const queue = transition[captureTransitionQueue]
+    connectRenderer(transition)
+    expect(queue.skipsEffect()).toBe(false)
+
+    queue.setReducedMotion('skip')
+    expect(queue.skipsEffect()).toBe(true)
+    const update = vi.fn()
+    transition.start(connectedTarget(), update)
+    expect(update).toHaveBeenCalledOnce()
+
+    reducedMotion = false
+    expect(queue.skipsEffect()).toBe(false)
+  })
+
   it('finishes every transition when the first waiting request outlives the queue limit', () => {
     const transition = createCaptureTransition()
     const { renderer } = connectRenderer(transition)

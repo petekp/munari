@@ -3,7 +3,9 @@
 **Status: built, 2026-11-22.** Shape A shipped. `useCaptureTransition` and
 `CaptureTransition` are in `@petepetrash/munari`. The provisional effect hook
 `useCaptureTransitionEffect` is in `@petepetrash/munari/advanced`. Decision #77
-states the rule. Postcard and Distortion Wave use the package hooks.
+states the rule. Postcard uses the package hooks. Distortion Wave draws with
+`/gpu` and runs its own transition, the lab's `useGpuWaveTransition`; its
+samples below show the shape the package hooks support for many overlapping runs.
 
 ## The problem
 
@@ -31,7 +33,7 @@ Triggers call `start`, and an effect component inside the canvas receives the ha
 
 ```tsx
 // Postcard
-const stamps = useCaptureTransition()
+const stamps = useCaptureTransition({ reducedMotion: 'play' })
 <SurfaceCanvas><PostcardStamp transition={stamps} /></SurfaceCanvas>
 onStamp={card => stamps.start(card, () => setStamps(n => n + 1))}
 onName={value => { stamps.finish(); setName(value) }}
@@ -77,10 +79,20 @@ to the canvas.
 
 ## The chosen shape: A
 
-`@petepetrash/munari` exports one hook and one type:
+`@petepetrash/munari` exports one hook and two types:
 
 ```ts
-function useCaptureTransition<Options = void>(): CaptureTransition<Options>
+function useCaptureTransition<Options = void>(options?: CaptureTransitionOptions): CaptureTransition<Options>
+
+interface CaptureTransitionOptions {
+  /**
+   * Under prefers-reduced-motion each update applies at once, with no effect,
+   * unless this is `play`. Default `skip`. Use `play` only for a short effect
+   * confined to the changed content that moves nothing, such as a crossfade
+   * or a wipe; an effect that moves or warps content keeps `skip`.
+   */
+  reducedMotion?: 'skip' | 'play'
+}
 
 interface CaptureTransition<Options> {
   /** Runs `update` once, behind a capture of `target` when an effect can draw it. */
@@ -151,7 +163,7 @@ Each row states what the package does. The queue is
 | An update throws | The error is reported asynchronously. That run's effect stops, changes the callback already made stay, and later updates still run (8ba5c01). |
 | The effect unmounts mid-run | The run's update applies without `flushSync`, then waiting updates apply in order. A lost renderer remounts the canvas (#73), so it takes this path. The effect connects once per mount, and a change in its callbacks does not reconnect it. |
 | The target leaves the document | A request whose target is outside the document applies at once. During a capture the run is cancelled and its update applies if it has not. After the captures, the effect decides: Postcard calls `finish()`, which also flushes every waiting update, and the wave effect ends only that run. The wave also ends a run whose target changed size. |
-| Reduced motion | `start` checks `prefers-reduced-motion`. When it matches, `start` finishes running effects and applies every waiting update, then this one. The effect hook also reads the preference each frame, and calls `finish()` when it turns on or while work is pending. Postcard keeps its effect mounted, so under reduced motion each stamp lands without its wipe. An app with its own setting calls `finish()`. |
+| Reduced motion | `start` checks `prefers-reduced-motion`. When it matches, `start` finishes running effects and applies every waiting update, then this one. The effect hook also reads the preference each frame, and calls `finish()` when it turns on or while work is pending. Both read one check on the transition. `useCaptureTransition({ reducedMotion: 'play' })` makes it pass, so the effect runs as it does without the preference. Use it only for a short effect confined to the changed content that moves nothing; Postcard's 320 ms stamp wipe uses it, and an effect that moves or warps content keeps `skip`. The hook applies a changed option from the commit that changes it, so an app with its own motion setting passes that setting here. |
 | Two effects connect to one handle | `connect` throws. One handle has one effect. |
 | The update changes nothing | The effect still runs between two identical captures. |
 

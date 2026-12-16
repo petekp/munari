@@ -28,7 +28,8 @@ export function PostcardStage({ supported, effectsEnabled, flyer, viewportRef }:
   const [inScene, setInScene] = useState(false)
   const holderRef = useRef<HTMLDivElement>(null)
   const landRef = useRef(false)
-  const stamps = useCaptureTransition()
+  // Lab demos play under prefers-reduced-motion (the owner's call, 2026-12-15).
+  const stamps = useCaptureTransition({ reducedMotion: 'play' })
   const paper = useMemo(createPaperInteraction, [])
   return (
     <div className="postcard-section">

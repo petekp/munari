@@ -12,6 +12,9 @@
 // (2026-12-05, Puppeteer 25.4), and 0 of 12 loads without it. That worker's mask
 // is part of the lamp's readiness, so a stalled import held page-ready past the
 // 60 s wait, or until the lamp's fallback showed the page without its live form.
+//
+// Postcard runs again under prefers-reduced-motion: its transition is created to
+// play (decisions.md #77), so the same captures and draw order must hold.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createServer } from 'vite'
@@ -114,7 +117,7 @@ await server.listen()
 const labUrl = server.resolvedUrls?.local[0]
 assert(labUrl, 'Vite did not start')
 
-async function handoff(browser, scene, engine, fault) {
+async function handoff(browser, scene, engine, fault, reducedMotion = false) {
   const target = scenes[scene]
   const page = await browser.newPage()
   const errors = []
@@ -125,6 +128,7 @@ async function handoff(browser, scene, engine, fault) {
   try {
     // At this width the postcard is scaled below its native layout size.
     await page.setViewport({ width: 390, height: 850, deviceScaleFactor: 1 })
+    if (reducedMotion) await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
     page.setDefaultTimeout(WAIT_MS)
     await page.evaluateOnNewDocument((stale, fault) => {
       window.handoff = { draw: stale, fault, copies: [], draws: 0, blocked: null, uploads: 0 }
@@ -310,7 +314,7 @@ async function handoff(browser, scene, engine, fault) {
     assert.deepEqual(errors, [])
     return 'both captures, held and settled pixels, no early commit'
   } catch (error) {
-    console.error(scene, engine, fault, errors, await page.evaluate(() => ({
+    console.error(scene, engine, fault, reducedMotion, errors, await page.evaluate(() => ({
       status: (({ draw, fault, copies, draws, blocked, uploads, requested, failure, last, lastBlocked, canvasDraws, lastDrawComplete }) =>
         ({ draw, fault, copies, draws, blocked, uploads, requested, failure, last, lastBlocked, canvasDraws, lastDrawComplete }))(window.handoff),
       pageReady: document.querySelector('.light-page')?.dataset.pageReady ?? null,
@@ -341,6 +345,7 @@ for (const engine of engines.length ? engines : ['native', 'snapdom']) {
         const caught = await handoff(browser, scene, engine, fault)
         console.log(`${engine} ${scene}: ${caught}`)
       }
+      if (scene === 'postcard') console.log(`${engine} ${scene} reduced motion: ${await handoff(browser, scene, engine, false, true)}`)
     }
   } finally {
     await browser.close()
