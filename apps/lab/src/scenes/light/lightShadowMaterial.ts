@@ -43,7 +43,6 @@ import {
   pow,
   smoothstep,
   sqrt,
-  texture,
   uniform,
   uniformArray,
   uv,
@@ -58,7 +57,7 @@ import { GLYPH_STANDOFF, LIGHT_HEIGHT, RAISED_STANDOFF, SELECTION_SLOTS, WELL_DE
 import type { Mask } from './lightRelief'
 import { SHADOW_DISTANCE_RANGE } from './lightShadowField'
 import { LIGHT_TAPS, bulbBasis, bulbCosine, paperVisibility, sampleBulbRay, type PaperLightValues } from './lightPaperNodes'
-import { placeholder } from './lightPlaceholder'
+import { fillSlot, freeSlotsOnDispose, textureSlot } from './lightPlaceholder'
 
 type Float = Node<'float'>
 type Vec2 = Node<'vec2'>
@@ -73,9 +72,6 @@ const GLYPH_HEIGHT = GLYPH_STANDOFF
 const FIELD_RANGE = SHADOW_DISTANCE_RANGE
 const RAISED_HEIGHT = RAISED_STANDOFF
 const LIGHT_POWER = LIGHT_HEIGHT * LIGHT_HEIGHT
-
-// Bound while a mask or the paper map is absent; its `ready` flag keeps it unread.
-const EMPTY = placeholder()
 
 /** Every value the light reads, written in place by the masthead and the paper pass. */
 export interface LightShadowValues extends PaperLightValues {
@@ -108,15 +104,15 @@ function createLightShadowValues(): LightShadowValues {
     // A broad source softens separated shadows without blurring contact (#50).
     lightRadius: uniform(30),
     inkRect: uniform(new THREE.Vector4(0, 0, 1, 1)),
-    ink: texture(EMPTY),
+    ink: textureSlot(),
     inkReady: uniform(0),
     glyphScale: uniform(1),
     reliefRect: uniform(new THREE.Vector4(0, 0, 1, 1)),
-    relief: texture(EMPTY),
+    relief: textureSlot(),
     reliefReady: uniform(0),
     flyer: [uniform(new THREE.Vector3()), uniform(new THREE.Vector3()), uniform(new THREE.Vector3()), uniform(new THREE.Vector3())],
     flyerReady: uniform(0),
-    paperShadow: texture(EMPTY),
+    paperShadow: textureSlot(),
     paperShadowMatrix: uniform(new THREE.Matrix4()),
     paperShadowRange: uniform(new THREE.Vector2(1, 1)),
     paperReady: uniform(0),
@@ -376,6 +372,7 @@ export function createLightShadowMaterial() {
   const material = passMaterial({ name: 'light-handle', depthTest: false, depthWrite: false })
   // A render-target pass: no canvas conversion follows, so the raw multiplier lands.
   material.outputNode = lightMultiplier(values, null)
+  freeSlotsOnDispose(material, [values.ink, values.relief, values.paperShadow])
   return Object.assign(material, { values })
 }
 
@@ -405,7 +402,7 @@ export function setLightFrame(material: LightShadowMaterial, width: number, heig
 
 export function setLightInkMask(material: LightShadowMaterial, texture: THREE.Texture | null, frame: MaskFrame | null, scale = 1) {
   material.values.glyphScale.value = scale
-  material.values.ink.value = texture ?? EMPTY
+  fillSlot(material.values.ink, texture)
   material.values.inkReady.value = texture && frame ? 1 : 0
   if (!frame) return
   material.values.inkRect.value.set(frame.x, frame.y, frame.width, frame.height)
@@ -422,7 +419,7 @@ export function setLightFlyerUniform(material: LightShadowMaterial, corners: Flo
 }
 
 export function setLightReliefMask(material: LightShadowMaterial, texture: THREE.Texture | null, frame: MaskFrame | null) {
-  material.values.relief.value = texture ?? EMPTY
+  fillSlot(material.values.relief, texture)
   material.values.reliefReady.value = texture && frame ? 1 : 0
   if (!frame) return
   material.values.reliefRect.value.set(frame.x, frame.y, frame.width, frame.height)
@@ -430,7 +427,7 @@ export function setLightReliefMask(material: LightShadowMaterial, texture: THREE
 
 /** Points the paper-shadow sample at `texture`, or at nothing. */
 export function setLightPaperShadow(material: LightShadowMaterial, texture: THREE.Texture | null) {
-  material.values.paperShadow.value = texture ?? EMPTY
+  fillSlot(material.values.paperShadow, texture)
 }
 
 /** Uploads a mask's packed bytes as-is; no colour space, no premultiplying. */

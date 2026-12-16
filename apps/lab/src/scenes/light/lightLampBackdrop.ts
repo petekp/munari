@@ -2,12 +2,12 @@
 // Glass must bend actual text and images. The mirror never owns native input;
 // live canvases are sampled after their frame, and the lamp excludes itself (#52).
 import * as THREE from 'three'
-import {texture as textureNode,uniform} from 'three/tsl'
+import {uniform} from 'three/tsl'
 import {captureAvailable,createDomTextureSource,type DomTextureSource} from '@petepetrash/munari/advanced'
 import {type LightFlyerStore,type LightFlyer} from './lightFlyer'
 import {lampPixelRatio,watchLampViewport} from './lightLampViewport'
 import {LAMP_CANVAS_LAYERS,type LampBackdropValues} from './lightLampGlassNodes'
-import {placeholder} from './lightPlaceholder'
+import {disposeSlot,fillSlot,textureSlot} from './lightPlaceholder'
 
 const OMIT='.light-host,.light-scene,.light-handle,[data-lamp-capture],script,style,link,meta'
 const EVENTS=['input','change','focusin','focusout','pointerover','pointerout','pointerdown','pointerup','load','transitionend']
@@ -18,7 +18,7 @@ function copyViewport(page:HTMLElement,width:number,height:number){
   const originals=[page,...page.querySelectorAll('*')],copies=[clone,...clone.querySelectorAll('*')]
   originals.forEach((original,index)=>{
     const copy=copies[index]!
-    copy.removeAttribute('id');copy.removeAttribute('autofocus');copy.removeAttribute('form');copy.removeAttribute('name')
+    copy.removeAttribute('id');copy.removeAttribute('for');copy.removeAttribute('autofocus');copy.removeAttribute('form');copy.removeAttribute('name')
     // An inert picture must not identify itself as another live Surface.
     copy.removeAttribute('data-api-live')
     copy.toggleAttribute('data-hover',original.matches(':hover')||original.hasAttribute('data-hover'))
@@ -48,13 +48,11 @@ function copyViewport(page:HTMLElement,width:number,height:number){
 }
 
 export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFlyerStore){
-  const white=placeholder([255,255,255,255])
-  const empty=placeholder()
   const values:LampBackdropValues={
-    page:textureNode(empty),pageReady:uniform(0),
+    page:textureSlot(),pageReady:uniform(0),
     viewport:uniform(new THREE.Vector2(1,1)),
-    pageLight:textureNode(white),pageLightRect:uniform(new THREE.Vector4()),
-    layers:Array.from({length:LAMP_CANVAS_LAYERS},()=>textureNode(empty)),
+    pageLight:textureSlot([255,255,255,255]),pageLightRect:uniform(new THREE.Vector4()),
+    layers:Array.from({length:LAMP_CANVAS_LAYERS},()=>textureSlot()),
     layerRects:Array.from({length:LAMP_CANVAS_LAYERS},()=>uniform(new THREE.Vector4())),layerCount:uniform(0,'int'),
   }
   const wrapper=document.createElement('div');wrapper.dataset.lampCapture='';wrapper.className='light-theme';wrapper.inert=true;wrapper.setAttribute('aria-hidden','true')
@@ -153,7 +151,7 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
         return true
       }).slice(-LAMP_CANVAS_LAYERS)
       values.layerCount.value=visible.length
-      for(const layer of values.layers)layer.value=empty
+      for(const layer of values.layers)fillSlot(layer,null)
       visible.forEach((canvas,index)=>{
         let layer=layers.get(canvas)
         if(!layer){layer=new THREE.CanvasTexture(canvas);layer.colorSpace=THREE.NoColorSpace;layer.premultiplyAlpha=true;layer.generateMipmaps=false;layer.minFilter=THREE.LinearFilter;layers.set(canvas,layer)}
@@ -173,7 +171,7 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
       alive=false;cancelAnimationFrame(mirrorFrame);cancelAnimationFrame(paintFrame);mutations.disconnect();resize.disconnect();stopPaint();stopViewport()
       for(const name of EVENTS)page.removeEventListener(name,event,true)
       page.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule)
-      source?.dispose();texture?.dispose();lightTexture?.dispose();for(const texture of layers.values())texture.dispose();layers.clear();white.dispose();empty.dispose()
+      source?.dispose();texture?.dispose();lightTexture?.dispose();for(const texture of layers.values())texture.dispose();layers.clear();disposeSlot(values.page);disposeSlot(values.pageLight);values.layers.forEach(disposeSlot)
     },
   }
 }
