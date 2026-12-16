@@ -1,7 +1,8 @@
 // Wave 2 browser acceptance gate (DPR 2) for `@petepetrash/munari/gpu`:
 // verifies zero Three.js / R3F scripts load on `?scene=slider`, `?scene=fisheye`,
 // and `?scene=tear-planner`, checks scene presentation, live TearPlanner checkbox/
-// text interaction + Tear-off page transition, and zero idle renders after settle.
+// text interaction + Tear-off page transition, a press on the hovered corner
+// lifting the sheet, and zero idle renders after settle, with the corner hovered too.
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -97,7 +98,7 @@ async function checkTearPlanner(browser, baseUrl) {
     )
     assert.equal(typedMonday, true, 'Typing into WebGPU TearPlanner sheet input failed before Tear off')
 
-    // `.tp-statement` switches to Tuesday as soon as fall starts; `.tp-tear` stays disabled until the sheet finishes falling and `onFallen` restores `rest`.
+    // `.tp-statement` switches to Tuesday as soon as fall starts; `.tp-tear` stays aria-disabled until the sheet finishes falling and the page turns.
     await waitForCanvasFrameAfter(
       page,
       readCanvasStats(page, 'munari-tear-planner'),
@@ -106,7 +107,7 @@ async function checkTearPlanner(browser, baseUrl) {
       () => {
         const stmt = document.querySelector('.tp-statement')?.textContent
         const btn = document.querySelector('.tp-tear')
-        return Boolean(stmt?.includes('Tuesday') && btn instanceof HTMLButtonElement && !btn.disabled)
+        return Boolean(stmt?.includes('Tuesday') && btn instanceof HTMLButtonElement && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true')
       },
     )
     const settledIdleRenders = await assertZeroIdle(page, 'munari-tear-planner', 'TearPlanner after tear')
@@ -117,12 +118,56 @@ async function checkTearPlanner(browser, baseUrl) {
     )
     assert.equal(carriedFound, true, 'Typed task did not carry onto Tuesday sheet')
 
+    // A visitor rests the pointer on the corner, sees it lift, and presses where
+    // the pointer already is. The hover curls the corner away from that point,
+    // so a grab decided by the element under the pointer misses it. The hover
+    // settle needs a frame drawn after the move, so it fails if hover never lifts.
+    const stats = readCanvasStats(page, 'munari-tear-planner')
+    const corner = await page.$eval('.tp-slot', (el) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.right - 8, y: r.bottom - 8 }
+    })
+    const hoverIdleRenders = await assertCanvasSettles(page, stats, 'TearPlanner corner hovered', {
+      budgetMs: 6000,
+      idleMs: 400,
+      request: () => page.mouse.move(corner.x, corner.y),
+    })
+    await page.mouse.down()
+    for (let i = 1; i <= 20; i++) {
+      await waitForCanvasFrameAfter(page, stats, `TearPlanner hovered-corner drag step ${i}`, () => page.mouse.move(corner.x - i * 4, corner.y - i * 6))
+    }
+    const afterHoverPress = await page.evaluate(() => ({
+      reading: document.querySelector('.tp-readout-line')?.textContent ?? '',
+      selection: String(getSelection()),
+    }))
+    const liftMm = Number(/^lift (\d+) mm/.exec(afterHoverPress.reading)?.[1] ?? 0)
+    // The hover alone lifts the corner 6 mm; the drag carries it about 42 mm.
+    assert.ok(liftMm >= 30, `A drag from the hovered corner did not carry the sheet: ${afterHoverPress.reading}`)
+    assert.equal(afterHoverPress.selection, '', `A press on the hovered corner selected text: ${afterHoverPress.selection}`)
+    // A 144 px pull is far short of the perforation, so letting go returns the sheet to rest, untorn.
+    await waitForCanvasFrameAfter(
+      page,
+      stats,
+      'TearPlanner back at rest after the hovered-corner drag',
+      async () => {
+        await page.mouse.up()
+        await page.mouse.move(1, 1)
+      },
+      () => {
+        const reading = document.querySelector('.tp-readout-line')?.textContent ?? ''
+        return !reading.startsWith('lift') && !reading.includes('torn')
+      },
+    )
+    await assertZeroIdle(page, 'munari-tear-planner', 'TearPlanner after the hovered-corner drag')
+
     assert.deepEqual(threeUrls, [], `tear-planner unexpectedly requested Three.js modules: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `tear-planner wave2 errors: ${errors.join('; ')}`)
     return {
       initialIdleRenders,
       settledIdleRenders,
       carriedTaskToTuesday: true,
+      hoverIdleRenders,
+      hoveredCornerLiftMm: liftMm,
       zeroThreeModules: true,
     }
   } finally {

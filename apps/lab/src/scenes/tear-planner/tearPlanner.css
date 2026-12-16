@@ -1,24 +1,31 @@
 /* Tear-off planner — a block calendar hung on a plaster wall, lit from the
    upper left. One accent: the calendar red of Sundays and the pencil strike. */
 
+/* A window shorter or narrower than the pad scrolls; the readout keeps to the
+   bottom of a window tall enough for both. */
+.tp-scroller {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  container-type: size;
+}
+
 .tp-stage {
   --tp-ink: #1d1b18;
   --tp-paper: #fbfaf5;
   --tp-red: #c4122f;
   --tp-quiet: #7a7469;
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  min-height: 100cqh;
+  padding-bottom: 22px;
   background:
     radial-gradient(120% 90% at 22% 8%, #ebe7df 0%, #dcd7cd 55%, #cfc9be 100%);
   color: var(--tp-ink);
   font-family: Archivo, system-ui, sans-serif;
-}
-
-.tp-canvas {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
 }
 
 /* ── frame text ───── */
@@ -36,13 +43,11 @@
 .tp-caption-title { color: var(--tp-ink); margin-bottom: 4px !important; text-transform: uppercase; letter-spacing: 0.12em; }
 
 .tp-readout {
-  position: absolute;
-  left: 50%;
-  bottom: 22px;
-  transform: translateX(-50%);
-  width: 560px;
+  flex: none;
+  width: min(560px, 100cqw);
+  margin-top: auto;
+  padding-top: 12px;
   text-align: center;
-  z-index: 3;
 }
 .tp-statement {
   margin: 0;
@@ -69,18 +74,17 @@
   cursor: pointer;
 }
 .tp-tear:hover { border-color: var(--tp-ink); }
-.tp-tear:disabled { opacity: 0.4; cursor: default; }
+.tp-tear[aria-disabled] { opacity: 0.4; cursor: default; }
 
 /* ── the pad ───── */
 
 .tp-pad {
-  position: absolute;
-  left: 50%;
+  position: relative;
+  flex: none;
   /* Anchored by its top edge on a whole pixel: the stack edge loses a pixel
      every few sheets, and centring would then put the live pages on a
      half pixel. */
-  top: max(24px, round(down, calc(50% - 405px), 1px));
-  transform: translateX(-50%);
+  margin-top: max(24px, round(down, 50cqh - 405px, 1px));
   width: 452px;
   display: flex;
   flex-direction: column;
@@ -333,12 +337,26 @@
   text-transform: uppercase;
   color: var(--tp-quiet);
 }
+/* The grab zone of `inGrabZone` (tearPlannerMotion.ts), sized from its
+   constants: the corner and the bottom edge. Each sheet carries one, under the
+   canvas, because the /gpu pointer gate shows the cursor of the sheet content
+   under the pointer. A second sits over the sheets, outside the Surfaces, for
+   touch: snapDOM hides a Surface's DOM, a hidden element takes no touch, and
+   /gpu does not yet apply a Surface content's touch-action to the canvas.
+   Both stand down while a sheet falls, when nothing can be lifted. */
 .tp-grip {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 84px;
-  height: 84px;
-  border-top-left-radius: 84px;
-  cursor: grab;
+  pointer-events: none;
 }
+.tp-grip-corner { border-top-left-radius: 100%; }
+.tp-grip-edge { left: 0; }
+.tp-grip-touch { z-index: 3; }
+.tp-scroller[data-lift]:not([data-falling]) .tp-grip {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+/* The scroller captures the pointer for a drag. */
+.tp-scroller[data-grabbing] { cursor: grabbing; }

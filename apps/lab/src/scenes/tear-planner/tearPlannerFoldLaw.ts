@@ -10,12 +10,26 @@
 // lift to a half turn when the hand has travelled one sheet height, which
 // is when the crease reaches the perforation on a straight pull.
 //
+// The roll lifts all the paper past its crease, so it holds only while G
+// leads that paper along n. For the bottom-right corner, n lies between
+// straight right and straight down: the hand is above it, left of it or
+// both. The share of the hand's offset outside that quarter moves nothing.
+// When n could turn away from the corner, a pull up and to the right put
+// the crease through the top-left corner and folded the lower-left half of
+// the sheet over in one frame, moving paper 679 px (2026-12-16).
+//
 // Glued points on the top edge (y = 0, left of the tear front) may not be
 // lifted, so the crease stops at the perforation and G falls short of the
-// hand. That shortfall is the tension. Past PERFORATION_SLACK_PX the
+// hand. That shortfall, measured along n, is the tension: a crease held
+// back by d from where it would go leaves G short by d·(1 − sin a / a), and
+// never by more than the pull itself. Past PERFORATION_SLACK_PX the
 // perforation gives from its right end: the tear front runs left exactly as
 // far as keeps the tension at the slack, so a fast hand tears fast and a
 // still hand stops the tear. The sheet is free when the front reaches x = 0.
+// A pull shorter than the slack never tears. When the tension was taken as
+// the crease's held-back distance d itself, a 1 px pull down and left from
+// the corner, whose crease crosses the glued edge at once, tore 65 of the
+// 70 holes (2026-12-16).
 //
 // Coordinates are page CSS pixels: origin at the sheet's top-left, +x
 // right, +y down, z toward the viewer.
@@ -37,8 +51,6 @@ export interface Fold {
 export interface FoldSolution {
   /** null when the hand is on the grabbed point: the sheet is flat. */
   readonly fold: Fold | null
-  /** How far past the perforation the crease would have to go to reach the hand, in px. */
-  readonly tension: number
   /** The tear front after this step: x of the leftmost torn perforation point. */
   readonly tearFront: number
 }
@@ -66,10 +78,12 @@ function wrapFor(pull: number, sheetHeight: number): number {
 }
 
 /**
- * One step of the sheet: grabbed point G, hand P (both page px), the tear
+ * One step of the sheet: the bottom-right corner G, hand P (both page px), the tear
  * front before this step and the sheet's size. Never moves the front right,
- * and moves it left only while `pulling`: a sheet springing back after the
- * hand lets go does not tear itself.
+ * and moves it left only while `pulling` a point that can roll: a sheet
+ * springing back after the hand lets go does not tear itself. Only paper past
+ * `s0 ≥ 0` rolls, so a grabbed point at `along ≤ 0`, such as the corner pulled
+ * straight down, lifts nothing and tears nothing.
  */
 export function solveFold(
   gx: number,
@@ -80,15 +94,20 @@ export function solveFold(
   sheet: { readonly width: number; readonly height: number },
   pulling: boolean,
 ): FoldSolution {
-  const vx = gx - px
-  const vy = gy - py
+  const vx = Math.max(0, gx - px)
+  const vy = Math.max(0, gy - py)
   const pull = Math.hypot(vx, vy)
-  if (pull < 0.5) return { fold: null, tension: 0, tearFront }
+  if (pull < 0.5) return { fold: null, tearFront }
   const nx = vx / pull
   const ny = vy / pull
   const wrap = wrapFor(pull, sheet.height)
   const along = nx * gx + ny * gy
   const free = along - (pull / (wrap - Math.sin(wrap))) * wrap
+  // The share of a held-back crease that shows as shortfall at G.
+  const give = 1 - Math.sin(wrap) / wrap
+  // The crease line that leaves G exactly the slack short of the hand. At or
+  // past G it would leave G flat, so the pull is shorter than the slack.
+  const heldAt = free + PERFORATION_SLACK_PX / give
 
   // The front where the tension at the right end equals the slack. For a
   // pull leaning right (nx >= TEAR_LEAN) this is exactly where the crease
@@ -96,12 +115,14 @@ export function solveFold(
   // 1 / TEAR_LEAN of perforation. It depends on the hand alone, so a still
   // hand holds the tear where it is.
   const lean = Math.max(nx, TEAR_LEAN)
-  const settledFront = sheet.width - (Math.max(0, nx) * sheet.width - free - PERFORATION_SLACK_PX) / lean
-  const front = pulling ? Math.max(0, Math.min(tearFront, settledFront)) : tearFront
+  const settledFront = sheet.width - (Math.max(0, nx) * sheet.width - heldAt) / lean
+  const tears = pulling && along > 0 && heldAt < along
+  const front = tears ? Math.max(0, Math.min(tearFront, settledFront)) : tearFront
   const glued = Math.max(0, nx * front)
   const s0 = Math.max(free, glued)
-  const r = Math.max(1, (along - s0) / wrap)
-  return { fold: { nx, ny, s0, r }, tension: Math.max(0, s0 - free), tearFront: front }
+  // A crease held back to G or past it lifts nothing.
+  if (s0 >= along) return { fold: null, tearFront: front }
+  return { fold: { nx, ny, s0, r: Math.max(1, (along - s0) / wrap) }, tearFront: front }
 }
 
 // ── the sheet's mesh ──────────────────────────────────────────────────

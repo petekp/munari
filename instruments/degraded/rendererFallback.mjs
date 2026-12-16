@@ -21,7 +21,7 @@ async function turnPlannerPages(page, centre) {
     await page.waitForFunction(name => {
       const button = document.querySelector('.tp-tear')
       const statement = document.querySelector('.tp-statement')
-      return button?.textContent.trim() === `Tear off ${name}` && !button.disabled && statement?.textContent.startsWith(`${name} ·`)
+      return button?.textContent.trim() === `Tear off ${name}` && !button.disabled && button.getAttribute('aria-disabled') !== 'true' && statement?.textContent.startsWith(`${name} ·`)
     }, { timeout: 4_000 }, day)
     const values = await page.$$eval(tasks, fields => fields.map(field => field.value))
     assert.ok(values.includes(task), `The task was lost on ${day}`)

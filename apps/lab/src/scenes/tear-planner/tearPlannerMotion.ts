@@ -23,7 +23,7 @@ export interface SheetFall {
 
 export interface SheetReading {
   readonly mode: SheetMode
-  /** Distance from the grabbed point to the hand, in mm at 4 px per mm. */
+  /** Distance from the corner to where it is drawn, in mm at 4 px per mm. */
   readonly liftMm: number
   readonly holesTorn: number
   readonly holesTotal: number
@@ -54,6 +54,12 @@ const FALL_SWAY = { angle: 0.35, rate: 4.2 }
  * 100 ms frame step (decisions.md #114) taken whole sits at 1.8 and rings.
  */
 const MAX_SPRING_STEP_S = 1 / 120
+/**
+ * A moving point counts as arrived this close to its target, in px, and this
+ * slow, in px/s. Under half a CSS pixel, the jump from stopping cannot be
+ * seen; at 6 px/s the next 60 Hz frame would move it a tenth of a pixel.
+ */
+const ARRIVED = { px: 0.4, speed: 6 }
 const SPRINGS = {
   hover: { stiffness: 260, damping: 0.8 },
   settle: { stiffness: 340, damping: 0.5 },
@@ -62,8 +68,10 @@ const SPRINGS = {
 
 /** The resting corner lifts this far toward the hand when the pointer is over it, in px. */
 const HOVER_LIFT = { x: -18, y: -16 }
-/** The lifting corner: page points this close to the bottom-right corner, in px. Matches .tp-grip. */
+/** The lifting corner: page points this close to the bottom-right corner, in px. 84 px is 21 mm at the readout's 4 px per mm, a thumb's width. */
 export const GRAB_RADIUS = 84
+/** The bottom edge lifts too: page points this close to it, in px. It stays below the last task line, 45 px up. */
+export const GRAB_EDGE = 40
 
 export interface SheetState {
   readonly width: number
@@ -71,16 +79,15 @@ export interface SheetState {
   mode: SheetMode
   /** Which of the two live pages is on top. */
   topIndex: 0 | 1
-  /** The page point the hand holds. */
-  grab: Vec
   hand: Vec
+  /** From the pointer to the hand: a press anywhere in the grab zone holds the corner where it is drawn. */
+  handOffset: Vec
   /** Where the held point is drawn: the hand, followed with a short lag. */
   shown: Vec
   shownVel: Vec
   handVel: Vec
   tearFront: number
   fold: Fold | null
-  tension: number
   fall: SheetFall | null
   stageHeight: number
   clock: number
@@ -89,11 +96,13 @@ export interface SheetState {
   timeScale: number
   version: number
   onTurn: (() => void) | null
-  onReading: ((reading: SheetReading) => void) | null
-  wake: (() => void) | null
   view: { cx: number; cy: number; distance: number }
   lastReading: string
-  reducedMotion: boolean
+  /**
+   * The hand has let go during a drag. The drawn point trails the hand, so
+   * it first finishes the hand's last travel, then the paper springs back.
+   */
+  letGo: boolean
 }
 
 export function createSheetMotion(width: number, height: number) {
@@ -104,14 +113,13 @@ export function createSheetMotion(width: number, height: number) {
     height,
     mode: 'rest',
     topIndex: 0,
-    grab: { ...corner },
     hand: { ...corner },
+    handOffset: { x: 0, y: 0 },
     shown: { ...corner },
     shownVel: { x: 0, y: 0 },
     handVel: { x: 0, y: 0 },
     tearFront: width,
     fold: null,
-    tension: 0,
     fall: null,
     stageHeight: 900,
     /** Motion time, in seconds: frame time scaled by `timeScale`. */
@@ -123,32 +131,35 @@ export function createSheetMotion(width: number, height: number) {
     timeScale: 1,
     version: 0,
     onTurn: null,
-    onReading: null,
-    wake: null,
     /** The camera, in page px: the screen centre and the eye's distance from the page. */
     view: { cx: width / 2, cy: height / 2, distance: 1600 },
     lastReading: '',
-    reducedMotion: false,
+    letGo: false,
   }
 
   const atRest = () => {
     m.mode = 'rest'
-    m.shown = { ...m.grab }
-    m.hand = { ...m.grab }
+    m.letGo = false
+    m.shown = { ...corner }
+    m.hand = { ...corner }
     m.shownVel = { x: 0, y: 0 }
   }
 
+  let reading: SheetReading = { mode: 'rest', liftMm: 0, holesTorn: 0, holesTotal }
+  const readers = new Set<() => void>()
+
   function read() {
-    const reading: SheetReading = {
+    const next: SheetReading = {
       mode: m.mode,
-      liftMm: Math.hypot(m.shown.x - m.grab.x, m.shown.y - m.grab.y) / 4,
+      liftMm: Math.hypot(m.shown.x - corner.x, m.shown.y - corner.y) / 4,
       holesTorn: Math.round((width - m.tearFront) / HOLE_PITCH_PX),
       holesTotal,
     }
-    const key = `${reading.mode}|${Math.round(reading.liftMm)}|${reading.holesTorn}`
+    const key = `${next.mode}|${Math.round(next.liftMm)}|${next.holesTorn}`
     if (key !== m.lastReading) {
       m.lastReading = key
-      m.onReading?.(reading)
+      reading = next
+      for (const reader of readers) reader()
     }
   }
 
@@ -156,8 +167,6 @@ export function createSheetMotion(width: number, height: number) {
     m.fold = null
     m.fall = null
     m.tearFront = width
-    m.tension = 0
-    m.grab = { ...corner }
     m.handVel = { x: 0, y: 0 }
     m.version++
     atRest()
@@ -168,10 +177,21 @@ export function createSheetMotion(width: number, height: number) {
     m.topIndex = m.topIndex === 0 ? 1 : 0
     resetSheet()
     m.onTurn?.()
+    changed()
+  }
+
+  /**
+   * Input changed the sheet. The next frame steps it even if it shares the
+   * last frame's time, and the reading shows the new mode at once.
+   */
+  function changed() {
+    m.lastTime = -1
+    read()
   }
 
   function startFall() {
     m.mode = 'fall'
+    m.letGo = false
     m.shownVel = { x: 0, y: 0 }
     const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
     m.fall = {
@@ -198,8 +218,8 @@ export function createSheetMotion(width: number, height: number) {
     f.y += f.vy * dt
     f.spin = f.vspin * rock
     // Free of the binding and the hand, the curl springs flat.
-    follow(m.grab, dt)
-    const flat = solveFold(m.grab.x, m.grab.y, m.shown.x, m.shown.y, 0, m, false)
+    follow(corner, dt)
+    const flat = solveFold(corner.x, corner.y, m.shown.x, m.shown.y, 0, m, false)
     m.fold = flat.fold
     m.version++
     const gone = f.y > m.stageHeight + 160 || f.age > 2.4
@@ -220,16 +240,16 @@ export function createSheetMotion(width: number, height: number) {
       }
       return m.hand
     }
-    if (mode === 'hover') return { x: m.grab.x + HOVER_LIFT.x, y: m.grab.y + HOVER_LIFT.y }
-    if (mode === 'settle') return m.grab
+    if (mode === 'hover') return { x: corner.x + HOVER_LIFT.x, y: corner.y + HOVER_LIFT.y }
+    if (mode === 'settle') return corner
     return m.hand
   }
 
   /** Moves the drawn point toward `target`: a hand leads directly, paper springs back. */
   function follow(target: Vec, dt: number) {
     const prev = { ...m.shown }
-    if (m.mode === 'drag' || m.mode === 'auto' || m.reducedMotion) {
-      const k = m.reducedMotion ? 1 : 1 - Math.exp(-dt * 30)
+    if (m.mode === 'drag' || m.mode === 'auto') {
+      const k = 1 - Math.exp(-dt * 30)
       m.shown = { x: m.shown.x + (target.x - m.shown.x) * k, y: m.shown.y + (target.y - m.shown.y) * k }
     } else {
       // A damped spring with a little overshoot: paper settles, it does not snap.
@@ -253,24 +273,37 @@ export function createSheetMotion(width: number, height: number) {
     m.handVel = { x: m.handVel.x * 0.6 + vx * 0.4, y: m.handVel.y * 0.6 + vy * 0.4 }
   }
 
-  /** Solves the roll so the held point, seen in perspective, lands under the drawn point. */
-  function solve() {
-    const pulling = m.mode === 'drag' || m.mode === 'auto'
-    let aim = { ...m.shown }
-    let solved = solveFold(m.grab.x, m.grab.y, aim.x, aim.y, m.tearFront, m, pulling)
+  /**
+   * Solves the roll for a hand seen at `target`. A lifted point is drawn
+   * nearer the camera, so perspective moves it outward from the view's
+   * centre; the hand is moved back by that shift, and by nothing else. Where
+   * the perforation holds the paper short of the hand, the paper stays short.
+   * When this step also made up that shortfall, it pulled the hand past the
+   * pointer: a 16 px pull tore 241 px of the 420 px perforation (2026-12-16).
+   */
+  function solveAt(target: Vec, pulling: boolean) {
+    let solved = solveFold(corner.x, corner.y, target.x, target.y, m.tearFront, m, pulling)
     for (let i = 0; i < 3 && solved.fold; i++) {
-      const p = foldPoint(m.grab.x, m.grab.y, solved.fold)
-      const scale = m.view.distance / Math.max(1, m.view.distance - (p.z ?? 0))
-      const seenX = m.view.cx + (p.x - m.view.cx) * scale
-      const seenY = m.view.cy + (p.y - m.view.cy) * scale
-      aim = { x: aim.x + (m.shown.x - seenX) * 0.8, y: aim.y + (m.shown.y - seenY) * 0.8 }
-      solved = solveFold(m.grab.x, m.grab.y, aim.x, aim.y, m.tearFront, m, pulling)
+      const p = foldPoint(corner.x, corner.y, solved.fold)
+      const nearer = m.view.distance / Math.max(1, m.view.distance - (p.z ?? 0)) - 1
+      const aimX = target.x - (p.x - m.view.cx) * nearer
+      const aimY = target.y - (p.y - m.view.cy) * nearer
+      solved = solveFold(corner.x, corner.y, aimX, aimY, m.tearFront, m, pulling)
     }
+    return solved
+  }
+
+  function solve() {
+    const solved = solveAt(m.shown, m.mode === 'drag' || m.mode === 'auto')
     m.fold = solved.fold
-    m.tension = solved.tension
     m.tearFront = solved.tearFront
     m.version++
   }
+
+  let moving = false
+
+  const arrived = (target: Vec) =>
+    Math.hypot(target.x - m.shown.x, target.y - m.shown.y) < ARRIVED.px && Math.hypot(m.shownVel.x, m.shownVel.y) < ARRIVED.speed
 
   /**
    * Steps the sheet by the canvas frame step `stepS` (seconds) for the frame
@@ -278,9 +311,13 @@ export function createSheetMotion(width: number, height: number) {
    * whether it is still moving.
    */
   function advance(time: number, stepS: number): boolean {
-    if (time === m.lastTime) return m.mode !== 'rest'
-    const dt = Math.max(0, stepS) * m.timeScale
+    if (time === m.lastTime) return moving
+    moving = step(Math.max(0, stepS) * m.timeScale)
     m.lastTime = time
+    return moving
+  }
+
+  function step(dt: number): boolean {
     m.clock += dt
     if (m.mode === 'rest') {
       read()
@@ -288,18 +325,26 @@ export function createSheetMotion(width: number, height: number) {
     }
     if (m.fall) return stepFall(m.fall, dt)
 
-    follow(targetFor(m.mode), dt)
+    const target = targetFor(m.mode)
+    follow(target, dt)
     solve()
 
     let settled = false
     if (m.tearFront <= 0) {
       startFall()
+    } else if (m.letGo && Math.hypot(m.hand.x - m.shown.x, m.hand.y - m.shown.y) < ARRIVED.px) {
+      m.letGo = false
+      m.shownVel = { x: 0, y: 0 }
+      m.mode = 'settle'
     } else if (m.mode === 'settle') {
-      settled = Math.hypot(m.shown.x - m.grab.x, m.shown.y - m.grab.y) < 0.4 && Math.hypot(m.shownVel.x, m.shownVel.y) < 6
+      settled = arrived(corner)
       if (settled) {
         atRest()
         m.fold = null
       }
+    } else if (m.mode === 'hover' || (m.mode === 'drag' && !m.letGo)) {
+      // A corner lifted under a still pointer, or held by a still hand, needs no more frames.
+      settled = arrived(target)
     }
     read()
     return !settled
@@ -307,49 +352,95 @@ export function createSheetMotion(width: number, height: number) {
 
   return {
     state: m,
+    /** The latest reading, changed once per whole millimetre of lift, hole torn or mode. */
+    reading: (): SheetReading => reading,
+    subscribeReading(reader: () => void): () => void {
+      readers.add(reader)
+      return () => readers.delete(reader)
+    },
     advance,
     turnPage,
     returnToPage() {
       if (m.mode === 'auto' || m.mode === 'fall') turnPage()
       else resetSheet()
     },
-    /** Is this page point on the part of the sheet a hand would lift? */
+    /** Is this point, in the flat sheet's px, on the part of the sheet a hand would lift? */
     inGrabZone(x: number, y: number): boolean {
-      return Math.hypot(width - x, height - y) < GRAB_RADIUS || y > height - 40
+      const onSheet = x >= 0 && x <= width && y >= 0 && y <= height
+      return onSheet && (Math.hypot(width - x, height - y) < GRAB_RADIUS || y > height - GRAB_EDGE)
     },
-    hover(on: boolean) {
+    /** Lifts the resting corner toward a pointer over it, or lets it back down. Returns whether the sheet changed. */
+    hover(on: boolean): boolean {
       if (m.mode === 'rest' && on) {
-        m.grab = { ...corner }
         m.mode = 'hover'
-      } else if (m.mode === 'hover' && !on) {
+        changed()
+        return true
+      }
+      if (m.mode === 'hover' && !on) {
         m.mode = 'settle'
+        changed()
+        return true
       }
+      return false
     },
-    grabAt(gx: number, gy: number, hx: number, hy: number) {
+    /**
+     * A hand presses the grab zone at this point, in the flat sheet's px. It
+     * holds the corner where the corner is drawn, which then moves with the
+     * hand, whether the sheet is flat, hovered, springing back or coasting
+     * after a release. The roll lifts all paper past its crease, so a held
+     * point needs the paper ahead of it: from a point 50 px in from the
+     * corner, a 2 px pull flipped the far corner 571 px (2026-12-16).
+     */
+    grabAt(x: number, y: number) {
       if (m.mode === 'fall' || m.mode === 'auto') return
-      if (m.mode === 'rest' || m.mode === 'hover') {
-        m.grab = { x: gx, y: gy }
-        if (m.mode === 'rest') m.shown = { x: gx, y: gy }
-      }
-      m.hand = { x: hx, y: hy }
+      m.handOffset = { x: m.shown.x - x, y: m.shown.y - y }
+      m.hand = { ...m.shown }
       m.shownVel = { x: 0, y: 0 }
+      m.letGo = false
       m.mode = 'drag'
+      changed()
     },
-    moveHand(hx: number, hy: number) {
-      if (m.mode === 'drag') m.hand = { x: hx, y: hy }
+    moveHand(x: number, y: number) {
+      if (m.mode !== 'drag' || m.letGo) return
+      m.hand = { x: x + m.handOffset.x, y: y + m.handOffset.y }
+      m.lastTime = -1
     },
-    release() {
-      if (m.mode === 'drag') {
+    /**
+     * The hand lets go. When the drawn point still lags a pull that would tear
+     * further, it finishes that travel first; otherwise the sheet springs back
+     * now. Returns whether the sheet was held.
+     */
+    release(): boolean {
+      if (m.mode !== 'drag' || m.letGo) return false
+      const atHand = solveAt(m.hand, true)
+      if (atHand.tearFront < m.tearFront) {
+        m.letGo = true
+      } else {
         m.shownVel = { x: 0, y: 0 }
         m.mode = 'settle'
       }
+      changed()
+      return true
+    },
+    /**
+     * A held drag was interrupted, by a lost pointer or the window losing
+     * focus: spring back, tearing nothing more. A release already coasting
+     * finishes. Returns whether the sheet was held.
+     */
+    cancel(): boolean {
+      if (m.mode !== 'drag' || m.letGo) return false
+      m.shownVel = { x: 0, y: 0 }
+      m.mode = 'settle'
+      changed()
+      return true
     },
     tearOff() {
       if (m.mode === 'fall' || m.mode === 'auto') return
-      m.grab = { ...corner }
+      m.letGo = false
       m.shown = { ...corner }
       m.autoStart = -1
       m.mode = 'auto'
+      changed()
     },
   }
 }
