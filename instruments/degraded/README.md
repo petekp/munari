@@ -4,15 +4,22 @@
 capture disabled. It passes `--disable-features=CanvasDrawElement` and checks
 that Chrome honored the flag.
 
-Run `DEGRADED_RENDERER=1 STRICT_CAPABILITY=1 npm run gate:degraded` locally to
-exercise a different fallback. Chrome can capture DOM, but the test refuses
+CI also runs `DEGRADED_RENDERER=1 npm run gate:degraded`, and you can run it
+with `STRICT_CAPABILITY=1` locally, to exercise a different fallback. Chrome can capture DOM, but the test refuses
 WebGPU adapters and WebGL 2 contexts. It verifies real input completes two
 planner day turns with task carry, Flight deletes, Genie minimize and restore,
 and a keyboard change to a native Knobs slider. The Three scenes report the
 induced startup refusal through their renderer error boundary. The probe logs
 that report and fails on other console or page errors.
 
-The same local run delays Flight's renderer startup for three more checks.
+The same run opens Selection and Tear Planner with the lab's chrome and
+requires the lab's notice to name `adapter-unavailable`, the refusal
+`useSurfaceBrowserRefusal()` reports for the page (decisions.md #130).
+`DEGRADED_FAULT=browser-refusal-unread` serves a hook that ignores every
+Surface and passes only when that check fails on both scenes and nothing
+else fails.
+
+The same run delays Flight's renderer startup for three more checks.
 A tap before startup must float a card that can be picked up after the
 renderer starts. Pressing Escape before startup must leave the card on the
 board and its note editable, whether Escape comes before or after pointer

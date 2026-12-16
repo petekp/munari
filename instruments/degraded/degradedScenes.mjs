@@ -1,5 +1,7 @@
 // Degraded-fallback checks for Genie, Knobs, Selection, Logo, and Gravity.
 
+import { checkSelectionHighlight } from './selectionHighlight.mjs'
+
 export async function checkDegradedScenes({ go, currentPage, centre, dragSteps, settle, sleep, note }) {
   // ── genie: a window goes away, comes back, and can be moved ─────────────
   await go('genie', '.gen-sheet')
@@ -91,17 +93,14 @@ export async function checkDegradedScenes({ go, currentPage, centre, dragSteps, 
   }
   await settle('knobs')
 
-  // ── selection: the prose is still prose ─────────────────────────────────
+  // ── selection: the prose is still prose, and a selection still shows ──
   await go('selection', '.sel-prose')
   page = currentPage()
-  const proseFrom = await page.evaluate(() => {
-    const p = document.querySelector('.sel-prose p, .sel-prose')
-    const r = p.getBoundingClientRect()
-    return { x: Math.round(r.left + 8), y: Math.round(r.top + 12) }
-  })
-  await dragSteps(proseFrom, { x: proseFrom.x + 300, y: proseFrom.y + 40 }, 6)
-  const selected = await page.evaluate(() => (window.getSelection()?.toString() ?? '').trim().length)
-  if (selected < 5) note(`selection: a drag over the prose selected ${selected} characters`)
+  try {
+    await checkSelectionHighlight(page)
+  } catch (error) {
+    note(`selection: ${String(error)}`)
+  }
   await settle('selection')
 
   // ── logo: the scene does not offer the renderer it cannot run ──────────

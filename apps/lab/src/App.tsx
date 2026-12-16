@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
-import { captureEngine, getGpuHostStats, paintStats, supportsCapture } from '@petepetrash/munari/gpu'
+import { captureEngine, getGpuHostStats, paintStats, supportsCapture, useSurfaceBrowserRefusal } from '@petepetrash/munari/gpu'
 import { showChrome, showShell } from './bareMode'
 import { HomeApp } from './scenes/home/Home'
 import { SceneNav } from './components/SceneNav'
@@ -244,6 +244,9 @@ function GpuPageReady() {
 
 export default function App() {
   const unsupported = !supportsCapture()
+  // Capture can run while the scene's renderer cannot, so a page that passes
+  // supportsCapture() still needs to say when its effect is missing.
+  const browserRefusal = useSurfaceBrowserRefusal()
   const [scene, setScene] = useState(readScene)
   const [, setSearch] = useState(() => window.location.search)
 
@@ -332,13 +335,23 @@ export default function App() {
   // browser's own machinery still works.
   // The overview holds no demo; Marble Hand, Plume, and Postcard explain
   // capability in their own UI.
+  const showsNotice = showChrome && !omitsTrialNotice(scene)
   const notice =
-    showChrome && unsupported && !omitsTrialNotice(scene) ? (
+    showsNotice && unsupported ? (
       <details className="trial-notice">
         <summary>Standard HTML mode</summary>
         <p className="hint">
           This browser doesn’t have HTML-in-canvas available. The page content
           still works, but this example’s 3D interaction needs the experimental API.{' '}
+          <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">See Chrome’s setup guide.</a>
+        </p>
+      </details>
+    ) : showsNotice && browserRefusal ? (
+      <details className="trial-notice" data-refusal={browserRefusal}>
+        <summary>Effect unavailable</summary>
+        <p className="hint">
+          This browser couldn’t draw this example’s effect, so you’re seeing the
+          plain page. It still works; only the effect is missing.{' '}
           <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">See Chrome’s setup guide.</a>
         </p>
       </details>

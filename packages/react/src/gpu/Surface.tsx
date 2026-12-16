@@ -13,7 +13,8 @@ import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
 import { useCopyCounterBalance } from '../primitives/surface/useCopyCounterBalance'
-import { crossingUnsettled, materialFailed, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
+import { crossingUnsettled, materialFailed, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
+import { noteBrowserRefusalChange, registerBrowserRefusal } from './browserRefusal'
 import { hostInternals, useSurfaceGpuHost } from './host'
 import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/core'
 import {
@@ -132,8 +133,19 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   // A render React discards, such as a suspended transition's, must not reach the runtime.
   useIsoEffect(() => {
     surface.inputs = inputs
-    surface.publishStatus = publishStatus
+    surface.publishStatus = () => {
+      publishStatus()
+      noteBrowserRefusalChange()
+    }
   })
+
+  // The renderer's status reaches a Surface only by re-rendering it, which gives readStatus a new identity.
+  const readStatusRef = useRef(readStatus)
+  useIsoEffect(() => {
+    readStatusRef.current = readStatus
+    noteBrowserRefusalChange()
+  }, [readStatus])
+  useIsoEffect(() => registerBrowserRefusal(() => resolveGpuSurfaceStatus(readStatusRef.current()).reason), [])
 
   useIsoEffect(() => {
     surface.mounted = true

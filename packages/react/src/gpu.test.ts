@@ -24,6 +24,7 @@ const GPU_ENTRY = [
   'simulateGpuDeviceLoss',
   'stepGpuFrame',
   'supportsCapture',
+  'useSurfaceBrowserRefusal',
   'useCaptureSupport',
   'useSurfaceDevicePixelRatio',
   'createSurfaceLight',

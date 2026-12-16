@@ -5,6 +5,10 @@
 // transition only a renderer can finish: knobs carry/resize, genie minimize,
 // or flight drag (2026-08-23). Each scene must complete its native gestures
 // and finish with an empty error console.
+//
+// DEGRADED_FAULT=<name> (with DEGRADED_RENDERER=1) serves the named fault from
+// sourcePatches.mjs, runs only the check it breaks, and passes when that check
+// fails with the failure the fault declares.
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -12,7 +16,9 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { checkDegradedFlight } from './degradedFlight.mjs'
 import { checkDegradedScenes } from './degradedScenes.mjs'
-import { checkRendererFallback } from './rendererFallback.mjs'
+import { BROWSER_REFUSAL_SCENES, checkBrowserRefusalNotice, checkRendererFallback } from './rendererFallback.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { faults, sourcePatches } from './sourcePatches.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -21,6 +27,9 @@ const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
 const rendererUnavailable = process.env.DEGRADED_RENDERER === '1'
+const fault = process.env.DEGRADED_FAULT || null
+if (fault && !faults[fault]) throw new Error(`DEGRADED_FAULT=${fault} names no fault; known: ${Object.keys(faults).join(', ')}`)
+if (fault && !rendererUnavailable) throw new Error(`DEGRADED_FAULT=${fault} needs DEGRADED_RENDERER=1`)
 const rendererStartRefusal = 'RendererStartError: [munari] SurfaceCanvas could not start WebGPU or its WebGL 2 fallback'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -56,13 +65,18 @@ try {
       '--disable-renderer-backgrounding',
     ],
   })
-  server = await createServer({ root: labRoot, logLevel: 'silent', server: { port: 0 } })
+  server = await createServer({
+    root: labRoot,
+    logLevel: 'silent',
+    server: { port: 0 },
+    plugins: [sourcePatchPlugin('degraded', sourcePatches, () => ({ fault }))],
+  })
   await server.listen()
   const port = server.httpServer.address().port
 
   let page
   let errors = []
-  const go = async (scene, ready, delayRenderer = false, refuseRenderer = rendererUnavailable) => {
+  const go = async (scene, ready, delayRenderer = false, refuseRenderer = rendererUnavailable, { chrome = false } = {}) => {
     await page?.close()
     errors = []
     page = await browser.newPage()
@@ -110,7 +124,7 @@ try {
         }
       }, delayRenderer)
     }
-    await page.goto(`http://localhost:${port}/?scene=${scene}&bare&capture=none`, { waitUntil: 'load' })
+    await page.goto(`http://localhost:${port}/?scene=${scene}&${chrome ? 'framed' : 'bare'}&capture=none`, { waitUntil: 'load' })
     await page.waitForSelector(ready, { timeout: 20_000 })
     await sleep(500)
     if (rendererUnavailable) {
@@ -166,8 +180,21 @@ try {
   }
 
   const context = { go, currentPage: () => page, centre, dragSteps, settle, sleep, note }
-  if (rendererUnavailable) await checkRendererFallback(context)
-  else {
+  if (fault) {
+    await checkBrowserRefusalNotice(context)
+    const caught = problems.filter((problem) => faults[fault].fails.test(problem))
+    const uncaughtScenes = BROWSER_REFUSAL_SCENES.map(([scene]) => scene).filter((scene) => !caught.some((problem) => problem.startsWith(`${scene}: `)))
+    const unexpected = problems.filter((problem) => !caught.includes(problem))
+    if (uncaughtScenes.length || unexpected.length) {
+      console.error(`degraded gate FAILED: the ${fault} fault must fail every scene with its declared failure and nothing else; not caught in: ${uncaughtScenes.join(', ') || 'none'}; other problems: ${unexpected.join(' | ') || 'none'}`)
+      process.exit(1)
+    }
+    console.log(JSON.stringify({ gate: 'degraded', fault, caught }, null, 2))
+    problems.length = 0
+  } else if (rendererUnavailable) {
+    await checkRendererFallback(context)
+    await checkBrowserRefusalNotice(context)
+  } else {
     await checkDegradedFlight(context)
     await checkDegradedScenes(context)
   }
@@ -177,7 +204,9 @@ try {
     for (const problem of problems) console.error(`  - ${problem}`)
     process.exit(1)
   }
-  console.log(rendererUnavailable
+  console.log(fault
+    ? `degraded gate PASSED — the ${fault} fault failed its check`
+    : rendererUnavailable
     ? 'degraded gate PASSED — native actions with capture available and renderer unavailable'
     : 'degraded gate PASSED — native fallback gestures in six scenes')
 } finally {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
+import { checkSelectionHighlight } from './selectionHighlight.mjs'
 
 async function turnPlannerPages(page, centre) {
   const tasks = '.tp-layer[data-top="true"] .tp-task'
@@ -115,12 +116,41 @@ async function checkColdFlightTap({ go, currentPage, centre, settle }, cancel) {
   await settle('flight')
 }
 
+/**
+ * With capture available and the renderer refused, a /gpu scene with the lab's
+ * chrome shows the notice that its effect cannot draw, naming the refusal its
+ * Surfaces report (decisions.md #130). The refusal here is WebGPU's adapter.
+ */
+export const BROWSER_REFUSAL_SCENES = [['selection', '.sel-prose'], ['tear-planner', '.tp-tear']]
+
+export async function checkBrowserRefusalNotice({ go, currentPage, settle, note }) {
+  for (const [scene, ready] of BROWSER_REFUSAL_SCENES) {
+    await go(scene, ready, false, true, { chrome: true })
+    const shown = await currentPage()
+      .waitForFunction(() => {
+        const notice = document.querySelector('.trial-notice[data-refusal]')
+        const summary = notice?.querySelector('summary')
+        if (!notice || !summary || summary.getBoundingClientRect().height === 0) return false
+        return { refusal: notice.getAttribute('data-refusal'), summary: summary.textContent.trim() }
+      }, { timeout: 5_000 })
+      .then((handle) => handle.jsonValue(), (error) => {
+        if (error.name !== 'TimeoutError') throw error
+        return null
+      })
+    if (shown?.refusal !== 'adapter-unavailable' || !shown.summary) {
+      note(`${scene}: the notice did not name the browser's refusal; it showed ${shown ? JSON.stringify(shown) : 'nothing'}`)
+    }
+    await settle(scene)
+  }
+}
+
 export async function checkRendererFallback({ go, currentPage, centre, settle, note }) {
   const cases = [
     ['tear-planner', '.tp-tear', 'turn the page and carry a task', turnPlannerPages],
     ['flight', '.l14-del', 'delete cards by click and keyboard', deleteFlightCards],
     ['genie', '.gen-sheet[data-front="true"] [data-role="minimize"]', 'minimize and restore a window', minimizeAndRestoreWindow],
     ['knobs', slider, 'adjust the native slider', adjustNativeSlider],
+    ['selection', '.sel-prose', 'see a selection highlighted', checkSelectionHighlight],
   ]
   for (const [scene, ready, action, check] of cases) {
     try {

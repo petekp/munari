@@ -104,6 +104,12 @@ jobs:
       # Last because it walks five scenes.
       - run: npm run gate:degraded
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      # The same scenes with capture available and the renderer refused, the
+      # branch where a page captures but cannot draw.
+      - run: npm run gate:degraded
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          DEGRADED_RENDERER: '1'
 
   # gate:genie-duplicate records the genie restore and a title-bar drag with
   # BeginFrame control on Linux, which only chrome-headless-shell offers. It

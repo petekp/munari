@@ -36,6 +36,29 @@ import { Surface, formatSurfaceStatusReason } from '@petepetrash/munari/gpu'
 </Surface>
 ```
 
+To tell a visitor that a page's effects cannot draw in this browser, read
+`useSurfaceBrowserRefusal()` from the `/gpu` entry anywhere on the page. It
+returns a refusal that the browser causes for any mounted `/gpu` Surface:
+`capture-unavailable`, `adapter-unavailable`, `renderer-unavailable`,
+`software-rendering`, `video-capture-engine` or `video-move-unavailable`. When
+Surfaces are refused for different reasons, the first in that list wins. It
+returns `null` while the browser refuses none. A refusal the page itself
+causes, such as `table-part` or a material that failed to load
+(`material-unavailable`), does not count, so the notice never blames the
+browser for the page's own fault. No Surface needs a status callback for this.
+
+Keep a live region mounted and change its text, because screen readers often
+skip a region that mounts with its text already in it.
+
+```tsx
+import { formatSurfaceStatusReason, useSurfaceBrowserRefusal } from '@petepetrash/munari/gpu'
+
+function EffectsNotice() {
+  const refusal = useSurfaceBrowserRefusal()
+  return <p role="status">{refusal ? formatSurfaceStatusReason(refusal) : null}</p>
+}
+```
+
 | Wait code (`waitingFor`) | What the Surface is doing |
 | --- | --- |
 | `canvas-missing` | Waiting for a mounted `SurfaceCanvas` for the canvas ID or inherited host. |

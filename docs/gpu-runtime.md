@@ -19,7 +19,7 @@ and wrap the headings and material cards together.
 to observe a handoff. `Surface.onStatusChange` also reports why a requested
 handoff is waiting or staying on the page. Branch on `status.reason`, a refusal
 the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
-`formatSurfaceStatusReason` for display. See the [fallback guide](native-fallback.md).
+`formatSurfaceStatusReason` for display. `useSurfaceBrowserRefusal()` reports, for the whole page, a refusal that the visitor's browser causes for any mounted Surface, as opposed to one the page's content causes. See the [fallback guide](native-fallback.md).
 
 - `<Surface refresh="auto" | "manual" | "live" liveFallback="freeze" | "page" refreshKey={...} bleed={px} />`
   controls when captured DOM repaints (`'auto'` default repaints on input,
