@@ -85,7 +85,7 @@ export async function checkDegradedScenes({ go, currentPage, centre, dragSteps, 
   if (!gripAt) note('knobs: no resize grip found')
   else {
     const before = await panelBox()
-    await dragSteps(gripAt, { x: gripAt.x + 120, y: gripAt.y }, 8)
+    await dragSteps(gripAt, { x: gripAt.x - 120, y: gripAt.y }, 8)
     const after = await panelBox()
     if (Math.abs(after.width - before.width) < 20) {
       note(`knobs: the resize grip changed the panel width by ${after.width - before.width}px`)

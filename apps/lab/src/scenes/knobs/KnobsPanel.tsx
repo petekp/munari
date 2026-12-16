@@ -37,6 +37,7 @@ import { panelCommands, panelDrag } from './knobsGestures'
 import { KnobsResizeGrip } from './KnobsResizeGrip'
 import { closestFrom } from '../../lib/dom'
 import './knobs.css'
+import './knobsArrangements.css'
 
 /* Graduations used to be a flat 11 on every dial, which made the ring
  * decoration: it agreed with no dial's detents, so counting the lit

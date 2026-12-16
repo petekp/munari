@@ -1,5 +1,6 @@
-// The panel's resize grip — a separator a pointer drags and a keyboard
-// steps, from PANEL_MIN_W to PANEL_MAX_W.
+// The panel's resize grip — a separator on the lower-left corner that a
+// pointer drags and a keyboard steps, from PANEL_MIN_W to PANEL_MAX_W. Left
+// widens, as the corner moves the way the key points.
 //
 // Same split as the carry handle: the grip only arms the gesture and
 // records where it started, because a forwarded coordinate lives on the
@@ -46,9 +47,9 @@ export function KnobsResizeGrip() {
             ? PANEL_MIN_W
             : event.key === 'End'
               ? PANEL_MAX_W
-              : event.key === 'ArrowRight' || event.key === 'ArrowUp'
+              : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
                 ? current + step
-                : event.key === 'ArrowLeft' || event.key === 'ArrowDown'
+                : event.key === 'ArrowRight' || event.key === 'ArrowDown'
                   ? current - step
                   : null
         if (next == null) return

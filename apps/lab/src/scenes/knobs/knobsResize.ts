@@ -83,9 +83,14 @@ export const PANEL_EDGE_INSET = 26
 
 /**
  * The width a corner drag asks for: the start width plus the hand's
- * travel, quantized, then clamped against the fixed physical bounds.
- * A small glass scrolls around the panel; it never changes the panel's
- * logical size.
+ * travel to the LEFT, quantized, then clamped against the fixed
+ * physical bounds. The grip is on the lower-left corner and the right
+ * edge is the berth, so a hand moving left widens the panel by exactly
+ * its travel and the grip stays under it. With the grip on the docked
+ * right edge, the panel grew away from the hand and the grip stood still
+ * while the pointer left it (2026-12-15, a 240 px drag moved the
+ * panel's centre 120 px the wrong way). A small glass scrolls around
+ * the panel; it never changes the panel's logical size.
  *
  * `dx` is screen travel. The slab carries a small standing yaw, so a
  * screen pixel is not exactly a panel pixel; at the yaws this scene
@@ -93,7 +98,7 @@ export const PANEL_EDGE_INSET = 26
  * the same approximation.
  */
 export function resizeWidth(startW: number, dx: number): number {
-  const stepped = Math.round((startW + dx) / PANEL_W_STEP) * PANEL_W_STEP
+  const stepped = Math.round((startW - dx) / PANEL_W_STEP) * PANEL_W_STEP
   return Math.min(PANEL_MAX_W, Math.max(PANEL_MIN_W, stepped))
 }
 

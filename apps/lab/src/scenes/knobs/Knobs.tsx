@@ -76,11 +76,8 @@ import {
 } from './knobsEnvironmentBake'
 import { createCoronaMaterial, createCoronaValues } from './knobsNodes'
 import { KnobsPanel } from './KnobsPanel'
-import {
-  PANEL_EDGE_INSET,
-  nineSlice,
-  resizeWidth,
-} from './knobsResize'
+import { PANEL_EDGE_INSET, nineSlice, resizeWidth } from './knobsResize'
+import { artHeight, berthCenter, openingWidth, revealScroll } from './knobsDock'
 import {
   BEZEL_LIP,
   KNOB,
@@ -1084,7 +1081,9 @@ function BacklightCorona({ rect }: { rect: RailRect }) {
     // no canvas work and no texture upload.
     const v = knobsValues
     const { width: vw, height: vh } = state.size
-    const key = `${vw}x${vh}|${artClock.drift}|${v.hue}|${v.palette}|${v.chroma}|${v.layers}|${v.complexity}|${v.spread}|${v.mirror}`
+    // The art's box: the whole window, or the room above a panel under it.
+    const artH = artHeight(vw, vh, rect.h)
+    const key = `${vw}x${vh}x${artH}|${artClock.drift}|${v.hue}|${v.palette}|${v.chroma}|${v.layers}|${v.complexity}|${v.spread}|${v.mirror}`
     if (key !== assets.key) {
       assets.key = key
       const { ctx } = assets
@@ -1106,8 +1105,8 @@ function BacklightCorona({ rect }: { rect: RailRect }) {
       ctx.fillStyle = bg
       ctx.fillRect(0, 0, LEAK_W, LEAK_H)
       // The art square, centered and `meet`-scaled exactly as the
-      // page's SVG maps its -100..100 viewBox into the viewport.
-      const scale = Math.min(vw, vh) / 200
+      // page's SVG maps its -100..100 viewBox into the art's box.
+      const scale = Math.min(vw, artH) / 200
       const sx = LEAK_W / vw
       const sy = LEAK_H / vh
       for (const layer of art.layers) {
@@ -1117,7 +1116,7 @@ function BacklightCorona({ rect }: { rect: RailRect }) {
         layer.points.split(' ').forEach((pair, i) => {
           const [x, y] = pair.split(',').map(Number)
           const cx = (vw / 2 + x * scale) * sx
-          const cy = (vh / 2 + y * scale) * sy
+          const cy = (artH / 2 + y * scale) * sy
           if (i === 0) ctx.moveTo(cx, cy)
           else ctx.lineTo(cx, cy)
         })
@@ -1539,6 +1538,8 @@ function PanelRig({
     target: { x: 0, y: 0 },
     grab: null,
     carried: false,
+    berthX: Number.NaN,
+    berthY: Number.NaN,
     overflowX: false,
     overflowY: false,
   })
@@ -1641,8 +1642,8 @@ function PanelRig({
     }
   }, [rect.worldX, rect.worldY, viewport])
 
-  // A resize re-berths a panel the user has not carried; a carried one
-  // stays where their hand left it.
+  // A resize re-berths a panel the user has not carried; settlePanel
+  // moves a carried one by the berth's shift.
   useEffect(() => {
     const m = motion.current
     if (!m.carried) {
@@ -1833,23 +1834,25 @@ function PanelStage({
   const [box, setBox] = useState<RailBox | null>(null)
   const getThree = useThree((s) => s.get)
   const canvasWidth = useThree((s) => s.size.width)
-  const rect = useMemo<RailRect | null>(
-    () => (box ? { ...box, worldX: canvasWidth / 2 - PANEL_EDGE_INSET - box.w / 2 } : null),
-    [box, canvasWidth],
-  )
+  const canvasHeight = useThree((s) => s.size.height)
+  const rect = useMemo<RailRect | null>(() => {
+    if (!box) return null
+    const view = { scrollerWidth: canvasWidth, scrollerHeight: canvasHeight, panelWidth: box.w, panelHeight: box.h }
+    const berth = berthCenter({ ...view, overflowX: false, overflowY: false })
+    return { ...box, worldX: berth.x, worldY: berth.y }
+  }, [box, canvasWidth, canvasHeight])
   // A drag step before this stage commits finds no handle and is dropped;
   // the seed below measures the box the stage first paints.
   useImperativeHandle(handle, () => ({ setBox }), [])
 
   // Seed the box on first paint. A DRAG does not come through here: it
-  // measures the arrangement it produced and sets the whole box. The rail's
-  // horizontal berth follows the canvas width, so a resize needs no seeding.
+  // measures the arrangement it produced and sets the whole box. The berth
+  // follows the canvas size, so a window resize needs no seeding.
   useLayoutEffect(() => {
     const w = widthNow.current
     setBox((prev) => ({
       w,
       h: prev?.h ?? Math.max(430, getThree().size.height - PANEL_EDGE_INSET * 2),
-      worldY: 0,
     }))
   }, [widthNow, getThree])
 
@@ -2000,6 +2003,7 @@ export function KnobsApp() {
     extent.style.height = `${extentHeight}px`
     view.overflowX = extentWidth > scrollerWidth
     view.overflowY = extentHeight > scrollerHeight
+    scroller.style.setProperty('--knb-art-h', `${artHeight(scrollerWidth, scrollerHeight, panelHeight)}px`)
 
     const maxX = Math.max(0, extentWidth - scrollerWidth)
     const maxY = Math.max(0, extentHeight - scrollerHeight)
@@ -2026,29 +2030,10 @@ export function KnobsApp() {
       const scroller = view.scroller
       const anchor = anchorMap.current?.[key]
       if (!scroller || !anchor) return
-      const { clientWidth: scrollerWidth, clientHeight: scrollerHeight } = scroller
-      const panelLeft = view.overflowX
-        ? PANEL_EDGE_INSET
-        : scrollerWidth - PANEL_EDGE_INSET - view.panelWidth
-      const panelTop = view.overflowY
-        ? PANEL_EDGE_INSET
-        : (scrollerHeight - view.panelHeight) / 2
-      const left = panelLeft + anchor.uMin * view.panelWidth
-      const right = panelLeft + anchor.uMax * view.panelWidth
-      const top = panelTop + (1 - anchor.vMax) * view.panelHeight
-      const bottom = panelTop + (1 - anchor.vMin) * view.panelHeight
-      if (view.overflowX) {
-        if (left - scroller.scrollLeft < PANEL_EDGE_INSET)
-          scroller.scrollLeft = left - PANEL_EDGE_INSET
-        else if (right - scroller.scrollLeft > scrollerWidth - PANEL_EDGE_INSET)
-          scroller.scrollLeft = right - scrollerWidth + PANEL_EDGE_INSET
-      }
-      if (view.overflowY) {
-        if (top - scroller.scrollTop < PANEL_EDGE_INSET)
-          scroller.scrollTop = top - PANEL_EDGE_INSET
-        else if (bottom - scroller.scrollTop > scrollerHeight - PANEL_EDGE_INSET)
-          scroller.scrollTop = bottom - scrollerHeight + PANEL_EDGE_INSET
-      }
+      const dock = { ...view, scrollerWidth: scroller.clientWidth, scrollerHeight: scroller.clientHeight }
+      const next = revealScroll(anchor, dock, scroller.scrollLeft, scroller.scrollTop)
+      scroller.scrollLeft = next.scrollLeft
+      scroller.scrollTop = next.scrollTop
     }
     panelCommands.revealAnchor = revealAnchor
     return () => {
@@ -2062,12 +2047,9 @@ export function KnobsApp() {
   // below reports what the DOM settled on, and the slab, the capture and
   // the rim take their size from that.
   //
-  // A ref, not state. It used to be state so that a commit would re-run
-  // the placement effect, but the drag path never needed that commit: it
-  // measures the arrangement its own write produced and publishes the
-  // whole rect from one reading. The setState was pure latency — a second
-  // generation of the same number, arriving a frame later, racing the
-  // first.
+  // A ref, not state: the drag measures the arrangement its own write
+  // produced and publishes the whole rect from one reading, and a commit
+  // would only deliver the same number a frame later.
   const widthNow = useRef(RAIL_W)
 
   // The hand's line to the DOM. `onHost` fills this in; a drag calls it
@@ -2188,6 +2170,7 @@ export function KnobsApp() {
     }
     let raf = 0
     let watched: Element | null = null
+    let opened = false
     // The width the panel is being asked for. Written straight onto the
     // host so the cascade carries it — no render, no root, no props.
     el.style.setProperty('--knb-w', `${widthNow.current}px`)
@@ -2204,7 +2187,7 @@ export function KnobsApp() {
 
     const measure = (pinRight = false) => {
       const root = el.querySelector<HTMLElement>('.knb-panel')
-      const base = root?.getBoundingClientRect()
+      let base = root?.getBoundingClientRect()
       if (!root || !base || base.width === 0) {
         raf = requestAnimationFrame(() => measure())
         return
@@ -2213,6 +2196,17 @@ export function KnobsApp() {
         if (watched) ro.unobserve(watched)
         ro.observe(root)
         watched = root
+      }
+      // The window picks the opening width once, from measured heights.
+      const scroller = viewport.current.scroller
+      if (!opened && scroller) {
+        opened = true
+        widthNow.current = openingWidth(scroller.clientWidth, scroller.clientHeight, (width) => {
+          el.style.setProperty('--knb-w', `${width}px`)
+          return root.getBoundingClientRect().height
+        })
+        el.style.setProperty('--knb-w', `${widthNow.current}px`)
+        base = root.getBoundingClientRect()
       }
       // Measure only. The host's box belongs to the package, which sizes
       // it from `rect` in a layout effect, and `rect` is set below — one
@@ -2263,7 +2257,7 @@ export function KnobsApp() {
         commit.setBox((prev) =>
           prev && prev.w === w && Math.abs(prev.h - h) < 1
             ? prev
-            : { w, h, worldY: prev?.worldY ?? 0 },
+            : { w, h },
         )
       })
     }
@@ -2357,7 +2351,7 @@ export function KnobsApp() {
         }}
       />
 
-      <KnobsPanelPlaceholder width={RAIL_W} />
+      <KnobsPanelPlaceholder />
 
       {/* `pointer-events` is the host's: the shared canvas is clear
           except over a Surface mesh, and it is the host's gate that says

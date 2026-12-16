@@ -1,11 +1,13 @@
-// Knobs panel frame — a click is not a carry, a wall stops a carry, and a
-// short window scrolls to every control.
+// Knobs panel frame — a click is not a carry, a wall stops a carry, a
+// short window opens in two columns and scrolls to every control, and a
+// phone stands the panel under the art.
 //
 // run.mjs calls these on the page it opened. A press on the carry
 // handle that never moved it used to throw the panel off its rail, and a
 // carry held past the viewport's edge chattered against it. In a window
 // shorter than the panel, a wheel over the art scrolled nothing and
-// focusing the resize grip left it out of view (2026-12-15, 1366×768).
+// focusing the resize grip left it out of view (2026-12-15, 1366×768). On a
+// 390 px phone the panel covered the art.
 
 // Where a panel anchor is drawn on screen: its place in the parked DOM,
 // mapped through the mesh's UV box and projected by the live camera.
@@ -134,8 +136,20 @@ export async function checkCarry(page, problems) {
 
 // A window shorter than the panel scrolls the page: a wheel over the art
 // moves it, and focusing the grip at the panel's foot brings it into view.
+function panelBox(page) {
+  return page.evaluate(() => {
+    const box = document.querySelector('[data-munari-surface="knobs-panel"] .knb-panel')?.getBoundingClientRect()
+    return box ? { width: box.width, height: box.height } : null
+  })
+}
+
 export async function checkShortWindow(page, problems) {
   const scrollTop = () => page.evaluate(() => document.querySelector('.knb-page')?.scrollTop ?? Number.NaN)
+  // Two columns are 512 px wide and 463 px tall; one column is 721.
+  await restingPanel(page)
+  const opened = await panelBox(page)
+  if (!opened || opened.width !== 512 || !(opened.height < 500))
+    problems.push(`the short window opened the panel at ${opened?.width}×${opened?.height}, not in two columns`)
   const overflow = await page.evaluate(() => {
     const scroller = document.querySelector('.knb-page')
     return scroller ? scroller.scrollHeight - scroller.clientHeight : 0
@@ -206,5 +220,39 @@ export async function checkShortWindow(page, problems) {
   if (afterMirror !== 'panel:resize') problems.push(`Tab after the last switch reached ${afterMirror}, not the resize grip`)
   console.log(
     `knobs-resize: short window overflow ${overflow}px, wheel over ${wheelTarget} scrollTop ${wheeled}, focused grip at y ${grip?.y.toFixed(0)} and handle at y ${handle?.y.toFixed(0)} of ${viewportHeight}, Tab after mirror reaches ${afterMirror}`,
+  )
+}
+
+// On a phone the panel stands under the art, as wide as the insets allow,
+// and every dial and switch is drawn inside the window below the art's box.
+export async function checkPhone(page, problems) {
+  await restingPanel(page)
+  const layout = await page.evaluate(() => {
+    const host = document.querySelector('[data-munari-surface="knobs-panel"]')
+    const box = host?.querySelector('.knb-panel')?.getBoundingClientRect()
+    const art = document.querySelector('.knb-art svg')?.getBoundingClientRect()
+    const controls = [...(host?.querySelectorAll('[data-munari-anchor^="knob:"], [data-munari-anchor^="toggle:"]') ?? [])]
+    return {
+      width: box?.width,
+      height: box?.height,
+      artHeight: art?.height,
+      names: controls.map((element) => element.getAttribute('data-munari-anchor')),
+      viewport: { width: innerWidth, height: innerHeight },
+    }
+  })
+  const { width: vw, height: vh } = layout.viewport
+  if (layout.width !== vw - 52) problems.push(`on a ${vw}px phone the panel opened ${layout.width}px wide, not ${vw - 52}`)
+  if (Math.abs(layout.artHeight - (vh - layout.height - 52)) > 1)
+    problems.push(`on a phone the art's box is ${layout.artHeight}px tall, not the ${vh - layout.height - 52}px above the panel`)
+  const outside = []
+  for (const name of layout.names) {
+    const point = await anchorPoint(page, name)
+    if (!point || point.x < 0 || point.x > vw || point.y < layout.artHeight || point.y > vh)
+      outside.push(`${name} at ${point?.x.toFixed(0)},${point?.y.toFixed(0)}`)
+  }
+  if (layout.names.length < 8) problems.push(`on a phone the panel showed ${layout.names.length} controls, not 8`)
+  if (outside.length) problems.push(`on a ${vw}×${vh} phone these controls were drawn outside the window or over the art: ${outside.join(', ')}`)
+  console.log(
+    `knobs-resize: phone ${vw}×${vh}, panel ${layout.width}×${layout.height} under ${layout.artHeight}px of art, ${layout.names.length - outside.length} of ${layout.names.length} controls in view below it`,
   )
 }
