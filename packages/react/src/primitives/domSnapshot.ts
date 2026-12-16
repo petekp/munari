@@ -13,6 +13,18 @@
 import { ACTIVE_ATTR, HOVER_ATTR, restoreScroll } from '@munari/core'
 import type { ScrollOffsets } from './retainedMove'
 
+/**
+ * Strip what lets a copy name a live element. A copy's label kept its `for`
+ * and labelled the live input again: Postcard's input was announced as
+ * "To To To" while its two page copies stood beside it (Chrome
+ * accessibility tree, 2026-12-16). The copy has no ids of its own, so its
+ * label pointed nowhere inside it.
+ */
+export function detachCopy(target: Element): void {
+  target.removeAttribute('id')
+  if (target instanceof HTMLLabelElement || target instanceof HTMLOutputElement) target.removeAttribute('for')
+}
+
 /** Mirror live `:hover`/`:active`/`:focus-visible` pseudo-classes onto twin attrs. */
 export function copyPseudoTwins(original: Element, target: Element): void {
   target.toggleAttribute(HOVER_ATTR, original.matches(':hover') || original.hasAttribute(HOVER_ATTR))
@@ -131,7 +143,7 @@ function cloneWithReplacements(node: Node, replacements: ReadonlyMap<Element, El
 }
 
 function copyVisualState(original: Element, target: Element, scrolls: ScrollOffsets): void {
-  target.removeAttribute('id')
+  detachCopy(target)
   copyPseudoTwins(original, target)
   copyFieldState(original, target, scrolls)
   if (original instanceof HTMLCanvasElement && target instanceof HTMLCanvasElement) {

@@ -22,7 +22,10 @@ function stampSnapshot(card: HTMLElement): CaptureTransitionSnapshot {
   element.style.cssText = `width:${PAPER_WIDTH}px;height:${PAPER_HEIGHT}px;padding:0`
   // SAFETY: the card is an HTMLElement, and cloneNode preserves its type.
   const copy = card.cloneNode(true) as HTMLElement
-  copy.querySelector('[id]')?.removeAttribute('id')
+  for (const named of copy.querySelectorAll('[id], [for]')) {
+    named.removeAttribute('id')
+    named.removeAttribute('for')
+  }
   const button = card.querySelector('button')
   const clonedButton = copy.querySelector('button')
   if (button && clonedButton) {

@@ -33,7 +33,7 @@
 // first capture, so a page that captures nothing pays nothing for it.
 
 import { controlsUnchangedSince, isPageHoldWrite, pageHoldWriting, withPageHoldsLifted, withoutRestoredWrites, HELD_PAGE_ATTRIBUTE } from '@munari/core'
-import { copyFieldState } from './domSnapshot'
+import { copyFieldState, detachCopy } from './domSnapshot'
 import { ELEMENT_COPY_LIMIT, type ElementCopy, type ElementCopyOptions } from './elementCopyContract'
 import { readMotionNow } from './elementCopyMotion'
 import { ElementCopyRefused, ElementCopyUnmeasured } from './elementCopyErrors'
@@ -162,7 +162,7 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
   const copyOne = (source: Element, target: Element) => {
     const id = `capture-${snapshotId}-${index++}`
     target.setAttribute('data-api-snapshot', id)
-    target.removeAttribute('id')
+    detachCopy(target)
     target.removeAttribute('autofocus')
     target.removeAttribute(HELD_PAGE_ATTRIBUTE)
     writeCopyReach(source, target)

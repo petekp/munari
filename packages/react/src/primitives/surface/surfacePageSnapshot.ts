@@ -17,7 +17,7 @@
 // decides when to borrow the live node.
 
 import { matchMotion, seedActiveFromPage, seedHoverFromPage } from '@munari/core'
-import { copyFieldState, copyPseudoTwins, unsupportedFormOwnership } from '../domSnapshot'
+import { copyFieldState, copyPseudoTwins, detachCopy, unsupportedFormOwnership } from '../domSnapshot'
 import type { SurfaceRefusalCode } from './surfaceStatus'
 import { moveRetained, type ScrollOffsets } from '../retainedMove'
 
@@ -70,7 +70,7 @@ export function snapshotPageContent(
   originals.forEach((original, index) => {
     const target = copies[index]
     if (!target) return
-    target.removeAttribute('id')
+    detachCopy(target)
     target.removeAttribute('data-api-live')
     copyPseudoTwins(original, target)
     copyFieldState(original, target, scrolls)
