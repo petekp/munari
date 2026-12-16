@@ -20,6 +20,7 @@
 import { labRoot, ROUNDS, SETTLE_MS, WINDOW_MS, HEADLESS, sleep, only } from './probeConfig.mjs'
 import { transformed, startServer } from './idleModeTransform.mjs'
 import { readAll, launch, pageInit, mainThread } from './pageProbe.mjs'
+import { pairedDifferences } from './pairedDifferences.mjs'
 
 // Well inside the rest clock's 5 s default, so the motion never slows.
 const KEEP_AWAKE_MS = 500
@@ -39,33 +40,6 @@ const VARIANTS = only('VARIANTS', [
   { id: 'now', grid: 'on', shared: 'on', logoWrites: 'presented' },
 ])
 const METRICS = ['gridReadsPerSecond', 'gridReadMsPerSecond', 'mainTaskMsPerSecond', 'scriptMsPerSecond', 'styleMsPerSecond', 'layoutMsPerSecond']
-// Two-sided 95% Student t quantiles by degrees of freedom.
-const T95 = [NaN, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131]
-
-export function pairedDifferences(rows, baseline = 'old') {
-  const summary = []
-  for (const view of new Set(rows.map((row) => row.view))) {
-    const measured = rows.filter((row) => row.view === view && !row.failed)
-    for (const variant of new Set(measured.map((row) => row.variant))) {
-      if (variant === baseline) continue
-      for (const metric of METRICS) {
-        const differences = []
-        for (const row of measured.filter((row) => row.variant === variant)) {
-          const base = measured.find((other) => other.variant === baseline && other.round === row.round)
-          if (base) differences.push(row[metric] - base[metric])
-        }
-        const n = differences.length
-        if (n < 2) continue
-        const mean = differences.reduce((sum, value) => sum + value, 0) / n
-        const sd = Math.sqrt(differences.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (n - 1))
-        const half = (T95[n - 1] ?? 1.96) * sd / Math.sqrt(n)
-        summary.push({ view, variant, metric, n, mean, low: mean - half, high: mean + half })
-      }
-    }
-  }
-  return summary
-}
-
 const gridReads = (page) => page.evaluate(() => ({ ...(globalThis.__idleGridReads ?? { calls: 0, ms: 0 }) }))
 
 export async function logoMode() {
@@ -135,7 +109,7 @@ export async function logoMode() {
         }
       }
     }
-    const differences = pairedDifferences(rows)
+    const differences = pairedDifferences(rows, { baseline: 'old', metrics: METRICS, group: 'view' })
     for (const { view, variant, metric, n, mean, low, high } of differences) {
       console.log([view, variant + ' − old', metric, mean.toFixed(2), '[' + low.toFixed(2) + ', ' + high.toFixed(2) + ']', 'n=' + n].join('  '))
     }

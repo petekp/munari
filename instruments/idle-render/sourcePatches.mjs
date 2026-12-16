@@ -53,6 +53,15 @@ export const sourcePatches = [
     }],
   },
   {
+    // shell mode loads the site shell with the wordmark's SVG and without its 3D scene (`__idleShellWordmark`).
+    probe: 'idle-render',
+    file: 'apps/lab/src/components/MunariLogo.tsx',
+    edits: [{
+      marker: '    void import("./wordmark/wordmarkScene")\n',
+      replacement: '    if ((globalThis as { __idleShellWordmark?: string }).__idleShellWordmark === "static") return;\n    void import("./wordmark/wordmarkScene")\n',
+    }],
+  },
+  {
     // The Light scene draws with its own WebGPURenderers, not a SurfaceCanvas.
     probe: 'idle-render',
     file: 'apps/lab/src/scenes/light/lightHeadlineTreatments.ts',

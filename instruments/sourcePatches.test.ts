@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'tsdown'
-import { transformWithOxc } from 'vite'
+import { isCSSRequest, preprocessCSS, resolveConfig, transformWithOxc } from 'vite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { applySourcePatches, patchProblems, type SourcePatch } from './sourcePatches.mjs'
 
@@ -42,6 +42,13 @@ function patchPath(patch: SourcePatch): string {
   if (!patch.file.startsWith(PACKAGE_DIST)) return join(REPO, patch.file)
   if (freshBuild === null) throw new Error(`${patch.probe}: ${patch.file} needs the package build, which did not run`)
   return join(freshBuild, patch.file.slice(PACKAGE_DIST.length))
+}
+
+const cssConfig = resolveConfig({ configFile: false, logLevel: 'silent', root: REPO, css: { transformer: 'lightningcss' } }, 'serve')
+
+async function parse(code: string, path: string) {
+  if (isCSSRequest(path)) await preprocessCSS(code, path, await cssConfig)
+  else await transformWithOxc(code, path)
 }
 
 async function currentText(patch: SourcePatch) {
@@ -107,7 +114,7 @@ describe('probe source patches', () => {
           const { text: patched, problems } = patchProblems(run.patch, text, context, { ignoreWhen: run.ignoreWhen })
           if (run.markersHold) failures.push(...problems.map(problem => `${run.label}: ${problem}`))
           try {
-            await transformWithOxc(patched, patchPath(patch))
+            await parse(patched, patchPath(patch))
           } catch (error) {
             failures.push(`${patch.probe} ${patch.file}, ${run.label}: ${error instanceof Error ? error.message.split('\n').slice(0, 2).join(' ') : String(error)}`)
           }

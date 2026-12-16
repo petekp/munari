@@ -50,6 +50,10 @@
 // - logo: the lab's logo page, on the page and in the scene, loaded with and
 //   without the page slot's device-grid hook. Counts the hook's reads and the
 //   time inside them, and main-thread task, script, style and layout time.
+// - shell: demos in the site shell, with the bar's 3D wordmark and with its
+//   SVG alone. Records the first frames and contexts of each load, then the
+//   demo's frame cadence, main-thread time and process CPU time while the
+//   wordmark is awake and while it rests.
 //
 // Limits: one machine (m2) and its GPU; headless Chrome at 60 Hz, which has
 // no display to present to; timestamp queries add a little GPU work of their
@@ -69,8 +73,9 @@ import { fixtureMode } from './fixtureMode.mjs'
 import { gridMode } from './gridMode.mjs'
 import { frameMode } from './frameMode.mjs'
 import { logoMode } from './logoMode.mjs'
+import { shellMode } from './shellMode.mjs'
 
-const modes = { cost: costMode, activity: activityMode, fixture: fixtureMode, grid: gridMode, frame: frameMode, logo: logoMode }
+const modes = { cost: costMode, activity: activityMode, fixture: fixtureMode, grid: gridMode, frame: frameMode, logo: logoMode, shell: shellMode }
 if (!modes[MODE]) throw new Error('Set MODE to one of ' + Object.keys(modes).join(', '))
 const result = await modes[MODE]()
 if (result.transformed === 0) throw new Error('idle-render: SurfaceCanvas was never transformed, so the idle mode did not reach the library')
