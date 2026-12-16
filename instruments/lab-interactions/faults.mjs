@@ -20,6 +20,7 @@ const fault = (name, cases, fails) => ({
 export const faultGate = {
   script: 'instruments/lab-interactions/run.mjs',
   faults: {
+    'surface-capture-off': fault('surface-capture-off', ['dialDragLeavesSlab'], /reached the dial as 0 of 8 moves off the slab/),
     'one-flight': fault('one-flight', ['twoCardsAirborne', 'stackedCardTakesPress'], /one card in the air blocked another|did not hold c\d and c\d at altitude/),
     'flat-stack': fault('flat-stack', ['stackedCardTakesPress'], /took the press where they overlap, not/),
     'outside-press-acts': fault('outside-press-acts', ['outsidePressLandsFloat', 'touchOutsidePressLandsFloat'], /outside a floating card acted on|outside the floating c1 did not land it/),

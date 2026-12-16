@@ -1,6 +1,7 @@
 // Knobs pointer cases for gate:lab-interactions: a click on the slab toggles
-// power, a touch drag on a dial runs to its release, and the page still
-// scrolls under content and canvas that allow it. Each
+// power, a touch drag on a dial runs to its release, the page still scrolls
+// under content and canvas that allow it, and a mouse drag that leaves the
+// slab keeps turning the dial. Each
 // reads the parked panel's own markers (data-munari-anchor, aria-valuenow).
 // `ctx.sourcePoint` projects a parked element's centre onto the slab.
 
@@ -61,14 +62,22 @@ async function recordDial(page) {
     const root = document.querySelector(host)
     const dial = root?.querySelector(selector)
     if (!root || !dial) return null
-    const heard = { press: null, moves: 0, cancels: 0, ups: 0 }
+    const heard = { press: null, moves: 0, cancels: 0, ups: 0, upsOnDial: 0, dialMoveYs: [] }
     window.__dialHeard = heard
     let pointerId = null
     dial.addEventListener('pointerdown', (event) => { pointerId = event.pointerId; heard.press = event.isTrusted ? 'native' : 'relayed' })
     const mine = (event) => event.pointerId === pointerId
-    root.addEventListener('pointermove', (event) => { if (mine(event) && event.buttons) heard.moves += 1 })
+    root.addEventListener('pointermove', (event) => {
+      if (!mine(event) || !event.buttons) return
+      heard.moves += 1
+      if (dial.contains(event.target)) heard.dialMoveYs.push(event.clientY)
+    })
     root.addEventListener('pointercancel', (event) => { if (mine(event)) heard.cancels += 1 })
-    root.addEventListener('pointerup', (event) => { if (mine(event)) heard.ups += 1 })
+    root.addEventListener('pointerup', (event) => {
+      if (!mine(event)) return
+      heard.ups += 1
+      if (dial.contains(event.target)) heard.upsOnDial += 1
+    })
     return Number(dial.getAttribute('aria-valuenow'))
   }, { host: `[data-munari-source-host][data-munari-surface="${SOURCE}"]`, selector: DIAL })
 }
@@ -172,12 +181,54 @@ export async function knobsPowerToggles(ctx) {
   if (before === after) problems.push('knobs Surface click did not toggle power')
 }
 
+// A mouse drag that starts on a dial and leaves the slab keeps turning it,
+// as pointer capture keeps an element hearing its pointer on the page.
+export async function dialDragLeavesSlab(ctx) {
+  const { problems } = ctx
+  const dial = await ctx.sourcePoint(SOURCE, SLAB, DIAL)
+  const slab = await slabBox(ctx.page)
+  if (!dial || !slab) {
+    problems.push('knobs: no dial hit point or slab box, so a drag off the slab was not exercised')
+    return
+  }
+  const viewport = await ctx.page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  const below = viewport.height - slab.bottom
+  const above = slab.top
+  const direction = below >= above ? 1 : -1
+  const room = Math.max(below, above)
+  if (room < 40) {
+    problems.push(`knobs: the slab leaves ${Math.round(room)} px of canvas above or below it, so a drag off the slab was not exercised`)
+    return
+  }
+  const edge = direction > 0 ? slab.bottom : slab.top
+  const atEdge = { x: dial.x, y: edge - direction * 4 }
+  const outside = { x: dial.x, y: edge + direction * Math.min(room - 8, 80) }
+  await recordDial(ctx.page)
+  await ctx.page.mouse.move(dial.x, dial.y)
+  await ctx.page.mouse.down()
+  await ctx.page.mouse.move(atEdge.x, atEdge.y, { steps: 8 })
+  const onSlab = await dialHeard(ctx.page)
+  await ctx.page.mouse.move(outside.x, outside.y, { steps: 8 })
+  const offSlab = await dialHeard(ctx.page)
+  await ctx.page.mouse.up()
+  await pause(50)
+  const released = await dialHeard(ctx.page)
+  const unexercised = notRelayed(released, 'a mouse press')
+  if (unexercised) problems.push(unexercised)
+  if (onSlab.moves < 6) problems.push(`knobs: a dial drag reached the dial as ${onSlab.moves} of 8 moves before it left the slab`)
+  const outsideYs = offSlab.dialMoveYs.slice(onSlab.dialMoveYs.length)
+  const advancing = outsideYs.every((y, i) => i === 0 || direction * (y - outsideYs[i - 1]) > 0)
+  if (outsideYs.length < 6) problems.push(`knobs: a dial drag that left the slab reached the dial as ${outsideYs.length} of 8 moves off the slab`)
+  else if (!advancing) problems.push(`knobs: the moves a dial heard off the slab did not keep travelling past its edge (y ${outsideYs.map(Math.round).join(', ')})`)
+  if (released.ups !== 1 || released.upsOnDial !== 1 || released.cancels !== 0) problems.push(`knobs: a dial drag released off the slab ended with ${released.ups} pointerups, ${released.upsOnDial} of them on the dial, and ${released.cancels} pointercancels`)
+}
+
 // Runs each Knobs case the run includes on one touch-enabled load, each as
 // its own case through `ctx.runCase`. A load per case added about 70 s to a
 // lab run on CI's software WebGPU (2026-12-16: the one-flight fault run went
 // from 220 s to 292 s).
 export async function walkKnobs(ctx) {
-  const steps = [touchDialDragHolds, touchScrollsPastSurface, knobsPowerToggles].filter((step) => ctx.runs(step.name))
+  const steps = [touchDialDragHolds, touchScrollsPastSurface, knobsPowerToggles, dialDragLeavesSlab].filter((step) => ctx.runs(step.name))
   if (steps.length === 0) return
   await ctx.timed('knobs load', () => ctx.go('knobs', { hasTouch: true }), steps[0].name)
   for (const step of steps) await ctx.runCase(step.name, () => step(ctx))

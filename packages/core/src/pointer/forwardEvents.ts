@@ -256,6 +256,38 @@ function forwardRelease(
 }
 
 /**
+ * A press keeps hearing its pointer off the content, as an element holding
+ * pointer capture does on the page: its moves and its release go to the
+ * pressed element, which stays hovered until the release. The release clicks
+ * nothing, because a click needs the release over the press. Returns null for
+ * a down, and when no press of this pointer is open on an element that still
+ * accepts it.
+ */
+function forwardHeld(
+  root: HTMLElement,
+  mirror: PointerMirror,
+  pointer: ForwardPointerSample,
+  kind: 'down' | 'move' | 'up',
+  x: number,
+  y: number,
+): ForwardResult | null {
+  if (kind === 'down') return null
+  const held = mirror.active?.pointerId === pointer.pointerId ? mirror.active.target : null
+  if (!held || !root.contains(held) || getComputedStyle(held).pointerEvents === 'none') return null
+  const init = pointerInit(pointer, x, y)
+  if (kind === 'move') {
+    relayPair(held, 'move', init)
+    return { target: held, focused: false }
+  }
+  endSurfaceDrag(pointer.pointerId)
+  relayPair(held, 'up', init)
+  clearActive(root, mirror)
+  clearPointerState(root)
+  flushPendingClears()
+  return { target: held, focused: false }
+}
+
+/**
  * Forward a pointer interaction to the DOM subtree rooted at `root`.
  * (u, v) are texture coordinates: u ∈ [0,1] left→right, v ∈ [0,1] bottom→top
  * (GL convention — we flip v internally to DOM's top-down y).
@@ -308,8 +340,11 @@ export function forwardPointer(
   mirror.sample = pointer
   if (kind === 'cancel') return forwardCancel(root, mirror, pointer, target, x, y)
   // Nothing here accepts the pointer — the ray passed through clear glass.
-  // Whatever this surface was hovering, it is not hovering it now.
+  // A held press still hears it. Otherwise, whatever this surface was
+  // hovering, it is not hovering it now.
   if (!target) {
+    const held = forwardHeld(root, mirror, pointer, kind, x, y)
+    if (held) return held
     if (kind === 'up') return forwardCancel(root, mirror, pointer, null, x, y)
     clearPointerState(root)
     return null

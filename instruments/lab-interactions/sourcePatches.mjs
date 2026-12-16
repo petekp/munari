@@ -21,6 +21,7 @@ export const faults = {
   'touch-targets-over-neighbours': { about: 'a touch target\'s 44 px hit area draws over its neighbours, so a link takes taps on the link above it' },
   'style-header-unwrapped': { about: 'the Style page\'s header nav keeps one line, so on a 320 px phone its last links sit past the viewport edge' },
   'surface-touch-action-ignored': { about: 'a touch drag on Surface content that allows no panning lets the browser pan, so it cancels the drag after a few pixels' },
+  'surface-capture-off': { about: 'a Surface press does not capture the pointer, so a drag stops reaching the pressed control when it leaves the slab' },
   'surface-touch-blocks-scroll': { about: 'a touch press on Surface content that allows panning is held as if it allowed none, so a swipe on a dial label never scrolls the page' },
 }
 
@@ -29,6 +30,11 @@ const when = (fault) => (context) => context.fault === fault
 const touchTargetArea = "  :is(.m-link--nav, .m-touch-target)::after { content: ''; position: absolute; z-index: -1; inset: min(0px, (100% - 44px) / 2); }\n"
 
 export const sourcePatches = [
+  {
+    probe: 'lab-interactions',
+    file: 'packages/react/src/primitives/surface/surfacePointerCapture.ts',
+    edits: [{ marker: '        captureRef.current = { release: captureR3fPointer(e), last: { face, uv } }\n', replacement: '', when: when('surface-capture-off') }],
+  },
   {
     probe: 'lab-interactions',
     file: 'packages/react/src/primitives/surface/surfaceTouchAction.ts',

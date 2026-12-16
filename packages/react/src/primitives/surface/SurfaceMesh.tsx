@@ -72,6 +72,8 @@ import { surfaceHitRegion } from './surfaceHitRegion'
 import { holdParkedPointer } from './surfacePointerOwnership'
 import { holdSurfaceTouch, pressWithTouchAllowance, type SurfaceTouchHold } from './surfaceTouchAction'
 import { useSurfacePressRelease } from './surfacePressRelease'
+import { useSurfacePointerCapture } from './surfacePointerCapture'
+import { meshArrivalUv, pageArrivalUv } from './surfaceArrival'
 import { suspendCameraControls } from '../cameraControls'
 import { useLatest } from '../useLatest'
 import { SlotMaterial, slotMaterialOf } from './surfaceSlotMaterial'
@@ -140,12 +142,6 @@ const _camPos = new THREE.Vector3()
 const _surfPos = new THREE.Vector3()
 const _surfScale = new THREE.Vector3()
 const _drawingSize = new THREE.Vector2()
-
-/** A pointer arrival in a Surface's own texture coordinates. */
-interface ArrivalUv {
-  u: number
-  v: number
-}
 
 export interface PresenterProps extends Omit<SurfaceMeshProps, 'surface' | 'part'> {
   store: SurfaceStore
@@ -219,13 +215,15 @@ export function SurfacePresenter({
   const pressedRef = useRef<ForwardPointerSample | null>(null)
   const resumeControls = useRef<(() => void) | null>(null)
   const touchRef = useRef<SurfaceTouchHold | null>(null)
+  const capture = useSurfacePointerCapture(meshRef, pressedRef, authoredRaycast)
   const endPress = useCallback(() => {
     const pressed = pressedRef.current
     pressedRef.current = null
+    capture.release()
     if (pressed) touchRef.current?.release(pressed.pointerId)
     resumeControls.current?.()
     resumeControls.current = null
-  }, [])
+  }, [capture])
   const presenterKey = useMemo(() => `presenter-${presenterSeq++}`, [])
   const sampledKey = JSON.stringify(sampledParts)
   const additionalParts = useMemo(() => {
@@ -574,51 +572,6 @@ export function SurfacePresenter({
     }
   }
 
-  /**
-   * Where the pointer's last trusted position lands in this Surface's uv,
-   * or null when it lands nowhere. A match-dom mesh stands on the page box,
-   * so the box maps client → uv. A manual mesh is wherever the scene put it
-   * — the page box would stamp hover on content the pointer is not over —
-   * so the mesh itself answers, through the same instance raycast every
-   * live pointer event uses (hit policy and corner mask included).
-   */
-  const arrivalUv = (place: PointerPlace): ArrivalUv | null => {
-    if (effectivePlacement === 'match-dom') {
-      const rect = pageBoxOf(part)?.getBoundingClientRect()
-      if (!rect || !rectIsMeasurable(rect)) return null
-      if (
-        place.x < rect.left ||
-        place.x > rect.right ||
-        place.y < rect.top ||
-        place.y > rect.bottom
-      )
-        return null
-      return {
-        u: (place.x - rect.left) / rect.width,
-        v: 1 - (place.y - rect.top) / rect.height,
-      }
-    }
-    const mesh = meshRef.current
-    if (!mesh) return null
-    const rect = gl.domElement.getBoundingClientRect()
-    if (!rectIsMeasurable(rect)) return null
-    camera.updateMatrixWorld()
-    mesh.updateWorldMatrix(true, false)
-    const raycaster = new THREE.Raycaster()
-    raycaster.setFromCamera(
-      new THREE.Vector2(
-        ((place.x - rect.left) / rect.width) * 2 - 1,
-        -((place.y - rect.top) / rect.height) * 2 + 1,
-      ),
-      camera,
-    )
-    const hits: THREE.Intersection[] = []
-    mesh.raycast(raycaster, hits)
-    const uv = hits.sort((a, b) => a.distance - b.distance)[0]?.uv
-    if (!uv) return null
-    return { u: uv.x, v: uv.y }
-  }
-
   // Gaining: re-arm with one forwarded move at the pointer's last trusted
   // position, so the hover the previous owner was showing continues on the
   // texture instead of popping off at the swap.
@@ -633,7 +586,10 @@ export function SurfacePresenter({
     // document-bubbling move would break mid-gesture. The pointer's first
     // real motion re-arms hover instead.
     if (place.sample.buttons !== 0) return
-    const arrival = arrivalUv(place)
+    const arrival =
+      effectivePlacement === 'match-dom'
+        ? pageArrivalUv(place, pageBoxOf(part) ?? null)
+        : meshArrivalUv(place, meshRef.current, gl.domElement, camera)
     if (!arrival) return
     // Hover only: a press held across the flip died at the edge (its side
     // of the story), so the arrival move carries no buttons.
@@ -829,10 +785,7 @@ export function SurfacePresenter({
 
   const defaultMaterial = useDefaultSurfaceMaterial(radiusUniforms, cut, texture, alpha, !geometry)
 
-  const uvOf = (e: ThreeEvent<PointerEvent>) => {
-    if (!e.uv) return null
-    return { u: e.uv.x, v: e.uv.y }
-  }
+  const uvOf = capture.uvOf
 
   // Munari's relay runs FIRST, then the caller's handler. The relay is what
   // makes the event mean anything at the DOM — a caller handler that ran
@@ -866,6 +819,7 @@ export function SurfacePresenter({
       const touch = native.pointerType !== 'mouse' ? pressWithTouchAllowance(el, press) : null
       const hit = touch ? touch.result : press()
       if (hit) {
+        capture.begin(e, uv)
         // A down with no prior move (surface appeared under the cursor)
         // still needs the content's cursor on the canvas.
         gl.domElement.style.cursor = surfaceCursorAt(hit.target)
@@ -882,9 +836,7 @@ export function SurfacePresenter({
       const uv = uvOf(e)
       const el = runtime?.element
       endPress()
-      if (uv && el) {
-        forwardPointer(el, uv.u, uv.v, 'up', e.nativeEvent)
-      }
+      if (el) forwardPointer(el, uv?.u ?? 0, uv?.v ?? 0, uv ? 'up' : 'cancel', e.nativeEvent)
     }
     onPointerUp?.(e)
   }
@@ -912,8 +864,10 @@ export function SurfacePresenter({
       const hit = forwardPointer(el, uv.u, uv.v, 'move', e.nativeEvent)
       // Cursor continuity: the content's cursor travels with the pixels —
       // without this the canvas showed its default arrow over a lifted
-      // control whose page copy wore `cursor: pointer` (2026-08-20).
-      gl.domElement.style.cursor = hit ? surfaceCursorAt(hit.target) : ''
+      // control whose page copy wore `cursor: pointer` (2026-08-20). A
+      // captured press keeps its cursor off the content, as page capture does.
+      if (hit) gl.domElement.style.cursor = surfaceCursorAt(hit.target)
+      else if (!capture.held()) gl.domElement.style.cursor = ''
       // The forwarded move is this pointer's true story; the native one —
       // target CANVAS, screen coordinates — must not also reach
       // document-level coordinate reasoners. Hover only: drag moves keep

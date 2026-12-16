@@ -7,6 +7,7 @@ import {
   trackFocusModality,
 } from '@munari/core'
 import {
+  ROOT,
   box,
   uvOf,
   root,
@@ -199,6 +200,29 @@ describe('pointer release activation', () => {
 
     expect(cancelled).toBe(1)
     expect(clicks).toBe(0)
+    expect(trigger.hasAttribute('data-active')).toBe(false)
+    expect(forwardPointer(root, at.u, at.v, 'move', held)).toBeNull()
+  })
+})
+
+describe('a press held off the content', () => {
+  const at = uvOf(...TRIGGER_BOX)
+  const outside = { u: 1.5, v: at.v }
+  const outsideX = Math.round(ROOT.left + 1.5 * (ROOT.right - ROOT.left))
+
+  it('reaches the pressed element as moves and a pointerup, with no click', () => {
+    const heard: string[] = []
+    for (const type of ['pointermove', 'pointerup', 'pointercancel', 'click']) {
+      trigger.addEventListener(type, (event) => {
+        if (event instanceof MouseEvent) heard.push(`${type} ${Math.round(event.clientX)}`)
+      })
+    }
+    const held = pointerSample({ buttons: 1 })
+    forwardPointer(root, at.u, at.v, 'down', held)
+    forwardPointer(root, outside.u, outside.v, 'move', held)
+    forwardPointer(root, outside.u, outside.v, 'up')
+
+    expect(heard).toEqual([`pointermove ${outsideX}`, `pointerup ${outsideX}`])
     expect(trigger.hasAttribute('data-active')).toBe(false)
     expect(forwardPointer(root, at.u, at.v, 'move', held)).toBeNull()
   })
