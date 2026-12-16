@@ -1,7 +1,7 @@
 // The touch-target part of gate:lab-interactions: on a touch screen, each
 // control in the site bar and the home header takes taps across at least
-// 44 x 44 px, and no control takes the taps that land on another control's
-// own box.
+// 44 x 44 px, no control takes the taps that land on another control's own
+// box, and the Style header's controls stay inside the narrowest phone.
 //
 // The bar's nav links, its wordmark and the agent prompt button took taps
 // across 22 to 31 px on a touch screen, under the 44 px the style guide
@@ -10,6 +10,12 @@
 // check can see, so this part reads the element under each point. Where nav
 // links stack closer than 44 px, as in Why's contents, the row pitch limits
 // each link, so that view checks only that no link takes another's taps.
+//
+// The Style page's header nav did not wrap, so at 320 px its Guide and GitHub
+// links sat partly past the viewport edge, where a tap cannot reach them
+// (m2, 2026-12-16). Its nav now wraps like Why's and Architecture's. Those
+// two headers are not checked here yet: their Agent prompt button ends 4 px
+// past a 320 px viewport, and the fix is an open layout choice.
 
 const MIN_TARGET_PX = 44
 // Hit extents are walked outward from a control's centre in steps this size.
@@ -23,6 +29,8 @@ const OWN_BOX_POINTS = OWN_BOX_FRACTIONS.length ** 2
 const READY_FRAME = "<!doctype html><script>parent.postMessage('munari-lab:page-ready', location.origin)</script>"
 const TABLET = { width: 1024, height: 768, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
+// The narrowest phone the lab supports.
+const SMALL_PHONE = { width: 320, height: 568, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 
 function measureTargets({ selector, minPx, stepPx, fractions }) {
   const control = (element) => element?.closest('a, button')
@@ -47,6 +55,7 @@ function measureTargets({ selector, minPx, stepPx, fractions }) {
     return {
       name,
       shown: box.width > 0 && box.height > 0,
+      inside: box.left >= 0 && box.right <= innerWidth,
       width: reach(-1, 0) + reach(1, 0),
       height: reach(0, -1) + reach(0, 1),
       ownBoxLost,
@@ -60,6 +69,7 @@ export async function walkTouchTargets({ browser, server, port }) {
     { label: 'site bar on a tablet', scene: DEMOS[0].id, viewport: TABLET, selector: '.site-bar-logo, .m-bar-links a, .agent-prompt-trigger', expected: 4, sized: true },
     { label: 'home header on a phone', scene: 'home', viewport: PHONE, selector: '.home-header :is(a, button)', expected: 5, sized: true },
     { label: "Why's contents on a phone", scene: 'why', viewport: PHONE, selector: '.why-contents a', expected: 6, sized: false },
+    { label: "Style's header on a small phone", scene: 'style', viewport: SMALL_PHONE, selector: '.style-header :is(a, button)', expected: 5, sized: false },
   ]
   const problems = []
   const page = await browser.newPage()
@@ -81,7 +91,8 @@ export async function walkTouchTargets({ browser, server, port }) {
       }
       const targets = (await page.evaluate(measureTargets, { selector, minPx: MIN_TARGET_PX, stepPx: STEP_PX, fractions: OWN_BOX_FRACTIONS })).filter((target) => target.shown)
       if (targets.length < expected) problems.push(`touch targets, ${label}: found ${targets.length} controls, expected at least ${expected}`)
-      for (const { name, width, height, ownBoxLost } of targets) {
+      for (const { name, width, height, ownBoxLost, inside } of targets) {
+        if (!inside) problems.push(`touch targets, ${label}: "${name}" reaches past the viewport edge`)
         if (ownBoxLost) problems.push(`touch targets, ${label}: another control takes ${ownBoxLost} of ${OWN_BOX_POINTS} points on "${name}"`)
         if (sized && (width < MIN_TARGET_PX || height < MIN_TARGET_PX)) problems.push(`touch targets, ${label}: "${name}" takes taps across only ${width} x ${height} px, under ${MIN_TARGET_PX}`)
       }

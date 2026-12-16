@@ -19,6 +19,7 @@ export const faults = {
   'late-release-slows': { about: 'a release that trails the last move is read as the hand slowing down, so a flick loses most of its speed' },
   'touch-targets-off': { about: 'nav links and touch targets keep only their own box on a touch screen, 20 to 30 px tall' },
   'touch-targets-over-neighbours': { about: 'a touch target\'s 44 px hit area draws over its neighbours, so a link takes taps on the link above it' },
+  'style-header-unwrapped': { about: 'the Style page\'s header nav keeps one line, so on a 320 px phone its last links sit past the viewport edge' },
 }
 
 const when = (fault) => (context) => context.fault === fault
@@ -26,6 +27,11 @@ const when = (fault) => (context) => context.fault === fault
 const touchTargetArea = "  :is(.m-link--nav, .m-touch-target)::after { content: ''; position: absolute; z-index: -1; inset: min(0px, (100% - 44px) / 2); }\n"
 
 export const sourcePatches = [
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/style/style.css',
+    edits: [{ marker: '.style-header nav { display: flex; flex-wrap: wrap;', replacement: '.style-header nav { display: flex;', when: when('style-header-unwrapped') }],
+  },
   {
     probe: 'lab-interactions',
     file: 'apps/lab/src/components/system/system.css',

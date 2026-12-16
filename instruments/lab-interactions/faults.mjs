@@ -34,5 +34,6 @@ export const faultGate = {
     'late-release-slows': fault('late-release-slows', ['flickLandsWhereAimed', 'touchFlickLandsWhereAimed'], /flicked toward Today and released over Queue, landed in queue/),
     'touch-targets-off': fault('touch-targets-off', ['touch targets'], /takes taps across only/),
     'touch-targets-over-neighbours': fault('touch-targets-over-neighbours', ['touch targets'], /another control takes \d+ of \d+ points/),
+    'style-header-unwrapped': fault('style-header-unwrapped', ['touch targets'], /Style's header on a small phone: "\w+" reaches past the viewport edge/),
   },
 }
