@@ -32,7 +32,8 @@ The gate then checks the panel's own frame at 1200×820:
   A slab knocked against the wall each frame shows as tilt, even when its
   centre barely moves.
 
-It reloads at 1200×480, where the panel is taller than the window:
+It reloads at 1200×480, where the one-column panel is taller than the window:
+- The panel must open in two columns, 512 px wide and under 500 px tall.
 - A wheel over the art must scroll the page.
 - Focusing the resize grip with the page at the top, and the carry handle
   with the page at the bottom, must bring each drawn control inside the
@@ -44,6 +45,14 @@ It reloads at 1200×480, where the panel is taller than the window:
 - Every position is read once the slab has stood still for ten frames, not
   after a fixed wait, because a software-rendered runner draws slowly.
 
-The resize sweep also checks that its first step, 70 px left of the press,
+It reloads at 390×844, a phone:
+- The panel must open as wide as the window less two 26 px insets.
+- The art's box must be the room above the panel.
+- Every dial and switch must be drawn inside the window and below the art.
+
+The resize sweep also checks that its first step, 70 px right of the press,
 narrows the 320 px panel to 250 px: widths are measured from the press, not
-from the first move.
+from the first move. The grip is on the lower-left corner and the right edge
+stays still, so at every step between the width limits the drawn grip must
+stand within 12 px of the hand. A grip on the still edge misses by the hand's
+whole travel, up to 240 px.
