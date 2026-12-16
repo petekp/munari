@@ -287,7 +287,9 @@ export function PostcardMesh({
       st.phase = 'ground'; st.t = 0; st.rx = st.ry = st.rz = 0
       Object.assign(modes,createPaperModes(),{seen:paper.impulses})
       st.landed = !frameState.targetInScene
-      landRef.current = false
+      // A Return pressed before this first lifted frame cancels the lift
+      // (advancePhase), so only a request that turns false drops a pending one.
+      if (!frameState.targetInScene) landRef.current = false
       lastRequest.current = frameState.targetInScene
     }
     const r = holder.getBoundingClientRect()
