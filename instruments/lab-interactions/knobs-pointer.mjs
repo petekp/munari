@@ -33,10 +33,12 @@ async function scrollAtRest(page) {
   })
 }
 
+// An instant scroll ends any fling still running, so no frames need to pass.
+// Waiting for rest before and after it took 8 of this file's 11 waits, each
+// at least 11 animation frames: on CI's software WebGPU (2026-12-16) Knobs
+// draws slowly enough that touchScrollsPastSurface took 34-37 s.
 async function resetScroll(page) {
-  await scrollAtRest(page)
-  await page.evaluate(() => scrollTo(0, 0))
-  await scrollAtRest(page)
+  await page.evaluate(() => scrollTo({ left: 0, top: 0, behavior: 'instant' }))
 }
 
 async function swipe(cdp, from, dx, dy, steps = 10) {
