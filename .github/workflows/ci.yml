@@ -191,10 +191,9 @@ jobs:
         env:
           LAB_PART: flight
 
-  # gate:paired-capture has its own runner and waits for no job, so it reports
-  # alone. It then runs gate:lab-interactions under two Flight
-  # faults, api-regressions three more. Each fault runs only the cases it
-  # must fail (lab-interactions/faults.mjs), so both end before gpu-gates.
+  # gate:paired-capture, two Flight faults (api-regressions runs three more),
+  # each running only the cases it must fail (lab-interactions/faults.mjs),
+  # then gate:home-stage.
   paired-capture:
     runs-on: ubuntu-latest
     env:
@@ -214,6 +213,8 @@ jobs:
       - run: npm run gate:fault -- lab-interactions outside-press-acts
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 10
+      - run: npm run gate:home-stage
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
 
   # gate:handoff-fidelity records the handoff fixtures on both capture engines
   # at device scale 1 and 2. The runner's WebGPU adapter is SwiftShader, so
