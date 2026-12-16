@@ -43,7 +43,9 @@ to reorder **while the pointer is still down**, the card to stay under
 the hand within 4px, and delete to remove exactly one card; genie
 minimizes a window to the dock, restores it, and drags one by its
 titlebar; knobs moves its panel by the carry handle and resizes it by
-the grip; selection drags over the prose and requires real characters
+the grip, opens 338 px wide under the art on a 390 × 844 phone with every
+dial and switch below the art, and opens in two columns (512 px) in a
+1366 × 700 window; selection drags over the prose and requires real characters
 selected; logo requires the word on the page and the renderer toggle
 absent. Every scene must also finish with an empty console — a scene
 that throws is a blank page, and that is how the Safari fault stayed
