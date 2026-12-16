@@ -15,7 +15,10 @@
 // followed: the copy reads the page without its holds. Focus a hold moves
 // off the element is one of those writes: one copy read blurred beside the
 // focused copy on show gives the look focus gave it, and each copy built
-// while the hold lasts keeps it where the page has not changed it. One build runs at a
+// while the hold lasts keeps it where the page has not changed it. A blurred
+// read only measures, so the binding is asked to admit it only when the page
+// changed under it and it lands a copy. A copy on show that a binding turned the next build down for is
+// older than the page, so a hold's blur measures nothing against it. One build runs at a
 // time; a change during it starts the next one after it. The first build
 // starts in a task posted from the page's next animation frame, after that
 // frame's size observer step, and counts as asked for until then, so the
@@ -39,7 +42,11 @@
 // @2x, m2 headless Chrome, DPR 2): a 1,800-cell grid built twice in 20 of 20
 // traced runs, the second build took 1.3–2.5 s and its snapDOM capture was
 // one 1.5–1.8 s task. copyBehind rose 1.8–1.9 s after the first change in 6
-// of 53 runs; in the two traced, that task held the frames.
+// of 53 runs; in the two traced, that task held the frames. And (2026-12-15,
+// m2 headless Chrome, gate:gpu's turned-down cases) a hold blurring a refused
+// ElementSurface's element measured the focus look against a copy a placement
+// refusal had left behind the page, and the Surface took that blurred read
+// for a build: after a renderer loss its refusal stood until the next change.
 //
 // Ownership: this module decides when to build. elementCopy.ts builds, and
 // each binding places the copy it is handed.
@@ -55,7 +62,7 @@ export interface ElementCopyFollowOptions {
   readonly exclude?: string
   /** What the element does on its own that is followed; read at each change. */
   readonly following: () => ElementCopyFollowing
-  /** Whether a build may run now. A build it turns down waits for the next change. */
+  /** Whether a copy may be built now: asked before a build, and before a blurred read the page changed under lands its copy. A build it turns down waits for the next change. */
   readonly admit?: () => boolean
   readonly onCopy: (copied: ElementCopy) => void
   /** A build that failed, with the copy module when it loaded, so the error's class can be read. */
@@ -124,6 +131,8 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   let shown: ElementCopy | null = null
   let heldFocus: HeldFocus | null = null
   let readingBlurred = false
+  /** Whether the binding turned down a build since the copy on show, which is older than the page then. */
+  let turnedDown = false
   let behind = false
   const setBehind = (next: boolean) => {
     if (behind === next) return
@@ -153,21 +162,27 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   }
   const show = (copied: ElementCopy) => {
     shown = copied
+    turnedDown = false
     onCopy(copied)
     setBehind(false)
     // A running animation is the element moving on its own: followed
     // frame by frame only when live; its end is an event either way.
     if (following() === 'live' && hasRunningMotion(element)) schedule()
   }
+  const admitted = () => {
+    if (!admit || admit()) return true
+    turnedDown = true
+    return false
+  }
   const update = async () => {
     frame = 0
     if (!alive) return
     if (building) { again = true; return }
-    if (admit && !admit()) return
+    const { blurredRead, focusLook } = nextRead()
+    if (!blurredRead && !admitted()) return
     const build = new AbortController()
     building = build
     let copying: typeof import('./elementCopy') | null = null
-    const { blurredRead, focusLook } = nextRead()
     buildingBlurred = blurredRead
     const dropped = () => !alive || build.signal.aborted
     try {
@@ -179,6 +194,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
       if (dropped()) return
       // The copy on show already has the focused look; a blurred read only measures it.
       if (blurredRead && measureFocusLook(copying, copied)) return
+      if (blurredRead && !admitted()) return
       if (building === build) building = null
       show(copied)
     } catch (cause) {
@@ -204,7 +220,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
    */
   const holdMovedFocus = (blurred: boolean) => {
     // Only a copy current at the blur was read at the page the blurred read sees.
-    const current = shown !== null && !frame && !building
+    const current = shown !== null && !turnedDown && !frame && !building
     if (building) {
       building.abort()
       again ||= blurred || !buildingBlurred

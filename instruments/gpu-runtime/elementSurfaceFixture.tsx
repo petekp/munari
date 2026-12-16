@@ -32,6 +32,7 @@ import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
 import { checkboxCss, checkboxProof, checkboxShown, ToggledCheckbox } from './toggledCheckbox'
 import { churnEveryFrame, LagGrid, recordCopyBehind, type CopyBehindChange } from './copyLagGrid'
+import { holdFormForeign } from './foreignFormHold'
 
 const id = 'element-surface'
 const params = new URLSearchParams(location.search)
@@ -140,6 +141,7 @@ const proof = {
   formState: () => { const form = document.getElementById('form'); return form ? formState(form) : null },
   loseDevice: () => simulateGpuDeviceLoss(id),
   releasedVisibility: () => releasedVisibility(),
+  holdFormForeign,
   land() {},
   attachedAt: 0,
   firstSceneAt: 0,

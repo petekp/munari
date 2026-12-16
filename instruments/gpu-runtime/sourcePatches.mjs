@@ -10,6 +10,8 @@
 // The last patch serves the frame pacing fault `three-in-flight` when
 // FRAME_PACING_FAULT names it (framePacingFaults.mjs).
 
+import { copyPlacementFaults, copyPlacementPatches } from './copyPlacementFaults.mjs'
+
 export const faults = {
   'hold-undrawn': {
     about: 'an exclusive ElementSurface hides its element before any copy drew',
@@ -33,8 +35,8 @@ export const faults = {
   },
   'loss-keeps-hold': {
     about: 'a lost renderer does not give the page back, so the element stays hidden',
-    cases: /^hold loss /,
-    fails: /the form stayed held after the loss/,
+    cases: /^hold loss |^first-copy /,
+    fails: /the form stayed held after the loss|the renderer loss did not give the page back the form/,
   },
   'transition-shown': {
     about: "the hold waits out the element's visibility transition, so the page shows it under the copy",
@@ -113,11 +115,6 @@ export const faults = {
     cases: /^resize /,
     fails: /the copy that followed the resize differs from a copy built at the grown size/,
   },
-  'first-copy-rebuilt': {
-    about: "the copy follower starts its first build at once, so the size observer's first report, which comes after it started, builds the unchanged element again",
-    cases: /^lag /,
-    fails: /the grid's first copy was built again though nothing changed it/,
-  },
   'behind-unreported': {
     about: 'a build the page restarts does not mark the copy on show as behind, so the status never says it lags',
     cases: /^lag /,
@@ -173,9 +170,10 @@ export const faults = {
     cases: /^lag capture /,
     fails: /copyBehind was never raised while the grid changed/,
   },
+  ...copyPlacementFaults,
 }
 
-import { buildYieldShown, copyArrivalDelayed, copyQueueShown, landedTeardownDeferred } from './fixtureHooks.mjs'
+import { buildYieldShown, copyArrivalDelayed, copyQueueShown, focusLookMeasured, landedTeardownDeferred } from './fixtureHooks.mjs'
 
 const when = name => context => context.fault === name
 
@@ -216,11 +214,6 @@ export const sourcePatches = [
         when: when('behind-kept'),
       },
       {
-        marker: 'frame = requestAnimationFrame(() => {\n\t\tconst channel = new MessageChannel();',
-        replacement: 'void update();\n\tif (false) requestAnimationFrame(() => {\n\t\tconst channel = new MessageChannel();',
-        when: when('first-copy-rebuilt'),
-      },
-      {
         marker: 'const changes = withoutRestoredWrites(',
         replacement: 'const changes = ((records) => records)(',
         when: when('restored-writes-counted'),
@@ -237,6 +230,7 @@ export const sourcePatches = [
       },
       copyArrivalDelayed,
       copyQueueShown,
+      focusLookMeasured,
     ],
   },
   {
@@ -437,6 +431,7 @@ export const sourcePatches = [
     served: true,
     edits: [landedTeardownDeferred],
   },
+  ...copyPlacementPatches,
   {
     probe: 'gpu-runtime',
     file: 'packages/core/src/transfer/framesInFlight.ts',

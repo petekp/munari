@@ -6,8 +6,21 @@
 // read on, and the source repaints, so every paint uploads with the box it
 // was read with. Before each build the canvas is asked whether it can draw
 // the copy where the page draws the element (elementPlacement.ts). A refusal
-// stops the drawing and names itself in the status; the next change asks
-// again.
+// stops the drawing and names itself in the status, ahead of anything the
+// copy itself reports; the next change asks again. The copy reads only the
+// page, so a canvas that comes ready, first or after a renderer loss, is
+// asked about the copy already built, and every copy is asked again as it
+// lands. Only a build a placement refusal turned down leaves the copy to
+// build again. A refusal the Surface published stands while the build it
+// turned down waits, and while a build admitted after it runs: the copy on
+// hand is behind the page then, so a canvas that comes ready does not lift
+// the refusal onto it.
+//
+// The fault (2026-12-14, m2 headless Chrome): a canvas coming ready rebuilt
+// the copy. An ElementSurface that mounts with its canvas builds its first
+// copy 10–50 ms before WebGPU is ready, so every such page built its element
+// twice: 5–9 ms more on a form, and on a 1,665-element grid 764–784 ms on
+// native and 2.2 s on snapDOM, all after the first drawn frame.
 //
 // Ownership: elementCopyFollow.ts decides when to build, elementCopy.ts
 // builds, and Surface.tsx draws what lands here.
@@ -16,11 +29,14 @@ import type { RefObject } from 'react'
 import { stopMotionAt, type StoppedMotion } from '@munari/core'
 import { applyCopyScrolls } from '../primitives/domSnapshot'
 import { followElementCopy, type ElementCopyFollow, type ElementCopyFollowing } from '../primitives/elementCopyFollow'
-import { elementPlacementRefusal } from '../primitives/elementPlacement'
+import { elementPlacementRefusal, type ElementPlacementRefusal } from '../primitives/elementPlacement'
 import { createContentBoxHistory } from '../primitives/surface/surfaceContentBoxes'
 import type { SurfaceRefreshMode } from './surfaceDom'
 import { copyFootprint } from '../primitives/elementFootprint'
 import type { ShownCopy, SurfaceCopyState, SurfaceRuntime } from './surfaceRuntimeTypes'
+
+/** What the page's copy allows, before the canvas's placement answer outranks it. */
+type CopyState = Exclude<SurfaceCopyState['refusal'], ElementPlacementRefusal>
 
 /** What an ElementSurface's `refresh` follows of what the element does on its own, as a Surface's `refresh` does for its children. */
 const FOLLOWING = { live: 'live', auto: 'mutations', manual: 'input' } as const satisfies Record<SurfaceRefreshMode, ElementCopyFollowing>
@@ -76,13 +92,31 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
     copy.refusal = refusal
     surface.requestPresentation()
   }
+  // The last canvas's answer outlives the canvas: a renderer loss leaves no
+  // canvas to ask until the next comes ready, and the element has not moved.
+  let placement: ElementPlacementRefusal | null = null
+  let copyState: CopyState = 'preparing'
+  // The placement refusal standing until a build lands or fails:
+  // 'turned-down' when it turned a build down, so the copy is behind the page;
+  // 'refused' when it came as a copy landed or a canvas came ready;
+  // 'rebuilding' while a build admitted after it runs.
+  let standingRefusal: 'turned-down' | 'refused' | 'rebuilding' | null = null
+  const askPlacement = () => {
+    if (host.canvas) placement = elementPlacementRefusal(element, host.canvas)
+  }
+  const publish = () => settle(placement ?? copyState)
   const following = followElementCopy(element, {
     exclude,
     following: () => FOLLOWING[refresh()],
     admit() {
-      const refusal = host.canvas ? elementPlacementRefusal(element, host.canvas) : null
-      if (refusal) settle(refusal)
-      return refusal === null
+      askPlacement()
+      if (placement) {
+        standingRefusal = 'turned-down'
+        publish()
+        return false
+      }
+      if (standingRefusal) standingRefusal = 'rebuilding'
+      return true
     },
     onCopy(copied) {
       const [width, height] = copied.size
@@ -98,16 +132,19 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
       source?.setSize(width, height)
       onBox(footprint.width, footprint.height)
       applyCopyScrolls(copied.scrolls)
-      settle(null)
+      copyState = null
+      askPlacement()
+      publish()
+      standingRefusal = placement ? 'refused' : null
       surface.source?.repaint({ immediate: true })
     },
     onFailure(error, copying) {
-      if (copying && error instanceof copying.ElementCopyRefused) {
-        settle(error.code)
-        return
-      }
-      settle('preparing')
-      if (!(copying && error instanceof copying.ElementCopyUnmeasured)) reportError(error)
+      const refused = copying && error instanceof copying.ElementCopyRefused
+      copyState = refused ? error.code : 'preparing'
+      askPlacement()
+      publish()
+      standingRefusal = placement ? 'refused' : null
+      if (!refused && !(copying && error instanceof copying.ElementCopyUnmeasured)) reportError(error)
     },
     onBehind(behind) {
       copy.behind = behind
@@ -115,7 +152,21 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
     },
   })
   follow.current = following
-  const stopReady = host.onReady(following.refresh)
+  const stopReady = host.onReady(() => {
+    askPlacement()
+    if (placement) {
+      publish()
+      if (!standingRefusal) standingRefusal = 'refused'
+      return
+    }
+    if (standingRefusal === 'rebuilding') return
+    if (standingRefusal === 'turned-down') {
+      following.refresh()
+      return
+    }
+    publish()
+    standingRefusal = null
+  })
   return () => {
     stopReady()
     following.stop()

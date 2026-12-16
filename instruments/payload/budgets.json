@@ -31,21 +31,21 @@
   },
   "elementCapture": {
     "loaded": {
-      "recordedBytes": 97193,
+      "recordedBytes": 97226,
       "headroomBytes": 419
     },
     "deferred": {
-      "recordedBytes": 8140,
+      "recordedBytes": 8142,
       "headroomBytes": 0
     }
   },
   "elementSurface": {
     "loaded": {
-      "recordedBytes": 90671,
+      "recordedBytes": 90796,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 111547,
+      "recordedBytes": 111544,
       "headroomBytes": 0
     }
   },

@@ -22,8 +22,8 @@
 //   so the check bounds only its wait.
 //
 // sourcePatches.mjs serves a deliberate fault for each: `first-copy-rebuilt`
-// starts the follower's first build before the size observer's first report,
-// which then builds the grid again, `behind-unreported`
+// (from copyPlacementFaults.mjs) starts the follower's first build before the
+// size observer's first report, which then builds the grid again, `behind-unreported`
 // drops the follower's restart signal, `behind-kept` never clears the status,
 // `behind-drops-copy` sends an ElementSurface back to its page while behind,
 // and `capture-behind-unwired` leaves the root binding's status unwired.

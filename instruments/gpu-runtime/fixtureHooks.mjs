@@ -54,3 +54,12 @@ export const buildYieldShown = [
     replacement: 'await yieldToBrowser();\n\t\t\tconst paused = globalThis.elementSurfaceProof?.atBuildYield?.(job.current, options.signal);\n\t\t\tif (paused) await paused;',
   },
 ]
+
+// The turned-down case counts each focus look the follower measures from a
+// blurred read (elementSurfaceProof.focusLooksMeasured), so it sees a
+// measurement taken against a copy older than the page; every other page
+// measures as it would.
+export const focusLookMeasured = {
+  marker: 'if (blurredRead && measureFocusLook(copying, copied)) return;',
+  replacement: 'if (blurredRead && measureFocusLook(copying, copied)) {\n\t\t\t\tif (globalThis.elementSurfaceProof) globalThis.elementSurfaceProof.focusLooksMeasured = (globalThis.elementSurfaceProof.focusLooksMeasured ?? 0) + 1;\n\t\t\t\treturn;\n\t\t\t}',
+}

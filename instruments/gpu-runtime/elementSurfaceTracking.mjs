@@ -25,6 +25,8 @@ import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
 import { lagCases } from './copyLagCheck.mjs'
 import { controlStateCases } from './elementSurfaceControlState.mjs'
 import { elementChangeCases } from './elementSurfaceChangeCheck.mjs'
+import { firstCopyCases } from './elementSurfaceFirstCopy.mjs'
+import { turnedDownCases } from './elementSurfaceTurnedDown.mjs'
 import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
 
 const IDLE_WINDOW_MS = 2_000
@@ -128,12 +130,14 @@ async function checkResize(browser, helper, baseUrl, { engine, dpr }) {
   return result
 }
 
-/** Idle, resize, lag, element changes and control state on both engines at scale 1 and 2, each a case a served fault can name. */
+/** Idle, resize, first copy, turned-down copy, lag, element changes and control state on both engines at scale 1 and 2, each a case a served fault can name. */
 export const trackingCases = [
   ...['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
     { label: `idle ${engine} @${dpr}x`, run: (browser, baseUrl) => checkIdle(browser, baseUrl, { engine, dpr }) },
     { label: `resize ${engine} @${dpr}x`, run: (browser, baseUrl, helper) => checkResize(browser, helper, baseUrl, { engine, dpr }) },
   ])),
+  ...firstCopyCases,
+  ...turnedDownCases,
   ...lagCases,
   ...elementChangeCases,
   ...controlStateCases,
