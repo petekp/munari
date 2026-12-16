@@ -1,8 +1,8 @@
 // Knobs native panel — the desk controls when the scene has no renderer.
 
-import { useEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { KnobsPanel } from './KnobsPanel'
-import { RAIL_W } from './knobsEnvironmentBake'
+import { artHeight, openingWidth, panelUnderArt } from './knobsDock'
 import { panelCommands, panelDrag, panelResize } from './knobsGestures'
 import { resizeWidth } from './knobsResize'
 import './knobsNativePanel.css'
@@ -29,14 +29,35 @@ import './knobsNativePanel.css'
  * reject the relay's forwarded copies, which carry capture coordinates,
  * and here there is no relay.
  *
+ * The panel opens at the scene's opening width (knobsDock) and, on a phone,
+ * stands under the art the same way: most visitors run without the flag,
+ * so this is the layout they see. The art's height follows the panel's.
+ *
  * No clamp to the viewport either. Carrying the panel off the edge is
  * recoverable — Home, Enter or Space on the handle calls `restore` — and a
  * clamp here would be a second law competing with the scene's, which
  * scrolls the page instead of stopping the panel.
  */
 function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    let width = RAIL_W
+  useLayoutEffect(() => {
+    const el = host.current
+    const scroller = el?.parentElement
+    const panel = el?.querySelector('.knb-panel')
+    if (!el || !scroller || !panel) return
+    const page = el.closest<HTMLElement>('.knb-page')
+    const underArt = panelUnderArt(scroller.clientWidth)
+    el.toggleAttribute('data-under-art', underArt)
+    let width = openingWidth(scroller.clientWidth, scroller.clientHeight, (candidate) => {
+      el.style.setProperty('--knb-w', `${candidate}px`)
+      return panel.getBoundingClientRect().height
+    })
+    const followArt = new ResizeObserver(() => {
+      page?.style.setProperty(
+        '--knb-art-h',
+        `${artHeight(scroller.clientWidth, scroller.clientHeight, panel.getBoundingClientRect().height)}px`,
+      )
+    })
+    followArt.observe(panel)
     let carryX = 0
     let carryY = 0
     // Where the hand was when the carry began, and the offset it began
@@ -77,6 +98,7 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
       width = resizeWidth(requested, 0)
       schedule()
     }
+    paint()
     panelCommands.moveBy = moveBy
     panelCommands.restore = restore
     panelCommands.resizeTo = resizeTo
@@ -144,6 +166,8 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
     window.addEventListener('pointercancel', onUp)
     window.addEventListener('blur', onBlur)
     return () => {
+      followArt.disconnect()
+      page?.style.removeProperty('--knb-art-h')
       if (frame) cancelAnimationFrame(frame)
       window.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointermove', onMove)

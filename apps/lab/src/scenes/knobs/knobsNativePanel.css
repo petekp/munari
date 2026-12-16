@@ -21,3 +21,12 @@
   flex-shrink: 0;
   margin-left: auto;
 }
+
+/* A phone stands the panel under the art, as the scene does (knobsDock):
+   the inset all round, the panel at the foot of the window. */
+.knb-page-degraded[data-under-art] {
+  box-sizing: border-box;
+  min-height: 100%;
+  align-items: flex-end;
+  padding: 26px;
+}
