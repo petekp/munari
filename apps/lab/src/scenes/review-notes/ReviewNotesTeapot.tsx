@@ -1,8 +1,10 @@
 // Review teapot — a stoneware teapot turned on a lathe, standing on a
 // cast-iron banding wheel. Procedural, so no model licence is involved.
 // The wheel coasts with friction after a flick; the notes ride its group.
-// Ownership: this file owns the meshes, the lights and the wheel's spin;
-// the board owns the spin state the page writes into.
+// Ownership: this file owns the meshes, the lights, the wheel's spin, the
+// stand's fit to the stage and the search for a free spot on the body; the
+// board owns the spin state the page writes into, and reviewNotesShape.ts
+// the spout and handle.
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'

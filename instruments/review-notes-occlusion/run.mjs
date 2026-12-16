@@ -2,7 +2,8 @@
 // note wrapped behind it (decisions.md #78)?
 //
 // The review notes scene wraps two live notes around a teapot on a turntable.
-// With the wheel at −132° the spout stands in front of Mara's note; at −116°
+// The probe pins them where it needs them (POSES). With the wheel at −132° the
+// spout stands in front of Mara's note; at −116°
 // and −124° nothing does. The probe finds a point on Mara's textarea that the
 // scene geometry says is covered at −132° and clear at the other two angles,
 // clicks it with a real mouse at each angle, and reads whether the textarea
@@ -66,6 +67,10 @@ const REST_BODY_CALLS_PER_FRAME = 0.05
 const EVERY_FRAME_BODY_CALLS_PER_FRAME = 0.9
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const ANGLES = [-132, -116, -124]
+// Where the probe pins the two notes on the body, so the spout stands in front
+// of Mara's at -132° whatever the demo seeds. The demo keeps its own notes off
+// the glaze the spout hides, so its seeds no longer give a covered pose.
+const POSES = { spout: { theta: 0.85, s: 196 }, belly: { theta: -0.35, s: 112 } }
 
 async function run(engine) {
   const browser = await launchChrome({ executablePath: chromePath, headless: true, defaultViewport: null, protocolTimeout: 60_000,
@@ -79,6 +84,7 @@ async function run(engine) {
     await page.evaluateOnNewDocument(hook, fault)
     await page.goto(server.url + '/?scene=review-notes&framed' + (engine === 'snapdom' ? '&capture=snapdom' : ''), { waitUntil: 'load' })
     await page.waitForFunction(() => window.__occ.ready() && window.__occ.onBody() === '2', { timeout: 30_000 })
+    await page.evaluate(poses => { const b = window.__reviewNotes; for (const [id, anchor] of Object.entries(poses)) b.notes.get(id).anchor = anchor; b.wake() }, POSES)
     await sleep(3000)
     out.engineInUse = await page.evaluate(() => window.__occ.engine())
     assert.ok(await page.evaluate(() => window.__occ.patched()), 'the lab served surfaceOcclusion.ts without the probe source patch')

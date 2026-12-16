@@ -4,7 +4,8 @@ Local probe: a mesh in front of a Surface keeps a real click off the HTML
 behind it (decisions.md #78). `npm run probe:review-notes-occlusion`.
 
 The review notes scene wraps two live notes around a teapot on a turntable.
-The probe picks a point on Mara's textarea that the scene geometry says the
+The probe pins both notes at fixed spots on the body, because the demo keeps
+its own notes clear of the spout. The probe picks a point on Mara's textarea that the scene geometry says the
 spout covers with the wheel at −132° and nothing covers at −116° and −124°.
 It clicks that point with a real mouse at each angle. A covered click must
 leave the textarea unfocused, and a clear click must focus it. The fault

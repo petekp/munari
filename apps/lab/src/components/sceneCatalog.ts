@@ -64,7 +64,7 @@ export const DEMOS = [
   {
     id: 'review-notes', title: 'Review notes',
     headline: 'Notes that stick to a 3D model',
-    instruction: 'Drag your note onto the teapot by its header. Drag the wheel to turn it, then tick Resolved to peel a note off.',
+    instruction: 'Drag your note onto the teapot by its header. Drag the wheel to turn it. Tick Resolved to peel a note off.',
   },
   {
     id: 'tear-planner', title: 'Tear-off planner',
