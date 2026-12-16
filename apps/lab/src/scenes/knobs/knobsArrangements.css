@@ -55,6 +55,7 @@
 
   .knb-dial-label {
     grid-area: label;
+    justify-self: center;
     text-align: center;
   }
 
