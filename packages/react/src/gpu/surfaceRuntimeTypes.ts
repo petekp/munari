@@ -79,6 +79,10 @@ export interface SurfaceRuntime<T> {
   askRead: number
   /** What the reader sees: the page copy, the scene, or null for a Surface with no page slot that the scene has not drawn. */
   presented: SurfaceViewPresentation
+  /** The presentation `onPresentationChange` last reported. */
+  reported: SurfaceViewPresentation
+  /** Reports `presented` to `onPresentationChange` when it differs from the last report and the Surface is mounted. */
+  reportPresentation(): void
   refusal: SurfaceStatusCode | null
   /** The kept copy an ElementSurface draws through this runtime; null for a Surface's own content. */
   copy: SurfaceCopyState | null
@@ -92,7 +96,17 @@ export interface SurfaceRuntime<T> {
    * (decisions.md #111).
    */
   headedToScene(): boolean
+  /** Whether the Surface is on a host's canvas: false between leaving one host and joining the next, and after unmount. */
   mounted: boolean
+  /** Whether the Surface's content stays in the document: false once React unmounts the Surface. */
+  onPage: boolean
+  /**
+   * For a Surface drawn nowhere in the scene: the Surfaces whose draws sampled
+   * its capture with color and have not left the scene since (decisions.md #95).
+   */
+  readonly samplers: Set<string>
+  /** The samplers whose draw in the submission being received sampled it with color. */
+  readonly sampledNow: Set<string>
   pose: SurfacePose
   source: DomTextureSource | null
   engine: GpuEngine | null
@@ -111,16 +125,41 @@ export interface SurfaceRuntime<T> {
    * capture read after it began (decisions.md #65).
    */
   enterCrossing(next: CrossingState): void
+  /** Marks a crossing that has come to rest at the page: the page shows the Surface, and no draw samples it. */
+  enterPage(): void
   requestPresentation(): void
-  /** Records a draw that sampled this Surface's capture while it draws nowhere in the scene. */
-  recordSampledDraw(receipt: GpuPassReceipt): void
+  /**
+   * Records a draw by the Surface `presenter` that bound this Surface's
+   * capture while it draws nowhere in the scene. `shown` is false when the
+   * capture had not uploaded and the draw bound a placeholder.
+   */
+  recordSampledDraw(receipt: GpuPassReceipt, presenter: string | undefined, shown: boolean): void
+  /**
+   * Gives a Surface whose page is released back to the page and asks for a new
+   * lift, which releases the page again once a draw shows it. Runs inside the
+   * frame whose draw no longer showed it: the last sampler of a
+   * `drawInScene={false}` Surface left.
+   */
+  returnToPage(): void
+  /**
+   * Starts a crossing past the page again from the page, at the start of the
+   * canvas's next frame, and asks for that frame before the paint:
+   * `drawInScene` changed, so the warm-up and the evidence that released the
+   * page belong to the old mode.
+   */
+  restartFromPage(): void
   /**
    * Releases this Surface's canvas resources and returns its crossing to the
-   * page. It leaves the DOM alone, since React may be removing those nodes.
-   * After a `canvasId` change, Surface syncs the hold when the capture root
-   * moves to the new canvas.
+   * page. It leaves the DOM alone.
    */
   teardown(): void
+  /**
+   * Leaves the host's canvas, on unmount or a `canvasId` change. A Surface
+   * that stays in the document gets its content back on the page first,
+   * because disposing the capture source detaches the capture root and the
+   * content inside it.
+   */
+  leaveHost(): void
 }
 
 /**

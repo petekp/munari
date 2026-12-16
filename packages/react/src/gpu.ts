@@ -64,7 +64,7 @@ export {
   type GpuHostStats,
   type GpuSettleResult,
   type GpuStepResult,
-} from './gpu/host'
+} from './gpu/hostControls'
 export {
   supportsCapture,
   useCaptureSupport,

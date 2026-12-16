@@ -11,7 +11,8 @@
 // canvas under a scaled ancestor; and serial no-WebGPU HTML fallback.
 //
 // GPU_RUNTIME_FAULT=<name> serves a deliberate fault from sourcePatches.mjs
-// and runs only the ElementSurface hold and tracking cases, which must catch it.
+// and runs only the ElementSurface hold and tracking cases and the removal
+// site cases, which must catch it.
 // GPU_RUNTIME_ONLY=<regex over the steps' result keys> runs only the steps it
 // matches, and fails when it matches none. FRAME_PACING_FAULT=<name> serves a
 // deliberate fault of the frame pacing check (framePacingFaults.mjs).

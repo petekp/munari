@@ -115,4 +115,6 @@ export interface GpuDrawItem {
   readonly layer?: number
   readonly prePass?: (encoder: GPUCommandEncoder) => void
   readonly onPassComplete?: (receipt: GpuPassReceipt) => void
+  /** The id of the Surface whose draw this is. A texture the draw samples receives it with the receipt (decisions.md #95). */
+  owner?: string
 }

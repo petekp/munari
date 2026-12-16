@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { getGpuHostStats, getOrCreateGpuHost, hostInternals, settleGpuFrames, stepGpuFrame } from './host'
+import { describe, expect, it, vi } from 'vitest'
+import { getOrCreateGpuHost, hostInternals } from './host'
+import { getGpuHostStats, requestGpuFrame, settleGpuFrames, stepGpuFrame } from './hostControls'
 
-describe('manual GPU clock stepping', () => {
+describe('GPU host controls', () => {
   it('advances deterministically by dtMs and settles when work claims drop to zero', () => {
     const id = 'manual-clock-test'
     const host = getOrCreateGpuHost(id)
@@ -52,5 +53,14 @@ describe('manual GPU clock stepping', () => {
       elapsedMs: 0,
       workClaims: 0,
     })
+  })
+
+  it('wakes a demand host when requestGpuFrame names it', () => {
+    const hostId = 'test-request-gpu-frame'
+    const host = getOrCreateGpuHost(hostId)
+    const invalidateSpy = vi.fn()
+    hostInternals.get(host)?.setScheduler(invalidateSpy)
+    requestGpuFrame(hostId)
+    expect(invalidateSpy).toHaveBeenCalledTimes(1)
   })
 })

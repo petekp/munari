@@ -2,7 +2,8 @@
 // that a dynamic driver's `texture-2d` slot binds.
 //
 // The law: `update` only records the newest bytes; `getView` uploads them once
-// per renderer, at the draw that asks, and reallocates when the size changes.
+// per renderer, at the draw that asks, and reallocates when the size changes,
+// destroying the old texture after the frame that may have bound it submits.
 // The texture lives until `dispose`; a renderer's dispose hook frees only the
 // copy of a renderer that goes first (dynamicTextures.ts).
 //
@@ -39,7 +40,10 @@ export function createGpuDataTexture(format: 'r8unorm' | 'rgba8unorm' = 'rgba8un
       if (!spec) return null
       let slot = perRenderer.get(renderer)
       if (!slot || slot.width !== spec.width || slot.height !== spec.height) {
-        slot?.texture.destroy()
+        // A shadow mask pass binds its view at the Surface's tick, and the frame encodes it after every tick, so
+        // the old texture waits for that frame's submit, which runs before any microtask (gpuEngine.ts).
+        const replaced = slot?.texture
+        if (replaced) queueMicrotask(() => replaced.destroy())
         const texture = renderer.device.createTexture({
           size: [spec.width, spec.height],
           format,

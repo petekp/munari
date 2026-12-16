@@ -18,7 +18,19 @@ describe('createGpuDataTexture', () => {
     expect(stub.disposeHandlers).toEqual([])
   })
 
-  it('destroys the current byte texture when its renderer is disposed after a resize', () => {
+  it('keeps a resized byte texture for the frame that bound it, then destroys it', async () => {
+    const stub = stubRenderer()
+    const dataTex = createGpuDataTexture('r8unorm')
+    dataTex.update(4, 3, new Uint8Array(12))
+    dataTex.getView(stub.renderer)
+    dataTex.update(8, 3, new Uint8Array(24))
+    dataTex.getView(stub.renderer)
+    expect(stub.createdTextures.map((t) => t.destroyed)).toEqual([false, false])
+    await Promise.resolve()
+    expect(stub.createdTextures.map((t) => t.destroyed)).toEqual([true, false])
+  })
+
+  it('destroys the current byte texture when its renderer is disposed after a resize', async () => {
     const stub = stubRenderer()
     const dataTex = createGpuDataTexture('r8unorm')
     dataTex.update(4, 3, new Uint8Array(12))
@@ -26,6 +38,7 @@ describe('createGpuDataTexture', () => {
     dataTex.update(8, 3, new Uint8Array(24))
     dataTex.getView(stub.renderer)
     stub.renderer.dispose()
+    await Promise.resolve()
     expect(stub.createdTextures.map((t) => t.destroyed)).toEqual([true, true])
   })
 })

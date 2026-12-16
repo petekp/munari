@@ -13,6 +13,7 @@
 // the slot without a draw, and clicks where the button is drawn.
 
 import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { getCanvasViewport as getSceneViewport, SurfaceCanvas as SceneCanvas, useCanvasFrame } from '@petepetrash/munari'
 import { getCanvasViewport, getGpuHostStats, Surface, SurfaceCanvas, type SurfacePresentation } from '@petepetrash/munari/gpu'
@@ -28,14 +29,28 @@ const clicks: boolean[] = []
 let statsCanvas: string = params.has('move') ? MOVE_CANVASES[0] : ''
 // What onPresentationChange last reported: the page until the Surface reports.
 let presentation: SurfacePresentation = 'page'
+const presentations: SurfacePresentation[] = []
 const proof = {
   ready: false,
   get presentation() { return presentation },
-  set presentation(next: SurfacePresentation) { presentation = next },
+  set presentation(next: SurfacePresentation) {
+    presentation = next
+    presentations.push(next)
+  },
+  /** Every presentation the Surface reported, in order. */
+  presentations,
   clicks,
   lift: () => {},
   remove: () => {},
   moveTo: (_canvasId: string) => {},
+  /** Moves the Surface in this task and reports, before the paint, whether its page slot shows and holds its content. */
+  moveNow: (_canvasId: string) => ({ slotShown: false, holdsContent: false }),
+  slotState() {
+    const slot = document.querySelector<HTMLElement>('#slot [data-gpu-page-slot]')
+    const content = document.getElementById('btn')
+    const holdsContent = Boolean(content && slot?.contains(content))
+    return { slotShown: holdsContent && Boolean(content?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })), holdsContent }
+  },
   stats: () => getGpuHostStats(statsCanvas),
   riding() {
     const parked = document.getElementById('btn')?.closest('canvas')
@@ -57,6 +72,11 @@ function MoveApp() {
   const [canvasId, setCanvasId] = useState<string>(MOVE_CANVASES[0])
   proof.lift = () => setInScene(true)
   proof.moveTo = (id) => { statsCanvas = id; setCanvasId(id) }
+  proof.moveNow = (id) => {
+    statsCanvas = id
+    flushSync(() => setCanvasId(id))
+    return proof.slotState()
+  }
   useEffect(() => { proof.ready = true }, [])
   return (
     <div style={{ margin: '40px 0 0 60px', width: 480, height: 320, position: 'relative' }}>

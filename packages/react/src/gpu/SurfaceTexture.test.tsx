@@ -13,7 +13,7 @@ import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossi
 
 function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
   vi.spyOn(performance, 'now').mockReturnValue(elapsedMs)
-  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
   tickSurfaces(frame, [surface])
   return frame.items
 }
@@ -69,7 +69,7 @@ describe('/gpu Surface texture handle', () => {
       if (!surface || !slot) throw new Error('Missing registered Surface or its page slot')
       const sample = (colorWritten: boolean) => {
         const view = texture.current?.getView(renderer) ?? null
-        for (const complete of samplingDraws.splice(0)) complete({ colorWritten, triangles: 2 })
+        for (const complete of samplingDraws.splice(0)) complete({ colorWritten, triangles: 2 }, 'sampler')
         return view
       }
 
@@ -138,7 +138,7 @@ describe('/gpu Surface texture handle', () => {
       if (!surface || !slot) throw new Error('Missing registered Surface or its page slot')
       const sample = () => {
         texture.current?.getView(renderer)
-        for (const complete of samplingDraws.splice(0)) complete({ colorWritten: true, triangles: 2 })
+        for (const complete of samplingDraws.splice(0)) complete({ colorWritten: true, triangles: 2 }, 'sampler')
       }
       let t = 16
       for (; t <= 560; t += 16) drawItemsAt(surface, host.viewport, t)

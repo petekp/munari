@@ -26,7 +26,7 @@ export function submit(
   host: GpuHost, surfaces: readonly [RegisteredSurface, DOMRect][], elapsedMs: number, dtMs = 16, binds: (item: GpuDrawItem) => boolean = () => true,
   pageHolds: readonly DOMRect[] = [],
 ) {
-  const frame: SurfaceFrame = { dtMs, elapsedMs, nowMs: elapsedMs, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+  const frame: SurfaceFrame = { dtMs, elapsedMs, nowMs: elapsedMs, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
   tickSurfaces(frame, surfaces.map(([surface]) => surface), surfaces.map(([, rect]) => rect))
   recordPageHolds(frame.items, pageHolds.map((rect) => ({ rect, section: undefined })), host.viewport)
   const bindings = asGpu<DrawBindings>({})

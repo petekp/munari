@@ -12,12 +12,13 @@ import { checkDeviceScale } from './deviceScaleCheck.mjs'
 import { checkElementSurface, elementSurfaceFixturePlugin } from './elementSurfaceCheck.mjs'
 import { checkElementSurfaceTracking } from './elementSurfaceTracking.mjs'
 import { checkFramePacing } from './framePacingCheck.mjs'
+import { checkRemovalSites, removalSitesFixturePlugin } from './removalSitesCheck.mjs'
 import { checkScaledAncestor } from './scaledAncestorCheck.mjs'
 import { checkSurfaceUnmount } from './surfaceUnmountCheck.mjs'
 import { checkFrameStep, frameStepFixturePlugin } from './frameStepCheck.mjs'
 import { checkTouchRelease, touchReleaseFixturePlugin } from './touchReleaseCheck.mjs'
 
-export const fixturePlugins = [canvasMoveFixturePlugin, canvasUnmountFixturePlugin, captureFidelityFixturePlugin, elementSurfaceFixturePlugin, frameStepFixturePlugin, touchReleaseFixturePlugin]
+export const fixturePlugins = [canvasMoveFixturePlugin, canvasUnmountFixturePlugin, captureFidelityFixturePlugin, elementSurfaceFixturePlugin, frameStepFixturePlugin, removalSitesFixturePlugin, touchReleaseFixturePlugin]
 
 // Named for the key each result takes in the gate's output, which
 // GPU_RUNTIME_ONLY selects by (run.mjs).
@@ -31,6 +32,7 @@ export const fixtureSteps = [
   ['scaledAncestor', checkScaledAncestor],
   ['touchRelease', checkTouchRelease],
   ['canvasMove', checkCanvasMove],
+  ['removalSites', checkRemovalSites],
   ['frameStep', checkFrameStep],
   ['framePacing', checkFramePacing],
 ]

@@ -20,7 +20,7 @@
 // dynamic `import()` only for a material with a video slot, so a page without one never
 // fetches it or `videoCopy.ts`; `decisions.md #85`).
 
-import type { DynamicBoundSlot } from './externalTexture'
+import type { DynamicBoundSlot, DynamicTexture2DSlot } from './externalTexture'
 import { buildGroup1Entries, importExternalVideoTexture, isExternalTextureSlot } from './slotBinding'
 import type { GpuRenderer } from './gpuGeometry'
 import type { GpuMaterial } from './gpuDrawTypes'
@@ -122,24 +122,50 @@ export function createVideoDrawCoordinator(params: {
         if (!copied && fallbackMat) return FALLBACK_DRAW
         resource = copied ?? transparentView
       } else {
-        const view = s.getView(renderer)
-        if (!view) renderer.markSamplePending()
-        resource = view ?? fallbackView
+        resource = textureView(s)
       }
       if (resource !== boundResources[i]) changed = true
       drawResources[i] = resource
     }
     if (changed || !boundGroup1) {
-      const entries = buildGroup1Entries(slots, samplers, drawResources, customBuffer)
-      boundGroup1 = { mode: 'primary', group1: device.createBindGroup({ layout: group1Layout, entries }) }
-      for (let i = 0; i < slots.length; i++) boundResources[i] = drawResources[i]!
+      return bindGroup1()
     }
     return boundGroup1
   }
 
+  const textureView = (s: DynamicTexture2DSlot) => {
+    const view = s.getView(renderer)
+    if (!view) renderer.markSamplePending()
+    return view ?? fallbackView
+  }
+
+  const bindGroup1 = (): VideoDrawState => {
+    const entries = buildGroup1Entries(slots, samplers, drawResources, customBuffer)
+    boundGroup1 = { mode: 'primary', group1: device.createBindGroup({ layout: group1Layout, entries }) }
+    for (let i = 0; i < slots.length; i++) boundResources[i] = drawResources[i]!
+    return boundGroup1
+  }
+
+  // A 2D slot's `getView` tells the sampled Surface which draw shows it. The
+  // shadow mask resolved the reused draw outside any draw's binding, so the
+  // draw reads its 2D views again and binds the ones it read, keeping this
+  // task's video imports (`decisions.md #95`). A fallback draw binds none of them.
+  const rebindTextureSlots = (draw: VideoDrawState): VideoDrawState => {
+    if (draw.mode !== 'primary') return draw
+    let changed = false
+    for (const [i, s] of slots.entries()) {
+      if (isExternalTextureSlot(s) || s.kind === 'video-copy') continue
+      const resource = textureView(s)
+      if (resource !== boundResources[i]) changed = true
+      drawResources[i] = resource
+    }
+    return changed ? bindGroup1() : draw
+  }
+
   return {
     beginPipelineDraw() {
-      currentDraw = maskDraw ?? resolveVideoDraw()
+      const reused = maskDraw
+      currentDraw = reused ? rebindTextureSlots(reused) : resolveVideoDraw()
       maskDraw = null
       drawFromPipeline = true
       scheduleClearDraw()

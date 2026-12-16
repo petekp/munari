@@ -45,7 +45,7 @@ it('draws Surfaces in renderOrder and asks for a frame when it changes', () => {
     ))
   })
   const drawnWidths = () => {
-    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
     tickSurfaces(frame, [...internal.surfaces.values()])
     return orderDraws(frame.items).baseIndices.map((index) => frame.items[index]?.size[0])
   }
@@ -85,7 +85,7 @@ it('draws the later Surfaces when an earlier onFrame throws, and reports the err
   })
 
   try {
-    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
     tickSurfaces(frame, [...internal.surfaces.values()])
     expect(frame.items.map((item) => item.size[0])).toContain(100)
     await Promise.resolve()
@@ -112,7 +112,7 @@ it('marks the frame as reading the canvas position only when an onFrame reads it
     flushSync(() => {
       root.render(createElement(Surface, { canvasId, size: [200, 120], onFrame }, createElement('div', null, 'Reads')))
     })
-    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
     tickSurfaces(frame, [...internal.surfaces.values()])
     return frame.usesViewport
   }

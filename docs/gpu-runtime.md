@@ -93,8 +93,12 @@ the author has to fix, or `status.waitingFor`, a wait that ends on its own. Use
   `createDynamicManifestDriver` slot of `kind: 'surface-texture'` takes the
   ref and binds both. With `drawInScene={false}`
   the Surface draws nothing itself: the draws that sample its texture present
-  it. The sampling material must keep drawing the texture until the Surface
-  lands, and must not write color while it lifts
+  it. When no draw samples it any more, because each sampling Surface left
+  the canvas, landed, or drew without the texture, the page shows it again.
+  Changing `drawInScene` also shows the page again, at the canvas's next
+  frame, then lifts the Surface in the new mode. A sampling material reads
+  the texture in every draw that shows it, and must not write color while
+  the Surface lifts
   ([decision #95](decisions/sampled-surfaces.md#95)).
 - A scroll moves a `/gpu` canvas without a draw. A Surface redraws on scroll
   only when its draw reads the canvas's position. The only frame uniform that

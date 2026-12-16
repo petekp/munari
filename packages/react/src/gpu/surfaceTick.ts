@@ -250,6 +250,7 @@ function appendSurfaceDraw<T>(
     renderOrder,
     onPassComplete(receipt) {
       surface.gpu.samplesPending = receipt.samplesPending === true
+      if (receipt.colorWritten && receipt.triangles > 0) frame.drewColor.add(surface.id)
       recordPassEvidence(tick, tex, receipt)
       if (surface.mounted) surface.reconcileWorkClaim()
     },
@@ -281,6 +282,7 @@ function appendSurfaceDraw<T>(
   const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, poseToDraw.z))
   if (padItem) frame.items.push(padItem)
   frame.items.push(cardItem)
+  markOwner(frame.items, firstItem, surface.id)
   const section = surface.props.member?.collect(frame.items, firstItem, cardItem)
   recordLanding(tick, { start: firstItem, section, cover, pageRect, material: mat })
   return colorWrite
@@ -365,6 +367,13 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | nu
   return crossing
 }
 
+function markOwner(items: readonly GpuDrawItem[], start: number, owner: string): void {
+  for (let index = start; index < items.length; index += 1) {
+    const item = items[index]
+    if (item) item.owner = owner
+  }
+}
+
 function recordPassEvidence<T>(tick: SurfaceTick<T>, tex: GpuSurfaceTexture, receipt: GpuPassReceipt): void {
   const { surface } = tick
   if (!showsCurrentCapture(surface, tick.acquiredEpoch, tex)) return
@@ -391,7 +400,7 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>, capture: SurfaceC
     surface.crossing = nextCrossing
     if (crossingStatusChanged(prev, nextCrossing)) surface.publishStatus()
     if (nextCrossing.phase === 'page' && prevPhase === 'landing') {
-      surface.pageHeld = true
+      surface.enterPage()
       surface.syncDomHold()
     }
   }

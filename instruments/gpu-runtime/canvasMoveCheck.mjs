@@ -77,7 +77,7 @@ const recordStoreResizes = () => {
   window.storeResizes = record
 }
 
-async function openLifted(browser, baseUrl, query, errors, beforeLoad, rides = true) {
+export async function openLifted(browser, baseUrl, query, errors, beforeLoad, rides = true) {
   const page = await browser.newPage()
   if (beforeLoad) await page.evaluateOnNewDocument(beforeLoad)
   await page.setViewport({ width: 900, height: 700, deviceScaleFactor: 1 })

@@ -24,7 +24,7 @@ export { endScenePlacement, followCanvasMoves } from './scenePlacement'
 export { exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
 export { frameStepMs } from '@munari/core'
-export { clearSurfaceGpuSlots, holdsPaintForChrome, needsSurfaceWorkClaim, observesKeyLight, startSurfaceSlots, syncSurfacePad, twinsUnready, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
+export { clearSurfaceGpuSlots, holdsPaintForChrome, needsSurfaceWorkClaim, observesKeyLight, releaseSurfaceMaterial, startSurfaceSlots, syncSurfacePad, twinsUnready, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
 
 export function invalidateForKeyLight(host: GpuHost): void {
   const internal = hostInternals.get(host)
@@ -145,7 +145,7 @@ export function drawSurfaceFrame(
   const internal = hostInternals.get(host)
   const drawOrder = surfaceDrawOrderFor(renderer)
   const frame: SurfaceFrame = {
-    dtMs, elapsedMs: host.elapsedMs, nowMs, viewport: host.viewport, items: [], surfaceDrawOrder: drawOrder.begin(), usesViewport: false, usesKeyLight: false,
+    dtMs, elapsedMs: host.elapsedMs, nowMs, viewport: host.viewport, items: [], surfaceDrawOrder: drawOrder.begin(), drewColor: new Set(), usesViewport: false, usesKeyLight: false,
   }
   if (internal) {
     const surfaces = [...internal.surfaces.values()]
@@ -164,6 +164,16 @@ export function drawSurfaceFrame(
   const uniforms = resolveFrameContext(frame.viewport, host.lighting, frame.elapsedMs, dtMs, frameTail)
   renderer.render(frame.items, uniforms, () => internal?.frameSubmitted())
   drawOrder.commit()
+  if (internal) {
+    const shown = new Set<string>()
+    for (const item of frame.items) if (item.owner !== undefined) shown.add(item.owner)
+    for (const surface of internal.surfaces.values()) {
+      if (!surface.hasSamplers()) continue
+      shown.add(surface.id)
+      isolated(() => surface.submitted(frame))
+    }
+    internal.frameShows(shown)
+  }
   return frame.usesViewport || (frame.usesKeyLight && uniforms.tail[FRAME_KEY_BRIGHTNESS] !== 0)
 }
 export { clearCaptureHover, enterCaptureHover, installPointerGate, leaveCaptureToPage } from './gpuPointerGate'

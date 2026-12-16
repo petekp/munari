@@ -22,7 +22,6 @@ import type { GpuEngine } from './gpuEngine'
 import type { ProximityTracker } from './proximity'
 import { DEFAULT_OVERSCAN_PX, isElementNearViewport, resolveProximityMargins } from './overscan'
 import type { GpuGeometry, GpuRenderer } from './webgpu'
-import { measureCanvasViewport, type CanvasViewport } from '../primitives/surface/canvasViewport'
 import { usePageCanvasHost } from '../primitives/surface/usePageCanvasHost'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type { RevealSection } from './surfaceRevealContext'
@@ -56,6 +55,8 @@ export interface SurfaceFrame {
   readonly viewport: ViewportState
   readonly items: FrameDrawItems
   readonly surfaceDrawOrder: Map<string, SurfaceDepth | undefined>
+  /** The Surfaces whose own draw wrote color in this submission, filled as its receipts arrive. */
+  readonly drewColor: Set<string>
   usesViewport: boolean
   usesKeyLight: boolean
 }
@@ -80,6 +81,12 @@ export interface RegisteredSurface {
   readonly worldMat: () => Mat4
   readonly invWorldMat: () => Mat4
   readonly onRendererLost: () => void
+  /** Whether its own draw can show it in the scene: it draws in the scene and its crossing is away from the page. */
+  readonly drawsInScene: () => boolean
+  /** Whether another Surface's draw shows it, so `submitted` has samplers to check. */
+  readonly hasSamplers: () => boolean
+  /** Runs after each submission that `hasSamplers` asks for, once every receipt of the frame has arrived. */
+  readonly submitted: (frame: SurfaceFrame) => void
   /** Uploads this frame's capture. Null: the Surface has no texture or material to draw with this frame. */
   readonly upload: (frame: SurfaceFrame) => SurfaceCaptureStep | null
   /** Steps the crossing, runs `onFrame` and emits the draw, from what `upload` returned this frame. */
@@ -141,6 +148,13 @@ export interface HostInternal {
    */
   setScheduler(schedule: () => void, framePending?: () => boolean, drawBeforePaint?: () => void): () => void
   framePending(): boolean
+  /**
+   * Draws a frame before the browser next paints, for a page change made outside a frame. A canvas whose scheduler
+   * cannot, because it steps by hand or has its frames in flight, draws at its next frame.
+   */
+  drawBeforePaint(): void
+  /** The Surfaces the submitted frame shows: those that drew in it and those a draw in it sampled. */
+  frameShows(ids: ReadonlySet<string>): void
   setEngine(engine: GpuEngine | null): void
   setManualStepper(fn: ((dtMs: number) => boolean) | null): void
   beginRenderFrame(nowMs: number): void
@@ -181,6 +195,7 @@ function createHost(id = ''): GpuHost {
   let onInvalidate: (() => void) | null = null
   let pendingFrame: (() => boolean) | null = null
   let onDrawBeforePaint: (() => void) | null = null
+  let shownByLastFrame: ReadonlySet<string> = new Set()
 
   const viewport: ViewportState = {
     left: 0,
@@ -211,10 +226,9 @@ function createHost(id = ''): GpuHost {
       host.invalidate()
       return () => {
         surfaces.delete(surface.id)
-        // A Surface unmounts outside a frame and gives its page back at once, so
-        // the canvas must drop it before that same paint (decisions.md #126).
-        if (onDrawBeforePaint) onDrawBeforePaint()
-        else host.invalidate()
+        // A Surface unmounts outside a frame and gives its page back at once, so a canvas
+        // that still shows it must drop it before that same paint (decisions.md #126).
+        if (shownByLastFrame.has(surface.id)) internal.drawBeforePaint()
         gpuCanvasHosts.retireWhenIdle(host)
       }
     },
@@ -315,6 +329,13 @@ function createHost(id = ''): GpuHost {
       }
     },
     framePending: () => pendingFrame?.() ?? false,
+    drawBeforePaint() {
+      if (onDrawBeforePaint) onDrawBeforePaint()
+      else host.invalidate()
+    },
+    frameShows(ids) {
+      shownByLastFrame = ids
+    },
     setEngine(engine) {
       internal.engine = engine
       rebuildTracker()
@@ -374,124 +395,6 @@ export function getOrCreateGpuHost(id = ''): GpuHost {
 
 export function mountGpuHost(candidate: GpuHost): CanvasHostMount<GpuHost> {
   return gpuCanvasHosts.mount(candidate)
-}
-
-export interface GpuHostStats {
-  readonly renderCount: number
-  readonly workClaims: number
-  readonly elapsedMs: number
-  /**
-   * A frame was asked for and is not drawn yet. It can wait for the GPU to
-   * finish earlier frames (decisions.md #116), so a canvas with no work
-   * claims and an unchanged render count is idle only when this is false.
-   */
-  readonly framePending: boolean
-}
-
-export interface GpuStepResult {
-  readonly stepped: boolean
-  readonly renderCount: number
-  readonly elapsedMs: number
-  readonly workClaims: number
-}
-
-export interface GpuSettleResult {
-  readonly steps: number
-  readonly settled: boolean
-  readonly renderCount: number
-  readonly elapsedMs: number
-  readonly workClaims: number
-}
-
-/** Frame and work counters for a mounted `@petepetrash/munari/gpu` host. */
-export function getGpuHostStats(canvasId = ''): GpuHostStats {
-  const host = gpuCanvasHosts.named(canvasId)
-  return {
-    renderCount: host?.renderCount ?? 0,
-    workClaims: host?.workClaims() ?? 0,
-    elapsedMs: host?.elapsedMs ?? 0,
-    framePending: host ? (hostInternals.get(host)?.framePending() ?? false) : false,
-  }
-}
-
-/**
- * The `canvasId` canvas's client rect as it stands now, its device pixel
- * ratio and its camera distance. With no `canvasId`, the only mounted canvas.
- * Null while that canvas has no renderer or no area, or when the name matches
- * no mounted canvas or several. A pointer
- * handler maps a client point into that canvas's scene with `screenToPlane`
- * and this viewport, as `onFrame` does with `ctx.viewport`. The rect is read
- * from the canvas element, which the scroll window translates, so a canvas
- * that moved since its last draw is read where it stands.
- */
-export function getCanvasViewport(canvasId = ''): CanvasViewport | null {
-  const host = gpuCanvasHosts.live(canvasId)
-  if (!host?.renderer || !host.canvas) return null
-  return measureCanvasViewport(host.canvas, host.viewport.fov, host.viewport.dpr)
-}
-
-/** Triggers a test device loss on a mounted `canvasId` host; returns false if none is active. */
-export function simulateGpuDeviceLoss(canvasId = ''): boolean {
-  const renderer = gpuCanvasHosts.named(canvasId)?.renderer
-  if (!renderer) return false
-  renderer.simulateDeviceLoss()
-  return true
-}
-
-/** Schedules a render frame for an idle `demand` host (e.g. when external state wakes `onFrame`). */
-export function requestGpuFrame(canvasId = ''): void {
-  gpuCanvasHosts.named(canvasId)?.invalidate()
-}
-
-function finiteNonNegative(value: number | undefined, fallback: number): number {
-  return value !== undefined && Number.isFinite(value) ? Math.max(0, value) : fallback
-}
-
-function finiteMaxSteps(value: number | undefined): number {
-  return value !== undefined && Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 240
-}
-
-function buildSettleResult(steps: number, settled: boolean, host?: GpuHost): GpuSettleResult {
-  return {
-    steps,
-    settled,
-    renderCount: host?.renderCount ?? 0,
-    elapsedMs: host?.elapsedMs ?? 0,
-    workClaims: host?.workClaims() ?? 0,
-  }
-}
-
-/** Advances a `frameloop="manual"` host synchronously by `dtMs` milliseconds. */
-export function stepGpuFrame(canvasId = '', dtMs = 1000 / 60): GpuStepResult {
-  const host = gpuCanvasHosts.named(canvasId)
-  const internal = host ? hostInternals.get(host) : undefined
-  const stepped = Boolean(internal?.manualStepper?.(finiteNonNegative(dtMs, 0)))
-  return {
-    stepped,
-    renderCount: host?.renderCount ?? 0,
-    elapsedMs: host?.elapsedMs ?? 0,
-    workClaims: host?.workClaims() ?? 0,
-  }
-}
-
-/** Repeatedly steps a `frameloop="manual"` host until all work claims settle or `maxSteps` is hit. */
-export function settleGpuFrames(
-  canvasId = '',
-  options?: { readonly dtMs?: number; readonly maxSteps?: number },
-): GpuSettleResult {
-  const host = gpuCanvasHosts.named(canvasId)
-  const stepper = host ? hostInternals.get(host)?.manualStepper : undefined
-  if (!host || !stepper) return buildSettleResult(0, false, host)
-  const dtMs = finiteNonNegative(options?.dtMs, 16)
-  const maxSteps = finiteMaxSteps(options?.maxSteps)
-  let steps = 0
-  let lastOk = false
-  do {
-    lastOk = stepper(dtMs)
-    if (!lastOk) break
-    steps += 1
-  } while (steps < maxSteps && host.workClaims() > 0)
-  return buildSettleResult(steps, steps > 0 && lastOk && host.workClaims() === 0, host)
 }
 
 export const GpuHostContext = createContext<GpuHost | null>(null)

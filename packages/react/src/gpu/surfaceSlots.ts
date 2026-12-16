@@ -33,8 +33,9 @@ type MaterialInputs<TUniforms> = Pick<SurfaceProps<TUniforms>, 'finish' | 'mater
 // still selecting draws with the light of its first frame.
 export function observesKeyLight<T>(
   state: SurfaceGpuState<T>,
-  props: Pick<SurfaceProps<T>, 'finish' | 'shadow'>,
+  props: Pick<SurfaceProps<T>, 'finish' | 'shadow' | 'drawInScene'>,
 ): boolean {
+  if (!props.drawInScene) return false
   if (props.finish || props.shadow || state.shadow) return true
   return presentationReadsKeyLight(state.uploadedMaterial) || presentationReadsKeyLight(state.materialSlot)
 }
@@ -310,6 +311,22 @@ export function updateSurfaceGeometry<TUniforms>(surface: SurfaceRuntime<TUnifor
   state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
   previous.dispose()
   host.invalidate()
+}
+
+// A Surface drawn nowhere holds no material, as when it starts, so drawing it again warms up the material that will
+// draw it: a material kept from before would stand in for one whose texture has nothing to show (decisions.md #95).
+export function releaseSurfaceMaterial<TUniforms>(state: SurfaceGpuState<TUniforms>, internal?: HostInternal): void {
+  const { materialSlot, uploadedMaterial } = state
+  state.bodyCapture = null
+  if (!materialSlot && !uploadedMaterial) return
+  state.materialSlot = null
+  state.uploadedMaterial = null
+  const release = () => {
+    materialSlot?.release()
+    uploadedMaterial?.release()
+  }
+  if (internal) internal.deferDispose(release)
+  else release()
 }
 
 export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms>, internal?: HostInternal): void {

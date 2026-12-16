@@ -306,7 +306,7 @@ export async function createGpuRenderer(
   // A texture read through a handle learns which draw sampled it here: the
   // draw whose bindings are being built when its getView runs.
   let bindingItem: GpuDrawItem | null = null
-  const samplingReceipts = new Map<GpuDrawItem, ((receipt: GpuPassReceipt) => void)[]>()
+  const samplingReceipts = new Map<GpuDrawItem, ((receipt: GpuPassReceipt, owner?: string) => void)[]>()
   const pendingSamples = new Set<GpuDrawItem>()
   const bindDraw: BindDraw = (item) => {
     bindingItem = item
@@ -503,7 +503,7 @@ export async function createGpuRenderer(
       for (const r of receipts) {
         const receipt = pendingSamples.has(r.item) ? { ...r.receipt, samplesPending: true } : r.receipt
         r.item.onPassComplete?.(receipt)
-        for (const fn of samplingReceipts.get(r.item) ?? []) fn(receipt)
+        for (const fn of samplingReceipts.get(r.item) ?? []) fn(receipt, r.item.owner)
       }
       samplingReceipts.clear()
       pendingSamples.clear()

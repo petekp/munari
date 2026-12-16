@@ -29,7 +29,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
   const pipelineCacheKeys: string[] = []
   const importedExternal: GPUExternalTextureDescriptor[] = []
   const disposeHandlers: (() => void)[] = []
-  const samplingDraws: ((receipt: GpuPassReceipt) => void)[] = []
+  const samplingDraws: ((receipt: GpuPassReceipt, owner?: string) => void)[] = []
   const currentExternal = new Map<unknown, GPUExternalTexture>()
   const pipelineCache = new Map<string, Promise<CachedPipelines>>()
   let extSeq = 0
@@ -137,7 +137,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
         if (at >= 0) disposeHandlers.splice(at, 1)
       }
     },
-    onSamplingDrawComplete(fn: (receipt: GpuPassReceipt) => void) {
+    onSamplingDrawComplete(fn: (receipt: GpuPassReceipt, owner?: string) => void) {
       samplingDraws.push(fn)
     },
     markSamplePending() {},

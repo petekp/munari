@@ -3,7 +3,8 @@
 // The law: `getView` returns the capture only to the Surface's own renderer,
 // in its stored sRGB encoding, and `boxRect` says where the box lies in it.
 // For a Surface drawn nowhere `getView` also registers the draw being bound,
-// so the draws that sample the texture present it (`decisions.md #95`).
+// and the Surface that draw belongs to, so the draws that sample the texture
+// present it (`decisions.md #95`).
 //
 // Ownership: `Surface.tsx` owns the capture and the crossing; this module owns
 // the handle's contract.
@@ -19,7 +20,8 @@ export interface SurfaceTexture {
    * The capture on `renderer`, in the stored sRGB encoding a Surface's own
    * material samples, or null before its first upload. A draw that samples it
    * calls this each frame, which is how a Surface with `drawInScene={false}`
-   * learns that a draw shows it.
+   * learns that a draw shows it. A color draw by the same Surface without the
+   * call tells it that the draw no longer shows it.
    */
   readonly getView: (renderer: GpuRenderer) => GPUTextureView | null
   /** Whether the capture has uploaded, so `getView` returns a view. */
@@ -50,15 +52,17 @@ export function useSurfaceTextureHandle(
   readTexture: () => GpuSurfaceTexture | null,
   readSize: () => readonly [number, number] | null,
   readScale: () => SurfaceCaptureScale | null,
-  presentedBySampling: () => ((receipt: GpuPassReceipt) => void) | null,
+  presentedBySampling: () => ((receipt: GpuPassReceipt, presenter: string | undefined, shown: boolean) => void) | null,
 ): void {
   useImperativeHandle(textureRef, (): SurfaceTexture => ({
     getView(renderer) {
+      if (renderer !== host.renderer) return null
       const tex = readTexture()
-      if (!tex?.uploaded() || renderer !== host.renderer) return null
+      const view = tex?.uploaded() ? tex.view('rgba8unorm') : null
+      // A draw that binds a placeholder reports it too: the receipt says whether the draw showed this Surface.
       const record = presentedBySampling()
-      if (record) renderer.onSamplingDrawComplete(record)
-      return tex.view('rgba8unorm')
+      if (record) renderer.onSamplingDrawComplete((receipt, presenter) => record(receipt, presenter, view !== null))
+      return view
     },
     ready: () => Boolean(readTexture()?.uploaded()),
     boxRect() {

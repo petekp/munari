@@ -147,11 +147,19 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   }, [readStatus])
   useIsoEffect(() => registerBrowserRefusal(() => resolveGpuSurfaceStatus(readStatusRef.current()).reason), [])
 
+  // Declared before the host effect: on unmount React runs this cleanup
+  // first, so leaveHost knows the content leaves the document too.
+  useIsoEffect(() => {
+    surface.onPage = true
+    return () => { surface.onPage = false }
+  }, [surface])
+
   useIsoEffect(() => {
     surface.mounted = true
+    surface.reportPresentation()
     return () => {
       surface.mounted = false
-      surface.teardown()
+      surface.leaveHost()
     }
   }, [surface, host])
 
@@ -202,7 +210,9 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     if (engine && surface.source && drawInScene) {
       engine.updateSurfaceMaterial({ engine, host, state: surface.gpu }, surface.inputs.props, surface.materialChanged)
     } else {
+      if (engine && !drawInScene) engine.releaseSurfaceMaterial(surface.gpu, hostInternals.get(host))
       surface.syncCaptureBody()
+      surface.reconcileWorkClaim()
       engine?.syncSurfacePad(surface)
     }
   }, [surface, host, exclusive, finish, finishModule, materialFactory, materialProp, uniforms, publishStatus, drawInScene, textureRef])
@@ -215,6 +225,8 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   }, [surface, host, shadow, shadowMod])
 
   const [sizeW, sizeH] = effectiveSize
+  // Dropping `size` clears the page slot's own width and height, which only the hold can pin again.
+  const sizeExplicit = size !== undefined
   const devicePixelRatio = useSurfaceDevicePixelRatio()
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
@@ -236,12 +248,19 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
 
   useIsoEffect(() => {
     if (!captureRoot || copy) return
-    const [w, h] = effectiveSize
-    captureRoot.style.width = `${w}px`
-    captureRoot.style.height = `${h}px`
-    surface.source?.setSize(w, h)
+    captureRoot.style.width = `${sizeW}px`
+    captureRoot.style.height = `${sizeH}px`
+    surface.source?.setSize(sizeW, sizeH)
     surface.syncDomHold()
-  }, [surface, captureRoot, effectiveSize, copy])
+  }, [surface, captureRoot, sizeW, sizeH, sizeExplicit, copy])
+
+  // Before the lift this commit may start, so a Surface that rested at the page lifts once, in its new mode.
+  const drewInSceneRef = useRef(drawInScene)
+  useIsoEffect(() => {
+    const drawModeChanged = drewInSceneRef.current !== drawInScene
+    drewInSceneRef.current = drawInScene
+    if (drawModeChanged) surface.restartFromPage()
+  }, [surface, drawInScene])
 
   useIsoEffect(() => {
     surface.requestPresentation()

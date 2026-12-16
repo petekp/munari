@@ -33,6 +33,7 @@ import { checkHoldMotionEnds } from './elementSurfaceHoldMotionEnds.mjs'
 import { checkMixedBuild } from './elementSurfaceMixedBuild.mjs'
 import { runTrackingCases, trackingCases } from './elementSurfaceTracking.mjs'
 import { sentenceInAccessibilityTree, sentenceReach, tabIntoCopy } from './holdReach.mjs'
+import { removalSitesCases } from './removalSitesCheck.mjs'
 
 const formCenter = (page, selector) => page.evaluate((selector) => {
   const rect = document.querySelector(selector).getBoundingClientRect()
@@ -286,7 +287,7 @@ export async function checkElementSurfaceHold(browser, chromePath, baseUrl) {
 /** Throws unless `fault` names at least one hold or tracking case, and the failure they must show: a fault that names none passes with nothing judged. */
 export function assertFaultNamesCases(name, fault) {
   assert.ok(fault.fails instanceof RegExp, `fault ${name} declares no failure its cases must show`)
-  const labels = [...flaggedHoldCases, ...noFlagHoldCases, ...trackingCases].map((options) => options.label)
+  const labels = [...flaggedHoldCases, ...noFlagHoldCases, ...trackingCases, ...removalSitesCases].map((options) => options.label)
   assert.ok(labels.some((label) => fault.cases.test(label)), `fault ${name}: ${fault.cases} names none of the ${labels.length} hold and tracking cases`)
 }
 
@@ -307,7 +308,7 @@ export async function checkHoldFault(browser, chromePath, baseUrl, name, fault) 
   await withNoFlagChrome(chromePath, async (noFlag) => {
     for (const options of noFlagHoldCases) await record(noFlag, options)
   })
-  for (const { label, failure } of await runTrackingCases(browser, baseUrl)) outcomes.push({ label, named: fault.cases.test(label), failure })
+  for (const { label, failure } of await runTrackingCases(browser, baseUrl, [...trackingCases, ...removalSitesCases])) outcomes.push({ label, named: fault.cases.test(label), failure })
   const missed = outcomes.filter((outcome) => outcome.named && !outcome.failure).map((outcome) => outcome.label)
   const spilled = outcomes.filter((outcome) => !outcome.named && outcome.failure).map((outcome) => `${outcome.label}: ${outcome.failure}`)
   const unattributed = outcomes.filter((outcome) => outcome.named && outcome.failure && !fault.fails.test(outcome.failure)).map((outcome) => `${outcome.label}: ${outcome.failure}`)

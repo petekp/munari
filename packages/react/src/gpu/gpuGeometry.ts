@@ -407,10 +407,11 @@ export interface GpuRenderer {
   onDispose(fn: () => void): () => void
   /**
    * Called while a draw's bindings are built, as a texture's `getView` is:
-   * `fn` receives that draw's receipt once the frame is submitted. Outside a
-   * draw's bindings it does nothing.
+   * `fn` receives that draw's receipt, and the id of the Surface the draw
+   * belongs to, once the frame is submitted. Outside a draw's bindings it does
+   * nothing.
    */
-  onSamplingDrawComplete(fn: (receipt: GpuPassReceipt) => void): void
+  onSamplingDrawComplete(fn: (receipt: GpuPassReceipt, owner?: string) => void): void
   /**
    * Called while a draw's bindings are built, when a texture it samples has
    * nothing to show and a placeholder is bound instead: that draw's receipt

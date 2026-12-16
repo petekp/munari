@@ -6,7 +6,7 @@ import { clampBackdropCrop } from './backdropBlur'
 import { selectFinishManifestKind } from './finishKind'
 import { createGpuFinishMaterial, packFinishUniforms } from './finishLookup'
 import { createManifestDriver, createManifestMaterial, unlitSurfaceManifest, type MaterialManifest } from './manifest'
-import { getOrCreateGpuHost, hostInternals, requestGpuFrame, type RegisteredSurface, type ViewportState } from './host'
+import type { RegisteredSurface, ViewportState } from './host'
 import { hitPassesSurfaceMask } from './gpuPointerGate'
 import { loadLtcTable } from './ltc'
 import { mat4Identity, type RayHit } from './math'
@@ -186,6 +186,9 @@ describe('MaterialManifest runtime', () => {
       worldMat: () => mat4Identity(),
       invWorldMat: () => mat4Identity(),
       onRendererLost: vi.fn(),
+      drawsInScene: () => false,
+      hasSamplers: () => false,
+      submitted() {},
       upload: () => null,
       tick: () => null,
     }
@@ -195,7 +198,7 @@ describe('MaterialManifest runtime', () => {
     expect(hitPassesSurfaceMask(surface, interiorHit)).toBe(true)
   })
 
-  it('provides non-null basePose and wakes demand hosts via requestGpuFrame', () => {
+  it('provides non-null basePose', () => {
     const viewport: ViewportState = {
       left: 40,
       top: 120,
@@ -213,13 +216,6 @@ describe('MaterialManifest runtime', () => {
     expect(computeBasePose('match-dom', null, viewport, [200, 100])).toEqual(IDENTITY_POSE)
     expect(computeBasePose('manual', asGpu<DOMRect>({ left: 100, top: 100, width: 200, height: 100 }), viewport, [200, 100])).toEqual(IDENTITY_POSE)
     expect(computeBasePose('match-dom', asGpu<DOMRect>({ left: 340, top: 370, width: 200, height: 100 }), viewport, [200, 100])).toEqual(IDENTITY_POSE)
-
-    const hostId = 'test-request-gpu-frame'
-    const host = getOrCreateGpuHost(hostId)
-    const invalidateSpy = vi.fn()
-    hostInternals.get(host)?.setScheduler(invalidateSpy)
-    requestGpuFrame(hostId)
-    expect(invalidateSpy).toHaveBeenCalledTimes(1)
   })
 
   it('uses 272B FrameUniforms with offset key coordinates, uvRect, and lazy static textures', async () => {
@@ -400,6 +396,9 @@ describe('MaterialManifest runtime', () => {
       worldMat: mat4Identity,
       invWorldMat: mat4Identity,
       onRendererLost() {},
+      drawsInScene: () => false,
+      hasSamplers: () => false,
+      submitted() {},
       upload: () => null,
       tick: () => null,
     }

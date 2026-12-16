@@ -13,7 +13,7 @@
 // `surfaceSlots.ts`) advances it on each frame.
 
 import {
-  captureAvailable, createDomTextureSource, crossingAtRest, setParkedHittable, crossingDraws, crossingRequest,
+  captureAvailable, createDomTextureSource, crossingAtRest, setParkedHittable, crossingDraws, crossingPresentation, crossingRequest,
   readinessAtBirth, readinessReborn, readinessRegister, readinessUnregister,
   surfaceAcquire, surfaceRelease, surfaceUnclaimed,
 } from '@munari/core'
@@ -39,6 +39,17 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
   // The identity epoch the current registration serves; null while no source is registered.
   let acquiredEpoch: number | null = null
   let pageHold: { readonly host: GpuHost; readonly release: () => void } | null = null
+  // A `drawInScene` change waits for the canvas's next frame to start, so the page it shows and the draw it drops or
+  // warms up land in that frame's paint, whenever the canvas draws it (decisions.md #95).
+  let restartAtFrameStart = false
+
+  const restartIfAsked = () => {
+    const restart = restartAtFrameStart && crossingDraws(surface.crossing.phase).gl
+    restartAtFrameStart = false
+    if (!restart) return
+    surface.enterCrossing(crossingAtRest())
+    surface.requestPresentation()
+  }
 
   const releaseWorkClaim = () => {
     workClaim?.()
@@ -106,17 +117,36 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         surface.engine?.clearSurfaceGpuSlots(g, internal)
         surface.readiness = readinessReborn(surface.readiness)
         surface.crossing = crossingAtRest()
-        surface.pageHeld = true
+        surface.enterPage()
         surface.syncDomHold()
         releasePageResources()
       },
+      drawsInScene: () => surface.props.drawInScene && crossingPresentation(surface.crossing.phase).gl,
+      hasSamplers: () => surface.samplers.size > 0,
+      submitted(frame) {
+        const { samplers, sampledNow } = surface
+        if (surface.props.drawInScene) {
+          samplers.clear()
+          sampledNow.clear()
+          return
+        }
+        for (const id of samplers) {
+          if (sampledNow.has(id)) continue
+          const sampler = internal?.surfaces.get(id)
+          if (!sampler?.drawsInScene() || frame.drewColor.has(id)) samplers.delete(id)
+        }
+        sampledNow.clear()
+        if (samplers.size === 0) surface.returnToPage()
+      },
       upload(frame) {
+        restartIfAsked()
         const source = surface.source
         const engine = internal?.engine
         if (!source || !host.renderer || !engine || !internal) return null
         return engine.uploadSurfaceCapture({ frame, source, surface, lighting: host.lighting, acquiredEpoch, engine, internal })
       },
       tick(frame, capture, preReadRect) {
+        restartIfAsked()
         const source = surface.source
         const engine = internal?.engine
         if (!source || !host.renderer || !engine || !internal) {
@@ -190,6 +220,40 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     setupGpu()
   }
 
+  // Moves the content where the crossing puts it and publishes the presentation.
+  // False when the Surface has no capture root or engine to hold it with.
+  const holdDom = (): boolean => {
+    const { captureRoot, host, props } = surface.inputs
+    const engine = surface.engine
+    if (!captureRoot || !engine) return false
+    const nextPres: SurfaceViewPresentation = surface.pageHeld ? (props.exclusive ? 'page' : null) : 'scene'
+    engine.syncSurfaceDomHold({
+      host,
+      phase: surface.crossing.phase,
+      pageHeld: surface.pageHeld,
+      exclusive: props.exclusive,
+      explicitSize: props.explicitSize,
+      contentSize: props.size,
+      pageNode: props.pageEl,
+      holdNode: props.holdEl,
+      standIn: surface.copy?.standIn ?? null,
+      placeNode: props.placeEl,
+      liveNode: props.liveRoot,
+      captureRoot,
+      state: surface.hold,
+      source: surface.source,
+      motion: { live: props.effectiveLive, shownReadAt: surface.gpu.shownReadAt },
+      stopMotion: surface.copy?.motionStop() ?? null,
+      rescale: () => syncCaptureScale(surface.source, host, surface.props),
+    })
+    if (nextPres === surface.presented) return true
+    surface.presented = nextPres
+    const internal = hostInternals.get(host)
+    if (internal) internal.deferPostRender(surface.reportPresentation)
+    else surface.reportPresentation()
+    return true
+  }
+
   const surface: SurfaceRuntime<T> = {
     id,
     inputs,
@@ -202,10 +266,14 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     readiness: readinessAtBirth(),
     askRead: 0,
     presented: inputs.props.exclusive ? 'page' : null,
+    reported: inputs.props.exclusive ? 'page' : null,
     refusal: null,
     copy: null,
     inScene: false,
     mounted: true,
+    onPage: true,
+    samplers: new Set(),
+    sampledNow: new Set(),
     pose: { x: 0, y: 0, z: 0 },
     source: null,
     engine: null,
@@ -255,42 +323,18 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     },
 
     syncDomHold() {
-      const { captureRoot, host, props } = surface.inputs
-      const engine = surface.engine
-      if (!captureRoot || !engine) return
-      const nextPres: SurfaceViewPresentation = surface.pageHeld ? (props.exclusive ? 'page' : null) : 'scene'
-      engine.syncSurfaceDomHold({
-        host,
-        phase: surface.crossing.phase,
-        pageHeld: surface.pageHeld,
-        exclusive: props.exclusive,
-        explicitSize: props.explicitSize,
-        contentSize: props.size,
-        pageNode: props.pageEl,
-        holdNode: props.holdEl,
-        standIn: surface.copy?.standIn ?? null,
-        placeNode: props.placeEl,
-        liveNode: props.liveRoot,
-        captureRoot,
-        state: surface.hold,
-        source: surface.source,
-        motion: { live: props.effectiveLive, shownReadAt: surface.gpu.shownReadAt },
-        stopMotion: surface.copy?.motionStop() ?? null,
-        rescale: () => syncCaptureScale(surface.source, host, surface.props),
-      })
-      syncCaptureScale(surface.source, host, props)
+      if (!holdDom()) return
+      syncCaptureScale(surface.source, surface.inputs.host, surface.props)
       surface.syncCaptureBody()
-      if (nextPres === surface.presented) return
-      surface.presented = nextPres
-      const notify = () => {
-        if (!surface.mounted) return
-        surface.props.onPresentationChange?.(nextPres)
-        if (nextPres !== 'scene' && surface.hold.video) surface.requestPresentation()
-        surface.publishStatus()
-      }
-      const internal = hostInternals.get(host)
-      if (internal) internal.deferPostRender(notify)
-      else notify()
+    },
+
+    reportPresentation: () => {
+      const next = surface.presented
+      if (!surface.mounted || next === surface.reported) return
+      surface.reported = next
+      surface.props.onPresentationChange?.(next)
+      if (next !== 'scene' && surface.hold.video) surface.requestPresentation()
+      surface.publishStatus()
     },
 
     enterCrossing(next) {
@@ -304,9 +348,15 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
           source.repaint({ immediate: true })
         }
       }
-      if (next.phase === 'page') surface.pageHeld = true
+      if (next.phase === 'page') surface.enterPage()
       surface.syncDomHold()
       surface.reconcileWorkClaim()
+    },
+
+    enterPage() {
+      surface.pageHeld = true
+      surface.samplers.clear()
+      surface.sampledNow.clear()
     },
 
     requestPresentation() {
@@ -337,17 +387,43 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       surface.publishStatus()
     },
 
-    recordSampledDraw(receipt) {
+    recordSampledDraw(receipt, presenter, shown) {
+      // A draw that names no Surface could never leave the samplers, so it cannot release the page (decisions.md #95).
+      if (presenter === undefined) return
+      // A draw that binds a placeholder shows nothing of the Surface, so it is not yet a sampler.
+      if (shown && acquiredEpoch !== null && crossingDraws(surface.crossing.phase).gl && receipt.colorWritten && receipt.triangles > 0) {
+        surface.samplers.add(presenter)
+        surface.sampledNow.add(presenter)
+      }
       const { engine, gpu: { tex } } = surface
-      if (!engine || !tex || acquiredEpoch === null) return
+      if (!shown || !engine || !tex || acquiredEpoch === null) return
       engine.recordSampledDraw(surface, acquiredEpoch, tex, receipt)
       if (surface.mounted) surface.reconcileWorkClaim()
     },
 
-    teardown() {
-      if (!surface.mounted) syncPageHold(null)
+    returnToPage() {
+      if (surface.pageHeld || !crossingDraws(surface.crossing.phase).gl) return
+      surface.enterCrossing(crossingAtRest())
+      surface.requestPresentation()
+    },
+
+    restartFromPage() {
+      if (!crossingDraws(surface.crossing.phase).gl) return
+      restartAtFrameStart = true
+      hostInternals.get(surface.inputs.host)?.drawBeforePaint()
+    },
+
+    leaveHost() {
+      syncPageHold(null)
       surface.crossing = crossingAtRest()
       surface.pageHeld = true
+      if (surface.onPage) holdDom()
+      surface.teardown()
+    },
+
+    teardown() {
+      surface.crossing = crossingAtRest()
+      surface.enterPage()
       releaseHeldPage(surface.hold)
       surface.hold.video?.enterPage()
       const release = cleanup

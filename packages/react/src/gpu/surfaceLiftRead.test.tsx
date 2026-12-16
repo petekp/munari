@@ -47,7 +47,7 @@ function mountSurface(canvasId: string) {
     for (let i = 0; i < count; i++) {
       elapsed += 16
       for (const surface of internal.surfaces.values()) {
-        const frame: SurfaceFrame = { dtMs: 16, elapsedMs: elapsed, nowMs: elapsed, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), usesViewport: false, usesKeyLight: false }
+        const frame: SurfaceFrame = { dtMs: 16, elapsedMs: elapsed, nowMs: elapsed, viewport: host.viewport, items: [], surfaceDrawOrder: new Map(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
         tickSurfaces(frame, [surface])
         for (const item of frame.items) item.onPassComplete?.({ colorWritten: item.colorWrite, triangles: 2 })
       }
