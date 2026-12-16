@@ -71,11 +71,6 @@ export const DEMOS = [
     headline: 'A planner you tear a day from',
     instruction: 'Lift the bottom corner of today’s page. Pull through the perforation to tear the day off.',
   },
-  {
-    id: 'cutaway-prototype', title: 'Cutaway',
-    headline: 'A spec sheet that cuts a camera open',
-    instruction: 'Scroll the spec sheet. The cut follows the part each section describes, from the lens to the sensor.',
-  },
 ] as const satisfies readonly Demo[]
 
 export type DemoId = (typeof DEMOS)[number]['id']

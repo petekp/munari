@@ -15,5 +15,4 @@ export const DEMO_PAGES = {
   logo: lazyPage(() => import('./scenes/logo/Logo'), 'LogoApp'),
   'review-notes': lazyPage(() => import('./scenes/review-notes/ReviewNotes'), 'ReviewNotesApp'),
   'tear-planner': lazyPage(() => import('./scenes/tear-planner/TearPlanner'), 'TearPlannerApp'),
-  'cutaway-prototype': lazyPage(() => import('./scenes/cutaway-prototype/CutawayPrototype'), 'CutawayPrototypeApp'),
 } satisfies Record<DemoId, LazyPage<ComponentType>>

@@ -27,6 +27,7 @@ const ControlsApp = lazyPage(() => import('./scenes/controls/Controls'), 'Contro
 const GravityApp = lazyPage(() => import('./scenes/gravity/Gravity'), 'GravityApp')
 const LampApp = lazyPage(() => import('./scenes/lamp/Lamp'), 'LampApp')
 const LightApp = lazyPage(() => import('./scenes/light/Light'), 'LightApp')
+const CutawayPrototypeApp = lazyPage(() => import('./scenes/cutaway-prototype/CutawayPrototype'), 'CutawayPrototypeApp')
 const DistortionWaveApp = lazyPage(() => import('./scenes/distortion-wave/DistortionWave'), 'DistortionWaveApp')
 const RainApp = lazyPage(() => import('./scenes/rain/Rain'), 'RainApp')
 const StyleApp = lazyPage(() => import('./scenes/style/Style'), 'StyleApp')
@@ -63,6 +64,7 @@ const LAB_SCENES = [
   'gravity',
   'lamp',
   'light',
+  'cutaway-prototype',
   'rain',
   'distortion-wave',
   'wordmark',
@@ -129,6 +131,7 @@ const PAGE_SCENES = {
   gravity: GravityApp,
   lamp: LampApp,
   light: LightApp,
+  'cutaway-prototype': CutawayPrototypeApp,
   rain: RainApp,
   'distortion-wave': DistortionWaveApp,
   'gpu-studio': GpuStudioApp,
