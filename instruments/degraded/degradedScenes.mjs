@@ -91,34 +91,7 @@ export async function checkDegradedScenes({ go, currentPage, centre, dragSteps, 
       note(`knobs: the resize grip changed the panel width by ${after.width - before.width}px`)
     }
   }
-  await settle('knobs')
-
-  // ── knobs: a phone stands the panel under the art, a short window opens
-  // it in two columns, as the scene does (knobsDock) ──────────────────────
-  const knobsLayout = async (width, height) => {
-    await page.setViewport({ width, height, deviceScaleFactor: 1 })
-    await page.reload({ waitUntil: 'load' })
-    await page.waitForSelector('.knb-handle', { timeout: 20_000 })
-    await sleep(500)
-    return page.evaluate(() => {
-      const panel = document.querySelector('.knb-page-degraded .knb-panel').getBoundingClientRect()
-      const art = document.querySelector('.knb-art svg').getBoundingClientRect()
-      const controls = [...document.querySelectorAll('.knb-page-degraded .knb-dial, .knb-page-degraded .knb-toggle')]
-      const outside = controls
-        .map((element) => ({ name: element.getAttribute('aria-label') ?? element.className, box: element.getBoundingClientRect() }))
-        .filter(({ box }) => box.top < art.bottom || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth)
-        .map(({ name }) => name)
-      return { width: panel.width, height: panel.height, bottom: panel.bottom, art: art.height, controls: controls.length, outside }
-    })
-  }
-  const phone = await knobsLayout(390, 844)
-  if (phone.width !== 338) note(`knobs: on a 390px phone the fallback panel opened ${phone.width}px wide, not 338`)
-  if (Math.abs(phone.bottom - (844 - 26)) > 1) note(`knobs: on a phone the fallback panel ends at ${phone.bottom}, not the inset above the window's foot`)
-  if (Math.abs(phone.art - (844 - phone.height - 52)) > 1) note(`knobs: on a phone the art is ${phone.art}px tall, not the ${844 - phone.height - 52}px above the panel`)
-  if (phone.controls < 8 || phone.outside.length) note(`knobs: on a phone ${phone.outside.length} of ${phone.controls} fallback controls sat outside the window or over the art (${phone.outside.join(', ')})`)
-  const short = await knobsLayout(1366, 700)
-  if (short.width !== 512) note(`knobs: a 1366×700 window opened the fallback panel ${short.width}px wide, not in two columns`)
-  console.log(`knobs: fallback on a 390×844 phone ${phone.width}×${phone.height} under ${phone.art}px of art, ${phone.controls - phone.outside.length} of ${phone.controls} controls in view; 1366×700 opens ${short.width}×${short.height}`)
+  await checkKnobsLayout({ page, sleep, note })
   await settle('knobs')
 
   // ── selection: the prose is still prose, and a selection still shows ──
@@ -147,6 +120,35 @@ export async function checkDegradedScenes({ go, currentPage, centre, dragSteps, 
   await settle('logo')
 
   await checkGravity({ go, currentPage, centre, dragSteps, settle, note })
+}
+
+// ── knobs: a phone stands the panel under the art, a short window opens
+// it in two columns, as the scene does (knobsDock) ────────────────────────
+async function checkKnobsLayout({ page, sleep, note }) {
+  const knobsLayout = async (width, height) => {
+    await page.setViewport({ width, height, deviceScaleFactor: 1 })
+    await page.reload({ waitUntil: 'load' })
+    await page.waitForSelector('.knb-handle', { timeout: 20_000 })
+    await sleep(500)
+    return page.evaluate(() => {
+      const panel = document.querySelector('.knb-page-degraded .knb-panel').getBoundingClientRect()
+      const art = document.querySelector('.knb-art svg').getBoundingClientRect()
+      const controls = [...document.querySelectorAll('.knb-page-degraded .knb-dial, .knb-page-degraded .knb-toggle')]
+      const outside = controls
+        .map((element) => ({ name: element.getAttribute('aria-label') ?? element.className, box: element.getBoundingClientRect() }))
+        .filter(({ box }) => box.top < art.bottom || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth)
+        .map(({ name }) => name)
+      return { width: panel.width, height: panel.height, bottom: panel.bottom, art: art.height, controls: controls.length, outside }
+    })
+  }
+  const phone = await knobsLayout(390, 844)
+  if (phone.width !== 338) note(`knobs: on a 390px phone the fallback panel opened ${phone.width}px wide, not 338`)
+  if (Math.abs(phone.bottom - (844 - 26)) > 1) note(`knobs: on a phone the fallback panel ends at ${phone.bottom}, not the inset above the window's foot`)
+  if (Math.abs(phone.art - (844 - phone.height - 52)) > 1) note(`knobs: on a phone the art is ${phone.art}px tall, not the ${844 - phone.height - 52}px above the panel`)
+  if (phone.controls < 8 || phone.outside.length) note(`knobs: on a phone ${phone.outside.length} of ${phone.controls} fallback controls sat outside the window or over the art (${phone.outside.join(', ')})`)
+  const short = await knobsLayout(1366, 700)
+  if (short.width !== 512) note(`knobs: a 1366×700 window opened the fallback panel ${short.width}px wide, not in two columns`)
+  console.log(`knobs: fallback on a 390×844 phone ${phone.width}×${phone.height} under ${phone.art}px of art, ${phone.controls - phone.outside.length} of ${phone.controls} controls in view; 1366×700 opens ${short.width}×${short.height}`)
 }
 
 // ── gravity: a renderer that cannot start leaves a plain poem ──────────
