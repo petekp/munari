@@ -23,7 +23,7 @@ import {
   type CaptureHandle,
 } from '@petepetrash/munari'
 import { cameraDistance, screenToPlane } from '@petepetrash/munari/advanced'
-import { UNIT_CAP, captureTexelGrid } from './plumeAtlas'
+import { UNIT_CAP, captureTexelGrid, storeGrid } from './plumeAtlas'
 import { GRAIN_CAP, createPlumePool, type PlumePool } from './plumeCloud'
 import type { TimedUnit } from './plumeLaw'
 import { createPlumeMaterial, createPlumeValues, type PlumeValues } from './plumeNodes'
@@ -196,7 +196,9 @@ function PlumeCloud({ rig, capture, box, units, due, clearCount, sheet, duration
       pool.prepare(gl, frame.texture, invalidate)) {
       const anchors = frame.anchors
       const { units: current, pitch } = latest.current
-      const grid = captureTexelGrid(frame.texture, frame.width, frame.height)
+      const canvas = gl.domElement.getBoundingClientRect()
+      const grid = storeGrid(captureTexelGrid(frame.texture, frame.width, frame.height), gl.getPixelRatio(),
+        box.left + box.width / 2 - frame.width / 2 - canvas.left, box.top + box.height / 2 - frame.height / 2 - canvas.top)
       const shown = mirror.getBoundingClientRect()
       const rects = new Map<string, Rect | null>()
       const plan = pickReleases(current, now, pool.releasedAt, (unit, index) => {

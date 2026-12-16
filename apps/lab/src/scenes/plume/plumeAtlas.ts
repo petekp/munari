@@ -1,9 +1,12 @@
 // Plume atlas — where released ink is kept: one render target of shelves,
 // and the per-frame copy of each released unit's ink out of the capture.
 //
-// The law: a region copies its unit's ink texel for texel, at the capture's
-// density and phase, with a transparent gutter round it, so a grain at home
-// samples what the capture showed and never a neighbour's ink. The copy runs
+// The law: a region stores its unit's ink on the canvas's own pixel grid
+// where the canvas has fewer pixels per px than the capture, and texel for
+// texel at the capture's density and phase otherwise, with a transparent
+// gutter round it. A grain at home then draws, at each canvas pixel, the
+// bilinear tap of the capture at that pixel's centre — what it would draw
+// sampling the capture itself — and never a neighbour's ink. The copy runs
 // in the frame the unit releases, after which no capture reaches the region.
 //
 // The faults this guards, measured 2026-12-15 on the M2: an unflipped copy
@@ -20,14 +23,16 @@ import { alignToTexels, type Rect } from './plumePoolLaw'
 
 // ── sizes ───────────────────────────────────────────────────────────────
 
-// The capture is 3.4 texels per px up to a 1000px box (Plume.tsx), and the
-// atlas keeps that density so a grain at home shows what the capture shows.
-// One visible page of default type is 8 lines of ink rects 104px tall: 368
-// rows each with gutter and shelf, 2,944 rows, or 3,312 with a partly shown
-// ninth line, every line under 3,300 texels wide. 4096 square holds that page
-// and a fifth to a third more. In 2048 square each line takes two bands, so
-// it holds about a third of the page. 64 MiB of RGBA8, allocated at the first release.
-export const ATLAS_SIZE = 4096
+// Ink is stored at the canvas's pixel ratio, 2 on most displays, where the
+// capture is 3.4 texels per px (Plume.tsx). One visible page of default type
+// is 8 lines of ink rects 104px tall: 224 rows each with gutter and shelf at
+// 2 per px, 1,792 rows, or 2,016 with a partly shown ninth line, every line
+// under 2,010 texels wide. 2048 square holds that page. At the capture's 3.4
+// it held about a third of one, so the atlas was 4096 square: 64 MiB where
+// this is 16 MiB of RGBA8, allocated at the first release. A display above
+// 2 per px fits fewer lines, and a unit with no room waits for the oldest
+// flights to leave.
+export const ATLAS_SIZE = 2048
 // Bands round up to this many texel rows; a line of type is a few shelves.
 export const SHELF = 16
 export const SHELF_COUNT = ATLAS_SIZE / SHELF
@@ -65,6 +70,23 @@ export function captureTexelGrid(map: THREE.Texture, width: number, height: numb
   }
 }
 
+/**
+ * The grid ink is stored on: per axis, the canvas's pixels where the canvas
+ * draws fewer of them per px than the capture has texels, else the
+ * capture's own. `frameLeft` and `frameTop` place the frame's top left on
+ * the canvas, in CSS px.
+ */
+export function storeGrid(capture: TexelGrid, pixelRatio: number, frameLeft: number, frameTop: number): TexelGrid {
+  const coarserX = pixelRatio < capture.dx
+  const coarserY = pixelRatio < capture.dy
+  return {
+    dx: coarserX ? pixelRatio : capture.dx,
+    dy: coarserY ? pixelRatio : capture.dy,
+    phaseX: coarserX ? fraction(frameLeft * pixelRatio) : capture.phaseX,
+    phaseY: coarserY ? fraction(frameTop * pixelRatio) : capture.phaseY,
+  }
+}
+
 // ── regions ─────────────────────────────────────────────────────────────
 
 /** A unit's ink in the atlas: texel origin, and the CSS px it starts from. */
@@ -84,9 +106,9 @@ export interface AtlasRegion {
 }
 
 /**
- * The region a rect copies into, before it is placed: aligned to the
- * capture's texels, at the capture's density unless that would not fit the
- * atlas, in which case exactness gives way to fitting.
+ * The region a rect copies into, before it is placed: aligned to the store
+ * grid's texels, at its density unless that would not fit the atlas, in
+ * which case exactness gives way to fitting.
  */
 export function atlasRegion(rect: Rect, grid: TexelGrid): AtlasRegion | null {
   const room = ATLAS_SIZE - 2 * GUTTER - 2
