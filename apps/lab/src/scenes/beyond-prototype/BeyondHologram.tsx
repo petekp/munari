@@ -443,7 +443,7 @@ export function BeyondHologram() {
         className="beyond-stage-wrap bh-velvet-stage"
         onPointerMoveCapture={onStagePointerMoveCapture}
       >
-        <div className="beyond-sr-only" aria-live="polite">
+        <div className="sr-only" aria-live="polite">
           {announcement}
         </div>
 

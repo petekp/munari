@@ -310,7 +310,7 @@ export function PolymerPrototypeApp({ onReady }: { readonly onReady?: () => void
 
   return (
     <div className="poly-page">
-      <div className="poly-sr-only" aria-live="polite">
+      <div className="sr-only" aria-live="polite">
         {announcement}
       </div>
 

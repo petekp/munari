@@ -133,17 +133,6 @@
   color: var(--m-tick);
 }
 
-.tweak-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .tweak-group {
   margin-inline: calc(-1 * var(--m-s3));
   padding-inline: var(--m-s3);

@@ -404,7 +404,7 @@ export function BeyondXray() {
       </div>
 
       <div className="beyond-stage-wrap bx-bench-mat">
-        <div className="beyond-sr-only" aria-live="polite">
+        <div className="sr-only" aria-live="polite">
           {announcement}
         </div>
 

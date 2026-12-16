@@ -296,7 +296,7 @@ export function TweakPanel<T extends object>({
         <div className="tweak-panel-body">
           {beforeFieldset}
           <fieldset disabled={fieldsetDisabled} className="tweak-panel-fields">
-            <legend className="tweak-sr-only">{title} settings</legend>
+            <legend className="sr-only">{title} settings</legend>
             {children}
             <div className="tweak-panel-groups">
               {groups.map((group) => (

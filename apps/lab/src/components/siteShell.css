@@ -9,6 +9,14 @@
 .site-skip { position: absolute; top: 12px; left: 12px; z-index: 100; padding: 12px; background: var(--m-ink); color: var(--m-paper); transform: translateY(-200%); }
 .site-skip:focus { transform: none; }
 
+/* The wordmark keeps its size; its hit area grows to 44 px around it. The
+ * area sits under the wordmark, whose letters dodge a hovering pointer from
+ * their own listener. */
+@media (pointer: coarse) {
+  .site-bar-logo { position: relative; isolation: isolate; }
+  .site-bar-logo::after { content: ''; position: absolute; z-index: -1; inset: min(0px, (100% - 44px) / 2); }
+}
+
 @media (max-width: 760px) {
   .site-bar-logo { display: flex; align-items: center; min-height: 44px; }
   .site-bar-logo .munari-logo { --wordmark-base: 13px; }

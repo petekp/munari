@@ -503,7 +503,7 @@ export function BeyondDieline() {
         onPointerUp={onMatPointerUp}
         onLostPointerCapture={onMatPointerUp}
       >
-        <div className="beyond-sr-only" aria-live="polite">
+        <div className="sr-only" aria-live="polite">
           {liveAnnouncement}
         </div>
 

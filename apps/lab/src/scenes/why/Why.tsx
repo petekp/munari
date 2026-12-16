@@ -366,7 +366,7 @@ export function WhyApp({ onReady }: WhyProps) {
           <h2 id="compare-heading">Comparison</h2>
           <div tabIndex={0} role="region" aria-labelledby="compare-heading" className="why-table-wrap">
             <table className="why-table m-ui">
-              <caption className="why-sr-only">
+              <caption className="sr-only">
                 Comparison of CSS 3D and Drei Html, DIY HTML-in-canvas, and Munari
               </caption>
               <thead>

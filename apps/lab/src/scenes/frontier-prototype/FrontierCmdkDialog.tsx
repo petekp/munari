@@ -169,7 +169,7 @@ export function FrontierCmdkDialog({
             </svg>
           </span>
 
-          <label htmlFor={inputId} className="frontier-sr-only">
+          <label htmlFor={inputId} className="sr-only">
             Search commands
           </label>
           <input

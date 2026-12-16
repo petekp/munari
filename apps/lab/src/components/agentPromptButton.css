@@ -23,6 +23,12 @@
   outline-offset: 3px;
 }
 
+/* The button keeps its size; its hit area grows to 44 px around it. */
+@media (pointer: coarse) {
+  .agent-prompt-trigger { position: relative; }
+  .agent-prompt-trigger::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2); }
+}
+
 /* Scope `display` strictly to `[open]` so closed `<dialog>` keeps browser hidden state. */
 .agent-prompt-dialog {
   box-sizing: border-box;

@@ -264,6 +264,9 @@ textarea.m-input { min-height: 96px; padding-block: 10px; resize: vertical; }
 
 @media (pointer: coarse) {
   :is(.m-check, .m-toggle, .m-button--compact, .m-input) { min-height: 44px; }
+  /* A nav link keeps its size; its hit area grows to 44 px around it. */
+  .m-link--nav { position: relative; }
+  .m-link--nav::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2); }
 }
 
 @media (max-width: 760px) {
