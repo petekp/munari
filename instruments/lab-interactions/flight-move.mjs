@@ -111,6 +111,9 @@ export async function grabWithMoveOpen(ctx) {
   await ctx.page.waitForFunction(() => window.__flight?.flight.current, { timeout: 5_000 }).catch(() => {})
   const flightHeight = await ctx.page.evaluate(() => window.__flight?.flight.current?.h)
   await ctx.page.mouse.move(title.x + 40, title.y + 40, { steps: 4 })
+  // A still release, so the card lands under the hand rather than where a
+  // throw would carry it.
+  await new Promise((resolve) => setTimeout(resolve, 100))
   await ctx.page.mouse.up()
   await ctx.page.waitForFunction(() => !window.__flight, { timeout: 5_000 }).catch(() => {})
   await waitForFlightBoardAtRest(ctx.page)

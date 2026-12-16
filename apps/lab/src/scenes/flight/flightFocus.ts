@@ -14,7 +14,6 @@
 // Flight.tsx owns when a delete or a move happens. This module owns the
 // focus decision and the focus call.
 
-import type { PointerEvent as ReactPointerEvent } from 'react'
 import { closestFrom } from '../../lib/dom'
 import { COLS, type ColId } from './FlightCardBody'
 
@@ -25,24 +24,30 @@ export interface DeleteFocus {
   readonly column: ColId
 }
 
-export function rememberFocusedDelete(focusedDelete: Ref<string | null>, id: string, press: ReactPointerEvent | undefined): void {
+// The cards deleted from the keyboard whose focus moves on when they go. Each
+// card keeps its own entry, since several can crumple at once.
+export function rememberFocusedDelete(focusedDeletes: Set<string>, id: string, byPress: boolean): void {
   const focusInCard = closestFrom(document.activeElement, '.l14-card')?.getAttribute('data-card') === id
-  focusedDelete.current = !press && focusInCard ? id : null
+  if (!byPress && focusInCard) focusedDeletes.add(id)
+  else focusedDeletes.delete(id)
 }
 
+// Where focus goes when a card deleted from the keyboard leaves: the nearest
+// card after it, then before it, that is not leaving too.
 export function focusAfterDelete(
   id: string,
-  focusedDelete: Ref<string | null>,
+  focusedDeletes: Set<string>,
   board: Readonly<Record<ColId, readonly string[]>>,
+  leaving: (id: string) => boolean,
 ): DeleteFocus | null {
-  const keyboardDelete = focusedDelete.current === id
-  focusedDelete.current = null
-  if (!keyboardDelete) return null
+  if (!focusedDeletes.delete(id)) return null
   const column = COLS.map((c) => c.id).find((c) => board[c].includes(id))
   if (!column) return null
   const list = board[column]
   const at = list.indexOf(id)
-  return { next: list[at + 1] ?? list[at - 1] ?? null, column }
+  const staying = (other: string | undefined) => other !== undefined && !leaving(other)
+  const next = list.slice(at + 1).find(staying) ?? list.slice(0, at).reverse().find(staying) ?? null
+  return { next, column }
 }
 
 export function restoreDeleteFocus(focus: DeleteFocus, slots: ReadonlyMap<string, HTMLElement>, board: HTMLElement | null): void {

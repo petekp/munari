@@ -1,7 +1,7 @@
 // Flight board card data, accessible Move disclosure menu, and shared CardBody —
 // rendered identically on the page slot and inside the offscreen WebGPU capture.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 export interface Card {
   id: string
@@ -15,11 +15,10 @@ export interface Card {
 
 export type ColId = 'queue' | 'today'
 
-// A release that brings no click, such as the end of a touch drag or a long
-// press, closes the panel after this wait. A browser holds a tap's click up to
-// 300 ms only on a page that can zoom by double tap; this page's device-width
-// viewport cannot, so a tap's click arrives well inside it.
-const TAP_CLICK_WAIT_MS = 300
+// How long after a release its click can still arrive. A browser holds a
+// tap's click up to 300 ms only on a page that can zoom by double tap; this
+// page's device-width viewport cannot, so a tap's click arrives well inside it.
+export const TAP_CLICK_WAIT_MS = 300
 
 export const COLS: { id: ColId; name: string }[] = [
   { id: 'queue', name: 'Queue' },
@@ -115,6 +114,12 @@ export const START = {
   today: ['c3', 'c5', 'c6', 'c7'],
 } satisfies Record<ColId, string[]>
 
+/** The Move panel's request to open, which can wait for airborne cards to land. */
+export interface MoveOpenRequest {
+  readonly open: () => void
+  readonly cancel: () => void
+}
+
 export interface CardBodyProps {
   card: Card
   dragging?: boolean
@@ -125,7 +130,7 @@ export interface CardBodyProps {
   position: number
   counts: Record<ColId, number>
   onMove: (column: ColId, position: number) => void
-  onOpenMove: (request: { open: () => void; cancel: () => void }) => 'open' | 'deferred' | 'blocked'
+  onOpenMove: (request: MoveOpenRequest) => 'open' | 'deferred' | 'blocked'
 }
 
 function CardMove({
@@ -140,6 +145,12 @@ function CardMove({
   const summary = useRef<HTMLElement>(null)
   const pendingOpen = useRef<(() => void) | null>(null)
   const [destination, setDestination] = useState({ column, position })
+  // A deferred panel opens after other cards land, which can move this card,
+  // so it reads the card's place when it opens.
+  const place = useRef({ column, position })
+  useLayoutEffect(() => {
+    place.current = { column, position }
+  }, [column, position])
   const columnId = `flight-column-${card.id}`
   const positionId = `flight-position-${card.id}`
 
@@ -186,7 +197,6 @@ function CardMove({
         stopWaiting()
         return
       }
-      pendingOpen.current = null
       if (!details.open) return
       if (details.closest('.l14-card')?.contains(target)) {
         collapse()
@@ -225,13 +235,23 @@ function CardMove({
     const onToggle = () => {
       if (!details.open) stopWaiting()
     }
+    // A press anywhere else drops a Move still waiting to open. It listens as
+    // the press bubbles: the canvas gate claims a press on a card in the scene
+    // at document capture and relays it to the control under it, so a second
+    // press on this Move during the card's flight home arrives here inside the
+    // panel and cancels the wait, rather than as a press on the canvas.
+    const dropWaitingOpen = (event: PointerEvent) => {
+      if (event.target instanceof Node && !details.contains(event.target)) pendingOpen.current = null
+    }
     document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('pointerdown', dropWaitingOpen)
     details.addEventListener('toggle', onToggle)
     window.addEventListener('blur', stopWaiting)
     return () => {
       pendingOpen.current = null
       stopWaiting()
       document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('pointerdown', dropWaitingOpen)
       details.removeEventListener('toggle', onToggle)
       window.removeEventListener('blur', stopWaiting)
     }
@@ -259,10 +279,15 @@ function CardMove({
             return
           }
           if (disclosure.current?.open) return
-          setDestination({ column, position })
+          setDestination(place.current)
           const open = () => {
             if (pendingOpen.current !== open || !disclosure.current) return
             pendingOpen.current = null
+            // Focus taken elsewhere during the wait, as by Tab, means the
+            // user moved on: the panel stays shut rather than pulling focus back.
+            const focused = document.activeElement
+            if (focused && focused !== document.body && !disclosure.current.contains(focused)) return
+            setDestination(place.current)
             disclosure.current.open = true
             summary.current?.focus({ preventScroll: true })
             disclosure.current.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })

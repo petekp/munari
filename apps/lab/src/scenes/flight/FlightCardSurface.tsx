@@ -14,6 +14,7 @@ import {
   type PageTarget,
   type SurfaceFrameContext,
   type SurfacePresentation,
+  type SurfaceStatus,
   useSurfaceDevicePixelRatio,
 } from '@petepetrash/munari/gpu'
 import { closestFrom } from '../../lib/dom'
@@ -35,8 +36,11 @@ export interface CardSurfaceProps {
   readonly position: number
   readonly counts: Record<ColId, number>
   readonly target: PageTarget
-  readonly flight: React.RefObject<Flight | null>
+  /** Every airborne card's flight, by card id. */
+  readonly flights: ReadonlyMap<string, Flight>
   readonly isFlying: boolean
+  /** The hand touched this card last of the airborne cards; automation reads it as `window.__flight`. */
+  readonly isTop: boolean
   readonly dragging: boolean
   readonly inScene: boolean
   /** The card flies at cruise altitude, where its texture uses altitude density (flightDensityLaw.ts). */
@@ -48,13 +52,17 @@ export interface CardSurfaceProps {
   readonly onDelete: (e?: React.PointerEvent<HTMLButtonElement>) => void
   readonly onMove: (col: ColId, position: number) => void
   readonly onOpenMove: CardBodyProps['onOpenMove']
-  readonly onRegrab: (localX: number, localY: number, pointerId: number) => void
-  readonly onAltitude: (hi: boolean) => void
-  readonly onLanded: () => void
-  readonly onCrumpled: () => void
+  readonly onRegrab: (id: string, localX: number, localY: number, pointerId: number) => void
+  /** Any press on an airborne card, a control included, puts it on top of the stack. */
+  readonly onBringForward: (id: string) => void
+  readonly onAltitude: (id: string, hi: boolean) => void
+  readonly onLanded: (id: string) => void
+  readonly onCrumpled: (id: string) => void
   /** Runs after each frame that moved the flying card. */
   readonly onStep: (flight: Flight) => void
-  readonly onPresentationChange: (next: SurfacePresentation) => void
+  readonly onPresentationChange: (id: string, next: SurfacePresentation) => void
+  /** The scene refused the flying card, so its flight cannot go on there. */
+  readonly onRefused: (id: string) => void
 }
 
 export function CardSurface({
@@ -63,8 +71,9 @@ export function CardSurface({
   position,
   counts,
   target,
-  flight,
+  flights,
   isFlying,
+  isTop,
   dragging,
   inScene,
   atAltitude,
@@ -76,11 +85,13 @@ export function CardSurface({
   onMove,
   onOpenMove,
   onRegrab,
+  onBringForward,
   onAltitude,
   onLanded,
   onCrumpled,
   onStep,
   onPresentationChange,
+  onRefused,
 }: CardSurfaceProps) {
   const chromeRef = useRef<SurfaceFrameContext['chrome'] | null>(null)
   const cardRef = useRef<{ position: Vec3; quaternion: Quat } | null>(null)
@@ -93,19 +104,28 @@ export function CardSurface({
   const [cameraZ, setCameraZ] = useState(() => getCanvasViewport(CANVAS_ID)?.cameraZ ?? null)
   const density = cameraZ === null ? dpr : densitySupply(atAltitude, dpr, cameraZ, LIFT_Z)
 
+  const id = card.id
   useLayoutEffect(() => {
-    if (!isFlying) return
-    window.__flight = { flight, cardRef, chromeRef }
+    if (!isTop) return
+    window.__flight = { flight: { get current() { return flights.get(id) ?? null } }, flights, cardRef, chromeRef }
     return () => {
       delete window.__flight
     }
-  }, [flight, isFlying])
+  }, [flights, id, isTop])
+
+  const altitude = useCallback((hi: boolean) => onAltitude(id, hi), [onAltitude, id])
+  const landed = useCallback(() => onLanded(id), [onLanded, id])
+  const crumpled = useCallback(() => onCrumpled(id), [onCrumpled, id])
+  const presentationChange = useCallback((next: SurfacePresentation) => onPresentationChange(id, next), [onPresentationChange, id])
+  const statusChange = useCallback((status: SurfaceStatus) => {
+    if (!status.supported) onRefused(id)
+  }, [onRefused, id])
 
   const handleFrame = useCallback(
     (ctx: SurfaceFrameContext<FlightCardAeroUniforms>) => {
       chromeRef.current = ctx.chrome
-      const active = flight.current
-      if (!active || active.id !== card.id) return false
+      const active = flights.get(id)
+      if (!active) return false
       const densityIsStale = ctx.viewport.cameraZ !== cameraZ
       if (densityIsStale) setCameraZ(ctx.viewport.cameraZ)
       const more = stepFlightFrame({
@@ -118,25 +138,26 @@ export function CardSurface({
         cardRef,
         slotRect,
         scrollTop,
-        onAltitude,
-        onCrumpled,
-        onLanded,
+        onAltitude: altitude,
+        onCrumpled: crumpled,
+        onLanded: landed,
       })
       onStep(active)
       return more || densityIsStale
     },
-    [flight, card.id, cameraZ, density, wadSeed, slotRect, scrollTop, onAltitude, onCrumpled, onLanded, onStep],
+    [flights, id, cameraZ, density, wadSeed, slotRect, scrollTop, altitude, crumpled, landed, onStep],
   )
 
   const handleGrabAirborne = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
-      const active = flight.current
+      const active = flights.get(id)
       if (!active) return
+      onBringForward(id)
+      if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
       const r = e.currentTarget.getBoundingClientRect()
-      onRegrab(e.clientX - r.left - active.w / 2, -(e.clientY - r.top - active.h / 2), e.pointerId)
+      onRegrab(id, e.clientX - r.left - active.w / 2, -(e.clientY - r.top - active.h / 2), e.pointerId)
     },
-    [flight, onRegrab],
+    [flights, id, onRegrab, onBringForward],
   )
 
   return (
@@ -151,7 +172,8 @@ export function CardSurface({
       material={flightCardAeroManifest}
       shadow={FLIGHT_SHADOW}
       onFrame={handleFrame}
-      onPresentationChange={isFlying ? onPresentationChange : undefined}
+      onPresentationChange={isFlying ? presentationChange : undefined}
+      onStatusChange={isFlying ? statusChange : undefined}
     >
       <CardBody
         card={card}

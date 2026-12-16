@@ -27,6 +27,7 @@ const GATES = {
   consumer: () => import('./consumer-smoke/faults.mjs'),
   'input-regions': () => import('./input-regions/faults.mjs'),
   'gpu-pad-transitions': () => import('./gpu-pad/transitionFaults.mjs'),
+  'lab-interactions': () => import('./lab-interactions/faults.mjs'),
 }
 
 const repoRoot = path.resolve(import.meta.dirname, '..')

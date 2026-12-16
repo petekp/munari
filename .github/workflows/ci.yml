@@ -149,7 +149,8 @@ jobs:
   # HTML-in-canvas, snapDOM, and no capture engine. It has its own runner so
   # browser-gates does not grow. The runner then runs gate:input-regions under
   # a deliberate fault it must catch (instruments/README.md), here so it does
-  # not lengthen knobs-pad-input-regions.
+  # not lengthen knobs-pad-input-regions, and three of the Flight faults that
+  # paired-capture's comment describes.
   api-regressions:
     runs-on: ubuntu-latest
     env:
@@ -167,9 +168,22 @@ jobs:
       - run: npm run gate:fault -- input-regions unrecorded-blur-typing
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 10
+      - run: npm run gate:fault -- lab-interactions move-snaps-home
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
+      - run: npm run gate:fault -- lab-interactions flick-ignored
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
+      - run: npm run gate:fault -- lab-interactions outside-click-acts
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
 
-  # The hosted runner renders in software, so this gate takes about 9 minutes.
-  # It gets its own runner and does not wait for another job, so it reports alone.
+  # gate:paired-capture gets its own runner and does not wait for another job,
+  # so it reports alone. It then runs gate:lab-interactions under two Flight
+  # faults and api-regressions runs three more, one per card behavior, each a
+  # full gate run that must fail on its own cases
+  # (instruments/lab-interactions/faults.mjs). They are split so that both
+  # runners finish before gpu-gates, the job that runs the gate itself.
   paired-capture:
     runs-on: ubuntu-latest
     env:
@@ -181,7 +195,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        id: setup
       - run: npm run gate:paired-capture
+      - run: npm run gate:fault -- lab-interactions one-flight
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
+      - run: npm run gate:fault -- lab-interactions outside-press-acts
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
 
   # gate:handoff-fidelity records the handoff fixtures on both capture engines
   # at device scale 1 and 2. The runner's WebGPU adapter is SwiftShader, so

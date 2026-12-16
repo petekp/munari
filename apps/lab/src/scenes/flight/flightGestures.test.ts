@@ -15,87 +15,12 @@
 // window in one short drag.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { cameraDistance, carryToPlane, planeToScreen } from '@petepetrash/munari/gpu'
+import { planeToScreen } from '@petepetrash/munari/gpu'
 import { Quat, Vec3 } from './flightMath'
-import { makePlate } from './flightPhysicsLaw'
-import { attachFlightGestures, takeHand, type GestureFlight } from './flightGestures'
+import { takeHand } from './flightGestures'
+import { LIFT_Z, VIEWPORT, attach, detachGestures, makeFlight, moves, pointer } from './flightGesturesFixture'
 
-// The lab's calibration at the reference viewport — the tests hand the
-// gesture the same lift-plane carry the Board does.
-const CAM_Z = cameraDistance(720, 42)
-const VIEWPORT = { left: 0, top: 0, width: 1280, height: 720, cameraZ: CAM_Z }
-const LIFT_Z = 96
-
-function makeFlight(
-  over: Partial<GestureFlight> = {},
-): GestureFlight {
-  const plate = makePlate(240, 150)
-  plate.p.set(300, -80, 96)
-  return {
-    id: 'card-1',
-    mode: 'held',
-    px: 369,
-    py: 284,
-    downAt: performance.now(),
-    downX: 369,
-    downY: 284,
-    farthest: 0,
-    floated: false,
-    pointerId: 1,
-    pendingDrop: null,
-    crumpleHeld: false,
-    tossed: false,
-    spin: new Vec3(),
-    anchor: new Vec3(),
-    anchorScroll: 0,
-    hold: new Vec3(-40, 20, 0),
-    handVel: new Vec3(120, -60, 0),
-    plate,
-    ...over,
-  }
-}
-
-/**
- * happy-dom constructs every event with `isTrusted: false` — which is exactly
- * what the library's relays look like. For the hand we shadow the property
- * on the instance, which is also honest: only the platform can mint a trusted
- * event, and the platform is what we are standing in for.
- */
-function pointer(type: string, x: number, y: number, trusted: boolean, pointerId = 1) {
-  const e = new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId })
-  Object.defineProperty(e, 'isTrusted', { value: trusted })
-  return e
-}
-
-const moves = (calls: readonly string[]) => calls.filter((call) => call.startsWith('moveTo'))
-
-let detach: (() => void) | null = null
-afterEach(() => {
-  detach?.()
-  detach = null
-})
-
-function attach(
-  flight: { current: GestureFlight | null },
-  { drops = false, holds = true }: { drops?: boolean; holds?: boolean } = {},
-) {
-  const calls: string[] = []
-  detach = attachFlightGestures({
-    flight,
-    dropTarget: (x, y) => {
-      calls.push(`dropTarget ${x},${y}`)
-      return drops ? { col: 'today', index: Math.floor(y / 100) } : null
-    },
-    sceneHolds: () => holds,
-    moveTo: (col, index) => calls.push(`moveTo ${col},${index}`),
-    snapshot: () => calls.push('snapshot'),
-    scrollTop: () => 0,
-    toLiftPlane: (a) => carryToPlane(a, CAM_Z, LIFT_Z),
-    requestFrame: () => calls.push('frame'),
-    board: document.body,
-  })
-  return calls
-}
+afterEach(detachGestures)
 
 describe('the hand is the only pointer that moves a held card', () => {
   it.each(['pointerup', 'pointercancel'] as const)(
@@ -133,8 +58,7 @@ describe('the hand is the only pointer that moves a held card', () => {
   it('detaching stops observing the hand', () => {
     const flight = { current: makeFlight({ floated: true }) }
     attach(flight)
-    detach?.()
-    detach = null
+    detachGestures()
     document.body.dispatchEvent(pointer('pointermove', 700, 400, true))
     document.body.dispatchEvent(pointer('pointerup', 700, 400, true))
     expect(flight.current.px).toBe(369)
@@ -244,7 +168,7 @@ describe('the hand is the only pointer that moves a held card', () => {
     const calls = attach(flight, { drops: true, holds: false })
     window.dispatchEvent(pointer('pointermove', 600, 380, true))
     window.dispatchEvent(pointer('pointerup', 700, 400, true))
-    expect(flight.current.pendingDrop).toEqual({ col: 'today', index: 4 })
+    expect(flight.current.pendingDrop).toEqual({ col: 'today', index: 4, before: null })
     expect(moves(calls)).toEqual([])
   })
 

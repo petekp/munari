@@ -1,5 +1,26 @@
-// Lab-interactions source patches — the observation point detail-tuning.mjs serves into the ink field.
+// Lab-interactions source patches — the observation point detail-tuning.mjs
+// serves into the ink field, and Flight served with one airborne behavior
+// broken under FLIGHT_FAULT, so the case that catches each fault can be shown
+// to fail (faults.mjs says which).
 // sourcePatches.test.ts checks each marker against its file.
+export const faults = {
+  'one-flight': { about: 'a press on a card while another card is in the air lifts nothing, as when the board had a single flight' },
+  'flat-stack': { about: 'airborne cards all fly at one depth, so the card the hand touched last can draw under another' },
+  'outside-press-acts': { about: 'a press outside a floating card reaches what it pressed and leaves the card floating' },
+  'outside-click-acts': { about: 'the click that follows a press outside a floating card reaches what it pressed' },
+  'move-opens-early': { about: 'a Move that waits for landing cards opens its panel at once, while they are still in the air' },
+  'second-move-reopens': { about: 'a second press on Move while its card flies home asks for the Move again instead of cancelling it' },
+  'move-steals-focus': { about: 'a Move that waits for a landing opens and takes focus back even after Tab moved on' },
+  'move-ignores-crumple': { about: 'a Move opens at once while another card crumples off the board' },
+  'refusal-ignored': { about: 'a card the scene refuses keeps its flight, so its crumple never deletes it' },
+  'move-snaps-home': { about: 'Move on a floating card hands it to the page at once instead of flying it home' },
+  'flick-ignored': { about: 'a released card lands in the slot under the release point, whatever the throw' },
+  'flick-aims-slot': { about: 'a thrown card takes its slot from where the throw carries it, so a downward flick lands below the hand' },
+  'late-release-slows': { about: 'a release that trails the last move is read as the hand slowing down, so a flick loses most of its speed' },
+}
+
+const when = (fault) => (context) => context.fault === fault
+
 export const sourcePatches = [
   {
     probe: 'lab-interactions',
@@ -10,5 +31,60 @@ export const sourcePatches = [
   return rig
 `,
     }],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/Flight.tsx',
+    edits: [
+      { marker: '      if (flights.has(id) || carry.current) return\n', replacement: '      if (flights.size > 0 || carry.current) return\n', when: when('one-flight') },
+      { marker: "    if (f.mode !== 'home') f.mode = 'home'\n", replacement: '    land(f.id)\n', when: when('move-snaps-home') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/flightDriver.ts',
+    edits: [
+      { marker: '  const pz = f.plate.p.z + f.stackZ * Math.min(1, Math.max(0, f.plate.p.z / LIFT_Z))\n', replacement: '  const pz = f.plate.p.z\n', when: when('flat-stack') },
+      { marker: '  if (e.clientX === f.releaseX && e.clientY === f.releaseY) {\n', replacement: '  if (false) {\n', when: when('late-release-slows') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/flightCarry.ts',
+    edits: [
+      { marker: '  return findDropTarget(boardEl, board, slotRect, x, release.y, id)\n', replacement: '  return findDropTarget(boardEl, board, slotRect, x, aim.y, id)\n', when: when('flick-aims-slot') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/flightGestures.ts',
+    edits: [
+      { marker: "  scene.addEventListener('pointerdown', onScenePress, true)\n", replacement: '', when: when('outside-press-acts') },
+      { marker: '    if (!dismissed) return\n', replacement: '    return\n', when: when('outside-click-acts') },
+      { marker: '    const drop = aimTarget(f)\n', replacement: '    const drop = dropTarget(f.px, f.py, f.id)\n', when: when('flick-ignored') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/flightMoveOpen.ts',
+    edits: [
+      { marker: '    if (!move || move.landing.some((id) => id in airborne)) return\n', replacement: '    if (!move) return\n', when: when('move-opens-early') },
+      { marker: "    const leaving = [...flights.values()].filter((f) => f.mode === 'crumple')\n", replacement: '    const leaving: Flight[] = []\n', when: when('move-ignores-crumple') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/FlightCardBody.tsx',
+    edits: [
+      { marker: '            if (focused && focused !== document.body && !disclosure.current.contains(focused)) return\n', replacement: '', when: when('move-steals-focus') },
+      { marker: "    document.addEventListener('pointerdown', dropWaitingOpen)\n", replacement: "    document.addEventListener('pointerdown', dropWaitingOpen, true)\n", when: when('second-move-reopens') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/FlightCardSurface.tsx',
+    edits: [
+      { marker: '    if (!status.supported) onRefused(id)\n', replacement: '    if (false) onRefused(id)\n', when: when('refusal-ignored') },
+    ],
   },
 ]

@@ -1,13 +1,18 @@
 // The Flight part of gate:lab-interactions: deleting, focus after a keyboard
-// delete and a keyboard delete of a held card, then the Move, hold and touch
-// cases in flight-move.mjs, flight-hold.mjs and flight-touch.mjs. Each reads
-// the page's own markers (.l14-*, data-col, data-card and window.__flight).
-// `ctx.page` is the page `go` last opened.
+// delete and a keyboard delete of a held card, then the Move, hold, touch,
+// airborne, Move-wait and flick cases in flight-move.mjs, flight-hold.mjs,
+// flight-touch.mjs, flight-airborne.mjs, flight-move-wait.mjs and
+// flight-flick.mjs. Each reads the page's own markers (.l14-*, data-col,
+// data-card and window.__flight). `ctx.page` is the page `go` last opened.
+// Each step is one case of the gate's fault report, named for its function.
 
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
 import { grabWithMoveOpen, moveWithKeyboard } from './flight-move.mjs'
 import { dropBeforeHold, landFloatFromShell, pointerFocusRing, releaseTouchAboveFrame, restWhileFloating } from './flight-hold.mjs'
 import { moveUnderSecondFinger, secondFingerOnHeldCard, tapBelowOpenMove, touchRegrabFloating } from './flight-touch.mjs'
+import { outsidePressLandsFloat, refusedCardLeaves, stackedCardTakesPress, touchOutsidePressLandsFloat, twoCardsAirborne } from './flight-airborne.mjs'
+import { flickLandsWhereAimed, touchFlickLandsWhereAimed } from './flight-flick.mjs'
+import { deletedCardMoveStaysShut, moveFliesHome, moveWaitsForCrumple, secondMoveCancels, tabAwayKeepsMoveShut } from './flight-move-wait.mjs'
 
 async function erase(ctx, nextCount) {
   await waitForFlightBoardAtRest(ctx.page)
@@ -47,9 +52,9 @@ async function deleteCards(ctx) {
 // is not dropped back at the top of the page.
 async function keyboardDeleteFocus(ctx) {
   const { go, problems } = ctx
-  // A press during the crumple on another card's title moves no focus, so
-  // focus still moves on to the next card's ✕. A press that focuses another
-  // card's note keeps focus there.
+  // A press during the crumple on another card's title lifts that card and
+  // moves no focus, so focus still moves on to the next card's ✕. A press
+  // that focuses another card's note keeps focus there.
   for (const pressDuringCrumple of [null, 'h3', '.l14-note']) {
     const when = pressDuringCrumple ? ` after a press on c4's ${pressDuringCrumple} during the crumple` : ''
     await go('flight')
@@ -60,7 +65,7 @@ async function keyboardDeleteFocus(ctx) {
     })
     await ctx.page.$eval('.l14-card[data-card="c1"] .l14-del', (element) => element.focus())
     await ctx.page.keyboard.press('Enter')
-    const crumpled = await ctx.page.waitForFunction(() => window.__flight?.flight.current?.mode === 'crumple', { timeout: 5_000 }).then(() => true, () => false)
+    const crumpled = await ctx.page.waitForFunction(() => window.__flight?.flights.get('c1')?.mode === 'crumple', { timeout: 5_000 }).then(() => true, () => false)
     if (!crumpled) {
       problems.push(`flight: a keyboard delete did not crumple the card, so focus after the animated delete${when} was not checked`)
       continue
@@ -68,7 +73,7 @@ async function keyboardDeleteFocus(ctx) {
     if (pressAt) {
       await ctx.page.mouse.move(pressAt.x, pressAt.y)
       await ctx.page.mouse.down()
-      const pressedDuringCrumple = await ctx.page.evaluate(() => window.__flight?.flight.current?.mode === 'crumple')
+      const pressedDuringCrumple = await ctx.page.evaluate(() => window.__flight?.flights.get('c1')?.mode === 'crumple')
       await ctx.page.mouse.up()
       if (!pressedDuringCrumple) {
         problems.push(`flight: the press came after the crumple ended, so focus${when} was not checked`)
@@ -77,7 +82,7 @@ async function keyboardDeleteFocus(ctx) {
     }
     const expected = pressDuringCrumple === '.l14-note' ? '.l14-card[data-card="c4"] .l14-note' : '.l14-card[data-card="c2"] .l14-del'
     const settled = await ctx.page.waitForFunction(
-      (selector) => document.querySelectorAll('.l14-slot').length === 8 && !window.__flight?.flight.current &&
+      (selector) => document.querySelectorAll('.l14-slot').length === 8 && !window.__flight?.flights.has('c1') &&
         document.activeElement?.matches(selector),
       { timeout: 10_000 },
       expected,
@@ -86,6 +91,8 @@ async function keyboardDeleteFocus(ctx) {
       const active = await ctx.page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.className}`)
       problems.push(`flight: a keyboard delete of the first card${when} left focus on ${active}, not ${expected}`)
     }
+    if (pressDuringCrumple) await ctx.page.keyboard.press('Escape')
+    await ctx.page.waitForFunction(() => !window.__flight, { timeout: 5_000 }).catch(() => {})
     await waitForFlightBoardAtRest(ctx.page)
   }
 }
@@ -136,19 +143,21 @@ async function keyboardDeleteOfHeldCard(ctx) {
 
 // Liftoff, landing, held-card rendering and the crumple shadow belong to
 // gate:gpu-flight-handoff.
+const STEPS = [
+  deleteCards, keyboardDeleteFocus, moveWithKeyboard, dropBeforeHold, grabWithMoveOpen, restWhileFloating,
+  pointerFocusRing, landFloatFromShell, releaseTouchAboveFrame, secondFingerOnHeldCard, keyboardDeleteOfHeldCard,
+  moveUnderSecondFinger, tapBelowOpenMove, touchRegrabFloating, twoCardsAirborne, stackedCardTakesPress,
+  outsidePressLandsFloat, touchOutsidePressLandsFloat, moveFliesHome, secondMoveCancels, deletedCardMoveStaysShut,
+  tabAwayKeepsMoveShut, moveWaitsForCrumple, refusedCardLeaves, flickLandsWhereAimed, touchFlickLandsWhereAimed,
+]
+
+/** Runs every Flight step and returns one fault-report case per step: its problems, or null. */
 export async function walkFlight(ctx) {
-  await deleteCards(ctx)
-  await keyboardDeleteFocus(ctx)
-  await moveWithKeyboard(ctx)
-  await dropBeforeHold(ctx)
-  await grabWithMoveOpen(ctx)
-  await restWhileFloating(ctx)
-  await pointerFocusRing(ctx)
-  await landFloatFromShell(ctx)
-  await releaseTouchAboveFrame(ctx)
-  await secondFingerOnHeldCard(ctx)
-  await keyboardDeleteOfHeldCard(ctx)
-  await moveUnderSecondFinger(ctx)
-  await tapBelowOpenMove(ctx)
-  await touchRegrabFloating(ctx)
+  const cases = []
+  for (const step of STEPS) {
+    const before = ctx.problems.length
+    await step(ctx)
+    cases.push({ label: step.name, failure: ctx.problems.slice(before).join('; ') || null })
+  }
+  return cases
 }

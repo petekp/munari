@@ -30,6 +30,28 @@ export const LIFT_T = 0.22
 export const ADMIT = 1e-3
 export const CRUMPLE_Z = 55
 const HAND_TAU = 0.022
+// A pointer that has not moved for this long has stopped: Android's
+// VelocityTracker uses the same 40 ms (ASSUME_POINTER_STOPPED_TIME), a little
+// over two frames at 60 Hz.
+const HAND_STOPPED_MS = 40
+// How far a flick carries its card: the release point plus the release
+// velocity times this, the distance UIKit's normal deceleration (0.998 per ms)
+// lets a thrown view travel, as `0.998 / (1 - 0.998)` ms. Apple projects a
+// thrown picture-in-picture window to its corner this way (WWDC 2018,
+// "Designing Fluid Interfaces").
+const FLICK_PROJECTION_S = 0.998 / (1 - 0.998) / 1000
+// The depth between two airborne cards that meet at one altitude, so the card
+// the hand touched last draws over the other. Two coplanar cards otherwise
+// draw in the order their Surfaces registered (decisions.md #102). Kept under
+// a pixel per card so a floating card stays within the 2 % density match its
+// pixel snap needs.
+export const STACK_STEP_Z = 0.75
+
+/** A Move asked for while the card was in the air, applied once it lands. */
+export interface PendingMove {
+  readonly column: ColId
+  readonly position: number
+}
 
 export interface Flight {
   id: string
@@ -68,6 +90,13 @@ export interface Flight {
   lift: number
   hiDensity: boolean
   done: boolean
+  /** The card asked the page for its slot; the flight ends once the page shows it. */
+  ending: boolean
+  /** The card crumpled away; the board deletes it once the page holds it. */
+  deleting: boolean
+  pendingMove: PendingMove | null
+  /** The card's place among the airborne cards, the last touched highest, in STACK_STEP_Z steps. */
+  stackZ: number
 }
 
 export function createHeldFlight(
@@ -115,6 +144,10 @@ export function createHeldFlight(
     releaseSeeded: false,
     lift: 0,
     done: false,
+    ending: false,
+    deleting: false,
+    pendingMove: null,
+    stackZ: 0,
   }
 }
 
@@ -182,12 +215,21 @@ export function resetReleaseSample(f: Flight, press: PressSample | null): void {
   f.releaseSeeded = false
 }
 
-// A floating card taken back into the hand at a point on its face, in the
+// The lift progress whose eased altitude is the plate's own. `lift` advances
+// only while a hand holds the card, so a card floated by a quick tap kept a
+// lower value than one floated by a slow tap at the same height, and a regrab
+// aimed the hand and read its release on a lower plane than the card's.
+function liftAt(z: number, plane: number): number {
+  const eased = Math.min(1, Math.max(0, z / plane))
+  return 1 - Math.cbrt(1 - eased)
+}
+
+// An airborne card taken back into the hand at a point on its face, in the
 // plate's local coordinates.
 export function regrabFlight(f: Flight, localX: number, localY: number, viewport: CameraViewport, press: PressSample | null): void {
   f.hold.set(localX, localY, 0)
   f.mode = 'held'
-  f.lift = Math.max(f.lift, 0.35)
+  f.lift = liftAt(f.plate.p.z, LIFT_Z)
   f.done = false
   f.handSeeded = false
   f.handVel.set(0, 0, 0)
@@ -197,6 +239,7 @@ export function regrabFlight(f: Flight, localX: number, localY: number, viewport
   f.py = at.y
   resetReleaseSample(f, press)
   f.pendingDrop = null
+  f.pendingMove = null
   f.downAt = performance.now()
   f.downX = f.px
   f.downY = f.py
@@ -208,6 +251,15 @@ export function sampleRelease(f: Flight, e: PointerEvent, viewport: CameraViewpo
     f.releaseX = e.clientX
     f.releaseY = e.clientY
     f.releaseAt = e.timeStamp
+    return
+  }
+  // Browsers send a move only when the pointer moves, coalesced to one per
+  // frame, so an event at the last position says nothing about speed until
+  // the hand has been still long enough to have stopped. Fed in as a zero
+  // sample, a release one frame after a 60 Hz flick's last move kept 47% of
+  // the throw.
+  if (e.clientX === f.releaseX && e.clientY === f.releaseY) {
+    if (e.timeStamp - f.releaseAt > HAND_STOPPED_MS) f.releaseVel.set(0, 0, 0)
     return
   }
   const z = releasePlaneZ(f)
@@ -225,6 +277,15 @@ export function sampleRelease(f: Flight, e: PointerEvent, viewport: CameraViewpo
   f.releaseY = e.clientY
   f.releaseAt = e.timeStamp
   f.releaseSeeded = true
+}
+
+/**
+ * Where a release carries its card: the release point projected along the
+ * hand's last velocity, in client px. A still release projects to itself.
+ */
+export function releaseAim(f: Flight, viewport: CameraViewport) {
+  const toScreen = planeScale(viewport.cameraZ, releasePlaneZ(f)) * FLICK_PROJECTION_S
+  return { x: f.px + f.releaseVel.x * toScreen, y: f.py - f.releaseVel.y * toScreen }
 }
 
 function trackHand(f: Flight, dt: number, target: Vec3): void {
@@ -281,7 +342,7 @@ function stepCrumple(
   return ph.crush
 }
 
-function stepFlightMode(
+export function stepFlightMode(
   f: Flight,
   dt: number,
   viewport: CameraViewport,
@@ -297,6 +358,12 @@ function stepFlightMode(
     if (f.mode === 'held' || (f.mode === 'crumple' && f.crumpleHeld)) {
       screenToPlane(f.px, f.py, viewport, 0, _target)
       trackHand(f, dt, _target)
+    } else if (f.mode === 'home' && f.plate.p.z === 0) {
+      // Sent home before its page handed it to the scene, as a card lifting
+      // while scrolled out of view is: it never left its slot, so it has
+      // landed. Waiting for the scene left a Move waiting on it until the
+      // card was scrolled back into view.
+      onLanded()
     }
   } else if (f.mode === 'held') {
     f.lift = Math.min(1, f.lift + dt / LIFT_T)
@@ -407,7 +474,8 @@ export function stepFlightFrame(params: {
 
   let px = f.plate.p.x
   let py = f.plate.p.y
-  const pz = f.plate.p.z
+  // The stack step shrinks with altitude, so a landing card meets its slot flat.
+  const pz = f.plate.p.z + f.stackZ * Math.min(1, Math.max(0, f.plate.p.z / LIFT_Z))
   _poseQuat.copy(f.plate.q)
   let sx = 1
   let sy = 1

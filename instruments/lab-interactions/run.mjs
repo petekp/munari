@@ -17,6 +17,9 @@ import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { writeFaultReport } from '../faultReport.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -37,6 +40,16 @@ function skip(reason) {
 }
 
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
+
+// FLIGHT_FAULT=<name> serves Flight with one airborne behavior broken
+// (sourcePatches.mjs), and the fault report says which steps caught it.
+const fault = process.env.FLIGHT_FAULT || null
+if (fault && !Object.hasOwn(faults, fault)) {
+  console.error(`lab-interactions gate: FLIGHT_FAULT must be one of ${Object.keys(faults).join(', ')}`)
+  process.exit(1)
+}
+const flightFault = sourcePatchPlugin('flight-fault', sourcePatches.filter((patch) => patch.file.includes('/flight/')), () => ({ fault }))
+const cases = []
 
 let browser
 let server
@@ -63,7 +76,7 @@ try {
   await probe.close()
   if (!capable) skip(`Chrome at ${chromePath} has no drawElementImage`)
 
-  server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
+  server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 }, plugins: [flightFault] })
   await server.listen()
   const port = server.httpServer.address().port
   const errors = []
@@ -303,7 +316,9 @@ try {
   const explodeB = await page.evaluate(() => window.__r3f.camera.position.toArray())
   if (!changed(explodeA, explodeB)) problems.push('explode camera did not move on mouse drag')
 
-  await walkFlight({ go, problems, get page() { return page } })
+  const beforeFlight = problems.length
+  cases.push(...await walkFlight({ go, problems, get page() { return page } }))
+  const flightProblems = problems.splice(beforeFlight)
   await walkGenie({ go, problems, get page() { return page } })
   await walkPhoneHeader({ browser, server, port, problems })
 
@@ -350,6 +365,9 @@ try {
   if (!logo.total || logo.missingLetters || !logo.phases.includes('gl') || !logo.phases.includes('page')) problems.push(`logo visibility observer missed its required states: ${JSON.stringify(logo)}`)
   if (logo.gaps !== 0) problems.push(`logo had ${logo.gaps}/${logo.total} invisible handoff frames`)
 
+  cases.push({ label: 'other scenes', failure: problems.join('; ') || null })
+  cases.push({ label: 'page errors', failure: errors.join('; ') || null })
+  problems.unshift(...flightProblems)
   if (errors.length) problems.push(...errors.map((error) => `page error: ${error}`))
   if (problems.length) {
     console.error(`lab-interactions gate FAILED (${problems.length})`)
@@ -363,3 +381,4 @@ try {
   await browser?.close()
   await server?.close()
 }
+writeFaultReport(fault, cases)

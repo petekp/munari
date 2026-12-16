@@ -13,7 +13,7 @@
 
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { COLS, type ColId } from './FlightCardBody'
-import { FLIGHT_TAP_DISTANCE, isFlightTap, type PendingTap } from './flightGestures'
+import { FLIGHT_TAP_DISTANCE, isFlightTap, type PendingDrop, type PendingTap } from './flightGestures'
 
 /** A resting card dragged across the board by the pointer. */
 export interface Carry {
@@ -40,7 +40,7 @@ export function findDropTarget(
   x: number,
   y: number,
   id: string,
-): { col: ColId; index: number } | null {
+): PendingDrop<ColId> | null {
   for (const { id: col } of COLS) {
     const list = board[col]
     const ul = boardEl?.querySelector(`[data-col="${col}"] ul`)
@@ -57,9 +57,48 @@ export function findDropTarget(
     }
     const from = list.indexOf(id)
     if (from >= 0 && index > from) index--
-    return { col, index }
+    return { col, index, before: list.filter((other) => other !== id)[index] ?? null }
   }
   return null
+}
+
+/** Where a waiting drop lands in its column as the board stands now. */
+export function slotIndex(list: readonly string[], drop: PendingDrop<ColId>, id: string): number {
+  const rest = list.filter((other) => other !== id)
+  const before = drop.before === null ? rest.length : rest.indexOf(drop.before)
+  return before >= 0 ? before : Math.min(drop.index, rest.length)
+}
+
+// The slot a thrown card lands in. The throw picks the column: the one the
+// release carries the card to. The slot in it is the one level with the hand
+// at release, so a quick drag within a column lands where the hand lets go
+// instead of several slots past it. A card let go over a column stays on the
+// board: an aim past the board's edge or into the gap between columns takes
+// the nearest column. A card let go off the board lands only where its aim
+// reaches a column, and otherwise goes home.
+export function findAimTarget(
+  boardEl: HTMLElement | null,
+  board: Readonly<Record<ColId, readonly string[]>>,
+  slotRect: (id: string) => DOMRect | null,
+  release: { readonly x: number; readonly y: number },
+  aim: { readonly x: number; readonly y: number },
+  id: string,
+): PendingDrop<ColId> | null {
+  const overBoard = findDropTarget(boardEl, board, slotRect, release.x, release.y, id) !== null
+  let x = aim.x
+  if (overBoard) {
+    let nearest = Infinity
+    for (const { id: col } of COLS) {
+      const r = boardEl?.querySelector(`[data-col="${col}"] ul`)?.getBoundingClientRect()
+      if (!r) continue
+      const inColumn = Math.min(r.right, Math.max(r.left, aim.x))
+      if (Math.abs(inColumn - aim.x) < nearest) {
+        nearest = Math.abs(inColumn - aim.x)
+        x = inColumn
+      }
+    }
+  }
+  return findDropTarget(boardEl, board, slotRect, x, release.y, id)
 }
 
 export function placeCarried(c: Carry, el: HTMLElement | null | undefined): void {

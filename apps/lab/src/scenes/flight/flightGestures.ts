@@ -4,16 +4,24 @@
 // consumed the events first (2026-09-05). This module owns the gesture;
 // CanvasPointerGate owns forwarding to the captured content.
 
+import { closestFrom } from '../../lib/dom'
+import { TAP_CLICK_WAIT_MS } from './FlightCardBody'
 import type { Vec3 } from './flightMath'
 import { tossSpin, type Plate } from './flightPhysicsLaw'
 
 /** A press on a resting card that becomes a float if it ends as a tap. */
 export type PendingTap = { id: string; x: number; y: number }
 
-/** The column and slot under the hand when it let go. */
+/**
+ * The column and slot under the hand when it let go. `before` names the card
+ * the slot sits above, or null at the column's end, so the drop still lands
+ * between the same cards if another card leaves or moves before it applies.
+ * `index` places it when `before` has left the column too.
+ */
 export interface PendingDrop<Col extends string = string> {
   readonly col: Col
   readonly index: number
+  readonly before: string | null
 }
 
 /** The slice of `Flight` the window gesture actually touches. */
@@ -55,14 +63,17 @@ export interface GestureFlight<Col extends string = string> {
   plate: Pick<Plate, 'p' | 'v' | 'q'>
 }
 
-export interface GestureDeps<Col extends string> {
-  flight: { current: GestureFlight<Col> | null }
-  dropTarget: (x: number, y: number, id: string) => { col: Col; index: number } | null
+export interface GestureDeps<Col extends string, F extends GestureFlight<Col>> {
+  /** Every airborne card's flight, by card id. */
+  flights: ReadonlyMap<string, F>
+  dropTarget: (x: number, y: number, id: string) => PendingDrop<Col> | null
+  /** The slot a released card lands in: where the hand's last velocity carries it. */
+  aimTarget: (flight: F) => PendingDrop<Col> | null
   /**
    * The scene holds the card, so the board takes drops. Until it does, the
    * card's slot still holds the page copy, and a move would reorder it.
    */
-  sceneHolds: () => boolean
+  sceneHolds: (id: string) => boolean
   moveTo: (col: Col, index: number, id: string) => void
   snapshot: () => void
   scrollTop: () => number
@@ -73,7 +84,7 @@ export interface GestureDeps<Col extends string> {
    * plane hangs the card where its pinned texture is minified forever.
    */
   toLiftPlane: (a: Vec3) => void
-  onFloat?: () => void
+  onFloat?: (flight: F) => void
   cancelTapIntent?: () => void
   /** Ask the canvas for a frame: a settled float has stopped asking for its own. */
   requestFrame: () => void
@@ -100,12 +111,22 @@ export function takeHand(flight: GestureFlight, pointerId: number, board: HTMLEl
   board.toggleAttribute('data-hand', true)
 }
 
-/** The hand lets go: no pointer moves the card, and the board gives its pointer back. */
-export function dropHand(flight: GestureFlight, board: HTMLElement): void {
+/**
+ * The hand lets go: no pointer moves the card, and the board gives its pointer
+ * back. The board keeps `data-hand` while another hand holds another card.
+ */
+export function dropHand(flight: GestureFlight, board: HTMLElement, flights: ReadonlyMap<string, GestureFlight>): void {
   const hand = flight.pointerId
   flight.pointerId = null
-  board.removeAttribute('data-hand')
+  const held = [...flights.values()].some((other) => other.pointerId !== null)
+  board.toggleAttribute('data-hand', held)
   if (hand !== null && board.hasPointerCapture(hand)) board.releasePointerCapture(hand)
+}
+
+/** The airborne card the pointer `pointerId` holds, if any. */
+export function heldBy<F extends GestureFlight>(flights: ReadonlyMap<string, F>, pointerId: number): F | null {
+  for (const flight of flights.values()) if (flight.pointerId === pointerId) return flight
+  return null
 }
 
 /** A still press, or a tap, leaves the card in its slot: only a drag drops it elsewhere. */
@@ -146,9 +167,10 @@ export function floatFlight(flight: GestureFlight, toLiftPlane: (anchor: Vec3) =
  * The user's hand is the only pointer with `isTrusted: true`; everything the
  * library retells is constructed, and constructed events cannot lie about it.
  */
-export function attachFlightGestures<Col extends string>({
-  flight,
+export function attachFlightGestures<Col extends string, F extends GestureFlight<Col>>({
+  flights,
   dropTarget,
+  aimTarget,
   sceneHolds,
   moveTo,
   snapshot,
@@ -158,16 +180,16 @@ export function attachFlightGestures<Col extends string>({
   cancelTapIntent,
   requestFrame,
   board,
-}: GestureDeps<Col>): () => void {
-  // A second finger is trusted too, so the hand is the pointer that pressed.
+}: GestureDeps<Col, F>): () => void {
+  // A second finger is trusted too, so a card's hand is the pointer that pressed it.
   const onMove = (e: PointerEvent) => {
     if (!e.isTrusted) return
-    const f = flight.current
-    if (!f || e.pointerId !== f.pointerId) return
+    const f = heldBy(flights, e.pointerId)
+    if (!f) return
     f.px = e.clientX
     f.py = e.clientY
     f.farthest = Math.max(f.farthest, Math.hypot(f.px - f.downX, f.py - f.downY))
-    if (f.mode !== 'held' || !sceneHolds() || !hasDragged(f)) return
+    if (f.mode !== 'held' || !sceneHolds(f.id) || !hasDragged(f)) return
 
     const t = dropTarget(e.clientX, e.clientY, f.id)
     if (t) {
@@ -178,9 +200,9 @@ export function attachFlightGestures<Col extends string>({
 
   const onUp = (e: PointerEvent) => {
     if (!e.isTrusted) return
-    const f = flight.current
-    if (!f || e.pointerId !== f.pointerId) return
-    dropHand(f, board)
+    const f = heldBy(flights, e.pointerId)
+    if (!f) return
+    dropHand(f, board, flights)
     // Only a pointerup is the hand letting go where it is. A cancel, or the
     // board losing its capture, is the gesture taken away: the card goes
     // home without a tap or a new drop.
@@ -226,7 +248,7 @@ export function attachFlightGestures<Col extends string>({
     const tap = released && isFlightTap(f.farthest, performance.now() - f.downAt)
     if (tap && !f.floated) {
       floatFlight(f, toLiftPlane, scrollTop())
-      onFloat?.()
+      onFloat?.(f)
       return
     }
 
@@ -237,9 +259,9 @@ export function attachFlightGestures<Col extends string>({
     // screen-y-is-down sign to flip.
     f.plate.v.add(f.handVel)
     if (!released || !hasDragged(f)) return
-    const drop = dropTarget(f.px, f.py, f.id)
+    const drop = aimTarget(f)
     if (!drop) return
-    if (!sceneHolds()) {
+    if (!sceneHolds(f.id)) {
       f.pendingDrop = drop
       return
     }
@@ -256,11 +278,75 @@ export function attachFlightGestures<Col extends string>({
   // begins, by every input.
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return
-    const f = flight.current
-    if (!f || f.mode === 'home' || f.mode === 'crumple') return
-    f.mode = 'home'
-    dropHand(f, board)
+    let landed = false
+    for (const f of flights.values()) {
+      if (f.mode === 'home' || f.mode === 'crumple') continue
+      f.mode = 'home'
+      dropHand(f, board, flights)
+      landed = true
+    }
+    if (landed) requestFrame()
+  }
+
+  // A press outside a floating card lands it and does nothing else, as a
+  // light-dismiss popover closes on an outside press. Anything else the press
+  // reached, such as another card's drag, its ✕ or its checkbox, would act
+  // under a card that still hangs over the board. A press the canvas gate
+  // claims for a card in the scene comes back relayed into that card's
+  // subtree; a press it leaves to the page reaches the scene root, unless it
+  // lands on an airborne card the page still shows, as during its lift.
+  //
+  // The click that gesture produces is held back with it, and only that
+  // click. A browser's click carries the pointerId of the press, and a click
+  // from a key carries -1 (Pointer Events 3, the click event), so a key or
+  // another finger acts as usual. The library relays its click as a plain
+  // MouseEvent, with no pointerId, so a plain untrusted click is held back
+  // only after a press the library relayed. A touch's click can follow its
+  // release in a later task, so the hold ends TAP_CLICK_WAIT_MS after the
+  // release, or when the window loses focus and the release may never come.
+  const scene = board.closest<HTMLElement>('.l14') ?? board
+  let dismissed: { pointerId: number; relayed: boolean; ends: ReturnType<typeof setTimeout> | null } | null = null
+  const endDismissal = () => {
+    if (dismissed?.ends != null) clearTimeout(dismissed.ends)
+    dismissed = null
+  }
+  const floating = () => [...flights.values()].filter((f) => f.mode === 'float')
+  const landFloats = (e: PointerEvent, afloat: readonly F[]) => {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    for (const f of afloat) f.mode = 'home'
+    endDismissal()
+    dismissed = { pointerId: e.pointerId, relayed: !e.isTrusted, ends: null }
     requestFrame()
+  }
+  const onScenePress = (e: PointerEvent) => {
+    const afloat = floating()
+    const id = closestFrom(e.target, '[data-card]')?.getAttribute('data-card')
+    if (e.isTrusted && afloat.length && !afloat.some((f) => f.id === id)) landFloats(e, afloat)
+  }
+  const onRelayedPress = (e: PointerEvent) => {
+    if (e.isTrusted) {
+      if (dismissed?.pointerId === e.pointerId) endDismissal()
+      return
+    }
+    const afloat = floating()
+    const id = closestFrom(e.target, '[data-card]')?.getAttribute('data-card')
+    if (!afloat.length || id == null || afloat.some((f) => f.id === id)) return
+    landFloats(e, afloat)
+  }
+  const onDismissedRelease = (e: PointerEvent) => {
+    if (!e.isTrusted || dismissed?.pointerId !== e.pointerId || dismissed.ends !== null) return
+    if (e.type === 'pointercancel') endDismissal()
+    else dismissed.ends = setTimeout(endDismissal, TAP_CLICK_WAIT_MS)
+  }
+  const onClick = (e: MouseEvent) => {
+    if (!dismissed) return
+    const pointerId = e instanceof PointerEvent ? e.pointerId : null
+    const fromDismissedPress = pointerId === null ? dismissed.relayed && !e.isTrusted : pointerId === dismissed.pointerId
+    if (!fromDismissedPress) return
+    endDismissal()
+    e.preventDefault()
+    e.stopImmediatePropagation()
   }
 
   // A cancelled pointerdown suppresses the compatibility mousedown, and
@@ -279,6 +365,12 @@ export function attachFlightGestures<Col extends string>({
     if (event.isTrusted) cancelTapIntent?.()
   }
   window.addEventListener('pointerdown', focusScene, true)
+  window.addEventListener('pointerdown', onRelayedPress, true)
+  window.addEventListener('click', onClick, true)
+  window.addEventListener('pointerup', onDismissedRelease, true)
+  window.addEventListener('pointercancel', onDismissedRelease, true)
+  window.addEventListener('blur', endDismissal)
+  scene.addEventListener('pointerdown', onScenePress, true)
   window.addEventListener('pointerdown', cancelTap, true)
   window.addEventListener('pointercancel', cancelTap, true)
   window.addEventListener('keydown', cancelTap, true)
@@ -291,6 +383,13 @@ export function attachFlightGestures<Col extends string>({
   window.addEventListener('keydown', onKey)
   return () => {
     window.removeEventListener('pointerdown', focusScene, true)
+    window.removeEventListener('pointerdown', onRelayedPress, true)
+    window.removeEventListener('click', onClick, true)
+    window.removeEventListener('pointerup', onDismissedRelease, true)
+    window.removeEventListener('pointercancel', onDismissedRelease, true)
+    window.removeEventListener('blur', endDismissal)
+    endDismissal()
+    scene.removeEventListener('pointerdown', onScenePress, true)
     window.removeEventListener('pointerdown', cancelTap, true)
     window.removeEventListener('pointercancel', cancelTap, true)
     window.removeEventListener('keydown', cancelTap, true)
