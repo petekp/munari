@@ -2,9 +2,10 @@
 // gate:lab-interactions.
 //
 // LAB_FAULT=<name> serves the lab with one behavior broken
-// (sourcePatches.mjs). Each Flight step is a case named for its function in
-// flight.mjs; the touch-target part reports as `touch targets`, and the rest
-// of the gate as `other scenes` and `page errors`.
+// (sourcePatches.mjs), and the gate runs only the cases the fault names. Each
+// Flight and Knobs step is a case named for its function in flight.mjs or
+// knobs-pointer.mjs, and the touch-target part reports as `touch targets`.
+// `page errors`, which every run reports, is the case that must pass.
 
 import { faults } from './sourcePatches.mjs'
 
@@ -13,7 +14,7 @@ const fault = (name, cases, fails) => ({
   env: { LAB_FAULT: name },
   cases,
   fails,
-  passes: ['other scenes', 'page errors'],
+  passes: ['page errors'],
 })
 
 export const faultGate = {

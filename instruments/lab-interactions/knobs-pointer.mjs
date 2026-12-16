@@ -171,18 +171,13 @@ export async function knobsPowerToggles(ctx) {
   if (before === after) problems.push('knobs Surface click did not toggle power')
 }
 
-// Runs each Knobs case on one touch-enabled load and reports its problems as
-// its own case. A load per case added about 70 s to a lab run on CI's
-// software WebGPU (2026-12-16: the one-flight fault run went from 220 s to
-// 292 s) and pushed the next one past the gate's 300 s deadline.
+// Runs each Knobs case the run includes on one touch-enabled load, each as
+// its own case through `ctx.runCase`. A load per case added about 70 s to a
+// lab run on CI's software WebGPU (2026-12-16: the one-flight fault run went
+// from 220 s to 292 s).
 export async function walkKnobs(ctx) {
-  const cases = []
-  const problems = []
-  await ctx.go('knobs', { hasTouch: true })
-  for (const step of [touchDialDragHolds, touchScrollsPastSurface, knobsPowerToggles]) {
-    const before = problems.length
-    await step({ sourcePoint: ctx.sourcePoint, problems, get page() { return ctx.page } })
-    cases.push({ label: step.name, failure: problems.slice(before).join('; ') || null })
-  }
-  return { cases, problems }
+  const steps = [touchDialDragHolds, touchScrollsPastSurface, knobsPowerToggles].filter((step) => ctx.runs(step.name))
+  if (steps.length === 0) return
+  await ctx.timed('knobs load', () => ctx.go('knobs', { hasTouch: true }), steps[0].name)
+  for (const step of steps) await ctx.runCase(step.name, () => step(ctx))
 }

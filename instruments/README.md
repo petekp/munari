@@ -21,7 +21,8 @@ gate standard.
 
 A gate that declares its faults beside their definitions (a `faults.mjs`
 or `*Faults.mjs` module) can run one under `npm run gate:fault -- <gate>
-<fault>`. The gate runs as usual and exits 1. The runner then reads
+<fault>`. The gate runs as usual and exits 1; gate:lab-interactions runs
+only the cases the fault names. The runner then reads
 the gate's report of each case and passes only when every case the fault
 names failed with the failure it declares, and no other case failed. CI runs
 one such fault for frame pacing, finish-body, consumer, input regions and

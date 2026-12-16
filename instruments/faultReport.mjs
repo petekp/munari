@@ -5,8 +5,9 @@
 // served, by the name its declaration uses, and every case it ran with the
 // failure that case showed, or null for a case that passed. A gate that stops
 // at its first failure reports the cases it finished and the one that failed.
-// The gate still exits as it would without the report, so a fault run and a
-// clean run share every check (faultRun.mjs says why).
+// The gate still exits as it would without the report, so each check a fault
+// run makes is the check a clean run makes (faultRun.mjs says why). A gate may
+// run only the cases its fault names, as gate:lab-interactions does.
 //
 // The judgment: the run exited 1, served the fault by name, and each case the
 // fault names ran once and failed with the failure it declares, while no

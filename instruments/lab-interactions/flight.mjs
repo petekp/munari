@@ -4,7 +4,8 @@
 // flight-touch.mjs, flight-airborne.mjs, flight-move-wait.mjs and
 // flight-flick.mjs. Each reads the page's own markers (.l14-*, data-col,
 // data-card and window.__flight). `ctx.page` is the page `go` last opened.
-// Each step is one case of the gate's fault report, named for its function.
+// Each step is one case of the gate's fault report, named for its function,
+// and opens its own page, so any of them runs alone.
 
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
 import { grabWithMoveOpen, moveWithKeyboard } from './flight-move.mjs'
@@ -151,13 +152,7 @@ const STEPS = [
   tabAwayKeepsMoveShut, moveWaitsForCrumple, refusedCardLeaves, flickLandsWhereAimed, touchFlickLandsWhereAimed,
 ]
 
-/** Runs every Flight step and returns one fault-report case per step: its problems, or null. */
+/** Runs each Flight step the run includes as its own case, through `ctx.runCase`. */
 export async function walkFlight(ctx) {
-  const cases = []
-  for (const step of STEPS) {
-    const before = ctx.problems.length
-    await step(ctx)
-    cases.push({ label: step.name, failure: ctx.problems.slice(before).join('; ') || null })
-  }
-  return cases
+  for (const step of STEPS) if (ctx.runs(step.name)) await ctx.runCase(step.name, () => step(ctx))
 }

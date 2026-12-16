@@ -189,8 +189,8 @@ jobs:
 
   # gate:paired-capture gets its own runner and does not wait for another job,
   # so it reports alone. It then runs gate:lab-interactions under two Flight
-  # faults and api-regressions runs three more, one per card behavior, each a
-  # full gate run that must fail on its own cases
+  # faults and api-regressions runs three more, one per card behavior, each
+  # running only the cases its fault must fail
   # (instruments/lab-interactions/faults.mjs). They are split so that both
   # runners finish before gpu-gates, the job that runs the gate itself.
   paired-capture:
