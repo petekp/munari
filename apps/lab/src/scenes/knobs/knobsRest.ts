@@ -15,9 +15,11 @@
 // two rounds, 2026-12-13) (decisions.md #88).
 //
 // Ownership: KnobsArt integrates the drift at this clock's rate under the
-// power switch and publishes it as artClock.t; the canvas follows the clock
+// power switch and publishes it as artClock.drift; the canvas follows the clock
 // with useRestClock.
 
 import { createRestClock } from '@petepetrash/munari'
 
-export const knobsRestClock = createRestClock()
+// Lab demos play under prefers-reduced-motion (the owner's call,
+// 2026-12-15). At rate 0 the speed dial would do nothing at all.
+export const knobsRestClock = createRestClock({ reducedMotion: 'play' })

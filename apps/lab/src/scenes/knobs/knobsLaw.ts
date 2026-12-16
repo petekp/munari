@@ -5,9 +5,10 @@
 // every frame by whatever draws the picture — no push, no React state, so a
 // knob turning sixty times a second never asks anything to re-render.
 //
-// generateArt is the other half: given the bag and a clock reading, it is a
-// pure function all the way down — same (values, t) always draws the same
-// frame, which is what makes it something a test can pin.
+// generateArt is the other half: given the bag and the art's drift phase
+// (knobsArtClock.ts), it is a pure function all the way down — same
+// (values, drift) always draws the same frame, which is what makes it
+// something a test can pin.
 
 export interface KnobsValues {
   /** Base hue, degrees around the wheel. */
@@ -28,7 +29,7 @@ export interface KnobsValues {
   /** How far the layers reach toward the frame edge, 0.4–1. */
   spread: number
   /** Power on/off — off freezes the clock and lets the picture die
-   *  dark (`artClock.lit` fades to 0, and the room's light with it). */
+   *  dark (`artClock.lit` in knobsArtClock.ts fades to 0, and the room's light with it). */
   power: boolean
   /** Star-facet wobble on each layer's silhouette, off draws plain polygons. */
   mirror: boolean
@@ -197,77 +198,6 @@ export function dialTicks(def: KnobDef): number[] {
   return Array.from({ length: marks + 1 }, (_, i) => KNOB_ANGLE_MIN + (i * KNOB_ANGLE_SWEEP) / marks)
 }
 
-/** The art's clock and its life, a live bag like `knobsValues`: KnobsArt
- *  advances `t` each rAF (and freezes it with the power switch), and
- *  fades `lit` between 1 (the picture glows) and 0 (power is off and the
- *  picture has died dark). The 3D scene reads both — the glints orbit
- *  in the art's exact phase, and every light the picture casts scales by
- *  `lit`, so killing the artwork kills the room. */
-export const artClock = { t: 0, lit: 1 }
-
-/** How fast the picture dies and relights: seconds to close 63% of the
- *  gap. Slow enough to read as phosphor dying, fast enough to feel
- *  wired to the switch. */
-export const POWER_FADE_TAU = 0.35
-
-/** One frame of the power fade: pure — same (lit, target, dt) always
- *  lands the same place, and any frame rate walks the same curve. */
-export function stepFade(lit: number, target: number, dt: number): number {
-  return target + (lit - target) * Math.exp(-Math.max(dt, 0) / POWER_FADE_TAU)
-}
-
-export interface PanelDrag {
-  active: boolean
-  /** The armed pointer, or null while no carry is in progress. */
-  pointerId: number | null
-}
-
-/** Live bag for the carry gesture. The DOM handle owns the DECISION (its
- *  forwarded pointerdown arms this); the scene owns the GEOMETRY (the
- *  real screen pointer moves the slab, and the real document pointerup
- *  disarms it). Split that way because the forwarded stream's
- *  coordinates live on the panel — the very thing the gesture moves. */
-export const panelDrag: PanelDrag = { active: false, pointerId: null }
-
-/** Live bag for the resize gesture, split the same way and for the same
- *  reason: the corner grip is captured DOM, and its coordinates live on
- *  the panel whose width the gesture is changing. The grip arms this and
- *  records the width it started from; `startX` is left NaN, and the
- *  scene seeds it from the first REAL screen move before applying
- *  `resizeWidth`. */
-export interface PanelResize {
-  active: boolean
-  /** The armed pointer, or null while no resize is in progress. */
-  pointerId: number | null
-  /** NaN until the scene seeds it from the first real screen move. */
-  startX: number
-  startW: number
-}
-
-export const panelResize: PanelResize = {
-  active: false,
-  pointerId: null,
-  startX: Number.NaN,
-  startW: 0,
-}
-
-/** Every command the scene lends to the DOM. Null means the scene is not
- *  mounted, which a control inside the root has to be able to see. */
-export interface PanelCommands {
-  resizeTo: ((width: number) => void) | null
-  moveBy: ((dx: number, dy: number) => void) | null
-  restore: (() => void) | null
-  revealAnchor: ((key: string) => void) | null
-}
-
-/** Scene commands invoked by controls inside the captured DOM root. */
-export const panelCommands: PanelCommands = {
-  resizeTo: null,
-  moveBy: null,
-  restore: null,
-  revealAnchor: null,
-}
-
 export interface ToggleDef {
   key: 'power' | 'mirror'
   label: string
@@ -411,7 +341,7 @@ function layerSpec(values: KnobsValues, i: number, layerCount: number) {
   const tNext = layerCount === 1 ? 0 : (i + 1) / denom
   const radius = (INNER_R + t01 * (OUTER_R - INNER_R)) * spread
   const dir = i % 2 === 0 ? 1 : -1
-  /** × speed × tSeconds gives the layer's current rotation. */
+  /** × drift gives the layer's current rotation. */
   const rotRate = dir * (0.15 + t01 * 0.35)
 
   const scheme = paletteAt(values.palette)
@@ -429,11 +359,10 @@ function layerSpec(values: KnobsValues, i: number, layerCount: number) {
   return { t01, radius, rotRate, hue, edgeHue, sat, light }
 }
 
-/** Pure and deterministic: the same `(values, t)` always draws the same frame. */
-export function generateArt(values: KnobsValues, tSeconds: number): ArtScene {
+/** Pure and deterministic: the same `(values, drift)` always draws the same frame. */
+export function generateArt(values: KnobsValues, drift: number): ArtScene {
   const layerCount = clampInt(values.layers, MIN_LAYERS, MAX_LAYERS)
   const facets = clampInt(values.complexity, MIN_FACETS, MAX_FACETS)
-  const speed = clamp(values.speed, 0, 2)
   const baseHue = wrapHue(values.hue)
 
   // Built outermost first, which is both the paint order the consumers
@@ -442,7 +371,7 @@ export function generateArt(values: KnobsValues, tSeconds: number): ArtScene {
   for (let n = 0; n < layerCount; n++) {
     const i = layerCount - 1 - n
     const { t01: t, radius, rotRate, hue, edgeHue, sat, light } = layerSpec(values, i, layerCount)
-    const rot = tSeconds * speed * rotRate
+    const rot = drift * rotRate
     const pts: string[] = []
     for (let p = 0; p < facets; p++) {
       const a = rot + (p / facets) * Math.PI * 2
@@ -552,11 +481,11 @@ const GLOW_WEIGHT_MAX = 1.638
 export function backlightAmount(
   panel: PanelFootprint,
   values: KnobsValues,
-  tSeconds: number,
+  drift: number,
   viewportW: number,
 ): number {
   let blocked = 0
-  for (const src of artGlow(values, tSeconds)) {
+  for (const src of artGlow(values, drift)) {
     const p = glowPoint(src, viewportW)
     blocked += src.weight * slabOcclusion(p.x, p.y, panel)
   }
@@ -602,12 +531,11 @@ export function litGate(level: number, floor: number, knee: number): number {
   return t * t * (3 - 2 * t)
 }
 
-/** Pure like `generateArt`, and phase-locked to it: same `(values, t)`,
+/** Pure like `generateArt`, and phase-locked to it: same `(values, drift)`,
  *  same picture, same light. Up to three sources, outermost layer first
  *  (the big emitters). */
-export function artGlow(values: KnobsValues, tSeconds: number): GlowSource[] {
+export function artGlow(values: KnobsValues, drift: number): GlowSource[] {
   const layerCount = clampInt(values.layers, MIN_LAYERS, MAX_LAYERS)
-  const speed = clamp(values.speed, 0, 2)
   const sources: GlowSource[] = []
   const count = Math.min(3, layerCount)
   for (let n = 0; n < count; n++) {
@@ -615,7 +543,7 @@ export function artGlow(values: KnobsValues, tSeconds: number): GlowSource[] {
     const spec = layerSpec(values, i, layerCount)
     sources.push({
       hue: spec.hue,
-      angle: tSeconds * speed * spec.rotRate,
+      angle: drift * spec.rotRate,
       reach: spec.radius / OUTER_R,
       weight: (0.55 + 0.45 * (1 - spec.t01)) * (spec.radius / OUTER_R),
     })

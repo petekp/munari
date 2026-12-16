@@ -99,7 +99,6 @@ import {
   KNOBS_TOGGLES,
   type KnobDef,
   type LampDef,
-  artClock,
   artGlow,
   backlightAmount,
   generateArt,
@@ -107,11 +106,18 @@ import {
   knobAngle,
   knobsValues,
   lampLit,
-  panelCommands,
-  panelDrag,
-  panelResize,
   slabOcclusion,
 } from './knobsLaw'
+import { artClock } from './knobsArtClock'
+import { panelCommands, panelDrag, panelResize } from './knobsGestures'
+import {
+  type PanelMotion,
+  type PanelViewportState,
+  type RailBox,
+  type RailRect,
+  carryPanel,
+  settlePanel,
+} from './knobsPanelMotion'
 import {
   type EnvPixel,
   parseArtPoints,
@@ -131,12 +137,11 @@ import {
   KNOB_SPRING,
   LEVER_SPRING,
   LEVER_THROW,
-  PANEL_GLIDE_SPRING,
   PANEL_KICK,
   PANEL_RESTITUTION,
   PANEL_SPRING,
-  berthPinned,
   centerFacingYaw,
+  insideWalls,
   type SpringState,
   reflect,
   stepSpring,
@@ -266,12 +271,12 @@ function ArtEnvironment() {
     const nowMs = performance.now()
     if (nowMs - state.last < 50) return
     const v = knobsValues
-    const key = `${artClock.t}|${artClock.lit.toFixed(2)}|${v.hue}|${v.palette}|${v.chroma}|${v.layers}|${v.complexity}|${v.speed}|${v.spread}|${v.mirror}|${size.width}x${size.height}|${knobsTuning.envArt}|${knobsTuning.envRoom}|${knobsTuning.envSky}`
+    const key = `${artClock.drift}|${artClock.lit.toFixed(2)}|${v.hue}|${v.palette}|${v.chroma}|${v.layers}|${v.complexity}|${v.spread}|${v.mirror}|${size.width}x${size.height}|${knobsTuning.envArt}|${knobsTuning.envRoom}|${knobsTuning.envSky}`
     if (key === state.key) return
     state.key = key
     state.last = nowMs
 
-    const art = generateArt(knobsValues, artClock.t)
+    const art = generateArt(knobsValues, artClock.drift)
     const { ctx } = state
     const W = ENV_W
     const H = ENV_H
@@ -432,7 +437,7 @@ function ArtLightRig() {
   const color = useMemo(() => new THREE.Color(), [])
 
   useFrame((state) => {
-    const sources = artGlow(knobsValues, artClock.t)
+    const sources = artGlow(knobsValues, artClock.drift)
     // The picture's life: everything the artwork casts dies with it.
     const lit = artClock.lit
     sources.forEach((src, i) => {
@@ -500,26 +505,6 @@ function ArtLightRig() {
 
 // ── the slab and its hardware ───────────────────────────────────────────
 
-/** The slab's measured size and vertical berth; its horizontal berth follows the canvas width. */
-interface RailBox {
-  w: number
-  h: number
-  worldY: number
-}
-
-interface RailRect extends RailBox {
-  worldX: number
-}
-
-interface PanelViewportState {
-  scroller: HTMLDivElement | null
-  extent: HTMLDivElement | null
-  overflowX: boolean
-  overflowY: boolean
-  panelWidth: number
-  panelHeight: number
-}
-
 /** A measured box on the face, center + size, panel CSS px. */
 interface FeatureBox {
   x: number
@@ -550,6 +535,8 @@ const REQUIRED_ANCHORS = [
   ...KNOBS_TOGGLES.map((def) => `toggle:${def.key}`),
   ...KNOBS_LAMPS.map((def) => `lamp:${def.key}`),
   ...SCREW_KEYS.map((key) => `screw:${key}`),
+  'panel:carry',
+  'panel:resize',
 ]
 
 /**
@@ -1096,12 +1083,12 @@ function BacklightCorona({ rect }: { rect: RailRect }) {
     // same key discipline as ArtEnvironment, so a still artwork costs
     // no canvas work and no texture upload.
     const v = knobsValues
-    const key = `${artClock.t}|${v.hue}|${v.palette}|${v.chroma}|${v.layers}|${v.complexity}|${v.speed}|${v.spread}|${v.mirror}`
+    const { width: vw, height: vh } = state.size
+    const key = `${vw}x${vh}|${artClock.drift}|${v.hue}|${v.palette}|${v.chroma}|${v.layers}|${v.complexity}|${v.spread}|${v.mirror}`
     if (key !== assets.key) {
       assets.key = key
-      const { width: vw, height: vh } = state.size
       const { ctx } = assets
-      const art = generateArt(v, artClock.t)
+      const art = generateArt(v, artClock.drift)
       // The page's backdrop: linear-gradient(165deg, from, to) — CSS
       // angles point the way the gradient runs, clockwise from up.
       const dirX = Math.sin((165 * Math.PI) / 180)
@@ -1526,142 +1513,6 @@ function SlabRim({ rect }: { rect: RailRect }) {
   return <mesh geometry={assets.geometry} material={assets.material} />
 }
 
-/** Where a carry has the slab: sprung x and y, in world units. */
-interface PanelPose {
-  x: SpringState
-  y: SpringState
-}
-
-/** Tracks a live carry. The grip is taken where the hand landed, and an
- *  axis that can scroll moves the page under the slab instead of the slab. */
-function carryPanel(
-  m: PanelMotion,
-  pose: PanelPose,
-  view: PanelViewportState,
-  pointerX: number,
-  pointerY: number,
-) {
-  const scroller = view.scroller
-  if (panelDrag.active) {
-    if (!m.grab) {
-      // Grab where the hand landed, not the panel center — the slab
-      // must not jump into the hand.
-      m.grab = {
-        dx: pose.x.x - pointerX,
-        dy: pose.y.x - pointerY,
-        clientX: m.client.x,
-        clientY: m.client.y,
-        scrollLeft: scroller?.scrollLeft ?? 0,
-        scrollTop: scroller?.scrollTop ?? 0,
-      }
-      m.carried = true
-    }
-    if (view.overflowX && scroller) {
-      scroller.scrollLeft = m.grab.scrollLeft - (m.client.x - m.grab.clientX)
-    } else {
-      m.target.x = pointerX + m.grab.dx
-    }
-    if (view.overflowY && scroller) {
-      scroller.scrollTop = m.grab.scrollTop - (m.client.y - m.grab.clientY)
-    } else {
-      m.target.y = pointerY + m.grab.dy
-    }
-  } else {
-    m.grab = null
-  }
-}
-
-/** Advances the slab toward its berth, then pins any axis the page is
- *  scrolling — a scrolled axis has no spring, only the scroll offset. */
-function settlePanel(
-  m: PanelMotion,
-  pose: PanelPose,
-  view: PanelViewportState,
-  rect: RailRect,
-  size: { readonly width: number; readonly height: number },
-  dt: number,
-) {
-  const scroller = view.scroller
-  if (berthPinned(panelResize.active, m.carried)) {
-    // A hand on the corner is not a throw. The glide spring is the
-    // slab's momentum AFTER a carry; a resize has no travel to have
-    // momentum about — the berth shift is bookkeeping on w/2. Run one
-    // through the other and the berth runs away from the hand: it
-    // moves at half the hand's speed, and a spring this soft trails a
-    // ramp by 2ζ/ωn × rate. Measured on this very integrator: 15 px
-    // behind at a slow 200 px/s, 46 px at an ordinary 600, 108 px at
-    // 1400 — then 0.88 s of swing across the mark 11 times once the
-    // hand stops. So while the grip is held, the un-carried slab IS
-    // its berth. Same rule the walls already keep: the hand is not a
-    // bounce, and it is not a glide either.
-    //
-    // The berth comes from `rect` here, not from the effect below
-    // that mirrors it: the effect runs a commit later, and during a
-    // drag every commit is a frame of lag. Zeroing the velocity is
-    // not tidiness — `leanY`/`leanX` read it, so a nonzero one would
-    // tilt the slab as if it were being flown across the glass.
-    if (!view.overflowX) {
-      m.target.x = rect.worldX
-      pose.x.x = rect.worldX
-      pose.x.v = 0
-    }
-    if (!view.overflowY) {
-      m.target.y = rect.worldY
-      pose.y.x = rect.worldY
-      pose.y.v = 0
-    }
-  } else {
-    if (!view.overflowX) stepSpring(pose.x, m.target.x, PANEL_GLIDE_SPRING, dt)
-    if (!view.overflowY) stepSpring(pose.y, m.target.y, PANEL_GLIDE_SPRING, dt)
-  }
-
-  if (view.overflowX && scroller) {
-    pose.x.x =
-      PANEL_EDGE_INSET + rect.w / 2 - scroller.scrollLeft - size.width / 2
-    pose.x.v = 0
-    m.target.x = pose.x.x
-  }
-  if (view.overflowY && scroller) {
-    pose.y.x =
-      size.height / 2 - PANEL_EDGE_INSET - rect.h / 2 + scroller.scrollTop
-    pose.y.v = 0
-    m.target.y = pose.y.x
-  }
-}
-
-/** Where a carry took hold: the offset from the slab's origin to the
- *  finger, and the page the finger took hold ON. The scroll pair is what
- *  keeps the grip under the finger when the page scrolls mid-carry. */
-interface PanelGrab {
-  dx: number
-  dy: number
-  clientX: number
-  clientY: number
-  scrollLeft: number
-  scrollTop: number
-}
-
-/** The slab's live motion. Everything here is written per frame and read
- *  per frame; none of it is React state, because a spring that re-rendered
- *  on every step would cost a paint per step. */
-interface PanelMotion {
-  /** Rake springs: x tilts about the horizontal, y about the vertical. */
-  rx: SpringState
-  ry: SpringState
-  /** Until a pointer moves, the rake rests at centre. */
-  pointerSeen: boolean
-  /** Last REAL screen pointer, CSS px — the carry gesture's ruler. */
-  client: { x: number; y: number }
-  /** The carried pose, or null when the slab is at rest on its rail. */
-  pose: PanelPose | null
-  target: { x: number; y: number }
-  /** Non-null exactly while a carry is in progress. */
-  grab: PanelGrab | null
-  carried: boolean
-  overflowX: boolean
-  overflowY: boolean
-}
-
 /** The slab on its mount: pointer-follow rake with spring dynamics, and
  *  the counter-thunk a landing lever kicks into it. Real geometry under
  *  a moving vantage is the parallax a flat page cannot counterfeit. */
@@ -1682,6 +1533,7 @@ function PanelRig({
     rx: { x: 0, v: 0 },
     ry: { x: 0, v: 0 },
     pointerSeen: false,
+    press: null,
     client: { x: 0, y: 0 },
     pose: null,
     target: { x: 0, y: 0 },
@@ -1700,18 +1552,31 @@ function PanelRig({
     kick.current = (dir: number) => {
       motion.current.rx.v += PANEL_KICK * dir
     }
+    // A touch or pen contact has no move before its press, so the press
+    // itself is where a carry starts.
+    // A second contact during a carry steers nothing: the slab belongs to
+    // the pointer that took the handle.
+    const onDown = (e: PointerEvent) => {
+      if (!e.isTrusted || panelDrag.active) return
+      const m = motion.current
+      m.client.x = e.clientX
+      m.client.y = e.clientY
+      m.press = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
+      m.pointerSeen = true
+    }
     const onMove = (e: PointerEvent) => {
       // Forwarded synthetic moves bubble here too, carrying PANEL
       // coordinates — the very thing this gesture displaces. Only the
       // trusted screen pointer may steer the slab.
       if (!e.isTrusted) return
+      if (panelDrag.active && panelDrag.pointerId !== e.pointerId) return
       const m = motion.current
       m.client.x = e.clientX
       m.client.y = e.clientY
       m.pointerSeen = true
-      if (panelDrag.active && panelDrag.pointerId === e.pointerId && e.buttons === 0) {
-        finishCarry()
-      }
+      // Primary released with another button still held: Pointer Events
+      // sends no pointerup until the last button lets go.
+      if (panelDrag.active && (e.buttons & 1) === 0) finishCarry()
     }
     // The handle's forwarded pointerdown arms the carry; the trusted
     // release anywhere — over the art, off the panel — disarms it.
@@ -1722,6 +1587,7 @@ function PanelRig({
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') finishCarry()
     }
+    window.addEventListener('pointerdown', onDown, true)
     window.addEventListener('pointermove', onMove, true)
     window.addEventListener('pointerup', onUp, true)
     window.addEventListener('pointercancel', onUp, true)
@@ -1733,6 +1599,7 @@ function PanelRig({
       window.removeEventListener('pointercancel', onUp, true)
       window.removeEventListener('blur', onBlur)
       document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pointerdown', onDown, true)
       kick.current = null
       finishCarry()
     }
@@ -1812,15 +1679,17 @@ function PanelRig({
     }
     m.overflowX = view.overflowX
     m.overflowY = view.overflowY
+    const exW = (rect.w + BEZEL_LIP * 2) / 2
+    const exH = (rect.h + BEZEL_LIP * 2) / 2
     carryPanel(m, pose, view, pointerX, pointerY)
+    if (!view.overflowX) m.target.x = insideWalls(m.target.x, exW, size.width / 2)
+    if (!view.overflowY) m.target.y = insideWalls(m.target.y, exH, size.height / 2)
     settlePanel(m, pose, view, rect, size, dt)
 
     // The viewport's edges are walls: a thrown slab bumps and keeps
     // most of its speed; a held one is pressed dead against the glass
     // (e = 0 — the hand is not a bounce). Each impact flinches the
     // tilt springs about the axis of the wall it struck.
-    const exW = (rect.w + BEZEL_LIP * 2) / 2
-    const exH = (rect.h + BEZEL_LIP * 2) / 2
     const e = panelDrag.active ? 0 : PANEL_RESTITUTION
     const clampKick = (n: number) => Math.max(-BOUNCE_TILT_MAX, Math.min(BOUNCE_TILT_MAX, n))
     const hitX = view.overflowX
@@ -1853,7 +1722,7 @@ function PanelRig({
     backlight.y = m.pose.y.x
     backlight.w = rect.w + BEZEL_LIP * 2
     backlight.h = rect.h + BEZEL_LIP * 2
-    backlight.level = backlightAmount(backlight, knobsValues, artClock.t, size.width) * artClock.lit
+    backlight.level = backlightAmount(backlight, knobsValues, artClock.drift, size.width) * artClock.lit
 
     const g = group.current
     if (!g) return
@@ -2084,8 +1953,43 @@ export function KnobsApp() {
   const probeEnabled =
     'window' in globalThis &&
     new URLSearchParams(window.location.search).get('probe') === 'knobs-resize'
+  // A reveal measures the anchors committed so far. One that changes the
+  // layout — a keyboard resize — moves its own control, and the anchors
+  // that say where arrive a commit later, so the reveal runs once more
+  // when they do.
+  const revealNow = useRef<((key: string) => void) | null>(null)
+  const revealOnCommit = useRef<string | null>(null)
   const onAnchors = useCallback((anchors: Readonly<Record<string, SourceUvRect>> | null) => {
     anchorMap.current = anchors
+    const key = revealOnCommit.current
+    revealOnCommit.current = null
+    if (key) revealNow.current?.(key)
+  }, [])
+
+  // The canvas and the art are fixed boxes, and a fixed box's scroll chain
+  // runs to the viewport, never to the page that scrolls behind them: in a
+  // window shorter than the panel, a wheel over either scrolled nothing
+  // (2026-12-15, 1366×768). A wheel the panel's own controls did not take
+  // arrives here unclaimed and moves the page instead.
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      const scroller = viewport.current.scroller
+      if (e.defaultPrevented || e.ctrlKey || !scroller) return
+      const overFixedBox =
+        e.target instanceof HTMLCanvasElement || (e.target instanceof Element && e.target.closest('.knb-art') !== null)
+      if (!overFixedBox || !(e.target instanceof Element) || !scroller.contains(e.target)) return
+      const line = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1
+      const page = e.deltaMode === WheelEvent.DOM_DELTA_PAGE
+      const dx = scroller.scrollWidth > scroller.clientWidth ? (page ? e.deltaX * scroller.clientWidth : e.deltaX * line) : 0
+      const dy = scroller.scrollHeight > scroller.clientHeight ? (page ? e.deltaY * scroller.clientHeight : e.deltaY * line) : 0
+      // A wheel the page cannot use stays the browser's: a sideways swipe
+      // over a page that scrolls only down is a history gesture.
+      if (dx === 0 && dy === 0) return
+      scroller.scrollBy({ left: dx, top: dy })
+      e.preventDefault()
+    }
+    window.addEventListener('wheel', onWheel, { passive: false })
+    return () => window.removeEventListener('wheel', onWheel)
   }, [])
 
   const syncViewport = useCallback((panelWidth: number, panelHeight: number, pinRight = false) => {
@@ -2126,7 +2030,7 @@ export function KnobsApp() {
   }, [syncViewport])
 
   useEffect(() => {
-    const revealAnchor = (key: string) => {
+    const reveal = (key: string) => {
       const view = viewport.current
       const scroller = view.scroller
       const anchor = anchorMap.current?.[key]
@@ -2155,8 +2059,14 @@ export function KnobsApp() {
           scroller.scrollTop = bottom - scrollerHeight + PANEL_EDGE_INSET
       }
     }
+    const revealAnchor = (key: string) => {
+      revealOnCommit.current = key
+      reveal(key)
+    }
+    revealNow.current = reveal
     panelCommands.revealAnchor = revealAnchor
     return () => {
+      revealNow.current = null
       if (panelCommands.revealAnchor === revealAnchor) panelCommands.revealAnchor = null
     }
   }, [])
@@ -2199,6 +2109,12 @@ export function KnobsApp() {
   useEffect(() => {
     let frame = 0
     let pendingX = Number.NaN
+    // The trusted press runs in window capture before the relay forwards
+    // it to the grip, so it is where the hand was when the gesture armed.
+    let press: { pointerId: number; x: number } | null = null
+    const onDown = (e: PointerEvent) => {
+      if (e.isTrusted && e.button === 0 && !panelResize.active) press = { pointerId: e.pointerId, x: e.clientX }
+    }
     const applyPending = () => {
       frame = 0
       if (!panelResize.active || Number.isNaN(pendingX)) return
@@ -2224,15 +2140,16 @@ export function KnobsApp() {
         panelResize.pointerId !== e.pointerId
       )
         return
-      if (e.buttons === 0) {
+      if ((e.buttons & 1) === 0) {
         flushPending()
         finishResize()
         return
       }
-      // The first real move seeds the origin the DOM could not supply,
-      // and is also the moment `will-change` stops being a lie.
+      // The press seeds the origin the DOM could not supply, so the
+      // first move's travel counts. The first move is also the moment
+      // `will-change` stops being a lie.
       if (Number.isNaN(panelResize.startX)) {
-        panelResize.startX = e.clientX
+        panelResize.startX = press?.pointerId === e.pointerId ? press.x : e.clientX
         resizingNow.current?.(true)
       }
       // Pointer hardware can report hundreds of moves per second, while the
@@ -2255,12 +2172,14 @@ export function KnobsApp() {
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') onBlur()
     }
+    window.addEventListener('pointerdown', onDown, true)
     window.addEventListener('pointermove', onMove, true)
     window.addEventListener('pointerup', onUp, true)
     window.addEventListener('pointercancel', onUp, true)
     window.addEventListener('blur', onBlur)
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
+      window.removeEventListener('pointerdown', onDown, true)
       window.removeEventListener('pointermove', onMove, true)
       window.removeEventListener('pointerup', onUp, true)
       window.removeEventListener('pointercancel', onUp, true)
@@ -2426,7 +2345,12 @@ export function KnobsApp() {
   }, [finishResize, liveAnchors, syncViewport])
 
   if (!supported) return (
-    <div className="knb-page">
+    <div
+      className="knb-page"
+      ref={(element) => {
+        viewport.current.scroller = element
+      }}
+    >
       <KnobsArt />
       <KnobsNativePanel />
     </div>

@@ -6,11 +6,15 @@
 // so a detent is heard exactly when a detent is crossed, whoever turned
 // the knob.
 //
-// The context is created lazily and resumed opportunistically: the
-// browser grants audio only after a real user gesture, and every one of
-// these calls happens inside one (a trusted pointer or key event landed
-// on the page moments before). If the platform still refuses, we stay
-// silent — sound here is seasoning, never load-bearing.
+// The context is created on the visitor's first press or key, before
+// anything has moved: building one took 88 ms on the M2 (2026-12-15), and
+// built at the first detent that stall landed in the middle of the turn.
+// The browser lets audio start only after a user activation. A mouse
+// press or a key is one; a touch or pen press is not, and its release
+// is (HTML user activation). So the context opens on the first press and
+// keeps asking to resume on each press, release and key until it runs.
+// If the platform still refuses, we stay silent — sound here is
+// seasoning, never load-bearing.
 
 import { KNOB, TOGGLE } from './knobsGeometry'
 import { LEVER_SPRING, LEVER_THROW, type SpringState, stepSpring } from './knobsPhysics'
@@ -74,25 +78,51 @@ const DETENT_GAP = 0.015
  *  click, the way a real ratchet blurs at speed. */
 const SWEEP_GAP = 0.09
 
-function ensure(): AudioContext | null {
-  if (!ctx) {
-    try {
-      ctx = new AudioContext()
-      if ('createStereoPanner' in ctx) {
-        bus = ctx.createStereoPanner()
-        bus.connect(ctx.destination)
-      }
-    } catch {
-      return null
+function openContext(): AudioContext | null {
+  if (ctx) return ctx
+  try {
+    ctx = new AudioContext()
+    if ('createStereoPanner' in ctx) {
+      bus = ctx.createStereoPanner()
+      bus.connect(ctx.destination)
     }
+  } catch {
+    return null
   }
-  if (ctx.state === 'suspended') void ctx.resume()
-  if (ctx.state !== 'running') return null
+  return ctx
+}
+
+const ACTIVATION_EVENTS = ['pointerdown', 'pointerup', 'keydown'] as const
+
+/** Opens the context on the first trusted press or key anywhere in the
+ *  page, and stops listening once it runs. Returns a release. */
+export function openAudioOnFirstGesture(): () => void {
+  const onGesture = (e: Event) => {
+    if (!e.isTrusted) return
+    const ac = openContext()
+    if (!ac || ac.state === 'closed') return release()
+    if (ac.state === 'running') return release()
+    void ac.resume().then(() => {
+      if (ac.state === 'running') release()
+    }, () => {})
+  }
+  const release = () => {
+    for (const type of ACTIVATION_EVENTS) window.removeEventListener(type, onGesture, true)
+  }
+  for (const type of ACTIVATION_EVENTS) window.addEventListener(type, onGesture, true)
+  return release
+}
+
+function ensure(): AudioContext | null {
+  const ac = openContext()
+  if (!ac) return null
+  if (ac.state === 'suspended') void ac.resume()
+  if (ac.state !== 'running') return null
   // Set here, not on every frame: the pan only has to be right at the
   // instant something is struck, and 60 param ramps a second for a value
   // read a few times a minute is work for nobody.
   if (bus) bus.pan.value = panFor(panelNdcX)
-  return ctx
+  return ac
 }
 
 /** One strike: an oscillator with an exponential decay envelope. `at`

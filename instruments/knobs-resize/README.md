@@ -16,7 +16,26 @@ of 0.000001 local units, separate from the existing screen-space drift budget.
 The 2026-10-11 run measured a maximum error of `6.4e-14` local units;
 the original UV cache failed the same check by 533 units.
 
-`node instruments/knobs-resize/anchor-sampling.mjs 2c893a9` compares current
-interior UV sampling with that Git revision. It alternates seven measured runs
-after warm-up, using 15,000 points on 800 triangles. This is a local CPU
-benchmark, not a frame-rate or browser acceptance check.
+The gate then checks the panel's own frame at 1200×820:
+- A press on the carry handle that moves 6 px, inside the 8 px click radius,
+  must leave the panel within 2 px of its rail. Each step waits two frames,
+  so the scene sees the press. A panel that counted the press as a carry
+  stayed where it was thrown.
+- A carry held past the right edge must rest against it. Over 40
+  consecutive frames the slab's tilt may vary at most 0.002 rad and its right
+  edge at most 1 px, and the edge must stand within 20 px inside and 2 px
+  outside the viewport's edge.
+  A slab knocked against the wall each frame shows as tilt, even when its
+  centre barely moves.
+
+It reloads at 1200×480, where the panel is taller than the window:
+- A wheel over the art must scroll the page.
+- Focusing the resize grip with the page at the top, and the carry handle
+  with the page at the bottom, must bring each drawn control inside the
+  window.
+- Tab from the last switch must reach the resize grip, which comes after
+  every control.
+
+The resize sweep also checks that its first step, 70 px left of the press,
+narrows the 320 px panel to 250 px: widths are measured from the press, not
+from the first move.

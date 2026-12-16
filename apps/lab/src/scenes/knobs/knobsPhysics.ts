@@ -122,6 +122,32 @@ export function berthPinned(resizing: boolean, carried: boolean): boolean {
   return resizing && !carried
 }
 
+/** How far a hand travels on the handle before the slab counts as carried,
+ *  CSS px. The same radius CanvasPointerGate treats as one click: a press
+ *  that lands and lifts inside it was a click on the handle, and leaves the
+ *  panel on its rail. */
+export const CARRY_SLOP_PX = 8
+
+/** Has the hand moved the slab, or only pressed its handle? */
+export function carryMoved(
+  from: { readonly x: number; readonly y: number },
+  to: { readonly x: number; readonly y: number },
+): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) > CARRY_SLOP_PX
+}
+
+/** A carry target held inside the walls the slab bounces off. A target
+ *  past a wall is one the spring can never reach, so it pushes the slab
+ *  into the wall every frame and `reflect` throws it back: the slab
+ *  chatters and leans against the glass. `halfExtent` and `halfSpan` are
+ *  half the slab's and the viewport's size on the same axis; with no room
+ *  between the walls there is no wall, as in `reflect`. */
+export function insideWalls(target: number, halfExtent: number, halfSpan: number): number {
+  const limit = halfSpan - halfExtent
+  if (limit <= 0) return target
+  return Math.max(-limit, Math.min(limit, target))
+}
+
 /** How hard the slab leans into its own travel: radians of tilt per
  *  (px/s) of glide velocity, and the hard stop that keeps a flick from
  *  folding the panel over. */
@@ -194,6 +220,37 @@ export const KNOB_FLICK_MIN = 1.1
 /** A spin slower than this (fraction of range per second) is dead: the
  *  value stops moving and the loop may stop scheduling. */
 export const KNOB_SPIN_MIN = 0.02
+
+/** Longest gap between move reports from a hand still in motion, seconds.
+ *  A moving pointer reports at least once a display frame; the slowest
+ *  frame a lab demo runs at is Safari's 30 Hz in Low Power Mode (33 ms),
+ *  and KnobsPanel resamples the velocity only after 5 ms. 50 ms covers both
+ *  with room for one late frame. */
+export const FLICK_HOLD = 0.05
+
+/**
+ * The hand's speed at release, from the last speed measured while it moved
+ * and the seconds since that move. A hand that went quiet for longer than
+ * a moving hand ever does had stopped, and hands on no speed. Without this
+ * a turn, a pause and a release spun the knob at the speed of the turn
+ * (2026-12-15). Inside the hold the speed passes whole: decaying it there
+ * weakened every real flick by the gap before its pointerup.
+ */
+export function releaseVelocity(v: number, secondsSinceMove: number): number {
+  return secondsSinceMove > FLICK_HOLD ? 0 : v
+}
+
+/**
+ * The dial's low-passed hand speed after one more move sample: `measured`
+ * is the speed across this sample, `dt` seconds long. A sample that ends a
+ * gap longer than FLICK_HOLD starts from rest, because the hand had
+ * stopped; blending in the speed from before the pause let a pause, a
+ * nudge and a release spin the dial (2026-12-15).
+ */
+export function sampleDialSpeed(previous: number, measured: number, dt: number): number {
+  const carried = dt > FLICK_HOLD ? 0 : previous
+  return carried * 0.6 + measured * 0.4
+}
 
 /**
  * Advance a free spin by `dt`: returns the distance traveled this frame

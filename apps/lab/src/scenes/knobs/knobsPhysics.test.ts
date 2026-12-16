@@ -17,7 +17,11 @@ import {
   type SpringParams,
   type SpringState,
   berthPinned,
+  carryMoved,
   centerFacingYaw,
+  insideWalls,
+  releaseVelocity,
+  sampleDialSpeed,
   dampingRatio,
   reflect,
   stepSpin,
@@ -201,7 +205,56 @@ describe('the carry — momentum you can see', () => {
   })
 })
 
+describe('the carry — a press is not a carry', () => {
+  it('counts the slab carried only once the hand travels past the click radius', () => {
+    expect(carryMoved({ x: 100, y: 100 }, { x: 108, y: 100 })).toBe(false)
+    expect(carryMoved({ x: 100, y: 100 }, { x: 104, y: 104 })).toBe(false)
+    expect(carryMoved({ x: 100, y: 100 }, { x: 100, y: 109 })).toBe(true)
+  })
+})
+
+describe('the carry — held against a wall, the slab rests on it', () => {
+  it('a hand dragging past the wall leaves the slab still against it', () => {
+    const halfSpan = 600
+    const halfExtent = 180
+    const wall = halfSpan - halfExtent
+    const s: SpringState = { x: 300, v: 0 }
+    const tail: number[] = []
+    for (let frame = 0; frame < 360; frame++) {
+      const target = insideWalls(wall + 300, halfExtent, halfSpan)
+      stepSpring(s, target, PANEL_GLIDE_SPRING, 1 / 120)
+      reflect(s, -wall, wall, 0)
+      if (frame >= 300) tail.push(s.x)
+    }
+    expect(Math.max(...tail) - Math.min(...tail)).toBeLessThan(0.01)
+    expect(Math.abs(s.x - wall)).toBeLessThan(0.5)
+  })
+
+  it('leaves a target between the walls alone, and declines without room', () => {
+    expect(insideWalls(120, 180, 600)).toBe(120)
+    expect(insideWalls(-900, 180, 600)).toBe(-420)
+    expect(insideWalls(75, 700, 600)).toBe(75)
+  })
+})
+
 describe('the free spin — a flicked knob coasts on its bearing', () => {
+  it('a flick released in motion keeps its whole speed, at 30 Hz frames too', () => {
+    expect(releaseVelocity(400, 0)).toBe(400)
+    expect(releaseVelocity(400, 1 / 30 + 0.005)).toBe(400)
+  })
+
+  it('a hand that stopped before letting go hands on no flick', () => {
+    expect(releaseVelocity(400, 0.12)).toBe(0)
+  })
+
+  it('a pause, a nudge and a release hands on only the nudge', () => {
+    let speed = 0
+    for (let i = 0; i < 10; i++) speed = sampleDialSpeed(speed, -900, 1 / 60)
+    expect(speed).toBeLessThan(-800)
+    const nudged = sampleDialSpeed(speed, 0, 0.25)
+    expect(releaseVelocity(nudged, 0.01)).toBe(0)
+  })
+
   it('total travel of a flick is exactly v·τ', () => {
     const s = { v: 2 }
     let travel = 0

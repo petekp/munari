@@ -3,8 +3,9 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { KnobsPanel } from './KnobsPanel'
 import { RAIL_W } from './knobsEnvironmentBake'
-import { panelCommands, panelDrag, panelResize } from './knobsLaw'
+import { panelCommands, panelDrag, panelResize } from './knobsGestures'
 import { resizeWidth } from './knobsResize'
+import './knobsNativePanel.css'
 
 /**
  * The other end of the panel's gesture seam, for a page with no renderer.
@@ -39,9 +40,9 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
     let carryX = 0
     let carryY = 0
     // Where the hand was when the carry began, and the offset it began
-    // from. Null until the first real move, for the same reason
-    // `panelResize.startX` starts NaN: the pointerdown that armed this
-    // carried no coordinate worth keeping.
+    // from. Null until the press seeds it in `onDown`, for the same reason
+    // `panelResize.startX` starts NaN: the handler that armed the carry
+    // runs before this listener has the press.
     let carry: { fromX: number; fromY: number; atX: number; atY: number } | null = null
     let frame = 0
 
@@ -51,6 +52,7 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
       if (!el) return
       el.style.setProperty('--knb-w', `${width}px`)
       el.style.transform = `translate(${carryX}px, ${carryY}px)`
+      el.querySelector('.knb-resize')?.setAttribute('aria-valuenow', String(width))
     }
     // Pointer hardware reports moves faster than the compositor draws them.
     // The scene's consumer coalesces to one rAF for the same reason.
@@ -95,7 +97,7 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
       if (panelDrag.active && panelDrag.pointerId === event.pointerId) {
         // A button released outside the window never delivers its
         // pointerup, and the next move is the first chance to notice.
-        if (event.buttons === 0) endCarry()
+        if ((event.buttons & 1) === 0) endCarry()
         else {
           carry ??= { fromX: event.clientX, fromY: event.clientY, atX: carryX, atY: carryY }
           carryX = carry.atX + (event.clientX - carry.fromX)
@@ -104,7 +106,7 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
         }
       }
       if (panelResize.active && panelResize.pointerId === event.pointerId) {
-        if (event.buttons === 0) endResize()
+        if ((event.buttons & 1) === 0) endResize()
         else {
           if (Number.isNaN(panelResize.startX)) panelResize.startX = event.clientX
           width = resizeWidth(panelResize.startW, event.clientX - panelResize.startX)
@@ -112,11 +114,11 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
         }
       }
     }
-    // The handle and the grip arm their gestures without an origin, and the
-    // scene takes the first real MOVE as one. Here the pointerdown that
-    // armed it is itself real, and this listener bubbles to the window after
-    // React's root has already run the arming handler — so the origin is the
-    // press, and no part of the gesture is spent finding it. Seeding from
+    // The handle and the grip arm their gestures without an origin. Here the
+    // pointerdown that armed it is itself real, and this listener bubbles to
+    // the window after React's root has already run the arming handler — so
+    // the origin is the press, and no part of the gesture is spent finding
+    // it. The scene seeds from its trusted press for the same reason. Seeding from
     // the first move instead loses that move: the panel came up 20px short
     // of the hand on a 20px step, on both gestures (2026-08-22).
     const onDown = (event: PointerEvent) => {

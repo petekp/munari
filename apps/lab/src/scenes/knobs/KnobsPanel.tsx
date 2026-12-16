@@ -18,8 +18,8 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PANEL_RADIUS } from './knobsGeometry'
-import { KNOB_DRAG_THROW, KNOB_FLICK_MIN, KNOB_SPIN_MIN, stepSpin } from './knobsPhysics'
-import { clickDetent, thunkToggle } from './knobsAudio'
+import { KNOB_DRAG_THROW, KNOB_FLICK_MIN, KNOB_SPIN_MIN, releaseVelocity, sampleDialSpeed, stepSpin } from './knobsPhysics'
+import { clickDetent, openAudioOnFirstGesture, thunkToggle } from './knobsAudio'
 import {
   KNOBS_LAMPS,
   KNOBS_ROTARY,
@@ -32,11 +32,9 @@ import {
   knobAngle,
   knobsValues,
   lampLit,
-  panelCommands,
-  panelDrag,
-  panelResize,
 } from './knobsLaw'
-import { PANEL_MAX_W, PANEL_MIN_W } from './knobsResize'
+import { panelCommands, panelDrag } from './knobsGestures'
+import { KnobsResizeGrip } from './KnobsResizeGrip'
 import { closestFrom } from '../../lib/dom'
 import './knobs.css'
 
@@ -54,6 +52,7 @@ import './knobs.css'
  *  real pointer, so the relay refuses it — see guardPointerCapture.) */
 interface DialDrag {
   def: KnobDef
+  pointerId: number
   startY: number
   startValue: number
   /** Velocity bookkeeping for the flick: the un-stepped value the hand
@@ -82,8 +81,10 @@ const RotaryKnob = memo(function RotaryKnob({
 }) {
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return
       onDragStart({
         def,
+        pointerId: e.pointerId,
         startY: e.clientY,
         startValue: value,
         lastRaw: value,
@@ -310,6 +311,7 @@ export function KnobsPanel() {
     }
   }, [])
   useEffect(() => stopSpin, [stopSpin])
+  useEffect(openAudioOnFirstGesture, [])
 
   /** The flick's tail: the bearing carries the grip on after the hand
    *  lets go — velocity draining through `stepSpin` (pinned law), the
@@ -352,6 +354,8 @@ export function KnobsPanel() {
   // other five rows through fresh callback props.
   const onKnobDragStart = useCallback(
     (d: DialDrag) => {
+      // One hand turns one dial: a second contact does not take it over.
+      if (dialDrag.current) return
       // A hand on the grip catches a spinning knob.
       stopSpin()
       dialDrag.current = d
@@ -372,14 +376,21 @@ export function KnobsPanel() {
 
   /** A release — heard (pointerup) or inferred (a buttonless move).
    *  Fast enough, and the hand's last velocity becomes a free spin. */
-  const endDialDrag = useCallback(() => {
+  const releaseDial = useCallback(() => {
     const d = dialDrag.current
     dialDrag.current = null
     if (!d) return
-    if (Math.abs(d.v) >= KNOB_FLICK_MIN * (d.def.max - d.def.min)) {
-      startSpin(d.def, knobsValues[d.def.key], d.v)
+    const v = releaseVelocity(d.v, performance.now() / 1000 - d.lastT)
+    if (Math.abs(v) >= KNOB_FLICK_MIN * (d.def.max - d.def.min)) {
+      startSpin(d.def, knobsValues[d.def.key], v)
     }
   }, [startSpin])
+  const endDialDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (dialDrag.current?.pointerId === e.pointerId) releaseDial()
+    },
+    [releaseDial],
+  )
 
   // Dial drags resolve here, at the root, where every forwarded move
   // bubbles to regardless of which element it landed on. A move with no
@@ -387,9 +398,9 @@ export function KnobsPanel() {
   const onPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       const d = dialDrag.current
-      if (!d) return
-      if (e.buttons === 0) {
-        endDialDrag()
+      if (!d || d.pointerId !== e.pointerId) return
+      if ((e.buttons & 1) === 0) {
+        releaseDial()
         return
       }
       const range = d.def.max - d.def.min
@@ -399,14 +410,14 @@ export function KnobsPanel() {
       if (dt > 0.005) {
         // Low-passed hand speed in value-units/s, from the un-stepped
         // value — the flick must not quantize to zero on a coarse dial.
-        d.v = d.v * 0.6 + ((raw - d.lastRaw) / dt) * 0.4
+        d.v = sampleDialSpeed(d.v, (raw - d.lastRaw) / dt, dt)
         d.lastRaw = raw
         d.lastT = now
       }
       const stepped = Math.round(raw / d.def.step) * d.def.step
       setKnob(d.def.key, Math.min(d.def.max, Math.max(d.def.min, stepped)))
     },
-    [setKnob, endDialDrag],
+    [setKnob, releaseDial],
   )
 
   return (
@@ -433,6 +444,10 @@ export function KnobsPanel() {
       onPointerUp={endDialDrag}
       onPointerCancel={endDialDrag}
       onFocusCapture={(event) => {
+        // A control the pointer focused is already under the hand. The
+        // relay marks that focus before this runs, and scrolling to it
+        // would undo where a carry just left the page.
+        if (event.target instanceof HTMLElement && event.target.hasAttribute('data-pointer-focus')) return
         const anchor = closestFrom(event.target, '[data-munari-anchor]')
         if (anchor?.dataset.munariAnchor) panelCommands.revealAnchor?.(anchor.dataset.munariAnchor)
       }}
@@ -452,6 +467,7 @@ export function KnobsPanel() {
         data-munari-anchor="panel:carry"
         aria-label="Move panel"
         onPointerDown={(event) => {
+          if (event.button !== 0) return
           panelDrag.active = true
           panelDrag.pointerId = event.pointerId
         }}
@@ -478,56 +494,6 @@ export function KnobsPanel() {
       >
         <span className="knb-handle-grip" aria-hidden />
       </button>
-
-      {/* The corner grip. Same split as the carry handle: this only ARMS
-        * the gesture and records where it started, because these
-        * coordinates live on the panel the gesture is about to resize.
-        * The scene reads the real screen pointer from here on. */}
-      <div
-        className="knb-resize"
-        role="separator"
-        tabIndex={0}
-        aria-orientation="vertical"
-        aria-label="Resize panel"
-        aria-valuemin={PANEL_MIN_W}
-        aria-valuemax={PANEL_MAX_W}
-        aria-valuenow={320}
-        data-munari-anchor="panel:resize"
-        onPointerDown={(e) => {
-          panelResize.active = true
-          panelResize.pointerId = e.pointerId
-          // The width the drag starts from is read off the panel, not
-          // held in React. Nothing about this gesture goes through a
-          // render, which is the point.
-          const root = e.currentTarget.parentElement
-          panelResize.startW = Math.round(root?.getBoundingClientRect().width ?? 0)
-          // Not e.clientX: a forwarded coordinate lives on the panel,
-          // and this grip is about to move. The scene seeds the origin
-          // from the first REAL pointer move instead.
-          panelResize.startX = Number.NaN
-        }}
-        onKeyDown={(event) => {
-          const current = Math.round(
-            event.currentTarget.parentElement?.getBoundingClientRect().width ?? 320,
-          )
-          const step = event.shiftKey ? 32 : 8
-          const next =
-            event.key === 'Home'
-              ? PANEL_MIN_W
-              : event.key === 'End'
-                ? PANEL_MAX_W
-                : event.key === 'ArrowRight' || event.key === 'ArrowUp'
-                  ? current + step
-                  : event.key === 'ArrowLeft' || event.key === 'ArrowDown'
-                    ? current - step
-                    : null
-          if (next == null) return
-          event.preventDefault()
-          panelCommands.resizeTo?.(next)
-        }}
-      >
-        <span className="knb-resize-grip" aria-hidden />
-      </div>
 
       <div className="knb-panel-head">
         <span className="knb-panel-title">SVG control panel</span>
@@ -570,6 +536,10 @@ export function KnobsPanel() {
           )
         })}
       </div>
+
+      {/* Last in tab order: a visitor reaches the controls before the
+        * panel's own frame. */}
+      <KnobsResizeGrip />
     </div>
   )
 }

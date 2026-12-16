@@ -4,6 +4,7 @@
 // two-column arrangement at 480px. On 2026-08-18 its slab resized in the
 // pointer event but Surface anchors stayed on the previous geometry until a
 // later frame. This probes every drag step, including that breakpoint.
+// The same page then runs the panel-frame checks in panel-frame.mjs.
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -12,6 +13,7 @@ import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installCanvasDrawClock } from '../canvasDraw.mjs'
+import { anchorPoint, checkCarry, checkShortWindow } from './panel-frame.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -114,6 +116,7 @@ async function checkAnchorGeometry(page) {
   console.log(`knobs-resize: anchor geometry updates ${JSON.stringify(observations)}`)
 }
 
+
 let browser
 let server
 const errors = []
@@ -166,30 +169,7 @@ try {
   )
 
   await waitForSurfaceInput(page,'knobs-panel-surface')
-  const resizePoint = await page.evaluate(() => {
-    const host = document.querySelector('[data-munari-surface="knobs-panel"]')
-    const target = host?.querySelector('[data-munari-anchor="panel:resize"]')
-    const mesh = window.__r3f.scene.getObjectByName('knobs-panel-surface')
-    if (!host || !target || !mesh) return null
-    mesh.geometry.computeBoundingBox()
-    const box = mesh.geometry.boundingBox
-    if (!box) return null
-    const hostRect = host.getBoundingClientRect()
-    const targetRect = target.getBoundingClientRect()
-    const u = (targetRect.left + targetRect.width / 2 - hostRect.left) / hostRect.width
-    const v = (targetRect.top + targetRect.height / 2 - hostRect.top) / hostRect.height
-    const point = mesh.position.clone().set(
-      box.min.x + (box.max.x - box.min.x) * u,
-      box.max.y - (box.max.y - box.min.y) * v,
-      0,
-    )
-    mesh.localToWorld(point).project(window.__r3f.camera)
-    const canvas = window.__r3f.gl.domElement.getBoundingClientRect()
-    return {
-      x: canvas.left + ((point.x + 1) / 2) * canvas.width,
-      y: canvas.top + ((1 - point.y) / 2) * canvas.height,
-    }
-  })
+  const resizePoint = await anchorPoint(page, 'panel:resize')
   if (!resizePoint) throw new Error('knobs-resize: missing resize handle')
 
   const sample = () =>
@@ -252,7 +232,7 @@ try {
   const samples = []
   await page.mouse.move(resizePoint.x, resizePoint.y)
   await page.mouse.down()
-  for (const dx of [-70, -50, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190]) {
+  for (const dx of [-70, -50, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 230, 250]) {
     await page.mouse.move(resizePoint.x + dx, resizePoint.y)
     // The first frame coalesces the pointer stream and commits one complete
     // layout. The sample waits for the first canvas frame after that commit,
@@ -276,6 +256,10 @@ try {
   )
 
   const problems = []
+  // Widths are measured from the press, so the first 70px step left
+  // narrows the default 320px panel to 250px.
+  if (Math.abs(samples[0].width - 250) > 2)
+    problems.push(`the first resize step measured ${samples[0].width}px, not 250px from the press`)
   if (new Set(samples.map(entry => entry.width)).size < 2)
     problems.push('the drag never changed the panel width')
   if (!samples.some(entry => entry.height > 500))
@@ -302,6 +286,13 @@ try {
     }
   }
   if (problems.length === 0) await checkAnchorGeometry(page)
+  await checkCarry(page, problems)
+
+  await page.setViewport({ width: 1200, height: 480, deviceScaleFactor: 1 })
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
+  await waitForSurfaceInput(page, 'knobs-panel-surface')
+  await checkShortWindow(page, problems)
   if (errors.length) problems.push(...errors.map((error) => `page error: ${error}`))
 
   if (problems.length) {

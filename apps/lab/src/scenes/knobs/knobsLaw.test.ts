@@ -23,8 +23,8 @@ import {
   lampLit,
   litGate,
   slabOcclusion,
-  stepFade,
 } from './knobsLaw'
+import { advanceDrift } from './knobsArtClock'
 import { knobsTuning } from './knobsTuning'
 
 const DEFAULTS: KnobsValues = {
@@ -69,16 +69,24 @@ function points(p: string): [number, number][] {
 }
 
 describe('generateArt', () => {
-  it('is a pure function of (values, t) — same inputs draw the same frame', () => {
+  it('is a pure function of (values, drift) — same inputs draw the same frame', () => {
     const a = generateArt(DEFAULTS, 12.5)
     const b = generateArt({ ...DEFAULTS }, 12.5)
     expect(a).toEqual(b)
   })
 
-  it('draws a different frame once time advances (speed > 0)', () => {
+  it('draws a different frame once drift advances', () => {
     const a = generateArt(DEFAULTS, 0)
     const b = generateArt(DEFAULTS, 5)
     expect(a).not.toEqual(b)
+  })
+
+  it('a turn of the speed dial leaves the picture where it stands', () => {
+    let drift = 0
+    for (let frame = 0; frame < 60 * 60; frame++) drift = advanceDrift(drift, 1 / 60, 1, DEFAULTS)
+    const faster = { ...DEFAULTS, speed: DEFAULTS.speed + 0.05 }
+    expect(generateArt(faster, drift)).toEqual(generateArt(DEFAULTS, drift))
+    expect(artGlow(faster, drift)).toEqual(artGlow(DEFAULTS, drift))
   })
 
   it('clamps layers to [2, 16] regardless of an out-of-range knob value', () => {
@@ -435,37 +443,6 @@ describe('lampLit — one annunciator law for both renderers', () => {
   })
 })
 
-describe('stepFade — the picture dies dark, it does not blink off', () => {
-  it('is pure and frame-rate independent — one 0.5s step equals thirty 1/60 steps', () => {
-    let lit = 1
-    for (let i = 0; i < 30; i++) lit = stepFade(lit, 0, 1 / 60)
-    expect(lit).toBeCloseTo(stepFade(1, 0, 0.5), 9)
-  })
-
-  it('falls monotonically toward a dropped power switch', () => {
-    let lit = 1
-    let prev = lit
-    for (let i = 0; i < 60; i++) {
-      lit = stepFade(lit, 0, 1 / 60)
-      expect(lit).toBeLessThan(prev)
-      expect(lit).toBeGreaterThanOrEqual(0)
-      prev = lit
-    }
-  })
-
-  it('is effectively dark within a second and a half', () => {
-    let lit = 1
-    for (let i = 0; i < 90; i++) lit = stepFade(lit, 0, 1 / 60)
-    expect(lit).toBeLessThan(0.02)
-  })
-
-  it('relights along the same curve', () => {
-    let lit = 0
-    for (let i = 0; i < 90; i++) lit = stepFade(lit, 1, 1 / 60)
-    expect(lit).toBeGreaterThan(0.98)
-  })
-})
-
 describe('slabOcclusion — a glint slides behind the slab, it does not snap', () => {
   const panel = { x: 0, y: 0, w: 320, h: 600 }
 
@@ -614,13 +591,12 @@ describe('artGlow — the picture and its light share one phase', () => {
     expect(sources[1].hue).toBeCloseTo(layerHue(1), 0)
   })
 
-  it('orbits with time when the art spins, and freezes when speed is zero', () => {
+  it('orbits as the drift advances, and stands still while it does not', () => {
     const early = artGlow(DEFAULTS, 1)
     const late = artGlow(DEFAULTS, 2)
     expect(late[0].angle).not.toBeCloseTo(early[0].angle)
-    const still = artGlow({ ...DEFAULTS, speed: 0 }, 1)
-    const stillLater = artGlow({ ...DEFAULTS, speed: 0 }, 9)
-    expect(stillLater[0].angle).toBeCloseTo(still[0].angle)
+    const parked = advanceDrift(1, 8, 1, { ...DEFAULTS, speed: 0 })
+    expect(artGlow(DEFAULTS, parked)[0].angle).toBeCloseTo(early[0].angle)
   })
 
   it('keeps reach and weight in (0, 1] across the full knob ranges', () => {

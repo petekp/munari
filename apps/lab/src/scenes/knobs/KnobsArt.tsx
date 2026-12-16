@@ -10,7 +10,8 @@
 // should schedule work for that.
 
 import { useEffect, useRef } from 'react'
-import { ART_MAX_LAYERS, artClock, generateArt, knobsValues, stepFade } from './knobsLaw'
+import { advanceDrift, artClock, stepFade } from './knobsArtClock'
+import { ART_MAX_LAYERS, generateArt, knobsValues } from './knobsLaw'
 import { knobsRestClock } from './knobsRest'
 
 export function KnobsArt() {
@@ -21,7 +22,7 @@ export function KnobsArt() {
     let raf = 0
     let last = performance.now()
     let lastWrite = 0
-    let t = 0
+    artClock.drift = 0
     let lastBackdrop = ''
     let lastBright = ''
     let lastPicture = ''
@@ -39,11 +40,11 @@ export function KnobsArt() {
       const dt = Math.min((now - last) / 1000, 0.1)
       last = now
       const rate = knobsRestClock.rate(now)
-      if (knobsValues.power) t += dt * rate
       // Publish the clock: the scene's light rig reads this so the glints
       // in the metal orbit in the art's exact phase (and freeze with it
       // when the power switch drops).
-      artClock.t = t
+      artClock.drift = advanceDrift(artClock.drift, dt, rate, knobsValues)
+      const drift = artClock.drift
 
       // The picture's life: power off and it dies dark rather than
       // freezing bright — and because every light the scene owns scales
@@ -80,14 +81,14 @@ export function KnobsArt() {
       lastWrite = now
 
       // At rest the clock holds, so the picture changes only with the knobs.
-      const picture = rate === 0 ? JSON.stringify(knobsValues) + t : ''
+      const picture = rate === 0 ? JSON.stringify(knobsValues) + drift : ''
       if (picture !== '' && picture === lastPicture) {
         next()
         return
       }
       lastPicture = picture
 
-      const scene = generateArt(knobsValues, t)
+      const scene = generateArt(knobsValues, drift)
 
       scene.layers.forEach((layer, i) => {
         const el = layerRefs.current[i]

@@ -1,0 +1,177 @@
+// Knobs panel frame — a click is not a carry, a wall stops a carry, and a
+// short window scrolls to every control.
+//
+// run.mjs calls these on the page it opened. A press on the carry
+// handle that never moved it used to throw the panel off its rail, and a
+// carry held past the viewport's edge chattered against it. In a window
+// shorter than the panel, a wheel over the art scrolled nothing and
+// focusing the resize grip left it out of view (2026-12-15, 1366×768).
+
+// Where a panel anchor is drawn on screen: its place in the parked DOM,
+// mapped through the mesh's UV box and projected by the live camera.
+export function anchorPoint(page, name) {
+  return page.evaluate((anchorName) => {
+    const host = document.querySelector('[data-munari-surface="knobs-panel"]')
+    const target = host?.querySelector(`[data-munari-anchor="${anchorName}"]`)
+    const mesh = window.__r3f.scene.getObjectByName('knobs-panel-surface')
+    if (!host || !target || !mesh) return null
+    mesh.geometry.computeBoundingBox()
+    const box = mesh.geometry.boundingBox
+    if (!box) return null
+    const hostRect = host.getBoundingClientRect()
+    const targetRect = target.getBoundingClientRect()
+    const u = (targetRect.left + targetRect.width / 2 - hostRect.left) / hostRect.width
+    const v = (targetRect.top + targetRect.height / 2 - hostRect.top) / hostRect.height
+    const point = mesh.position.clone().set(
+      box.min.x + (box.max.x - box.min.x) * u,
+      box.max.y - (box.max.y - box.min.y) * v,
+      0,
+    )
+    mesh.localToWorld(point).project(window.__r3f.camera)
+    const canvas = window.__r3f.gl.domElement.getBoundingClientRect()
+    return {
+      x: canvas.left + ((point.x + 1) / 2) * canvas.width,
+      y: canvas.top + ((1 - point.y) / 2) * canvas.height,
+    }
+  }, name)
+}
+
+// The slab's centre and right edge on screen, in CSS px.
+function panelOnScreen(page) {
+  return page.evaluate(() => {
+    const mesh = window.__r3f.scene.getObjectByName('knobs-panel-surface')
+    mesh.geometry.computeBoundingBox()
+    const box = mesh.geometry.boundingBox
+    const canvas = window.__r3f.gl.domElement.getBoundingClientRect()
+    const toScreen = (x, y) => {
+      const point = mesh.localToWorld(mesh.position.clone().set(x, y, 0)).project(window.__r3f.camera)
+      return { x: canvas.left + ((point.x + 1) / 2) * canvas.width, y: canvas.top + ((1 - point.y) / 2) * canvas.height }
+    }
+    const centre = toScreen((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2)
+    return { x: centre.x, y: centre.y, right: toScreen(box.max.x, 0).x, viewportWidth: canvas.width }
+  })
+}
+
+const settle = (page, ms) => page.evaluate((wait) => new Promise((resolve) => setTimeout(resolve, wait)), ms)
+const frames = (page, count) =>
+  page.evaluate(async (n) => {
+    for (let i = 0; i < n; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
+  }, count)
+
+// The slab's tilt from rest and its right edge, read on consecutive
+// display frames. A slab knocked against a wall every frame shows here
+// as tilt, even when its centre barely moves.
+function heldFrames(page, count) {
+  return page.evaluate(async (n) => {
+    const mesh = window.__r3f.scene.getObjectByName('knobs-panel-surface')
+    const canvas = window.__r3f.gl.domElement.getBoundingClientRect()
+    const rows = []
+    for (let i = 0; i < n; i++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      mesh.geometry.computeBoundingBox()
+      const box = mesh.geometry.boundingBox
+      const q = mesh.getWorldQuaternion(mesh.quaternion.clone())
+      const edge = mesh.localToWorld(mesh.position.clone().set(box.max.x, 0, 0)).project(window.__r3f.camera)
+      rows.push({ tilt: 2 * Math.acos(Math.min(1, Math.abs(q.w))), right: canvas.left + ((edge.x + 1) / 2) * canvas.width })
+    }
+    return { rows, viewportWidth: canvas.width }
+  }, count)
+}
+
+// A press on the carry handle that never moves is a click, and leaves the
+// slab on its rail. A carry held past the viewport's edge leaves the slab
+// resting against that edge, not chattering at it.
+export async function checkCarry(page, problems) {
+  const before = await panelOnScreen(page)
+  const handle = await anchorPoint(page, 'panel:carry')
+  if (!handle) throw new Error('knobs-resize: missing carry handle')
+  await page.mouse.move(handle.x, handle.y)
+  await page.mouse.down()
+  await frames(page, 2)
+  await page.mouse.move(handle.x + 6, handle.y)
+  await frames(page, 2)
+  await page.mouse.up()
+  await settle(page, 1500)
+  const afterClick = await panelOnScreen(page)
+  const clickShift = Math.hypot(afterClick.x - before.x, afterClick.y - before.y)
+  if (clickShift > 2) problems.push(`a press on the carry handle moved the panel ${clickShift.toFixed(1)}px`)
+
+  await page.mouse.move(handle.x, handle.y)
+  await page.mouse.down()
+  for (let step = 1; step <= 12; step++) await page.mouse.move(handle.x + step * 60, handle.y)
+  await settle(page, 1500)
+  const held = await heldFrames(page, 40)
+  await page.mouse.up()
+  const tilts = held.rows.map((row) => row.tilt)
+  const rights = held.rows.map((row) => row.right)
+  const tiltSpread = Math.max(...tilts) - Math.min(...tilts)
+  const edgeSpread = Math.max(...rights) - Math.min(...rights)
+  const overhang = Math.max(...rights) - held.viewportWidth
+  if (tiltSpread > 0.002) problems.push(`a carry held past the right wall shook the slab ${tiltSpread.toFixed(4)} rad`)
+  if (edgeSpread > 1) problems.push(`a carry held past the right wall moved its edge ${edgeSpread.toFixed(1)}px`)
+  if (overhang > 2) problems.push(`a carry held past the right wall left the panel ${overhang.toFixed(1)}px past it`)
+  if (overhang < -20) problems.push(`a carry 720px to the right never reached the wall (edge ${(-overhang).toFixed(1)}px inside it)`)
+  console.log(
+    `knobs-resize: carry click shift ${clickShift.toFixed(1)}px; held tilt spread ${tiltSpread.toFixed(4)} rad, edge spread ${edgeSpread.toFixed(2)}px, overhang ${overhang.toFixed(1)}px`,
+  )
+}
+
+// A window shorter than the panel scrolls the page: a wheel over the art
+// moves it, and focusing the grip at the panel's foot brings it into view.
+export async function checkShortWindow(page, problems) {
+  const scrollTop = () => page.evaluate(() => document.querySelector('.knb-page')?.scrollTop ?? Number.NaN)
+  const overflow = await page.evaluate(() => {
+    const scroller = document.querySelector('.knb-page')
+    return scroller ? scroller.scrollHeight - scroller.clientHeight : 0
+  })
+  if (!(overflow > 0)) {
+    problems.push(`the short window did not overflow (${overflow}px)`)
+    return
+  }
+  await page.mouse.move(150, 240)
+  const wheelTarget = await page.evaluate(() => document.elementFromPoint(150, 240)?.tagName ?? 'none')
+  await page.mouse.wheel({ deltaY: 200 })
+  await settle(page, 300)
+  const wheeled = await scrollTop()
+  if (!(wheeled > 0)) problems.push(`a wheel over the art left the page unscrolled (scrollTop ${wheeled})`)
+
+  await page.evaluate(() => {
+    const scroller = document.querySelector('.knb-page')
+    if (scroller) scroller.scrollTop = 0
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  })
+  await settle(page, 200)
+  await page.evaluate(() => {
+    document.querySelector('[data-munari-surface="knobs-panel"] [data-munari-anchor="panel:resize"]')?.focus()
+  })
+  await settle(page, 600)
+  const revealed = await scrollTop()
+  const grip = await anchorPoint(page, 'panel:resize')
+  const viewportHeight = await page.evaluate(() => window.innerHeight)
+  const inView = (point) => point !== null && point.y > 0 && point.y < viewportHeight
+  if (!inView(grip))
+    problems.push(`focusing the resize grip left it out of view (grip y ${grip?.y.toFixed(0)}, window ${viewportHeight}, scrollTop ${revealed})`)
+
+  await page.evaluate(() => {
+    const scroller = document.querySelector('.knb-page')
+    if (scroller) scroller.scrollTop = scroller.scrollHeight
+  })
+  await settle(page, 200)
+  await page.evaluate(() => {
+    document.querySelector('[data-munari-surface="knobs-panel"] [data-munari-anchor="panel:carry"]')?.focus()
+  })
+  await settle(page, 600)
+  const handle = await anchorPoint(page, 'panel:carry')
+  if (!inView(handle)) problems.push(`focusing the carry handle left it out of view (handle y ${handle?.y.toFixed(0)}, window ${viewportHeight})`)
+
+  // The grip is the panel's frame, so it comes after every control.
+  await page.evaluate(() => {
+    document.querySelector('[data-munari-surface="knobs-panel"] [data-munari-anchor="toggle:mirror"]')?.focus()
+  })
+  await page.keyboard.press('Tab')
+  const afterMirror = await page.evaluate(() => document.activeElement?.getAttribute('data-munari-anchor') ?? 'none')
+  if (afterMirror !== 'panel:resize') problems.push(`Tab after the last switch reached ${afterMirror}, not the resize grip`)
+  console.log(
+    `knobs-resize: short window overflow ${overflow}px, wheel over ${wheelTarget} scrollTop ${wheeled}, focused grip at y ${grip?.y.toFixed(0)} and handle at y ${handle?.y.toFixed(0)} of ${viewportHeight}, Tab after mirror reaches ${afterMirror}`,
+  )
+}
